@@ -123,7 +123,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 
 - [x] 0. Ursache 28.11. finden, jedes Foto nur einmal laden (AC-000) – vor dem 29.12.2026
 - [x] 1. Vorschaubilder + Nachrüsten des Bestands durch die App (AC-001, Entscheidung 4)
-- [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002)
+- [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002) – Nachbesserung (Enrico, Produktion 29.11.): ein Foto, das weggescrollt
+      wurde, während sein Download wartete, und gleich wieder erschien, blieb beim Platzhalter; der wartende Download
+      fragt jetzt, ob irgendein Bildschirm das Foto zeigt (Test „scrolled away while queued“, zuerst rot). Die
+      400-Antworten in der Konsole sind fehlende Vorschaubilder, die das erste Gerät einmal nachrüstet (Entscheidung 4)
 - [x] 3. Videos erst beim Abspielen – war schon so (Spec 0046, AC-009/010: Galerie zeigt das Poster, das Video lädt
       erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
 - [x] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf – `recipes.photos` (jsonb, ≤ 10, wie die Videos nur

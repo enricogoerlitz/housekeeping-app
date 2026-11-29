@@ -557,8 +557,9 @@ function fetchShown(path: string, size: PhotoSize, key: string, entry: ShownPhot
   if (entry.fetching) return;
   entry.fetching = true;
   const session = deviceSession();
-  // A photo scrolled away before its download's turn is not loaded (spec 0071, REQ-002).
-  const wanted = () => shown.get(key) === entry && entry.refs > 0;
+  // A photo scrolled away before its download's turn is not loaded (spec 0071, REQ-002); one
+  // shown again meanwhile (a new entry for the same file) is still wanted.
+  const wanted = () => (shown.get(key)?.refs ?? 0) > 0;
   void requestPhoto(path, size, wanted).then((photo) => {
     entry.fetching = false;
     // Every screen let go meanwhile: no URL to create.

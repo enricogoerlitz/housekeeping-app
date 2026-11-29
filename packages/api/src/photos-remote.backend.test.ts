@@ -882,6 +882,46 @@ describe('throttled loading (spec 0071, REQ-002)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('REQ-002: a photo scrolled away while queued and back again still loads (no placeholder)', async () => {
+    const inner = fx.server.transport(ENRICO);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const engine = await startBackend({
+      transport: {
+        ...inner,
+        downloadMedia: async (path, signal) => {
+          await gate;
+          return inner.downloadMedia(path, signal);
+        },
+      },
+      storage: fx.storage,
+      userId: ENRICO,
+      environment: fx.environment,
+    });
+    await fx.settle(engine);
+    const wire = fx.server.transport(NADJA);
+    const paths: string[] = [];
+    for (let index = 0; index < 7; index += 1) {
+      const path = `${H}/recipes/r${index}/${crypto.randomUUID()}.jpg`;
+      await wire.uploadMedia(path, photo(index));
+      paths.push(path);
+    }
+    const releases = paths.map((path) => showPhoto(path, 'full'));
+    await vi.advanceTimersByTime(0);
+    // The seventh waits for a slot; scrolled away and straight back before its turn.
+    const seventh = paths[6] as string;
+    releases[6]?.();
+    await Promise.resolve();
+    const again = showPhoto(seventh, 'full');
+    release();
+    await fx.settle(engine);
+    expect(photoView(seventh, 'full').uri).toMatch(/^blob:/);
+    again();
+    for (const done of releases.slice(0, 6)) done();
+  });
+
   it('REQ-002: at most 6 downloads at a time; a photo scrolled away before its turn is not loaded', async () => {
     const inner = fx.server.transport(ENRICO);
     let release = () => {};
