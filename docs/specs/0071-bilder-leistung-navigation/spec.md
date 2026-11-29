@@ -133,7 +133,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       über gestern/heute/morgen, `PagePreview` mit dem Nachbartag); die Wischfläche aus Aufgabe 6 (`Screen swipe`) ist
       damit überflüssig und entfernt. Nachweis: core `overview.test.ts` REQ-010 (zuerst rot); iPhone-Simulator: im
       langsamen Wischen steht „Geplant am Montag“ schon neben dem Sonntag, Loslassen zeigt Montag, zurück und ganz unten
-      ebenso; Wischen auf der Kartenreihe scrollt nur die Reihe
+      ebenso; Wischen auf der Kartenreihe scrollt nur die Reihe. Nachbesserung (Enrico, 29.11.): nach dem Einrasten federte
+      der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
+      `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
+      Bewegung nach dem Einrasten)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)

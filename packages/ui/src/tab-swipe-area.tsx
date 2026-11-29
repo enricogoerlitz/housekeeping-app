@@ -170,8 +170,13 @@ export function TabSwipeArea(props: {
     count,
   ]);
 
-  // A new tab arrives from the side the finger pushed towards; reduced motion only fades.
-  const shown = props.swipe.index;
+  // A new tab arrives from the side the finger pushed towards; reduced motion only fades. The
+  // shown tab is its key where the index stays the same after a step (the overview's days).
+  const shown = props.swipe.key ?? props.swipe.index;
+  const shownNow = useRef(shown);
+  useLayoutEffect(() => {
+    shownNow.current = shown;
+  });
   const arrive = useEffectEvent(() => {
     const pending = arriving;
     arriving = undefined;
@@ -206,7 +211,7 @@ export function TabSwipeArea(props: {
   const springBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(springBack.current), []);
   const [report] = useState(() => (direction: -1 | 1) => {
-    const before = index.get();
+    const before = shownNow.current;
     // The content left towards the finger, so the new tab arrives from the other side.
     arriving = {
       step: direction,
@@ -218,7 +223,7 @@ export function TabSwipeArea(props: {
     // The tab did not change after all (e.g. the address was not taken): bring the content back.
     clearTimeout(springBack.current);
     springBack.current = setTimeout(() => {
-      if (index.get() !== before) return;
+      if (shownNow.current !== before) return;
       arriving = undefined;
       offset.set(
         withSpring(0, SETTLE, (finished) => {

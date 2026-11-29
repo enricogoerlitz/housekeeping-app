@@ -378,6 +378,14 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     [105, 300],
   ];
   const neighbour = () => screen.queryByTestId('tab-swipe-preview-next');
+  /** How far the swiping content stands moved sideways (translateX of its animated wrapper). */
+  const shift = (element: HTMLElement): number => {
+    for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+      const match = /translateX\((-?[\d.]+)px\)/.exec(node.style.transform);
+      if (match) return Number(match[1]);
+    }
+    return 0;
+  };
 
   it('AC-015: held half way to the left, the next tab stands right beside the content', () => {
     const { preview, content } = renderPreview();
@@ -436,6 +444,40 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(screen.getByText('Restaurants-Seite')).toBeTruthy();
     expect(neighbour()).toBeNull();
     expect(screen.queryByText('Restaurants-Liste')).toBeNull();
+  });
+
+  it('spec 0071, REQ-010: days around the shown one (same index): the new day shows, nothing springs back', () => {
+    vi.useFakeTimers();
+    const onStep = vi.fn();
+    const preview = vi.fn((step: -1 | 1) => <Text>{step === 1 ? 'Montag-Liste' : 'Samstag'}</Text>);
+    const { rerender } = render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-11-29', onStep, preview }}>
+        <Button label="Sonntag-Liste" onPress={() => undefined} />
+      </TabSwipeArea>,
+    );
+    hold(screen.getByRole('button', { name: 'Sonntag-Liste' }), HALF);
+    mouse(screen.getByRole('button', { name: 'Sonntag-Liste' }), 'mouseup', 105, 300);
+    expect(onStep).toHaveBeenCalledWith(1);
+    // The overview is a window of three days: the shown day is always the middle one.
+    rerender(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-11-30', onStep, preview }}>
+        <Text>Montag-Seite</Text>
+      </TabSwipeArea>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByText('Montag-Seite')).toBeTruthy();
+    // The new day stands where the content belongs, not a width to the left.
+    expect(shift(screen.getByText('Montag-Seite'))).toBe(0);
+    expect(neighbour()).toBeNull();
+    // A second later the content is not sent back as if the day had not changed.
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(screen.queryByTestId('tab-swipe-preview-previous')).toBeNull();
+    hold(screen.getByText('Montag-Seite'), HALF);
+    expect(preview).toHaveBeenLastCalledWith(1);
   });
 
   it('AC-015: with reduced motion nothing slides, so no neighbour is drawn', () => {
