@@ -114,9 +114,17 @@ describe('AC-040: committed cloud sections', () => {
         `remotes.${environment}.auth.site_url`,
         `remotes.${environment}.db.ssl_enforcement.enabled`,
         `remotes.${environment}.project_id`,
+        // Spec 0071, decision 1: production is on the Pro plan, which switches them on.
+        ...(environment === 'production'
+          ? [`remotes.${environment}.storage.image_transformation.enabled`]
+          : []),
       ]);
     });
   }
+
+  test('spec 0071: image transformations stay off in production (own previews)', () => {
+    assert.equal(parsed['remotes.production.storage.image_transformation'].enabled, 'false');
+  });
 
   test('no localhost and no wildcard host in any cloud section', () => {
     const cloud = config.slice(config.indexOf('[remotes.'));
