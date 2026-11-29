@@ -77,6 +77,8 @@ REQ-007). Quelle: Enrico, 29.11. Offline: offline vollständig (liest nur den Ge
 - AC-005: Angenommen die Übersicht zeigt Sonntag · Wenn Enrico nach links wischt und den Finger hält · Dann steht der
   Montag neben dem Sonntag und folgt dem Finger; beim Loslassen über der Schwelle zeigt die Übersicht Montag
 - AC-006: Angenommen Enrico wischt nur ein kleines Stück · Wenn er loslässt · Dann federt der Sonntag zurück
+- AC-012: Angenommen die Übersicht am Handy · Wenn Enrico seitlich wischt · Dann bleibt die Tagesleiste oben stehen (sie
+  markiert nur den neuen Tag), und nur der Inhalt darunter folgt dem Finger (Enrico, 29.11. abends)
 
 **REQ-011 — Notiz am Kalendereintrag.** Beim Planen (Aktivität, Restaurant, Rezept, …) lässt sich eine Notiz zu genau
 diesem Eintrag hinzufügen; der Kalender zeigt am Eintrag ein Notiz-Symbol, und die Notiz erscheint beim Darüberfahren als
@@ -88,6 +90,43 @@ Eintrag).
 - AC-008: Angenommen der Eintrag hat eine Notiz · Wenn Enrico am Desktop mit der Maus darüberfährt · Dann zeigt ein
   Tooltip „Schuhe leihen“
 - AC-009: Angenommen ein Eintrag ohne Notiz · Wenn der Kalender ihn zeigt · Dann steht dort kein Notiz-Symbol
+
+**REQ-012 — Platzhalter fürs Foto auf der Rezeptseite.** Ist das Foto eines Rezepts noch nicht da (beim Öffnen oder
+Wischen zum nächsten Rezept), steht an seiner Stelle eine Fläche in der endgültigen Größe mit Ladeanimation; nichts
+springt, wenn das Foto erscheint. Heute fehlt das Foto ganz, der Titel steht oben und rutscht beim Einblenden nach
+unten. Quelle: Enrico, 29.11. abends. Offline: offline vollständig (Platzhalter ohne Animation, wenn das Foto nicht auf
+dem Gerät liegt).
+
+- AC-013: Angenommen ein Rezept mit eigenem Foto, das nicht auf dem Gerät liegt · Wenn Enrico es öffnet oder zu ihm
+  wischt · Dann steht sofort eine Fläche in Fotogröße mit Ladeanimation da, und Titel und Inhalt stehen an derselben
+  Stelle wie nach dem Laden
+- AC-014: Angenommen offline und das Foto liegt nicht auf dem Gerät · Wenn die Seite erscheint · Dann zeigt die Fläche
+  das Symbol ohne Animation, in derselben Größe
+- AC-015: Angenommen ein Rezept ohne eigenes Foto und ohne Beispielfoto · Wenn die Seite erscheint · Dann steht kein
+  Platzhalter (kein leerer Kasten)
+
+**REQ-013 — Scrollstelle beim Reiterwechsel.** Wer in Rezepten weit gescrollt hat, zu „Restaurants“ wechselt
+(Tippen oder Wischen) und zurückkommt, steht sofort wieder an derselben Stelle; heute scrollt die Liste sichtbar und
+sehr schnell dorthin. Quelle: Enrico, 29.11. abends („wenn nicht möglich, okay“). Offline: offline vollständig.
+
+- AC-016: Angenommen Rezepte bis zum 200. Eintrag gescrollt · Wenn Enrico zu „Restaurants“ und zurück wechselt ·
+  Dann zeigt das erste Bild nach dem Wechsel schon den 200. Eintrag, ohne sichtbares Herunterscrollen
+- AC-017: Angenommen dieselbe Lage · Wenn Enrico zurückwischt · Dann zeigt auch die Vorschau während des Wischens die
+  Rezepte an dieser Stelle
+
+**REQ-014 — Aktuelles Foto als Vorlage für das KI-Bild, überall.** Den Schalter gibt es schon als „Aus diesem Foto“
+(Spec 0040, REQ-005), aber nur bei einem eigenen Foto, das gerade geladen ist; beim Beispielfoto eines Rezepts und im
+Fenster „Weiteres Foto“ fehlt er. Er heißt künftig „Aktuelles Foto als Vorlage“ und steht in jedem Reiter „KI“ von
+„Foto ändern“ (Rezept, Sammlung, Restaurant, Aktivität), sobald der Eintrag ein Foto zeigt. Quelle: Enrico, 29.11.
+abends. Offline: nur online (KI).
+
+- AC-018: Angenommen ein Rezept mit Beispielfoto (kein eigenes) · Wenn Enrico „Foto ändern“ → „KI“ öffnet · Dann steht
+  dort „Aktuelles Foto als Vorlage“, ausgeschaltet; eingeschaltet gehen die erzeugten Bilder vom Beispielfoto aus
+- AC-019: Angenommen ein Rezept mit Titelbild · Wenn Enrico „Weiteres Foto“ → „KI“ öffnet · Dann ist das Titelbild die
+  Vorlage, wenn er den Schalter einschaltet
+- AC-020: Angenommen ein Eintrag ohne Foto · Wenn Enrico den Reiter „KI“ öffnet · Dann gibt es den Schalter nicht
+- AC-021: Angenommen ein eigenes Foto, von dem nur das Vorschaubild auf dem Gerät liegt · Wenn Enrico mit Vorlage
+  erzeugt · Dann geht das Foto selbst (bis 1024 px) an die Bildgenerierung, nicht das Vorschaubild
 
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
@@ -123,6 +162,12 @@ Zurückwischen sofort (kein Einfrieren am Handy).
    erscheinen in Kalender und Übersicht; Einkaufsliste, Vorratscheck und Historie sehen sie erst, wenn ein Termin mit
    „Übernehmen“ ein normaler Eintrag wird. Datenmodell: `activity_series` um `recipe_id`/`restaurant_id` erweitern (genau
    eines gesetzt, Option A).
+
+10. REQ-014 nutzt den vorhandenen Weg (Eingabe `image` der Function `ai-image`, Schalter in `photo-window-ai.tsx`);
+    neu sind die Bezeichnung und die fehlenden Stellen. OFFEN: Annahme, dass Enrico den vorhandenen Schalter meint und
+    ihn nur nicht gefunden hat; die Umbenennung macht ihn auffindbarer.
+11. REQ-012–014 und AC-012 kommen aus Enricos Test am 29.11. abends; REQ-013 darf entfallen, wenn das Web es nicht
+    ohne sichtbares Scrollen kann (dann ein Hinweis hier).
 
 ## Risiken
 
@@ -169,6 +214,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
       Bewegung nach dem Einrasten)
 - [ ] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009); vorher Entscheidung 8 klären
+- [ ] 10. Übersicht: Tagesleiste bleibt beim Wischen stehen (AC-012)
+- [ ] 11. Platzhalter fürs Foto auf der Rezeptseite (AC-013 – AC-015)
+- [ ] 12. Scrollstelle beim Reiterwechsel (AC-016, AC-017)
+- [ ] 13. Schalter „Aktuelles Foto als Vorlage“ überall (AC-018 – AC-021)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)
