@@ -1,0 +1,99 @@
+---
+status: freigegeben
+datum: 2026-11-29
+---
+
+# 0071 — Bilder, Leistung und Navigation
+
+**Quelle:** Review 0003, Nachtrag 29.11.2026 (`tmp/__REVEWS/0003/REVIEW.md`, Egress-Analyse dort). **Kritischer Pfad:**
+ja: Speicher und Löschen von Fotos, Migration (Vorschaubilder, mehrere Fotos).
+
+## Ziel
+
+Die App lädt Bilder schnell und spart Datenverkehr: Cached Egress in Supabase sinkt deutlich (heute >5 GB an einem Tag).
+Fotos lassen sich freier nutzen, und Zurück führt immer dorthin, wo man herkam.
+
+## Nicht-Ziele
+
+- Keine native iOS-App (Spec 0015 bleibt geparkt; PWA).
+- Kein Wechsel des Speicheranbieters.
+
+## Befund (29.11.2026)
+
+Supabase-Organisation `housekeeping-prod` (Free-Plan, Zyklus 20.11.–20.12.): Cached Egress 6,49 von 5 GB, davon
+~5,4 GB allein am 28.11. (Tag des Releases v2026.11.4 mit dem AI Agent). Gespeichert sind nur 69 MB Dateien – also
+wurden alle Dateien rechnerisch ~80-mal an einem Tag geladen. Das ist kein normales Nutzungsmuster, sondern ein
+Fehler: Fotos werden ohne Browser-Cache (`no-store`) geladen, das Gerätebudget (50 MB) ist kleiner als der Bestand,
+und vermutlich lädt eine Ansicht (Agent-Chat mit Karten, „Endlos-Laden“, Spec 0069 REQ-012) dieselben Fotos immer
+wieder. Supabase sperrt ab 29.12.2026 (HTTP 402), wenn der Verbrauch über dem Kontingent bleibt.
+
+## Anforderungen
+
+**REQ-000 — Jedes Foto nur einmal laden.** Ein Foto, das auf dem Gerät liegt, wird nie erneut geladen; gleiche
+gleichzeitige Anfragen werden zusammengelegt; Agent-Karten nutzen denselben Gerätespeicher. Zuerst die Ursache vom
+28.11. finden (Netzwerk-Mitschnitt Agent-Chat, Rezeptliste, Zufall) und mit einem Test festhalten.
+
+- AC-000: Angenommen ein Chat mit 10 Rezeptkarten · Wenn der Agent antwortet und Enrico den Chat zweimal öffnet ·
+  Dann wird jedes Foto höchstens einmal vom Server geladen
+
+**REQ-001 — Vorschaubilder.** Beim Hochladen entsteht neben dem Foto ein Vorschaubild (~400 px, ~30 KB); Listen,
+Kacheln und Karten laden nur das Vorschaubild, die Detailseite das große Foto. Bestehende Fotos bekommen Vorschaubilder
+per einmaligem Lauf.
+
+- AC-001: Angenommen 600 Rezepte mit Foto · Wenn Enrico die Rezeptliste ganz durchscrollt · Dann werden nur
+  Vorschaubilder geladen (Summe < 25 MB)
+
+**REQ-002 — Gerätespeicher für Bilder.** Budget von 50 MB auf 500 MB (persistenter Speicher anfragen); Vorschaubilder
+bleiben bevorzugt; Abmelden löscht alles wie heute. Nachladen beim Scrollen gedrosselt und abbrechbar.
+
+- AC-002: Angenommen alle Vorschaubilder sind einmal geladen · Wenn Enrico mischt und erneut scrollt · Dann wird kein
+  Vorschaubild erneut vom Server geladen
+
+**REQ-003 — Videos nur beim Abspielen.** Galerie und Listen zeigen das Poster; das Video lädt erst bei „Abspielen“.
+
+**REQ-004 — Mehrere Fotos am Rezept.** Ein Titelbild (auch KI) plus eigene weitere Fotos in der Galerie.
+
+**REQ-005 — Input-Fotos als Titelbild.** Im KI-Rezept mit Fotos als Input und ohne Bildgenerierung lässt sich eines der
+Input-Fotos als Titelbild wählen.
+
+**REQ-006 — Foto an ungespeichertes Rezept.** Auch ein noch nicht gespeicherter KI-Entwurf nimmt ein eigenes Foto an
+(wird mit dem Speichern hochgeladen).
+
+**REQ-007 — Rezepte und Restaurants regelmäßig einplanen.** Wie Aktivitäten: wöchentlich, alle 2 Wochen, … (Serien).
+
+**REQ-008 — Übersicht.** „Alle n ›“ heißt „Kalender ›“; Wischen ganz unten auf der Übersicht wechselt die Tage.
+
+**REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
+immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
+Zurückwischen sofort (kein Einfrieren am Handy).
+
+- AC-003: Angenommen Liste → Rezept → Bearbeiten → Speichern · Wenn Enrico zurückwischt · Dann ist er in der Liste
+- AC-004: Angenommen 10 Minuten im Kochmodus · Wenn Enrico zur Übersicht zurückwischt · Dann reagiert sie in < 300 ms
+
+## Entscheidungen
+
+0. Erst REQ-000 (Fehler), dann Vorschaubilder; kein Pro-Plan nötig, wenn der Verbrauch danach unter 1 GB/Woche
+   liegt. Sonst Pro-Plan (25 $/Monat) als Rückfall – Enricos Entscheidung.
+1. Eigene Vorschaubilder statt Supabase-Bildtransformationen (günstiger, offline nutzbar).
+2. Browser-/CDN-Cache bleibt aus (Abmelden muss alles löschen); Cachen nur im eigenen Gerätespeicher.
+3. Egress nach dem Umbau eine Woche beobachten (Supabase-Dashboard) und in der Spec festhalten.
+
+## Risiken
+
+| Risiko                               | Gegenmaßnahme                                  | Test          |
+| ------------------------------------ | ---------------------------------------------- | ------------- |
+| Vorschaubild eines fremden Haushalts | gleiche Pfade/Policies wie das Foto            | pgTAP Storage |
+| Gerät voll                           | Budget, älteste zuerst, Fehler ruhig behandeln | Unit          |
+| Abmelden lässt Fotos zurück          | Löschen wie heute, inkl. Vorschaubilder        | api-Test      |
+
+## Umsetzung
+
+- [ ] 0. Ursache 28.11. finden, jedes Foto nur einmal laden (AC-000) – vor dem 29.12.2026
+- [ ] 1. Vorschaubilder + einmaliger Lauf für Bestand (AC-001)
+- [ ] 2. Budget 500 MB, gedrosseltes Nachladen (AC-002)
+- [ ] 3. Videos erst beim Abspielen
+- [ ] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf
+- [ ] 5. Serien für Rezepte und Restaurants
+- [ ] 6. Übersicht
+- [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
+- [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher

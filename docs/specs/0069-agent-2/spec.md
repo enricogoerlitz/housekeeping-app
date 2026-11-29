@@ -131,3 +131,32 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [ ] 9. Fehler Foto-Auswahl, Scrollen und ⋯ der Liste (AC-013, AC-014, AC-015)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Testkatalog 0067 mit neuen Fällen;
       e2e und Security-Check vor dem Release
+
+## Nachtrag 29.11.2026 (Review 0003, freigegeben)
+
+- **REQ-010 — Navigation „AI Second 1/2“.** Zusätzlich zu REQ-004: Kalender in der Mitte, AI Agent ganz rechts (1: ohne
+  Haushalt, 2: ohne Liste). Entscheidung: fünf Varianten unter Einstellungen → Ansicht.
+- **REQ-011 — Massenänderung über Bereiche.** „Spinat künftig in Gramm“: Artikel ändern und alle Rezepte mit Spinat als
+  Galerie zum Annehmen/Ablehnen; der Agent prüft die echte Zutat (Artikel-ID, nicht Textsuche) und schlägt nichts vor,
+  was schon stimmt. AC-016: Angenommen 5 Rezepte mit Spinat, 2 schon in Gramm · Wenn Enrico „Spinat in Gramm“ will ·
+  Dann zeigt die Galerie genau 3 Rezepte und keines ohne Spinat.
+- **REQ-012 — Chat lädt zuverlässig.** Chats mit vielen Karten/Werkzeugen laden im Web ohne Endlos-Laden; alle
+  Werkzeugaufrufe eines Chats bleiben gespeichert und sichtbar (nicht nur die letzten).
+- **REQ-013 — Bilder und Dateien einfacher hinein.** Bild-Links werden als Bild mitgesendet, eingefügte Bilder
+  (Copy Image) und Drag & Drop werden Anhänge.
+- **REQ-014 — Orte immer als Karten.** Restaurant-/Aktivitätsvorschläge immer als Karten (nie nur ein Fremd-Link wie
+  OpenTable); Website-Link auf jeder Karte, wenn bekannt; Maps-Link öffnet ohne weißes Fenster nur Maps; nicht lesbare
+  Seite → Bitte um Screenshot oder Text.
+- **REQ-015 — Chat-UX.** Knopf „Nach unten“, wenn man nicht unten ist; weitere Kleinigkeiten nach Gemini/ChatGPT.
+- **REQ-016 — Eigener Webscraper als Rückfall.** Liefert die Agent-Websuche nichts Gutes, darf der Agent unser
+  Seiten-Lesewerkzeug (ohne Serper-Google-Suche) nutzen; dazu ein Pinterest-Leser. Testkatalog um ausgefallene Fälle
+  erweitern.
+- Aufgaben: [ ] 10. REQ-010–016 mit Tests; Testkatalog (tmp/0067) erweitern und erneut messen.
+- **REQ-017 — Schutzfilter nicht bei harmlosen Fragen.** Eine normale Frage („Restaurant-Ideen Berlin Mitte,
+  romantisch …“) mit Websuche endete mit „Der Schutzfilter hält Anweisungen … im eingefügten Text zurück“, obwohl
+  nichts eingefügt war; erst „Nochmal bitte“ klappte. Löst eine Webquelle den Filter aus, lässt der Agent diese Quelle
+  weg und antwortet mit den übrigen; die Meldung nennt nur dann eingefügten Text, wenn es welchen gab. AC-017:
+  Angenommen eine Webquelle löst den Filter aus · Wenn Enrico nach Restaurants fragt · Dann kommen Karten aus den
+  übrigen Quellen und keine Fehlermeldung.
+- REQ-014 gilt ausdrücklich auch für die Antwort aus der Websuche: Restaurants als unsere Karten (Anlegen, Öffnen,
+  Website), keine Textliste mit OpenTable-Links (Review 0003, Nachtrag 29.11., Bilder 11–12).
