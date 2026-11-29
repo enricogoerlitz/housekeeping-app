@@ -60,6 +60,7 @@ Keine neuen Daten. Entfällt: der tägliche Foto-Download.
 - [x] 1. `paths.mjs photos` (AC-001 – AC-004) und `backup.yml`: Fotos-Schritt nur bei `PHOTOS=true`
 - [x] 2. `betrieb.md`: Egress-Abschnitt und Wiederherstellung der Fotos
 - [x] Nachweis: `node --test scripts/backup/paths.test.mjs scripts/backup/workflows.test.mjs` (zuerst rot: 2), `pnpm
-    test:scripts`, `actionlint` grün; Security-Check über den Diff
+  test:scripts`, `actionlint` grün; Security-Check über den Diff: keine Befunde, ein Hinweis (gescheiterter
+      Sonntagslauf → Neustart mit Präfix, im Runbook ergänzt)
 - [ ] Nach dem ersten Sonntag im Log „Fotos heute nicht gesichert“ (werktags) und „Begleitdatei: … n Fotos“
       (sonntags) prüfen

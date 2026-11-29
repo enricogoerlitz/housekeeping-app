@@ -387,6 +387,10 @@ Das Volumen steht im Log des Schritts „Verschlüsseln und Begleitdatei“ (`Be
 der Fotos in der App. Wird das zu viel, ist eine eigene Foto-Ablage in Azure der nächste Schritt (Spec
 0072, Option C).
 
+**Sonntagslauf gescheitert?** Ob Fotos mitkommen, entscheidet der Wochentag beim Start; ein Neustart am
+Montag sichert sie nicht. Dann von Hand mit Präfix starten (jedes Präfix sichert die Fotos):
+`gh workflow run backup.yml --ref main -f prefix=daily/$(date -u +%F)`.
+
 ### Unveränderlichkeit sperren
 
 Erst nach dem ersten grünen Wiederherstellungstest (Plan, Task 14). Danach lässt sich die Frist nicht
