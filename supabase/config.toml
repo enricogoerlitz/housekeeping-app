@@ -556,6 +556,11 @@ enabled = false
 [remotes.production.db.ssl_enforcement]
 enabled = true
 
+[remotes.production.storage.image_transformation]
+# Spec 0071, decision 1: own previews instead of Supabase's image transformations, which the Pro
+# plan switches on by default; `config push` switches them off.
+enabled = false
+
 [remotes.preview]
 project_id = "previewprojectrefxxx"
 
