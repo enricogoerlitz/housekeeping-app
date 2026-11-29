@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { H, withBackend } from './backend-test-helpers';
 import { deleteRecipe, discardRecipePhoto } from './commands-recipes';
-import { thumbPath } from './photos-remote';
+import { setRecipePhoto, thumbPath } from './photos-remote';
 import {
   addRecipePhoto,
   makeRecipeCover,
@@ -123,6 +123,25 @@ describe('Foto entfernen und Als Titelbild (spec 0071, REQ-004)', () => {
     expect(recipe()?.photoPath).toBe(first);
     expect(recipe()?.photos).toEqual(cover ? [cover] : []);
     expect(fx.calls.map((call) => call.fn)).toEqual(['setRecipeCover']);
+  });
+
+  it('security check 0071: a device that did not see "Als Titelbild" changes the cover and deletes no photo still listed', async () => {
+    await fx.startEnrico();
+    const doneCover = setRecipePhoto(RECIPE, jpeg(7));
+    await fx.settle();
+    await doneCover;
+    const cover = recipe()?.photoPath;
+    const extra = await added(8);
+    if (!cover) throw new Error('no cover');
+    // Nadja's device: the further photo becomes the cover, the old cover goes into the list.
+    await fx.server.transport(NADJA).setRecipeCover(H, RECIPE, extra);
+    // Enrico's device has not pulled yet and still shows `cover` as the cover.
+    expect(recipe()?.photoPath).toBe(cover);
+    const done = setRecipePhoto(RECIPE, jpeg(9));
+    await fx.settle();
+    await done;
+    expect(fx.server.media(cover)).toBeDefined();
+    expect(recipe()?.photos).toContain(cover);
   });
 
   it('Risiken: a foreign household cannot change the list (not_member)', async () => {

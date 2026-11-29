@@ -100,15 +100,16 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 
 ## Risiken
 
-| Risiko                                                             | Gegenmaßnahme                                                                               | Test                                         |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Vorschaubild eines fremden Haushalts                               | gleiche Pfade/Policies wie das Foto                                                         | pgTAP Storage                                |
-| Gerät voll                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                              | Unit                                         |
-| Abmelden lässt Fotos zurück                                        | Löschen wie heute, inkl. Vorschaubilder                                                     | api-Test                                     |
-| Vorschaubild bleibt nach Löschen                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                  | api, pgTAP                                   |
-| Nachträgliches Vorschaubild scheitert                              | still; das große Foto wird verkleinert gezeigt                                              | api-Test                                     |
-| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                | edge-Test, `scripts/ci/media-names.test.mjs` |
-| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig) | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt | api-Test                                     |
+| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                          | Test                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                    | pgTAP Storage                                |
+| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                         | Unit                                         |
+| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                             | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                         | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                           | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                            | api-Test                                     |
+| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf | api-Test                                     |
 
 ## Umsetzung
 
