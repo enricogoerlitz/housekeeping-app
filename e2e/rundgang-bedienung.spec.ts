@@ -300,7 +300,7 @@ test.describe('state in the address (REQ-011 to REQ-018)', () => {
     await expect(tid(page, 'recipe-search')).toHaveValue('müsli bowl');
   });
 
-  test('AC-038: "Alle n ›" on the overview opens the calendar at that day', async ({ page }) => {
+  test('AC-038: "Kalender ›" on the overview opens the calendar at that day', async ({ page }) => {
     await open(page, `/kalender?tag=${TODAY}`);
     await expect(page).toHaveURL(/\/kalender/);
   });
