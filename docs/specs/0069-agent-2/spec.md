@@ -160,3 +160,47 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   übrigen Quellen und keine Fehlermeldung.
 - REQ-014 gilt ausdrücklich auch für die Antwort aus der Websuche: Restaurants als unsere Karten (Anlegen, Öffnen,
   Website), keine Textliste mit OpenTable-Links (Review 0003, Nachtrag 29.11., Bilder 11–12).
+
+## Nachtrag 29.11.2026 abends (Enrico, iPhone-PWA und Desktop, freigegeben)
+
+- **REQ-018 — Abbrechen und Bearbeiten bleiben nicht hängen.** Nach Abbrechen (✕) und Bearbeiten der letzten
+  Nachricht stand „Agent antwortet gerade … deine Nachricht geht danach“ dauerhaft unter der Nachricht, das ✕ blieb,
+  und es kam keine Antwort. Offline: nur online (wie jeder Chat). AC-018: Angenommen der Agent antwortet · Wenn Enrico
+  abbricht, die letzte Nachricht bearbeitet und erneut sendet · Dann antwortet der Agent auf die bearbeitete Nachricht,
+  der Hinweis „… geht danach“ erscheint nicht, und nach der Antwort steht wieder der Senden-Knopf. AC-019: Angenommen
+  Enrico bricht ab, ohne neu zu senden · Wenn er 10 s wartet · Dann steht der Senden-Knopf da und das Feld nimmt eine
+  neue Nachricht an.
+- **REQ-017 (erweitert) — Schutzfilter.** Auch mit eingefügtem Text (Zutatenliste + Rezept-Link, danach „Sucht im Web ·
+  1 Quellen“) kam die Filtermeldung, obwohl der Text keine Anweisungen an die KI enthielt. AC-020: Angenommen Enrico
+  fügt eine Zutatenliste mit einem Rezept-Link ein · Wenn der Text der gelesenen Webseite den Filter auslöst · Dann
+  antwortet der Agent ohne diese Seite und nennt sie als „nicht lesbar“ (Bitte um Screenshot oder Text, REQ-014),
+  statt den ganzen Zug mit der Filtermeldung zu beenden.
+- **REQ-015 (erweitert) — Lange Links brechen um.** AC-021: Angenommen Enrico sendet eine Nachricht mit fünf langen
+  Pinterest-Links · Wenn sie im Verlauf steht · Dann bricht jeder Link innerhalb der Blase um, die Blase ist höchstens
+  so breit wie der Verlauf, und nichts lässt sich seitlich verschieben (Handy und Desktop; heute ragt die Blase unter
+  die Seitenleiste).
+- **REQ-002 (erweitert) — Return macht am Handy eine neue Zeile.** AC-022: Angenommen iPhone, Text im Feld · Wenn
+  Enrico auf der Tastatur Return tippt · Dann beginnt eine neue Zeile (Tastenbeschriftung „Return“, nicht „Senden“);
+  gesendet wird nur mit dem Senden-Knopf. Desktop bleibt: Enter sendet, Umschalt+Enter macht eine neue Zeile.
+- **REQ-019 — Antwort geht nicht verloren, wenn die App in den Hintergrund geht.** Verlässt Enrico am iPhone die PWA,
+  während der Agent antwortet, steht danach „Agent nicht erreichbar“, und die Antwort fehlt. Offline: nur online.
+  AC-023: Angenommen der Agent antwortet am iPhone · Wenn Enrico die App verlässt und nach einer Minute zurückkehrt ·
+  Dann steht die vollständige Antwort im Chat (nachgeladen) statt „Agent nicht erreichbar“. AC-024: Angenommen die
+  Antwort konnte serverseitig nicht fertig werden · Wenn Enrico zurückkehrt · Dann steht „Antwort unterbrochen“ mit
+  „Nochmal senden“, ohne dass er die Nachricht neu tippen muss.
+- AC-014 (Rezept aus „Prüfen und anlegen“ öffnen → Seite scrollt nicht) tritt am 29.11. abends weiterhin auf; bleibt
+  Aufgabe 9.
+- **Entscheidung 6 — OFFEN: Schutzfilter in Foundry.** Der Filter ist der Inhaltsfilter (Prompt Shields) der
+  Modell-Bereitstellung in Foundry (`msf-n8n-ai`), nicht unser Code. Annahme: zuerst REQ-017/AC-020 im Code (Quelle
+  weglassen, einmal ohne sie wiederholen). Zusätzlich möglich: eigene Filter-Richtlinie für die Bereitstellung mit
+  „Prompt Shields für indirekte Angriffe“ (Webseiten, Dateien) auf „nur markieren“ statt „blockieren“; Jailbreak-Schutz
+  für eingetippten Text bleibt an. Gilt für alle Nutzer der Bereitstellung; Enrico entscheidet vor dem Bau.
+- **Entscheidung 7 — OFFEN (REQ-019):** Annahme: die Edge Function schreibt die Antwort zu Ende in die Foundry-
+  Conversation, auch wenn die App die Verbindung verliert, und die App lädt beim Zurückkehren den Chat nach. Ob das
+  innerhalb der Laufzeitgrenze der Edge Functions geht, klärt ein Versuch zuerst; sonst gilt nur AC-024.
+- Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
+  durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
+  Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
+- Aufgaben: [ ] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
+  Entscheidung 6. [ ] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
+  [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.

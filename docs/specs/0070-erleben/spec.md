@@ -111,3 +111,14 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
   Sortierungen (A–Z, Neu, Bewertung, Zufall + Neu mischen, zuletzt) und Filter (Favoriten, Auswahl, …); nur
   Bereichsspezifisches unterscheidet sich. Entscheidung: ein gemeinsamer Baustein für die Listenleiste.
 - Aufgaben: [ ] 9. Gemeinsame Sortier-/Filterleiste für alle drei Listen (REQ-009).
+
+## Nachtrag 29.11.2026 abends (Enrico, iPhone, freigegeben)
+
+- **REQ-010 — Tastatur schließt beim Scrollen.** Gilt für die Suche in Rezepten, Restaurants und Aktivitäten am
+  Handy. Offline: offline vollständig. AC-010: Angenommen iPhone, in Rezepten „Curry“ gesucht, Tastatur offen · Wenn
+  Enrico die Trefferliste scrollt · Dann schließt die Tastatur, und die Liste springt dabei nicht (der oberste sichtbare
+  Treffer bleibt an seiner Stelle). AC-011: Angenommen Tastatur offen · Wenn Enrico nur in das Suchfeld tippt oder den
+  Text ändert · Dann bleibt die Tastatur offen.
+- REQ-005 (Wischen zwischen Rezepten): ist das Foto des nächsten Rezepts noch nicht geladen, gilt der Platzhalter aus
+  Spec 0071, REQ-012 – auch in der Vorschau während des Wischens.
+- Aufgaben: [ ] 10. Tastatur beim Scrollen schließen, ohne Sprung (AC-010, AC-011).
