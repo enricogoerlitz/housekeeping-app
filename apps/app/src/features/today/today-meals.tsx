@@ -82,7 +82,7 @@ function badgeFor(entry: MealPlanEntry, collection: boolean) {
 /**
  * "Heute geplant" / "Geplant am Samstag" (spec 0011, REQ-002): everything planned for the shown
  * day in the order of the day, each card with kind, Tageszeit, Zusatz, cook and "Route"; from four
- * entries "Alle n ›" opens the day in the calendar (AC-011). An empty day reads "Nichts geplant"
+ * entries "Kalender ›" opens the day in the calendar (AC-011; spec 0071, REQ-008). An empty day reads "Nichts geplant"
  * with "Hinzufügen" (spec 0020, REQ-005, AC-022), online only.
  */
 export function TodayMeals(props: TodayMealsProps) {

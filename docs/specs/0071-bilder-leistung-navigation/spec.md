@@ -116,7 +116,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
 - [ ] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf
 - [ ] 5. Serien für Rezepte und Restaurants
-- [ ] 6. Übersicht
+- [x] 6. Übersicht – „Kalender ›“ statt „Alle n ›“; die Wischfläche der Übersicht umfasst jetzt die ganze Seite
+      (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`
+      (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster
+      Tag, Wischen in der Kartenreihe scrollt die Reihe und lässt den Tag stehen
 - [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 

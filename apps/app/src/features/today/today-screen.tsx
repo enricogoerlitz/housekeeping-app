@@ -15,7 +15,7 @@ import {
   shiftOverview,
   type ISODate,
 } from '@housekeeping/core';
-import { Screen, ScreenHeader, SwipeArea, Text, useBreakpoint } from '@housekeeping/ui';
+import { Screen, ScreenHeader, Text, useBreakpoint } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -155,25 +155,24 @@ export function TodayScreen() {
 
   if (!twoColumns) {
     return (
-      <Screen testID="today-screen" header={header}>
-        {/* Phones: a swipe to the left shows the next day, to the right the previous one (spec
-            0034, REQ-005); rows that scroll sideways keep their own swipe. */}
-        <SwipeArea
-          enabled={isPhone}
-          onSwipe={(step) => show(addDays(shown, step))}
-          testID="today-swipe"
-        >
-          {offlineHint}
-          {nav}
-          {strip}
-          <TodayTrips shown={shown} />
-          {meals}
-          {chores}
-          <TodayShopping preview={!isPhone} />
-          <TodayPacking shown={shown} />
-          {/* Rating is aftercare: below the day's chores (spec 0057, REQ-001). */}
-          {recap}
-        </SwipeArea>
+      // Phones: a swipe to the left shows the next day, to the right the previous one (spec 0034,
+      // REQ-005), anywhere on the page, also below its end (spec 0071, REQ-008); rows that scroll
+      // sideways keep their own swipe.
+      <Screen
+        testID="today-screen"
+        header={header}
+        swipe={{ enabled: isPhone, onSwipe: (step) => show(addDays(shown, step)) }}
+      >
+        {offlineHint}
+        {nav}
+        {strip}
+        <TodayTrips shown={shown} />
+        {meals}
+        {chores}
+        <TodayShopping preview={!isPhone} />
+        <TodayPacking shown={shown} />
+        {/* Rating is aftercare: below the day's chores (spec 0057, REQ-001). */}
+        {recap}
         <TripWindowHost page="uebersicht" />
         {addSheet}
       </Screen>

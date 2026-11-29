@@ -146,6 +146,62 @@ describe('Screen: compact header (spec 0067, UI review 27.11.)', () => {
   });
 });
 
+/** A sideways drag with the mouse events react-native-web builds PanResponder's gestures from. */
+let stamp = 1000;
+function dragSideways(target: Element, fromX: number, toX: number, y = 400) {
+  const at = (type: 'mousedown' | 'mousemove' | 'mouseup', x: number) => {
+    stamp += 50;
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons: type === 'mouseup' ? 0 : 1,
+    });
+    Object.defineProperty(event, 'timeStamp', { value: stamp });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  };
+  at('mousedown', fromX);
+  at('mousemove', fromX + Math.sign(toX - fromX) * 15);
+  at('mousemove', (fromX + toX) / 2);
+  at('mousemove', toX);
+  at('mouseup', toX);
+}
+
+describe('Screen: swipe over the whole page (spec 0071, REQ-008)', () => {
+  it('REQ-008: a sideways swipe below the content (the empty end of the page) still counts', () => {
+    setWindow(...PHONE);
+    const onSwipe = vi.fn();
+    render(
+      <Screen testID="page" swipe={{ onSwipe }}>
+        <Text>Kurzer Inhalt</Text>
+      </Screen>,
+    );
+    // The area holds the whole scroll area, not only the content: its own element is the space
+    // below the last section.
+    const area = screen.getByTestId('page-swipe');
+    dragSideways(area, 300, 120);
+    expect(onSwipe).toHaveBeenCalledWith(1);
+    dragSideways(area, 100, 280);
+    expect(onSwipe).toHaveBeenLastCalledWith(-1);
+  });
+
+  it('REQ-008: switched off, a swipe does nothing', () => {
+    setWindow(...PHONE);
+    const onSwipe = vi.fn();
+    render(
+      <Screen testID="page" swipe={{ onSwipe, enabled: false }}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    dragSideways(screen.getByTestId('page-swipe'), 300, 120);
+    expect(onSwipe).not.toHaveBeenCalled();
+  });
+});
+
 describe('Screen (spec 0005, REQ-002)', () => {
   it('spec 0057 AC-009: a tap on the active tab scrolls the shown page to the top', () => {
     const probe = measurable();
