@@ -37,6 +37,7 @@ export {
   setRecipePhoto,
   setRestaurantPhoto,
   usePhoto,
+  type PhotoSize,
 } from './photos-remote';
 export { checkImageFile, loadPhotoFromAddress } from './photo-sources';
 export {

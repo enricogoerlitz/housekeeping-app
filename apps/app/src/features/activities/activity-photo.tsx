@@ -1,4 +1,4 @@
-import { useActivityKindsById } from '@housekeeping/api';
+import { useActivityKindsById, type PhotoSize } from '@housekeeping/api';
 import {
   ACTIVITY_ICONS,
   activityIconOf,
@@ -35,6 +35,7 @@ export function useActivityIcon(
 export function ActivityPhoto(
   props: Pick<PhotoProps, 'width' | 'height' | 'aspectRatio' | 'radius'> & {
     activity: Pick<Activity, 'name' | 'photoPath' | 'icon' | 'kindId'>;
+    size?: PhotoSize;
     testID?: string;
   },
 ) {

@@ -574,7 +574,13 @@ function ActivityCard(props: {
             props.selected ? { borderWidth: 1.5, borderColor: theme.colors.accent } : null,
           ]}
         >
-          <ActivityPhoto activity={activity} width={56} height={56} testID={`activity-${id}`} />
+          <ActivityPhoto
+            activity={activity}
+            size="thumb"
+            width={56}
+            height={56}
+            testID={`activity-${id}`}
+          />
           <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 76 }}>
             <Row gap={6}>
               <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>

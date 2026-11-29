@@ -10,7 +10,11 @@
 // cache), checked (a JPEG of at most 1600 px: the bucket only checks the declared type), kept as
 // bytes in the device storage next to the cache (bound to the user's session, cleared at sign-out,
 // dropped with a household the user lost) and shown through blob: URLs. Offline only what is
-// stored shows (AC-011). The store keeps about 50 MB.
+// stored shows (AC-011). The store keeps up to 1 GB (spec 0071, REQ-002).
+//
+// Previews (spec 0071, REQ-001): next to every photo lies <uuid>.thumb.jpg of at most 480 px;
+// lists and cards load only that. A photo without preview (older app) gets one from the first
+// device that shows it: that device loads the photo once, scales it down and uploads the preview.
 import type { Id } from '@housekeeping/core';
 import { useEffect, useSyncExternalStore } from 'react';
 
@@ -54,8 +58,13 @@ const PHOTO_MAX_INPUT_BYTES = 15 * 1024 * 1024;
 /** Longest side of the stored photo (AC-009). */
 const PHOTO_MAX_SIDE = 1600;
 const JPEG_QUALITY = 0.82;
-/** Photos kept on the device; the oldest go first beyond it. */
-const MEDIA_BUDGET_BYTES = 50 * 1024 * 1024;
+/** Longest side and quality of a preview (spec 0071, REQ-001, decision 5): about 40–60 KB. */
+const THUMB_MAX_SIDE = 480;
+const THUMB_QUALITY = 0.72;
+/** Photos kept on the device at most (spec 0071, REQ-002); the oldest photos go first beyond it. */
+const MEDIA_BUDGET_BYTES = 1024 * 1024 * 1024;
+/** Downloads at a time (spec 0071, REQ-002). */
+const DOWNLOAD_SLOTS = 6;
 
 const unusable = () => new Error(PHOTO_UNUSABLE_MESSAGE);
 
@@ -124,11 +133,15 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 /**
  * Web only: the chosen file as the JPEG that gets stored — decoded (camera rotation applied),
- * drawn at most 1600 px (or `maxSide`: the AI gets 1280 or 1024 px, spec 0040) on a canvas and
- * encoded at quality 0.82, metadata stripped. Throws
+ * drawn at most 1600 px (or `maxSide`: the AI gets 1280 or 1024 px, spec 0040; a preview 480 px)
+ * on a canvas and encoded at quality 0.82 (or `quality`), metadata stripped. Throws
  * PHOTO_UNUSABLE_MESSAGE for a file that is no usable image (AC-010).
  */
-export async function preparePhoto(file: Blob, maxSide = PHOTO_MAX_SIDE): Promise<Blob> {
+export async function preparePhoto(
+  file: Blob,
+  maxSide = PHOTO_MAX_SIDE,
+  quality = JPEG_QUALITY,
+): Promise<Blob> {
   checkPhotoFile(file);
   let bitmap: ImageBitmap;
   try {
@@ -145,7 +158,7 @@ export async function preparePhoto(file: Blob, maxSide = PHOTO_MAX_SIDE): Promis
     if (!context) throw unusable();
     context.drawImage(bitmap, 0, 0, size.width, size.height);
     const encoded = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY),
+      canvas.toBlob(resolve, 'image/jpeg', quality),
     );
     if (!encoded || encoded.type !== 'image/jpeg') throw unusable();
     const bytes = stripJpegMetadata(new Uint8Array(await encoded.arrayBuffer()));
@@ -168,6 +181,45 @@ export function toPhotoError(error: unknown): Error {
 // ---------------------------------------------------------------------------------------------
 // Photos on the device
 // ---------------------------------------------------------------------------------------------
+
+export type PhotoSize = 'full' | 'thumb';
+
+/** The preview of a photo: <uuid>.thumb.jpg in the same folder (spec 0071, decision 4). */
+export function thumbPath(path: string): string {
+  return path.replace(/\.jpg$/, '.thumb.jpg');
+}
+
+const storagePath = (path: string, size: PhotoSize) => (size === 'thumb' ? thumbPath(path) : path);
+
+/** The device budget: 1 GB, at most half of what the browser allows this origin. */
+export function mediaBudgetFor(quota: number | undefined): number {
+  if (!quota || !Number.isFinite(quota)) return MEDIA_BUDGET_BYTES;
+  return Math.min(MEDIA_BUDGET_BYTES, Math.floor(quota / 2));
+}
+
+interface StorageManagerLike {
+  estimate?: () => Promise<{ quota?: number }>;
+  persist?: () => Promise<boolean>;
+}
+
+let budget: Promise<number> | undefined;
+/**
+ * Asks once per app start for persistent storage (the browser then does not clear it under
+ * pressure) and how much it allows.
+ */
+function mediaBudget(): Promise<number> {
+  budget ??= (async () => {
+    const manager = (globalThis as { navigator?: { storage?: StorageManagerLike } }).navigator
+      ?.storage;
+    try {
+      await manager?.persist?.();
+      return mediaBudgetFor((await manager?.estimate?.())?.quota);
+    } catch {
+      return MEDIA_BUDGET_BYTES;
+    }
+  })();
+  return budget;
+}
 
 interface StoredMedia {
   type: string;
@@ -203,7 +255,7 @@ function rememberMedia(path: string, photo: Blob, session: DeviceSession): Promi
     index.push({ path, size: bytes.byteLength, at: Date.now() });
     const { kept, dropped } = evictMedia(
       index,
-      MEDIA_BUDGET_BYTES,
+      await mediaBudget(),
       new Set(Object.keys(peekState()?.households ?? {})),
     );
     if (!isCurrent(session)) return;
@@ -218,15 +270,15 @@ function rememberMedia(path: string, photo: Blob, session: DeviceSession): Promi
   });
 }
 
-function forgetMedia(path: string, session: DeviceSession): Promise<void> {
+function forgetMedia(paths: readonly string[], session: DeviceSession): Promise<void> {
   const { storage } = session;
   return serially(async () => {
     const index = readMediaIndex(await storage.get(MEDIA_INDEX_KEY)).filter(
-      (entry) => entry.path !== path,
+      (entry) => !paths.includes(entry.path),
     );
     if (!isCurrent(session)) return;
     await storage.setMany([[MEDIA_INDEX_KEY, index]]);
-    await storage.del([mediaKey(path)]);
+    await storage.del(paths.map(mediaKey));
   }).catch((error: unknown) => {
     console.warn(`Forgetting a photo failed: ${error instanceof Error ? error.name : 'unknown'}`);
   });
@@ -257,49 +309,168 @@ export async function verifyDownloadedPhoto(downloaded: Blob): Promise<Blob | un
   }
 }
 
-const loading = new Map<string, Promise<Blob | undefined>>();
+let activeDownloads = 0;
+const waitingDownloads: (() => void)[] = [];
 
-async function fetchPhoto(path: string, session: DeviceSession): Promise<Blob | undefined> {
-  // Photos of a household that left the device are not shown (its photos were dropped with it).
-  if (!peekState()?.households[mediaHouseholdId(path)]) return undefined;
+/** Runs a download once one of the DOWNLOAD_SLOTS is free; a finished one hands its slot on. */
+async function inDownloadSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeDownloads < DOWNLOAD_SLOTS) activeDownloads += 1;
+  else await new Promise<void>((resolve) => waitingDownloads.push(resolve));
+  try {
+    return await task();
+  } finally {
+    const next = waitingDownloads.shift();
+    if (next) next();
+    else activeDownloads -= 1;
+  }
+}
+
+/** Whether some screen still wants the photo; a load nobody waits for any more is skipped. */
+type Wanted = () => boolean;
+
+async function storedMedia(path: string, session: DeviceSession): Promise<Blob | undefined> {
   const stored = await session.storage.get(mediaKey(path));
-  if (!isCurrent(session)) return undefined;
-  if (isStoredMedia(stored)) return new Blob([stored.bytes], { type: 'image/jpeg' });
+  return isStoredMedia(stored) ? new Blob([stored.bytes], { type: 'image/jpeg' }) : undefined;
+}
+
+/**
+ * Downloads, checks and keeps a file of household-media. `missing` when the server has no such
+ * file (a preview an older app never made), undefined when it cannot be loaded now.
+ */
+async function download(
+  path: string,
+  session: DeviceSession,
+  wanted?: Wanted,
+): Promise<Blob | 'missing' | undefined> {
   // A download is a read: it also runs below the minimum app version (spec 0014, AC-025).
   if (isNetworkOffline()) return undefined;
-  try {
-    // The session's signal cancels the download at sign-out or when another user signs in.
-    const downloaded = await onlineCall((transport) =>
-      transport.downloadMedia(path, session.signal),
-    );
-    const photo = await verifyDownloadedPhoto(downloaded);
-    if (!photo) {
-      console.warn('A stored photo is no usable JPEG; the placeholder shows instead');
+  return inDownloadSlot(async () => {
+    if (!isCurrent(session) || (wanted && !wanted())) return undefined;
+    try {
+      // The session's signal cancels the download at sign-out or when another user signs in.
+      const downloaded = await onlineCall((transport) =>
+        transport.downloadMedia(path, session.signal),
+      );
+      const photo = await verifyDownloadedPhoto(downloaded);
+      if (!photo) {
+        console.warn('A stored photo is no usable JPEG; the placeholder shows instead');
+        return undefined;
+      }
+      if (!isCurrent(session)) return undefined;
+      await rememberMedia(path, photo, session);
+      return photo;
+    } catch (error) {
+      if (error instanceof TransportError && error.code === 'not_found') return 'missing';
+      // Gone, foreign, cancelled or no network: no photo, the screen shows its placeholder.
+      if (!(error instanceof TransportError) && !(error instanceof OfflineError)) {
+        console.warn(`Loading a photo failed: ${error instanceof Error ? error.name : 'unknown'}`);
+      }
       return undefined;
     }
-    if (!isCurrent(session)) return undefined;
-    await rememberMedia(path, photo, session);
-    return photo;
-  } catch (error) {
-    // Gone, foreign, cancelled or no network: no photo, the screen shows its placeholder.
-    if (!(error instanceof TransportError) && !(error instanceof OfflineError)) {
-      console.warn(`Loading a photo failed: ${error instanceof Error ? error.name : 'unknown'}`);
-    }
+  });
+}
+
+/** Previews shown offline in place of their photo: the photo follows once online. */
+const standIns = new WeakSet<Blob>();
+
+async function fetchPhoto(
+  path: string,
+  session: DeviceSession,
+  wanted?: Wanted,
+): Promise<Blob | undefined> {
+  // Photos of a household that left the device are not shown (its photos were dropped with it).
+  if (!peekState()?.households[mediaHouseholdId(path)]) return undefined;
+  const stored = await storedMedia(path, session);
+  if (!isCurrent(session)) return undefined;
+  if (stored) return stored;
+  // AC-011: offline a photo seen only in a list shows as its stored preview.
+  if (isNetworkOffline()) {
+    const preview = await storedMedia(thumbPath(path), session);
+    if (preview) standIns.add(preview);
+    return preview;
+  }
+  const downloaded = await download(path, session, wanted);
+  return downloaded === 'missing' ? undefined : downloaded;
+}
+
+/** Previews this session made or tried to upload: never asked for or uploaded again. */
+const backfilled = new Set<string>();
+
+/** The preview made from the photo, or undefined where the platform cannot draw it. */
+async function makeThumb(photo: Blob): Promise<Blob | undefined> {
+  try {
+    return await preparePhoto(photo, THUMB_MAX_SIDE, THUMB_QUALITY);
+  } catch {
     return undefined;
   }
 }
 
-/** The photo from the device storage, else downloaded (online) and stored; undefined if neither. */
-export function loadPhoto(path: string): Promise<Blob | undefined> {
+/**
+ * The preview from the device, else downloaded; a photo without one (spec 0071, decision 4) gets
+ * it here: the photo is loaded (device, else server), scaled down, kept and uploaded once. Offline
+ * a stored photo gives the preview without the network. Where no preview can be made, the photo
+ * itself shows.
+ */
+async function fetchThumb(
+  path: string,
+  session: DeviceSession,
+  wanted?: Wanted,
+): Promise<Blob | undefined> {
+  if (!peekState()?.households[mediaHouseholdId(path)]) return undefined;
+  const thumb = thumbPath(path);
+  const tried = `${session.epoch}:${thumb}`;
+  const stored = await storedMedia(thumb, session);
+  if (!isCurrent(session)) return undefined;
+  if (stored) return stored;
+  if (!backfilled.has(tried) && !isNetworkOffline()) {
+    const downloaded = await download(thumb, session, wanted);
+    if (downloaded !== 'missing') return downloaded;
+  }
+  const photo = await loadPhoto(path);
+  if (!photo || !isCurrent(session)) return undefined;
+  const small = await makeThumb(photo);
+  if (!small) {
+    backfilled.add(tried);
+    return photo;
+  }
+  if (!isCurrent(session)) return undefined;
+  await rememberMedia(thumb, small, session);
+  if (!backfilled.has(tried) && !isNetworkOffline()) {
+    backfilled.add(tried);
+    try {
+      await onlineCall((transport) => transport.uploadMedia(thumb, small));
+    } catch (error) {
+      // Another device was faster, no permission, no network: this device keeps its own copy.
+      console.warn(
+        `Uploading a preview failed: ${error instanceof TransportError ? error.code : 'unknown'}`,
+      );
+    }
+  }
+  return small;
+}
+
+const loading = new Map<string, Promise<Blob | undefined>>();
+
+function requestPhoto(path: string, size: PhotoSize, wanted?: Wanted): Promise<Blob | undefined> {
   const session = deviceSession();
   if (!session) return Promise.resolve(undefined);
   // Per session: a load the previous user began is never handed to the next one.
-  const key = `${session.epoch}:${path}`;
+  const key = `${session.epoch}:${storagePath(path, size)}`;
   const running = loading.get(key);
   if (running) return running;
-  const task = fetchPhoto(path, session).finally(() => loading.delete(key));
+  const task = (
+    size === 'thumb' ? fetchThumb(path, session, wanted) : fetchPhoto(path, session, wanted)
+  ).finally(() => loading.delete(key));
   loading.set(key, task);
   return task;
+}
+
+/**
+ * The photo (or its preview) from the device storage, else downloaded (online) and stored;
+ * undefined if neither.
+ */
+export function loadPhoto(path: string, size: PhotoSize = 'full'): Promise<Blob | undefined> {
+  return requestPhoto(path, size);
 }
 
 /** What a screen shows for a photo: `uri` once it is there (blob: URL), `loading` while fetched. */
@@ -316,6 +487,8 @@ interface ShownPhoto {
   refs: number;
   view: PhotoView;
   fetching: boolean;
+  /** The view shows the preview offline in place of the photo (AC-011). */
+  standIn: boolean;
 }
 
 // The photos on screen are an external store for useSyncExternalStore: every change replaces the
@@ -343,9 +516,9 @@ export function subscribePhotos(onChange: () => void): () => void {
 }
 
 /** The current view of a photo; the same object until it changes. */
-export function photoView(path: string | undefined): PhotoView {
+export function photoView(path: string | undefined, size: PhotoSize = 'full'): PhotoView {
   if (!path) return NO_PHOTO;
-  return shown.get(path)?.view ?? LOADING;
+  return shown.get(storagePath(path, size))?.view ?? LOADING;
 }
 
 function unkeep(path: string): void {
@@ -360,19 +533,25 @@ function drop(path: string, entry: ShownPhoto): void {
   if (entry.view.uri) URL.revokeObjectURL(entry.view.uri);
 }
 
-function fetchShown(path: string, entry: ShownPhoto): void {
+function fetchShown(path: string, size: PhotoSize, key: string, entry: ShownPhoto): void {
   if (entry.fetching) return;
   entry.fetching = true;
   const session = deviceSession();
-  void loadPhoto(path).then((photo) => {
+  // A photo scrolled away before its download's turn is not loaded (spec 0071, REQ-002).
+  const wanted = () => shown.get(key) === entry && entry.refs > 0;
+  void requestPhoto(path, size, wanted).then((photo) => {
     entry.fetching = false;
     // Every screen let go meanwhile: no URL to create.
-    if (shown.get(path) !== entry || entry.refs === 0) return;
+    if (shown.get(key) !== entry || entry.refs === 0) return;
+    // A stand-in stays until its photo is there.
+    if (!photo && entry.view.uri) return;
+    if (entry.view.uri) URL.revokeObjectURL(entry.view.uri);
+    entry.standIn = photo ? standIns.has(photo) : false;
     entry.view = photo ? { uri: URL.createObjectURL(photo), loading: false } : NO_PHOTO;
     // The URL belongs to the session that loaded it: sign-out revokes it.
     if (photo && session) {
       session.signal.addEventListener('abort', () => {
-        drop(path, entry);
+        drop(key, entry);
         notifyPhotos();
       });
     }
@@ -385,15 +564,18 @@ function fetchShown(path: string, entry: ShownPhoto): void {
  * there; a photo that could not be loaded is tried again. Returns the release; after the last
  * screen let go the photo is kept for the next one, up to `KEPT_PHOTOS`.
  */
-export function showPhoto(path: string): () => void {
+export function showPhoto(photoPath: string, size: PhotoSize = 'full'): () => void {
+  const path = storagePath(photoPath, size);
   let entry = shown.get(path);
   if (!entry) {
-    entry = { refs: 0, view: LOADING, fetching: false };
+    entry = { refs: 0, view: LOADING, fetching: false, standIn: false };
     shown.set(path, entry);
   }
   entry.refs += 1;
   unkeep(path);
-  if (!entry.view.uri) fetchShown(path, entry);
+  if (!entry.view.uri || (entry.standIn && !isNetworkOffline())) {
+    fetchShown(photoPath, size, path, entry);
+  }
   const held = entry;
   let released = false;
   return () => {
@@ -423,18 +605,18 @@ export function showPhoto(path: string): () => void {
  * A stored photo for an Image: `uri` once it is there (blob: URL), `loading` while it is fetched.
  * Offline only photos loaded before show (AC-011); back online it tries again.
  */
-export function usePhoto(path: string | undefined): PhotoView {
+export function usePhoto(path: string | undefined, size: PhotoSize = 'full'): PhotoView {
   const offline = useOffline();
   const view = useSyncExternalStore(
     subscribePhotos,
-    () => photoView(path),
-    () => photoView(path),
+    () => photoView(path, size),
+    () => photoView(path, size),
   );
   // `offline` re-runs the effect, so a photo that could not be loaded is tried again online.
   useEffect(() => {
     if (!path) return;
-    return showPhoto(path);
-  }, [path, offline]);
+    return showPhoto(path, size);
+  }, [path, size, offline]);
   return view;
 }
 
@@ -477,22 +659,28 @@ function writePhotoPath(table: PhotoTable, id: Id, photoPath: string | undefined
   });
 }
 
-/** Deleting a file must not fail the action that made it unused; a leftover file is logged. */
+/**
+ * Deleting a file must not fail the action that made it unused; a leftover file is logged (the
+ * nightly sweep takes it). Its preview goes with it.
+ */
 export async function removeQuietly(path: string): Promise<void> {
+  const paths = [path, thumbPath(path)];
   try {
-    await onlineCall((transport) => transport.removeMedia([path]));
+    await onlineCall((transport) => transport.removeMedia(paths));
   } catch (error) {
     console.warn(
       `Removing a photo failed: ${error instanceof TransportError ? error.code : 'unknown'}`,
     );
   }
   const session = deviceSession();
-  if (session) await forgetMedia(path, session);
+  if (session) await forgetMedia(paths, session);
 }
 
 /**
  * Uploads a prepared JPEG under a new name in the row's folder and keeps it on the device; returns
- * its path. German messages from toPhotoError. Also the poster of a recipe video (spec 0046).
+ * its path. Its preview follows; a preview that fails is made later by the device that shows it
+ * (spec 0071, decision 4). German messages from toPhotoError. Also the poster of a recipe video
+ * (spec 0046).
  */
 export async function uploadPhoto(
   householdId: Id,
@@ -508,6 +696,17 @@ export async function uploadPhoto(
   }
   const session = deviceSession();
   if (session) await rememberMedia(path, photo, session);
+  const small = await makeThumb(photo);
+  if (small) {
+    try {
+      await onlineCall((transport) => transport.uploadMedia(thumbPath(path), small));
+      if (session) await rememberMedia(thumbPath(path), small, session);
+    } catch (error) {
+      console.warn(
+        `Uploading a preview failed: ${error instanceof TransportError ? error.code : 'unknown'}`,
+      );
+    }
+  }
   return path;
 }
 

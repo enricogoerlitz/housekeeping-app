@@ -878,7 +878,8 @@ describe('spec 0008: deleting a recipe (REQ-012, E3 to E5)', () => {
     await fx.settle();
     await discardRecipePhoto(deletion);
     expect(fx.calls.map((call) => call.fn)).toEqual(['deleteRecipe', 'removeMedia']);
-    expect(fx.calls[1]?.args).toEqual([[PHOTO]]);
+    // Its preview goes with it (spec 0071).
+    expect(fx.calls[1]?.args).toEqual([[PHOTO, PHOTO.replace(/\.jpg$/, '.thumb.jpg')]]);
   });
 
   it('E5: after "Rückgängig" the photo stays', async () => {

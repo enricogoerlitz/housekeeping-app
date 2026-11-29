@@ -1,7 +1,7 @@
 // Own photos (spec 0004, REQ-004): upload to the household's folder, then the path
 // on the diff path, then the old file goes; nothing is left behind when a step fails. Photos once
 // loaded are kept in the device storage (bound to the user) and shown offline.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resetLocalData, startBackend, type Engine } from './backend';
 import { H, withBackend } from './backend-test-helpers';
@@ -9,6 +9,7 @@ import { switchHousehold } from './commands-household';
 import { evictMedia } from './media-cache';
 import {
   loadPhoto,
+  mediaBudgetFor,
   PHOTO_HOUSEHOLD_CHANGED_MESSAGE,
   PHOTO_UNUSABLE_MESSAGE,
   photoView,
@@ -18,6 +19,7 @@ import {
   setRecipePhoto,
   showPhoto,
   subscribePhotos,
+  thumbPath,
 } from './photos-remote';
 import { ENRICO, NADJA } from './seed/demo';
 import { getData, getState, OfflineError } from './store';
@@ -147,7 +149,7 @@ describe('setting a photo', () => {
     const second = await setPhoto('act-eislaufen', photo(2));
     expect(second).not.toBe(first);
     expect(fx.calls.map((call) => call.fn)).toEqual(['uploadMedia', 'applyChanges', 'removeMedia']);
-    expect(fx.calls[2]?.args).toEqual([[first]]);
+    expect(fx.calls[2]?.args).toEqual([[first, thumbPath(first)]]);
     expect(fx.server.media(first)).toBeUndefined();
     expect(fx.server.media(second)).toBeDefined();
     expect(await fx.storage.get(`media:${first}`)).toBeUndefined();
@@ -166,7 +168,7 @@ describe('setting a photo', () => {
     expect(error).toBeInstanceOf(Error);
     expect(fx.calls.map((call) => call.fn)).toEqual(['uploadMedia', 'applyChanges', 'removeMedia']);
     const uploaded = String(fx.calls[0]?.args[0]);
-    expect(fx.calls[2]?.args).toEqual([[uploaded]]);
+    expect(fx.calls[2]?.args).toEqual([[uploaded, thumbPath(uploaded)]]);
     expect(fx.server.media(uploaded)).toBeUndefined();
     expect(fx.server.media(old)).toBeDefined();
     expect(activity('act-eislaufen')?.photoPath).toBe(old);
@@ -596,5 +598,311 @@ describe('size budget of the stored photos', () => {
       dropped: ['h2/recipes/r/2.jpg', 'h1/activities/a/1.jpg'],
     });
     expect(evictMedia(index, 1000, new Set(['h1', 'h2'])).dropped).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 0071: previews, the device budget and throttled loading
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A canvas for node: decoding gives a 1600 × 1200 bitmap, encoding gives a JPEG (SOI, SOS) whose
+ * size grows with the canvas, so a preview is recognisably smaller than the photo.
+ */
+function stubCanvas(): { encoded: [number, number][] } {
+  const encoded: [number, number][] = [];
+  vi.stubGlobal('createImageBitmap', () =>
+    Promise.resolve({ width: 1600, height: 1200, close: () => {} }),
+  );
+  vi.stubGlobal('document', {
+    createElement: () => {
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: () => {} }),
+        toBlob: (done: (blob: Blob | null) => void, _type: string, quality: number) => {
+          encoded.push([Math.max(canvas.width, canvas.height), quality]);
+          done(
+            new Blob(
+              [new Uint8Array([0xff, 0xd8, 0xff, 0xda]), new Uint8Array(canvas.width * 10)],
+              {
+                type: 'image/jpeg',
+              },
+            ),
+          );
+        },
+      };
+      return canvas;
+    },
+  });
+  return { encoded };
+}
+
+const downloads = () =>
+  fx.calls.filter((call) => call.fn === 'downloadMedia').map((call) => call.args[0] as string);
+const uploads = () =>
+  fx.calls.filter((call) => call.fn === 'uploadMedia').map((call) => call.args[0] as string);
+
+/** Nadja's photo on an activity the old way: the photo only, no preview (an older app). */
+async function oldPhotoByNadja(id = 'act-bouldern', size = 2048): Promise<string> {
+  const wire = fx.server.transport(NADJA);
+  const path = `${H}/activities/${id}/${crypto.randomUUID()}.jpg`;
+  await wire.uploadMedia(path, photo(9, size));
+  await wire.applyChanges(H, [
+    { kind: 'patch', table: 'activities', id, changes: { photo_path: path } },
+  ]);
+  await fx.settle();
+  fx.clearCalls();
+  return path;
+}
+
+/** Shows the photo the way a screen does, waits for it, lets go again. */
+async function showOnce(
+  path: string,
+  size: 'full' | 'thumb' = 'thumb',
+): Promise<string | undefined> {
+  const release = showPhoto(path, size);
+  await fx.settle();
+  const uri = photoView(path, size).uri;
+  release();
+  await Promise.resolve();
+  return uri;
+}
+
+describe('previews for lists and cards (spec 0071, REQ-001)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('REQ-001: the preview lies next to its photo as <uuid>.thumb.jpg', () => {
+    expect(thumbPath(`${H}/recipes/r1/0b7a8f8e-2d1f-4f43-9f55-3c6f1c2b9a10.jpg`)).toBe(
+      `${H}/recipes/r1/0b7a8f8e-2d1f-4f43-9f55-3c6f1c2b9a10.thumb.jpg`,
+    );
+  });
+
+  it('REQ-001: setting a photo uploads a preview of at most 480 px (quality 0.72) next to it', async () => {
+    const { encoded } = stubCanvas();
+    await fx.startEnrico();
+    const path = await setPhoto('act-eislaufen');
+    expect(uploads()).toEqual([path, thumbPath(path)]);
+    expect(encoded).toEqual([[480, 0.72]]);
+    const stored = await fx.server.transport(NADJA).downloadMedia(thumbPath(path));
+    expect(stored.size).toBeLessThan(photo().size + 4800);
+  });
+
+  it('REQ-001: a list loads only the preview, never the photo', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    await fx.server.transport(NADJA).uploadMedia(thumbPath(path), photo(3, 100));
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(downloads()).toEqual([thumbPath(path)]);
+  });
+
+  it('decision 4: a photo without preview gets one once: photo loaded once, preview uploaded, then never again', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(fx.calls.map((call) => [call.fn, call.args[0]])).toEqual([
+      ['downloadMedia', thumbPath(path)],
+      ['downloadMedia', path],
+      ['uploadMedia', thumbPath(path)],
+    ]);
+    fx.clearCalls();
+
+    // Shown again (scrolled back, another list, the app started again): from the device.
+    for (let round = 0; round < 30; round += 1)
+      await showOnce(`${H}/activities/act-x/${round}.jpg`);
+    fx.clearCalls();
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(fx.calls).toEqual([]);
+
+    // Nadja's device finds the preview Enrico's device made.
+    const nadja = fx.server.transport(NADJA);
+    expect((await nadja.downloadMedia(thumbPath(path))).size).toBeLessThan(photo(9).size + 4800);
+  });
+
+  it('decision 4: a preview whose upload fails is not tried again on every view; the photo shows', async () => {
+    stubCanvas();
+    const engine = await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    fx.server.failNext('storage_upload', new TransportError('permanent', 'access_denied', 403));
+
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(uploads()).toEqual([thumbPath(path)]);
+    fx.clearCalls();
+    for (let round = 0; round < 5; round += 1) expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(fx.calls).toEqual([]);
+    engine.stop();
+  });
+
+  it('decision 4: without a canvas the photo itself shows and the server is asked only once', async () => {
+    vi.stubGlobal('createImageBitmap', undefined);
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(downloads()).toEqual([thumbPath(path), path]);
+    expect(uploads()).toEqual([]);
+    fx.clearCalls();
+    for (let round = 0; round < 3; round += 1) expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-011: offline the preview is made from the stored photo, without the network', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    expect(await showOnce(path, 'full')).toMatch(/^blob:/);
+    fx.clearCalls();
+    fx.environment.setOnline(false);
+    expect(await showOnce(path)).toMatch(/^blob:/);
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-011: a photo seen only in a list shows offline on its page from the stored preview', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    await fx.server.transport(NADJA).uploadMedia(thumbPath(path), photo(3, 100));
+    await showOnce(path);
+    fx.clearCalls();
+    fx.environment.setOnline(false);
+    const shown = await loadPhoto(path);
+    expect(shown?.size).toBe(photo(3, 100).size);
+    expect(fx.calls).toEqual([]);
+
+    // The page shows the preview offline; back online (usePhoto shows it again) the photo follows.
+    const offline = showPhoto(path);
+    await fx.settle();
+    const standIn = photoView(path).uri;
+    expect(standIn).toMatch(/^blob:/);
+    fx.environment.setOnline(true);
+    const online = showPhoto(path);
+    offline();
+    await fx.settle();
+    expect(downloads()).toEqual([path]);
+    expect(photoView(path).uri).toMatch(/^blob:/);
+    expect(photoView(path).uri).not.toBe(standIn);
+    online();
+  });
+
+  it('a preview of another household is never loaded, as for the photo', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const foreign = `00000000-0000-4000-8000-000000000000/activities/a/${crypto.randomUUID()}.jpg`;
+    expect(await showOnce(foreign)).toBeUndefined();
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('Risiken: removing a photo removes its preview on the server and on the device', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await setPhoto('act-eislaufen');
+    expect(await fx.storage.get(`media:${thumbPath(path)}`)).toBeDefined();
+    await removeActivityPhoto('act-eislaufen');
+    const nadja = fx.server.transport(NADJA);
+    await expect(nadja.downloadMedia(path)).rejects.toThrow();
+    await expect(nadja.downloadMedia(thumbPath(path))).rejects.toThrow();
+    expect(await fx.storage.get(`media:${thumbPath(path)}`)).toBeUndefined();
+  });
+
+  it('Risiken: signing out deletes the stored previews with the photos', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    await showOnce(path);
+    expect(await fx.storage.get(`media:${thumbPath(path)}`)).toBeDefined();
+    await resetLocalData();
+    expect(await fx.storage.get(`media:${thumbPath(path)}`)).toBeUndefined();
+  });
+});
+
+describe('the device budget (spec 0071, REQ-002)', () => {
+  it('REQ-002: 1 GB, at most half of what the browser allows', () => {
+    expect(mediaBudgetFor(undefined)).toBe(1024 * 1024 * 1024);
+    expect(mediaBudgetFor(10 * 1024 * 1024 * 1024)).toBe(1024 * 1024 * 1024);
+    expect(mediaBudgetFor(600 * 1024 * 1024)).toBe(300 * 1024 * 1024);
+  });
+
+  it('REQ-002: beyond the budget the photos go first, the previews stay longest', () => {
+    const index = [
+      { path: 'h1/recipes/r/1.thumb.jpg', size: 10, at: 1 },
+      { path: 'h1/recipes/r/1.jpg', size: 40, at: 2 },
+      { path: 'h1/recipes/r/2.thumb.jpg', size: 10, at: 3 },
+      { path: 'h1/recipes/r/2.jpg', size: 40, at: 4 },
+    ];
+    expect(evictMedia(index, 30, new Set(['h1'])).dropped).toEqual([
+      'h1/recipes/r/1.jpg',
+      'h1/recipes/r/2.jpg',
+    ]);
+    expect(evictMedia(index, 15, new Set(['h1'])).dropped).toEqual([
+      'h1/recipes/r/1.jpg',
+      'h1/recipes/r/2.jpg',
+      'h1/recipes/r/1.thumb.jpg',
+    ]);
+  });
+
+  it('AC-000: 160 photos of 400 KB (more than the old 50 MB) shown, let go and shown again: each loaded once', async () => {
+    await fx.startEnrico();
+    const wire = fx.server.transport(NADJA);
+    const paths: string[] = [];
+    for (let index = 0; index < 160; index += 1) {
+      const path = `${H}/recipes/r${index}/${crypto.randomUUID()}.jpg`;
+      await wire.uploadMedia(path, photo(index % 250, 400 * 1024));
+      paths.push(path);
+    }
+    for (const path of paths) await showOnce(path, 'full');
+    for (const path of paths) await showOnce(path, 'full');
+    expect(downloads()).toHaveLength(160);
+    expect(new Set(downloads()).size).toBe(160);
+  });
+});
+
+describe('throttled loading (spec 0071, REQ-002)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('REQ-002: at most 6 downloads at a time; a photo scrolled away before its turn is not loaded', async () => {
+    const inner = fx.server.transport(ENRICO);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asked: string[] = [];
+    const engine = await startBackend({
+      transport: {
+        ...inner,
+        downloadMedia: async (path, signal) => {
+          asked.push(path);
+          await gate;
+          return inner.downloadMedia(path, signal);
+        },
+      },
+      storage: fx.storage,
+      userId: ENRICO,
+      environment: fx.environment,
+    });
+    await fx.settle(engine);
+    const wire = fx.server.transport(NADJA);
+    const paths: string[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      const path = `${H}/recipes/r${index}/${crypto.randomUUID()}.jpg`;
+      await wire.uploadMedia(path, photo(index));
+      paths.push(path);
+    }
+    const releases = paths.map((path) => showPhoto(path, 'full'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveLength(6);
+    // Scrolled on: the last four leave the screen before their turn.
+    for (const done of releases.slice(6)) done();
+    await Promise.resolve();
+    release();
+    await fx.settle(engine);
+    expect(asked).toEqual(paths.slice(0, 6));
+    for (const path of paths.slice(0, 6)) expect(photoView(path, 'full').uri).toMatch(/^blob:/);
+    for (const done of releases.slice(0, 6)) done();
   });
 });
