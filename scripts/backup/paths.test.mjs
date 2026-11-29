@@ -10,7 +10,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { latestDaily, uploadTargets } from './paths.mjs';
+import { latestDaily, photosDue, uploadTargets } from './paths.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const script = path.join(root, 'scripts/backup/paths.mjs');
@@ -73,6 +73,27 @@ const complete = (folder, at) => [
   blob(`${folder}/manifest.json`, at),
 ];
 
+describe('photos in the backup (spec 0072, option W)', () => {
+  const at = (iso) => new Date(iso);
+  test('AC-001: the nightly backup on a Sunday holds the photos', () => {
+    assert.equal(photosDue({ prefix: '', now: at('2026-11-29T02:17:00Z') }), true);
+  });
+  test('AC-002: on a weekday the nightly backup leaves the photos out', () => {
+    for (const day of ['2026-11-30', '2026-12-02', '2026-12-05']) {
+      assert.equal(photosDue({ prefix: '', now: at(`${day}T02:17:00Z`) }), false, day);
+    }
+  });
+  test('AC-003: on the first of the month (kept 366 days) the photos are in, whatever the weekday', () => {
+    assert.equal(photosDue({ prefix: '', now: at('2026-12-01T02:17:00Z') }), true);
+  });
+  test('AC-004: a release backup always holds the photos', () => {
+    assert.equal(
+      photosDue({ prefix: 'release/v2026.11.5', now: at('2026-12-02T06:00:00Z') }),
+      true,
+    );
+  });
+});
+
 describe('latest daily backup', () => {
   const now = new Date('2026-12-14T04:47:00Z');
 
@@ -128,6 +149,14 @@ describe('CLI', () => {
     );
     assert.equal(result.status, 0, result.output);
     assert.equal(result.stdout, 'daily/2027-01-01/5-1\nmonthly/2027-01/5-1\n');
+  });
+
+  test('photos prints true or false (spec 0072)', () => {
+    const sunday = run('photos', '--prefix', '', '--now', '2026-11-29T02:17:00Z');
+    assert.equal(sunday.status, 0, sunday.output);
+    assert.equal(sunday.stdout, 'true\n');
+    const monday = run('photos', '--prefix', '', '--now', '2026-11-30T02:17:00Z');
+    assert.equal(monday.stdout, 'false\n');
   });
 
   test('targets with an invalid prefix fails as an annotation', () => {

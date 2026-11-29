@@ -15,6 +15,7 @@ import {
   chooseTime,
   day,
   showPlanWeek,
+  TODAY,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
@@ -143,8 +144,11 @@ test('AC-035, AC-037: a first time on the restaurant switches "Erinnern" on', as
 
 test('AC-028: a day chip moves the entry and the window stays open', async ({ page }) => {
   await open(page, `/kalender?eintrag=${LASAGNE}`);
-  const chips = page.locator('[data-testid^="entry-move-20"]');
-  await chips.nth(6).click();
+  // Any day but today, where Lasagne already stands (on a Sunday the seventh chip is today).
+  const chips = page.locator(
+    `[data-testid^="entry-move-20"]:not([data-testid="entry-move-${TODAY}"])`,
+  );
+  await chips.nth(5).click();
   await expect(toastMessage(page)).toContainText('→');
   await expect(tid(page, 'entry-sheet')).toBeVisible();
 });

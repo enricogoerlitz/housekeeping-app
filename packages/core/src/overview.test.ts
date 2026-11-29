@@ -180,9 +180,9 @@ describe('AC-005/AC-006/AC-011: the week strip and the planned cards', () => {
     expect(dayDots(entries, '2026-11-22', {})).toEqual([]);
   });
 
-  it('AC-011: "Alle n ›" only from four entries on', () => {
-    expect(plannedAllLabel(5)).toBe('Alle 5 ›');
-    expect(plannedAllLabel(4)).toBe('Alle 4 ›');
+  it('AC-011, spec 0071 REQ-008: "Kalender ›" only from four entries on', () => {
+    expect(plannedAllLabel(5)).toBe('Kalender ›');
+    expect(plannedAllLabel(4)).toBe('Kalender ›');
     expect(plannedAllLabel(3)).toBeUndefined();
     expect(plannedAllLabel(0)).toBeUndefined();
   });

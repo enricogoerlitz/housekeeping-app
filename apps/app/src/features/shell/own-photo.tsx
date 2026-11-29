@@ -1,4 +1,4 @@
-import { preparePhoto, usePhoto, WRITE_REJECTED_MESSAGE } from '@housekeeping/api';
+import { preparePhoto, usePhoto, WRITE_REJECTED_MESSAGE, type PhotoSize } from '@housekeeping/api';
 import type { AiImageContext } from '@housekeeping/core';
 import {
   Button,
@@ -35,10 +35,12 @@ export function OwnPhoto(
     photoPath: string | undefined;
     name: string;
     placeholderIcon: IconName;
+    /** `thumb` in lists (spec 0071, REQ-001). */
+    size?: PhotoSize;
     testID?: string;
   },
 ) {
-  const photo = usePhoto(props.photoPath);
+  const photo = usePhoto(props.photoPath, props.size);
   const source = photo.uri ? { uri: photo.uri } : undefined;
   return (
     <View

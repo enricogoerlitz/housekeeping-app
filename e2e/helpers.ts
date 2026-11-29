@@ -49,6 +49,11 @@ export function day(offset: number): ISODate {
   return addDays(TODAY, offset);
 }
 
+/** The day of next week's Monday–Sunday week with ISO weekday `weekday` (1 = Monday). */
+export function nextWeekDay(weekday: number): ISODate {
+  return addDays(startOfWeek(TODAY), 7 + weekday - 1);
+}
+
 /** ISO weekday of a date: 1 = Monday … 7 = Sunday. */
 export { isoWeekday };
 

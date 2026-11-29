@@ -200,12 +200,12 @@ export function tileEntry(
   return { entry: ranked[0], more: Math.max(0, ofDay.length - 1) };
 }
 
-/** From this many entries the planned section links "Alle n ›" into the calendar (AC-011). */
+/** From this many entries the planned section links "Kalender ›" into the calendar (AC-011). */
 export const PLANNED_ALL_FROM = 4;
 
-/** "Alle 5 ›" from four entries on; undefined below. */
+/** "Kalender ›" from four entries on (spec 0071, REQ-008; before "Alle n ›"); undefined below. */
 export function plannedAllLabel(count: number): string | undefined {
-  return count >= PLANNED_ALL_FROM ? `Alle ${count} ›` : undefined;
+  return count >= PLANNED_ALL_FROM ? 'Kalender ›' : undefined;
 }
 
 export interface TripLine {

@@ -6,6 +6,7 @@
 // with the blobs of an earlier attempt (uploads never overwrite).
 //
 //   node scripts/backup/paths.mjs targets --prefix <prefix or ''> --run-id <id-attempt> [--now <ISO>]
+//   node scripts/backup/paths.mjs photos --prefix <prefix or ''> [--now <ISO>]
 //   node scripts/backup/paths.mjs latest --blobs <az storage blob list JSON> [--now <ISO>]
 //
 // No dependencies: runs in the backup and restore-test jobs, which install no packages.
@@ -36,6 +37,16 @@ export function uploadTargets({ prefix, runId, now }) {
   const targets = [`${folder}/${runId}`];
   if (daily && daily[3] === '01') targets.push(`monthly/${daily[1]}-${daily[2]}/${runId}`);
   return targets;
+}
+
+/**
+ * Whether this backup holds the photos (spec 0072, option W): every release backup, the monthly
+ * one (the first, kept 366 days) and the nightly one on a Sunday (UTC). The other nights keep only
+ * the database; their archive has an empty photo folder.
+ */
+export function photosDue({ prefix, now }) {
+  if (prefix !== '') return true;
+  return now.getUTCDay() === 0 || now.getUTCDate() === 1;
 }
 
 /**
@@ -70,6 +81,7 @@ export function latestDaily(blobs, now, maxAgeHours = MAX_AGE_HOURS) {
 const USAGE = [
   'Aufruf:',
   "  node scripts/backup/paths.mjs targets --prefix <prefix oder ''> --run-id <id-versuch> [--now <ISO>]",
+  "  node scripts/backup/paths.mjs photos --prefix <prefix oder ''> [--now <ISO>]",
   '  node scripts/backup/paths.mjs latest --blobs <datei> [--now <ISO>]',
 ].join('\n');
 
@@ -87,13 +99,16 @@ function main() {
   const now = values.now ? new Date(values.now) : new Date();
   const usable =
     (mode === 'targets' && values.prefix !== undefined && values['run-id'] !== undefined) ||
+    (mode === 'photos' && values.prefix !== undefined) ||
     (mode === 'latest' && values.blobs !== undefined);
   if (!usable || Number.isNaN(now.getTime())) {
     console.error(USAGE);
     process.exit(2);
   }
   try {
-    if (mode === 'targets') {
+    if (mode === 'photos') {
+      console.log(String(photosDue({ prefix: values.prefix, now })));
+    } else if (mode === 'targets') {
       for (const target of uploadTargets({ prefix: values.prefix, runId: values['run-id'], now })) {
         console.log(target);
       }

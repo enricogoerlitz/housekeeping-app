@@ -23,10 +23,10 @@ const COURSE: Record<string, string> = {
 
 function RecipeCard(props: { recipe: Recipe; testID: string }) {
   const { recipe } = props;
-  const image = useRecipeImage(recipe);
+  const image = useRecipeImage(recipe, 'thumb');
   // Spec 0067, step C (B's open point): a collection without its own photo shows the collage of
   // its recipes' photos, as everywhere else (spec 0009, E14).
-  const covers = useCoverSources(recipe);
+  const covers = useCoverSources(recipe, 'thumb');
   const open = useAgentOpen();
   const collection = recipe.kind === 'collection';
   // A collection says so in its badge; its line stays empty.
@@ -72,7 +72,7 @@ function PlaceEntityCard(props: {
   testID: string;
 }) {
   const { place, kind } = props;
-  const photo = usePhoto(place.photoPath);
+  const photo = usePhoto(place.photoPath, 'thumb');
   const open = useAgentOpen();
   const meta = [
     stars(place.ratings),

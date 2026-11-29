@@ -5,6 +5,7 @@ import {
   day,
   expect,
   freshSeed,
+  nextWeekDay,
   open,
   test,
   tid,
@@ -216,7 +217,8 @@ test.describe('REQ-007: the tab swipe on the phone', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '/haushalt');
     await contentReady(page);
-    await drag(page, 300, await headingY(page, 'Diese Woche'), [
+    // "Flexibel" is there on every weekday; "Diese Woche" is empty on a Sunday.
+    await drag(page, 300, await headingY(page, 'Flexibel'), [
       [-5, -5],
       [-9, -9],
       [-14, -12],
@@ -255,7 +257,8 @@ test.describe('REQ-007: the tab swipe on the phone', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '/haushalt');
     await contentReady(page);
-    await drag(page, 300, await headingY(page, 'Diese Woche'), [
+    // "Flexibel" is there on every weekday; "Diese Woche" is empty on a Sunday.
+    await drag(page, 300, await headingY(page, 'Flexibel'), [
       [-2, -6],
       [-4, -12],
       [-6, -18],
@@ -286,7 +289,8 @@ test.describe('REQ-008: trips act only on chores', () => {
     await tid(page, `eater-${NADJA_ID}`).click();
     await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-selected', 'false');
     await tid(page, 'plan-recipe-week-next').click();
-    await tid(page, `plan-recipe-day-${day(8)}`).click();
+    // A day of next week whatever today is (day(8) lies two weeks ahead on a Sunday).
+    await tid(page, `plan-recipe-day-${nextWeekDay(2)}`).click();
     await tid(page, 'plan-recipe-later').click();
     await expect(tid(page, `eater-${ENRICO_ID}`)).toHaveAttribute('aria-selected', 'true');
     await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-selected', 'false');

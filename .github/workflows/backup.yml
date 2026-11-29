@@ -3,7 +3,8 @@
 # household-media through the S3 interface of Supabase Storage, as one tar.gz encrypted with age
 # to the public key of the environment, plus manifest.json (rows per table, photo count, checksum;
 # no data). The recipe videos are not backed up (spec 0048, decision 1: they can be saved again
-# from their TikTok link, and every night all of them would cost egress). Uploaded
+# from their TikTok link, and every night all of them would cost egress). The photos only on
+# Sundays, the first of the month and before a release (spec 0072, option W). Uploaded
 # with the identity of the environment, which may write blobs but not read or delete them; the
 # container keeps every blob immutable for 30 days.
 #
@@ -91,6 +92,9 @@ jobs:
             echo "$targets"
             echo 'EOF'
           } >> "$GITHUB_ENV"
+          # Spec 0072 (option W): photos on Sundays, the first of the month and before a release.
+          photos="$(node scripts/backup/paths.mjs photos --prefix "$PREFIX")"
+          echo "PHOTOS=$photos" >> "$GITHUB_ENV"
           sudo apt-get update -qq > /dev/null
           sudo apt-get install -y -qq age > /dev/null
           mkdir -p "$W/dump" "$W/dump/media" "$W/out"
@@ -137,7 +141,14 @@ jobs:
             exit 1
           fi
 
+      - name: Fotos heute nicht
+        if: env.PHOTOS != 'true'
+        run: |
+          # Spec 0072: the nightly egress of all photos (~8 GB a month) only once a week.
+          echo "Fotos heute nicht gesichert (nur sonntags, am Monatsersten und vor Veröffentlichungen) – das Archiv hat einen leeren Fotoordner"
+
       - name: Fotos sichern
+        if: env.PHOTOS == 'true'
         working-directory: ${{ runner.temp }}/backup/dump
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}

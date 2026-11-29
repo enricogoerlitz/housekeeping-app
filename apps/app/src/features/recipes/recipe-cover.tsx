@@ -3,6 +3,7 @@ import {
   useCollectionContents,
   usePhoto,
   useRecipeImage,
+  type PhotoSize,
 } from '@housekeeping/api';
 import {
   coverPhotos,
@@ -48,13 +49,16 @@ type ImageSource = number | { uri: string };
  * order; [] means the placeholder (also without a recipe). Always four image hooks, so the hook
  * order never changes.
  */
-export function useCoverSources(recipe: Recipe | undefined): ImageSource[] {
+export function useCoverSources(
+  recipe: Recipe | undefined,
+  size: PhotoSize = 'full',
+): ImageSource[] {
   const contents = useCollectionContents(recipe?.kind === 'collection' ? recipe.id : undefined);
   const covers = recipe ? coverPhotos(recipe, contents) : [];
-  const first = useRecipeImage(covers[0]);
-  const second = useRecipeImage(covers[1]);
-  const third = useRecipeImage(covers[2]);
-  const fourth = useRecipeImage(covers[3]);
+  const first = useRecipeImage(covers[0], size);
+  const second = useRecipeImage(covers[1], size);
+  const third = useRecipeImage(covers[2], size);
+  const fourth = useRecipeImage(covers[3], size);
   return useMemo(
     () =>
       [first, second, third, fourth].filter(
@@ -64,25 +68,27 @@ export function useCoverSources(recipe: Recipe | undefined): ImageSource[] {
   );
 }
 
+type CoverProps = { recipe: Recipe; size?: PhotoSize } & Omit<PhotoProps, 'source'>;
+
 /**
  * The cover of a recipe or a collection (E14): a recipe shows its photo or the sample photo; a
- * collection its own photo, the collage of its recipes' photos, or the stack placeholder.
+ * collection its own photo, the collage of its recipes' photos, or the stack placeholder. Small
+ * covers ask for the preview (`size="thumb"`, spec 0071).
  */
-export function RecipeCover(props: { recipe: Recipe } & Omit<PhotoProps, 'source'>) {
-  const { recipe, ...frame } = props;
-  if (recipe.kind === 'collection') return <CollectionCover recipe={recipe} {...frame} />;
-  return <PlainCover recipe={recipe} {...frame} />;
+export function RecipeCover(props: CoverProps) {
+  if (props.recipe.kind === 'collection') return <CollectionCover {...props} />;
+  return <PlainCover {...props} />;
 }
 
-function PlainCover(props: { recipe: Recipe } & Omit<PhotoProps, 'source'>) {
-  const { recipe, ...frame } = props;
-  const image = useRecipeImage(recipe);
+function PlainCover(props: CoverProps) {
+  const { recipe, size, ...frame } = props;
+  const image = useRecipeImage(recipe, size);
   return <Photo {...frame} source={image} />;
 }
 
-function CollectionCover(props: { recipe: Recipe } & Omit<PhotoProps, 'source'>) {
-  const { recipe, ...frame } = props;
-  const sources = useCoverSources(recipe);
+function CollectionCover(props: CoverProps) {
+  const { recipe, size, ...frame } = props;
+  const sources = useCoverSources(recipe, size);
   return <PhotoCollage {...frame} sources={sources} />;
 }
 

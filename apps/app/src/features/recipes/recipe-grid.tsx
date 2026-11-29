@@ -26,8 +26,9 @@ export const COLLECTION_BADGE = { label: 'Sammlung', icon: KIND_ICONS.collection
 function useCardMedia(recipe: Recipe) {
   const collection = recipe.kind === 'collection';
   const contents = useCollectionContents(collection ? recipe.id : undefined);
-  const image = useRecipeImage(recipe);
-  const images = useCoverSources(recipe);
+  // Cards and rows show the preview (spec 0071, REQ-001).
+  const image = useRecipeImage(recipe, 'thumb');
+  const images = useCoverSources(recipe, 'thumb');
   return collection
     ? {
         images,

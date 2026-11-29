@@ -110,7 +110,7 @@ export function SuggestionRow(props: {
     <ListRow
       title={suggestion.recipe.title}
       subtitle={<SuggestionLines suggestion={suggestion} />}
-      leading={<RecipeCover recipe={suggestion.recipe} width={52} height={52} />}
+      leading={<RecipeCover recipe={suggestion.recipe} size="thumb" width={52} height={52} />}
       accessibilityLabel={label}
       checked={props.checked}
       selected={props.checked}

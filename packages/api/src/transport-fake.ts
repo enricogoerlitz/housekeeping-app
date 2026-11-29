@@ -561,6 +561,8 @@ const PHOTO_FOLDERS: Record<string, string> = {
 };
 /** The file name of a photo: a new lower-case uuid per upload, always .jpg. */
 const PHOTO_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
+/** A file in household-media: a photo or its preview <uuid>.thumb.jpg (spec 0071). */
+const MEDIA_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?\.jpg$/;
 /** <household>/<activities|recipes|restaurants>/<row id>/<uuid>.jpg (private.media_household_id). */
 const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants)\/[^/]+\/([^/]+)$/;
 /** The bucket's limits: image/jpeg only, at most 2 MiB. */
@@ -2853,7 +2855,7 @@ export function createFakeServer(): FakeServer {
 
   function mediaHousehold(userId: string, path: string): string | undefined {
     const [, householdId, , file] = MEDIA_PATH.exec(path) ?? [];
-    if (!householdId || !file || !PHOTO_FILE.test(file)) return undefined;
+    if (!householdId || !file || !MEDIA_FILE.test(file)) return undefined;
     return isMember(userId, householdId) ? householdId : undefined;
   }
 
