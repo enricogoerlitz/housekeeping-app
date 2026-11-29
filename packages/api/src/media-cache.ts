@@ -22,9 +22,12 @@ export function readMediaIndex(value: unknown): MediaIndexEntry[] {
   return Array.isArray(value) ? (value as MediaIndexEntry[]) : [];
 }
 
+const isThumb = (path: string) => path.endsWith('.thumb.jpg');
+
 /**
- * Which stored photos stay: none of households no longer on the device, then the oldest go until
- * the rest fits the budget. `kept` keeps the order of the index.
+ * Which stored photos stay: none of households no longer on the device, then the oldest photos go
+ * until the rest fits the budget, previews last (spec 0071, REQ-002). `kept` keeps the order of
+ * the index.
  */
 export function evictMedia(
   index: readonly MediaIndexEntry[],
@@ -36,7 +39,9 @@ export function evictMedia(
     if (!householdIds.has(mediaHouseholdId(entry.path))) dropped.add(entry.path);
   }
   let total = index.reduce((sum, entry) => (dropped.has(entry.path) ? sum : sum + entry.size), 0);
-  for (const entry of [...index].sort((a, b) => a.at - b.at)) {
+  for (const entry of [...index].sort(
+    (a, b) => Number(isThumb(a.path)) - Number(isThumb(b.path)) || a.at - b.at,
+  )) {
     if (total <= budgetBytes) break;
     if (dropped.has(entry.path)) continue;
     dropped.add(entry.path);

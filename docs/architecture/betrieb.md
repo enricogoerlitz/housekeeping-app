@@ -378,7 +378,8 @@ Der Free-Tarif von Supabase hat **5 GB ungecachten Egress im Monat**; darüber w
 schränkt das Projekt danach bis zum nächsten Abrechnungszeitraum ein. Jede Nachtsicherung lädt
 **alle Fotos ganz** aus Supabase (der Läufer ist jede Nacht leer), dazu den Datenbank-Dump
 (einige MB). Ein Foto hat nach dem Verkleinern (höchstens 1600 px, JPEG-Qualität 0,82) meist
-0,2 bis 0,4 MB; geschätzt mit 0,3 MB und 30 Nächten (jede Veröffentlichung sichert einmal mehr):
+0,2 bis 0,4 MB, dazu sein Vorschaubild `<uuid>.thumb.jpg` (480 px, 0,04 bis 0,06 MB, Spec 0071); geschätzt
+mit 0,3 MB und 30 Nächten (jede Veröffentlichung sichert einmal mehr):
 
 | Fotos | Volumen `household-media` | Egress der Sicherung im Monat |
 | ----- | ------------------------- | ----------------------------- |

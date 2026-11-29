@@ -570,6 +570,7 @@ function RestaurantCard(props: {
             photoPath={restaurant.photoPath}
             name={restaurant.name}
             placeholderIcon={RESTAURANT_ICON}
+            size="thumb"
             width={48}
             height={48}
             testID={`restaurant-${id}`}

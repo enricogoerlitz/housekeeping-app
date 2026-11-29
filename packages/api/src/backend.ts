@@ -576,6 +576,11 @@ function subscribeSync(listener: () => void): () => void {
   };
 }
 
+/** Whether this session has pulled from the server at least once (its cache is current). */
+export function hasPulledThisSession(): boolean {
+  return currentSyncState.lastSyncedAt !== undefined;
+}
+
 /** Sync status for a small indicator; without an engine idle and not ready. */
 export function useSyncState(): SyncState {
   return useSyncExternalStore(

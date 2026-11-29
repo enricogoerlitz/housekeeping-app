@@ -90,6 +90,14 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     expect(onlyVideos.remove.mock.calls).toEqual([['household-videos', [VIDEO]]]);
   });
 
+  it('spec 0071, decision 4: deletes orphan previews (<uuid>.thumb.jpg) with the photos', async () => {
+    const d = deps();
+    const preview = ORPHAN.replace(/\.jpg$/, '.thumb.jpg');
+    const response = await handler(await request({ names: [ORPHAN, preview] }), d);
+    expect(response.status).toBe(200);
+    expect(d.remove).toHaveBeenCalledWith('household-media', [ORPHAN, preview]);
+  });
+
   it('removes in chunks of 100', async () => {
     const d = deps();
     const names = Array.from({ length: 250 }, (_, index) =>
@@ -122,6 +130,10 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     ['no names', { names: [] }],
     ['no names and no videos', { names: [], videos: [] }],
     ['a name outside the photo folders', { names: [`${HOUSEHOLD}/other/${ROW}/x.jpg`] }],
+    [
+      'a preview name the app never builds',
+      { names: [ORPHAN.replace(/\.jpg$/, '.thumb.thumb.jpg')] },
+    ],
     ['a photo name as a video', { names: [], videos: [ORPHAN] }],
     ['a video name as a photo', { names: [VIDEO] }],
     ['a path that climbs up', { names: [`${HOUSEHOLD}/recipes/../../etc/passwd`] }],

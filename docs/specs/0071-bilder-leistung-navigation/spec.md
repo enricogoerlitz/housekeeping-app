@@ -27,6 +27,12 @@ Fehler: Fotos werden ohne Browser-Cache (`no-store`) geladen, das Gerätebudget 
 und vermutlich lädt eine Ansicht (Agent-Chat mit Karten, „Endlos-Laden“, Spec 0069 REQ-012) dieselben Fotos immer
 wieder. Supabase sperrt ab 29.12.2026 (HTTP 402), wenn der Verbrauch über dem Kontingent bleibt.
 
+**Ursache (lokal nachgestellt, 29.11.):** 600 Rezepte mit Foto (~257 MB, wie Produktion: 609 Rezepte, 680 Dateien,
+232 MB). Rezeptliste am Desktop: erstes Durchscrollen 591 Downloads / 253 MB, zurück nach oben 478 / 205 MB, erneut
+nach unten 478 / 205 MB, nach Neuladen wieder 253 MB. Der Gerätespeicher (50 MB, ältestes zuerst raus) fasst nur
+~120 Fotos: jedes neue verdrängt ein altes, das beim Zurückscrollen neu geladen wird. Jeder Listendurchlauf kostet je
+Gerät 200–250 MB. Der Agent ist nicht die Ursache.
+
 ## Anforderungen
 
 **REQ-000 — Jedes Foto nur einmal laden.** Ein Foto, das auf dem Gerät liegt, wird nie erneut geladen; gleiche
@@ -36,15 +42,16 @@ gleichzeitige Anfragen werden zusammengelegt; Agent-Karten nutzen denselben Ger�
 - AC-000: Angenommen ein Chat mit 10 Rezeptkarten · Wenn der Agent antwortet und Enrico den Chat zweimal öffnet ·
   Dann wird jedes Foto höchstens einmal vom Server geladen
 
-**REQ-001 — Vorschaubilder.** Beim Hochladen entsteht neben dem Foto ein Vorschaubild (~400 px, ~30 KB); Listen,
-Kacheln und Karten laden nur das Vorschaubild, die Detailseite das große Foto. Bestehende Fotos bekommen Vorschaubilder
-per einmaligem Lauf.
+**REQ-001 — Vorschaubilder.** Beim Hochladen entsteht neben dem Foto ein Vorschaubild (480 px, ~40–60 KB,
+Entscheidung 5); Listen, Kacheln und Karten laden nur das Vorschaubild, die Detailseite das große Foto. Bestehende
+Fotos bekommen ihr Vorschaubild von der App selbst (Entscheidung 4): fehlt es, lädt die App einmal das große Foto,
+verkleinert es und lädt das Vorschaubild hoch.
 
 - AC-001: Angenommen 600 Rezepte mit Foto · Wenn Enrico die Rezeptliste ganz durchscrollt · Dann werden nur
-  Vorschaubilder geladen (Summe < 25 MB)
+  Vorschaubilder geladen (Summe < 40 MB, einmal je Gerät; Entscheidung 5)
 
-**REQ-002 — Gerätespeicher für Bilder.** Budget von 50 MB auf 500 MB (persistenter Speicher anfragen); Vorschaubilder
-bleiben bevorzugt; Abmelden löscht alles wie heute. Nachladen beim Scrollen gedrosselt und abbrechbar.
+**REQ-002 — Gerätespeicher für Bilder.** Budget von 50 MB auf 1 GB (Enrico, 29.11.; höchstens die Hälfte dessen, was
+der Browser erlaubt; persistenten Speicher anfragen); Vorschaubilder bleiben bevorzugt; Abmelden löscht alles wie heute. Nachladen beim Scrollen gedrosselt und abbrechbar.
 
 - AC-002: Angenommen alle Vorschaubilder sind einmal geladen · Wenn Enrico mischt und erneut scrollt · Dann wird kein
   Vorschaubild erneut vom Server geladen
@@ -77,23 +84,67 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 1. Eigene Vorschaubilder statt Supabase-Bildtransformationen (günstiger, offline nutzbar).
 2. Browser-/CDN-Cache bleibt aus (Abmelden muss alles löschen); Cachen nur im eigenen Gerätespeicher.
 3. Egress nach dem Umbau eine Woche beobachten (Supabase-Dashboard) und in der Spec festhalten.
+4. Vorschaubild liegt neben dem Foto als `<uuid>.thumb.jpg` (gleicher Ordner, gleiche Policies; Migration erweitert
+   die Namensprüfung und den nächtlichen Aufräumlauf: ein Vorschaubild gehört zu seinem Foto). Bestand: die App
+   erzeugt fehlende Vorschaubilder selbst (Enrico, 29.11., Option A) statt eines Skripts mit Server-Key; das deckt
+   auch Fotos alter App-Versionen ab. Gleichzeitige Uploads desselben Vorschaubilds: der zweite scheitert still.
+5. Vorschaubild 480 px bei Qualität 0,72 statt ~400 px: am iPhone ist eine Kachel ~540 Pixel breit, 400 px würden
+   hochskaliert und weich. Safari kodiert dichter Essensfotos zu ~60 KB (Chrome ~40 KB) – gut 6× weniger als das Foto (~340 KB) und
+   dank Gerätespeicher nur einmal je Gerät. AC-001 daher < 40 MB statt < 25 MB (Copilot, 29.11.; Enrico kann es
+   kippen).
+6. Die 50 MB waren unsere eigene Grenze (`MEDIA_BUDGET_BYTES`), keine des Browsers; Safari und Chrome erlauben einer
+   installierten Web-App einen großen Teil des freien Speichers (`navigator.storage.estimate()`).
 
 ## Risiken
 
-| Risiko                               | Gegenmaßnahme                                  | Test          |
-| ------------------------------------ | ---------------------------------------------- | ------------- |
-| Vorschaubild eines fremden Haushalts | gleiche Pfade/Policies wie das Foto            | pgTAP Storage |
-| Gerät voll                           | Budget, älteste zuerst, Fehler ruhig behandeln | Unit          |
-| Abmelden lässt Fotos zurück          | Löschen wie heute, inkl. Vorschaubilder        | api-Test      |
+| Risiko                                                             | Gegenmaßnahme                                                                               | Test                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                               | gleiche Pfade/Policies wie das Foto                                                         | pgTAP Storage                                |
+| Gerät voll                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                              | Unit                                         |
+| Abmelden lässt Fotos zurück                                        | Löschen wie heute, inkl. Vorschaubilder                                                     | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                  | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                              | still; das große Foto wird verkleinert gezeigt                                              | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig) | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt | api-Test                                     |
 
 ## Umsetzung
 
-- [ ] 0. Ursache 28.11. finden, jedes Foto nur einmal laden (AC-000) – vor dem 29.12.2026
-- [ ] 1. Vorschaubilder + einmaliger Lauf für Bestand (AC-001)
-- [ ] 2. Budget 500 MB, gedrosseltes Nachladen (AC-002)
-- [ ] 3. Videos erst beim Abspielen
+- [x] 0. Ursache 28.11. finden, jedes Foto nur einmal laden (AC-000) – vor dem 29.12.2026
+- [x] 1. Vorschaubilder + Nachrüsten des Bestands durch die App (AC-001, Entscheidung 4)
+- [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002)
+- [x] 3. Videos erst beim Abspielen – war schon so (Spec 0046, AC-009/010: Galerie zeigt das Poster, das Video lädt
+      erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
 - [ ] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf
 - [ ] 5. Serien für Rezepte und Restaurants
 - [ ] 6. Übersicht
 - [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
+
+## Nachweis (Aufgaben 0–3, 29.11.2026)
+
+- **Mitschnitt lokal** (`tmp/0071/capture.mjs`, Chromium, Desktop, Rezeptliste mit Playwright durchgescrollt):
+
+  | Schritt                         | vorher (600 Fotos, 50 MB) | nachher (900 Fotos, ohne Vorschaubilder)           | zweites Gerät             |
+  | ------------------------------- | ------------------------- | -------------------------------------------------- | ------------------------- |
+  | ganz nach unten                 | 591 Downloads, 253 MB     | 758 Fotos + 758 Vorschaubilder hochgeladen, 325 MB | 894 Vorschaubilder, 48 MB |
+  | zurück nach oben                | 478, 205 MB               | 136, 58 MB (beim schnellen Scrollen übersprungene) | 0                         |
+  | erneut nach unten               | 478, 205 MB               | 0                                                  | –                         |
+  | App neu geladen, durchgescrollt | 253 MB                    | 0                                                  | –                         |
+
+  Das erste Gerät rüstet den Bestand einmal nach (einmalig ~Bestandsgröße), danach lädt kein Gerät mehr ein Foto
+  doppelt; jedes weitere Gerät lädt nur Vorschaubilder.
+
+- **iPhone-Simulator** (Safari, hell/dunkel): Kacheln aus Vorschaubildern scharf, Detailseite mit großem Foto; Safari
+  hat 15 fehlende Vorschaubilder selbst erzeugt und hochgeladen (Ø 59 KB). Desktop (Playwright): Liste und Detailseite
+  wie vorher.
+- **Tests:** `photos-remote.backend.test.ts` (AC-000, REQ-001, Entscheidung 4, REQ-002, Risiken; zuerst rot: 12 Fehler,
+  AC-000 mit 320 statt 160 Downloads), pgTAP `media_thumbs.test.sql` (16; zuerst rot: 4), `pnpm test`, `pnpm lint`,
+  `pnpm typecheck`, `pnpm exec supabase test db` (2840) grün.
+- **Security-Check** (Diff dieser PR): 1 hoch (Aufräumlauf, behoben), 1 niedrig (Nachrüsten mit altem Cache, behoben),
+  3 Hinweise: Sitzungsprüfung vor dem Upload (behoben); Mitglieder können per API ein beliebiges JPEG als Vorschaubild
+  ablegen (gleiche Vertrauensstufe wie Fotos, angenommen); bis 1 GB Fotos auf dem Gerät bis zum Abmelden (Entscheidung
+  6, angenommen).
+- **Offen:** eine Woche Egress im Supabase-Dashboard beobachten (Entscheidung 3). Nebenbefund: die Nachtsicherung
+  lädt jede Nacht alle Fotos (heute 232 MB, mit Vorschaubildern ~280 MB → ~8 GB **ungecachter** Egress im Monat;
+  Schwelle 100 MB in `docs/architecture/betrieb.md` überschritten) – inkrementelle Sicherung als eigene Spec. Ein Video, das zweimal abgespielt
+  wird, lädt zweimal (bewusst nicht auf dem Gerät gespeichert, Spec 0046).

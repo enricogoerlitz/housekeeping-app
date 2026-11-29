@@ -58,7 +58,7 @@ export function PlaceTile(props: {
   testID: string;
 }) {
   const { isPhone } = useBreakpoint();
-  const photo = usePhoto(props.photoPath);
+  const photo = usePhoto(props.photoPath, 'thumb');
   return (
     <MediaCard
       testID={props.testID}

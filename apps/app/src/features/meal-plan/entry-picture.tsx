@@ -38,7 +38,7 @@ export function EntryPicture(props: Frame & { entry: MealPlanEntry }) {
 
 function RestaurantPicture(props: Frame & { restaurant?: Restaurant }) {
   const { restaurant, ...frame } = props;
-  const photo = usePhoto(restaurant?.photoPath);
+  const photo = usePhoto(restaurant?.photoPath, 'thumb');
   return (
     <Photo
       source={photo.uri ? { uri: photo.uri } : undefined}
@@ -50,7 +50,7 @@ function RestaurantPicture(props: Frame & { restaurant?: Restaurant }) {
 
 function ActivityPicture(props: Frame & { activity?: Activity }) {
   const { activity, ...frame } = props;
-  const photo = usePhoto(activity?.photoPath);
+  const photo = usePhoto(activity?.photoPath, 'thumb');
   // Its own symbol or its kind's, as in the calendar and the list (spec 0041, AC-005).
   const icon = useActivityIcon(activity);
   return (
@@ -60,7 +60,7 @@ function ActivityPicture(props: Frame & { activity?: Activity }) {
 
 function RecipePicture(props: Frame & { recipe?: Recipe }) {
   const { recipe, ...frame } = props;
-  const sources = useCoverSources(recipe);
+  const sources = useCoverSources(recipe, 'thumb');
   return (
     <PhotoCollage
       sources={sources}

@@ -113,7 +113,9 @@ export function ContentsSection(props: {
                   key={content.row.id}
                   testID={`collection-content-${content.recipe.id}`}
                   title={collectionContentLabel(content)}
-                  leading={<RecipeCover recipe={content.recipe} width={44} height={44} />}
+                  leading={
+                    <RecipeCover recipe={content.recipe} size="thumb" width={44} height={44} />
+                  }
                   onPress={() => props.onOpen(content.recipe.id)}
                 />
               ))}
