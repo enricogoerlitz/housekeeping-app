@@ -282,8 +282,14 @@ test.describe('phone', () => {
       await expect(tid(page, `week-slot-${NEIGHBOUR}-${slot}`)).toBeVisible();
     }
     const lunch = tid(page, `week-slot-${NEIGHBOUR}-${SLOT_LUNCH}`);
-    await touch.move(await centerOf(lunch));
-    await expect(tid(page, 'drag-label')).toHaveText(moveTargetLabel(NEIGHBOUR, 'Mittag'));
+    // On a Sunday the neighbour is the day above: near the top edge the week scrolls along while
+    // dragging, so the finger follows the target until it is over it.
+    await expect
+      .poll(async () => {
+        await touch.move(await centerOf(lunch));
+        return tid(page, 'drag-label').textContent();
+      })
+      .toBe(moveTargetLabel(NEIGHBOUR, 'Mittag'));
     await touch.lift();
 
     await expect(toastMessage(page)).toHaveText(lasagneToast(NEIGHBOUR, 'Mittag'));
