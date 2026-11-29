@@ -70,6 +70,14 @@ Input-Fotos als Titelbild wählen.
 
 **REQ-008 — Übersicht.** „Alle n ›“ heißt „Kalender ›“; Wischen ganz unten auf der Übersicht wechselt die Tage.
 
+**REQ-010 — Übersicht: Nachbartag beim Wischen.** Am Handy folgt die Übersicht beim seitlichen Wischen dem Finger,
+und der vorige oder nächste Tag steht schon daneben, wie beim Wischen zwischen „Rezepte“ und „Restaurants“ (Spec 0034,
+REQ-007). Quelle: Enrico, 29.11. Offline: offline vollständig (liest nur den Gerätespeicher).
+
+- AC-005: Angenommen die Übersicht zeigt Sonntag · Wenn Enrico nach links wischt und den Finger hält · Dann steht der
+  Montag neben dem Sonntag und folgt dem Finger; beim Loslassen über der Schwelle zeigt die Übersicht Montag
+- AC-006: Angenommen Enrico wischt nur ein kleines Stück · Wenn er loslässt · Dann federt der Sonntag zurück
+
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
 Zurückwischen sofort (kein Einfrieren am Handy).
@@ -121,6 +129,14 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster
       Tag, Wischen in der Kartenreihe scrollt die Reihe und lässt den Tag stehen
 - [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
+- [x] 8. Übersicht: Nachbartag beim Wischen (AC-005, AC-006) – die Übersicht nutzt das Tab-Wischen mit Vorschau (`tabSwipe`
+      über gestern/heute/morgen, `PagePreview` mit dem Nachbartag); die Wischfläche aus Aufgabe 6 (`Screen swipe`) ist
+      damit überflüssig und entfernt. Nachweis: core `overview.test.ts` REQ-010 (zuerst rot); iPhone-Simulator: im
+      langsamen Wischen steht „Geplant am Montag“ schon neben dem Sonntag, Loslassen zeigt Montag, zurück und ganz unten
+      ebenso; Wischen auf der Kartenreihe scrollt nur die Reihe. Nachbesserung (Enrico, 29.11.): nach dem Einrasten federte
+      der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
+      `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
+      Bewegung nach dem Einrasten)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)

@@ -6,16 +6,16 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
-  addDays,
   addPresetSlot,
   entriesForDay,
   overviewSections,
   overviewSubline,
+  overviewSwipeDays,
   overviewTitle,
   shiftOverview,
   type ISODate,
 } from '@housekeeping/core';
-import { Screen, ScreenHeader, Text, useBreakpoint } from '@housekeeping/ui';
+import { Screen, ScreenHeader, tabSwipe, Text, useBreakpoint } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -25,7 +25,7 @@ import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useHandedHousehold } from '@/lib/addressed';
-import { usePageParams } from '@/lib/url-state';
+import { PagePreview, usePageParams } from '@/lib/url-state';
 import { TripWindowHost } from '@/features/trips/trip-window';
 
 import { DayStrip } from './day-strip';
@@ -156,12 +156,24 @@ export function TodayScreen() {
   if (!twoColumns) {
     return (
       // Phones: a swipe to the left shows the next day, to the right the previous one (spec 0034,
-      // REQ-005), anywhere on the page, also below its end (spec 0071, REQ-008); rows that scroll
-      // sideways keep their own swipe.
+      // REQ-005), anywhere on the page (spec 0071, REQ-008), with the neighbouring day beside it
+      // while the finger moves (REQ-010), like the view tabs; rows that scroll sideways keep
+      // their own swipe.
       <Screen
         testID="today-screen"
         header={header}
-        swipe={{ enabled: isPhone, onSwipe: (step) => show(addDays(shown, step)) }}
+        tabSwipe={
+          isPhone
+            ? tabSwipe(overviewSwipeDays(shown), shown, show, (day) => (
+                <PagePreview
+                  page="uebersicht"
+                  params={{ ...address.params, tag: day === today ? undefined : day }}
+                >
+                  <TodayScreen />
+                </PagePreview>
+              ))
+            : undefined
+        }
       >
         {offlineHint}
         {nav}

@@ -9,6 +9,7 @@ import {
   overviewNav,
   overviewSection,
   overviewSubline,
+  overviewSwipeDays,
   plannedAllLabel,
   shiftOverview,
   tileEntry,
@@ -423,5 +424,23 @@ describe('overviewTitle, short form (spec 0057, REQ-005)', () => {
     expect(overviewTitle('2027-06-01', '2027-06-01', 'short')).toBe('Di., 1. Juni');
     expect(overviewTitle('2027-07-01', '2027-07-01', 'short')).toBe('Do., 1. Juli');
     expect(overviewTitle('2027-09-01', '2027-09-01', 'short')).toBe('Mi., 1. Sept.');
+  });
+});
+
+describe('spec 0071, REQ-010: the days beside the overview while swiping', () => {
+  it('AC-005: the day before and the day after stand beside the shown day', () => {
+    expect(overviewSwipeDays('2026-11-29')).toEqual([
+      { value: '2026-11-28' },
+      { value: '2026-11-29' },
+      { value: '2026-11-30' },
+    ]);
+  });
+
+  it('AC-005: across a month and a year', () => {
+    expect(overviewSwipeDays('2027-01-01').map((day) => day.value)).toEqual([
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+    ]);
   });
 });
