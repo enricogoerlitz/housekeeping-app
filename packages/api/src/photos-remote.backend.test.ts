@@ -738,6 +738,23 @@ describe('previews for lists and cards (spec 0071, REQ-001)', () => {
     engine.stop();
   });
 
+  it('security check 0071: a photo no row names any more (removed on another device) gets no preview uploaded', async () => {
+    stubCanvas();
+    await fx.startEnrico();
+    const path = await oldPhotoByNadja();
+    expect(await showOnce(path, 'full')).toMatch(/^blob:/);
+    // Nadja removes the photo; Enrico's device still has the file stored.
+    await fx.server
+      .transport(NADJA)
+      .applyChanges(H, [
+        { kind: 'patch', table: 'activities', id: 'act-bouldern', changes: { photo_path: null } },
+      ]);
+    await fx.settle();
+    fx.clearCalls();
+    await showOnce(path);
+    expect(uploads()).toEqual([]);
+  });
+
   it('decision 4: without a canvas the photo itself shows and the server is asked only once', async () => {
     vi.stubGlobal('createImageBitmap', undefined);
     await fx.startEnrico();

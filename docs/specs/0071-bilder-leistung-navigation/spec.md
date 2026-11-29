@@ -97,13 +97,15 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 
 ## Risiken
 
-| Risiko                                | Gegenmaßnahme                                  | Test          |
-| ------------------------------------- | ---------------------------------------------- | ------------- |
-| Vorschaubild eines fremden Haushalts  | gleiche Pfade/Policies wie das Foto            | pgTAP Storage |
-| Gerät voll                            | Budget, älteste zuerst, Fehler ruhig behandeln | Unit          |
-| Abmelden lässt Fotos zurück           | Löschen wie heute, inkl. Vorschaubilder        | api-Test      |
-| Vorschaubild bleibt nach Löschen      | mit dem Foto löschen; Aufräumlauf als Netz     | api, pgTAP    |
-| Nachträgliches Vorschaubild scheitert | still; das große Foto wird verkleinert gezeigt | api-Test      |
+| Risiko                                                             | Gegenmaßnahme                                                                               | Test                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                               | gleiche Pfade/Policies wie das Foto                                                         | pgTAP Storage                                |
+| Gerät voll                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                              | Unit                                         |
+| Abmelden lässt Fotos zurück                                        | Löschen wie heute, inkl. Vorschaubilder                                                     | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                  | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                              | still; das große Foto wird verkleinert gezeigt                                              | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig) | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt | api-Test                                     |
 
 ## Umsetzung
 
@@ -138,6 +140,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 - **Tests:** `photos-remote.backend.test.ts` (AC-000, REQ-001, Entscheidung 4, REQ-002, Risiken; zuerst rot: 12 Fehler,
   AC-000 mit 320 statt 160 Downloads), pgTAP `media_thumbs.test.sql` (16; zuerst rot: 4), `pnpm test`, `pnpm lint`,
   `pnpm typecheck`, `pnpm exec supabase test db` (2840) grün.
+- **Security-Check** (Diff dieser PR): 1 hoch (Aufräumlauf, behoben), 1 niedrig (Nachrüsten mit altem Cache, behoben),
+  3 Hinweise: Sitzungsprüfung vor dem Upload (behoben); Mitglieder können per API ein beliebiges JPEG als Vorschaubild
+  ablegen (gleiche Vertrauensstufe wie Fotos, angenommen); bis 1 GB Fotos auf dem Gerät bis zum Abmelden (Entscheidung
+  6, angenommen).
 - **Offen:** eine Woche Egress im Supabase-Dashboard beobachten (Entscheidung 3). Nebenbefund: die Nachtsicherung
   lädt jede Nacht alle Fotos (heute 232 MB, mit Vorschaubildern ~280 MB → ~8 GB **ungecachter** Egress im Monat;
   Schwelle 100 MB in `docs/architecture/betrieb.md` überschritten) – inkrementelle Sicherung als eigene Spec. Ein Video, das zweimal abgespielt

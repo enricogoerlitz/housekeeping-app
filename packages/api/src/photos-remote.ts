@@ -20,6 +20,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import {
   deviceSession,
+  hasPulledThisSession,
   isNetworkOffline,
   onlineCall,
   WRITE_REJECTED_MESSAGE,
@@ -396,6 +397,24 @@ async function fetchPhoto(
 /** Previews this session made or tried to upload: never asked for or uploaded again. */
 const backfilled = new Set<string>();
 
+/**
+ * Whether a row of the current cache still names the photo (own photo or video poster), checked
+ * after this session's first pull: a device with an old cache must not bring back as a preview a
+ * photo another member removed (security check 0071).
+ */
+function stillNamed(path: string): boolean {
+  if (!hasPulledThisSession()) return false;
+  const data = peekState()?.households[mediaHouseholdId(path)];
+  if (!data) return false;
+  return (
+    data.recipes.some(
+      (recipe) => recipe.photoPath === path || recipe.videos.some((video) => video.poster === path),
+    ) ||
+    data.activities.some((activity) => activity.photoPath === path) ||
+    data.restaurants.some((restaurant) => restaurant.photoPath === path)
+  );
+}
+
 /** The preview made from the photo, or undefined where the platform cannot draw it. */
 async function makeThumb(photo: Blob): Promise<Blob | undefined> {
   try {
@@ -435,7 +454,7 @@ async function fetchThumb(
   }
   if (!isCurrent(session)) return undefined;
   await rememberMedia(thumb, small, session);
-  if (!backfilled.has(tried) && !isNetworkOffline()) {
+  if (!backfilled.has(tried) && !isNetworkOffline() && stillNamed(path) && isCurrent(session)) {
     backfilled.add(tried);
     try {
       await onlineCall((transport) => transport.uploadMedia(thumb, small));
@@ -446,7 +465,7 @@ async function fetchThumb(
       );
     }
   }
-  return small;
+  return isCurrent(session) ? small : undefined;
 }
 
 const loading = new Map<string, Promise<Blob | undefined>>();

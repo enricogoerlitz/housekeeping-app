@@ -17,9 +17,14 @@ const MAX_BODY_BYTES = 128 * 1024;
 const MAX_NAMES = 500;
 const CHUNK = 100;
 
-/** The object names the photo policies allow (private.media_household_id). */
+/**
+ * The object names the photo policies allow (private.media_household_id): photos and, since spec
+ * 0071, their previews <uuid>.thumb.jpg.
+ */
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const MEDIA_NAME = new RegExp(`^${UUID}/(activities|recipes|restaurants)/${UUID}/${UUID}\\.jpg$`);
+const MEDIA_NAME = new RegExp(
+  `^${UUID}/(activities|recipes|restaurants)/${UUID}/${UUID}(\\.thumb)?\\.jpg$`,
+);
 /** The object names the video policies allow (private.video_household_id, spec 0043). */
 const VIDEO_NAME = new RegExp(`^${UUID}/recipes/${UUID}/${UUID}\\.mp4$`);
 
