@@ -105,6 +105,7 @@ function recipe(id: Id, title: string, ingredients: RecipeIngredient[]): Recipe 
     createdAt: '2026-11-01T10:00:00Z',
     links: [],
     videos: [],
+    photos: [],
   };
 }
 

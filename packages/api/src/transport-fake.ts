@@ -142,6 +142,9 @@ type RpcName =
   | 'fetch-video'
   | 'set_recipe_video_poster'
   | 'remove_recipe_video'
+  | 'add_recipe_photo'
+  | 'remove_recipe_photo'
+  | 'set_recipe_cover'
   | 'ai-assistant'
   | 'ai-search'
   | 'speech-token'
@@ -601,6 +604,22 @@ function videosValid(householdId: string, row: Row): boolean {
   return true;
 }
 
+/** recipes_photos_valid (spec 0071, REQ-004): own photos of the recipe's folder, not the cover. */
+function photosValid(householdId: string, row: Row): boolean {
+  const photos = row.photos ?? [];
+  if (!Array.isArray(photos) || photos.length > 10) return false;
+  if (photos.length > 0 && row.kind === 'collection') return false;
+  const prefix = `${householdId}/recipes/${row.id}/`;
+  const seen = new Set<string>();
+  for (const photo of photos as unknown[]) {
+    if (typeof photo !== 'string' || !photo.startsWith(prefix)) return false;
+    if (!PHOTO_FILE.test(photo.slice(prefix.length)) || seen.has(photo)) return false;
+    if (photo === row.photo_path) return false;
+    seen.add(photo);
+  }
+  return true;
+}
+
 /** shopping_contributions_note_length (spec 0006, AC-022). */
 const NOTE_MAX_LENGTH = 200;
 
@@ -884,6 +903,10 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   }
   // recipes_videos_valid (spec 0046).
   if (table === 'recipes' && !videosValid(householdId, row)) {
+    throw new TransportError('permanent', '23514', 400);
+  }
+  // recipes_photos_valid (spec 0071).
+  if (table === 'recipes' && !photosValid(householdId, row)) {
     throw new TransportError('permanent', '23514', 400);
   }
   const folder = PHOTO_FOLDERS[table];
@@ -2074,6 +2097,7 @@ export function createFakeServer(): FakeServer {
                       variants: [],
                       steps: [],
                       videos: [],
+                      photos: [],
                     }
                   : op.table === 'meal_plan_entries'
                     ? {
@@ -2822,6 +2846,32 @@ export function createFakeServer(): FakeServer {
       const row = { ...recipe, videos: next };
       checkRow(householdId, 'recipes', row, tables);
       return [withRow(tables, 'recipes', withDbTimes('recipes', row)), result];
+    });
+  }
+
+  /**
+   * The recipe's further photos and cover as `change` makes them (add_recipe_photo,
+   * remove_recipe_photo, set_recipe_cover of spec 0071): the member's own household only, then
+   * the check.
+   */
+  function changePhotos(
+    userId: string,
+    householdId: string,
+    recipeId: string,
+    change: (photos: string[], cover: string | undefined) => Partial<Row> | undefined,
+  ): boolean {
+    requireUser(userId);
+    if (!isMember(userId, householdId)) throw new TransportError('permanent', 'not_member', 403);
+    return transaction(householdId, (tables) => {
+      const recipe = tables.recipes?.[recipeId];
+      if (!recipe) return [tables, false];
+      const photos = Array.isArray(recipe.photos) ? (recipe.photos as string[]) : [];
+      const cover = typeof recipe.photo_path === 'string' ? recipe.photo_path : undefined;
+      const patch = change(photos, cover);
+      if (!patch) return [tables, false];
+      const row = { ...recipe, ...patch };
+      checkRow(householdId, 'recipes', row, tables);
+      return [withRow(tables, 'recipes', withDbTimes('recipes', row)), true];
     });
   }
 
@@ -3724,6 +3774,33 @@ export function createFakeServer(): FakeServer {
               return [list.filter((video) => video !== removed), removed];
             },
             null,
+          ),
+        ),
+      addRecipePhoto: (householdId, recipeId, path) =>
+        run(userId, 'add_recipe_photo', () =>
+          changePhotos(userId, householdId, recipeId, (photos, cover) =>
+            photos.includes(path) || cover === path ? undefined : { photos: [...photos, path] },
+          ),
+        ),
+      removeRecipePhoto: (householdId, recipeId, path) =>
+        run(userId, 'remove_recipe_photo', () =>
+          changePhotos(userId, householdId, recipeId, (photos) =>
+            photos.includes(path)
+              ? { photos: photos.filter((photo) => photo !== path) }
+              : undefined,
+          ),
+        ),
+      setRecipeCover: (householdId, recipeId, path) =>
+        run(userId, 'set_recipe_cover', () =>
+          changePhotos(userId, householdId, recipeId, (photos, cover) =>
+            photos.includes(path)
+              ? {
+                  photo_path: path,
+                  photos: cover
+                    ? photos.map((photo) => (photo === path ? cover : photo))
+                    : photos.filter((photo) => photo !== path),
+                }
+              : undefined,
           ),
         ),
       askAssistant: (request) =>

@@ -643,6 +643,8 @@ export interface AiFillResult {
   /** Spec 0049, REQ-010: „KI-Bild“ — three suggestions from the wish or the title. */
   makePhoto?: boolean;
   imageWish?: string;
+  /** Spec 0071, REQ-005: the photos the AI was given, offered as the cover without a photo. */
+  inputPhotos?: Blob[];
 }
 
 /** "Mit KI ändern" (spec 0062, REQ-007): "Prompt" first. */
@@ -698,6 +700,7 @@ export function AiFillSheet(props: {
     if (!fill.ready || fill.busy) return;
     const photoChoice = fill.photoChoice;
     const change = props.hasContent;
+    const inputPhotos = fill.photos.map((entry) => entry.photo);
     void fill
       .run({ title: props.title, ...(change ? { current: props.current() } : {}) })
       .then(async (reply) => {
@@ -712,6 +715,7 @@ export function AiFillSheet(props: {
           ...(change ? { change } : {}),
           generatePhoto: generate,
           ...(photo ? { photo } : {}),
+          ...(inputPhotos.length > 0 ? { inputPhotos } : {}),
         });
       });
   };

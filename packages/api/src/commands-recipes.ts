@@ -371,6 +371,8 @@ export interface RecipeDeletion {
   photoPath?: string;
   /** The recipe's videos (spec 0046); discardRecipePhoto removes them and their posters too. */
   videos: RecipeVideo[];
+  /** The recipe's further photos (spec 0071); discardRecipePhoto removes them too. */
+  photos: string[];
   /** Resolves once the server deleted the recipe; rejects when it refused (the recipe is back). */
   confirmed: Promise<void>;
 }
@@ -448,6 +450,7 @@ export function deleteRecipe(
     ingredients,
     photoPath: recipe.photoPath,
     videos: recipe.videos,
+    photos: recipe.photos,
     confirmed,
   };
 }
@@ -482,8 +485,8 @@ export function recipeDeletionListShare(
  * be removed stays in the household's folder until the nightly sweep (spec 0039).
  */
 export async function discardRecipePhoto(deletion: RecipeDeletion): Promise<void> {
-  const { photoPath, videos } = deletion;
-  if (!photoPath && videos.length === 0) return;
+  const { photoPath, videos, photos } = deletion;
+  if (!photoPath && videos.length === 0 && photos.length === 0) return;
   try {
     await deletion.confirmed;
   } catch {
@@ -493,8 +496,11 @@ export async function discardRecipePhoto(deletion: RecipeDeletion): Promise<void
   if (!state) return;
   const recipes = Object.values(state.households).flatMap((data) => data.recipes);
   if (recipes.some((recipe) => recipe.id === deletion.recipeId)) return;
-  if (photoPath && !recipes.some((recipe) => recipe.photoPath === photoPath))
-    await removeQuietly(photoPath);
+  const photoNamed = (path: string) =>
+    recipes.some((recipe) => recipe.photoPath === path || recipe.photos.includes(path));
+  if (photoPath && !photoNamed(photoPath)) await removeQuietly(photoPath);
+  // Spec 0071, REQ-004: the further photos go with the recipe.
+  for (const path of photos) if (!photoNamed(path)) await removeQuietly(path);
   const named = (pick: (video: RecipeVideo) => string | undefined, path: string) =>
     recipes.some((recipe) => recipe.videos.some((video) => pick(video) === path));
   for (const video of videos) {

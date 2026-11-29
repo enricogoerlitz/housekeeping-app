@@ -22,6 +22,7 @@ import {
   deviceSession,
   hasPulledThisSession,
   isNetworkOffline,
+  pullQuietly,
   onlineCall,
   WRITE_REJECTED_MESSAGE,
   type DeviceSession,
@@ -729,6 +730,19 @@ export async function uploadPhoto(
   return path;
 }
 
+/**
+ * Whether the file a photo change made unused may go now. A recipe's cover can move into its list
+ * of further photos on another device (set_recipe_cover, spec 0071): a recipe file goes only when
+ * the newest state names it nowhere; without that state it stays for the nightly sweep.
+ */
+async function unusedNow(table: PhotoTable, path: string): Promise<boolean> {
+  if (table !== 'recipes') return true;
+  if (!(await pullQuietly())) return false;
+  return !getData().recipes.some(
+    (recipe) => recipe.photoPath === path || recipe.photos.includes(path),
+  );
+}
+
 async function setPhoto(table: PhotoTable, id: Id, photo: Blob): Promise<void> {
   if (isOffline()) throw new OfflineError();
   photoPathOf(table, id); // an unknown row is refused before anything is uploaded
@@ -754,7 +768,7 @@ async function setPhoto(table: PhotoTable, id: Id, photo: Blob): Promise<void> {
     throw error instanceof OfflineError ? error : new Error(WRITE_REJECTED_MESSAGE);
   }
   // Only now is the replaced file unused: the server took the change of photo_path.
-  if (replaced) await removeQuietly(replaced);
+  if (replaced && (await unusedNow(table, replaced))) await removeQuietly(replaced);
 }
 
 async function removePhoto(table: PhotoTable, id: Id): Promise<void> {
@@ -762,7 +776,7 @@ async function removePhoto(table: PhotoTable, id: Id): Promise<void> {
   const old = photoPathOf(table, id);
   if (!old) return;
   await commitConfirmed({ path: 'diff' }, () => writePhotoPath(table, id, undefined));
-  await removeQuietly(old);
+  if (await unusedNow(table, old)) await removeQuietly(old);
 }
 
 /**

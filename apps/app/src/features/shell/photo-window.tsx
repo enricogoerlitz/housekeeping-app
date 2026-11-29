@@ -90,6 +90,8 @@ export function PhotoWindow(props: {
   onRemove: () => void;
   onClose: () => void;
   testPrefix: string;
+  /** The window's title; "Foto" by default ("Weiteres Foto" for a recipe's gallery, spec 0071). */
+  title?: string;
 }) {
   const online = useOnlineOnly();
   const theme = useTheme();
@@ -189,7 +191,7 @@ export function PhotoWindow(props: {
       // On wider screens the large window: preview, sources and "Foto entfernen" fit on a laptop
       // without a half-cut last row; anything more scrolls.
       size={isPhone ? 'm' : 'l'}
-      title="Foto"
+      title={props.title ?? 'Foto'}
       onClose={props.onClose}
       header={
         VIEWS.length > 1 ? (

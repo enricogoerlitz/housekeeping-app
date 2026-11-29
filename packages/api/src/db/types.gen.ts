@@ -1553,6 +1553,7 @@ export type Database = {
           notes: string | null;
           photo: string | null;
           photo_path: string | null;
+          photos: NonNullable<Json>;
           servings: number;
           steps: NonNullable<Json>;
           tags: string[];
@@ -1579,6 +1580,7 @@ export type Database = {
           notes?: string | null;
           photo?: string | null;
           photo_path?: string | null;
+          photos?: NonNullable<Json>;
           servings?: number;
           steps?: NonNullable<Json>;
           tags?: string[];
@@ -1604,6 +1606,7 @@ export type Database = {
           notes?: string | null;
           photo?: string | null;
           photo_path?: string | null;
+          photos?: NonNullable<Json>;
           servings?: number;
           steps?: NonNullable<Json>;
           tags?: string[];
@@ -2108,6 +2111,10 @@ export type Database = {
     Functions: {
       accept_invitation: { Args: { invitation_id: string }; Returns: string };
       acknowledge_notices: { Args: { household_id: string; keys: string[] }; Returns: undefined };
+      add_recipe_photo: {
+        Args: { p_household_id: string; p_path: string; p_recipe_id: string };
+        Returns: boolean;
+      };
       add_recipe_video: {
         Args: { p_household_id: string; p_recipe_id: string; p_video: Json };
         Returns: boolean;
@@ -2166,6 +2173,10 @@ export type Database = {
       remove_contributions: { Args: { p_ids: string[] }; Returns: number };
       remove_item_contributions: { Args: { p_ids: string[]; p_item_id: string }; Returns: Json };
       remove_member: { Args: { household_id: string; profile_id: string }; Returns: undefined };
+      remove_recipe_photo: {
+        Args: { p_household_id: string; p_path: string; p_recipe_id: string };
+        Returns: boolean;
+      };
       remove_recipe_video: {
         Args: { p_household_id: string; p_path: string; p_recipe_id: string };
         Returns: Json;
@@ -2198,6 +2209,10 @@ export type Database = {
       set_packing_items_packed: {
         Args: { p_changes: Json; p_household_id: string };
         Returns: Json;
+      };
+      set_recipe_cover: {
+        Args: { p_household_id: string; p_path: string; p_recipe_id: string };
+        Returns: boolean;
       };
       set_recipe_favorite: { Args: { favorite: boolean; recipe_id: string }; Returns: undefined };
       set_recipe_rating: { Args: { recipe_id: string; stars: number }; Returns: undefined };

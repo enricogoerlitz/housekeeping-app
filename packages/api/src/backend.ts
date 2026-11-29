@@ -631,6 +631,20 @@ export async function syncNow(): Promise<void> {
   if (!(await engine.syncNow())) throw new Error(SYNC_FAILED_MESSAGE);
 }
 
+/**
+ * Sends what waits and pulls the newest state, without an error: true when a pull was applied.
+ * Spec 0071 (security check): before a photo file is deleted on the strength of the local state.
+ */
+export async function pullQuietly(): Promise<boolean> {
+  const engine = current;
+  if (!engine || engine.isNetworkOffline()) return false;
+  try {
+    return await engine.syncNow();
+  } catch {
+    return false;
+  }
+}
+
 /** No connection right now; unlike `isOffline` of the store, not the version lock. */
 export function isNetworkOffline(): boolean {
   return current?.isNetworkOffline() ?? false;

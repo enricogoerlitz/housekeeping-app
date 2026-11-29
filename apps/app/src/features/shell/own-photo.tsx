@@ -166,13 +166,15 @@ export function PhotoActionRow(props: {
   disabled: boolean;
   hint: string | undefined;
   onChange: () => void;
+  /** "Weiteres Foto" next to "Foto ändern" (a recipe's gallery, spec 0071, REQ-004). */
+  onAdd?: () => void;
   onShare?: () => void;
   testPrefix: string;
 }) {
   if (!CAN_PICK_PHOTO && !props.onShare) return null;
   return (
     <Row gap={12} align="center">
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <Row gap={16} align="center" wrap style={{ flex: 1, minWidth: 0 }}>
         {CAN_PICK_PHOTO ? (
           <Button
             label={props.hasPhoto ? 'Foto ändern' : 'Foto hinzufügen'}
@@ -185,7 +187,19 @@ export function PhotoActionRow(props: {
             testID={`${props.testPrefix}-photo-change`}
           />
         ) : null}
-      </View>
+        {CAN_PICK_PHOTO && props.onAdd ? (
+          <Button
+            label="Weiteres Foto"
+            icon="plus"
+            variant="link"
+            size="sm"
+            disabled={props.disabled}
+            hint={props.hint}
+            onPress={props.onAdd}
+            testID={`${props.testPrefix}-photo-add`}
+          />
+        ) : null}
+      </Row>
       {props.onShare ? (
         // Smaller than the other symbols, still 44 × 44 pt to tap (spec 0047, AC-005).
         <IconButton

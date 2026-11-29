@@ -49,6 +49,7 @@ import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import {
   dismissPhotoSuggestions,
   regeneratePhotoSuggestions,
+  offerInputPhotos,
   startPhotoSuggestions,
   usePhotoSuggestions,
 } from './ai-draft';
@@ -193,6 +194,9 @@ export function AiPageTools(props: {
         prompt: imageWish ?? reply.draft.title,
         context: draftImageContext(reply.draft),
       });
+    } else if (!pagePhoto && result.inputPhotos) {
+      // Spec 0071, REQ-005: no photo made or found: one of the given photos as the cover.
+      offerInputPhotos(recipe.id, result.inputPhotos);
     }
     // Spec 0062, REQ-009: "Ergänzen" may change nothing where "Ersetzen" would.
     if (proposalIsEmpty(proposal) && !result.fromWeb) {
@@ -571,10 +575,12 @@ function PhotoSuggestionsPanel(props: { recipe: Recipe; editor: PageEditor }) {
   }
   const chosen = suggestions.photos.findIndex((entry) => entry.photo === editor.chosenPhoto);
   const failure = imageFailureNotice(suggestions.failed);
+  // Spec 0071, REQ-005: the photos given to the AI; nothing to generate again.
+  const given = suggestions.source === 'input';
   return (
     <Stack gap={8}>
       <Text variant="smallStrong" testID={id}>
-        Fotovorschläge
+        {given ? 'Deine Fotos als Titelbild' : 'Fotovorschläge'}
       </Text>
       <Row gap={8}>
         {suggestions.photos.map((entry, index) => (
@@ -582,7 +588,7 @@ function PhotoSuggestionsPanel(props: { recipe: Recipe; editor: PageEditor }) {
             key={entry.uri}
             accessibilityRole="radio"
             accessibilityState={{ selected: index === selected }}
-            accessibilityLabel={`Vorschlag ${index + 1}`}
+            accessibilityLabel={`${given ? 'Foto' : 'Vorschlag'} ${index + 1}`}
             onPress={() => setSelected(index)}
             testID={`${id}-${index}`}
             style={{
@@ -594,7 +600,11 @@ function PhotoSuggestionsPanel(props: { recipe: Recipe; editor: PageEditor }) {
               overflow: 'hidden',
             }}
           >
-            <Photo source={{ uri: entry.uri }} aspectRatio={1} alt={`Vorschlag ${index + 1}`} />
+            <Photo
+              source={{ uri: entry.uri }}
+              aspectRatio={1}
+              alt={`${given ? 'Foto' : 'Vorschlag'} ${index + 1}`}
+            />
           </Pressable>
         ))}
       </Row>
@@ -623,7 +633,7 @@ function PhotoSuggestionsPanel(props: { recipe: Recipe; editor: PageEditor }) {
         ) : null}
         {hide}
       </Row>
-      {again}
+      {given ? null : again}
     </Stack>
   );
 }

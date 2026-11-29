@@ -424,6 +424,24 @@ export function createSupabaseTransport(
         p_recipe_id: recipeId,
         p_path: path,
       }),
+    addRecipePhoto: (householdId, recipeId, path) =>
+      parsed(z.boolean(), 'add_recipe_photo', {
+        p_household_id: householdId,
+        p_recipe_id: recipeId,
+        p_path: path,
+      }),
+    removeRecipePhoto: (householdId, recipeId, path) =>
+      parsed(z.boolean(), 'remove_recipe_photo', {
+        p_household_id: householdId,
+        p_recipe_id: recipeId,
+        p_path: path,
+      }),
+    setRecipeCover: (householdId, recipeId, path) =>
+      parsed(z.boolean(), 'set_recipe_cover', {
+        p_household_id: householdId,
+        p_recipe_id: recipeId,
+        p_path: path,
+      }),
     deleteRestaurant: (restaurantId, today) =>
       parsed(DeletedPlaceSchema, 'delete_restaurant', { restaurant_id: restaurantId, today }),
     restoreRestaurant: (restaurantId) =>

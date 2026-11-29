@@ -163,6 +163,7 @@ export function buildRecipe(seed: SeedRecipe, articles: Article[], createdAt: st
     createdAt,
     links: [],
     videos: [],
+    photos: [],
   };
 }
 
@@ -278,6 +279,7 @@ function buildCollections(
     createdAt: `${addDays(today, offset)}T12:00:00.000Z`,
     links: [],
     videos: [],
+    photos: [],
   });
   const own = (
     index: number,

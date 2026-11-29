@@ -1,11 +1,12 @@
 import {
+  addRecipePhoto,
   OfflineError,
   PHOTO_UPLOAD_FAILED_MESSAGE,
   removeRecipePhoto,
   setRecipePhoto,
   WRITE_REJECTED_MESSAGE,
 } from '@housekeeping/api';
-import type { Recipe } from '@housekeeping/core';
+import { canAddRecipePhoto, type Recipe } from '@housekeeping/core';
 import {
   Button,
   Menu,
@@ -138,7 +139,14 @@ export interface RecipePhotoState {
   apply: (photo: Blob) => void;
   /** "Foto entfernen" in the window, which asks first (spec 0004, AC-018; spec 0039). */
   removeConfirmed: () => void;
-  busy?: 'change' | 'remove';
+  /** "Weiteres Foto" (spec 0071, REQ-004); undefined where it is not offered. */
+  add?: () => void;
+  /** The window "Weiteres Foto" is open. */
+  addWindowOpen: boolean;
+  closeAddWindow: () => void;
+  /** "Übernehmen" in the window "Weiteres Foto": uploads and appends the prepared JPEG. */
+  applyAdd: (photo: Blob) => void;
+  busy?: 'change' | 'remove' | 'add';
   error?: string;
 }
 
@@ -146,13 +154,27 @@ export interface RecipePhotoState {
  * The household's own photo (spec 0004, AC-017, AC-018): online only; errors stay at the photo,
  * a refused write already shows its toast.
  */
-export function useRecipePhoto(recipe: Recipe): RecipePhotoState {
+export function useRecipePhoto(
+  recipe: Recipe,
+  options: {
+    /**
+     * Spec 0071, REQ-006: a recipe that exists only as a draft keeps the chosen photo for
+     * "Speichern" instead of uploading it now.
+     */
+    pending?: (photo: Blob) => void;
+  } = {},
+): RecipePhotoState {
   const online = useOnlineOnly();
-  const [busy, setBusy] = useState<'change' | 'remove'>();
+  const [busy, setBusy] = useState<'change' | 'remove' | 'add'>();
   const [error, setError] = useState<string>();
   const [windowOpen, setWindowOpen] = useState(false);
+  const [addWindowOpen, setAddWindowOpen] = useState(false);
 
-  const run = async (kind: 'change' | 'remove', action: () => Promise<void>, done: string) => {
+  const run = async (
+    kind: 'change' | 'remove' | 'add',
+    action: () => Promise<void>,
+    done: string,
+  ) => {
     setBusy(kind);
     setError(undefined);
     try {
@@ -178,9 +200,26 @@ export function useRecipePhoto(recipe: Recipe): RecipePhotoState {
       if (online.disabled || busy) return;
       setWindowOpen(true);
     },
-    apply: (photo) =>
-      void run('change', () => setRecipePhoto(recipe.id, photo), 'Foto gespeichert'),
+    apply: (photo) => {
+      if (options.pending) {
+        options.pending(photo);
+        return;
+      }
+      void run('change', () => setRecipePhoto(recipe.id, photo), 'Foto gespeichert');
+    },
     removeConfirmed,
+    // A draft has no row yet: further photos come once it is saved.
+    add:
+      options.pending || !canAddRecipePhoto(recipe)
+        ? undefined
+        : () => {
+            if (online.disabled || busy) return;
+            setAddWindowOpen(true);
+          },
+    addWindowOpen,
+    closeAddWindow: () => setAddWindowOpen(false),
+    applyAdd: (photo) =>
+      void run('add', () => addRecipePhoto(recipe.id, photo), 'Foto hinzugefügt'),
   };
 }
 
@@ -198,7 +237,7 @@ export function RecipePhotoStatus(props: { photo: RecipePhotoState }) {
   return (
     <View testID="recipe-photo-busy">
       <Text variant="small" color="muted">
-        {busy === 'change' ? 'Foto wird gespeichert …' : 'Foto wird entfernt …'}
+        {busy === 'remove' ? 'Foto wird entfernt …' : 'Foto wird gespeichert …'}
       </Text>
     </View>
   );
