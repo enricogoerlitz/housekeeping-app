@@ -93,6 +93,17 @@ nothing internal. `apps/app` composes all of them. Never import from an app into
 | 5. Critical paths only | `/security-check`, `spec-auditor`                                                  | findings fixed or noted under "Risiken"   |
 | 6. Once per wave       | `/ui-verify`, `impeccable`, full e2e                                               | screenshots, findings                     |
 
+**Delivery loop** (how Enrico wants work shipped):
+
+1. The agent implements against the spec, tests first and shown red.
+2. The agent tests it itself — desktop in the browser (Playwright), phone in the iPhone simulator, light and dark —
+   and notes what is wrong; any fix goes back to 1. Then PR to `develop`, squash-merge after green CI, tick the
+   tasks and write "Nachweis" in `spec.md`.
+3. The agent deploys the preview (`gh workflow run preview.yml --ref develop`) and gives Enrico a short check list:
+   what is new, where it is, what to test on phone and desktop. Keep batches small — one topic per preview.
+4. Enrico reviews the preview. Feedback goes back to 1. No feedback: Enrico starts the release himself; before it
+   the full e2e suite and the security check run once over the release diff. Never release without his permission.
+
 **One compact file per feature**, tasks and evidence included, no `plan.md` (overrides the
 Superpowers defaults `docs/superpowers/…`; specs 0001–0018 keep theirs). **Save tokens:** read
 only what a decision needs; mechanical subagent work goes to `model: "sonnet"`.
