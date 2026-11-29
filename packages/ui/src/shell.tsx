@@ -33,7 +33,6 @@ import { useHover } from './pointer';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
-import { SwipeArea } from './swipe-area';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
 import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
@@ -134,11 +133,6 @@ export interface ScreenProps {
    * build it with `tabSwipe(options, value, onChange)`, the same as the tabs get.
    */
   tabSwipe?: TabSwipe;
-  /**
-   * A sideways swipe anywhere on the page, also below its content, goes to the next or previous
-   * item, e.g. the day on the overview (spec 0071, REQ-008). Not together with `tabSwipe`.
-   */
-  swipe?: { onSwipe: (step: 1 | -1) => void; enabled?: boolean };
   /**
    * Search field and filter row below the tabs. On phones they slide away while scrolling down and
    * come back on scrolling up; on wider screens they stay.
@@ -402,15 +396,6 @@ export function Screen(props: ScreenProps) {
     >
       {scrolling}
     </TabSwipeArea>
-  ) : props.swipe ? (
-    <SwipeArea
-      onSwipe={props.swipe.onSwipe}
-      enabled={props.swipe.enabled}
-      style={{ flex: 1 }}
-      testID={props.testID ? `${props.testID}-swipe` : undefined}
-    >
-      {scrolling}
-    </SwipeArea>
   ) : (
     scrolling
   );

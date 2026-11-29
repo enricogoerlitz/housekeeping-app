@@ -70,6 +70,14 @@ Input-Fotos als Titelbild wählen.
 
 **REQ-008 — Übersicht.** „Alle n ›“ heißt „Kalender ›“; Wischen ganz unten auf der Übersicht wechselt die Tage.
 
+**REQ-010 — Übersicht: Nachbartag beim Wischen.** Am Handy folgt die Übersicht beim seitlichen Wischen dem Finger,
+und der vorige oder nächste Tag steht schon daneben, wie beim Wischen zwischen „Rezepte“ und „Restaurants“ (Spec 0034,
+REQ-007). Quelle: Enrico, 29.11. Offline: offline vollständig (liest nur den Gerätespeicher).
+
+- AC-005: Angenommen die Übersicht zeigt Sonntag · Wenn Enrico nach links wischt und den Finger hält · Dann steht der
+  Montag neben dem Sonntag und folgt dem Finger; beim Loslassen über der Schwelle zeigt die Übersicht Montag
+- AC-006: Angenommen Enrico wischt nur ein kleines Stück · Wenn er loslässt · Dann federt der Sonntag zurück
+
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
 Zurückwischen sofort (kein Einfrieren am Handy).
@@ -94,18 +102,22 @@ Zurückwischen sofort (kein Einfrieren am Handy).
    kippen).
 6. Die 50 MB waren unsere eigene Grenze (`MEDIA_BUDGET_BYTES`), keine des Browsers; Safari und Chrome erlauben einer
    installierten Web-App einen großen Teil des freien Speichers (`navigator.storage.estimate()`).
+7. Weitere Fotos als Liste `recipes.photos` an der Rezeptzeile statt eigener Tabelle (Enrico, 29.11., Option A): gleiches
+   Muster wie `videos` (RPCs ändern die Liste in einer Anweisung, kein Eintrag in `apply_changes`); höchstens 10 wie
+   bei den Videos.
 
 ## Risiken
 
-| Risiko                                                             | Gegenmaßnahme                                                                               | Test                                         |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Vorschaubild eines fremden Haushalts                               | gleiche Pfade/Policies wie das Foto                                                         | pgTAP Storage                                |
-| Gerät voll                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                              | Unit                                         |
-| Abmelden lässt Fotos zurück                                        | Löschen wie heute, inkl. Vorschaubilder                                                     | api-Test                                     |
-| Vorschaubild bleibt nach Löschen                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                  | api, pgTAP                                   |
-| Nachträgliches Vorschaubild scheitert                              | still; das große Foto wird verkleinert gezeigt                                              | api-Test                                     |
-| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                | edge-Test, `scripts/ci/media-names.test.mjs` |
-| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig) | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt | api-Test                                     |
+| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                          | Test                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                    | pgTAP Storage                                |
+| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                         | Unit                                         |
+| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                             | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                         | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                           | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                            | api-Test                                     |
+| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf | api-Test                                     |
 
 ## Umsetzung
 
@@ -114,13 +126,27 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 - [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002)
 - [x] 3. Videos erst beim Abspielen – war schon so (Spec 0046, AC-009/010: Galerie zeigt das Poster, das Video lädt
       erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
-- [ ] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf
+- [x] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf – `recipes.photos` (jsonb, ≤ 10, wie die Videos nur
+      über `add_recipe_photo`, `remove_recipe_photo`, `set_recipe_cover`; Entscheidung 7); Galerie: Titelbild, weitere
+      Fotos, Videos; Kachel mit „Als Titelbild“ und „Entfernen“; „Weiteres Foto“ neben „Foto ändern“. REQ-005: ohne
+      erzeugtes oder gefundenes Foto stehen die Input-Fotos als „Deine Fotos als Titelbild“ zur Wahl. REQ-006: im
+      ungespeicherten Entwurf merkt sich „Foto ändern“ das Foto, „Speichern“ lädt es hoch. Nachweis: pgTAP
+      `recipe_photos.test.sql` (27, zuerst rot), core `recipe-photos.test.ts` (zuerst rot), api
+      `recipe-photos.backend.test.ts` (9), e2e `rundgang-fotos-0071` (lokal grün); iPhone-Simulator hell/dunkel
 - [ ] 5. Serien für Rezepte und Restaurants
 - [x] 6. Übersicht – „Kalender ›“ statt „Alle n ›“; die Wischfläche der Übersicht umfasst jetzt die ganze Seite
       (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`
       (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster
       Tag, Wischen in der Kartenreihe scrollt die Reihe und lässt den Tag stehen
 - [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
+- [x] 8. Übersicht: Nachbartag beim Wischen (AC-005, AC-006) – die Übersicht nutzt das Tab-Wischen mit Vorschau (`tabSwipe`
+      über gestern/heute/morgen, `PagePreview` mit dem Nachbartag); die Wischfläche aus Aufgabe 6 (`Screen swipe`) ist
+      damit überflüssig und entfernt. Nachweis: core `overview.test.ts` REQ-010 (zuerst rot); iPhone-Simulator: im
+      langsamen Wischen steht „Geplant am Montag“ schon neben dem Sonntag, Loslassen zeigt Montag, zurück und ganz unten
+      ebenso; Wischen auf der Kartenreihe scrollt nur die Reihe. Nachbesserung (Enrico, 29.11.): nach dem Einrasten federte
+      der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
+      `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
+      Bewegung nach dem Einrasten)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)

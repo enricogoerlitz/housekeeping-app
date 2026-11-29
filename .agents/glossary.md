@@ -98,6 +98,16 @@ ein Foto gespeichert) und spielt nur im Vollbild.
   `MediaGallery`, `galleryItems`
 - **Nicht verwenden:** Clip, Film (für das gespeicherte Video), Thumbnail, Karussell
 
+### Titelbild
+
+Das eigene Foto eines Rezepts, das Listen, Kacheln und der Kopf der Rezeptseite zeigen. Daneben hat ein
+Rezept bis zu zehn **weitere Fotos**, die in der **Galerie** nach dem Titelbild und vor den Videos stehen;
+„Als Titelbild“ tauscht ein weiteres Foto mit dem Titelbild (Spec 0071, REQ-004).
+
+- **Im Code:** `Recipe.photoPath`, `recipes.photo_path`; weitere Fotos `Recipe.photos`, `recipes.photos`,
+  `addRecipePhoto`, `makeRecipeCover`, `removeRecipeExtraPhoto`
+- **Nicht verwenden:** Cover, Hauptbild
+
 ### Unfertiges Rezept
 
 Ein Rezept (Art „Rezept“) ohne Zutaten und ohne Schritte, meist schnell nur mit dem Namen

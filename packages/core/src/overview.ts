@@ -87,6 +87,14 @@ export function shiftOverview(shown: ISODate, steps: number): ISODate {
   return addDays(shown, OVERVIEW_DAYS * steps);
 }
 
+/**
+ * The days a sideways swipe on the overview moves between (spec 0071, REQ-010): the day before
+ * and the day after stand beside the shown day, like neighbouring view tabs.
+ */
+export function overviewSwipeDays(shown: ISODate): { value: ISODate }[] {
+  return [{ value: addDays(shown, -1) }, { value: shown }, { value: addDays(shown, 1) }];
+}
+
 function isInTodaysSection(shown: ISODate, today: ISODate): boolean {
   return overviewSection(shown, today).from === overviewSection(today, today).from;
 }

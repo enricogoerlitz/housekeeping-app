@@ -113,6 +113,11 @@ export function tabSwipeStep(dx: number, vx: number, position: TabSwipePosition)
 export interface TabSwipe {
   index: number;
   count: number;
+  /**
+   * The shown tab's identity where the index stays the same after a step, e.g. the overview's
+   * window of three days around the shown one (spec 0071, REQ-010); a new key is the new tab.
+   */
+  key?: string | number;
   /** Same as a tap on the neighbouring tab. */
   onStep: (step: -1 | 1) => void;
   /**
@@ -135,6 +140,7 @@ export function tabSwipe<T>(
   return {
     index: options.findIndex((option) => option.value === value),
     count: options.length,
+    ...(typeof value === 'string' || typeof value === 'number' ? { key: value } : {}),
     onStep: (step) => {
       const next = neighbourTab(options, value, step);
       if (next !== undefined) onChange(next);

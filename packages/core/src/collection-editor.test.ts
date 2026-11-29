@@ -82,6 +82,7 @@ describe('window "Neu" (REQ-001)', () => {
       createdAt: created,
       links: [],
       videos: [],
+      photos: [],
     });
     const recipe = newRecipe({
       id: 'rec-x',

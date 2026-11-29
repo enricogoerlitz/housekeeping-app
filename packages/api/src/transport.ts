@@ -528,6 +528,13 @@ export interface Transport {
     recipeId: string,
     path: string,
   ): Promise<z.infer<typeof RemovedRecipeVideoSchema>>;
+  // The further photos of a recipe (spec 0071, REQ-004): only these functions write recipes.photos.
+  /** Appends the photo; false when the recipe has it already, as its cover, or cannot be seen. */
+  addRecipePhoto(householdId: string, recipeId: string, path: string): Promise<boolean>;
+  /** Takes the photo out of the list; false when it was not there. */
+  removeRecipePhoto(householdId: string, recipeId: string, path: string): Promise<boolean>;
+  /** The photo of the list becomes the cover, the old cover takes its place; false when not listed. */
+  setRecipeCover(householdId: string, recipeId: string, path: string): Promise<boolean>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;
   setActivityFavorite(activityId: string, favorite: boolean): Promise<void>;
@@ -671,6 +678,9 @@ export function switchable(inner: Transport): SwitchableTransport {
     restoreRecipe: guard(inner.restoreRecipe.bind(inner)),
     setRecipeVideoPoster: guard(inner.setRecipeVideoPoster.bind(inner)),
     removeRecipeVideo: guard(inner.removeRecipeVideo.bind(inner)),
+    addRecipePhoto: guard(inner.addRecipePhoto.bind(inner)),
+    removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
+    setRecipeCover: guard(inner.setRecipeCover.bind(inner)),
     deleteRestaurant: guard(inner.deleteRestaurant.bind(inner)),
     restoreRestaurant: guard(inner.restoreRestaurant.bind(inner)),
     deleteActivity: guard(inner.deleteActivity.bind(inner)),

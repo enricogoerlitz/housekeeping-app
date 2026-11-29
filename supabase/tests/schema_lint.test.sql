@@ -99,6 +99,10 @@ insert into lint_private_functions_for_authenticated values
   ('private.add_recipe_video(uuid,uuid,jsonb)'),           -- spec 0046: the only ways to write recipes.videos
   ('private.set_recipe_video_poster(uuid,uuid,text,text)'),
   ('private.remove_recipe_video(uuid,uuid,text)'),
+  ('private.recipe_photos_valid(jsonb,text,uuid,uuid,text)'), -- spec 0071: used by check constraints, no data access
+  ('private.add_recipe_photo(uuid,uuid,text)'),                -- spec 0071: the only ways to write recipes.photos
+  ('private.remove_recipe_photo(uuid,uuid,text)'),
+  ('private.set_recipe_cover(uuid,uuid,text)'),
   ('private.acknowledge_notices(uuid,text[])'), -- spec 0051: the only way to acknowledge notices
   ('private.set_app_view(text)');               -- spec 0067: the only way to set the person's view
 

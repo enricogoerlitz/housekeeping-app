@@ -170,8 +170,9 @@ function RecipeDetailBody(props: {
   const { open: planning, set: setPlanning } = windowOf('einplanen');
   const { open: addingToCollection, set: setAddingToCollection } = windowOf('sammlung');
   const { open: pantryCheck, set: setPantryCheck } = windowOf('vorratscheck');
-  const photo = useRecipePhoto(recipe);
   const editor = usePageEditor(recipe, { unsaved: props.unsaved, onDiscard: props.onBack });
+  // Spec 0071, REQ-006: a draft that is not saved yet keeps its photo for "Speichern".
+  const photo = useRecipePhoto(recipe, editor.unsaved ? { pending: editor.choosePhoto } : {});
   const editing = editor.draft !== undefined;
   // Spec 0061: whether the page opened on an unfinished recipe ("Ausgearbeitet" after saving).
   const [openedUnfinished] = useState(() => isUnfinishedRecipe(recipe));

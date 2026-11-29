@@ -40,6 +40,7 @@ export {
   type PhotoSize,
 } from './photos-remote';
 export { checkImageFile, loadPhotoFromAddress } from './photo-sources';
+export { addRecipePhoto, makeRecipeCover, removeRecipeExtraPhoto } from './recipe-photos';
 export {
   loadRecipeVideo,
   removeRecipeVideo,

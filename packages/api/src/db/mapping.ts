@@ -120,6 +120,13 @@ function videosOf(value: unknown): Recipe['videos'] {
   });
 }
 
+/** A recipe's further photos (spec 0071): strings only; an older cache without the column has []. */
+function photosOf(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
 /** "19:00" → "19:00:00", the way Postgres returns a `time`. */
 const toDbTime = (time: TimeOfDay): string => `${time}:00`;
 /** "19:00:00" (or a local "19:00") → "19:00". */
@@ -213,6 +220,7 @@ function recipeRows(householdId: string, recipe: Recipe): HouseholdRows {
         cooked_count: recipe.cookedCount,
         links: json(recipe.links),
         videos: json(recipe.videos),
+        photos: json(recipe.photos),
         ...(recipe.createdAt ? { created_at: recipe.createdAt } : {}),
         ...(recipe.updatedAt ? { updated_at: recipe.updatedAt } : {}),
       } satisfies Cached<'recipes'>,
@@ -828,6 +836,7 @@ function toRecipe(row: Row, favorites: Row[], ratings: Row[]): Recipe {
     updatedAt: opt(r.updated_at),
     links: (r.links ?? []) as unknown as Recipe['links'],
     videos: videosOf(r.videos),
+    photos: photosOf(r.photos),
   };
 }
 

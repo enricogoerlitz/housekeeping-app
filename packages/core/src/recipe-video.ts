@@ -22,21 +22,35 @@ export function offersVideo(recipe: Pick<Recipe, 'kind' | 'videos'>, url: string
 /** One page of the gallery at the recipe's photo (spec 0046, REQ-003). */
 export type GalleryItem =
   | { kind: 'photo'; key: 'photo' }
-  | { kind: 'video'; key: string; video: RecipeVideo; index: number };
+  | { kind: 'video'; key: string; video: RecipeVideo; index: number }
+  /** A further own photo (spec 0071, REQ-004). */
+  | { kind: 'extra'; key: string; path: string; index: number };
 
 /**
  * The pages of the gallery: the photo first (also its placeholder), then the videos in their
  * order (AC-009); without a photo it starts with the first video (AC-010); without videos it is
  * the photo alone, as before (AC-011).
  */
-export function galleryItems(recipe: Pick<Recipe, 'videos'>, hasPhoto: boolean): GalleryItem[] {
+export function galleryItems(
+  recipe: Pick<Recipe, 'videos'> & Partial<Pick<Recipe, 'photos'>>,
+  hasPhoto: boolean,
+): GalleryItem[] {
   const videos = recipe.videos.map((video, index): GalleryItem => ({
     kind: 'video',
     key: video.path,
     video,
     index,
   }));
-  if (hasPhoto || videos.length === 0) return [{ kind: 'photo', key: 'photo' }, ...videos];
+  // Spec 0071, REQ-004: the further photos follow the cover, before the videos.
+  const extras = (recipe.photos ?? []).map((path, index): GalleryItem => ({
+    kind: 'extra',
+    key: path,
+    path,
+    index,
+  }));
+  if (hasPhoto || videos.length === 0 || extras.length > 0) {
+    return [{ kind: 'photo', key: 'photo' }, ...extras, ...videos];
+  }
   return videos;
 }
 

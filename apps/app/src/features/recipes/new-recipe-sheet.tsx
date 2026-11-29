@@ -55,7 +55,7 @@ import { features } from '@/lib/features';
 import { CAN_PICK_PHOTO, pickPhotoFile } from '@/lib/pick-photo';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
-import { draftPhoto, handOverNewRecipe, startPhotoSuggestions } from './ai-draft';
+import { draftPhoto, handOverNewRecipe, offerInputPhotos, startPhotoSuggestions } from './ai-draft';
 import { AiFillFields, toastUnreadLinks, useAiFill, useAiFillTabs, useDraftInput } from './ai-fill';
 import { IngredientLinesField } from './ingredient-lines-field';
 import { NewRecipeFields } from './recipe-form';
@@ -179,6 +179,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       .join('\n');
     const chosenPhoto = photo;
     const photoChoice = fill.photoChoice;
+    const inputPhotos = fill.photos.map((entry) => entry.photo);
     void fill.run({ prefix: typed, title: title.trim() }).then(async (reply) => {
       if (!reply) return;
       // AC-042 (spec 0049): without "Foto generieren" the linked page's photo, unless one was
@@ -202,6 +203,9 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
           context: draftImageContext(reply.draft),
           coverUrl: reply.sources.find((source) => source.coverUrl)?.coverUrl,
         });
+      } else if (!chosenPhoto && !pagePhoto) {
+        // Spec 0071, REQ-005: no photo generated or found: one of the given photos as the cover.
+        offerInputPhotos(recipe.id, inputPhotos);
       }
       close();
       props.onCreated(recipe.id);
