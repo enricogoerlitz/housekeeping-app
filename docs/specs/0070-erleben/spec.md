@@ -121,4 +121,16 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
   Text ändert · Dann bleibt die Tastatur offen.
 - REQ-005 (Wischen zwischen Rezepten): ist das Foto des nächsten Rezepts noch nicht geladen, gilt der Platzhalter aus
   Spec 0071, REQ-012 – auch in der Vorschau während des Wischens.
+- **REQ-011 — Adresse `/erleben`.** Der Tab „Erleben“ hat die Adresse `/erleben` statt `/rezepte`; der Reiter steht
+  wie heute im Parameter `ansicht` (`/erleben`, `/erleben?ansicht=restaurants`, `…=aktivitaeten`, `…=auswahl`), Sortierung
+  und Filter bleiben Parameter (`/erleben?sortierung=neu`). Alte Adressen leiten um, damit Lesezeichen, geteilte Links und
+  die installierte App weiter funktionieren. Quelle: Enrico, 29.11. abends. Offline: offline vollständig (nur Adresse).
+  AC-012: Angenommen Enrico tippt auf „Erleben“ · Wenn die Seite erscheint · Dann steht in der Adresszeile `/erleben`.
+  AC-013: Angenommen ein Lesezeichen auf `/rezepte?sortierung=neu` · Wenn Enrico es öffnet · Dann landet er auf
+  `/erleben?sortierung=neu` mit derselben Sortierung; ebenso `/rezepte?ansicht=restaurants` → `/erleben?ansicht=restaurants`
+  und `/aktivitaeten` → `/erleben?ansicht=aktivitaeten`.
+- Entscheidung (REQ-011, OFFEN): Annahme: die Detailseiten behalten ihre Adressen (`/rezept/<id>`, `/restaurant/<id>`,
+  `/aktivitaet/<id>`, `/rezept/<id>/kochen`), weil geteilte Links und der Android-Absprung (REQ-007) darauf zeigen; nur
+  die Liste zieht um.
 - Aufgaben: [ ] 10. Tastatur beim Scrollen schließen, ohne Sprung (AC-010, AC-011).
+- Aufgaben: [ ] 11. Adresse `/erleben` mit Umleitung der alten Adressen (AC-012, AC-013); e2e-Pfade anpassen.
