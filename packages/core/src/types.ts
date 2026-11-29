@@ -178,6 +178,11 @@ export interface Recipe {
    * link; written only by the server functions, the files are never kept on the device.
    */
   videos: RecipeVideo[];
+  /**
+   * Further own photos besides the cover in the order they were added (spec 0071, REQ-004), at most
+   * 10, each <household>/recipes/<recipe>/<uuid>.jpg; written only by the server functions.
+   */
+  photos: string[];
 }
 
 /** A saved video of a recipe (spec 0043, spec 0046). */

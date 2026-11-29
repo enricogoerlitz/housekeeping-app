@@ -60,6 +60,7 @@ export function newRecipe(input: {
     createdAt: input.createdAt,
     links: [],
     videos: [],
+    photos: [],
   };
   if (input.kind === 'recipe') recipe.course = 'main';
   return recipe;

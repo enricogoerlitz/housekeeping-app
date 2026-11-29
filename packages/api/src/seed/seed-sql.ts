@@ -97,6 +97,8 @@ const JSON_COLUMNS = new Set([
   'links',
   // Spec 0046: the recipe's videos, a jsonb list.
   'videos',
+  // Spec 0071: the recipe's further photos, a jsonb list.
+  'photos',
   'source',
   'recurrence',
   'assignment',

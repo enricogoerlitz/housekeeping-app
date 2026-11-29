@@ -30,6 +30,7 @@ import { PhotoActionRow } from '@/features/shell/own-photo';
 import { PhotoWindow } from '@/features/shell/photo-window';
 
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
+import { ExtraPhotoPage, ExtraPhotoTile } from './recipe-extra-photo';
 import { VideoPage, VideoTile } from './recipe-video';
 
 /** The frame of the page's photo; the videos' posters stand in the same one (spec 0046). */
@@ -140,7 +141,10 @@ export function RecipePhoto(props: {
   // stands in front meanwhile, so the gallery never opens on a video that the photo then pushes
   // aside (spec 0046, AC-021; Safari keeps the snapped page in view).
   const ownPhoto = usePhoto(props.recipe.kind === 'recipe' ? props.recipe.photoPath : undefined);
-  const items = galleryItems(props.recipe, sources.length > 0 || ownPhoto.loading);
+  const items = galleryItems(
+    props.recipe.kind === 'recipe' ? props.recipe : { videos: props.recipe.videos },
+    sources.length > 0 || ownPhoto.loading,
+  );
   // The page the full-screen viewer shows; `play` when a video's tile opened it (AC-013).
   const [viewer, setViewer] = useState<{ index: number; play: boolean }>();
   const [shown, setShown] = useState(0);
@@ -179,7 +183,11 @@ export function RecipePhoto(props: {
         {cover}
       </Pressable>
     );
-  const bare = props.compact === true && sources.length === 0 && props.recipe.videos.length === 0;
+  const bare =
+    props.compact === true &&
+    sources.length === 0 &&
+    props.recipe.videos.length === 0 &&
+    props.recipe.photos.length === 0;
   return (
     <Stack gap={4} style={props.style}>
       {bare ? null : (
@@ -187,6 +195,16 @@ export function RecipePhoto(props: {
           {items.map((item, at) =>
             item.kind === 'photo' ? (
               photo
+            ) : item.kind === 'extra' ? (
+              <ExtraPhotoTile
+                key={item.key}
+                recipe={props.recipe}
+                path={item.path}
+                index={item.index}
+                aspectRatio={PHOTO_ASPECT}
+                onOpen={() => openViewer(at, false)}
+                testID={`recipe-extra-photo-${item.index}`}
+              />
             ) : (
               <VideoTile
                 key={item.key}
@@ -211,6 +229,8 @@ export function RecipePhoto(props: {
             content: items.map((item, at) =>
               item.kind === 'photo' ? (
                 <ViewerPhoto key="photo" sources={sources} alt={props.recipe.title} />
+              ) : item.kind === 'extra' ? (
+                <ExtraPhotoPage key={item.key} path={item.path} alt={props.recipe.title} />
               ) : (
                 <VideoPage
                   key={item.key}
@@ -236,6 +256,7 @@ export function RecipePhoto(props: {
         disabled={online.disabled || props.photo.busy !== undefined}
         hint={online.hint}
         onChange={props.photo.change}
+        onAdd={props.photo.add}
         onShare={props.onShare}
         testPrefix="recipe"
       />
@@ -256,6 +277,25 @@ export function RecipePhoto(props: {
           onRemove={props.photo.removeConfirmed}
           onClose={props.photo.closeWindow}
           testPrefix="recipe"
+        />
+      ) : null}
+      {props.photo.addWindowOpen ? (
+        <PhotoWindow
+          title="Weiteres Foto"
+          current={undefined}
+          hasPhoto={false}
+          name={props.recipe.title}
+          aiPrompt={defaultImagePrompt(
+            props.recipe.title,
+            mainIngredientNames(props.recipe, articlesById),
+          )}
+          aiContext={recipeImageContext(props.recipe, articlesById)}
+          placeholderIcon="chef-hat"
+          aspectRatio={PHOTO_ASPECT}
+          onApply={props.photo.applyAdd}
+          onRemove={() => {}}
+          onClose={props.photo.closeAddWindow}
+          testPrefix="recipe-add"
         />
       ) : null}
     </Stack>

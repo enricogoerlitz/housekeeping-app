@@ -71,7 +71,8 @@ export interface PhotoSuggestion {
 
 export type PhotoSuggestions =
   | { status: 'loading' }
-  | { status: 'done'; photos: PhotoSuggestion[]; failed: number }
+  /** `input`: the photos given to the AI, offered as the cover (spec 0071, REQ-005). */
+  | { status: 'done'; photos: PhotoSuggestion[]; failed: number; source?: 'input' }
   | { status: 'failed'; message: string };
 
 const PHOTO_SUGGESTIONS_FAILED_MESSAGE =
@@ -183,6 +184,22 @@ function generate(recipeId: Id, request: SuggestionRequest): void {
       });
     }
   })();
+}
+
+/**
+ * Spec 0071, REQ-005: without a generated or found photo, the photos the AI was given are offered
+ * as the cover; nothing is generated and none is chosen until the person takes one.
+ */
+export function offerInputPhotos(recipeId: Id, photos: readonly Blob[]): void {
+  if (photos.length === 0) return;
+  rounds.delete(recipeId);
+  requests.delete(recipeId);
+  set(recipeId, {
+    status: 'done',
+    source: 'input',
+    photos: photos.map((photo) => ({ photo, uri: URL.createObjectURL(photo) })),
+    failed: 0,
+  });
 }
 
 /** Closes the suggestions (saved, discarded, or the person dismissed them). */

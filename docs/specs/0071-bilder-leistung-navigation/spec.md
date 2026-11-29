@@ -94,6 +94,9 @@ Zurückwischen sofort (kein Einfrieren am Handy).
    kippen).
 6. Die 50 MB waren unsere eigene Grenze (`MEDIA_BUDGET_BYTES`), keine des Browsers; Safari und Chrome erlauben einer
    installierten Web-App einen großen Teil des freien Speichers (`navigator.storage.estimate()`).
+7. Weitere Fotos als Liste `recipes.photos` an der Rezeptzeile statt eigener Tabelle (Enrico, 29.11., Option A): gleiches
+   Muster wie `videos` (RPCs ändern die Liste in einer Anweisung, kein Eintrag in `apply_changes`); höchstens 10 wie
+   bei den Videos.
 
 ## Risiken
 
@@ -114,7 +117,13 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 - [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002)
 - [x] 3. Videos erst beim Abspielen – war schon so (Spec 0046, AC-009/010: Galerie zeigt das Poster, das Video lädt
       erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
-- [ ] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf
+- [x] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf – `recipes.photos` (jsonb, ≤ 10, wie die Videos nur
+      über `add_recipe_photo`, `remove_recipe_photo`, `set_recipe_cover`; Entscheidung 7); Galerie: Titelbild, weitere
+      Fotos, Videos; Kachel mit „Als Titelbild“ und „Entfernen“; „Weiteres Foto“ neben „Foto ändern“. REQ-005: ohne
+      erzeugtes oder gefundenes Foto stehen die Input-Fotos als „Deine Fotos als Titelbild“ zur Wahl. REQ-006: im
+      ungespeicherten Entwurf merkt sich „Foto ändern“ das Foto, „Speichern“ lädt es hoch. Nachweis: pgTAP
+      `recipe_photos.test.sql` (27, zuerst rot), core `recipe-photos.test.ts` (zuerst rot), api
+      `recipe-photos.backend.test.ts` (9), e2e `rundgang-fotos-0071` (lokal grün); iPhone-Simulator hell/dunkel
 - [ ] 5. Serien für Rezepte und Restaurants
 - [x] 6. Übersicht – „Kalender ›“ statt „Alle n ›“; die Wischfläche der Übersicht umfasst jetzt die ganze Seite
       (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`

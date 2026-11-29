@@ -31,6 +31,8 @@ export const NEVER_SENT_COLUMNS = [
   'spec_ref',
   'photo',
   'videos',
+  // Spec 0071, REQ-004: a recipe's further photos, written only through their RPCs.
+  'photos',
   // Spec 0060: the day a Dauerposten last came onto the list is the server's (Decision 7).
   'last_added_on',
 ] as const;
