@@ -104,3 +104,10 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
 - [ ] 7. Links öffnen die installierte App unter Android (AC-005)
 - [ ] 8. „Was kochen wir?“: „Rezept öffnen“ und einzeilige Beschreibung (AC-007, AC-008)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, pgTAP grün; e2e und Security-Check vor dem Release
+
+## Nachtrag 29.11.2026 (Review 0003, freigegeben)
+
+- **REQ-009 — Gleiche Filter und Sortierungen.** Rezepte, Restaurants und Aktivitäten haben dieselben allgemeinen
+  Sortierungen (A–Z, Neu, Bewertung, Zufall + Neu mischen, zuletzt) und Filter (Favoriten, Auswahl, …); nur
+  Bereichsspezifisches unterscheidet sich. Entscheidung: ein gemeinsamer Baustein für die Listenleiste.
+- Aufgaben: [ ] 9. Gemeinsame Sortier-/Filterleiste für alle drei Listen (REQ-009).

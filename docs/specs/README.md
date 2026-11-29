@@ -77,6 +77,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0068](0068-senden-waehrend-diktat/spec.md)                 | Senden während des Diktats                                             | umgesetzt   |
 | [0069](0069-agent-2/spec.md)                                | Agent 2: Fokusansicht, Suchen ohne Agent, alles bearbeitbar            | freigegeben |
 | [0070](0070-erleben/spec.md)                                | Erleben: Rezepte, Restaurants, Aktivitäten und Auswahl                 | freigegeben |
+| [0071](0071-bilder-leistung-navigation/spec.md)             | Bilder, Leistung und Navigation                                        | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

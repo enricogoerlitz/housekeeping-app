@@ -1,7 +1,9 @@
 # Copilot instructions
 
 Read `AGENTS.md` first — it is the single source of truth (rules, commands, workflow, package boundaries). The
-current hand-over with the working method and open work is `docs/handover/2026-11-28-copilot.md`.
+current hand-over with the working method and open work is `docs/handover/2026-11-28-copilot.md`. Enrico's open review notes (with screenshots and Claude's
+analysis, mapped to specs 0069–0071) are in `tmp/__REVEWS/0003/REVIEW.md` (local, git-ignored): read them before
+starting.
 
 Essentials that are easy to miss:
 
