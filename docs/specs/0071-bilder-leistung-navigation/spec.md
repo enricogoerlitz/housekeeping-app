@@ -78,6 +78,17 @@ REQ-007). Quelle: Enrico, 29.11. Offline: offline vollständig (liest nur den Ge
   Montag neben dem Sonntag und folgt dem Finger; beim Loslassen über der Schwelle zeigt die Übersicht Montag
 - AC-006: Angenommen Enrico wischt nur ein kleines Stück · Wenn er loslässt · Dann federt der Sonntag zurück
 
+**REQ-011 — Notiz am Kalendereintrag.** Beim Planen (Aktivität, Restaurant, Rezept, …) lässt sich eine Notiz zu genau
+diesem Eintrag hinzufügen; der Kalender zeigt am Eintrag ein Notiz-Symbol, und die Notiz erscheint beim Darüberfahren als
+Tooltip (Desktop). Quelle: Enrico, 29.11. Offline: offline lesend (Notiz schreiben braucht Netz, wie jede Änderung am
+Eintrag).
+
+- AC-007: Angenommen Enrico plant „Bouldern“ am Samstag · Wenn er die Notiz „Schuhe leihen“ einträgt und speichert ·
+  Dann zeigt der Eintrag im Kalender das Notiz-Symbol
+- AC-008: Angenommen der Eintrag hat eine Notiz · Wenn Enrico am Desktop mit der Maus darüberfährt · Dann zeigt ein
+  Tooltip „Schuhe leihen“
+- AC-009: Angenommen ein Eintrag ohne Notiz · Wenn der Kalender ihn zeigt · Dann steht dort kein Notiz-Symbol
+
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
 Zurückwischen sofort (kein Einfrieren am Handy).
@@ -105,6 +116,13 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 7. Weitere Fotos als Liste `recipes.photos` an der Rezeptzeile statt eigener Tabelle (Enrico, 29.11., Option A): gleiches
    Muster wie `videos` (RPCs ändern die Liste in einer Anweisung, kein Eintrag in `apply_changes`); höchstens 10 wie
    bei den Videos.
+8. OFFEN (REQ-011): Jeder Plan-Eintrag hat schon einen „Zusatz“ (`meal_plan_entries.note`, höchstens 120 Zeichen, im
+   Eintragsfenster). Annahme: die Notiz ist dieser Zusatz – neu sind das Symbol im Kalender und der Tooltip; reichen
+   120 Zeichen nicht, wird er länger (Migration). Vor dem Bau mit Enrico klären.
+9. REQ-007 Serien für Rezepte und Restaurants: virtuell wie die Aktivitäts-Serien (Enrico, 29.11., Option A) – Termine
+   erscheinen in Kalender und Übersicht; Einkaufsliste, Vorratscheck und Historie sehen sie erst, wenn ein Termin mit
+   „Übernehmen“ ein normaler Eintrag wird. Datenmodell: `activity_series` um `recipe_id`/`restaurant_id` erweitern (genau
+   eines gesetzt, Option A).
 
 ## Risiken
 
@@ -123,7 +141,10 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 
 - [x] 0. Ursache 28.11. finden, jedes Foto nur einmal laden (AC-000) – vor dem 29.12.2026
 - [x] 1. Vorschaubilder + Nachrüsten des Bestands durch die App (AC-001, Entscheidung 4)
-- [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002)
+- [x] 2. Budget 1 GB, gedrosseltes Nachladen (AC-002) – Nachbesserung (Enrico, Produktion 29.11.): ein Foto, das weggescrollt
+      wurde, während sein Download wartete, und gleich wieder erschien, blieb beim Platzhalter; der wartende Download
+      fragt jetzt, ob irgendein Bildschirm das Foto zeigt (Test „scrolled away while queued“, zuerst rot). Die
+      400-Antworten in der Konsole sind fehlende Vorschaubilder, die das erste Gerät einmal nachrüstet (Entscheidung 4)
 - [x] 3. Videos erst beim Abspielen – war schon so (Spec 0046, AC-009/010: Galerie zeigt das Poster, das Video lädt
       erst beim Tippen); Poster in Listen kommen jetzt als Vorschaubild
 - [x] 4. Mehrere Fotos, Input-Foto als Titel, Foto an Entwurf – `recipes.photos` (jsonb, ≤ 10, wie die Videos nur
@@ -147,6 +168,7 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
       `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
       Bewegung nach dem Einrasten)
+- [ ] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009); vorher Entscheidung 8 klären
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)
