@@ -524,7 +524,24 @@ const KEPT_PHOTOS = 24;
 /** Paths of the photos no screen shows, the one let go longest ago first. */
 const kept: string[] = [];
 
+/**
+ * Photos arriving within one frame notify once: every notification is a synchronous React
+ * commit, and a list of ~170 rows loading its photos one commit each hit React's update limit
+ * (error #185).
+ */
+const NOTIFY_DELAY_MS = 16;
+let notifyTimer: ReturnType<typeof setTimeout> | undefined;
+
 function notifyPhotos(): void {
+  if (notifyTimer !== undefined) return;
+  notifyTimer = setTimeout(notifyPhotosNow, NOTIFY_DELAY_MS);
+  // The end of the session notifies at once, so no pending notification outlives it.
+  deviceSession()?.signal.addEventListener('abort', notifyPhotosNow, { once: true });
+}
+
+function notifyPhotosNow(): void {
+  clearTimeout(notifyTimer);
+  notifyTimer = undefined;
   for (const listener of photoListeners) listener();
 }
 
@@ -573,7 +590,7 @@ function fetchShown(path: string, size: PhotoSize, key: string, entry: ShownPhot
     if (photo && session) {
       session.signal.addEventListener('abort', () => {
         drop(key, entry);
-        notifyPhotos();
+        notifyPhotosNow();
       });
     }
     notifyPhotos();
