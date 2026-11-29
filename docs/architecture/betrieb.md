@@ -375,24 +375,21 @@ Die Historie nie mit `migration repair` flicken.
 ### Egress der Sicherung
 
 Der Free-Tarif von Supabase hat **5 GB ungecachten Egress im Monat**; darüber warnt Supabase und
-schränkt das Projekt danach bis zum nächsten Abrechnungszeitraum ein. Jede Nachtsicherung lädt
-**alle Fotos ganz** aus Supabase (der Läufer ist jede Nacht leer), dazu den Datenbank-Dump
-(einige MB). Ein Foto hat nach dem Verkleinern (höchstens 1600 px, JPEG-Qualität 0,82) meist
-0,2 bis 0,4 MB, dazu sein Vorschaubild `<uuid>.thumb.jpg` (480 px, 0,04 bis 0,06 MB, Spec 0071); geschätzt
-mit 0,3 MB und 30 Nächten (jede Veröffentlichung sichert einmal mehr):
+schränkt das Projekt danach bis zum nächsten Abrechnungszeitraum ein. Eine Sicherung mit Fotos lädt
+**alle Fotos ganz** aus Supabase (der Läufer ist jedes Mal leer), heute etwa 280 MB (Fotos 0,2 bis
+0,4 MB, Vorschaubilder `<uuid>.thumb.jpg` 0,04 bis 0,06 MB, Spec 0071). Seit Spec 0072 enthalten nur
+die Sicherungen **sonntags, am Monatsersten und vor jeder Veröffentlichung** die Fotos; die übrigen
+Nächte sichern nur die Datenbank (leerer Fotoordner, Begleitdatei „0 Fotos“, im Log „Fotos heute nicht
+gesichert“). Das sind etwa 5–6 volle Läufe im Monat, rund 1,5 GB.
 
-| Fotos | Volumen `household-media` | Egress der Sicherung im Monat |
-| ----- | ------------------------- | ----------------------------- |
-| 100   | etwa 30 MB                | etwa 0,9 GB                   |
-| 300   | etwa 90 MB                | etwa 2,7 GB                   |
-| 500   | etwa 150 MB               | etwa 4,5 GB                   |
+Das Volumen steht im Log des Schritts „Verschlüsseln und Begleitdatei“ (`Begleitdatei: … 680 Fotos
+(280,0 MB)`); den Egress insgesamt zeigt das Supabase-Dashboard (Usage → Egress), dazu kommt das Laden
+der Fotos in der App. Wird das zu viel, ist eine eigene Foto-Ablage in Azure der nächste Schritt (Spec
+0072, Option C).
 
-Das Volumen steht jede Nacht im Log des Schritts „Verschlüsseln und Begleitdatei“
-(`Begleitdatei: … 312 Fotos (94,1 MB)`); den Egress insgesamt zeigt das Supabase-Dashboard
-(Usage → Egress), dazu kommt das Laden der Fotos in der App. **Schwelle:** Übersteigt das
-Volumen etwa **100 MB** (rund 330 Fotos, also etwa 3 GB Egress im Monat nur für die Sicherung),
-die Fotos inkrementell sichern (nur neue Fotos laden, Ablage in Azure): eine eigene Spec, die
-Befunde dafür stehen in Spec 0048, Entscheidung 4.
+**Sonntagslauf gescheitert?** Ob Fotos mitkommen, entscheidet der Wochentag beim Start; ein Neustart am
+Montag sichert sie nicht. Dann von Hand mit Präfix starten (jedes Präfix sichert die Fotos):
+`gh workflow run backup.yml --ref main -f prefix=daily/$(date -u +%F)`.
 
 ### Unveränderlichkeit sperren
 
@@ -475,7 +472,9 @@ unset DB_URL
 Fotos und Videos: Storage → Settings → S3 Connection → neuen Schlüssel anlegen, dann mit dem
 Endpunkt des neuen Projekts hochladen (die einzige Stelle, an der in Richtung Bucket synchronisiert
 wird). Die Buckets selbst kommen mit `data.sql` zurück; `videos/` gibt es nur in Sicherungen im
-Format 2:
+Format 2. **Fotos** stehen seit Spec 0072 nur in den Sicherungen von Sonntag, vom Monatsersten und vor
+Veröffentlichungen: hat die gewählte Sicherung „0 Fotos“ in `manifest.json`, `media/` aus der neuesten
+Sicherung mit Fotos nehmen (Fotos der Tage dazwischen fehlen dann; die App zeigt dort ihren Platzhalter):
 
 ```sh
 read -rs AWS_ACCESS_KEY_ID; read -rs AWS_SECRET_ACCESS_KEY; export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY

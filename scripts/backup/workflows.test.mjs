@@ -145,6 +145,23 @@ describe('backup.yml', () => {
     assert.doesNotMatch(text, /household-videos/);
   });
 
+  test('spec 0072: photos only on Sundays, the first of the month and before a release', () => {
+    const prepare = steps(job).find((step) => step.name === 'Vorbereiten').run;
+    assert.match(
+      prepare,
+      /photos="\$\(node scripts\/backup\/paths\.mjs photos --prefix "\$PREFIX"\)"/,
+    );
+    assert.match(prepare, /echo "PHOTOS=\$photos" >> "\$GITHUB_ENV"/);
+    const photos = steps(job).find((step) => step.name === 'Fotos sichern');
+    assert.equal(photos.if, "env.PHOTOS == 'true'");
+    const skipped = steps(job).find((step) => step.name === 'Fotos heute nicht');
+    assert.equal(skipped.if, "env.PHOTOS != 'true'");
+    assert.match(skipped.run, /echo "Fotos heute nicht gesichert/);
+    // The archive and the manifest are written either way (an empty media folder: 0 photos).
+    const archive = steps(job).find((step) => step.name === 'Verschlüsseln und Begleitdatei');
+    assert.equal(archive.if, undefined);
+  });
+
   test('a missing bucket (before the release that creates it) gives zero files; other errors fail', () => {
     const cases = [['Fotos sichern', 'household-media', 'media']];
     assert.equal(
