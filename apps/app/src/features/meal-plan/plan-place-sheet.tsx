@@ -38,6 +38,8 @@ export function PlanPlaceSheet(props: {
   kind: 'restaurant' | 'activity';
   place: { id: Id; name: string };
   onClose: () => void;
+  /** After it was planned, e.g. to take it out of the "Auswahl" (spec 0070, AC-031). */
+  onPlanned?: () => void;
 }) {
   const household = useHousehold();
   const clock = useHouseholdClock();
@@ -72,6 +74,7 @@ export function PlanPlaceSheet(props: {
         eaterIds: choice.eaterIds,
         guests: choice.guests,
       });
+      props.onPlanned?.();
       return;
     }
     const suggestion =
@@ -90,6 +93,7 @@ export function PlanPlaceSheet(props: {
       ...(time ? { startsAt: time } : {}),
       ...(suggestion ? { reminder: suggestion } : {}),
     });
+    props.onPlanned?.();
   };
 
   /** While "Einmalig" the weekday and day of month follow the chosen day. */

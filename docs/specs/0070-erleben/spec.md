@@ -28,28 +28,31 @@ die Auswahl schwebt als Knopf darüber (AC-036). Aktivitäten ziehen aus Verwalt
 - AC-001: Angenommen Handy · Wenn Enrico „Erleben“ öffnet · Dann sieht er die drei Reiter (Auswahl: AC-036) und kann zwischen ihnen
   wischen
 
-**REQ-002 — Auswahl.** Jede Rezept-, Restaurant- und Aktivitätszeile/-kachel hat oben rechts neben Herz (und
-Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Die Auswahl zeigt alles gemischt,
-„Auswahl leeren“ mit Rückgängig – als schwebender Knopf mit Zahl, nicht als Reiter (AC-036); jede Zeile dort lässt sich direkt einplanen (Enrico, Review 30.11.). Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
+**REQ-002 — Auswahl.** Im Auswahlmodus hat jede Rezept-, Restaurant- und Aktivitätszeile/-kachel oben rechts neben
+Herz (und Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Die Auswahl zeigt alles gemischt,
+„Auswahl leeren“ mit Rückgängig – als schwebender Knopf mit Zahl, nicht als Reiter; ⊕/✓ nur im Auswahlmodus
+(AC-036–AC-038); jede Zeile dort lässt sich direkt einplanen (Enrico, Review 30.11.). Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
 
 - AC-002: Angenommen Enrico wischt durch Rezepte · Wenn er bei „Lasagne“ auf Auswahl tippt · Dann steht Lasagne
   sofort in der Auswahl, auch bei Nadja nach dem Sync
 - AC-003: Angenommen 5 Einträge in der Auswahl · Wenn Enrico „Auswahl leeren“ tippt · Dann ist sie leer und
   „Rückgängig“ holt alle 5 zurück
-- AC-036: Angenommen 3 Einträge in der Auswahl · Wenn Enrico in „Erleben“ ist (jeder Reiter) · Dann schwebt unten
-  rechts ein Knopf „Auswahl“ mit rotem Kreis „3“ wie an der Glocke; ein Tipp öffnet die Auswahl als Liste im Fenster
-  (Einplanen, ⊕ entfernen, „Auswahl leeren“ mit Rückgängig); leere Auswahl → kein Knopf. Es gibt keinen Reiter
-  „Auswahl“ (Enrico, 30.11.: der Reiter nahm zu viel Platz); alte Links `?ansicht=auswahl` öffnen das Fenster
-- AC-037: Angenommen Enrico ist auf der Seite eines Rezepts, Restaurants oder einer Aktivität · Wenn er ⋯ „Zur Auswahl
-  hinzufügen“ wählt · Dann steht es in der Auswahl, ein Hinweis bestätigt es, der Knopf zählt hoch; dort heißt es
-  danach „Aus der Auswahl nehmen“. Der Knopf schwebt auch auf diesen Seiten und öffnet die Liste darüber
+- AC-036: Angenommen der Auswahlmodus ist aus · Wenn Enrico rechts neben den Reitern von „Erleben“ das Klemmbrett
+  tippt · Dann ist der Modus an (Klemmbrett hervorgehoben) und erst jetzt tragen Kacheln, Zeilen und Karten aller
+  drei Reiter sowie das Foto einer Rezept-, Restaurant- oder Aktivitätsseite oben rechts ⊕/✓; der Modus bleibt an,
+  bis er wieder getippt wird (pro Gerät). Werden die Reiter zu schmal, scrollen sie seitlich
+- AC-037: Angenommen 3 Einträge in der Auswahl · Wenn Enrico in „Erleben“ oder auf einer Rezept-, Restaurant- oder
+  Aktivitätsseite ist (Modus an oder aus) · Dann schwebt unten rechts der Knopf „Auswahl“ mit rundem rotem Kreis „3“
+  halb über der Ecke; ein Tipp öffnet die Liste als Fenster über der Seite, Schließen führt an dieselbe Stelle;
+  leere Auswahl → kein Knopf. Kein Reiter „Auswahl“, kein Eintrag unter ⋯; alte Links `?ansicht=auswahl` öffnen
+  das Fenster
+- AC-038: Angenommen die Liste der Auswahl ist offen · Wenn Enrico bei „Lasagne“ ✓ tippt · Dann ist sie sofort
+  durchgestrichen, ein zweiter Tipp holt sie zurück, 2 s nach dem letzten Tipp verschwindet sie (wie Abhaken auf
+  der Liste); wird die Auswahl so oder mit „Auswahl leeren“ leer, schließt das Fenster
 - AC-031: Angenommen „Lasagne“ steht in der Auswahl · Wenn Enrico in ihrer Zeile „Einplanen“ tippt und Mi 3.12.
-  Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender, bleibt in der Auswahl und die Zeile zeigt „eingeplant Mi
-  3.12.“ (ohne Tag: „vorgemerkt“); offline ist „Einplanen“ gesperrt
-
-**REQ-003 — Zufall überall.** Restaurants und Aktivitäten bekommen die Sortierung „Zufall“ mit „Neu mischen“ wie
-Rezepte.
-
+  Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender und verschwindet aus der Auswahl (Enrico, 30.11.
+  nachmittags; vorher blieb sie); was anderswo eingeplant ist, zeigt „eingeplant Mi 3.12.“ bzw. „vorgemerkt“;
+  offline ist „Einplanen“ gesperrt
 - AC-032: Angenommen Aktivitäten, Sortierung „Zufall“ · Wenn Enrico „Neu mischen“ tippt · Dann stehen dieselben
   Aktivitäten in neuer Reihenfolge; Restaurants und Aktivitäten haben dazu „Neu“ (zuletzt angelegt zuerst) wie Rezepte
 - AC-035: Angenommen Rezepte, Suche „Curry“, Sortierung „Zufall“ · Wenn Enrico „Neu mischen“ tippt · Dann stehen
@@ -101,7 +104,8 @@ Breite, zu langer Text endet mit „…“.
 
 1. Name „Erleben“ (Enrico, 28.11.2026).
 2. Auswahl ist vorläufig und gemeinsam; sie ersetzt weder Favorit (persönlich) noch Gemerkt (Aktivitäten).
-   Einplanen nimmt nichts aus der Auswahl (Enrico, Option A): sie bleibt ein Pool, die Zeile zeigt den nächsten Termin.
+   Einplanen nimmt den Eintrag aus der Auswahl (Enrico, 30.11. nachmittags; ersetzt die Option A vom Mittag).
+   Die Symbole ⊕/✓ zeigt nur der Auswahlmodus, damit die Kacheln ruhig bleiben; der Knopf mit Zahl immer.
 3. Gmail-Filter nur am Desktop; Handy behält Chips.
 
 ## Daten
@@ -143,6 +147,11 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Playwright Desktop und Handy); auch auf Rezept-, Restaurant- und Aktivitätsseiten, dort ⋯ „Zur Auswahl
       hinzufügen“ (AC-037, Simulator); Zurück heißt „‹ Erleben“ statt „‹ Essen“ (core `place.test.ts`, zuerst rot); ausgeklappter Filterbereich scrollt in
       sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); offen: Gmail-Filter
+- [x] 10. Auswahlmodus (AC-031, AC-036 – AC-038; Enrico, 30.11. nachmittags) – Klemmbrett rechts neben den Reitern
+      schaltet ⊕/✓ an Kacheln, Zeilen, Karten und dem Foto der Detailseiten (pro Gerät, `selectionMode`); schwebender
+      Knopf immer bei nicht leerer Auswahl; Liste: ✓ streicht durch, 2 s später raus (`useCheckWindow` wie auf der
+      Liste), Einplanen nimmt heraus, leer → Fenster zu; ⋯-Eintrag entfernt. Nachweis: Playwright Handy dunkel (Modus,
+      Durchstreichen, Entfernen nach 2,6 s, Fenster schließt) und Desktop (Modus, Ecke auf der Aktivitätsseite)
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen

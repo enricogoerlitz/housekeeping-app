@@ -29,6 +29,8 @@ export interface LocalSettings {
   listSorts: ListSorts;
   /** "Kacheln" or "Liste" per area (spec 0038, REQ-001). */
   listViews: ListViews;
+  /** "Auswahlmodus" of "Erleben": ⊕/✓ on tiles and pages until switched off (spec 0070, AC-036). */
+  selectionMode: boolean;
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -40,6 +42,7 @@ const defaults: LocalSettings = {
   installHintDismissed: false,
   listSorts: {},
   listViews: {},
+  selectionMode: false,
 };
 
 /**
@@ -65,6 +68,7 @@ function parseSettings(raw: string | null): LocalSettings {
       installHintDismissed: record.installHintDismissed === true,
       listSorts: parseListSorts(record.listSorts),
       listViews: parseListViews(record.listViews),
+      selectionMode: record.selectionMode === true,
     };
   } catch {
     return defaults;

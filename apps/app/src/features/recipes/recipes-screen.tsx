@@ -73,6 +73,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
+import { SelectionModeButton } from '@/features/selection/selection-mode-button';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -276,14 +277,20 @@ function ErlebenView() {
     return viewParams(next);
   };
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
+  // The tabs scroll sideways when narrow; the "Auswahlmodus" stays at their right end (AC-036).
   const switcher = (
-    <ViewTabs
-      label="Rezepte, Restaurants oder Aktivitäten"
-      value={view}
-      onChange={changeView}
-      options={FOOD_VIEWS}
-      testID="food-switch"
-    />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <ViewTabs
+          label="Rezepte, Restaurants oder Aktivitäten"
+          value={view}
+          onChange={changeView}
+          options={FOOD_VIEWS}
+          testID="food-switch"
+        />
+      </View>
+      <SelectionModeButton />
+    </View>
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
   // the content, as it was left (spec 0034, REQ-007).

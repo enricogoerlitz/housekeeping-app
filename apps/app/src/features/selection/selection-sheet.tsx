@@ -1,5 +1,7 @@
 import {
   clearSelection,
+  isSelected,
+  toggleSelection,
   useActivitiesById,
   useHousehold,
   useRecipesById,
@@ -15,11 +17,13 @@ import {
   KIND_ICONS,
   List,
   ListRow,
+  RowTransition,
   Sheet,
   Text,
   toast,
+  useCheckWindow,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
@@ -32,7 +36,6 @@ import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
-import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { afterWindowClosed } from '@/lib/url-state';
 
 const KIND_LABEL: Record<SelectionItem['kind'], string> = {
@@ -42,10 +45,11 @@ const KIND_LABEL: Record<SelectionItem['kind'], string> = {
 };
 
 /**
- * The "Auswahl" of "Erleben" (spec 0070, REQ-002, AC-036) as a window over whatever list is open,
+ * The "Auswahl" of "Erleben" (spec 0070, REQ-002, AC-037) as a window over whatever page is open,
  * so closing it returns there: everything the household picked, mixed, newest last; a tap opens
- * it, the symbol takes it out; "Auswahl leeren" with "Rückgängig". "Einplanen" in each row plans
- * it right away and comes back here; the pick stays and shows its next day (AC-031, Decision 2).
+ * it. ✓ strikes a row through and takes it out 2 s after the last tap, a second tap keeps it, like
+ * checking on the list (AC-038); "Einplanen" plans it and takes it out (AC-031); "Auswahl leeren"
+ * with "Rückgängig". Once empty the window closes.
  */
 export function SelectionSheet(props: { onClose: () => void }) {
   const online = useOnlineOnly();
@@ -71,7 +75,13 @@ export function SelectionSheet(props: { onClose: () => void }) {
             {
               item,
               title: recipe.title,
-              plan: <PlanRecipeSheet recipe={recipe} onClose={() => setPlanning(undefined)} />,
+              plan: (
+                <PlanRecipeSheet
+                  recipe={recipe}
+                  onClose={() => setPlanning(undefined)}
+                  onPlanned={() => remove([item])}
+                />
+              ),
               leading: <RecipeCover recipe={recipe} size="thumb" width={48} height={48} />,
               open: () => {
                 props.onClose();
@@ -89,7 +99,12 @@ export function SelectionSheet(props: { onClose: () => void }) {
         item,
         title: place.name,
         plan: (
-          <PlanPlaceSheet kind={item.kind} place={place} onClose={() => setPlanning(undefined)} />
+          <PlanPlaceSheet
+            kind={item.kind}
+            place={place}
+            onClose={() => setPlanning(undefined)}
+            onPlanned={() => remove([item])}
+          />
         ),
         leading: (
           <View style={{ width: 48 }}>
@@ -125,15 +140,40 @@ export function SelectionSheet(props: { onClose: () => void }) {
     );
   };
 
+  // Takes picks out that are still in the selection (a second device may have done it already).
+  const remove = (picks: readonly SelectionItem[]) => {
+    try {
+      for (const pick of picks) {
+        if (isSelected(items, pick.kind, pick.itemId)) toggleSelection(pick.kind, pick.itemId);
+      }
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+    }
+  };
+  const check = useCheckWindow({
+    items: rows,
+    getId: (row) => row.item.id,
+    isChecked: () => false,
+    onSettle: (ids) =>
+      remove(rows.filter((row) => ids.includes(row.item.id)).map((row) => row.item)),
+    announce: (row, checked) => `${row.title} ${checked ? 'aus der Auswahl' : 'bleibt'}`,
+  });
+
+  // AC-038: an emptied selection closes its window.
+  const empty = rows.length === 0;
+  const { onClose } = props;
+  useEffect(() => {
+    if (empty) onClose();
+  }, [empty, onClose]);
+
   const planned = rows.find((row) => row.item.id === planning?.id);
   if (planned) return planned.plan;
   return (
     <Sheet visible onClose={props.onClose} title="Auswahl" size="m" testID="selection-sheet">
-      {rows.length === 0 ? (
+      {empty ? (
         <EmptyState
-          icon="circle-plus"
-          title="Noch nichts in der Auswahl"
-          text="Tipp bei einem Rezept, Restaurant oder einer Aktivität auf ⊕, um es für die Planung zu sammeln."
+          icon="clipboard-list"
+          title="Nichts mehr in der Auswahl"
           testID="selection-empty"
         />
       ) : (
@@ -154,37 +194,47 @@ export function SelectionSheet(props: { onClose: () => void }) {
             />
           </View>
           <List>
-            {rows.map((row) => (
-              <ListRow
-                key={row.item.id}
-                title={row.title}
-                subtitle={[
-                  KIND_LABEL[row.item.kind],
-                  selectionPlannedLabel(planEntries, row.item, today),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                leading={row.leading}
-                onPress={row.open}
-                controls={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <IconButton
-                      icon="calendar-plus"
-                      label={`${row.title} einplanen`}
-                      disabled={online.disabled || !canPlan}
-                      hint={online.hint}
-                      onPress={() => setPlanning(row.item)}
-                      testID={`selection-${row.item.itemId}-plan`}
-                    />
-                    <SelectionToggle
-                      kind={row.item.kind}
-                      itemId={row.item.itemId}
-                      testID={`selection-${row.item.itemId}-toggle`}
-                    />
-                  </View>
-                }
-                testID={`selection-${row.item.itemId}`}
-              />
+            {check.rows.map((row) => (
+              <RowTransition key={row.item.id}>
+                <ListRow
+                  title={row.title}
+                  strike={check.isChecked(row)}
+                  subtitle={[
+                    KIND_LABEL[row.item.kind],
+                    selectionPlannedLabel(planEntries, row.item, today),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  leading={row.leading}
+                  onPress={row.open}
+                  controls={
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <IconButton
+                        icon="calendar-plus"
+                        label={`${row.title} einplanen`}
+                        disabled={online.disabled || !canPlan}
+                        hint={online.hint}
+                        onPress={() => setPlanning(row.item)}
+                        testID={`selection-${row.item.itemId}-plan`}
+                      />
+                      <IconButton
+                        icon={check.isChecked(row) ? 'undo' : 'circle-check'}
+                        label={
+                          check.isChecked(row)
+                            ? `${row.title} behalten`
+                            : `${row.title} aus der Auswahl nehmen`
+                        }
+                        color="accent"
+                        disabled={online.disabled}
+                        hint={online.hint}
+                        onPress={() => check.toggle(row)}
+                        testID={`selection-${row.item.itemId}-toggle`}
+                      />
+                    </View>
+                  }
+                  testID={`selection-${row.item.itemId}`}
+                />
+              </RowTransition>
             ))}
           </List>
         </View>

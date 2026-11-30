@@ -22,11 +22,11 @@ import {
   ViewerPhoto,
   type PhotoProps,
 } from '@housekeeping/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
-import { PhotoActionRow } from '@/features/shell/own-photo';
+import { PHOTO_CORNER, PhotoActionRow } from '@/features/shell/own-photo';
 import { PhotoWindow } from '@/features/shell/photo-window';
 
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
@@ -124,6 +124,8 @@ export function RecipePhoto(props: {
   pending?: Blob;
   /** Without photo and video no placeholder frame (spec 0056, REQ-005). */
   compact?: boolean;
+  /** Over the photo's top right corner, e.g. "Auswahl" (spec 0070, AC-036). */
+  corner?: ReactNode;
 }) {
   const online = useOnlineOnly();
   const articlesById = useArticlesById();
@@ -197,34 +199,41 @@ export function RecipePhoto(props: {
     props.recipe.photos.length === 0;
   return (
     <Stack gap={4} style={props.style}>
-      {bare ? null : (
-        <MediaGallery aspectRatio={PHOTO_ASPECT} labels={GALLERY_LABELS} testID="recipe-gallery">
-          {items.map((item, at) =>
-            item.kind === 'photo' ? (
-              photo
-            ) : item.kind === 'extra' ? (
-              <ExtraPhotoTile
-                key={item.key}
-                recipe={props.recipe}
-                path={item.path}
-                index={item.index}
-                aspectRatio={PHOTO_ASPECT}
-                onOpen={() => openViewer(at, false)}
-                testID={`recipe-extra-photo-${item.index}`}
-              />
-            ) : (
-              <VideoTile
-                key={item.key}
-                recipe={props.recipe}
-                video={item.video}
-                index={item.index}
-                aspectRatio={PHOTO_ASPECT}
-                onPlay={() => openViewer(at, true)}
-                testID={`recipe-video-${item.index}`}
-              />
-            ),
-          )}
-        </MediaGallery>
+      {bare ? (
+        props.corner ? (
+          <View style={{ alignSelf: 'flex-end' }}>{props.corner}</View>
+        ) : null
+      ) : (
+        <View>
+          <MediaGallery aspectRatio={PHOTO_ASPECT} labels={GALLERY_LABELS} testID="recipe-gallery">
+            {items.map((item, at) =>
+              item.kind === 'photo' ? (
+                photo
+              ) : item.kind === 'extra' ? (
+                <ExtraPhotoTile
+                  key={item.key}
+                  recipe={props.recipe}
+                  path={item.path}
+                  index={item.index}
+                  aspectRatio={PHOTO_ASPECT}
+                  onOpen={() => openViewer(at, false)}
+                  testID={`recipe-extra-photo-${item.index}`}
+                />
+              ) : (
+                <VideoTile
+                  key={item.key}
+                  recipe={props.recipe}
+                  video={item.video}
+                  index={item.index}
+                  aspectRatio={PHOTO_ASPECT}
+                  onPlay={() => openViewer(at, true)}
+                  testID={`recipe-video-${item.index}`}
+                />
+              ),
+            )}
+          </MediaGallery>
+          {props.corner ? <View style={PHOTO_CORNER}>{props.corner}</View> : null}
+        </View>
       )}
       {viewer ? (
         <PhotoViewer
