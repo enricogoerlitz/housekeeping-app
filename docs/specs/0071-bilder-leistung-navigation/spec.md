@@ -230,7 +230,9 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`
       (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster
       Tag, Wischen in der Kartenreihe scrollt die Reihe und lässt den Tag stehen
-- [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
+- [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004) – OFFEN, geparkt (Enrico, 30.11.): nicht nachstellbar (Liste →
+      Rezept → Bearbeiten → Speichern → Zurück und Rezept → „Einplanen“ → schließen → Zurück landen korrekt in der
+      Liste, WebKit am Handy); kommt der Fehler wieder, notiert Enrico den Weg
 - [x] 8. Übersicht: Nachbartag beim Wischen (AC-005, AC-006) – die Übersicht nutzt das Tab-Wischen mit Vorschau (`tabSwipe`
       über gestern/heute/morgen, `PagePreview` mit dem Nachbartag); die Wischfläche aus Aufgabe 6 (`Screen swipe`) ist
       damit überflüssig und entfernt. Nachweis: core `overview.test.ts` REQ-010 (zuerst rot); iPhone-Simulator: im
