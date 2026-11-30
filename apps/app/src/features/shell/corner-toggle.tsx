@@ -1,4 +1,4 @@
-import { Icon, ariaRef, useTheme } from '@housekeeping/ui';
+import { Icon, ariaRef, useTheme, type IconName } from '@housekeeping/ui';
 import { Pressable, View } from 'react-native';
 
 /** The bookmark in the header of an activity: remembered by the household (spec 0041, AC-015). */
@@ -47,7 +47,9 @@ export function RememberButton(props: {
  * behind it for the photo of a tile. The touch target is 44 pt either way.
  */
 export function CornerToggle(props: {
-  icon: 'heart' | 'bookmark';
+  icon: IconName;
+  /** The active symbol filled (heart, bookmark); off for outline symbols like the selection's. */
+  fillActive?: boolean;
   label: string;
   active: boolean;
   disabled: boolean;
@@ -89,7 +91,7 @@ export function CornerToggle(props: {
           name={props.icon}
           size={20}
           color={props.active ? 'accent' : 'muted'}
-          filled={props.active}
+          filled={props.active && props.fillActive !== false}
         />
       </View>
     </Pressable>

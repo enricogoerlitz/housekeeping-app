@@ -478,6 +478,28 @@ describe('showing a photo on a screen (usePhoto)', () => {
     unsubscribe();
   });
 
+  // React error #185 in the recipe list (list view, prod 29.11.): ~170 rows each re-rendered
+  // once per arriving photo, one synchronous commit per photo while other work waited.
+  it('photos arriving together notify the screens once, not once per photo', async () => {
+    await fx.startEnrico();
+    const wire = fx.server.transport(NADJA);
+    const paths: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const path = `${H}/activities/act-bouldern/${crypto.randomUUID()}.jpg`;
+      await wire.uploadMedia(path, photo(index));
+      paths.push(path);
+    }
+    const rendered = vi.fn();
+    const unsubscribe = subscribePhotos(rendered);
+    const releases = paths.map((path) => showPhoto(path));
+    await fx.settle();
+
+    expect(paths.every((path) => photoView(path).uri?.startsWith('blob:'))).toBe(true);
+    expect(rendered).toHaveBeenCalledTimes(1);
+    for (const release of releases) release();
+    unsubscribe();
+  });
+
   it('one blob: URL per photo while any screen shows it, kept after the last one let go', async () => {
     await fx.startEnrico();
     const path = await photoFromNadja();

@@ -69,6 +69,7 @@ import {
   type Recipe,
   type AiChat,
   type RecurringItem,
+  type SelectionItem,
   type RecurringRule,
   type Trip,
   type Restaurant,
@@ -401,6 +402,7 @@ const planRow = (householdId: string, entry: MealPlanEntry) =>
     activity_id: entry.activityId ?? null,
     text: entry.text ?? null,
     note: entry.note ?? null,
+    notes: entry.notes ?? null,
     leftovers_of_entry_id: entry.leftoversOfEntryId ?? null,
     eater_ids: entry.eaterIds,
     guests: entry.guests,
@@ -428,7 +430,9 @@ const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
   single('activity_series', householdId, series, () => ({
     id: series.id,
     household_id: householdId,
-    activity_id: series.activityId,
+    activity_id: series.activityId ?? null,
+    recipe_id: series.recipeId ?? null,
+    restaurant_id: series.restaurantId ?? null,
     rule: json(series.rule),
     starts_on: series.startsOn,
     ends_on: series.endsOn ?? null,
@@ -451,6 +455,14 @@ const seriesExceptionRow = (householdId: string, exception: ActivitySeriesExcept
     moved_to: exception.movedTo ?? null,
     slot_id: exception.slotId ?? null,
     starts_at: exception.startsAt === undefined ? null : toDbTime(exception.startsAt),
+  }));
+
+const selectionItemRow = (householdId: string, item: SelectionItem) =>
+  single('selection_items', householdId, item, () => ({
+    id: item.id,
+    household_id: householdId,
+    kind: item.kind,
+    item_id: item.itemId,
   }));
 
 const recurringItemRow = (householdId: string, item: RecurringItem) =>
@@ -657,6 +669,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.items.map((item) => itemRows(householdId, item)),
     ...data.recurringItems.map((item) => recurringItemRow(householdId, item)),
     ...data.aiChats.map((chat) => aiChatRow(householdId, chat)),
+    ...data.selectionItems.map((item) => selectionItemRow(householdId, item)),
     ...data.chores.map((chore) => choreRow(householdId, chore)),
     ...data.choreEvents.map((event) => choreEventRow(householdId, event)),
     ...data.trips.map((trip) => tripRows(householdId, trip)),
@@ -695,6 +708,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     recurring_items: [],
     // Spec 0066.
     ai_chats: [],
+    selection_items: [],
     chores: [],
     chore_events: [],
     trips: [],
@@ -906,10 +920,14 @@ function toActivityKind(row: Row): ActivityKind {
 function toActivitySeries(row: Row): ActivitySeries | undefined {
   const r = row as Cached<'activity_series'>;
   const rule = SeriesRuleSchema.safeParse(r.rule);
-  if (!rule.success || !r.activity_id || !r.starts_on || !r.slot_id) return undefined;
+  // Exactly one target (activity_series_one_target; spec 0071, REQ-007).
+  const targets = [r.activity_id, r.recipe_id, r.restaurant_id].filter(Boolean).length;
+  if (!rule.success || targets !== 1 || !r.starts_on || !r.slot_id) return undefined;
   return {
     id: r.id,
-    activityId: r.activity_id,
+    activityId: opt(r.activity_id),
+    recipeId: opt(r.recipe_id),
+    restaurantId: opt(r.restaurant_id),
     rule: rule.data,
     startsOn: r.starts_on,
     endsOn: opt(r.ends_on),
@@ -936,6 +954,15 @@ function toAiChat(row: Row): AiChat | undefined {
     updatedAt: r.updated_at ?? r.created_at ?? '',
     responseIds: Array.isArray(r.response_ids) ? r.response_ids.map(String) : [],
   };
+}
+
+const SELECTION_KINDS = new Set<string>(['recipe', 'restaurant', 'activity']);
+
+/** Spec 0070: a pick of an unknown kind is skipped. */
+function toSelectionItem(row: Row): SelectionItem | undefined {
+  const r = row as Cached<'selection_items'>;
+  if (!r.kind || !SELECTION_KINDS.has(r.kind) || !r.item_id) return undefined;
+  return { id: r.id, kind: r.kind as SelectionItem['kind'], itemId: r.item_id };
 }
 
 /** Spec 0060: a rule the database would refuse (or "jährlich") makes the Dauerposten unreadable. */
@@ -1062,6 +1089,7 @@ function toPlanEntry(row: Row): MealPlanEntry {
     activityId: opt(r.activity_id),
     text: opt(r.text),
     note: opt(r.note),
+    notes: opt(r.notes),
     leftoversOfEntryId: opt(r.leftovers_of_entry_id),
     eaterIds: r.eater_ids ?? [],
     guests: r.guests ?? 0,
@@ -1377,6 +1405,12 @@ export function rowsToHousehold(
       [...rowsOfTable(tables, 'ai_chats', 'newest')]
         .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))
         .flatMap((row) => cached(row, [], () => toAiChat(row)) ?? []),
+    ),
+    selectionItems: reuse(
+      previous?.selectionItems,
+      rowsOfTable(tables, 'selection_items', 'created').flatMap(
+        (row) => cached(row, [], () => toSelectionItem(row)) ?? [],
+      ),
     ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(

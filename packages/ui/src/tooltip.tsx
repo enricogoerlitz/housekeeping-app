@@ -37,11 +37,16 @@ export interface Tooltip {
 
 /**
  * A designed tooltip instead of the browser's (spec 0035, REQ-005): with a mouse or a trackpad,
- * when the pointer rests `TOOLTIP_DELAY` ms on an element whose text is cut off, `text` shows in a
+ * when the pointer rests `TOOLTIP_DELAY` ms on an element whose text is cut off (or `always`), `text` shows in a
  * small raised box above it (below it at the window's top). Leaving or pressing hides it. Never
  * with a finger, never on native: there the line opens with a tap.
  */
-export function useTooltip(text: string | undefined, testID?: string): Tooltip {
+export function useTooltip(
+  text: string | undefined,
+  testID?: string,
+  /** Shows also when nothing is cut off, e.g. a line with a Notiz (spec 0071, AC-008). */
+  always = false,
+): Tooltip {
   const fine = useFinePointer();
   const enabled = fine && Platform.OS === 'web' && text !== undefined;
   // State, not refs: the hook's handlers and node are read while rendering the line.
@@ -59,12 +64,12 @@ export function useTooltip(text: string | undefined, testID?: string): Tooltip {
   useEffect(() => {
     if (!enabled || !resting || !target) return;
     const timer = setTimeout(() => {
-      if (!isTruncated(target)) return;
+      if (!always && !isTruncated(target)) return;
       const box = target.getBoundingClientRect();
       setAnchor({ x: box.left, y: box.top, width: box.width, height: box.height });
     }, TOOLTIP_DELAY);
     return () => clearTimeout(timer);
-  }, [enabled, resting, target]);
+  }, [enabled, resting, target, always]);
   return {
     // Without a mouse nothing is measured, so the line renders once as before.
     onTarget: enabled ? onTarget : undefined,

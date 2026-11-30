@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { FOCUS_RING_ROOM } from './controls';
 import { InfiniteList } from './infinite-list';
@@ -7,6 +7,10 @@ import { Text } from './primitives';
 import { scrollShownToTop } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
+
+// The virtualized list batches cell updates on idle timers (50 ms); let them finish before jsdom is torn down,
+// otherwise a late update throws "window is not defined" after the last test.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 200)));
 
 type Row = { id: string; header?: boolean };
 const rows = (count: number): Row[] =>
@@ -245,6 +249,31 @@ describe('InfiniteList scrolling', () => {
     }
   });
 
+  it('spec 0071 AC-016: coming back draws as many rows as were drawn, so the place is there at once', () => {
+    // The list draws more rows on an idle callback: fake timers keep it inside the test.
+    vi.useFakeTimers();
+    const Long = (props: { batchSize: number }) => (
+      <InfiniteList
+        testID="list"
+        data={rows(200)}
+        keyExtractor={(row) => row.id}
+        renderItem={(row) => <Text>{`Zeile ${row.id}`}</Text>}
+        batchSize={props.batchSize}
+        restoreKey="long"
+      />
+    );
+    const first = render(<Long batchSize={150} />);
+    expect(screen.getByText('Zeile r149')).toBeTruthy();
+    scrollTo(screen.getByTestId('list'), 6000);
+    first.unmount();
+
+    const second = render(<Long batchSize={10} />);
+    expect(screen.getByText('Zeile r149')).toBeTruthy();
+    second.unmount();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+
   it('restoreKey: gives up after 40 tries when the place is never reached', () => {
     const first = render(<List restoreKey="far" />);
     scrollTo(screen.getByTestId('list'), 9000);
@@ -329,3 +358,32 @@ function measurable(): { calls: { el: Element; top: unknown }[]; restore: () => 
     },
   };
 }
+
+describe('InfiniteList and the keyboard (spec 0070, REQ-010)', () => {
+  const touch = (node: HTMLElement, type: 'touchStart' | 'touchMove', y: number) =>
+    act(() => {
+      const point = { pageX: 100, pageY: y, clientX: 100, clientY: y, force: 0, identifier: 1 };
+      fireEvent[type](node, { touches: [point], changedTouches: [point] });
+    });
+
+  it('AC-010: dragging the list puts the keyboard away; AC-011: a tiny move does not', () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    render(
+      <InfiniteList
+        testID="list"
+        data={rows(30)}
+        keyExtractor={(row) => row.id}
+        renderItem={(row) => <Text>{`Zeile ${row.id}`}</Text>}
+      />,
+    );
+    const list = screen.getByTestId('list');
+    input.focus();
+    touch(list, 'touchStart', 400);
+    touch(list, 'touchMove', 396);
+    expect(document.activeElement).toBe(input);
+    touch(list, 'touchMove', 360);
+    expect(document.activeElement).not.toBe(input);
+    input.remove();
+  });
+});

@@ -248,7 +248,7 @@ test.describe('REQ-007: the tab swipe on the phone', () => {
       [-120, -6],
       [-180, -6],
     ]);
-    await expect(page).toHaveURL(/\/rezepte\?ansicht=restaurants/);
+    await expect(page).toHaveURL(/\/erleben\?ansicht=restaurants/);
   });
 
   test('AC-025: a move that starts mostly vertically stays a scroll, even when it turns sideways', async ({

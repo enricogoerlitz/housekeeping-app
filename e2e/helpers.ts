@@ -23,6 +23,7 @@ import {
   isoWeekday,
   ResolveMapsLinkReplySchema,
   SpeechTokenReplySchema,
+  startOfMonth,
   startOfWeek,
   weekDates,
   type ErrorCode,
@@ -53,6 +54,12 @@ export function day(offset: number): ISODate {
 export function nextWeekDay(weekday: number): ISODate {
   return addDays(startOfWeek(TODAY), 7 + weekday - 1);
 }
+
+/**
+ * The first day of the month the calendar shows when it switches from today's week to the month:
+ * the month of the week's Thursday (core `switchView`), so at the end of a month already the next.
+ */
+export const MONTH_OF_TODAYS_WEEK: ISODate = startOfMonth(addDays(startOfWeek(TODAY), 3));
 
 /** ISO weekday of a date: 1 = Monday … 7 = Sunday. */
 export { isoWeekday };
@@ -332,7 +339,8 @@ export async function back(page: Page): Promise<void> {
 
 /** A page under "Verwalten" (spec 0005, REQ-010): `manage-entry-<key>` / `nav-manage-<key>`. */
 export type ManagedPage =
-  | 'activities'
+  // Spec 0070: the activities moved to "Erleben"; their kinds stay here.
+  | 'activity-kinds'
   | 'packing-bags'
   | 'trips'
   | 'articles'
@@ -344,7 +352,7 @@ export type ManagedPage =
   | 'household';
 
 /** The first pages of the tabs, the only ones with ⊞ in the header on phones (spec 0005, AC-054). */
-const TAB_START_PAGES = new Set(['/', '/rezepte', '/kalender', '/liste', '/haushalt']);
+const TAB_START_PAGES = new Set(['/', '/erleben', '/kalender', '/liste', '/haushalt']);
 
 function onTabStartPage(page: Page): boolean {
   return TAB_START_PAGES.has(new URL(page.url()).pathname);

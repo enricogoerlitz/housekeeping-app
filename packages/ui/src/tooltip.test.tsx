@@ -46,6 +46,31 @@ describe('Tooltip on a calendar line (spec 0035, REQ-005)', () => {
     expect(screen.queryByTestId('line-tooltip')).toBeNull();
   });
 
+  it('spec 0071 AC-008: a line with a Notiz shows the symbol and, fitting or not, the Notiz on hover', () => {
+    pointer.fine = true;
+    render(
+      <KindLine
+        kind="activity"
+        title={LONG}
+        tooltip={`Aktivität: ${LONG}`}
+        note="Schuhe leihen"
+        testID="line"
+      />,
+    );
+    sizeTitle(false);
+    expect(screen.getByTestId('line-note')).toBeTruthy();
+    hover('line');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    expect(screen.getByTestId('line-tooltip').textContent).toBe(
+      `Aktivität: ${LONG}\nNotiz: Schuhe leihen`,
+    );
+  });
+
+  it('spec 0071 AC-009: a line without a Notiz has no symbol', () => {
+    render(<KindLine kind="activity" title={LONG} testID="line" />);
+    expect(screen.queryByTestId('line-note')).toBeNull();
+  });
+
   it('AC-013: with a finger there is no tooltip', () => {
     render(<KindLine kind="activity" title={LONG} tooltip={`Aktivität: ${LONG}`} testID="line" />);
     sizeTitle(true);

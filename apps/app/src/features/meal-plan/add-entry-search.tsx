@@ -54,6 +54,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { activityPlaceLine } from '@/features/activities/labels';
+import { RecipeDescription } from '@/features/recipes/recipe-meta';
 
 import { SlotSuggestionsBlock } from './plan-suggestions';
 
@@ -366,7 +367,14 @@ export function AddEntrySearch(props: {
             <ListRow
               key={candidate.id}
               title={candidate.title}
-              subtitle={recipeSubtitle(candidate, book)}
+              subtitle={
+                <View>
+                  <RecipeDescription recipe={candidate} />
+                  <Text variant="small" color="muted">
+                    {recipeSubtitle(candidate, book)}
+                  </Text>
+                </View>
+              }
               leading={<KindIcon kind={recipeRole(candidate)} />}
               accessibilityLabel={
                 candidate.kind === 'collection' ? `${candidate.title}, Sammlung` : undefined

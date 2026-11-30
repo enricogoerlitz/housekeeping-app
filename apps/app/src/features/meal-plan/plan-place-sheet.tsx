@@ -38,6 +38,8 @@ export function PlanPlaceSheet(props: {
   kind: 'restaurant' | 'activity';
   place: { id: Id; name: string };
   onClose: () => void;
+  /** After it was planned, e.g. to take it out of the "Auswahl" (spec 0070, AC-031). */
+  onPlanned?: () => void;
 }) {
   const household = useHousehold();
   const clock = useHouseholdClock();
@@ -46,10 +48,10 @@ export function PlanPlaceSheet(props: {
   const [noteError, setNoteError] = useState<string | undefined>();
   const restaurant = props.kind === 'restaurant';
   const today = useToday();
-  // Spec 0041, REQ-003: "Rhythmus" of an activity; while "Einmalig" it follows the day.
+  // Spec 0041, REQ-003: "Rhythmus"; while "Einmalig" it follows the day. Restaurants too (spec
+  // 0070, AC-050).
   const [repeat, setRepeat] = useState<RepeatDraft>(() => defaultRepeat(today));
-  const ruleFor = (choice: PlanChoice) =>
-    !restaurant && choice.date ? repeatRule(repeat) : undefined;
+  const ruleFor = (choice: PlanChoice) => (choice.date ? repeatRule(repeat) : undefined);
 
   const plan = (choice: PlanChoice) => {
     if (!choice.slotId) return;
@@ -62,7 +64,7 @@ export function PlanPlaceSheet(props: {
     const rule = ruleFor(choice);
     if (rule && choice.date) {
       createActivitySeries({
-        activityId: props.place.id,
+        ...(restaurant ? { restaurantId: props.place.id } : { activityId: props.place.id }),
         rule,
         startsOn: choice.date,
         endsOn: repeat.until,
@@ -72,6 +74,7 @@ export function PlanPlaceSheet(props: {
         eaterIds: choice.eaterIds,
         guests: choice.guests,
       });
+      props.onPlanned?.();
       return;
     }
     const suggestion =
@@ -90,6 +93,7 @@ export function PlanPlaceSheet(props: {
       ...(time ? { startsAt: time } : {}),
       ...(suggestion ? { reminder: suggestion } : {}),
     });
+    props.onPlanned?.();
   };
 
   /** While "Einmalig" the weekday and day of month follow the chosen day. */
@@ -116,7 +120,7 @@ export function PlanPlaceSheet(props: {
       }}
       extra={(choice) => (
         <Stack gap={18}>
-          {!restaurant && choice.date ? (
+          {choice.date ? (
             <RepeatFields
               value={repeatFollowing(choice.date)}
               onChange={setRepeat}

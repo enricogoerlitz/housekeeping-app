@@ -123,7 +123,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [ ] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
 - [ ] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004)
 - [ ] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006)
-- [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007)
+- [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [ ] 7. Kopieren, Markdown-Export, Teilen (AC-011)
@@ -160,3 +160,109 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   übrigen Quellen und keine Fehlermeldung.
 - REQ-014 gilt ausdrücklich auch für die Antwort aus der Websuche: Restaurants als unsere Karten (Anlegen, Öffnen,
   Website), keine Textliste mit OpenTable-Links (Review 0003, Nachtrag 29.11., Bilder 11–12).
+
+## Nachtrag 29.11.2026 abends (Enrico, iPhone-PWA und Desktop, freigegeben)
+
+- **REQ-018 — Abbrechen und Bearbeiten bleiben nicht hängen.** Nach Abbrechen (✕) und Bearbeiten der letzten
+  Nachricht stand „Agent antwortet gerade … deine Nachricht geht danach“ dauerhaft unter der Nachricht, das ✕ blieb,
+  und es kam keine Antwort. Offline: nur online (wie jeder Chat). AC-018: Angenommen der Agent antwortet · Wenn Enrico
+  abbricht, die letzte Nachricht bearbeitet und erneut sendet · Dann antwortet der Agent auf die bearbeitete Nachricht,
+  der Hinweis „… geht danach“ erscheint nicht, und nach der Antwort steht wieder der Senden-Knopf. AC-019: Angenommen
+  Enrico bricht ab, ohne neu zu senden · Wenn er 10 s wartet · Dann steht der Senden-Knopf da und das Feld nimmt eine
+  neue Nachricht an.
+- **REQ-017 (erweitert) — Schutzfilter.** Auch mit eingefügtem Text (Zutatenliste + Rezept-Link, danach „Sucht im Web ·
+  1 Quellen“) kam die Filtermeldung, obwohl der Text keine Anweisungen an die KI enthielt. AC-020: Angenommen Enrico
+  fügt eine Zutatenliste mit einem Rezept-Link ein · Wenn der Text der gelesenen Webseite den Filter auslöst · Dann
+  antwortet der Agent ohne diese Seite und nennt sie als „nicht lesbar“ (Bitte um Screenshot oder Text, REQ-014),
+  statt den ganzen Zug mit der Filtermeldung zu beenden.
+- **REQ-015 (erweitert) — Lange Links brechen um.** AC-021: Angenommen Enrico sendet eine Nachricht mit fünf langen
+  Pinterest-Links · Wenn sie im Verlauf steht · Dann bricht jeder Link innerhalb der Blase um, die Blase ist höchstens
+  so breit wie der Verlauf, und nichts lässt sich seitlich verschieben (Handy und Desktop; heute ragt die Blase unter
+  die Seitenleiste).
+- **REQ-002 (erweitert) — Return macht am Handy eine neue Zeile.** AC-022: Angenommen iPhone, Text im Feld · Wenn
+  Enrico auf der Tastatur Return tippt · Dann beginnt eine neue Zeile (Tastenbeschriftung „Return“, nicht „Senden“);
+  gesendet wird nur mit dem Senden-Knopf. Desktop bleibt: Enter sendet, Umschalt+Enter macht eine neue Zeile.
+- **REQ-019 — Antwort geht nicht verloren, wenn die App in den Hintergrund geht.** Verlässt Enrico am iPhone die PWA,
+  während der Agent antwortet, steht danach „Agent nicht erreichbar“, und die Antwort fehlt. Offline: nur online.
+  AC-023: Angenommen der Agent antwortet am iPhone · Wenn Enrico die App verlässt und nach einer Minute zurückkehrt ·
+  Dann steht die vollständige Antwort im Chat (nachgeladen) statt „Agent nicht erreichbar“. AC-024: Angenommen die
+  Antwort konnte serverseitig nicht fertig werden · Wenn Enrico zurückkehrt · Dann steht „Antwort unterbrochen“ mit
+  „Nochmal senden“, ohne dass er die Nachricht neu tippen muss.
+- AC-014 (Rezept aus „Prüfen und anlegen“ öffnen → Seite scrollt nicht) tritt am 29.11. abends weiterhin auf; bleibt
+  Aufgabe 9.
+- **Entscheidung 6 — OFFEN: Schutzfilter in Foundry.** Der Filter ist der Inhaltsfilter (Prompt Shields) der
+  Modell-Bereitstellung in Foundry (`msf-n8n-ai`), nicht unser Code. Annahme: zuerst REQ-017/AC-020 im Code (Quelle
+  weglassen, einmal ohne sie wiederholen). Zusätzlich möglich: eigene Filter-Richtlinie für die Bereitstellung mit
+  „Prompt Shields für indirekte Angriffe“ (Webseiten, Dateien) auf „nur markieren“ statt „blockieren“; Jailbreak-Schutz
+  für eingetippten Text bleibt an. Gilt für alle Nutzer der Bereitstellung; Enrico entscheidet vor dem Bau.
+- **Entscheidung 7 — OFFEN (REQ-019):** Annahme: die Edge Function schreibt die Antwort zu Ende in die Foundry-
+  Conversation, auch wenn die App die Verbindung verliert, und die App lädt beim Zurückkehren den Chat nach. Ob das
+  innerhalb der Laufzeitgrenze der Edge Functions geht, klärt ein Versuch zuerst; sonst gilt nur AC-024.
+- Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
+  durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
+  Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
+- Aufgaben: [ ] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
+  Entscheidung 6. [ ] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
+  [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
+
+## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
+
+- **REQ-007 (erweitert) — Teile einer Nachricht kopieren.** AC-025: Angenommen eine Antwort des Agents oder eine eigene
+  Nachricht steht im Verlauf · Wenn Enrico am Desktop mit der Maus einen Satz darin markiert und kopiert (am iPhone:
+  lange drücken, Auswahl ziehen) · Dann liegt genau dieser Satz in der Zwischenablage; „Kopieren“ für die ganze
+  Nachricht bleibt.
+- **REQ-020 — Lange Texte einfügen.** Eine Nachricht darf bis zu 300.000 Zeichen lang sein statt 2.000
+  (`AGENT_LIMITS.message`). Schätzung: ~100.000 Token, deutscher Text mit Links und Listen hat ~3–4 Zeichen je Token;
+  300.000 Zeichen liegen damit sicher unter 100.000 Token. Offline: nur online. AC-026: Angenommen Enrico fügt ein
+  Rezept mit 20.000 Zeichen ein · Wenn er sendet · Dann geht die ganze Nachricht an den Agent, ohne Kürzen und ohne
+  Fehlermeldung. AC-027: Angenommen ein Text mit mehr als 300.000 Zeichen · Wenn Enrico ihn einfügt · Dann steht unter
+  dem Feld „Höchstens 300.000 Zeichen“ und Senden ist gesperrt, bis er kürzer ist.
+- Entscheidung 8: 300.000 Zeichen je Nachricht (Enrico: „maximal 100.000 Token“). Lange Nachrichten bleiben im Verlauf
+  der Conversation und kosten in jeder weiteren Antwort mit; der Hinweis „Langer Chat“ (`longChat`) zählt daher künftig
+  auch die Länge, nicht nur die Zahl der Nachrichten.
+- Aufgaben: [ ] 15. Markieren und Kopieren von Teilen (AC-025). [ ] 16. Nachrichtenlänge 300.000 Zeichen (AC-026,
+  AC-027).
+
+## Nachtrag 30.11.2026 mittags (Enrico, vor der Freigabe der Umsetzung)
+
+Ziel geschärft: Der AI Agent wird Enricos Einstieg Nr. 1 für Rezepte anlegen, Massenbearbeitung und schnelle
+Recherche. Ergänzungen:
+
+- **REQ-021 — Agent liest die Datenbank verlässlich.** Was der Agent über seine Werkzeuge aus der Datenbank liest
+  (vor allem bei Massenbearbeitung), geht nicht verloren: Werkzeuge liefern vollständige, gut benannte Felder und
+  blättern statt zu kürzen, die Instruktion erklärt knapp, was wo steht und wie Massenänderungen ablaufen (nicht zu
+  explizit). AC-028: Angenommen 60 Rezepte mit „Spinat“ · Wenn Enrico „Spinat überall in Gramm“ will · Dann nennt der
+  Agent alle 60 (Galerie mit „Mehr zeigen“) und schlägt nur die vor, die es brauchen.
+- **Entscheidung 9 — OFFEN: Modell.** Vor dem Umbau mit dem erweiterten Testkatalog `gpt-5.6-luna` gegen ein stärkeres
+  Modell der Foundry-Bereitstellung messen (Qualität, Dauer, Kosten); Enrico entscheidet mit den Zahlen.
+- **REQ-022 — Testdaten wie in Produktion.** Lokale Datenbank und Vorschau bekommen einen größeren Datensatz (Größe
+  und Vielfalt wie Produktion: Hunderte Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate), damit
+  der Testkatalog Produktion nachspielt. Nur Testdaten, nie Produktionsdaten.
+- **REQ-023 — Fokus des Eingabefelds.** Am Handy schließt Senden die Tastatur; Abbrechen eines Slash-Befehls (✕ an
+  „/rezept-suche“) lässt den Fokus im Feld. Am Desktop bleibt der Fokus nach dem Senden im Feld (REQ-002, AC-004).
+  AC-029: Angenommen „/rezept-suche“ ist gewählt · Wenn Enrico ✕ tippt · Dann steht der Cursor weiter im Feld.
+- **REQ-024 — Karten ausgereift, Karte und Liste.** Ergebniskarten (Rezept, Restaurant, Aktivität, Vorschläge) haben
+  alle Funktionen der Listen der App (Öffnen, Einplanen, Auswahl, Favorit, Website, Route, Teilen, Übernehmen/Ablehnen
+  bei Vorschlägen) und lassen sich als Karten oder Liste zeigen; Gestaltung frei, aber ruhig.
+- **REQ-012 (Nachdruck) — Chat lädt am Desktop nie endlos**; bisher half nur Neuladen.
+- **REQ-013 (erweitert) — Anhänge wie überall.** Alles, was die besonderen Eingaben (KI-Bild, KI-Rezept) annehmen,
+  nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
+  aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
+- Aufgaben: [ ] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
+  [ ] 22. Anhänge wie überall (REQ-013).
+
+## Nachtrag 30.11.2026 nachmittags (Enrico)
+
+- **REQ-025 — Eigene Nachricht nach oben, Antwort darunter.** Nach dem Senden rückt die eigene Nachricht an den oberen
+  Rand des Verlaufs, die Antwort des Agents erscheint (gestreamt) darunter und wächst nach unten; der Verlauf springt
+  dabei nicht und folgt nicht Zeile für Zeile ans Ende (Verhalten von ChatGPT/Gemini). Kurze Antworten lassen dafür
+  Platz unter sich frei. Scrollt Enrico während der Antwort selbst, bleibt die Stelle, und „Nach unten“ (REQ-015)
+  erscheint. Bisher nicht vorgesehen. Offline: nur online (Senden braucht Netz). AC-030: Angenommen ein Chat mit
+  20 Nachrichten · Wenn Enrico eine Frage sendet · Dann steht seine Frage oben im sichtbaren Verlauf und die Antwort
+  baut sich darunter auf, am Handy und am Desktop.
+- **Recherche vor der Umsetzung:** aktuelle UX-Muster von KI-Chats (ChatGPT, Gemini, Claude) sichten, etwa
+  Scrollverhalten beim Streamen, „Nach unten“, Eingabefeld, Anhänge, Kopieren und Teile markieren, Bearbeiten und
+  Neu erzeugen, Abbrechen, Ladezustände und Fehler. Die Übernahmen kommen kurz als Liste in diese Spec, bevor
+  Aufgaben 2, 13, 20–22 gebaut werden.
+- Aufgaben: [ ] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).

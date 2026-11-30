@@ -66,7 +66,15 @@ Input-Fotos als Titelbild wählen.
 **REQ-006 — Foto an ungespeichertes Rezept.** Auch ein noch nicht gespeicherter KI-Entwurf nimmt ein eigenes Foto an
 (wird mit dem Speichern hochgeladen).
 
-**REQ-007 — Rezepte und Restaurants regelmäßig einplanen.** Wie Aktivitäten: wöchentlich, alle 2 Wochen, … (Serien).
+**REQ-007 — Rezepte und Restaurants regelmäßig einplanen.** Wie Aktivitäten: wöchentlich, alle 2 Wochen, … (Serien). Offline: offline
+lesend (Anlegen, Absagen, Übernehmen brauchen Netz, wie bei den Aktivitäts-Serien).
+
+- AC-024: Angenommen Enrico plant „Shakshuka“ am Freitag mit Rhythmus „Wöchentlich“ · Wenn er speichert · Dann steht
+  „Shakshuka“ an jedem Freitag im Kalender (mit Serien-Symbol), aber nicht auf der Einkaufsliste
+- AC-025: Angenommen ein Termin der Serie · Wenn Enrico „Übernehmen“ tippt · Dann ist er ein normaler Eintrag (Fenster
+  des Eintrags, Einkaufsliste möglich), und die Serie zeigt an diesem Tag keinen Termin mehr
+- AC-026: Angenommen „Shakshuka“ hat eine Serie · Wenn Enrico das Rezept löscht und „Rückgängig“ tippt · Dann ist die
+  Serie mit ihren abgesagten Terminen wieder da
 
 **REQ-008 — Übersicht.** „Alle n ›“ heißt „Kalender ›“; Wischen ganz unten auf der Übersicht wechselt die Tage.
 
@@ -77,6 +85,8 @@ REQ-007). Quelle: Enrico, 29.11. Offline: offline vollständig (liest nur den Ge
 - AC-005: Angenommen die Übersicht zeigt Sonntag · Wenn Enrico nach links wischt und den Finger hält · Dann steht der
   Montag neben dem Sonntag und folgt dem Finger; beim Loslassen über der Schwelle zeigt die Übersicht Montag
 - AC-006: Angenommen Enrico wischt nur ein kleines Stück · Wenn er loslässt · Dann federt der Sonntag zurück
+- AC-012: Angenommen die Übersicht am Handy · Wenn Enrico seitlich wischt · Dann bleibt die Tagesleiste oben stehen (sie
+  markiert nur den neuen Tag), und nur der Inhalt darunter folgt dem Finger (Enrico, 29.11. abends)
 
 **REQ-011 — Notiz am Kalendereintrag.** Beim Planen (Aktivität, Restaurant, Rezept, …) lässt sich eine Notiz zu genau
 diesem Eintrag hinzufügen; der Kalender zeigt am Eintrag ein Notiz-Symbol, und die Notiz erscheint beim Darüberfahren als
@@ -88,6 +98,51 @@ Eintrag).
 - AC-008: Angenommen der Eintrag hat eine Notiz · Wenn Enrico am Desktop mit der Maus darüberfährt · Dann zeigt ein
   Tooltip „Schuhe leihen“
 - AC-009: Angenommen ein Eintrag ohne Notiz · Wenn der Kalender ihn zeigt · Dann steht dort kein Notiz-Symbol
+
+**REQ-012 — Platzhalter fürs Foto auf der Rezeptseite.** Ist das Foto eines Rezepts noch nicht da (beim Öffnen oder
+Wischen zum nächsten Rezept), steht an seiner Stelle eine Fläche in der endgültigen Größe mit Ladeanimation; nichts
+springt, wenn das Foto erscheint. Heute fehlt das Foto ganz, der Titel steht oben und rutscht beim Einblenden nach
+unten. Quelle: Enrico, 29.11. abends. Offline: offline vollständig (Platzhalter ohne Animation, wenn das Foto nicht auf
+dem Gerät liegt).
+
+- AC-013: Angenommen ein Rezept mit eigenem Foto, das nicht auf dem Gerät liegt · Wenn Enrico es öffnet oder zu ihm
+  wischt · Dann steht sofort eine Fläche in Fotogröße mit Ladeanimation da, und Titel und Inhalt stehen an derselben
+  Stelle wie nach dem Laden
+- AC-014: Angenommen offline und das Foto liegt nicht auf dem Gerät · Wenn die Seite erscheint · Dann zeigt die Fläche
+  das Symbol ohne Animation, in derselben Größe
+- AC-015: Angenommen ein Rezept ohne eigenes Foto und ohne Beispielfoto · Wenn die Seite erscheint · Dann steht kein
+  Platzhalter (kein leerer Kasten)
+
+**REQ-013 — Scrollstelle beim Reiterwechsel.** Wer in Rezepten weit gescrollt hat, zu „Restaurants“ wechselt
+(Tippen oder Wischen) und zurückkommt, steht sofort wieder an derselben Stelle; heute scrollt die Liste sichtbar und
+sehr schnell dorthin. Quelle: Enrico, 29.11. abends („wenn nicht möglich, okay“). Offline: offline vollständig.
+
+- AC-016: Angenommen Rezepte bis zum 200. Eintrag gescrollt · Wenn Enrico zu „Restaurants“ und zurück wechselt ·
+  Dann zeigt das erste Bild nach dem Wechsel schon den 200. Eintrag, ohne sichtbares Herunterscrollen
+- AC-017: Angenommen dieselbe Lage · Wenn Enrico zurückwischt · Dann zeigt auch die Vorschau während des Wischens die
+  Rezepte an dieser Stelle
+
+**REQ-014 — Aktuelles Foto als Vorlage für das KI-Bild, überall.** Den Schalter gibt es schon als „Aus diesem Foto“
+(Spec 0040, REQ-005), aber nur, wenn das eigene Foto gerade geladen ist, und im Fenster „Weiteres Foto“ fehlt er. Er
+heißt künftig „Aktuelles Foto als Vorlage“ und steht in jedem Reiter „KI“ von „Foto ändern“ (Rezept, Sammlung,
+Restaurant, Aktivität) und „Weiteres Foto“, sobald der Eintrag ein eigenes Foto hat. Quelle: Enrico, 29.11. abends.
+Offline: nur online (KI).
+
+- AC-018: Angenommen ein Rezept mit eigenem Foto · Wenn Enrico „Foto ändern“ → „KI“ öffnet · Dann steht dort
+  „Aktuelles Foto als Vorlage“, ausgeschaltet
+- AC-019: Angenommen ein Rezept mit Titelbild · Wenn Enrico „Weiteres Foto“ → „KI“ öffnet und den Schalter einschaltet
+  · Dann geht das Titelbild als Vorlage an die Bildgenerierung
+- AC-020: Angenommen ein Eintrag ohne eigenes Foto · Wenn Enrico den Reiter „KI“ öffnet · Dann gibt es den Schalter nicht
+- AC-021: Angenommen ein eigenes Foto, von dem nur das Vorschaubild auf dem Gerät liegt oder das noch lädt · Wenn
+  Enrico mit Vorlage erzeugt · Dann geht das Foto selbst (bis 1024 px) an die Bildgenerierung, nicht das Vorschaubild
+
+**REQ-015 — „Heute“ in der Übersicht.** Der Knopf „Heute“ springt immer auf den heutigen Tag; heute tut er nichts,
+wenn der gezeigte Tag in derselben Woche liegt. Quelle: Enrico, 30.11. Offline: offline vollständig.
+
+- AC-022: Angenommen heute ist Montag und die Übersicht zeigt Donnerstag derselben Woche · Wenn Enrico „Heute“ tippt
+  · Dann zeigt die Übersicht Montag, und die Tagesleiste markiert Montag
+- AC-023: Angenommen die Übersicht zeigt einen Tag einer anderen Woche · Wenn Enrico „Heute“ tippt · Dann zeigt sie
+  heute (wie bisher)
 
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
@@ -116,26 +171,37 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 7. Weitere Fotos als Liste `recipes.photos` an der Rezeptzeile statt eigener Tabelle (Enrico, 29.11., Option A): gleiches
    Muster wie `videos` (RPCs ändern die Liste in einer Anweisung, kein Eintrag in `apply_changes`); höchstens 10 wie
    bei den Videos.
-8. OFFEN (REQ-011): Jeder Plan-Eintrag hat schon einen „Zusatz“ (`meal_plan_entries.note`, höchstens 120 Zeichen, im
-   Eintragsfenster). Annahme: die Notiz ist dieser Zusatz – neu sind das Symbol im Kalender und der Tooltip; reichen
-   120 Zeichen nicht, wird er länger (Migration). Vor dem Bau mit Enrico klären.
+8. REQ-011: eigenes Feld „Notiz“ neben dem Zusatz (Enrico, 30.11., Option B): `meal_plan_entries.notes`, höchstens
+   1000 Zeichen, mehrzeilig; der Zusatz (120 Zeichen, hinter dem Namen) bleibt. Die Notiz steht im Eintragsfenster und
+   beim Planen; Termine einer Serie (virtuell) haben keine eigene Notiz.
 9. REQ-007 Serien für Rezepte und Restaurants: virtuell wie die Aktivitäts-Serien (Enrico, 29.11., Option A) – Termine
    erscheinen in Kalender und Übersicht; Einkaufsliste, Vorratscheck und Historie sehen sie erst, wenn ein Termin mit
    „Übernehmen“ ein normaler Eintrag wird. Datenmodell: `activity_series` um `recipe_id`/`restaurant_id` erweitern (genau
    eines gesetzt, Option A).
 
+10. REQ-014 nutzt den vorhandenen Weg (Eingabe `image` der Function `ai-image`); die Vorlage ist der Speicherpfad des
+    eigenen Fotos (lädt das Foto selbst), nicht mehr das gezeigte Bild. Beispielfotos gibt es nur in Entwicklung und
+    Vorschau, sie sind keine Vorlage.
+11. REQ-012–014 und AC-012 kommen aus Enricos Test am 29.11. abends; REQ-013 darf entfallen, wenn das Web es nicht
+    ohne sichtbares Scrollen kann (dann ein Hinweis hier).
+
 ## Risiken
 
-| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                          | Test                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                    | pgTAP Storage                                |
-| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                         | Unit                                         |
-| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                | api-Test                                     |
-| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                             | api, pgTAP                                   |
-| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                         | api-Test                                     |
-| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                           | edge-Test, `scripts/ci/media-names.test.mjs` |
-| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                            | api-Test                                     |
-| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf | api-Test                                     |
+| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                                       | Test                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                                 | pgTAP Storage                                |
+| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                                      | Unit                                         |
+| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                             | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                                          | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                                      | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                                        | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                                         | api-Test                                     |
+| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf              | api-Test                                     |
+| Notiz eines fremden Haushalts schreiben oder abgemeldet schreiben (REQ-011, Migration)                                             | `apply_changes` prüft die Mitgliedschaft, Spaltengrants nur für `authenticated`                                                     | pgTAP `meal_plan_entry_notes`                |
+| Unsichtbare oder richtungsändernde Zeichen in der Notiz (Tooltip, Bildschirmleser)                                                 | Check `meal_plan_entries_notes_valid`, gleiche Prüfung in der App                                                                   | pgTAP, core `entry-edit`                     |
+| Notiz enthält Persönliches (Security-Check Notiz: Hinweis)                                                                         | geht nicht an die KI (feste Spaltenlisten in `context.ts`/Agent-Werkzeugen); käme sie dorthin, braucht das eine eigene Entscheidung | –                                            |
+| Serie zeigt auf Rezept/Restaurant eines fremden Haushalts (REQ-007, Migration)                                                     | zusammengesetzter Fremdschlüssel (household_id, recipe_id)                                                                          | pgTAP `plan_series_recipes_restaurants`      |
+| Löschen eines Rezepts lässt Serien zurück oder „Rückgängig“ verliert sie                                                           | `on delete cascade`, Serien und Ausnahmen im Snapshot, `restore_*` legt sie wieder an                                               | pgTAP                                        |
 
 ## Umsetzung
 
@@ -154,12 +220,19 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       ungespeicherten Entwurf merkt sich „Foto ändern“ das Foto, „Speichern“ lädt es hoch. Nachweis: pgTAP
       `recipe_photos.test.sql` (27, zuerst rot), core `recipe-photos.test.ts` (zuerst rot), api
       `recipe-photos.backend.test.ts` (9), e2e `rundgang-fotos-0071` (lokal grün); iPhone-Simulator hell/dunkel
-- [ ] 5. Serien für Rezepte und Restaurants
+- [x] 5. Serien für Rezepte und Restaurants (AC-024 – AC-026) – Migration `plan_series_recipes_restaurants`
+      (`activity_series.recipe_id`/`restaurant_id`, genau ein Ziel, Löschen/Rückgängig nehmen die Serien mit),
+      „Rhythmus“ beim Planen von Rezepten und Restaurants, „Übernehmen“ im Termin-Fenster (`adoptOccurrence`, ein
+      Aufruf), Agent-Werkzeug „Kalender“ nennt Rezept-/Restaurant-Termine. Nachweis: pgTAP
+      `plan_series_recipes_restaurants.test.sql` (18, zuerst rot), core `activity-series` (zuerst rot), api
+      `commands-activity-series` 0071 (zuerst rot), e2e `rundgang-serie-0071`
 - [x] 6. Übersicht – „Kalender ›“ statt „Alle n ›“; die Wischfläche der Übersicht umfasst jetzt die ganze Seite
       (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`
       (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster
       Tag, Wischen in der Kartenreihe scrollt die Reihe und lässt den Tag stehen
-- [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004)
+- [ ] 7. Zurück-Navigation und Freeze (AC-003, AC-004) – OFFEN, geparkt (Enrico, 30.11.): nicht nachstellbar (Liste →
+      Rezept → Bearbeiten → Speichern → Zurück und Rezept → „Einplanen“ → schließen → Zurück landen korrekt in der
+      Liste, WebKit am Handy); kommt der Fehler wieder, notiert Enrico den Weg
 - [x] 8. Übersicht: Nachbartag beim Wischen (AC-005, AC-006) – die Übersicht nutzt das Tab-Wischen mit Vorschau (`tabSwipe`
       über gestern/heute/morgen, `PagePreview` mit dem Nachbartag); die Wischfläche aus Aufgabe 6 (`Screen swipe`) ist
       damit überflüssig und entfernt. Nachweis: core `overview.test.ts` REQ-010 (zuerst rot); iPhone-Simulator: im
@@ -168,7 +241,29 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
       `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
       Bewegung nach dem Einrasten)
-- [ ] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009); vorher Entscheidung 8 klären
+- [x] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009) – Migration `meal_plan_entry_notes`
+      (Spalte, Spaltengrants, `apply_changes`-Allowlist), Feld „Notiz“ im Eintragsfenster und beim Planen, Kalenderzeile
+      mit Notiz-Symbol und Tooltip (auch ohne abgeschnittenen Titel). Nachweis: pgTAP `meal_plan_entry_notes.test.sql`
+      (11, zuerst rot), core `entry-edit`/`entry-changes`/`add-entry` (zuerst rot), api `commands-plan` 0071 AC-007
+      (zuerst rot), ui `tooltip.test.tsx` AC-008/AC-009 (zuerst rot), e2e `rundgang-notiz-0071` Handy und Desktop
+- [x] 10. Übersicht: Tagesleiste bleibt beim Wischen stehen (AC-012) – am Handy stehen „Heute“, Zeitraum und Tagesleiste
+      in der Werkzeugleiste des Screens (gleiten beim Herunterscrollen weg, kommen beim Hochscrollen wieder); nur der Tag
+      darunter wischt. Nachweis: iPhone-Simulator hell/dunkel, Bild mitten im Wischen: Leiste steht, Inhalt mit Dienstag
+      daneben; e2e `rundgang-uebersicht`, `rundgang-bedienung`, `rundgang-shell`, `rundgang-ui-0031` grün
+- [x] 11. Platzhalter fürs Foto auf der Rezeptseite (AC-013 – AC-015) – solange das eigene Foto lädt oder offline fehlt,
+      bleibt sein Rahmen (am Handy fiel er bisher weg); beim Laden atmet die Fläche (`Photo loadingLabel`). Nachweis: ui
+      `display.test.tsx` (AC-013, zuerst rot), e2e `rundgang-fotos-0071` REQ-012 (zuerst rot: Rahmen fehlte; jetzt
+      Titel an derselben Stelle vor und nach dem Laden)
+- [x] 12. Scrollstelle beim Reiterwechsel (AC-016, AC-017) – die Liste merkt sich, wie viele Zeilen sie gezeichnet hatte,
+      und zeichnet beim Zurückkommen gleich so viele: ein Sprung statt sichtbarem Herunterlaufen. Nachweis: ui
+      `infinite-list.test.tsx` (AC-016, zuerst rot); Simulator-Video mit 330 Rezepten: Rezepte → Restaurants → Rezepte
+      steht im nächsten Bild bei „Scroll-Test 156“, die Vorschau beim Zurückwischen ebenso
+- [x] 13. Schalter „Aktuelles Foto als Vorlage“ überall (AC-018 – AC-021) – Vorlage ist der Speicherpfad des eigenen
+      Fotos (`loadPhoto`, das Foto selbst), auch in „Weiteres Foto“. Nachweis: e2e `rundgang-fotos-0071` REQ-014 (zuerst
+      rot), `rundgang-aktivitaeten` „Aus diesem Foto“ (Spec 0040 AC-015) grün
+- [x] 14. „Heute“ in derselben Woche (AC-022, AC-023) – aktiv an jedem Tag außer heute (ersetzt Spec 0020, Entscheidung
+      1). Nachweis: core `overview.test.ts` 0071 AC-022 (zuerst rot); e2e `rundgang-uebersicht`, `rundgang-haushalt`
+      angepasst und grün; Simulator: Dienstag → „Heute“ → Montag
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)

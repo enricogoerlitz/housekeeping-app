@@ -5,6 +5,7 @@ import {
   freshSeed,
   goOffline,
   isPhone,
+  nav,
   open,
   openManaged,
   secondDevice,
@@ -17,9 +18,9 @@ import { seedIds } from './seed-ids';
 
 // Spec 0024: every field of a restaurant in "Restaurant bearbeiten", website and restaurant photo,
 // "Einplanen" as a window that stays on the page, visits that open the calendar, the activities
-// under "Verwalten" with list and detail, deleting both with "Rückgängig". Typed only here; the
-// full suite runs once in spec 0028. Seed: "Trattoria Da Enzo" 19 days ago and the day after
-// tomorrow, "Eislaufen" today with "Hohenschönhausen", "Pho Saigon" without a note.
+// (since spec 0070 in "Erleben") with list and detail, deleting both with "Rückgängig". Typed
+// only here; the full suite runs once in spec 0028. Seed: "Trattoria Da Enzo" 19 days ago and the
+// day after tomorrow, "Eislaufen" today with "Hohenschönhausen", "Pho Saigon" without a note.
 
 freshSeed();
 
@@ -137,13 +138,14 @@ test('AC-023: the visits line jumps to "Besuche"; a day opens the calendar in it
   await expect(tid(page, `entry-${ENZO_PAST}`)).toBeVisible();
 });
 
-test('AC-026, AC-028, AC-030: activities under "Verwalten", list and detail from 700 px', async ({
+test('AC-026, AC-028 (AC-030 replaced by spec 0070, AC-001): activities in "Erleben", list and detail from 700 px', async ({
   page,
 }) => {
   await open(page, '/kalender');
   await expect(tid(page, 'calendar-activities')).toHaveCount(0);
-  await openManaged(page, 'activities');
-  await expect(page).toHaveURL(/\/aktivitaeten/);
+  await nav(page, 'rezepte');
+  await tid(page, 'food-switch-activities').click();
+  await expect(page).toHaveURL(/\/erleben\?ansicht=aktivitaeten/);
   await tid(page, `activity-${EISLAUFEN}`).click();
   if (isPhone(page)) {
     await expect(page).toHaveURL(new RegExp(`/aktivitaet/${EISLAUFEN}`));
@@ -211,18 +213,26 @@ test('AC-025: without a visit the line is no button and "Besuche" says so', asyn
   );
 });
 
-test('AC-031: on the phone "Zurück" leads to "Aktivitäten", then to "Verwalten"', async ({
+test('AC-031 (spec 0070, AC-001): on the phone "Zurück" leads to the activities of "Erleben"; "Verwalten" has only the kinds', async ({
   page,
 }) => {
   test.skip(!isPhone(page), 'phones only');
-  await open(page, '/liste');
-  await openManaged(page, 'activities');
+  await open(page, '/erleben?ansicht=aktivitaeten');
   await tid(page, `activity-${EISLAUFEN}`).click();
   await expect(tid(page, 'activity-title')).toHaveText('Eislaufen');
+  await expect(tid(page, 'back-label')).toHaveText('Erleben');
   await back(page);
   await expect(tid(page, 'activities-screen')).toBeVisible();
-  await back(page);
+  await expect(page).toHaveURL(/\/erleben\?ansicht=aktivitaeten/);
+  // "Verwalten" no longer lists the activities, only "Aktivitätsarten", which opens the kinds
+  // window over the activities of "Erleben".
+  await open(page, '/liste');
+  await tid(page, 'header-manage').click();
   await expect(tid(page, 'manage-screen')).toBeVisible();
+  await expect(tid(page, 'manage-entry-activities')).toHaveCount(0);
+  await openManaged(page, 'activity-kinds');
+  await expect(page).toHaveURL(/\/erleben\?ansicht=aktivitaeten&fenster=arten/);
+  await expect(tid(page, 'activity-kinds-sheet')).toBeVisible();
 });
 
 test('AC-032: "Aktivität öffnen" in the entry window opens the activity', async ({ page }) => {

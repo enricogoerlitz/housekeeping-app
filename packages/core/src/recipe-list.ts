@@ -55,6 +55,8 @@ export interface RecipeListFilter {
   minRating?: MinRating;
   /** Only recipes without ingredients and steps (spec 0061, REQ-002). */
   unfinished: boolean;
+  /** Only what is in the household's "Auswahl" (spec 0070, AC-033). */
+  selection: boolean;
 }
 
 export const EMPTY_RECIPE_LIST_FILTER: RecipeListFilter = {
@@ -62,17 +64,22 @@ export const EMPTY_RECIPE_LIST_FILTER: RecipeListFilter = {
   fitsAll: false,
   rare: false,
   unfinished: false,
+  selection: false,
   courses: [],
   cuisines: [],
   tags: [],
 };
 
-/** The quick chips in the filter row, in this order (REQ-002); "Unfertig" last (spec 0061). */
+/**
+ * The quick chips in the filter row, in this order (REQ-002); "Auswahl" after "Favoriten" (spec
+ * 0070), "Unfertig" last (spec 0061).
+ */
 export type QuickFilter =
-  'favorites' | 'fast' | 'vegetarian' | 'vegan' | 'fitsAll' | 'rare' | 'unfinished';
+  'favorites' | 'selection' | 'fast' | 'vegetarian' | 'vegan' | 'fitsAll' | 'rare' | 'unfinished';
 
 export const QUICK_FILTERS: readonly { value: QuickFilter; label: string }[] = [
   { value: 'favorites', label: 'Favoriten' },
+  { value: 'selection', label: 'Auswahl' },
   { value: 'fast', label: '< 30 Min' },
   { value: 'vegetarian', label: 'Vegetarisch' },
   { value: 'vegan', label: 'Vegan' },
@@ -100,6 +107,8 @@ export function isQuickFilterActive(filter: RecipeListFilter, chip: QuickFilter)
   switch (chip) {
     case 'favorites':
       return filter.favorites;
+    case 'selection':
+      return filter.selection;
     case 'fast':
       return filter.maxMinutes === 30;
     case 'vegetarian':
@@ -123,6 +132,8 @@ export function toggleQuickFilter(filter: RecipeListFilter, chip: QuickFilter): 
   switch (chip) {
     case 'favorites':
       return { ...filter, favorites: !active };
+    case 'selection':
+      return { ...filter, selection: !active };
     case 'fast':
       return { ...filter, maxMinutes: active ? undefined : 30 };
     case 'vegetarian':
@@ -145,6 +156,7 @@ export function activeFilterCount(filter: RecipeListFilter): number {
     Number(filter.fitsAll) +
     Number(filter.rare) +
     Number(filter.unfinished) +
+    Number(filter.selection) +
     Number(filter.diet !== undefined) +
     Number(filter.maxMinutes !== undefined) +
     Number(filter.minRating !== undefined) +
@@ -367,6 +379,8 @@ export interface RecipeListContext {
   /** All recipes and what each collection contains, for the diet of collections (spec 0009). */
   recipesById: Readonly<Record<Id, Recipe>>;
   collectionRecipes: readonly CollectionRecipe[];
+  /** The recipes in the household's "Auswahl", for the filter "Auswahl" (spec 0070). */
+  selectedIds?: ReadonlySet<Id>;
 }
 
 /**
@@ -400,6 +414,7 @@ export function applyRecipeListFilter(
   return basic.filter((recipe) => {
     if (filter.kind !== undefined && recipe.kind !== filter.kind) return false;
     if (filter.unfinished && !isUnfinishedRecipe(recipe)) return false;
+    if (filter.selection && !context.selectedIds?.has(recipe.id)) return false;
     const dishes = recipe.kind === 'collection' ? containedRecipes(recipe, context) : [recipe];
     const empty = dishes.length === 0 && recipe.ingredients.length === 0;
     if (filter.courses.length > 0 && !empty) {
@@ -478,14 +493,6 @@ export function orderByShuffle<T extends { id: Id }>(
   return [...known, ...added];
 }
 
-/**
- * "⟳ Neu mischen" stands next to the list only with "Zufall" and no search: a search orders by
- * hit, so mixing would change nothing (spec 0036, AC-002).
- */
-export function canReshuffle(sort: RecipeListSort, query: string): boolean {
-  return sort === 'random' && query.trim() === '';
-}
-
 /** The recipes in the chosen sort; "Zufall" follows the stored order (`shuffle`). */
 export function sortRecipeList(
   recipes: readonly Recipe[],
@@ -494,6 +501,20 @@ export function sortRecipeList(
 ): Recipe[] {
   if (sort === 'random') return orderByShuffle(recipes, shuffle, (recipe) => recipe.title);
   return sortRecipes([...recipes], sort);
+}
+
+/**
+ * The order of the shown list: with a search the hit order, except "Zufall", which mixes the hits
+ * too and keeps "Neu mischen" (spec 0070, AC-035; before spec 0036, AC-002); without one the sort.
+ */
+export function orderRecipeResults(
+  results: readonly Recipe[],
+  query: string,
+  sort: RecipeListSort,
+  shuffle: readonly Id[],
+): Recipe[] {
+  if (query.trim() !== '' && sort !== 'random') return [...results];
+  return sortRecipeList(results, sort, shuffle);
 }
 
 // ---------- Texts ----------

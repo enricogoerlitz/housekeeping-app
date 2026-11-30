@@ -1,9 +1,11 @@
 import { Image, type ImageSource } from 'expo-image';
+import { markPhotoShown, photoFadeMs } from './photo-fade';
 import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Image as RNImage,
   Platform,
   Pressable,
   View,
@@ -161,6 +163,11 @@ export interface PhotoProps {
    */
   loading?: boolean;
   /**
+   * With `loading`: the surface breathes like a generating photo and is read as a progress
+   * indicator with this label (the recipe page, spec 0071, AC-013); lists keep the calm surface.
+   */
+  loadingLabel?: string;
+  /**
    * The photo is being generated (spec 0045, REQ-005): the surface pulses softly around a sparkle
    * and is read as a progress indicator with this label; still when the system reduces motion.
    */
@@ -196,6 +203,16 @@ export function Photo(props: PhotoProps) {
       />
     );
   }
+  if (props.source === undefined && props.loading && props.loadingLabel !== undefined) {
+    return (
+      <LoadingPhoto
+        label={props.loadingLabel}
+        box={box}
+        style={props.style}
+        testID={props.testID}
+      />
+    );
+  }
   if (props.source === undefined) {
     return (
       <View
@@ -212,15 +229,49 @@ export function Photo(props: PhotoProps) {
   }
   return (
     <View testID={props.testID} style={[box, props.style]}>
-      <Image
-        source={props.source}
-        contentFit="cover"
-        accessibilityLabel={props.alt}
-        accessible={!!props.alt}
-        style={{ width: '100%', height: '100%' }}
-        transition={120}
-      />
+      <ListImage source={props.source} accessibilityLabel={props.alt} accessible={!!props.alt} />
     </View>
+  );
+}
+
+/**
+ * A photo filling its frame. It fades in only the first time this session (spec 0070, AC-041), so
+ * a list that mounts again after a tab swipe shows its photos at once instead of flashing.
+ */
+function ListImage(props: {
+  source: ImageSource | number;
+  accessibilityLabel?: string;
+  accessible: boolean;
+}) {
+  const [fade] = useState(() => photoFadeMs(props.source));
+  const uri = typeof props.source === 'number' ? undefined : props.source.uri;
+  // On the web expo-image hides a new image until its load event, a blank frame even for a photo
+  // the browser has; the image of react-native-web shows a known one in the first frame.
+  if (Platform.OS === 'web' && fade === 0 && uri) {
+    return (
+      <RNImage
+        source={{ uri }}
+        resizeMode="cover"
+        accessibilityLabel={props.accessibilityLabel}
+        accessible={props.accessible}
+        style={{ width: '100%', height: '100%' }}
+      />
+    );
+  }
+  return (
+    <Image
+      source={props.source}
+      contentFit="cover"
+      accessibilityLabel={props.accessibilityLabel}
+      accessible={props.accessible}
+      style={{ width: '100%', height: '100%' }}
+      transition={fade}
+      onLoad={() => {
+        markPhotoShown(props.source);
+        // Lets react-native-web know it, for the first frame above.
+        if (Platform.OS === 'web' && uri) RNImage.prefetch(uri).catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -272,9 +323,25 @@ function GeneratingPhoto(props: {
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  // The pulsing surface with the sparkle steady on top.
+  return (
+    <LoadingPhoto {...props}>
+      <ToneContext.Provider value={undefined}>
+        <Icon name="sparkles" size={26} color="muted" />
+      </ToneContext.Provider>
+    </LoadingPhoto>
+  );
+}
+
+function LoadingPhoto(props: {
+  label: string;
+  box: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children?: ReactNode;
+}) {
   const theme = useTheme();
-  // A lighter layer over the sunken surface fades in and out: the tile seems to breathe, while
-  // the sparkle stays steady on top.
+  // A lighter layer over the sunken surface fades in and out: the tile seems to breathe.
   const glow = usePulse();
   return (
     <View
@@ -294,9 +361,7 @@ function GeneratingPhoto(props: {
           opacity: glow,
         }}
       />
-      <ToneContext.Provider value={undefined}>
-        <Icon name="sparkles" size={26} color="muted" />
-      </ToneContext.Provider>
+      {props.children}
     </View>
   );
 }
@@ -413,13 +478,9 @@ export function PhotoCollage(props: PhotoCollageProps) {
               paddingBottom: inset.bottom,
             }}
           >
-            <Image
-              source={sources[tile.index]}
-              contentFit="cover"
-              accessible={false}
-              style={{ width: '100%', height: '100%' }}
-              transition={120}
-            />
+            {sources[tile.index] === undefined ? null : (
+              <ListImage source={sources[tile.index] as ImageSource | number} accessible={false} />
+            )}
           </View>
         );
       })}
@@ -455,7 +516,7 @@ export interface MediaCardProps {
    * What kind of thing the card shows, e.g. "Rezept" or "Aktivität": a neutral badge next to the
    * kicker, or over the photo's bottom left corner when the photo is on top.
    */
-  badge?: { label: string; icon?: IconName; testID?: string };
+  badge?: { label: string; icon?: IconName; tone?: BadgeProps['tone']; testID?: string };
   testID?: string;
 }
 
@@ -472,7 +533,12 @@ export function MediaCard(props: MediaCardProps) {
       <Photo {...size} source={props.image} placeholderIcon={props.placeholderIcon} />
     );
   const badge = props.badge ? (
-    <Badge label={props.badge.label} icon={props.badge.icon} testID={props.badge.testID} />
+    <Badge
+      label={props.badge.label}
+      icon={props.badge.icon}
+      tone={props.badge.tone}
+      testID={props.badge.testID}
+    />
   ) : null;
   const kicker = props.kicker ? (
     <Text variant="caption" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -1039,6 +1105,11 @@ export interface KindLineProps {
    * Balance) · 18:00" (spec 0035, REQ-005); only with a mouse or a trackpad.
    */
   tooltip?: string;
+  /**
+   * The entry's Notiz (spec 0071, REQ-011): a note symbol after the text, and on hover the Notiz
+   * under the tooltip's text, also when nothing is cut off.
+   */
+  note?: string;
   testID?: string;
 }
 
@@ -1049,7 +1120,10 @@ export interface KindLineProps {
 export function KindLine(props: KindLineProps) {
   const hover = useHover();
   const theme = useTheme();
-  const { onTarget, hoverProps, tooltip } = useTooltip(props.tooltip, props.testID);
+  const tooltipText = props.note
+    ? `${props.tooltip ?? props.title}\nNotiz: ${props.note}`
+    : props.tooltip;
+  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, !!props.note);
   const compact = props.size === 'compact';
   const title = (
     <Text
@@ -1100,6 +1174,11 @@ export function KindLine(props: KindLineProps) {
       ) : (
         title
       )}
+      {props.note ? (
+        <View testID={props.testID === undefined ? undefined : `${props.testID}-note`}>
+          <Icon name="sticky-note" size={compact ? 12 : 14} color="muted" />
+        </View>
+      ) : null}
       {props.trailing}
     </View>
   );

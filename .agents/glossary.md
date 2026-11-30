@@ -209,6 +209,18 @@ Die Zuordnung von Rezepten oder Freitext zu Tagen und Mahlzeiten.
 - **Abgrenzung:** Der _Kalender_ ist der Tab, der den Wochenplan in Woche, Monat und Jahr zeigt;
   „Wochenplan“ bleibt das Wort für das, was in einer Woche geplant ist (Spec 0010).
 
+### Erleben
+
+Der zweite Tab, bis 30.11.2026 „Essen“: Rezepte, Restaurants und Aktivitäten (vorher unter
+„Verwalten“) an einem Ort, mit gemeinsamer Auswahl (Spec 0070). Die Reiter stehen in der Adresse
+(`/erleben?ansicht=restaurants|aktivitaeten|auswahl`); alte Adressen (`/rezepte`, `/aktivitaeten`)
+leiten um.
+
+- **Im Code:** Adresse `/erleben`, Route `(essen)/erleben`, Seiten-Schlüssel `rezepte`, Abschnitt
+  `essen`, Test-ID `tab-rezepte` und der Ordner `features/recipes` bleiben
+- **Nicht verwenden:** Essen (für den Tab), Entdecken, Freizeit
+- **Siehe auch:** [Rezept](#rezept), [Restaurant](#restaurant), [Aktivitätsart](#aktivitätsart)
+
 ### Kalender
 
 Der Tab, der bis Spec 0010 „Plan“ hieß. Zeigt Planeinträge, Reisen und Aufgaben in den
@@ -440,17 +452,20 @@ Planeintrag einen Zusatz (höchstens 120 Zeichen) und zeigt ihn überall, wo der
 
 - **Im Code:** `note` (am `ShoppingContribution` und am `MealPlanEntry`); an der Rezeptzutat
   `shoppingNote`
-- **Nicht verwenden:** Notiz (die gehört zu Rezept, Restaurant oder Reise), Kommentar
-- **Abgrenzung:** Der _Hinweis_ an einer Zutat ist nur fürs Kochen und geht nicht auf die Liste.
+- **Nicht verwenden:** Notiz (die gehört zu Rezept, Restaurant, Reise oder als eigenes Feld zum
+  Planeintrag), Kommentar
+- **Abgrenzung:** Der _Hinweis_ an einer Zutat ist nur fürs Kochen und geht nicht auf die Liste. Die
+  _Notiz_ eines Planeintrags steht nicht hinter dem Namen, sondern als Symbol mit Tooltip.
 
 ### Notiz
 
 Freitext des Haushalts an einem Rezept („Notizen“), einem Restaurant („Notiz“, z. B.
-„Trüffelpasta!“) oder einer Reise. An der Reise ist sie die Beschriftung des Streifens und der Titel des Fensters,
+„Trüffelpasta!“), einem Planeintrag (mehrzeilig, z. B. „Schuhe leihen“; im Kalender ein
+Notiz-Symbol, mit der Maus ein Tooltip, Spec 0071) oder einer Reise. An der Reise ist sie die Beschriftung des Streifens und der Titel des Fensters,
 z. B. „Urlaub Mallorca“ (Spec 0010, D22). Optional; gilt für alle Mitglieder, anders als Bewertung
 und Favorit.
 
-- **Im Code:** `notes` an `Recipe` und `Restaurant`, `note` an `Trip`
+- **Im Code:** `notes` an `Recipe`, `Restaurant` und `MealPlanEntry`, `note` an `Trip`
 - **Nicht verwenden:** Kommentar, Anmerkung, Beschreibung
 - **Abgrenzung:** Der _Zusatz_ steht an einem Beitrag der Einkaufsliste oder einem Planeintrag, der
   _Hinweis_ an einer Rezeptzutat fürs Kochen; beide heißen nie „Notiz“. Die Beschreibung eines

@@ -309,6 +309,20 @@ describe('addEntryRequest (spec 0031, REQ-023)', () => {
     expect(request).toMatchObject({ title: 'Essen bei Oma', input: { text: 'Essen bei Oma' } });
   });
 
+  it('spec 0071 AC-007: the Notiz goes along, not into the title; an empty one is left out', () => {
+    const chosen = run(start(), {
+      type: 'choose',
+      choice: { kind: 'activity', activity: bouldern },
+      eaterIds: everyone,
+      context,
+    });
+    const state = run(chosen, { type: 'setNotes', notes: 'Schuhe leihen' });
+    const request = addEntryRequest(state, everyone);
+    expect(request?.title).toBe('Bouldern');
+    expect(request?.input.notes).toBe('Schuhe leihen');
+    expect(addEntryRequest(chosen, everyone)?.input).not.toHaveProperty('notes');
+  });
+
   it('leftovers go on the day with a portion per person, titled without Zusatz', () => {
     const state = run(start(), {
       type: 'choose',

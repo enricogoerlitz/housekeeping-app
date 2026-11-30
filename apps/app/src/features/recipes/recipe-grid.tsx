@@ -13,8 +13,10 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { SelectionToggle } from '@/features/shell/selection-toggle';
+
 import { useCoverSources } from './recipe-cover';
-import { RecipeCardMeta } from './recipe-meta';
+import { dietHint, RecipeCardMeta, RecipeDescription } from './recipe-meta';
 
 /** The Kennzeichen of a collection on its tile, over the photo's bottom left (spec 0009, AC-018). */
 export const COLLECTION_BADGE = { label: 'Sammlung', icon: KIND_ICONS.collection };
@@ -97,21 +99,44 @@ export function RecipeTile(props: {
   const { recipe } = props;
   const { isPhone } = useBreakpoint();
   const { contents, ...media } = useCardMedia(recipe);
+  // Spec 0070, AC-047: "vegetarisch"/"vegan" over the photo's bottom left corner of a recipe.
+  const hint = recipe.kind === 'recipe' ? dietHint(recipe, props.articlesById) : undefined;
   return (
     <MediaCard
       testID={`recipe-card-${recipe.id}`}
       title={recipe.title}
       {...media}
+      {...(hint
+        ? {
+            badge: {
+              label: hint,
+              icon: 'leaf' as const,
+              tone: 'success' as const,
+              testID: `recipe-card-diet-${recipe.id}`,
+            },
+          }
+        : {})}
       layout="photoTop"
       photoAspectRatio={4 / 3}
       size={isPhone ? 'm' : 'l'}
-      meta={
-        <RecipeCardMeta
-          recipe={recipe}
-          articlesById={props.articlesById}
-          contents={contents}
-          course
+      corner={
+        <SelectionToggle
+          kind="recipe"
+          itemId={recipe.id}
+          overlay
+          testID={`recipe-card-${recipe.id}-selection`}
         />
+      }
+      meta={
+        <View style={{ gap: 4 }}>
+          <RecipeDescription recipe={recipe} lines={2} />
+          <RecipeCardMeta
+            recipe={recipe}
+            articlesById={props.articlesById}
+            contents={contents}
+            course
+          />
+        </View>
       }
       onPress={() => props.onOpen(recipe.id)}
     />
@@ -139,7 +164,10 @@ function RecipeCard(props: {
         props.meta ? (
           props.meta(recipe)
         ) : (
-          <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
+          <View style={{ gap: 4 }}>
+            <RecipeDescription recipe={recipe} />
+            <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
+          </View>
         )
       }
       onPress={() => props.onOpen(recipe.id)}
@@ -196,8 +224,14 @@ export function RecipeRow(props: {
           <Text variant="rowTitle" numberOfLines={1}>
             {recipe.title}
           </Text>
+          <RecipeDescription recipe={recipe} />
           <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
         </View>
+        <SelectionToggle
+          kind="recipe"
+          itemId={recipe.id}
+          testID={`recipe-card-${recipe.id}-selection`}
+        />
       </Surface>
     </Pressable>
   );

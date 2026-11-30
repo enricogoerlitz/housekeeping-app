@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { isAppleTouchBrowser } from './field-autofill';
 import { createSettler, KEYBOARD_DRIFT_MS, KEYBOARD_SETTLE_MS } from './keyboard-settle';
-import { keyboardRevealScrollTop } from './keyboard-reveal';
+import { keyboardRevealScrollTop, sheetOnKeyboard } from './keyboard-reveal';
 import {
   expectedKeyboard,
   keyboardState,
@@ -257,18 +257,30 @@ function reveal(field: HTMLInputElement | HTMLTextAreaElement, smooth: boolean) 
   if (!area) return;
   const viewport = window.visualViewport;
   const visibleTop = viewport?.offsetTop ?? 0;
+  // A tapped field in a phone window, the keyboard only expected: the window will ride up onto it
+  // (spec 0073, AC-032). Revealed for that place, the field neither scrolls first nor then moves
+  // with the window, which was the jumping of "Notiz" in "Reise eintragen".
+  const shift = state.expected ? comingSheetShift(area) : undefined;
+  const lift = shift?.lift ?? 0;
+  const bottomShift = shift?.bottomShift ?? 0;
+  const fieldBox = field.getBoundingClientRect();
+  const areaBox = area.getBoundingClientRect();
+  const next = nextField(field, area)?.getBoundingClientRect();
   const top = keyboardRevealScrollTop({
-    field: field.getBoundingClientRect(),
-    area: area.getBoundingClientRect(),
+    field: { top: fieldBox.top + lift, bottom: fieldBox.bottom + lift },
+    area: { top: areaBox.top + lift, bottom: areaBox.bottom + bottomShift },
     // While the keyboard is only expected, the visible area is the one it will leave.
     visible: state.expected
       ? { top: 0, bottom: state.visibleHeight }
       : { top: visibleTop, bottom: visibleTop + (viewport?.height ?? state.visibleHeight) },
     scrollTop: area.scrollTop,
-    maxScrollTop: area.scrollHeight - area.clientHeight,
-    next: nextField(field, area)?.getBoundingClientRect(),
+    maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift),
+    next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
   });
   if (top === null) return;
+  // The window still at its old size may not scroll that far yet: room below its content lets it,
+  // until the window has glided onto the keyboard and is short enough (spec 0073, AC-032).
+  if (shift) makeRoom(area, top);
   // A React Native Web ScrollView replaces its node's scrollTo with its own ({ x, y }): the
   // browser's own method, or plain scrollTop, moves it as asked.
   if (smooth && typeof HTMLElement.prototype.scrollTo === 'function') {
@@ -278,6 +290,33 @@ function reveal(field: HTMLInputElement | HTMLTextAreaElement, smooth: boolean) 
   }
 }
 
+/** The move of the phone window around `area` once the expected keyboard is up, if it is in one. */
+function comingSheetShift(area: HTMLElement): { lift: number; bottomShift: number } | undefined {
+  const panel = area.closest<HTMLElement>('[data-sheet-part="panel"]');
+  const gap = Number(panel?.dataset.keyboardTopGap);
+  if (!panel || !Number.isFinite(gap)) return undefined;
+  const box = panel.getBoundingClientRect();
+  return sheetOnKeyboard({ top: box.top, bottom: box.bottom }, state.visibleHeight, gap);
+}
+
+/** A phone window glides onto the keyboard in this time (`OPEN_MS` of the sheet), a little more. */
+const SHEET_GLIDE_MS = 280;
+
+let roomTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Extra room at the end of `area`'s content so it can scroll to `top`, taken away after the glide. */
+function makeRoom(area: HTMLElement, top: number) {
+  const content = area.firstElementChild;
+  const missing = top - (area.scrollHeight - area.clientHeight);
+  if (!(content instanceof HTMLElement) || missing <= 0) return;
+  const before = content.style.marginBottom;
+  content.style.marginBottom = `${missing}px`;
+  clearTimeout(roomTimer);
+  roomTimer = setTimeout(() => {
+    content.style.marginBottom = before;
+  }, SHEET_GLIDE_MS * 2);
+}
+
 function revealFocused() {
   const field = document.activeElement;
   if (isTextField(field)) reveal(field, true);
@@ -285,9 +324,21 @@ function revealFocused() {
 
 let frame: number | undefined;
 
-/** After the layout has taken the new height (and a window its new place): two frames. */
+let glide: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * After the layout has taken the new height (and a window its new place): two frames. In a phone
+ * window, after it has glided onto the keyboard: measured half way it seemed covered and scrolled
+ * a second time (spec 0073, AC-032).
+ */
 function revealSoon() {
   if (frame !== undefined) cancelAnimationFrame(frame);
+  clearTimeout(glide);
+  const field = document.activeElement;
+  if (isTextField(field) && field.closest('[data-sheet-part="panel"]')) {
+    glide = setTimeout(revealFocused, SHEET_GLIDE_MS);
+    return;
+  }
   frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
       frame = undefined;
@@ -319,8 +370,9 @@ function onFocusIn(event: FocusEvent) {
   // app sets it back (iPhone click-through, review 0003; spec 0044, decision 4).
   if (!isAppleTouchBrowser(navigator)) return;
   expectKeyboard(TAP_KEYBOARD_MS);
-  // In place at once, before iOS decides which neighbours ˄ ˅ reach (see `onBlur`).
-  reveal(event.target, false);
+  // In place at once, before iOS decides which neighbours ˄ ˅ reach (see `onBlur`). In a phone
+  // window it glides along with the window riding up onto the keyboard: one movement (AC-032).
+  reveal(event.target, event.target.closest('[data-sheet-part="panel"]') !== null);
 }
 
 // REQ-005, decision 1 (React Aria, `usePreventScroll`): Safari scrolls the whole page to a field

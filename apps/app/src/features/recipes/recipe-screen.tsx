@@ -1,8 +1,10 @@
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAddressedId } from '@/lib/addressed';
 import { BrowseSwipeProvider, browseSwipe } from '@/lib/browse-order';
-import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { SelectionFab } from '@/features/selection/selection-fab';
+import { PagePreview, useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { unsavedRecipe } from './ai-draft';
 import { RecipeDetail } from './recipe-detail';
@@ -22,12 +24,23 @@ export function RecipeScreen() {
   const recipeId = found === 'shown' || draftOnly ? (params.id ?? '') : '';
   // Phones: a swipe opens the neighbour in the list it came from (spec 0034, REQ-008); it takes
   // this page's place, so "‹ Essen" still leads to the list.
-  const swipe = browseSwipe('recipes', recipeId, (next) =>
-    router.replace({ pathname: '/rezept/[id]', params: { id: next } }),
+  const swipe = browseSwipe(
+    'recipes',
+    recipeId,
+    (next) => router.replace({ pathname: '/rezept/[id]', params: { id: next } }),
+    // Spec 0070, AC-040: the neighbour's page beside it while the finger moves.
+    (next) => (
+      <PagePreview page="rezept" params={{ id: next }}>
+        <RecipeDetail recipeId={next} onBack={origin.back} backLabel={origin.label} />
+      </PagePreview>
+    ),
   );
   return (
     <BrowseSwipeProvider value={swipe}>
-      <RecipeDetail recipeId={recipeId} onBack={origin.back} backLabel={origin.label} />
+      <View style={{ flex: 1 }}>
+        <RecipeDetail recipeId={recipeId} onBack={origin.back} backLabel={origin.label} />
+        <SelectionFab page="rezept" />
+      </View>
     </BrowseSwipeProvider>
   );
 }

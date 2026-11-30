@@ -4,6 +4,7 @@ import {
   PRICE_LEVELS,
   priceLabel,
   toggleRestaurantFavorites,
+  toggleRestaurantSelection,
   type CuisineFacet,
   type RestaurantListFilter,
 } from '@housekeeping/core';
@@ -20,7 +21,7 @@ function toggleIn<T>(values: readonly T[], value: T): T[] {
 
 /**
  * The fields of the filter panel on "Essen → Restaurants" (spec 0008, REQ-005): Schnell
- * (Favoriten), Küche from the household's restaurants (left out when none has one), Preisniveau
+ * (Favoriten, Auswahl), Küche from the household's restaurants (left out when none has one), Preisniveau
  * (several), Schlagworte (spec 0037, REQ-006; left out without any) and the own rating. Every tap
  * applies at once.
  */
@@ -48,6 +49,12 @@ export function RestaurantFilterPanel(props: {
           selected={filter.favorites}
           onPress={() => onChange(toggleRestaurantFavorites(filter))}
           testID="restaurant-filter-quick-favorites"
+        />
+        <Chip
+          label="Auswahl"
+          selected={filter.selection}
+          onPress={() => onChange(toggleRestaurantSelection(filter))}
+          testID="restaurant-filter-quick-selection"
         />
       </FilterSection>
       {props.cuisines.length > 0 ? (

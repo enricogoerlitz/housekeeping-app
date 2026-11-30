@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_RECIPE_LIST_FILTER } from './recipe-list';
 import { EMPTY_RESTAURANT_LIST_FILTER } from './restaurant-list';
 import {
+  activityListFromParams,
+  activityListToParams,
   calendarFromParams,
   cookingStepFromParam,
   PAGE_PARAMS,
@@ -202,6 +204,7 @@ describe('recipe list in the address', () => {
         fitsAll: true,
         rare: true,
         unfinished: true,
+        selection: true,
         courses: ['main' as const, 'side' as const],
         cuisines: ['italienisch'],
         tags: ['ofen'],
@@ -224,6 +227,7 @@ describe('restaurant list in the address', () => {
         priceLevels: [1, 2] as (1 | 2)[],
         tags: [],
         minRating: 4 as const,
+        selection: false,
       },
       sort: 'rating' as const,
     };
@@ -242,6 +246,62 @@ describe('restaurant list in the address', () => {
         .sortierung,
     ).toBeUndefined();
     expect(restaurantListFromParams({ sortierung: 'haeufig' }).sort).toBe('title');
+  });
+});
+
+describe('"Auswahl" and "Neu" in the address (spec 0070, AC-032, AC-033)', () => {
+  it('AC-033: "auswahl=1" is the filter "Auswahl" of recipes and restaurants', () => {
+    const values = readPageParams('rezepte', { auswahl: '1' }).values;
+    expect(recipeListFromParams(values).filter.selection).toBe(true);
+    expect(restaurantListFromParams(values).filter.selection).toBe(true);
+    expect(
+      restaurantListToParams({
+        query: '',
+        filter: { ...EMPTY_RESTAURANT_LIST_FILTER, selection: true },
+        sort: 'title',
+      }).auswahl,
+    ).toBe('1');
+  });
+
+  it('AC-032: "sortierung=neu" is "Neu" for restaurants', () => {
+    expect(restaurantListFromParams({ sortierung: 'neu' }).sort).toBe('new');
+    expect(
+      restaurantListToParams({ query: '', filter: EMPTY_RESTAURANT_LIST_FILTER, sort: 'new' })
+        .sortierung,
+    ).toBe('neu');
+  });
+
+  it('AC-034: the activity list survives the round trip, the kind as an id or "ohne"', () => {
+    const id = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+    for (const kind of [id, 'none'] as const) {
+      const state = {
+        query: 'kletter',
+        filter: { favorites: true, selection: true, kind, minRating: 4 as const },
+        sort: 'random' as const,
+      };
+      const href = pageHref('/erleben', 'rezepte', {
+        ansicht: 'aktivitaeten',
+        ...activityListToParams(state),
+      });
+      expect(activityListFromParams(readPageParams('rezepte', rawOf(href)).values)).toEqual(state);
+    }
+    expect(activityListFromParams({}).sort).toBe('name');
+    expect(activityListFromParams({}, 'new').sort).toBe('new');
+    expect(readPageParams('rezepte', { aktivitaetsart: 'kultur' }).values.aktivitaetsart).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('the window "Auswahl" (spec 0070, AC-036)', () => {
+  it('AC-036: "fenster=auswahl" opens the selection over every view of "Erleben"', () => {
+    expect(readPageParams('rezepte', { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+  });
+
+  it('AC-036: the pages of a recipe, restaurant and activity open it too', () => {
+    for (const page of ['rezept', 'restaurant', 'aktivitaet'] as const) {
+      expect(readPageParams(page, { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+    }
   });
 });
 
@@ -346,12 +406,24 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/einkaufen')).toBe('liste');
     expect(sectionOfPath('/einstellungen')).toBe('verwalten');
   });
-  it('AC-030 (0024): the activities live under "Verwalten", no tab is highlighted', () => {
-    expect(sectionOfPath('/aktivitaeten')).toBe('verwalten');
-    expect(sectionOfPath(`/aktivitaet/${LASAGNE}`)).toBe('verwalten');
+  // Spec 0070, REQ-001 (replaces spec 0024, AC-030): the activities live in "Erleben".
+  it('0070 REQ-001: "Erleben" is /erleben; an activity belongs to it, the old list addresses too', () => {
+    expect(SECTION_START.essen).toBe('/erleben');
+    expect(sectionOfPath(`/aktivitaet/${LASAGNE}`)).toBe('essen');
+    expect(sectionOfPath('/aktivitaeten')).toBe('essen');
+    expect(sectionOfPath('/rezepte')).toBe('essen');
+  });
+  it('0070 REQ-001: the view "Aktivitäten" and "Auswahl" stand in `ansicht`', () => {
+    expect(readPageParams('rezepte', { ansicht: 'aktivitaeten' }).values.ansicht).toBe(
+      'aktivitaeten',
+    );
+    expect(readPageParams('rezepte', { ansicht: 'auswahl' }).values.ansicht).toBe('auswahl');
+    expect(
+      readPageParams('rezepte', { ansicht: 'aktivitaeten', aktivitaet: LASAGNE }).invalid,
+    ).toEqual([]);
   });
   it('a start page is always its own section', () => {
-    expect(sectionOfPath('/rezepte')).toBe('essen');
+    expect(sectionOfPath('/erleben')).toBe('essen');
   });
 });
 
@@ -402,7 +474,7 @@ describe('the recipe quick view on "Essen" (spec 0038)', () => {
 describe('sectionOfStartPath', () => {
   it('names the section of a start page and nothing for other pages', () => {
     expect(sectionOfStartPath('/')).toBe('uebersicht');
-    expect(sectionOfStartPath('/rezepte')).toBe('essen');
+    expect(sectionOfStartPath('/erleben')).toBe('essen');
     expect(sectionOfStartPath('/kalender')).toBe('kalender');
     expect(sectionOfStartPath(`/rezept/${LASAGNE}`)).toBeUndefined();
   });

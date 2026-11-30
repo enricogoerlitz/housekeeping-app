@@ -49,3 +49,18 @@ export function keyboardRevealScrollTop(input: {
   );
   return next === Math.round(scrollTop) ? null : next;
 }
+
+/**
+ * Where a phone window will stand once the coming keyboard is up (spec 0073, AC-032): it rides on
+ * the keyboard (its bottom moves to the visible area's end) and keeps its height up to the top
+ * gap. `lift` moves its top and the content in it, `bottomShift` its bottom edge. A field tapped
+ * in it is revealed for that place, so it does not scroll first and then move with the window.
+ */
+export function sheetOnKeyboard(
+  window: Band,
+  visibleBottom: number,
+  topGap: number,
+): { lift: number; bottomShift: number } {
+  const height = Math.min(window.bottom - window.top, Math.max(0, visibleBottom - topGap));
+  return { lift: visibleBottom - height - window.top, bottomShift: visibleBottom - window.bottom };
+}

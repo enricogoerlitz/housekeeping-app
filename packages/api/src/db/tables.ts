@@ -26,6 +26,8 @@ export const ID_TABLES = [
   'meal_plan_entries',
   // Spec 0060: Dauerposten.
   'recurring_items',
+  // Spec 0070: the selection.
+  'selection_items',
   'shopping_items',
   'shopping_contributions',
   'packing_bags',
@@ -133,6 +135,9 @@ export const WRITABLE_COLUMNS = {
   // A series keeps its activity (see PATCH_COLUMNS).
   activity_series: [
     'activity_id',
+    // Spec 0071, REQ-007: a series of a recipe or a restaurant.
+    'recipe_id',
+    'restaurant_id',
     'rule',
     'starts_on',
     'ends_on',
@@ -195,9 +200,13 @@ export const WRITABLE_COLUMNS = {
     'reminder_day_offset',
     'reminder_at',
     'reminder_text',
+    // Spec 0071, REQ-011: the Notiz.
+    'notes',
   ],
   // Spec 0060: last_added_on is the server's (Decision 7).
   recurring_items: ['article_id', 'count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],
+  // Spec 0070: a pick is set or removed, never changed (see PATCH_COLUMNS).
+  selection_items: ['kind', 'item_id'],
   shopping_items: ['article_id'],
   shopping_contributions: ['item_id', 'source', 'count', 'qty', 'unit', 'note'],
   // The meal slots are set by create_household, never by a member (spec 0031, REQ-014).
@@ -256,6 +265,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   activity_series_exceptions: ['series_id', 'moved_to', 'slot_id', 'starts_at'],
   // Spec 0060: a Dauerposten keeps its article.
   recurring_items: ['count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],
+  selection_items: [],
 };
 
 /**

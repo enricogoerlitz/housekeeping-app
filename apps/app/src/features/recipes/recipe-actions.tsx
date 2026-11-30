@@ -22,6 +22,7 @@ import { useRef, useState } from 'react';
 import { View, type HostInstance } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useSelectionMenuOption } from '@/features/shell/selection-toggle';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { errorMessage } from '@/features/shell/error-message';
@@ -243,11 +244,11 @@ export function RecipePhotoStatus(props: { photo: RecipePhotoState }) {
   );
 }
 
-type MoreAction = 'collection' | 'delete';
+type MoreAction = 'selection' | 'collection' | 'delete';
 
 /**
  * ⋯ of the recipe and collection page (AC-020): only what the page does not show (spec 0054,
- * REQ-003) — "Zu Sammlung hinzufügen" for a recipe only (spec 0009, AC-008, AC-009), then
+ * REQ-003) — outside the "Auswahlmodus" "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Zu Sammlung hinzufügen" for a recipe only (spec 0009, AC-008, AC-009), then
  * "Löschen". "Teilen" and "Foto ändern" stand under the photo, "Foto entfernen" in its window.
  */
 export function RecipeMoreMenu(props: {
@@ -257,7 +258,8 @@ export function RecipeMoreMenu(props: {
   onAddToCollection?: () => void;
 }) {
   const online = useOnlineOnly();
-  const options: MenuOption<MoreAction>[] = [];
+  const selection = useSelectionMenuOption('recipe', props.recipe.id);
+  const options: MenuOption<MoreAction>[] = selection.option ? [selection.option] : [];
   if (props.recipe.kind === 'recipe' && props.onAddToCollection) {
     options.push({
       value: 'collection',
@@ -275,7 +277,8 @@ export function RecipeMoreMenu(props: {
       accessibilityLabel={`Mehr zu ${props.recipe.title}`}
       options={options}
       onChange={(action) => {
-        if (action === 'collection') props.onAddToCollection?.();
+        if (action === 'selection') selection.run();
+        else if (action === 'collection') props.onAddToCollection?.();
         else props.onDelete();
       }}
       testID="recipe-more"

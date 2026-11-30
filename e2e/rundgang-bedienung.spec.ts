@@ -76,7 +76,7 @@ test.describe('selecting, focus, hover (REQ-001 to REQ-003)', () => {
   test('AC-007: the mouse over a recipe tile sinks it; leaving restores it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page, '/rezepte');
-    const tile = page.locator(`[data-testid="recipe-card-${LASAGNE}"]`).first();
+    const tile = tid(page, `recipe-card-${LASAGNE}`);
     const before = await tile.evaluate(
       (node) => getComputedStyle(node.firstElementChild ?? node).backgroundColor,
     );
@@ -127,12 +127,13 @@ test.describe('navigation (REQ-005 to REQ-007)', () => {
     page,
   }) => {
     await open(page, '/rezepte?suche=lasagne');
-    await page.locator(`[data-testid="recipe-card-${LASAGNE}"]`).first().click();
+    await tid(page, `recipe-card-${LASAGNE}`).click();
     await expect(tid(page, 'recipe-screen')).toBeVisible();
     await nav(page, 'liste');
     await nav(page, 'rezepte');
     await expect(tid(page, 'recipes-screen')).toBeVisible();
-    await expect(page).toHaveURL(/\/rezepte\?suche=lasagne$/);
+    // Spec 0070, REQ-011: /rezepte forwards to /erleben with its parameters.
+    await expect(page).toHaveURL(/\/erleben\?suche=lasagne$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/liste/);
     await page.goBack();
@@ -156,9 +157,11 @@ test.describe('navigation (REQ-005 to REQ-007)', () => {
     await expect(tid(page, 'today-screen')).toBeVisible();
   });
 
-  test('AC-018: an unknown origin names "Essen" and leads to the recipe list', async ({ page }) => {
+  test('AC-018: an unknown origin names "Erleben" (spec 0070, was "Essen") and leads to the recipe list', async ({
+    page,
+  }) => {
     await open(page, `/rezept/${LASAGNE}?von=quatsch`);
-    await expect(tid(page, 'back-label')).toHaveText('Essen');
+    await expect(tid(page, 'back-label')).toHaveText('Erleben');
     await back(page);
     await expect(tid(page, 'recipes-screen')).toBeVisible();
   });
@@ -246,7 +249,7 @@ test.describe('state in the address (REQ-011 to REQ-018)', () => {
     await open(page, '/rezepte?suche=curry&ernaehrung=vegetarisch&sortierung=haeufig');
     await expect(page).toHaveURL(/suche=curry&ernaehrung=vegetarisch&sortierung=haeufig/);
     await page.goto('/rezepte?sortierung=quatsch&ernaehrung=fleisch');
-    await expect(page).toHaveURL(/\/rezepte$/);
+    await expect(page).toHaveURL(/\/erleben$/);
   });
 
   test('AC-036 / AC-039: the calendar shows month, day and window from the address', async ({

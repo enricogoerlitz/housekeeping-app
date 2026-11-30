@@ -13,6 +13,8 @@ import {
   updateActivityKind,
 } from './commands-activities';
 import {
+  adoptOccurrence,
+  repeatPlanEntry,
   cancelOccurrence,
   createActivitySeries,
   deleteActivitySeries,
@@ -22,6 +24,7 @@ import {
   type SeriesDraft,
 } from './commands-activity-series';
 import { deleteActivity } from './commands-places';
+import { addPlanEntry } from './commands-plan';
 import { ENRICO, SLOT_DINNER } from './seed/demo';
 import { getData } from './store';
 import type { ChangeOp } from './transport';
@@ -246,5 +249,120 @@ describe('series (REQ-003)', () => {
     await fx.settle();
     expect(getData().activitySeries).toEqual([]);
     expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+  });
+});
+
+describe('series of recipes and restaurants (spec 0071, REQ-007)', () => {
+  const pizzaFridays = (startsOn: string): SeriesDraft => ({
+    recipeId: 'rec-lasagne',
+    rule: { type: 'weekly', every: 1, weekdays: [5] },
+    startsOn,
+    slotId: SLOT_DINNER,
+    eaterIds: [ENRICO],
+    guests: 1,
+  });
+
+  it('REQ-007: "Lasagne" every Friday is one insert and shows its Termine as recipe entries', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(pizzaFridays(TODAY));
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)).toMatchObject({
+      recipe_id: 'rec-lasagne',
+      activity_id: null,
+    });
+    const termine = seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      TODAY,
+      addDays(TODAY, 13),
+    ).filter((entry) => entry.series?.seriesId === id);
+    expect(termine).toHaveLength(2);
+    expect(termine[0]).toMatchObject({ kind: 'recipe', recipeId: 'rec-lasagne', portions: 2 });
+  });
+
+  it('REQ-007: "Übernehmen" makes one Termin a real entry and takes it out of the series, in one call', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(pizzaFridays(TODAY));
+    await fx.settle();
+    const [first] = seriesPlanEntries(
+      getData().activitySeries,
+      [],
+      TODAY,
+      addDays(TODAY, 6),
+    ).filter((entry) => entry.series?.seriesId === id);
+    if (!first?.series) throw new Error('fixture');
+    fx.clearCalls();
+
+    const entryId = adoptOccurrence(id, first.series.on);
+    await fx.settle();
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    expect(getData().planEntries.find((entry) => entry.id === entryId)).toMatchObject({
+      kind: 'recipe',
+      recipeId: 'rec-lasagne',
+      date: first.date,
+      slotId: SLOT_DINNER,
+      eaterIds: [ENRICO],
+      guests: 1,
+    });
+    const after = seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      TODAY,
+      addDays(TODAY, 6),
+    ).filter((entry) => entry.series?.seriesId === id);
+    expect(after).toEqual([]);
+  });
+});
+
+describe('a planned entry becomes a series (spec 0070, AC-050)', () => {
+  it('AC-050: "Lasagne" on a Friday repeated weekly is one call: the series starts there, the entry goes', async () => {
+    await fx.startEnrico();
+    const friday = addDays(TODAY, (5 - new Date(`${TODAY}T12:00:00Z`).getUTCDay() + 7) % 7 || 7);
+    const entryId = addPlanEntry({
+      date: friday,
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId: 'rec-lasagne',
+      eaterIds: [ENRICO],
+      guests: 1,
+    });
+    await fx.settle();
+    fx.clearCalls();
+
+    const seriesId = repeatPlanEntry(entryId, { type: 'weekly', every: 1, weekdays: [5] });
+    await fx.settle();
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    expect(getData().planEntries.some((entry) => entry.id === entryId)).toBe(false);
+    expect(getData().activitySeries.find((series) => series.id === seriesId)).toMatchObject({
+      recipeId: 'rec-lasagne',
+      startsOn: friday,
+      slotId: SLOT_DINNER,
+      eaterIds: [ENRICO],
+      guests: 1,
+    });
+    expect(fx.server.rows(H, 'meal_plan_entries').some((row) => row.id === entryId)).toBe(false);
+  });
+
+  it('AC-050: an entry without a day or of free text cannot repeat', async () => {
+    await fx.startEnrico();
+    const noted = addPlanEntry({
+      date: null,
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId: 'rec-lasagne',
+      eaterIds: [],
+      guests: 0,
+    });
+    const text = addPlanEntry({
+      date: TODAY,
+      slotId: SLOT_DINNER,
+      kind: 'text',
+      text: 'Pizza',
+      eaterIds: [],
+      guests: 0,
+    });
+    const weekly = { type: 'weekly' as const, every: 1, weekdays: [1] };
+    expect(() => repeatPlanEntry(noted, weekly)).toThrow();
+    expect(() => repeatPlanEntry(text, weekly)).toThrow();
   });
 });

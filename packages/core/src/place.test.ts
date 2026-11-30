@@ -33,19 +33,19 @@ describe('placeQuery', () => {
 
 describe('placeAfter', () => {
   it('remembers the address and its section, and the start page as last left (REQ-005)', () => {
-    const place = placeAfter(EMPTY_PLACE, '/rezepte', { suche: 'curry', fenster: 'neu' });
-    expect(place.current).toEqual({ href: '/rezepte?suche=curry&fenster=neu', section: 'essen' });
-    expect(place.startPages).toEqual({ essen: '/rezepte?suche=curry' });
+    const place = placeAfter(EMPTY_PLACE, '/erleben', { suche: 'curry', fenster: 'neu' });
+    expect(place.current).toEqual({ href: '/erleben?suche=curry&fenster=neu', section: 'essen' });
+    expect(place.startPages).toEqual({ essen: '/erleben?suche=curry' });
   });
 
   it('spec 0057 AC-014: keeps the start pages; a recipe opened from the overview highlights "Übersicht"', () => {
-    const list = placeAfter(EMPTY_PLACE, '/rezepte', { suche: 'curry' });
+    const list = placeAfter(EMPTY_PLACE, '/erleben', { suche: 'curry' });
     const detail = placeAfter(list, `/rezept/${LASAGNE}`, { id: LASAGNE, von: 'uebersicht' });
     expect(detail.current).toEqual({
       href: `/rezept/${LASAGNE}?von=uebersicht`,
       section: 'uebersicht',
     });
-    expect(detail.startPages).toEqual({ essen: '/rezepte?suche=curry' });
+    expect(detail.startPages).toEqual({ essen: '/erleben?suche=curry' });
   });
 
   it('spec 0057 AC-017: an activity opened from the calendar highlights "Kalender"', () => {
@@ -72,8 +72,8 @@ describe('placeAfter', () => {
 
   it('spec 0057 AC-018, AC-019: without `von`, or with an unknown one, the page highlights its own section', () => {
     expect(
-      placeAfter(EMPTY_PLACE, `/aktivitaet/${LASAGNE}`, { id: LASAGNE }).current?.section,
-    ).toBe('verwalten');
+      placeAfter(EMPTY_PLACE, `/aktivitaet/${LASAGNE}`, { id: LASAGNE }).current?.section, // Spec 0070: activities live in "Erleben".
+    ).toBe('essen');
     expect(placeAfter(EMPTY_PLACE, `/rezept/${LASAGNE}`, { id: LASAGNE }).current?.section).toBe(
       'essen',
     );
@@ -84,7 +84,7 @@ describe('placeAfter', () => {
   });
 
   it('spec 0057 REQ-003: a tab start page always highlights itself, also with `von`', () => {
-    expect(placeAfter(EMPTY_PLACE, '/rezepte', { von: 'kalender' }).current?.section).toBe('essen');
+    expect(placeAfter(EMPTY_PLACE, '/erleben', { von: 'kalender' }).current?.section).toBe('essen');
     // "Reisen" is no tab: opened from the calendar it keeps "Kalender".
     expect(placeAfter(EMPTY_PLACE, '/reisen', { von: 'kalender' }).current?.section).toBe(
       'kalender',
@@ -107,7 +107,7 @@ describe('placeAfter', () => {
   });
 
   it('does not change the state it was given', () => {
-    placeAfter(EMPTY_PLACE, '/rezepte', {});
+    placeAfter(EMPTY_PLACE, '/erleben', {});
     expect(EMPTY_PLACE).toEqual({ startPages: {} });
   });
 });
@@ -131,7 +131,7 @@ describe('originFor', () => {
   });
 
   it('names nothing inside the own section or before the first address', () => {
-    const place = placeAfter(EMPTY_PLACE, '/rezepte', {});
+    const place = placeAfter(EMPTY_PLACE, '/erleben', {});
     expect(originFor(place, 'essen')).toBeUndefined();
     expect(originFor(EMPTY_PLACE, 'essen')).toBeUndefined();
   });
@@ -241,9 +241,9 @@ describe('originBackPlan', () => {
     });
     expect(plan).toEqual({
       section: 'essen',
-      label: 'Essen',
+      label: 'Erleben',
       historyBack: false,
-      href: '/rezepte',
+      href: '/erleben',
     });
   });
 });
@@ -269,7 +269,7 @@ describe('windows in the browser history', () => {
 
   it('any other back is the router’s', () => {
     expect(windowClosedByBack(stack, 8, '/kalender?ansicht=monat')).toBeUndefined();
-    expect(windowClosedByBack(stack, 7, '/rezepte')).toBeUndefined();
+    expect(windowClosedByBack(stack, 7, '/erleben')).toBeUndefined();
     expect(windowClosedByBack([], 7, '/kalender')).toBeUndefined();
   });
 
@@ -283,7 +283,7 @@ describe('windows in the browser history', () => {
 
 describe('tabPressAction (spec 0057, REQ-002)', () => {
   it('AC-009, AC-010: on the section start page as last left it scrolls to the top', () => {
-    const list = placeAfter(EMPTY_PLACE, '/rezepte', { suche: 'curry' });
+    const list = placeAfter(EMPTY_PLACE, '/erleben', { suche: 'curry' });
     expect(tabPressAction(list, 'essen')).toEqual({ kind: 'top' });
     expect(tabPressAction(placeAfter(EMPTY_PLACE, '/', {}), 'uebersicht')).toEqual({
       kind: 'top',
@@ -291,9 +291,9 @@ describe('tabPressAction (spec 0057, REQ-002)', () => {
   });
 
   it('AC-011: on a detail page of the section it opens the start page as last left', () => {
-    const list = placeAfter(EMPTY_PLACE, '/rezepte', { suche: 'curry' });
+    const list = placeAfter(EMPTY_PLACE, '/erleben', { suche: 'curry' });
     const detail = placeAfter(list, `/rezept/${LASAGNE}`, { id: LASAGNE });
-    expect(tabPressAction(detail, 'essen')).toEqual({ kind: 'open', href: '/rezepte?suche=curry' });
+    expect(tabPressAction(detail, 'essen')).toEqual({ kind: 'open', href: '/erleben?suche=curry' });
   });
 
   it('AC-012: a window on the start page closes, the rest of the address stays', () => {
@@ -305,7 +305,7 @@ describe('tabPressAction (spec 0057, REQ-002)', () => {
     const overview = placeAfter(EMPTY_PLACE, '/', {});
     const detail = placeAfter(overview, `/rezept/${LASAGNE}`, { id: LASAGNE, von: 'uebersicht' });
     expect(tabPressAction(detail, 'uebersicht')).toEqual({ kind: 'open', href: '/' });
-    expect(tabPressAction(detail, 'essen')).toEqual({ kind: 'open', href: '/rezepte' });
+    expect(tabPressAction(detail, 'essen')).toEqual({ kind: 'open', href: '/erleben' });
   });
 
   it('before the first address it opens the start page', () => {

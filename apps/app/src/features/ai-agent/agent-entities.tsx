@@ -4,6 +4,7 @@ import { MediaCard, ScrollRow, Text, useBreakpoint, useTheme } from '@housekeepi
 import { View } from 'react-native';
 
 import { useCoverSources } from '@/features/recipes/recipe-cover';
+import { RecipeDescription } from '@/features/recipes/recipe-meta';
 
 import { useAgentOpen } from './agent-open';
 
@@ -41,7 +42,20 @@ function RecipeCard(props: { recipe: Recipe; testID: string }) {
   return (
     <MediaCard
       title={recipe.title}
-      meta={meta || undefined}
+      meta={
+        recipe.description?.trim() ? (
+          <View style={{ gap: 2 }}>
+            <RecipeDescription recipe={recipe} />
+            {meta ? (
+              <Text variant="caption" color="muted">
+                {meta}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          meta || undefined
+        )
+      }
       image={image}
       {...(collection && covers.length > 1 ? { images: covers } : {})}
       placeholderIcon={collection ? 'folder-open' : 'utensils'}

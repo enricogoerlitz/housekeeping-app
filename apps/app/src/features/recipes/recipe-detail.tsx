@@ -26,6 +26,7 @@ import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
+import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
 import { originFor, usePageParams } from '@/lib/url-state';
 import { useBrowseSwipe } from '@/lib/browse-order';
@@ -206,6 +207,10 @@ function RecipeDetailBody(props: {
 
   // "Teilen" (spec 0047, REQ-001): only the link to the page.
   const share = () => void shareTarget({ kind: 'recipe', id: recipe.id });
+  // Spec 0070, AC-036: "Auswahl" over the photo in the "Auswahlmodus"; a draft is no recipe yet.
+  const selectionCorner = editing ? undefined : (
+    <SelectionToggle kind="recipe" itemId={recipe.id} overlay testID="recipe-selection" />
+  );
 
   const actions = (
     <RecipeActions
@@ -325,6 +330,7 @@ function RecipeDetailBody(props: {
                 recipe={recipe}
                 photo={photo}
                 onShare={share}
+                corner={selectionCorner}
                 pending={editor.chosenPhoto}
                 style={{ flex: 1 }}
               />
@@ -345,8 +351,8 @@ function RecipeDetailBody(props: {
                 recipe={recipe}
                 photo={photo}
                 onShare={share}
+                corner={selectionCorner}
                 pending={editor.chosenPhoto}
-                compact
               />
             </View>
             {head}

@@ -73,3 +73,19 @@ const HYPHEN_EM = 0.4;
 export function hyphenHang(fontSize: number): number {
   return Math.ceil(fontSize * HYPHEN_EM);
 }
+
+/**
+ * Whether a title cut to one line must stay cut at a new width (spec 0070, AC-051): its widest
+ * unbreakable piece — a word, or a word's part up to a hyphen — is still wider than the line.
+ * Asked while a window is dragged, so the title never switches back and forth to find out.
+ */
+export function cutStillNeeded(
+  text: string,
+  width: number,
+  measure: (piece: string) => number,
+  slack = 1,
+): boolean {
+  const pieces = text.split(/\s+/).flatMap((word) => word.split(/(?<=-)/));
+  const widest = Math.max(0, ...pieces.map(measure));
+  return widest > width + slack;
+}

@@ -34,6 +34,16 @@ function suggestionRows(page: Page): Locator {
   );
 }
 
+/**
+ * The dishes of "Was kochen wir?": the press area of each row (`week-menu-dish-<id>-open`), which
+ * toggles and carries the check; the row's "Rezept öffnen" stands beside it (spec 0070, AC-007).
+ */
+function dishes(page: Page): Locator {
+  return tid(page, 'week-menu-picks').locator(
+    '[data-testid^="week-menu-dish-"][data-testid$="-open"]',
+  );
+}
+
 async function openAddWindow(page: Page, date: string): Promise<void> {
   await open(page, '/kalender');
   await showPlanWeek(page, date);
@@ -153,8 +163,12 @@ test('AC-025 / AC-027 / AC-032 / AC-033 / AC-034: "Was kochen wir?" plans two ev
   // Every free evening is chosen, no dish is.
   const evenings = tid(page, 'week-menu-evenings').locator('[data-testid^="week-menu-evening-"]');
   expect(await evenings.count()).toBeGreaterThanOrEqual(2);
-  const picks = tid(page, 'week-menu-picks').locator('[data-testid^="week-menu-dish-"]');
+  const picks = dishes(page);
   expect(await picks.count()).toBeLessThanOrEqual(6);
+  // Spec 0070, AC-007: every dish has its own "Rezept öffnen".
+  await expect(
+    tid(page, 'week-menu-picks').getByRole('button', { name: 'Rezept öffnen' }),
+  ).toHaveCount(await picks.count());
   await expect(tid(page, 'week-menu-save')).toBeDisabled();
 
   await picks.nth(0).click();
@@ -180,7 +194,7 @@ test('AC-031: more dishes than evenings → the rest is vorgemerkt', async ({ pa
   const count = await evenings.count();
   // Leave two evenings in.
   for (let index = 2; index < count; index += 1) await evenings.nth(index).click();
-  const picks = tid(page, 'week-menu-picks').locator('[data-testid^="week-menu-dish-"]');
+  const picks = dishes(page);
   for (let index = 0; index < 3; index += 1) await picks.nth(index).click();
   await expect(tid(page, 'week-menu-save')).toHaveText(/2 Abende einplanen · 1 vormerken/);
 });
@@ -189,7 +203,7 @@ test('AC-028: "Mehr" adds dishes and keeps the chosen ones', async ({ page }) =>
   await open(page, '/kalender');
   await showPlanWeek(page, LATER_WEEK);
   await tid(page, 'week-menu-open').click();
-  const picks = tid(page, 'week-menu-picks').locator('[data-testid^="week-menu-dish-"]');
+  const picks = dishes(page);
   const before = await picks.count();
   await picks.first().click();
   await tid(page, 'week-menu-more').click();

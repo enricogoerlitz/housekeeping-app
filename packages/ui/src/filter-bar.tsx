@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { Button, Chip } from './controls';
+import { Button, Chip, IconButton } from './controls';
 import { Row, Surface, Text } from './primitives';
 import { Sheet } from './overlay';
 import { ScrollRow } from './scroll-row';
@@ -24,6 +24,11 @@ export interface FilterBarProps {
   panel: ReactNode;
   /** Title of the window on phones. */
   panelTitle: string;
+  /**
+   * How the filter words of the search are written (spec 0070, AC-048): "ⓘ" at the top of the
+   * panel shows it.
+   */
+  help?: ReactNode;
   resetLabel: string;
   onReset: () => void;
   /** What the window's main button does, with the live count: "8 Rezepte zeigen". */
@@ -39,11 +44,48 @@ export interface FilterBarProps {
  * one row with filter button, sort menu and quick chips. Filters apply at once; on phones the panel
  * is a medium window whose button only closes it.
  */
+/** Room below the unfolded fields for "Zurücksetzen", "Einklappen" and a margin. */
+const PANEL_FOOTER_ROOM = 72;
+const PANEL_MIN_HEIGHT = 160;
+
+/**
+ * The height the fields of the unfolded panel may take (spec 0070, AC-006): down to the window's
+ * bottom edge minus its buttons, so a long panel scrolls inside itself instead of running out.
+ */
+export function unfoldedPanelMaxHeight(windowHeight: number, top: number): number {
+  return Math.max(PANEL_MIN_HEIGHT, windowHeight - top - PANEL_FOOTER_ROOM);
+}
+
 export function FilterBar(props: FilterBarProps) {
   const { isPhone } = useBreakpoint();
   const c = useTheme().colors;
   const [open, setOpen] = useState(false);
   const unfolded = open && !isPhone;
+  const { height: windowHeight } = useWindowDimensions();
+  const fields = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [fieldsTop, setFieldsTop] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
+  const panel = (
+    <>
+      {props.help ? (
+        <View style={{ gap: 6, marginBottom: 12 }}>
+          <Row gap={4}>
+            <Text variant="smallStrong">Filterwörter in der Suche</Text>
+            <IconButton
+              icon="info"
+              size={32}
+              label={helpOpen ? 'Filterwörter ausblenden' : 'Filterwörter zeigen'}
+              onPress={() => setHelpOpen(!helpOpen)}
+              testID={id('help')}
+            />
+          </Row>
+          {helpOpen ? props.help : null}
+        </View>
+      ) : null}
+      {props.panel}
+    </>
+  );
   useEffect(() => {
     // The unfolded panel is no modal: Escape closes it here on the web (spec 0008, platforms).
     if (!unfolded || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -53,7 +95,6 @@ export function FilterBar(props: FilterBarProps) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [unfolded]);
-  const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
   const reset = (
     <Button
       label={props.resetLabel}
@@ -121,11 +162,20 @@ export function FilterBar(props: FilterBarProps) {
             </View>
           }
         >
-          {props.panel}
+          {panel}
         </Sheet>
       ) : open ? (
         <Surface testID={id('panel')} style={{ gap: 12 }}>
-          {props.panel}
+          <ScrollView
+            ref={fields}
+            onLayout={() =>
+              fields.current?.measureInWindow((_x, y) => setFieldsTop(Math.max(0, y)))
+            }
+            style={{ maxHeight: unfoldedPanelMaxHeight(windowHeight, fieldsTop) }}
+            testID={id('fields')}
+          >
+            {panel}
+          </ScrollView>
           <View
             style={{
               flexDirection: 'row',

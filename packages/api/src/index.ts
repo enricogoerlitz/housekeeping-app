@@ -17,6 +17,7 @@ export * from './commands-chores';
 export * from './commands-restaurants';
 export * from './commands-activities';
 export * from './commands-activity-series';
+export * from './selection';
 export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';
@@ -28,6 +29,7 @@ export * from './ai-agent';
 export * from './agent-actions';
 export { photoSource, useRecipeImage } from './photos';
 export {
+  loadPhoto,
   PHOTO_UPLOAD_FAILED_MESSAGE,
   preparePhoto,
   removeActivityPhoto,

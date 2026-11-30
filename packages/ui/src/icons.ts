@@ -27,6 +27,8 @@ import {
   ChevronUp,
   CircleAlert,
   CircleCheck,
+  CirclePlus,
+  HeartHandshake,
   ClipboardList,
   ClipboardPaste,
   Clock,
@@ -116,6 +118,7 @@ import {
   WifiOff,
   Wine,
   X,
+  StickyNote,
 } from 'lucide-react-native';
 
 /** The icon set of the app. Add icons here, never import lucide in feature code. */
@@ -148,6 +151,7 @@ export const icons = {
   'chevron-up': ChevronUp,
   'circle-alert': CircleAlert,
   'circle-check': CircleCheck,
+  'circle-plus': CirclePlus,
   'clipboard-list': ClipboardList,
   'clipboard-paste': ClipboardPaste,
   clock: Clock,
@@ -164,6 +168,8 @@ export const icons = {
   eye: Eye,
   'eye-off': EyeOff,
   'file-text': FileText,
+  'heart-handshake': HeartHandshake,
+  'sticky-note': StickyNote,
   film: Film,
   'flower-2': Flower2,
   footprints: Footprints,

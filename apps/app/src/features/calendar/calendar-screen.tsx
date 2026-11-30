@@ -38,6 +38,7 @@ import {
   panelPlacement,
   tabSwipe,
   useBreakpoint,
+  useFinePointer,
   useTheme,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
@@ -101,6 +102,7 @@ export function CalendarScreen() {
   const data = useCalendarData();
   const router = useRouter();
   const tripWindow = useTripWindow('kalender');
+  const finePointer = useFinePointer();
   const online = useOnlineOnly();
   const theme = useTheme();
   const { isPhone, isWide, bp, width } = useBreakpoint();
@@ -730,7 +732,13 @@ export function CalendarScreen() {
             />
           ) : null}
           {trip?.phase === 'sheet' && range ? (
-            <TripSheet initialRange={range} focusNote onClose={() => setTrip(null)} />
+            <TripSheet
+              initialRange={range}
+              // Spec 0073, AC-004: with a finger the cursor stays out of "Notiz": a keyboard that
+              // came up unasked under the opening window made it jump (iPhone, 30.11.).
+              focusNote={finePointer}
+              onClose={() => setTrip(null)}
+            />
           ) : null}
           <TripWindowHost page="kalender" />
         </Screen>

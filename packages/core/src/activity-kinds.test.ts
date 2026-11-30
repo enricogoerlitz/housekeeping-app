@@ -111,15 +111,15 @@ describe('Merken', () => {
 
 describe('Merken: leaving the list and the empty list (filter check 0067 D)', () => {
   it('AC-013: an activity opened from the list is not leaving it, so "Alle" stays on the way back', () => {
-    expect(leavesActivityList('/aktivitaeten')).toBe(false);
+    expect(leavesActivityList('/erleben')).toBe(false);
     expect(leavesActivityList('/aktivitaet/0067d000-0000-4000-8000-000000000003')).toBe(false);
   });
 
   it('AC-013: another page leaves the list, so it opens with "Gemerkt" again', () => {
     expect(leavesActivityList('/verwalten')).toBe(true);
-    expect(leavesActivityList('/rezepte')).toBe(true);
+    expect(leavesActivityList('/kalender')).toBe(true);
     expect(leavesActivityList('/')).toBe(true);
-    expect(leavesActivityList('/aktivitaeten-alt')).toBe(true);
+    expect(leavesActivityList('/erleben-alt')).toBe(true);
   });
 
   it('a search without hits names the word and offers "Alle zeigen" only while a filter narrows', () => {

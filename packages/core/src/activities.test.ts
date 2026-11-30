@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_SORTS,
   activityMatches,
+  activityFilterChips,
+  activityFilterCount,
+  EMPTY_ACTIVITY_LIST_FILTER,
+  filterActivities,
   findDuplicateActivity,
+  removeActivityFilterChip,
+  type ActivityListFilter,
   sortActivities,
 } from './activities';
 import type { Activity, MealPlanEntry } from './types';
@@ -73,7 +79,7 @@ describe('activity search and sort (spec 0031, REQ-021)', () => {
     done('e2', 'act-eislaufen', '2026-11-10'),
     done('e3', 'act-kino', '2026-11-18'),
   ];
-  const context = { me, entries, today };
+  const context = { me, entries, today, shuffle: [] as string[] };
   const names = (list: readonly Activity[]) => list.map((entry) => entry.name);
 
   it('AC-052: finds an activity by name, place, address or description', () => {
@@ -105,11 +111,84 @@ describe('activity search and sort (spec 0031, REQ-021)', () => {
     expect(names(input)).toEqual(['Kino', 'Bouldern', 'Angeln', 'Eislaufen']);
   });
 
-  it('REQ-021: the sort menu says "A–Z", "Bewertung" and "Zuletzt besucht" like restaurants', () => {
+  it('REQ-021: the sort menu uses the words of restaurants, with "Neu" and "Zufall" (spec 0070)', () => {
     expect(ACTIVITY_SORTS.map((sort) => sort.label)).toEqual([
-      'A–Z',
-      'Bewertung',
       'Zuletzt besucht',
+      'Bewertung',
+      'Neu',
+      'A–Z',
+      'Zufall',
     ]);
+  });
+
+  it('AC-032: "Zufall" follows the shuffle, new ones at the end', () => {
+    const sorted = sortActivities([angeln, eislaufen, kino, bouldern], 'random', {
+      ...context,
+      shuffle: ['act-kino', 'act-angeln', 'act-bouldern'],
+    });
+    expect(names(sorted)).toEqual(['Kino', 'Angeln', 'Bouldern', 'Eislaufen']);
+  });
+
+  it('AC-032: "Neu" puts the last created first', () => {
+    const fresh = activity({ id: 'act-neu', name: 'Zoo', createdAt: '2026-11-19T12:00:00.000Z' });
+    expect(names(sortActivities([kino, fresh, angeln], 'new', context))).toEqual([
+      'Zoo',
+      'Angeln',
+      'Kino',
+    ]);
+  });
+});
+
+describe('activity filters (spec 0070, AC-033, AC-034; REQ-009)', () => {
+  const me = 'member-enrico';
+  const kultur = activity({
+    id: 'a1',
+    name: 'Museum',
+    kindId: 'kind-kultur',
+    ratings: { [me]: 5 },
+  });
+  const sport = activity({ id: 'a2', name: 'Bouldern', kindId: 'kind-sport', favoriteOf: [me] });
+  const none = activity({ id: 'a3', name: 'Spieleabend', ratings: { [me]: 3 } });
+  const all = [kultur, sport, none];
+  const ids = (list: readonly Activity[]) => list.map((entry) => entry.id);
+  const run = (filter: Partial<ActivityListFilter>, selected: string[] = []) =>
+    ids(filterActivities(all, { ...EMPTY_ACTIVITY_LIST_FILTER, ...filter }, me, new Set(selected)));
+  const kinds = [
+    { id: 'kind-kultur', name: 'Kultur', icon: 'landmark' as const },
+    { id: 'kind-sport', name: 'Sport', icon: 'dumbbell' as const },
+  ];
+
+  it('AC-034: "Ohne Art" keeps the activities without a kind, a kind keeps its own', () => {
+    expect(run({ kind: 'none' })).toEqual(['a3']);
+    expect(run({ kind: 'kind-sport' })).toEqual(['a2']);
+    expect(run({})).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('AC-033: "Auswahl" keeps only picked activities', () => {
+    expect(run({ selection: true }, ['a2'])).toEqual(['a2']);
+  });
+
+  it('REQ-009: "Favoriten" and "Bewertung" work as for restaurants', () => {
+    expect(run({ favorites: true })).toEqual(['a2']);
+    expect(run({ minRating: 4 })).toEqual(['a1']);
+  });
+
+  it('REQ-009: kind and rating show as chips with ✕; every value counts', () => {
+    const filter = {
+      ...EMPTY_ACTIVITY_LIST_FILTER,
+      favorites: true,
+      selection: true,
+      kind: 'kind-kultur',
+      minRating: 4.5 as const,
+    };
+    const chips = activityFilterChips(filter, kinds);
+    expect(chips.map((chip) => chip.label)).toEqual(['Kultur', 'ab 4,5 ★']);
+    expect(activityFilterCount(filter)).toBe(4);
+    let rest: ActivityListFilter = filter;
+    for (const chip of chips) rest = removeActivityFilterChip(rest, chip);
+    expect(rest).toEqual({ ...EMPTY_ACTIVITY_LIST_FILTER, favorites: true, selection: true });
+    expect(
+      activityFilterChips({ ...EMPTY_ACTIVITY_LIST_FILTER, kind: 'none' }, kinds)[0]?.label,
+    ).toBe('Ohne Art');
   });
 });

@@ -15,6 +15,7 @@ import {
   WithBadge,
   keyboardFocusRing,
   toast,
+  useBreakpoint,
   useHover,
   useTheme,
   type IconName,
@@ -41,21 +42,28 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
   packing: 'luggage',
 };
 
-/** The bell in a header or the sidebar; a tap opens "Mitteilungen". */
+/**
+ * The bell in a header or the sidebar; a tap opens "Mitteilungen". On phones it shows only while
+ * something is due, the header has little room (spec 0070, AC-043); the window stays open once
+ * everything in it was acknowledged.
+ */
 export function NoticeBell() {
   const notices = useDueNotices();
   const [open, setOpen] = useState(false);
+  const { isPhone } = useBreakpoint();
   const badge = noticeBadge(notices.length);
   return (
     <>
-      <WithBadge count={badge.count} testID="notices-badge">
-        <IconButton
-          icon="bell"
-          label={badge.label}
-          onPress={() => setOpen(true)}
-          testID="notices-bell"
-        />
-      </WithBadge>
+      {isPhone && notices.length === 0 ? null : (
+        <WithBadge count={badge.count} testID="notices-badge">
+          <IconButton
+            icon="bell"
+            label={badge.label}
+            onPress={() => setOpen(true)}
+            testID="notices-bell"
+          />
+        </WithBadge>
+      )}
       <NoticesSheet visible={open} notices={notices} onClose={() => setOpen(false)} />
     </>
   );

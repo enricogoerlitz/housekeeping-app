@@ -13,7 +13,7 @@ import {
 import { icons, type IconName } from './icons';
 import { ToneContext, useTheme } from './theme-context';
 import type { TextVariant, Theme } from './themes';
-import { hyphenHang, wordOverflows } from './title-fit';
+import { cutStillNeeded, hyphenHang, wordOverflows } from './title-fit';
 
 export type ColorToken =
   | 'text'
@@ -140,29 +140,85 @@ export function Text({ ref, ...props }: TextProps) {
 
 /**
  * `wholeWords`: after each layout the text tells whether a word overflows its box; then it is cut
- * to one line until its width or its text changes, so the answer never flips back and forth.
+ * to one line until its width or its text changes, so the answer never flips back and forth. The
+ * width that counts is the one the cut text has: cutting can change the box's own width (a title
+ * that sizes to its content), which must not undo the cut (spec 0073, AC-008).
  */
+/**
+ * Titles cut before, with the width of their cut box: a title that mounts again (after a tab or
+ * day swipe) starts cut instead of showing two lines for a frame (spec 0070, AC-041).
+ */
+const cutTitles = new Map<string, number>();
+const CUT_TITLES_KEPT = 500;
+
+function rememberCut(text: string, width: number | undefined): void {
+  if (width === undefined) {
+    cutTitles.delete(text);
+    return;
+  }
+  cutTitles.delete(text);
+  cutTitles.set(text, width);
+  if (cutTitles.size > CUT_TITLES_KEPT) {
+    const oldest = cutTitles.keys().next().value;
+    if (oldest !== undefined) cutTitles.delete(oldest);
+  }
+}
+
+let measureCanvas: { getContext: (kind: '2d') => CanvasRenderingContext2D | null } | undefined;
+
+/** Measures text in the font of `node` with a canvas; undefined where there is none (tests). */
+function textMeasurer(node: unknown): ((piece: string) => number) | undefined {
+  if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return undefined;
+  if (!(node instanceof Element) || typeof OffscreenCanvas === 'undefined') return undefined;
+  measureCanvas ??= new OffscreenCanvas(1, 1) as unknown as typeof measureCanvas;
+  const context = measureCanvas?.getContext('2d');
+  if (!context) return undefined;
+  const style = getComputedStyle(node);
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return (piece) => context.measureText(piece).width;
+}
+
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
   slack: number,
 ): { cut: boolean; onLayout: (event: LayoutChangeEvent) => void } | undefined {
-  const [cutAt, setCutAt] = useState<{ text: string; width: number }>();
-  if (!enabled || Platform.OS !== 'web') return undefined;
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
+  const [cutAt, setCutAt] = useState<{ text: string; width?: number } | undefined>(() => {
+    const width = enabled ? cutTitles.get(text) : undefined;
+    return width === undefined ? undefined : { text, width };
+  });
+  if (!enabled || Platform.OS !== 'web') return undefined;
   const cut = cutAt !== undefined && cutAt.text === text;
   return {
     cut,
     onLayout: (event) => {
       const width = event.nativeEvent.layout.width;
       if (cut) {
-        if (width !== cutAt.width) setCutAt(undefined);
+        // The first layout of the cut text gives its width; only a later change measures again.
+        if (cutAt.width === undefined) {
+          setCutAt({ text, width });
+          rememberCut(text, width);
+        } else if (width !== cutAt.width) {
+          // Spec 0070, AC-051: measured with the canvas, a title stays cut while the window is
+          // dragged as long as a word is still too wide; only without the canvas it measures by
+          // showing it whole again.
+          const node = (event.nativeEvent as { target?: unknown }).target;
+          const measure = textMeasurer(node);
+          if (measure && cutStillNeeded(text, width, measure, slack)) {
+            setCutAt({ text, width });
+            rememberCut(text, width);
+          } else {
+            setCutAt(undefined);
+            rememberCut(text, undefined);
+          }
+        }
         return;
       }
       // On the web the layout event carries the text's element.
       const node = (event.nativeEvent as { target?: unknown }).target;
       if (wordOverflows(node as { scrollWidth?: number; clientWidth?: number } | null, slack))
-        setCutAt({ text, width });
+        setCutAt({ text });
     },
   };
 }

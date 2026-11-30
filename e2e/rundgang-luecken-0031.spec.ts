@@ -106,7 +106,7 @@ test('AC-044 (0019): the address of a restaurant opens its page on the phone; "Z
   await expect(page).toHaveURL(new RegExp(`/restaurant/${ENZO}$`));
   await expect(tid(page, 'restaurant-screen')).toContainText('Trattoria Da Enzo');
   await back(page);
-  await expect(page).toHaveURL(/\/rezepte\?ansicht=restaurants$/);
+  await expect(page).toHaveURL(/\/erleben\?ansicht=restaurants$/);
   await expect(tid(page, `restaurant-${ENZO}`)).toBeVisible();
 });
 

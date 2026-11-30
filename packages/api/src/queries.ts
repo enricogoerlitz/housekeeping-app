@@ -63,6 +63,8 @@ export const useActivitySeriesExceptions = () =>
 export const useShoppingItems = () => useDataSelector((data) => data.items);
 /** Spec 0060: "Dauerposten" in creation order. */
 export const useRecurringItems = () => useDataSelector((data) => data.recurringItems);
+/** Spec 0070, REQ-002: the shared selection. */
+export const useSelectionItems = () => useDataSelector((data) => data.selectionItems);
 /** Spec 0066: "Verlauf" of the KI-Agent, last used first. */
 export const useAiChats = () => useDataSelector((data) => data.aiChats);
 export const useChores = () => useDataSelector((data) => data.chores);

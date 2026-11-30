@@ -151,7 +151,8 @@ export function countRememberFilters(
  * chosen filter stays, and an activity that is not remembered is still there.
  */
 export function leavesActivityList(pathname: string): boolean {
-  return pathname !== '/aktivitaeten' && !pathname.startsWith('/aktivitaet/');
+  // Spec 0070: the list is the view "Aktivitäten" of /erleben.
+  return pathname !== '/erleben' && !pathname.startsWith('/aktivitaet/');
 }
 
 export interface ActivityEmptyState {
@@ -170,9 +171,10 @@ export interface ActivityEmptyState {
 export function activityEmptyState(
   query: string,
   remember: RememberFilter,
-  favoritesOnly: boolean,
+  /** Any filter of the panel or its chips is on (spec 0070, REQ-009; before only "Favoriten"). */
+  filtered: boolean,
 ): ActivityEmptyState {
-  const showAll = favoritesOnly || remember !== 'all';
+  const showAll = filtered || remember !== 'all';
   const shown = query.trim();
   if (shown !== '') {
     return {
@@ -181,7 +183,7 @@ export function activityEmptyState(
       showAll,
     };
   }
-  if (favoritesOnly || remember === 'all') {
+  if (filtered || remember === 'all') {
     return { title: 'Keine Aktivitäten für diese Filter', showAll };
   }
   const label = REMEMBER_FILTERS.find((entry) => entry.value === remember)?.label ?? '';

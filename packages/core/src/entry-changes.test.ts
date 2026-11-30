@@ -8,6 +8,7 @@ import { changedEntryFields, type EntryDraft } from './entry-changes';
 const opened: EntryDraft = {
   text: 'Essen bei Oma',
   note: 'doppelte Menge',
+  notes: '',
   startsAt: '19:00',
   eaterIds: ['enrico', 'nadja'],
   guests: 1,
@@ -34,6 +35,15 @@ describe('changedEntryFields (spec 0021, REQ-009)', () => {
       guests: 2,
       portions: 4,
     });
+  });
+
+  it('spec 0071 REQ-011: a changed Notiz is sent on its own, for every kind', () => {
+    for (const kind of ['recipe', 'leftovers', 'text', 'restaurant', 'activity'] as const) {
+      expect(changedEntryFields(kind, opened, { ...opened, notes: 'Schuhe leihen' })).toEqual({
+        notes: 'Schuhe leihen',
+      });
+    }
+    expect(changedEntryFields('activity', opened, { ...opened, notes: '  ' })).toEqual({});
   });
 
   it('AC-049: a field changed back to its original is not sent', () => {
@@ -77,6 +87,7 @@ describe('changedEntryFields (spec 0021, REQ-009)', () => {
     const draft: EntryDraft = {
       text: 'Pizza',
       note: opened.note,
+      notes: opened.notes,
       startsAt: '20:00',
       eaterIds: ['enrico'],
       guests: 3,

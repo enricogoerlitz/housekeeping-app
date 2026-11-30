@@ -6,12 +6,12 @@ import {
   useRecipeBook,
   useRecipes,
   useToday,
+  useSelectionItems,
 } from '@housekeeping/api';
 import {
   activeFilterChips,
   activeFilterCount,
   applyRecipeListFilter,
-  canReshuffle,
   cookingHistory,
   cuisineFacets,
   tagFacets,
@@ -27,8 +27,13 @@ import {
   removeFilterChip,
   searchRecipes,
   shownQuickFilters,
-  sortRecipeList,
+  orderRecipeResults,
+  recipeFilterWords,
+  applyRecipeFilterWord,
+  searchTextOf,
+  selectedIdsOf,
   toggleQuickFilter,
+  type QuickFilter,
   unfinishedCount,
   unfinishedListLabel,
   withCookingHistory,
@@ -62,12 +67,17 @@ import {
   useBreakpoint,
   openKeyboardNow,
   useTabPreview,
+  type IconName,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
+import { ActivitiesScreen } from '@/features/activities/activities-panel';
+import { SelectionFab } from '@/features/selection/selection-fab';
+import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { SelectionModeButton } from '@/features/selection/selection-mode-button';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -86,12 +96,21 @@ import { useRecipeListState } from './recipe-list-state';
 import { useAiSearch } from './use-ai-search';
 import { useWorkOut } from './work-out';
 
-type FoodView = 'recipes' | 'restaurants';
+type FoodView = 'recipes' | 'restaurants' | 'activities';
 
+// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities; the selection floats
+// above them (AC-036).
 const FOOD_VIEWS: { value: FoodView; label: string }[] = [
   { value: 'recipes', label: 'Rezepte' },
   { value: 'restaurants', label: 'Restaurants' },
+  { value: 'activities', label: 'Aktivitäten' },
 ];
+
+const VIEW_SLUG: Record<FoodView, FoodParams['ansicht']> = {
+  recipes: undefined,
+  restaurants: 'restaurants',
+  activities: 'aktivitaeten',
+};
 
 type FoodParams = PageAddress<'rezepte'>['params'];
 
@@ -122,6 +141,12 @@ const QUICK_VIEW_CLEARED: FoodParams = {
   variante: undefined,
 };
 
+// The common chips carry the same symbols in every list of "Erleben" (spec 0070, REQ-009).
+const QUICK_CHIP_ICONS: Partial<Record<QuickFilter, IconName>> = {
+  favorites: 'heart',
+  selection: 'circle-plus',
+};
+
 /**
  * "Essen": view tabs "Rezepte · Restaurants", and for recipes one search and filter row over an
  * endless grid of tiles (spec 0008, REQ-001 to REQ-004), or a list (spec 0038). A tile opens the
@@ -130,6 +155,18 @@ const QUICK_VIEW_CLEARED: FoodParams = {
  * app runs (E14).
  */
 export function RecipesScreen() {
+  // Spec 0070, AC-036: the floating "Auswahl" stays over every view; a neighbour drawn during a
+  // swipe has none.
+  const preview = useTabPreview();
+  return (
+    <View style={{ flex: 1 }}>
+      <ErlebenView />
+      {preview ? null : <SelectionFab page="rezepte" />}
+    </View>
+  );
+}
+
+function ErlebenView() {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const address = usePageParams('rezepte');
   const { params } = address;
@@ -144,6 +181,8 @@ export function RecipesScreen() {
   const me = useCurrentMember();
   const today = useToday();
   const list = useRecipeListState();
+  const selection = useSelectionItems();
+  const selectedIds = useMemo(() => selectedIdsOf(selection, 'recipe'), [selection]);
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
@@ -181,20 +220,35 @@ export function RecipesScreen() {
   const shuffle = list.shuffleFor(recipes.map((recipe) => recipe.id));
   const cuisines = useMemo(() => cuisineFacets(recipes), [recipes]);
   const tags = useMemo(() => tagFacets(recipes), [recipes]);
+  // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
+  const words = useMemo(() => recipeFilterWords(cuisines, tags), [cuisines, tags]);
+  const searchText = searchTextOf(query, words);
   // "Unfertig (n)" counts the whole household, not the filtered list (spec 0061, REQ-002).
   const unfinished = useMemo(() => unfinishedCount(recipes), [recipes]);
   const results = useMemo(() => {
-    const searched = searchRecipes(query, recipes, articlesById);
+    const searched = searchRecipes(searchText, recipes, articlesById);
     const filtered = applyRecipeListFilter(searched, filter, {
       me: me.id,
       members,
       articlesById,
       today,
       ...book,
+      selectedIds,
     });
-    // With a query the search ranking wins; without one the chosen sort applies.
-    return query.trim() ? filtered : sortRecipeList(filtered, sort, shuffle);
-  }, [query, recipes, articlesById, filter, me.id, members, today, sort, shuffle, book]);
+    return orderRecipeResults(filtered, searchText, sort, shuffle);
+  }, [
+    searchText,
+    recipes,
+    articlesById,
+    filter,
+    me.id,
+    members,
+    today,
+    sort,
+    shuffle,
+    book,
+    selectedIds,
+  ]);
 
   // With the switch on, a typed query is searched after a short pause; off, nothing is sent.
   // Without the AI switch in code the stored setting stays on the device but has no effect
@@ -205,12 +259,24 @@ export function RecipesScreen() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
-  const view: FoodView = params.ansicht === 'restaurants' ? 'restaurants' : 'recipes';
+  // Spec 0070, AC-036: an old link to the former tab "Auswahl" opens its window over the recipes.
+  const oldSelectionTab = params.ansicht === 'auswahl';
+  const replaceAddress = address.replace;
+  useEffect(() => {
+    if (oldSelectionTab) replaceAddress({ ansicht: undefined, fenster: 'auswahl' });
+  }, [oldSelectionTab, replaceAddress]);
+  const view: FoodView =
+    params.ansicht === 'restaurants'
+      ? 'restaurants'
+      : params.ansicht === 'aktivitaeten'
+        ? 'activities'
+        : 'recipes';
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
-    ansicht: next === 'restaurants' ? 'restaurants' : undefined,
+    ansicht: VIEW_SLUG[next],
     restaurant: undefined,
+    aktivitaet: undefined,
     ...QUICK_VIEW_CLEARED,
   });
   const viewPatch = (next: FoodView): FoodParams => {
@@ -218,14 +284,20 @@ export function RecipesScreen() {
     return viewParams(next);
   };
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
+  // The tabs scroll sideways when narrow; the "Auswahlmodus" stays at their right end (AC-036).
   const switcher = (
-    <ViewTabs
-      label="Rezepte oder Restaurants"
-      value={view}
-      onChange={changeView}
-      options={FOOD_VIEWS}
-      testID="food-switch"
-    />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <ViewTabs
+          label="Rezepte, Restaurants oder Aktivitäten"
+          value={view}
+          onChange={changeView}
+          options={FOOD_VIEWS}
+          testID="food-switch"
+        />
+      </View>
+      <SelectionModeButton />
+    </View>
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
   // the content, as it was left (spec 0034, REQ-007).
@@ -244,12 +316,20 @@ export function RecipesScreen() {
     </PagePreview>
   ));
 
+  const wordSearch = useFilterWordSearch({
+    query,
+    words,
+    setQuery: list.setQuery,
+    onValue: (word, value, rest) =>
+      list.setFilter(applyRecipeFilterWord(filter, word, value), rest),
+  });
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
+  if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
 
   const ids = recipes.map((recipe) => recipe.id);
   const header = (
     <ScreenHeader
-      title="Essen"
+      title="Erleben"
       right={
         <>
           {/* "+" creates a recipe at once; the window offers "Sammlung" too (spec 0054, REQ-002). */}
@@ -345,12 +425,12 @@ export function RecipesScreen() {
   const sortLabel = recipeSortShortLabel(sort);
   const toolbar = (
     <FilterBar
-      search={
+      search={wordSearch.wrap(
         <TextField
           round
           inputRef={searchInput}
           value={query}
-          onChangeText={list.setQuery}
+          {...wordSearch.fieldProps}
           placeholder={aiSearch ? 'Was möchtet ihr essen?' : 'Rezepte suchen …'}
           accessibilityLabel="Rezepte suchen"
           returnKeyType="search"
@@ -379,8 +459,8 @@ export function RecipesScreen() {
             ) : undefined
           }
           testID="recipe-search"
-        />
-      }
+        />,
+      )}
       filterLabel={filterButtonLabel(filterCount)}
       activeCount={filterCount}
       sort={
@@ -396,7 +476,7 @@ export function RecipesScreen() {
       }
       chips={
         <>
-          {canReshuffle(sort, query) ? (
+          {sort === 'random' ? (
             <Chip
               label="Neu mischen"
               icon="refresh-cw"
@@ -419,6 +499,7 @@ export function RecipesScreen() {
             <Chip
               key={chip.value}
               label={chip.label}
+              icon={QUICK_CHIP_ICONS[chip.value]}
               selected={isQuickFilterActive(filter, chip.value)}
               onPress={() => list.setFilter(toggleQuickFilter(filter, chip.value))}
               testID={`recipe-quick-${chip.value}`}
@@ -428,6 +509,7 @@ export function RecipesScreen() {
         </>
       }
       panelTitle="Filter"
+      help={<FilterWordHelp words={words} />}
       panel={
         <RecipeFilterPanel
           filter={filter}

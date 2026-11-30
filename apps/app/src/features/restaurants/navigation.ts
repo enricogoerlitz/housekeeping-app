@@ -21,7 +21,7 @@ export function useOpenRestaurant(): (restaurantId: Id) => void {
     rememberBrowseOrder('restaurants', undefined);
     if (quick)
       router.navigate({
-        pathname: '/rezepte',
+        pathname: '/erleben',
         params: { ansicht: 'restaurants', restaurant: restaurantId, ...origin },
       });
     else

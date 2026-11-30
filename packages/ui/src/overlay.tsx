@@ -421,7 +421,10 @@ export function Sheet(props: SheetProps) {
                   />
                 </Animated.View>
                 <Animated.View
-                  {...PANEL_PART}
+                  // Where the window will stand on a coming keyboard (spec 0073, AC-032).
+                  {...({
+                    dataSet: { sheetPart: 'panel', keyboardTopGap: insets.top + TOP_GAP_TYPING },
+                  } as object)}
                   ref={panel}
                   testID={props.testID}
                   accessibilityViewIsModal
@@ -721,7 +724,6 @@ function SheetActionsFooter(props: { actions: SheetActions }) {
 
 // The parts the copy of a dropped window animates (sheet-exit.web.ts).
 const SCRIM_PART = { dataSet: { sheetPart: 'scrim' } } as object;
-const PANEL_PART = { dataSet: { sheetPart: 'panel' } } as object;
 
 // The window's head, where a drag takes the whole window (sheet-drag-events.web.ts).
 const SHEET_HEAD = { dataSet: { sheetHead: 'true' } } as object;

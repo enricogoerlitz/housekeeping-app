@@ -15,10 +15,11 @@ import {
 } from './helpers';
 import { seedIds } from './seed-ids';
 
-// Spec 0066 "KI-Agent": the entry in "Restaurants" and "Aktivitäten", the page with its input and
-// place, an answer with steps, text, cards, sources and follow-ups, "Speichern", "Verlauf" with
-// opening and deleting, and offline. ai-agent is answered here (page.route), so no paid call runs;
-// the edge function itself is covered by supabase/functions/ai-agent/handler.test.ts.
+// Spec 0066 "KI-Agent": the entry (since spec 0070 only under "Verwalten"), the page with its
+// input and place, an answer with steps, text, cards, sources and follow-ups, "Speichern",
+// "Verlauf" with opening and deleting, and offline. ai-agent is answered here (page.route), so
+// no paid call runs; the edge function itself is covered by
+// supabase/functions/ai-agent/handler.test.ts.
 
 freshSeed();
 
@@ -143,21 +144,24 @@ async function stubAgent(
   });
 }
 
-async function openAgentFromRestaurants(page: Page): Promise<void> {
-  await open(page, '/rezepte?ansicht=restaurants');
-  await tid(page, 'agent-open').click();
+/**
+ * The agent from its own entry under "Verwalten" (spec 0067, AC-004), with the badge "Ausgehen"
+ * that ✨ in "Restaurants" and "Aktivitäten" handed over before spec 0070 removed it there.
+ */
+async function openAgentForOutings(page: Page): Promise<void> {
+  await open(page, '/');
+  await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
+  await tid(page, 'agent-ability-ausgehen').click();
+  await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
 }
 
-test('AC-001, AC-003, AC-004, AC-005: ✨ in "Restaurants" opens the empty page, back to the list', async ({
+test('AC-001, AC-003, AC-004, AC-005: the agent opens with the empty page, back to "Verwalten" (spec 0070: no ✨ in "Restaurants")', async ({
   page,
 }) => {
-  await open(page, '/rezepte');
-  await expect(tid(page, 'agent-open')).toHaveCount(0);
-  await openAgentFromRestaurants(page);
-  // Spec 0067: the one household agent, opened with the badge "Ausgehen" and its start page.
+  await openAgentForOutings(page);
+  // Spec 0067: the one household agent with its start page.
   await expect(tid(page, 'agent-title')).toHaveText('AI Agent');
-  await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
   await expect(tid(page, 'agent-abilities')).toBeVisible();
   await expect(tid(page, 'agent-place-chip')).toContainText('Hier · Zu Fuß');
   await expect(page.locator('[data-testid^="agent-turn-"]')).toHaveCount(0);
@@ -165,16 +169,17 @@ test('AC-001, AC-003, AC-004, AC-005: ✨ in "Restaurants" opens the empty page,
   await tid(page, 'agent-input').fill('   ');
   await expect(tid(page, 'agent-send')).toHaveAttribute('aria-disabled', 'true');
   await back(page);
-  await expect(page).toHaveURL(/ansicht=restaurants/);
+  await expect(tid(page, 'manage-screen')).toBeVisible();
 });
 
-test('AC-002: ✨ in "Aktivitäten" and back there', async ({ page }) => {
-  await open(page, '/kalender');
-  await openManaged(page, 'activities');
-  await tid(page, 'agent-open').click();
-  await expect(tid(page, 'agent-screen')).toBeVisible();
-  await back(page);
-  await expect(page).toHaveURL(/\/aktivitaeten/);
+test('AC-002 (spec 0070 removes ✨ from both headers): "Rezepte", "Restaurants" and "Aktivitäten" have no ✨', async ({
+  page,
+}) => {
+  for (const view of ['', '?ansicht=restaurants', '?ansicht=aktivitaeten']) {
+    await open(page, `/erleben${view}`);
+    await expect(tid(page, 'food-switch')).toBeVisible();
+    await expect(tid(page, 'agent-open'), view).toHaveCount(0);
+  }
 });
 
 test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sources; save and follow-up', async ({
@@ -185,7 +190,7 @@ test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sourc
   await context.setGeolocation({ latitude: 52.510612, longitude: 13.459487 });
   const sent: unknown[] = [];
   await stubAgent(page, { sent });
-  await openAgentFromRestaurants(page);
+  await openAgentForOutings(page);
   await tid(page, 'agent-input').fill('Romantisch in Mitte');
   await tid(page, 'agent-send').click();
 
@@ -242,7 +247,7 @@ test('AC-008, AC-009, AC-012: without location the message goes anyway, the plac
   await context.clearPermissions();
   const sent: unknown[] = [];
   await stubAgent(page, { sent });
-  await openAgentFromRestaurants(page);
+  await openAgentForOutings(page);
   await tid(page, 'agent-input').fill('Pizza');
   await tid(page, 'agent-send').click();
   // Spec 0067, decision 33 (changes AC-008): no location never blocks. The message goes without
@@ -285,7 +290,7 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
       deleted.push(chatId);
     },
   });
-  await openAgentFromRestaurants(page);
+  await openAgentForOutings(page);
   await tid(page, 'agent-history-open').click();
   await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Recherchen');
   await page.keyboard.press('Escape');
@@ -316,7 +321,7 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
 });
 
 test('AC-039: offline the input is off with a hint and "Verlauf" still opens', async ({ page }) => {
-  await openAgentFromRestaurants(page);
+  await openAgentForOutings(page);
   await goOffline(page);
   await expect(tid(page, 'agent-offline-hint')).toHaveText(
     'Offline – für den Agent brauchst du Netz',

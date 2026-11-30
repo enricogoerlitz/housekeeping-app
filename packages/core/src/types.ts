@@ -231,6 +231,8 @@ export interface MealPlanEntry {
    * Menge)", "Eislaufen (Hohenschönhausen)" (spec 0021, REQ-008); never in the Herkunft of the list.
    */
   note?: string;
+  /** "Notiz" of the entry, several lines; shown as a symbol and tooltip (spec 0071, REQ-011). */
+  notes?: string;
   leftoversOfEntryId?: Id;
   eaterIds: Id[];
   guests: number;
@@ -333,10 +335,15 @@ export type SeriesRule =
   | Extract<Recurrence, { type: 'monthly' }>
   | { type: 'yearly' };
 
-/** "Serie" (spec 0041, REQ-003): an activity planned with a rhythm. */
+/**
+ * "Serie" (spec 0041, REQ-003): an activity planned with a rhythm; since spec 0071 (REQ-007) also a
+ * recipe or a restaurant. Exactly one of `activityId`, `recipeId`, `restaurantId` is set.
+ */
 export interface ActivitySeries {
   id: Id;
-  activityId: Id;
+  activityId?: Id;
+  recipeId?: Id;
+  restaurantId?: Id;
   rule: SeriesRule;
   startsOn: ISODate;
   /** "bis" (inclusive); undefined = "dauerhaft". */
@@ -408,6 +415,13 @@ export interface ShoppingItem {
 export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' }>;
 
 /** "Dauerposten" (spec 0060): an article that comes onto the list by itself on its days. */
+/** "Auswahl" (spec 0070, REQ-002): a recipe, restaurant or activity picked for planning. */
+export interface SelectionItem {
+  id: Id;
+  kind: 'recipe' | 'restaurant' | 'activity';
+  itemId: Id;
+}
+
 export interface RecurringItem {
   id: Id;
   articleId: Id;

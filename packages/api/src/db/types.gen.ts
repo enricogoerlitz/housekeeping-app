@@ -249,7 +249,7 @@ export type Database = {
       };
       activity_series: {
         Row: {
-          activity_id: string;
+          activity_id: string | null;
           created_at: string;
           eater_ids: string[];
           ends_on: string | null;
@@ -257,9 +257,11 @@ export type Database = {
           household_id: string;
           id: string;
           note: string | null;
+          recipe_id: string | null;
           reminder_at: string | null;
           reminder_day_offset: number | null;
           reminder_text: string | null;
+          restaurant_id: string | null;
           rule: NonNullable<Json>;
           slot_id: string;
           starts_at: string | null;
@@ -268,7 +270,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          activity_id: string;
+          activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
           ends_on?: string | null;
@@ -276,9 +278,11 @@ export type Database = {
           household_id: string;
           id?: string;
           note?: string | null;
+          recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;
           reminder_text?: string | null;
+          restaurant_id?: string | null;
           rule: NonNullable<Json>;
           slot_id: string;
           starts_at?: string | null;
@@ -286,7 +290,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
-          activity_id?: string;
+          activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
           ends_on?: string | null;
@@ -294,9 +298,11 @@ export type Database = {
           household_id?: string;
           id?: string;
           note?: string | null;
+          recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;
           reminder_text?: string | null;
+          restaurant_id?: string | null;
           rule?: NonNullable<Json>;
           slot_id?: string;
           starts_at?: string | null;
@@ -317,6 +323,20 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'households';
             referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'activity_series_recipe_fkey';
+            columns: ['household_id', 'recipe_id'];
+            isOneToOne: false;
+            referencedRelation: 'recipes';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'activity_series_restaurant_fkey';
+            columns: ['household_id', 'restaurant_id'];
+            isOneToOne: false;
+            referencedRelation: 'restaurants';
+            referencedColumns: ['household_id', 'id'];
           },
         ];
       };
@@ -1000,6 +1020,7 @@ export type Database = {
           leftovers_of_entry_id: string | null;
           not_done: boolean;
           note: string | null;
+          notes: string | null;
           portions: number;
           recipe_id: string | null;
           reminder_at: string | null;
@@ -1027,6 +1048,7 @@ export type Database = {
           leftovers_of_entry_id?: string | null;
           not_done?: boolean;
           note?: string | null;
+          notes?: string | null;
           portions?: number;
           recipe_id?: string | null;
           reminder_at?: string | null;
@@ -1053,6 +1075,7 @@ export type Database = {
           leftovers_of_entry_id?: string | null;
           not_done?: boolean;
           note?: string | null;
+          notes?: string | null;
           portions?: number;
           recipe_id?: string | null;
           reminder_at?: string | null;
@@ -1850,6 +1873,42 @@ export type Database = {
           },
         ];
       };
+      selection_items: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          item_id: string;
+          kind: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          item_id?: string;
+          kind?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'selection_items_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       shopping_contributions: {
         Row: {
           count: number | null;
@@ -2130,6 +2189,7 @@ export type Database = {
       begin_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: boolean };
       begin_household_deletion: { Args: { household_id: string }; Returns: string[] };
       clear_checked_items: { Args: { p_household_id: string }; Returns: Json };
+      clear_selection: { Args: { p_household_id: string }; Returns: number };
       clear_shopping_list: { Args: { p_household_id: string }; Returns: Json };
       consume_ai_quota: { Args: { amount: number; kind: string }; Returns: boolean };
       create_ai_chat: {

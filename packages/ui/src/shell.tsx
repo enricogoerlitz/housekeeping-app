@@ -28,6 +28,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
+import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
 import { useHover } from './pointer';
 import { scrollableNode, useTopScroller } from './scroll-top';
@@ -798,7 +799,13 @@ export function TabBar(props: TabBarProps) {
                 borderRadius: 15,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: pill ? c.accent : 'transparent',
+                // Spec 0070, AC-045: themes without the ink pill mark the active tab with a soft
+                // accent ground, as the sidebar does; a tint alone was too faint in "Wolke".
+                backgroundColor: pill
+                  ? c.accent
+                  : active && !featured
+                    ? c.accentSoft
+                    : 'transparent',
               }}
             >
               <Glyph
@@ -812,7 +819,9 @@ export function TabBar(props: TabBarProps) {
               style={
                 own
                   ? { color: own, fontWeight: active ? '800' : '600' }
-                  : { color: active ? (pill ? c.text : c.accent) : c.textMuted }
+                  : active
+                    ? { color: pill ? c.text : c.accent, fontWeight: '700' }
+                    : { color: c.textMuted }
               }
             >
               {item.label}
@@ -1027,10 +1036,14 @@ export interface FabProps {
   onPress: () => void;
   /** Distance from the bottom edge of its container. */
   bottom?: number;
+  /** Distance from the right edge (16 by default). */
+  right?: number;
+  /** The red circle with a number at its top right (spec 0070, AC-036), e.g. "3" or "9+". */
+  badge?: string;
   testID?: string;
 }
 
-/** The floating assistant button on phones. */
+/** A floating round button: the assistant on phones, the "Auswahl" of "Erleben" (spec 0070). */
 export function Fab(props: FabProps) {
   const theme = useTheme();
   const c = theme.colors;
@@ -1043,7 +1056,7 @@ export function Fab(props: FabProps) {
       style={(state) => [
         {
           position: 'absolute',
-          right: 16,
+          right: props.right ?? 16,
           bottom: props.bottom ?? 16,
           width: 58,
           height: 58,
@@ -1060,6 +1073,13 @@ export function Fab(props: FabProps) {
       <ToneContext.Provider value={{ fg: c.fabText }}>
         <Icon name={props.icon} size={26} />
       </ToneContext.Provider>
+      {props.badge === undefined ? null : (
+        <CountBadge
+          count={props.badge}
+          placement="fab"
+          testID={`${props.testID ?? 'assistant-open'}-badge`}
+        />
+      )}
     </Pressable>
   );
 }

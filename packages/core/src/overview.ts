@@ -112,7 +112,8 @@ export function overviewNav(
   return {
     label: `${weekdayShort(from)} ${formatShortDate(from)} – ${weekdayShort(to)} ${formatShortDate(to)}`,
     a11yLabel: `${formatLongDate(from)}, bis ${formatLongDate(to)}`,
-    todayActive: !isInTodaysSection(shown, today),
+    // Spec 0071, AC-022: active on every day but today (replaces spec 0020, Entscheidung 1).
+    todayActive: shown !== today,
   };
 }
 

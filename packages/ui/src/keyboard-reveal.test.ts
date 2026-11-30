@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { keyboardRevealScrollTop } from './keyboard-reveal';
+import { keyboardRevealScrollTop, sheetOnKeyboard } from './keyboard-reveal';
 
 // The page's scroll area from 100 px (below the header) to the bottom of the window; the keyboard
 // leaves 0–464 px visible.
@@ -91,5 +91,37 @@ describe('keyboardRevealScrollTop (spec 0044, REQ-004)', () => {
         500 + 700 - 212,
       );
     });
+  });
+});
+
+describe('sheetOnKeyboard (spec 0073, AC-032)', () => {
+  it('AC-032: a window 600 high at the bottom of an 896 screen goes to the top gap on a 560 visible area', () => {
+    // The window stands 296–896; the keyboard leaves 0–560 visible; the top gap is 60.
+    expect(sheetOnKeyboard({ top: 296, bottom: 896 }, 560, 60)).toEqual({
+      lift: -236,
+      bottomShift: -336,
+    });
+  });
+
+  it('AC-032: a small window keeps its height and only rides on the keyboard', () => {
+    expect(sheetOnKeyboard({ top: 696, bottom: 896 }, 560, 60)).toEqual({
+      lift: -336,
+      bottomShift: -336,
+    });
+  });
+
+  it('AC-032: "Notiz" of "Reise eintragen" is above the keyboard once the window stands: no scroll first', () => {
+    const shift = sheetOnKeyboard({ top: 140, bottom: 896 }, 560, 60);
+    const field = { top: 527 + shift.lift, bottom: 577 + shift.lift };
+    const area = { top: 200 + shift.lift, bottom: 896 + shift.bottomShift };
+    expect(
+      keyboardRevealScrollTop({
+        field,
+        area,
+        visible: { top: 0, bottom: 560 },
+        scrollTop: 0,
+        maxScrollTop: 400,
+      }),
+    ).toBeNull();
   });
 });

@@ -41,6 +41,7 @@ import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
 import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
@@ -99,7 +100,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
             label="Zu den Aktivitäten"
             icon="arrow-left"
             // Next to the list back to the grid, keeping search and filter.
-            onPress={props.onClose ?? (() => router.replace('/aktivitaeten'))}
+            onPress={props.onClose ?? (() => router.replace('/erleben?ansicht=aktivitaeten'))}
             testID="activity-not-found-back"
           />
         </EmptyState>
@@ -125,6 +126,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   const historySection: SectionRef = useRef(null);
   const jumpToHistory = useVisitsJump(historySection);
   const remove = useDeletePlace('activity', activity, props.onDeleted);
+  const selection = useSelectionMenuOption('activity', activity.id);
 
   const visits = visitsOf('activity', activity.id, entries, today);
   const isFavorite = activity.favoriteOf.includes(me.id);
@@ -168,17 +170,19 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
       testID="activity-edit"
     />
   );
-  // "Teilen" stands at the photo, so ⋯ holds only "Löschen" (spec 0054, REQ-003).
+  // "Teilen" stands at the photo, so ⋯ holds "Löschen" (spec 0054, REQ-003) and, outside the
+  // "Auswahlmodus", "Zur Auswahl hinzufügen" (spec 0070, AC-042).
   const more = (
-    <Menu<'delete'>
+    <Menu<'selection' | 'delete'>
       trigger="icon"
       icon="ellipsis"
       label="Mehr"
       accessibilityLabel={`Mehr zu ${activity.name}`}
       options={[
+        ...(selection.option ? [selection.option] : []),
         { value: 'delete', label: 'Löschen', disabled: online.disabled, hint: online.hint },
       ]}
-      onChange={() => remove()}
+      onChange={(action) => (action === 'selection' ? selection.run() : remove())}
       testID="activity-more"
     />
   );
@@ -230,6 +234,14 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           onChange={(photo) => setActivityPhoto(activity.id, photo)}
           onRemove={() => removeActivityPhoto(activity.id)}
           onShare={share}
+          corner={
+            <SelectionToggle
+              kind="activity"
+              itemId={activity.id}
+              overlay
+              testID="activity-selection"
+            />
+          }
           testPrefix="activity"
         />
 

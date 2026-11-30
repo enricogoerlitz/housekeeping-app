@@ -1085,7 +1085,7 @@ const calendar: ListTool = {
     read('activities', 'id,name'),
     read(
       'activity_series',
-      'id,activity_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
+      'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
     ),
     read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
     read('trips', 'id,from_on,to_on,note,draft'),
@@ -1166,8 +1166,12 @@ const calendar: ListTool = {
           slotId: occurrence.slotId,
           sort: 0,
           startsAt: occurrence.startsAt?.slice(0, 5),
-          kind: 'activity',
-          title: title('activities', 'name', series.activity_id),
+          // Spec 0071, REQ-007: a series of a recipe or a restaurant too.
+          ...(series.recipe_id
+            ? { kind: 'recipe', title: title('recipes', 'title', series.recipe_id) }
+            : series.restaurant_id
+              ? { kind: 'restaurant', title: title('restaurants', 'name', series.restaurant_id) }
+              : { kind: 'activity', title: title('activities', 'name', series.activity_id) }),
           note: str(series.note),
           guests: num(series.guests) ?? 0,
           people: namesOf(strings(series.eater_ids), data),

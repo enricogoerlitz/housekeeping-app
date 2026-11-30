@@ -83,7 +83,10 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     setRepeatFor(repeatDay);
     if (repeat.kind === 'none') setRepeat(defaultRepeat(repeatDay));
   }
-  const rule = choice?.kind === 'activity' && date ? repeatRule(repeat) : undefined;
+  // Spec 0071, REQ-007: recipes and restaurants repeat like activities.
+  const repeatable =
+    choice?.kind === 'activity' || choice?.kind === 'recipe' || choice?.kind === 'restaurant';
+  const rule = repeatable && date ? repeatRule(repeat) : undefined;
 
   // Spec 0017, REQ-001: "Erinnern" in the second step, only with a day (not for "Vormerken").
   const reminder = useReminderForm({
@@ -118,10 +121,17 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     dispatch({ type: 'save' });
     const request = addEntryRequest(state, defaultEaterIds());
     if (!request) return;
-    if (rule && date && request.input.activityId) {
+    const target = request.input.activityId
+      ? { activityId: request.input.activityId }
+      : request.input.recipeId
+        ? { recipeId: request.input.recipeId }
+        : request.input.restaurantId
+          ? { restaurantId: request.input.restaurantId }
+          : undefined;
+    if (rule && date && target) {
       try {
         createActivitySeries({
-          activityId: request.input.activityId,
+          ...target,
           rule,
           startsOn: date,
           endsOn: repeat.until,

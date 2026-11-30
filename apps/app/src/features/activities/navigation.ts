@@ -2,6 +2,7 @@ import type { Id } from '@housekeeping/core';
 import { useRouter } from 'expo-router';
 
 import { useListView } from '@/features/shell/list-view';
+import { rememberBrowseOrder } from '@/lib/browse-order';
 import { originFor } from '@/lib/url-state';
 
 /**
@@ -14,10 +15,15 @@ export function useOpenActivity(): (activityId: Id) => void {
   const router = useRouter();
   const { quick } = useListView('activities');
   return (activityId: Id) => {
-    const von = originFor('verwalten');
+    const von = originFor('essen');
     const origin = von ? { von } : {};
+    // Not opened from the activity list: its page has nothing to swipe to (spec 0034, AC-019).
+    rememberBrowseOrder('activities', undefined);
     if (quick) {
-      router.navigate({ pathname: '/aktivitaeten', params: { aktivitaet: activityId, ...origin } });
+      router.navigate({
+        pathname: '/erleben',
+        params: { ansicht: 'aktivitaeten', aktivitaet: activityId, ...origin },
+      });
       return;
     }
     router.push(

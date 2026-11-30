@@ -10,12 +10,17 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 
 import { FOCUS_RING_ROOM } from './controls';
 import { columnsFor, gridRows, type GridRow } from './grid-columns';
+import { useListDragDismiss } from './list-drag-dismiss';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
 
 // Scroll positions of lists that were left, per `restoreKey`, while the app runs.
 const positions = new Map<string, number>();
+// How many rows a list had drawn when it was left, per `restoreKey`: coming back draws as many at
+// once, so the remembered place is there in one jump instead of a visible run down (spec 0071,
+// AC-016).
+const drawnRows = new Map<string, number>();
 // The width a grid was last measured at, per `restoreKey`: the same list drawn again (after a tab
 // swipe that showed it beside the content, spec 0034, REQ-007) has no empty first frame.
 const widths = new Map<string, number>();
@@ -79,12 +84,19 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   });
 
   const { restoreKey } = props;
+  const drawn = useRef(0);
   useEffect(
     () => () => {
-      if (restoreKey && !preview) positions.set(restoreKey, offset.get());
+      if (restoreKey && !preview) {
+        positions.set(restoreKey, offset.get());
+        drawnRows.set(restoreKey, drawn.current);
+      }
     },
     [offset, restoreKey, preview],
   );
+
+  // Spec 0070, REQ-010: a finger dragging the list puts the keyboard away.
+  const { onTouchStart, onTouchMove } = useListDragDismiss();
 
   const grid = props.minColumnWidth !== undefined;
   const gap = props.gap ?? 12;
@@ -127,6 +139,8 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   );
 
   const batch = Math.max(1, Math.ceil((props.batchSize ?? 20) / columns));
+  const firstDrawn =
+    saved > 0 && restoreKey ? Math.max(batch, drawnRows.get(restoreKey) ?? 0) : batch;
   const headerShift = props.ListHeaderComponent ? 1 : 0;
   const sticky = isGroupHeader
     ? rows.flatMap((row, index) => (row.kind === 'header' ? [index + headerShift] : []))
@@ -163,10 +177,13 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       testID={props.testID}
       data={rows}
       keyExtractor={rowKey}
-      renderItem={({ item }) => renderRow(item)}
+      renderItem={({ item, index }) => {
+        drawn.current = Math.max(drawn.current, index + 1);
+        return renderRow(item);
+      }}
       extraData={columns}
       stickyHeaderIndices={sticky}
-      initialNumToRender={batch}
+      initialNumToRender={firstDrawn}
       maxToRenderPerBatch={batch}
       windowSize={7}
       ListHeaderComponent={props.ListHeaderComponent}
@@ -176,6 +193,8 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       onScroll={onScroll}
       scrollEventThrottle={16}
       onLayout={onLayout}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
       // The list reaches past its place by the room of the focus ring and its content comes back
       // by as much, so the ring of an item at the edge is not cut (spec 0031, REQ-034).
       style={[

@@ -22,11 +22,11 @@ import {
   ViewerPhoto,
   type PhotoProps,
 } from '@housekeeping/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
-import { PhotoActionRow } from '@/features/shell/own-photo';
+import { PHOTO_CORNER, PhotoActionRow } from '@/features/shell/own-photo';
 import { PhotoWindow } from '@/features/shell/photo-window';
 
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
@@ -111,8 +111,8 @@ function useBlobUri(blob: Blob | undefined): string | undefined {
  * REQ-008, REQ-009; spec 0039, REQ-001), which the ⋯ menu opens too; under a sample photo too.
  * The recipe's videos follow the photo in a gallery (spec 0046, REQ-003); without a photo it
  * starts with the first video; a video plays only on the whole screen (REQ-004). On the whole
- * screen photo and videos swipe like the gallery (spec 0056, REQ-003). `compact` (phones and
- * tablets): without photo and video only the row "Foto hinzufügen", no placeholder (REQ-005).
+ * screen photo and videos swipe like the gallery (spec 0056, REQ-003). Without photo and video the
+ * placeholder stands on every width (spec 0070, AC-046; replaces spec 0056, REQ-005).
  */
 export function RecipePhoto(props: {
   recipe: Recipe;
@@ -122,8 +122,8 @@ export function RecipePhoto(props: {
   onShare?: () => void;
   /** The photo "Speichern" will set: a chosen AI suggestion (spec 0040, AC-010). */
   pending?: Blob;
-  /** Without photo and video no placeholder frame (spec 0056, REQ-005). */
-  compact?: boolean;
+  /** Over the photo's top right corner, e.g. "Auswahl" (spec 0070, AC-036). */
+  corner?: ReactNode;
 }) {
   const online = useOnlineOnly();
   const articlesById = useArticlesById();
@@ -141,9 +141,13 @@ export function RecipePhoto(props: {
   // stands in front meanwhile, so the gallery never opens on a video that the photo then pushes
   // aside (spec 0046, AC-021; Safari keeps the snapped page in view).
   const ownPhoto = usePhoto(props.recipe.kind === 'recipe' ? props.recipe.photoPath : undefined);
+  // An own photo not there yet (loading, or offline not on the device) keeps its frame, so title
+  // and content never move when it appears (spec 0071, REQ-012).
+  const ownPending =
+    !pendingUri && props.recipe.kind === 'recipe' && !!props.recipe.photoPath && !image;
   const items = galleryItems(
     props.recipe.kind === 'recipe' ? props.recipe : { videos: props.recipe.videos },
-    sources.length > 0 || ownPhoto.loading,
+    sources.length > 0 || ownPending,
   );
   // The page the full-screen viewer shows; `play` when a video's tile opened it (AC-013).
   const [viewer, setViewer] = useState<{ index: number; play: boolean }>();
@@ -164,6 +168,8 @@ export function RecipePhoto(props: {
       recipe={props.recipe}
       aspectRatio={PHOTO_ASPECT}
       alt={props.recipe.title}
+      loading={ownPending && ownPhoto.loading}
+      loadingLabel="Foto wird geladen"
       testID="recipe-photo"
     />
   );
@@ -183,14 +189,9 @@ export function RecipePhoto(props: {
         {cover}
       </Pressable>
     );
-  const bare =
-    props.compact === true &&
-    sources.length === 0 &&
-    props.recipe.videos.length === 0 &&
-    props.recipe.photos.length === 0;
   return (
     <Stack gap={4} style={props.style}>
-      {bare ? null : (
+      <View>
         <MediaGallery aspectRatio={PHOTO_ASPECT} labels={GALLERY_LABELS} testID="recipe-gallery">
           {items.map((item, at) =>
             item.kind === 'photo' ? (
@@ -218,7 +219,8 @@ export function RecipePhoto(props: {
             ),
           )}
         </MediaGallery>
-      )}
+        {props.corner ? <View style={PHOTO_CORNER}>{props.corner}</View> : null}
+      </View>
       {viewer ? (
         <PhotoViewer
           sources={sources}
@@ -252,7 +254,7 @@ export function RecipePhoto(props: {
       ) : null}
       <PhotoActionRow
         // A sample photo shows too: "Foto ändern"; only an own one can be removed (in the window).
-        hasPhoto={sources.length > 0}
+        hasPhoto={sources.length > 0 || ownPending}
         disabled={online.disabled || props.photo.busy !== undefined}
         hint={online.hint}
         onChange={props.photo.change}
@@ -265,6 +267,7 @@ export function RecipePhoto(props: {
         <PhotoWindow
           current={props.recipe.kind === 'collection' ? covers[0] : image}
           hasPhoto={!!props.recipe.photoPath}
+          templatePath={props.recipe.photoPath}
           name={props.recipe.title}
           aiPrompt={defaultImagePrompt(
             props.recipe.title,
@@ -284,6 +287,8 @@ export function RecipePhoto(props: {
           title="Weiteres Foto"
           current={undefined}
           hasPhoto={false}
+          // The cover is the template for a further photo (spec 0071, AC-019).
+          templatePath={props.recipe.photoPath}
           name={props.recipe.title}
           aiPrompt={defaultImagePrompt(
             props.recipe.title,

@@ -66,6 +66,9 @@ export function OwnPhoto(
  * "Foto" (spec 0039); "Foto entfernen" is in there. Both need the network. Test ids
  * `<prefix>-image`, `<prefix>-photo-change`, `<prefix>-photo-window`, `<prefix>-photo-remove`.
  */
+/** Where a page's photo carries a toggle, e.g. "Auswahl" (spec 0070, AC-036). */
+export const PHOTO_CORNER = { position: 'absolute', top: 8, right: 8 } as const;
+
 export function DetailPhotoBlock(props: {
   photoPath: string | undefined;
   name: string;
@@ -76,6 +79,8 @@ export function DetailPhotoBlock(props: {
   onRemove: () => Promise<void>;
   /** "Teilen" at the right end of the photo's row (spec 0042, REQ-004). */
   onShare?: () => void;
+  /** Over the photo's top right corner, e.g. "Auswahl" (spec 0070, AC-036). */
+  corner?: ReactNode;
   testPrefix: string;
 }) {
   const online = useOnlineOnly();
@@ -111,6 +116,7 @@ export function DetailPhotoBlock(props: {
             testID={`${prefix}-image`}
           />
         </ZoomablePhoto>
+        {props.corner ? <View style={PHOTO_CORNER}>{props.corner}</View> : null}
       </View>
       {photo.loading ? (
         <Text variant="caption" color="muted">
@@ -141,6 +147,7 @@ export function DetailPhotoBlock(props: {
         <PhotoWindow
           current={photo.uri ? { uri: photo.uri } : undefined}
           hasPhoto={hasPhoto}
+          templatePath={props.photoPath}
           name={props.name}
           aiContext={props.aiContext}
           placeholderIcon={props.placeholderIcon}

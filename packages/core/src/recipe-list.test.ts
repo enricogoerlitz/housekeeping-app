@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  canReshuffle,
   activeFilterChips,
   activeFilterCount,
   applyRecipeListFilter,
@@ -12,6 +11,7 @@ import {
   formatAverage,
   isQuickFilterActive,
   orderByShuffle,
+  orderRecipeResults,
   RECIPE_SORTS,
   RECIPE_KINDS,
   recipeCountLabel,
@@ -20,6 +20,7 @@ import {
   recipeShowLabel,
   recipeSortShortLabel,
   removeFilterChip,
+  shownQuickFilters,
   shuffleOrder,
   sortRecipeList,
   tileCourseLabel,
@@ -473,15 +474,58 @@ describe('Sammlungen in "Essen → Rezepte" (spec 0009, REQ-006)', () => {
   });
 });
 
-describe('canReshuffle (spec 0036, REQ-001)', () => {
-  it('AC-001: "Neu mischen" is offered with "Zufall" and no search', () => {
-    expect(canReshuffle('random', '')).toBe(true);
-    expect(canReshuffle('random', '  ')).toBe(true);
-    expect(canReshuffle('title', '')).toBe(false);
+describe('orderRecipeResults (spec 0036, REQ-001; spec 0070, AC-035)', () => {
+  const a = makeRecipe({ id: 'a', title: 'Curry A' });
+  const b = makeRecipe({ id: 'b', title: 'Curry B' });
+  const c = makeRecipe({ id: 'c', title: 'Curry C' });
+  const hits = [b, a, c];
+  const ids = (list: readonly Recipe[]) => list.map((recipe) => recipe.id);
+
+  it('AC-035: a search with "Zufall" follows the shuffle', () => {
+    expect(ids(orderRecipeResults(hits, 'Curry', 'random', ['c', 'a', 'b']))).toEqual([
+      'c',
+      'a',
+      'b',
+    ]);
   });
 
-  it('AC-002: a search hides "Neu mischen" (the search sorts by hit)', () => {
-    expect(canReshuffle('random', 'Nudeln')).toBe(false);
+  it('AC-035: a search with another sort keeps the hit order', () => {
+    expect(ids(orderRecipeResults(hits, 'Curry', 'title', []))).toEqual(['b', 'a', 'c']);
+  });
+
+  it('without a search the chosen sort applies', () => {
+    expect(ids(orderRecipeResults(hits, '  ', 'title', []))).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('quick filter "Auswahl" (spec 0070, AC-033)', () => {
+  const lasagne = makeRecipe({ id: 'rec-lasagne', title: 'Lasagne' });
+  const curry = makeRecipe({ id: 'rec-curry', title: 'Curry' });
+  const context = {
+    me: enrico.id,
+    members: [enrico, nadja],
+    articlesById,
+    today: '2026-12-01',
+    recipesById: {},
+    collectionRecipes: [],
+    selectedIds: new Set(['rec-lasagne']),
+  };
+
+  it('AC-033: "Auswahl" keeps only picked recipes and counts as a filter', () => {
+    const filter = toggleQuickFilter(EMPTY_RECIPE_LIST_FILTER, 'selection');
+    expect(isQuickFilterActive(filter, 'selection')).toBe(true);
+    expect(activeFilterCount(filter)).toBe(1);
+    expect(applyRecipeListFilter([lasagne, curry], filter, context).map((r) => r.id)).toEqual([
+      'rec-lasagne',
+    ]);
+    expect(applyRecipeListFilter([lasagne, curry], EMPTY_RECIPE_LIST_FILTER, context)).toHaveLength(
+      2,
+    );
+  });
+
+  it('AC-033: the chip says "Auswahl" and stands right after "Favoriten"', () => {
+    const shown = shownQuickFilters(EMPTY_RECIPE_LIST_FILTER, 0).map((chip) => chip.label);
+    expect(shown.slice(0, 2)).toEqual(['Favoriten', 'Auswahl']);
   });
 });
 
