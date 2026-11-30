@@ -161,6 +161,21 @@ test('AC-037 / AC-039 / AC-044: the cooking mode shows the step as text and the 
   await expect(tid(page, 'cook-step-index')).toHaveText('Schritt 1 von 6');
 });
 
+test('spec 0073 AC-001 / AC-002: a group of ingredients folds in the cooking mode and opens again next time', async ({
+  page,
+}) => {
+  await open(page, `/rezept/${LASAGNE}/kochen?portionen=6`);
+  const linsen = tid(page, `cook-ingredient-${LINSEN}`);
+  await expect(linsen).toBeVisible();
+  await tid(page, 'cook-group-0-toggle').click();
+  await expect(linsen).toBeHidden();
+  await tid(page, 'cook-group-0-toggle').click();
+  await expect(linsen).toBeVisible();
+  await tid(page, 'cook-group-0-toggle').click();
+  await page.reload();
+  await expect(tid(page, `cook-ingredient-${LINSEN}`)).toBeVisible();
+});
+
 test('AC-046 / AC-005, AC-007 (0054): each view has its own "+", without a menu', async ({
   page,
 }) => {

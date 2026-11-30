@@ -81,6 +81,31 @@ describe('Text', () => {
     vi.useRealTimers();
   });
 
+  it('spec 0073 AC-008: a cut title whose own width changes with the cut stays cut (no flicker)', () => {
+    vi.useFakeTimers();
+    render(
+      <Text numberOfLines={2} wholeWords testID="entry">
+        Saraj (Bester Burek)
+      </Text>,
+    );
+    const entry = screen.getByTestId('entry');
+    Object.defineProperty(entry, 'scrollWidth', { configurable: true, value: 96 });
+    Object.defineProperty(entry, 'clientWidth', { configurable: true, value: 80 });
+    layout(entry, 80, 44);
+    expect(oneLine(entry)).toBe(true);
+    // Cut to one line with "…" the text box takes the whole column: another width, same column.
+    layout(entry, 99, 22);
+    expect(oneLine(entry)).toBe(true);
+    layout(entry, 99, 22);
+    expect(oneLine(entry)).toBe(true);
+    // A real change of the column afterwards measures again.
+    Object.defineProperty(entry, 'scrollWidth', { configurable: true, value: 140 });
+    Object.defineProperty(entry, 'clientWidth', { configurable: true, value: 140 });
+    layout(entry, 140, 22);
+    expect(oneLine(entry)).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('N-18 (review 0004): with hangingHyphens "Kichererbsen-" keeps its hyphen, which may stand past the line', () => {
     vi.useFakeTimers();
     render(

@@ -140,14 +140,16 @@ export function Text({ ref, ...props }: TextProps) {
 
 /**
  * `wholeWords`: after each layout the text tells whether a word overflows its box; then it is cut
- * to one line until its width or its text changes, so the answer never flips back and forth.
+ * to one line until its width or its text changes, so the answer never flips back and forth. The
+ * width that counts is the one the cut text has: cutting can change the box's own width (a title
+ * that sizes to its content), which must not undo the cut (spec 0073, AC-008).
  */
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
   slack: number,
 ): { cut: boolean; onLayout: (event: LayoutChangeEvent) => void } | undefined {
-  const [cutAt, setCutAt] = useState<{ text: string; width: number }>();
+  const [cutAt, setCutAt] = useState<{ text: string; width?: number }>();
   if (!enabled || Platform.OS !== 'web') return undefined;
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
   const cut = cutAt !== undefined && cutAt.text === text;
@@ -156,13 +158,15 @@ function useWholeWords(
     onLayout: (event) => {
       const width = event.nativeEvent.layout.width;
       if (cut) {
-        if (width !== cutAt.width) setCutAt(undefined);
+        // The first layout of the cut text gives its width; only a later change measures again.
+        if (cutAt.width === undefined) setCutAt({ text, width });
+        else if (width !== cutAt.width) setCutAt(undefined);
         return;
       }
       // On the web the layout event carries the text's element.
       const node = (event.nativeEvent as { target?: unknown }).target;
       if (wordOverflows(node as { scrollWidth?: number; clientWidth?: number } | null, slack))
-        setCutAt({ text, width });
+        setCutAt({ text });
     },
   };
 }

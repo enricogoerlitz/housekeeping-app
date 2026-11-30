@@ -39,7 +39,7 @@ import {
   Chip,
   EmptyState,
   expandableA11y,
-  GroupLabel,
+  Disclosure,
   Icon,
   List,
   ListRow,
@@ -375,34 +375,53 @@ const WIDE_MAX_WIDTH = 1200;
 const READING_WIDTH = 680;
 const SIDE_WIDTH = 340;
 
-/** The ingredients of the variant, scaled, without group first, then each group (REQ-004). */
+/**
+ * The ingredients of the variant, scaled, without group first, then each group (REQ-004). Each
+ * group folds and unfolds; all are open whenever the cooking mode opens (spec 0073, REQ-001).
+ */
 function CookingIngredients(props: { ingredients: RecipeIngredient[] }) {
   const articlesById = useArticlesById();
+  const rows = (items: RecipeIngredient[]) => (
+    <List>
+      {items.map((ingredient) => (
+        <ListRow
+          key={ingredient.id}
+          // The Hinweis after "·" ("Zwiebeln · fein gehackt"); the amount stands in front.
+          title={ingredientLine(
+            { prepNote: ingredient.prepNote },
+            articlesById[ingredient.articleId]?.name ?? '',
+          )}
+          testID={`cook-ingredient-${ingredient.id}`}
+          leading={
+            <Text variant="bodyStrong" style={{ width: 76 }}>
+              {ingredient.amount?.text ?? ''}
+            </Text>
+          }
+        />
+      ))}
+    </List>
+  );
+  const parts = groupIngredients(props.ingredients);
+  const groups = parts.flatMap((part) => (part.group ? [part.group] : []));
   return (
     <>
-      {groupIngredients(props.ingredients).map((part) => (
-        <View key={part.group ?? ''}>
-          {part.group ? <GroupLabel>{part.group}</GroupLabel> : null}
-          <List>
-            {part.items.map((ingredient) => (
-              <ListRow
-                key={ingredient.id}
-                // The Hinweis after "·" ("Zwiebeln · fein gehackt"); the amount stands in front.
-                title={ingredientLine(
-                  { prepNote: ingredient.prepNote },
-                  articlesById[ingredient.articleId]?.name ?? '',
-                )}
-                testID={`cook-ingredient-${ingredient.id}`}
-                leading={
-                  <Text variant="bodyStrong" style={{ width: 76 }}>
-                    {ingredient.amount?.text ?? ''}
-                  </Text>
-                }
-              />
-            ))}
-          </List>
-        </View>
-      ))}
+      {parts.map((part) =>
+        part.group ? (
+          <Disclosure
+            key={part.group}
+            title={part.group}
+            count={part.items.length}
+            expandedLabel="aufgeklappt"
+            collapsedLabel="zugeklappt"
+            defaultExpanded
+            testID={`cook-group-${groups.indexOf(part.group)}`}
+          >
+            {rows(part.items)}
+          </Disclosure>
+        ) : (
+          <View key="">{rows(part.items)}</View>
+        ),
+      )}
     </>
   );
 }
