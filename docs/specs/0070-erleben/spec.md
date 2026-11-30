@@ -134,3 +134,14 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
   die Liste zieht um.
 - Aufgaben: [ ] 10. Tastatur beim Scrollen schließen, ohne Sprung (AC-010, AC-011).
 - Aufgaben: [ ] 11. Adresse `/erleben` mit Umleitung der alten Adressen (AC-012, AC-013); e2e-Pfade anpassen.
+
+## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
+
+- **REQ-012 — „Was kochen wir?“ lässt Abende mit Restaurant aus.** Steht am Abend ein Restaurant im Kalender, ist der
+  Abend nicht frei, und „Was kochen wir?“ schlägt für ihn nichts vor. Offline: offline vollständig (rechnet aus dem
+  Gerätespeicher). AC-014: Angenommen am Freitagabend steht „Yoko Sushi“ · Wenn Enrico „Was kochen wir?“ für die Woche
+  öffnet · Dann fehlt Freitag in den freien Abenden und bekommt keinen Vorschlag. AC-015: Angenommen dasselbe
+  Restaurant steht als Serie (Spec 0071, REQ-007) oder ohne Tageszeit am Freitag · Wenn das Fenster öffnet · Dann gilt
+  der Freitagabend ebenso als belegt. Hinweis: `freeEvenings` zählt Restaurants schon als belegt; die Ursache (andere
+  Tageszeit, Serie, anderer Weg im Fenster) erst nachstellen.
+- Aufgaben: [ ] 12. Abende mit Restaurant nicht frei (AC-014, AC-015).

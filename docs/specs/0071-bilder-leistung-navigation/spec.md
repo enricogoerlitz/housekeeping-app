@@ -128,6 +128,14 @@ abends. Offline: nur online (KI).
 - AC-021: Angenommen ein eigenes Foto, von dem nur das Vorschaubild auf dem Gerät liegt · Wenn Enrico mit Vorlage
   erzeugt · Dann geht das Foto selbst (bis 1024 px) an die Bildgenerierung, nicht das Vorschaubild
 
+**REQ-015 — „Heute“ in der Übersicht.** Der Knopf „Heute“ springt immer auf den heutigen Tag; heute tut er nichts,
+wenn der gezeigte Tag in derselben Woche liegt. Quelle: Enrico, 30.11. Offline: offline vollständig.
+
+- AC-022: Angenommen heute ist Montag und die Übersicht zeigt Donnerstag derselben Woche · Wenn Enrico „Heute“ tippt
+  · Dann zeigt die Übersicht Montag, und die Tagesleiste markiert Montag
+- AC-023: Angenommen die Übersicht zeigt einen Tag einer anderen Woche · Wenn Enrico „Heute“ tippt · Dann zeigt sie
+  heute (wie bisher)
+
 **REQ-009 — Zurück-Navigation.** Zurück (Wischen oder Knopf) landet nie in einer Bearbeiten-Maske oder einem Dialog und
 immer auf der Seite, von der man kam; kein Sprung zur Übersicht. Nach langem Aufenthalt reagiert die Seite nach dem
 Zurückwischen sofort (kein Einfrieren am Handy).
@@ -218,6 +226,7 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 - [ ] 11. Platzhalter fürs Foto auf der Rezeptseite (AC-013 – AC-015)
 - [ ] 12. Scrollstelle beim Reiterwechsel (AC-016, AC-017)
 - [ ] 13. Schalter „Aktuelles Foto als Vorlage“ überall (AC-018 – AC-021)
+- [ ] 14. „Heute“ in derselben Woche (AC-022, AC-023)
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)
