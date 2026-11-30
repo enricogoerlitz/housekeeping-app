@@ -1,14 +1,17 @@
 import {
   clearSelection,
   useActivitiesById,
+  useHousehold,
   useRecipesById,
   useRestaurantsById,
   useSelectionItems,
+  useToday,
 } from '@housekeeping/api';
-import type { SelectionItem } from '@housekeeping/core';
+import { addDays, selectionPlannedLabel, type SelectionItem } from '@housekeeping/core';
 import {
   Button,
   EmptyState,
+  IconButton,
   KIND_ICONS,
   List,
   ListRow,
@@ -18,10 +21,13 @@ import {
   toast,
   type TabSwipe,
 } from '@housekeeping/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
+import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
+import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
+import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { RecipeCover } from '@/features/recipes/recipe-cover';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
@@ -40,6 +46,8 @@ const KIND_LABEL: Record<SelectionItem['kind'], string> = {
 /**
  * The view "Auswahl" of "Erleben" (spec 0070, REQ-002): everything the household picked, mixed,
  * newest last; a tap opens it, the symbol takes it out; "Auswahl leeren" with "Rückgängig".
+ * "Einplanen" in each row plans it right away; it stays in the selection, which shows its next day
+ * (AC-031, Decision 2).
  */
 export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe }) {
   const online = useOnlineOnly();
@@ -50,6 +58,11 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
   const openRecipe = useOpenRecipe();
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
+  const household = useHousehold();
+  const today = useToday();
+  const planEntries = usePlanEntriesWithSeries(today, addDays(today, 62));
+  const [planning, setPlanning] = useState<SelectionItem | undefined>();
+  const canPlan = household.mealSlots.length > 0;
 
   // A pick whose item is not on the device (deleted meanwhile) is left out (Risiken).
   const rows = items.flatMap((item) => {
@@ -60,6 +73,7 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
             {
               item,
               title: recipe.title,
+              plan: <PlanRecipeSheet recipe={recipe} onClose={() => setPlanning(undefined)} />,
               leading: <RecipeCover recipe={recipe} size="thumb" width={48} height={48} />,
               open: () => openRecipe(recipe.id),
             },
@@ -73,6 +87,9 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
       {
         item,
         title: place.name,
+        plan: (
+          <PlanPlaceSheet kind={item.kind} place={place} onClose={() => setPlanning(undefined)} />
+        ),
         leading: (
           <View style={{ width: 48 }}>
             <OwnPhoto
@@ -141,15 +158,30 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
               <ListRow
                 key={row.item.id}
                 title={row.title}
-                subtitle={KIND_LABEL[row.item.kind]}
+                subtitle={[
+                  KIND_LABEL[row.item.kind],
+                  selectionPlannedLabel(planEntries, row.item, today),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 leading={row.leading}
                 onPress={row.open}
                 controls={
-                  <SelectionToggle
-                    kind={row.item.kind}
-                    itemId={row.item.itemId}
-                    testID={`selection-${row.item.itemId}-toggle`}
-                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <IconButton
+                      icon="calendar-plus"
+                      label={`${row.title} einplanen`}
+                      disabled={online.disabled || !canPlan}
+                      hint={online.hint}
+                      onPress={() => setPlanning(row.item)}
+                      testID={`selection-${row.item.itemId}-plan`}
+                    />
+                    <SelectionToggle
+                      kind={row.item.kind}
+                      itemId={row.item.itemId}
+                      testID={`selection-${row.item.itemId}-toggle`}
+                    />
+                  </View>
                 }
                 testID={`selection-${row.item.itemId}`}
               />
@@ -157,6 +189,7 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
           </List>
         </View>
       )}
+      {rows.find((row) => row.item.id === planning?.id)?.plan ?? null}
     </Screen>
   );
 }
