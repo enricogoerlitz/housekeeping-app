@@ -119,6 +119,19 @@ describe('Photo', () => {
     expect(getComputedStyle(surface).height).toBe('60px');
   });
 
+  it('spec 0071 AC-013: a loading photo with `loadingLabel` breathes as a progress indicator, no symbol', async () => {
+    vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+    const loop = vi.spyOn(Animated, 'loop');
+    render(
+      <Photo testID="photo" loading loadingLabel="Foto wird geladen" width={80} height={60} />,
+    );
+    await act(async () => undefined);
+    const surface = screen.getByRole('progressbar', { name: 'Foto wird geladen' });
+    expect(surface.querySelector('svg')).toBeNull();
+    expect(getComputedStyle(surface).height).toBe('60px');
+    expect(loop).toHaveBeenCalled();
+  });
+
   it('without alt the picture is decorative', () => {
     render(<Photo testID="photo" source={PHOTO} />);
     expect(screen.queryByLabelText(/./)).toBeNull();

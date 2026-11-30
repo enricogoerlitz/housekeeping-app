@@ -76,8 +76,8 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     await open(page, '/');
     await showDay(page, day(1));
     await expect(tid(page, 'today-meals')).toContainText('Geplant am');
-    // Spec 0020, Entscheidung 1: tomorrow lies in today's section, "Heute" stays greyed out.
-    await expect(tid(page, 'today-week-today')).toBeDisabled();
+    // Spec 0071, AC-022: "Heute" is active on every day but today, also inside today's section.
+    await expect(tid(page, 'today-week-today')).toBeEnabled();
     const card = tid(page, `today-meal-${seedIds['plan-8']}`);
     await expect(card).toContainText('Kichererbsen-Eintopf');
     await card.click();

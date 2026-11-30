@@ -245,6 +245,26 @@ describe('InfiniteList scrolling', () => {
     }
   });
 
+  it('spec 0071 AC-016: coming back draws as many rows as were drawn, so the place is there at once', () => {
+    const Long = (props: { batchSize: number }) => (
+      <InfiniteList
+        testID="list"
+        data={rows(200)}
+        keyExtractor={(row) => row.id}
+        renderItem={(row) => <Text>{`Zeile ${row.id}`}</Text>}
+        batchSize={props.batchSize}
+        restoreKey="long"
+      />
+    );
+    const first = render(<Long batchSize={150} />);
+    expect(screen.getByText('Zeile r149')).toBeTruthy();
+    scrollTo(screen.getByTestId('list'), 6000);
+    first.unmount();
+
+    render(<Long batchSize={10} />);
+    expect(screen.getByText('Zeile r149')).toBeTruthy();
+  });
+
   it('restoreKey: gives up after 40 tries when the place is never reached', () => {
     const first = render(<List restoreKey="far" />);
     scrollTo(screen.getByTestId('list'), 9000);

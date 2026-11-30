@@ -1,4 +1,4 @@
-import { generateImagesAsync, OfflineError, preparePhoto } from '@housekeeping/api';
+import { generateImagesAsync, loadPhoto, OfflineError, preparePhoto } from '@housekeeping/api';
 import {
   IMAGE_EDIT_MAX_SIDE,
   IMAGE_STYLES,
@@ -27,8 +27,8 @@ import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import { revokeLater } from './revoke-later';
 
 // The tab "KI" of the photo window (spec 0040, REQ-004, REQ-005): a prompt (prefilled from the
-// title, for a recipe with its main ingredients), style chips and, with a photo, "Aus diesem
-// Foto". With the wish goes what the picture is for (spec 0052). "Erzeugen" brings three variants; a tap makes one the window's new image, which
+// title, for a recipe with its main ingredients), style chips and, with an own photo, "Aktuelles
+// Foto als Vorlage" (spec 0071, REQ-014). With the wish goes what the picture is for (spec 0052). "Erzeugen" brings three variants; a tap makes one the window's new image, which
 // "Übernehmen" saves through the usual photo path. Variants are never stored (AC-012). While they
 // are made the tiles pulse (spec 0045, REQ-005).
 
@@ -42,24 +42,30 @@ const STYLE_LABELS: Record<ImageStyle, string> = {
 
 const AI_IMAGE_FAILED_MESSAGE =
   'Die KI ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.';
+const TEMPLATE_MISSING_MESSAGE =
+  'Das aktuelle Foto lässt sich gerade nicht laden. Bitte gleich noch einmal versuchen.';
 
 interface Variant {
   photo: Blob;
   uri: string;
 }
 
-/** The photo shown now as a JPEG of at most 1024 px, for "Aus diesem Foto" (REQ-005). */
-async function currentPhoto(uri: string): Promise<Blob> {
-  const response = await fetch(uri);
-  return preparePhoto(await response.blob(), IMAGE_EDIT_MAX_SIDE);
+/**
+ * The entry's own photo itself (not its preview) as a JPEG of at most 1024 px, for "Aktuelles Foto
+ * als Vorlage" (spec 0040, REQ-005; spec 0071, AC-021).
+ */
+async function templatePhoto(path: string): Promise<Blob> {
+  const photo = await loadPhoto(path);
+  if (!photo) throw new Error(TEMPLATE_MISSING_MESSAGE);
+  return preparePhoto(photo, IMAGE_EDIT_MAX_SIDE);
 }
 
 export function PhotoWindowAi(props: {
   prompt: string;
   /** What the picture is for (spec 0052, REQ-003). */
   context: AiImageContext | undefined;
-  /** The own photo shown now; offers "Aus diesem Foto". */
-  currentUri: string | undefined;
+  /** The storage path of the entry's own photo; offers "Aktuelles Foto als Vorlage". */
+  templatePath: string | undefined;
   /** A variant was tapped: it becomes the window's new image. */
   onPick: (photo: Blob) => void;
   testID: string;
@@ -104,7 +110,7 @@ export function PhotoWindowAi(props: {
     void (async () => {
       try {
         const image =
-          fromPhoto && props.currentUri ? await currentPhoto(props.currentUri) : undefined;
+          fromPhoto && props.templatePath ? await templatePhoto(props.templatePath) : undefined;
         const reply = await generateImagesAsync({
           prompt,
           styles,
@@ -119,7 +125,13 @@ export function PhotoWindowAi(props: {
         });
       } catch (caught) {
         if (mine !== attempt.current) return;
-        setError(caught instanceof OfflineError ? OFFLINE_EDIT_HINT : AI_IMAGE_FAILED_MESSAGE);
+        setError(
+          caught instanceof OfflineError
+            ? OFFLINE_EDIT_HINT
+            : caught instanceof Error && caught.message === TEMPLATE_MISSING_MESSAGE
+              ? TEMPLATE_MISSING_MESSAGE
+              : AI_IMAGE_FAILED_MESSAGE,
+        );
       } finally {
         if (mine === attempt.current) setBusy(false);
       }
@@ -164,9 +176,9 @@ export function PhotoWindowAi(props: {
           />
         ))}
       </Row>
-      {props.currentUri ? (
+      {props.templatePath ? (
         <SwitchRow
-          label="Aus diesem Foto"
+          label="Aktuelles Foto als Vorlage"
           description="Das Foto ist die Vorlage, z. B. um Text zu entfernen."
           value={fromPhoto}
           onValueChange={setFromPhoto}

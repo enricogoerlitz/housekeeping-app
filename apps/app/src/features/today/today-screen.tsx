@@ -123,19 +123,17 @@ export function TodayScreen() {
     />
   );
 
-  const strip = (
-    <>
-      <DayStrip
-        shown={shown}
-        today={today}
-        slotOrder={slotOrder}
-        tiles={twoColumns}
-        onSelect={show}
-        onAdd={addTo}
-      />
-      <TodayPrep shown={shown} today={today} />
-    </>
+  const dayStrip = (
+    <DayStrip
+      shown={shown}
+      today={today}
+      slotOrder={slotOrder}
+      tiles={twoColumns}
+      onSelect={show}
+      onAdd={addTo}
+    />
   );
+  const prep = <TodayPrep shown={shown} today={today} />;
   const meals = (
     <TodayMeals
       shown={shown}
@@ -162,6 +160,16 @@ export function TodayScreen() {
       <Screen
         testID="today-screen"
         header={header}
+        // Phones: "Heute", the range and the Tagesleiste stay while the day below swipes (spec 0071,
+        // AC-012); like a toolbar they slide away on scrolling down.
+        toolbar={
+          isPhone ? (
+            <View style={{ gap: 12 }}>
+              {nav}
+              {dayStrip}
+            </View>
+          ) : undefined
+        }
         tabSwipe={
           isPhone
             ? tabSwipe(overviewSwipeDays(shown), shown, show, (day) => (
@@ -176,8 +184,9 @@ export function TodayScreen() {
         }
       >
         {offlineHint}
-        {nav}
-        {strip}
+        {isPhone ? null : nav}
+        {isPhone ? null : dayStrip}
+        {prep}
         <TodayTrips shown={shown} />
         {meals}
         {chores}
@@ -196,7 +205,8 @@ export function TodayScreen() {
       {offlineHint}
       <View style={{ flexDirection: 'row', gap: 48, alignItems: 'flex-start' }}>
         <View style={{ flex: 1.6, minWidth: 0 }}>
-          {strip}
+          {dayStrip}
+          {prep}
           <TodayTrips shown={shown} />
           {meals}
         </View>
