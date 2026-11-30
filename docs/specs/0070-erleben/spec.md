@@ -98,7 +98,7 @@ während der Bewegung; nichts blitzt auf oder lädt sichtbar neu (Enrico, 30.11.
 **REQ-006 — Karten mit Beschreibung.** Rezeptkarten (Kacheln) zeigen die ersten zwei Zeilen der Beschreibung; Titel
 lassen sich am Desktop auf der Detailseite markieren und kopieren.
 
-**REQ-007 — Links zur App öffnen die installierte App (Android).** Ein Link auf `house.kuschel-nest.de` (z. B. aus
+**REQ-007 — Links zur App öffnen die installierte App (Android).** Verworfen (Enrico, 30.11.). Ein Link auf `house.kuschel-nest.de` (z. B. aus
 WhatsApp oder einer geteilten Nachricht) öffnet am Handy die installierte App statt des Browsers. Android: über
 `launch_handler`/Link-Handling im Web-App-Manifest. iOS lässt das für Web-Apps nicht zu – dort öffnet weiter Safari (Review Z. 12).
 
@@ -184,7 +184,7 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
       Zeile mit der Zeit („Italienisch · 60 Min“). Nachweis: Playwright-Bilder Desktop und Handy
-- [ ] 7. Links öffnen die installierte App unter Android (AC-005)
+- [x] 7. ~~Links öffnen die installierte App unter Android (AC-005)~~ – verworfen (Enrico, 30.11.: brauchen wir nicht); REQ-007 verworfen
 - [x] 8. „Was kochen wir?“: „Rezept öffnen“ und einzeilige Beschreibung (AC-007 – AC-009) – Symbol „Rezept öffnen“ je
       Vorschlag (Handy in der App, sonst neuer Tab); Beschreibung einzeilig in Vorschlägen, Suche über „+“, Sammlungen,
       Rezeptliste (Liste, Karten) und Agent-Karten
