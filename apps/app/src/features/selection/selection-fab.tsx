@@ -38,7 +38,7 @@ export function SelectionFab() {
     <>
       {badge === undefined || open || (isPhone && keyboard.open) ? null : (
         <Fab
-          icon="circle-plus"
+          icon="clipboard-list"
           label={`Auswahl, ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}`}
           badge={badge}
           right={isPhone ? 16 : 28}
