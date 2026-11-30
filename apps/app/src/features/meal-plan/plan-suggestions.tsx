@@ -66,8 +66,21 @@ export function useSuggestionInput(): SuggestionInput {
 /** The two lines under a suggestion's name: its reason, then the facts. */
 function SuggestionLines(props: { suggestion: PlanSuggestion }) {
   const { reason, facts } = props.suggestion;
+  const description = props.suggestion.recipe.description?.trim();
   return (
     <View>
+      {description ? (
+        // Spec 0070, AC-008: the description in exactly one line, too long ends with "…".
+        <Text
+          variant="small"
+          color="muted"
+          numberOfLines={1}
+          style={{ maxWidth: 420 }}
+          testID={`suggestion-description-${props.suggestion.recipe.id}`}
+        >
+          {description}
+        </Text>
+      ) : null}
       {reason ? (
         <Text variant="small" color="text">
           {reason}

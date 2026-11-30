@@ -246,6 +246,8 @@ describe('InfiniteList scrolling', () => {
   });
 
   it('spec 0071 AC-016: coming back draws as many rows as were drawn, so the place is there at once', () => {
+    // The list draws more rows on an idle callback: fake timers keep it inside the test.
+    vi.useFakeTimers();
     const Long = (props: { batchSize: number }) => (
       <InfiniteList
         testID="list"
@@ -261,8 +263,11 @@ describe('InfiniteList scrolling', () => {
     scrollTo(screen.getByTestId('list'), 6000);
     first.unmount();
 
-    render(<Long batchSize={10} />);
+    const second = render(<Long batchSize={10} />);
     expect(screen.getByText('Zeile r149')).toBeTruthy();
+    second.unmount();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
   });
 
   it('restoreKey: gives up after 40 tries when the place is never reached', () => {

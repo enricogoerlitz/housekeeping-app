@@ -33,6 +33,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { CollectionRecipesSheet } from '../collection-recipes-sheet';
 import { RecipeCover } from '../recipe-cover';
+import { RecipeDescription } from '../recipe-meta';
 
 import { RecipeSection } from './common';
 import type { PageEditor } from './use-page-editor';
@@ -113,6 +114,7 @@ export function ContentsSection(props: {
                   key={content.row.id}
                   testID={`collection-content-${content.recipe.id}`}
                   title={collectionContentLabel(content)}
+                  subtitle={<RecipeDescription recipe={content.recipe} />}
                   leading={
                     <RecipeCover recipe={content.recipe} size="thumb" width={44} height={44} />
                   }

@@ -35,6 +35,8 @@ export function HeadSection(props: {
               ref={largeTitle}
               variant={props.desktop ? 'display' : 'title'}
               heading
+              // Spec 0070, REQ-006: the title can be marked and copied.
+              selectable
               style={{ flexShrink: 1 }}
               testID="recipe-title"
             >

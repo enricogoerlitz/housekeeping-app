@@ -52,6 +52,25 @@ function collectionDietHint(
  * spec 0009, AC-018, AC-024). With `course` the tile leads with the course as a neutral badge
  * (spec 0038, AC-007); the list entry and the AI hits leave it out.
  */
+/**
+ * The recipe's description under its title (spec 0070, REQ-006, AC-009): one line ending in "…"
+ * in lists and rows, up to two lines on tiles; nothing without a description.
+ */
+export function RecipeDescription(props: { recipe: Recipe; lines?: 1 | 2 }) {
+  const description = props.recipe.description?.trim();
+  if (!description) return null;
+  return (
+    <Text
+      variant="small"
+      color="muted"
+      numberOfLines={props.lines ?? 1}
+      testID={`recipe-description-${props.recipe.id}`}
+    >
+      {description}
+    </Text>
+  );
+}
+
 export function RecipeCardMeta(props: {
   recipe: Recipe;
   articlesById: Record<Id, Article>;
@@ -69,6 +88,12 @@ export function RecipeCardMeta(props: {
   const count = collection ? collectionRecipeCountLabel(contents.length) : '';
   const rating = averageRating(recipe);
   const course = props.course ? tileCourseLabel(recipe) : undefined;
+  const facts = [
+    recipe.cuisine?.trim(),
+    recipe.totalMinutes !== undefined ? `${recipe.totalMinutes} Min` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Row gap={8} wrap>
       {course ? <Badge label={course} testID={`recipe-card-course-${recipe.id}`} /> : null}
@@ -77,9 +102,10 @@ export function RecipeCardMeta(props: {
           {count}
         </Text>
       ) : null}
-      {recipe.totalMinutes !== undefined ? (
-        <Text variant="caption" color="muted">
-          {recipe.totalMinutes} Min
+      {facts ? (
+        // Küche and time share one quiet line, no extra badge (Enrico, 30.11.): "Italienisch · 60 Min".
+        <Text variant="caption" color="muted" testID={`recipe-card-facts-${recipe.id}`}>
+          {facts}
         </Text>
       ) : null}
       {hint ? <Badge label={hint} icon="leaf" tone="success" /> : null}
