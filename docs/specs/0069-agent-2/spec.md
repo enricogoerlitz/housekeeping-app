@@ -251,3 +251,18 @@ Recherche. Ergänzungen:
 - Aufgaben: [ ] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
   Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
   [ ] 22. Anhänge wie überall (REQ-013).
+
+## Nachtrag 30.11.2026 nachmittags (Enrico)
+
+- **REQ-025 — Eigene Nachricht nach oben, Antwort darunter.** Nach dem Senden rückt die eigene Nachricht an den oberen
+  Rand des Verlaufs, die Antwort des Agents erscheint (gestreamt) darunter und wächst nach unten; der Verlauf springt
+  dabei nicht und folgt nicht Zeile für Zeile ans Ende (Verhalten von ChatGPT/Gemini). Kurze Antworten lassen dafür
+  Platz unter sich frei. Scrollt Enrico während der Antwort selbst, bleibt die Stelle, und „Nach unten“ (REQ-015)
+  erscheint. Bisher nicht vorgesehen. Offline: nur online (Senden braucht Netz). AC-030: Angenommen ein Chat mit
+  20 Nachrichten · Wenn Enrico eine Frage sendet · Dann steht seine Frage oben im sichtbaren Verlauf und die Antwort
+  baut sich darunter auf, am Handy und am Desktop.
+- **Recherche vor der Umsetzung:** aktuelle UX-Muster von KI-Chats (ChatGPT, Gemini, Claude) sichten, etwa
+  Scrollverhalten beim Streamen, „Nach unten“, Eingabefeld, Anhänge, Kopieren und Teile markieren, Bearbeiten und
+  Neu erzeugen, Abbrechen, Ladezustände und Fehler. Die Übernahmen kommen kurz als Liste in diese Spec, bevor
+  Aufgaben 2, 13, 20–22 gebaut werden.
+- Aufgaben: [ ] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).
