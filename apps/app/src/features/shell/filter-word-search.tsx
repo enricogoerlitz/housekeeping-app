@@ -3,7 +3,7 @@ import {
   type FilterWord,
   type FilterWordSuggestion,
 } from '@housekeeping/core';
-import { Row, SuggestionPanel, Text } from '@housekeeping/ui';
+import { Row, SuggestionPanel, Text, useBreakpoint } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { View, type TextInputKeyPressEvent } from 'react-native';
 
@@ -20,6 +20,7 @@ export function useFilterWordSearch(options: {
   /** Sets the filter a picked value names and the text without the word. */
   onValue: (word: string, value: string, query: string) => void;
 }) {
+  const { isPhone } = useBreakpoint();
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
   const [closedFor, setClosedFor] = useState<string | undefined>();
@@ -77,6 +78,8 @@ export function useFilterWordSearch(options: {
           }))}
           active={marked}
           onPick={pick}
+          // Phones: about five rows above the keyboard, the rest scrolls.
+          maxHeight={isPhone ? 220 : 360}
           testID="filter-words"
         />
       </View>

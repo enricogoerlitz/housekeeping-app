@@ -211,6 +211,9 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
   solange sein längstes Wort nicht passt (Messung mit Canvas statt Probe-Anzeige).
 - AC-010 gilt auch für Aktivitäten (Ziehen der Liste schließt die Tastatur).
 - Springen beim Tippen auf „Notiz“ in „Reise eintragen“: behoben, siehe Spec 0073, AC-032.
+- Preview 30.11. spät: Die Vorschläge der Filterwörter scrollen in einem Feld begrenzter Höhe (Handy ~5 Zeilen über der
+  Tastatur, Desktop 360 px); ↑/↓ halten den markierten in Sicht; alle Werte eines Worts (bis 100) stehen drin. Nachweis:
+  ui `suggestion-panel.test.tsx` (zuerst rot), Playwright Handy.
 - Aufgaben: [x] 16. Tab-Leiste (AC-045). [x] 17. Platzhalter (AC-046). [x] 18. Kachel (AC-047). [x] 19. Filterwörter
   Hilfe, Handy, Tab (AC-048). [x] 20. Notiz wächst (AC-049). [x] 21. Rhythmus beim Einplanen und am Eintrag (AC-050).
   [x] 22. Ziehen der Fensterbreite (AC-051). [x] 23. Aktivitäten: Tastatur beim Ziehen (AC-010). [x] 24. Reise-Notiz

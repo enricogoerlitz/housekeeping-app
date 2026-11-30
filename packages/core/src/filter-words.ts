@@ -38,8 +38,8 @@ export type FilterWordSuggestion =
   | { kind: 'value'; word: string; value: string; label: string; query: string };
 
 const MAX_WORDS = 8;
-/** Enough for every kind of a household plus "ohne Art". */
-const MAX_VALUES = 12;
+/** The panel scrolls (Preview 30.11.), so all cuisines of a household can show. */
+const MAX_VALUES = 100;
 
 /** The text before the last word and that last word ("Curry kü" → "Curry ", "kü"). */
 function lastToken(query: string): { before: string; token: string } {
