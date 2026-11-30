@@ -100,9 +100,13 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
 - [ ] 3. Zufall für Restaurants und Aktivitäten
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
-- [ ] 6. Beschreibung auf Kacheln, Titel kopierbar
+- [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
+      (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
+      Zeile mit der Zeit („Italienisch · 60 Min“). Nachweis: Playwright-Bilder Desktop und Handy
 - [ ] 7. Links öffnen die installierte App unter Android (AC-005)
-- [ ] 8. „Was kochen wir?“: „Rezept öffnen“ und einzeilige Beschreibung (AC-007, AC-008)
+- [x] 8. „Was kochen wir?“: „Rezept öffnen“ und einzeilige Beschreibung (AC-007 – AC-009) – Symbol „Rezept öffnen“ je
+      Vorschlag (Handy in der App, sonst neuer Tab); Beschreibung einzeilig in Vorschlägen, Suche über „+“, Sammlungen,
+      Rezeptliste (Liste, Karten) und Agent-Karten
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, pgTAP grün; e2e und Security-Check vor dem Release
 
 ## Nachtrag 29.11.2026 (Review 0003, freigegeben)
@@ -144,4 +148,7 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
   Restaurant steht als Serie (Spec 0071, REQ-007) oder ohne Tageszeit am Freitag · Wenn das Fenster öffnet · Dann gilt
   der Freitagabend ebenso als belegt. Hinweis: `freeEvenings` zählt Restaurants schon als belegt; die Ursache (andere
   Tageszeit, Serie, anderer Weg im Fenster) erst nachstellen.
-- Aufgaben: [ ] 12. Abende mit Restaurant nicht frei (AC-014, AC-015).
+- Aufgaben: [x] 12. Abende mit Restaurant nicht frei (AC-014, AC-015) – ein Restaurant im Abend zählte schon (Test
+  AC-025 aus Spec 0063; in Produktion steht am 1.12. abends „Restaurant 893 Ryōtei“ im Abend-Slot). Neu: Termine aus
+  Rezept- und Restaurant-Serien belegen den Abend in „Was kochen wir?“ ebenso (`usePlanEntriesWithSeries`). OFFEN:
+  trat es bei Enrico ohne Serie auf, bitte den Abend nennen.

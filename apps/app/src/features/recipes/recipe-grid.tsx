@@ -14,7 +14,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useCoverSources } from './recipe-cover';
-import { RecipeCardMeta } from './recipe-meta';
+import { RecipeCardMeta, RecipeDescription } from './recipe-meta';
 
 /** The Kennzeichen of a collection on its tile, over the photo's bottom left (spec 0009, AC-018). */
 export const COLLECTION_BADGE = { label: 'Sammlung', icon: KIND_ICONS.collection };
@@ -106,12 +106,15 @@ export function RecipeTile(props: {
       photoAspectRatio={4 / 3}
       size={isPhone ? 'm' : 'l'}
       meta={
-        <RecipeCardMeta
-          recipe={recipe}
-          articlesById={props.articlesById}
-          contents={contents}
-          course
-        />
+        <View style={{ gap: 4 }}>
+          <RecipeDescription recipe={recipe} lines={2} />
+          <RecipeCardMeta
+            recipe={recipe}
+            articlesById={props.articlesById}
+            contents={contents}
+            course
+          />
+        </View>
       }
       onPress={() => props.onOpen(recipe.id)}
     />
@@ -139,7 +142,10 @@ function RecipeCard(props: {
         props.meta ? (
           props.meta(recipe)
         ) : (
-          <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
+          <View style={{ gap: 4 }}>
+            <RecipeDescription recipe={recipe} />
+            <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
+          </View>
         )
       }
       onPress={() => props.onOpen(recipe.id)}
@@ -196,6 +202,7 @@ export function RecipeRow(props: {
           <Text variant="rowTitle" numberOfLines={1}>
             {recipe.title}
           </Text>
+          <RecipeDescription recipe={recipe} />
           <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
         </View>
       </Surface>

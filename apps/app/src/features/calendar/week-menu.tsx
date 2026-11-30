@@ -6,6 +6,7 @@ import {
   useShoppingItems,
 } from '@housekeeping/api';
 import {
+  addDays,
   assignmentPrepNote,
   distributeWeek,
   entriesNotOnList,
@@ -24,6 +25,8 @@ import {
   type PlanSuggestion,
 } from '@housekeeping/core';
 import {
+  IconButton,
+  openExternalLink,
   Button,
   CheckboxMark,
   Chip,
@@ -48,6 +51,8 @@ import {
   SuggestionRow,
   useSuggestionInput,
 } from '@/features/meal-plan/plan-suggestions';
+import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
+import { useOpenRecipe } from '@/features/recipes/navigation';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 
@@ -120,10 +125,11 @@ export function WeekMenuLine(props: {
   const input = useSuggestionInput();
   const items = useShoppingItems();
   const slot = lastSlotOf(input.slots);
+  // Spec 0070, AC-015: a Termin of a recipe or restaurant series takes its evening too.
+  const weekEntries = usePlanEntriesWithSeries(props.weekStart, addDays(props.weekStart, 6));
   const free = useMemo(
-    () =>
-      slot ? freeEvenings(input.entries, weekDates(props.weekStart), slot.id, input.today) : [],
-    [input.entries, input.today, props.weekStart, slot],
+    () => (slot ? freeEvenings(weekEntries, weekDates(props.weekStart), slot.id, input.today) : []),
+    [weekEntries, input.today, props.weekStart, slot],
   );
   const offered = useMemo(
     () => (slot && free.length >= 2 ? weekMenu(input, eveningsOf(free, slot.id)) : undefined),
@@ -171,11 +177,13 @@ export function WeekMenuSheet(props: {
   // On phones the bar ends the scrolling content; a short line in the fixed head shows the
   // distribution right away (REQ-010).
   const { isPhone } = useBreakpoint();
+  const openRecipe = useOpenRecipe();
   const input = useSuggestionInput();
   const slot = lastSlotOf(input.slots);
   const slotId = slot?.id ?? '';
   const week = weekDates(props.weekStart);
-  const free = freeEvenings(input.entries, week, slotId, input.today);
+  const weekEntries = usePlanEntriesWithSeries(props.weekStart, addDays(props.weekStart, 6));
+  const free = freeEvenings(weekEntries, week, slotId, input.today);
   // Taken meanwhile on another device: the chip goes and a sentence says so (REQ-009).
   const [atOpen] = useState(free);
   const gone = atOpen.filter((date) => !free.includes(date));
@@ -242,6 +250,13 @@ export function WeekMenuSheet(props: {
     });
   };
 
+  // Spec 0070, AC-007: "Rezept öffnen" – on phones in the app over the window (back returns to
+  // it), with a wide screen in a new tab, so the Wochenkarte stays as it is.
+  const openDish = (recipeId: Id) => {
+    if (isPhone) openRecipe(recipeId);
+    else openExternalLink(`/rezept/${recipeId}`);
+  };
+
   const dishRow = (dish: PlanSuggestion) => {
     const checked = chosen.includes(dish.recipe.id);
     return (
@@ -250,6 +265,14 @@ export function WeekMenuSheet(props: {
         suggestion={dish}
         checked={checked}
         onPress={() => toggleDish(dish.recipe.id)}
+        control={
+          <IconButton
+            icon="book-open"
+            label="Rezept öffnen"
+            onPress={() => openDish(dish.recipe.id)}
+            testID={`week-menu-open-${dish.recipe.id}`}
+          />
+        }
         trailing={<CheckboxMark checked={checked} />}
         testID={`week-menu-dish-${dish.recipe.id}`}
       />
