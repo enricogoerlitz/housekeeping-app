@@ -145,7 +145,14 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   // Spec 0070, AC-010: dragging the list puts the keyboard of the search away, as in recipes.
   const dragDismiss = useListDragDismiss();
   // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
-  const words = useMemo(() => activityFilterWords(kinds), [kinds]);
+  const words = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const activity of activities) {
+      const key = activity.kindId ?? 'none';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return activityFilterWords(kinds, counts);
+  }, [kinds, activities]);
   const searchText = searchTextOf(query, words);
   const wordSearch = useFilterWordSearch({
     query,

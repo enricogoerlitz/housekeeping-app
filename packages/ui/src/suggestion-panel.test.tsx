@@ -24,4 +24,17 @@ describe('SuggestionPanel (spec 0070, AC-039)', () => {
     render(<SuggestionPanel items={[]} active={0} onPick={vi.fn()} testID="words" />);
     expect(screen.queryByTestId('words')).toBeNull();
   });
+
+  it('AC-039 (Preview 30.11.): many suggestions scroll inside a panel of limited height', () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({
+      key: `k${index}`,
+      label: `Küche: ${index}`,
+    }));
+    render(
+      <SuggestionPanel items={many} active={0} onPick={vi.fn()} maxHeight={220} testID="words" />,
+    );
+    const scroller = screen.getByTestId('words-scroll');
+    expect(scroller.style.maxHeight).toBe('220px');
+    expect(screen.getAllByRole('option')).toHaveLength(40);
+  });
 });

@@ -3,8 +3,8 @@ import {
   type FilterWord,
   type FilterWordSuggestion,
 } from '@housekeeping/core';
-import { Row, SuggestionPanel, Text } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { Row, SuggestionPanel, Text, useBreakpoint, useKeyboard } from '@housekeeping/ui';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { View, type TextInputKeyPressEvent } from 'react-native';
 
 /**
@@ -20,7 +20,14 @@ export function useFilterWordSearch(options: {
   /** Sets the filter a picked value names and the text without the word. */
   onValue: (word: string, value: string, query: string) => void;
 }) {
+  const { isPhone, height } = useBreakpoint();
+  const keyboard = useKeyboard();
   const [active, setActive] = useState(0);
+  // Where the field ends on screen: the suggestions end above the keyboard (Preview 30.11.).
+  const wrapper = useRef<ComponentRef<typeof View>>(null);
+  const [fieldBottom, setFieldBottom] = useState<number>();
+  const measure = () =>
+    wrapper.current?.measureInWindow((_x, y, _width, boxHeight) => setFieldBottom(y + boxHeight));
   const [focused, setFocused] = useState(false);
   const [closedFor, setClosedFor] = useState<string | undefined>();
   const suggestions: FilterWordSuggestion[] =
@@ -57,7 +64,10 @@ export function useFilterWordSearch(options: {
       onKeyPress,
       // Enter picks a suggestion; the field keeps the focus for the next word.
       blurOnSubmit: suggestions.length === 0,
-      onFocus: () => setFocused(true),
+      onFocus: () => {
+        setFocused(true);
+        measure();
+      },
       onBlur: () => setFocused(false),
       onChangeText: (next: string) => {
         setActive(0);
@@ -67,7 +77,11 @@ export function useFilterWordSearch(options: {
     },
     /** Wraps the field so the suggestions float right under it. */
     wrap: (field: ReactNode) => (
-      <View style={{ position: 'relative', zIndex: suggestions.length > 0 ? 20 : undefined }}>
+      <View
+        ref={wrapper}
+        onLayout={measure}
+        style={{ position: 'relative', zIndex: suggestions.length > 0 ? 20 : undefined }}
+      >
         {field}
         <SuggestionPanel
           items={suggestions.map((suggestion) => ({
@@ -77,6 +91,11 @@ export function useFilterWordSearch(options: {
           }))}
           active={marked}
           onPick={pick}
+          maxHeight={suggestionsHeight({
+            fieldBottom,
+            visibleBottom: keyboard.open ? keyboard.visibleHeight : height,
+            phone: isPhone,
+          })}
           testID="filter-words"
         />
       </View>
@@ -113,4 +132,21 @@ export function FilterWordHelp(props: { words: readonly FilterWord[] }) {
       </Text>
     </View>
   );
+}
+
+/** Room under the panel: its own padding and margin plus a gap above the keyboard's bar. */
+const PANEL_ROOM = 6 + 12 + 16;
+
+/**
+ * The scrolling height of the suggestions (Preview 30.11.): down to just above the keyboard (or
+ * the window's end), never below three rows, at most 360 px; before the field is measured a
+ * phone takes five rows.
+ */
+function suggestionsHeight(input: {
+  fieldBottom: number | undefined;
+  visibleBottom: number;
+  phone: boolean;
+}): number {
+  if (input.fieldBottom === undefined) return input.phone ? 200 : 360;
+  return Math.max(120, Math.min(360, input.visibleBottom - input.fieldBottom - PANEL_ROOM));
 }

@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { Row, Text } from './primitives';
 import { useTheme } from './theme-context';
@@ -20,10 +21,19 @@ export function SuggestionPanel(props: {
   /** Index of the marked suggestion. */
   active: number;
   onPick: (index: number) => void;
+  /** Taller lists scroll inside (Preview 30.11.: hundreds of cuisines on a phone). */
+  maxHeight?: number;
   testID?: string;
 }) {
   const theme = useTheme();
   const c = theme.colors;
+  const rows = useRef(new Map<number, unknown>());
+  // ↑/↓ keep the marked one in view.
+  useEffect(() => {
+    const node = rows.current.get(props.active);
+    if (Platform.OS === 'web' && node instanceof HTMLElement)
+      node.scrollIntoView?.({ block: 'nearest' });
+  }, [props.active]);
   if (props.items.length === 0) return null;
   return (
     <View
@@ -37,6 +47,7 @@ export function SuggestionPanel(props: {
         right: 0,
         marginTop: 6,
         zIndex: 20,
+        overflow: 'hidden',
         paddingVertical: 6,
         borderRadius: theme.shape.radius.control,
         backgroundColor: c.surface,
@@ -45,38 +56,49 @@ export function SuggestionPanel(props: {
         boxShadow: '0px 8px 24px rgba(0,0,0,0.16)',
       }}
     >
-      {props.items.map((item, index) => {
-        const active = index === props.active;
-        return (
-          <Pressable
-            key={item.key}
-            role="option"
-            aria-selected={active}
-            aria-label={item.hint ? `${item.label} ${item.hint}` : item.label}
-            testID={props.testID ? `${props.testID}-${index}` : undefined}
-            // Keeps the focus in the field while the mouse picks.
-            {...({
-              onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
-            } as object)}
-            onPress={() => props.onPick(index)}
-            style={{
-              minHeight: 40,
-              justifyContent: 'center',
-              paddingHorizontal: 14,
-              backgroundColor: active ? c.surfaceSunken : 'transparent',
-            }}
-          >
-            <Row gap={8}>
-              <Text variant={active ? 'bodyStrong' : 'body'}>{item.label}</Text>
-              {item.hint ? (
-                <Text variant="small" color="muted">
-                  {item.hint}
-                </Text>
-              ) : null}
-            </Row>
-          </Pressable>
-        );
-      })}
+      <ScrollView
+        style={{ maxHeight: props.maxHeight ?? 320 }}
+        keyboardShouldPersistTaps="always"
+        nestedScrollEnabled
+        testID={props.testID ? `${props.testID}-scroll` : undefined}
+      >
+        {props.items.map((item, index) => {
+          const active = index === props.active;
+          return (
+            <Pressable
+              key={item.key}
+              ref={(node) => {
+                if (node) rows.current.set(index, node);
+                else rows.current.delete(index);
+              }}
+              role="option"
+              aria-selected={active}
+              aria-label={item.hint ? `${item.label} ${item.hint}` : item.label}
+              testID={props.testID ? `${props.testID}-${index}` : undefined}
+              // Keeps the focus in the field while the mouse picks.
+              {...({
+                onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
+              } as object)}
+              onPress={() => props.onPick(index)}
+              style={{
+                minHeight: 40,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+                backgroundColor: active ? c.surfaceSunken : 'transparent',
+              }}
+            >
+              <Row gap={8}>
+                <Text variant={active ? 'bodyStrong' : 'body'}>{item.label}</Text>
+                {item.hint ? (
+                  <Text variant="small" color="muted">
+                    {item.hint}
+                  </Text>
+                ) : null}
+              </Row>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
