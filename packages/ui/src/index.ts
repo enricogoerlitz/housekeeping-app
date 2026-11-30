@@ -125,3 +125,4 @@ export { hatchStyle, withAlpha } from './hatch';
 export { stickyBottomStyle, stickyTopStyle } from './sticky';
 export { revealInScrollParent } from './scroll-reveal';
 export { scrollShownToTop } from './scroll-top';
+export { SuggestionPanel } from './suggestion-panel';

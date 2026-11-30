@@ -12,6 +12,9 @@ import {
   ACTIVITY_SORTS,
   activityEmptyState,
   activityFilterChips,
+  activityFilterWords,
+  applyActivityFilterWord,
+  searchTextOf,
   activityFilterCount,
   activityMatches,
   EMPTY_ACTIVITY_LIST_FILTER,
@@ -65,6 +68,8 @@ import { ScrollColumn } from '@/features/shell/scroll-column';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { usePageParams } from '@/lib/url-state';
+
+import { useFilterWordSearch } from '@/features/shell/filter-word-search';
 
 import { ActivityDetail } from './activity-detail';
 import { ActivityFilterPanel } from './activity-filter-panel';
@@ -135,6 +140,16 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const selection = useSelectionItems();
   const selectedIds = useMemo(() => selectedIdsOf(selection, 'activity'), [selection]);
   const kinds = useActivityKinds();
+  // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
+  const words = useMemo(() => activityFilterWords(kinds), [kinds]);
+  const searchText = searchTextOf(query, words);
+  const wordSearch = useFilterWordSearch({
+    query,
+    words,
+    setQuery: list.setQuery,
+    onValue: (word, value, rest) =>
+      list.setFilter(applyActivityFilterWord(filter, word, value), rest),
+  });
   const creating = params.fenster === 'neu-aktivitaet' && focused;
   const kindsOpen = params.fenster === 'arten' && focused;
   const setQuery = list.setQuery;
@@ -171,7 +186,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   );
   // The counts in the "Merken" menu follow search and filter (spec 0041, AC-016).
   const searched = filterActivities(
-    activities.filter((activity) => activityMatches(query, activity)),
+    activities.filter((activity) => activityMatches(searchText, activity)),
     filter,
     me.id,
     selectedIds,
@@ -275,12 +290,12 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const sortLabel = sortShortLabel(sort);
   const toolbar = (
     <FilterBar
-      search={
+      search={wordSearch.wrap(
         <TextField
           round
           inputRef={searchInput}
           value={query}
-          onChangeText={setQuery}
+          {...wordSearch.fieldProps}
           placeholder="Aktivitäten suchen …"
           accessibilityLabel="Aktivitäten suchen"
           returnKeyType="search"
@@ -296,8 +311,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
             ) : undefined
           }
           testID="activity-search"
-        />
-      }
+        />,
+      )}
       filterLabel={filterButtonLabel(filterCount)}
       activeCount={filterCount}
       sort={

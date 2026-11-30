@@ -26,7 +26,8 @@ export interface ActivityListState {
 
 export interface ActivityListActions {
   setQuery: (query: string) => void;
-  setFilter: (filter: ActivityListFilter) => void;
+  /** With `query` the search text changes in the same step (a picked filter word, spec 0070). */
+  setFilter: (filter: ActivityListFilter, query?: string) => void;
   /** "Zufall" draws a new order over the given ids each time it is chosen. */
   setSort: (sort: ActivitySort, ids: readonly Id[]) => void;
   /** "⟳ Neu mischen". */
@@ -47,9 +48,9 @@ export function useActivityListState(): ActivityListState & ActivityListActions 
     ...state,
     round: current.round,
     setQuery: (query) => write({ query }),
-    setFilter: (filter) => {
+    setFilter: (filter, query) => {
       session.restart();
-      write({ filter });
+      write(query === undefined ? { filter } : { filter, query });
     },
     setSort: (sort, ids) => {
       if (sort === 'random') session.reshuffle(ids);
