@@ -713,26 +713,21 @@ describe('TabBar', () => {
     expect(screen.getByRole('tab', { name: 'Rezepte' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('spec 0058, AC-009 (owner 27.11.): in "Wolke" the active tab is only tinted, without a shape', () => {
-    render(
-      <ThemeProvider themeId="wolke" mode="light">
-        <TabBar items={items} activeKey="recipes" onSelect={() => undefined} />
-      </ThemeProvider>,
-    );
-    const active = screen.getByTestId('tab-recipes').firstElementChild as HTMLElement;
-    expect(active.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-    expect(active.style.borderTopLeftRadius).not.toBe('48% 55%');
-  });
-
-  it('spec 0058, AC-010: in "Markthalle" the active tab is only tinted', () => {
-    render(
-      <ThemeProvider themeId="markthalle" mode="light">
-        <TabBar items={items} activeKey="recipes" onSelect={() => undefined} />
-      </ThemeProvider>,
-    );
-    const active = screen.getByTestId('tab-recipes').firstElementChild as HTMLElement;
-    expect(active.style.borderTopLeftRadius).toBe('15px');
-    expect(active.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  it('spec 0070, AC-045 (replaces spec 0058, AC-009/AC-010): in "Wolke" and "Markthalle" the active tab has a soft accent ground and a bold label', () => {
+    for (const themeId of ['wolke', 'markthalle'] as const) {
+      const view = render(
+        <ThemeProvider themeId={themeId} mode="light">
+          <TabBar items={items} activeKey="recipes" onSelect={() => undefined} />
+        </ThemeProvider>,
+      );
+      const active = screen.getByTestId('tab-recipes').firstElementChild as HTMLElement;
+      const idle = screen.getByTestId('tab-today').firstElementChild as HTMLElement;
+      expect(active.style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+      expect(idle.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      const label = within(screen.getByTestId('tab-recipes')).getByText('Rezepte');
+      expect(label.style.fontWeight).toBe('700');
+      view.unmount();
+    }
   });
 
   it('spec 0067 (decision 35): the agent tab has its label in its own tone; chosen it is bolder, never a pill', () => {

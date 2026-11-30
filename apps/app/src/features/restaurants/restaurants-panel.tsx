@@ -62,7 +62,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
-import { useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { CornerToggle } from '@/features/shell/corner-toggle';
@@ -353,6 +353,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
         </>
       }
       panelTitle="Filter"
+      help={<FilterWordHelp words={words} />}
       panel={
         <RestaurantFilterPanel
           filter={filter}

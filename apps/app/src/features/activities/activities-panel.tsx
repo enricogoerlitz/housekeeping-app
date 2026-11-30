@@ -41,6 +41,7 @@ import {
   columnsFor,
   EmptyState,
   FilterBar,
+  useListDragDismiss,
   Icon,
   ListDetail,
   Menu,
@@ -69,7 +70,7 @@ import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { usePageParams } from '@/lib/url-state';
 
-import { useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { rememberBrowseOrder } from '@/lib/browse-order';
 
 import { ActivityDetail } from './activity-detail';
@@ -141,6 +142,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const selection = useSelectionItems();
   const selectedIds = useMemo(() => selectedIdsOf(selection, 'activity'), [selection]);
   const kinds = useActivityKinds();
+  // Spec 0070, AC-010: dragging the list puts the keyboard of the search away, as in recipes.
+  const dragDismiss = useListDragDismiss();
   // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
   const words = useMemo(() => activityFilterWords(kinds), [kinds]);
   const searchText = searchTextOf(query, words);
@@ -382,6 +385,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
         </>
       }
       panelTitle="Filter"
+      help={<FilterWordHelp words={words} />}
       panel={<ActivityFilterPanel filter={filter} onChange={list.setFilter} />}
       resetLabel="Zurücksetzen"
       onReset={() => list.setFilter(EMPTY_ACTIVITY_LIST_FILTER)}
@@ -401,7 +405,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     list.setFilter(EMPTY_ACTIVITY_LIST_FILTER);
   };
   const listBody = (
-    <>
+    <View {...dragDismiss}>
       {results.length === 0 ? (
         // Worded like recipes and articles: the search or the filter that hides them.
         <EmptyState
@@ -453,7 +457,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
           </View>
         </>
       )}
-    </>
+    </View>
   );
 
   const detailWindow =

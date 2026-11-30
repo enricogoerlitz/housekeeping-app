@@ -2,6 +2,7 @@ import {
   movePlanEntry,
   NOTE_MAX_LENGTH,
   removePlanEntry,
+  repeatPlanEntry,
   saveEntry,
   updatePlanEntry,
   useActivitiesById,
@@ -16,6 +17,11 @@ import {
   type EntryFields,
 } from '@housekeeping/api';
 import {
+  defaultRepeat,
+  repeatRule,
+  seriesPlanButtonLabel,
+  seriesRuleLabel,
+  type RepeatDraft,
   showsRoute,
   canMarkNotDone,
   changedEntryFields,
@@ -71,13 +77,14 @@ import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { RepeatFields } from '@/features/activities/series-fields';
 
 import { EntryPhoto } from './entry-photo';
 import { entryTitle } from './labels';
 import { EaterPicker, PortionFields, usePortions } from './plan-fields';
 import { ReminderBlock, useReminderForm } from './reminder-block';
 import { entryReminderLabels, ReminderBell } from './reminder-bell';
-import { errorMessage } from '@/features/shell/error-message';
+import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
 /** The example in "Zusatz", fitting the kind of entry (review 0003, browser click-through). */
 const NOTE_EXAMPLE: Record<MealPlanEntry['kind'], string> = {
@@ -183,6 +190,8 @@ export function EntrySheet(props: {
     entryId: entry?.id,
     startsAt,
   });
+  // Spec 0070, AC-050: "Wiederholen" turns a planned recipe, restaurant or activity into a series.
+  const [repeat, setRepeat] = useState<RepeatDraft>(() => defaultRepeat(entry?.date ?? today));
   // A late answer must not close a window opened after this one was closed.
   const open = useRef(true);
   useEffect(
@@ -351,6 +360,22 @@ export function EntrySheet(props: {
     }
     movePlanEntry(entry.id, null, slotId);
     toast.show({ message: `„${title}“ ist vorgemerkt` });
+  };
+
+  const repeatable =
+    entry.date !== null &&
+    (entry.kind === 'recipe' || entry.kind === 'restaurant' || entry.kind === 'activity');
+  const repeatAs = repeatable ? repeatRule(repeat) : undefined;
+  const makeSeries = () => {
+    if (!repeatAs || entry.date === null) return;
+    try {
+      repeatPlanEntry(entry.id, repeatAs, repeat.until);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return;
+    }
+    props.onClose();
+    toast.show({ message: `„${title}“ ${seriesRuleLabel(repeatAs, entry.date)} eingeplant` });
   };
 
   const share = entryListShare(items, entry.id);
@@ -590,6 +615,10 @@ export function EntrySheet(props: {
           onChangeText={(value) => setField('notes', value)}
           maxLength={MAX_ENTRY_NOTES}
           multiline
+          // Spec 0070, AC-049: the whole note shows when the entry opens, however long it is.
+          grow
+          growLines={40}
+          followEnd
           placeholder="z. B. Schuhe leihen"
           editable={!online.disabled}
           error={errors.notes}
@@ -614,6 +643,28 @@ export function EntrySheet(props: {
           />
         ) : null}
         {props.moveFirst ? null : moveSection}
+        {repeatable && entry.date !== null ? (
+          <View style={{ gap: 10 }} testID="entry-repeat">
+            <RepeatFields
+              value={repeat}
+              onChange={setRepeat}
+              startsOn={entry.date}
+              today={today}
+              disabled={online.disabled}
+            />
+            {repeatAs ? (
+              <Button
+                label={seriesPlanButtonLabel(repeatAs, entry.date)}
+                icon="repeat"
+                variant="secondary"
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={makeSeries}
+                testID="entry-repeat-save"
+              />
+            ) : null}
+          </View>
+        ) : null}
         {household.mealSlots.length > 1 ? (
           <View>
             <Label>Tageszeit</Label>

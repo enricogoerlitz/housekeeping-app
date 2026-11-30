@@ -194,3 +194,45 @@ export function deleteActivitySeries(id: Id): void {
     })),
   );
 }
+
+/**
+ * "Wiederholen" at a planned recipe, restaurant or activity (spec 0070, AC-050): a series from the
+ * entry's day with its target, Tageszeit, time, Zusatz and who is there; the entry itself goes, in
+ * one apply_changes call. Throws for an entry without a day or of another kind.
+ */
+export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsOn?: ISODate): Id {
+  const entry = getData().planEntries.find((candidate) => candidate.id === entryId);
+  if (!entry) throw new Error('Den Eintrag gibt es nicht mehr.');
+  if (entry.date === null)
+    throw new Error('Ein vorgemerkter Eintrag hat keinen Tag zum Wiederholen.');
+  const target =
+    entry.kind === 'recipe' && entry.recipeId
+      ? { recipeId: entry.recipeId }
+      : entry.kind === 'restaurant' && entry.restaurantId
+        ? { restaurantId: entry.restaurantId }
+        : entry.kind === 'activity' && entry.activityId
+          ? { activityId: entry.activityId }
+          : undefined;
+  if (!target) throw new Error('Nur Rezepte, Restaurants und Aktivitäten lassen sich wiederholen.');
+  const draft: SeriesDraft = {
+    ...target,
+    rule,
+    startsOn: entry.date,
+    ...(endsOn ? { endsOn } : {}),
+    slotId: entry.slotId,
+    ...(entry.startsAt ? { startsAt: entry.startsAt } : {}),
+    note: entry.note,
+    eaterIds: entry.eaterIds,
+    guests: entry.guests,
+  };
+  checkDraft(draft);
+  return commit({ path: 'diff', maxDeletes: { meal_plan_entries: 1 } }, () => {
+    const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };
+    updateData((data) => ({
+      ...data,
+      activitySeries: [...data.activitySeries, series],
+      planEntries: data.planEntries.filter((candidate) => candidate.id !== entryId),
+    }));
+    return series.id;
+  });
+}

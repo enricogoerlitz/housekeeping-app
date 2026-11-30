@@ -144,6 +144,20 @@ describe('FilterSection (spec 0036, REQ-003)', () => {
   });
 });
 
+describe('FilterBar help (spec 0070, AC-048)', () => {
+  it('AC-048: "ⓘ" in the panel shows how the filter words are written, a second tap hides it', () => {
+    setWindowWidth(1200);
+    const { filter } = renderBar({ help: <Text>küche: Italienisch, Deutsch</Text> });
+    fireEvent.click(filter);
+    expect(screen.queryByText('küche: Italienisch, Deutsch')).toBeNull();
+    const info = screen.getByRole('button', { name: 'Filterwörter zeigen' });
+    fireEvent.click(info);
+    expect(screen.getByText('küche: Italienisch, Deutsch')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Filterwörter ausblenden' }));
+    expect(screen.queryByText('küche: Italienisch, Deutsch')).toBeNull();
+  });
+});
+
 describe('unfoldedPanelMaxHeight (spec 0070, AC-006)', () => {
   it('AC-006: the unfolded panel ends above the window bottom, with room for its buttons', () => {
     expect(unfoldedPanelMaxHeight(560, 230)).toBe(560 - 230 - 72);
