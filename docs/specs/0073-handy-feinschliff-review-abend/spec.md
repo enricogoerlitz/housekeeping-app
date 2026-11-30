@@ -71,8 +71,14 @@ Keine Änderung an Datenbank oder Gerätespeicher.
 
 ## Umsetzung
 
-- [ ] 1. Zutatengruppen im Kochmodus klappbar (AC-001 – AC-003)
-- [ ] 2. Reise ziehen am iPhone: nachstellen, beheben (AC-004, AC-005)
+- [x] 1. Zutatengruppen im Kochmodus klappbar (AC-001 – AC-003) – jede Gruppe ist eine `Disclosure` (offen beim Öffnen
+      des Kochmodus, Zutaten ohne Gruppe immer offen). Nachweis: e2e `rundgang-rezepte-kochmodus` „spec 0073 AC-001 /
+      AC-002“ (zuerst rot), die übrigen Kochmodus-Tests grün
+- [ ] 2. Reise ziehen am iPhone: nachstellen, beheben (AC-004, AC-005) – OFFEN: Halten-und-Ziehen lässt sich im
+      Simulator mit idb nicht auslösen (nur Tippen, Wischen, langes Tippen); Enrico schickt eine Bildschirmaufnahme
 - [x] 3. Mikrofon – verworfen (REQ-003)
-- [ ] 4. Kalender-Woche ohne Flackern (AC-008, AC-009)
+- [x] 4. Kalender-Woche ohne Flackern (AC-008, AC-009) – Ursache: `wholeWords` kürzte einen Titel auf eine Zeile; der
+      gekürzte Text nahm eine andere Breite ein, das hob die Kürzung wieder auf, und so fort (Breiten 1100–1400 px).
+      Jetzt zählt die Breite des gekürzten Texts. Nachweis: ui `primitives.test.tsx` 0073 AC-008 (zuerst rot);
+      Playwright-Messung der Woche bei 700–1800 px in 4–10-px-Schritten: vorher Flackern bei 1100–1400 px, jetzt keins
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; iPhone-Simulator hell/dunkel
