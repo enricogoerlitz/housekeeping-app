@@ -13,6 +13,8 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { SelectionToggle } from '@/features/shell/selection-toggle';
+
 import { useCoverSources } from './recipe-cover';
 import { RecipeCardMeta, RecipeDescription } from './recipe-meta';
 
@@ -105,6 +107,14 @@ export function RecipeTile(props: {
       layout="photoTop"
       photoAspectRatio={4 / 3}
       size={isPhone ? 'm' : 'l'}
+      corner={
+        <SelectionToggle
+          kind="recipe"
+          itemId={recipe.id}
+          overlay
+          testID={`recipe-card-${recipe.id}-selection`}
+        />
+      }
       meta={
         <View style={{ gap: 4 }}>
           <RecipeDescription recipe={recipe} lines={2} />
@@ -205,6 +215,11 @@ export function RecipeRow(props: {
           <RecipeDescription recipe={recipe} />
           <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
         </View>
+        <SelectionToggle
+          kind="recipe"
+          itemId={recipe.id}
+          testID={`recipe-card-${recipe.id}-selection`}
+        />
       </Surface>
     </Pressable>
   );

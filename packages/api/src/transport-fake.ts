@@ -143,6 +143,7 @@ type RpcName =
   | 'set_recipe_video_poster'
   | 'remove_recipe_video'
   | 'add_recipe_photo'
+  | 'clear_selection'
   | 'remove_recipe_photo'
   | 'set_recipe_cover'
   | 'ai-assistant'
@@ -238,15 +239,21 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     { table: 'recipe_ratings', column: 'recipe_id' },
     { table: 'collection_recipes', column: 'collection_id' },
     { table: 'collection_recipes', column: 'recipe_id' },
+    // Spec 0071: its series; spec 0070: its pick (selection_items_forget_item).
+    { table: 'activity_series', column: 'recipe_id' },
+    { table: 'selection_items', column: 'item_id' },
   ],
   restaurants: [
     { table: 'restaurant_favorites', column: 'restaurant_id' },
     { table: 'restaurant_ratings', column: 'restaurant_id' },
+    { table: 'activity_series', column: 'restaurant_id' },
+    { table: 'selection_items', column: 'item_id' },
   ],
   activities: [
     { table: 'activity_favorites', column: 'activity_id' },
     { table: 'activity_ratings', column: 'activity_id' },
     { table: 'activity_series', column: 'activity_id' },
+    { table: 'selection_items', column: 'item_id' },
   ],
   feedback: [{ table: 'feedback_votes', column: 'feedback_id' }],
   // Spec 0060: a Dauerposten goes with its article (delete_article).
@@ -3776,6 +3783,16 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
+      clearSelection: (householdId) =>
+        run(userId, 'clear_selection', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId))
+            throw new TransportError('permanent', 'not_member', 403);
+          return transaction(householdId, (tables) => {
+            const ids = Object.keys(tables.selection_items ?? {});
+            return [withoutRows(tables, 'selection_items', ids), ids.length];
+          });
+        }),
       addRecipePhoto: (householdId, recipeId, path) =>
         run(userId, 'add_recipe_photo', () =>
           changePhotos(userId, householdId, recipeId, (photos, cover) =>

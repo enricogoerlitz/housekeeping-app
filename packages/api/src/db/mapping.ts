@@ -69,6 +69,7 @@ import {
   type Recipe,
   type AiChat,
   type RecurringItem,
+  type SelectionItem,
   type RecurringRule,
   type Trip,
   type Restaurant,
@@ -456,6 +457,14 @@ const seriesExceptionRow = (householdId: string, exception: ActivitySeriesExcept
     starts_at: exception.startsAt === undefined ? null : toDbTime(exception.startsAt),
   }));
 
+const selectionItemRow = (householdId: string, item: SelectionItem) =>
+  single('selection_items', householdId, item, () => ({
+    id: item.id,
+    household_id: householdId,
+    kind: item.kind,
+    item_id: item.itemId,
+  }));
+
 const recurringItemRow = (householdId: string, item: RecurringItem) =>
   single('recurring_items', householdId, item, () => ({
     id: item.id,
@@ -660,6 +669,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.items.map((item) => itemRows(householdId, item)),
     ...data.recurringItems.map((item) => recurringItemRow(householdId, item)),
     ...data.aiChats.map((chat) => aiChatRow(householdId, chat)),
+    ...data.selectionItems.map((item) => selectionItemRow(householdId, item)),
     ...data.chores.map((chore) => choreRow(householdId, chore)),
     ...data.choreEvents.map((event) => choreEventRow(householdId, event)),
     ...data.trips.map((trip) => tripRows(householdId, trip)),
@@ -698,6 +708,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     recurring_items: [],
     // Spec 0066.
     ai_chats: [],
+    selection_items: [],
     chores: [],
     chore_events: [],
     trips: [],
@@ -943,6 +954,15 @@ function toAiChat(row: Row): AiChat | undefined {
     updatedAt: r.updated_at ?? r.created_at ?? '',
     responseIds: Array.isArray(r.response_ids) ? r.response_ids.map(String) : [],
   };
+}
+
+const SELECTION_KINDS = new Set<string>(['recipe', 'restaurant', 'activity']);
+
+/** Spec 0070: a pick of an unknown kind is skipped. */
+function toSelectionItem(row: Row): SelectionItem | undefined {
+  const r = row as Cached<'selection_items'>;
+  if (!r.kind || !SELECTION_KINDS.has(r.kind) || !r.item_id) return undefined;
+  return { id: r.id, kind: r.kind as SelectionItem['kind'], itemId: r.item_id };
 }
 
 /** Spec 0060: a rule the database would refuse (or "jährlich") makes the Dauerposten unreadable. */
@@ -1385,6 +1405,12 @@ export function rowsToHousehold(
       [...rowsOfTable(tables, 'ai_chats', 'newest')]
         .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))
         .flatMap((row) => cached(row, [], () => toAiChat(row)) ?? []),
+    ),
+    selectionItems: reuse(
+      previous?.selectionItems,
+      rowsOfTable(tables, 'selection_items', 'created').flatMap(
+        (row) => cached(row, [], () => toSelectionItem(row)) ?? [],
+      ),
     ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(

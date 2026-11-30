@@ -415,6 +415,13 @@ export interface ShoppingItem {
 export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' }>;
 
 /** "Dauerposten" (spec 0060): an article that comes onto the list by itself on its days. */
+/** "Auswahl" (spec 0070, REQ-002): a recipe, restaurant or activity picked for planning. */
+export interface SelectionItem {
+  id: Id;
+  kind: 'recipe' | 'restaurant' | 'activity';
+  itemId: Id;
+}
+
 export interface RecurringItem {
   id: Id;
   articleId: Id;

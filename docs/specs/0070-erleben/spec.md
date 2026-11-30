@@ -83,8 +83,10 @@ Breite, zu langer Text endet mit „…“.
 
 ## Daten
 
-Neue Tabelle `selection_items` (household_id, kind recipe|restaurant|activity, item_id, added_by, created_at,
-updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrierung (Skill `db-change`).
+Neue Tabelle `selection_items` (household_id, kind recipe|restaurant|activity, item_id, created_at, updated_at) mit
+RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrierung (Skill `db-change`). `added_by` entfällt: die
+Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt seinen Eintrag mit (Trigger);
+„Rückgängig“ eines gelöschten Rezepts holt die Auswahl nicht zurück.
 
 ## Risiken
 
@@ -102,7 +104,10 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
       Verwalten-Menü (öffnet das Fenster über den Aktivitäten), das KI-Symbol fällt bei Aktivitäten und Restaurants weg
       (zieht Spec 0069, Aufgabe 4 vor). Nachweis: core `url-params.test.ts` 0070 REQ-001 (zuerst rot);
       Playwright-Bilder Desktop und Handy
-- [ ] 2. Tabelle `selection_items`, Symbol „Auswahl“, Reiter Auswahl, leeren + Rückgängig (AC-002, AC-003)
+- [x] 2. Tabelle `selection_items`, Symbol „Auswahl“, Reiter Auswahl, leeren + Rückgängig (AC-002, AC-003) – ⊕/✓ oben
+      rechts an Rezept-, Restaurant- und Aktivitätskacheln und -zeilen, Reiter „Auswahl“ (gemischt, Tipp öffnet), „Auswahl
+      leeren“ in einem Aufruf (`clear_selection`) mit „Rückgängig“. Nachweis: pgTAP `selection_items.test.sql` (33,
+      zuerst rot), api `selection.backend.test.ts` (zuerst rot); Playwright Desktop und Handy
 - [ ] 3. Zufall für Restaurants und Aktivitäten
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
