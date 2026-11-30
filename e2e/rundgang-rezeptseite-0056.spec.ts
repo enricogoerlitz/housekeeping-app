@@ -102,12 +102,17 @@ test('AC-016: on the phone "Kochen" is on the first screen, above the stars', as
   baseExpect(cook && stars && cook.y < stars.y).toBe(true);
 });
 
-test('AC-017: without photo and video there is no placeholder frame', async ({ page }) => {
+test('spec 0070, AC-046 (replaces AC-017): without photo and video the placeholder frame stands on the phone too', async ({
+  page,
+}) => {
   await open(page, `/rezept/${HALLOUMI}`);
-  await expect(tid(page, 'recipe-gallery')).toHaveCount(0);
+  await expect(tid(page, 'recipe-gallery')).toBeVisible();
+  // A placeholder only shows, it opens no viewer.
+  await expect(tid(page, 'recipe-photo-zoom')).toHaveCount(0);
   await expect(tid(page, 'recipe-photo-change')).toBeVisible();
+  const frame = await tid(page, 'recipe-photo').boundingBox();
   const title = await tid(page, 'recipe-title').boundingBox();
-  baseExpect(title && title.y).toBeLessThan(220);
+  baseExpect(frame && title && frame.y < title.y).toBe(true);
 });
 
 test('AC-019 / AC-021: a changed draft survives browser back; "Verwerfen" removes it', async ({
@@ -220,7 +225,7 @@ test('AC-038: into the edit mode and back the photo stays the same element (no e
   page,
 }) => {
   await open(page, '/rezepte?suche=lasagne');
-  await page.locator(`[data-testid="recipe-card-${LASAGNE}"]`).first().click();
+  await tid(page, `recipe-card-${LASAGNE}`).click();
   await expect(tid(page, 'recipe-screen')).toBeVisible();
   await contentReady(page);
   // A mark on the element: a page mounted anew would draw a new one without it.

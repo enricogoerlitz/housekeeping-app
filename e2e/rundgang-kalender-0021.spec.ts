@@ -25,6 +25,7 @@ import {
   freshSeed,
   goOffline,
   isoWeekday,
+  MONTH_OF_TODAYS_WEEK,
   only,
   open,
   showPlanWeek,
@@ -173,7 +174,7 @@ test.describe('desktop', () => {
     await showMonth(page);
     const weeks = weekDates(TODAY);
     const first = await boxOf(tid(page, `month-cell-${weeks[0]}`));
-    const other = await boxOf(tid(page, `month-cell-${startOfMonth(TODAY)}`));
+    const other = await boxOf(tid(page, `month-cell-${MONTH_OF_TODAYS_WEEK}`));
     expect(Math.abs(first.height - other.height)).toBeLessThanOrEqual(30);
     // Today has three entries: all of them stand, nothing more.
     await expect(tid(page, `month-cell-${TODAY}`)).toContainText('Lasagne');
@@ -221,7 +222,7 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await showMonth(page);
     const trip = day(12);
-    if (startOfMonth(trip) !== startOfMonth(TODAY)) await tid(page, 'week-next').click();
+    if (startOfMonth(trip) !== MONTH_OF_TODAYS_WEEK) await tid(page, 'week-next').click();
     const stripes = page.locator(`[data-testid="trip-stripe-${MALLORCA}"]${ACTIVE}`);
     await expect(stripes.first()).toContainText('Urlaub Mallorca');
     const rows = new Set([trip, addDays(trip, 6)].map((date) => startOfWeek(date)).filter(Boolean));
@@ -365,15 +366,22 @@ test.describe('phone', () => {
     // Right under the tabs. On a Sunday today is the week's last day and too little follows it to
     // scroll it that far: then the upper half of the screen (a known gap, Copilot 29.11.).
     const sunday = isoWeekday(TODAY) === 7;
-    await expect
-      .poll(async () => (await boxOf(tid(page, `day-${TODAY}`))).y)
-      .toBeLessThan(sunday ? 844 / 2 : nav.y + nav.height + 40);
+    // On a Monday today is the week's first day: it stands under the line "Was kochen wir?" above
+    // the week (spec 0063), as the next week's Monday below.
+    const monday = isoWeekday(TODAY) === 1;
+    const menuLine = monday ? await boxOf(tid(page, 'week-menu-open')) : undefined;
+    const limit = sunday
+      ? 844 / 2
+      : menuLine
+        ? menuLine.y + menuLine.height + 60
+        : nav.y + nav.height + 40;
+    await expect.poll(async () => (await boxOf(tid(page, `day-${TODAY}`))).y).toBeLessThan(limit);
     await tid(page, 'week-next').click();
-    const monday = addDays(startOfWeek(TODAY), 7);
+    const nextMonday = addDays(startOfWeek(TODAY), 7);
     // Right under the tabs: under the line "Was kochen wir?" above the week (spec 0063).
     const line = await boxOf(tid(page, 'week-menu-open'));
     await expect
-      .poll(async () => (await boxOf(tid(page, `day-${monday}`))).y)
+      .poll(async () => (await boxOf(tid(page, `day-${nextMonday}`))).y)
       .toBeLessThan(line.y + line.height + 60);
   });
 
@@ -483,7 +491,7 @@ test.describe('phone', () => {
     page,
   }) => {
     await showMonth(page);
-    const month = startOfMonth(TODAY);
+    const month = MONTH_OF_TODAYS_WEEK;
     await swipe(page, -1);
     await expect(tid(page, 'calendar-title')).toHaveText(
       monthTitle(shiftPeriod('month', month, 1)),

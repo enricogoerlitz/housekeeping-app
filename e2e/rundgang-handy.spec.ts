@@ -88,7 +88,7 @@ test.describe('swipe between view tabs (REQ-003)', () => {
     await open(page, '/rezepte?ansicht=restaurants');
     await contentReady(page);
     await swipe(page, 100, 500, 200);
-    await expect(page).toHaveURL(/\/rezepte$/);
+    await expect(page).toHaveURL(/\/erleben$/);
   });
 
   test('AC-011: before the first tab nothing changes', async ({ page }) => {

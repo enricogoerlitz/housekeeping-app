@@ -8,7 +8,6 @@ import { formatLongDate } from '@housekeeping/core';
 
 import {
   ACTIVE,
-  openManaged,
   NADJA,
   PLAN_ENTRY,
   SLOT_DINNER,
@@ -78,10 +77,10 @@ function activityRoute(_page: Page, id: string): string {
   return `/aktivitaet/${id}`;
 }
 
-/** "Aktivitäten" under "Verwalten" (spec 0024, REQ-009). */
+/** The view "Aktivitäten" of "Erleben" (spec 0070, REQ-001; it replaces "Verwalten", spec 0024). */
 async function openActivities(page: Page): Promise<void> {
-  await nav(page, 'kalender');
-  await openManaged(page, 'activities');
+  await nav(page, 'rezepte');
+  await tid(page, 'food-switch-activities').click();
   await expect(tid(page, 'activities-screen')).toBeVisible();
   await settle(page);
 }
@@ -250,8 +249,8 @@ test('AC-004: "Aktivitäten" lists Eislaufen and Bouldern with picture, name and
   page,
 }) => {
   await open(page, '/kalender');
-  await openManaged(page, 'activities');
-  await expect(page).toHaveURL(/\/aktivitaeten/);
+  await openActivities(page);
+  await expect(page).toHaveURL(/\/erleben\?ansicht=aktivitaeten/);
   for (const [id, name] of [
     [EISLAUFEN, 'Eislaufen'],
     [BOULDERN, 'Bouldern'],
@@ -764,7 +763,7 @@ test('AC-023, AC-021: "Neue Aktivität" without a name creates nothing; "Kletter
   await expect.poll(() => slotTitles(page, SATURDAY, SLOT_DINNER)).toContain(name);
   expect(await slotTitles(page, SATURDAY, SLOT_DINNER)).toHaveLength(planned.length + 1);
   expect(await activityCount()).toBe(before + 1);
-  await openManaged(page, 'activities');
+  await openActivities(page);
   await expect(tid(page, 'activities-screen')).toContainText(name);
 });
 
@@ -825,7 +824,10 @@ test.describe('at desktop width', () => {
   }) => {
     await open(page, '/aktivitaeten');
     await tid(page, `activity-${BOULDERN}`).click();
-    await expect(page).toHaveURL(new RegExp(`/aktivitaeten\\?aktivitaet=${BOULDERN}$`));
+    // Spec 0070, REQ-011: the old address forwards to the view of "Erleben".
+    await expect(page).toHaveURL(
+      new RegExp(`/erleben\\?ansicht=aktivitaeten&aktivitaet=${BOULDERN}$`),
+    );
     await expect(tid(page, 'activities-split')).toBeVisible();
     await expect(tid(page, 'activity-visits')).toHaveText('Zuletzt: vor 12 Tagen · 3-mal');
 
