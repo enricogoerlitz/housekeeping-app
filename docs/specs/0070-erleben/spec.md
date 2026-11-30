@@ -30,12 +30,15 @@ Auswahl. Aktivitäten ziehen aus Verwalten hierher (Verwalten verlinkt nicht meh
 
 **REQ-002 — Auswahl.** Jede Rezept-, Restaurant- und Aktivitätszeile/-kachel hat oben rechts neben Herz (und
 Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Der Reiter „Auswahl“ zeigt alles gemischt,
-„Auswahl leeren“ mit Rückgängig. Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
+„Auswahl leeren“ mit Rückgängig; jede Zeile dort lässt sich direkt einplanen (Enrico, Review 30.11.). Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
 
 - AC-002: Angenommen Enrico wischt durch Rezepte · Wenn er bei „Lasagne“ auf Auswahl tippt · Dann steht Lasagne
   sofort im Reiter Auswahl, auch bei Nadja nach dem Sync
 - AC-003: Angenommen 5 Einträge in der Auswahl · Wenn Enrico „Auswahl leeren“ tippt · Dann ist sie leer und
   „Rückgängig“ holt alle 5 zurück
+- AC-031: Angenommen „Lasagne“ steht in der Auswahl · Wenn Enrico in ihrer Zeile „Einplanen“ tippt und Mi 3.12.
+  Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender, bleibt in der Auswahl und die Zeile zeigt „eingeplant Mi
+  3.12.“ (ohne Tag: „vorgemerkt“); offline ist „Einplanen“ gesperrt
 
 **REQ-003 — Zufall überall.** Restaurants und Aktivitäten bekommen die Sortierung „Zufall“ mit „Neu mischen“ wie
 Rezepte.
@@ -79,6 +82,7 @@ Breite, zu langer Text endet mit „…“.
 
 1. Name „Erleben“ (Enrico, 28.11.2026).
 2. Auswahl ist vorläufig und gemeinsam; sie ersetzt weder Favorit (persönlich) noch Gemerkt (Aktivitäten).
+   Einplanen nimmt nichts aus der Auswahl (Enrico, Option A): sie bleibt ein Pool, die Zeile zeigt den nächsten Termin.
 3. Gmail-Filter nur am Desktop; Handy behält Chips.
 
 ## Daten
@@ -107,7 +111,9 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - [x] 2. Tabelle `selection_items`, Symbol „Auswahl“, Reiter Auswahl, leeren + Rückgängig (AC-002, AC-003) – ⊕/✓ oben
       rechts an Rezept-, Restaurant- und Aktivitätskacheln und -zeilen, Reiter „Auswahl“ (gemischt, Tipp öffnet), „Auswahl
       leeren“ in einem Aufruf (`clear_selection`) mit „Rückgängig“. Nachweis: pgTAP `selection_items.test.sql` (33,
-      zuerst rot), api `selection.backend.test.ts` (zuerst rot); Playwright Desktop und Handy
+      zuerst rot), api `selection.backend.test.ts` (zuerst rot); Playwright Desktop und Handy. Einplanen je Zeile
+      (AC-031): Kalender-Plus öffnet das gewohnte Einplanen-Fenster, Zeile zeigt „eingeplant Mo 30.11.“; Nachweis:
+      core `selection.test.ts` (5, zuerst rot), Playwright Desktop hell und Handy dunkel
 - [ ] 3. Zufall für Restaurants und Aktivitäten
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
