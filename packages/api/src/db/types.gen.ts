@@ -1873,6 +1873,42 @@ export type Database = {
           },
         ];
       };
+      selection_items: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          item_id: string;
+          kind: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          item_id?: string;
+          kind?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'selection_items_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       shopping_contributions: {
         Row: {
           count: number | null;
@@ -2153,6 +2189,7 @@ export type Database = {
       begin_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: boolean };
       begin_household_deletion: { Args: { household_id: string }; Returns: string[] };
       clear_checked_items: { Args: { p_household_id: string }; Returns: Json };
+      clear_selection: { Args: { p_household_id: string }; Returns: number };
       clear_shopping_list: { Args: { p_household_id: string }; Returns: Json };
       consume_ai_quota: { Args: { amount: number; kind: string }; Returns: boolean };
       create_ai_chat: {

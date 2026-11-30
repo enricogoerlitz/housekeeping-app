@@ -69,6 +69,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
+import { SelectionScreen } from '@/features/selection/selection-screen';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -87,19 +88,21 @@ import { useRecipeListState } from './recipe-list-state';
 import { useAiSearch } from './use-ai-search';
 import { useWorkOut } from './work-out';
 
-type FoodView = 'recipes' | 'restaurants' | 'activities';
+type FoodView = 'recipes' | 'restaurants' | 'activities' | 'selection';
 
 // Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities (the selection follows).
 const FOOD_VIEWS: { value: FoodView; label: string }[] = [
   { value: 'recipes', label: 'Rezepte' },
   { value: 'restaurants', label: 'Restaurants' },
   { value: 'activities', label: 'Aktivitäten' },
+  { value: 'selection', label: 'Auswahl' },
 ];
 
 const VIEW_SLUG: Record<FoodView, FoodParams['ansicht']> = {
   recipes: undefined,
   restaurants: 'restaurants',
   activities: 'aktivitaeten',
+  selection: 'auswahl',
 };
 
 type FoodParams = PageAddress<'rezepte'>['params'];
@@ -219,7 +222,9 @@ export function RecipesScreen() {
       ? 'restaurants'
       : params.ansicht === 'aktivitaeten'
         ? 'activities'
-        : 'recipes';
+        : params.ansicht === 'auswahl'
+          ? 'selection'
+          : 'recipes';
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
@@ -235,7 +240,7 @@ export function RecipesScreen() {
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
   const switcher = (
     <ViewTabs
-      label="Rezepte, Restaurants oder Aktivitäten"
+      label="Rezepte, Restaurants, Aktivitäten oder Auswahl"
       value={view}
       onChange={changeView}
       options={FOOD_VIEWS}
@@ -261,6 +266,7 @@ export function RecipesScreen() {
 
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
   if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
+  if (view === 'selection') return <SelectionScreen switcher={switcher} swipe={swipe} />;
 
   const ids = recipes.map((recipe) => recipe.id);
   const header = (

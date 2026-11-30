@@ -535,6 +535,8 @@ export interface Transport {
   removeRecipePhoto(householdId: string, recipeId: string, path: string): Promise<boolean>;
   /** The photo of the list becomes the cover, the old cover takes its place; false when not listed. */
   setRecipeCover(householdId: string, recipeId: string, path: string): Promise<boolean>;
+  /** Spec 0070, AC-003: "Auswahl leeren"; the number of picks removed. */
+  clearSelection(householdId: string): Promise<number>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;
   setActivityFavorite(activityId: string, favorite: boolean): Promise<void>;
@@ -679,6 +681,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     setRecipeVideoPoster: guard(inner.setRecipeVideoPoster.bind(inner)),
     removeRecipeVideo: guard(inner.removeRecipeVideo.bind(inner)),
     addRecipePhoto: guard(inner.addRecipePhoto.bind(inner)),
+    clearSelection: guard(inner.clearSelection.bind(inner)),
     removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
     setRecipeCover: guard(inner.setRecipeCover.bind(inner)),
     deleteRestaurant: guard(inner.deleteRestaurant.bind(inner)),

@@ -315,6 +315,7 @@ insert into public.recurring_items (household_id, article_id, rule, starts_on)
 values (tests.fx('wg'), tests.fx('article'), '{"type": "monthly", "day": 1}', '2026-12-01');
 insert into public.shopping_items (id, household_id, article_id) values (tests.fx('item'), tests.fx('wg'), tests.fx('article'));
 insert into public.ai_chats (household_id, conversation_id, title) values (tests.fx('wg'), 'conv_wg_koeln', 'Brunch');
+insert into public.selection_items (household_id, kind, item_id) values (tests.fx('wg'), 'recipe', tests.fx('recipe'));
 insert into public.shopping_contributions (household_id, item_id) values (tests.fx('wg'), tests.fx('item'));
 insert into public.packing_bags (id, household_id, name, member_id) values (tests.fx('bag'), tests.fx('wg'), 'Kulturbeutel', tests.fx('enrico'));
 insert into public.packing_bag_items (id, household_id, bag_id, name) values (tests.fx('bag_item'), tests.fx('wg'), tests.fx('bag'), 'Zahnbürste');

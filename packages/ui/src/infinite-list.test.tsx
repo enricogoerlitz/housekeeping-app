@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { FOCUS_RING_ROOM } from './controls';
 import { InfiniteList } from './infinite-list';
@@ -7,6 +7,10 @@ import { Text } from './primitives';
 import { scrollShownToTop } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
+
+// The virtualized list batches cell updates on idle timers (50 ms); let them finish before jsdom is torn down,
+// otherwise a late update throws "window is not defined" after the last test.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 200)));
 
 type Row = { id: string; header?: boolean };
 const rows = (count: number): Row[] =>

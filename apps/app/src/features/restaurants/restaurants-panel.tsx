@@ -57,6 +57,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
 import { StartPageActions } from '@/features/shell/profile-button';
+import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { CornerToggle } from '@/features/shell/corner-toggle';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
@@ -483,6 +484,21 @@ function RestaurantHeart(props: { restaurantId: Id; isFavorite: boolean; overlay
   );
 }
 
+/** Heart and "Auswahl" (spec 0070, REQ-002) at the top right of a row or tile. */
+function RestaurantToggles(props: { restaurantId: Id; isFavorite: boolean; overlay?: boolean }) {
+  return (
+    <Row gap={0}>
+      <RestaurantHeart {...props} />
+      <SelectionToggle
+        kind="restaurant"
+        itemId={props.restaurantId}
+        overlay={props.overlay}
+        testID={`restaurant-${props.restaurantId}-selection`}
+      />
+    </Row>
+  );
+}
+
 /** Own rating and last visit, below the name of a card or a tile. */
 function RestaurantSignals(props: RestaurantEntryProps) {
   const id = props.restaurant.id;
@@ -522,7 +538,7 @@ function RestaurantTile(props: RestaurantEntryProps) {
         </View>
       }
       corner={
-        <RestaurantHeart restaurantId={restaurant.id} isFavorite={props.isFavorite} overlay />
+        <RestaurantToggles restaurantId={restaurant.id} isFavorite={props.isFavorite} overlay />
       }
       onPress={props.onPress}
     />
@@ -599,7 +615,7 @@ function RestaurantCard(props: {
         </Surface>
       </Pressable>
       <View style={{ position: 'absolute', top: 4, right: 4 }}>
-        <RestaurantHeart restaurantId={id} isFavorite={props.isFavorite} />
+        <RestaurantToggles restaurantId={id} isFavorite={props.isFavorite} />
       </View>
     </View>
   );

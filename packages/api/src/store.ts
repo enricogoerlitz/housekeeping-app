@@ -22,6 +22,7 @@ import type {
   PackingListBag,
   Recipe,
   RecurringItem,
+  SelectionItem,
   Restaurant,
   RowOp,
   ShoppingItem,
@@ -55,6 +56,8 @@ export interface HouseholdData {
   recurringItems: RecurringItem[];
   /** Spec 0066: the household's KI-Agent chats, last used first. */
   aiChats: AiChat[];
+  /** Spec 0070, REQ-002: the shared selection. */
+  selectionItems: SelectionItem[];
   chores: Chore[];
   choreEvents: ChoreEvent[];
   /** Spec 0022: trips with their people (rows of trips and trip_members). */

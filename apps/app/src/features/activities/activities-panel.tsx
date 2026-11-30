@@ -55,6 +55,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { useSettings } from '@/lib/settings';
 import { StartPageActions } from '@/features/shell/profile-button';
+import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { usePageParams } from '@/lib/url-state';
 
 import { ActivityDetail } from './activity-detail';
@@ -469,6 +470,12 @@ function ActivityToggles(props: { activity: Activity; isFavorite: boolean; overl
         overlay={props.overlay}
         onPress={() => toggleRemembered(activity)}
         testID={`activity-${activity.id}-remember`}
+      />
+      <SelectionToggle
+        kind="activity"
+        itemId={activity.id}
+        overlay={props.overlay}
+        testID={`activity-${activity.id}-selection`}
       />
     </Row>
   );

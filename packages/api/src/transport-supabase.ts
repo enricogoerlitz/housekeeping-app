@@ -424,6 +424,8 @@ export function createSupabaseTransport(
         p_recipe_id: recipeId,
         p_path: path,
       }),
+    clearSelection: (householdId) =>
+      parsed(z.number().int().min(0), 'clear_selection', { p_household_id: householdId }),
     addRecipePhoto: (householdId, recipeId, path) =>
       parsed(z.boolean(), 'add_recipe_photo', {
         p_household_id: householdId,
