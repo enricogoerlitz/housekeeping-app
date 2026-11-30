@@ -1,7 +1,10 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   FlatList,
+  Keyboard,
+  Platform,
   View,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -93,6 +96,20 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
     },
     [offset, restoreKey, preview],
   );
+
+  // Spec 0070, REQ-010: a finger dragging the list puts the keyboard away (search on phones); only
+  // a real drag, so a tap or the list moving by itself while one types keeps it.
+  const touchStart = useRef<number | undefined>(undefined);
+  const onTouchStart = (event: GestureResponderEvent) => {
+    touchStart.current = event.nativeEvent.touches[0]?.pageY;
+  };
+  const onTouchMove = (event: GestureResponderEvent) => {
+    const start = touchStart.current;
+    const y = event.nativeEvent.touches[0]?.pageY;
+    if (start === undefined || y === undefined || Math.abs(y - start) < DISMISS_DRAG) return;
+    touchStart.current = undefined;
+    dismissKeyboard();
+  };
 
   const grid = props.minColumnWidth !== undefined;
   const gap = props.gap ?? 12;
@@ -189,6 +206,8 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       onScroll={onScroll}
       scrollEventThrottle={16}
       onLayout={onLayout}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
       // The list reaches past its place by the room of the focus ring and its content comes back
       // by as much, so the ring of an item at the edge is not cut (spec 0031, REQ-034).
       style={[
@@ -219,6 +238,19 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       }}
     />
   );
+}
+
+/** How far a finger moves the list before the keyboard goes (spec 0070, AC-011: typing keeps it). */
+const DISMISS_DRAG = 12;
+
+/** Puts the keyboard away: on the web the field with the cursor loses it. */
+function dismissKeyboard(): void {
+  if (Platform.OS !== 'web') {
+    Keyboard.dismiss();
+    return;
+  }
+  const active = typeof document === 'undefined' ? null : document.activeElement;
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
 }
 
 const CELL: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 };

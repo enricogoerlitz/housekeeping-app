@@ -354,3 +354,32 @@ function measurable(): { calls: { el: Element; top: unknown }[]; restore: () => 
     },
   };
 }
+
+describe('InfiniteList and the keyboard (spec 0070, REQ-010)', () => {
+  const touch = (node: HTMLElement, type: 'touchStart' | 'touchMove', y: number) =>
+    act(() => {
+      const point = { pageX: 100, pageY: y, clientX: 100, clientY: y, force: 0, identifier: 1 };
+      fireEvent[type](node, { touches: [point], changedTouches: [point] });
+    });
+
+  it('AC-010: dragging the list puts the keyboard away; AC-011: a tiny move does not', () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    render(
+      <InfiniteList
+        testID="list"
+        data={rows(30)}
+        keyExtractor={(row) => row.id}
+        renderItem={(row) => <Text>{`Zeile ${row.id}`}</Text>}
+      />,
+    );
+    const list = screen.getByTestId('list');
+    input.focus();
+    touch(list, 'touchStart', 400);
+    touch(list, 'touchMove', 396);
+    expect(document.activeElement).toBe(input);
+    touch(list, 'touchMove', 360);
+    expect(document.activeElement).not.toBe(input);
+    input.remove();
+  });
+});
