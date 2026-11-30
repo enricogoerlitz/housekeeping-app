@@ -133,9 +133,12 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, `restaurant-${seedIds['rest-pho']}`).click();
   await expect(tid(page, 'restaurant-title')).toHaveText('Pho Saigon');
   await back(page);
-  // ✨ "KI-Agent" (spec 0066): the page, the window "In der Nähe von" and "Verlauf" once.
-  await tid(page, 'agent-open').click();
+  // "KI-Agent" (spec 0066) from its own entry under "Verwalten" (spec 0067; spec 0070 took the ✨
+  // out of "Restaurants"): the page, the window "In der Nähe von" and "Verlauf" once.
+  await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
+  await tid(page, 'agent-ability-ausgehen').click();
+  await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
   await tid(page, 'agent-place-chip').click();
   await expect(tid(page, 'agent-place-sheet')).toBeVisible();
   await tid(page, 'agent-place-done').click();
@@ -144,7 +147,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'agent-history')).toBeVisible();
   await tid(page, 'agent-history-close').click();
   await expect(tid(page, 'agent-history')).toBeHidden();
-  await back(page);
+  await leaveManaged(page);
 
   // Erleben → Aktivitäten (spec 0070, REQ-001; before under "Verwalten"): the page, one activity,
   // the add sheet's tabs and its "Neu anlegen" forms (spec 0010, REQ-007, REQ-008; spec 0024,
