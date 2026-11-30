@@ -3,16 +3,17 @@ status: freigegeben
 datum: 2026-11-29
 ---
 
-# 0073 — Handy-Feinschliff aus dem Test am 29.11. abends
+# 0073 — Feinschliff aus den Tests vom 29./30.11.
 
 **Quelle:** Enricos Test am 29.11.2026 abends (iPhone-PWA). Die übrigen Punkte desselben Tests stehen in Spec 0069
 (AI-Chat, Nachtrag „abends“), 0070 (REQ-010) und 0071 (AC-012, REQ-012 – REQ-014). **Kritischer Pfad:** nein.
 
 ## Ziel
 
-Zwei Stellen, die am iPhone stören: Im Kochmodus lassen sich lange Zutatenlisten nicht nach Gruppen zusammenklappen,
-und das Ziehen einer Reise im Kalender lässt das Fenster „Neue Reise“ flackern. Gelöst ist es, wenn Kochen mit Gruppen
-übersichtlich ist und das Reisefenster ruhig aufgeht.
+Am iPhone lassen sich im Kochmodus lange Zutatenlisten nicht nach Gruppen zusammenklappen, und das Ziehen einer Reise
+im Kalender lässt das Fenster „Neue Reise“ flackern; am Desktop flackert die Kalender-Woche bei einer bestimmten
+Fensterbreite. Gelöst ist es, wenn Kochen mit Gruppen übersichtlich ist, das Reisefenster ruhig aufgeht und die Woche
+bei jeder Breite stillsteht.
 
 ## Nicht-Ziele
 
@@ -45,11 +46,24 @@ ruckelig. Offline: offline lesend (Anlegen braucht Netz; offline ist das Ziehen 
 **REQ-003 — Mikrofon so selten fragen wie möglich.** Verworfen (Enrico, 29.11. abends): war eine iPhone-Einstellung,
 in der App ist nichts zu tun.
 
+**REQ-004 — Kalender-Woche flackert bei bestimmter Fensterbreite.** Am Desktop springen in der Wochenansicht bei
+einer bestimmten Fensterbreite die Titel der Einträge („Yoko Sushi“, „Vorgemerkt“, …) ständig auf und ab (im Video
+endlos, auf dem Foto doppelt/verschwommen). Quelle: Enrico, 30.11. (Video IMG_8693, Foto IMG_8694, MacBook-Bildschirm).
+Offline: offline vollständig.
+
+- AC-008: Angenommen Wochenansicht am Desktop · Wenn Enrico die Fensterbreite langsam von 900 bis 1600 px ändert und
+  bei jeder Breite anhält · Dann steht jeder Titel nach dem Anhalten still (kein wiederholtes Neu-Anordnen; höchstens
+  eine Anordnung je Breite)
+- AC-009: Angenommen ein Titel passt nicht in seine Spalte · Wenn die Woche erscheint · Dann endet er mit „…“ in einer
+  festen Zeilenzahl, ohne zwischen ein- und zweizeilig zu wechseln
+
 ## Entscheidungen
 
 1. REQ-001: der aufgeklappte Zustand wird nicht gespeichert (AC-002); das hält den Kochmodus einfach.
 2. REQ-003 verworfen: die wiederholte Mikrofonfrage lag an einer iPhone-Einstellung (Enrico).
-3. REQ-002: Ursache erst im iPhone-Simulator mit Video nachstellen, dann beheben (wie bei Spec 0071, REQ-010).
+3. REQ-004: vermutlich schaukelt eine Messung (Breite → Umbruch → Höhe → Breite); erst die flackernde Breite im
+   Browser finden und die Schleife belegen, dann beheben.
+4. REQ-002: Ursache erst im iPhone-Simulator mit Video nachstellen, dann beheben (wie bei Spec 0071, REQ-010).
 
 ## Daten
 
@@ -60,4 +74,5 @@ Keine Änderung an Datenbank oder Gerätespeicher.
 - [ ] 1. Zutatengruppen im Kochmodus klappbar (AC-001 – AC-003)
 - [ ] 2. Reise ziehen am iPhone: nachstellen, beheben (AC-004, AC-005)
 - [x] 3. Mikrofon – verworfen (REQ-003)
+- [ ] 4. Kalender-Woche ohne Flackern (AC-008, AC-009)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; iPhone-Simulator hell/dunkel

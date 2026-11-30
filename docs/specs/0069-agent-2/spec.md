@@ -204,3 +204,21 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - Aufgaben: [ ] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
   Entscheidung 6. [ ] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
   [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
+
+## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
+
+- **REQ-007 (erweitert) — Teile einer Nachricht kopieren.** AC-025: Angenommen eine Antwort des Agents oder eine eigene
+  Nachricht steht im Verlauf · Wenn Enrico am Desktop mit der Maus einen Satz darin markiert und kopiert (am iPhone:
+  lange drücken, Auswahl ziehen) · Dann liegt genau dieser Satz in der Zwischenablage; „Kopieren“ für die ganze
+  Nachricht bleibt.
+- **REQ-020 — Lange Texte einfügen.** Eine Nachricht darf bis zu 300.000 Zeichen lang sein statt 2.000
+  (`AGENT_LIMITS.message`). Schätzung: ~100.000 Token, deutscher Text mit Links und Listen hat ~3–4 Zeichen je Token;
+  300.000 Zeichen liegen damit sicher unter 100.000 Token. Offline: nur online. AC-026: Angenommen Enrico fügt ein
+  Rezept mit 20.000 Zeichen ein · Wenn er sendet · Dann geht die ganze Nachricht an den Agent, ohne Kürzen und ohne
+  Fehlermeldung. AC-027: Angenommen ein Text mit mehr als 300.000 Zeichen · Wenn Enrico ihn einfügt · Dann steht unter
+  dem Feld „Höchstens 300.000 Zeichen“ und Senden ist gesperrt, bis er kürzer ist.
+- Entscheidung 8: 300.000 Zeichen je Nachricht (Enrico: „maximal 100.000 Token“). Lange Nachrichten bleiben im Verlauf
+  der Conversation und kosten in jeder weiteren Antwort mit; der Hinweis „Langer Chat“ (`longChat`) zählt daher künftig
+  auch die Länge, nicht nur die Zahl der Nachrichten.
+- Aufgaben: [ ] 15. Markieren und Kopieren von Teilen (AC-025). [ ] 16. Nachrichtenlänge 300.000 Zeichen (AC-026,
+  AC-027).
