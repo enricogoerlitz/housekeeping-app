@@ -5,7 +5,7 @@ import {
   type SelectionKind,
 } from '@housekeeping/api';
 import type { Id } from '@housekeeping/core';
-import { toast } from '@housekeeping/ui';
+import { toast, type MenuOption } from '@housekeeping/ui';
 
 import { CornerToggle } from './corner-toggle';
 import { errorMessage, FAILED_MESSAGE } from './error-message';
@@ -43,4 +43,33 @@ export function SelectionToggle(props: {
       testID={props.testID}
     />
   );
+}
+
+/**
+ * "Zur Auswahl hinzufügen" / "Aus der Auswahl nehmen" in ⋯ of a recipe, restaurant or activity
+ * page (spec 0070, AC-036), with a short notice, since the menu closes over the change.
+ */
+export function useSelectionMenuOption(
+  kind: SelectionKind,
+  itemId: Id,
+): { option: MenuOption<'selection'>; run: () => void } {
+  const online = useOnlineOnly();
+  const items = useSelectionItems();
+  const selected = isSelected(items, kind, itemId);
+  return {
+    option: {
+      value: 'selection',
+      label: selected ? 'Aus der Auswahl nehmen' : 'Zur Auswahl hinzufügen',
+      disabled: online.disabled,
+      hint: online.hint,
+    },
+    run: () => {
+      try {
+        toggleSelection(kind, itemId);
+        toast.show({ message: selected ? 'Aus der Auswahl genommen' : 'Zur Auswahl hinzugefügt' });
+      } catch (caught) {
+        toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      }
+    },
+  };
 }

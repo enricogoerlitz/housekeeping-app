@@ -1,5 +1,5 @@
 import { formatShortDate, weekdayShort } from './dates';
-import type { ISODate, MealPlanEntry, SelectionItem } from './types';
+import type { Id, ISODate, MealPlanEntry, SelectionItem } from './types';
 
 function entryItemId(entry: MealPlanEntry, kind: SelectionItem['kind']): string | undefined {
   if (entry.kind !== kind) return undefined;
@@ -25,4 +25,12 @@ export function selectionPlannedLabel(
   }
   if (next) return `eingeplant ${weekdayShort(next)} ${formatShortDate(next)}`;
   return noted ? 'vorgemerkt' : undefined;
+}
+
+/** The ids of one kind in the "Auswahl", for the filter "Auswahl" of each list (spec 0070, AC-033). */
+export function selectedIdsOf(
+  items: readonly SelectionItem[],
+  kind: SelectionItem['kind'],
+): ReadonlySet<Id> {
+  return new Set(items.filter((item) => item.kind === kind).map((item) => item.itemId));
 }

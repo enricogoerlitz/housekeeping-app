@@ -4,6 +4,7 @@ import {
   usePlanEntries,
   useRestaurants,
   useToday,
+  useSelectionItems,
 } from '@housekeeping/api';
 import {
   applyRestaurantListFilter,
@@ -22,6 +23,8 @@ import {
   restaurantVisits,
   sortRestaurantList,
   toggleRestaurantFavorites,
+  toggleRestaurantSelection,
+  selectedIdsOf,
   quickViewOrigin,
   type Id,
   type Restaurant,
@@ -146,6 +149,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const closeSheet = () => address.close({ fenster: undefined, link: undefined, name: undefined });
 
   const { query, filter, sort } = list;
+  const selection = useSelectionItems();
+  const selectedIds = useMemo(() => selectedIdsOf(selection, 'restaurant'), [selection]);
   const shuffle = list.shuffleFor(restaurants.map((restaurant) => restaurant.id));
   const cuisines = useMemo(() => cuisineFacets(restaurants), [restaurants]);
   const tags = useMemo(() => tagFacets(restaurants), [restaurants]);
@@ -161,9 +166,9 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   );
   const results = useMemo(() => {
     const searched = restaurants.filter((restaurant) => restaurantMatches(query, restaurant));
-    const filtered = applyRestaurantListFilter(searched, filter, me.id);
+    const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds);
     return sortRestaurantList(filtered, sort, { me: me.id, entries, today, shuffle });
-  }, [query, restaurants, filter, me.id, sort, entries, today, shuffle]);
+  }, [query, restaurants, filter, me.id, sort, entries, today, shuffle, selectedIds]);
 
   // From the list: the restaurant's page swipes through it in this order (spec 0034, REQ-008).
   const openFromList = (restaurantId: Id) => {
@@ -323,6 +328,13 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             selected={filter.favorites}
             onPress={() => list.setFilter(toggleRestaurantFavorites(filter))}
             testID="restaurant-quick-favorites"
+          />
+          <Chip
+            label="Auswahl"
+            icon="circle-plus"
+            selected={filter.selection}
+            onPress={() => list.setFilter(toggleRestaurantSelection(filter))}
+            testID="restaurant-quick-selection"
           />
         </>
       }

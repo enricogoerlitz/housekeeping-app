@@ -2,7 +2,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Text } from './primitives';
-import { FilterBar, FilterSection, type FilterBarProps } from './filter-bar';
+import {
+  FilterBar,
+  FilterSection,
+  unfoldedPanelMaxHeight,
+  type FilterBarProps,
+} from './filter-bar';
 
 /** The window width react-native-web reads (jsdom has none, i.e. a phone). */
 function setWindowWidth(width: number) {
@@ -136,5 +141,15 @@ describe('FilterSection (spec 0036, REQ-003)', () => {
     expect(getComputedStyle(part).flexShrink).toBe('0');
     const chips = part.lastElementChild as HTMLElement;
     expect(getComputedStyle(chips).flexWrap).toBe('wrap');
+  });
+});
+
+describe('unfoldedPanelMaxHeight (spec 0070, AC-006)', () => {
+  it('AC-006: the unfolded panel ends above the window bottom, with room for its buttons', () => {
+    expect(unfoldedPanelMaxHeight(560, 230)).toBe(560 - 230 - 72);
+  });
+
+  it('AC-006: a very short window still shows a usable part, which scrolls', () => {
+    expect(unfoldedPanelMaxHeight(400, 380)).toBe(160);
   });
 });

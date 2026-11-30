@@ -6,12 +6,12 @@ import {
   useRecipeBook,
   useRecipes,
   useToday,
+  useSelectionItems,
 } from '@housekeeping/api';
 import {
   activeFilterChips,
   activeFilterCount,
   applyRecipeListFilter,
-  canReshuffle,
   cookingHistory,
   cuisineFacets,
   tagFacets,
@@ -27,8 +27,10 @@ import {
   removeFilterChip,
   searchRecipes,
   shownQuickFilters,
-  sortRecipeList,
+  orderRecipeResults,
+  selectedIdsOf,
   toggleQuickFilter,
+  type QuickFilter,
   unfinishedCount,
   unfinishedListLabel,
   withCookingHistory,
@@ -62,6 +64,7 @@ import {
   useBreakpoint,
   openKeyboardNow,
   useTabPreview,
+  type IconName,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -69,7 +72,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
-import { SelectionScreen } from '@/features/selection/selection-screen';
+import { SelectionFab } from '@/features/selection/selection-fab';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -88,21 +91,20 @@ import { useRecipeListState } from './recipe-list-state';
 import { useAiSearch } from './use-ai-search';
 import { useWorkOut } from './work-out';
 
-type FoodView = 'recipes' | 'restaurants' | 'activities' | 'selection';
+type FoodView = 'recipes' | 'restaurants' | 'activities';
 
-// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities (the selection follows).
+// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities; the selection floats
+// above them (AC-036).
 const FOOD_VIEWS: { value: FoodView; label: string }[] = [
   { value: 'recipes', label: 'Rezepte' },
   { value: 'restaurants', label: 'Restaurants' },
   { value: 'activities', label: 'Aktivitäten' },
-  { value: 'selection', label: 'Auswahl' },
 ];
 
 const VIEW_SLUG: Record<FoodView, FoodParams['ansicht']> = {
   recipes: undefined,
   restaurants: 'restaurants',
   activities: 'aktivitaeten',
-  selection: 'auswahl',
 };
 
 type FoodParams = PageAddress<'rezepte'>['params'];
@@ -134,6 +136,12 @@ const QUICK_VIEW_CLEARED: FoodParams = {
   variante: undefined,
 };
 
+// The common chips carry the same symbols in every list of "Erleben" (spec 0070, REQ-009).
+const QUICK_CHIP_ICONS: Partial<Record<QuickFilter, IconName>> = {
+  favorites: 'heart',
+  selection: 'circle-plus',
+};
+
 /**
  * "Essen": view tabs "Rezepte · Restaurants", and for recipes one search and filter row over an
  * endless grid of tiles (spec 0008, REQ-001 to REQ-004), or a list (spec 0038). A tile opens the
@@ -142,6 +150,18 @@ const QUICK_VIEW_CLEARED: FoodParams = {
  * app runs (E14).
  */
 export function RecipesScreen() {
+  // Spec 0070, AC-036: the floating "Auswahl" stays over every view; a neighbour drawn during a
+  // swipe has none.
+  const preview = useTabPreview();
+  return (
+    <View style={{ flex: 1 }}>
+      <ErlebenView />
+      {preview ? null : <SelectionFab page="rezepte" />}
+    </View>
+  );
+}
+
+function ErlebenView() {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const address = usePageParams('rezepte');
   const { params } = address;
@@ -156,6 +176,8 @@ export function RecipesScreen() {
   const me = useCurrentMember();
   const today = useToday();
   const list = useRecipeListState();
+  const selection = useSelectionItems();
+  const selectedIds = useMemo(() => selectedIdsOf(selection, 'recipe'), [selection]);
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
@@ -203,10 +225,22 @@ export function RecipesScreen() {
       articlesById,
       today,
       ...book,
+      selectedIds,
     });
-    // With a query the search ranking wins; without one the chosen sort applies.
-    return query.trim() ? filtered : sortRecipeList(filtered, sort, shuffle);
-  }, [query, recipes, articlesById, filter, me.id, members, today, sort, shuffle, book]);
+    return orderRecipeResults(filtered, query, sort, shuffle);
+  }, [
+    query,
+    recipes,
+    articlesById,
+    filter,
+    me.id,
+    members,
+    today,
+    sort,
+    shuffle,
+    book,
+    selectedIds,
+  ]);
 
   // With the switch on, a typed query is searched after a short pause; off, nothing is sent.
   // Without the AI switch in code the stored setting stays on the device but has no effect
@@ -217,14 +251,18 @@ export function RecipesScreen() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
+  // Spec 0070, AC-036: an old link to the former tab "Auswahl" opens its window over the recipes.
+  const oldSelectionTab = params.ansicht === 'auswahl';
+  const replaceAddress = address.replace;
+  useEffect(() => {
+    if (oldSelectionTab) replaceAddress({ ansicht: undefined, fenster: 'auswahl' });
+  }, [oldSelectionTab, replaceAddress]);
   const view: FoodView =
     params.ansicht === 'restaurants'
       ? 'restaurants'
       : params.ansicht === 'aktivitaeten'
         ? 'activities'
-        : params.ansicht === 'auswahl'
-          ? 'selection'
-          : 'recipes';
+        : 'recipes';
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
@@ -240,7 +278,7 @@ export function RecipesScreen() {
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
   const switcher = (
     <ViewTabs
-      label="Rezepte, Restaurants, Aktivitäten oder Auswahl"
+      label="Rezepte, Restaurants oder Aktivitäten"
       value={view}
       onChange={changeView}
       options={FOOD_VIEWS}
@@ -266,7 +304,6 @@ export function RecipesScreen() {
 
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
   if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
-  if (view === 'selection') return <SelectionScreen switcher={switcher} swipe={swipe} />;
 
   const ids = recipes.map((recipe) => recipe.id);
   const header = (
@@ -418,7 +455,7 @@ export function RecipesScreen() {
       }
       chips={
         <>
-          {canReshuffle(sort, query) ? (
+          {sort === 'random' ? (
             <Chip
               label="Neu mischen"
               icon="refresh-cw"
@@ -441,6 +478,7 @@ export function RecipesScreen() {
             <Chip
               key={chip.value}
               label={chip.label}
+              icon={QUICK_CHIP_ICONS[chip.value]}
               selected={isQuickFilterActive(filter, chip.value)}
               onPress={() => list.setFilter(toggleQuickFilter(filter, chip.value))}
               testID={`recipe-quick-${chip.value}`}

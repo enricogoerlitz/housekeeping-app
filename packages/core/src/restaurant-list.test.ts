@@ -94,6 +94,7 @@ describe('restaurant list (REQ-005)', () => {
       priceLevels: [2],
       tags: [],
       minRating: 4,
+      selection: false,
     };
     const chips = restaurantFilterChips(filter, cuisineFacets(all));
     expect(chips.map((chip) => chip.label)).toEqual(['Italienisch', '€€', 'ab 4 ★']);
@@ -114,10 +115,11 @@ describe('restaurant list (REQ-005)', () => {
     ).toEqual(['Pho Saigon', 'Trattoria Da Enzo', 'Da Mario']);
   });
 
-  it('AC-016: the sorts are "Zuletzt besucht", "Bewertung", "A–Z" and "Zufall"', () => {
+  it('AC-016: the sorts are "Zuletzt besucht", "Bewertung", "Neu" (spec 0070), "A–Z" and "Zufall"', () => {
     expect(RESTAURANT_SORTS.map((sort) => sort.label)).toEqual([
       'Zuletzt besucht',
       'Bewertung',
+      'Neu',
       'A–Z',
       'Zufall',
     ]);
@@ -187,5 +189,28 @@ describe('restaurantMatches (spec 0031, REQ-021)', () => {
   it('AC-052: an empty search matches everything, another word nothing', () => {
     expect(restaurantMatches('  ', brunch)).toBe(true);
     expect(restaurantMatches('Pizza', brunch)).toBe(false);
+  });
+});
+
+describe('restaurants: "Auswahl" and "Neu" (spec 0070, AC-032, AC-033)', () => {
+  it('AC-033: "Auswahl" keeps only picked restaurants and counts as a filter', () => {
+    const filter = { ...EMPTY_RESTAURANT_LIST_FILTER, selection: true };
+    expect(restaurantFilterCount(filter)).toBe(1);
+    expect(
+      applyRestaurantListFilter(all, filter, enrico.id, new Set(['pho'])).map((r) => r.id),
+    ).toEqual(['pho']);
+  });
+
+  it('AC-032: "Neu" puts the last created first, ties A to Z', () => {
+    const older = restaurant({ id: 'o', name: 'Alt', createdAt: '2026-01-01T00:00:00.000Z' });
+    const newer = restaurant({ id: 'n', name: 'Neu', createdAt: '2026-11-01T00:00:00.000Z' });
+    const sorted = sortRestaurantList([older, enzo, newer], 'new', {
+      me: enrico.id,
+      entries: [],
+      today: '2026-12-01',
+      shuffle: [],
+    });
+    expect(sorted.map((r) => r.id)).toEqual(['n', 'enzo', 'o']);
+    expect(RESTAURANT_SORTS.map((sort) => sort.label)).toContain('Neu');
   });
 });

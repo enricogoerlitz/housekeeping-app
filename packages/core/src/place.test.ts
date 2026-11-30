@@ -241,7 +241,7 @@ describe('originBackPlan', () => {
     });
     expect(plan).toEqual({
       section: 'essen',
-      label: 'Essen',
+      label: 'Erleben',
       historyBack: false,
       href: '/erleben',
     });

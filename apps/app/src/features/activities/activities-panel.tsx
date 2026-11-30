@@ -1,6 +1,8 @@
 import {
   useActivities,
+  useActivityKinds,
   useActivityKindsById,
+  useSelectionItems,
   useCurrentMember,
   usePlanEntries,
   toggleActivityFavorite,
@@ -9,7 +11,14 @@ import {
 import {
   ACTIVITY_SORTS,
   activityEmptyState,
+  activityFilterChips,
+  activityFilterCount,
   activityMatches,
+  EMPTY_ACTIVITY_LIST_FILTER,
+  filterActivities,
+  filterButtonLabel,
+  removeActivityFilterChip,
+  selectedIdsOf,
   countRememberFilters,
   filterRemembered,
   leavesActivityList,
@@ -28,13 +37,13 @@ import {
   Chip,
   columnsFor,
   EmptyState,
+  FilterBar,
   Icon,
   ListDetail,
   Menu,
   Row,
   Screen,
   ScreenHeader,
-  Stack,
   Stars,
   Surface,
   Text,
@@ -46,27 +55,25 @@ import {
   type TabSwipe,
 } from '@housekeeping/ui';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, type TextInput } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, View, type TextInput } from 'react-native';
 
 import { CornerToggle } from '@/features/shell/corner-toggle';
 import { ListViewSwitch, PlaceTile, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
-import { useSettings } from '@/lib/settings';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { usePageParams } from '@/lib/url-state';
 
 import { ActivityDetail } from './activity-detail';
+import { ActivityFilterPanel } from './activity-filter-panel';
 import { ActivityFormSheet } from './activity-form';
 import { ActivityKindsSheet } from './activity-kinds-sheet';
+import { useActivityListState } from './activity-list-state';
 import { ActivityPhoto, useActivityIcon } from './activity-photo';
 import { activityPlaceLine, activityVisitsLabel } from './labels';
 import { toggleRemembered } from './remember';
-
-const SORT_OF_SLUG = { name: 'name', bewertung: 'rating', zuletzt: 'recent' } as const;
-const SLUG_OF_SORT = { name: 'name', rating: 'bewertung', recent: 'zuletzt' } as const;
 
 /** "↕ Zuletzt ▾": the short text for "Zuletzt besucht", as for restaurants. */
 function sortShortLabel(sort: ActivitySort): string {
@@ -121,24 +128,16 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     if (left) setRemember('remembered');
   }
 
-  const query = params.suche ?? '';
-  const favoritesOnly = params.favoriten === '1';
-  // Without a sort in the address the one chosen last on this device applies (spec 0036, REQ-002).
-  const settings = useSettings();
-  const sortSlug = params.sortierung;
-  const sort: ActivitySort =
-    sortSlug && sortSlug in SORT_OF_SLUG
-      ? SORT_OF_SLUG[sortSlug as keyof typeof SORT_OF_SLUG]
-      : (settings.listSorts.activities ?? 'name');
+  // Search, filter and sort as for restaurants (spec 0070, REQ-009); without a sort in the address
+  // the one chosen last on this device applies (spec 0036, REQ-002).
+  const list = useActivityListState();
+  const { query, filter, sort } = list;
+  const selection = useSelectionItems();
+  const selectedIds = useMemo(() => selectedIdsOf(selection, 'activity'), [selection]);
+  const kinds = useActivityKinds();
   const creating = params.fenster === 'neu-aktivitaet' && focused;
   const kindsOpen = params.fenster === 'arten' && focused;
-  const setQuery = (next: string) => address.replace({ suche: next });
-  const setFavoritesOnly = (next: boolean) =>
-    address.replace({ favoriten: next ? '1' : undefined });
-  const setSort = (next: ActivitySort) => {
-    settings.update({ listSorts: { ...settings.listSorts, activities: next } });
-    address.replace({ sortierung: SLUG_OF_SORT[next] });
-  };
+  const setQuery = list.setQuery;
   const setCreating = (open: boolean) =>
     open ? address.open({ fenster: 'neu-aktivitaet' }) : address.close({ fenster: undefined });
 
@@ -170,17 +169,23 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const visitsById = new Map<Id, Visits>(
     activities.map((activity) => [activity.id, visitsOf('activity', activity.id, entries, today)]),
   );
-  // The counts in the "Merken" menu follow search and "Favoriten" (spec 0041, AC-016).
-  const searched = activities.filter(
-    (activity) =>
-      (!favoritesOnly || activity.favoriteOf.includes(me.id)) && activityMatches(query, activity),
+  // The counts in the "Merken" menu follow search and filter (spec 0041, AC-016).
+  const searched = filterActivities(
+    activities.filter((activity) => activityMatches(query, activity)),
+    filter,
+    me.id,
+    selectedIds,
   );
   const rememberCounts = countRememberFilters(searched);
+  const ids = activities.map((activity) => activity.id);
+  const shuffle = list.shuffleFor(ids);
   const results = sortActivities(filterRemembered(searched, remember), sort, {
     me: me.id,
     entries,
     today,
+    shuffle,
   });
+  const filterCount = activityFilterCount(filter);
 
   // The window's name field gets the keyboard with the tap (spec 0033, REQ-006).
   const startCreating = () => {
@@ -269,44 +274,64 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
           : '31.8%';
   const sortLabel = sortShortLabel(sort);
   const toolbar = (
-    <Stack gap={8}>
-      <TextField
-        round
-        inputRef={searchInput}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Aktivitäten suchen …"
-        accessibilityLabel="Aktivitäten suchen"
-        returnKeyType="search"
-        left={<Icon name="search" size={19} color="muted" />}
-        right={
-          query ? (
-            <FieldClearButton
-              label="Suche leeren"
-              onClear={() => setQuery('')}
-              inputRef={searchInput}
-              testID="activity-search-clear"
+    <FilterBar
+      search={
+        <TextField
+          round
+          inputRef={searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Aktivitäten suchen …"
+          accessibilityLabel="Aktivitäten suchen"
+          returnKeyType="search"
+          left={<Icon name="search" size={19} color="muted" />}
+          right={
+            query ? (
+              <FieldClearButton
+                label="Suche leeren"
+                onClear={() => setQuery('')}
+                inputRef={searchInput}
+                testID="activity-search-clear"
+              />
+            ) : undefined
+          }
+          testID="activity-search"
+        />
+      }
+      filterLabel={filterButtonLabel(filterCount)}
+      activeCount={filterCount}
+      sort={
+        <Menu
+          label={sortLabel}
+          accessibilityLabel={`Sortierung: ${sortLabel}`}
+          icon="arrow-up-down"
+          value={sort}
+          onChange={(next) => list.setSort(next, ids)}
+          options={[...ACTIVITY_SORTS]}
+          testID="activity-sort"
+        />
+      }
+      chips={
+        <>
+          {sort === 'random' ? (
+            <Chip
+              label="Neu mischen"
+              icon="refresh-cw"
+              onPress={() => list.reshuffle(ids)}
+              testID="activity-reshuffle"
             />
-          ) : undefined
-        }
-        testID="activity-search"
-      />
-      <Row gap={8}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
-          style={{ flexGrow: 0, flexShrink: 1 }}
-        >
-          <Menu
-            label={sortLabel}
-            accessibilityLabel={`Sortierung: ${sortLabel}`}
-            icon="arrow-up-down"
-            value={sort}
-            onChange={setSort}
-            options={[...ACTIVITY_SORTS]}
-            testID="activity-sort"
-          />
+          ) : null}
+          {activityFilterChips(filter, kinds).map((chip) => (
+            <Chip
+              key={`${chip.kind}-${chip.value}`}
+              label={chip.label}
+              selected
+              removable
+              accessibilityLabel={`${chip.label} entfernen`}
+              onPress={() => list.setFilter(removeActivityFilterChip(filter, chip))}
+              testID={`activity-chip-${chip.kind}-${String(chip.value).replace('.', '-')}`}
+            />
+          ))}
           <Menu
             label={rememberLabel(remember, rememberCounts)}
             accessibilityLabel={`Merken: ${rememberLabel(remember, rememberCounts)}`}
@@ -322,20 +347,37 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
           <Chip
             label="Favoriten"
             icon="heart"
-            selected={favoritesOnly}
-            onPress={() => setFavoritesOnly(!favoritesOnly)}
+            selected={filter.favorites}
+            onPress={() => list.setFilter({ ...filter, favorites: !filter.favorites })}
             testID="afilter-favorites"
           />
-        </ScrollView>
-        <View style={{ flex: 1 }} />
+          <Chip
+            label="Auswahl"
+            icon="circle-plus"
+            selected={filter.selection}
+            onPress={() => list.setFilter({ ...filter, selection: !filter.selection })}
+            testID="afilter-selection"
+          />
+        </>
+      }
+      panelTitle="Filter"
+      panel={<ActivityFilterPanel filter={filter} onChange={list.setFilter} />}
+      resetLabel="Zurücksetzen"
+      onReset={() => list.setFilter(EMPTY_ACTIVITY_LIST_FILTER)}
+      applyLabel={
+        results.length === 1 ? '1 Aktivität zeigen' : `${results.length} Aktivitäten zeigen`
+      }
+      collapseLabel="Einklappen"
+      trailing={
         <ListViewSwitch value={listView.view} onChange={changeView} testID="activity-view" />
-      </Row>
-    </Stack>
+      }
+      testID="activity-filters"
+    />
   );
-  const emptyResults = activityEmptyState(query, remember, favoritesOnly);
+  const emptyResults = activityEmptyState(query, remember, filterCount > 0);
   const showAll = () => {
     setRemember('all');
-    setFavoritesOnly(false);
+    list.setFilter(EMPTY_ACTIVITY_LIST_FILTER);
   };
   const listBody = (
     <>
