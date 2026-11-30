@@ -18,11 +18,13 @@ import {
   type WindowEntry,
 } from '@housekeeping/core';
 import {
+  Redirect,
   useGlobalSearchParams,
   useLocalSearchParams,
   useNavigation,
   usePathname,
   useRouter,
+  type Href,
 } from 'expo-router';
 import {
   createContext,
@@ -302,4 +304,17 @@ export function useOriginBack(
     else router.back();
   }, [historyBack, href, router]);
   return { section: plan.section, label: plan.label, back };
+}
+
+// ---------- Old addresses ----------
+
+/**
+ * Forwards an old address to its new path with every parameter, plus `extra` (spec 0070, REQ-011:
+ * `/rezepte` and `/aktivitaeten` → `/erleben`), so bookmarks and shared links keep working.
+ */
+export function ForwardWithParams(props: { pathname: string; extra?: Record<string, string> }) {
+  const params = useLocalSearchParams<Record<string, string>>();
+  return createElement(Redirect, {
+    href: { pathname: props.pathname, params: { ...params, ...props.extra } } as Href,
+  });
 }

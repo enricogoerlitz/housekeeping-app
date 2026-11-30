@@ -30,7 +30,8 @@ import { useActiveSection, usePressSection } from '@/lib/url-state';
 // areas with their own stack are route groups, so their pages keep their addresses.
 const NAV: NavItem[] = [
   { key: 'index', label: 'Übersicht', icon: 'sun', tone: 'essen' },
-  { key: 'rezepte', label: 'Essen', icon: 'utensils', tone: 'essen' },
+  // Spec 0070, REQ-001: "Erleben" with recipes, restaurants, activities and the selection.
+  { key: 'rezepte', label: 'Erleben', icon: 'heart-handshake', tone: 'essen' },
   { key: 'kalender', label: 'Kalender', icon: 'calendar-days', tone: 'plan' },
   { key: 'liste', label: 'Liste', icon: 'shopping-basket', tone: 'liste' },
   { key: 'haushalt', label: 'Haushalt', icon: 'list-checks', tone: 'haushalt' },
@@ -121,13 +122,12 @@ export default function TabsLayout() {
           }}
         >
           <Tabs.Screen name="index" options={{ title: 'Übersicht' }} />
-          <Tabs.Screen name="(essen)" options={{ title: 'Essen' }} />
+          <Tabs.Screen name="(essen)" options={{ title: 'Erleben' }} />
           <Tabs.Screen name="kalender" options={{ title: 'Kalender' }} />
           <Tabs.Screen name="(liste)" options={{ title: 'Liste' }} />
           <Tabs.Screen name="haushalt" options={{ title: 'Haushalt' }} />
           {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
           <Tabs.Screen name="verwalten" options={{ title: 'Verwalten', ...page }} />
-          <Tabs.Screen name="(aktivitaeten)" options={{ title: 'Aktivitäten', ...page }} />
           <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen', ...page }} />
           <Tabs.Screen name="reisen" options={{ title: 'Reisen', ...page }} />
           <Tabs.Screen name="(artikel)" options={{ title: 'Artikel', ...page }} />

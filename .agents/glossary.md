@@ -209,6 +209,18 @@ Die Zuordnung von Rezepten oder Freitext zu Tagen und Mahlzeiten.
 - **Abgrenzung:** Der _Kalender_ ist der Tab, der den Wochenplan in Woche, Monat und Jahr zeigt;
   „Wochenplan“ bleibt das Wort für das, was in einer Woche geplant ist (Spec 0010).
 
+### Erleben
+
+Der zweite Tab, bis 30.11.2026 „Essen“: Rezepte, Restaurants und Aktivitäten (vorher unter
+„Verwalten“) an einem Ort, mit gemeinsamer Auswahl (Spec 0070). Die Reiter stehen in der Adresse
+(`/erleben?ansicht=restaurants|aktivitaeten|auswahl`); alte Adressen (`/rezepte`, `/aktivitaeten`)
+leiten um.
+
+- **Im Code:** Adresse `/erleben`, Route `(essen)/erleben`, Seiten-Schlüssel `rezepte`, Abschnitt
+  `essen`, Test-ID `tab-rezepte` und der Ordner `features/recipes` bleiben
+- **Nicht verwenden:** Essen (für den Tab), Entdecken, Freizeit
+- **Siehe auch:** [Rezept](#rezept), [Restaurant](#restaurant), [Aktivitätsart](#aktivitätsart)
+
 ### Kalender
 
 Der Tab, der bis Spec 0010 „Plan“ hieß. Zeigt Planeinträge, Reisen und Aufgaben in den

@@ -151,7 +151,8 @@ export function countRememberFilters(
  * chosen filter stays, and an activity that is not remembered is still there.
  */
 export function leavesActivityList(pathname: string): boolean {
-  return pathname !== '/aktivitaeten' && !pathname.startsWith('/aktivitaet/');
+  // Spec 0070: the list is the view "Aktivitäten" of /erleben.
+  return pathname !== '/erleben' && !pathname.startsWith('/aktivitaet/');
 }
 
 export interface ActivityEmptyState {

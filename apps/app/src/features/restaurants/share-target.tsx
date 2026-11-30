@@ -25,5 +25,5 @@ export function ShareTarget() {
   const shareParams: Record<string, string> = { ansicht: 'restaurants', fenster: 'neu-restaurant' };
   if (link) shareParams.link = link;
   if (name) shareParams.name = name;
-  return <Redirect href={{ pathname: '/rezepte', params: shareParams }} />;
+  return <Redirect href={{ pathname: '/erleben', params: shareParams }} />;
 }

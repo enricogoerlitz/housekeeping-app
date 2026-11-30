@@ -177,7 +177,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   // On "Restaurants" the "+" creates a restaurant at once (spec 0054, REQ-002).
   const header = (
     <ScreenHeader
-      title="Essen"
+      title="Erleben"
       backLabel={fromOther ? origin.label : undefined}
       onBack={fromOther ? origin.back : undefined}
       right={

@@ -84,7 +84,7 @@ export function CookingScreen() {
   const leave = () => {
     if (router.canGoBack()) router.back();
     else if (id) router.replace({ pathname: '/rezept/[id]', params: { id } });
-    else router.replace('/rezepte');
+    else router.replace('/erleben');
   };
 
   if (!recipe) {
@@ -93,7 +93,7 @@ export function CookingScreen() {
         <EmptyState icon="book-open" title="Dieses Rezept gibt es nicht mehr">
           <Button
             label="Zu Essen"
-            onPress={() => router.replace('/rezepte')}
+            onPress={() => router.replace('/erleben')}
             testID="cooking-not-found-back"
           />
         </EmptyState>

@@ -101,7 +101,7 @@ export function RestaurantDetail(props: RestaurantDetailProps) {
             // AC-029: next to the list back to the grid, keeping search and filter.
             onPress={
               props.onClose ??
-              (() => router.replace({ pathname: '/rezepte', params: { ansicht: 'restaurants' } }))
+              (() => router.replace({ pathname: '/erleben', params: { ansicht: 'restaurants' } }))
             }
             testID="restaurant-not-found-back"
           />
