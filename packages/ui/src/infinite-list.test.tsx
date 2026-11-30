@@ -383,4 +383,3 @@ describe('InfiniteList and the keyboard (spec 0070, REQ-010)', () => {
     input.remove();
   });
 });
-
