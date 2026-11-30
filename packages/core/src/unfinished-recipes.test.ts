@@ -103,7 +103,15 @@ describe('REQ-002: the quick chip "Unfertig"', () => {
   it('AC-006: without unfinished recipes the chip is left out while it is off', () => {
     const values = shownQuickFilters(EMPTY_RECIPE_LIST_FILTER, 0).map((chip) => chip.value);
     expect(values).not.toContain('unfinished');
-    expect(values).toEqual(['favorites', 'fast', 'vegetarian', 'vegan', 'fitsAll', 'rare']);
+    expect(values).toEqual([
+      'favorites',
+      'selection',
+      'fast',
+      'vegetarian',
+      'vegan',
+      'fitsAll',
+      'rare',
+    ]);
   });
 
   it('AC-007: "Unfertig" and "Vegan" count as two filters', () => {

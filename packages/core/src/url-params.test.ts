@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_RECIPE_LIST_FILTER } from './recipe-list';
 import { EMPTY_RESTAURANT_LIST_FILTER } from './restaurant-list';
 import {
+  activityListFromParams,
+  activityListToParams,
   calendarFromParams,
   cookingStepFromParam,
   PAGE_PARAMS,
@@ -202,6 +204,7 @@ describe('recipe list in the address', () => {
         fitsAll: true,
         rare: true,
         unfinished: true,
+        selection: true,
         courses: ['main' as const, 'side' as const],
         cuisines: ['italienisch'],
         tags: ['ofen'],
@@ -224,6 +227,7 @@ describe('restaurant list in the address', () => {
         priceLevels: [1, 2] as (1 | 2)[],
         tags: [],
         minRating: 4 as const,
+        selection: false,
       },
       sort: 'rating' as const,
     };
@@ -242,6 +246,50 @@ describe('restaurant list in the address', () => {
         .sortierung,
     ).toBeUndefined();
     expect(restaurantListFromParams({ sortierung: 'haeufig' }).sort).toBe('title');
+  });
+});
+
+describe('"Auswahl" and "Neu" in the address (spec 0070, AC-032, AC-033)', () => {
+  it('AC-033: "auswahl=1" is the filter "Auswahl" of recipes and restaurants', () => {
+    const values = readPageParams('rezepte', { auswahl: '1' }).values;
+    expect(recipeListFromParams(values).filter.selection).toBe(true);
+    expect(restaurantListFromParams(values).filter.selection).toBe(true);
+    expect(
+      restaurantListToParams({
+        query: '',
+        filter: { ...EMPTY_RESTAURANT_LIST_FILTER, selection: true },
+        sort: 'title',
+      }).auswahl,
+    ).toBe('1');
+  });
+
+  it('AC-032: "sortierung=neu" is "Neu" for restaurants', () => {
+    expect(restaurantListFromParams({ sortierung: 'neu' }).sort).toBe('new');
+    expect(
+      restaurantListToParams({ query: '', filter: EMPTY_RESTAURANT_LIST_FILTER, sort: 'new' })
+        .sortierung,
+    ).toBe('neu');
+  });
+
+  it('AC-034: the activity list survives the round trip, the kind as an id or "ohne"', () => {
+    const id = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+    for (const kind of [id, 'none'] as const) {
+      const state = {
+        query: 'kletter',
+        filter: { favorites: true, selection: true, kind, minRating: 4 as const },
+        sort: 'random' as const,
+      };
+      const href = pageHref('/erleben', 'rezepte', {
+        ansicht: 'aktivitaeten',
+        ...activityListToParams(state),
+      });
+      expect(activityListFromParams(readPageParams('rezepte', rawOf(href)).values)).toEqual(state);
+    }
+    expect(activityListFromParams({}).sort).toBe('name');
+    expect(activityListFromParams({}, 'new').sort).toBe('new');
+    expect(readPageParams('rezepte', { aktivitaetsart: 'kultur' }).values.aktivitaetsart).toBe(
+      undefined,
+    );
   });
 });
 

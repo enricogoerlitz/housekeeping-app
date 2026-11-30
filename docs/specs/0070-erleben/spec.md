@@ -36,6 +36,9 @@ Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Der
   sofort im Reiter Auswahl, auch bei Nadja nach dem Sync
 - AC-003: Angenommen 5 Einträge in der Auswahl · Wenn Enrico „Auswahl leeren“ tippt · Dann ist sie leer und
   „Rückgängig“ holt alle 5 zurück
+- AC-036: Angenommen die Auswahl ist leer · Wenn Enrico „Erleben“ öffnet · Dann gibt es keinen Reiter „Auswahl“; mit
+  3 Einträgen heißt er „Auswahl 3“ (Enrico, 30.11.). Wer gerade im Reiter steht und ihn leert, sieht ihn bis zum
+  Verlassen weiter (leerer Hinweis und „Rückgängig“); `?ansicht=auswahl` bei leerer Auswahl zeigt Rezepte
 - AC-031: Angenommen „Lasagne“ steht in der Auswahl · Wenn Enrico in ihrer Zeile „Einplanen“ tippt und Mi 3.12.
   Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender, bleibt in der Auswahl und die Zeile zeigt „eingeplant Mi
   3.12.“ (ohne Tag: „vorgemerkt“); offline ist „Einplanen“ gesperrt
@@ -43,9 +46,21 @@ Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Der
 **REQ-003 — Zufall überall.** Restaurants und Aktivitäten bekommen die Sortierung „Zufall“ mit „Neu mischen“ wie
 Rezepte.
 
+- AC-032: Angenommen Aktivitäten, Sortierung „Zufall“ · Wenn Enrico „Neu mischen“ tippt · Dann stehen dieselben
+  Aktivitäten in neuer Reihenfolge; Restaurants und Aktivitäten haben dazu „Neu“ (zuletzt angelegt zuerst) wie Rezepte
+- AC-035: Angenommen Rezepte, Suche „Curry“, Sortierung „Zufall“ · Wenn Enrico „Neu mischen“ tippt · Dann stehen
+  dieselben Treffer in neuer Reihenfolge (Enrico, 30.11.); mit einer anderen Sortierung ordnet die Suche weiter nach
+  Treffer (ersetzt Spec 0036, AC-002, nur für „Zufall“)
+
 **REQ-004 — Filter.** Jede Liste filtert nach „In Auswahl“. Aktivitäten zusätzlich nach Art (inkl. „ohne Art“).
 Am Desktop versteht die Suchleiste Filter-Wörter wie Gmail („küche:deutsch“, „art:kultur“) mit Vorschlägen beim
 Tippen; am Handy bleiben die Chips.
+
+- AC-033: Angenommen „Lasagne“ und „Bouldern“ stehen in der Auswahl · Wenn Enrico in Rezepten bzw. Aktivitäten den
+  Schnellfilter „Auswahl“ tippt · Dann zeigt die Liste nur Lasagne bzw. Bouldern, die Adresse trägt `auswahl=1`; leere
+  Auswahl → Hinweis „Nichts in der Auswahl“ mit „Alle zeigen“
+- AC-034: Angenommen Aktivitäten mit Art „Kultur“, „Sport“ und eine ohne Art · Wenn Enrico im Menü „Art“ „Ohne Art“
+  wählt · Dann steht nur die Aktivität ohne Art in der Liste; „Alle Arten“ zeigt wieder alle
 
 - AC-004: Angenommen Desktop · Wenn Enrico „küche:deu“ tippt · Dann schlägt die Suche „Küche: Deutsch“ vor und setzt
   den Filter als Chip
@@ -114,8 +129,12 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       zuerst rot), api `selection.backend.test.ts` (zuerst rot); Playwright Desktop und Handy. Einplanen je Zeile
       (AC-031): Kalender-Plus öffnet das gewohnte Einplanen-Fenster, Zeile zeigt „eingeplant Mo 30.11.“; Nachweis:
       core `selection.test.ts` (5, zuerst rot), Playwright Desktop hell und Handy dunkel
-- [ ] 3. Zufall für Restaurants und Aktivitäten
+- [x] 3. Zufall für Restaurants und Aktivitäten (AC-032, AC-035) – Aktivitäten mit Zufall + „Neu mischen“, Restaurants
+      und Aktivitäten mit „Neu“; Zufall mischt auch Suchtreffer (alle drei Reiter). Nachweis: core `activities.test.ts`,
+      `restaurant-list.test.ts`, `recipe-list.test.ts` (`orderRecipeResults`), zuerst rot
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
+      – erledigt: „Auswahl“ als Schnellchip und im Filterbereich aller Reiter (`auswahl=1`, AC-033), Art mit „Ohne Art“
+      (`aktivitaetsart`, AC-034), Reiter „Auswahl n“ nur mit Inhalt (AC-036); offen: Gmail-Filter, Scrollen
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
@@ -131,7 +150,15 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - **REQ-009 — Gleiche Filter und Sortierungen.** Rezepte, Restaurants und Aktivitäten haben dieselben allgemeinen
   Sortierungen (A–Z, Neu, Bewertung, Zufall + Neu mischen, zuletzt) und Filter (Favoriten, Auswahl, …); nur
   Bereichsspezifisches unterscheidet sich. Entscheidung: ein gemeinsamer Baustein für die Listenleiste.
-- Aufgaben: [ ] 9. Gemeinsame Sortier-/Filterleiste für alle drei Listen (REQ-009).
+- Aufgaben: [x] 9. Gemeinsame Sortier-/Filterleiste für alle drei Listen (REQ-009) – Aktivitäten nutzen jetzt
+  `FilterBar` mit Filterbereich (Schnell, Art, Bewertung), Adresse und gemerkter Sortierung wie Restaurants
+  (`activity-list-state.ts`). Nachweis: core `url-params.test.ts` (Hin und zurück), Playwright Desktop hell und Handy
+  dunkel: gleiche Sortiermenüs, „Neu mischen“ mit Suche, Favoriten/Auswahl/Bewertung/Neu in jedem Reiter.
+- Gemeinsam heißt (Enrico, 30.11.): Sortierungen Zuletzt (gekocht/besucht), Bewertung, Neu, A–Z, Zufall + „Neu
+  mischen“ (auch bei Suche); Filter Favoriten, Auswahl, Bewertung (ab 4 / 4,5 ★) in jedem Reiter, gleich bedient
+  (Schnellchips, Filterknopf mit Zahl, aktive Werte als Chips mit ✕, Zurücksetzen). Nur Bereichseigenes weicht ab
+  (Rezepte: Küche, Zeit, Lange nicht gekocht …; Restaurants: Küche, Preis; Aktivitäten: Art, Merken). Vor dem
+  Preview prüft der Agent jeden Reiter darauf.
 
 ## Nachtrag 29.11.2026 abends (Enrico, iPhone, freigegeben)
 

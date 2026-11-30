@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  EMPTY_ACTIVITY_LIST_FILTER,
+  type ActivityListFilter,
+  type ActivitySort,
+} from './activities';
 import { parseISODate, toISODate } from './dates';
 import type { CalendarView } from './calendar';
 import {
@@ -105,7 +110,7 @@ const COURSE_SLUGS = {
   snack: 'snack',
   drink: 'getraenk',
 } as const satisfies Record<Course, string>;
-const RESTAURANT_SORT_SLUGS = ['zuletzt', 'bewertung', 'name', 'zufall'] as const;
+const RESTAURANT_SORT_SLUGS = ['zuletzt', 'bewertung', 'neu', 'name', 'zufall'] as const;
 const values = <T extends Record<string, string>>(slugs: T) =>
   Object.values(slugs) as [T[keyof T], ...T[keyof T][]];
 const invert = <K extends string, V extends string>(slugs: Record<K, V>): Record<V, K> =>
@@ -156,6 +161,10 @@ export const PAGE_PARAMS = {
     selten: one(Flag),
     /** Only unfinished recipes (spec 0061, REQ-002). */
     unfertig: one(Flag),
+    /** Only what is in the "Auswahl" (spec 0070, AC-033), in every view of "Erleben". */
+    auswahl: one(Flag),
+    /** The kind of the view "Aktivitäten": its id, or "ohne" (spec 0070, AC-034). */
+    aktivitaetsart: one(z.union([Uuid, z.literal('ohne')])),
     gang: many(oneOf(values(COURSE_SLUGS))),
     kueche: many(Text),
     /** Tag keys, all of them must fit (spec 0037, REQ-006). */
@@ -443,6 +452,7 @@ export function recipeListFromParams(
     fitsAll: values['fuer-alle'] === '1',
     rare: values.selten === '1',
     unfinished: values.unfertig === '1',
+    selection: values.auswahl === '1',
     courses: (values.gang ?? []).map((slug) => COURSE_OF[slug]),
     cuisines: values.kueche ?? [],
     tags: values.schlagwort ?? [],
@@ -468,6 +478,7 @@ export function recipeListToParams(state: RecipeListAddressState): PageParams<'r
     'fuer-alle': filter.fitsAll ? '1' : undefined,
     selten: filter.rare ? '1' : undefined,
     unfertig: filter.unfinished ? '1' : undefined,
+    auswahl: filter.selection ? '1' : undefined,
     gang: filter.courses.map((course) => COURSE_SLUGS[course]),
     kueche: [...filter.cuisines],
     schlagwort: [...filter.tags],
@@ -487,12 +498,14 @@ export interface RestaurantListAddressState {
 const RESTAURANT_SORT_OF: Record<string, RestaurantListSort> = {
   zuletzt: 'lastVisit',
   bewertung: 'rating',
+  neu: 'new',
   name: 'title',
   zufall: 'random',
 };
 const RESTAURANT_SORT_SLUG: Record<RestaurantListSort, (typeof RESTAURANT_SORT_SLUGS)[number]> = {
   lastVisit: 'zuletzt',
   rating: 'bewertung',
+  new: 'neu',
   title: 'name',
   random: 'zufall',
 };
@@ -505,6 +518,7 @@ export function restaurantListFromParams(
   const filter: RestaurantListFilter = {
     ...EMPTY_RESTAURANT_LIST_FILTER,
     favorites: values.favoriten === '1',
+    selection: values.auswahl === '1',
     cuisines: values.kueche ?? [],
     tags: values.schlagwort ?? [],
     priceLevels: (values.preis ?? []).map((level) => Number(level) as PriceLevel),
@@ -526,12 +540,77 @@ export function restaurantListToParams(state: RestaurantListAddressState): PageP
   return {
     suche: state.query.trim() === '' ? undefined : state.query,
     favoriten: filter.favorites ? '1' : undefined,
+    auswahl: filter.selection ? '1' : undefined,
     kueche: [...filter.cuisines],
     schlagwort: [...filter.tags],
     bewertung: filter.minRating ? (String(filter.minRating) as '4' | '4.5') : undefined,
     preis: filter.priceLevels.map((level) => String(level) as '1' | '2' | '3' | '4'),
     sortierung:
       state.sort === DEFAULT_RESTAURANT_SORT ? undefined : RESTAURANT_SORT_SLUG[state.sort],
+  };
+}
+
+// ---------- Activity list ----------
+
+export interface ActivityListAddressState {
+  query: string;
+  filter: ActivityListFilter;
+  sort: ActivitySort;
+}
+
+const ACTIVITY_SORT_OF: Record<string, ActivitySort> = {
+  zuletzt: 'recent',
+  bewertung: 'rating',
+  neu: 'new',
+  name: 'name',
+  zufall: 'random',
+};
+const ACTIVITY_SORT_SLUG = {
+  recent: 'zuletzt',
+  rating: 'bewertung',
+  new: 'neu',
+  name: 'name',
+  random: 'zufall',
+} as const satisfies Record<ActivitySort, (typeof RESTAURANT_SORT_SLUGS)[number]>;
+const DEFAULT_ACTIVITY_SORT: ActivitySort = 'name';
+
+/**
+ * Search, filter and sort of "Erleben → Aktivitäten" from the address, the same parameters as
+ * restaurants (spec 0070, REQ-009) plus "aktivitaetsart" (AC-034).
+ */
+export function activityListFromParams(
+  values: PageParams<'rezepte'>,
+  storedSort: ActivitySort = DEFAULT_ACTIVITY_SORT,
+): ActivityListAddressState {
+  const filter: ActivityListFilter = {
+    ...EMPTY_ACTIVITY_LIST_FILTER,
+    favorites: values.favoriten === '1',
+    selection: values.auswahl === '1',
+  };
+  if (values.aktivitaetsart) {
+    filter.kind = values.aktivitaetsart === 'ohne' ? 'none' : values.aktivitaetsart;
+  }
+  if (values.bewertung) filter.minRating = Number(values.bewertung) as MinRating;
+  return {
+    query: values.suche ?? '',
+    filter,
+    sort:
+      values.sortierung === undefined
+        ? storedSort
+        : (ACTIVITY_SORT_OF[values.sortierung] ?? DEFAULT_ACTIVITY_SORT),
+  };
+}
+
+/** The address values of the activity list; undefined clears the parameter. */
+export function activityListToParams(state: ActivityListAddressState): PageParams<'rezepte'> {
+  const { filter } = state;
+  return {
+    suche: state.query.trim() === '' ? undefined : state.query,
+    favoriten: filter.favorites ? '1' : undefined,
+    auswahl: filter.selection ? '1' : undefined,
+    aktivitaetsart: filter.kind === 'none' ? 'ohne' : filter.kind,
+    bewertung: filter.minRating ? (String(filter.minRating) as '4' | '4.5') : undefined,
+    sortierung: state.sort === DEFAULT_ACTIVITY_SORT ? undefined : ACTIVITY_SORT_SLUG[state.sort],
   };
 }
 
@@ -545,6 +624,8 @@ export const FOOD_LIST_CLEARED: PageParams<'rezepte'> = {
   'fuer-alle': undefined,
   selten: undefined,
   unfertig: undefined,
+  auswahl: undefined,
+  aktivitaetsart: undefined,
   gang: undefined,
   kueche: undefined,
   schlagwort: undefined,

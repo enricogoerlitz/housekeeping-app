@@ -6,12 +6,12 @@ import {
   useRecipeBook,
   useRecipes,
   useToday,
+  useSelectionItems,
 } from '@housekeeping/api';
 import {
   activeFilterChips,
   activeFilterCount,
   applyRecipeListFilter,
-  canReshuffle,
   cookingHistory,
   cuisineFacets,
   tagFacets,
@@ -27,8 +27,10 @@ import {
   removeFilterChip,
   searchRecipes,
   shownQuickFilters,
-  sortRecipeList,
+  orderRecipeResults,
+  selectedIdsOf,
   toggleQuickFilter,
+  type QuickFilter,
   unfinishedCount,
   unfinishedListLabel,
   withCookingHistory,
@@ -62,6 +64,7 @@ import {
   useBreakpoint,
   openKeyboardNow,
   useTabPreview,
+  type IconName,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -134,6 +137,12 @@ const QUICK_VIEW_CLEARED: FoodParams = {
   variante: undefined,
 };
 
+// The common chips carry the same symbols in every list of "Erleben" (spec 0070, REQ-009).
+const QUICK_CHIP_ICONS: Partial<Record<QuickFilter, IconName>> = {
+  favorites: 'heart',
+  selection: 'circle-plus',
+};
+
 /**
  * "Essen": view tabs "Rezepte · Restaurants", and for recipes one search and filter row over an
  * endless grid of tiles (spec 0008, REQ-001 to REQ-004), or a list (spec 0038). A tile opens the
@@ -156,6 +165,8 @@ export function RecipesScreen() {
   const me = useCurrentMember();
   const today = useToday();
   const list = useRecipeListState();
+  const selection = useSelectionItems();
+  const selectedIds = useMemo(() => selectedIdsOf(selection, 'recipe'), [selection]);
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
@@ -203,10 +214,22 @@ export function RecipesScreen() {
       articlesById,
       today,
       ...book,
+      selectedIds,
     });
-    // With a query the search ranking wins; without one the chosen sort applies.
-    return query.trim() ? filtered : sortRecipeList(filtered, sort, shuffle);
-  }, [query, recipes, articlesById, filter, me.id, members, today, sort, shuffle, book]);
+    return orderRecipeResults(filtered, query, sort, shuffle);
+  }, [
+    query,
+    recipes,
+    articlesById,
+    filter,
+    me.id,
+    members,
+    today,
+    sort,
+    shuffle,
+    book,
+    selectedIds,
+  ]);
 
   // With the switch on, a typed query is searched after a short pause; off, nothing is sent.
   // Without the AI switch in code the stored setting stays on the device but has no effect
@@ -217,7 +240,7 @@ export function RecipesScreen() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
-  const view: FoodView =
+  const addressedView: FoodView =
     params.ansicht === 'restaurants'
       ? 'restaurants'
       : params.ansicht === 'aktivitaeten'
@@ -225,6 +248,19 @@ export function RecipesScreen() {
         : params.ansicht === 'auswahl'
           ? 'selection'
           : 'recipes';
+  // Spec 0070, AC-036: "Auswahl" is a tab only while it holds something, then with its number. It
+  // stays while open even when emptied there (empty state and "Rückgängig"); an address with
+  // an empty selection shows the recipes.
+  const [selectionKept, setSelectionKept] = useState(false);
+  const keepSelection = addressedView === 'selection' && (selection.length > 0 || selectionKept);
+  if (keepSelection !== selectionKept) setSelectionKept(keepSelection);
+  const view: FoodView =
+    addressedView === 'selection' && !keepSelection ? 'recipes' : addressedView;
+  const views = FOOD_VIEWS.flatMap((entry) => {
+    if (entry.value !== 'selection') return [entry];
+    if (selection.length === 0) return keepSelection ? [entry] : [];
+    return [{ ...entry, label: `${entry.label} ${selection.length}` }];
+  });
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
@@ -243,13 +279,13 @@ export function RecipesScreen() {
       label="Rezepte, Restaurants, Aktivitäten oder Auswahl"
       value={view}
       onChange={changeView}
-      options={FOOD_VIEWS}
+      options={views}
       testID="food-switch"
     />
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
   // the content, as it was left (spec 0034, REQ-007).
-  const swipe = tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
+  const swipe = tabSwipe(views, view, changeView, (next) => (
     <PagePreview
       page="rezepte"
       params={{
@@ -418,7 +454,7 @@ export function RecipesScreen() {
       }
       chips={
         <>
-          {canReshuffle(sort, query) ? (
+          {sort === 'random' ? (
             <Chip
               label="Neu mischen"
               icon="refresh-cw"
@@ -441,6 +477,7 @@ export function RecipesScreen() {
             <Chip
               key={chip.value}
               label={chip.label}
+              icon={QUICK_CHIP_ICONS[chip.value]}
               selected={isQuickFilterActive(filter, chip.value)}
               onPress={() => list.setFilter(toggleQuickFilter(filter, chip.value))}
               testID={`recipe-quick-${chip.value}`}

@@ -29,6 +29,8 @@ export interface RestaurantListFilter {
   tags: string[];
   /** The own rating from this value on. */
   minRating?: MinRating;
+  /** Only what is in the household's "Auswahl" (spec 0070, AC-033). */
+  selection: boolean;
 }
 
 export const EMPTY_RESTAURANT_LIST_FILTER: RestaurantListFilter = {
@@ -36,6 +38,7 @@ export const EMPTY_RESTAURANT_LIST_FILTER: RestaurantListFilter = {
   cuisines: [],
   priceLevels: [],
   tags: [],
+  selection: false,
 };
 
 /**
@@ -50,6 +53,11 @@ export function restaurantMatches(query: string, restaurant: Restaurant): boolea
 }
 
 /** The quick chip "Favoriten". */
+/** The quick chip "Auswahl" (spec 0070, AC-033). */
+export function toggleRestaurantSelection(filter: RestaurantListFilter): RestaurantListFilter {
+  return { ...filter, selection: !filter.selection };
+}
+
 export function toggleRestaurantFavorites(filter: RestaurantListFilter): RestaurantListFilter {
   return { ...filter, favorites: !filter.favorites };
 }
@@ -58,6 +66,7 @@ export function toggleRestaurantFavorites(filter: RestaurantListFilter): Restaur
 export function restaurantFilterCount(filter: RestaurantListFilter): number {
   return (
     Number(filter.favorites) +
+    Number(filter.selection) +
     filter.cuisines.length +
     filter.priceLevels.length +
     filter.tags.length +
@@ -125,11 +134,13 @@ export function applyRestaurantListFilter(
   restaurants: readonly Restaurant[],
   filter: RestaurantListFilter,
   me: Id,
+  selectedIds: ReadonlySet<Id> = new Set(),
 ): Restaurant[] {
   const cuisines = new Set(filter.cuisines);
   const { minRating } = filter;
   return restaurants.filter((restaurant) => {
     if (filter.favorites && !restaurant.favoriteOf.includes(me)) return false;
+    if (filter.selection && !selectedIds.has(restaurant.id)) return false;
     if (cuisines.size > 0 && !cuisines.has(cuisineKey(restaurant.cuisine ?? ''))) return false;
     if (
       filter.priceLevels.length > 0 &&
@@ -143,12 +154,13 @@ export function applyRestaurantListFilter(
   });
 }
 
-export type RestaurantListSort = 'lastVisit' | 'rating' | 'title' | 'random';
+export type RestaurantListSort = 'lastVisit' | 'rating' | 'new' | 'title' | 'random';
 
 /** The sort menu in this order; "A–Z" stays the default (REQ-005). */
 export const RESTAURANT_SORTS: readonly { value: RestaurantListSort; label: string }[] = [
   { value: 'lastVisit', label: 'Zuletzt besucht' },
   { value: 'rating', label: 'Bewertung' },
+  { value: 'new', label: 'Neu' },
   { value: 'title', label: 'A–Z' },
   { value: 'random', label: 'Zufall' },
 ];
@@ -191,6 +203,7 @@ export function sortRestaurantList(
   const compare: Record<Exclude<RestaurantListSort, 'random'>, typeof byName> = {
     lastVisit: (a, b) => (lastVisit.get(b.id) ?? '').localeCompare(lastVisit.get(a.id) ?? ''),
     rating: (a, b) => (b.ratings[context.me] ?? 0) - (a.ratings[context.me] ?? 0),
+    new: (a, b) => b.createdAt.localeCompare(a.createdAt),
     title: () => 0,
   };
   return [...restaurants].sort((a, b) => compare[sort](a, b) || byName(a, b));

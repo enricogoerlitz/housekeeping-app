@@ -171,9 +171,10 @@ export interface ActivityEmptyState {
 export function activityEmptyState(
   query: string,
   remember: RememberFilter,
-  favoritesOnly: boolean,
+  /** Any filter of the panel or its chips is on (spec 0070, REQ-009; before only "Favoriten"). */
+  filtered: boolean,
 ): ActivityEmptyState {
-  const showAll = favoritesOnly || remember !== 'all';
+  const showAll = filtered || remember !== 'all';
   const shown = query.trim();
   if (shown !== '') {
     return {
@@ -182,7 +183,7 @@ export function activityEmptyState(
       showAll,
     };
   }
-  if (favoritesOnly || remember === 'all') {
+  if (filtered || remember === 'all') {
     return { title: 'Keine Aktivitäten für diese Filter', showAll };
   }
   const label = REMEMBER_FILTERS.find((entry) => entry.value === remember)?.label ?? '';

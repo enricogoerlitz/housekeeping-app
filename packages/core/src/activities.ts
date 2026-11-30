@@ -1,6 +1,7 @@
 import { visitsOf } from './meal-plan';
+import { minRatingLabel, orderByShuffle, type MinRating } from './recipe-list';
 import { fuzzyIncludes, normalizeText } from './text';
-import type { Activity, Id, ISODate, MealPlanEntry } from './types';
+import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from './types';
 
 /**
  * An existing activity with the same normalised name ("bouldern" → "Bouldern"). Same rule as the
@@ -23,13 +24,18 @@ export function activityMatches(query: string, activity: Activity): boolean {
   );
 }
 
-export type ActivitySort = 'name' | 'rating' | 'recent';
+export type ActivitySort = 'recent' | 'rating' | 'new' | 'name' | 'random';
 
-/** The sort menu, with the same words as for restaurants (spec 0031, REQ-021). */
+/**
+ * The sort menu, with the same words and order as for restaurants (spec 0031, REQ-021; "Neu" and
+ * "Zufall" from spec 0070, REQ-003).
+ */
 export const ACTIVITY_SORTS: readonly { value: ActivitySort; label: string }[] = [
-  { value: 'name', label: 'A–Z' },
-  { value: 'rating', label: 'Bewertung' },
   { value: 'recent', label: 'Zuletzt besucht' },
+  { value: 'rating', label: 'Bewertung' },
+  { value: 'new', label: 'Neu' },
+  { value: 'name', label: 'A–Z' },
+  { value: 'random', label: 'Zufall' },
 ];
 
 export interface ActivitySortContext {
@@ -37,6 +43,8 @@ export interface ActivitySortContext {
   /** The meal plan; what was done is an activity entry up to today (visitsOf). */
   entries: MealPlanEntry[];
   today: ISODate;
+  /** The stored random order for "Zufall". */
+  shuffle: readonly Id[];
 }
 
 /**
@@ -48,6 +56,7 @@ export function sortActivities(
   sort: ActivitySort,
   context: ActivitySortContext,
 ): Activity[] {
+  if (sort === 'random') return orderByShuffle(activities, context.shuffle, (entry) => entry.name);
   const daysSince = new Map(
     sort === 'recent'
       ? activities.map((activity) => [
@@ -59,6 +68,7 @@ export function sortActivities(
   );
   const compare = (a: Activity, b: Activity): number => {
     if (sort === 'rating') return (b.ratings[context.me] ?? 0) - (a.ratings[context.me] ?? 0);
+    if (sort === 'new') return b.createdAt.localeCompare(a.createdAt);
     if (sort === 'recent') {
       const daysA = daysSince.get(a.id) ?? Number.POSITIVE_INFINITY;
       const daysB = daysSince.get(b.id) ?? Number.POSITIVE_INFINITY;
@@ -67,4 +77,88 @@ export function sortActivities(
     return 0;
   };
   return [...activities].sort((a, b) => compare(a, b) || a.name.localeCompare(b.name, 'de'));
+}
+
+/**
+ * The filter of "Aktivitäten" (spec 0070, REQ-009): the common values of every list of "Erleben"
+ * (Favoriten, Auswahl, Bewertung) and its own "Art"; "Merken" stays apart (spec 0041).
+ */
+export interface ActivityListFilter {
+  /** Own favourites. */
+  favorites: boolean;
+  /** Only what is in the household's "Auswahl" (AC-033). */
+  selection: boolean;
+  /** A kind's id, "none" for activities without a kind (AC-034), undefined for all. */
+  kind?: Id | 'none';
+  /** The own rating from this value on, as for restaurants. */
+  minRating?: MinRating;
+}
+
+export const EMPTY_ACTIVITY_LIST_FILTER: ActivityListFilter = {
+  favorites: false,
+  selection: false,
+};
+
+/** The activities that pass every value of the filter, in the given order. */
+export function filterActivities(
+  activities: readonly Activity[],
+  filter: ActivityListFilter,
+  me: Id,
+  selectedIds: ReadonlySet<Id>,
+): Activity[] {
+  const { kind, minRating } = filter;
+  return activities.filter((activity) => {
+    if (filter.favorites && !activity.favoriteOf.includes(me)) return false;
+    if (filter.selection && !selectedIds.has(activity.id)) return false;
+    if (kind === 'none' && activity.kindId !== undefined) return false;
+    if (kind !== undefined && kind !== 'none' && activity.kindId !== kind) return false;
+    return minRating === undefined || (activity.ratings[me] ?? 0) >= minRating;
+  });
+}
+
+/** n in "Filter (n)": every active value, quick chips included. */
+export function activityFilterCount(filter: ActivityListFilter): number {
+  return (
+    Number(filter.favorites) +
+    Number(filter.selection) +
+    Number(filter.kind !== undefined) +
+    Number(filter.minRating !== undefined)
+  );
+}
+
+export type ActivityFilterChip =
+  | { kind: 'kind'; value: Id | 'none'; label: string }
+  | { kind: 'rating'; value: MinRating; label: string };
+
+/** Active values without a quick chip, with ✕: Art ("Ohne Art"), Bewertung. */
+export function activityFilterChips(
+  filter: ActivityListFilter,
+  kinds: readonly ActivityKind[],
+): ActivityFilterChip[] {
+  const chips: ActivityFilterChip[] = [];
+  if (filter.kind !== undefined) {
+    const label =
+      filter.kind === 'none'
+        ? 'Ohne Art'
+        : (kinds.find((entry) => entry.id === filter.kind)?.name ?? 'Art');
+    chips.push({ kind: 'kind', value: filter.kind, label });
+  }
+  if (filter.minRating !== undefined) {
+    chips.push({
+      kind: 'rating',
+      value: filter.minRating,
+      label: minRatingLabel(filter.minRating),
+    });
+  }
+  return chips;
+}
+
+export function removeActivityFilterChip(
+  filter: ActivityListFilter,
+  chip: ActivityFilterChip,
+): ActivityListFilter {
+  const next = { ...filter };
+  if (chip.kind === 'kind') delete next.kind;
+  else delete next.minRating;
+  return next;
 }
