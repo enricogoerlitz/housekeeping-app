@@ -70,6 +70,7 @@ import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { usePageParams } from '@/lib/url-state';
 
 import { useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { rememberBrowseOrder } from '@/lib/browse-order';
 
 import { ActivityDetail } from './activity-detail';
 import { ActivityFilterPanel } from './activity-filter-panel';
@@ -168,6 +169,11 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   }, [isWide, addressed, replace, router]);
   // From a new activity on to it: the window leaves the address first.
   const open = (activityId: Id) => {
+    // From the list: the activity's page swipes through it in this order (spec 0070, AC-040).
+    rememberBrowseOrder(
+      'activities',
+      results.map((activity) => activity.id),
+    );
     if (listView.quick) address.replace({ fenster: undefined, aktivitaet: activityId });
     else {
       address.replace({ fenster: undefined });

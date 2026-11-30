@@ -144,14 +144,37 @@ export function Text({ ref, ...props }: TextProps) {
  * width that counts is the one the cut text has: cutting can change the box's own width (a title
  * that sizes to its content), which must not undo the cut (spec 0073, AC-008).
  */
+/**
+ * Titles cut before, with the width of their cut box: a title that mounts again (after a tab or
+ * day swipe) starts cut instead of showing two lines for a frame (spec 0070, AC-041).
+ */
+const cutTitles = new Map<string, number>();
+const CUT_TITLES_KEPT = 500;
+
+function rememberCut(text: string, width: number | undefined): void {
+  if (width === undefined) {
+    cutTitles.delete(text);
+    return;
+  }
+  cutTitles.delete(text);
+  cutTitles.set(text, width);
+  if (cutTitles.size > CUT_TITLES_KEPT) {
+    const oldest = cutTitles.keys().next().value;
+    if (oldest !== undefined) cutTitles.delete(oldest);
+  }
+}
+
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
   slack: number,
 ): { cut: boolean; onLayout: (event: LayoutChangeEvent) => void } | undefined {
-  const [cutAt, setCutAt] = useState<{ text: string; width?: number }>();
-  if (!enabled || Platform.OS !== 'web') return undefined;
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
+  const [cutAt, setCutAt] = useState<{ text: string; width?: number } | undefined>(() => {
+    const width = enabled ? cutTitles.get(text) : undefined;
+    return width === undefined ? undefined : { text, width };
+  });
+  if (!enabled || Platform.OS !== 'web') return undefined;
   const cut = cutAt !== undefined && cutAt.text === text;
   return {
     cut,
@@ -159,8 +182,13 @@ function useWholeWords(
       const width = event.nativeEvent.layout.width;
       if (cut) {
         // The first layout of the cut text gives its width; only a later change measures again.
-        if (cutAt.width === undefined) setCutAt({ text, width });
-        else if (width !== cutAt.width) setCutAt(undefined);
+        if (cutAt.width === undefined) {
+          setCutAt({ text, width });
+          rememberCut(text, width);
+        } else if (width !== cutAt.width) {
+          setCutAt(undefined);
+          rememberCut(text, undefined);
+        }
         return;
       }
       // On the web the layout event carries the text's element.

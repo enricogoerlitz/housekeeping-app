@@ -98,7 +98,7 @@ während der Bewegung; nichts blitzt auf oder lädt sichtbar neu (Enrico, 30.11.
 **REQ-006 — Karten mit Beschreibung.** Rezeptkarten (Kacheln) zeigen die ersten zwei Zeilen der Beschreibung; Titel
 lassen sich am Desktop auf der Detailseite markieren und kopieren.
 
-**REQ-007 — Links zur App öffnen die installierte App (Android).** Ein Link auf `house.kuschel-nest.de` (z. B. aus
+**REQ-007 — Links zur App öffnen die installierte App (Android).** Verworfen (Enrico, 30.11.). Ein Link auf `house.kuschel-nest.de` (z. B. aus
 WhatsApp oder einer geteilten Nachricht) öffnet am Handy die installierte App statt des Browsers. Android: über
 `launch_handler`/Link-Handling im Web-App-Manifest. iOS lässt das für Web-Apps nicht zu – dort öffnet weiter Safari (Review Z. 12).
 
@@ -172,7 +172,10 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Knopf immer bei nicht leerer Auswahl; Liste: ✓ streicht durch, 2 s später raus (`useCheckWindow` wie auf der
       Liste), Einplanen nimmt heraus, leer → Fenster zu; ⋯-Eintrag entfernt. Nachweis: Playwright Handy dunkel (Modus,
       Durchstreichen, Entfernen nach 2,6 s, Fenster schließt) und Desktop (Modus, Ecke auf der Aktivitätsseite)
-- [ ] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040)
+- [x] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040) – `browseSwipe` zeichnet die
+      Nachbarseite (`PagePreview`) beim Ziehen daneben; Aktivitäten merken jetzt die Listenreihenfolge. Nachweis:
+      Playwright mit Touch am Handy (Vorschau rechts daneben, nach dem Loslassen der Nachbar); im iPhone-Simulator
+      wirkte der Übergang nach dem Loslassen noch ungleichmäßig, OFFEN: Enrico prüft im Preview
 - [x] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041) – Ursache: nach dem Loslassen baut sich die
       Liste neu auf; expo-image blendete jedes Bild erneut ein (120 ms) und hält es im Web bis zum Ladeereignis
       verborgen (ein leeres Bild). Jetzt blendet ein Foto nur beim ersten Mal ein; ein schon gezeigtes steht im Web
@@ -181,11 +184,27 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
       Zeile mit der Zeit („Italienisch · 60 Min“). Nachweis: Playwright-Bilder Desktop und Handy
-- [ ] 7. Links öffnen die installierte App unter Android (AC-005)
+- [x] 7. ~~Links öffnen die installierte App unter Android (AC-005)~~ – verworfen (Enrico, 30.11.: brauchen wir nicht); REQ-007 verworfen
 - [x] 8. „Was kochen wir?“: „Rezept öffnen“ und einzeilige Beschreibung (AC-007 – AC-009) – Symbol „Rezept öffnen“ je
       Vorschlag (Handy in der App, sonst neuer Tab); Beschreibung einzeilig in Vorschlägen, Suche über „+“, Sammlungen,
       Rezeptliste (Liste, Karten) und Agent-Karten
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, pgTAP grün; e2e und Security-Check vor dem Release
+
+## Nachtrag 30.11.2026 nachmittags (Enrico, Simulator)
+
+- **AC-042 — ⋯ schaltet in den Auswahlmodus.** Angenommen der Auswahlmodus ist aus, Enrico ist auf der Seite eines
+  Rezepts, Restaurants oder einer Aktivität · Wenn er ⋯ „Zur Auswahl hinzufügen“ wählt · Dann steht es in der Auswahl,
+  der Modus ist an (✓ auf dem Foto) und ein Hinweis sagt „Zur Auswahl hinzugefügt · Auswahlmodus an“; schon
+  ausgewählt heißt der Eintrag „Auswahlmodus einschalten“; im Modus hat ⋯ keinen Eintrag (ergänzt AC-037).
+- **AC-043 — Glocke am Handy nur bei Mitteilungen.** Angenommen Handy und nichts steht an · Wenn eine Startseite
+  erscheint · Dann steht keine Glocke in der Kopfzeile; mit einer Mitteilung erscheint sie mit Zahl; am Desktop
+  bleibt sie immer (ändert Spec 0051, REQ-003, nur Handy).
+- **AC-044 — Leeren beendet den Modus.** Angenommen Auswahlmodus an, 3 Einträge · Wenn Enrico „Auswahl leeren“ tippt ·
+  Dann ist die Auswahl leer und der Modus aus; „Rückgängig“ holt Einträge und Modus zurück.
+- **AC-041 (erweitert) — auch auf der Übersicht.** Wischt Enrico auf der Übersicht zwischen Tagen (z. B. vom 1. zurück
+  auf den 30.), blitzen weder Fotos noch Titel mit Zusatz („Eislaufen (Hohenschönhausen)“) auf: ein Titel, der schon
+  einmal auf eine Zeile gekürzt war, beginnt beim erneuten Aufbau gekürzt (ui `primitives.test.tsx`, zuerst rot).
+- Aufgaben: [x] 15. Übersicht ohne Aufblitzen (AC-041). [x] 12. ⋯ „Zur Auswahl hinzufügen“ außerhalb des Modus (AC-042). [x] 13. Glocke am Handy (AC-043). [x] 14. Leeren beendet den Modus (AC-044).
 
 ## Nachtrag 29.11.2026 (Review 0003, freigegeben)
 

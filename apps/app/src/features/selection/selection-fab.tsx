@@ -1,6 +1,6 @@
 import { useSelectionItems } from '@housekeeping/api';
 import { noticeBadge } from '@housekeeping/core';
-import { Fab, useBreakpoint, useKeyboard } from '@housekeeping/ui';
+import { Fab, useBreakpoint, useKeyboard, useTabPreview } from '@housekeeping/ui';
 
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -23,6 +23,8 @@ export function SelectionFab(props: { page: 'rezepte' | 'rezept' | 'restaurant' 
   const { isPhone } = useBreakpoint();
   const keyboard = useKeyboard();
   const assistant = useAssistant();
+  // A page drawn beside a swipe has no button of its own.
+  const preview = useTabPreview();
   const open = address.params.fenster === 'auswahl';
   const close = () => address.close({ fenster: undefined });
   // On phones it stands above the assistant's button when that one shows (tabs layout).
@@ -30,7 +32,7 @@ export function SelectionFab(props: { page: 'rezepte' | 'rezept' | 'restaurant' 
   const badge = items.length === 0 ? undefined : noticeBadge(items.length).count;
   return (
     <>
-      {badge === undefined || open || (isPhone && keyboard.open) ? null : (
+      {badge === undefined || open || preview || (isPhone && keyboard.open) ? null : (
         <Fab
           icon="clipboard-list"
           label={`Auswahl, ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}`}
@@ -41,7 +43,7 @@ export function SelectionFab(props: { page: 'rezepte' | 'rezept' | 'restaurant' 
           testID="selection-fab"
         />
       )}
-      {open ? <SelectionSheet onClose={close} /> : null}
+      {open && !preview ? <SelectionSheet onClose={close} /> : null}
     </>
   );
 }
