@@ -98,7 +98,9 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
 - [x] 1. Tab „Erleben“ mit vier Reitern, Aktivitäten umziehen (AC-001) – Rezepte · Restaurants · Aktivitäten (Auswahl
       mit Aufgabe 2); Aktivitäten sind der dritte Reiter (Adresse `/erleben?ansicht=aktivitaeten`, Detailseite im Stack
       von Erleben), „Verwalten“ verlinkt sie nicht mehr. Symbol „Herz mit Händen“ (Enrico, 30.11.). Ersetzt Spec 0024,
-      AC-030 (Aktivitäten unter Verwalten). Nachweis: core `url-params.test.ts` 0070 REQ-001 (zuerst rot);
+      AC-030 (Aktivitäten unter Verwalten). Kopf aufgeräumt (Enrico, 30.11.): „Arten“ steht als „Aktivitätsarten“ im
+      Verwalten-Menü (öffnet das Fenster über den Aktivitäten), das KI-Symbol fällt bei Aktivitäten und Restaurants weg
+      (zieht Spec 0069, Aufgabe 4 vor). Nachweis: core `url-params.test.ts` 0070 REQ-001 (zuerst rot);
       Playwright-Bilder Desktop und Handy
 - [ ] 2. Tabelle `selection_items`, Symbol „Auswahl“, Reiter Auswahl, leeren + Rückgängig (AC-002, AC-003)
 - [ ] 3. Zufall für Restaurants und Aktivitäten

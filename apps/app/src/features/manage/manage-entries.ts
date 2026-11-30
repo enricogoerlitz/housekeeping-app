@@ -22,13 +22,21 @@ export interface ManageGroup {
   entries: ManageEntry[];
 }
 
-// "Reisetaschen" (spec 0012) got its entry with its page (spec 0005, open question 1); "Aktivitäten"
-// has its own page under "Verwalten" (spec 0024, REQ-009).
+// "Reisetaschen" (spec 0012) got its entry with its page (spec 0005, open question 1); the activities
+// moved to "Erleben", their kinds stay here (spec 0070).
 const MANAGE_GROUPS: ManageGroup[] = [
   {
     key: 'plan',
     title: 'Planen',
     entries: [
+      {
+        // Spec 0070: the kinds of activities, like the other master data; the window opens over
+        // the activities of "Erleben".
+        key: 'activity-kinds',
+        label: 'Aktivitätsarten',
+        icon: 'layers',
+        href: { pathname: '/erleben', params: { ansicht: 'aktivitaeten', fenster: 'arten' } },
+      },
       {
         key: 'packing-bags',
         label: 'Reisetaschen',
