@@ -72,6 +72,17 @@ Ziehen); mit Maus bleibt es.
 
 Keine Änderung an Datenbank oder Gerätespeicher.
 
+## Nachtrag 30.11.2026 abends (Enrico, Preview)
+
+- **AC-032 — „Notiz“ in „Reise eintragen“ springt nicht.** Angenommen iPhone, „Reise eintragen“ offen · Wenn Enrico
+  auf „Notiz“ tippt · Dann gleitet das Fenster in einer Bewegung auf die Tastatur und das Feld steht darüber; kein
+  erstes Scrollen und kein zweites danach. Ursache: Der Inhalt wurde für das noch große Fenster ausgerichtet (ging
+  nicht, das Fenster war noch nicht scrollbar) und nach dem Gleiten ein zweites Mal. Jetzt richtet die App das Feld
+  für den Platz aus, an dem das Fenster auf der Tastatur stehen wird, gleitet dabei mit und misst erst nach dem
+  Gleiten nach. Gilt für alle Fenster am iPhone.
+- [x] Nachweis: ui `keyboard-reveal.test.ts` (AC-032, zuerst rot); Simulator-Video, Einzelbilder mit 10 fps: eine
+      Bewegung in ~0,3 s, danach steht das Feld.
+
 ## Umsetzung
 
 - [x] 1. Zutatengruppen im Kochmodus klappbar (AC-001 – AC-003) – jede Gruppe ist eine `Disclosure` (offen beim Öffnen

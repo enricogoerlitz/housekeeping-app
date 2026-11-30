@@ -210,13 +210,11 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - **AC-051 — Woche flackert nicht beim Ziehen der Fensterbreite.** Ein gekürzter Titel bleibt beim Ziehen gekürzt,
   solange sein längstes Wort nicht passt (Messung mit Canvas statt Probe-Anzeige).
 - AC-010 gilt auch für Aktivitäten (Ziehen der Liste schließt die Tastatur).
-- OFFEN: Springen beim Tippen auf „Notiz“ in „Reise eintragen“ (iPhone): im Simulator nachgestellt (Fenster springt
-  hoch, Inhalt scrollt zweimal); Ursache liegt im allgemeinen Tastatur-Verhalten der Fenster (iOS scrollt selbst, dann
-  das Fenster), eigener Punkt.
+- Springen beim Tippen auf „Notiz“ in „Reise eintragen“: behoben, siehe Spec 0073, AC-032.
 - Aufgaben: [x] 16. Tab-Leiste (AC-045). [x] 17. Platzhalter (AC-046). [x] 18. Kachel (AC-047). [x] 19. Filterwörter
   Hilfe, Handy, Tab (AC-048). [x] 20. Notiz wächst (AC-049). [x] 21. Rhythmus beim Einplanen und am Eintrag (AC-050).
-  [x] 22. Ziehen der Fensterbreite (AC-051). [x] 23. Aktivitäten: Tastatur beim Ziehen (AC-010). [ ] 24. Reise-Notiz
-  springt (OFFEN).
+  [x] 22. Ziehen der Fensterbreite (AC-051). [x] 23. Aktivitäten: Tastatur beim Ziehen (AC-010). [x] 24. Reise-Notiz
+  springt (Spec 0073, AC-032).
   Nachweis: ui `shell.test.tsx` (AC-045), `filter-bar.test.tsx` (AC-048), `list-drag-dismiss.test.tsx` (AC-010),
   `title-fit.test.ts` (AC-051), api `commands-activity-series.backend.test.ts` (AC-050) – jeweils zuerst rot;
   Playwright Handy: Kacheln, Filterwörter per Tipp, Tab-Leiste; Desktop: Tab übernimmt.
