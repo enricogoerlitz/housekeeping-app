@@ -222,3 +222,32 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   auch die Länge, nicht nur die Zahl der Nachrichten.
 - Aufgaben: [ ] 15. Markieren und Kopieren von Teilen (AC-025). [ ] 16. Nachrichtenlänge 300.000 Zeichen (AC-026,
   AC-027).
+
+## Nachtrag 30.11.2026 mittags (Enrico, vor der Freigabe der Umsetzung)
+
+Ziel geschärft: Der AI Agent wird Enricos Einstieg Nr. 1 für Rezepte anlegen, Massenbearbeitung und schnelle
+Recherche. Ergänzungen:
+
+- **REQ-021 — Agent liest die Datenbank verlässlich.** Was der Agent über seine Werkzeuge aus der Datenbank liest
+  (vor allem bei Massenbearbeitung), geht nicht verloren: Werkzeuge liefern vollständige, gut benannte Felder und
+  blättern statt zu kürzen, die Instruktion erklärt knapp, was wo steht und wie Massenänderungen ablaufen (nicht zu
+  explizit). AC-028: Angenommen 60 Rezepte mit „Spinat“ · Wenn Enrico „Spinat überall in Gramm“ will · Dann nennt der
+  Agent alle 60 (Galerie mit „Mehr zeigen“) und schlägt nur die vor, die es brauchen.
+- **Entscheidung 9 — OFFEN: Modell.** Vor dem Umbau mit dem erweiterten Testkatalog `gpt-5.6-luna` gegen ein stärkeres
+  Modell der Foundry-Bereitstellung messen (Qualität, Dauer, Kosten); Enrico entscheidet mit den Zahlen.
+- **REQ-022 — Testdaten wie in Produktion.** Lokale Datenbank und Vorschau bekommen einen größeren Datensatz (Größe
+  und Vielfalt wie Produktion: Hunderte Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate), damit
+  der Testkatalog Produktion nachspielt. Nur Testdaten, nie Produktionsdaten.
+- **REQ-023 — Fokus des Eingabefelds.** Am Handy schließt Senden die Tastatur; Abbrechen eines Slash-Befehls (✕ an
+  „/rezept-suche“) lässt den Fokus im Feld. Am Desktop bleibt der Fokus nach dem Senden im Feld (REQ-002, AC-004).
+  AC-029: Angenommen „/rezept-suche“ ist gewählt · Wenn Enrico ✕ tippt · Dann steht der Cursor weiter im Feld.
+- **REQ-024 — Karten ausgereift, Karte und Liste.** Ergebniskarten (Rezept, Restaurant, Aktivität, Vorschläge) haben
+  alle Funktionen der Listen der App (Öffnen, Einplanen, Auswahl, Favorit, Website, Route, Teilen, Übernehmen/Ablehnen
+  bei Vorschlägen) und lassen sich als Karten oder Liste zeigen; Gestaltung frei, aber ruhig.
+- **REQ-012 (Nachdruck) — Chat lädt am Desktop nie endlos**; bisher half nur Neuladen.
+- **REQ-013 (erweitert) — Anhänge wie überall.** Alles, was die besonderen Eingaben (KI-Bild, KI-Rezept) annehmen,
+  nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
+  aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
+- Aufgaben: [ ] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
+  [ ] 22. Anhänge wie überall (REQ-013).
