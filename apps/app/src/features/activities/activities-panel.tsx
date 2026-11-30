@@ -29,7 +29,6 @@ import {
   columnsFor,
   EmptyState,
   Icon,
-  IconButton,
   ListDetail,
   Menu,
   Row,
@@ -46,7 +45,6 @@ import {
   openKeyboardNow,
   type TabSwipe,
 } from '@housekeeping/ui';
-import { AgentEntryButton } from '@/features/ai-agent/agent-entry';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type TextInput } from 'react-native';
@@ -198,33 +196,11 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       testID="activity-add"
     />
   );
-  // Spec 0041, REQ-001: the kinds are renamed and deleted here.
-  // On wide screens with its word, like "Aktivität anlegen" next to it (review 0003).
-  const kindsButton = isPhone ? (
-    <IconButton
-      icon="layers"
-      label="Arten"
-      variant="soft"
-      onPress={() => address.open({ fenster: 'arten' })}
-      testID="activity-kinds-open"
-    />
-  ) : (
-    <Button
-      label="Arten"
-      icon="layers"
-      size="sm"
-      variant="secondary"
-      onPress={() => address.open({ fenster: 'arten' })}
-      testID="activity-kinds-open"
-    />
-  );
   const header = (
     <ScreenHeader
       title="Erleben"
       right={
         <Row gap={8}>
-          {kindsButton}
-          <AgentEntryButton from="aktivitaeten" />
           {addButton}
           <StartPageActions />
         </Row>

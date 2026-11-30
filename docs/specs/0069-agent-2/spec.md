@@ -123,7 +123,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [ ] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
 - [ ] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004)
 - [ ] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006)
-- [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007)
+- [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [ ] 7. Kopieren, Markdown-Export, Teilen (AC-011)
