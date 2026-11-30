@@ -441,7 +441,9 @@ test.describe('phone', () => {
     await expect(tid(page, 'trip-sheet')).toContainText('Reise eintragen');
     await expect(tid(page, 'trip-from-value')).toHaveText(formatPickerDate(jan(29)));
     await expect(tid(page, 'trip-to-value')).toHaveText(formatPickerDate(feb2));
-    await expect(tid(page, 'trip-note')).toBeFocused();
+    // Spec 0073, AC-004: with a finger no field takes the cursor, so no keyboard jumps in.
+    await page.waitForTimeout(800);
+    await expect(tid(page, 'trip-note')).not.toBeFocused();
     await tid(page, 'trip-sheet-close').click();
     await expect(tid(page, 'trip-sheet')).toBeHidden();
     await expect(tidPrefix(page, 'trip-range-day-')).toHaveCount(0);

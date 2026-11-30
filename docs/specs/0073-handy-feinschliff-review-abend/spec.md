@@ -65,6 +65,9 @@ Offline: offline vollständig.
    Browser finden und die Schleife belegen, dann beheben.
 4. REQ-002: Ursache erst im iPhone-Simulator mit Video nachstellen, dann beheben (wie bei Spec 0071, REQ-010).
 
+Ergänzung zu den Entscheidungen: REQ-002 ersetzt für Finger Spec 0016, REQ-007 („Cursor in Notiz“ nach dem
+Ziehen); mit Maus bleibt es.
+
 ## Daten
 
 Keine Änderung an Datenbank oder Gerätespeicher.
@@ -74,8 +77,12 @@ Keine Änderung an Datenbank oder Gerätespeicher.
 - [x] 1. Zutatengruppen im Kochmodus klappbar (AC-001 – AC-003) – jede Gruppe ist eine `Disclosure` (offen beim Öffnen
       des Kochmodus, Zutaten ohne Gruppe immer offen). Nachweis: e2e `rundgang-rezepte-kochmodus` „spec 0073 AC-001 /
       AC-002“ (zuerst rot), die übrigen Kochmodus-Tests grün
-- [ ] 2. Reise ziehen am iPhone: nachstellen, beheben (AC-004, AC-005) – OFFEN: Halten-und-Ziehen lässt sich im
-      Simulator mit idb nicht auslösen (nur Tippen, Wischen, langes Tippen); Enrico schickt eine Bildschirmaufnahme
+- [x] 2. Reise ziehen am iPhone (AC-004, AC-005) – Enricos Video (30.11.): nach dem Loslassen setzte „Reise
+      eintragen“ den Cursor in „Notiz“, die Tastatur kam ungefragt unter dem sich öffnenden Fenster hoch, und das Fenster
+      sprang mehrmals. Mit dem Finger bleibt der Cursor jetzt draußen (Maus: weiter in „Notiz“). Nachweis: e2e
+      `rundgang-kalender-ziehen` AC-029 (Handy, zuerst rot), Handy-Tests der Datei grün; die Desktop-Tests AC-031,
+      AC-015, AC-028 schlagen auch auf develop fehl (vor dem Release, Enrico). OFFEN: Springen beim Antippen von „Notiz“
+      in der installierten App ließ sich im Simulator (Safari) nicht nachstellen – Enrico prüft in der Vorschau
 - [x] 3. Mikrofon – verworfen (REQ-003)
 - [x] 4. Kalender-Woche ohne Flackern (AC-008, AC-009) – Ursache: `wholeWords` kürzte einen Titel auf eine Zeile; der
       gekürzte Text nahm eine andere Breite ein, das hob die Kürzung wieder auf, und so fort (Breiten 1100–1400 px).
