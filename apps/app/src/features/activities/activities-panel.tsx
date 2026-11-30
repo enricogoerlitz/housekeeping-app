@@ -44,10 +44,11 @@ import {
   useTheme,
   FieldClearButton,
   openKeyboardNow,
+  type TabSwipe,
 } from '@housekeeping/ui';
 import { AgentEntryButton } from '@/features/ai-agent/agent-entry';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type TextInput } from 'react-native';
 
 import { CornerToggle } from '@/features/shell/corner-toggle';
@@ -55,7 +56,8 @@ import { ListViewSwitch, PlaceTile, TILE_MIN_WIDTH, useListView } from '@/featur
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { useSettings } from '@/lib/settings';
-import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { StartPageActions } from '@/features/shell/profile-button';
+import { usePageParams } from '@/lib/url-state';
 
 import { ActivityDetail } from './activity-detail';
 import { ActivityFormSheet } from './activity-form';
@@ -87,7 +89,11 @@ const GAP = 12;
  * 700 px the grid of cards, and with a chosen activity the list on the left (chosen one
  * highlighted) and the activity on the right with ✕ back to the grid.
  */
-export function ActivitiesScreen() {
+/**
+ * The view "Aktivitäten" of "Erleben" (spec 0070, REQ-001; before under "Verwalten", spec 0024):
+ * the tabs and their swipe come from "Erleben".
+ */
+export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }) {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { isPhone, isWide, bp } = useBreakpoint();
   const router = useRouter();
@@ -96,11 +102,10 @@ export function ActivitiesScreen() {
   const entries = usePlanEntries();
   const today = useToday();
   const me = useCurrentMember();
-  // Search, favourites, sort and "Neue Aktivität" stand in the address (spec 0019, REQ-011).
-  const address = usePageParams('aktivitaeten');
+  // Search, favourites, sort and "Neue Aktivität" stand in the address (spec 0019, REQ-011), the
+  // address of "Erleben" (spec 0070).
+  const address = usePageParams('rezepte');
   const { params } = address;
-  // "‹ Verwalten", or the section it was opened from (spec 0019, REQ-006).
-  const { label: backLabel, back } = useOriginBack(params.von, 'verwalten');
   const focused = useIsFocused();
   // "Kacheln" open the activity's page, "Liste" beside the list on wide screens (spec 0038).
   const listView = useListView('activities');
@@ -121,9 +126,11 @@ export function ActivitiesScreen() {
   const favoritesOnly = params.favoriten === '1';
   // Without a sort in the address the one chosen last on this device applies (spec 0036, REQ-002).
   const settings = useSettings();
-  const sort: ActivitySort = params.sortierung
-    ? SORT_OF_SLUG[params.sortierung]
-    : (settings.listSorts.activities ?? 'name');
+  const sortSlug = params.sortierung;
+  const sort: ActivitySort =
+    sortSlug && sortSlug in SORT_OF_SLUG
+      ? SORT_OF_SLUG[sortSlug as keyof typeof SORT_OF_SLUG]
+      : (settings.listSorts.activities ?? 'name');
   const creating = params.fenster === 'neu-aktivitaet' && focused;
   const kindsOpen = params.fenster === 'arten' && focused;
   const setQuery = (next: string) => address.replace({ suche: next });
@@ -213,14 +220,13 @@ export function ActivitiesScreen() {
   );
   const header = (
     <ScreenHeader
-      title="Aktivitäten"
-      backLabel={backLabel}
-      onBack={back}
+      title="Erleben"
       right={
         <Row gap={8}>
           {kindsButton}
           <AgentEntryButton from="aktivitaeten" />
           {addButton}
+          <StartPageActions />
         </Row>
       }
       testID="activities-title"
@@ -240,7 +246,13 @@ export function ActivitiesScreen() {
 
   if (empty) {
     return (
-      <Screen testID="activities-screen" tone="plan" header={header}>
+      <Screen
+        testID="activities-screen"
+        tone="essen"
+        header={header}
+        tabs={props.switcher}
+        tabSwipe={props.swipe}
+      >
         {offlineHint}
         <EmptyState
           icon="mountain"
@@ -409,8 +421,10 @@ export function ActivitiesScreen() {
   return (
     <Screen
       testID="activities-screen"
-      tone="plan"
+      tone="essen"
       header={header}
+      tabs={props.switcher}
+      tabSwipe={props.swipe}
       toolbar={toolbar}
       scroll={!split}
       style={split ? { flex: 1, paddingBottom: 0 } : undefined}

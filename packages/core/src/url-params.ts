@@ -145,7 +145,8 @@ export const PAGE_PARAMS = {
     haushalt: Haushalt,
   },
   rezepte: {
-    ansicht: one(oneOf(['rezepte', 'restaurants']), 'rezepte'),
+    // Spec 0070, REQ-001: "Erleben" with four views.
+    ansicht: one(oneOf(['rezepte', 'restaurants', 'aktivitaeten', 'auswahl']), 'rezepte'),
     suche: one(Text),
     art: one(oneOf(values(KIND_SLUGS))),
     favoriten: one(Flag),
@@ -164,10 +165,22 @@ export const PAGE_PARAMS = {
     sortierung: one(oneOf([...values(RECIPE_SORT_SLUGS), ...RESTAURANT_SORT_SLUGS])),
     // "bearbeiten" and "einplanen" for the restaurant chosen next to the list (spec 0024);
     // "einplanen", "sammlung" and "vorratscheck" for the recipe there (spec 0038).
+    // "neu-aktivitaet" and "arten" of the view "Aktivitäten" (spec 0070, REQ-001; spec 0041).
     fenster: one(
-      oneOf(['neu', 'neu-restaurant', 'bearbeiten', 'einplanen', 'sammlung', 'vorratscheck']),
+      oneOf([
+        'neu',
+        'neu-restaurant',
+        'neu-aktivitaet',
+        'arten',
+        'bearbeiten',
+        'einplanen',
+        'sammlung',
+        'vorratscheck',
+      ]),
     ),
     restaurant: one(Uuid),
+    /** The activity beside the list (spec 0038), in the view "Aktivitäten". */
+    aktivitaet: one(Uuid),
     /** The recipe in the quick view beside the list, with its page's portions and variant. */
     rezept: one(Uuid),
     portionen: one(PositiveInt),
@@ -580,7 +593,7 @@ export function sectionOfOrigin(von: string | undefined, own: Origin): Origin {
 /** The start page of each section (REQ-005). */
 export const SECTION_START: Record<Origin, string> = {
   uebersicht: '/',
-  essen: '/rezepte',
+  essen: '/erleben',
   kalender: '/kalender',
   liste: '/liste',
   haushalt: '/haushalt',
@@ -594,9 +607,13 @@ export function sectionOfStartPath(pathname: string): Origin | undefined {
 }
 
 const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
+  ['/erleben', 'essen'],
+  // The old addresses forward to /erleben (spec 0070, REQ-011).
   ['/rezepte', 'essen'],
+  ['/aktivitaeten', 'essen'],
   ['/rezept/', 'essen'],
   ['/restaurant/', 'essen'],
+  ['/aktivitaet/', 'essen'],
   ['/kalender', 'kalender'],
   ['/liste', 'liste'],
   ['/einkaufen', 'liste'],

@@ -95,7 +95,11 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
 
 ## Umsetzung
 
-- [ ] 1. Tab „Erleben“ mit vier Reitern, Aktivitäten umziehen (AC-001)
+- [x] 1. Tab „Erleben“ mit vier Reitern, Aktivitäten umziehen (AC-001) – Rezepte · Restaurants · Aktivitäten (Auswahl
+      mit Aufgabe 2); Aktivitäten sind der dritte Reiter (Adresse `/erleben?ansicht=aktivitaeten`, Detailseite im Stack
+      von Erleben), „Verwalten“ verlinkt sie nicht mehr. Symbol „Herz mit Händen“ (Enrico, 30.11.). Ersetzt Spec 0024,
+      AC-030 (Aktivitäten unter Verwalten). Nachweis: core `url-params.test.ts` 0070 REQ-001 (zuerst rot);
+      Playwright-Bilder Desktop und Handy
 - [ ] 2. Tabelle `selection_items`, Symbol „Auswahl“, Reiter Auswahl, leeren + Rückgängig (AC-002, AC-003)
 - [ ] 3. Zufall für Restaurants und Aktivitäten
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
@@ -140,7 +144,10 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
   Restaurants, Aktivitäten) nimmt dem Feld den Cursor, sobald ein Finger die Liste mehr als 12 px zieht; Tippen und eine
   Liste, die sich beim Suchen selbst bewegt, lassen die Tastatur stehen. Nachweis: ui `infinite-list.test.tsx` REQ-010
   (zuerst rot); iPhone-Simulator-Video: „A“ gesucht, Liste gezogen → Tastatur geht, die Treffer bleiben stehen
-- Aufgaben: [ ] 11. Adresse `/erleben` mit Umleitung der alten Adressen (AC-012, AC-013); e2e-Pfade anpassen.
+- Aufgaben: [x] 11. Adresse `/erleben` mit Umleitung der alten Adressen (AC-012, AC-013) – `(essen)/erleben`, Umleitungen
+  von `/rezepte` und `/aktivitaeten` mit allen Parametern. Nachweis: Playwright: `/rezepte?sortierung=neu` →
+  `/erleben?sortierung=neu`, `/aktivitaeten` → `/erleben?ansicht=aktivitaeten`, `/rezepte?ansicht=restaurants` →
+  `/erleben?ansicht=restaurants`. e2e-Pfade werden vor dem Release angepasst (Enrico).
 
 ## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
 

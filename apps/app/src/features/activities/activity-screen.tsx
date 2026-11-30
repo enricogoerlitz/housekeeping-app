@@ -13,9 +13,10 @@ export function ActivityScreen() {
   const address = usePageParams('aktivitaet');
   const { params } = address;
   const router = useRouter();
-  const origin = useOriginBack(params.von, 'verwalten', {
-    label: 'Aktivitäten',
-    href: '/aktivitaeten',
+  // Spec 0070: the list lives in "Erleben".
+  const origin = useOriginBack(params.von, 'essen', {
+    label: 'Erleben',
+    href: '/erleben?ansicht=aktivitaeten',
   });
   // Only an id of an own household reaches the lookup; anything else shows "nicht gefunden".
   const found = useAddressedId('activities', params.id);

@@ -68,6 +68,7 @@ import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
+import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -86,12 +87,20 @@ import { useRecipeListState } from './recipe-list-state';
 import { useAiSearch } from './use-ai-search';
 import { useWorkOut } from './work-out';
 
-type FoodView = 'recipes' | 'restaurants';
+type FoodView = 'recipes' | 'restaurants' | 'activities';
 
+// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities (the selection follows).
 const FOOD_VIEWS: { value: FoodView; label: string }[] = [
   { value: 'recipes', label: 'Rezepte' },
   { value: 'restaurants', label: 'Restaurants' },
+  { value: 'activities', label: 'Aktivitäten' },
 ];
+
+const VIEW_SLUG: Record<FoodView, FoodParams['ansicht']> = {
+  recipes: undefined,
+  restaurants: 'restaurants',
+  activities: 'aktivitaeten',
+};
 
 type FoodParams = PageAddress<'rezepte'>['params'];
 
@@ -205,12 +214,18 @@ export function RecipesScreen() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
-  const view: FoodView = params.ansicht === 'restaurants' ? 'restaurants' : 'recipes';
+  const view: FoodView =
+    params.ansicht === 'restaurants'
+      ? 'restaurants'
+      : params.ansicht === 'aktivitaeten'
+        ? 'activities'
+        : 'recipes';
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
-    ansicht: next === 'restaurants' ? 'restaurants' : undefined,
+    ansicht: VIEW_SLUG[next],
     restaurant: undefined,
+    aktivitaet: undefined,
     ...QUICK_VIEW_CLEARED,
   });
   const viewPatch = (next: FoodView): FoodParams => {
@@ -220,7 +235,7 @@ export function RecipesScreen() {
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
   const switcher = (
     <ViewTabs
-      label="Rezepte oder Restaurants"
+      label="Rezepte, Restaurants oder Aktivitäten"
       value={view}
       onChange={changeView}
       options={FOOD_VIEWS}
@@ -245,11 +260,12 @@ export function RecipesScreen() {
   ));
 
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
+  if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
 
   const ids = recipes.map((recipe) => recipe.id);
   const header = (
     <ScreenHeader
-      title="Essen"
+      title="Erleben"
       right={
         <>
           {/* "+" creates a recipe at once; the window offers "Sammlung" too (spec 0054, REQ-002). */}

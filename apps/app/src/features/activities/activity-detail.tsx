@@ -99,7 +99,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
             label="Zu den Aktivitäten"
             icon="arrow-left"
             // Next to the list back to the grid, keeping search and filter.
-            onPress={props.onClose ?? (() => router.replace('/aktivitaeten'))}
+            onPress={props.onClose ?? (() => router.replace('/erleben?ansicht=aktivitaeten'))}
             testID="activity-not-found-back"
           />
         </EmptyState>

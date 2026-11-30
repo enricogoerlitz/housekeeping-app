@@ -346,12 +346,24 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/einkaufen')).toBe('liste');
     expect(sectionOfPath('/einstellungen')).toBe('verwalten');
   });
-  it('AC-030 (0024): the activities live under "Verwalten", no tab is highlighted', () => {
-    expect(sectionOfPath('/aktivitaeten')).toBe('verwalten');
-    expect(sectionOfPath(`/aktivitaet/${LASAGNE}`)).toBe('verwalten');
+  // Spec 0070, REQ-001 (replaces spec 0024, AC-030): the activities live in "Erleben".
+  it('0070 REQ-001: "Erleben" is /erleben; an activity belongs to it, the old list addresses too', () => {
+    expect(SECTION_START.essen).toBe('/erleben');
+    expect(sectionOfPath(`/aktivitaet/${LASAGNE}`)).toBe('essen');
+    expect(sectionOfPath('/aktivitaeten')).toBe('essen');
+    expect(sectionOfPath('/rezepte')).toBe('essen');
+  });
+  it('0070 REQ-001: the view "Aktivitäten" and "Auswahl" stand in `ansicht`', () => {
+    expect(readPageParams('rezepte', { ansicht: 'aktivitaeten' }).values.ansicht).toBe(
+      'aktivitaeten',
+    );
+    expect(readPageParams('rezepte', { ansicht: 'auswahl' }).values.ansicht).toBe('auswahl');
+    expect(
+      readPageParams('rezepte', { ansicht: 'aktivitaeten', aktivitaet: LASAGNE }).invalid,
+    ).toEqual([]);
   });
   it('a start page is always its own section', () => {
-    expect(sectionOfPath('/rezepte')).toBe('essen');
+    expect(sectionOfPath('/erleben')).toBe('essen');
   });
 });
 
@@ -402,7 +414,7 @@ describe('the recipe quick view on "Essen" (spec 0038)', () => {
 describe('sectionOfStartPath', () => {
   it('names the section of a start page and nothing for other pages', () => {
     expect(sectionOfStartPath('/')).toBe('uebersicht');
-    expect(sectionOfStartPath('/rezepte')).toBe('essen');
+    expect(sectionOfStartPath('/erleben')).toBe('essen');
     expect(sectionOfStartPath('/kalender')).toBe('kalender');
     expect(sectionOfStartPath(`/rezept/${LASAGNE}`)).toBeUndefined();
   });

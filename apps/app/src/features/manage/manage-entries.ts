@@ -30,13 +30,6 @@ const MANAGE_GROUPS: ManageGroup[] = [
     title: 'Planen',
     entries: [
       {
-        key: 'activities',
-        label: 'Aktivitäten',
-        icon: 'mountain',
-        href: '/aktivitaeten',
-        route: '(aktivitaeten)',
-      },
-      {
         key: 'packing-bags',
         label: 'Reisetaschen',
         icon: 'luggage',

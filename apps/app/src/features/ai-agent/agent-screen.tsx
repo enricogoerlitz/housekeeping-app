@@ -72,7 +72,9 @@ export function AgentScreen() {
   const origin = useOriginBack(
     params.von,
     'verwalten',
-    params.aus === 'aktivitaeten' ? { label: 'Aktivitäten', href: '/aktivitaeten' } : undefined,
+    params.aus === 'aktivitaeten'
+      ? { label: 'Erleben', href: '/erleben?ansicht=aktivitaeten' }
+      : undefined,
   );
   // In "KI zuerst" the agent is a tab of its own: no "Zurück" unless a page sent it here.
   const showBack = view !== 'ai_first' || params.von !== undefined || params.aus !== undefined;
