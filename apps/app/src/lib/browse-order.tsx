@@ -1,14 +1,15 @@
 import { browseNeighbour, browsePosition, type Id } from '@housekeeping/core';
 import type { TabSwipe } from '@housekeeping/ui';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
 import { skipStackTransition } from '@/features/shell/stack-transition';
 
-// Spec 0034, REQ-008: the order of the list a recipe, collection or restaurant was opened from,
+// Spec 0034, REQ-008: the order of the list a recipe, collection, restaurant or activity (spec 0070)
+// was opened from,
 // only in memory while the app runs. Opening from anywhere else (calendar, overview, AI search)
 // forgets it, so there is nothing to swipe to (AC-019).
 
-type BrowseList = 'recipes' | 'restaurants';
+type BrowseList = 'recipes' | 'restaurants' | 'activities';
 
 let remembered: { list: BrowseList; ids: readonly Id[] } | undefined;
 
@@ -24,18 +25,27 @@ export function browseOrder(list: BrowseList): readonly Id[] | undefined {
 
 /**
  * The swipe of an entry's page through the remembered list: a step opens the neighbour, past
- * the ends it springs back (AC-018); undefined when the entry came from no list.
+ * the ends it springs back (AC-018); undefined when the entry came from no list. `preview` draws
+ * the neighbour's page beside it while the finger moves (spec 0070, AC-040).
  */
 export function browseSwipe(
   list: BrowseList,
   id: Id,
   open: (next: Id) => void,
+  preview?: (next: Id) => ReactNode,
 ): TabSwipe | undefined {
   const order = remembered?.list === list ? remembered.ids : undefined;
   const position = browsePosition(order, id);
   if (!position) return undefined;
   return {
     ...position,
+    key: id,
+    preview: preview
+      ? (step) => {
+          const next = browseNeighbour(order, id, step);
+          return next === undefined ? undefined : preview(next);
+        }
+      : undefined,
     onStep: (step) => {
       const next = browseNeighbour(order, id, step);
       if (!next) return;

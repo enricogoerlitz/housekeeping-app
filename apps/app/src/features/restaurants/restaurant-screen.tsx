@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 
 import { useAddressedId } from '@/lib/addressed';
 import { BrowseSwipeProvider, browseSwipe } from '@/lib/browse-order';
-import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { PagePreview, useOriginBack, usePageParams } from '@/lib/url-state';
 import { SelectionFab } from '@/features/selection/selection-fab';
 
 import { RestaurantDetail } from './restaurant-detail';
@@ -30,7 +30,22 @@ export function RestaurantScreen() {
     });
   return (
     // Phones: a swipe opens the neighbour in the list it came from (spec 0034, REQ-008).
-    <BrowseSwipeProvider value={browseSwipe('restaurants', restaurantId, openOther)}>
+    <BrowseSwipeProvider
+      value={browseSwipe('restaurants', restaurantId, openOther, (next) => (
+        // Spec 0070, AC-040: the neighbour's page beside it while the finger moves.
+        <PagePreview page="restaurant" params={{ id: next }}>
+          <RestaurantDetail
+            restaurantId={next}
+            onBack={origin.back}
+            backLabel={origin.label}
+            window={undefined}
+            onWindow={() => undefined}
+            onDeleted={origin.back}
+            onOpen={openOther}
+          />
+        </PagePreview>
+      ))}
+    >
       <View style={{ flex: 1 }}>
         <RestaurantDetail
           restaurantId={restaurantId}

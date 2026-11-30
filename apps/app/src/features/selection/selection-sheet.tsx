@@ -36,6 +36,7 @@ import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
+import { useSettings } from '@/lib/settings';
 import { afterWindowClosed } from '@/lib/url-state';
 
 const KIND_LABEL: Record<SelectionItem['kind'], string> = {
@@ -61,6 +62,7 @@ export function SelectionSheet(props: { onClose: () => void }) {
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
   const household = useHousehold();
+  const settings = useSettings();
   const today = useToday();
   const planEntries = usePlanEntriesWithSeries(today, addDays(today, 62));
   const [planning, setPlanning] = useState<SelectionItem | undefined>();
@@ -128,14 +130,21 @@ export function SelectionSheet(props: { onClose: () => void }) {
     ];
   });
 
+  // "Auswahl leeren" ends the "Auswahlmodus" too; "Rückgängig" brings both back (AC-044).
   const clearAll = () => {
+    const modeWasOn = settings.selectionMode;
     void clearSelection().then(
-      (undo) =>
+      (undo) => {
+        settings.update({ selectionMode: false });
         toast.show({
           message: 'Auswahl geleert',
           actionLabel: 'Rückgängig',
-          onAction: undoAction(() => void undo()),
-        }),
+          onAction: undoAction(() => {
+            void undo();
+            if (modeWasOn) settings.update({ selectionMode: true });
+          }),
+        });
+      },
       (caught: unknown) => toast.show({ message: errorMessage(caught, FAILED_MESSAGE) }),
     );
   };

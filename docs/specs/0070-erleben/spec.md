@@ -172,7 +172,10 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Knopf immer bei nicht leerer Auswahl; Liste: ✓ streicht durch, 2 s später raus (`useCheckWindow` wie auf der
       Liste), Einplanen nimmt heraus, leer → Fenster zu; ⋯-Eintrag entfernt. Nachweis: Playwright Handy dunkel (Modus,
       Durchstreichen, Entfernen nach 2,6 s, Fenster schließt) und Desktop (Modus, Ecke auf der Aktivitätsseite)
-- [ ] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040)
+- [x] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040) – `browseSwipe` zeichnet die
+      Nachbarseite (`PagePreview`) beim Ziehen daneben; Aktivitäten merken jetzt die Listenreihenfolge. Nachweis:
+      Playwright mit Touch am Handy (Vorschau rechts daneben, nach dem Loslassen der Nachbar); im iPhone-Simulator
+      wirkte der Übergang nach dem Loslassen noch ungleichmäßig, OFFEN: Enrico prüft im Preview
 - [x] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041) – Ursache: nach dem Loslassen baut sich die
       Liste neu auf; expo-image blendete jedes Bild erneut ein (120 ms) und hält es im Web bis zum Ladeereignis
       verborgen (ein leeres Bild). Jetzt blendet ein Foto nur beim ersten Mal ein; ein schon gezeigtes steht im Web
@@ -186,6 +189,19 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Vorschlag (Handy in der App, sonst neuer Tab); Beschreibung einzeilig in Vorschlägen, Suche über „+“, Sammlungen,
       Rezeptliste (Liste, Karten) und Agent-Karten
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, pgTAP grün; e2e und Security-Check vor dem Release
+
+## Nachtrag 30.11.2026 nachmittags (Enrico, Simulator)
+
+- **AC-042 — ⋯ schaltet in den Auswahlmodus.** Angenommen der Auswahlmodus ist aus, Enrico ist auf der Seite eines
+  Rezepts, Restaurants oder einer Aktivität · Wenn er ⋯ „Zur Auswahl hinzufügen“ wählt · Dann steht es in der Auswahl,
+  der Modus ist an (✓ auf dem Foto) und ein Hinweis sagt „Zur Auswahl hinzugefügt · Auswahlmodus an“; schon
+  ausgewählt heißt der Eintrag „Auswahlmodus einschalten“; im Modus hat ⋯ keinen Eintrag (ergänzt AC-037).
+- **AC-043 — Glocke am Handy nur bei Mitteilungen.** Angenommen Handy und nichts steht an · Wenn eine Startseite
+  erscheint · Dann steht keine Glocke in der Kopfzeile; mit einer Mitteilung erscheint sie mit Zahl; am Desktop
+  bleibt sie immer (ändert Spec 0051, REQ-003, nur Handy).
+- **AC-044 — Leeren beendet den Modus.** Angenommen Auswahlmodus an, 3 Einträge · Wenn Enrico „Auswahl leeren“ tippt ·
+  Dann ist die Auswahl leer und der Modus aus; „Rückgängig“ holt Einträge und Modus zurück.
+- Aufgaben: [x] 12. ⋯ „Zur Auswahl hinzufügen“ außerhalb des Modus (AC-042). [x] 13. Glocke am Handy (AC-043). [x] 14. Leeren beendet den Modus (AC-044).
 
 ## Nachtrag 29.11.2026 (Review 0003, freigegeben)
 

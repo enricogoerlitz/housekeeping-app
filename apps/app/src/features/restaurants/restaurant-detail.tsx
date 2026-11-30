@@ -41,7 +41,7 @@ import { DetailPage } from '@/features/shell/detail-page';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { SelectionToggle } from '@/features/shell/selection-toggle';
+import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
 import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
@@ -127,6 +127,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
   const visitsSection: SectionRef = useRef(null);
   const jumpToVisits = useVisitsJump(visitsSection);
   const remove = useDeletePlace('restaurant', restaurant, props.onDeleted);
+  const selection = useSelectionMenuOption('restaurant', restaurant.id);
 
   const visits = visitsOf('restaurant', restaurant.id, entries, today);
   const isFavorite = restaurant.favoriteOf.includes(me.id);
@@ -165,17 +166,19 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
       testID="restaurant-edit"
     />
   );
-  // "Teilen" stands at the photo, so ⋯ holds only "Löschen" (spec 0054, REQ-003).
+  // "Teilen" stands at the photo, so ⋯ holds "Löschen" (spec 0054, REQ-003) and, outside the
+  // "Auswahlmodus", "Zur Auswahl hinzufügen" (spec 0070, AC-042).
   const more = (
-    <Menu<'delete'>
+    <Menu<'selection' | 'delete'>
       trigger="icon"
       icon="ellipsis"
       label="Mehr"
       accessibilityLabel={`Mehr zu ${restaurant.name}`}
       options={[
+        ...(selection.option ? [selection.option] : []),
         { value: 'delete', label: 'Löschen', disabled: online.disabled, hint: online.hint },
       ]}
-      onChange={() => remove()}
+      onChange={(action) => (action === 'selection' ? selection.run() : remove())}
       testID="restaurant-more"
     />
   );
