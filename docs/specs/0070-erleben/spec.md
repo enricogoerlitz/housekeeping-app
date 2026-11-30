@@ -134,7 +134,8 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       `restaurant-list.test.ts`, `recipe-list.test.ts` (`orderRecipeResults`), zuerst rot
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
       – erledigt: „Auswahl“ als Schnellchip und im Filterbereich aller Reiter (`auswahl=1`, AC-033), Art mit „Ohne Art“
-      (`aktivitaetsart`, AC-034), Reiter „Auswahl n“ nur mit Inhalt (AC-036); offen: Gmail-Filter, Scrollen
+      (`aktivitaetsart`, AC-034), Reiter „Auswahl n“ nur mit Inhalt (AC-036); ausgeklappter Filterbereich scrollt in
+      sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); offen: Gmail-Filter
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen

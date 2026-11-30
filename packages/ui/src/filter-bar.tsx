@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { Button, Chip } from './controls';
 import { Row, Surface, Text } from './primitives';
@@ -39,11 +39,26 @@ export interface FilterBarProps {
  * one row with filter button, sort menu and quick chips. Filters apply at once; on phones the panel
  * is a medium window whose button only closes it.
  */
+/** Room below the unfolded fields for "Zurücksetzen", "Einklappen" and a margin. */
+const PANEL_FOOTER_ROOM = 72;
+const PANEL_MIN_HEIGHT = 160;
+
+/**
+ * The height the fields of the unfolded panel may take (spec 0070, AC-006): down to the window's
+ * bottom edge minus its buttons, so a long panel scrolls inside itself instead of running out.
+ */
+export function unfoldedPanelMaxHeight(windowHeight: number, top: number): number {
+  return Math.max(PANEL_MIN_HEIGHT, windowHeight - top - PANEL_FOOTER_ROOM);
+}
+
 export function FilterBar(props: FilterBarProps) {
   const { isPhone } = useBreakpoint();
   const c = useTheme().colors;
   const [open, setOpen] = useState(false);
   const unfolded = open && !isPhone;
+  const { height: windowHeight } = useWindowDimensions();
+  const fields = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [fieldsTop, setFieldsTop] = useState(0);
   useEffect(() => {
     // The unfolded panel is no modal: Escape closes it here on the web (spec 0008, platforms).
     if (!unfolded || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -125,7 +140,16 @@ export function FilterBar(props: FilterBarProps) {
         </Sheet>
       ) : open ? (
         <Surface testID={id('panel')} style={{ gap: 12 }}>
-          {props.panel}
+          <ScrollView
+            ref={fields}
+            onLayout={() =>
+              fields.current?.measureInWindow((_x, y) => setFieldsTop(Math.max(0, y)))
+            }
+            style={{ maxHeight: unfoldedPanelMaxHeight(windowHeight, fieldsTop) }}
+            testID={id('fields')}
+          >
+            {props.panel}
+          </ScrollView>
           <View
             style={{
               flexDirection: 'row',
