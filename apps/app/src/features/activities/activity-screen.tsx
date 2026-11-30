@@ -1,7 +1,9 @@
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAddressedId } from '@/lib/addressed';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { SelectionFab } from '@/features/selection/selection-fab';
 
 import { ActivityDetail } from './activity-detail';
 
@@ -22,21 +24,24 @@ export function ActivityScreen() {
   const found = useAddressedId('activities', params.id);
   if (found === 'switching') return null;
   return (
-    <ActivityDetail
-      activityId={found === 'shown' ? (params.id ?? '') : ''}
-      onBack={origin.back}
-      backLabel={origin.label}
-      window={params.fenster}
-      onWindow={(window) =>
-        window ? address.open({ fenster: window }) : address.close({ fenster: undefined })
-      }
-      onDeleted={origin.back}
-      onOpen={(activityId) =>
-        router.replace({
-          pathname: '/aktivitaet/[id]',
-          params: params.von ? { id: activityId, von: params.von } : { id: activityId },
-        })
-      }
-    />
+    <View style={{ flex: 1 }}>
+      <ActivityDetail
+        activityId={found === 'shown' ? (params.id ?? '') : ''}
+        onBack={origin.back}
+        backLabel={origin.label}
+        window={params.fenster === 'auswahl' ? undefined : params.fenster}
+        onWindow={(window) =>
+          window ? address.open({ fenster: window }) : address.close({ fenster: undefined })
+        }
+        onDeleted={origin.back}
+        onOpen={(activityId) =>
+          router.replace({
+            pathname: '/aktivitaet/[id]',
+            params: params.von ? { id: activityId, von: params.von } : { id: activityId },
+          })
+        }
+      />
+      <SelectionFab page="aktivitaet" />
+    </View>
   );
 }

@@ -40,6 +40,9 @@ Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Die
   rechts ein Knopf „Auswahl“ mit rotem Kreis „3“ wie an der Glocke; ein Tipp öffnet die Auswahl als Liste im Fenster
   (Einplanen, ⊕ entfernen, „Auswahl leeren“ mit Rückgängig); leere Auswahl → kein Knopf. Es gibt keinen Reiter
   „Auswahl“ (Enrico, 30.11.: der Reiter nahm zu viel Platz); alte Links `?ansicht=auswahl` öffnen das Fenster
+- AC-037: Angenommen Enrico ist auf der Seite eines Rezepts, Restaurants oder einer Aktivität · Wenn er ⋯ „Zur Auswahl
+  hinzufügen“ wählt · Dann steht es in der Auswahl, ein Hinweis bestätigt es, der Knopf zählt hoch; dort heißt es
+  danach „Aus der Auswahl nehmen“. Der Knopf schwebt auch auf diesen Seiten und öffnet die Liste darüber
 - AC-031: Angenommen „Lasagne“ steht in der Auswahl · Wenn Enrico in ihrer Zeile „Einplanen“ tippt und Mi 3.12.
   Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender, bleibt in der Auswahl und die Zeile zeigt „eingeplant Mi
   3.12.“ (ohne Tag: „vorgemerkt“); offline ist „Einplanen“ gesperrt
@@ -137,7 +140,8 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       – erledigt: „Auswahl“ als Schnellchip und im Filterbereich aller Reiter (`auswahl=1`, AC-033), Art mit „Ohne Art“
       (`aktivitaetsart`, AC-034), schwebender Knopf „Auswahl“ mit rotem Kreis statt Reiter, öffnet die Liste als Fenster über der aktuellen
       Liste, Zurück/✕ führt an dieselbe Stelle (AC-036; ui `shell.test.tsx`, core `url-params.test.ts`, zuerst rot;
-      Playwright Desktop und Handy); ausgeklappter Filterbereich scrollt in
+      Playwright Desktop und Handy); auch auf Rezept-, Restaurant- und Aktivitätsseiten, dort ⋯ „Zur Auswahl
+      hinzufügen“ (AC-037, Simulator); Zurück heißt „‹ Erleben“ statt „‹ Essen“ (core `place.test.ts`, zuerst rot); ausgeklappter Filterbereich scrollt in
       sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); offen: Gmail-Filter
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile

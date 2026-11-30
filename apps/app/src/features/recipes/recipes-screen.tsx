@@ -156,7 +156,7 @@ export function RecipesScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ErlebenView />
-      {preview ? null : <SelectionFab />}
+      {preview ? null : <SelectionFab page="rezepte" />}
     </View>
   );
 }
@@ -251,6 +251,12 @@ function ErlebenView() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
+  // Spec 0070, AC-036: an old link to the former tab "Auswahl" opens its window over the recipes.
+  const oldSelectionTab = params.ansicht === 'auswahl';
+  const replaceAddress = address.replace;
+  useEffect(() => {
+    if (oldSelectionTab) replaceAddress({ ansicht: undefined, fenster: 'auswahl' });
+  }, [oldSelectionTab, replaceAddress]);
   const view: FoodView =
     params.ansicht === 'restaurants'
       ? 'restaurants'

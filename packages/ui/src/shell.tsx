@@ -1066,7 +1066,11 @@ export function Fab(props: FabProps) {
         <Icon name={props.icon} size={26} />
       </ToneContext.Provider>
       {props.badge === undefined ? null : (
-        <CountBadge count={props.badge} testID={`${props.testID ?? 'assistant-open'}-badge`} />
+        <CountBadge
+          count={props.badge}
+          placement="fab"
+          testID={`${props.testID ?? 'assistant-open'}-badge`}
+        />
       )}
     </Pressable>
   );

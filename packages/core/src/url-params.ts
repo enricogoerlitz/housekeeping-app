@@ -205,7 +205,7 @@ export const PAGE_PARAMS = {
     von: Von,
     portionen: one(PositiveInt),
     variante: one(Uuid),
-    fenster: one(oneOf(['einplanen', 'sammlung', 'vorratscheck'])),
+    fenster: one(oneOf(['einplanen', 'sammlung', 'vorratscheck', 'auswahl'])),
   },
   kochen: {
     id: one(Uuid),
@@ -218,7 +218,7 @@ export const PAGE_PARAMS = {
   restaurant: {
     id: one(Uuid),
     von: Von,
-    fenster: one(oneOf(['einplanen', 'route', 'bearbeiten'])),
+    fenster: one(oneOf(['einplanen', 'route', 'bearbeiten', 'auswahl'])),
   },
   aktivitaeten: {
     suche: one(Text),
@@ -232,7 +232,7 @@ export const PAGE_PARAMS = {
   aktivitaet: {
     id: one(Uuid),
     von: Von,
-    fenster: one(oneOf(['einplanen', 'bearbeiten'])),
+    fenster: one(oneOf(['einplanen', 'bearbeiten', 'auswahl'])),
   },
   liste: {
     posten: one(Uuid),

@@ -125,7 +125,7 @@ export function quickViewOrigin(von: Origin | undefined, own: Origin): Origin | 
 
 const SECTION_LABEL: Record<Origin, string> = {
   uebersicht: 'Übersicht',
-  essen: 'Essen',
+  essen: 'Erleben',
   kalender: 'Kalender',
   liste: 'Liste',
   haushalt: 'Haushalt',

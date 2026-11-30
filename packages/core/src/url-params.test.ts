@@ -297,6 +297,12 @@ describe('the window "Auswahl" (spec 0070, AC-036)', () => {
   it('AC-036: "fenster=auswahl" opens the selection over every view of "Erleben"', () => {
     expect(readPageParams('rezepte', { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
   });
+
+  it('AC-036: the pages of a recipe, restaurant and activity open it too', () => {
+    for (const page of ['rezept', 'restaurant', 'aktivitaet'] as const) {
+      expect(readPageParams(page, { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+    }
+  });
 });
 
 describe('stored sort as the fallback (spec 0036, REQ-002)', () => {

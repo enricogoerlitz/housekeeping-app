@@ -4,13 +4,21 @@ import { Text, View } from 'react-native';
 import { useTheme } from './theme-context';
 
 const SIZE = 18;
+const FAB_SIZE = 24;
 
 /**
  * The red circle with a number (spec 0051, REQ-003): "9+" above nine. Hidden from the screen
  * reader; the button's own label names the count. Placed at the top right of its parent.
  */
-export function CountBadge(props: { count: string; testID?: string }) {
+export function CountBadge(props: {
+  count: string;
+  /** "fab": a larger round circle that sits half over the corner of a floating button. */
+  placement?: 'icon' | 'fab';
+  testID?: string;
+}) {
   const theme = useTheme();
+  const fab = props.placement === 'fab';
+  const size = fab ? FAB_SIZE : SIZE;
   return (
     <View
       testID={props.testID}
@@ -19,12 +27,12 @@ export function CountBadge(props: { count: string; testID?: string }) {
       pointerEvents="none"
       style={{
         position: 'absolute',
-        top: -2,
-        right: -4,
-        minWidth: SIZE,
-        height: SIZE,
-        paddingHorizontal: 4,
-        borderRadius: SIZE / 2,
+        top: fab ? -size / 2 + 4 : -2,
+        right: fab ? -size / 2 + 4 : -4,
+        minWidth: size,
+        height: size,
+        paddingHorizontal: fab ? 0 : 4,
+        borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.colors.badge,
@@ -36,8 +44,8 @@ export function CountBadge(props: { count: string; testID?: string }) {
       <Text
         style={{
           ...theme.type.caption,
-          fontSize: 11,
-          lineHeight: 14,
+          fontSize: fab ? 13 : 11,
+          lineHeight: fab ? 16 : 14,
           fontWeight: '700',
           color: theme.colors.onBadge,
         }}

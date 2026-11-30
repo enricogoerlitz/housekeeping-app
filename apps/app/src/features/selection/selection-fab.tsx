@@ -1,7 +1,6 @@
 import { useSelectionItems } from '@housekeeping/api';
 import { noticeBadge } from '@housekeeping/core';
 import { Fab, useBreakpoint, useKeyboard } from '@housekeeping/ui';
-import { useEffect } from 'react';
 
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -13,23 +12,18 @@ const FAB_SIZE = 58;
 const FAB_GAP = 12;
 
 /**
- * The floating "Auswahl" over every list of "Erleben" (spec 0070, AC-036): with the red circle and
- * the number of picks, none while empty. A tap opens the selection as a window over the list, so
- * closing it returns to the same view, place and filter; the window stands in the address.
+ * The floating "Auswahl" over every list of "Erleben" and the pages of a recipe, restaurant and
+ * activity (spec 0070, AC-036): with the red circle and the number of picks, none while empty. A
+ * tap opens the selection as a window over the page, so closing it returns to the same view,
+ * place and filter; the window stands in the page's address.
  */
-export function SelectionFab() {
+export function SelectionFab(props: { page: 'rezepte' | 'rezept' | 'restaurant' | 'aktivitaet' }) {
   const items = useSelectionItems();
-  const address = usePageParams('rezepte');
+  const address = usePageParams(props.page);
   const { isPhone } = useBreakpoint();
   const keyboard = useKeyboard();
   const assistant = useAssistant();
   const open = address.params.fenster === 'auswahl';
-  // An old link to the former tab ("?ansicht=auswahl") opens the window over the recipes.
-  const oldTab = address.params.ansicht === 'auswahl';
-  const { replace } = address;
-  useEffect(() => {
-    if (oldTab) replace({ ansicht: undefined, fenster: 'auswahl' });
-  }, [oldTab, replace]);
   const close = () => address.close({ fenster: undefined });
   // On phones it stands above the assistant's button when that one shows (tabs layout).
   const assistantShown = isPhone && features.ai && !assistant.buttonHidden;

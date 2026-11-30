@@ -1,7 +1,9 @@
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAddressedId } from '@/lib/addressed';
 import { BrowseSwipeProvider, browseSwipe } from '@/lib/browse-order';
+import { SelectionFab } from '@/features/selection/selection-fab';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { unsavedRecipe } from './ai-draft';
@@ -27,7 +29,10 @@ export function RecipeScreen() {
   );
   return (
     <BrowseSwipeProvider value={swipe}>
-      <RecipeDetail recipeId={recipeId} onBack={origin.back} backLabel={origin.label} />
+      <View style={{ flex: 1 }}>
+        <RecipeDetail recipeId={recipeId} onBack={origin.back} backLabel={origin.label} />
+        <SelectionFab page="rezept" />
+      </View>
     </BrowseSwipeProvider>
   );
 }
