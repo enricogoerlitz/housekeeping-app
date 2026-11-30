@@ -161,6 +161,11 @@ export interface PhotoProps {
    */
   loading?: boolean;
   /**
+   * With `loading`: the surface breathes like a generating photo and is read as a progress
+   * indicator with this label (the recipe page, spec 0071, AC-013); lists keep the calm surface.
+   */
+  loadingLabel?: string;
+  /**
    * The photo is being generated (spec 0045, REQ-005): the surface pulses softly around a sparkle
    * and is read as a progress indicator with this label; still when the system reduces motion.
    */
@@ -190,6 +195,16 @@ export function Photo(props: PhotoProps) {
     return (
       <GeneratingPhoto
         label={props.generating}
+        box={box}
+        style={props.style}
+        testID={props.testID}
+      />
+    );
+  }
+  if (props.source === undefined && props.loading && props.loadingLabel !== undefined) {
+    return (
+      <LoadingPhoto
+        label={props.loadingLabel}
         box={box}
         style={props.style}
         testID={props.testID}
@@ -272,9 +287,25 @@ function GeneratingPhoto(props: {
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  // The pulsing surface with the sparkle steady on top.
+  return (
+    <LoadingPhoto {...props}>
+      <ToneContext.Provider value={undefined}>
+        <Icon name="sparkles" size={26} color="muted" />
+      </ToneContext.Provider>
+    </LoadingPhoto>
+  );
+}
+
+function LoadingPhoto(props: {
+  label: string;
+  box: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children?: ReactNode;
+}) {
   const theme = useTheme();
-  // A lighter layer over the sunken surface fades in and out: the tile seems to breathe, while
-  // the sparkle stays steady on top.
+  // A lighter layer over the sunken surface fades in and out: the tile seems to breathe.
   const glow = usePulse();
   return (
     <View
@@ -294,9 +325,7 @@ function GeneratingPhoto(props: {
           opacity: glow,
         }}
       />
-      <ToneContext.Provider value={undefined}>
-        <Icon name="sparkles" size={26} color="muted" />
-      </ToneContext.Provider>
+      {props.children}
     </View>
   );
 }

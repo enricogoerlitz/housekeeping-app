@@ -141,6 +141,7 @@ export function DetailPhotoBlock(props: {
         <PhotoWindow
           current={photo.uri ? { uri: photo.uri } : undefined}
           hasPhoto={hasPhoto}
+          templatePath={props.photoPath}
           name={props.name}
           aiContext={props.aiContext}
           placeholderIcon={props.placeholderIcon}

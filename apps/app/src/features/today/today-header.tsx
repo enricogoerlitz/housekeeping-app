@@ -14,7 +14,7 @@ const RANGE_WIDTH = 176;
 
 /**
  * [Heute] ‹ "Sa 21.11. – Fr 27.11." › (spec 0020, REQ-002): "Heute" has a fixed place left of ‹
- * and can be tapped only outside today's section (Entscheidung 1); ‹ › go seven days (AC-002).
+ * and can be tapped on every day but today (spec 0071, AC-022); ‹ › go seven days (AC-002).
  * Phone: "Heute" at the left edge, the range with ‹ › at the right.
  */
 export function OverviewNav(props: {

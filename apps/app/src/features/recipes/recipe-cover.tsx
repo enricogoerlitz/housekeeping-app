@@ -141,9 +141,13 @@ export function RecipePhoto(props: {
   // stands in front meanwhile, so the gallery never opens on a video that the photo then pushes
   // aside (spec 0046, AC-021; Safari keeps the snapped page in view).
   const ownPhoto = usePhoto(props.recipe.kind === 'recipe' ? props.recipe.photoPath : undefined);
+  // An own photo not there yet (loading, or offline not on the device) keeps its frame, so title
+  // and content never move when it appears (spec 0071, REQ-012).
+  const ownPending =
+    !pendingUri && props.recipe.kind === 'recipe' && !!props.recipe.photoPath && !image;
   const items = galleryItems(
     props.recipe.kind === 'recipe' ? props.recipe : { videos: props.recipe.videos },
-    sources.length > 0 || ownPhoto.loading,
+    sources.length > 0 || ownPending,
   );
   // The page the full-screen viewer shows; `play` when a video's tile opened it (AC-013).
   const [viewer, setViewer] = useState<{ index: number; play: boolean }>();
@@ -164,6 +168,8 @@ export function RecipePhoto(props: {
       recipe={props.recipe}
       aspectRatio={PHOTO_ASPECT}
       alt={props.recipe.title}
+      loading={ownPending && ownPhoto.loading}
+      loadingLabel="Foto wird geladen"
       testID="recipe-photo"
     />
   );
@@ -186,6 +192,7 @@ export function RecipePhoto(props: {
   const bare =
     props.compact === true &&
     sources.length === 0 &&
+    !ownPending &&
     props.recipe.videos.length === 0 &&
     props.recipe.photos.length === 0;
   return (
@@ -252,7 +259,7 @@ export function RecipePhoto(props: {
       ) : null}
       <PhotoActionRow
         // A sample photo shows too: "Foto ändern"; only an own one can be removed (in the window).
-        hasPhoto={sources.length > 0}
+        hasPhoto={sources.length > 0 || ownPending}
         disabled={online.disabled || props.photo.busy !== undefined}
         hint={online.hint}
         onChange={props.photo.change}
@@ -265,6 +272,7 @@ export function RecipePhoto(props: {
         <PhotoWindow
           current={props.recipe.kind === 'collection' ? covers[0] : image}
           hasPhoto={!!props.recipe.photoPath}
+          templatePath={props.recipe.photoPath}
           name={props.recipe.title}
           aiPrompt={defaultImagePrompt(
             props.recipe.title,
@@ -284,6 +292,8 @@ export function RecipePhoto(props: {
           title="Weiteres Foto"
           current={undefined}
           hasPhoto={false}
+          // The cover is the template for a further photo (spec 0071, AC-019).
+          templatePath={props.recipe.photoPath}
           name={props.recipe.title}
           aiPrompt={defaultImagePrompt(
             props.recipe.title,

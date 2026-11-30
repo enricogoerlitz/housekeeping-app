@@ -16,6 +16,10 @@ import { TabPreviewContext } from './tab-preview';
 
 // Scroll positions of lists that were left, per `restoreKey`, while the app runs.
 const positions = new Map<string, number>();
+// How many rows a list had drawn when it was left, per `restoreKey`: coming back draws as many at
+// once, so the remembered place is there in one jump instead of a visible run down (spec 0071,
+// AC-016).
+const drawnRows = new Map<string, number>();
 // The width a grid was last measured at, per `restoreKey`: the same list drawn again (after a tab
 // swipe that showed it beside the content, spec 0034, REQ-007) has no empty first frame.
 const widths = new Map<string, number>();
@@ -79,9 +83,13 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   });
 
   const { restoreKey } = props;
+  const drawn = useRef(0);
   useEffect(
     () => () => {
-      if (restoreKey && !preview) positions.set(restoreKey, offset.get());
+      if (restoreKey && !preview) {
+        positions.set(restoreKey, offset.get());
+        drawnRows.set(restoreKey, drawn.current);
+      }
     },
     [offset, restoreKey, preview],
   );
@@ -127,6 +135,8 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   );
 
   const batch = Math.max(1, Math.ceil((props.batchSize ?? 20) / columns));
+  const firstDrawn =
+    saved > 0 && restoreKey ? Math.max(batch, drawnRows.get(restoreKey) ?? 0) : batch;
   const headerShift = props.ListHeaderComponent ? 1 : 0;
   const sticky = isGroupHeader
     ? rows.flatMap((row, index) => (row.kind === 'header' ? [index + headerShift] : []))
@@ -163,10 +173,13 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       testID={props.testID}
       data={rows}
       keyExtractor={rowKey}
-      renderItem={({ item }) => renderRow(item)}
+      renderItem={({ item, index }) => {
+        drawn.current = Math.max(drawn.current, index + 1);
+        return renderRow(item);
+      }}
       extraData={columns}
       stickyHeaderIndices={sticky}
-      initialNumToRender={batch}
+      initialNumToRender={firstDrawn}
       maxToRenderPerBatch={batch}
       windowSize={7}
       ListHeaderComponent={props.ListHeaderComponent}

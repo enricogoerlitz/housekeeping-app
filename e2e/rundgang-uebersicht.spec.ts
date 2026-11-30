@@ -50,9 +50,12 @@ test.describe('the Tagesleiste and its head', () => {
     // AC-010: no calendar symbol in the head.
     await expect(page.locator('[data-testid="today-calendar"]')).toHaveCount(0);
 
-    // AC-007: another day of the section keeps the greeting and the grey "Heute".
+    // AC-007: another day of the section keeps the greeting; spec 0071, AC-022: "Heute" leads back.
     await tid(page, `today-week-${day(2)}`).click();
     await expect(page.getByText(/^Guten (Morgen|Tag|Abend), /)).toBeVisible();
+    await expect(tid(page, 'today-week-today')).toBeEnabled();
+    await tid(page, 'today-week-today').click();
+    await expect(tid(page, `today-week-${day(0)}`)).toHaveAttribute('aria-selected', 'true');
     await expect(tid(page, 'today-week-today')).toBeDisabled();
   });
 

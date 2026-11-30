@@ -77,6 +77,8 @@ export function PhotoWindow(props: {
   current: number | { uri: string } | undefined;
   /** An own photo is stored: "Foto entfernen" is offered. */
   hasPhoto: boolean;
+  /** The own photo "KI" may start from ("Aktuelles Foto als Vorlage", spec 0071, REQ-014). */
+  templatePath?: string;
   name: string;
   /** The prefilled prompt of "KI" (spec 0040, REQ-004); the name when not given. */
   aiPrompt?: string;
@@ -248,9 +250,7 @@ export function PhotoWindow(props: {
           <PhotoWindowAi
             prompt={props.aiPrompt ?? props.name}
             context={props.aiContext}
-            currentUri={
-              props.hasPhoto && typeof props.current === 'object' ? props.current.uri : undefined
-            }
+            templatePath={props.templatePath}
             onPick={(photo) => take('prepare', async () => photo)}
             testID={`${id}-ai`}
           />

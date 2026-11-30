@@ -115,18 +115,18 @@ sehr schnell dorthin. Quelle: Enrico, 29.11. abends („wenn nicht möglich, oka
   Rezepte an dieser Stelle
 
 **REQ-014 — Aktuelles Foto als Vorlage für das KI-Bild, überall.** Den Schalter gibt es schon als „Aus diesem Foto“
-(Spec 0040, REQ-005), aber nur bei einem eigenen Foto, das gerade geladen ist; beim Beispielfoto eines Rezepts und im
-Fenster „Weiteres Foto“ fehlt er. Er heißt künftig „Aktuelles Foto als Vorlage“ und steht in jedem Reiter „KI“ von
-„Foto ändern“ (Rezept, Sammlung, Restaurant, Aktivität), sobald der Eintrag ein Foto zeigt. Quelle: Enrico, 29.11.
-abends. Offline: nur online (KI).
+(Spec 0040, REQ-005), aber nur, wenn das eigene Foto gerade geladen ist, und im Fenster „Weiteres Foto“ fehlt er. Er
+heißt künftig „Aktuelles Foto als Vorlage“ und steht in jedem Reiter „KI“ von „Foto ändern“ (Rezept, Sammlung,
+Restaurant, Aktivität) und „Weiteres Foto“, sobald der Eintrag ein eigenes Foto hat. Quelle: Enrico, 29.11. abends.
+Offline: nur online (KI).
 
-- AC-018: Angenommen ein Rezept mit Beispielfoto (kein eigenes) · Wenn Enrico „Foto ändern“ → „KI“ öffnet · Dann steht
-  dort „Aktuelles Foto als Vorlage“, ausgeschaltet; eingeschaltet gehen die erzeugten Bilder vom Beispielfoto aus
-- AC-019: Angenommen ein Rezept mit Titelbild · Wenn Enrico „Weiteres Foto“ → „KI“ öffnet · Dann ist das Titelbild die
-  Vorlage, wenn er den Schalter einschaltet
-- AC-020: Angenommen ein Eintrag ohne Foto · Wenn Enrico den Reiter „KI“ öffnet · Dann gibt es den Schalter nicht
-- AC-021: Angenommen ein eigenes Foto, von dem nur das Vorschaubild auf dem Gerät liegt · Wenn Enrico mit Vorlage
-  erzeugt · Dann geht das Foto selbst (bis 1024 px) an die Bildgenerierung, nicht das Vorschaubild
+- AC-018: Angenommen ein Rezept mit eigenem Foto · Wenn Enrico „Foto ändern“ → „KI“ öffnet · Dann steht dort
+  „Aktuelles Foto als Vorlage“, ausgeschaltet
+- AC-019: Angenommen ein Rezept mit Titelbild · Wenn Enrico „Weiteres Foto“ → „KI“ öffnet und den Schalter einschaltet
+  · Dann geht das Titelbild als Vorlage an die Bildgenerierung
+- AC-020: Angenommen ein Eintrag ohne eigenes Foto · Wenn Enrico den Reiter „KI“ öffnet · Dann gibt es den Schalter nicht
+- AC-021: Angenommen ein eigenes Foto, von dem nur das Vorschaubild auf dem Gerät liegt oder das noch lädt · Wenn
+  Enrico mit Vorlage erzeugt · Dann geht das Foto selbst (bis 1024 px) an die Bildgenerierung, nicht das Vorschaubild
 
 **REQ-015 — „Heute“ in der Übersicht.** Der Knopf „Heute“ springt immer auf den heutigen Tag; heute tut er nichts,
 wenn der gezeigte Tag in derselben Woche liegt. Quelle: Enrico, 30.11. Offline: offline vollständig.
@@ -171,9 +171,9 @@ Zurückwischen sofort (kein Einfrieren am Handy).
    „Übernehmen“ ein normaler Eintrag wird. Datenmodell: `activity_series` um `recipe_id`/`restaurant_id` erweitern (genau
    eines gesetzt, Option A).
 
-10. REQ-014 nutzt den vorhandenen Weg (Eingabe `image` der Function `ai-image`, Schalter in `photo-window-ai.tsx`);
-    neu sind die Bezeichnung und die fehlenden Stellen. OFFEN: Annahme, dass Enrico den vorhandenen Schalter meint und
-    ihn nur nicht gefunden hat; die Umbenennung macht ihn auffindbarer.
+10. REQ-014 nutzt den vorhandenen Weg (Eingabe `image` der Function `ai-image`); die Vorlage ist der Speicherpfad des
+    eigenen Fotos (lädt das Foto selbst), nicht mehr das gezeigte Bild. Beispielfotos gibt es nur in Entwicklung und
+    Vorschau, sie sind keine Vorlage.
 11. REQ-012–014 und AC-012 kommen aus Enricos Test am 29.11. abends; REQ-013 darf entfallen, wenn das Web es nicht
     ohne sichtbares Scrollen kann (dann ein Hinweis hier).
 
@@ -222,11 +222,24 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
       Bewegung nach dem Einrasten)
 - [ ] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009); vorher Entscheidung 8 klären
-- [ ] 10. Übersicht: Tagesleiste bleibt beim Wischen stehen (AC-012)
-- [ ] 11. Platzhalter fürs Foto auf der Rezeptseite (AC-013 – AC-015)
-- [ ] 12. Scrollstelle beim Reiterwechsel (AC-016, AC-017)
-- [ ] 13. Schalter „Aktuelles Foto als Vorlage“ überall (AC-018 – AC-021)
-- [ ] 14. „Heute“ in derselben Woche (AC-022, AC-023)
+- [x] 10. Übersicht: Tagesleiste bleibt beim Wischen stehen (AC-012) – am Handy stehen „Heute“, Zeitraum und Tagesleiste
+      in der Werkzeugleiste des Screens (gleiten beim Herunterscrollen weg, kommen beim Hochscrollen wieder); nur der Tag
+      darunter wischt. Nachweis: iPhone-Simulator hell/dunkel, Bild mitten im Wischen: Leiste steht, Inhalt mit Dienstag
+      daneben; e2e `rundgang-uebersicht`, `rundgang-bedienung`, `rundgang-shell`, `rundgang-ui-0031` grün
+- [x] 11. Platzhalter fürs Foto auf der Rezeptseite (AC-013 – AC-015) – solange das eigene Foto lädt oder offline fehlt,
+      bleibt sein Rahmen (am Handy fiel er bisher weg); beim Laden atmet die Fläche (`Photo loadingLabel`). Nachweis: ui
+      `display.test.tsx` (AC-013, zuerst rot), e2e `rundgang-fotos-0071` REQ-012 (zuerst rot: Rahmen fehlte; jetzt
+      Titel an derselben Stelle vor und nach dem Laden)
+- [x] 12. Scrollstelle beim Reiterwechsel (AC-016, AC-017) – die Liste merkt sich, wie viele Zeilen sie gezeichnet hatte,
+      und zeichnet beim Zurückkommen gleich so viele: ein Sprung statt sichtbarem Herunterlaufen. Nachweis: ui
+      `infinite-list.test.tsx` (AC-016, zuerst rot); Simulator-Video mit 330 Rezepten: Rezepte → Restaurants → Rezepte
+      steht im nächsten Bild bei „Scroll-Test 156“, die Vorschau beim Zurückwischen ebenso
+- [x] 13. Schalter „Aktuelles Foto als Vorlage“ überall (AC-018 – AC-021) – Vorlage ist der Speicherpfad des eigenen
+      Fotos (`loadPhoto`, das Foto selbst), auch in „Weiteres Foto“. Nachweis: e2e `rundgang-fotos-0071` REQ-014 (zuerst
+      rot), `rundgang-aktivitaeten` „Aus diesem Foto“ (Spec 0040 AC-015) grün
+- [x] 14. „Heute“ in derselben Woche (AC-022, AC-023) – aktiv an jedem Tag außer heute (ersetzt Spec 0020, Entscheidung
+      1). Nachweis: core `overview.test.ts` 0071 AC-022 (zuerst rot); e2e `rundgang-uebersicht`, `rundgang-haushalt`
+      angepasst und grün; Simulator: Dienstag → „Heute“ → Montag
 - [ ] Nachweis: check/build grün, pgTAP; Egress vorher/nachher
 
 ## Nachweis (Aufgaben 0–3, 29.11.2026)

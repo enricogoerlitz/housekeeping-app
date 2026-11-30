@@ -130,21 +130,25 @@ describe('spec 0020 REQ-001/REQ-002: seven days from yesterday', () => {
     });
   });
 
-  it('AC-007: range "Sa 21.11. – Fr 27.11." without "KW", "Heute" inactive in the section', () => {
+  it('AC-007: range "Sa 21.11. – Fr 27.11." without "KW", "Heute" inactive on today', () => {
     const nav = overviewNav(sunday, sunday);
     expect(nav.label).toBe('Sa 21.11. – Fr 27.11.');
     expect(nav.label).not.toMatch(/KW|Diese Woche/);
     expect(nav.todayActive).toBe(false);
-    expect(overviewNav('2026-11-24', sunday)).toMatchObject({
-      label: 'Sa 21.11. – Fr 27.11.',
-      todayActive: false,
-    });
     expect(overviewSubline('2026-11-24', sunday, 'Guten Morgen, Enrico')).toBe(
       'Guten Morgen, Enrico',
     );
     expect(overviewSubline('2026-11-21', sunday, 'Guten Morgen, Enrico')).toBe(
       'Guten Morgen, Enrico',
     );
+  });
+
+  // Spec 0071, AC-022 (replaces spec 0020, Entscheidung 1): "Heute" works inside today's section.
+  it('0071 AC-022: another day of today\'s section has "Heute" active', () => {
+    expect(overviewNav('2026-11-24', sunday)).toMatchObject({
+      label: 'Sa 21.11. – Fr 27.11.',
+      todayActive: true,
+    });
   });
 
   it('AC-008: outside the section "In 7 Tagen" / "Vor 8 Tagen" and "Heute" active', () => {
