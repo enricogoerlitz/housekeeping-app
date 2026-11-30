@@ -11,6 +11,8 @@ export interface EntryDraft extends PortionState {
   text: string;
   /** "Zusatz", as typed. */
   note: string;
+  /** "Notiz", as typed (spec 0071, REQ-011). */
+  notes: string;
   /** "Uhrzeit (optional)" of a restaurant or activity. */
   startsAt: TimeOfDay | undefined;
   /** "Woran erinnern?"; the opening value while the reminder is off. */
@@ -21,6 +23,7 @@ export interface EntryDraft extends PortionState {
 export interface EntryChanges {
   text?: string;
   note?: string;
+  notes?: string;
   startsAt?: TimeOfDay | null;
   eaterIds?: Id[];
   guests?: number;
@@ -61,6 +64,7 @@ export function changedEntryFields(
   const eats = kind === 'recipe' || kind === 'restaurant';
   if (kind === 'text' && draft.text.trim() !== opened.text.trim()) changes.text = draft.text;
   if (draft.note.trim() !== opened.note.trim()) changes.note = draft.note;
+  if (draft.notes.trim() !== opened.notes.trim()) changes.notes = draft.notes;
   if (timed && draft.startsAt !== opened.startsAt) changes.startsAt = draft.startsAt ?? null;
   if (eats || kind === 'activity') {
     if (!sameIds(draft.eaterIds, opened.eaterIds)) changes.eaterIds = draft.eaterIds;

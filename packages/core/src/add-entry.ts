@@ -50,6 +50,8 @@ export interface AddEntryState {
   later: boolean;
   note: string;
   noteError?: string;
+  /** "Notiz" (spec 0071, REQ-011), several lines. */
+  notes: string;
   /** "Uhrzeit (optional)", sent only for restaurants and activities. */
   startsAt?: TimeOfDay;
   olderLeftovers: boolean;
@@ -88,6 +90,7 @@ export type AddEntryAction =
   | { type: 'toggleLater' }
   | { type: 'setNote'; note: string }
   | { type: 'noteFailed'; error: string }
+  | { type: 'setNotes'; notes: string }
   | { type: 'setStartsAt'; startsAt: TimeOfDay | undefined }
   | { type: 'toggleOlderLeftovers' }
   | { type: 'setEaters'; eaterIds: Id[]; context: AddEntryContext }
@@ -121,6 +124,7 @@ export function initialAddEntryState(
     slotChosen: target.slotChosen !== false,
     later: target.date === null,
     note: '',
+    notes: '',
     olderLeftovers: false,
     portions: NO_PORTIONS,
     text: '',
@@ -192,6 +196,8 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
       return { ...state, note: action.note, noteError: undefined };
     case 'noteFailed':
       return { ...state, noteError: action.error };
+    case 'setNotes':
+      return { ...state, notes: action.notes };
     case 'setStartsAt':
       return { ...state, startsAt: action.startsAt };
     case 'toggleOlderLeftovers':
@@ -253,6 +259,7 @@ export interface AddEntryRequest {
     activityId?: Id;
     text?: string;
     note: string;
+    notes?: string;
     startsAt?: TimeOfDay;
     leftoversOfEntryId?: Id;
     eaterIds: Id[];
@@ -273,7 +280,12 @@ export function addEntryRequest(state: AddEntryState, atHome: Id[]): AddEntryReq
   const date = addEntryDate(state);
   const timed = choice.kind === 'restaurant' || choice.kind === 'activity';
   // Spec 0021, REQ-008, REQ-013: a Zusatz for every kind, a time for restaurants and activities.
-  const extras = { note, ...(timed && state.startsAt ? { startsAt: state.startsAt } : {}) };
+  const extras = {
+    note,
+    ...(timed && state.startsAt ? { startsAt: state.startsAt } : {}),
+    // Spec 0071, REQ-011: the Notiz, only when there is one; never in the title.
+    ...(state.notes.trim() ? { notes: state.notes } : {}),
+  };
   const { eaterIds, guests } = state.portions;
   switch (choice.kind) {
     case 'recipe':

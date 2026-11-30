@@ -163,9 +163,9 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 7. Weitere Fotos als Liste `recipes.photos` an der Rezeptzeile statt eigener Tabelle (Enrico, 29.11., Option A): gleiches
    Muster wie `videos` (RPCs ändern die Liste in einer Anweisung, kein Eintrag in `apply_changes`); höchstens 10 wie
    bei den Videos.
-8. OFFEN (REQ-011): Jeder Plan-Eintrag hat schon einen „Zusatz“ (`meal_plan_entries.note`, höchstens 120 Zeichen, im
-   Eintragsfenster). Annahme: die Notiz ist dieser Zusatz – neu sind das Symbol im Kalender und der Tooltip; reichen
-   120 Zeichen nicht, wird er länger (Migration). Vor dem Bau mit Enrico klären.
+8. REQ-011: eigenes Feld „Notiz“ neben dem Zusatz (Enrico, 30.11., Option B): `meal_plan_entries.notes`, höchstens
+   1000 Zeichen, mehrzeilig; der Zusatz (120 Zeichen, hinter dem Namen) bleibt. Die Notiz steht im Eintragsfenster und
+   beim Planen; Termine einer Serie (virtuell) haben keine eigene Notiz.
 9. REQ-007 Serien für Rezepte und Restaurants: virtuell wie die Aktivitäts-Serien (Enrico, 29.11., Option A) – Termine
    erscheinen in Kalender und Übersicht; Einkaufsliste, Vorratscheck und Historie sehen sie erst, wenn ein Termin mit
    „Übernehmen“ ein normaler Eintrag wird. Datenmodell: `activity_series` um `recipe_id`/`restaurant_id` erweitern (genau
@@ -179,16 +179,19 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 
 ## Risiken
 
-| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                          | Test                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                    | pgTAP Storage                                |
-| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                         | Unit                                         |
-| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                | api-Test                                     |
-| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                             | api, pgTAP                                   |
-| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                         | api-Test                                     |
-| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                           | edge-Test, `scripts/ci/media-names.test.mjs` |
-| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                            | api-Test                                     |
-| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf | api-Test                                     |
+| Risiko                                                                                                                             | Gegenmaßnahme                                                                                                                       | Test                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Vorschaubild eines fremden Haushalts                                                                                               | gleiche Pfade/Policies wie das Foto                                                                                                 | pgTAP Storage                                |
+| Gerät voll                                                                                                                         | Budget, älteste zuerst, Fehler ruhig behandeln                                                                                      | Unit                                         |
+| Abmelden lässt Fotos zurück                                                                                                        | Löschen wie heute, inkl. Vorschaubilder                                                                                             | api-Test                                     |
+| Vorschaubild bleibt nach Löschen                                                                                                   | mit dem Foto löschen; Aufräumlauf als Netz                                                                                          | api, pgTAP                                   |
+| Nachträgliches Vorschaubild scheitert                                                                                              | still; das große Foto wird verkleinert gezeigt                                                                                      | api-Test                                     |
+| Aufräumlauf lehnt `.thumb.jpg` ab (Security-Check: hoch)                                                                           | Edge Function `media-sweep` nimmt Vorschaubilder an; Abgleich mit der Policy                                                        | edge-Test, `scripts/ci/media-names.test.mjs` |
+| Altes Gerät holt entferntes Foto als Vorschaubild zurück (niedrig)                                                                 | nachrüsten nur nach dem ersten Abgleich der Sitzung und wenn eine Zeile das Foto noch nennt                                         | api-Test                                     |
+| Gerät mit altem Stand löscht beim „Foto ändern“ ein Titelbild, das inzwischen ein weiteres Foto ist (Security-Check Fotos: mittel) | vor dem Löschen Serverstand holen; nur löschen, wenn kein Rezept die Datei nennt, sonst bleibt sie für den Aufräumlauf              | api-Test                                     |
+| Notiz eines fremden Haushalts schreiben oder abgemeldet schreiben (REQ-011, Migration)                                             | `apply_changes` prüft die Mitgliedschaft, Spaltengrants nur für `authenticated`                                                     | pgTAP `meal_plan_entry_notes`                |
+| Unsichtbare oder richtungsändernde Zeichen in der Notiz (Tooltip, Bildschirmleser)                                                 | Check `meal_plan_entries_notes_valid`, gleiche Prüfung in der App                                                                   | pgTAP, core `entry-edit`                     |
+| Notiz enthält Persönliches (Security-Check Notiz: Hinweis)                                                                         | geht nicht an die KI (feste Spaltenlisten in `context.ts`/Agent-Werkzeugen); käme sie dorthin, braucht das eine eigene Entscheidung | –                                            |
 
 ## Umsetzung
 
@@ -221,7 +224,11 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       der Inhalt nach ~1 s von links zurück, weil der gezeigte Tag immer der mittlere von drei ist (Index unverändert);
       `TabSwipe.key` erkennt den neuen Tag (Test `tab-swipe-area.test.tsx` REQ-010, zuerst rot; Simulator-Video ohne
       Bewegung nach dem Einrasten)
-- [ ] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009); vorher Entscheidung 8 klären
+- [x] 9. Notiz am Kalendereintrag: Symbol und Tooltip (AC-007 – AC-009) – Migration `meal_plan_entry_notes`
+      (Spalte, Spaltengrants, `apply_changes`-Allowlist), Feld „Notiz“ im Eintragsfenster und beim Planen, Kalenderzeile
+      mit Notiz-Symbol und Tooltip (auch ohne abgeschnittenen Titel). Nachweis: pgTAP `meal_plan_entry_notes.test.sql`
+      (11, zuerst rot), core `entry-edit`/`entry-changes`/`add-entry` (zuerst rot), api `commands-plan` 0071 AC-007
+      (zuerst rot), ui `tooltip.test.tsx` AC-008/AC-009 (zuerst rot), e2e `rundgang-notiz-0071` Handy und Desktop
 - [x] 10. Übersicht: Tagesleiste bleibt beim Wischen stehen (AC-012) – am Handy stehen „Heute“, Zeitraum und Tagesleiste
       in der Werkzeugleiste des Screens (gleiten beim Herunterscrollen weg, kommen beim Hochscrollen wieder); nur der Tag
       darunter wischt. Nachweis: iPhone-Simulator hell/dunkel, Bild mitten im Wischen: Leiste steht, Inhalt mit Dienstag

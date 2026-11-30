@@ -9,6 +9,7 @@ import {
   addDays,
   formatPickerDate,
   isSelectableMoveDay,
+  MAX_ENTRY_NOTES,
   monthPickerStart,
   moveBounds,
   TIME_FIELD_WORDS,
@@ -106,6 +107,22 @@ export function ZusatzField(props: { state: AddEntryState; dispatch: Dispatch<Ad
       error={props.state.noteError}
       hint="Steht im Kalender in Klammern hinter dem Namen."
       testID="add-entry-note"
+    />
+  );
+}
+
+/** "Notiz" (spec 0071, REQ-011): several lines, shown in the calendar as a symbol with a tooltip. */
+function NotizField(props: { state: AddEntryState; dispatch: Dispatch<AddEntryAction> }) {
+  return (
+    <TextField
+      label="Notiz"
+      value={props.state.notes}
+      onChangeText={(notes) => props.dispatch({ type: 'setNotes', notes })}
+      placeholder="z. B. Schuhe leihen"
+      maxLength={MAX_ENTRY_NOTES}
+      multiline
+      hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."
+      testID="add-entry-notes"
     />
   );
 }
@@ -319,6 +336,7 @@ export function AddEntryDetails(props: {
         />
       ) : null}
       <ZusatzField state={state} dispatch={dispatch} />
+      <NotizField state={state} dispatch={dispatch} />
       {props.remindable && !repeating ? (
         <ReminderBlock
           form={reminder}

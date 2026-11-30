@@ -354,6 +354,34 @@ describe('activities in the plan (spec 0004)', () => {
     expect(entryById(entry.id)?.note).toBeUndefined();
   });
 
+  it('spec 0071 AC-007: a Notiz next to the Zusatz reaches Nadja; an empty one is removed', async () => {
+    const id = addPlanEntry({
+      date: saturday,
+      slotId: SLOT_MORNING,
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      notes: ' Schuhe leihen\nKreide ',
+      eaterIds: [ENRICO],
+    });
+    expect(entryById(id)).toMatchObject({ notes: 'Schuhe leihen\nKreide' });
+    expect(entryById(id)?.note).toBeUndefined();
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', id)?.notes).toBe('Schuhe leihen\nKreide');
+
+    await saveEntry(id, { notes: '  ' });
+    await fx.settle();
+    expect(entryById(id)?.notes).toBeUndefined();
+    expect(fx.server.row(H, 'meal_plan_entries', id)?.notes).toBeNull();
+    expect(() =>
+      addPlanEntry({
+        ...{ date: saturday, slotId: SLOT_MORNING, eaterIds: [ENRICO] },
+        kind: 'activity',
+        activityId: 'act-bouldern',
+        notes: 'x'.repeat(1001),
+      }),
+    ).toThrow('Höchstens 1000 Zeichen');
+  });
+
   it('switching an activity entry to another kind drops its activity and time, keeps its Zusatz', () => {
     const entry = getData().planEntries.find(
       (candidate) => candidate.kind === 'activity' && candidate.note,

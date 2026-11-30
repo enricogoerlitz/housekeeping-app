@@ -1068,6 +1068,11 @@ export interface KindLineProps {
    * Balance) · 18:00" (spec 0035, REQ-005); only with a mouse or a trackpad.
    */
   tooltip?: string;
+  /**
+   * The entry's Notiz (spec 0071, REQ-011): a note symbol after the text, and on hover the Notiz
+   * under the tooltip's text, also when nothing is cut off.
+   */
+  note?: string;
   testID?: string;
 }
 
@@ -1078,7 +1083,10 @@ export interface KindLineProps {
 export function KindLine(props: KindLineProps) {
   const hover = useHover();
   const theme = useTheme();
-  const { onTarget, hoverProps, tooltip } = useTooltip(props.tooltip, props.testID);
+  const tooltipText = props.note
+    ? `${props.tooltip ?? props.title}\nNotiz: ${props.note}`
+    : props.tooltip;
+  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, !!props.note);
   const compact = props.size === 'compact';
   const title = (
     <Text
@@ -1129,6 +1137,11 @@ export function KindLine(props: KindLineProps) {
       ) : (
         title
       )}
+      {props.note ? (
+        <View testID={props.testID === undefined ? undefined : `${props.testID}-note`}>
+          <Icon name="sticky-note" size={compact ? 12 : 14} color="muted" />
+        </View>
+      ) : null}
       {props.trailing}
     </View>
   );

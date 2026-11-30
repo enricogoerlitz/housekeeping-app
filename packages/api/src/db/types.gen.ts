@@ -1000,6 +1000,7 @@ export type Database = {
           leftovers_of_entry_id: string | null;
           not_done: boolean;
           note: string | null;
+          notes: string | null;
           portions: number;
           recipe_id: string | null;
           reminder_at: string | null;
@@ -1027,6 +1028,7 @@ export type Database = {
           leftovers_of_entry_id?: string | null;
           not_done?: boolean;
           note?: string | null;
+          notes?: string | null;
           portions?: number;
           recipe_id?: string | null;
           reminder_at?: string | null;
@@ -1053,6 +1055,7 @@ export type Database = {
           leftovers_of_entry_id?: string | null;
           not_done?: boolean;
           note?: string | null;
+          notes?: string | null;
           portions?: number;
           recipe_id?: string | null;
           reminder_at?: string | null;
