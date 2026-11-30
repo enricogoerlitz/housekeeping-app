@@ -147,6 +147,18 @@ export function isSeriesEntry(entry: Pick<MealPlanEntry, 'series'>): boolean {
   return entry.series !== undefined;
 }
 
+/** What a series plans: an activity, a recipe or a restaurant (spec 0071, REQ-007). */
+export function seriesTarget(
+  series: Pick<ActivitySeries, 'activityId' | 'recipeId' | 'restaurantId'>,
+):
+  | { kind: 'activity'; activityId: Id }
+  | { kind: 'recipe'; recipeId: Id }
+  | { kind: 'restaurant'; restaurantId: Id } {
+  if (series.recipeId) return { kind: 'recipe', recipeId: series.recipeId };
+  if (series.restaurantId) return { kind: 'restaurant', restaurantId: series.restaurantId };
+  return { kind: 'activity', activityId: series.activityId ?? '' };
+}
+
 /**
  * The Termine of every series from…to as activity entries of the plan, so the calendar shows them
  * like planned activities (with Zusatz, time and people).
@@ -162,12 +174,12 @@ export function seriesPlanEntries(
       id: seriesEntryId(series.id, occurrence.on),
       date: occurrence.date,
       slotId: occurrence.slotId,
-      kind: 'activity' as const,
-      activityId: series.activityId,
+      ...seriesTarget(series),
       note: series.note,
       eaterIds: series.eaterIds,
       guests: series.guests,
-      portions: 0,
+      // A recipe Termin cooks a portion per person (spec 0071, REQ-007).
+      portions: series.recipeId ? Math.max(1, series.eaterIds.length + series.guests) : 0,
       variants: [],
       sort: 0,
       startsAt: occurrence.startsAt,
@@ -191,8 +203,10 @@ function nextSeriesDay(series: ActivitySeries, from: ISODate): ISODate | undefin
   return undefined;
 }
 
-/** What "Serie bearbeiten" may change; the activity and the start stay. */
-export type SeriesChanges = Partial<Omit<ActivitySeries, 'id' | 'activityId' | 'startsOn'>>;
+/** What "Serie bearbeiten" may change; the target and the start stay. */
+export type SeriesChanges = Partial<
+  Omit<ActivitySeries, 'id' | 'activityId' | 'recipeId' | 'restaurantId' | 'startsOn'>
+>;
 
 export type SeriesEditPlan =
   /** The series has not started yet: change it as a whole. */

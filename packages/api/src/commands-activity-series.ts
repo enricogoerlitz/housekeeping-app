@@ -4,17 +4,20 @@
 // exceptions happen together or not at all.
 import {
   planSeriesEdit,
+  seriesPlanEntries,
   seriesDraftProblem,
   SeriesReminderSchema,
   type ActivitySeries,
   type ActivitySeriesException,
   type Id,
   type ISODate,
+  type MealPlanEntry,
   type SeriesChanges,
   type SeriesEditPlan,
   type TimeOfDay,
 } from '@housekeeping/core';
 
+import { splitForEaters } from './commands-plan';
 import { commit, getData, newId, updateData } from './store';
 
 export type SeriesDraft = Omit<ActivitySeries, 'id'>;
@@ -81,6 +84,45 @@ export function moveOccurrence(
       startsAt: to.startsAt,
     }),
   );
+}
+
+/**
+ * Spec 0071, REQ-007: "Übernehmen" makes a Termin of a recipe or restaurant series a real plan
+ * entry (shopping list, history and "Wie war's?" see it from then on) and takes it out of the
+ * series, in one call. Returns the new entry's id.
+ */
+export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
+  const data = getData();
+  const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
+  if (!series) throw new Error('Die Serie gibt es nicht mehr.');
+  const existing = exceptionOf(seriesId, on);
+  const termin = seriesPlanEntries(
+    [series],
+    existing ? [existing] : [],
+    on,
+    existing?.movedTo ?? on,
+  ).find((entry) => entry.series?.on === on);
+  if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');
+  const split =
+    termin.kind === 'recipe' && termin.recipeId
+      ? splitForEaters(termin.recipeId, termin.eaterIds, termin.guests)
+      : undefined;
+  const siblings = data.planEntries.filter(
+    (entry) => entry.date === termin.date && entry.slotId === termin.slotId,
+  );
+  return commit({ path: 'diff' }, () => {
+    const { series: _series, ...plain } = termin;
+    const entry: MealPlanEntry = {
+      ...plain,
+      id: newId(),
+      portions: split?.portions ?? termin.portions,
+      variants: split?.variants ?? [],
+      sort: siblings.length,
+    };
+    updateData((current) => ({ ...current, planEntries: [...current.planEntries, entry] }));
+    putException({ id: existing?.id ?? newId(), seriesId, on });
+    return entry.id;
+  });
 }
 
 /** Takes back "absagen" or "verschieben": the Termin is as the rule gives it again. */

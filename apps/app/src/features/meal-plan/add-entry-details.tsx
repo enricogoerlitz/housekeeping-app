@@ -168,7 +168,7 @@ export function AddEntryDetails(props: {
   remindable: boolean;
   online: { disabled: boolean; hint: string | undefined };
   onSave: () => void;
-  /** Spec 0041, REQ-003: "Rhythmus" of an activity with a day. */
+  /** Spec 0041, REQ-003: "Rhythmus" of an activity with a day; spec 0071 REQ-007: also recipes and restaurants. */
   repeat?: { value: RepeatDraft; onChange: (next: RepeatDraft) => void };
 }) {
   const { state, dispatch, context, slots, reminder } = props;
@@ -183,11 +183,10 @@ export function AddEntryDetails(props: {
   const misfits = split ? split.misfitMemberIds.flatMap((id) => membersById[id] ?? []) : [];
   const timed = choice.kind === 'restaurant' || choice.kind === 'activity';
   // A series has no "Erinnern" of its own (spec 0041, Entscheidungen).
+  const repeatable =
+    choice.kind === 'activity' || choice.kind === 'recipe' || choice.kind === 'restaurant';
   const repeating =
-    choice.kind === 'activity' &&
-    !!day &&
-    !later &&
-    (props.repeat?.value.kind ?? 'none') !== 'none';
+    repeatable && !!day && !later && (props.repeat?.value.kind ?? 'none') !== 'none';
   const slotOrder = slots.map((slot) => slot.id);
 
   // REQ-012: leftovers lie after their dish; earlier Tageszeiten of its day are greyed out.
@@ -281,7 +280,7 @@ export function AddEntryDetails(props: {
           testID="add-entry-text"
         />
       ) : null}
-      {choice.kind === 'activity' && props.repeat && day && !later ? (
+      {repeatable && props.repeat && day && !later ? (
         <RepeatFields
           value={props.repeat.value}
           onChange={props.repeat.onChange}

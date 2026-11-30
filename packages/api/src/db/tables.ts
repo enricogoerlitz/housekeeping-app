@@ -133,6 +133,9 @@ export const WRITABLE_COLUMNS = {
   // A series keeps its activity (see PATCH_COLUMNS).
   activity_series: [
     'activity_id',
+    // Spec 0071, REQ-007: a series of a recipe or a restaurant.
+    'recipe_id',
+    'restaurant_id',
     'rule',
     'starts_on',
     'ends_on',

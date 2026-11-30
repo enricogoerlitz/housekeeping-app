@@ -66,7 +66,15 @@ Input-Fotos als Titelbild wählen.
 **REQ-006 — Foto an ungespeichertes Rezept.** Auch ein noch nicht gespeicherter KI-Entwurf nimmt ein eigenes Foto an
 (wird mit dem Speichern hochgeladen).
 
-**REQ-007 — Rezepte und Restaurants regelmäßig einplanen.** Wie Aktivitäten: wöchentlich, alle 2 Wochen, … (Serien).
+**REQ-007 — Rezepte und Restaurants regelmäßig einplanen.** Wie Aktivitäten: wöchentlich, alle 2 Wochen, … (Serien). Offline: offline
+lesend (Anlegen, Absagen, Übernehmen brauchen Netz, wie bei den Aktivitäts-Serien).
+
+- AC-024: Angenommen Enrico plant „Shakshuka“ am Freitag mit Rhythmus „Wöchentlich“ · Wenn er speichert · Dann steht
+  „Shakshuka“ an jedem Freitag im Kalender (mit Serien-Symbol), aber nicht auf der Einkaufsliste
+- AC-025: Angenommen ein Termin der Serie · Wenn Enrico „Übernehmen“ tippt · Dann ist er ein normaler Eintrag (Fenster
+  des Eintrags, Einkaufsliste möglich), und die Serie zeigt an diesem Tag keinen Termin mehr
+- AC-026: Angenommen „Shakshuka“ hat eine Serie · Wenn Enrico das Rezept löscht und „Rückgängig“ tippt · Dann ist die
+  Serie mit ihren abgesagten Terminen wieder da
 
 **REQ-008 — Übersicht.** „Alle n ›“ heißt „Kalender ›“; Wischen ganz unten auf der Übersicht wechselt die Tage.
 
@@ -192,6 +200,8 @@ Zurückwischen sofort (kein Einfrieren am Handy).
 | Notiz eines fremden Haushalts schreiben oder abgemeldet schreiben (REQ-011, Migration)                                             | `apply_changes` prüft die Mitgliedschaft, Spaltengrants nur für `authenticated`                                                     | pgTAP `meal_plan_entry_notes`                |
 | Unsichtbare oder richtungsändernde Zeichen in der Notiz (Tooltip, Bildschirmleser)                                                 | Check `meal_plan_entries_notes_valid`, gleiche Prüfung in der App                                                                   | pgTAP, core `entry-edit`                     |
 | Notiz enthält Persönliches (Security-Check Notiz: Hinweis)                                                                         | geht nicht an die KI (feste Spaltenlisten in `context.ts`/Agent-Werkzeugen); käme sie dorthin, braucht das eine eigene Entscheidung | –                                            |
+| Serie zeigt auf Rezept/Restaurant eines fremden Haushalts (REQ-007, Migration)                                                     | zusammengesetzter Fremdschlüssel (household_id, recipe_id)                                                                          | pgTAP `plan_series_recipes_restaurants`      |
+| Löschen eines Rezepts lässt Serien zurück oder „Rückgängig“ verliert sie                                                           | `on delete cascade`, Serien und Ausnahmen im Snapshot, `restore_*` legt sie wieder an                                               | pgTAP                                        |
 
 ## Umsetzung
 
@@ -210,7 +220,12 @@ Zurückwischen sofort (kein Einfrieren am Handy).
       ungespeicherten Entwurf merkt sich „Foto ändern“ das Foto, „Speichern“ lädt es hoch. Nachweis: pgTAP
       `recipe_photos.test.sql` (27, zuerst rot), core `recipe-photos.test.ts` (zuerst rot), api
       `recipe-photos.backend.test.ts` (9), e2e `rundgang-fotos-0071` (lokal grün); iPhone-Simulator hell/dunkel
-- [ ] 5. Serien für Rezepte und Restaurants
+- [x] 5. Serien für Rezepte und Restaurants (AC-024 – AC-026) – Migration `plan_series_recipes_restaurants`
+      (`activity_series.recipe_id`/`restaurant_id`, genau ein Ziel, Löschen/Rückgängig nehmen die Serien mit),
+      „Rhythmus“ beim Planen von Rezepten und Restaurants, „Übernehmen“ im Termin-Fenster (`adoptOccurrence`, ein
+      Aufruf), Agent-Werkzeug „Kalender“ nennt Rezept-/Restaurant-Termine. Nachweis: pgTAP
+      `plan_series_recipes_restaurants.test.sql` (18, zuerst rot), core `activity-series` (zuerst rot), api
+      `commands-activity-series` 0071 (zuerst rot), e2e `rundgang-serie-0071`
 - [x] 6. Übersicht – „Kalender ›“ statt „Alle n ›“; die Wischfläche der Übersicht umfasst jetzt die ganze Seite
       (`Screen swipe`), auch den leeren Bereich unter dem letzten Abschnitt. Nachweis: Test `overview.test.ts`
       (AC-011/REQ-008) und `shell.test.tsx` (REQ-008, zuerst rot); iPhone-Simulator: ganz unten gewischt → nächster

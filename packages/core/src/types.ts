@@ -335,10 +335,15 @@ export type SeriesRule =
   | Extract<Recurrence, { type: 'monthly' }>
   | { type: 'yearly' };
 
-/** "Serie" (spec 0041, REQ-003): an activity planned with a rhythm. */
+/**
+ * "Serie" (spec 0041, REQ-003): an activity planned with a rhythm; since spec 0071 (REQ-007) also a
+ * recipe or a restaurant. Exactly one of `activityId`, `recipeId`, `restaurantId` is set.
+ */
 export interface ActivitySeries {
   id: Id;
-  activityId: Id;
+  activityId?: Id;
+  recipeId?: Id;
+  restaurantId?: Id;
   rule: SeriesRule;
   startsOn: ISODate;
   /** "bis" (inclusive); undefined = "dauerhaft". */

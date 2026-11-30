@@ -429,7 +429,9 @@ const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
   single('activity_series', householdId, series, () => ({
     id: series.id,
     household_id: householdId,
-    activity_id: series.activityId,
+    activity_id: series.activityId ?? null,
+    recipe_id: series.recipeId ?? null,
+    restaurant_id: series.restaurantId ?? null,
     rule: json(series.rule),
     starts_on: series.startsOn,
     ends_on: series.endsOn ?? null,
@@ -907,10 +909,14 @@ function toActivityKind(row: Row): ActivityKind {
 function toActivitySeries(row: Row): ActivitySeries | undefined {
   const r = row as Cached<'activity_series'>;
   const rule = SeriesRuleSchema.safeParse(r.rule);
-  if (!rule.success || !r.activity_id || !r.starts_on || !r.slot_id) return undefined;
+  // Exactly one target (activity_series_one_target; spec 0071, REQ-007).
+  const targets = [r.activity_id, r.recipe_id, r.restaurant_id].filter(Boolean).length;
+  if (!rule.success || targets !== 1 || !r.starts_on || !r.slot_id) return undefined;
   return {
     id: r.id,
-    activityId: r.activity_id,
+    activityId: opt(r.activity_id),
+    recipeId: opt(r.recipe_id),
+    restaurantId: opt(r.restaurant_id),
     rule: rule.data,
     startsOn: r.starts_on,
     endsOn: opt(r.ends_on),
