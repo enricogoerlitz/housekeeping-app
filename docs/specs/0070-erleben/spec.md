@@ -71,11 +71,29 @@ Tippen; am Handy bleiben die Chips.
 
 - AC-004: Angenommen Desktop · Wenn Enrico „küche:deu“ tippt · Dann schlägt die Suche „Küche: Deutsch“ vor und setzt
   den Filter als Chip
+- AC-039: Angenommen Desktop, Suchfeld · Wenn Enrico „kü“ tippt · Dann erscheint unter dem Feld der Vorschlag
+  „küche:“ (wie bei GitHub/Google), ein Klick oder Enter setzt ihn ins Feld und zeigt die Werte („Küche: Deutsch“,
+  „Küche: Italienisch“ …); ↑/↓ wählen, Escape schließt. Ein angefangenes Filterwort sucht nicht als Text mit.
+  Wörter: alle Reiter `ist:favorit`, `ist:auswahl`, `bewertung:4`/`4,5`; Rezepte zusätzlich `küche:`, `gang:`,
+  `schlagwort:`, `zeit:`, `ernährung:`, `art:` (rezept/sammlung); Restaurants `küche:`, `preis:`, `schlagwort:`;
+  Aktivitäten `art:` (inkl. „ohne“). Unbekannte Wörter bleiben normaler Suchtext
 - AC-006: Angenommen Desktop, Rezepte, Filterbereich ausgeklappt und höher als das Fenster · Wenn Enrico scrollt · Dann
   lässt sich der ganze Filterbereich scrollen, bis „Schlagworte“, „Zeit“ und „Bewertung“ erreichbar sind (heute nicht scrollbar)
 
-**REQ-005 — Wischen zwischen Rezepten mit Vorschau.** Auf einer Rezeptseite am Handy zeigt das Wischen nach links/
-rechts das nächste Rezept schon während der Bewegung (wie die Tabs von „Erleben“).
+**REQ-005 — Wischen zwischen Einträgen mit Vorschau.** Auf einer Rezept-, Restaurant- oder Aktivitätsseite am Handy
+zeigt das Wischen nach links/rechts den nächsten Eintrag schon während der Bewegung (wie die Tabs von „Erleben“;
+Restaurants und Aktivitäten: Enrico, 30.11.).
+
+- AC-040: Angenommen Handy, Seite „Lasagne“ aus der Rezeptliste geöffnet · Wenn Enrico nach links wischt · Dann
+  liegt „Mango-Curry“ (der nächste der Liste) schon während der Bewegung neben der Seite und übernimmt nach dem
+  Loslassen ohne Sprung; dasselbe auf Restaurant- und Aktivitätsseiten
+
+**REQ-012 — Kein Bild-Aufblitzen beim Wischen zwischen den Reitern.** Wischt Enrico am Handy zwischen Rezepte,
+Restaurants und Aktivitäten, stehen die Bilder des neuen Reiters nach dem Loslassen sofort da, wie in der Vorschau
+während der Bewegung; nichts blitzt auf oder lädt sichtbar neu (Enrico, 30.11.). Offline: offline vollständig.
+
+- AC-041: Angenommen Handy, Rezepte mit Fotos · Wenn Enrico zu Restaurants und zurück wischt · Dann zeigt kein Bild
+  nach dem Loslassen einen leeren Rahmen oder ein Aufblitzen
 
 **REQ-006 — Karten mit Beschreibung.** Rezeptkarten (Kacheln) zeigen die ersten zwei Zeilen der Beschreibung; Titel
 lassen sich am Desktop auf der Detailseite markieren und kopieren.
@@ -140,19 +158,22 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - [x] 3. Zufall für Restaurants und Aktivitäten (AC-032, AC-035) – Aktivitäten mit Zufall + „Neu mischen“, Restaurants
       und Aktivitäten mit „Neu“; Zufall mischt auch Suchtreffer (alle drei Reiter). Nachweis: core `activities.test.ts`,
       `restaurant-list.test.ts`, `recipe-list.test.ts` (`orderRecipeResults`), zuerst rot
-- [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
+- [x] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
       – erledigt: „Auswahl“ als Schnellchip und im Filterbereich aller Reiter (`auswahl=1`, AC-033), Art mit „Ohne Art“
       (`aktivitaetsart`, AC-034), schwebender Knopf „Auswahl“ mit rotem Kreis statt Reiter, öffnet die Liste als Fenster über der aktuellen
       Liste, Zurück/✕ führt an dieselbe Stelle (AC-036; ui `shell.test.tsx`, core `url-params.test.ts`, zuerst rot;
       Playwright Desktop und Handy); auch auf Rezept-, Restaurant- und Aktivitätsseiten, dort ⋯ „Zur Auswahl
       hinzufügen“ (AC-037, Simulator); Zurück heißt „‹ Erleben“ statt „‹ Essen“ (core `place.test.ts`, zuerst rot); ausgeklappter Filterbereich scrollt in
-      sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); offen: Gmail-Filter
+      sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); Filterwörter wie GitHub/Google am Desktop
+      (`kü` → „küche:“, `küche:deu` → „Küche: Deutsch“, ↑/↓, Enter, Klick, Escape; AC-004, AC-039; core
+      `filter-words.test.ts`, ui `suggestion-panel.test.tsx`, zuerst rot; Playwright Rezepte und Aktivitäten)
 - [x] 10. Auswahlmodus (AC-031, AC-036 – AC-038; Enrico, 30.11. nachmittags) – Klemmbrett rechts neben den Reitern
       schaltet ⊕/✓ an Kacheln, Zeilen, Karten und dem Foto der Detailseiten (pro Gerät, `selectionMode`); schwebender
       Knopf immer bei nicht leerer Auswahl; Liste: ✓ streicht durch, 2 s später raus (`useCheckWindow` wie auf der
       Liste), Einplanen nimmt heraus, leer → Fenster zu; ⋯-Eintrag entfernt. Nachweis: Playwright Handy dunkel (Modus,
       Durchstreichen, Entfernen nach 2,6 s, Fenster schließt) und Desktop (Modus, Ecke auf der Aktivitätsseite)
-- [ ] 5. Wischen zwischen Rezepten mit Vorschau
+- [ ] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040)
+- [ ] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041)
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
       Zeile mit der Zeit („Italienisch · 60 Min“). Nachweis: Playwright-Bilder Desktop und Handy

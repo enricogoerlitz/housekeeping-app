@@ -28,6 +28,9 @@ import {
   searchRecipes,
   shownQuickFilters,
   orderRecipeResults,
+  recipeFilterWords,
+  applyRecipeFilterWord,
+  searchTextOf,
   selectedIdsOf,
   toggleQuickFilter,
   type QuickFilter,
@@ -73,6 +76,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
+import { useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { SelectionModeButton } from '@/features/selection/selection-mode-button';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
@@ -216,10 +220,13 @@ function ErlebenView() {
   const shuffle = list.shuffleFor(recipes.map((recipe) => recipe.id));
   const cuisines = useMemo(() => cuisineFacets(recipes), [recipes]);
   const tags = useMemo(() => tagFacets(recipes), [recipes]);
+  // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
+  const words = useMemo(() => recipeFilterWords(cuisines, tags), [cuisines, tags]);
+  const searchText = searchTextOf(query, words);
   // "Unfertig (n)" counts the whole household, not the filtered list (spec 0061, REQ-002).
   const unfinished = useMemo(() => unfinishedCount(recipes), [recipes]);
   const results = useMemo(() => {
-    const searched = searchRecipes(query, recipes, articlesById);
+    const searched = searchRecipes(searchText, recipes, articlesById);
     const filtered = applyRecipeListFilter(searched, filter, {
       me: me.id,
       members,
@@ -228,9 +235,9 @@ function ErlebenView() {
       ...book,
       selectedIds,
     });
-    return orderRecipeResults(filtered, query, sort, shuffle);
+    return orderRecipeResults(filtered, searchText, sort, shuffle);
   }, [
-    query,
+    searchText,
     recipes,
     articlesById,
     filter,
@@ -309,6 +316,13 @@ function ErlebenView() {
     </PagePreview>
   ));
 
+  const wordSearch = useFilterWordSearch({
+    query,
+    words,
+    setQuery: list.setQuery,
+    onValue: (word, value, rest) =>
+      list.setFilter(applyRecipeFilterWord(filter, word, value), rest),
+  });
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
   if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
 
@@ -411,12 +425,12 @@ function ErlebenView() {
   const sortLabel = recipeSortShortLabel(sort);
   const toolbar = (
     <FilterBar
-      search={
+      search={wordSearch.wrap(
         <TextField
           round
           inputRef={searchInput}
           value={query}
-          onChangeText={list.setQuery}
+          {...wordSearch.fieldProps}
           placeholder={aiSearch ? 'Was möchtet ihr essen?' : 'Rezepte suchen …'}
           accessibilityLabel="Rezepte suchen"
           returnKeyType="search"
@@ -445,8 +459,8 @@ function ErlebenView() {
             ) : undefined
           }
           testID="recipe-search"
-        />
-      }
+        />,
+      )}
       filterLabel={filterButtonLabel(filterCount)}
       activeCount={filterCount}
       sort={

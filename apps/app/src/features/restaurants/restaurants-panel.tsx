@@ -24,6 +24,9 @@ import {
   sortRestaurantList,
   toggleRestaurantFavorites,
   toggleRestaurantSelection,
+  restaurantFilterWords,
+  applyRestaurantFilterWord,
+  searchTextOf,
   selectedIdsOf,
   quickViewOrigin,
   type Id,
@@ -59,6 +62,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
+import { useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { CornerToggle } from '@/features/shell/corner-toggle';
@@ -154,6 +158,16 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const shuffle = list.shuffleFor(restaurants.map((restaurant) => restaurant.id));
   const cuisines = useMemo(() => cuisineFacets(restaurants), [restaurants]);
   const tags = useMemo(() => tagFacets(restaurants), [restaurants]);
+  // Spec 0070, AC-039: filter words in the search; a word being typed does not search as text.
+  const words = useMemo(() => restaurantFilterWords(cuisines, tags), [cuisines, tags]);
+  const searchText = searchTextOf(query, words);
+  const wordSearch = useFilterWordSearch({
+    query,
+    words,
+    setQuery: list.setQuery,
+    onValue: (word, value, rest) =>
+      list.setFilter(applyRestaurantFilterWord(filter, word, value), rest),
+  });
   const visitsById = useMemo(
     () =>
       new Map(
@@ -165,10 +179,10 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     [restaurants, entries, today],
   );
   const results = useMemo(() => {
-    const searched = restaurants.filter((restaurant) => restaurantMatches(query, restaurant));
+    const searched = restaurants.filter((restaurant) => restaurantMatches(searchText, restaurant));
     const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds);
     return sortRestaurantList(filtered, sort, { me: me.id, entries, today, shuffle });
-  }, [query, restaurants, filter, me.id, sort, entries, today, shuffle, selectedIds]);
+  }, [searchText, restaurants, filter, me.id, sort, entries, today, shuffle, selectedIds]);
 
   // From the list: the restaurant's page swipes through it in this order (spec 0034, REQ-008).
   const openFromList = (restaurantId: Id) => {
@@ -265,12 +279,12 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const sortLabel = sortShortLabel(sort);
   const toolbar = (
     <FilterBar
-      search={
+      search={wordSearch.wrap(
         <TextField
           round
           inputRef={searchInput}
           value={query}
-          onChangeText={list.setQuery}
+          {...wordSearch.fieldProps}
           placeholder="Restaurants suchen …"
           accessibilityLabel="Restaurants suchen"
           returnKeyType="search"
@@ -286,8 +300,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             ) : undefined
           }
           testID="restaurant-search"
-        />
-      }
+        />,
+      )}
       filterLabel={filterButtonLabel(filterCount)}
       activeCount={filterCount}
       sort={
