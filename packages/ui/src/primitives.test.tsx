@@ -106,6 +106,29 @@ describe('Text', () => {
     vi.useRealTimers();
   });
 
+  it('spec 0070, AC-041: a title cut before starts cut when it mounts again (a tab or day swipe), no flash', () => {
+    vi.useFakeTimers();
+    const view = render(
+      <Text numberOfLines={2} wholeWords testID="again">
+        Eislaufen (Hohenschönhausen)
+      </Text>,
+    );
+    const first = screen.getByTestId('again');
+    Object.defineProperty(first, 'scrollWidth', { configurable: true, value: 180 });
+    Object.defineProperty(first, 'clientWidth', { configurable: true, value: 120 });
+    layout(first, 120, 44);
+    expect(oneLine(first)).toBe(true);
+    layout(first, 150, 22);
+    view.unmount();
+    render(
+      <Text numberOfLines={2} wholeWords testID="again">
+        Eislaufen (Hohenschönhausen)
+      </Text>,
+    );
+    expect(oneLine(screen.getByTestId('again'))).toBe(true);
+    vi.useRealTimers();
+  });
+
   it('N-18 (review 0004): with hangingHyphens "Kichererbsen-" keeps its hyphen, which may stand past the line', () => {
     vi.useFakeTimers();
     render(

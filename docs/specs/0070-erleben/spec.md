@@ -201,7 +201,10 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
   bleibt sie immer (ändert Spec 0051, REQ-003, nur Handy).
 - **AC-044 — Leeren beendet den Modus.** Angenommen Auswahlmodus an, 3 Einträge · Wenn Enrico „Auswahl leeren“ tippt ·
   Dann ist die Auswahl leer und der Modus aus; „Rückgängig“ holt Einträge und Modus zurück.
-- Aufgaben: [x] 12. ⋯ „Zur Auswahl hinzufügen“ außerhalb des Modus (AC-042). [x] 13. Glocke am Handy (AC-043). [x] 14. Leeren beendet den Modus (AC-044).
+- **AC-041 (erweitert) — auch auf der Übersicht.** Wischt Enrico auf der Übersicht zwischen Tagen (z. B. vom 1. zurück
+  auf den 30.), blitzen weder Fotos noch Titel mit Zusatz („Eislaufen (Hohenschönhausen)“) auf: ein Titel, der schon
+  einmal auf eine Zeile gekürzt war, beginnt beim erneuten Aufbau gekürzt (ui `primitives.test.tsx`, zuerst rot).
+- Aufgaben: [x] 15. Übersicht ohne Aufblitzen (AC-041). [x] 12. ⋯ „Zur Auswahl hinzufügen“ außerhalb des Modus (AC-042). [x] 13. Glocke am Handy (AC-043). [x] 14. Leeren beendet den Modus (AC-044).
 
 ## Nachtrag 29.11.2026 (Review 0003, freigegeben)
 
