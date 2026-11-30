@@ -4,6 +4,7 @@ import {
   canStepPortions,
   changeEaters,
   checkEntryNote,
+  checkEntryNotes,
   checkEntryText,
   entryListShare,
   MAX_GUESTS,
@@ -519,5 +520,19 @@ describe('the typed fields of an entry (REQ-008)', () => {
     expect(checkEntryNote('a\nb')).toEqual({ ok: false, error: 'Ohne Zeilenumbrüche' });
     expect(checkEntryNote('a\u202eb')).toEqual({ ok: false, error: 'Ohne Zeilenumbrüche' });
     expect(checkEntryNote('x'.repeat(121))).toEqual({ ok: false, error: 'Höchstens 120 Zeichen' });
+  });
+
+  it('spec 0071 REQ-011: the Notiz is optional, at most 1000 characters, line breaks allowed', () => {
+    expect(checkEntryNotes(' Schuhe leihen\nKreide ')).toEqual({
+      ok: true,
+      value: 'Schuhe leihen\nKreide',
+    });
+    expect(checkEntryNotes(' \n ')).toEqual({ ok: true, value: undefined });
+    expect(checkEntryNotes('a\u202eb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    expect(checkEntryNotes('a\tb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    expect(checkEntryNotes('x'.repeat(1001))).toEqual({
+      ok: false,
+      error: 'Höchstens 1000 Zeichen',
+    });
   });
 });

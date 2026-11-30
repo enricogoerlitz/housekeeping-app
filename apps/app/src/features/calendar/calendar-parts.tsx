@@ -261,21 +261,29 @@ export function EntryLine(props: {
           props.withSlot ? `${data.slotName(entry.slotId)}: ${spoken}` : spoken,
           data.peopleOf(entry),
           series,
+          entry.notes,
         )}
         accessibilityAction={{
           label: 'Verschieben',
           onAction: () => (series ? props.onPress(entry) : openMove(entry)),
         }}
         tooltip={lineTooltip(entryCountRole(entry, data.recipesById), title)}
+        // Spec 0071, REQ-011: the Notiz as a symbol and in the tooltip.
+        note={entry.notes}
         testID={`entry-${entry.id}`}
       />
     </View>
   );
 }
 
-/** "Bouldern · 18:00, mit Enrico + 2, Serie" for screen readers. */
-function withPeople(label: string, people: string, series: boolean): string {
-  return [label, people ? `mit ${people}` : undefined, series ? 'Serie' : undefined]
+/** "Bouldern · 18:00, mit Enrico + 2, Serie, Notiz: Schuhe leihen" for screen readers. */
+function withPeople(label: string, people: string, series: boolean, notes?: string): string {
+  return [
+    label,
+    people ? `mit ${people}` : undefined,
+    series ? 'Serie' : undefined,
+    notes ? `Notiz: ${notes}` : undefined,
+  ]
     .filter(Boolean)
     .join(', ');
 }

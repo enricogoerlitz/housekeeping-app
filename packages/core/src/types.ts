@@ -231,6 +231,8 @@ export interface MealPlanEntry {
    * Menge)", "Eislaufen (Hohenschönhausen)" (spec 0021, REQ-008); never in the Herkunft of the list.
    */
   note?: string;
+  /** "Notiz" of the entry, several lines; shown as a symbol and tooltip (spec 0071, REQ-011). */
+  notes?: string;
   leftoversOfEntryId?: Id;
   eaterIds: Id[];
   guests: number;

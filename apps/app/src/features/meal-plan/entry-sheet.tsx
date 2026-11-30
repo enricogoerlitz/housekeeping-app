@@ -20,6 +20,8 @@ import {
   canMarkNotDone,
   changedEntryFields,
   checkEntryNote,
+  checkEntryNotes,
+  MAX_ENTRY_NOTES,
   checkEntryText,
   entryListShare,
   formatShortDate,
@@ -95,7 +97,7 @@ function Label(props: { children: string }) {
 }
 
 /** The names of the fields in "Nicht gespeichert: Was gibt es?" (REQ-009). */
-const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz' } as const;
+const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz', notes: 'Notiz' } as const;
 type TypedField = keyof typeof FIELD_NAMES;
 
 const zutaten = (count: number) => (count === 1 ? '1 Zutat' : `${count} Zutaten`);
@@ -147,6 +149,7 @@ export function EntrySheet(props: {
   const [opened] = useState<EntryDraft>(() => ({
     text: entry?.text ?? '',
     note: entry?.note ?? '',
+    notes: entry?.notes ?? '',
     startsAt: entry?.startsAt,
     eaterIds: entry?.eaterIds ?? [],
     guests: entry?.guests ?? 0,
@@ -160,6 +163,7 @@ export function EntrySheet(props: {
   // The typed fields (REQ-008, REQ-013), saved on closing.
   const [text, setText] = useState(opened.text);
   const [note, setNote] = useState(opened.note);
+  const [notes, setNotes] = useState(opened.notes);
   const [startsAt, setStartsAt] = useState<TimeOfDay | undefined>(opened.startsAt);
   const [errors, setErrors] = useState<Partial<Record<TypedField, string>>>({});
   const [refused, setRefused] = useState<string>();
@@ -232,6 +236,7 @@ export function EntrySheet(props: {
     const fields: EntryFields = changedEntryFields(entry.kind, opened, {
       text,
       note,
+      notes,
       startsAt,
       ...portions.state,
       reminderText: reminder.draft.on ? reminder.draft.text : opened.reminderText,
@@ -249,6 +254,13 @@ export function EntrySheet(props: {
       if (!check.ok) {
         invalid.note = check.error;
         delete fields.note;
+      }
+    }
+    if (fields.notes !== undefined) {
+      const check = checkEntryNotes(fields.notes);
+      if (!check.ok) {
+        invalid.notes = check.error;
+        delete fields.notes;
       }
     }
     if (!entry.reminder) delete fields.reminderText;
@@ -312,7 +324,7 @@ export function EntrySheet(props: {
   };
 
   /** Enter saves one field at once (REQ-009); the window stays open. */
-  const saveField = (field: TypedField) => {
+  const saveField = (field: 'text' | 'note') => {
     if (online.disabled) return;
     const check = field === 'text' ? checkEntryText(text) : checkEntryNote(note);
     if (!check.ok) {
@@ -367,6 +379,7 @@ export function EntrySheet(props: {
 
   const setField = (field: TypedField, value: string) => {
     if (field === 'text') setText(value);
+    else if (field === 'notes') setNotes(value);
     else setNote(value);
     if (errors[field]) setErrors({ ...errors, [field]: undefined });
     setRefused(undefined);
@@ -570,6 +583,18 @@ export function EntrySheet(props: {
           returnKeyType="done"
           onSubmitEditing={() => saveField('note')}
           testID="entry-note-input"
+        />
+        <TextField
+          label="Notiz"
+          value={notes}
+          onChangeText={(value) => setField('notes', value)}
+          maxLength={MAX_ENTRY_NOTES}
+          multiline
+          placeholder="z. B. Schuhe leihen"
+          editable={!online.disabled}
+          error={errors.notes}
+          hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."
+          testID="entry-notes-input"
         />
         {remindable ? (
           <ReminderBlock

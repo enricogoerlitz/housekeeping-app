@@ -195,6 +195,8 @@ export const WRITABLE_COLUMNS = {
     'reminder_day_offset',
     'reminder_at',
     'reminder_text',
+    // Spec 0071, REQ-011: the Notiz.
+    'notes',
   ],
   // Spec 0060: last_added_on is the server's (Decision 7).
   recurring_items: ['article_id', 'count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],

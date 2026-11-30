@@ -19,11 +19,17 @@ import type {
 /** meal_plan_entries_text_length and _note_length. */
 export const MAX_ENTRY_TEXT = 500;
 export const MAX_ENTRY_NOTE = 120;
+/** meal_plan_entries_notes_valid (spec 0071, REQ-011). */
+export const MAX_ENTRY_NOTES = 1000;
 
 // meal_plan_entries_text_no_control/_no_format and _note_no_control/_no_format: control
 // characters and the invisible or direction-changing ones, as for the reminder's text.
 const CONTROL =
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+// meal_plan_entries_notes_valid: as above, but the line break is allowed.
+const CONTROL_BUT_NEWLINE =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
 
 export type FieldCheck = { ok: true; value: string | undefined } | { ok: false; error: string };
 
@@ -41,6 +47,17 @@ function checkField(input: string, max: number, required: boolean): FieldCheck {
 /** "Was gibt es?" of a free text (REQ-008, AC-022): required, at most 500, no line break. */
 export function checkEntryText(input: string): FieldCheck {
   return checkField(input, MAX_ENTRY_TEXT, true);
+}
+
+/** "Notiz" of any entry (spec 0071, REQ-011): empty is none, at most 1000, several lines. */
+export function checkEntryNotes(input: string): FieldCheck {
+  const value = input.trim();
+  if (value === '') return { ok: true, value: undefined };
+  if (CONTROL_BUT_NEWLINE.test(value)) return { ok: false, error: 'Ohne Steuerzeichen' };
+  if ([...value].length > MAX_ENTRY_NOTES) {
+    return { ok: false, error: `Höchstens ${MAX_ENTRY_NOTES} Zeichen` };
+  }
+  return { ok: true, value };
 }
 
 /** "Zusatz" of any entry (REQ-008, AC-024): empty is none, at most 120, no line break. */

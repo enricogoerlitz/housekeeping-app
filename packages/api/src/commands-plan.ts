@@ -1,5 +1,6 @@
 import {
   checkEntryNote,
+  checkEntryNotes,
   checkEntryText,
   cleanReminderText,
   collectionContributions,
@@ -83,6 +84,8 @@ export interface PlanEntryInput {
   text?: string;
   /** Zusatz of any kind: "Eislaufen (Hohenschönhausen)", "Lasagne (doppelte Menge)". */
   note?: string;
+  /** Spec 0071, REQ-011: "Notiz", several lines. */
+  notes?: string;
   /** Spec 0021, REQ-013: "Uhrzeit (optional)", only for restaurants and activities. */
   startsAt?: TimeOfDay;
   leftoversOfEntryId?: Id;
@@ -215,6 +218,7 @@ export function addPlanEntry(input: PlanEntryInput): Id {
   }
   const text = input.kind === 'text' ? fieldValue(checkEntryText(input.text ?? '')) : input.text;
   const note = cleanNote(input.note);
+  const notes = fieldValue(checkEntryNotes(input.notes ?? ''));
   const timed = input.kind === 'restaurant' || input.kind === 'activity';
   checkTime(input.startsAt);
   const reminder = input.reminder
@@ -239,6 +243,7 @@ export function addPlanEntry(input: PlanEntryInput): Id {
       activityId: input.kind === 'activity' ? input.activityId : undefined,
       text: text?.trim(),
       note,
+      notes,
       startsAt: timed ? input.startsAt : undefined,
       leftoversOfEntryId: input.leftoversOfEntryId,
       eaterIds: input.eaterIds,
@@ -310,6 +315,8 @@ export interface EntryFields {
   text?: string;
   /** "Zusatz"; empty removes it. */
   note?: string;
+  /** "Notiz" (spec 0071, REQ-011); empty removes it. */
+  notes?: string;
   /** "Uhrzeit (optional)" of a restaurant or activity; null removes it. */
   startsAt?: TimeOfDay | null;
   eaterIds?: Id[];
@@ -346,6 +353,7 @@ export function saveEntry(entryId: Id, fields: EntryFields): Promise<string | un
     next.text = fieldValue(checkEntryText(fields.text));
   }
   if (fields.note !== undefined) next.note = fieldValue(checkEntryNote(fields.note));
+  if (fields.notes !== undefined) next.notes = fieldValue(checkEntryNotes(fields.notes));
   if (fields.startsAt !== undefined && (entry.kind === 'restaurant' || entry.kind === 'activity')) {
     checkTime(fields.startsAt);
     next.startsAt = fields.startsAt ?? undefined;

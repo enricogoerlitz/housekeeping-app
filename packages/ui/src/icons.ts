@@ -116,6 +116,7 @@ import {
   WifiOff,
   Wine,
   X,
+  StickyNote,
 } from 'lucide-react-native';
 
 /** The icon set of the app. Add icons here, never import lucide in feature code. */
@@ -164,6 +165,7 @@ export const icons = {
   eye: Eye,
   'eye-off': EyeOff,
   'file-text': FileText,
+  'sticky-note': StickyNote,
   film: Film,
   'flower-2': Flower2,
   footprints: Footprints,
