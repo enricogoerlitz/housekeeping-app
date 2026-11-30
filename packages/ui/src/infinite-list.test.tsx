@@ -358,7 +358,8 @@ function measurable(): { calls: { el: Element; top: unknown }[]; restore: () => 
 describe('InfiniteList and the keyboard (spec 0070, REQ-010)', () => {
   const touch = (node: HTMLElement, type: 'touchStart' | 'touchMove', y: number) =>
     act(() => {
-      fireEvent[type](node, { touches: [{ pageX: 100, pageY: y }] });
+      const point = { pageX: 100, pageY: y, clientX: 100, clientY: y, force: 0, identifier: 1 };
+      fireEvent[type](node, { touches: [point], changedTouches: [point] });
     });
 
   it('AC-010: dragging the list puts the keyboard away; AC-011: a tiny move does not', () => {
