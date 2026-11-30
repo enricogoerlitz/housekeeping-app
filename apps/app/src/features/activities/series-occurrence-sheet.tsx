@@ -1,4 +1,5 @@
 import {
+  adoptOccurrence,
   cancelOccurrence,
   deleteActivitySeries,
   editActivitySeries,
@@ -8,6 +9,8 @@ import {
   useActivitySeries,
   useActivitySeriesExceptions,
   useHousehold,
+  useRecipe,
+  useRestaurant,
   useMembers,
   useMembersById,
   useToday,
@@ -39,6 +42,7 @@ import {
   Button,
   ChoiceChips,
   Icon,
+  KIND_ICONS,
   Row,
   Sheet,
   Stack,
@@ -56,6 +60,8 @@ import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useOpenRecipe } from '@/features/recipes/navigation';
+import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { useActivityIcon } from './activity-photo';
@@ -92,7 +98,13 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   const series = useActivitySeries().find((candidate) => candidate.id === props.seriesId);
   const exceptions = useActivitySeriesExceptions();
   const activity = useActivity(series?.activityId);
-  const icon = useActivityIcon(activity);
+  // Spec 0071, REQ-007: a series of a recipe or a restaurant.
+  const recipe = useRecipe(series?.recipeId);
+  const restaurant = useRestaurant(series?.restaurantId);
+  const activityIcon = useActivityIcon(activity);
+  const icon = recipe ? KIND_ICONS.recipe : restaurant ? KIND_ICONS.restaurant : activityIcon;
+  const openRecipe = useOpenRecipe();
+  const openRestaurant = useOpenRestaurant();
   const membersById = useMembersById();
   const household = useHousehold();
   const online = useOnlineOnly();
@@ -106,7 +118,13 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   const slotId = exception?.slotId ?? series.slotId;
   const startsAt = exception?.startsAt ?? series.startsAt;
   const slotName = household.mealSlots.find((slot) => slot.id === slotId)?.name ?? '';
-  const name = withNote(activity?.name ?? 'Aktivität', series.note ?? '');
+  const targetName = recipe?.title ?? restaurant?.name ?? activity?.name;
+  const name = withNote(
+    targetName ?? (series.recipeId ? 'Rezept' : series.restaurantId ? 'Restaurant' : 'Aktivität'),
+    series.note ?? '',
+  );
+  // "Übernehmen": a Termin of a recipe or restaurant becomes a real entry (shopping list, history).
+  const adoptable = series.recipeId !== undefined || series.restaurantId !== undefined;
   const people = peopleLabel(series.eaterIds, series.guests, membersById);
   const rhythm = `${seriesRuleLabel(series.rule, series.startsOn)}, ${
     series.endsOn ? `bis ${formatPickerDate(series.endsOn)}` : 'dauerhaft'
@@ -218,6 +236,18 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
             ) : null}
           </Stack>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {adoptable ? (
+              <Button
+                label="Übernehmen"
+                icon="check"
+                disabled={online.disabled}
+                hint={online.hint ?? 'Macht diesen Termin zu einem normalen Eintrag.'}
+                onPress={() =>
+                  run(() => adoptOccurrence(series.id, props.on), `„${name}“ übernommen`)
+                }
+                testID="occurrence-adopt"
+              />
+            ) : null}
             <Button
               label="Termin verschieben"
               icon="calendar-days"
@@ -259,6 +289,30 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
                 testID="occurrence-restore"
               />
             ) : null}
+            {recipe ? (
+              <Button
+                label="Rezept öffnen"
+                icon="chevron-right"
+                variant="link"
+                onPress={() => {
+                  props.onClose();
+                  openRecipe(recipe.id);
+                }}
+                testID="occurrence-open-recipe"
+              />
+            ) : null}
+            {restaurant ? (
+              <Button
+                label="Restaurant öffnen"
+                icon="chevron-right"
+                variant="link"
+                onPress={() => {
+                  props.onClose();
+                  openRestaurant(restaurant.id);
+                }}
+                testID="occurrence-open-restaurant"
+              />
+            ) : null}
             {activity ? (
               <Button
                 label="Aktivität öffnen"
@@ -288,7 +342,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
                 title: name,
                 slotName,
                 slotIndex: calendarSlotIndex(household.mealSlots, slotId),
-                location: activity?.address ?? activity?.placeName,
+                location: activity?.address ?? activity?.placeName ?? restaurant?.address,
                 link: appLink({ screen: 'calendar', day: date }),
               })}
               testID="occurrence-calendar"

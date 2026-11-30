@@ -185,6 +185,35 @@ describe('seriesPlanEntries', () => {
   });
 });
 
+describe('series of recipes and restaurants (spec 0071, REQ-007)', () => {
+  it('a recipe series gives recipe Termine with a portion per person, a restaurant series restaurant ones', () => {
+    const { activityId: _activityId, ...plain } = tuesdays;
+    const pizza = {
+      ...plain,
+      id: 'pizza-series',
+      recipeId: 'pizza',
+      eaterIds: ['enrico', 'nadja'],
+      guests: 1,
+    };
+    const enzo = { ...plain, id: 'enzo-series', restaurantId: 'enzo' };
+    const entries = seriesPlanEntries([pizza, enzo], [], '2026-12-01', '2026-12-07');
+    expect(entries).toEqual([
+      expect.objectContaining({
+        kind: 'recipe',
+        recipeId: 'pizza',
+        portions: 3,
+        series: { seriesId: 'pizza-series', on: '2026-12-01' },
+      }),
+      expect.objectContaining({
+        kind: 'restaurant',
+        restaurantId: 'enzo',
+        series: { seriesId: 'enzo-series', on: '2026-12-01' },
+      }),
+    ]);
+    expect(entries[0]).not.toHaveProperty('activityId');
+  });
+});
+
 describe('planSeriesEdit', () => {
   const exceptions: ActivitySeriesException[] = [
     { id: 'past', seriesId: tuesdays.id, on: '2026-12-08' },

@@ -512,6 +512,17 @@ function calendarHousehold(): ToolData {
 }
 
 describe('calendar', () => {
+  it('spec 0071 REQ-007: a series of a recipe shows its Termine as recipes', () => {
+    const household = calendarHousehold();
+    const [series] = household.rows.activity_series ?? [];
+    if (!series) throw new Error('fixture');
+    household.rows.activity_series = [{ ...series, activity_id: null, recipe_id: id('r', 1) }];
+    const result = run('calendar', { from: '2026-11-28', to: '2026-11-28' }, household);
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({ kind: 'Rezept', title: 'Mango-Curry', series: true }),
+    );
+  });
+
   it('the weekend: plan entries with slot, people, series Termine, chores due and trips', () => {
     const result = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
     expect(result.json.total).toBe(4);
