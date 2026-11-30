@@ -1,9 +1,11 @@
 import { Image, type ImageSource } from 'expo-image';
+import { markPhotoShown, photoFadeMs } from './photo-fade';
 import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Image as RNImage,
   Platform,
   Pressable,
   View,
@@ -227,15 +229,49 @@ export function Photo(props: PhotoProps) {
   }
   return (
     <View testID={props.testID} style={[box, props.style]}>
-      <Image
-        source={props.source}
-        contentFit="cover"
-        accessibilityLabel={props.alt}
-        accessible={!!props.alt}
-        style={{ width: '100%', height: '100%' }}
-        transition={120}
-      />
+      <ListImage source={props.source} accessibilityLabel={props.alt} accessible={!!props.alt} />
     </View>
+  );
+}
+
+/**
+ * A photo filling its frame. It fades in only the first time this session (spec 0070, AC-041), so
+ * a list that mounts again after a tab swipe shows its photos at once instead of flashing.
+ */
+function ListImage(props: {
+  source: ImageSource | number;
+  accessibilityLabel?: string;
+  accessible: boolean;
+}) {
+  const [fade] = useState(() => photoFadeMs(props.source));
+  const uri = typeof props.source === 'number' ? undefined : props.source.uri;
+  // On the web expo-image hides a new image until its load event, a blank frame even for a photo
+  // the browser has; the image of react-native-web shows a known one in the first frame.
+  if (Platform.OS === 'web' && fade === 0 && uri) {
+    return (
+      <RNImage
+        source={{ uri }}
+        resizeMode="cover"
+        accessibilityLabel={props.accessibilityLabel}
+        accessible={props.accessible}
+        style={{ width: '100%', height: '100%' }}
+      />
+    );
+  }
+  return (
+    <Image
+      source={props.source}
+      contentFit="cover"
+      accessibilityLabel={props.accessibilityLabel}
+      accessible={props.accessible}
+      style={{ width: '100%', height: '100%' }}
+      transition={fade}
+      onLoad={() => {
+        markPhotoShown(props.source);
+        // Lets react-native-web know it, for the first frame above.
+        if (Platform.OS === 'web' && uri) RNImage.prefetch(uri).catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -442,13 +478,9 @@ export function PhotoCollage(props: PhotoCollageProps) {
               paddingBottom: inset.bottom,
             }}
           >
-            <Image
-              source={sources[tile.index]}
-              contentFit="cover"
-              accessible={false}
-              style={{ width: '100%', height: '100%' }}
-              transition={120}
-            />
+            {sources[tile.index] === undefined ? null : (
+              <ListImage source={sources[tile.index] as ImageSource | number} accessible={false} />
+            )}
           </View>
         );
       })}

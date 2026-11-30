@@ -173,7 +173,11 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Liste), Einplanen nimmt heraus, leer → Fenster zu; ⋯-Eintrag entfernt. Nachweis: Playwright Handy dunkel (Modus,
       Durchstreichen, Entfernen nach 2,6 s, Fenster schließt) und Desktop (Modus, Ecke auf der Aktivitätsseite)
 - [ ] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040)
-- [ ] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041)
+- [x] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041) – Ursache: nach dem Loslassen baut sich die
+      Liste neu auf; expo-image blendete jedes Bild erneut ein (120 ms) und hält es im Web bis zum Ladeereignis
+      verborgen (ein leeres Bild). Jetzt blendet ein Foto nur beim ersten Mal ein; ein schon gezeigtes steht im Web
+      über das Bild von react-native-web im ersten Frame. Nachweis: ui `photo-fade.test.ts` (zuerst rot);
+      Simulator-Video Restaurants → Rezepte, Einzelbilder mit 30 fps: vorher ein leeres Bild beim Übergang, jetzt keins
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile
       (`RecipeDescription`), Rezepttitel `selectable`; dazu die Küche (Enrico, 30.11.) ohne eigenes Badge in der leisen
       Zeile mit der Zeit („Italienisch · 60 Min“). Nachweis: Playwright-Bilder Desktop und Handy
