@@ -136,7 +136,10 @@ updated_at) mit RLS, Grants, pgTAP-Isolation, Delete-Trigger und Sync-Registrier
 - Entscheidung (REQ-011, OFFEN): Annahme: die Detailseiten behalten ihre Adressen (`/rezept/<id>`, `/restaurant/<id>`,
   `/aktivitaet/<id>`, `/rezept/<id>/kochen`), weil geteilte Links und der Android-Absprung (REQ-007) darauf zeigen; nur
   die Liste zieht um.
-- Aufgaben: [ ] 10. Tastatur beim Scrollen schließen, ohne Sprung (AC-010, AC-011).
+- Aufgaben: [x] 10. Tastatur beim Scrollen schließen, ohne Sprung (AC-010, AC-011) – `InfiniteList` (Rezepte,
+  Restaurants, Aktivitäten) nimmt dem Feld den Cursor, sobald ein Finger die Liste mehr als 12 px zieht; Tippen und eine
+  Liste, die sich beim Suchen selbst bewegt, lassen die Tastatur stehen. Nachweis: ui `infinite-list.test.tsx` REQ-010
+  (zuerst rot); iPhone-Simulator-Video: „A“ gesucht, Liste gezogen → Tastatur geht, die Treffer bleiben stehen
 - Aufgaben: [ ] 11. Adresse `/erleben` mit Umleitung der alten Adressen (AC-012, AC-013); e2e-Pfade anpassen.
 
 ## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
