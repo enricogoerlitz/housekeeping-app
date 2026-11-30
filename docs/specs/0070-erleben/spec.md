@@ -190,6 +190,37 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       Rezeptliste (Liste, Karten) und Agent-Karten
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, pgTAP grün; e2e und Security-Check vor dem Release
 
+## Nachtrag 30.11.2026 abends (Enrico, Preview-Feedback)
+
+- **AC-045 — Aktiver Tab in jedem Theme sichtbar.** Angenommen Handy, Theme „Wolke“ hell · Wenn Enrico „Erleben“ wählt
+  · Dann trägt der Tab einen weichen Akzent-Hintergrund und fette Beschriftung (Enrico: Option A; ersetzt Spec 0058,
+  AC-009/AC-010 „nur eingefärbt“).
+- **AC-046 — Platzhalter-Foto auf der Rezeptseite.** Angenommen ein Rezept ohne Foto und Video · Wenn Enrico es am Handy
+  öffnet · Dann steht der Platzhalter-Rahmen wie am Desktop (ersetzt Spec 0056, REQ-005).
+- **AC-047 — Kachel-Anordnung.** Auf Rezeptkacheln steht „Italienisch · 60 Min“ über dem Gang-Badge („Hauptgericht“),
+  „vegetarisch“/„vegan“ als Badge unten links im Foto.
+- **AC-048 — Filterwörter erklärt, auch am Handy.** Im Filterbereich zeigt „ⓘ“ neben „Filterwörter in der Suche“ die
+  Wörter mit Beispielen; die Vorschläge gibt es jetzt auch am Handy (Tipp übernimmt), am Desktop übernehmen ↑/↓ und
+  Tab oder Enter (ändert AC-004/AC-039: nicht mehr nur Desktop).
+- **AC-049 — Notiz ganz sichtbar.** Angenommen ein Eintrag mit 12 Zeilen Notiz · Wenn Enrico ihn öffnet · Dann ist die
+  ganze Notiz ohne Scrollen im Feld zu sehen (bis 40 Zeilen).
+- **AC-050 — Rhythmus dort, wo man plant.** „Einplanen“ an Rezept, Restaurant und Aktivität bietet „Rhythmus“, sobald
+  ein Tag gewählt ist; ein geplanter Eintrag im Kalender lässt sich mit „Rhythmus“ in eine Serie ab seinem Tag
+  verwandeln (ein Aufruf: Serie neu, Eintrag weg). Vorgemerkte und Freitext-Einträge haben keinen Rhythmus.
+- **AC-051 — Woche flackert nicht beim Ziehen der Fensterbreite.** Ein gekürzter Titel bleibt beim Ziehen gekürzt,
+  solange sein längstes Wort nicht passt (Messung mit Canvas statt Probe-Anzeige).
+- AC-010 gilt auch für Aktivitäten (Ziehen der Liste schließt die Tastatur).
+- OFFEN: Springen beim Tippen auf „Notiz“ in „Reise eintragen“ (iPhone): im Simulator nachgestellt (Fenster springt
+  hoch, Inhalt scrollt zweimal); Ursache liegt im allgemeinen Tastatur-Verhalten der Fenster (iOS scrollt selbst, dann
+  das Fenster), eigener Punkt.
+- Aufgaben: [x] 16. Tab-Leiste (AC-045). [x] 17. Platzhalter (AC-046). [x] 18. Kachel (AC-047). [x] 19. Filterwörter
+  Hilfe, Handy, Tab (AC-048). [x] 20. Notiz wächst (AC-049). [x] 21. Rhythmus beim Einplanen und am Eintrag (AC-050).
+  [x] 22. Ziehen der Fensterbreite (AC-051). [x] 23. Aktivitäten: Tastatur beim Ziehen (AC-010). [ ] 24. Reise-Notiz
+  springt (OFFEN).
+  Nachweis: ui `shell.test.tsx` (AC-045), `filter-bar.test.tsx` (AC-048), `list-drag-dismiss.test.tsx` (AC-010),
+  `title-fit.test.ts` (AC-051), api `commands-activity-series.backend.test.ts` (AC-050) – jeweils zuerst rot;
+  Playwright Handy: Kacheln, Filterwörter per Tipp, Tab-Leiste; Desktop: Tab übernimmt.
+
 ## Nachtrag 30.11.2026 nachmittags (Enrico, Simulator)
 
 - **AC-042 — ⋯ schaltet in den Auswahlmodus.** Angenommen der Auswahlmodus ist aus, Enrico ist auf der Seite eines

@@ -76,7 +76,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
-import { useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { SelectionModeButton } from '@/features/selection/selection-mode-button';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
@@ -509,6 +509,7 @@ function ErlebenView() {
         </>
       }
       panelTitle="Filter"
+      help={<FilterWordHelp words={words} />}
       panel={
         <RecipeFilterPanel
           filter={filter}

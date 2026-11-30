@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { Button, Chip } from './controls';
+import { Button, Chip, IconButton } from './controls';
 import { Row, Surface, Text } from './primitives';
 import { Sheet } from './overlay';
 import { ScrollRow } from './scroll-row';
@@ -24,6 +24,11 @@ export interface FilterBarProps {
   panel: ReactNode;
   /** Title of the window on phones. */
   panelTitle: string;
+  /**
+   * How the filter words of the search are written (spec 0070, AC-048): "ⓘ" at the top of the
+   * panel shows it.
+   */
+  help?: ReactNode;
   resetLabel: string;
   onReset: () => void;
   /** What the window's main button does, with the live count: "8 Rezepte zeigen". */
@@ -59,6 +64,28 @@ export function FilterBar(props: FilterBarProps) {
   const { height: windowHeight } = useWindowDimensions();
   const fields = useRef<ComponentRef<typeof ScrollView>>(null);
   const [fieldsTop, setFieldsTop] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
+  const panel = (
+    <>
+      {props.help ? (
+        <View style={{ gap: 6, marginBottom: 12 }}>
+          <Row gap={4}>
+            <Text variant="smallStrong">Filterwörter in der Suche</Text>
+            <IconButton
+              icon="info"
+              size={32}
+              label={helpOpen ? 'Filterwörter ausblenden' : 'Filterwörter zeigen'}
+              onPress={() => setHelpOpen(!helpOpen)}
+              testID={id('help')}
+            />
+          </Row>
+          {helpOpen ? props.help : null}
+        </View>
+      ) : null}
+      {props.panel}
+    </>
+  );
   useEffect(() => {
     // The unfolded panel is no modal: Escape closes it here on the web (spec 0008, platforms).
     if (!unfolded || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -68,7 +95,6 @@ export function FilterBar(props: FilterBarProps) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [unfolded]);
-  const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
   const reset = (
     <Button
       label={props.resetLabel}
@@ -136,7 +162,7 @@ export function FilterBar(props: FilterBarProps) {
             </View>
           }
         >
-          {props.panel}
+          {panel}
         </Sheet>
       ) : open ? (
         <Surface testID={id('panel')} style={{ gap: 12 }}>
@@ -148,7 +174,7 @@ export function FilterBar(props: FilterBarProps) {
             style={{ maxHeight: unfoldedPanelMaxHeight(windowHeight, fieldsTop) }}
             testID={id('fields')}
           >
-            {props.panel}
+            {panel}
           </ScrollView>
           <View
             style={{

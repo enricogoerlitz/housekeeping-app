@@ -516,7 +516,7 @@ export interface MediaCardProps {
    * What kind of thing the card shows, e.g. "Rezept" or "Aktivität": a neutral badge next to the
    * kicker, or over the photo's bottom left corner when the photo is on top.
    */
-  badge?: { label: string; icon?: IconName; testID?: string };
+  badge?: { label: string; icon?: IconName; tone?: BadgeProps['tone']; testID?: string };
   testID?: string;
 }
 
@@ -533,7 +533,12 @@ export function MediaCard(props: MediaCardProps) {
       <Photo {...size} source={props.image} placeholderIcon={props.placeholderIcon} />
     );
   const badge = props.badge ? (
-    <Badge label={props.badge.label} icon={props.badge.icon} testID={props.badge.testID} />
+    <Badge
+      label={props.badge.label}
+      icon={props.badge.icon}
+      tone={props.badge.tone}
+      testID={props.badge.testID}
+    />
   ) : null;
   const kicker = props.kicker ? (
     <Text variant="caption" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>

@@ -13,7 +13,7 @@ import {
 import { icons, type IconName } from './icons';
 import { ToneContext, useTheme } from './theme-context';
 import type { TextVariant, Theme } from './themes';
-import { hyphenHang, wordOverflows } from './title-fit';
+import { cutStillNeeded, hyphenHang, wordOverflows } from './title-fit';
 
 export type ColorToken =
   | 'text'
@@ -164,6 +164,20 @@ function rememberCut(text: string, width: number | undefined): void {
   }
 }
 
+let measureCanvas: { getContext: (kind: '2d') => CanvasRenderingContext2D | null } | undefined;
+
+/** Measures text in the font of `node` with a canvas; undefined where there is none (tests). */
+function textMeasurer(node: unknown): ((piece: string) => number) | undefined {
+  if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return undefined;
+  if (!(node instanceof Element) || typeof OffscreenCanvas === 'undefined') return undefined;
+  measureCanvas ??= new OffscreenCanvas(1, 1) as unknown as typeof measureCanvas;
+  const context = measureCanvas?.getContext('2d');
+  if (!context) return undefined;
+  const style = getComputedStyle(node);
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return (piece) => context.measureText(piece).width;
+}
+
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
@@ -186,8 +200,18 @@ function useWholeWords(
           setCutAt({ text, width });
           rememberCut(text, width);
         } else if (width !== cutAt.width) {
-          setCutAt(undefined);
-          rememberCut(text, undefined);
+          // Spec 0070, AC-051: measured with the canvas, a title stays cut while the window is
+          // dragged as long as a word is still too wide; only without the canvas it measures by
+          // showing it whole again.
+          const node = (event.nativeEvent as { target?: unknown }).target;
+          const measure = textMeasurer(node);
+          if (measure && cutStillNeeded(text, width, measure, slack)) {
+            setCutAt({ text, width });
+            rememberCut(text, width);
+          } else {
+            setCutAt(undefined);
+            rememberCut(text, undefined);
+          }
         }
         return;
       }

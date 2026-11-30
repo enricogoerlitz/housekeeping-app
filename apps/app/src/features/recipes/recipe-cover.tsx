@@ -111,8 +111,8 @@ function useBlobUri(blob: Blob | undefined): string | undefined {
  * REQ-008, REQ-009; spec 0039, REQ-001), which the ⋯ menu opens too; under a sample photo too.
  * The recipe's videos follow the photo in a gallery (spec 0046, REQ-003); without a photo it
  * starts with the first video; a video plays only on the whole screen (REQ-004). On the whole
- * screen photo and videos swipe like the gallery (spec 0056, REQ-003). `compact` (phones and
- * tablets): without photo and video only the row "Foto hinzufügen", no placeholder (REQ-005).
+ * screen photo and videos swipe like the gallery (spec 0056, REQ-003). Without photo and video the
+ * placeholder stands on every width (spec 0070, AC-046; replaces spec 0056, REQ-005).
  */
 export function RecipePhoto(props: {
   recipe: Recipe;
@@ -122,8 +122,6 @@ export function RecipePhoto(props: {
   onShare?: () => void;
   /** The photo "Speichern" will set: a chosen AI suggestion (spec 0040, AC-010). */
   pending?: Blob;
-  /** Without photo and video no placeholder frame (spec 0056, REQ-005). */
-  compact?: boolean;
   /** Over the photo's top right corner, e.g. "Auswahl" (spec 0070, AC-036). */
   corner?: ReactNode;
 }) {
@@ -191,50 +189,38 @@ export function RecipePhoto(props: {
         {cover}
       </Pressable>
     );
-  const bare =
-    props.compact === true &&
-    sources.length === 0 &&
-    !ownPending &&
-    props.recipe.videos.length === 0 &&
-    props.recipe.photos.length === 0;
   return (
     <Stack gap={4} style={props.style}>
-      {bare ? (
-        props.corner ? (
-          <View style={{ alignSelf: 'flex-end' }}>{props.corner}</View>
-        ) : null
-      ) : (
-        <View>
-          <MediaGallery aspectRatio={PHOTO_ASPECT} labels={GALLERY_LABELS} testID="recipe-gallery">
-            {items.map((item, at) =>
-              item.kind === 'photo' ? (
-                photo
-              ) : item.kind === 'extra' ? (
-                <ExtraPhotoTile
-                  key={item.key}
-                  recipe={props.recipe}
-                  path={item.path}
-                  index={item.index}
-                  aspectRatio={PHOTO_ASPECT}
-                  onOpen={() => openViewer(at, false)}
-                  testID={`recipe-extra-photo-${item.index}`}
-                />
-              ) : (
-                <VideoTile
-                  key={item.key}
-                  recipe={props.recipe}
-                  video={item.video}
-                  index={item.index}
-                  aspectRatio={PHOTO_ASPECT}
-                  onPlay={() => openViewer(at, true)}
-                  testID={`recipe-video-${item.index}`}
-                />
-              ),
-            )}
-          </MediaGallery>
-          {props.corner ? <View style={PHOTO_CORNER}>{props.corner}</View> : null}
-        </View>
-      )}
+      <View>
+        <MediaGallery aspectRatio={PHOTO_ASPECT} labels={GALLERY_LABELS} testID="recipe-gallery">
+          {items.map((item, at) =>
+            item.kind === 'photo' ? (
+              photo
+            ) : item.kind === 'extra' ? (
+              <ExtraPhotoTile
+                key={item.key}
+                recipe={props.recipe}
+                path={item.path}
+                index={item.index}
+                aspectRatio={PHOTO_ASPECT}
+                onOpen={() => openViewer(at, false)}
+                testID={`recipe-extra-photo-${item.index}`}
+              />
+            ) : (
+              <VideoTile
+                key={item.key}
+                recipe={props.recipe}
+                video={item.video}
+                index={item.index}
+                aspectRatio={PHOTO_ASPECT}
+                onPlay={() => openViewer(at, true)}
+                testID={`recipe-video-${item.index}`}
+              />
+            ),
+          )}
+        </MediaGallery>
+        {props.corner ? <View style={PHOTO_CORNER}>{props.corner}</View> : null}
+      </View>
       {viewer ? (
         <PhotoViewer
           sources={sources}

@@ -12,12 +12,13 @@ import {
   type Recipe,
 } from '@housekeeping/core';
 import { Badge, Icon, Row, Text } from '@housekeeping/ui';
+import { View } from 'react-native';
 
 /**
  * Short diet hint for a recipe card: the default variant's diet when it is plant-based,
  * otherwise whether another variant would fit ("vegetarisch möglich"). Undefined when neither.
  */
-function dietHint(recipe: Recipe, articlesById: Record<Id, Article>): string | undefined {
+export function dietHint(recipe: Recipe, articlesById: Record<Id, Article>): string | undefined {
   if (recipe.ingredients.length === 0) return undefined;
   const diet = deriveRecipeDiet(recipe, undefined, articlesById);
   if (diet === 'vegan') return 'vegan';
@@ -76,7 +77,10 @@ export function RecipeCardMeta(props: {
   articlesById: Record<Id, Article>;
   /** What a collection contains; only read for a collection. */
   contents?: readonly CollectionContent[];
-  /** Shows the course first ("Hauptgericht"); only the tile view sets it. */
+  /**
+   * The tile view (spec 0070, AC-047): Küche and time first, the course ("Hauptgericht") under
+   * them, the diet stands on the photo instead.
+   */
   course?: boolean;
 }) {
   const { recipe } = props;
@@ -94,9 +98,33 @@ export function RecipeCardMeta(props: {
   ]
     .filter(Boolean)
     .join(' · ');
+  if (props.course) {
+    return (
+      <View style={{ gap: 6 }}>
+        {facts || count ? (
+          <Text variant="caption" color="muted" testID={`recipe-card-facts-${recipe.id}`}>
+            {[count, facts].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
+        {course || rating !== undefined || (collection && hint) ? (
+          <Row gap={8} wrap>
+            {course ? <Badge label={course} testID={`recipe-card-course-${recipe.id}`} /> : null}
+            {collection && hint ? <Badge label={hint} icon="leaf" tone="success" /> : null}
+            {rating !== undefined ? (
+              <Row gap={3}>
+                <Icon name="star" size={13} color="star" filled />
+                <Text variant="caption" color="muted">
+                  {formatAverage(rating)}
+                </Text>
+              </Row>
+            ) : null}
+          </Row>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <Row gap={8} wrap>
-      {course ? <Badge label={course} testID={`recipe-card-course-${recipe.id}`} /> : null}
       {count ? (
         <Text variant="caption" color="muted" testID={`recipe-card-count-${recipe.id}`}>
           {count}

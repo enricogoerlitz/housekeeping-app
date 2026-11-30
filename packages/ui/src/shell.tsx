@@ -799,7 +799,13 @@ export function TabBar(props: TabBarProps) {
                 borderRadius: 15,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: pill ? c.accent : 'transparent',
+                // Spec 0070, AC-045: themes without the ink pill mark the active tab with a soft
+                // accent ground, as the sidebar does; a tint alone was too faint in "Wolke".
+                backgroundColor: pill
+                  ? c.accent
+                  : active && !featured
+                    ? c.accentSoft
+                    : 'transparent',
               }}
             >
               <Glyph
@@ -813,7 +819,9 @@ export function TabBar(props: TabBarProps) {
               style={
                 own
                   ? { color: own, fontWeight: active ? '800' : '600' }
-                  : { color: active ? (pill ? c.text : c.accent) : c.textMuted }
+                  : active
+                    ? { color: pill ? c.text : c.accent, fontWeight: '700' }
+                    : { color: c.textMuted }
               }
             >
               {item.label}

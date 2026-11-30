@@ -353,7 +353,6 @@ function RecipeDetailBody(props: {
                 onShare={share}
                 corner={selectionCorner}
                 pending={editor.chosenPhoto}
-                compact
               />
             </View>
             {head}

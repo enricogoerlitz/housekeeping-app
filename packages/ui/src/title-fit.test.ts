@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { hyphenHang, naturalTitleWidth, titleOnOwnLine, wordOverflows } from './title-fit';
+import {
+  cutStillNeeded,
+  hyphenHang,
+  naturalTitleWidth,
+  titleOnOwnLine,
+  wordOverflows,
+} from './title-fit';
 
 describe('titleOnOwnLine (review 0003: "Einplan…" and "Q…" beside long actions on phones)', () => {
   it('a title that fits between the actions stays in their row', () => {
@@ -73,5 +79,21 @@ describe('hyphenHang (review 0004, N-18)', () => {
   it('leaves a hyphen of the font size room past the line, in whole pixels', () => {
     expect(hyphenHang(16)).toBe(7);
     expect(hyphenHang(13.5)).toBe(6);
+  });
+});
+
+describe('cutStillNeeded (spec 0070, AC-051)', () => {
+  // A stand-in for the canvas: 10 px per character.
+  const measure = (text: string) => text.length * 10;
+
+  it('AC-051: while the window is dragged a cut title stays cut as long as its longest word is wider than the line', () => {
+    // "(Hohenschönhausen)" is 18 characters, 180 px.
+    expect(cutStillNeeded('Eislaufen (Hohenschönhausen)', 150, measure)).toBe(true);
+    expect(cutStillNeeded('Eislaufen (Hohenschönhausen)', 200, measure)).toBe(false);
+  });
+
+  it('AC-051: a hyphen is a place to break, so only the part up to it counts', () => {
+    expect(cutStillNeeded('Kichererbsen-Eintopf', 140, measure)).toBe(false);
+    expect(cutStillNeeded('Kichererbsen-Eintopf', 120, measure)).toBe(true);
   });
 });
