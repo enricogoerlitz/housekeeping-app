@@ -22,23 +22,24 @@ einem Tipp auf einer gemeinsamen Auswahl für die Planung.
 
 ## Anforderungen
 
-**REQ-001 — „Erleben“ statt „Essen“.** Der Tab heißt „Erleben“ mit den Reitern Rezepte · Restaurants · Aktivitäten ·
-Auswahl. Aktivitäten ziehen aus Verwalten hierher (Verwalten verlinkt nicht mehr doppelt). Offline: lesend.
+**REQ-001 — „Erleben“ statt „Essen“.** Der Tab heißt „Erleben“ mit den Reitern Rezepte · Restaurants · Aktivitäten;
+die Auswahl schwebt als Knopf darüber (AC-036). Aktivitäten ziehen aus Verwalten hierher (Verwalten verlinkt nicht mehr doppelt). Offline: lesend.
 
-- AC-001: Angenommen Handy · Wenn Enrico „Erleben“ öffnet · Dann sieht er die vier Reiter und kann zwischen ihnen
+- AC-001: Angenommen Handy · Wenn Enrico „Erleben“ öffnet · Dann sieht er die drei Reiter (Auswahl: AC-036) und kann zwischen ihnen
   wischen
 
 **REQ-002 — Auswahl.** Jede Rezept-, Restaurant- und Aktivitätszeile/-kachel hat oben rechts neben Herz (und
-Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Der Reiter „Auswahl“ zeigt alles gemischt,
-„Auswahl leeren“ mit Rückgängig; jede Zeile dort lässt sich direkt einplanen (Enrico, Review 30.11.). Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
+Lesezeichen) ein drittes Symbol „Auswahl“; ein Tipp setzt oder entfernt. Die Auswahl zeigt alles gemischt,
+„Auswahl leeren“ mit Rückgängig – als schwebender Knopf mit Zahl, nicht als Reiter (AC-036); jede Zeile dort lässt sich direkt einplanen (Enrico, Review 30.11.). Gemeinsam für den Haushalt. Offline: lesend (Setzen braucht Netz, wie Herz).
 
 - AC-002: Angenommen Enrico wischt durch Rezepte · Wenn er bei „Lasagne“ auf Auswahl tippt · Dann steht Lasagne
-  sofort im Reiter Auswahl, auch bei Nadja nach dem Sync
+  sofort in der Auswahl, auch bei Nadja nach dem Sync
 - AC-003: Angenommen 5 Einträge in der Auswahl · Wenn Enrico „Auswahl leeren“ tippt · Dann ist sie leer und
   „Rückgängig“ holt alle 5 zurück
-- AC-036: Angenommen die Auswahl ist leer · Wenn Enrico „Erleben“ öffnet · Dann gibt es keinen Reiter „Auswahl“; mit
-  3 Einträgen heißt er „Auswahl 3“ (Enrico, 30.11.). Wer gerade im Reiter steht und ihn leert, sieht ihn bis zum
-  Verlassen weiter (leerer Hinweis und „Rückgängig“); `?ansicht=auswahl` bei leerer Auswahl zeigt Rezepte
+- AC-036: Angenommen 3 Einträge in der Auswahl · Wenn Enrico in „Erleben“ ist (jeder Reiter) · Dann schwebt unten
+  rechts ein Knopf „Auswahl“ mit rotem Kreis „3“ wie an der Glocke; ein Tipp öffnet die Auswahl als Liste im Fenster
+  (Einplanen, ⊕ entfernen, „Auswahl leeren“ mit Rückgängig); leere Auswahl → kein Knopf. Es gibt keinen Reiter
+  „Auswahl“ (Enrico, 30.11.: der Reiter nahm zu viel Platz); alte Links `?ansicht=auswahl` öffnen das Fenster
 - AC-031: Angenommen „Lasagne“ steht in der Auswahl · Wenn Enrico in ihrer Zeile „Einplanen“ tippt und Mi 3.12.
   Abend wählt · Dann steht Lasagne am Mi 3.12. im Kalender, bleibt in der Auswahl und die Zeile zeigt „eingeplant Mi
   3.12.“ (ohne Tag: „vorgemerkt“); offline ist „Einplanen“ gesperrt
@@ -134,7 +135,9 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
       `restaurant-list.test.ts`, `recipe-list.test.ts` (`orderRecipeResults`), zuerst rot
 - [ ] 4. Filter „In Auswahl“, Art bei Aktivitäten, Gmail-Filter am Desktop, ausgeklappte Filter scrollbar (AC-004, AC-006)
       – erledigt: „Auswahl“ als Schnellchip und im Filterbereich aller Reiter (`auswahl=1`, AC-033), Art mit „Ohne Art“
-      (`aktivitaetsart`, AC-034), Reiter „Auswahl n“ nur mit Inhalt (AC-036); ausgeklappter Filterbereich scrollt in
+      (`aktivitaetsart`, AC-034), schwebender Knopf „Auswahl“ mit rotem Kreis statt Reiter, öffnet die Liste als Fenster über der aktuellen
+      Liste, Zurück/✕ führt an dieselbe Stelle (AC-036; ui `shell.test.tsx`, core `url-params.test.ts`, zuerst rot;
+      Playwright Desktop und Handy); ausgeklappter Filterbereich scrollt in
       sich bis zum Fensterrand (AC-006, ui `filter-bar.test.tsx`, zuerst rot; Playwright 1100×560); offen: Gmail-Filter
 - [ ] 5. Wischen zwischen Rezepten mit Vorschau
 - [x] 6. Beschreibung auf Kacheln, Titel kopierbar – Kacheln bis zwei Zeilen, Zeilen/Karten eine Zeile

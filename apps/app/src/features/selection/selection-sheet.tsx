@@ -15,13 +15,11 @@ import {
   KIND_ICONS,
   List,
   ListRow,
-  Screen,
-  ScreenHeader,
+  Sheet,
   Text,
   toast,
-  type TabSwipe,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
@@ -34,8 +32,8 @@ import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
-import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
+import { afterWindowClosed } from '@/lib/url-state';
 
 const KIND_LABEL: Record<SelectionItem['kind'], string> = {
   recipe: 'Rezept',
@@ -44,12 +42,12 @@ const KIND_LABEL: Record<SelectionItem['kind'], string> = {
 };
 
 /**
- * The view "Auswahl" of "Erleben" (spec 0070, REQ-002): everything the household picked, mixed,
- * newest last; a tap opens it, the symbol takes it out; "Auswahl leeren" with "Rückgängig".
- * "Einplanen" in each row plans it right away; it stays in the selection, which shows its next day
- * (AC-031, Decision 2).
+ * The "Auswahl" of "Erleben" (spec 0070, REQ-002, AC-036) as a window over whatever list is open,
+ * so closing it returns there: everything the household picked, mixed, newest last; a tap opens
+ * it, the symbol takes it out; "Auswahl leeren" with "Rückgängig". "Einplanen" in each row plans
+ * it right away and comes back here; the pick stays and shows its next day (AC-031, Decision 2).
  */
-export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe }) {
+export function SelectionSheet(props: { onClose: () => void }) {
   const online = useOnlineOnly();
   const items = useSelectionItems();
   const recipesById = useRecipesById();
@@ -75,7 +73,10 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
               title: recipe.title,
               plan: <PlanRecipeSheet recipe={recipe} onClose={() => setPlanning(undefined)} />,
               leading: <RecipeCover recipe={recipe} size="thumb" width={48} height={48} />,
-              open: () => openRecipe(recipe.id),
+              open: () => {
+                props.onClose();
+                afterWindowClosed(() => openRecipe(recipe.id));
+              },
             },
           ]
         : [];
@@ -102,8 +103,12 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
             />
           </View>
         ),
-        open: () =>
-          item.kind === 'restaurant' ? openRestaurant(place.id) : openActivity(place.id),
+        open: () => {
+          props.onClose();
+          afterWindowClosed(() =>
+            item.kind === 'restaurant' ? openRestaurant(place.id) : openActivity(place.id),
+          );
+        },
       },
     ];
   });
@@ -120,15 +125,10 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
     );
   };
 
-  const header = <ScreenHeader title="Erleben" right={<StartPageActions />} />;
+  const planned = rows.find((row) => row.item.id === planning?.id);
+  if (planned) return planned.plan;
   return (
-    <Screen
-      testID="selection-screen"
-      tone="essen"
-      header={header}
-      tabs={props.switcher}
-      tabSwipe={props.swipe}
-    >
+    <Sheet visible onClose={props.onClose} title="Auswahl" size="m" testID="selection-sheet">
       {rows.length === 0 ? (
         <EmptyState
           icon="circle-plus"
@@ -189,7 +189,6 @@ export function SelectionScreen(props: { switcher: ReactNode; swipe: TabSwipe })
           </List>
         </View>
       )}
-      {rows.find((row) => row.item.id === planning?.id)?.plan ?? null}
-    </Screen>
+    </Sheet>
   );
 }

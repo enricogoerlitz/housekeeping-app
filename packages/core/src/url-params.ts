@@ -185,6 +185,8 @@ export const PAGE_PARAMS = {
         'einplanen',
         'sammlung',
         'vorratscheck',
+        // Spec 0070, AC-036: the selection, from its floating button.
+        'auswahl',
       ]),
     ),
     restaurant: one(Uuid),

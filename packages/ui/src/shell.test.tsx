@@ -853,6 +853,20 @@ describe('Fab', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('assistant-open')).toBeTruthy();
   });
+
+  it('spec 0070, AC-036: carries the red circle with a number, like the bell', () => {
+    render(
+      <Fab
+        icon="circle-plus"
+        label="Auswahl, 3"
+        badge="3"
+        onPress={vi.fn()}
+        testID="selection-fab"
+      />,
+    );
+    expect(within(screen.getByTestId('selection-fab-badge')).getByText('3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Auswahl, 3' })).toBeTruthy();
+  });
 });
 
 describe('ComposerBar', () => {

@@ -293,6 +293,12 @@ describe('"Auswahl" and "Neu" in the address (spec 0070, AC-032, AC-033)', () =>
   });
 });
 
+describe('the window "Auswahl" (spec 0070, AC-036)', () => {
+  it('AC-036: "fenster=auswahl" opens the selection over every view of "Erleben"', () => {
+    expect(readPageParams('rezepte', { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+  });
+});
+
 describe('stored sort as the fallback (spec 0036, REQ-002)', () => {
   it('AC-003: without "sortierung" the stored sort of the device applies', () => {
     expect(recipeListFromParams({}, 'title').sort).toBe('title');

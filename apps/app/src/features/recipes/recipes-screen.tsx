@@ -72,7 +72,7 @@ import { Pressable, View, type TextInput } from 'react-native';
 
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
-import { SelectionScreen } from '@/features/selection/selection-screen';
+import { SelectionFab } from '@/features/selection/selection-fab';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -91,21 +91,20 @@ import { useRecipeListState } from './recipe-list-state';
 import { useAiSearch } from './use-ai-search';
 import { useWorkOut } from './work-out';
 
-type FoodView = 'recipes' | 'restaurants' | 'activities' | 'selection';
+type FoodView = 'recipes' | 'restaurants' | 'activities';
 
-// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities (the selection follows).
+// Spec 0070, REQ-001: "Erleben" with recipes, restaurants and activities; the selection floats
+// above them (AC-036).
 const FOOD_VIEWS: { value: FoodView; label: string }[] = [
   { value: 'recipes', label: 'Rezepte' },
   { value: 'restaurants', label: 'Restaurants' },
   { value: 'activities', label: 'Aktivitäten' },
-  { value: 'selection', label: 'Auswahl' },
 ];
 
 const VIEW_SLUG: Record<FoodView, FoodParams['ansicht']> = {
   recipes: undefined,
   restaurants: 'restaurants',
   activities: 'aktivitaeten',
-  selection: 'auswahl',
 };
 
 type FoodParams = PageAddress<'rezepte'>['params'];
@@ -151,6 +150,18 @@ const QUICK_CHIP_ICONS: Partial<Record<QuickFilter, IconName>> = {
  * app runs (E14).
  */
 export function RecipesScreen() {
+  // Spec 0070, AC-036: the floating "Auswahl" stays over every view; a neighbour drawn during a
+  // swipe has none.
+  const preview = useTabPreview();
+  return (
+    <View style={{ flex: 1 }}>
+      <ErlebenView />
+      {preview ? null : <SelectionFab />}
+    </View>
+  );
+}
+
+function ErlebenView() {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const address = usePageParams('rezepte');
   const { params } = address;
@@ -240,27 +251,12 @@ export function RecipesScreen() {
   const aiVisible = aiSearch && ai.status !== 'idle' && query.trim() !== '';
 
   // The chosen side lives in the address, so a reload or a deep link keeps it.
-  const addressedView: FoodView =
+  const view: FoodView =
     params.ansicht === 'restaurants'
       ? 'restaurants'
       : params.ansicht === 'aktivitaeten'
         ? 'activities'
-        : params.ansicht === 'auswahl'
-          ? 'selection'
-          : 'recipes';
-  // Spec 0070, AC-036: "Auswahl" is a tab only while it holds something, then with its number. It
-  // stays while open even when emptied there (empty state and "Rückgängig"); an address with
-  // an empty selection shows the recipes.
-  const [selectionKept, setSelectionKept] = useState(false);
-  const keepSelection = addressedView === 'selection' && (selection.length > 0 || selectionKept);
-  if (keepSelection !== selectionKept) setSelectionKept(keepSelection);
-  const view: FoodView =
-    addressedView === 'selection' && !keepSelection ? 'recipes' : addressedView;
-  const views = FOOD_VIEWS.flatMap((entry) => {
-    if (entry.value !== 'selection') return [entry];
-    if (selection.length === 0) return keepSelection ? [entry] : [];
-    return [{ ...entry, label: `${entry.label} ${selection.length}` }];
-  });
+        : 'recipes';
   const viewParams = (next: FoodView): FoodParams => ({
     ...FOOD_LIST_CLEARED,
     ...leftView[next],
@@ -276,16 +272,16 @@ export function RecipesScreen() {
   const changeView = (next: FoodView) => address.replace(viewPatch(next));
   const switcher = (
     <ViewTabs
-      label="Rezepte, Restaurants, Aktivitäten oder Auswahl"
+      label="Rezepte, Restaurants oder Aktivitäten"
       value={view}
       onChange={changeView}
-      options={views}
+      options={FOOD_VIEWS}
       testID="food-switch"
     />
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
   // the content, as it was left (spec 0034, REQ-007).
-  const swipe = tabSwipe(views, view, changeView, (next) => (
+  const swipe = tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
     <PagePreview
       page="rezepte"
       params={{
@@ -302,7 +298,6 @@ export function RecipesScreen() {
 
   if (view === 'restaurants') return <RestaurantsPanel switcher={switcher} swipe={swipe} />;
   if (view === 'activities') return <ActivitiesScreen switcher={switcher} swipe={swipe} />;
-  if (view === 'selection') return <SelectionScreen switcher={switcher} swipe={swipe} />;
 
   const ids = recipes.map((recipe) => recipe.id);
   const header = (
