@@ -20,6 +20,8 @@ import type { ActivityKind, Course } from './types';
 export interface FilterWordValue {
   value: string;
   label: string;
+  /** How many entries have it, shown as "Küche: Italienisch (8)" (spec 0070, AC-052). */
+  count?: number;
 }
 
 /** A filter word of the desktop search (spec 0070, AC-039): "küche" with its values. */
@@ -90,7 +92,7 @@ export function filterWordSuggestions(
       kind: 'value',
       word: word.word,
       value: value.value,
-      label: `${word.label}: ${value.label}`,
+      label: `${word.label}: ${value.label}${value.count === undefined ? '' : ` (${value.count})`}`,
       query: rest,
     }));
 }
@@ -116,7 +118,7 @@ const RATING_WORD: FilterWord = {
 };
 
 const facetValues = (facets: readonly CuisineFacet[]): FilterWordValue[] =>
-  facets.map((facet) => ({ value: facet.key, label: facet.label }));
+  facets.map((facet) => ({ value: facet.key, label: facet.label, count: facet.count }));
 
 const addOnce = <T>(values: readonly T[], value: T): T[] =>
   values.includes(value) ? [...values] : [...values, value];
@@ -268,8 +270,14 @@ export function applyRestaurantFilterWord(
   }
 }
 
-/** Activities (AC-039): "art" with the household's kinds and "ohne Art". */
-export function activityFilterWords(kinds: readonly ActivityKind[]): FilterWord[] {
+/**
+ * Activities (AC-039): "art" with the household's kinds and "ohne Art", each with how many
+ * activities have it (`counts` by kind id and "none", AC-052).
+ */
+export function activityFilterWords(
+  kinds: readonly ActivityKind[],
+  counts: Readonly<Record<string, number>> = {},
+): FilterWord[] {
   return [
     COMMON_IS,
     {
@@ -278,8 +286,8 @@ export function activityFilterWords(kinds: readonly ActivityKind[]): FilterWord[
       values: [
         ...[...kinds]
           .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-          .map((kind) => ({ value: kind.id, label: kind.name })),
-        { value: 'none', label: 'ohne Art' },
+          .map((kind) => ({ value: kind.id, label: kind.name, count: counts[kind.id] ?? 0 })),
+        { value: 'none', label: 'ohne Art', count: counts.none ?? 0 },
       ],
     },
     RATING_WORD,

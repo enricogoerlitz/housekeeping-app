@@ -134,3 +134,35 @@ describe('filter words per list (spec 0070, AC-039)', () => {
     );
   });
 });
+
+describe('counts in the suggestions (spec 0070, AC-052)', () => {
+  it('AC-052: "küche:" shows each cuisine with how many have it, "Küche: Italienisch (8)"', () => {
+    const words = recipeFilterWords(
+      [
+        { key: 'italienisch', label: 'Italienisch', count: 8 },
+        { key: 'deutsch', label: 'Deutsch', count: 3 },
+      ],
+      [{ key: 'ofen', label: 'ofen', count: 2 }],
+    );
+    expect(filterWordSuggestions('küche:', words).map((s) => s.label)).toEqual([
+      'Küche: Italienisch (8)',
+      'Küche: Deutsch (3)',
+    ]);
+    expect(filterWordSuggestions('schlagwort:', words).map((s) => s.label)).toEqual([
+      'Schlagwort: ofen (2)',
+    ]);
+    // Words without counts stay as they are.
+    expect(filterWordSuggestions('gang:haupt', words).map((s) => s.label)).toEqual([
+      'Gang: Hauptgericht',
+    ]);
+  });
+
+  it('AC-052: activity kinds show their count; "ohne Art" too', () => {
+    const kinds = [{ id: 'kind-sport', name: 'Sport', icon: 'dumbbell' as const }];
+    const words = activityFilterWords(kinds, { 'kind-sport': 2, none: 1 });
+    expect(filterWordSuggestions('art:', words).map((s) => s.label)).toEqual([
+      'Art: Sport (2)',
+      'Art: ohne Art (1)',
+    ]);
+  });
+});
