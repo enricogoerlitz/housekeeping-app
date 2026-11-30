@@ -29,6 +29,7 @@ import {
   freshSeed,
   goOffline,
   isoWeekday,
+  MONTH_OF_TODAYS_WEEK,
   open,
   rpc,
   test,
@@ -496,7 +497,7 @@ test.describe('desktop', () => {
     await open(page, '/kalender');
     await tid(page, 'calendar-view-month').click();
     await goOffline(page);
-    const [monday, , wednesday] = monthGrid(`${TODAY.slice(0, 7)}-01`)[1] ?? [];
+    const [monday, , wednesday] = monthGrid(MONTH_OF_TODAYS_WEEK)[1] ?? [];
     if (!monday || !wednesday) throw new Error('month grid too short');
     const from = await freeArea(page, monday);
     const to = await freeArea(page, wednesday);
@@ -584,7 +585,7 @@ test.describe('desktop', () => {
   }) => {
     // Its own curry on the 14th with leftovers on the 15th, two months ahead, so no today, no
     // month boundary and no other test's days are involved.
-    const month = addDays(`${TODAY.slice(0, 7)}-01`, 70).slice(0, 7);
+    const month = addDays(MONTH_OF_TODAYS_WEEK, 70).slice(0, 7);
     const cooked = `${month}-14`;
     const leftovers = `${month}-15`;
     const curryId = randomUUID();
@@ -656,7 +657,7 @@ test.describe('desktop', () => {
     await open(page, '/kalender');
     await tid(page, 'calendar-view-month').click();
     await tid(page, 'week-next').click();
-    const nextMonth = addDays(`${TODAY.slice(0, 7)}-01`, 40).slice(0, 7);
+    const nextMonth = addDays(MONTH_OF_TODAYS_WEEK, 40).slice(0, 7);
     const weeks = monthGrid(`${nextMonth}-01`);
     const second = weeks[1] ?? [];
     const third = weeks[2] ?? [];

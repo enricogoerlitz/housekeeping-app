@@ -42,7 +42,7 @@ test.describe('REQ-007: the neighbour tab beside the content', () => {
     expect(box?.x ?? 0).toBeGreaterThan(100);
     expect(box?.x ?? 0).toBeLessThan(300);
     await release();
-    await expect(page).toHaveURL(/\/rezepte\?ansicht=restaurants/);
+    await expect(page).toHaveURL(/\/erleben\?ansicht=restaurants/);
     await expect(page.locator('[data-testid^="tab-swipe-preview"]')).toHaveCount(0);
   });
 
@@ -53,7 +53,7 @@ test.describe('REQ-007: the neighbour tab beside the content', () => {
     const release = await hold(page, 300, 520, [-6, -14, -24, -36]);
     await expect(tid(page, 'tab-swipe-preview-next')).toBeVisible();
     await release();
-    await expect(page).toHaveURL(/\/rezepte$/);
+    await expect(page).toHaveURL(/\/erleben$/);
     await expect(page.locator('[data-testid^="tab-swipe-preview"]')).toHaveCount(0);
     expect((await tid(page, 'recipe-list').boundingBox())?.x).toBe(before);
   });

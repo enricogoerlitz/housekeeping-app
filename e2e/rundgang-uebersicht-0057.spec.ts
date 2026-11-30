@@ -107,7 +107,7 @@ test.describe('a second tap on the active tab (REQ-002)', () => {
     await expect(page).toHaveURL(/\/rezept\//);
     await tab(page, 'rezepte').click();
     await settle(page);
-    await expect(page).toHaveURL(/\/rezepte$/);
+    await expect(page).toHaveURL(/\/erleben$/);
   });
 });
 
@@ -126,16 +126,19 @@ test.describe('the highlight stays with the origin (REQ-003)', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('AC-017 / AC-018: from the calendar an activity marks only „Kalender“ in the sidebar', async ({
+  test('AC-017 / AC-018 (spec 0070): from the calendar an activity marks only „Kalender“; else „Erleben“', async ({
     page,
   }) => {
     test.skip(isPhone(page), 'the sidebar is the desktop’s');
-    await open(page, `/aktivitaeten?aktivitaet=${seedIds['act-bouldern']}&von=kalender`);
+    await open(
+      page,
+      `/erleben?ansicht=aktivitaeten&aktivitaet=${seedIds['act-bouldern']}&von=kalender`,
+    );
     await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, 'nav-manage-activities')).not.toHaveAttribute('aria-current', 'page');
-    // AC-018: opened under "Verwalten" only the entry is marked, no tab.
-    await open(page, `/aktivitaeten?aktivitaet=${seedIds['act-bouldern']}`);
-    await expect(tid(page, 'nav-manage-activities')).toHaveAttribute('aria-current', 'page');
+    await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'false');
+    // Spec 0070: activities live in "Erleben" now, no longer under "Verwalten".
+    await open(page, `/erleben?ansicht=aktivitaeten&aktivitaet=${seedIds['act-bouldern']}`);
+    await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'true');
     await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-selected', 'false');
   });
 });

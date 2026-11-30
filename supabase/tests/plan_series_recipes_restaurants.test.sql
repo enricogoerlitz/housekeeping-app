@@ -1,10 +1,10 @@
 -- Spec 0071, REQ-007: series of recipes and restaurants (activity_series.recipe_id/restaurant_id,
 -- exactly one target). Negative tests: two or no targets, a recipe of another household, the
--- target patched, a foreign member, signed out; "Rückgängig" of a deleted recipe or restaurant
+-- target patched, a foreign member (also restoring), signed out; "Rückgängig" of a deleted recipe or restaurant
 -- brings its series and their exceptions back.
 begin;
 \ir _helpers.psql
-select plan(18);
+select plan(21);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -64,7 +64,7 @@ select lives_ok(format('select public.apply_changes(%L, %L)', tests.fx('home'), 
     'on_date', '2026-12-11')))),
   'REQ-007: one Termin of the recipe series is cancelled');
 
-select lives_ok(format('select public.delete_recipe(%L, %L)', tests.fx('pizza'), '2026-12-01'),
+select lives_ok(format('select public.delete_recipe(%L, %L)', tests.fx('pizza'), current_date),
   'REQ-007: deleting "Pizza"');
 select is((select count(*)::int from public.activity_series where id = tests.fx('s_recipe')), 0,
   'REQ-007: … takes its series with it');
@@ -78,16 +78,26 @@ select is((select guests from public.activity_series where id = tests.fx('s_reci
 select is((select count(*)::int from public.activity_series_exceptions where id = tests.fx('x_recipe')), 1,
   'REQ-007: … with the cancelled Termin');
 
-select lives_ok(format('select public.delete_restaurant(%L, %L)', tests.fx('enzo'), '2026-12-01'),
+select lives_ok(format('select public.delete_restaurant(%L, %L)', tests.fx('enzo'), current_date),
   'REQ-007: deleting "Da Enzo" takes its series');
 select lives_ok(format('select public.restore_restaurant(%L)', tests.fx('enzo')),
   'REQ-007: "Rückgängig" of the restaurant');
 select is((select count(*)::int from public.activity_series where id = tests.fx('s_rest') and restaurant_id = tests.fx('enzo')), 1,
   'REQ-007: … brings its series back');
 
+select lives_ok(format('select public.delete_recipe(%L, %L)', tests.fx('pizza'), current_date),
+  'REQ-007: "Pizza" deleted once more, its series with it');
+
 select tests.authenticate_as(tests.fx('ben'));
 select throws_ok(tests.series_sql('s_none', jsonb_build_object('recipe_id', tests.fx('pizza'))),
   '42501', 'not_member', 'REQ-007: a member of another household cannot plan a series here');
+select throws_ok(format('select public.restore_recipe(%L)', tests.fx('pizza')),
+  'P0002', 'recipe_not_restorable',
+  'REQ-007 (security check 30.11.): a member of another household cannot bring "Pizza" and its series back');
+
+select tests.authenticate_as_anon();
+select throws_ok(tests.series_sql('s_none', jsonb_build_object('recipe_id', tests.fx('pizza'))),
+  '42501', null, 'REQ-007 (security check 30.11.): signed out nobody plans a series');
 
 select * from finish();
 rollback;

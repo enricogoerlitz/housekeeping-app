@@ -94,17 +94,19 @@ test.beforeEach(async ({ context }) => {
   await stubMaps(context);
 });
 
-test('0002 AC-001: "Essen" shows recipes with the switch; "Restaurants" lists name, cuisine, place, my rating', async ({
+test('0002 AC-001 (spec 0070, AC-001: "Erleben" replaces "Essen"): "Erleben" shows recipes with the switch; "Restaurants" lists name, cuisine, place, my rating', async ({
   page,
 }) => {
   await open(page, '/');
   await nav(page, 'rezepte');
-  await expect(tid(page, isPhone(page) ? 'tab-rezepte' : 'nav-rezepte')).toHaveText(/Essen/);
+  await expect(tid(page, isPhone(page) ? 'tab-rezepte' : 'nav-rezepte')).toHaveText(/Erleben/);
   await expect(tid(page, 'recipes-screen').locator('[data-testid="screen-title"]')).toHaveText(
-    'Essen',
+    'Erleben',
   );
   await expect(tid(page, 'food-switch-recipes')).toHaveAttribute('aria-selected', 'true');
   await expect(tid(page, 'food-switch-restaurants')).toHaveText('Restaurants');
+  await expect(tid(page, 'food-switch-activities')).toHaveText('Aktivitäten');
+  await expect(tid(page, 'selection-mode')).toBeVisible();
   await expect(tid(page, `recipe-card-${seedIds['rec-mango-curry']}`)).toBeVisible();
 
   await tid(page, 'food-switch-restaurants').click();

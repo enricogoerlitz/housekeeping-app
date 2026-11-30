@@ -73,7 +73,7 @@ select throws_ok(format('select public.clear_selection(%L)', tests.fx('home')),
   '42501', null, 'REQ-002: a signed-out caller cannot clear it');
 
 select tests.authenticate_as(tests.fx('enrico'));
-select lives_ok(format('select public.delete_restaurant(%L, %L)', tests.fx('enzo'), '2026-12-01'),
+select lives_ok(format('select public.delete_restaurant(%L, %L)', tests.fx('enzo'), current_date),
   'Risiken: deleting "Da Enzo"');
 select is((select count(*)::int from public.selection_items where id = tests.fx('b')), 0,
   'Risiken: … takes it out of the selection');

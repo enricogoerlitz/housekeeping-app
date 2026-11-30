@@ -108,18 +108,22 @@ test.describe('desktop', () => {
   });
 });
 
-test('AC-008 / AC-010: the recipe ⋯ holds only "Zu Sammlung hinzufügen" and "Löschen"; the photo row and window keep the rest', async ({
+test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Zu Sammlung hinzufügen" and "Löschen"; the photo row and window keep the rest', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
   await tid(page, 'recipe-more').click();
-  await expect(menuItems(page)).toHaveText(['Zu Sammlung hinzufügen', 'Löschen']);
+  await expect(menuItems(page)).toHaveText([
+    'Zur Auswahl hinzufügen',
+    'Zu Sammlung hinzufügen',
+    'Löschen',
+  ]);
   await page.keyboard.press('Escape');
   await expect(tid(page, 'recipe-share')).toBeVisible();
   await expect(tid(page, 'recipe-photo-change')).toBeVisible();
 });
 
-test('AC-009: collection, restaurant and activity have only "Löschen" in ⋯, and it asks first', async ({
+test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzufügen" (spec 0070, AC-042) and "Löschen" in ⋯, and it asks first', async ({
   page,
 }) => {
   for (const [route, more] of [
@@ -129,7 +133,7 @@ test('AC-009: collection, restaurant and activity have only "Löschen" in ⋯, a
   ] as const) {
     await open(page, route);
     await tid(page, more).click();
-    await expect(menuItems(page), route).toHaveText(['Löschen']);
+    await expect(menuItems(page), route).toHaveText(['Zur Auswahl hinzufügen', 'Löschen']);
     await tid(page, `${more}-delete`).click();
     // A collection whose ingredients are on the list asks with its own three answers.
     await expect(

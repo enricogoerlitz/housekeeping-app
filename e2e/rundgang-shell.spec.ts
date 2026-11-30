@@ -125,10 +125,11 @@ test.describe('shell at phone width', () => {
     await open(page, '/');
     await expect(tid(page, 'today-screen')).toBeVisible();
     const labels = await tidPrefix(page, 'tab-').allInnerTexts();
-    // "Essen" (spec 0002, AC-001), "Kalender" (spec 0010), "Übersicht" (spec 0005).
+    // "Erleben" (spec 0070, AC-001; was "Essen", spec 0002), "Kalender" (spec 0010),
+    // "Übersicht" (spec 0005).
     expect(labels.map((label) => label.trim())).toEqual([
       'Übersicht',
-      'Essen',
+      'Erleben',
       'Kalender',
       'Liste',
       'Haushalt',
@@ -138,6 +139,14 @@ test.describe('shell at phone width', () => {
     expect(bar && viewport && bar.y > viewport.height * 0.8, 'tab bar sits at the bottom').toBe(
       true,
     );
+    // Spec 0070, AC-045: the active tab has a bold label, the others not.
+    const labelWeight = (key: string) =>
+      tid(page, `tab-${key}`)
+        .locator('[dir="auto"]')
+        .last()
+        .evaluate((node) => Number(getComputedStyle(node).fontWeight));
+    expect(await labelWeight('index')).toBeGreaterThanOrEqual(700);
+    expect(await labelWeight('rezepte')).toBeLessThan(700);
     // Spec 0005, AC-044: no assistant button while the AI switch is off; ⊞ instead.
     await expect(tid(page, 'header-manage')).toBeVisible();
     await expect(page.locator('[data-testid="assistant-open"]')).toHaveCount(0);
@@ -170,7 +179,7 @@ test.describe('shell at phone width', () => {
     await noAi('Übersicht');
     await nav(page, 'rezepte');
     await expect(tid(page, `recipe-card-${MANGO}`)).toBeVisible();
-    await noAi('Essen');
+    await noAi('Erleben');
     await tid(page, `recipe-card-${MANGO}`).click();
     await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
     await noAi('Rezept');

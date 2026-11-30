@@ -304,7 +304,8 @@ test('AC-020 / AC-028 (0008): the phone recipe page has its buttons under the he
   await tid(page, card('rec-lasagne')).click();
   await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');
   await expect(tid(page, 'tab-rezepte')).toBeVisible();
-  await expect(tid(page, 'back')).toContainText('Essen');
+  // Spec 0070: the back link names "Erleben" (was "Essen").
+  await expect(tid(page, 'back')).toContainText('Erleben');
   for (const id of ['recipe-favorite', 'recipe-plan', 'recipe-to-list', 'start-cooking']) {
     await expect(tid(page, id), id).toBeVisible();
   }

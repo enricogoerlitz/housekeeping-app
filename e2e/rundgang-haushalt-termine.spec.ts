@@ -1,4 +1,15 @@
-import { day, expect, freshSeed, only, open, setNetwork, test, tid, toastMessage } from './helpers';
+import {
+  day,
+  expect,
+  freshSeed,
+  only,
+  open,
+  setNetwork,
+  test,
+  tid,
+  toastMessage,
+  TODAY,
+} from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0026 — chores: dates, "Später", Nachtragen and trips. The seed makes "Bad putzen" due today
@@ -108,6 +119,9 @@ test.describe('Haushalt: dates and trips at phone width', () => {
     await tid(page, 'chore-done-day').click();
     await tid(page, 'chore-done-day-pick').click();
     await expect(tid(page, 'chore-done-calendar-picker')).toBeVisible();
+    // On the last day of a month tomorrow stands in the next month.
+    if (day(1).slice(0, 7) !== TODAY.slice(0, 7))
+      await tid(page, 'chore-done-calendar-next').click();
     await expect(tid(page, `chore-done-calendar-day-${day(1)}`)).toBeDisabled();
   });
 
