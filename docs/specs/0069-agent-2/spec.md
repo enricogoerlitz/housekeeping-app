@@ -126,7 +126,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
-- [ ] 7. Kopieren, Markdown-Export, Teilen (AC-011)
+- [x] 7. Kopieren, Markdown-Export, Teilen (AC-011)
 - [ ] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
 - [ ] 9. Fehler Foto-Auswahl, Scrollen und ⋯ der Liste (AC-013, AC-014, AC-015)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Testkatalog 0067 mit neuen Fällen;
@@ -455,3 +455,9 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
     Tests: `rundgang-agent-rahmen-0069.spec.ts` AC-002 (rot: 782 → 844), AC-009 in `rundgang-housekeeping-agent-0067`
     (rot: 118 statt 178 px), dazu `rundgang-handy` (Einkaufen füllt das Fenster) und `rundgang-shell` grün. Simulator:
     Kalender bleibt beim Hereingleiten stehen (Video), ✕ → Kalender.
+- AG10, Kopieren/Export/Teilen (Aufgabe 7, AC-011): „Kopieren“ unter jeder eigenen Nachricht (neben ✎) und unter jeder
+  fertigen Antwort (Text und Kartennamen in ihrer Reihenfolge); im Kopf ⋯ mit „Als Markdown kopieren“ und „Teilen“
+  (Teilen-Menü des Geräts mit dem Text – iOS nimmt eine `.md`-Datei dort nicht an –, ohne Menü als `.md`-Datei
+  gespeichert). Tests: `agent-markdown.test.ts` (3, rot: Modul fehlte), `rundgang-agent-rahmen-0069.spec.ts` AC-011
+  (rot: kein Kopieren-Knopf). iPhone-Simulator mit echtem Agent: Knöpfe unter Frage und Antwort, ⋯ → Teilen öffnet das
+  iOS-Teilen-Menü mit „# … ## Du …“.

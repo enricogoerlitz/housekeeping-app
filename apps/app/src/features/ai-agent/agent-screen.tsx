@@ -18,6 +18,7 @@ import {
   focusAfterChange,
   IconButton,
   LoadingLines,
+  Menu,
   useChatScroll,
   useDropAndPaste,
   useFinePointer,
@@ -25,6 +26,7 @@ import {
   Screen,
   ScreenHeader,
   Text,
+  toast,
   useBottomInset,
   useBreakpoint,
   useDragDismissKeyboard,
@@ -37,6 +39,8 @@ import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { copyText } from '@/lib/clipboard';
+import { shareText } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import { useOriginBack, usePageParams, usePressSection } from '@/lib/url-state';
 
@@ -52,6 +56,7 @@ import { AgentOpenHost } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview } from './attachment-preview';
+import { chatText } from './chat-export';
 import {
   deviceLocation,
   deviceLocationIfAllowed,
@@ -316,6 +321,30 @@ export function AgentScreen() {
             testID="agent-new"
           />
         )
+      ) : null}
+      {turns.length > 0 ? (
+        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown, or into the share menu.
+        <Menu<'markdown' | 'share'>
+          trigger="icon"
+          icon="ellipsis"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Chat"
+          options={[
+            { value: 'markdown', label: 'Als Markdown kopieren' },
+            { value: 'share', label: 'Teilen' },
+          ]}
+          onChange={(action) => {
+            const markdown = chatText(title, turns);
+            if (action === 'share') {
+              void shareText(title ?? 'AI Agent', markdown, 'ai-agent-chat.md');
+              return;
+            }
+            void copyText(markdown).then((done) =>
+              toast.show({ message: done ? 'Chat kopiert' : 'Kopieren hat nicht geklappt.' }),
+            );
+          }}
+          testID="agent-more"
+        />
       ) : null}
       {isPhone ? (
         <IconButton
