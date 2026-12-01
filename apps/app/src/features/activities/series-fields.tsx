@@ -1,6 +1,8 @@
 import {
   formatPickerDate,
   monthPickerStart,
+  monthWeekdayLabel,
+  monthWeekdayOptions,
   REPEAT_OPTIONS,
   repeatRule,
   seriesDraftProblem,
@@ -21,6 +23,13 @@ const MAX_WEEKS = 52;
 const MAX_MONTH_DAY = 31;
 
 type EndChoice = 'forever' | 'until';
+
+type MonthWeekday = NonNullable<RepeatDraft['monthWeekday']>;
+/** "am Tag X" or the n-th weekday; -1 reads "last" in a test id. */
+type MonthBy = 'day' | '1' | '2' | '3' | '4' | 'last';
+
+const monthByOf = (option: MonthWeekday): MonthBy =>
+  option.ordinal === -1 ? 'last' : (String(option.ordinal) as MonthBy);
 
 /** − n + with a word: "alle 2 Wochen", "am 15.". */
 function Counter(props: {
@@ -73,6 +82,8 @@ export function RepeatFields(props: {
   kinds?: readonly RepeatKind[];
   /** No "Ende" and no summary: a Dauerposten is paused instead (spec 0060). */
   withoutEnd?: boolean;
+  /** No "am ersten Freitag": a Dauerposten keeps "am Tag X" (spec 0074, decision 1). */
+  withoutMonthWeekday?: boolean;
   disabled?: boolean;
 }) {
   const { value, onChange } = props;
@@ -87,6 +98,13 @@ export function RepeatFields(props: {
       (props.kinds === undefined || props.kinds.includes(option.value)),
   );
   const end: EndChoice = value.until === undefined ? 'forever' : 'until';
+  // Spec 0074, REQ-001: the start day gives "am ersten Freitag" / "am letzten Dienstag".
+  const chosen = value.monthWeekday;
+  const monthBy: MonthBy = chosen ? monthByOf(chosen) : 'day';
+  const weekdayOptions = monthWeekdayOptions(props.startsOn);
+  if (chosen && !weekdayOptions.some((option) => monthByOf(option) === monthBy)) {
+    weekdayOptions.push(chosen);
+  }
 
   return (
     <Stack gap={12}>
@@ -141,17 +159,45 @@ export function RepeatFields(props: {
         </Stack>
       ) : null}
       {value.kind === 'monthly' ? (
-        <Counter
-          text={`am ${value.monthDay}.`}
-          value={value.monthDay}
-          min={1}
-          max={MAX_MONTH_DAY}
-          less="Ein Tag früher"
-          more="Ein Tag später"
-          disabled={props.disabled}
-          onChange={(monthDay) => onChange({ ...value, monthDay })}
-          testID="repeat-month-day"
-        />
+        <Stack gap={8}>
+          {props.withoutMonthWeekday ? null : (
+            <ChoiceChips<MonthBy>
+              label="Monatlich"
+              options={[
+                { value: 'day', label: 'Am Tag' },
+                ...weekdayOptions.map((option) => ({
+                  value: monthByOf(option),
+                  label: monthWeekdayLabel(option),
+                })),
+              ]}
+              value={monthBy}
+              onChange={(next) =>
+                onChange({
+                  ...value,
+                  monthWeekday:
+                    next === 'day'
+                      ? undefined
+                      : weekdayOptions.find((option) => monthByOf(option) === next),
+                })
+              }
+              disabled={props.disabled}
+              testID="repeat-month-by"
+            />
+          )}
+          {monthBy === 'day' ? (
+            <Counter
+              text={`am ${value.monthDay}.`}
+              value={value.monthDay}
+              min={1}
+              max={MAX_MONTH_DAY}
+              less="Ein Tag früher"
+              more="Ein Tag später"
+              disabled={props.disabled}
+              onChange={(monthDay) => onChange({ ...value, monthDay })}
+              testID="repeat-month-day"
+            />
+          ) : null}
+        </Stack>
       ) : null}
       {rule && !props.withoutEnd ? (
         <Text variant="small" color="muted" testID="repeat-summary">

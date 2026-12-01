@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   defaultRepeat,
+  monthWeekdayLabel,
+  monthWeekdayOptions,
   isSeriesEntry,
   REPEAT_OPTIONS,
   repeatRule,
@@ -355,5 +357,91 @@ describe('repeat in the form', () => {
     });
     expect(repeatRule({ ...repeat, kind: 'monthly' })).toEqual({ type: 'monthly', day: 1 });
     expect(repeatRule({ ...repeat, kind: 'yearly' })).toEqual({ type: 'yearly' });
+  });
+});
+
+describe('monthly on a weekday (spec 0074, REQ-001)', () => {
+  const firstFriday: ActivitySeries = {
+    id: 'pizza-series',
+    recipeId: 'pizza',
+    rule: { type: 'monthlyWeekday', ordinal: 1, weekday: 5 },
+    startsOn: '2026-12-04',
+    slotId: 'abend',
+    eaterIds: [],
+    guests: 0,
+  };
+
+  it('AC-001: „am ersten Freitag“ from Fr 4.12. stands on 4.12., 1.1., 5.2.', () => {
+    expect(dates(firstFriday, '2026-12-01', '2027-02-28')).toEqual([
+      '2026-12-04',
+      '2027-01-01',
+      '2027-02-05',
+    ]);
+  });
+
+  it('AC-002: January moved to Sa 2.1. or cancelled; February stays on 5.2.', () => {
+    const moved: ActivitySeriesException = {
+      id: 'x1',
+      seriesId: 'pizza-series',
+      on: '2027-01-01',
+      movedTo: '2027-01-02',
+    };
+    expect(dates(firstFriday, '2026-12-01', '2027-02-28', [moved])).toEqual([
+      '2026-12-04',
+      '2027-01-02',
+      '2027-02-05',
+    ]);
+    const cancelled: ActivitySeriesException = {
+      id: 'x2',
+      seriesId: 'pizza-series',
+      on: '2027-01-01',
+    };
+    expect(dates(firstFriday, '2026-12-01', '2027-02-28', [cancelled])).toEqual([
+      '2026-12-04',
+      '2027-02-05',
+    ]);
+  });
+
+  it('AC-003: the 29.12. offers „am letzten Dienstag“, never „am 5. Dienstag“', () => {
+    expect(monthWeekdayOptions('2026-12-29')).toEqual([{ ordinal: -1, weekday: 2 }]);
+    expect(monthWeekdayOptions('2026-12-04')).toEqual([{ ordinal: 1, weekday: 5 }]);
+    expect(monthWeekdayOptions('2026-12-22')).toEqual([{ ordinal: 4, weekday: 2 }]);
+    expect(monthWeekdayOptions('2026-12-25')).toEqual([
+      { ordinal: 4, weekday: 5 },
+      { ordinal: -1, weekday: 5 },
+    ]);
+    expect(monthWeekdayLabel({ ordinal: -1, weekday: 2 })).toBe('am letzten Dienstag');
+    expect(monthWeekdayLabel({ ordinal: 1, weekday: 5 })).toBe('am ersten Freitag');
+  });
+
+  it('„am letzten Dienstag“ is the last one of each month', () => {
+    const lastTuesday = {
+      ...firstFriday,
+      rule: { type: 'monthlyWeekday' as const, ordinal: -1 as const, weekday: 2 },
+      startsOn: '2026-12-29',
+    };
+    expect(dates(lastTuesday, '2026-12-01', '2027-03-31')).toEqual([
+      '2026-12-29',
+      '2027-01-26',
+      '2027-02-23',
+      '2027-03-30',
+    ]);
+  });
+
+  it('the form gives the rule, the label names it, the schema checks it', () => {
+    const repeat = defaultRepeat('2026-12-04');
+    expect(
+      repeatRule({ ...repeat, kind: 'monthly', monthWeekday: { ordinal: 1, weekday: 5 } }),
+    ).toEqual({ type: 'monthlyWeekday', ordinal: 1, weekday: 5 });
+    expect(seriesRuleLabel(firstFriday.rule, firstFriday.startsOn)).toBe(
+      'monatlich am ersten Freitag',
+    );
+    expect(SeriesRuleSchema.parse(firstFriday.rule)).toEqual(firstFriday.rule);
+    expect(
+      SeriesRuleSchema.safeParse({ type: 'monthlyWeekday', ordinal: 5, weekday: 5 }).success,
+    ).toBe(false);
+    expect(
+      SeriesRuleSchema.safeParse({ type: 'monthlyWeekday', ordinal: 1, weekday: 8 }).success,
+    ).toBe(false);
   });
 });

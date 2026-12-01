@@ -362,6 +362,15 @@ function matchesRule(rule: Record<string, unknown>, startsOn: string, date: stri
       const last = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
       return day.getUTCDate() === Math.min(num(rule.day) ?? 1, last);
     }
+    case 'monthlyWeekday': {
+      // Spec 0074: the n-th (or, with -1, the last) weekday of the month.
+      if (isoWeekday(date) !== num(rule.weekday)) return false;
+      const last = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+      const ordinal = num(rule.ordinal);
+      return ordinal === -1
+        ? day.getUTCDate() + 7 > last
+        : Math.ceil(day.getUTCDate() / 7) === ordinal;
+    }
     case 'yearly': {
       const start = utc(startsOn);
       if (day.getUTCMonth() !== start.getUTCMonth()) return false;

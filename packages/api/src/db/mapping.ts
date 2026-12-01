@@ -969,7 +969,13 @@ function toSelectionItem(row: Row): SelectionItem | undefined {
 function toRecurringItem(row: Row): RecurringItem | undefined {
   const r = row as Cached<'recurring_items'>;
   const rule = SeriesRuleSchema.safeParse(r.rule);
-  if (!rule.success || rule.data.type === 'yearly' || !r.article_id || !r.starts_on)
+  if (
+    !rule.success ||
+    rule.data.type === 'yearly' ||
+    rule.data.type === 'monthlyWeekday' ||
+    !r.article_id ||
+    !r.starts_on
+  )
     return undefined;
   return {
     id: r.id,

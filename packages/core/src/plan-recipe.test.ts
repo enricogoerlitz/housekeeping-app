@@ -182,5 +182,9 @@ describe('seriesPlanButtonLabel: the button names the series (spec 0041, REQ-003
     expect(seriesPlanButtonLabel({ type: 'yearly' }, '2027-03-14')).toBe(
       'Jährlich ab So 14.3. einplanen',
     );
+    // Spec 0074, REQ-001: „am ersten Freitag“ is monthly too.
+    expect(
+      seriesPlanButtonLabel({ type: 'monthlyWeekday', ordinal: 1, weekday: 5 }, '2026-12-04'),
+    ).toBe('Monatlich ab Fr 4.12. einplanen');
   });
 });

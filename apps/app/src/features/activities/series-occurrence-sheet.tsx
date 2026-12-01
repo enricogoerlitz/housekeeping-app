@@ -86,6 +86,16 @@ function repeatOf(series: ActivitySeries): RepeatDraft {
   if (rule.type === 'monthly') {
     return { kind: 'monthly', every: 1, weekdays: [], monthDay: rule.day, until: series.endsOn };
   }
+  if (rule.type === 'monthlyWeekday') {
+    return {
+      kind: 'monthly',
+      every: 1,
+      weekdays: [],
+      monthDay: day,
+      monthWeekday: { ordinal: rule.ordinal, weekday: rule.weekday },
+      until: series.endsOn,
+    };
+  }
   return { kind: 'yearly', every: 1, weekdays: [], monthDay: day, until: series.endsOn };
 }
 
