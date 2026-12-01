@@ -1089,6 +1089,8 @@ export function ComposerBar(props: {
   children?: ReactNode;
   /** Spec 0067: the agent's slim bar, so the chat stays in view while typing. */
   dense?: boolean;
+  /** Spec 0069 (Gemini): no bar of its own; the field floats over the page. */
+  floating?: boolean;
   testID?: string;
 }) {
   const theme = useTheme();
@@ -1098,9 +1100,8 @@ export function ComposerBar(props: {
     <View
       testID={props.testID}
       style={{
-        backgroundColor: theme.colors.barBg,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
+        backgroundColor: props.floating ? 'transparent' : theme.colors.barBg,
+        ...(props.floating ? {} : { borderTopWidth: 1, borderTopColor: theme.colors.border }),
         paddingHorizontal: isPhone ? theme.shape.gutter : WIDE_GUTTER,
         paddingTop: padding,
         paddingBottom: padding,

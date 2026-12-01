@@ -42,6 +42,17 @@ export function imageAddress(text: string): string | undefined {
 }
 
 /**
+ * A pasted address whose path names a picture file ("…/kuchen.jpg"): the chat sends the picture
+ * itself (spec 0069, REQ-013); any other link stays text.
+ */
+export function imageLink(text: string): string | undefined {
+  const url = imageAddress(text);
+  if (!url) return undefined;
+  const path = url.replace(/[?#].*$/, '');
+  return /\.(jpe?g|png|webp|gif|avif|heic)$/i.test(path) ? url : undefined;
+}
+
+/**
  * The pasted text is an address (a scheme, `://` and something after it) the app will not load,
  * e.g. `http://…` or one with a password: the window says so instead of ignoring it (AC-007).
  * Text still being typed (`https://`) is not.

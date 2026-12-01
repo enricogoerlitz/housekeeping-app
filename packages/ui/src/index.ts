@@ -130,3 +130,4 @@ export { useListDragDismiss } from './list-drag-dismiss';
 export { linkPress } from './link-press';
 export { installMarginWheel } from './margin-wheel';
 export { useChatScroll } from './chat-scroll';
+export { useDropAndPaste } from './drop-paste';

@@ -40,11 +40,11 @@ describe('growHeight (spec 0062, decision 14)', () => {
 });
 
 describe('composerLayout (spec 0067, composer polish 28.11.)', () => {
-  it('a 46 pt field with 34 pt buttons: the same inset all round, the line centred on them', () => {
+  it('a 56 pt field (spec 0069, Gemini) with 34 pt buttons: the same inset all round, the line centred on them', () => {
     const layout = composerLayout({ border: 1.5, lineHeight: 24 });
-    expect(COMPOSER.height).toBe(46);
+    expect(COMPOSER.height).toBe(56);
     expect(COMPOSER.button).toBe(34);
-    expect(layout.inset).toBe(4.5);
+    expect(layout.inset).toBe(9.5);
     expect(layout.textPadding).toBe(5);
     expect(layout.border * 2 + layout.inset * 2 + COMPOSER.button).toBe(COMPOSER.height);
   });

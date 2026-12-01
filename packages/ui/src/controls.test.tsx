@@ -1007,6 +1007,16 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(screen.getByTestId('send').style.width).toBe('44px');
   });
 
+  it('spec 0069 (Gemini, review 0003 image 10): one line of text in a taller, floating field', () => {
+    render(<Composer />);
+    const input = screen.getByTestId('agent');
+    expect(input.getAttribute('rows')).toBe('1');
+    const frame = input.parentElement?.parentElement as HTMLElement;
+    expect(frame.style.minHeight).toBe('56px');
+    expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(frame.style.borderTopColor);
+    expect(frame.style.boxShadow).not.toBe('');
+  });
+
   it('has the same inset on both ends and 8 pt between the controls', () => {
     render(<Composer />);
     const row = screen.getByTestId('agent').parentElement as HTMLElement;
