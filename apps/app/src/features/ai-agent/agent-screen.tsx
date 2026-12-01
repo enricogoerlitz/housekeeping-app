@@ -5,9 +5,6 @@ import {
   imageAddress,
   imageLink,
   longChat,
-  placeChipLabel,
-  placeToSend,
-  rememberPlace,
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
@@ -57,15 +54,7 @@ import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview } from './attachment-preview';
 import { chatText } from './chat-export';
-import {
-  deviceLocation,
-  deviceLocationIfAllowed,
-  NO_LOCATION_HINT,
-  readRecentPlaces,
-  writeRecentPlaces,
-} from './device-place';
 import { HistorySheet } from './history-sheet';
-import { PlaceSheet } from './place-sheet';
 import { useAgentChat } from './use-agent-chat';
 
 // Spec 0066 "KI-Agent" (ADR-0018), since spec 0067 the one household agent: its own page — a tab
@@ -77,7 +66,12 @@ const OFFLINE_AGENT_HINT = 'Offline – für den Agent brauchst du Netz';
 const CHAT_WIDTH = 920;
 /** Spec 0069 (Enrico 01.12., Gemini): the floating field stays narrower than the chat on wide screens. */
 const COMPOSER_WIDTH = 680;
-const DEVICE_PLACE: AgentPlace = { source: 'device', label: 'Aktueller Standort', radius: 'walk' };
+/**
+ * Spec 0069, REQ-003 (Enrico 01.12.): no place chip, no device location; the person names the place
+ * in her message. The request still carries a place (2026.11.7's contract), one without
+ * coordinates, which the context reads as "none sent".
+ */
+const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'walk' };
 
 export function AgentScreen() {
   const address = usePageParams('ki-agent');
@@ -118,10 +112,6 @@ export function AgentScreen() {
   const [editing, setEditing] = useState<number | undefined>();
   const [preparing, setPreparing] = useState(false);
   const [attachError, setAttachError] = useState<string | undefined>();
-  const [place, setPlace] = useState<AgentPlace>(DEVICE_PLACE);
-  const [recent, setRecent] = useState<AgentPlace[]>(readRecentPlaces);
-  const [placeHint, setPlaceHint] = useState<string | undefined>();
-  const [locating, setLocating] = useState(false);
   const end = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
 
@@ -171,15 +161,6 @@ export function AgentScreen() {
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);
 
-  const choosePlace = (next: AgentPlace) => {
-    setPlace(next);
-    setPlaceHint(undefined);
-    const remembered = rememberPlace(recent, next);
-    setRecent(remembered);
-    writeRecentPlaces(remembered);
-    address.close({ fenster: undefined });
-  };
-
   const clearInput = () => {
     // Spec 0069, REQ-023: on a phone sending puts the keyboard away; with a mouse the cursor stays.
     if (!finePointer) input.current?.blur();
@@ -192,7 +173,7 @@ export function AgentScreen() {
 
   const send = (message: string) => {
     const trimmed = message.trim();
-    if ((!trimmed && attachments.length === 0) || chat.busy || locating || preparing) return;
+    if ((!trimmed && attachments.length === 0) || chat.busy || preparing) return;
     if (online.disabled || trimmed.length > AGENT_LIMITS.message) return;
     const extras = {
       badges,
@@ -200,24 +181,8 @@ export function AgentScreen() {
       previews: attachments.map(previewOf),
       ...(editing !== undefined ? { editTurn: editing } : {}),
     };
-    if (place.source !== 'device') {
-      chat.send(trimmed, place, extras);
-      clearInput();
-      return;
-    }
-    setLocating(true);
-    // Preview 28.11. (changes spec 0066 REQ-003): the location never blocks sending. "Ausgehen"
-    // asks the browser for it (at most 3 s, a fix of the last minutes counts); other questions
-    // take it only when the browser already allows it. Without one the message goes anyway, the
-    // place chip says so, and the place window opens only from the chip.
-    const outing = badges.includes('ausgehen');
-    void (outing ? deviceLocation() : deviceLocationIfAllowed()).then((location) => {
-      setLocating(false);
-      const sent = placeToSend(place, location, outing);
-      setPlaceHint(sent.hint ? NO_LOCATION_HINT : undefined);
-      chat.send(trimmed, sent.place, extras);
-      clearInput();
-    });
+    chat.send(trimmed, NO_PLACE, extras);
+    clearInput();
   };
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
@@ -534,15 +499,6 @@ export function AgentScreen() {
           placeholder={inChat ? 'Nachfragen …' : 'Nachricht'}
           onSubmit={dictation.send}
           inputRef={input}
-          place={
-            badges.includes('ausgehen') || place.source !== 'device' || placeHint
-              ? {
-                  label: placeHint && place.source === 'device' ? placeHint : placeChipLabel(place),
-                  accessibilityLabel: `In der Nähe von: ${placeChipLabel(place)}`,
-                  onPress: () => address.open({ fenster: 'ort' }),
-                }
-              : undefined
-          }
           trailing={
             chat.busy ? (
               <IconButton
@@ -557,7 +513,7 @@ export function AgentScreen() {
                 icon="send"
                 label="Senden"
                 variant="filled"
-                disabled={disabled || locating || preparing || atLimit || !ready}
+                disabled={disabled || preparing || atLimit || !ready}
                 hint={disabled ? OFFLINE_AGENT_HINT : undefined}
                 onPress={dictation.send}
                 testID="agent-send"
@@ -608,18 +564,6 @@ export function AgentScreen() {
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
         </View>
-        {params.fenster === 'ort' ? (
-          <PlaceSheet
-            place={place}
-            recent={recent}
-            hint={placeHint}
-            onChoose={choosePlace}
-            onClose={() => {
-              setPlaceHint(undefined);
-              address.close({ fenster: undefined });
-            }}
-          />
-        ) : null}
         {params.fenster === 'verlauf' ? (
           <HistorySheet
             activeChatId={chat.chatId}

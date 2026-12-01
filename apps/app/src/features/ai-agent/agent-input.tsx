@@ -36,7 +36,7 @@ import {
 // the last one whole (AC-007). "/" opens the badges above the field, typing filters them (AC-006).
 // The field grows to 7 lines and then scrolls (AC-009; spec 0069, Enrico 01.12.); "+" opens the picker for photos and PDF.
 // UI review 27.11. (Enrico): one slim rounded bar like the phone chat apps — "+" left, the text,
-// mic and send right; badges, files and the place are small chips inside it, no rows of their own.
+// mic and send right; badges and files are small chips inside it, no rows of their own.
 
 export interface AgentInputProps {
   text: string;
@@ -57,11 +57,6 @@ export interface AgentInputProps {
   trailing: ReactNode;
   /** The input, so the start page and the slash menu put the cursor back into it. */
   inputRef: RefObject<ComponentRef<typeof TextInput> | null>;
-  /**
-   * The place as a small chip in the field, only where it counts (spec 0067 decision 17: with
-   * "Ausgehen" or a chosen place); otherwise there is no row for it (UI review 27.11.).
-   */
-  place?: { label: string; accessibilityLabel: string; onPress: () => void };
 }
 
 export function AgentInput(props: AgentInputProps) {
@@ -84,19 +79,8 @@ export function AgentInput(props: AgentInputProps) {
   // REQ-005 (review D): a pasted link shows as a chip with its host; tap opens it, ✕ removes it.
   const links = messageLinks(props.text);
   const chips =
-    props.badges.length > 0 || props.attachments.length > 0 || props.place || links.length > 0 ? (
+    props.badges.length > 0 || props.attachments.length > 0 || links.length > 0 ? (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} testID="agent-input-chips">
-        {props.place ? (
-          <Chip
-            label={props.place.label}
-            icon="map-pin"
-            size="sm"
-            disabled={!props.editable}
-            accessibilityLabel={props.place.accessibilityLabel}
-            onPress={props.place.onPress}
-            testID="agent-place-chip"
-          />
-        ) : null}
         {props.badges.map((slug) => (
           <Chip
             key={slug}

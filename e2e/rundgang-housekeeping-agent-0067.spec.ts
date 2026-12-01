@@ -126,11 +126,7 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
 
 test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash menu go into the request', async ({
   page,
-  context,
 }) => {
-  // "Ausgehen" takes the device's location, as the research chat of spec 0066 did.
-  await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 52.510612, longitude: 13.459487 });
   const sent: Record<string, unknown>[] = [];
   await stubAgent(page, sent);
   await openAgent(page);
@@ -160,7 +156,8 @@ test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash m
     message: 'Vegetarische Rezepte, die wir lange nicht hatten',
     badges: ['rezepte', 'ausgehen'],
     attachments: [],
-    place: { source: 'device', location: { lat: 52.511, lng: 13.459 } },
+    // Spec 0069, REQ-003: no device location any more, also not with "Ausgehen".
+    place: { source: 'device' },
   });
   await expect(tid(page, 'agent-turn-0-meta')).toHaveText('Rezepte · Ausgehen');
   // AC-016: two tool calls are two step rows above the text.
