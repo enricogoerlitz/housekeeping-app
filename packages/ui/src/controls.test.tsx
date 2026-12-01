@@ -973,7 +973,8 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(input.getAttribute('autocomplete')).toBe('off');
     expect(input.getAttribute('autocorrect')).toBe('on');
     expect(input.getAttribute('spellcheck')).toBe('true');
-    expect(input.getAttribute('enterkeyhint')).toBe('send');
+    // Spec 0069, AC-022 (replaces composer polish 28.11.): on a phone the key says Return.
+    expect(input.getAttribute('enterkeyhint')).not.toBe('send');
     // No name a browser or a password manager could read as a form field it knows.
     expect(input.hasAttribute('name')).toBe(false);
     expect(input.getAttribute('data-form-type')).toBe('other');
@@ -1024,7 +1025,30 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(fireEvent.pointerDown(screen.getByTestId('close'))).toBe(true);
   });
 
+  it('spec 0069, AC-022: on a phone Return is a new line; only the button sends', () => {
+    pointer.fine = false;
+    const onSubmit = vi.fn();
+    render(
+      <TextField
+        accessibilityLabel="Nachricht"
+        value="Milch"
+        onChangeText={() => undefined}
+        multiline
+        grow
+        composer
+        returnKeyType="send"
+        onSubmitEditing={onSubmit}
+        testID="chat"
+      />,
+    );
+    const input = screen.getByTestId('chat');
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(input.getAttribute('enterkeyhint')).not.toBe('send');
+  });
+
   it('Enter sends and the cursor stays; Shift+Enter is a new line', () => {
+    pointer.fine = true;
     const onSubmit = vi.fn();
     render(
       <TextField

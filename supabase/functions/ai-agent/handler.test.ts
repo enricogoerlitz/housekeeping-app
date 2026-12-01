@@ -340,9 +340,9 @@ describe('ai-agent: access', () => {
     });
   });
 
-  it('a message over 2000 characters is 400', async () => {
+  it('spec 0069, AC-027: a message over 300,000 characters is 400', async () => {
     const { deps } = setup();
-    expect((await handler(send({ message: 'x'.repeat(2001) }), deps)).status).toBe(400);
+    expect((await handler(send({ message: 'x'.repeat(300_001) }), deps)).status).toBe(400);
   });
 });
 

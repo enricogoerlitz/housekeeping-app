@@ -1115,6 +1115,8 @@ export function TextField(props: TextFieldProps) {
       keyCode?: number;
     };
     if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
+    // Spec 0069, AC-022: on a phone Return is a new line; the button sends.
+    if (!finePointer) return;
     if (!input.onSubmitEditing || event.isDefaultPrevented()) return;
     event.preventDefault();
     input.onSubmitEditing(event as unknown as Parameters<typeof input.onSubmitEditing>[0]);
@@ -1245,6 +1247,7 @@ export function TextField(props: TextFieldProps) {
             onSubmitEditing={enterSaves ? () => submitWindow() : input.onSubmitEditing}
             // A window that stays open (a field is missing) keeps the cursor in the field.
             blurOnSubmit={enterSaves || composer ? false : input.blurOnSubmit}
+            {...(composer && !finePointer ? { returnKeyType: 'default' as const } : {})}
             {...(composer ? { onKeyPress: composerKeyPress } : {})}
             {...(grow
               ? {
