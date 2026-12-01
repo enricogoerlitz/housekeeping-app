@@ -60,16 +60,10 @@ describe('image context of an entry (spec 0052, REQ-003)', () => {
       place: 'Berta Block Boulderhalle',
       description: 'Bouldern nach der Arbeit',
     });
-    expect(
-      activityImageContext({
-        id: 'a2',
-        name: 'Eislaufen',
-        favoriteOf: [],
-        ratings: {},
-        createdAt: '',
-        remembered: true,
-      }),
-    ).toEqual({ kind: 'activity', title: 'Eislaufen' });
+    expect(activityImageContext({ name: 'Eislaufen' })).toEqual({
+      kind: 'activity',
+      title: 'Eislaufen',
+    });
   });
 
   it('AC-002: a recipe: title, main ingredients (no Vorrat, no variant) and its description', () => {

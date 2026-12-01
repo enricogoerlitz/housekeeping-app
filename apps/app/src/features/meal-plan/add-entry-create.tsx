@@ -237,11 +237,7 @@ export function addEntryCreateAction(
     return {
       label,
       icon: 'check',
-      disabled:
-        online.disabled ||
-        !!activityForm.duplicate ||
-        activityForm.saving ||
-        activityForm.preparing,
+      disabled: online.disabled || !!activityForm.duplicate || activityForm.saving,
       hint:
         online.hint ??
         (activityForm.duplicate ? `Gibt es schon: ${activityForm.duplicate.name}` : undefined),

@@ -1,5 +1,10 @@
 import { checkImageFile, loadPhotoFromAddress, preparePhoto } from '@housekeeping/api';
-import { imageAddress, unsuitableImageAddress, type AiImageContext } from '@housekeeping/core';
+import {
+  IMAGE_EDIT_MAX_SIDE,
+  imageAddress,
+  unsuitableImageAddress,
+  type AiImageContext,
+} from '@housekeeping/core';
 import {
   Button,
   Notice,
@@ -139,8 +144,29 @@ export function PhotoWindow(props: {
       });
   };
 
+  // Spec 0074, REQ-012: in "KI" a picture of one's own is the template, not the new photo.
+  const [reference, setReference] = useState<{ photo: Blob; uri: string }>();
+  const referenceUri = reference?.uri;
+  useEffect(
+    () => () => {
+      if (referenceUri) revokeLater(referenceUri);
+    },
+    [referenceUri],
+  );
+  const takeReference = (file: File) => {
+    setError(undefined);
+    Promise.resolve()
+      .then(() => preparePhoto(checkImageFile(file), IMAGE_EDIT_MAX_SIDE))
+      .then((photo) => setReference({ photo, uri: URL.createObjectURL(photo) }))
+      .catch((caught: unknown) => setError(errorMessage(caught, FAILED_MESSAGE)));
+  };
+
   const takeFile = (file: File) => {
     if (online.disabled) return;
+    if (view === 'ai') {
+      takeReference(file);
+      return;
+    }
     take('prepare', async () => checkImageFile(file));
   };
   const dragging = useImageDropAndPaste(!online.disabled, takeFile);
@@ -251,6 +277,10 @@ export function PhotoWindow(props: {
             prompt={props.aiPrompt ?? props.name}
             context={props.aiContext}
             templatePath={props.templatePath}
+            reference={reference}
+            onPickReference={() => pickImageFile(takeReference)}
+            onClearReference={() => setReference(undefined)}
+            dropHint={touch ? undefined : pasteKeys()}
             onPick={(photo) => take('prepare', async () => photo)}
             testID={`${id}-ai`}
           />

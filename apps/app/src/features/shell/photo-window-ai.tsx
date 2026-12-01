@@ -66,6 +66,12 @@ export function PhotoWindowAi(props: {
   context: AiImageContext | undefined;
   /** The storage path of the entry's own photo; offers "Aktuelles Foto als Vorlage". */
   templatePath: string | undefined;
+  /** An own picture as the template (spec 0074, REQ-012), prepared to at most 1024 px. */
+  reference?: { photo: Blob; uri: string };
+  onPickReference: () => void;
+  onClearReference: () => void;
+  /** With a mouse: "⌘V" or "Strg+V", for the hint to drag or paste the template. */
+  dropHint?: string;
   /** A variant was tapped: it becomes the window's new image. */
   onPick: (photo: Blob) => void;
   testID: string;
@@ -110,7 +116,8 @@ export function PhotoWindowAi(props: {
     void (async () => {
       try {
         const image =
-          fromPhoto && props.templatePath ? await templatePhoto(props.templatePath) : undefined;
+          props.reference?.photo ??
+          (fromPhoto && props.templatePath ? await templatePhoto(props.templatePath) : undefined);
         const reply = await generateImagesAsync({
           prompt,
           styles,
@@ -155,7 +162,11 @@ export function PhotoWindowAi(props: {
     <Stack gap={12}>
       <DictationField
         label="Was soll das Bild zeigen?"
-        placeholder={fromPhoto ? 'z. B. Text entfernen, sauberes Food-Foto' : 'z. B. Apfelkuchen'}
+        placeholder={
+          fromPhoto || props.reference
+            ? 'z. B. Text entfernen, sauberes Food-Foto'
+            : 'z. B. Apfelkuchen'
+        }
         value={prompt}
         onChangeText={setPrompt}
         dictation={dictation}
@@ -176,7 +187,46 @@ export function PhotoWindowAi(props: {
           />
         ))}
       </Row>
-      {props.templatePath ? (
+      {props.reference ? (
+        <Row gap={12}>
+          <View testID={`${id}-reference-preview`}>
+            <Photo source={{ uri: props.reference.uri }} width={56} height={56} alt="Vorlage" />
+          </View>
+          <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="smallStrong">Eigene Vorlage</Text>
+            <Text variant="small" color="muted">
+              Geht mit dem Text an die KI.
+            </Text>
+          </Stack>
+          <Button
+            label="Entfernen"
+            variant="link"
+            size="sm"
+            disabled={disabled}
+            onPress={props.onClearReference}
+            testID={`${id}-reference-remove`}
+          />
+        </Row>
+      ) : (
+        <Stack gap={4} style={{ alignItems: 'flex-start' }}>
+          <Button
+            label="Vorlage hochladen"
+            icon="image"
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            hint={online.hint}
+            onPress={props.onPickReference}
+            testID={`${id}-reference`}
+          />
+          {props.dropHint ? (
+            <Text variant="small" color="muted">
+              {`Oder ein Bild hierher ziehen bzw. mit ${props.dropHint} einfügen – die KI nimmt es als Vorlage.`}
+            </Text>
+          ) : null}
+        </Stack>
+      )}
+      {props.templatePath && !props.reference ? (
         <SwitchRow
           label="Aktuelles Foto als Vorlage"
           description="Das Foto ist die Vorlage, z. B. um Text zu entfernen."

@@ -1,4 +1,4 @@
-import { preparePhoto, usePhoto, WRITE_REJECTED_MESSAGE, type PhotoSize } from '@housekeeping/api';
+import { usePhoto, WRITE_REJECTED_MESSAGE, type PhotoSize } from '@housekeeping/api';
 import type { AiImageContext } from '@housekeeping/core';
 import {
   Button,
@@ -18,7 +18,7 @@ import { Pressable, View } from 'react-native';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PhotoWindow } from '@/features/shell/photo-window';
 import { revokeLater } from '@/features/shell/revoke-later';
-import { CAN_PICK_PHOTO, pickPhotoFile } from '@/lib/pick-photo';
+import { CAN_PICK_PHOTO } from '@/lib/pick-photo';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
 // The household's own photo of an activity or a restaurant (spec 0004, REQ-004; spec 0024,
@@ -264,11 +264,9 @@ function ZoomablePhoto(props: {
 export type PhotoChoice =
   { kind: 'keep' } | { kind: 'new'; photo: Blob; uri: string } | { kind: 'remove' };
 
-/** The photo choice of a form: picked and prepared on the device, saved with the form. */
+/** The photo choice of a form: chosen in the photo window, saved with the form (spec 0074). */
 export function usePhotoChoice(savedPath: string | undefined) {
   const [photo, setPhoto] = useState<PhotoChoice>({ kind: 'keep' });
-  const [photoError, setPhotoError] = useState<string | undefined>();
-  const [preparing, setPreparing] = useState(false);
 
   // A chosen photo is shown from a blob: URL until it is saved; free it when it is replaced.
   const previewUri = photo.kind === 'new' ? photo.uri : undefined;
@@ -280,30 +278,16 @@ export function usePhotoChoice(savedPath: string | undefined) {
     [previewUri],
   );
 
-  const choosePhoto = () =>
-    pickPhotoFile((file) => {
-      setPhotoError(undefined);
-      setPreparing(true);
-      preparePhoto(file)
-        .then((prepared) =>
-          setPhoto({ kind: 'new', photo: prepared, uri: URL.createObjectURL(prepared) }),
-        )
-        .catch((error: unknown) => setPhotoError(message(error)))
-        .finally(() => setPreparing(false));
-    });
-
   const removePhoto = () => {
-    setPhotoError(undefined);
     setPhoto(savedPath ? { kind: 'remove' } : { kind: 'keep' });
   };
 
-  /** A photo prepared elsewhere, e.g. the one of a place found on the web (spec 0049). */
+  /** A prepared photo: from the photo window or a place found on the web (spec 0049). */
   const takePhoto = (prepared: Blob) => {
-    setPhotoError(undefined);
     setPhoto({ kind: 'new', photo: prepared, uri: URL.createObjectURL(prepared) });
   };
 
-  return { savedPath, photo, photoError, preparing, choosePhoto, removePhoto, takePhoto };
+  return { savedPath, photo, removePhoto, takePhoto };
 }
 
 export type PhotoChoiceState = ReturnType<typeof usePhotoChoice>;
@@ -326,14 +310,22 @@ export function savePhotoChoice(
   });
 }
 
-/** "Foto (optional)" in a form. Test ids `<prefix>-form-photo`, `-form-photo-remove`, …. */
+/**
+ * "Foto (optional)" in a form: "Foto auswählen" opens the photo window like on the page (spec
+ * 0074, REQ-011), with "Bild wählen" and "KI". Test ids `<prefix>-form-photo`,
+ * `-form-photo-window…`, `-form-photo-remove` (in the window).
+ */
 export function PhotoChoiceField(props: {
   state: PhotoChoiceState;
   placeholderIcon: IconName;
+  /** The entry's name so far, for the prompt of "KI". */
+  name: string;
+  aiContext?: AiImageContext;
   testPrefix: string;
 }) {
   const { state } = props;
   const online = useOnlineOnly();
+  const [windowOpen, setWindowOpen] = useState(false);
   const saved = usePhoto(state.photo.kind === 'keep' ? state.savedPath : undefined);
   const uri = state.photo.kind === 'new' ? state.photo.uri : saved.uri;
   const prefix = props.testPrefix;
@@ -350,39 +342,33 @@ export function PhotoChoiceField(props: {
             height={64}
           />
         </View>
+        {/* "Foto entfernen" is in the window, as on the page. */}
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Button
             label={uri ? 'Foto ändern' : 'Foto auswählen'}
             icon="camera"
             variant="secondary"
             size="sm"
-            disabled={online.disabled || state.preparing}
+            disabled={online.disabled}
             hint={online.hint}
-            onPress={state.choosePhoto}
+            onPress={() => setWindowOpen(true)}
             testID={`${prefix}-form-photo`}
           />
-          {uri ? (
-            <Button
-              label="Foto entfernen"
-              variant="link"
-              quiet
-              size="sm"
-              disabled={online.disabled}
-              onPress={state.removePhoto}
-              testID={`${prefix}-form-photo-remove`}
-            />
-          ) : null}
         </Stack>
       </Row>
-      {state.preparing ? (
-        <Text variant="small" color="muted">
-          Foto wird vorbereitet …
-        </Text>
-      ) : null}
-      {state.photoError ? (
-        <Text variant="small" color="warn" testID={`${prefix}-form-photo-error`}>
-          {state.photoError}
-        </Text>
+      {windowOpen ? (
+        <PhotoWindow
+          current={uri ? { uri } : undefined}
+          hasPhoto={uri !== undefined}
+          name={props.name}
+          aiContext={props.aiContext}
+          placeholderIcon={props.placeholderIcon}
+          aspectRatio={16 / 9}
+          onApply={state.takePhoto}
+          onRemove={state.removePhoto}
+          onClose={() => setWindowOpen(false)}
+          testPrefix={`${prefix}-form`}
+        />
       ) : null}
     </View>
   );
