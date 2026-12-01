@@ -16,7 +16,8 @@ import {
   focusAfterChange,
   IconButton,
   LoadingLines,
-  revealInScrollParent,
+  useChatScroll,
+  useTheme,
   Screen,
   ScreenHeader,
   Text,
@@ -26,7 +27,7 @@ import {
   useKeyboard,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -79,6 +80,7 @@ export function AgentScreen() {
   // In "KI zuerst" the agent is a tab of its own: no "Zurück" unless a page sent it here.
   const showBack = view !== 'ai_first' || params.von !== undefined || params.aus !== undefined;
   const { isPhone } = useBreakpoint();
+  const theme = useTheme();
   const keyboard = useKeyboard();
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
@@ -115,18 +117,34 @@ export function AgentScreen() {
 
   const turns = chat.turns;
   const lastTurn = turns[turns.length - 1];
-  // The newest message and its answer stay in view while it streams, and when the keyboard opens
-  // (UI review 27.11.): the chat's end stands right above the input, the header narrows.
+  // Spec 0069, AC-030 (like ChatGPT and Gemini): after sending, the question goes to the top and
+  // the answer grows below it; the view does not follow line by line. A chat from "Verlauf" opens
+  // at its end. "Nach unten" shows when the end is out of view (REQ-015).
+  const chatScroll = useChatScroll(end);
+  const exchange = useRef<HostInstance>(null);
+  const pinned = useRef<string | undefined>(undefined);
+  const question = turns[turns.length - 2];
+  const live = lastTurn !== undefined && lastTurn.loaded !== true;
+  const { pin, toBottom, atBottom } = chatScroll;
   useEffect(() => {
-    revealInScrollParent(end.current, { align: 'nearest' });
-  }, [
-    turns.length,
-    lastTurn?.text.length,
-    lastTurn?.cards.length,
-    lastTurn?.steps.length,
-    lastTurn?.extras.length,
-    keyboard.open,
-  ]);
+    if (!lastTurn) return;
+    if (lastTurn.loaded) {
+      toBottom(false);
+      return;
+    }
+    if (question?.role !== 'user' || lastTurn.role !== 'assistant') return;
+    if (pinned.current === question.key) return;
+    pinned.current = question.key;
+    // After the room below the question is laid out.
+    requestAnimationFrame(() => pin(exchange.current));
+  }, [lastTurn, question, pin, toBottom]);
+  // The keyboard opening keeps the end in view when the chat stood there (UI review 27.11.).
+  const keepEnd = useEffectEvent(() => {
+    if (atBottom) toBottom(false);
+  });
+  useEffect(() => {
+    if (keyboard.open) keepEnd();
+  }, [keyboard.open]);
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);
 
@@ -317,6 +335,30 @@ export function AgentScreen() {
           gap: 8,
         }}
       >
+        {/* REQ-015: back to the end of the chat, floating over its bottom edge. */}
+        {turns.length > 0 && !chatScroll.atBottom ? (
+          <View
+            pointerEvents="box-none"
+            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'center' }}
+          >
+            <View
+              style={{
+                borderRadius: 22,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surfaceRaised,
+                boxShadow: theme.colors.shadowRaised,
+              }}
+            >
+              <IconButton
+                icon="arrow-down"
+                label="Nach unten"
+                onPress={() => chatScroll.toBottom()}
+                testID="agent-to-bottom"
+              />
+            </View>
+          </View>
+        ) : null}
         {disabled ? (
           <Text variant="small" color="warn" testID="agent-offline-hint">
             {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
@@ -442,6 +484,11 @@ export function AgentScreen() {
           ) : null}
           <AgentMessages
             turns={turns}
+            onExchange={(node) => {
+              exchange.current = node;
+            }}
+            // AC-030: a short answer leaves room under it, so its question can stand at the top.
+            roomBelow={live ? Math.max(0, chatScroll.viewport - 24) : 0}
             onFollowUp={send}
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}

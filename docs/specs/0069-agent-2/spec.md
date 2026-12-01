@@ -201,7 +201,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
   durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
   Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
-- Aufgaben: [ ] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
+- Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
   Entscheidung 6. [ ] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
   [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
 
@@ -265,7 +265,7 @@ Recherche. Ergänzungen:
   Scrollverhalten beim Streamen, „Nach unten“, Eingabefeld, Anhänge, Kopieren und Teile markieren, Bearbeiten und
   Neu erzeugen, Abbrechen, Ladezustände und Fehler. Die Übernahmen kommen kurz als Liste in diese Spec, bevor
   Aufgaben 2, 13, 20–22 gebaut werden.
-- Aufgaben: [x] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).
+- Aufgaben: [x] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [x] 24. Eigene Nachricht nach oben (AC-030).
 
 ## Nachtrag 01.12.2026 (Enrico)
 
@@ -369,3 +369,15 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Nachrichten zurück – lange Chats zeigen ihr Ende und alle Werkzeugaufrufe (`handler.test.ts`, 250 Nachrichten;
   zusammen mit dem Code geschrieben, nicht vorher rot). Das „endlose Laden“ am Desktop ließ sich ohne den betroffenen Chat nicht nachstellen; der Client bricht
   nach 30 s mit Fehler und „Nochmal“ ab. OFFEN: tritt es wieder auf, Chat-ID notieren.
+- AG3, Senden und Scrollen (AC-030, REQ-015): `useChatScroll` (packages/ui) heftet die gerade gesendete Frage oben an
+  den Verlauf, die Antwort wächst darunter, der Verlauf folgt nicht mehr Zeile für Zeile; unter einer kurzen Antwort
+  bleibt Platz (die neueste Frage mit Antwort nimmt mindestens die Höhe des Verlaufs ein). Ein Chat aus „Verlauf“
+  öffnet am Ende. „Nach unten“ (rund, über dem Eingabefeld) erscheint, sobald das Ende nicht zu sehen ist.
+  Tests: `chat-scroll.test.tsx` (3, rot: Modul fehlte), `rundgang-agent-scroll-0069.spec.ts` grün. iPhone-Simulator
+  mit echtem Agent: Frage oben, Antwort streamt darunter, Wischen während der Antwort bleibt stehen, „Nach unten“
+  erscheint. Desktop geprüft.
+- AG3, Abbrechen/Bearbeiten (AC-018, AC-019): Ursache gefunden – wird eine Antwort angehalten, bevor Foundry sie
+  speichert, fehlt die Frage in der Conversation; „Bearbeiten“ schickte dann `editFrom` auf eine nicht gespeicherte
+  Nachricht, die Function antwortete 400 („Das hat gerade nicht geklappt“). Jetzt löscht sie dann nichts und sendet
+  (`handler.test.ts`, rot gezeigt). Lokal mit echtem Agent geprüft: Anhalten → Senden-Knopf sofort da; Anhalten →
+  Bearbeiten → Antwort kommt; Anhalten → neue Nachricht → Antwort kommt.

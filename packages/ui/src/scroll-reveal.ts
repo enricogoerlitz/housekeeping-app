@@ -26,7 +26,8 @@ export function revealScrollTop(input: {
   return Math.max(0, scrollTop + item.bottom - view.bottom);
 }
 
-function scrollParent(node: HTMLElement): HTMLElement | null {
+/** The nearest scrolling ancestor of `node`, not the page itself. */
+export function scrollParent(node: HTMLElement): HTMLElement | null {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
     if (parent === document.body || parent === document.documentElement) return null;
     const { overflowY } = getComputedStyle(parent);

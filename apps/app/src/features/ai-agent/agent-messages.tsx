@@ -17,6 +17,7 @@ import {
   useTheme,
   openExternalLink,
 } from '@housekeeping/ui';
+import type { HostInstance } from 'react-native';
 import { Text as NativeText, Pressable, View } from 'react-native';
 
 import { AgentEntities } from './agent-entities';
@@ -367,32 +368,43 @@ export function AgentMessages(props: {
   onOpenAttachment: (preview: AttachmentPreview) => void;
   /** Preview feedback 28.11.: "Bearbeiten" of a message of the person, when it may be edited. */
   onEdit?: (index: number) => void;
+  /** Spec 0069, AC-030: the newest question and its answer, pinned to the top after sending. */
+  onExchange?: (node: HostInstance | null) => void;
+  /** AC-030: the room the newest exchange takes at least, so its question can reach the top. */
+  roomBelow?: number;
 }) {
   const last = props.turns.length - 1;
   const lastUser = lastUserIndex(props.turns);
+  const renderTurn = (turn: ChatTurn, index: number) =>
+    turn.role === 'user' ? (
+      <UserBubble
+        key={turn.key}
+        turn={turn}
+        onOpenAttachment={props.onOpenAttachment}
+        onEdit={props.onEdit ? () => props.onEdit?.(index) : undefined}
+        showEdit={index === lastUser}
+        testID={`agent-turn-${index}`}
+      />
+    ) : (
+      <Answer
+        key={turn.key}
+        turn={turn}
+        // Follow-ups only under the newest answer.
+        onFollowUp={props.onFollowUp}
+        followUpsEnabled={props.followUpsEnabled && index === last}
+        testID={`agent-turn-${index}`}
+      />
+    );
+  const { turns, onExchange, roomBelow = 0 } = props;
+  const split = lastUser < 0 ? turns.length : lastUser;
   return (
     <View style={{ gap: 20 }} testID="agent-messages">
-      {props.turns.map((turn, index) =>
-        turn.role === 'user' ? (
-          <UserBubble
-            key={turn.key}
-            turn={turn}
-            onOpenAttachment={props.onOpenAttachment}
-            onEdit={props.onEdit ? () => props.onEdit?.(index) : undefined}
-            showEdit={index === lastUser}
-            testID={`agent-turn-${index}`}
-          />
-        ) : (
-          <Answer
-            key={turn.key}
-            turn={turn}
-            // Follow-ups only under the newest answer.
-            onFollowUp={props.onFollowUp}
-            followUpsEnabled={props.followUpsEnabled && index === last}
-            testID={`agent-turn-${index}`}
-          />
-        ),
-      )}
+      {turns.slice(0, split).map(renderTurn)}
+      {split < turns.length ? (
+        <View ref={onExchange} style={{ gap: 20, minHeight: roomBelow }} testID="agent-exchange">
+          {turns.slice(split).map((turn, offset) => renderTurn(turn, split + offset))}
+        </View>
+      ) : null}
     </View>
   );
 }

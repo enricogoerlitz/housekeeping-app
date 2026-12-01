@@ -1671,6 +1671,21 @@ describe('ai-agent: editing a sent message (spec 0067, preview feedback 28.11.)'
     expect(calls(state, 'POST', '/responses')).toEqual([]);
   });
 
+  it('spec 0069, AC-018: the stopped message never reached Foundry: editing it sends, nothing is deleted', async () => {
+    const { deps, state } = setup({
+      state: {
+        conversations: {
+          conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items: [said('m1', 'Erste')] },
+        },
+      },
+    });
+    const response = await handler(send({ chatId: CHAT_ID, editFrom: 1 }), deps);
+    expect(response.status).toBe(200);
+    await events(response);
+    expect(calls(state, 'DELETE', '/items/')).toEqual([]);
+    expect(calls(state, 'POST', '/responses')).toHaveLength(1);
+  });
+
   it('a foreign chat cannot be edited: 403 before anything is deleted', async () => {
     const { deps, state } = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
     expect((await handler(send({ chatId: CHAT_ID, editFrom: 0 }), deps)).status).toBe(403);
