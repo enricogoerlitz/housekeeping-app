@@ -55,6 +55,8 @@ import {
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
 
 /** The whole answer, all rounds included (decision 13). */
+/** Pages of 100 items read for `load` (spec 0069, REQ-012). */
+const LOAD_PAGES = 20;
 const TURN_MS = 120_000;
 /** Model runs of one answer: the first and up to four rounds of household tools (spec 0067). */
 const MAX_TOOL_ROUNDS = 5;
@@ -910,9 +912,14 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
-      const items = await foundry.items(chat.conversation_id, 'asc', 5);
+      // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
+      // every tool call of it; the reply keeps the newest 200 messages.
+      const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, { toolStep: storedToolStep }).slice(0, 200),
+        messages: messagesFromItems(items, {
+          toolStep: storedToolStep,
+          ...(input.blocks ? { blocks: true } : {}),
+        }).slice(-200),
       });
     }
     case 'delete': {

@@ -188,7 +188,10 @@ function foundry(state: FoundryState): typeof fetch {
       const id = conv[1]!;
       const found = state.conversations[id];
       if (!found) return json({ error: { code: 'not_found' } }, 404);
-      if (conv[2] && method === 'GET') return json({ data: found.items, has_more: false });
+      if (conv[2] && method === 'GET') {
+        const desc = new URL(url).searchParams.get('order') === 'desc';
+        return json({ data: desc ? [...found.items].reverse() : found.items, has_more: false });
+      }
       if (conv[2] && method === 'POST') {
         found.items.push(...body.items);
         return json({ data: body.items });
@@ -648,6 +651,62 @@ describe('ai-agent: load', () => {
       'Zwei Cafés.',
     ]);
     expect(JSON.stringify(reply)).not.toContain('KONTEXT');
+  });
+
+  it('spec 0069, AC-031: with `blocks` the parts of each answer in order; without, as before', async () => {
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Samstag?' }] },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Erst das:', annotations: [] }],
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Wann los?', annotations: [] }],
+      },
+    ];
+    const load = async (body: Record<string, unknown>) => {
+      const { deps } = setup({
+        state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+      });
+      const response = await handler(
+        post({ action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, ...body }),
+        deps,
+      );
+      expect(response.status).toBe(200);
+      return AgentLoadReplySchema.parse(await response.json());
+    };
+    const ordered = await load({ blocks: true });
+    expect(ordered.messages[1]?.blocks).toEqual([
+      { type: 'text', text: 'Erst das:' },
+      { type: 'text', text: 'Wann los?' },
+    ]);
+    const plain = await load({});
+    expect(plain.messages[1]?.blocks).toBeUndefined();
+  });
+});
+
+describe('ai-agent: load of a long chat (spec 0069, REQ-012)', () => {
+  it('REQ-012: the newest 200 messages, the last question included', async () => {
+    const items = Array.from({ length: 250 }, (_, index) => ({
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text: `Frage ${index + 1}` }],
+    }));
+    const { deps, state } = setup({
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+    const response = await handler(
+      post({ action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID }),
+      deps,
+    );
+    const reply = AgentLoadReplySchema.parse(await response.json());
+    expect(reply.messages).toHaveLength(200);
+    expect(reply.messages.at(-1)?.text).toBe('Frage 250');
+    expect(reply.messages[0]?.text).toBe('Frage 51');
+    expect(calls(state, 'GET', '/items')[0]?.url).toContain('order=desc');
   });
 });
 
