@@ -1,4 +1,5 @@
 import { Image, type ImageSource } from 'expo-image';
+import { linkPress } from './link-press';
 import { markPhotoShown, photoFadeMs } from './photo-fade';
 import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
@@ -517,6 +518,8 @@ export interface MediaCardProps {
    * kicker, or over the photo's bottom left corner when the photo is on top.
    */
   badge?: { label: string; icon?: IconName; tone?: BadgeProps['tone']; testID?: string };
+  /** The page it opens: on the web the card is a real link (new tab with Cmd, spec 0074). */
+  href?: string;
   testID?: string;
 }
 
@@ -589,7 +592,7 @@ export function MediaCard(props: MediaCardProps) {
         testID={props.testID}
         accessibilityRole="button"
         accessibilityLabel={props.badge ? `${props.title}, ${props.badge.label}` : props.title}
-        onPress={props.onPress}
+        {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
         style={(state) => [
           { flex: 1, opacity: state.pressed ? 0.75 : 1, borderRadius: theme.shape.radius.card },
           keyboardFocusRing(theme, (state as { focused?: boolean }).focused),

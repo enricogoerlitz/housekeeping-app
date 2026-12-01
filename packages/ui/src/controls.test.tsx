@@ -641,6 +641,51 @@ describe('TextField', () => {
     expect(screen.getByRole('textbox', { name: 'Notiz' })).toBeTruthy();
   });
 
+  describe('multiline: the corner pulls it taller (spec 0074, AC-009)', () => {
+    const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    afterEach(() => {
+      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+    });
+
+    function Notes() {
+      const [value, setValue] = useState('');
+      return (
+        <TextField
+          accessibilityLabel="KI-Prompt"
+          value={value}
+          onChangeText={setValue}
+          multiline
+          testID="prompt"
+        />
+      );
+    }
+
+    it('AC-009: can be pulled taller without a limit', () => {
+      render(<Notes />);
+      const input = screen.getByTestId('prompt');
+      expect(input.style.resize).toBe('vertical');
+      expect(input.style.maxHeight).toBe('');
+    });
+
+    it('AC-009: grows with its text so all of it stays in view', () => {
+      render(<Notes />);
+      const input = screen.getByTestId('prompt');
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get: () => 240,
+      });
+      fireEvent.change(input, { target: { value: 'eins\nzwei\ndrei\nvier\nfünf\nsechs' } });
+      expect(input.style.minHeight).toBe('240px');
+    });
+
+    it('AC-009: the agent composer keeps its own size', () => {
+      render(
+        <TextField accessibilityLabel="Nachricht" multiline grow composer round testID="chat" />,
+      );
+      expect(screen.getByTestId('chat').style.resize).not.toBe('vertical');
+    });
+  });
+
   describe('grow: the composer field (spec 0062, decision 14)', () => {
     const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
     afterEach(() => {
