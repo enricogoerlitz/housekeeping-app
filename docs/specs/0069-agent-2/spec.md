@@ -120,10 +120,10 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 
 ## Umsetzung
 
-- [ ] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
+- [x] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
 - [x] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004) – eine Zeile, höheres Feld (Entscheidung 10)
 - [ ] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006)
-- [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
+- [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [ ] 7. Kopieren, Markdown-Export, Teilen (AC-011)
@@ -289,6 +289,39 @@ Recherche. Ergänzungen:
 - Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
 - Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
 
+## Nachtrag 01.12.2026 abends (AG10, Enrico: „AG10, entscheide du“)
+
+- **REQ-001 (geschärft) — Fokusansicht.** Am Handy steht der Agent immer ohne Tab-Leiste, auch wenn er in der Leiste
+  steht (AI First/AI Second). Oben rechts ✕ statt „Zurück“ links; ✕ führt dahin, woher man kam (`von`), aus der
+  Leiste geöffnet zur Übersicht. Desktop unverändert. AC-034: Angenommen Handy, Ansicht „Standard“ · Wenn Enrico über
+  ⊞ den AI Agent öffnet und ✕ tippt · Dann steht er wieder auf ⊞ Verwalten, ohne dass die Tab-Leiste im Agent zu sehen
+  war.
+- **REQ-004/REQ-010 — fünf Ansichten.** Einstellungen → Ansicht: „Standard“ (heute „Normal“), „AI First 1“ (heute „KI
+  zuerst“: Übersicht · Erleben · AI Agent · Kalender · Liste, Haushalt unter ⊞), „AI First 2“ (Übersicht · Erleben ·
+  AI Agent · Kalender · Haushalt, Liste unter ⊞), „AI Second 1“ (Übersicht · Erleben · Kalender · Liste · AI Agent,
+  Haushalt unter ⊞), „AI Second 2“ (Übersicht · Erleben · Kalender · Haushalt · AI Agent, Liste unter ⊞). Was nicht in
+  der Leiste steht, steht unter ⊞ oben bei „Bereiche“. Gespeichert wie bisher je Person (`app_view`, neue Werte
+  `ai_first_2`, `ai_second_1`, `ai_second_2`; `ai_first` bleibt „AI First 1“); 2026.11.7 zeigt neue Werte als
+  „Standard“. AC-035: Angenommen „AI Second 2“ · Wenn Enrico die App öffnet · Dann zeigt die Leiste Übersicht · Erleben
+  · Kalender · Haushalt · AI Agent, und ⊞ beginnt mit „Liste“. AC-036: Angenommen ein ungültiger Wert · Wenn
+  `set_app_view` ihn bekommt · Dann lehnt die Datenbank ab (`invalid_view`).
+- **REQ-003 (geschärft).** Der Ort-Chip erscheint nur mit „Ausgehen“; ohne gesetzten Ort sagt er „Ort wählen“ und die
+  Frage geht ohne Ort (der Agent fragt nach). Der zuletzt gewählte Ort bleibt auf dem Gerät gespeichert. Der Browser
+  wird nie nach dem Standort gefragt („Aktueller Standort“ entfällt).
+- **REQ-007 (geschärft).** „Kopieren“ unter jeder Nachricht (eigene und Agent, wie „Bearbeiten“); im Kopf ein ⋯ mit
+  „Als Markdown kopieren“ und „Teilen“ (Teilen-Menü des Geräts, sonst Datei `.md` herunterladen). Markdown: Titel als
+  `#`, je Nachricht `## Du` / `## Agent`, Karten als Liste ihrer Titel.
+- **Entscheidung 8 (entschieden 01.12.):** „Langer Chat“ erscheint ab 30 Nachrichten oder ab 150.000 Zeichen im Verlauf
+  (etwa 50.000 Token, also jede weitere Antwort spürbar teurer).
+- **REQ-028 — Lange Chats rückwärts blättern.** Ein Chat öffnet mit den neuesten 20 Nachrichten; scrollt Enrico an den
+  Anfang, lädt die App die 20 davor nach, ohne dass die Stelle springt; am Anfang steht nichts mehr zum Nachladen.
+  Offline: nur online (Nachrichten, ADR-0018). AC-037: Angenommen ein Chat mit 50 Nachrichten · Wenn Enrico ihn öffnet
+  · Dann stehen die neuesten 20 da, und nach Scrollen an den Anfang die 20 davor, die zuvor oberste Nachricht bleibt an
+  ihrer Stelle im Bild.
+- **Entscheidung 7 (Versuch zuerst, Ergebnis im Nachweis).**
+- Aufgaben: [x] 27. Fünf Ansichten (AC-035, AC-036) und Fokusansicht (AC-034). [ ] 28. Langer Chat nach Länge
+  (Entscheidung 8). [ ] 29. Rückwärts blättern (AC-037).
+
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
 Muster, die ChatGPT, Gemini und Claude (Web und App, Stand Ende 2026) gemeinsam haben, und was wir übernehmen:
@@ -402,3 +435,13 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   `fetch-image` wie im Foto-Dialog); ein Seitenlink bleibt Text mit seinem Chip, ein gezogener Link ohne Bild landet
   im Text. Tests: `drop-paste.test.tsx` (4, rot: Modul fehlte), `image-source.test.ts` (`imageLink`, rot gezeigt),
   `rundgang-agent-anhaenge-0069.spec.ts` (3) grün. Desktop geprüft (Hinweis beim Ziehen).
+- AG10, Fokusansicht und fünf Ansichten (Aufgaben 1, 4, 27; AC-001, AC-002, AC-007, AC-034–AC-036): Migration
+  `app_view_five` erweitert Prüfung und `set_app_view` um `ai_first_2`, `ai_second_1`, `ai_second_2` (additiv; 2026.11.7
+  zeigt neue Werte als „Standard“). Die Leisten stehen in `nav-items.ts`, ⊞ listet zuerst den Bereich, der in der
+  Leiste fehlt. Am Handy steht der Agent immer ohne Tab-Leiste mit ✕ oben rechts (zurück nach `von`, aus der Leiste
+  zur Übersicht); am Desktop unverändert. Tests: `app_view_five.test.sql` (8, rot: 5 Fehler), `mapping.test.ts` und
+  `commands-view.backend.test.ts` (je rot gezeigt), `rundgang-agent-rahmen-0069.spec.ts` (3, rot), dazu 0066/0067-Agent-
+  und Shell-Rundgänge grün. iPhone-Simulator: Agent ohne Leiste mit ✕ → Verwalten; „AI Second 2“ zeigt Übersicht ·
+  Erleben · Kalender · Haushalt · AI Agent. Security-Check (Migration): `set_app_view` bleibt `security definer` mit
+  leerem `search_path`, schreibt nur eigene Zeilen, Rechte bleiben (`create or replace`); ungültige Werte und `null`
+  lehnt sie ab, fremder Haushalt/anon wie in `app_view.test.sql` – keine Befunde.

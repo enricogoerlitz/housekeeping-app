@@ -5,6 +5,7 @@ import {
   expect,
   freshSeed,
   goOffline,
+  isPhone,
   open,
   openManaged,
   openSettings,
@@ -103,8 +104,9 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tid(page, 'tab-haushalt')).toHaveCount(0);
   await tid(page, 'tab-agent').click();
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  // The agent is a tab: the bar stays, there is no "Zurück".
-  await expect(tid(page, 'tab-agent')).toHaveAttribute('aria-selected', 'true');
+  // The agent is a tab; on phones it opens as a focus view without the bar (spec 0069, AC-002).
+  if (isPhone(page)) await expect(tid(page, 'agent-close')).toBeVisible();
+  else await expect(tid(page, 'nav-agent')).toHaveAttribute('aria-selected', 'true');
   await open(page, '/verwalten');
   await expect(page.locator('[data-testid^="manage-entry-"]').first()).toHaveAttribute(
     'data-testid',

@@ -1,5 +1,5 @@
 import { useAppView, useSyncState } from '@housekeeping/api';
-import type { AppView, Origin } from '@housekeeping/core';
+import type { Origin } from '@housekeeping/core';
 import {
   Fab,
   OfflineBanner,
@@ -9,7 +9,6 @@ import {
   useBreakpoint,
   useKeyboard,
   useTheme,
-  type NavItem,
 } from '@housekeeping/ui';
 import { Tabs, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
@@ -20,36 +19,12 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { AppSidebar } from '@/features/shell/app-sidebar';
 import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
+import { navFor } from '@/features/shell/nav-items';
 import { phoneTabOptions } from '@/features/shell/stack-transition';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useActiveSection, usePressSection } from '@/lib/url-state';
-
-// The keys stay the test ids of the tab bar and the sidebar (`tab-rezepte`, `nav-liste`); the
-// areas with their own stack are route groups, so their pages keep their addresses.
-const NAV: NavItem[] = [
-  { key: 'index', label: 'Übersicht', icon: 'sun', tone: 'essen' },
-  // Spec 0070, REQ-001: "Erleben" with recipes, restaurants, activities and the selection.
-  { key: 'rezepte', label: 'Erleben', icon: 'heart-handshake', tone: 'essen' },
-  { key: 'kalender', label: 'Kalender', icon: 'calendar-days', tone: 'plan' },
-  { key: 'liste', label: 'Liste', icon: 'shopping-basket', tone: 'liste' },
-  { key: 'haushalt', label: 'Haushalt', icon: 'list-checks', tone: 'haushalt' },
-];
-
-/**
- * Spec 0067, REQ-001 (decision 35): "KI zuerst" puts the agent in the middle, "AI Agent" in its own tone
- * (AC-001); "Haushalt" moves to the top of ⊞ (manageGroups).
- */
-const NAV_AI_FIRST: NavItem[] = [
-  NAV[0]!,
-  NAV[1]!,
-  { key: 'agent', label: 'AI Agent', icon: 'sparkles', tone: 'ki', featured: true },
-  NAV[2]!,
-  NAV[3]!,
-];
-
-const navFor = (view: AppView): NavItem[] => (view === 'ai_first' ? NAV_AI_FIRST : NAV);
 
 const SECTION_OF_KEY: Record<string, Origin> = {
   index: 'uebersicht',
@@ -181,8 +156,8 @@ function Navigation(props: BottomTabBarProps) {
     );
   }
   const page = segments[segments.length - 1] ?? '';
-  // In "KI zuerst" the agent is a tab: its page keeps the tab bar (spec 0067, AC-001).
-  if (FULL_SCREEN_PAGES.has(page) && !(view === 'ai_first' && page === 'ki-agent')) return null;
+  // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
+  if (FULL_SCREEN_PAGES.has(page)) return null;
   return (
     <View>
       {/* On the list the assistant entry sits in the input bar, so the thumb zone stays free. */}

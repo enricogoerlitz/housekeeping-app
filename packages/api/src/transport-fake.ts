@@ -17,6 +17,7 @@
 // acknowledge_notices). Several transports
 // (users, devices) can share one server.
 import {
+  APP_VIEWS,
   acknowledgedAfter,
   addDays,
   compareTimestamps,
@@ -1116,14 +1117,14 @@ export function createFakeServer(): FakeServer {
       const own = Object.values(tables.notification_settings ?? {}).find(
         (row) => row.member_id === profileId,
       );
-      if (own?.app_view === 'ai_first') return 'ai_first';
+      if (typeof own?.app_view === 'string' && own.app_view !== 'normal') return own.app_view;
     }
     return 'normal';
   }
 
-  /** private.set_app_view (spec 0067, REQ-001): every own row; `invalid_view`. */
+  /** private.set_app_view (spec 0067, REQ-001; spec 0069, AC-036): every own row; `invalid_view`. */
   function setAppView(userId: string, view: string): void {
-    if (view !== 'normal' && view !== 'ai_first') throw reject('invalid_view');
+    if (!APP_VIEWS.some((known) => known === view)) throw reject('invalid_view');
     for (const [householdId, tables] of data) {
       const own = Object.values(tables.notification_settings ?? {}).find(
         (row) => row.member_id === userId,

@@ -43,6 +43,7 @@
 //   without a valid one as the default. A rule the database would refuse makes its series
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
 import {
+  APP_VIEWS,
   compareTimestamps,
   normalizeText,
   isActivityIcon,
@@ -1245,7 +1246,7 @@ function toNotificationSettings(row: Row): NotificationSettings {
       ? r.acknowledged_notices.filter((key): key is string => typeof key === 'string')
       : [],
     // Spec 0067: anything but "KI zuerst" is the default "Normal".
-    appView: r.app_view === 'ai_first' ? 'ai_first' : 'normal',
+    appView: APP_VIEWS.find((view) => view === r.app_view) ?? 'normal',
   };
 }
 

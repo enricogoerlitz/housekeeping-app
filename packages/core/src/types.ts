@@ -632,8 +632,20 @@ export interface PackingItem {
 export const TimeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/);
 export type TimeOfDay = z.infer<typeof TimeOfDaySchema>;
 
-/** Spec 0067, REQ-001: "Normal" or "KI zuerst" (the agent in the middle of the tab bar). */
-export type AppView = 'normal' | 'ai_first';
+/**
+ * Spec 0067, REQ-001 and spec 0069, REQ-004/REQ-010: the person's tab bar. "normal" is "Standard",
+ * "ai_first" is "AI First 1" (agent in the middle, Haushalt under ⊞), "ai_first_2" (agent in the
+ * middle, Liste under ⊞), "ai_second_1" / "ai_second_2" (agent at the right end, without Haushalt /
+ * Liste).
+ */
+export const APP_VIEWS = [
+  'normal',
+  'ai_first',
+  'ai_first_2',
+  'ai_second_1',
+  'ai_second_2',
+] as const;
+export type AppView = (typeof APP_VIEWS)[number];
 
 /**
  * The own row of `notification_settings` in one household (one per member, created by the

@@ -2,6 +2,8 @@ import type { AppView } from '@housekeeping/core';
 import type { IconName } from '@housekeeping/ui';
 import type { Href } from 'expo-router';
 
+import { leftOutAreas } from '@/features/shell/nav-items';
+
 /** One page under "Verwalten" (spec 0005, REQ-010). */
 export interface ManageEntry {
   /** Test ids: `manage-entry-<key>` on the phone page, `nav-manage-<key>` in the sidebar. */
@@ -103,27 +105,27 @@ const MANAGE_GROUPS: ManageGroup[] = [
   },
 ];
 
+const AREA_ENTRIES: Record<'haushalt' | 'liste', ManageEntry> = {
+  haushalt: {
+    key: 'household',
+    label: 'Haushalt',
+    icon: 'list-checks',
+    href: '/haushalt',
+    route: 'haushalt',
+  },
+  liste: { key: 'list', label: 'Liste', icon: 'shopping-basket', href: '/liste', route: '(liste)' },
+};
+
 /**
- * Spec 0067, REQ-001/REQ-002: the first group depends on the person's view. "Normal" opens the
- * agent from here ("AI Agent", AC-004); "KI zuerst" has the agent in the tab bar and "Haushalt" here
- * instead, as the first entry (AC-001).
+ * Spec 0067, REQ-001/REQ-002 and spec 0069, REQ-004/REQ-010: the first group depends on the
+ * person's view. In "Standard" the agent opens from here ("AI Agent", AC-004); a view with the agent
+ * in the tab bar lists here, first, the area it left out of the bar ("Haushalt" or "Liste", AC-035).
  */
 export function manageGroups(view: AppView, agent: boolean): ManageGroup[] {
-  if (view === 'ai_first')
+  const left = leftOutAreas(view);
+  if (left.length > 0)
     return [
-      {
-        key: 'areas',
-        title: 'Bereiche',
-        entries: [
-          {
-            key: 'household',
-            label: 'Haushalt',
-            icon: 'list-checks',
-            href: '/haushalt',
-            route: 'haushalt',
-          },
-        ],
-      },
+      { key: 'areas', title: 'Bereiche', entries: left.map((area) => AREA_ENTRIES[area]) },
       ...MANAGE_GROUPS,
     ];
   if (!agent) return MANAGE_GROUPS;
