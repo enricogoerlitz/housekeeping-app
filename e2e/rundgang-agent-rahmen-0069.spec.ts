@@ -18,7 +18,7 @@ async function chooseView(page: Page, view: View): Promise<void> {
 
 const tabIds = (page: Page) =>
   page
-    .locator('[role="tab"]:visible')
+    .locator('[data-testid^="tab-"]:visible')
     .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('data-testid')));
 
 test.describe('on a touch phone', () => {
@@ -40,22 +40,28 @@ test.describe('on a touch phone', () => {
     await open(page, '/verwalten');
     await tid(page, 'manage-entry-agent').click();
     await expect(tid(page, 'agent-screen')).toBeVisible();
-    await expect(page.locator('[role="tab"]:visible')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="tab-"]:visible')).toHaveCount(0);
     await tid(page, 'agent-close').click();
     await expect(tid(page, 'manage-screen')).toBeVisible();
     await expect(page).toHaveURL(/\/verwalten/);
   });
 
-  test('AC-002: in "AI First 1" the agent tab opens the focus view, ✕ leads to the overview', async ({
+  test('AC-002: in "AI First 1" the agent tab opens the focus view, ✕ leads to the page shown last', async ({
     page,
   }) => {
     await chooseView(page, 'ai_first');
-    await open(page, '/');
+    await open(page, '/kalender');
+    const calendar = page.getByTestId('calendar-screen');
+    const before = (await calendar.boundingBox())?.height;
     await tid(page, 'tab-agent').click();
+    // Enrico 01.12.: the page behind keeps its layout while the agent slides in over it (before,
+    // the bar went at the tap and the page grew by its height).
+    await page.waitForTimeout(60);
+    expect((await calendar.boundingBox())?.height).toBe(before);
     await expect(tid(page, 'agent-screen')).toBeVisible();
-    await expect(page.locator('[role="tab"]:visible')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="tab-"]:visible')).toHaveCount(0);
     await tid(page, 'agent-close').click();
-    await expect(tid(page, 'tab-index')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-kalender')).toHaveAttribute('aria-selected', 'true');
   });
 
   test('AC-007, AC-035: "AI First 2", "AI Second 1" and "AI Second 2" order the bar, the rest is under ⊞', async ({

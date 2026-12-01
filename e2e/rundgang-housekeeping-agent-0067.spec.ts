@@ -178,10 +178,14 @@ test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash m
   await expect(tid(page, 'agent-badge-rezepte')).toHaveCount(0);
 });
 
-test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async ({ page }) => {
+test('AC-009 (spec 0069, Enrico 01.12.: 7 lines): ten lines make the field 7 lines high, then it scrolls', async ({
+  page,
+}) => {
   await openAgent(page);
   const input = tid(page, 'agent-input');
-  await input.fill(['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben'].join('\n'));
+  await input.fill(
+    ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn'].join('\n'),
+  );
   const { height, lineHeight, padding, scrolls } = await input.evaluate((node) => {
     const style = getComputedStyle(node);
     return {
@@ -192,7 +196,7 @@ test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async
       scrolls: node.scrollHeight > node.clientHeight,
     };
   });
-  expect(height).toBeCloseTo(padding + lineHeight * 4.5, 0);
+  expect(height).toBeCloseTo(padding + lineHeight * 7, 0);
   expect(scrolls).toBe(true);
 });
 

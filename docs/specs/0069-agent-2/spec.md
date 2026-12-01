@@ -293,7 +293,8 @@ Recherche. Ergänzungen:
 
 - **REQ-001 (geschärft) — Fokusansicht.** Am Handy steht der Agent immer ohne Tab-Leiste, auch wenn er in der Leiste
   steht (AI First/AI Second). Oben rechts ✕ statt „Zurück“ links; ✕ führt dahin, woher man kam (`von`), aus der
-  Leiste geöffnet zur Übersicht. Desktop unverändert. AC-034: Angenommen Handy, Ansicht „Standard“ · Wenn Enrico über
+  Leiste geöffnet zur zuletzt gezeigten Seite (Enrico 01.12.; ohne eine zur Übersicht). Die Seite dahinter behält beim
+  Hereingleiten ihr Layout (die Leiste liegt über den Seiten, jede Seite hält ihren Platz selbst frei). Desktop unverändert. AC-034: Angenommen Handy, Ansicht „Standard“ · Wenn Enrico über
   ⊞ den AI Agent öffnet und ✕ tippt · Dann steht er wieder auf ⊞ Verwalten, ohne dass die Tab-Leiste im Agent zu sehen
   war.
 - **REQ-004/REQ-010 — fünf Ansichten.** Einstellungen → Ansicht: „Standard“ (heute „Normal“), „AI First 1“ (heute „KI
@@ -445,3 +446,12 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Erleben · Kalender · Haushalt · AI Agent. Security-Check (Migration): `set_app_view` bleibt `security definer` mit
   leerem `search_path`, schreibt nur eigene Zeilen, Rechte bleiben (`create or replace`); ungültige Werte und `null`
   lehnt sie ab, fremder Haushalt/anon wie in `app_view.test.sql` – keine Befunde.
+- AG10, Nachtrag Enrico 01.12. (Simulator): Beim Öffnen aus der Leiste verschwand die Leiste im Moment des Tippens, die
+  Seite dahinter wurde um ihre Höhe größer (782 → 844 px) und zeigte kurz anderen Inhalt; ✕ führte zur Übersicht. Jetzt
+  liegt die Leiste am Handy über den Seiten, jede Seite hält ihren Platz darunter selbst frei (`BarRoom` über
+  `screenLayout`; der Agent und – wenn ihr Reiter gezeigt wird – Kochen und Einkaufen nicht); ✕ führt zur zuletzt
+  gezeigten Seite. Das Eingabefeld steht am Handy so weit über dem Rand wie die Symbole der Leiste (Sicherheitsabstand
+  - 8 pt, also frei von den Rundungen der installierten App) und wächst bis 7 Zeilen (ändert Entscheidung 10: 4,5).
+    Tests: `rundgang-agent-rahmen-0069.spec.ts` AC-002 (rot: 782 → 844), AC-009 in `rundgang-housekeeping-agent-0067`
+    (rot: 118 statt 178 px), dazu `rundgang-handy` (Einkaufen füllt das Fenster) und `rundgang-shell` grün. Simulator:
+    Kalender bleibt beim Hereingleiten stehen (Video), ✕ → Kalender.

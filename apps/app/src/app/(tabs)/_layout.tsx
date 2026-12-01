@@ -10,8 +10,9 @@ import {
   useKeyboard,
   useTheme,
 } from '@housekeeping/ui';
-import { Tabs, useSegments } from 'expo-router';
+import { Tabs, useIsFocused, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
+import type { ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -86,6 +87,12 @@ export default function TabsLayout() {
       >
         <Tabs
           tabBar={(props) => <Navigation {...props} />}
+          // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
+          // room free itself, so a page opened without the bar (the agent) slides in over a page
+          // that keeps its layout; before, the bar went at the tap and the page behind grew.
+          screenLayout={
+            isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
+          }
           // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
           // from (spec 0005, AC-054).
           backBehavior="history"
@@ -114,6 +121,26 @@ export default function TabsLayout() {
           <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen', ...page }} />
         </Tabs>
       </SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
+
+/**
+ * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
+ * or cooking and store mode while their tab is the one shown.
+ */
+function BarRoom(props: { route: { name: string }; children: ReactNode }) {
+  const bottom = useBottomInset();
+  const keyboard = useKeyboard();
+  const focused = useIsFocused();
+  const segments = useSegments();
+  const covers =
+    FULL_SCREEN_PAGES.has(props.route.name) ||
+    (focused && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? ''));
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>{props.children}</View>
+      {!keyboard.open && !covers ? <View style={{ height: TAB_BAR_HEIGHT + bottom }} /> : null}
     </View>
   );
 }
@@ -159,7 +186,8 @@ function Navigation(props: BottomTabBarProps) {
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
   if (FULL_SCREEN_PAGES.has(page)) return null;
   return (
-    <View>
+    // Over the pages: each keeps the room under it itself (BarRoom).
+    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {/* On the list the assistant entry sits in the input bar, so the thumb zone stays free. */}
       {/* A panel at the bottom (the day window) hides it, so it covers none of its controls. */}
       {features.ai && activeKey !== 'liste' && !assistant.buttonHidden && !keyboard.open ? (

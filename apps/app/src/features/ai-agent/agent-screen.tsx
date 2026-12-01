@@ -32,6 +32,7 @@ import {
   WIDE_GUTTER,
 } from '@housekeeping/ui';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
+import { useRouter } from 'expo-router';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { agentInBar } from '@/features/shell/nav-items';
@@ -90,8 +91,12 @@ export function AgentScreen() {
   const pressSection = usePressSection();
   const { isPhone } = useBreakpoint();
   // Spec 0069, REQ-001 (AC-034, AC-002): on phones a focus view without the tab bar; ✕ leads back
-  // where it came from, opened from the tab bar to the overview.
-  const close = showBack ? origin.back : () => pressSection('uebersicht');
+  // where it came from, opened from the tab bar to the page shown last (Enrico 01.12.), without one
+  // to the overview.
+  const router = useRouter();
+  const close = showBack
+    ? origin.back
+    : () => (router.canGoBack() ? router.back() : pressSection('uebersicht'));
   const theme = useTheme();
   const finePointer = useFinePointer();
   const keyboard = useKeyboard();
@@ -385,7 +390,9 @@ export function AgentScreen() {
           maxWidth: Math.min(COMPOSER_WIDTH, CHAT_WIDTH - 2 * WIDE_GUTTER),
           alignSelf: 'center',
           // Spec 0069 (Gemini): on wide screens the field floats with room below it.
-          paddingBottom: keyboard.open ? 0 : isPhone ? Math.max(0, bottom - 8) : 16,
+          // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
+          // corners of the installed app (the safe area and its gap, `useBottomInset`).
+          paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
           gap: 8,
         }}
       >
