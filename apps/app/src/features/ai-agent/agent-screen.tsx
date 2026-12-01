@@ -17,6 +17,7 @@ import {
   IconButton,
   LoadingLines,
   useChatScroll,
+  useFinePointer,
   useTheme,
   Screen,
   ScreenHeader,
@@ -81,6 +82,7 @@ export function AgentScreen() {
   const showBack = view !== 'ai_first' || params.von !== undefined || params.aus !== undefined;
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
+  const finePointer = useFinePointer();
   const keyboard = useKeyboard();
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
@@ -158,6 +160,8 @@ export function AgentScreen() {
   };
 
   const clearInput = () => {
+    // Spec 0069, REQ-023: on a phone sending puts the keyboard away; with a mouse the cursor stays.
+    if (!finePointer) input.current?.blur();
     setText('');
     setBadges([]);
     setAttachments([]);
@@ -168,7 +172,7 @@ export function AgentScreen() {
   const send = (message: string) => {
     const trimmed = message.trim();
     if ((!trimmed && attachments.length === 0) || chat.busy || locating || preparing) return;
-    if (online.disabled) return;
+    if (online.disabled || trimmed.length > AGENT_LIMITS.message) return;
     const extras = {
       badges,
       attachments: attachments.map((entry) => entry.attachment),
@@ -197,7 +201,7 @@ export function AgentScreen() {
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
     value: text,
-    onChangeText: (value) => setText(value.slice(0, AGENT_LIMITS.message)),
+    onChangeText: setText,
     onSend: () => send(text),
   });
 
@@ -323,7 +327,8 @@ export function AgentScreen() {
   // Preview feedback 28.11.: typing goes on while the agent answers; sending waits for its end
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
   const editable = !disabled && !atLimit;
-  const ready = text.trim() !== '' || attachments.length > 0 || dictation.pending;
+  const tooLong = text.trim().length > AGENT_LIMITS.message;
+  const ready = (text.trim() !== '' || attachments.length > 0 || dictation.pending) && !tooLong;
   const composer = (
     <ComposerBar testID="agent-composer" dense>
       <View
@@ -398,6 +403,11 @@ export function AgentScreen() {
             />
           </View>
         ) : null}
+        {tooLong ? (
+          <Text variant="small" color="warn" testID="agent-too-long">
+            {`Höchstens ${AGENT_LIMITS.message.toLocaleString('de-DE')} Zeichen`}
+          </Text>
+        ) : null}
         {attachError ? (
           <Text variant="small" color="warn" testID="agent-attach-error">
             {attachError}
@@ -406,7 +416,8 @@ export function AgentScreen() {
         <AgentInput
           text={text}
           onChangeText={(value) => {
-            setText(value.slice(0, AGENT_LIMITS.message));
+            // Spec 0069, AC-027: a longer text stays as pasted; the hint says so, sending waits.
+            setText(value);
             if (attachError) setAttachError(undefined);
           }}
           badges={badges}

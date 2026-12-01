@@ -202,7 +202,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
   Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
 - Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
-  Entscheidung 6. [ ] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
+  Entscheidung 6. [x] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
   [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
 
 ## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
@@ -220,7 +220,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - Entscheidung 8: 300.000 Zeichen je Nachricht (Enrico: „maximal 100.000 Token“). Lange Nachrichten bleiben im Verlauf
   der Conversation und kosten in jeder weiteren Antwort mit; der Hinweis „Langer Chat“ (`longChat`) zählt daher künftig
   auch die Länge, nicht nur die Zahl der Nachrichten.
-- Aufgaben: [ ] 15. Markieren und Kopieren von Teilen (AC-025). [ ] 16. Nachrichtenlänge 300.000 Zeichen (AC-026,
+- Aufgaben: [x] 15. Markieren und Kopieren von Teilen (AC-025). [x] 16. Nachrichtenlänge 300.000 Zeichen (AC-026,
   AC-027).
 
 ## Nachtrag 30.11.2026 mittags (Enrico, vor der Freigabe der Umsetzung)
@@ -381,3 +381,16 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Nachricht, die Function antwortete 400 („Das hat gerade nicht geklappt“). Jetzt löscht sie dann nichts und sendet
   (`handler.test.ts`, rot gezeigt). Lokal mit echtem Agent geprüft: Anhalten → Senden-Knopf sofort da; Anhalten →
   Bearbeiten → Antwort kommt; Anhalten → neue Nachricht → Antwort kommt.
+- AG4, Eingabe: Return am Handy macht eine neue Zeile, die Taste heißt „Return“ (AC-022; ersetzt „Enter sendet“ der
+  composer polish 28.11. für Touch-Geräte), Senden schließt am Handy die Tastatur, mit der Maus bleibt der Cursor im
+  Feld (REQ-023, AC-004). Lange Links brechen in der Blase um (AC-021). Eigene Nachricht und Antwort sind markierbar;
+  „Bearbeiten“ geht nur noch über den Stift, damit langes Drücken am iPhone markiert (AC-025). Nachrichten bis 300.000
+  Zeichen, auch beim Neuladen ganz; darüber „Höchstens 300.000 Zeichen“ und Senden gesperrt (AC-026, AC-027).
+  Tests: `controls.test.tsx` (AC-022, rot gezeigt), `ai-agent.test.ts` (AC-026/027, rot gezeigt), `handler.test.ts`
+  (300.001 → 400), `rundgang-agent-eingabe-0069.spec.ts` (3 Fälle, Touch-Kontext fürs Handy) grün.
+- OFFEN (AG4, Aufgabe 2): REQ-002/AC-003 verlangt ein 3 Zeilen hohes leeres Feld, die composer polish vom 28.11.
+  (Enrico, Vorschau) ein Feld mit einer Zeile wie die Gemini-/ChatGPT-Apps. Annahme bis zur Antwort: es bleibt bei
+  einer Zeile, wächst bis 4,5 Zeilen. Aufgabe 2 bleibt offen.
+- OFFEN (Entscheidung 8, `longChat` zählt die Länge): eine Schwelle in Zeichen ist nicht festgelegt; bis zur Antwort
+  zählt der Hinweis weiter nur Nachrichten.
+- AC-029 (✕ an „/rezept-suche“) gehört zu den Slash-Suchen (Aufgabe 5, AG9) und wird dort gebaut.

@@ -18,7 +18,7 @@ import {
   openExternalLink,
 } from '@housekeeping/ui';
 import type { HostInstance } from 'react-native';
-import { Text as NativeText, Pressable, View } from 'react-native';
+import { Text as NativeText, View } from 'react-native';
 
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
@@ -35,6 +35,9 @@ import { PlaceCard, PlaceCardSkeleton } from './place-card';
 
 // Spec 0066, REQ-005/REQ-006: the turns of a chat. The person's message is a bubble on the right;
 // an answer shows its steps, its text, its cards as a carousel, its sources and follow-ups.
+
+/** Spec 0069, AC-021: a long link breaks inside its line instead of widening the chat. */
+const BREAK_ANYWHERE = { overflowWrap: 'anywhere', wordBreak: 'break-word' } as object;
 
 /** Spec 0067: what went with the message besides its text, e.g. "Rezepte · 1 Anhang". */
 function sentWith(turn: ChatTurn): string | undefined {
@@ -75,22 +78,23 @@ function UserBubble(props: {
         </Text>
       ) : null}
       {props.turn.text ? (
-        <Pressable
+        // Spec 0069, AC-025: the text can be marked and copied in parts (on the iPhone by a long
+        // press, so editing is the pencil below); AC-021: long links break inside the bubble.
+        <View
           testID={props.testID}
-          onLongPress={props.onEdit}
-          delayLongPress={450}
-          accessibilityRole={props.onEdit ? 'button' : undefined}
-          accessibilityHint={props.onEdit ? 'Lange drücken zum Bearbeiten' : undefined}
           style={{
             paddingVertical: 10,
             paddingHorizontal: 14,
             borderRadius: 18,
             borderBottomRightRadius: 4,
             backgroundColor: theme.colors.accent,
+            maxWidth: '100%',
           }}
         >
-          <Text color="onAccent">{props.turn.text}</Text>
-        </Pressable>
+          <Text color="onAccent" selectable style={BREAK_ANYWHERE}>
+            {props.turn.text}
+          </Text>
+        </View>
       ) : (
         <View testID={props.testID} />
       )}
@@ -128,7 +132,7 @@ function AnswerText(props: { text: string; streaming: boolean; testID: string })
           style={block.kind === 'bullet' ? { flexDirection: 'row', gap: 8, paddingLeft: 4 } : null}
         >
           {block.kind === 'bullet' ? <Text>•</Text> : null}
-          <Text style={{ flexShrink: 1 }}>
+          <Text selectable style={[{ flexShrink: 1 }, BREAK_ANYWHERE]}>
             {block.spans.map((span, at) => {
               const url = span.url;
               if (url)

@@ -27,8 +27,8 @@ import { RecipeDraftReplySchema } from './contract.gen.ts';
 // "extras" of an answer.
 
 export const AGENT_LIMITS = {
-  /** Characters of one message (AC-006). */
-  message: 2000,
+  /** Characters of one message (AC-006; spec 0069, decision 8: about 100,000 tokens). */
+  message: 300_000,
   /** Characters of a chat title (AC-024). */
   title: 60,
   /** Characters of a place label. */
@@ -1224,7 +1224,8 @@ export function legacyBlocks(
 
 export const AgentMessageSchema = z.strictObject({
   role: z.enum(['user', 'assistant']),
-  text: z.string().max(40_000),
+  /** A message of the person may be as long as it was sent (spec 0069, AC-026). */
+  text: z.string().max(Math.max(40_000, AGENT_LIMITS.message)),
   /** Spec 0067: photos and files of a user message, counted; their data never comes back. */
   attachments: z.number().int().min(0).max(AGENT_LIMITS.attachments).optional(),
   cards: z.array(AgentCardSchema).max(AGENT_LIMITS.cards),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AGENT_LIMITS,
+  AgentLoadReplySchema,
   AgentRequestSchema,
   appendStreamBlock,
   legacyBlocks,
@@ -123,6 +124,23 @@ describe('request contract', () => {
       AgentRequestSchema.safeParse({ ...base, message: 'x'.repeat(AGENT_LIMITS.message + 1) })
         .success,
     ).toBe(false);
+  });
+  it('spec 0069, AC-026, AC-027: a message of 20,000 characters goes, one over 300,000 does not', () => {
+    expect(AGENT_LIMITS.message).toBe(300_000);
+    expect(AgentRequestSchema.safeParse({ ...base, message: 'Zutat '.repeat(3400) }).success).toBe(
+      true,
+    );
+    expect(AgentRequestSchema.safeParse({ ...base, message: 'x'.repeat(300_001) }).success).toBe(
+      false,
+    );
+  });
+  it('spec 0069, AC-026: a long message of the person comes back whole when the chat loads', () => {
+    const long = 'Zutat '.repeat(10_000).trim();
+    const [message] = messagesFromItems([
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: long }] },
+    ]);
+    expect(message?.text).toBe(long);
+    expect(AgentLoadReplySchema.safeParse({ messages: [message] }).success).toBe(true);
   });
   it('load, delete and purge carry only their ids; unknown keys are refused', () => {
     const chatId = '22222222-2222-4222-8222-222222222222';
