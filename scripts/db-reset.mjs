@@ -1,6 +1,6 @@
 // Resets the LOCAL database: migrations + supabase/seed.sql (test accounts and demo households).
 // When DEV_OWNER_EMAIL is set (in .env or the environment), that address gets an open invitation
-// to both seed households; a real Google account can sign up with it and accept them.
+// to the seed households; a real Google account can sign up with it and accept them.
 // Values are handed to psql through the container's environment (\getenv), never as an argument
 // or a file, and never printed.
 //
@@ -57,12 +57,12 @@ function psql(sql, envNames) {
 }
 
 if (process.env.DEV_OWNER_EMAIL?.trim()) {
-  // Both seed households; inviting twice is harmless.
+  // The seed households (spec 0069, REQ-022: also "Großhaushalt"); inviting twice is harmless.
   const sql = `
 \\getenv email DEV_OWNER_EMAIL
 insert into public.household_invitations (household_id, email)
 select h.id, lower(btrim(:'email')) from public.households h
-where h.name in ('Enrico & Nadja', 'Test')
+where h.name in ('Enrico & Nadja', 'Test', 'Großhaushalt')
 on conflict (household_id, email) do nothing;
 `;
   const invite = psql(sql, ['DEV_OWNER_EMAIL']);
@@ -73,7 +73,7 @@ on conflict (household_id, email) do nothing;
     );
     process.exit(invite.status ?? 1);
   }
-  console.log('Invited DEV_OWNER_EMAIL to "Enrico & Nadja" and "Test".');
+  console.log('Invited DEV_OWNER_EMAIL to "Enrico & Nadja", "Test" and "Großhaushalt".');
 } else {
   console.log('DEV_OWNER_EMAIL is not set: no owner invitation.');
 }

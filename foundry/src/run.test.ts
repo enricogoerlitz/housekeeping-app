@@ -162,7 +162,8 @@ describe('agent files', () => {
     const [agent] = agents;
     expect(agentName('household-agent', 'prod')).toBe('household-agent-prod');
     // Review D (decision 10): gpt-5.6-luna answers the test catalogue as well as terra for a quarter.
-    expect(agent?.definition.model).toBe('gpt-5.6-luna');
+    // Spec 0069, decision 6: on its own deployment with the filter policy "housekeeping-relaxed".
+    expect(agent?.definition.model).toBe('gpt-5.6-luna-hk');
     expect(agent?.definition.instructions).toContain('Housekeeping-Agent');
     const tools = agent?.definition.tools as {
       type: string;

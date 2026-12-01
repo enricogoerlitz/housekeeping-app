@@ -33,6 +33,7 @@ import {
   nextSaturday,
   TEST_HOUSEHOLD_ID,
 } from './demo';
+import { BULK_HOUSEHOLD_ID, buildBulkHousehold, withBulkContent } from './bulk';
 
 /** Root namespace of every seed id. Changing it changes every id in the seed and in e2e. */
 export const SEED_NAMESPACE = 'c672c897-2501-4bbd-8841-7e385c35f7e8';
@@ -532,9 +533,15 @@ export async function generateSeed(
     (slug) => {
       const data = state.households[slug];
       if (!data) throw new Error(`Demo household ${slug} is missing`);
-      return [slug, data];
+      // Spec 0069, REQ-022: the preview's people use "Enrico & Nadja", so it gets the invented
+      // data; locally it is a third household, so the e2e counts of the demo stay as they are.
+      return [
+        slug,
+        accounts === 'preview' && slug === DEMO_HOUSEHOLD_ID ? withBulkContent(data, base) : data,
+      ];
     },
   );
+  if (accounts === 'test') households.push([BULK_HOUSEHOLD_ID, buildBulkHousehold(base)]);
   const ids: SeedIds = {};
   for (const [slug, data] of households) ids[slug] = await householdIds(slug, data, state.members);
   const demoIds = ids[DEMO_HOUSEHOLD_ID] ?? {};
@@ -563,6 +570,14 @@ export async function generateSeed(
         },
       );
     }),
+    // Spec 0069, REQ-022: joined a day later, so "Großhaushalt" is never the household a test
+    // account starts in (the first joined one, backend firstJoined).
+    ...(accounts === 'test'
+      ? [
+          `update public.household_members set created_at = created_at + interval '1 day' ` +
+            `where household_id = ${quote(ids[BULK_HOUSEHOLD_ID]?.[BULK_HOUSEHOLD_ID] ?? '')};\n`,
+        ]
+      : []),
     // The deferred checks of trips (spec 0022) run before the triggers go back on.
     'set constraints all immediate;\n' + toggle('enable'),
   ].join('\n');

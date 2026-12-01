@@ -190,7 +190,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   „Nochmal senden“, ohne dass er die Nachricht neu tippen muss.
 - AC-014 (Rezept aus „Prüfen und anlegen“ öffnen → Seite scrollt nicht) tritt am 29.11. abends weiterhin auf; bleibt
   Aufgabe 9.
-- **Entscheidung 6 — OFFEN: Schutzfilter in Foundry.** Der Filter ist der Inhaltsfilter (Prompt Shields) der
+- **Entscheidung 6 — erledigt 01.12. (siehe Nachweis): Schutzfilter in Foundry.** Der Filter ist der Inhaltsfilter (Prompt Shields) der
   Modell-Bereitstellung in Foundry (`msf-n8n-ai`), nicht unser Code. Annahme: zuerst REQ-017/AC-020 im Code (Quelle
   weglassen, einmal ohne sie wiederholen). Zusätzlich möglich: eigene Filter-Richtlinie für die Bereitstellung mit
   „Prompt Shields für indirekte Angriffe“ (Webseiten, Dateien) auf „nur markieren“ statt „blockieren“; Jailbreak-Schutz
@@ -248,7 +248,7 @@ Recherche. Ergänzungen:
 - **REQ-013 (erweitert) — Anhänge wie überall.** Alles, was die besonderen Eingaben (KI-Bild, KI-Rezept) annehmen,
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
-- Aufgaben: [ ] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
+- Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
   Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
   [ ] 22. Anhänge wie überall (REQ-013).
 
@@ -265,7 +265,7 @@ Recherche. Ergänzungen:
   Scrollverhalten beim Streamen, „Nach unten“, Eingabefeld, Anhänge, Kopieren und Teile markieren, Bearbeiten und
   Neu erzeugen, Abbrechen, Ladezustände und Fehler. Die Übernahmen kommen kurz als Liste in diese Spec, bevor
   Aufgaben 2, 13, 20–22 gebaut werden.
-- Aufgaben: [ ] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).
+- Aufgaben: [x] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).
 
 ## Nachtrag 01.12.2026 (Enrico)
 
@@ -288,6 +288,30 @@ Recherche. Ergänzungen:
   finden (gilt für jede Aufgabe dieser Spec).
 - Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
 - Aufgaben: [ ] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
+
+## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
+
+Muster, die ChatGPT, Gemini und Claude (Web und App, Stand Ende 2026) gemeinsam haben, und was wir übernehmen:
+
+| Muster bei ChatGPT / Gemini / Claude                                                                                                           | Übernahme bei uns                                                 | Aufgabe      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------ |
+| Nach dem Senden rückt die eigene Nachricht nach oben, die Antwort wächst darunter; der Verlauf folgt nicht Zeile für Zeile                     | genau so (AC-030); unter kurzer Antwort bleibt Platz              | 24           |
+| Scrollt man während der Antwort, bleibt die Stelle; ein runder Knopf „↓“ über dem Eingabefeld führt nach unten                                 | „Nach unten“ nur, wenn man nicht unten ist                        | 10 (REQ-015) |
+| Senden wird während der Antwort zu „Stopp“ (Quadrat); der bis dahin geschriebene Teil bleibt stehen                                            | Stopp lässt den Teil stehen, danach sofort wieder Senden (AC-019) | 11           |
+| Eigene Nachricht: „Bearbeiten“ direkt in der Blase, Absenden erzeugt die Antwort neu; Antwort: „Neu erzeugen“                                  | Bearbeiten der letzten Nachricht wie heute, hängt nicht (AC-018)  | 11           |
+| Eingabefeld schwebt abgerundet, wächst bis etwa 5 Zeilen, dann scrollt es innen; „+“ links, Mikrofon/Senden rechts                             | wie Gemini, 3→5 Zeilen (AC-003)                                   | 2            |
+| Desktop: Enter sendet, Umschalt+Enter neue Zeile; Handy: Return macht eine neue Zeile, Senden nur per Knopf; Tastatur schließt nach dem Senden | so (AC-004, AC-022, REQ-023)                                      | 2, 13, 20    |
+| Dateien per Ziehen auf den ganzen Chat (Hinweis „Hier ablegen“), Einfügen von Bildern, Vorschau-Kärtchen mit ✕ über dem Feld                   | so, für Fotos und Dokumente (REQ-013)                             | 22           |
+| Antwort ohne Blase, volle Breite; eigene Nachricht als Blase rechts; lange Links/Code brechen um, nichts scrollt seitlich                      | so (AC-021)                                                       | 13           |
+| Unter jeder Antwort eine ruhige Leiste: Kopieren, (Daumen), Neu erzeugen, Teilen; am Desktop beim Darüberfahren                                | Kopieren je Nachricht, Teile markierbar (AC-025)                  | 15, 7        |
+| Werkzeuge als Statuszeilen („Sucht im Web …“, Quellen als Chips), aufklappbar; „Nachgedacht 5 s“                                               | alle Werkzeugaufrufe sichtbar und gespeichert (REQ-012)           | 10           |
+| Karten/Widgets stehen im Verlauf genau dort, wo sie erzeugt wurden, auch nach Neuladen                                                         | Reihenfolge Text/Karten (AC-031)                                  | 25           |
+| Rückfragen mit Auswahl-Knöpfen und „Sonstiges“-Freitext (Claude Code, ChatGPT Deep Research)                                                   | Umfragen (REQ-027)                                                | 26           |
+| Fehler stehen an der Stelle der Antwort mit „Nochmal“, der eigene Text geht nie verloren                                                       | „Antwort unterbrochen“ mit „Nochmal senden“ (AC-024)              | 14           |
+| Lange Chats: Hinweis auf neuen Chat                                                                                                            | `longChat` zählt auch die Länge (Entscheidung 8)                  | 16           |
+
+Nicht übernommen: Daumen hoch/runter (kein Training, kein Nutzen für den Haushalt), Versionen „1/2“ beim Neu
+erzeugen (Bearbeiten ersetzt die letzte Antwort), Sprachmodus mit Live-Gespräch.
 
 ## Arbeitspakete (01.12.2026)
 
@@ -312,3 +336,25 @@ Die offenen Aufgaben, gebündelt; Enrico gibt Pakete einzeln frei. Reihenfolge =
   Enrico, 01.12.: kein Antrag bei Microsoft; nur Hass- und Sexual-Kategorien so weit lockern wie selbst möglich ("Hähnchenbrust"
   / "chicken breast" darf nie scheitern), Prompt Shields (Jailbreak und indirekt) bleiben an. Geht es nicht, bleibt es so. REQ-022: `db reset` (lokal) und der Vorschau-Seed
   bekommen deutlich mehr erfundene Daten (Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate).
+
+## Nachweis
+
+- AG1, Schutzfilter (01.12.): Richtlinie `housekeeping-relaxed` (Hass/Sexuelles erst ab „hoch“, Prompt Shields an;
+  „aus“ lehnt Azure ohne Antrag ab: „Policy does not have necessary permission to override base policy“) auf eigener
+  Bereitstellung `gpt-5.6-luna-hk` (DataZoneStandard EU, da die GlobalStandard-Quote durch n8n voll ist). Gemessen
+  gegen die alte Bereitstellung: „Rezept mit Hähnchenbrust“ und „chicken breast and thighs“ gehen auf beiden durch,
+  ein Jailbreak-Text wird auf beiden blockiert. Der Agent (`household-agent-local` Version 8) antwortet auf der neuen
+  Bereitstellung mit Websuche und Karten. Die Meldung aus REQ-017 stammt von den Prompt Shields (indirekt), die nach
+  Enricos Entscheidung an bleiben; dort hilft nur der Code-Weg (Aufgabe 12, AG9). Entscheidung 6 damit erledigt.
+- AG1, Testdaten (REQ-022): `packages/api/src/seed/bulk.ts` erzeugt fest (feste Zufallsfolge, relativ zu heute)
+  233 Rezepte aus 19 Familien mit Zutaten aus dem Startkatalog (40 mit Spinat in fünf Schreibweisen, 15 davon in
+  Gramm), 40 Restaurants, 40 Aktivitäten und Kalendereinträge über vier Monate. Lokal steht das im dritten Haushalt
+  „Großhaushalt“ (nur Test-Nadja ist Mitglied, einen Tag später beigetreten, damit niemand dort startet; `pnpm
+db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ und der Start von Test-Enrico bleiben; in der Vorschau steht es in „Enrico & Nadja“, wo Enrico testet. `seed-sql.test.ts`
+  (REQ-022, 3 Fälle) grün; die Vorschau-Seed lädt in einer frischen Datenbank fehlerfrei (259 Rezepte).
+  e2e `rundgang-haushalt`, `rundgang-uebersicht`, `rundgang-shell` mit drittem Haushalt grün; `pnpm test:integration`
+  (18) grün, nachdem der erste CI-Lauf zeigte, dass Test-Nadja sonst im „Großhaushalt“ startete.
+- AG1, Testkatalog: aus der Worktree-Kopie nach `tmp/0069/testkatalog/` geholt und um 9 Fälle erweitert (GH1–GH4
+  großer Haushalt mit Zahlen aus dem Seed, SF1–SF3 Schutzfilter, RF1 Reihenfolge, UM1 Umfrage); der Läufer braucht
+  für „household“ und „order“ noch eine Erweiterung (AG6).
+- AG1, Recherche: Tabelle oben (Aufgabe 23).

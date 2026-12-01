@@ -592,6 +592,15 @@ Fehlt eine Variable, bricht der Lauf im Schritt „Foundry-Konfiguration vorhand
 Rolle, in der Vorschau schon im Schritt „Foundry-Chats der Vorschau leeren“ (HTTP 401/403), sonst im Schritt „Foundry-Agenten“ mit „HTTP 401/403 … Rolle „Foundry User“ … prüfen“. Ein
 übersprungener Agent wäre schlimmer: Die Function liefe dann mit einer alten Version.
 
+**Modell-Bereitstellung und Schutzfilter (Spec 0069, Entscheidung 6, 01.12.2026).** Der Agent nutzt eine eigene
+Bereitstellung `gpt-5.6-luna-hk` (Modell `gpt-5.6-luna`, `DataZoneStandard` EU, Kapazität 300; die
+`GlobalStandard`-Quote ist durch n8n voll) mit der Filter-Richtlinie `housekeeping-relaxed` auf `msf-n8n-ai`:
+Hass und Sexuelles blockieren erst ab „hoch“ (das Lockerste ohne Antrag bei Microsoft; „aus“ lehnt die API ab),
+Gewalt und Selbstverletzung ab „mittel“ wie der Standard, Prompt Shields (Jailbreak, indirekte Angriffe) und
+geschütztes Material bleiben an. Beides liegt außerhalb der IaC; angelegt mit `az rest` (PUT
+`…/accounts/msf-n8n-ai/raiPolicies/housekeeping-relaxed` bzw. `…/deployments/gpt-5.6-luna-hk`,
+`api-version=2024-10-01`). Die übrigen Functions (`FOUNDRY_LLM_DEPLOYMENT`) bleiben auf ihrer Bereitstellung.
+
 **Eine Änderung ausrollen:** YAML oder Instruktion ändern, per PR nach `develop`; die nächste
 Vorschau legt `household-agent-preview` in neuer Version an und pinnt sie, die nächste Veröffentlichung
 `household-agent-prod`. Zurück geht es mit einem Revert oder, schnell, mit der alten Nummer in

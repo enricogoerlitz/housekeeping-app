@@ -56,7 +56,7 @@ export const SLOT_LUNCH = 'slot-mittag';
 export const SLOT_DINNER = 'slot-abend';
 
 /** Vormittag, Mittag, Abend (spec 0004, AC-001), as create_household sets them up. */
-const mealSlots = () => [
+export const mealSlots = () => [
   { id: SLOT_MORNING, name: 'Vormittag', sort: 0 },
   { id: SLOT_LUNCH, name: 'Mittag', sort: 1 },
   { id: SLOT_DINNER, name: 'Abend', sort: 2 },
@@ -87,7 +87,7 @@ function slug(text: string): string {
 
 const areaId = (key: AreaKey): Id => `area-${key}`;
 
-function buildAreas(): Area[] {
+export function buildAreas(): Area[] {
   return starterAreas.map((area, index) => ({
     id: areaId(area.key),
     name: area.name,
@@ -96,7 +96,7 @@ function buildAreas(): Area[] {
 }
 
 /** The starter catalog as household articles, created with the household. */
-function buildArticles(createdAt: string): Article[] {
+export function buildArticles(createdAt: string): Article[] {
   return starterCatalog.map((entry) => ({
     id: `art-${slug(entry.name)}`,
     name: entry.name,
@@ -931,7 +931,7 @@ function buildDemoData(today: ISODate): HouseholdData {
 }
 
 /** The default kinds of every household (the database seeds the same, spec 0041). */
-function defaultActivityKinds(): ActivityKind[] {
+export function defaultActivityKinds(): ActivityKind[] {
   const slugs = [
     'geburtstag',
     'sport',
