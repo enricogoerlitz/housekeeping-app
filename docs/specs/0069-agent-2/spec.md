@@ -309,5 +309,6 @@ Die offenen Aufgaben, gebündelt; Enrico gibt Pakete einzeln frei. Reihenfolge =
 - Freigabe 01.12.: AG1–AG5 für die nächste Session (nach Spec 0074). In AG1 zuerst ein Versuch zum Schutzfilter
   (Entscheidung 6): eigene Bereitstellung nur für Housekeeping mit eigener Filter-Richtlinie (Prompt Shields indirekt
   „nur markieren“, hohe Schwellen); „ganz aus“ braucht vermutlich einen Antrag bei Microsoft – prüfen und berichten.
-  Änderung per `az` an `msf-n8n-ai` nur mit Enricos ausdrücklichem Go. REQ-022: `db reset` (lokal) und der Vorschau-Seed
+  Enrico, 01.12.: kein Antrag bei Microsoft; nur Hass- und Sexual-Kategorien so weit lockern wie selbst möglich ("Hähnchenbrust"
+  / "chicken breast" darf nie scheitern), Prompt Shields (Jailbreak und indirekt) bleiben an. Geht es nicht, bleibt es so. REQ-022: `db reset` (lokal) und der Vorschau-Seed
   bekommen deutlich mehr erfundene Daten (Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate).
