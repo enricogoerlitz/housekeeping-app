@@ -300,16 +300,16 @@ function ViewChoice() {
         disabled={online.disabled}
         hint={online.hint}
         options={[
-          { value: 'normal', label: 'Normal' },
-          { value: 'ai_first', label: 'KI zuerst' },
+          { value: 'normal', label: 'Standard' },
+          { value: 'ai_first', label: 'AI First 1' },
+          { value: 'ai_first_2', label: 'AI First 2' },
+          { value: 'ai_second_1', label: 'AI Second 1' },
+          { value: 'ai_second_2', label: 'AI Second 2' },
         ]}
         testID="app-view"
       />
       <Text variant="small" color="muted" testID="app-view-hint">
-        {view === 'ai_first'
-          ? '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.'
-          : '„AI Agent“ erreichst du über ⊞ Verwalten und über ✨ auf den Seiten.'}{' '}
-        Gilt nur für dich.
+        {VIEW_HINTS[view]} Gilt nur für dich.
       </Text>
       {online.disabled && online.hint ? (
         <Text variant="small" color="warn" testID="app-view-offline">
@@ -319,6 +319,15 @@ function ViewChoice() {
     </Stack>
   );
 }
+
+// Spec 0069, REQ-004/REQ-010: what each view puts where.
+const VIEW_HINTS: Record<AppView, string> = {
+  normal: '„AI Agent“ erreichst du über ⊞ Verwalten.',
+  ai_first: '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_first_2: '„AI Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
+  ai_second_1: '„AI Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
+};
 
 function AppearanceSection() {
   const settings = useSettings();

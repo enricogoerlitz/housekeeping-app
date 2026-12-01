@@ -5,6 +5,7 @@ import {
   expect,
   freshSeed,
   goOffline,
+  isPhone,
   open,
   openManaged,
   openSettings,
@@ -103,8 +104,9 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tid(page, 'tab-haushalt')).toHaveCount(0);
   await tid(page, 'tab-agent').click();
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  // The agent is a tab: the bar stays, there is no "Zurück".
-  await expect(tid(page, 'tab-agent')).toHaveAttribute('aria-selected', 'true');
+  // The agent is a tab; on phones it opens as a focus view without the bar (spec 0069, AC-002).
+  if (isPhone(page)) await expect(tid(page, 'agent-close')).toBeVisible();
+  else await expect(tid(page, 'nav-agent')).toHaveAttribute('aria-selected', 'true');
   await open(page, '/verwalten');
   await expect(page.locator('[data-testid^="manage-entry-"]').first()).toHaveAttribute(
     'data-testid',
@@ -176,10 +178,14 @@ test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash m
   await expect(tid(page, 'agent-badge-rezepte')).toHaveCount(0);
 });
 
-test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async ({ page }) => {
+test('AC-009 (spec 0069, Enrico 01.12.: 7 lines): ten lines make the field 7 lines high, then it scrolls', async ({
+  page,
+}) => {
   await openAgent(page);
   const input = tid(page, 'agent-input');
-  await input.fill(['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben'].join('\n'));
+  await input.fill(
+    ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn'].join('\n'),
+  );
   const { height, lineHeight, padding, scrolls } = await input.evaluate((node) => {
     const style = getComputedStyle(node);
     return {
@@ -190,7 +196,7 @@ test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async
       scrolls: node.scrollHeight > node.clientHeight,
     };
   });
-  expect(height).toBeCloseTo(padding + lineHeight * 4.5, 0);
+  expect(height).toBeCloseTo(padding + lineHeight * 7, 0);
   expect(scrolls).toBe(true);
 });
 

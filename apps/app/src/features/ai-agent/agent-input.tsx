@@ -34,7 +34,7 @@ import {
 // Spec 0067, REQ-004/REQ-005: the agent's input. Badges and attachments stand inside the field
 // above the text, as chips with ✕ — never as free text; backspace right behind the badges removes
 // the last one whole (AC-007). "/" opens the badges above the field, typing filters them (AC-006).
-// The field grows to 4.5 lines and then scrolls (AC-009); "+" opens the picker for photos and PDF.
+// The field grows to 7 lines and then scrolls (AC-009; spec 0069, Enrico 01.12.); "+" opens the picker for photos and PDF.
 // UI review 27.11. (Enrico): one slim rounded bar like the phone chat apps — "+" left, the text,
 // mic and send right; badges, files and the place are small chips inside it, no rows of their own.
 
@@ -189,7 +189,7 @@ export function AgentInput(props: AgentInputProps) {
         editable={props.editable}
         multiline
         grow
-        growLines={4.5}
+        growLines={7}
         round
         composer
         top={chips}

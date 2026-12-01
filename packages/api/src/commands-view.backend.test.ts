@@ -41,4 +41,12 @@ describe('setAppView (REQ-001)', () => {
     expect(() => setAppView('ai_first')).toThrow(OfflineError);
     expect(getData().notificationSettings?.appView).toBe('normal');
   });
+
+  it('spec 0069, AC-035: "AI Second 2" is stored like the others', async () => {
+    await fx.startEnrico();
+    setAppView('ai_second_2');
+    await fx.settle();
+    const own = fx.server.rows(H, 'notification_settings').find((row) => row.member_id === ENRICO);
+    expect(own?.app_view).toBe('ai_second_2');
+  });
 });

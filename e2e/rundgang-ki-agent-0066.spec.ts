@@ -2,7 +2,6 @@ import type { AgentLoadReply, AgentStreamEvent } from '@housekeeping/core';
 import type { Page, Route } from '@playwright/test';
 
 import {
-  back,
   deleteAiChatRow,
   expect,
   freshSeed,
@@ -168,7 +167,8 @@ test('AC-001, AC-003, AC-004, AC-005: the agent opens with the empty page, back 
   await expect(tid(page, 'agent-send')).toHaveAttribute('aria-disabled', 'true');
   await tid(page, 'agent-input').fill('   ');
   await expect(tid(page, 'agent-send')).toHaveAttribute('aria-disabled', 'true');
-  await back(page);
+  // Spec 0069, AC-034: a focus view on phones, ✕ leads back.
+  await tid(page, 'agent-close').click();
   await expect(tid(page, 'manage-screen')).toBeVisible();
 });
 
