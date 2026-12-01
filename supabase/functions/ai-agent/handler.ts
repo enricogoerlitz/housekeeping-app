@@ -274,8 +274,9 @@ async function closeOpenCalls(foundry: Foundry, conversation: string): Promise<v
 
 /**
  * Preview feedback 28.11. (like ChatGPT): the person's `editFrom`-th message and everything after
- * it leave the conversation, newest first, before the edited one is sent. A message that is not
- * there is a bad request: nothing is deleted.
+ * it leave the conversation, newest first, before the edited one is sent. The message right after
+ * the stored ones is one whose answer was stopped before Foundry kept it (spec 0069, AC-018):
+ * nothing to delete. One further on is a bad request: nothing is deleted.
  */
 async function truncateFrom(foundry: Foundry, conversation: string, editFrom: number) {
   const items = (await foundry.items(conversation, 'asc', 5)) as {
@@ -286,6 +287,7 @@ async function truncateFrom(foundry: Foundry, conversation: string, editFrom: nu
   const asked = items.flatMap((item, index) =>
     item.type === 'message' && item.role === 'user' ? [index] : [],
   );
+  if (editFrom === asked.length) return;
   const from = asked[editFrom];
   if (from === undefined) throw new HttpError('invalid_request');
   for (const item of items.slice(from).reverse())

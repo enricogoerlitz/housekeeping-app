@@ -129,3 +129,4 @@ export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';
 export { linkPress } from './link-press';
 export { installMarginWheel } from './margin-wheel';
+export { useChatScroll } from './chat-scroll';

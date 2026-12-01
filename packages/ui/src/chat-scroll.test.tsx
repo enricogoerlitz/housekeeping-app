@@ -1,0 +1,60 @@
+import { act, render } from '@testing-library/react';
+import { createRef } from 'react';
+import { View, type HostInstance } from 'react-native';
+import { describe, expect, it } from 'vitest';
+
+import { useChatScroll, type ChatScroll } from './chat-scroll';
+
+/** A scroll area of 600 px holding 2,000 px of chat, with the anchor at its end. */
+function setup() {
+  const anchor = createRef<HostInstance>();
+  const result: { current?: ChatScroll } = {};
+  function Chat() {
+    result.current = useChatScroll(anchor);
+    return (
+      <View testID="area" style={{ overflowY: 'auto' } as object}>
+        <View testID="question" />
+        <View ref={anchor} />
+      </View>
+    );
+  }
+  const screen = render(<Chat />);
+  const area = screen.getByTestId('area');
+  Object.defineProperty(area, 'clientHeight', { configurable: true, value: 600 });
+  Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+  area.getBoundingClientRect = () => ({ top: 100, bottom: 700 }) as DOMRect;
+  return { screen, area, result };
+}
+
+describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
+  it('REQ-015: knows whether the chat stands at its end', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.scrollTop = 0;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.atBottom).toBe(false);
+    act(() => {
+      area.scrollTop = 1400;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.atBottom).toBe(true);
+  });
+
+  it('AC-030: pins a question to the top of the area, even when it is visible already', () => {
+    const { area, result, screen } = setup();
+    area.scrollTop = 900;
+    const question = screen.getByTestId('question');
+    question.getBoundingClientRect = () => ({ top: 400, bottom: 440 }) as DOMRect;
+    act(() => result.current?.pin(question));
+    expect(area.scrollTop).toBe(900 + 400 - 100 - 12);
+  });
+
+  it('REQ-015: "Nach unten" goes to the end; the area height is known for the room under a short answer', () => {
+    const { area, result } = setup();
+    act(() => result.current?.toBottom(false));
+    expect(area.scrollTop).toBe(2000 - 600);
+    act(() => area.dispatchEvent(new Event('scroll')));
+    expect(result.current?.viewport).toBe(600);
+  });
+});
