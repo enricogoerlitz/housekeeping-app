@@ -266,3 +266,48 @@ Recherche. Ergänzungen:
   Neu erzeugen, Abbrechen, Ladezustände und Fehler. Die Übernahmen kommen kurz als Liste in diese Spec, bevor
   Aufgaben 2, 13, 20–22 gebaut werden.
 - Aufgaben: [ ] 23. Recherche KI-Chat-UX, Ergebnis hier notieren. [ ] 24. Eigene Nachricht nach oben (AC-030).
+
+## Nachtrag 01.12.2026 (Enrico)
+
+- **REQ-026 — Verlauf in der richtigen Reihenfolge.** Karten und Galerien (Rezeptvorschläge, Restaurants, Aktivitäten,
+  Sammelkarten) stehen im Verlauf genau dort, wo der Agent sie geschickt hat; sein Text davor und danach steht davor und
+  danach – nicht alle Karten gesammelt unten. Auch nach Neuladen. Offline: offline lesend (Verlauf der Liste),
+  Nachrichten nur online (ADR-0018). AC-031: Angenommen der Agent schreibt einen Satz, schickt Aktivitäten, schreibt
+  „und hier Restaurants in der Nähe“, schickt Restaurants und stellt am Ende eine Rückfrage · Wenn die Antwort fertig
+  ist und Enrico neu lädt · Dann steht genau diese Reihenfolge: Text, Aktivitäten-Karten, Text, Restaurant-Karten,
+  Rückfrage.
+- **REQ-027 — Umfragen bei Rückfragen.** Braucht der Agent Angaben, kann er eine Umfrage schicken (wie Claude Code /
+  GitHub Copilot): eine oder mehrere Fragen, je mit Auswahl (eine oder mehrere) und Freitext; Enrico füllt aus und
+  schickt ab, die Antworten gehen als Nachricht an den Agent. Nach dem Absenden ist die Umfrage nur noch lesbar.
+  Offline: nur online. AC-032: Angenommen Enrico schreibt „plan mir ein Abendessen für Freitag“ · Wenn der Agent nach
+  Personen und Ernährung fragt · Dann erscheint eine Umfrage mit „Wie viele?“ (Auswahl + Freitext) und „Ernährung?“
+  (Mehrfachauswahl), und nach „Absenden“ antwortet der Agent mit den Angaben. AC-033: Angenommen eine Umfrage ist
+  abgeschickt · Wenn Enrico neu lädt · Dann steht sie mit den gewählten Antworten an ihrer Stelle im Verlauf.
+- **Prüfen am iPhone (Arbeitsweise):** beim Bauen und Testen des Agents im Simulator zwischendurch tippen, Tastatur
+  öffnen und schließen, während der Antwort scrollen und Karten antippen, um Springen, Hängen und Doppel-Scrollen zu
+  finden (gilt für jede Aufgabe dieser Spec).
+- Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
+- Aufgaben: [ ] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
+
+## Arbeitspakete (01.12.2026)
+
+Die offenen Aufgaben, gebündelt; Enrico gibt Pakete einzeln frei. Reihenfolge = Empfehlung.
+
+| AG   | Inhalt                                                                                                                                                         | Aufgaben                        |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| AG1  | Grundlage: Recherche KI-Chat-UX (Liste in die Spec), größere Testdaten wie Produktion, Testkatalog erweitern                                                   | 23, 17, (10 Katalog)            |
+| AG2  | Verlauf richtig: Reihenfolge Text/Karten (auch nach Neuladen), lädt nie endlos, alle Werkzeugaufrufe sichtbar                                                  | 25, 10 (REQ-012)                |
+| AG3  | Senden und Scrollen: eigene Nachricht nach oben, Antwort darunter, „Nach unten“, Abbrechen/Bearbeiten hängt nicht                                              | 24, 10 (REQ-015), 11            |
+| AG4  | Eingabe: Feld wie Gemini (3→5 Zeilen), Return am Handy, Fokus, Links umbrechen, 300.000 Zeichen, Teile kopieren                                                | 2, 13, 20, 16, 15               |
+| AG5  | Anhänge wie überall: Drag & Drop, Einfügen, Bild aus Webseite, Bild-Links                                                                                      | 22, 10 (REQ-013)                |
+| AG6  | Agent wird gut: Werkzeuge/Instruktion (Massenänderung, alles lesen), Modellvergleich (Entscheidung 9), alle Felder änderbar, vollständige Listen               | 19, 18, 6, 8, 10 (REQ-011)      |
+| AG7  | Karten ausgereift: alle Funktionen, Karte/Liste umschaltbar, Orte immer als Karten                                                                             | 21, 10 (REQ-014)                |
+| AG8  | Umfragen bei Rückfragen                                                                                                                                        | 26                              |
+| AG9  | Websuche robust: Quelle bei Schutzfilter weglassen (dann Entscheidung 6), Slash-Suchen ohne Agent, eigener Scraper/Pinterest                                   | 12, 5, 10 (REQ-016)             |
+| AG10 | Rahmen: Fokusansicht am Handy, Navigationsvarianten, Ort nur von Hand, Kopieren/Export/Teilen, Antwort im Hintergrund (Entscheidung 7), Fehler Foto/Scrollen/⋯ | 1, 4, 10 (REQ-010), 3, 7, 14, 9 |
+
+- Freigabe 01.12.: AG1–AG5 für die nächste Session (nach Spec 0074). In AG1 zuerst ein Versuch zum Schutzfilter
+  (Entscheidung 6): eigene Bereitstellung nur für Housekeeping mit eigener Filter-Richtlinie (Prompt Shields indirekt
+  „nur markieren“, hohe Schwellen); „ganz aus“ braucht vermutlich einen Antrag bei Microsoft – prüfen und berichten.
+  Änderung per `az` an `msf-n8n-ai` nur mit Enricos ausdrücklichem Go. REQ-022: `db reset` (lokal) und der Vorschau-Seed
+  bekommen deutlich mehr erfundene Daten (Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate).

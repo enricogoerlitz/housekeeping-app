@@ -1,0 +1,162 @@
+---
+status: freigegeben
+datum: 2026-12-01
+---
+
+# 0074 — Feinschliff nach v2026.11.7
+
+**Quelle:** Enricos Anmerkungen vom 30.11./01.12. nach dem Release v2026.11.7 (`tmp/TMP.md`, Bildschirmfoto
+22.19.54). **Kritischer Pfad:** ja: Migration (neue Rhythmus-Art in `private.is_series_rule`).
+
+## Ziel
+
+Kleine Lücken, die beim Benutzen auffallen, schließen: ein Rhythmus „erster Freitag im Monat“, Listen in „Erleben“, die
+sich wie Webseiten bedienen lassen, Favorit an Rezeptkacheln, Felder, die man größer ziehen kann, Rezepte ohne
+Bearbeiten-Modus erweitern, überall derselbe Foto-Dialog, aus der Übersicht in den Kalendereintrag, und Notizen mit
+Einrückungen speichern.
+
+## Nicht-Ziele
+
+- Nichts am AI Agent (Spec 0069).
+- Kein neuer Rhythmus außer „n-ter Wochentag im Monat“ (z. B. kein „jeden 2. Dienstag alle 3 Monate“).
+- Keine native App in dieser Spec (siehe Spec 0015, Nachtrag 01.12.).
+
+## Anforderungen
+
+### Kalender und Planen
+
+**REQ-001 — Rhythmus „n-ter Wochentag im Monat“.** Neben „monatlich am Tag X“ gibt es „monatlich am 1./2./3./4./letzten
+Wochentag“ (z. B. „jeden ersten Freitag“), überall wo es „Rhythmus“ gibt (Einplanen, Kalendereintrag, „+“, Serie
+bearbeiten). Einzelne Termine lassen sich wie heute verschieben oder absagen. Offline: offline lesend (Schreiben
+braucht Netz).
+
+- AC-001: Angenommen „Einplanen“ für „Pizza“ am Fr 4.12. (erster Freitag) · Wenn Enrico „Monatlich“ → „am ersten
+  Freitag“ wählt · Dann stehen Termine am 4.12., 1.1., 5.2. … im Kalender
+- AC-002: Angenommen die Serie „erster Freitag“ · Wenn Enrico den Termin im Januar auf Sa 2.1. verschiebt bzw. absagt ·
+  Dann steht nur dieser Termin anders bzw. fehlt; Februar bleibt am 5.2.
+- AC-003: Angenommen der Startag ist der 29.12. (letzter Dienstag) · Wenn Enrico „monatlich“ wählt · Dann bietet die
+  Auswahl „am 29.“ und „am letzten Dienstag“, nicht „am 5. Dienstag“
+
+**REQ-002 — Aus der Übersicht in den Kalendereintrag.** Jeder geplante Eintrag auf der Übersicht (Rezept, Restaurant,
+Aktivität) hat neben dem Absprung zum Rezept/Ort einen Weg in den Kalendereintrag (Fenster mit Gästen, Notiz,
+Rhythmus …); hat er eine Notiz, zeigt ein Notiz-Symbol sie beim Darüberfahren (Desktop) bzw. Antippen (Handy), wie im
+Kalender. Gestaltung ruhig, nach DESIGN.md. Offline: offline lesend.
+
+- AC-004: Angenommen „Lasagne“ heute Abend mit Notiz „doppelte Menge“ · Wenn Enrico auf der Übersicht das Notiz-Symbol
+  berührt · Dann erscheint die Notiz; der Eintrags-Knopf öffnet das Eintragsfenster, das Bild/der Titel weiter das Rezept
+
+**REQ-003 — Notizen mit Einrückungen.** Eingefügter Text mit Tabulatoren, Windows-Zeilenenden oder iOS-Zeilentrennern
+(z. B. aus Apple Notizen) wird gespeichert statt mit „Ohne Steuerzeichen“ abgelehnt: Tab wird zu vier Leerzeichen,
+`\r\n`/`\r`/U+2028/U+2029 zu Zeilenumbrüchen. Gilt für alle mehrzeiligen Freitexte (Notiz am Eintrag, Rezept-Notizen,
+Ort-Notizen). Offline: wie das jeweilige Feld.
+
+- AC-005: Angenommen Enrico fügt die Speisekarte aus dem Bildschirmfoto (eingerückte Unterpunkte) in „Notiz“ ein · Wenn
+  er „Fertig“ tippt · Dann ist die Notiz gespeichert und die Einrückungen stehen da
+
+### Listen in „Erleben“
+
+**REQ-004 — Scrollen im Freiraum.** Am Desktop scrollt das Mausrad die Liste auch über dem freien Rand links und rechts
+der Spalte. Offline: offline vollständig.
+
+- AC-006: Angenommen Desktop 1600 px, Rezepte · Wenn Enrico mit der Maus rechts neben den Kacheln scrollt · Dann
+  scrollt die Liste
+
+**REQ-005 — In neuem Tab öffnen.** Kacheln und Zeilen von Rezepten, Restaurants und Aktivitäten sind im Web echte Links:
+Cmd-/Strg-Klick und Mittelklick öffnen den Eintrag in einem neuen Tab, Rechtsklick bietet „In neuem Tab öffnen“; ein
+normaler Klick bleibt wie heute. Offline: offline vollständig.
+
+- AC-007: Angenommen Desktop · Wenn Enrico mit Cmd auf „Lasagne“ klickt · Dann öffnet ein neuer Tab mit
+  `/rezept/<id>` und die Liste bleibt, wo sie war
+
+**REQ-006 — Favorit an Rezepten.** Wie bei Restaurants und Aktivitäten trägt jede Rezeptkachel und -zeile oben rechts
+das Herz zum Favorisieren, ohne das Rezept zu öffnen. Offline: offline lesend.
+
+- AC-008: Angenommen Rezepte als Kacheln · Wenn Enrico das Herz an „Lasagne“ tippt · Dann ist sie Favorit (Herz
+  gefüllt) und die Seite öffnet sich nicht
+
+### Felder
+
+**REQ-007 — Mehrzeilige Felder größer ziehen.** Jedes mehrzeilige Feld (Notizen, Beschreibung, KI-Prompt, Schritte …)
+lässt sich am Desktop an der Ecke beliebig höher ziehen; am Handy wächst es mit dem Text. Ausnahme: das Eingabefeld
+des AI-Agent-Chats (Spec 0069 gibt es vor). Offline: offline vollständig.
+
+- AC-009: Angenommen das Feld „KI-Prompt“ im Foto-Dialog · Wenn Enrico die Ecke nach unten zieht · Dann wird es höher,
+  ohne Obergrenze
+
+### Rezept
+
+**REQ-008 — Gruppe umbenennen.** Im Bearbeiten-Modus lässt sich der Name einer Zutatengruppe ändern. Offline: offline
+lesend.
+
+- AC-010: Angenommen Gruppe „Soße“ · Wenn Enrico sie im Bearbeiten-Modus in „Tomatensoße“ umbenennt und speichert ·
+  Dann heißt sie überall so (Rezeptseite, Kochmodus)
+
+**REQ-009 — Importieren ohne Bearbeiten-Modus.** Auf der Rezeptseite gibt es „Rezept importieren“ (Link oder Text) auch
+ohne vorher „Bearbeiten“ zu tippen; es öffnet denselben Ablauf wie im Bearbeiten-Modus und landet im Entwurf zum
+Prüfen. Offline: nur online (KI).
+
+- AC-011: Angenommen ein leeres Rezept „Shakshuka“ · Wenn Enrico auf der Rezeptseite „Rezept importieren“ wählt und einen
+  Link einfügt · Dann füllt der Entwurf Zutaten und Schritte, gespeichert wird erst mit „Speichern“
+
+**REQ-010 — „+ Zutat“ ohne Bearbeiten-Modus.** Unter jeder Zutatengruppe (und unter der Liste ohne Gruppen) steht auch
+auf der Rezeptseite „+ Zutat“; es fügt die Zutat direkt hinzu (wie im Bearbeiten-Modus, mit Rückgängig). Offline:
+offline lesend.
+
+- AC-012: Angenommen „Lasagne“ mit Gruppe „Soße“ · Wenn Enrico darunter „+ Zutat“ → „Oregano“ wählt · Dann steht
+  Oregano in „Soße“, ohne dass der Bearbeiten-Modus geöffnet war
+
+### Fotos
+
+**REQ-011 — Überall derselbe Foto-Dialog.** Jede Stelle, an der man ein Foto hinzufügt (außer im AI-Agent-Chat),
+öffnet den Foto-Dialog mit Hinzufügen/Drag & Drop, Bildadresse und Reiter „KI“. Bekannte Lücken: „Aktivität anlegen“,
+„Restaurant anlegen“, „Rezept anlegen“ (heute nur Dateiauswahl); weitere beim Bau suchen und hier nachtragen.
+Offline: Hinzufügen offline lesend, KI nur online.
+
+- AC-013: Angenommen „Aktivität anlegen“ · Wenn Enrico „Foto hinzufügen“ tippt · Dann öffnet der Foto-Dialog mit den
+  Reitern wie auf der Aktivitätsseite
+
+**REQ-012 — Vorlage im Reiter „KI“.** Im Reiter „KI“ des Foto-Dialogs lässt sich zusätzlich ein eigenes Bild als
+Vorlage hochladen (Datei, Drag & Drop, Einfügen), das mit dem Prompt an die Bild-KI geht (wie „Aktuelles Foto als
+Vorlage“). Offline: nur online.
+
+- AC-014: Angenommen der Reiter „KI“ · Wenn Enrico ein Foto seines Tellers als Vorlage hochlädt und „wie ein Food-Foto“
+  schreibt · Dann erzeugt die KI ein Bild nach dieser Vorlage
+
+## Entscheidungen
+
+1. REQ-001 als neue Form der Regel `{ type: 'monthlyWeekday', ordinal: 1–4 | -1, weekday: 1–7 }` (Serien und, wo es
+   passt, Dauerposten bleiben bei ihren Formen). Die Datenbank prüft die Regel (`private.is_series_rule`) und braucht
+   eine Migration; die freigegebene App 2026.11.7 kennt die Form nicht: sie zeigt solche Serien nicht, darum
+   `min_app_version` auf die neue Version (Enrico bestätigt, 01.12.).
+2. REQ-003 normalisiert in der App vor dem Prüfen; die Datenbank-Prüfung bleibt unverändert (keine Migration).
+3. REQ-009 als Annahme: der Einstieg steht im ⋯ der Rezeptseite und im leeren Zustand „Noch keine Zutaten“ (Enrico
+   bestätigt, 01.12.).
+4. Nach dem nächsten Release: Test einer iOS-App über Xcode (siehe Spec 0015, Nachtrag 01.12.).
+
+## Daten
+
+REQ-001: `activity_series.rule` bekommt eine weitere zulässige Form (Migration: `private.is_series_rule`). REQ-008/010:
+vorhandene Rezeptfelder über die vorhandenen Schreibwege. REQ-012: die Vorlage geht wie heute „Aktuelles Foto als
+Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabellen.
+
+## Risiken
+
+| Risiko                                   | Gegenmaßnahme                                         | Test                                |
+| ---------------------------------------- | ----------------------------------------------------- | ----------------------------------- |
+| Ungültige Regel gelangt in die Datenbank | `is_series_rule` prüft ordinal/weekday streng         | pgTAP: ordinal 5, weekday 8 → 23514 |
+| Alte App kennt die neue Regel nicht      | `min_app_version`, Parser ignoriert unbekannte Formen | core: unbekannte Form ohne Absturz  |
+| Fremder Haushalt legt Serie an           | unverändert RLS/`apply_changes`                       | pgTAP vorhanden                     |
+
+## Umsetzung
+
+- [ ] 1. Notiz mit Tab/Zeilentrennern (AC-005) – zuerst, Bug
+- [ ] 2. Favorit an Rezeptkacheln und -zeilen (AC-008)
+- [ ] 3. Links in Listen, Cmd-/Rechtsklick (AC-007)
+- [ ] 4. Scrollen im Freiraum (AC-006)
+- [ ] 5. Mehrzeilige Felder ziehbar (AC-009)
+- [ ] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
+- [ ] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
+- [ ] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
+- [ ] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
+- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
+      und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
