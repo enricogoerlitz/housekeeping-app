@@ -55,6 +55,7 @@ import {
   useTheme,
   type TabSwipe,
   openKeyboardNow,
+  linkPress,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -568,6 +569,7 @@ function RestaurantTile(props: RestaurantEntryProps) {
         <RestaurantToggles restaurantId={restaurant.id} isFavorite={props.isFavorite} overlay />
       }
       onPress={props.onPress}
+      href={`/restaurant/${restaurant.id}`}
     />
   );
 }
@@ -591,7 +593,7 @@ function RestaurantCard(props: {
         accessibilityRole="button"
         accessibilityLabel={restaurant.name}
         aria-selected={props.selected}
-        onPress={props.onPress}
+        {...linkPress(`/restaurant/${id}`, props.onPress)}
         style={(state) => ({
           opacity: state.pressed ? 0.75 : 1,
           borderRadius: theme.shape.radius.card,

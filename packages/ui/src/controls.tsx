@@ -57,6 +57,9 @@ import type { Theme, Tone } from './themes';
 import { fillChipStyle } from './chip-layout';
 import { withAlpha } from './hatch';
 
+/** The starting height of a notes field. */
+const MULTILINE_HEIGHT = 96;
+
 /** On the web a click also focuses a focusable view; only keyboard focus gets the ring. */
 export function keyboardFocus(event: unknown): boolean {
   const target = (event as { target?: { matches?: (selector: string) => boolean } }).target;
@@ -1141,6 +1144,20 @@ export function TextField(props: TextFieldProps) {
   // switching would mount the input anew and take its focus (the first badge of the agent).
   const framed = top !== undefined;
   const hasTop = top !== null && top !== false && top !== undefined;
+  // Spec 0074, AC-009: on the web a notes field grows with its text and its corner pulls it
+  // taller without a limit; the agent's composer keeps the size spec 0069 gives it.
+  const pullable = props.multiline === true && !grow && !composer && Platform.OS === 'web';
+  const [textHeight, setTextHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (!pullable) return;
+    const node = own.current as unknown;
+    if (!(node instanceof HTMLElement)) return;
+    const before = node.style.minHeight;
+    node.style.minHeight = `${MULTILINE_HEIGHT}px`;
+    const height = node.scrollHeight;
+    node.style.minHeight = before;
+    setTextHeight(height > MULTILINE_HEIGHT ? height : undefined);
+  }, [pullable, props.value]);
   useLayoutEffect(() => {
     if (!grow || !followEnd || Platform.OS !== 'web') return;
     const node = own.current as unknown;
@@ -1258,7 +1275,12 @@ export function TextField(props: TextFieldProps) {
                 flex: 1,
                 color: c.text,
                 paddingVertical: layout ? layout.textPadding : props.multiline ? GROW_PADDING : 0,
-                minHeight: grow ? undefined : props.multiline ? 96 : 46,
+                minHeight: grow
+                  ? undefined
+                  : props.multiline
+                    ? (textHeight ?? MULTILINE_HEIGHT)
+                    : 46,
+                ...(pullable ? { resize: 'vertical' } : {}),
                 height: grow ? grownHeight : undefined,
                 // The browser's own focus outline would double the border.
                 outlineStyle: 'none',

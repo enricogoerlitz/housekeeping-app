@@ -59,7 +59,7 @@ export default defineConfig({
       // tooltip of a Notiz (spec 0071).
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-eintrag-0074)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],

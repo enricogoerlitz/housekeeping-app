@@ -1,4 +1,11 @@
-import { ThemeProvider, ToastHost, getTheme, useTheme, useThemeFonts } from '@housekeeping/ui';
+import {
+  ThemeProvider,
+  ToastHost,
+  getTheme,
+  installMarginWheel,
+  useTheme,
+  useThemeFonts,
+} from '@housekeeping/ui';
 import { Stack } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -16,6 +23,8 @@ import { SettingsProvider, useSettings } from '@/lib/settings';
 import { PlaceTracker } from '@/lib/url-state';
 
 export default function RootLayout() {
+  // Spec 0074, AC-006: the wheel beside a page's column scrolls the page (web).
+  useEffect(() => (Platform.OS === 'web' ? installMarginWheel() : undefined), []);
   return (
     <SafeAreaProvider>
       <SettingsProvider>

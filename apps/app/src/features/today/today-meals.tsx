@@ -15,6 +15,7 @@ import {
   type ISODate,
   type MealPlanEntry,
   type Recipe,
+  weekDates,
 } from '@housekeeping/core';
 import {
   Avatar,
@@ -26,12 +27,14 @@ import {
   Surface,
   Text,
   useTheme,
+  type IconName,
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { entryTime } from '@/features/meal-plan/labels';
@@ -97,6 +100,7 @@ export function TodayMeals(props: TodayMealsProps) {
   const online = useOnlineOnly();
   const planEntries = usePlanEntries();
   const [routeFor, setRouteFor] = useState<RouteTarget | undefined>();
+  const [entryFor, setEntryFor] = useState<MealPlanEntry | undefined>();
   const allLabel = plannedAllLabel(props.entries.length);
   const titleOf = (entry: MealPlanEntry) =>
     plannedTitle(entry, recipesById, planEntries, restaurantsById, activitiesById);
@@ -118,6 +122,7 @@ export function TodayMeals(props: TodayMealsProps) {
           title={titleOf(entry)}
           meta={restaurant.cuisine}
           onPress={() => openRestaurant(restaurant.id)}
+          onEntry={() => setEntryFor(entry)}
           corner={
             // Only with a map link (spec 0036, AC-018).
             showsRoute(restaurant) ? (
@@ -135,6 +140,7 @@ export function TodayMeals(props: TodayMealsProps) {
           title={titleOf(entry)}
           slotName={slotName}
           onPress={activity ? () => openActivity(activity.id) : undefined}
+          onEntry={() => setEntryFor(entry)}
           onRoute={
             activity && showsRoute(activity)
               ? () =>
@@ -157,6 +163,7 @@ export function TodayMeals(props: TodayMealsProps) {
         title={titleOf(entry)}
         slotName={slotName}
         onPress={recipe ? () => openRecipe(recipe.id) : undefined}
+        onEntry={() => setEntryFor(entry)}
       />
     );
   };
@@ -228,6 +235,14 @@ export function TodayMeals(props: TodayMealsProps) {
       {routeFor ? (
         <RouteSheet restaurant={routeFor} visible onClose={() => setRouteFor(undefined)} />
       ) : null}
+      {entryFor ? (
+        <EntrySheet
+          key={entryFor.id}
+          entryId={entryFor.id}
+          weekDates={weekDates(entryFor.date ?? props.shown)}
+          onClose={() => setEntryFor(undefined)}
+        />
+      ) : null}
     </Section>
   );
 }
@@ -245,10 +260,15 @@ function PlannedCard(props: {
   /** A planned collection: Kennzeichen "Sammlung". */
   collection?: boolean;
   onPress?: () => void;
+  /** Opens the calendar entry: guests, Notiz, Rhythmus (spec 0074, REQ-002). */
+  onEntry?: () => void;
   corner?: ReactNode;
 }) {
   const theme = useTheme();
   const badge = badgeFor(props.entry, props.collection === true);
+  const [notePinned, setNotePinned] = useState(false);
+  const [noteHovered, setNoteHovered] = useState(false);
+  const note = props.entry.notes;
   const content = (
     <Surface padding={0} style={{ overflow: 'hidden', flex: 1 }}>
       <View>
@@ -309,6 +329,60 @@ function PlannedCard(props: {
       {props.corner ? (
         <View style={{ position: 'absolute', top: 4, right: 4 }}>{props.corner}</View>
       ) : null}
+      {props.onEntry ? (
+        <View style={{ position: 'absolute', top: 4, left: 4, flexDirection: 'row' }}>
+          <CircleButton
+            icon="calendar-days"
+            label="Eintrag öffnen"
+            onPress={props.onEntry}
+            testID={`today-entry-${props.entry.id}`}
+          />
+          {note ? (
+            <CircleButton
+              icon="sticky-note"
+              label={`Notiz: ${note}`}
+              onPress={() => {
+                // A tap pins the Notiz, the next closes it (a mouse showed it on hover already).
+                if (notePinned) setNoteHovered(false);
+                setNotePinned(!notePinned);
+              }}
+              onHover={setNoteHovered}
+              testID={`today-note-${props.entry.id}`}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {note && (notePinned || noteHovered) ? (
+        <Pressable
+          testID={`today-note-${props.entry.id}-text`}
+          accessibilityRole="button"
+          accessibilityLabel="Notiz schließen"
+          onPress={() => {
+            setNotePinned(false);
+            setNoteHovered(false);
+          }}
+          style={{
+            position: 'absolute',
+            top: 48,
+            left: 8,
+            right: 8,
+            paddingVertical: 8,
+            paddingHorizontal: 10,
+            borderRadius: theme.shape.radius.control,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surfaceRaised,
+            boxShadow: theme.colors.shadowRaised,
+          }}
+        >
+          <Row gap={6} style={{ alignItems: 'flex-start' }}>
+            <Icon name="sticky-note" size={14} color="muted" />
+            <Text variant="small" numberOfLines={6} style={{ flex: 1 }}>
+              {note}
+            </Text>
+          </Row>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -319,13 +393,34 @@ function PlannedCard(props: {
  * AC-017), 44 pt to tap.
  */
 function RouteButton(props: { entryId: string; onPress: () => void }) {
+  return (
+    <CircleButton
+      icon="map-pin"
+      label="Route"
+      onPress={props.onPress}
+      testID={`today-route-${props.entryId}`}
+    />
+  );
+}
+
+/** A round symbol on the card's photo, 34 pt on the surface, 44 pt to tap. */
+function CircleButton(props: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  /** With a mouse: resting on it (the Notiz shows, spec 0074, AC-004). */
+  onHover?: (hovered: boolean) => void;
+  testID: string;
+}) {
   const theme = useTheme();
   return (
     <Pressable
-      testID={`today-route-${props.entryId}`}
+      testID={props.testID}
       accessibilityRole="button"
-      accessibilityLabel="Route"
+      accessibilityLabel={props.label}
       onPress={props.onPress}
+      onHoverIn={props.onHover ? () => props.onHover?.(true) : undefined}
+      onHoverOut={props.onHover ? () => props.onHover?.(false) : undefined}
       style={(state) => ({
         width: 44,
         height: 44,
@@ -344,7 +439,7 @@ function RouteButton(props: { entryId: string; onPress: () => void }) {
           backgroundColor: theme.colors.surface,
         }}
       >
-        <Icon name="map-pin" size={18} color="text" />
+        <Icon name={props.icon} size={18} color="text" />
       </View>
     </Pressable>
   );
@@ -357,6 +452,7 @@ function ActivityCard(props: {
   title: string;
   slotName: string;
   onPress?: () => void;
+  onEntry?: () => void;
   /** Only when the activity has a place. */
   onRoute?: () => void;
 }) {
@@ -368,6 +464,7 @@ function ActivityCard(props: {
       title={props.title}
       meta={activity?.placeName ?? activity?.address}
       onPress={props.onPress}
+      onEntry={props.onEntry}
       corner={
         props.onRoute ? <RouteButton entryId={entry.id} onPress={props.onRoute} /> : undefined
       }
@@ -381,6 +478,7 @@ function MealCard(props: {
   title: string;
   slotName: string;
   onPress?: () => void;
+  onEntry?: () => void;
 }) {
   const { entry, recipe } = props;
   const membersById = useMembersById();
@@ -417,6 +515,7 @@ function MealCard(props: {
       meta={meta}
       collection={collection}
       onPress={props.onPress}
+      onEntry={props.onEntry}
     />
   );
 }

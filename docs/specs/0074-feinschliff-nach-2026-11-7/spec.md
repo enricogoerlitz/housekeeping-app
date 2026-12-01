@@ -149,14 +149,27 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 
 ## Umsetzung
 
-- [ ] 1. Notiz mit Tab/Zeilentrennern (AC-005) – zuerst, Bug
-- [ ] 2. Favorit an Rezeptkacheln und -zeilen (AC-008)
-- [ ] 3. Links in Listen, Cmd-/Rechtsklick (AC-007)
-- [ ] 4. Scrollen im Freiraum (AC-006)
-- [ ] 5. Mehrzeilige Felder ziehbar (AC-009)
-- [ ] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
+- [x] 1. Notiz mit Tab/Zeilentrennern (AC-005) – zuerst, Bug
+- [x] 2. Favorit an Rezeptkacheln und -zeilen (AC-008)
+- [x] 3. Links in Listen, Cmd-/Rechtsklick (AC-007)
+- [x] 4. Scrollen im Freiraum (AC-006)
+- [x] 5. Mehrzeilige Felder ziehbar (AC-009)
+- [x] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
 - [ ] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
 - [ ] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
 - [ ] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
+
+### Nachweis
+
+- Aufgaben 1–5 (01.12.): `entry-edit.test.ts` (AC-005: Tab → 4 Leerzeichen, `\r\n`/U+2028/U+2029 → `\n`),
+  `link-press.test.tsx` (AC-007, rot ohne Link-Rolle: `BUTTON` statt `A`), `margin-wheel.test.ts` (AC-006),
+  `controls.test.tsx` (AC-009: `resize: vertical`, ohne Obergrenze, wächst mit dem Text; Agent-Eingabe ausgenommen).
+  `pnpm check` grün. Playwright Desktop 1600 px: Herz an Rezeptkachel und -zeile schaltet Favorit ohne Navigation;
+  Cmd-Klick auf Rezept, Restaurant, Aktivität öffnet neuen Tab, normaler Klick bleibt im Tab; Mausrad rechts neben den
+  Kacheln scrollt die Liste (0 → 600). Die Kalender-Notiz wächst schon mit dem Text (Spec 0070, AC-049) und bleibt so.
+- Aufgabe 6: `rundgang-uebersicht-eintrag-0074.spec.ts` (AC-004, rot: `today-entry-…` fehlte; grün auf phone und
+  desktop). Auf der Karte oben links „Eintrag öffnen“ (Kalendersymbol) und bei einer Notiz das Notiz-Symbol: mit der
+  Maus zeigt Darüberfahren die Notiz, Tippen heftet sie an, erneutes Tippen schließt; Bild und Titel öffnen weiter das
+  Rezept/den Ort. Geprüft Desktop hell, Handy dunkel.

@@ -55,6 +55,8 @@ export function PlaceTile(props: {
   /** Top right, outside the pressable card (the toggles of spec 0041, AC-017). */
   corner?: ReactNode;
   onPress: () => void;
+  /** Its page, for a new tab (spec 0074, AC-007). */
+  href?: string;
   testID: string;
 }) {
   const { isPhone } = useBreakpoint();
@@ -71,6 +73,7 @@ export function PlaceTile(props: {
       meta={props.meta}
       corner={props.corner}
       onPress={props.onPress}
+      href={props.href}
     />
   );
 }

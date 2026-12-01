@@ -49,9 +49,17 @@ export function checkEntryText(input: string): FieldCheck {
   return checkField(input, MAX_ENTRY_TEXT, true);
 }
 
+/**
+ * Pasted text (spec 0074, AC-005): a tab becomes four spaces, Windows and old Mac line ends and
+ * the line and paragraph separators of iOS (Apple Notizen) become line breaks.
+ */
+export function normalizePastedLines(input: string): string {
+  return input.replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/\t/g, '    ');
+}
+
 /** "Notiz" of any entry (spec 0071, REQ-011): empty is none, at most 1000, several lines. */
 export function checkEntryNotes(input: string): FieldCheck {
-  const value = input.trim();
+  const value = normalizePastedLines(input).trim();
   if (value === '') return { ok: true, value: undefined };
   if (CONTROL_BUT_NEWLINE.test(value)) return { ok: false, error: 'Ohne Steuerzeichen' };
   if ([...value].length > MAX_ENTRY_NOTES) {

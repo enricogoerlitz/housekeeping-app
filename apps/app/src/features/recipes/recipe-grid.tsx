@@ -1,18 +1,28 @@
-import { useArticlesById, useCollectionContents, useRecipeImage } from '@housekeeping/api';
+import {
+  toggleFavorite,
+  useArticlesById,
+  useCollectionContents,
+  useCurrentMember,
+  useRecipeImage,
+} from '@housekeeping/api';
 import type { Article, Id, Recipe } from '@housekeeping/core';
 import {
   KIND_ICONS,
   MediaCard,
   Photo,
   PhotoCollage,
+  Row,
   Surface,
   Text,
   useBreakpoint,
   useTheme,
+  linkPress,
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { CornerToggle } from '@/features/shell/corner-toggle';
+import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 
 import { useCoverSources } from './recipe-cover';
@@ -119,14 +129,7 @@ export function RecipeTile(props: {
       layout="photoTop"
       photoAspectRatio={4 / 3}
       size={isPhone ? 'm' : 'l'}
-      corner={
-        <SelectionToggle
-          kind="recipe"
-          itemId={recipe.id}
-          overlay
-          testID={`recipe-card-${recipe.id}-selection`}
-        />
-      }
+      corner={<RecipeToggles recipe={recipe} overlay />}
       meta={
         <View style={{ gap: 4 }}>
           <RecipeDescription recipe={recipe} lines={2} />
@@ -139,6 +142,7 @@ export function RecipeTile(props: {
         </View>
       }
       onPress={() => props.onOpen(recipe.id)}
+      href={`/rezept/${recipe.id}`}
     />
   );
 }
@@ -200,7 +204,7 @@ export function RecipeRow(props: {
       accessibilityRole="button"
       accessibilityLabel={label}
       aria-selected={props.selected}
-      onPress={() => props.onOpen(recipe.id)}
+      {...linkPress(`/rezept/${recipe.id}`, () => props.onOpen(recipe.id))}
       style={(state) => ({
         opacity: state.pressed ? 0.75 : 1,
         borderRadius: theme.shape.radius.card,
@@ -227,12 +231,39 @@ export function RecipeRow(props: {
           <RecipeDescription recipe={recipe} />
           <RecipeCardMeta recipe={recipe} articlesById={props.articlesById} contents={contents} />
         </View>
-        <SelectionToggle
-          kind="recipe"
-          itemId={recipe.id}
-          testID={`recipe-card-${recipe.id}-selection`}
-        />
+        <RecipeToggles recipe={recipe} />
       </Surface>
     </Pressable>
+  );
+}
+
+/**
+ * Heart (my favourite) and "Auswahl" at the top right of a recipe tile or row, as on restaurants
+ * and activities (spec 0074, AC-008): a tap toggles without opening the recipe.
+ */
+function RecipeToggles(props: { recipe: Recipe; overlay?: boolean }) {
+  const online = useOnlineOnly();
+  const me = useCurrentMember();
+  const { recipe } = props;
+  const favorite = recipe.favoriteOf.includes(me.id);
+  return (
+    <Row gap={0}>
+      <CornerToggle
+        icon="heart"
+        label={favorite ? 'Favorit' : 'Als Favorit markieren'}
+        active={favorite}
+        disabled={online.disabled}
+        hint={online.hint}
+        overlay={props.overlay}
+        onPress={() => toggleFavorite(recipe.id)}
+        testID={`recipe-card-${recipe.id}-favorite`}
+      />
+      <SelectionToggle
+        kind="recipe"
+        itemId={recipe.id}
+        overlay={props.overlay}
+        testID={`recipe-card-${recipe.id}-selection`}
+      />
+    </Row>
   );
 }

@@ -529,10 +529,28 @@ describe('the typed fields of an entry (REQ-008)', () => {
     });
     expect(checkEntryNotes(' \n ')).toEqual({ ok: true, value: undefined });
     expect(checkEntryNotes('a\u202eb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
-    expect(checkEntryNotes('a\tb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    // Spec 0074, AC-005: a tab is kept as four spaces now.
+    expect(checkEntryNotes('a\tb')).toEqual({ ok: true, value: 'a    b' });
     expect(checkEntryNotes('x'.repeat(1001))).toEqual({
       ok: false,
       error: 'Höchstens 1000 Zeichen',
     });
+  });
+});
+
+describe('checkEntryNotes with pasted text (spec 0074, AC-005)', () => {
+  it('AC-005: tabs, Windows line ends and iOS line separators are kept as spaces and line breaks', () => {
+    const pasted =
+      'Hauptspeise\r\n* Sushi\r\n\t* 4x Sake Nigiri 12\u2028\t* 1x EBI 14\rNachspeise\u2029* Tiramisu';
+    expect(checkEntryNotes(pasted)).toEqual({
+      ok: true,
+      value:
+        'Hauptspeise\n* Sushi\n    * 4x Sake Nigiri 12\n    * 1x EBI 14\nNachspeise\n* Tiramisu',
+    });
+  });
+
+  it('AC-005: other control characters are still refused', () => {
+    expect(checkEntryNotes('Pizza\u0007')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    expect(checkEntryNotes('Pizza\u200b')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
   });
 });

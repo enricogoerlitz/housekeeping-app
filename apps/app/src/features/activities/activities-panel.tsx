@@ -57,6 +57,7 @@ import {
   FieldClearButton,
   openKeyboardNow,
   type TabSwipe,
+  linkPress,
 } from '@housekeeping/ui';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -603,6 +604,7 @@ function ActivityTile(props: {
       }
       corner={<ActivityToggles activity={activity} isFavorite={props.isFavorite} overlay />}
       onPress={props.onPress}
+      href={`/aktivitaet/${id}`}
     />
   );
 }
@@ -630,7 +632,7 @@ function ActivityCard(props: {
         accessibilityRole="button"
         accessibilityLabel={activity.name}
         aria-selected={!!props.selected}
-        onPress={props.onPress}
+        {...linkPress(`/aktivitaet/${id}`, props.onPress)}
         // Cards of one row are as tall as the tallest (review 0003, B-15).
         style={(state) => ({
           flexGrow: 1,
