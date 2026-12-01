@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_LIMITS,
   AgentRequestSchema,
+  appendStreamBlock,
+  legacyBlocks,
   AgentStreamEventSchema,
   chatTitle,
   contextBlock,
@@ -454,5 +456,103 @@ describe('conversation items', () => {
     expect(
       messagesFromItems([null, 3, { type: 'mystery' }, { type: 'message', role: 'developer' }]),
     ).toEqual([]);
+  });
+});
+
+describe('the order of text and cards (spec 0069, REQ-026)', () => {
+  const say = (text: string) => ({
+    type: 'message',
+    role: 'assistant',
+    content: [{ type: 'output_text', text, annotations: [] }],
+  });
+  const suggest = (id: string, kind: string, name: string) => [
+    {
+      type: 'function_call',
+      name: 'show_suggestions',
+      call_id: id,
+      arguments: JSON.stringify({ title: null, items: [item({ kind, name })] }),
+    },
+    {
+      type: 'function_call_output',
+      call_id: id,
+      output: functionOutput([
+        { index: 0, mapsUrl: `https://maps.google.com/?cid=${id}`, rating: 4 },
+      ]),
+    },
+  ];
+  const items = [
+    { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Samstag?' }] },
+    say('Zwei Ideen zum Rausgehen:'),
+    ...suggest('a1', 'activity', 'Kletterwald'),
+    say('Und hier Restaurants in der Nähe:'),
+    ...suggest('r1', 'restaurant', 'Trattoria Lucia'),
+    say('Wann wollt ihr los?'),
+  ];
+
+  it('AC-031: after a reload text, activities, text, restaurants and the question stand in order', () => {
+    const [, answer] = messagesFromItems(items, { blocks: true });
+    expect(
+      answer?.blocks?.map((block) =>
+        block.type === 'text'
+          ? block.text
+          : block.type === 'cards'
+            ? block.cards[0]?.name
+            : block.type,
+      ),
+    ).toEqual([
+      'Zwei Ideen zum Rausgehen:',
+      'Kletterwald',
+      'Und hier Restaurants in der Nähe:',
+      'Trattoria Lucia',
+      'Wann wollt ihr los?',
+    ]);
+    const cards = answer?.blocks?.filter((block) => block.type === 'cards');
+    expect(cards?.[0]?.type === 'cards' && cards[0].cards[0]?.mapsUrl).toBe(
+      'https://maps.google.com/?cid=a1',
+    );
+  });
+
+  it('AC-031: a client that does not ask for the order gets the message as before', () => {
+    const [, answer] = messagesFromItems(items);
+    expect(answer?.blocks).toBeUndefined();
+    expect(answer?.text).toContain('Wann wollt ihr los?');
+  });
+
+  it('AC-031: while streaming, the events build the same order; placeholders become the cards', () => {
+    const card = parseSuggestionsArgs(JSON.stringify({ title: null, items: [item()] }))!.cards;
+    let blocks = appendStreamBlock([], { type: 'text', delta: 'Zwei ' }, 0);
+    blocks = appendStreamBlock(blocks, { type: 'text', delta: 'Ideen:' }, 0);
+    blocks = appendStreamBlock(blocks, { type: 'cards_pending' }, 0);
+    blocks = appendStreamBlock(blocks, { type: 'cards', cards: card, followUps: [] }, 0);
+    blocks = appendStreamBlock(blocks, { type: 'text', delta: 'Und ein Vorschlag:' }, 0);
+    blocks = appendStreamBlock(
+      blocks,
+      { type: 'extra', extra: { kind: 'images', id: 'i', images: [] } as never },
+      0,
+    );
+    blocks = appendStreamBlock(
+      blocks,
+      {
+        type: 'step',
+        step: { id: 's', kind: 'tool', label: 'x', details: [], status: 'done' } as never,
+      },
+      1,
+    );
+    expect(blocks.map((block) => block.type)).toEqual(['text', 'cards', 'text', 'extra']);
+    expect(blocks[0]).toEqual({ type: 'text', text: 'Zwei Ideen:' });
+    expect(blocks[1]).toMatchObject({ type: 'cards', pending: false });
+    expect(blocks[3]).toEqual({ type: 'extra', index: 0 });
+  });
+
+  it('an answer from an older server shows text, then extras, then cards', () => {
+    const card = parseSuggestionsArgs(JSON.stringify({ title: 'Mitte', items: [item()] }))!.cards;
+    expect(
+      legacyBlocks({
+        text: 'Hallo',
+        cards: card,
+        cardsTitle: 'Mitte',
+        extras: [{}, {}] as never[],
+      }).map((block) => block.type),
+    ).toEqual(['text', 'extra', 'extra', 'cards']);
   });
 });

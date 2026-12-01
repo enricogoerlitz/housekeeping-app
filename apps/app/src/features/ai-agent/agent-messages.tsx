@@ -1,5 +1,12 @@
 import { useAgentProposalData } from '@housekeeping/api';
-import { answerBlocks, badgeLabel, namedEntity, stepLine } from '@housekeeping/core';
+import {
+  answerBlocks,
+  badgeLabel,
+  namedEntity,
+  stepLine,
+  type AgentBlock,
+  type AgentExtra,
+} from '@housekeeping/core';
 import {
   Chip,
   IconButton,
@@ -162,6 +169,49 @@ function AnswerText(props: { text: string; streaming: boolean; testID: string })
   );
 }
 
+/** Each block with its number among the blocks of its kind (for the test ids). */
+function orderedBlocks(blocks: readonly AgentBlock[]): { block: AgentBlock; nth: number }[] {
+  const seen: Record<string, number> = {};
+  return blocks.map((block) => {
+    const nth = seen[block.type] ?? 0;
+    seen[block.type] = nth + 1;
+    return { block, nth };
+  });
+}
+
+/** A proposal, a recipe draft, images or entities in the answer (spec 0067, step B). */
+function AnswerExtra(props: {
+  extra: AgentExtra;
+  loaded: boolean;
+  onMore?: () => void;
+  testID: string;
+}) {
+  const { extra, testID: id } = props;
+  switch (extra.kind) {
+    case 'proposal':
+      return (
+        <AgentProposalCard
+          proposal={extra.proposal}
+          loaded={props.loaded}
+          onMore={props.onMore}
+          testID={id}
+        />
+      );
+    case 'recipe_change':
+      return <AgentRecipeChangeCard extra={extra} testID={id} />;
+    case 'week_fill':
+      return <AgentWeekFillCard extra={extra} loaded={props.loaded} testID={id} />;
+    case 'recipe_draft':
+      return <AgentRecipeDraftCard reply={extra.reply} testID={id} />;
+    case 'image':
+      return <AgentImageCard extra={extra} loaded={props.loaded} testID={id} />;
+    case 'images':
+      return <AgentImagesRow extra={extra} testID={id} />;
+    case 'entities':
+      return <AgentEntities extra={extra} testID={id} />;
+  }
+}
+
 function Answer(props: {
   turn: ChatTurn;
   onFollowUp: (text: string) => void;
@@ -201,79 +251,64 @@ function Answer(props: {
           Agent antwortet gerade … deine Nachricht geht danach.
         </Text>
       ) : null}
-      {turn.text ? (
-        <AnswerText
-          text={turn.text}
-          streaming={turn.status === 'streaming'}
-          testID={`${testID}-text`}
-        />
-      ) : null}
-      {turn.extras.map((extra, index) => {
-        const id = `${testID}-extra-${index}`;
-        switch (extra.kind) {
-          case 'proposal':
-            return (
-              <AgentProposalCard
-                key={extra.proposal.id}
-                proposal={extra.proposal}
-                loaded={turn.loaded === true}
-                onMore={
-                  props.followUpsEnabled ? () => props.onFollowUp('Weitere prüfen') : undefined
-                }
-                testID={id}
-              />
-            );
-          case 'recipe_change':
-            return <AgentRecipeChangeCard key={extra.id} extra={extra} testID={id} />;
-          case 'week_fill':
-            return (
-              <AgentWeekFillCard
-                key={extra.id}
-                extra={extra}
-                loaded={turn.loaded === true}
-                testID={id}
-              />
-            );
-          case 'recipe_draft':
-            return <AgentRecipeDraftCard key={extra.id} reply={extra.reply} testID={id} />;
-          case 'image':
-            return (
-              <AgentImageCard
-                key={extra.id}
-                extra={extra}
-                loaded={turn.loaded === true}
-                testID={id}
-              />
-            );
-          case 'images':
-            return <AgentImagesRow key={extra.id} extra={extra} testID={id} />;
-          case 'entities':
-            return <AgentEntities key={extra.id} extra={extra} testID={id} />;
+      {/* Spec 0069, REQ-026: text, cards and extras in the order the agent sent them. */}
+      {orderedBlocks(turn.blocks).map(({ block, nth }, position) => {
+        if (block.type === 'text') {
+          return (
+            <AnswerText
+              key={`text-${position}`}
+              text={block.text}
+              streaming={turn.status === 'streaming'}
+              testID={nth === 0 ? `${testID}-text` : `${testID}-text-${nth}`}
+            />
+          );
         }
+        if (block.type === 'cards') {
+          const id = nth === 0 ? testID : `${testID}-cards-${nth}`;
+          return (
+            <View key={`cards-${position}`} style={{ gap: 12 }}>
+              {/* The carousel runs to the screen edge on phones; the first card stays in line with the text. */}
+              <View style={isPhone ? { marginRight: -theme.shape.gutter } : null}>
+                <ScrollRow
+                  gap={10}
+                  contentStyle={{
+                    alignItems: 'stretch',
+                    paddingRight: isPhone ? theme.shape.gutter : 0,
+                  }}
+                  testID={nth === 0 ? `${testID}-cards` : id}
+                >
+                  {block.cards.length > 0
+                    ? block.cards.map((card) => (
+                        <PlaceCard
+                          key={card.index}
+                          card={card}
+                          testID={`${id}-card-${card.index}`}
+                        />
+                      ))
+                    : [0, 1].map((index) => (
+                        <PlaceCardSkeleton key={index} testID={`${id}-skeleton-${index}`} />
+                      ))}
+                </ScrollRow>
+              </View>
+              {block.cards.length === 0 ? (
+                <Text variant="small" color="muted">
+                  Vorschläge werden geladen · dauert meist 15–25 Sekunden
+                </Text>
+              ) : null}
+            </View>
+          );
+        }
+        const extra = turn.extras[block.index];
+        return extra ? (
+          <AnswerExtra
+            key={`extra-${block.index}`}
+            extra={extra}
+            loaded={turn.loaded === true}
+            onMore={props.followUpsEnabled ? () => props.onFollowUp('Weitere prüfen') : undefined}
+            testID={`${testID}-extra-${block.index}`}
+          />
+        ) : null;
       })}
-      {turn.cards.length > 0 || turn.cardsPending ? (
-        // The carousel runs to the screen edge on phones; the first card stays in line with the text.
-        <View style={isPhone ? { marginRight: -theme.shape.gutter } : null}>
-          <ScrollRow
-            gap={10}
-            contentStyle={{ alignItems: 'stretch', paddingRight: isPhone ? theme.shape.gutter : 0 }}
-            testID={`${testID}-cards`}
-          >
-            {turn.cards.length > 0
-              ? turn.cards.map((card) => (
-                  <PlaceCard key={card.index} card={card} testID={`${testID}-card-${card.index}`} />
-                ))
-              : [0, 1].map((index) => (
-                  <PlaceCardSkeleton key={index} testID={`${testID}-skeleton-${index}`} />
-                ))}
-          </ScrollRow>
-        </View>
-      ) : null}
-      {turn.cardsPending && turn.cards.length === 0 ? (
-        <Text variant="small" color="muted">
-          Vorschläge werden geladen · dauert meist 15–25 Sekunden
-        </Text>
-      ) : null}
       {turn.sources.length > 0 ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}

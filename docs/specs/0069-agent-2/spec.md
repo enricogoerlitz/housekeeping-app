@@ -287,7 +287,7 @@ Recherche. Ergänzungen:
   öffnen und schließen, während der Antwort scrollen und Karten antippen, um Springen, Hängen und Doppel-Scrollen zu
   finden (gilt für jede Aufgabe dieser Spec).
 - Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
-- Aufgaben: [ ] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
+- Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
 
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
@@ -358,3 +358,14 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   großer Haushalt mit Zahlen aus dem Seed, SF1–SF3 Schutzfilter, RF1 Reihenfolge, UM1 Umfrage); der Läufer braucht
   für „household“ und „order“ noch eine Erweiterung (AG6).
 - AG1, Recherche: Tabelle oben (Aufgabe 23).
+- AG2, Reihenfolge (AC-031): Antworten haben Teile (`blocks`: Text, Kartensatz, Extra) in der Reihenfolge, in der
+  der Agent sie schickt; beim Streamen baut `appendStreamBlock` sie aus den Ereignissen, nach dem Neuladen
+  `messagesFromItems(…, { blocks: true })` aus den Foundry-Items – mehrere Kartensätze bleiben getrennt (vorher
+  überschrieb der zweite den ersten). Nur ein Client, der `load` mit `blocks` ruft, bekommt sie; 2026.11.7 bekommt die
+  Antwort wie bisher (strenges Schema). Tests: `ai-agent.test.ts` (4 Fälle, rot gezeigt), `handler.test.ts` (load mit
+  und ohne `blocks`, rot gezeigt: 400), `rundgang-agent-reihenfolge-0069.spec.ts` (gestreamt und nach Neuladen),
+  dazu die vier Agent-e2e-Dateien von 0066–0068 grün. Geprüft Desktop hell, Handy dunkel.
+- AG2, REQ-012: `load` liest die neuesten Items (bis 2.000 statt der ältesten 500) und gibt die neuesten 200
+  Nachrichten zurück – lange Chats zeigen ihr Ende und alle Werkzeugaufrufe (`handler.test.ts`, 250 Nachrichten;
+  zusammen mit dem Code geschrieben, nicht vorher rot). Das „endlose Laden“ am Desktop ließ sich ohne den betroffenen Chat nicht nachstellen; der Client bricht
+  nach 30 s mit Fehler und „Nochmal“ ab. OFFEN: tritt es wieder auf, Chat-ID notieren.

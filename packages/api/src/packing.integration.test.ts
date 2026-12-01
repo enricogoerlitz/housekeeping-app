@@ -180,5 +180,6 @@ describe.skipIf(!enabled)('spec 0012: packing without network in the local stack
       await enrico.client.auth.signOut();
       await nadja.client.auth.signOut();
     }
-  });
+    // Two devices and several full syncs; Test-Nadja's include "Großhaushalt" (spec 0069, REQ-022).
+  }, 20_000);
 });

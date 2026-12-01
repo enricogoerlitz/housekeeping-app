@@ -355,7 +355,13 @@ export const AgentSendRequestSchema = z
 
 export const AgentRequestSchema = z.discriminatedUnion('action', [
   AgentSendRequestSchema,
-  z.strictObject({ action: z.literal('load'), householdId: Uuid, chatId: Uuid }),
+  z.strictObject({
+    action: z.literal('load'),
+    householdId: Uuid,
+    chatId: Uuid,
+    /** Spec 0069, REQ-026: the client shows the parts of an answer in their order. */
+    blocks: z.literal(true).optional(),
+  }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
   z.strictObject({ action: z.literal('purge'), householdId: Uuid }),
@@ -1134,6 +1140,88 @@ export function createSseParser(): { push(chunk: string): unknown[] } {
 
 // ---------- A stored conversation ----------
 
+/** Most parts of one answer in their order (spec 0069, REQ-026). */
+const MAX_BLOCKS = 60;
+
+/**
+ * One part of an answer in the order the agent sent it (spec 0069, REQ-026): its text, a set of
+ * cards (pending while they are built), or one of its extras by position in `extras`.
+ */
+export const AgentBlockSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('text'), text: z.string().max(40_000) }),
+  z.strictObject({
+    type: z.literal('cards'),
+    cards: z.array(AgentCardSchema).max(AGENT_LIMITS.cards),
+    title: z.string().max(AGENT_LIMITS.title).optional(),
+    pending: z.boolean().optional(),
+  }),
+  z.strictObject({ type: z.literal('extra'), index: z.number().int().min(0).max(MAX_EXTRAS) }),
+]);
+export type AgentBlock = z.infer<typeof AgentBlockSchema>;
+
+/**
+ * The parts of a streaming answer after one more event (REQ-026, AC-031): text continues the last
+ * text, cards and extras stand where they came; `extrasBefore` is how many extras the answer had.
+ */
+export function appendStreamBlock(
+  blocks: readonly AgentBlock[],
+  event: AgentStreamEvent,
+  extrasBefore: number,
+): AgentBlock[] {
+  const last = blocks.at(-1);
+  const rest = blocks.slice(0, -1);
+  const add = (block: AgentBlock) =>
+    blocks.length < MAX_BLOCKS ? [...blocks, block] : [...blocks];
+  switch (event.type) {
+    case 'text':
+      if (!event.delta) return [...blocks];
+      return last?.type === 'text'
+        ? [...rest, { type: 'text', text: last.text + event.delta }]
+        : add({ type: 'text', text: event.delta });
+    case 'cards_pending':
+      return last?.type === 'cards' && last.pending
+        ? [...blocks]
+        : add({ type: 'cards', cards: [], pending: true });
+    case 'cards': {
+      const block: AgentBlock = {
+        type: 'cards',
+        cards: event.cards,
+        ...(event.title ? { title: event.title } : {}),
+        pending: false,
+      };
+      let pending = -1;
+      blocks.forEach((entry, index) => {
+        if (entry.type === 'cards' && entry.pending) pending = index;
+      });
+      if (pending < 0) return add(block);
+      return blocks.map((entry, index) => (index === pending ? block : entry));
+    }
+    case 'extra':
+      return add({ type: 'extra', index: extrasBefore });
+    default:
+      return [...blocks];
+  }
+}
+
+/** An answer of a server without the order: its text, then its extras, then its cards. */
+export function legacyBlocks(
+  message: Pick<AgentMessage, 'text' | 'cards' | 'cardsTitle' | 'extras'>,
+): AgentBlock[] {
+  return [
+    ...(message.text ? [{ type: 'text' as const, text: message.text }] : []),
+    ...message.extras.map((_, index) => ({ type: 'extra' as const, index })),
+    ...(message.cards.length > 0
+      ? [
+          {
+            type: 'cards' as const,
+            cards: message.cards,
+            ...(message.cardsTitle ? { title: message.cardsTitle } : {}),
+          },
+        ]
+      : []),
+  ];
+}
+
 export const AgentMessageSchema = z.strictObject({
   role: z.enum(['user', 'assistant']),
   text: z.string().max(40_000),
@@ -1146,6 +1234,8 @@ export const AgentMessageSchema = z.strictObject({
   steps: z.array(AgentStepSchema).max(AGENT_LIMITS.steps),
   /** Spec 0067, step B. */
   extras: z.array(AgentExtraSchema).max(MAX_EXTRAS),
+  /** Spec 0069, REQ-026: only for a client that asks for it (`load` with `blocks`). */
+  blocks: z.array(AgentBlockSchema).max(MAX_BLOCKS).optional(),
 });
 export type AgentMessage = z.infer<typeof AgentMessageSchema>;
 
@@ -1185,11 +1275,18 @@ export function messagesFromItems(
   options: {
     /** Spec 0067: the step of a household tool call from its arguments and its output. */
     toolStep?: (name: string, args: string, output: string, id: string) => AgentStep;
+    /** Spec 0069, REQ-026: the parts of each answer in their order. */
+    blocks?: boolean;
   } = {},
 ): AgentMessage[] {
   const messages: AgentMessage[] = [];
   let answer: AgentMessage | undefined;
   const callOf = new Map<string, AgentMessage>();
+  const blockOf = new Map<string, Extract<AgentBlock, { type: 'cards' }>>();
+  const addBlock = (message: AgentMessage, block: AgentBlock) => {
+    if (options.blocks && message.blocks && message.blocks.length < MAX_BLOCKS)
+      message.blocks.push(block);
+  };
   const toolCalls = new Map<string, { message: AgentMessage; name: string; args: string }>();
   // Spec 0067, step B: calls of the proposal tools, with the person's message of their turn.
   const proposalCalls = new Map<
@@ -1199,7 +1296,7 @@ export function messagesFromItems(
   let asked = '';
   const answerNow = () => {
     if (!answer) {
-      answer = emptyAnswer();
+      answer = options.blocks ? { ...emptyAnswer(), blocks: [] } : emptyAnswer();
       messages.push(answer);
     }
     return answer;
@@ -1239,6 +1336,7 @@ export function messagesFromItems(
           : written;
       const current = answerNow();
       current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
+      if (text) addBlock(current, { type: 'text', text: text.slice(0, 40_000) });
       const sources = sourcesOf(parts.flatMap((part) => list(part?.annotations)));
       const hosts = new Set(current.sources.map((source) => source.host));
       current.sources = [
@@ -1271,8 +1369,17 @@ export function messagesFromItems(
       current.cards = parsed.cards;
       current.followUps = parsed.followUps;
       if (parsed.title) current.cardsTitle = parsed.title;
+      const block: Extract<AgentBlock, { type: 'cards' }> = {
+        type: 'cards',
+        cards: parsed.cards,
+        ...(parsed.title ? { title: parsed.title } : {}),
+      };
+      addBlock(current, block);
       const callId = str(item.call_id);
-      if (callId) callOf.set(callId, current);
+      if (callId) {
+        callOf.set(callId, current);
+        blockOf.set(callId, block);
+      }
     } else if (type === 'function_call' && isProposalTool(str(item.name) ?? '')) {
       const callId = str(item.call_id);
       if (callId)
@@ -1293,8 +1400,12 @@ export function messagesFromItems(
     } else if (type === 'function_call_output') {
       const callId = str(item.call_id) ?? '';
       const target = callOf.get(callId);
-      if (target)
-        target.cards = mergeCards(target.cards, parseFunctionOutput(str(item.output) ?? ''));
+      if (target) {
+        const enrichments = parseFunctionOutput(str(item.output) ?? '');
+        target.cards = mergeCards(target.cards, enrichments);
+        const block = blockOf.get(callId);
+        if (block) block.cards = mergeCards(block.cards, enrichments);
+      }
       const proposal = proposalCalls.get(callId);
       if (proposal) {
         const output = str(item.output) ?? '';
@@ -1310,8 +1421,10 @@ export function messagesFromItems(
           else proposal.message.steps.splice(web, 0, step);
         }
         const extra = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        if (extra && proposal.message.extras.length < MAX_EXTRAS)
+        if (extra && proposal.message.extras.length < MAX_EXTRAS) {
+          addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });
           proposal.message.extras.push(extra);
+        }
       }
       const call = toolCalls.get(callId);
       if (call && options.toolStep && call.message.steps.length < AGENT_LIMITS.steps) {

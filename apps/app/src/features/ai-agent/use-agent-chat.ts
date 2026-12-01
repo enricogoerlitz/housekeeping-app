@@ -5,9 +5,11 @@ import {
   loadAgentChat,
   sendAgentMessage,
 } from '@housekeeping/api';
+import { appendStreamBlock, legacyBlocks } from '@housekeeping/core';
 import type {
   AgentAttachment,
   AgentBadgeSlug,
+  AgentBlock,
   AgentCard,
   AgentExtra,
   AgentMessage,
@@ -36,6 +38,8 @@ export interface ChatTurn {
   steps: AgentStep[];
   /** Spec 0067, step B: proposals, recipe drafts and images of an answer. */
   extras: AgentExtra[];
+  /** Spec 0069, REQ-026: text, cards and extras in the order the agent sent them. */
+  blocks: AgentBlock[];
   /** Loaded from "Verlauf": its proposals are shown, not applied again. */
   loaded?: boolean;
   /** `waiting`: another answer runs in this chat, this one starts after it (AC-024). */
@@ -77,6 +81,7 @@ function turn(role: ChatTurn['role'], text: string, status: ChatTurn['status']):
     sources: [],
     steps: [],
     extras: [],
+    blocks: role === 'assistant' && text ? [{ type: 'text', text }] : [],
     status,
   };
 }
@@ -91,6 +96,7 @@ function loadedTurn(message: AgentMessage): ChatTurn {
     sources: message.sources,
     steps: message.steps,
     extras: message.extras,
+    blocks: message.blocks ?? legacyBlocks(message),
     loaded: true,
     ...(message.attachments ? { attachments: message.attachments } : {}),
   };
@@ -120,7 +126,19 @@ async function waitWhileAnswering(chatId: Id, signal: AbortSignal): Promise<void
   }
 }
 
+/** Placeholders of cards that never came (stopped, failed or done without them). */
+function withoutPending(blocks: readonly AgentBlock[]): AgentBlock[] {
+  return blocks.filter(
+    (block) => !(block.type === 'cards' && block.pending && !block.cards.length),
+  );
+}
+
 function applyEvent(current: ChatTurn, event: AgentStreamEvent): ChatTurn {
+  const blocks = appendStreamBlock(current.blocks, event, current.extras.length);
+  return applyFields({ ...current, blocks }, event);
+}
+
+function applyFields(current: ChatTurn, event: AgentStreamEvent): ChatTurn {
   switch (event.type) {
     case 'text':
       return { ...current, text: current.text + event.delta };
@@ -150,6 +168,7 @@ function applyEvent(current: ChatTurn, event: AgentStreamEvent): ChatTurn {
         ...current,
         status: 'done',
         cardsPending: false,
+        blocks: withoutPending(current.blocks),
         steps: current.steps.map((step) => ({ ...step, status: 'done' })),
       };
     default:
@@ -301,7 +320,12 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
       run()
         .then(() => {
           if (controller.signal.aborted)
-            update((current) => ({ ...current, status: 'stopped', cardsPending: false }));
+            update((current) => ({
+              ...current,
+              status: 'stopped',
+              cardsPending: false,
+              blocks: withoutPending(current.blocks),
+            }));
           else
             update((current) =>
               current.status === 'streaming' || current.status === 'waiting'
@@ -314,9 +338,12 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             ...current,
             status: 'error',
             cardsPending: false,
+            blocks: withoutPending(current.blocks),
             error: aiErrorMessage(error),
             // Review D: Azure's canned English refusal never stays; the hint says it in German.
-            ...(error instanceof AiError && error.reason === 'blocked' ? { text: '' } : {}),
+            ...(error instanceof AiError && error.reason === 'blocked'
+              ? { text: '', blocks: [] }
+              : {}),
           })),
         )
         .finally(() => {
