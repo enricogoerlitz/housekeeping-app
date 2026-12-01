@@ -155,7 +155,7 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 - [x] 4. Scrollen im Freiraum (AC-006)
 - [x] 5. Mehrzeilige Felder ziehbar (AC-009)
 - [x] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
-- [ ] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
+- [x] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
 - [ ] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
 - [ ] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
@@ -173,3 +173,8 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
   desktop). Auf der Karte oben links „Eintrag öffnen“ (Kalendersymbol) und bei einer Notiz das Notiz-Symbol: mit der
   Maus zeigt Darüberfahren die Notiz, Tippen heftet sie an, erneutes Tippen schließt; Bild und Titel öffnen weiter das
   Rezept/den Ort. Geprüft Desktop hell, Handy dunkel.
+- Aufgabe 7: `recipe-editor.test.ts` (`renameIngredientGroup`, AC-010, rot gezeigt), `rundgang-rezept-0074.spec.ts`
+  (AC-010, AC-011 rot: `recipe-import-empty` fehlte; AC-012) grün, dazu `rundgang-rezeptseite-0056`,
+  `rundgang-unfertige-rezepte-0061`, `rundgang-ki-fenster-0055` grün. Stift neben dem Gruppennamen im Bearbeiten-Modus;
+  ein geleerter Name löst die Gruppe auf. „+ Zutat“ unter jeder Gruppe der Rezeptseite. „Rezept importieren“ im ⋯ und
+  unter „Noch keine Zutaten.“ öffnet den Bearbeiten-Modus mit „Mit KI ausfüllen“ auf „Prompt“.

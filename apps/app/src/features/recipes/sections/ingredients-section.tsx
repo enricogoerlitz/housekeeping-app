@@ -11,6 +11,7 @@ import {
   addVariant,
   chooseRowArticle,
   groupIngredients,
+  groupProblem,
   ingredientLine,
   ingredientSections,
   ingredientsForVariant,
@@ -20,6 +21,7 @@ import {
   readViewSave,
   removeIngredient,
   removeVariant,
+  renameIngredientGroup,
   renameVariant,
   rowArticleName,
   scaleAmount,
@@ -57,6 +59,7 @@ import { ArticleSheet } from '@/features/articles/article-sheet';
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { features } from '@/lib/features';
 
 import { IngredientSheet } from '../ingredient-sheet';
 import { IngredientsPasteSheet } from '../ingredients-paste-sheet';
@@ -140,7 +143,7 @@ function IngredientsRead(props: {
   // "+ Zutat" and "Mehrere einfügen" save at once (spec 0056, REQ-001, REQ-002): the window works
   // on the section as stored when it opened.
   const [adding, setAdding] = useState<
-    { kind: 'row' | 'paste'; base: IngredientsDraft } | undefined
+    { kind: 'row' | 'paste'; base: IngredientsDraft; group?: string; variantId?: Id } | undefined
   >();
   // ⋯ → "Artikel bearbeiten" (spec 0007, AC-007) and, from there, "Zusammenführen" (REQ-007).
   const [articleFor, setArticleFor] = useState<Id | undefined>();
@@ -155,9 +158,9 @@ function IngredientsRead(props: {
     openKeyboardNow();
     editor.start({ kind: 'ingredient', key: ingredient.id });
   };
-  const add = (kind: 'row' | 'paste') => {
+  const add = (kind: 'row' | 'paste', group?: string, variantId?: Id) => {
     openKeyboardNow();
-    setAdding({ kind, base: editor.stored().ingredients });
+    setAdding({ kind, base: editor.stored().ingredients, group, variantId });
   };
   // The rows that can be saved go at once; orange ones open the edit mode afterwards (AC-008).
   // A hint (offline) keeps the window open with what was typed (AC-003).
@@ -218,7 +221,24 @@ function IngredientsRead(props: {
         </View>
       ) : null}
       {ingredients.length === 0 ? (
-        <Text color="muted">Noch keine Zutaten.</Text>
+        <Stack gap={4} style={{ alignItems: 'flex-start' }}>
+          <Text color="muted">Noch keine Zutaten.</Text>
+          {features.aiRecipes && recipe.kind === 'recipe' ? (
+            // Spec 0074, REQ-009: a link or a text fills the draft, saved with „Speichern“.
+            <Button
+              label="Rezept importieren"
+              icon="download"
+              variant="link"
+              onPress={() => {
+                openKeyboardNow();
+                editor.start({ kind: 'import' });
+              }}
+              disabled={online.disabled}
+              hint={online.hint}
+              testID="recipe-import-empty"
+            />
+          ) : null}
+        </Stack>
       ) : (
         groupIngredients(ingredients).map((part) => (
           <View
@@ -293,6 +313,28 @@ function IngredientsRead(props: {
                 />
               ))}
             </List>
+            {part.group ? (
+              // Spec 0074, AC-012: "+ Zutat" under its group, without the edit mode.
+              <Button
+                label="Zutat"
+                icon="plus"
+                variant="link"
+                size="sm"
+                accessibilityLabel={`Zutat zu „${part.group}“ hinzufügen`}
+                onPress={() =>
+                  add(
+                    'row',
+                    part.group,
+                    part.items.every((item) => item.variantId !== undefined)
+                      ? variantId
+                      : undefined,
+                  )
+                }
+                disabled={online.disabled}
+                hint={online.hint}
+                testID={`recipe-read-add-ingredient-${part.group}`}
+              />
+            ) : null}
           </View>
         ))
       )}
@@ -325,6 +367,8 @@ function IngredientsRead(props: {
           draft={adding.base}
           servingsNote={`für ${servingsLabel(recipe.servings)}`}
           savesAtOnce
+          group={adding.group}
+          variantId={adding.variantId}
           onApply={(next) => saveAdded(next, adding.base)}
           onClose={() => setAdding(undefined)}
         />
@@ -386,7 +430,8 @@ type FieldsSheet =
   | { kind: 'row'; key?: string }
   | { kind: 'paste' }
   | { kind: 'copy' }
-  | { kind: 'variant'; id?: Id };
+  | { kind: 'variant'; id?: Id }
+  | { kind: 'group'; variantId?: Id; group: string };
 
 /** The window the edit mode opened with ("+ Zutat", ⋯ "Zutat bearbeiten" in the read view). */
 function sheetOf(intent: PageEditor['intent']): FieldsSheet | undefined {
@@ -499,7 +544,27 @@ function IngredientsFields(props: {
               const keys = part.items.map((row) => row.key);
               return (
                 <View key={part.group ?? ''}>
-                  {part.group ? <GroupLabel>{part.group}</GroupLabel> : null}
+                  {part.group ? (
+                    <Row gap={4} style={{ alignItems: 'flex-end' }}>
+                      <GroupLabel>{part.group}</GroupLabel>
+                      {/* Spec 0074, AC-010: the group's name changes for all its rows. */}
+                      <IconButton
+                        icon="pencil"
+                        size={32}
+                        touchFrame
+                        color="muted"
+                        label={`Gruppe „${part.group}“ umbenennen`}
+                        onPress={() =>
+                          setSheet({
+                            kind: 'group',
+                            variantId: section.variantId,
+                            group: part.group ?? '',
+                          })
+                        }
+                        testID={`recipe-group-rename-${part.group}`}
+                      />
+                    </Row>
+                  ) : null}
                   <ReorderList
                     items={part.items.map((row) => ({
                       key: row.key,
@@ -652,6 +717,21 @@ function IngredientsFields(props: {
             setSheet(undefined);
           }}
           onClose={() => setSheet(undefined)}
+        />
+      ) : null}
+      {sheet?.kind === 'group' ? (
+        <TextSheet
+          title="Gruppe umbenennen"
+          label="Name"
+          placeholder="z. B. Tomatensoße"
+          initial={sheet.group}
+          check={groupProblem}
+          onApply={(name) => {
+            set(renameIngredientGroup(draft, sheet.variantId, sheet.group, name));
+            setSheet(undefined);
+          }}
+          onClose={() => setSheet(undefined)}
+          testID="recipe-group-sheet"
         />
       ) : null}
       {variantSheet ? (

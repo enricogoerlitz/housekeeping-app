@@ -30,6 +30,7 @@ import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
 import { originFor, usePageParams } from '@/lib/url-state';
 import { useBrowseSwipe } from '@/lib/browse-order';
+import { features } from '@/lib/features';
 
 import { AddToCollectionSheet } from './add-to-collection-sheet';
 import { unsavedRecipe } from './ai-draft';
@@ -246,6 +247,9 @@ function RecipeDetailBody(props: {
         recipe={recipe}
         onDelete={remove}
         onAddToCollection={() => setAddingToCollection(true)}
+        {...(features.aiRecipes && recipe.kind === 'recipe'
+          ? { onImport: () => editor.start({ kind: 'import' }) }
+          : {})}
       />
       {deleteDialog}
     </>

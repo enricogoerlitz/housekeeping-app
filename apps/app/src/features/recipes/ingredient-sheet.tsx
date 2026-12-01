@@ -14,6 +14,7 @@ import {
   validateArticleDraft,
   type Article,
   type DraftArticle,
+  type Id,
   type IngredientRow,
   type IngredientsDraft,
   type ShoppingRule,
@@ -90,6 +91,9 @@ export function IngredientSheet(props: {
   servingsNote?: string;
   /** The read view saves with "Übernehmen" (spec 0056, REQ-001): a new article is created then. */
   savesAtOnce?: boolean;
+  /** "+ Zutat" under a group of the read view: the new row starts in it (spec 0074, AC-012). */
+  group?: string;
+  variantId?: Id;
   onApply: (draft: IngredientsDraft, rowKey: string) => void;
   onClose: () => void;
 }) {
@@ -107,8 +111,8 @@ export function IngredientSheet(props: {
   const [ruleChosen, setRuleChosen] = useState(false);
   const [shoppingNote, setShoppingNote] = useState(row?.shoppingNote ?? '');
   const [prepNote, setPrepNote] = useState(row?.prepNote ?? '');
-  const [variant, setVariant] = useState<string>(row?.variantId ?? BASE);
-  const [group, setGroup] = useState(row?.group ?? '');
+  const [variant, setVariant] = useState<string>(row?.variantId ?? props.variantId ?? BASE);
+  const [group, setGroup] = useState(row?.group ?? props.group ?? '');
   const [articleError, setArticleError] = useState<string | undefined>();
   const search = useArticleSearch(query);
 
