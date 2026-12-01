@@ -13,7 +13,7 @@ metadata:
 instructions_file: household-agent.md
 definition:
   kind: prompt
-  model: gpt-5.6-luna
+  model: gpt-5.6-luna-hk
   reasoning:
     effort: low
   tools:
