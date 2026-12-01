@@ -24,6 +24,7 @@ import {
   Icon,
   Row,
   Section,
+  Sheet,
   Surface,
   Text,
   useTheme,
@@ -266,8 +267,7 @@ function PlannedCard(props: {
 }) {
   const theme = useTheme();
   const badge = badgeFor(props.entry, props.collection === true);
-  const [notePinned, setNotePinned] = useState(false);
-  const [noteHovered, setNoteHovered] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const note = props.entry.notes;
   const content = (
     <Surface padding={0} style={{ overflow: 'hidden', flex: 1 }}>
@@ -340,48 +340,43 @@ function PlannedCard(props: {
           {note ? (
             <CircleButton
               icon="sticky-note"
-              label={`Notiz: ${note}`}
-              onPress={() => {
-                // A tap pins the Notiz, the next closes it (a mouse showed it on hover already).
-                if (notePinned) setNoteHovered(false);
-                setNotePinned(!notePinned);
-              }}
-              onHover={setNoteHovered}
+              label="Notiz anzeigen"
+              onPress={() => setNoteOpen(true)}
               testID={`today-note-${props.entry.id}`}
             />
           ) : null}
         </View>
       ) : null}
-      {note && (notePinned || noteHovered) ? (
-        <Pressable
-          testID={`today-note-${props.entry.id}-text`}
-          accessibilityRole="button"
-          accessibilityLabel="Notiz schließen"
-          onPress={() => {
-            setNotePinned(false);
-            setNoteHovered(false);
-          }}
-          style={{
-            position: 'absolute',
-            top: 48,
-            left: 8,
-            right: 8,
-            paddingVertical: 8,
-            paddingHorizontal: 10,
-            borderRadius: theme.shape.radius.control,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surfaceRaised,
-            boxShadow: theme.colors.shadowRaised,
-          }}
+      {note ? (
+        // Enrico 01.12.: the whole Notiz in a window, on the phone and on the desktop alike.
+        <Sheet
+          visible={noteOpen}
+          onClose={() => setNoteOpen(false)}
+          title="Notiz"
+          size="s"
+          footer={
+            props.onEntry ? (
+              <Button
+                label="Eintrag öffnen"
+                variant="secondary"
+                icon="calendar-days"
+                onPress={() => {
+                  setNoteOpen(false);
+                  props.onEntry?.();
+                }}
+                testID="today-note-sheet-entry"
+              />
+            ) : undefined
+          }
+          testID="today-note-sheet"
         >
-          <Row gap={6} style={{ alignItems: 'flex-start' }}>
-            <Icon name="sticky-note" size={14} color="muted" />
-            <Text variant="small" numberOfLines={6} style={{ flex: 1 }}>
-              {note}
-            </Text>
-          </Row>
-        </Pressable>
+          <Text variant="caption" color="muted" numberOfLines={1}>
+            {props.title}
+          </Text>
+          <Text selectable testID="today-note-sheet-text">
+            {note}
+          </Text>
+        </Sheet>
       ) : null}
     </View>
   );
