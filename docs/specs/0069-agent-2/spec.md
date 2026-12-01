@@ -121,7 +121,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 ## Umsetzung
 
 - [ ] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
-- [ ] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004)
+- [x] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004) – eine Zeile, höheres Feld (Entscheidung 10)
 - [ ] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006)
 - [ ] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
@@ -250,7 +250,7 @@ Recherche. Ergänzungen:
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
 - Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
   Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
-  [ ] 22. Anhänge wie überall (REQ-013).
+  [x] 22. Anhänge wie überall (REQ-013).
 
 ## Nachtrag 30.11.2026 nachmittags (Enrico)
 
@@ -388,9 +388,17 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Zeichen, auch beim Neuladen ganz; darüber „Höchstens 300.000 Zeichen“ und Senden gesperrt (AC-026, AC-027).
   Tests: `controls.test.tsx` (AC-022, rot gezeigt), `ai-agent.test.ts` (AC-026/027, rot gezeigt), `handler.test.ts`
   (300.001 → 400), `rundgang-agent-eingabe-0069.spec.ts` (3 Fälle, Touch-Kontext fürs Handy) grün.
-- OFFEN (AG4, Aufgabe 2): REQ-002/AC-003 verlangt ein 3 Zeilen hohes leeres Feld, die composer polish vom 28.11.
-  (Enrico, Vorschau) ein Feld mit einer Zeile wie die Gemini-/ChatGPT-Apps. Annahme bis zur Antwort: es bleibt bei
-  einer Zeile, wächst bis 4,5 Zeilen. Aufgabe 2 bleibt offen.
+- Entscheidung 10 (Enrico 01.12., ersetzt AC-003 „3 Zeilen“): das Eingabefeld hat eine Textzeile, das Feld selbst ist
+  höher (56 pt) und schwebt wie bei Gemini (Bilder 10 und Gemini Web): Pille ohne Rand, weicher Schatten, keine
+  Leiste mit Linie darüber; am Desktop höchstens 680 px breit und mittig, mit Luft darunter. Es wächst weiter bis
+  4,5 Zeilen. Tests: `controls.test.tsx` und `shell.test.tsx` (je rot gezeigt). Desktop hell, Handy hell und dunkel
+  geprüft.
 - OFFEN (Entscheidung 8, `longChat` zählt die Länge): eine Schwelle in Zeichen ist nicht festgelegt; bis zur Antwort
   zählt der Hinweis weiter nur Nachrichten.
 - AC-029 (✕ an „/rezept-suche“) gehört zu den Slash-Suchen (Aufgabe 5, AG9) und wird dort gebaut.
+- AG5, Anhänge (REQ-013): Dateien, die man auf den Chat zieht oder einfügt, werden Anhänge wie mit „+“ – mehrere auf
+  einmal, Fotos und PDF, auch ein kopiertes Bild; während des Ziehens steht „Zum Anhängen loslassen“ über dem Feld.
+  Eine eingefügte Bildadresse (…/teller.jpg) und ein aus einer Webseite gezogenes Bild gehen als Bild (geladen über
+  `fetch-image` wie im Foto-Dialog); ein Seitenlink bleibt Text mit seinem Chip, ein gezogener Link ohne Bild landet
+  im Text. Tests: `drop-paste.test.tsx` (4, rot: Modul fehlte), `image-source.test.ts` (`imageLink`, rot gezeigt),
+  `rundgang-agent-anhaenge-0069.spec.ts` (3) grün. Desktop geprüft (Hinweis beim Ziehen).

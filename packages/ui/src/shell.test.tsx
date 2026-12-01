@@ -890,6 +890,23 @@ describe('ComposerBar', () => {
     expect(padding('normal')).toBe(10);
   });
 
+  it('spec 0069 (Gemini, review 0003 image 10): floating — no bar colour, no line above', () => {
+    render(
+      <>
+        <ComposerBar testID="floating" dense floating>
+          <Text>Nachricht</Text>
+        </ComposerBar>
+        <ComposerBar testID="bar">
+          <Text>Artikel</Text>
+        </ComposerBar>
+      </>,
+    );
+    const floating = screen.getByTestId('floating').style;
+    expect(floating.borderTopWidth === '' || floating.borderTopWidth === '0px').toBe(true);
+    expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(floating.backgroundColor);
+    expect(screen.getByTestId('bar').style.borderTopWidth).toBe('1px');
+  });
+
   it('wider screens too', () => {
     setWindow(...DESKTOP);
     render(

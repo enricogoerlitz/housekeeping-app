@@ -1,7 +1,9 @@
-import { useAiChats, useAppView } from '@housekeeping/api';
+import { loadPhotoFromAddress, useAiChats, useAppView } from '@housekeeping/api';
 import {
   addBadge,
   AGENT_LIMITS,
+  imageAddress,
+  imageLink,
   longChat,
   placeChipLabel,
   placeToSend,
@@ -17,6 +19,7 @@ import {
   IconButton,
   LoadingLines,
   useChatScroll,
+  useDropAndPaste,
   useFinePointer,
   useTheme,
   Screen,
@@ -65,6 +68,8 @@ import { useAgentChat } from './use-agent-chat';
 const OFFLINE_AGENT_HINT = 'Offline – für den Agent brauchst du Netz';
 /** One reading column on wide screens: text, cards and the input line up. */
 const CHAT_WIDTH = 920;
+/** Spec 0069 (Enrico 01.12., Gemini): the floating field stays narrower than the chat on wide screens. */
+const COMPOSER_WIDTH = 680;
 const DEVICE_PLACE: AgentPlace = { source: 'device', label: 'Aktueller Standort', radius: 'walk' };
 
 export function AgentScreen() {
@@ -216,22 +221,30 @@ export function AgentScreen() {
       () => input.current,
     );
 
+  // Several files of one drop are prepared at once; each takes the newest list when it is ready.
+  const attachmentsNow = useRef(attachments);
+  useEffect(() => {
+    attachmentsNow.current = attachments;
+  }, [attachments]);
   const addFile = (file: File) => {
     setAttachError(undefined);
-    if (attachments.length >= AGENT_LIMITS.attachments) return;
+    if (attachmentsNow.current.length >= AGENT_LIMITS.attachments) return;
     setPreparing(true);
     prepareAttachment(file).then(
       (picked) => {
         setPreparing(false);
-        const total = [...attachments, picked].reduce(
+        const current = attachmentsNow.current;
+        if (current.length >= AGENT_LIMITS.attachments) return;
+        const total = [...current, picked].reduce(
           (sum, entry) => sum + entry.attachment.dataUrl.length,
           0,
         );
-        if (total > AGENT_LIMITS.attachmentChars) setAttachError(ATTACHMENT_TOO_LARGE);
-        else
-          setAttachments((current) =>
-            current.length >= AGENT_LIMITS.attachments ? current : [...current, picked],
-          );
+        if (total > AGENT_LIMITS.attachmentChars) {
+          setAttachError(ATTACHMENT_TOO_LARGE);
+          return;
+        }
+        attachmentsNow.current = [...current, picked];
+        setAttachments(attachmentsNow.current);
       },
       (cause: unknown) => {
         setPreparing(false);
@@ -239,6 +252,32 @@ export function AgentScreen() {
       },
     );
   };
+
+  // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
+  // the image; the server loads it like the photo window does. A page link stays text.
+  const takeImageLink = (address: string, dropped: boolean) => {
+    const url = dropped ? imageAddress(address) : imageLink(address);
+    if (!url) return false;
+    setPreparing(true);
+    loadPhotoFromAddress(url).then(
+      (image) => {
+        setPreparing(false);
+        addFile(new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' }));
+      },
+      (cause: unknown) => {
+        setPreparing(false);
+        // A dropped link that is no image is just a link: it goes into the text.
+        if (dropped) setText((current) => [current.trim(), url].filter(Boolean).join(' '));
+        else setAttachError(cause instanceof Error ? cause.message : String(cause));
+      },
+    );
+    return true;
+  };
+  // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
+  const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
+    onFiles: (files) => files.forEach(addFile),
+    onText: (text, from) => takeImageLink(text, from === 'drop'),
+  });
 
   const newChat = () => {
     chat.reset();
@@ -330,13 +369,14 @@ export function AgentScreen() {
   const tooLong = text.trim().length > AGENT_LIMITS.message;
   const ready = (text.trim() !== '' || attachments.length > 0 || dictation.pending) && !tooLong;
   const composer = (
-    <ComposerBar testID="agent-composer" dense>
+    <ComposerBar testID="agent-composer" dense floating>
       <View
         style={{
           width: '100%',
-          maxWidth: CHAT_WIDTH - 2 * WIDE_GUTTER,
+          maxWidth: Math.min(COMPOSER_WIDTH, CHAT_WIDTH - 2 * WIDE_GUTTER),
           alignSelf: 'center',
-          paddingBottom: keyboard.open ? 0 : Math.max(0, bottom - 8),
+          // Spec 0069 (Gemini): on wide screens the field floats with room below it.
+          paddingBottom: keyboard.open ? 0 : isPhone ? Math.max(0, bottom - 8) : 16,
           gap: 8,
         }}
       >
@@ -401,6 +441,21 @@ export function AgentScreen() {
               onPress={clearInput}
               testID="agent-edit-cancel"
             />
+          </View>
+        ) : null}
+        {dragging ? (
+          <View
+            testID="agent-drop-hint"
+            style={{
+              borderWidth: 2,
+              borderStyle: 'dashed',
+              borderColor: theme.colors.accent,
+              borderRadius: theme.shape.radius.control,
+              paddingVertical: 14,
+              alignItems: 'center',
+            }}
+          >
+            <Text variant="smallStrong">Zum Anhängen loslassen – Fotos oder PDF</Text>
           </View>
         ) : null}
         {tooLong ? (

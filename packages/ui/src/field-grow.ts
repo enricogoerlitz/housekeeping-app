@@ -27,12 +27,13 @@ export function growHeight(input: {
 
 /**
  * The chat composer (`TextField composer`, spec 0067; Enrico 28.11.: the proportions of the
- * Gemini and ChatGPT apps): one rounded field 46 pt high at one line, "+" left and mic and send
- * right as 34 pt circles, 8 pt between them and the text, which is one step above body text.
+ * Gemini and ChatGPT apps): one rounded field at one line, "+" left and mic and send right as
+ * 34 pt circles, 8 pt between them and the text, which is one step above body text. Spec 0069
+ * (Enrico 01.12., Gemini, review 0003 image 10): one line of text, the field itself 56 pt high.
  */
 export const COMPOSER = {
   /** The whole field at one line, its border included. */
-  height: 46,
+  height: 56,
   /** "+", the microphone and "Senden". */
   button: 34,
   /** Between the controls and the text. */

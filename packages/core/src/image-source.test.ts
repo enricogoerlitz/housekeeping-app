@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { imageAddress, imageTypeOf, unsuitableImageAddress } from './image-source';
+import { imageAddress, imageLink, imageTypeOf, unsuitableImageAddress } from './image-source';
 
 const bytes = (...values: (number | string)[]) =>
   Uint8Array.from(
@@ -60,5 +60,21 @@ describe('unsuitableImageAddress (spec 0039, AC-007)', () => {
     expect(unsuitableImageAddress('kuchen')).toBe(false);
     expect(unsuitableImageAddress('http')).toBe(false);
     expect(unsuitableImageAddress('https://')).toBe(false);
+  });
+});
+
+describe('imageLink (spec 0069, REQ-013)', () => {
+  it('REQ-013: a pasted address of a picture goes as the picture', () => {
+    expect(imageLink('https://example.com/fotos/kuchen.JPG')).toBe(
+      'https://example.com/fotos/kuchen.JPG',
+    );
+    expect(imageLink(' https://i.pinimg.com/736x/ab/cd/ef.webp?x=1 ')).toBe(
+      'https://i.pinimg.com/736x/ab/cd/ef.webp?x=1',
+    );
+  });
+  it('REQ-013: a page link stays text (its chip), so does anything else', () => {
+    expect(imageLink('https://www.chefkoch.de/rezepte/1/lasagne.html')).toBeUndefined();
+    expect(imageLink('http://example.com/kuchen.jpg')).toBeUndefined();
+    expect(imageLink('Schau mal https://example.com/kuchen.jpg')).toBeUndefined();
   });
 });

@@ -1186,17 +1186,24 @@ export function TextField(props: TextFieldProps) {
           paddingRight: framed ? 0 : layout ? layout.inset : right ? 5 : 14,
           paddingTop: hasTop ? 8 : !framed && layout ? layout.inset : 0,
           paddingBottom: !framed && layout ? layout.inset : 0,
-          borderRadius: round ? theme.shape.radius.input : theme.shape.radius.control,
-          backgroundColor: theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
+          borderRadius: composer
+            ? COMPOSER.height / 2
+            : round
+              ? theme.shape.radius.input
+              : theme.shape.radius.control,
+          backgroundColor:
+            composer || theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
           borderWidth: BORDER,
           borderColor:
             error || invalid
               ? c.warnText
               : focused
                 ? c.accent
-                : theme.shape.cardBorder
+                : theme.shape.cardBorder && !composer
                   ? c.border
                   : 'transparent',
+          // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
+          ...(composer ? { boxShadow: c.shadowRaised } : {}),
         }}
       >
         {hasTop ? <View style={{ paddingHorizontal: 10, paddingBottom: 2 }}>{top}</View> : null}
