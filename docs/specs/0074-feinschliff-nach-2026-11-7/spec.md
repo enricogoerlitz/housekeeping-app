@@ -39,11 +39,11 @@ braucht Netz).
 
 **REQ-002 — Aus der Übersicht in den Kalendereintrag.** Jeder geplante Eintrag auf der Übersicht (Rezept, Restaurant,
 Aktivität) hat neben dem Absprung zum Rezept/Ort einen Weg in den Kalendereintrag (Fenster mit Gästen, Notiz,
-Rhythmus …); hat er eine Notiz, zeigt ein Notiz-Symbol sie beim Darüberfahren (Desktop) bzw. Antippen (Handy), wie im
-Kalender. Gestaltung ruhig, nach DESIGN.md. Offline: offline lesend.
+Rhythmus …); hat er eine Notiz, öffnet ein Notiz-Symbol sie in einem Fenster (Handy und Desktop). Gestaltung ruhig, nach DESIGN.md. Offline: offline lesend.
 
 - AC-004: Angenommen „Lasagne“ heute Abend mit Notiz „doppelte Menge“ · Wenn Enrico auf der Übersicht das Notiz-Symbol
-  berührt · Dann erscheint die Notiz; der Eintrags-Knopf öffnet das Eintragsfenster, das Bild/der Titel weiter das Rezept
+  berührt · Dann öffnet sich ein Fenster „Notiz“ mit der ganzen Notiz und „Eintrag öffnen“ (Nachtrag 01.12.: auf Handy
+  und Desktop als Fenster statt Blase); der Eintrags-Knopf öffnet das Eintragsfenster, das Bild/der Titel weiter das Rezept
 
 **REQ-003 — Notizen mit Einrückungen.** Eingefügter Text mit Tabulatoren, Windows-Zeilenenden oder iOS-Zeilentrennern
 (z. B. aus Apple Notizen) wird gespeichert statt mit „Ohne Steuerzeichen“ abgelehnt: Tab wird zu vier Leerzeichen,
@@ -164,6 +164,7 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
 - [x] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
 - [x] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
 - [x] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
+- [x] 11. Nachtrag 01.12. (Enrico): Notiz-Symbol öffnet auf Handy und Desktop ein Fenster statt der Blase (AC-004)
 - [ ] 10. Nach dem Release mit Aufgabe 9: Rückbau-Migration `min_app_version` auf diese Version (Entscheidung 1)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
@@ -198,3 +199,7 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
   `recurring_items`, `activity_kinds_and_series`, `plan_series_recipes_restaurants`, `schema_lint`.
   `rundgang-rhythmus-0074.spec.ts` (AC-001, rot: Auswahl fehlte) und `rundgang-serie-0071` grün. Migration
   `20261201125750_series_monthly_weekday.sql`, additiv.
+- Aufgabe 11 (01.12.): `rundgang-uebersicht-eintrag-0074.spec.ts` (AC-004, rot: `today-note-sheet` fehlte; grün auf
+  phone und desktop). Das Notiz-Symbol öffnet das Fenster „Notiz“ (klein, Titel des Eintrags, ganze Notiz auswählbar,
+  „Eintrag öffnen“); die Blase und das Darüberfahren sind entfallen. Der Test nimmt die erste Karte des Tages, gleich
+  welcher Art.
