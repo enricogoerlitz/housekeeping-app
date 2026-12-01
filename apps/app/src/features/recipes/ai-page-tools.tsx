@@ -143,9 +143,10 @@ export function AiPageTools(props: {
   // Spec 0061, REQ-004: "Ausarbeiten" opens the edit mode with the window searching the title;
   // the intent stays until the window closes.
   const workOut = editor.intent?.kind === 'ai';
+  const importing = editor.intent?.kind === 'import';
   const closeFill = () => {
     setFilling(false);
-    if (workOut) editor.clearIntent();
+    if (workOut || importing) editor.clearIntent();
   };
   const editing = editor.draft !== undefined;
   const page = editor.page();
@@ -273,6 +274,7 @@ export function AiPageTools(props: {
       current={() => recipeDraftOf(editor.page(), articleName)}
       onClose={onClose}
       searchNow={entry === 'edit' && workOut}
+      {...(entry === 'edit' && importing ? { initialTab: 'prompt' as const } : {})}
       onDraft={(result) => propose(result, entry === 'page')}
     />
   );
@@ -341,7 +343,7 @@ export function AiPageTools(props: {
       ) : (
         panel
       )}
-      {(filling || workOut) && editing ? window('edit', closeFill) : null}
+      {(filling || workOut || importing) && editing ? window('edit', closeFill) : null}
       {props.changing && !editing ? window('page', props.onChangeClose) : null}
       {review ? (
         <RecipeReview

@@ -18,6 +18,7 @@ import {
   removeIngredient,
   removeStep,
   removeVariant,
+  renameIngredientGroup,
   renameVariant,
   rowArticleName,
   rowsFromIngredientDrafts,
@@ -686,6 +687,34 @@ describe('variants (REQ-008, E10)', () => {
     ]);
     expect(patch.recipe.ingredients).toBeUndefined();
     expect(patch.recipe.steps).toBeUndefined();
+  });
+
+  describe('renameIngredientGroup (spec 0074, AC-010)', () => {
+    // The first two rows for all variants, in "Soße" written two ways; the rest unchanged.
+    function grouped() {
+      const draft = sectionDraft(mangoCurry, 'ingredients');
+      return {
+        ...draft,
+        rows: draft.rows.map((row, index) =>
+          index < 2
+            ? { ...row, variantId: undefined, group: index === 0 ? 'Soße' : ' soße ' }
+            : row,
+        ),
+      };
+    }
+
+    it('AC-010: renames every row of the group in its part, written either way', () => {
+      const draft = grouped();
+      const next = renameIngredientGroup(draft, undefined, 'Soße', ' Tomatensoße ');
+      expect(next.rows.slice(0, 2).map((row) => row.group)).toEqual(['Tomatensoße', 'Tomatensoße']);
+      expect(next.rows.slice(2)).toEqual(draft.rows.slice(2));
+    });
+
+    it('AC-010: an emptied name dissolves the group; another part keeps its own group', () => {
+      const draft = grouped();
+      expect(renameIngredientGroup(draft, undefined, 'Soße', '  ').rows[0]?.group).toBe('');
+      expect(renameIngredientGroup(draft, 'v-tofu', 'Soße', 'X')).toEqual(draft);
+    });
   });
 
   it('the first variant of a recipe without variants is its default', () => {

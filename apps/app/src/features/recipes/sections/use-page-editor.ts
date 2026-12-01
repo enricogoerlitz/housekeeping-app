@@ -66,14 +66,16 @@ import { takeHandedOverRows } from './ingredient-handover';
 /**
  * What the edit mode opens with: a window of a section, e.g. "+ Zutat" in the read view (AC-002)
  * or "+ Link" (spec 0047, REQ-003); `ai` is "Mit KI ausfüllen" searching the title at once
- * ("Ausarbeiten", spec 0061, REQ-004).
+ * ("Ausarbeiten", spec 0061, REQ-004); `import` is "Rezept importieren" of the reading page, the
+ * same window on „Prompt“ for a link or a text (spec 0074, REQ-009).
  */
 export type EditIntent =
   | { kind: 'ingredient'; key?: string }
   | { kind: 'recipes' }
   | { kind: 'copy' }
   | { kind: 'link' }
-  | { kind: 'ai' };
+  | { kind: 'ai' }
+  | { kind: 'import' };
 
 const CHANGED_MEANWHILE_NOTICE =
   'Das Rezept wurde zwischendurch geändert. Deine Änderungen gelten, die übrigen bleiben.';

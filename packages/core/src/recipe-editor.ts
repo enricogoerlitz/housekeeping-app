@@ -1225,6 +1225,32 @@ export function renameVariant(draft: IngredientsDraft, id: Id, name: string): In
   };
 }
 
+/**
+ * Renames a group of ingredients in one part (spec 0074, AC-010): every row of `variantId`'s part
+ * (undefined = for all variants; a row of a variant that is gone counts there) whose group is
+ * `from`, written either way. An emptied name dissolves the group.
+ */
+export function renameIngredientGroup(
+  draft: IngredientsDraft,
+  variantId: Id | undefined,
+  from: string,
+  to: string,
+): IngredientsDraft {
+  const known = new Set(draft.variants.map((variant) => variant.id));
+  const partOf = (row: IngredientRow) =>
+    row.variantId !== undefined && known.has(row.variantId) ? row.variantId : undefined;
+  const key = (group: string) => group.trim().toLocaleLowerCase('de');
+  const name = to.trim();
+  return {
+    ...draft,
+    rows: draft.rows.map((row) =>
+      partOf(row) === variantId && key(row.group) !== '' && key(row.group) === key(from)
+        ? { ...row, group: name }
+        : row,
+    ),
+  };
+}
+
 /** "Als Standard". */
 export function setDefaultVariant(draft: IngredientsDraft, id: Id): IngredientsDraft {
   return {
