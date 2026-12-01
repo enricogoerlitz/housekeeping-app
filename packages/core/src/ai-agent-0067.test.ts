@@ -77,13 +77,15 @@ describe('context block of the household agent', () => {
     expect(block).toContain('Heute im Haushalt: Freitag, 2026-11-27 (Europe/Berlin)');
   });
 
-  it('the device without a location says that no place is known', () => {
+  it('spec 0069, REQ-003 (Enrico 01.12.): without a place the context says the message names it', () => {
     const block = contextBlock({
-      place: { source: 'device', label: 'Aktueller Standort', radius: 'walk' },
+      place: { source: 'device', label: 'Ohne Ort', radius: 'walk' },
       now: NOW,
       timeZone: 'Europe/Berlin',
     });
-    expect(block).toContain('Ort: unbekannt (kein Standort mitgeschickt)');
+    expect(block).toContain('Ort: keiner mitgeschickt – steht er in der Nachricht, gilt er');
+    expect(block).not.toContain('Bezugspunkt');
+    expect(block).not.toContain('Umkreis');
     expect(block).not.toContain('Koordinaten');
   });
 });

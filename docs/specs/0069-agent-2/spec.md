@@ -122,7 +122,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 
 - [x] 1. Fokusansicht am Handy, ✕ (AC-001, AC-002)
 - [x] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004) – eine Zeile, höheres Feld (Entscheidung 10)
-- [ ] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006)
+- [x] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006) – ersetzt: kein Ort-Chip, Ort steht in der Nachricht (Nachtrag 01.12. abends)
 - [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
@@ -306,9 +306,11 @@ Recherche. Ergänzungen:
   „Standard“. AC-035: Angenommen „AI Second 2“ · Wenn Enrico die App öffnet · Dann zeigt die Leiste Übersicht · Erleben
   · Kalender · Haushalt · AI Agent, und ⊞ beginnt mit „Liste“. AC-036: Angenommen ein ungültiger Wert · Wenn
   `set_app_view` ihn bekommt · Dann lehnt die Datenbank ab (`invalid_view`).
-- **REQ-003 (geschärft).** Der Ort-Chip erscheint nur mit „Ausgehen“; ohne gesetzten Ort sagt er „Ort wählen“ und die
-  Frage geht ohne Ort (der Agent fragt nach). Der zuletzt gewählte Ort bleibt auf dem Gerät gespeichert. Der Browser
-  wird nie nach dem Standort gefragt („Aktueller Standort“ entfällt).
+- **REQ-003 (ersetzt, Enrico 01.12.: „Ort per Hand weglassen“).** Kein Ort-Chip, kein Ortsfenster, kein Gerätestandort:
+  Den Ort schreibt man in die Nachricht. Der Kontext sagt „Ort: keiner mitgeschickt – steht er in der Nachricht, gilt
+  er“; fehlt er und braucht die Frage einen, fragt der Agent nach (Instruktion unverändert). AC-005 bleibt (keine
+  Standortabfrage, der Agent fragt nach); AC-006 `verworfen` (kein gemerkter Ort). Der Verlauf nennt bei solchen Chats
+  keinen Ort mehr. Ersetzt Spec 0066 REQ-003/REQ-004 (Ort-Fenster, „Zuletzt“, Reisen als Ort).
 - **REQ-007 (geschärft).** „Kopieren“ unter jeder Nachricht (eigene und Agent, wie „Bearbeiten“); im Kopf ein ⋯ mit
   „Als Markdown kopieren“ und „Teilen“ (Teilen-Menü des Geräts, sonst Datei `.md` herunterladen). Markdown: Titel als
   `#`, je Nachricht `## Du` / `## Agent`, Karten als Liste ihrer Titel.
@@ -461,3 +463,11 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   gespeichert). Tests: `agent-markdown.test.ts` (3, rot: Modul fehlte), `rundgang-agent-rahmen-0069.spec.ts` AC-011
   (rot: kein Kopieren-Knopf). iPhone-Simulator mit echtem Agent: Knöpfe unter Frage und Antwort, ⋯ → Teilen öffnet das
   iOS-Teilen-Menü mit „# … ## Du …“.
+- AG10, Ort (Aufgabe 3, REQ-003 ersetzt): Ort-Chip, Ortsfenster, „Zuletzt“ und Standortabfrage sind entfernt; die App
+  schickt einen Ort ohne Koordinaten („Ohne Ort“, Vertrag von 2026.11.7 bleibt), der Kontext sagt „keiner
+  mitgeschickt“. Was ältere Versionen unter „Zuletzt“ gespeichert haben, löscht die Abmeldung weiter. Tests:
+  `ai-agent-0067.test.ts` (Kontext, rot gezeigt), `ai-agent-places.test.ts` (Verlauf ohne „Ohne Ort“),
+  `rundgang-ki-agent-0066.spec.ts` (AC-005: keine Standortabfrage, kein Chip) und 0067-Rundgang grün.
+- Noch offen in AG10 (an Claude übergeben): Aufgabe 9 (Foto-Auswahl, Rezeptseite scrollt nicht, ⋯ der Liste),
+  Aufgabe 28 (Langer Chat nach Länge), Aufgabe 29 (Rückwärts blättern, AC-037), Aufgabe 14 (Antwort im Hintergrund,
+  Entscheidung 7).

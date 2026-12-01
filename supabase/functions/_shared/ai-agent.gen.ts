@@ -230,25 +230,30 @@ export function contextBlock(input: {
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
+  // Spec 0069, REQ-003 (Enrico 01.12.): the app sends no place any more; the person names it in
+  // her message. A device place with coordinates still comes from 2026.11.7.
+  const none = place.source === 'device' && !place.location;
   const label =
     place.source === 'device'
-      ? place.location
-        ? 'Aktueller Standort (Ortsname unbekannt)'
-        : 'unbekannt (kein Standort mitgeschickt)'
+      ? 'Aktueller Standort (Ortsname unbekannt)'
       : [place.label, place.address]
           .map((part) => contextText(part ?? ''))
           .filter(Boolean)
           .join(', ');
   return [
     '[KONTEXT]',
-    `Bezugspunkt: ${REFERENCE[place.source]}`,
-    `Ort: ${label}`,
-    ...(place.location
-      ? [
-          `Koordinaten: ${roundCoordinate(place.location.lat)}, ${roundCoordinate(place.location.lng)}`,
-        ]
-      : []),
-    `Umkreis: ${RADIUS_TEXT[place.radius]}`,
+    ...(none
+      ? ['Ort: keiner mitgeschickt – steht er in der Nachricht, gilt er']
+      : [
+          `Bezugspunkt: ${REFERENCE[place.source]}`,
+          `Ort: ${label}`,
+          ...(place.location
+            ? [
+                `Koordinaten: ${roundCoordinate(place.location.lat)}, ${roundCoordinate(place.location.lng)}`,
+              ]
+            : []),
+          `Umkreis: ${RADIUS_TEXT[place.radius]}`,
+        ]),
     `Lokale Zeit: ${time.text} (${time.zone})`,
     ...(input.householdTimeZone !== undefined
       ? [householdDayLine(input.now, input.householdTimeZone)]

@@ -1,94 +1,13 @@
-import { z } from 'zod';
-
 import { findDuplicateActivity } from './activities';
-import { AgentPlaceSchema, type AgentCard, type AgentPlace } from './ai-agent';
-import { addDays, parseISODate, toISODate } from './dates';
+import type { AgentCard } from './ai-agent';
+import { addDays, toISODate } from './dates';
 import { overviewTitle } from './overview';
 import { findDuplicateRestaurant } from './restaurants';
 import { normalizeText } from './text';
-import type { Activity, ActivityKind, GeoPoint, Id, ISODate, Restaurant, Trip } from './types';
+import type { Activity, ActivityKind, GeoPoint, Id, ISODate, Restaurant } from './types';
 
-// Spec 0066, app side of the KI-Agent: the places of "In der Nähe von" (trips, "Zuletzt"), what
-// "Speichern" creates from a card, and the line of a chat in "Verlauf".
-
-// ---------- "Aus euren Reisen" (REQ-004, decision 9) ----------
-
-const MONTHS = [
-  'Jan.',
-  'Feb.',
-  'März',
-  'Apr.',
-  'Mai',
-  'Juni',
-  'Juli',
-  'Aug.',
-  'Sept.',
-  'Okt.',
-  'Nov.',
-  'Dez.',
-];
-
-/** "3.–7. Dez.", over a month end "29. Nov. – 2. Dez.". */
-function dateRange(from: ISODate, to: ISODate): string {
-  const a = parseISODate(from);
-  const b = parseISODate(to);
-  const month = (date: Date) => MONTHS[date.getMonth()] ?? '';
-  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear())
-    return `${a.getDate()}.–${b.getDate()}. ${month(b)}`;
-  return `${a.getDate()}. ${month(a)} – ${b.getDate()}. ${month(b)}`;
-}
-
-export interface TripPlace {
-  tripId: Id;
-  /** The first line of the trip's note, e.g. "London". */
-  label: string;
-  dates: string;
-}
-
-/**
- * Trips have no destination field; their note names it (decision 9). Running and coming trips
- * with a note, soonest first (AC-011).
- */
-export function tripPlaces(trips: readonly Trip[], today: ISODate): TripPlace[] {
-  return trips
-    .filter((trip) => trip.to >= today && (trip.note ?? '').trim() !== '')
-    .sort((a, b) => a.from.localeCompare(b.from))
-    .map((trip) => ({
-      tripId: trip.id,
-      label: (trip.note ?? '').trim().split('\n')[0]!.trim().slice(0, 60),
-      dates: dateRange(trip.from, trip.to),
-    }));
-}
-
-// ---------- "Zuletzt" (AC-013) ----------
-
-const RECENT_MAX = 5;
-const RecentPlacesSchema = z.array(AgentPlaceSchema).max(20);
-
-const placeKey = (place: AgentPlace) =>
-  `${normalizeText(place.label)}|${place.location ? `${place.location.lat},${place.location.lng}` : ''}`;
-
-/** The chosen place first, without doubles, at most five; the device location never. */
-export function rememberPlace(recent: readonly AgentPlace[], place: AgentPlace): AgentPlace[] {
-  if (place.source === 'device') return [...recent];
-  const key = placeKey(place);
-  return [place, ...recent.filter((entry) => placeKey(entry) !== key)].slice(0, RECENT_MAX);
-}
-
-export function encodeRecentPlaces(recent: readonly AgentPlace[]): string {
-  return JSON.stringify(recent);
-}
-
-/** What the device kept; anything broken counts as nothing. */
-export function decodeRecentPlaces(raw: string | null | undefined): AgentPlace[] {
-  if (!raw) return [];
-  try {
-    const parsed = RecentPlacesSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data.slice(0, RECENT_MAX) : [];
-  } catch {
-    return [];
-  }
-}
+// Spec 0066, app side of the KI-Agent: what "Speichern" creates from a card and the line of a chat
+// in "Verlauf". The places of "In der Nähe von" went with the place chip (spec 0069, REQ-003).
 
 // ---------- "Speichern" (REQ-007) ----------
 
@@ -115,22 +34,6 @@ export interface CardActivityDraft {
 
 const defined = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
-
-/**
- * Spec 0067 (preview 28.11.): the place a message goes with. The device's location never blocks
- * sending: without one (denied, timed out, a desktop without GPS) the message goes without
- * coordinates ("Ort unbekannt" in the context) and, for "Ausgehen", the chip says so calmly; the
- * agent asks for a place only when the question needs one. A chosen place is sent as it is.
- */
-export function placeToSend(
-  place: AgentPlace,
-  location: GeoPoint | undefined,
-  outing: boolean,
-): { place: AgentPlace; hint?: true } {
-  if (place.source !== 'device') return { place };
-  if (location) return { place: { ...place, location } };
-  return outing ? { place, hint: true } : { place };
-}
 
 /** AC-021: the card as a restaurant; its kind ("Deutsch") is the cuisine. */
 export function restaurantDraftOfCard(card: AgentCard): CardRestaurantDraft {
@@ -189,6 +92,8 @@ export function savedPlaceOf(
 // ---------- "Verlauf" (AC-024) ----------
 
 /** "Friedrichshain · Mo., 23. Nov. · Nadja"; today "heute", yesterday "gestern". */
+const UNCHOSEN = new Set(['Ohne Ort', 'Aktueller Standort']);
+
 export function chatMetaLine(
   chat: { placeLabel?: string; createdAt: string; createdBy?: Id },
   names: Readonly<Record<Id, string>>,
@@ -202,7 +107,9 @@ export function chatMetaLine(
         ? 'gestern'
         : overviewTitle(day, today, 'short');
   const who = chat.createdBy ? names[chat.createdBy] : undefined;
-  return [chat.placeLabel, when, who].filter(Boolean).join(' · ');
+  // Spec 0069, REQ-003: only a place the person chose names the chat, not "no place".
+  const place = chat.placeLabel && !UNCHOSEN.has(chat.placeLabel) ? chat.placeLabel : undefined;
+  return [place, when, who].filter(Boolean).join(' · ');
 }
 
 // ---------- The answer's text ----------
