@@ -127,7 +127,10 @@ Vorlage“). Offline: nur online.
 1. REQ-001 als neue Form der Regel `{ type: 'monthlyWeekday', ordinal: 1–4 | -1, weekday: 1–7 }` (Serien und, wo es
    passt, Dauerposten bleiben bei ihren Formen). Die Datenbank prüft die Regel (`private.is_series_rule`) und braucht
    eine Migration; die freigegebene App 2026.11.7 kennt die Form nicht: sie zeigt solche Serien nicht, darum
-   `min_app_version` auf die neue Version (Enrico bestätigt, 01.12.).
+   `min_app_version` auf die neue Version (Enrico bestätigt, 01.12.). Beim Bau (01.12.): ADR-0015 erlaubt keine
+   Mindestversion über der zuletzt veröffentlichten, darum hebt sie eine Rückbau-Migration im Release **danach**
+   (Aufgabe 10). Bis dahin überspringt 2026.11.7 solche Serien ohne Fehler (`toActivitySeries`, `safeParse`).
+   Dauerposten bekommen die Form nicht (`recurring_items_rule_valid`).
 2. REQ-003 normalisiert in der App vor dem Prüfen; die Datenbank-Prüfung bleibt unverändert (keine Migration).
 3. REQ-009 als Annahme: der Einstieg steht im ⋯ der Rezeptseite und im leeren Zustand „Noch keine Zutaten“ (Enrico
    bestätigt, 01.12.).
@@ -157,7 +160,8 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 - [x] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
 - [x] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
 - [x] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
-- [ ] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
+- [x] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
+- [ ] 10. Nach dem Release mit Aufgabe 9: Rückbau-Migration `min_app_version` auf diese Version (Entscheidung 1)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
 
@@ -184,3 +188,10 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
   Rezept-KI und den AI-Agent sind Eingaben an die KI, keine Fotos des Eintrags, und bleiben). Im Reiter „KI“
   „Vorlage hochladen“, mit der Maus auch Hineinziehen/Einfügen; die Vorlage ersetzt dann „Aktuelles Foto als Vorlage“.
   „Foto entfernen“ steht in Formularen jetzt im Fenster wie auf der Seite. Geprüft Desktop hell, Handy dunkel.
+- Aufgabe 9: `activity-series.test.ts` (AC-001 – AC-003, letzter Dienstag, Schema; rot gezeigt), `plan-recipe.test.ts`
+  (Knopf „Monatlich ab …“, rot), `agent-tools.test.ts` (Agent-Kalender kennt die Regel, rot),
+  `supabase/tests/series_monthly_weekday.test.sql` (10 Fälle inkl. ordinal 5/0, weekday 8, Text, Zusatzschlüssel,
+  Dauerposten, fremder Haushalt, abgemeldet; rot: die gültigen Regeln wurden abgelehnt) grün, dazu
+  `recurring_items`, `activity_kinds_and_series`, `plan_series_recipes_restaurants`, `schema_lint`.
+  `rundgang-rhythmus-0074.spec.ts` (AC-001, rot: Auswahl fehlte) und `rundgang-serie-0071` grün. Migration
+  `20261201125750_series_monthly_weekday.sql`, additiv.

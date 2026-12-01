@@ -301,6 +301,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
           today={today}
           kinds={KINDS}
           withoutEnd
+          withoutMonthWeekday
           disabled={online.disabled}
         />
       </View>

@@ -97,7 +97,7 @@ export function seriesPlanButtonLabel(rule: SeriesRule, startsOn: ISODate): stri
       ? rule.every === 1
         ? 'Wöchentlich'
         : `Alle ${rule.every} Wochen`
-      : rule.type === 'monthly'
+      : rule.type === 'monthly' || rule.type === 'monthlyWeekday'
         ? 'Monatlich'
         : 'Jährlich';
   return `${rhythm} ab ${weekdayShort(startsOn)} ${formatShortDate(startsOn)} einplanen`;

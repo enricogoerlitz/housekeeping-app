@@ -333,7 +333,16 @@ export interface ActivityKind {
 export type SeriesRule =
   | Extract<Recurrence, { type: 'weekly' }>
   | Extract<Recurrence, { type: 'monthly' }>
+  | MonthlyWeekdayRule
   | { type: 'yearly' };
+
+/** "monatlich am ersten Freitag", "… am letzten Dienstag" (spec 0074, REQ-001); -1 = the last. */
+export interface MonthlyWeekdayRule {
+  type: 'monthlyWeekday';
+  ordinal: 1 | 2 | 3 | 4 | -1;
+  /** 1 = Monday … 7 = Sunday. */
+  weekday: number;
+}
 
 /**
  * "Serie" (spec 0041, REQ-003): an activity planned with a rhythm; since spec 0071 (REQ-007) also a
@@ -412,7 +421,7 @@ export interface ShoppingItem {
 }
 
 /** The rhythm of a Dauerposten (spec 0060, Decision 4): the series rules without "jährlich". */
-export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' }>;
+export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' } | { type: 'monthlyWeekday' }>;
 
 /** "Dauerposten" (spec 0060): an article that comes onto the list by itself on its days. */
 /** "Auswahl" (spec 0070, REQ-002): a recipe, restaurant or activity picked for planning. */

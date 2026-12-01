@@ -968,7 +968,7 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   // recurring_items_rule_valid, recurring_items_one_per_article (spec 0060).
   if (table === 'recurring_items') {
     const rule = SeriesRuleSchema.safeParse(row.rule);
-    if (!rule.success || rule.data.type === 'yearly') {
+    if (!rule.success || rule.data.type === 'yearly' || rule.data.type === 'monthlyWeekday') {
       throw new TransportError('permanent', '23514', 400);
     }
     const clash = Object.values(tables.recurring_items ?? {}).some(

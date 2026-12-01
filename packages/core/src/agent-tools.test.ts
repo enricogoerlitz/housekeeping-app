@@ -523,6 +523,20 @@ describe('calendar', () => {
     );
   });
 
+  it('spec 0074 REQ-001: a series „am ersten Freitag“ has its Termin on the first Friday', () => {
+    const household = calendarHousehold();
+    const [series] = household.rows.activity_series ?? [];
+    if (!series) throw new Error('fixture');
+    household.rows.activity_series = [
+      { ...series, rule: { type: 'monthlyWeekday', ordinal: 1, weekday: 5 } },
+    ];
+    const result = run('calendar', { from: '2026-12-01', to: '2026-12-31' }, household);
+    const dates = (result.json.items as { date: string; series?: boolean }[])
+      .filter((item) => item.series)
+      .map((item) => item.date);
+    expect(dates).toEqual(['2026-12-04']);
+  });
+
   it('the weekend: plan entries with slot, people, series Termine, chores due and trips', () => {
     const result = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
     expect(result.json.total).toBe(4);
