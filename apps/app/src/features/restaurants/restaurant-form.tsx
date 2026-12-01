@@ -8,6 +8,7 @@ import {
   type RestaurantDraft,
 } from '@housekeeping/api';
 import {
+  restaurantImageContext,
   addTag,
   cuisineValues,
   normalizeText,
@@ -137,7 +138,7 @@ export function useRestaurantForm(
    * save, or undefined after showing the problem at its field.
    */
   const submit = async (): Promise<RestaurantDraft | undefined> => {
-    if (duplicate || saving || photoChoice.preparing) return undefined;
+    if (duplicate || saving) return undefined;
     const checkedWebsite = normalizeWebsite(website);
     if ('problem' in checkedWebsite) {
       setWebsiteError(checkedWebsite.problem);
@@ -240,7 +241,7 @@ export function useRestaurantForm(
     photoChoice,
     /** What happens with the photo on saving (saveRestaurantPhoto). */
     photo: photoChoice.photo,
-    saving: saving || photoChoice.preparing,
+    saving,
     duplicate,
     submit,
   };
@@ -439,6 +440,8 @@ export function RestaurantFormFields(props: {
       <PhotoChoiceField
         state={form.photoChoice}
         placeholderIcon={RESTAURANT_ICON}
+        name={form.name.trim()}
+        aiContext={restaurantImageContext({ name: form.name, cuisine: form.cuisine })}
         testPrefix="restaurant"
       />
       <TextField

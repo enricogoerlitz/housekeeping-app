@@ -156,7 +156,7 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 - [x] 5. Mehrzeilige Felder ziehbar (AC-009)
 - [x] 6. Übersicht: Eintrag öffnen, Notiz-Symbol (AC-004)
 - [x] 7. Rezept: Gruppe umbenennen, „+ Zutat“ ohne Bearbeiten, Importieren ohne Bearbeiten (AC-010 – AC-012)
-- [ ] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
+- [x] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
 - [ ] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
@@ -178,3 +178,9 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
   `rundgang-unfertige-rezepte-0061`, `rundgang-ki-fenster-0055` grün. Stift neben dem Gruppennamen im Bearbeiten-Modus;
   ein geleerter Name löst die Gruppe auf. „+ Zutat“ unter jeder Gruppe der Rezeptseite. „Rezept importieren“ im ⋯ und
   unter „Noch keine Zutaten.“ öffnet den Bearbeiten-Modus mit „Mit KI ausfüllen“ auf „Prompt“.
+- Aufgabe 8: `rundgang-foto-dialog-0074.spec.ts` (AC-013 für Aktivität, Restaurant, Rezept anlegen; AC-014, alle rot:
+  Fenster/Vorlage fehlten) grün; `rundgang-aktivitaeten`, `rundgang-anlegen-0062`, `ki-rezept-foto-der-quelle-0065`
+  grün. Gesucht wurden alle Dateiauswahlen der App: Lücken waren nur die drei Anlegen-Fenster (die Fotos für die
+  Rezept-KI und den AI-Agent sind Eingaben an die KI, keine Fotos des Eintrags, und bleiben). Im Reiter „KI“
+  „Vorlage hochladen“, mit der Maus auch Hineinziehen/Einfügen; die Vorlage ersetzt dann „Aktuelles Foto als Vorlage“.
+  „Foto entfernen“ steht in Formularen jetzt im Fenster wie auf der Seite. Geprüft Desktop hell, Handy dunkel.

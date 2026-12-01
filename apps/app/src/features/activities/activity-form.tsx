@@ -13,6 +13,7 @@ import {
 } from '@housekeeping/api';
 import {
   activityIconOf,
+  activityImageContext,
   findDuplicateActivity,
   normalizeWebsite,
   type Activity,
@@ -85,7 +86,7 @@ export function useActivityForm(activity?: Activity) {
   const [icon, setIcon] = useState<ActivityIcon | undefined>(activity?.icon);
   const [remembered, setRemembered] = useState(activity?.remembered ?? true);
   const photoChoice = usePhotoChoice(activity?.photoPath);
-  const { photo, preparing } = photoChoice;
+  const { photo } = photoChoice;
   const [saving, setSaving] = useState(false);
 
   const duplicate = findDuplicateActivity(
@@ -157,7 +158,7 @@ export function useActivityForm(activity?: Activity) {
       setWebsiteError(checkedWebsite.problem);
       return undefined;
     }
-    if (duplicate || saving || preparing) return undefined;
+    if (duplicate || saving) return undefined;
     let place: ActivityPlace = {
       placeName: placeName.trim() || undefined,
       address: address.trim() || undefined,
@@ -258,7 +259,6 @@ export function useActivityForm(activity?: Activity) {
     setRemembered,
     photoChoice,
     photo,
-    preparing,
     saving,
     duplicate,
     submit,
@@ -360,6 +360,11 @@ export function ActivityFormFields(props: {
       <PhotoChoiceField
         state={form.photoChoice}
         placeholderIcon={form.icon ?? (form.kindId ? kindIcon : ACTIVITY_ICON)}
+        name={form.name.trim()}
+        aiContext={activityImageContext(
+          { name: form.name, placeName: form.placeName, description: form.description },
+          form.kindId ? kindsById[form.kindId]?.name : undefined,
+        )}
         testPrefix="activity"
       />
       {/* The place field of restaurants, activities and stores (spec 0042, REQ-001): the
@@ -494,7 +499,7 @@ export function ActivityFormSheet(props: {
           // Spec 0062, REQ-006: a new one is created with "Anlegen" in the window's head.
           label: editing ? 'Speichern' : 'Anlegen',
           icon: 'check',
-          disabled: online.disabled || !!form.duplicate || form.saving || form.preparing,
+          disabled: online.disabled || !!form.duplicate || form.saving,
           hint:
             online.hint ?? (form.duplicate ? `Gibt es schon: ${form.duplicate.name}` : undefined),
           onPress: () => void save(),

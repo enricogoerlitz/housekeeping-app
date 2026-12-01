@@ -1,7 +1,6 @@
 import {
   createCollection,
   createRecipeWithIngredients,
-  preparePhoto,
   setRecipePhoto,
   useArticles,
   useArticlesById,
@@ -39,11 +38,13 @@ import {
   type SheetAction,
   type TabSwipe,
 } from '@housekeeping/ui';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, View } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import { PhotoWindow } from '@/features/shell/photo-window';
+import { revokeLater } from '@/features/shell/revoke-later';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useWebSearch } from '@/features/web-search/use-web-search';
 import {
@@ -52,7 +53,7 @@ import {
   type WebTake,
 } from '@/features/web-search/web-search-panel';
 import { features } from '@/lib/features';
-import { CAN_PICK_PHOTO, pickPhotoFile } from '@/lib/pick-photo';
+import { CAN_PICK_PHOTO } from '@/lib/pick-photo';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
 import { draftPhoto, handOverNewRecipe, offerInputPhotos, startPhotoSuggestions } from './ai-draft';
@@ -463,7 +464,9 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
               testID="new-recipe-ai"
             />
           )}
-          {extras.has('photo') ? <NewPhotoSlot photo={photo} onChange={setPhoto} /> : null}
+          {extras.has('photo') ? (
+            <NewPhotoSlot photo={photo} title={title.trim()} onChange={setPhoto} />
+          ) : null}
           {!collection && extras.has('ingredients') ? (
             <IngredientLinesField
               label="Zutaten einfügen"
@@ -502,45 +505,40 @@ function SwipeTabs(props: { swipe: TabSwipe | undefined; children: ReactNode }) 
 }
 
 /**
- * The slot "Foto" of the window "Neu" (spec 0037, REQ-002): chooses the photo the usual way
- * (pickPhotoFile, preparePhoto) and keeps it until "Anlegen" saves it with setRecipePhoto. Spec
- * 0039 replaces this slot with the photo window.
+ * The slot "Foto" of the window "Neu" (spec 0037, REQ-002): "Foto wählen" opens the photo window
+ * like on the page (spec 0074, REQ-011) and keeps the photo until "Anlegen" saves it with
+ * setRecipePhoto.
  */
 function NewPhotoSlot(props: {
   photo: Blob | undefined;
+  title: string;
   onChange: (photo: Blob | undefined) => void;
 }) {
-  const [error, setError] = useState<string | undefined>();
-  const [busy, setBusy] = useState(false);
-  const choose = () =>
-    pickPhotoFile((file) => {
-      setBusy(true);
-      setError(undefined);
-      preparePhoto(file).then(
-        (prepared) => {
-          setBusy(false);
-          props.onChange(prepared);
-        },
-        (cause: unknown) => {
-          setBusy(false);
-          setError(errorMessage(cause, FAILED_MESSAGE));
-        },
-      );
-    });
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [uri, setUri] = useState<string>();
+  useEffect(
+    () => () => {
+      if (uri) revokeLater(uri);
+    },
+    [uri],
+  );
+  const take = (photo: Blob | undefined) => {
+    setUri(photo ? URL.createObjectURL(photo) : undefined);
+    props.onChange(photo);
+  };
   return (
     <View style={{ gap: 6 }} testID="new-recipe-photo">
       <Text variant="smallStrong">Foto</Text>
       <Row gap={12} wrap>
         <Text color="muted" testID="new-recipe-photo-state">
-          {busy ? 'Wird vorbereitet …' : props.photo ? 'Foto gewählt' : 'Noch kein Foto'}
+          {props.photo ? 'Foto gewählt' : 'Noch kein Foto'}
         </Text>
         <Button
           label={props.photo ? 'Anderes Foto' : 'Foto wählen'}
           icon="camera"
           variant="secondary"
           size="sm"
-          onPress={choose}
-          disabled={busy}
+          onPress={() => setWindowOpen(true)}
           testID="new-recipe-photo-pick"
         />
         {props.photo ? (
@@ -548,15 +546,24 @@ function NewPhotoSlot(props: {
             label="Entfernen"
             variant="ghost"
             size="sm"
-            onPress={() => props.onChange(undefined)}
+            onPress={() => take(undefined)}
             testID="new-recipe-photo-remove"
           />
         ) : null}
       </Row>
-      {error ? (
-        <Text variant="small" color="warn">
-          {error}
-        </Text>
+      {windowOpen ? (
+        <PhotoWindow
+          current={props.photo && uri ? { uri } : undefined}
+          hasPhoto={props.photo !== undefined}
+          name={props.title}
+          aiContext={draftImageContext({ title: props.title })}
+          placeholderIcon="chef-hat"
+          aspectRatio={16 / 9}
+          onApply={take}
+          onRemove={() => take(undefined)}
+          onClose={() => setWindowOpen(false)}
+          testPrefix="new-recipe"
+        />
       ) : null}
     </View>
   );
