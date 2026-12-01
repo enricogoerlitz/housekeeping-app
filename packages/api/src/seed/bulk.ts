@@ -15,7 +15,6 @@ import {
   buildAreas,
   buildRecipe,
   defaultActivityKinds,
-  ENRICO,
   mealSlots,
   NADJA,
   SLOT_DINNER,
@@ -707,10 +706,14 @@ function bulkContent(
 
 const DEFAULT_SLOTS = { morning: SLOT_MORNING, lunch: SLOT_LUNCH, dinner: SLOT_DINNER };
 
-/** The local seed's third household "Großhaushalt" with the invented data (spec 0069, REQ-022). */
+/**
+ * The local seed's third household "Großhaushalt" with the invented data (spec 0069, REQ-022).
+ * Only Test-Nadja is a member: every sign-in syncs all of a person's households, and most tests
+ * sign in as Test-Enrico, whose start stays as light as before.
+ */
 export function buildBulkHousehold(today: ISODate): HouseholdData {
   const articles = buildArticles(`${addDays(today, -120)}T12:00:00.000Z`);
-  const memberIds = [ENRICO, NADJA];
+  const memberIds = [NADJA];
   const content = bulkContent(today, articles, memberIds, DEFAULT_SLOTS);
   return {
     household: {

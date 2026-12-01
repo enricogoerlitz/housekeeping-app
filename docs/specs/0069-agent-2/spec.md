@@ -349,10 +349,11 @@ Die offenen Aufgaben, gebündelt; Enrico gibt Pakete einzeln frei. Reihenfolge =
 - AG1, Testdaten (REQ-022): `packages/api/src/seed/bulk.ts` erzeugt fest (feste Zufallsfolge, relativ zu heute)
   233 Rezepte aus 19 Familien mit Zutaten aus dem Startkatalog (40 mit Spinat in fünf Schreibweisen, 15 davon in
   Gramm), 40 Restaurants, 40 Aktivitäten und Kalendereinträge über vier Monate. Lokal steht das im dritten Haushalt
-  „Großhaushalt“ (Test-Enrico und Test-Nadja sind Mitglied, `pnpm db:reset` lädt den Owner ein), damit die e2e-Zahlen
-  von „Enrico & Nadja“ bleiben; in der Vorschau steht es in „Enrico & Nadja“, wo Enrico testet. `seed-sql.test.ts`
+  „Großhaushalt“ (nur Test-Nadja ist Mitglied, einen Tag später beigetreten, damit niemand dort startet; `pnpm
+db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ und der Start von Test-Enrico bleiben; in der Vorschau steht es in „Enrico & Nadja“, wo Enrico testet. `seed-sql.test.ts`
   (REQ-022, 3 Fälle) grün; die Vorschau-Seed lädt in einer frischen Datenbank fehlerfrei (259 Rezepte).
-  e2e `rundgang-haushalt`, `rundgang-uebersicht`, `rundgang-shell` mit drittem Haushalt grün.
+  e2e `rundgang-haushalt`, `rundgang-uebersicht`, `rundgang-shell` mit drittem Haushalt grün; `pnpm test:integration`
+  (18) grün, nachdem der erste CI-Lauf zeigte, dass Test-Nadja sonst im „Großhaushalt“ startete.
 - AG1, Testkatalog: aus der Worktree-Kopie nach `tmp/0069/testkatalog/` geholt und um 9 Fälle erweitert (GH1–GH4
   großer Haushalt mit Zahlen aus dem Seed, SF1–SF3 Schutzfilter, RF1 Reihenfolge, UM1 Umfrage); der Läufer braucht
   für „household“ und „order“ noch eine Erweiterung (AG6).

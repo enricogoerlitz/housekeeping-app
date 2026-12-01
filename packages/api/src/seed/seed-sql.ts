@@ -570,6 +570,14 @@ export async function generateSeed(
         },
       );
     }),
+    // Spec 0069, REQ-022: joined a day later, so "Großhaushalt" is never the household a test
+    // account starts in (the first joined one, backend firstJoined).
+    ...(accounts === 'test'
+      ? [
+          `update public.household_members set created_at = created_at + interval '1 day' ` +
+            `where household_id = ${quote(ids[BULK_HOUSEHOLD_ID]?.[BULK_HOUSEHOLD_ID] ?? '')};\n`,
+        ]
+      : []),
     // The deferred checks of trips (spec 0022) run before the triggers go back on.
     'set constraints all immediate;\n' + toggle('enable'),
   ].join('\n');
