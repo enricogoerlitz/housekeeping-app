@@ -13,12 +13,15 @@ import {
   ProgressSteps,
   ScrollRow,
   Text,
+  toast,
   useBreakpoint,
   useTheme,
   openExternalLink,
 } from '@housekeeping/ui';
 import type { HostInstance } from 'react-native';
 import { Text as NativeText, View } from 'react-native';
+
+import { copyText } from '@/lib/clipboard';
 
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
@@ -30,6 +33,7 @@ import { AgentRecipeDraftCard } from './agent-recipe-draft-card';
 
 import type { AttachmentPreview } from './agent-attachments';
 import { SentAttachments } from './attachment-preview';
+import { turnText } from './chat-export';
 import type { ChatTurn } from './use-agent-chat';
 import { PlaceCard, PlaceCardSkeleton } from './place-card';
 
@@ -48,6 +52,23 @@ function sentWith(turn: ChatTurn): string | undefined {
       : []),
   ];
   return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/** Spec 0069, REQ-007: "Kopieren" of a whole message, its cards as a list of names. */
+function CopyButton(props: { turn: ChatTurn; testID: string }) {
+  return (
+    <IconButton
+      icon="copy"
+      label="Kopieren"
+      variant="plain"
+      onPress={() => {
+        void copyText(turnText(props.turn)).then((done) =>
+          toast.show({ message: done ? 'Kopiert' : 'Kopieren hat nicht geklappt.' }),
+        );
+      }}
+      testID={props.testID}
+    />
+  );
 }
 
 function UserBubble(props: {
@@ -98,14 +119,19 @@ function UserBubble(props: {
       ) : (
         <View testID={props.testID} />
       )}
-      {props.showEdit && props.onEdit && props.turn.text ? (
-        <IconButton
-          icon="pencil"
-          label="Nachricht bearbeiten"
-          variant="plain"
-          onPress={props.onEdit}
-          testID={`${props.testID}-edit`}
-        />
+      {props.turn.text ? (
+        <View style={{ flexDirection: 'row' }}>
+          <CopyButton turn={props.turn} testID={`${props.testID}-copy`} />
+          {props.showEdit && props.onEdit ? (
+            <IconButton
+              icon="pencil"
+              label="Nachricht bearbeiten"
+              variant="plain"
+              onPress={props.onEdit}
+              testID={`${props.testID}-edit`}
+            />
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -339,6 +365,11 @@ function Answer(props: {
         <Text variant="small" color="warn" testID={`${testID}-error`}>
           {turn.error}
         </Text>
+      ) : null}
+      {(turn.status === 'done' || turn.status === 'stopped') && turnText(turn) ? (
+        <View style={{ flexDirection: 'row', marginLeft: -10, marginTop: -6 }}>
+          <CopyButton turn={turn} testID={`${testID}-copy`} />
+        </View>
       ) : null}
       {turn.status === 'done' && turn.followUps.length > 0 ? (
         <View

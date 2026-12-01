@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import type { AgentStreamEvent } from '@housekeeping/core';
+import type { Page, Route } from '@playwright/test';
 
 import { expect, freshSeed, open, openSettings, test, tid } from './helpers';
 
@@ -102,4 +103,55 @@ test.describe('on a touch phone', () => {
     await tid(page, 'manage-entry-list').click();
     await expect(page).toHaveURL(/\/liste/);
   });
+});
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
+  'access-control-allow-methods': 'POST, OPTIONS',
+};
+const ANSWER: AgentStreamEvent[] = [
+  { type: 'chat', chatId: 'cccccccc-0000-4000-8000-00000000a011', title: 'Abendessen' },
+  { type: 'text', delta: 'Wie wäre es mit **Mango-Curry**?' },
+  { type: 'done' },
+];
+
+async function stubAgent(page: Page): Promise<void> {
+  await page.route('**/functions/v1/ai-agent', async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: { ...CORS, 'content-type': 'text/event-stream' },
+      body: ANSWER.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
+    });
+  });
+}
+
+test('AC-011: "Kopieren" under each message, the whole chat as Markdown from ⋯', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await stubAgent(page);
+  await open(page, '/ki-agent');
+  await tid(page, 'agent-input').fill('Was essen wir heute?');
+  await tid(page, 'agent-send').click();
+  await expect(tid(page, 'agent-turn-1-text')).toContainText('Mango-Curry');
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  await tid(page, 'agent-turn-0-copy').click();
+  await expect.poll(clipboard).toBe('Was essen wir heute?');
+  await tid(page, 'agent-turn-1-copy').click();
+  await expect.poll(clipboard).toBe('Wie wäre es mit **Mango-Curry**?');
+
+  await tid(page, 'agent-more').click();
+  await tid(page, 'agent-more-markdown').click();
+  await expect
+    .poll(clipboard)
+    .toBe(
+      '# Abendessen\n\n## Du\n\nWas essen wir heute?\n\n## Agent\n\nWie wäre es mit **Mango-Curry**?\n',
+    );
 });

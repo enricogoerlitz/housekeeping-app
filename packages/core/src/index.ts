@@ -101,5 +101,6 @@ export * from './agent-badges';
 export * from './agent-tools';
 export * from './agent-proposals';
 export * from './agent-apply';
+export * from './agent-markdown';
 export * from './selection';
 export * from './filter-words';
