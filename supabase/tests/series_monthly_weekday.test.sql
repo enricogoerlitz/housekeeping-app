@@ -1,10 +1,10 @@
 -- Spec 0074, REQ-001: the rule "n-ter Wochentag im Monat" ({"type": "monthlyWeekday", "ordinal":
--- 1–4 | -1, "weekday": 1–7}) for series. Negative tests: ordinal 5 and 0, weekday 8, a text
+-- 1–4 | -1, "weekday": 1–7}) for series. Negative tests: ordinal 5, 0, 1.0, -0, 1e400, weekday 8, a text
 -- instead of a number, an extra key, a Dauerposten with this rule, a member of another
 -- household, signed out.
 begin;
 \ir _helpers.psql
-select plan(10);
+select plan(13);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -47,6 +47,12 @@ select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal"
   '23514', null, 'a weekday 8 is refused');
 select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal": "1", "weekday": 5}'),
   '23514', null, 'an ordinal as text is refused');
+select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal": 1.0, "weekday": 5}'),
+  '23514', null, 'security check 01.12.: an ordinal 1.0 is refused');
+select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal": -0, "weekday": 5}'),
+  '23514', null, 'security check 01.12.: an ordinal -0 is refused');
+select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal": 1e400, "weekday": 5}'),
+  '23514', null, 'security check 01.12.: a huge ordinal is refused without an error');
 select throws_ok(tests.series_sql('s_bad', '{"type": "monthlyWeekday", "ordinal": 1, "weekday": 5, "day": 4}'),
   '23514', null, 'an extra key is refused');
 select throws_ok(format('select public.apply_changes(%L, %L)', tests.fx('home'),

@@ -150,6 +150,9 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 | Alte App kennt die neue Regel nicht      | `min_app_version`, Parser ignoriert unbekannte Formen | core: unbekannte Form ohne Absturz  |
 | Fremder Haushalt legt Serie an           | unverändert RLS/`apply_changes`                       | pgTAP vorhanden                     |
 
+Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgesetzt: die Migration verschärft zuerst
+`recurring_items_rule_valid`, dann die Regel; pgTAP prüft zusätzlich ordinal 1.0, -0 und 1e400.
+
 ## Umsetzung
 
 - [x] 1. Notiz mit Tab/Zeilentrennern (AC-005) – zuerst, Bug

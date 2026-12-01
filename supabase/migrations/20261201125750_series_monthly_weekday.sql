@@ -11,6 +11,13 @@
 --   raised by a contract migration in the release after this one (ADR-0015: never above the last
 --   published version).
 
+-- First the Dauerposten constraint, then the wider rule: no moment accepts the new shape there
+-- (security check 01.12.).
+alter table public.recurring_items
+  drop constraint recurring_items_rule_valid,
+  add constraint recurring_items_rule_valid
+    check (private.is_series_rule(rule) and rule ->> 'type' not in ('yearly', 'monthlyWeekday'));
+
 create or replace function private.is_series_rule(p_rule jsonb)
 returns boolean
 language plpgsql
@@ -50,8 +57,3 @@ begin
   end case;
 end
 $$;
-
-alter table public.recurring_items
-  drop constraint recurring_items_rule_valid,
-  add constraint recurring_items_rule_valid
-    check (private.is_series_rule(rule) and rule ->> 'type' not in ('yearly', 'monthlyWeekday'));
