@@ -80,6 +80,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0071](0071-bilder-leistung-navigation/spec.md)             | Bilder, Leistung und Navigation                                        | freigegeben |
 | [0072](0072-sicherung-fotos-woechentlich/spec.md)           | Nachtsicherung lädt Fotos nur noch wöchentlich                         | umgesetzt   |
 | [0073](0073-handy-feinschliff-review-abend/spec.md)         | Feinschliff aus den Tests vom 29./30.11.                               | freigegeben |
+| [0074](0074-feinschliff-nach-2026-11-7/spec.md)             | Feinschliff nach v2026.11.7                                            | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

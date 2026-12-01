@@ -861,3 +861,11 @@ den Code-Teil.
 | REQ-008 | AC-042 bis AC-046                    | —              | —    |
 | REQ-009 | AC-047 bis AC-049, AC-052 bis AC-055 | —              | —    |
 | REQ-010 | AC-050, AC-051, AC-056 bis AC-058    | —              | —    |
+
+## Nachtrag 01.12.2026 (Enrico)
+
+- Nach dem nächsten Release (nach Spec 0074) ein Versuch: die iOS-App einmal mit Xcode bauen und auf Enricos iPhone
+  installieren (kostenloser Entwickler-Zugang, App läuft 7 Tage), gegen das **Testsystem** (Vorschau-Supabase), um zu
+  sehen, wie es geht und was fehlt. Kein Store, keine Pipeline. Ergebnis als Notiz hier; danach entscheidet Enrico, ob
+  diese Spec weitergeht. Bekannte Lücken aus dieser Spec (Google-Anmeldung nativ, dauerhafter Speicher) gelten auch
+  für den Versuch.
