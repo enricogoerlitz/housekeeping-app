@@ -6,6 +6,7 @@ import type {
 } from './ai-contract';
 import { exactCatalogHit, type StarterCatalogEntry } from './article-catalog';
 import type { ArticleProposal } from './ingredient-drafts';
+import { fitGroupPath } from './ingredient-groups';
 import type { PageDraftInput, PageDraftStep } from './page-editor';
 import {
   cleanTags,
@@ -164,7 +165,7 @@ export function draftToPageInput(
       name: ingredient.name,
       amountText: ingredient.amount,
       prepNote: ingredient.note ?? '',
-      group: ingredient.group ?? '',
+      group: fitGroupPath(ingredient.group ?? ''),
       article: articleOf(ingredient, context.articles, context.catalog, context.areas ?? []),
     };
     const id = variantId(ingredient.variant);

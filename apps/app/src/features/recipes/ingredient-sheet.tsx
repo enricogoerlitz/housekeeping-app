@@ -4,6 +4,7 @@ import {
   amountScalingHint,
   chooseRowArticle,
   defaultShoppingRuleFor,
+  groupKey,
   groupProblem,
   groupSuggestions,
   newIngredientRow,
@@ -49,6 +50,8 @@ const RULE_OPTIONS: ChoiceOption<ShoppingRule>[] = [
 ];
 const BASE = 'base';
 const CHOOSE_ARTICLE = 'Artikel wählen';
+/** Wherever a group's whole name is typed (spec 0077, REQ-001). */
+export const GROUP_HINT = '„/“ macht Untergruppen, z. B. Desserts/Waffeln';
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 const length = (text: string) => Array.from(collapse(text)).length;
 
@@ -91,7 +94,7 @@ export function IngredientSheet(props: {
   servingsNote?: string;
   /** The read view saves with "Übernehmen" (spec 0056, REQ-001): a new article is created then. */
   savesAtOnce?: boolean;
-  /** "+ Zutat" under a group of the read view: the new row starts in it (spec 0074, AC-012). */
+  /** "+ Zutat" of a group: the new row starts in it (spec 0074, AC-012; spec 0077, REQ-003). */
   group?: string;
   variantId?: Id;
   onApply: (draft: IngredientsDraft, rowKey: string) => void;
@@ -134,7 +137,7 @@ export function IngredientSheet(props: {
       : undefined;
   const groupError = groupProblem(group);
   const groups = groupSuggestions(draft.rows).filter(
-    (suggestion) => suggestion.toLocaleLowerCase('de') !== group.trim().toLocaleLowerCase('de'),
+    (suggestion) => groupKey(suggestion) !== groupKey(group),
   );
   const amountHint = [props.servingsNote, amountScalingHint(amountText)]
     .filter(Boolean)
@@ -195,7 +198,7 @@ export function IngredientSheet(props: {
     amountText !== (row?.amountText ?? '') ||
     shoppingNote !== (row?.shoppingNote ?? '') ||
     prepNote !== (row?.prepNote ?? '') ||
-    group !== (row?.group ?? '');
+    group !== (row?.group ?? props.group ?? '');
 
   return (
     <Sheet
@@ -371,6 +374,7 @@ export function IngredientSheet(props: {
           <TextField
             label="Gruppe"
             placeholder="z. B. Für die Soße"
+            hint={groupError ? undefined : GROUP_HINT}
             error={groupError}
             value={group}
             onChangeText={setGroup}

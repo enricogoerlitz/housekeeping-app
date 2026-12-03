@@ -544,6 +544,25 @@ describe('"Aus Rezept übernehmen" (spec 0037, REQ-003)', () => {
     expect(copied.draft.rows[3]).toMatchObject({ prepNote: 'fein', shoppingRule: 'skip' });
   });
 
+  it('AC-009 (0077): the groups of the source stand below its name', () => {
+    const waffeln: Recipe = {
+      ...pizzateig,
+      title: 'Waffeln',
+      ingredients: pizzateig.ingredients.map((ingredient, index) => ({
+        ...ingredient,
+        ...(index === 3 ? {} : { group: index < 2 ? 'Teig' : 'Topping' }),
+      })),
+    };
+    const copied = copyIngredientsFrom(pageDraft(margherita, []).ingredients, waffeln, 4, newKey);
+    if (!('draft' in copied)) throw new Error('draft expected');
+    expect(copied.draft.rows.map((row) => row.group)).toEqual([
+      'Waffeln/Teig',
+      'Waffeln/Teig',
+      'Waffeln/Topping',
+      'Waffeln',
+    ]);
+  });
+
   it('AC-012: a recipe without ingredients says so', () => {
     const leer = makeRecipe({ id: 'rec-leer', title: 'Pizzateig', servings: 2 });
     expect(copyIngredientsFrom(pageDraft(margherita, []).ingredients, leer, 4, newKey)).toEqual({

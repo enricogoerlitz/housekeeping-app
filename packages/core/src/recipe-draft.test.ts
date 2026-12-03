@@ -82,6 +82,18 @@ describe('draftToPageInput: ingredients map to the household articles (AC-002)',
     });
   });
 
+  it('AC-010 (0077): a group as a path comes along, one out of the limits fitted to them', () => {
+    const groups = ['Beilage / Kartoffelsalat', 'a/b/c/d'].map(
+      (group) =>
+        draftToPageInput(
+          { ...draft, ingredients: [{ name: 'Mehl', amount: '', group }] },
+          [],
+          context,
+        ).ingredients?.[0]?.group,
+    );
+    expect(groups).toEqual(['Beilage/Kartoffelsalat', 'a/b/c – d']);
+  });
+
   it('a starter catalog entry is created on saving, like a pasted line', () => {
     expect(rows[2]?.article).toMatchObject({ kind: 'hit', hit: { kind: 'starter', name: 'Zimt' } });
   });

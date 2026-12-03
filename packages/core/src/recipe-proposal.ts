@@ -1,4 +1,4 @@
-import { ALL_VARIANTS_LABEL, variantLabel } from './ingredient-groups';
+import { ALL_VARIANTS_LABEL, groupKey, groupPath, variantLabel } from './ingredient-groups';
 import type { PageDraft } from './page-editor';
 import {
   applyFieldChanges,
@@ -90,8 +90,8 @@ function movedHint(before: Place, after: Place, names: Map<Id, string>): string 
     const name = after.variantId === undefined ? undefined : names.get(after.variantId);
     parts.push(name ? `jetzt nur in „${name}“` : 'jetzt in allen Varianten');
   }
-  const group = (after.group ?? '').trim();
-  if ((before.group ?? '').trim() !== group) {
+  const group = groupPath(after.group);
+  if (groupPath(before.group) !== group) {
     parts.push(group ? `jetzt unter „${group}“` : 'jetzt ohne Gruppe');
   }
   return parts.length > 0 ? parts.join(' · ') : undefined;
@@ -109,7 +109,7 @@ function rules(context: Context, names: Map<Id, string>) {
       before.amountText.trim() === after.amountText.trim() &&
       before.prepNote.trim() === after.prepNote.trim() &&
       before.variantId === after.variantId &&
-      before.group.trim() === after.group.trim(),
+      groupPath(before.group) === groupPath(after.group),
     hint: (before, after) => movedHint(before, after, names),
   };
   const steps: RowRules<RecipeStep> = {
@@ -178,9 +178,9 @@ function inSections<T extends Place>(
     const place: Place = row.after ?? row.before ?? {};
     const variantId =
       place.variantId !== undefined && names.has(place.variantId) ? place.variantId : undefined;
-    const group = (place.group ?? '').trim();
-    const groupKey = `${variantId ?? ''}|${group.toLocaleLowerCase('de')}`;
-    if (group !== '' && !groupOrder.includes(groupKey)) groupOrder.push(groupKey);
+    const group = groupPath(place.group);
+    const key = `${variantId ?? ''}|${groupKey(group)}`;
+    if (group !== '' && !groupOrder.includes(key)) groupOrder.push(key);
     const heading = [
       withVariants ? (variantId === undefined ? ALL_VARIANTS_LABEL : names.get(variantId)) : '',
       group,
@@ -192,7 +192,7 @@ function inSections<T extends Place>(
       row: section,
       index,
       variant: variantId === undefined ? -1 : order.indexOf(variantId),
-      group: group === '' ? -1 : groupOrder.indexOf(groupKey),
+      group: group === '' ? -1 : groupOrder.indexOf(key),
     };
   });
   return placed

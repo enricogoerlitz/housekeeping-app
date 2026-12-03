@@ -188,6 +188,7 @@ definition:
                 - rating
                 - favorite_of
                 - ingredients
+                - ingredient_groups
                 - has_photo
                 - unfinished
                 - description
@@ -1311,7 +1312,7 @@ definition:
     - type: function
       name: change_recipe
       description: 'Schlägt eine Änderung eines vorhandenen Rezepts vor (z. B. eine vegetarische
-        Variante). Ändert nichts: die App zeigt eine Karte, die das Rezept mit „Mit KI ändern“
+        Variante oder Zutaten in Gruppen wie „Beilage/Kartoffelsalat“ ordnen). Ändert nichts: die App zeigt eine Karte, die das Rezept mit „Mit KI ändern“
         öffnet; dort prüft die Person die Änderung und übernimmt sie. Als letzter Schritt.'
       strict: true
       parameters:

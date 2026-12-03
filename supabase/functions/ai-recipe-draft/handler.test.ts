@@ -631,6 +631,29 @@ describe('ai-recipe-draft: the recipe to change (spec 0055, REQ-006, REQ-008)', 
     expect(instructions).toMatch(/nennt nie eine Variante/);
   });
 
+  it('AC-010 (0077): groups are paths; a wish about the order of the ingredients changes only "group"', async () => {
+    const { deps, modelBody, texts } = setup();
+    const current: RecipeDraft = {
+      ...CURRENT,
+      ingredients: [{ name: 'Kartoffeln', amount: '1 kg', group: 'Beilage/Kartoffelsalat' }],
+    };
+    await handler(
+      post({
+        householdId: HOUSEHOLD_ID,
+        text: 'ordne die Zutaten in Hauptgericht und Beilage/Kartoffelsalat',
+        current,
+        imagePrompt: false,
+      }),
+      deps,
+    );
+    const instructions = modelBody().instructions;
+    expect(instructions).toMatch(/„Desserts\/Waffeln“/);
+    expect(instructions).toMatch(/höchstens drei Ebenen/);
+    expect(instructions).toMatch(/genau die genannten Pfade/);
+    expect(instructions).toMatch(/ändert sich nur "group"/);
+    expect(texts().some((text) => text.includes('"group":"Beilage/Kartoffelsalat"'))).toBe(true);
+  });
+
   it('a new recipe keeps the rule of a vegetarian variant for meat', async () => {
     const { deps, modelBody } = setup();
     await handler(post({ householdId: HOUSEHOLD_ID, text: 'Gulasch' }), deps);
