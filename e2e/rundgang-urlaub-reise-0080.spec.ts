@@ -72,6 +72,8 @@ test.afterAll(async () => {
 
 async function pick(page: Page, field: 'from' | 'to', date: string): Promise<void> {
   if (field === 'from') await tid(page, 'trip-from').click();
+  // `isVisible` does not wait: the calendar must be drawn before it decides to page on.
+  await expect(tidPrefix(page, 'range-day-').first()).toBeVisible();
   if (!(await tid(page, `range-day-${date}`).isVisible())) await tid(page, 'range-next').click();
   await tid(page, `range-day-${date}`).click();
 }
