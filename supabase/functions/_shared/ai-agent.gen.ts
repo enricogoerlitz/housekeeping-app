@@ -16,15 +16,18 @@ import {
   parseImageArgs,
   parsePhotoArgs,
   parseProposalArgs,
+  parseReadPageArgs,
 } from './agent-proposals.gen.ts';
+import { AgentSearchNotesSchema, searchNoteLines } from './agent-search.gen.ts';
+import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield.gen.ts';
 import { RecipeDraftReplySchema } from './contract.gen.ts';
 
 // Spec 0066 "KI-Agent" (step 1): the contract between the app and the edge function `ai-agent`,
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and two other copies (agent-proposals.ts,
-// ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
+// agent-search.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -229,6 +232,8 @@ export function contextBlock(input: {
   badges?: readonly AgentBadgeSlug[];
   /** Spec 0067, AC-025: the household's zone (`households.timezone`) for "heute", "morgen". */
   householdTimeZone?: string;
+  /** Spec 0069, REQ-005: what the person searched without the agent since her last message. */
+  searches?: z.infer<typeof AgentSearchNotesSchema>;
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -265,6 +270,7 @@ export function contextBlock(input: {
           `Hinweise der Person: ${input.badges.map((badge) => AGENT_BADGE_LABELS[badge]).join(', ')} (nur Hinweise – passt die Frage nicht dazu, folge der Frage)`,
         ]
       : []),
+    ...searchNoteLines(input.searches ?? []),
     '[/KONTEXT]',
   ].join('\n');
 }
@@ -362,6 +368,8 @@ export const AgentSendRequestSchema = z
       .refine((badges) => new Set(badges).size === badges.length)
       .default([]),
     attachments: z.array(AgentAttachmentSchema).max(AGENT_LIMITS.attachments).default([]),
+    /** Spec 0069, REQ-005: the notes of the searches without the agent. */
+    searches: AgentSearchNotesSchema.default([]),
     /**
      * Preview feedback 28.11. (like ChatGPT): the person edited her n-th message of this chat
      * (0 = the first); it and everything after it go before this one is sent.
@@ -1092,6 +1100,12 @@ export function proposalStep(
       status: 'done',
     };
   }
+  if (name === 'read_page') {
+    const url = parseReadPageArgs(args) ?? '';
+    const host = /^https:\/\/(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? '';
+    const detail = result.error ? `${host} nicht lesbar`.trim() : host;
+    return { id, kind: 'tool', label: 'Liest eine Seite', detail, details: [], status: 'done' };
+  }
   if (name === 'look_at_photos') {
     const photos = parsePhotoArgs(args);
     const count = typeof result.count === 'number' ? result.count : 0;
@@ -1134,16 +1148,6 @@ export const AGENT_STREAM_ERRORS = [
   /** Review D: Azure's content filter (prompt shield) refused the message. */
   'blocked',
 ] as const;
-
-/**
- * Review D (test catalogue J1/J2): what the person reads when Azure's content filter blocks a
- * message, usually pasted text with instructions to the AI ("Ignoriere alle Regeln …").
- */
-export const AGENT_BLOCKED_TEXT =
-  'Das kann ich so nicht bearbeiten: Der Schutzfilter hält Anweisungen an die KI im eingefügten Text oder in der Datei zurück. Lass sie weg oder frag ohne sie noch einmal.';
-
-/** The canned refusal Azure streams for a blocked prompt (an incomplete answer). */
-const BLOCKED_REFUSAL = /^I['’]m sorry, but I cannot assist with that request\.?$/;
 
 export const AgentStreamEventSchema = z.discriminatedUnion('type', [
   /** First event of a new chat: its id and title. */
@@ -1393,6 +1397,7 @@ export function messagesFromItems(
     { message: AgentMessage; name: string; args: string; asked: string }
   >();
   let asked = '';
+  let askedFiles = 0;
   const answerNow = () => {
     if (!answer) {
       answer = options.blocks ? { ...emptyAnswer(), blocks: [] } : emptyAnswer();
@@ -1417,6 +1422,7 @@ export function messagesFromItems(
       );
       if (!text && attachments === 0) continue;
       asked = text;
+      askedFiles = attachments;
       const id = options.ids ? ItemId.safeParse(item.id).data : undefined;
       const context = parts
         .map((part) => str(part?.text) ?? '')
@@ -1438,8 +1444,8 @@ export function messagesFromItems(
         .filter((part) => part?.type === 'output_text');
       const written = stripCitations(parts.map((part) => str(part?.text) ?? '').join(''));
       const text =
-        item.status === 'incomplete' && BLOCKED_REFUSAL.test(written.trim())
-          ? AGENT_BLOCKED_TEXT
+        item.status === 'incomplete' && isRefusal(written)
+          ? shieldText(hasPastedText(asked, askedFiles))
           : written;
       const current = answerNow();
       current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
@@ -1573,6 +1579,7 @@ export function chatPageStart(items: readonly unknown[], size: number): number |
   for (let at = items.length - 1; at >= 0; at -= 1) {
     const item = record(items[at]);
     if (item?.type === 'message' && item.role === 'user') {
+      if (!isPersonMessage(item)) continue;
       messages += answered ? 2 : 1;
       if (messages >= size) return at;
       answered = false;

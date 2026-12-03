@@ -6,6 +6,7 @@ import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
+import type { WebTake } from '@/features/web-search/web-search-panel';
 
 import {
   RestaurantFormFields,
@@ -29,6 +30,8 @@ export interface AddRestaurantSheetProps {
   focus?: 'link' | 'name';
   /** "Im Web suchen" of an empty search: searches `initialName` at once (spec 0076, REQ-007). */
   searchNow?: boolean;
+  /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
+  taken?: WebTake;
 }
 
 /**
@@ -75,6 +78,7 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
       form={form}
       focus={props.focus}
       searchNow={props.searchNow}
+      taken={props.taken}
       onSave={() => void save()}
       onClose={props.onClose}
       onOpenExisting={props.onOpenExisting}
@@ -141,6 +145,7 @@ function RestaurantFormSheet(props: {
   form: RestaurantForm;
   focus?: RestaurantFormFocus;
   searchNow?: boolean;
+  taken?: WebTake;
   onSave: () => void;
   onClose: () => void;
   onOpenExisting: (restaurantId: Id) => void;
@@ -157,6 +162,7 @@ function RestaurantFormSheet(props: {
     onApply: form.applyWeb,
     onLink: form.changeLink,
     searchNow: props.searchNow,
+    taken: props.taken,
     testID: 'restaurant-web',
   });
   return (

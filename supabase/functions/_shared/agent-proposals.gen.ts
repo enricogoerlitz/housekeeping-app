@@ -30,6 +30,7 @@ export const AGENT_PROPOSAL_TOOLS = [
   'change_recipe',
   'fill_week',
   'look_at_photos',
+  'read_page',
 ] as const;
 export type AgentProposalTool = (typeof AGENT_PROPOSAL_TOOLS)[number];
 
@@ -274,6 +275,17 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         type: 'array',
         items: { type: 'string' },
         description: 'Tage, die frei bleiben sollen (JJJJ-MM-TT)',
+      },
+    },
+  },
+  read_page: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['url'],
+    properties: {
+      url: {
+        type: 'string',
+        description: 'ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)',
       },
     },
   },
@@ -664,6 +676,12 @@ export function parsePhotoArgs(raw: string): { kind: AgentPhotoKind; ids: string
 }
 
 const HTTPS = /^https:\/\/[^\s/?#@]+[^\s]*$/i;
+
+/** The address `read_page` asks for (spec 0069, REQ-016); undefined when it is none. */
+export function parseReadPageArgs(raw: string): string | undefined {
+  const { url } = record(json(raw));
+  return typeof url === 'string' && url.length <= 2048 && HTTPS.test(url) ? url : undefined;
+}
 
 export interface DraftArgs {
   wish: string;

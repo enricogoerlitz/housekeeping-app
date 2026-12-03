@@ -6,6 +6,7 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
+import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
 import {
   agentCallKey,
   agentStepKey,
@@ -60,6 +61,8 @@ import {
   runPhotosTool,
   type CardContext,
 } from './proposals.ts';
+import { runReadPageTool, searchedUrls } from './read-page.ts';
+import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
 
 /** The whole answer, all rounds included (decision 13). */
@@ -79,6 +82,7 @@ const STARTED_LABEL: Record<string, string> = {
   draft_recipe: 'Schreibt einen Rezeptentwurf',
   show_images: 'Sucht Bilder',
   look_at_photos: 'Sieht sich Fotos an',
+  read_page: 'Liest eine Seite',
 };
 /** The tools that show as their card, not as a step row (REQ-008). */
 const CARD_ONLY = new Set([
@@ -93,7 +97,7 @@ const CARD_ONLY = new Set([
 /** Cards the model tries again when nothing was shown. */
 const RETRIED = new Set(['propose_changes', 'show_entities']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
-const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos']);
+const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
 interface ChatRow {
   id: string;
@@ -374,9 +378,7 @@ async function truncateFrom(
     type?: unknown;
     role?: unknown;
   }[];
-  const asked = all.flatMap((item, index) =>
-    item.type === 'message' && item.role === 'user' ? [index] : [],
-  );
+  const asked = all.flatMap((item, index) => (isPersonMessage(item) ? [index] : []));
   const first = base === undefined ? 0 : asked.findIndex((index) => all[index]?.id === base);
   if (first < 0) throw new HttpError('invalid_request');
   if (!keep && first + editFrom === asked.length) return;
@@ -467,6 +469,11 @@ interface Round {
   failed: boolean;
   /** Review D: Azure's content filter refused the message (prompt shield). */
   blocked?: boolean;
+  /** Spec 0069, REQ-017: content from the web reached the run, and the pages it opened. */
+  web: boolean;
+  pages: string[];
+  /** REQ-016: what its web search returned. */
+  searched: string[];
   /** Spec 0075, AC-043: Azure had too many requests. */
   overloaded?: boolean;
 }
@@ -493,15 +500,17 @@ async function streamRound(input: {
    */
   onToolStarted: (callId: string, name: string, args: string) => void;
 }): Promise<Round> {
-  const round: Round = { calls: [], failed: false };
+  const round: Round = { calls: [], failed: false, web: false, pages: [], searched: [] };
   const response = await input.foundry.respond(input.conversation, input.items, input.signal);
   const parser = createSseParser();
   const filter = createCitationFilter();
+  const refusal = createRefusalFilter();
   const decoder = new TextDecoder();
   const reader = response.body!.getReader();
-  const text = (delta: string) => {
+  const write = (delta: string) => {
     if (delta) input.emit({ type: 'text', delta });
   };
+  const text = (delta: string) => write(refusal.push(delta));
   const handle = async (raw: unknown) => {
     const event = record(raw);
     const item = record(event.item);
@@ -525,6 +534,9 @@ async function streamRound(input: {
       case 'response.output_item.done':
         if (item.type === 'web_search_call') {
           const action = record(item.action);
+          round.web = true;
+          round.searched.push(...searchedUrls(item));
+          if (typeof action.url === 'string') round.pages.push(action.url);
           const queries = [...(typeof action.query === 'string' ? [action.query] : [])].map(
             (query) => query.slice(0, 200),
           );
@@ -534,6 +546,7 @@ async function streamRound(input: {
           input.emit({ type: 'step', step: { ...input.web } });
         } else if (item.type === 'message') {
           text(filter.flush());
+          round.searched.push(...searchedUrls(item));
         } else if (item.type === 'function_call') {
           if (typeof item.call_id === 'string' && typeof item.name === 'string') {
             const args = typeof item.arguments === 'string' ? item.arguments : '';
@@ -577,6 +590,7 @@ async function streamRound(input: {
     for (const event of parser.push(decoder.decode(value, { stream: true }))) await handle(event);
   }
   text(filter.flush());
+  write(refusal.flush(round.blocked === true));
   return round;
 }
 
@@ -687,6 +701,7 @@ async function streamTurn(
                 now: deps.now(),
                 timeZone: input.timeZone,
                 badges: input.badges,
+                searches: input.searches,
                 householdTimeZone: base.timeZone,
               }),
             },
@@ -735,6 +750,11 @@ async function streamTurn(
   let draftOfAnswer: RecipeDraftReply | undefined;
   const previousDraft = async () =>
     draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
+  let shieldRetries = 0;
+  // Spec 0069, REQ-016: what read_page may read, and the pages whose text went into the last run.
+  const searched = new Set<string>();
+  let pagesAsked = 0;
+  const readPages = new Map<string, string>();
   for (let roundNo = 0; roundNo < MAX_TOOL_ROUNDS; roundNo += 1) {
     const round = await streamRound({
       foundry,
@@ -780,6 +800,24 @@ async function streamTurn(
       },
     });
     if (round.failed) throw new HttpError(round.overloaded ? 'ai_overloaded' : 'ai_unavailable');
+    for (const url of round.searched) searched.add(url);
+    if (round.blocked && (round.web || readPages.size > 0) && shieldRetries < SHIELD_RETRIES) {
+      // Spec 0069, AC-020: without the page, not counted as a round of tools.
+      shieldRetries += 1;
+      roundNo -= 1;
+      const { responseId } = round;
+      const pages = [...round.pages, ...readPages.values()];
+      items = await inputWithoutPage(
+        foundry,
+        chat.conversation_id,
+        { input: items, responseId, pages, read: readPages },
+        shieldRetries,
+      );
+      readPages.clear();
+      const hosts = [...new Set(pages.map(pageHost).filter(Boolean))];
+      if (hosts.length > 0) web.detail = `${hosts.slice(0, 2).join(', ')} nicht lesbar`;
+      continue;
+    }
     if (round.blocked) {
       // The person reads one German hint instead of Azure's canned refusal (AGENT_BLOCKED_TEXT).
       return { type: 'error', error: 'blocked' };
@@ -852,6 +890,7 @@ async function streamTurn(
       return { key, repeat: false, index: fresh - 1 };
     });
     callsRun += Math.min(allowed, fresh);
+    readPages.clear();
     const found: ({ name: string; matches: readonly ToolEntity[] } | undefined)[] = [];
     const dataOutputs = await Promise.all(
       dataCalls.map(async (call, at) => {
@@ -882,6 +921,20 @@ async function streamTurn(
             call_id: call.callId,
             output: '{"error":"too_many_calls"}',
           };
+        }
+        if (call.name === 'read_page') {
+          const before = pagesAsked;
+          pagesAsked += 1;
+          const read = await runReadPageTool(
+            deps,
+            input,
+            call,
+            { before, searched, items: () => foundry.items(chat.conversation_id, 'desc', 1) },
+            stepFor(call.callId),
+          );
+          if (read.url) readPages.set(call.callId, read.url);
+          emit({ type: 'step', step: read.step });
+          return { type: 'function_call_output', call_id: call.callId, output: read.output };
         }
         if (call.name === 'look_at_photos') {
           const looked = await runPhotosTool(client, chat.household_id, call, stepFor(call.callId));
@@ -950,7 +1003,7 @@ async function streamTurn(
     items = nextItems;
   }
   web.status = 'done';
-  if (web.details.length > 0 || web.count) emit({ type: 'step', step: { ...web } });
+  if (web.details.length > 0 || web.count || web.detail) emit({ type: 'step', step: { ...web } });
   if (sources.size > 0) emit({ type: 'sources', sources: [...sources.values()] });
   if (lastResponse) {
     await rpc(client, 'record_ai_chat_turn', {
