@@ -83,6 +83,9 @@ test.describe('REQ-004: link and photo of a YouTube video', () => {
         request.url().includes('/rest/v1/') && (request.postData() ?? '').includes(WATCH),
     );
     await tid(page, 'recipe-edit-save').click();
+    // Spec 0076, REQ-008: the seed has a "Lasagne" already.
+    await expect(tid(page, 'known-entries')).toContainText('Lasagne');
+    await tid(page, 'known-entries-create').click();
     expect((await saved).postData()).not.toContain('youtu.be');
     await expect(tid(page, 'recipe-title')).toHaveText(title);
     await expect(tid(page, 'recipe-link-0')).toContainText('YouTube');

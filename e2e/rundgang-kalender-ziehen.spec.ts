@@ -540,6 +540,9 @@ test.describe('desktop', () => {
   });
 
   test('AC-011: from "Vorgemerkt" onto a field of the week', async ({ page }) => {
+    // Today's evening is free then, so "n Abende frei" stands above the week and a full evening of
+    // the seed (which weekday, depends on today) pushes "Vorgemerkt" below a 900 px window.
+    await page.setViewportSize({ width: 1440, height: 1400 });
     await open(page, '/kalender');
     await entry(page, LASAGNE).click();
     await tid(page, 'entry-move-later').click();

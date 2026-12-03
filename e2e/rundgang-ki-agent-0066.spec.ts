@@ -82,7 +82,10 @@ const answer: AgentStreamEvent[] = [
 const sse = (events: AgentStreamEvent[]) =>
   events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 
-/** Answers ai-agent: `send` with `events`, `load` with `messages`, `delete` as the server would. */
+/**
+ * Answers ai-agent: `send` with `events`, `load` with `messages`, `status` with "no answer runs",
+ * `delete` as the server would.
+ */
 async function stubAgent(
   page: Page,
   options: { events?: AgentStreamEvent[]; sent?: unknown[]; onDelete?: (chatId: string) => void },
@@ -131,6 +134,9 @@ async function stubAgent(
           ],
         } satisfies AgentLoadReply,
       });
+    } else if (body.action === 'status') {
+      // Spec 0075: an opened chat asks whether its answer still runs.
+      await route.fulfill({ status: 200, headers: CORS, json: { answering: false } });
     } else {
       if (body.chatId) options.onDelete?.(body.chatId);
       await route.fulfill({

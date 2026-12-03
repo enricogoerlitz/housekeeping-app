@@ -56,6 +56,37 @@ describe('applying agent proposals (spec 0067, REQ-009)', () => {
     expect(getData().planEntries).toHaveLength(planned);
   });
 
+  it('AC-018: "Rückgängig" with an article the household knows takes back only its own addition', async () => {
+    await fx.startEnrico();
+    const milk = () => openNames().filter((name) => name === 'Milch E2E').length;
+    const amount = () => {
+      const article = getData().articles.find((row) => row.name === 'Milch E2E');
+      const item = getData().items.find((row) => !row.checked && row.articleId === article?.id);
+      return item?.contributions.length ?? 0;
+    };
+    const add = async () => {
+      const restore = snapshot();
+      await runAgentCommand(command({ kind: 'add_to_list', name: 'Milch E2E' }));
+      await fx.settle();
+      return restore;
+    };
+    (await add())();
+    await fx.settle();
+    // The article stays, the list is without it; the second time it exists already.
+    expect(getData().articles.some((row) => row.name === 'Milch E2E')).toBe(true);
+    expect(milk()).toBe(0);
+    (await add())();
+    await fx.settle();
+    expect(milk()).toBe(0);
+    // Open on the list before: that addition stays.
+    await add();
+    const restore = await add();
+    expect(amount()).toBe(2);
+    restore();
+    await fx.settle();
+    expect(amount()).toBe(1);
+  });
+
   it('AC-019: one entry fails with its reason, the others are applied', async () => {
     await fx.startEnrico();
     fx.server.failNext('add_shopping_contributions', new TransportError('permanent', '23503', 409));
