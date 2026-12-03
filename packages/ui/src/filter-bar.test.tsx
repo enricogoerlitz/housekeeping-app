@@ -55,7 +55,16 @@ describe('FilterBar (spec 0005, REQ-007)', () => {
     expect(screen.queryByText('Alle Filterfelder')).toBeNull();
   });
 
-  it('spec 0038: the view switch stands at the end of the row, outside the chips that scroll', () => {
+  it('review 03.12., finding 36: below desktop width the view switch stands beside the search; no chip peeks out under it', () => {
+    renderBar({ trailing: <Text testID="switch">Ansicht</Text> });
+    const search = screen.getByTestId('bar-search-row');
+    expect(search.contains(screen.getByTestId('switch'))).toBe(true);
+    expect(search.contains(screen.getByText('Suchfeld'))).toBe(true);
+    expect(screen.getByTestId('bar-row').contains(screen.getByTestId('switch'))).toBe(false);
+  });
+
+  it('spec 0038: on the desktop the view switch stands at the end of the row, outside the chips that scroll', () => {
+    setWindowWidth(1440);
     renderBar({ trailing: <Text testID="switch">Ansicht</Text> });
     const row = screen.getByTestId('bar-row');
     const end = screen.getByTestId('switch');

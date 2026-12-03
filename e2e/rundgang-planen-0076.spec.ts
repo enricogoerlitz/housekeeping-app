@@ -172,6 +172,10 @@ test('AC-023: "Rezeptzutaten übernehmen" counts each variant of a chosen recipe
 
   // The default variant with the recipe's portions is preset, in step 1 already.
   const chosen = tid(page, 'pick-without-day');
+  // Review 03.12., finding 16: from "Neu" only the chosen recipes, no days and no week to page.
+  await expect(chosen).toBeVisible();
+  await expect(sheet.locator('[data-testid^="pick-kw-"]')).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Vorige sieben Tage' })).toHaveCount(0);
   const counter = (part: 'value' | 'plus' | 'minus') =>
     chosen.locator(`[data-testid*="-variant-"][data-testid$="-${part}"]`);
   await expect(counter('value')).toHaveText(['2', '0']);
@@ -253,4 +257,16 @@ test('AC-018, AC-019: the "Auswahl" in the calendar; a tap plans and takes it ou
   await tid(page, 'selection-fab').click();
   await expect(tid(page, 'selection-sheet')).toBeVisible();
   await expect(page).toHaveURL(/\/kalender.*fenster=auswahl/);
+});
+
+test('review 03.12., finding 18: "Hinzufügen" starts in the search; on phones "Neu" comes with typing', async ({
+  page,
+}, info) => {
+  await start(page);
+  await openAdd(page, FRIDAY);
+  await expect(tid(page, 'add-entry-search')).toBeFocused();
+  const phone = info.project.name === 'phone';
+  await expect(tid(page, 'add-entry-new')).toHaveCount(phone ? 0 : 1);
+  await page.keyboard.type('Paella');
+  await expect(tid(page, 'add-entry-new-recipe')).toHaveText(/„Paella“ als Rezept anlegen/);
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { Button, Chip, IconButton } from './controls';
+import { Button, Chip, FOCUS_RING_ROOM, IconButton } from './controls';
 import { Row, Surface, Text } from './primitives';
 import { Sheet } from './overlay';
 import { ScrollRow } from './scroll-row';
@@ -57,7 +57,10 @@ export function unfoldedPanelMaxHeight(windowHeight: number, top: number): numbe
 }
 
 export function FilterBar(props: FilterBarProps) {
-  const { isPhone } = useBreakpoint();
+  const { isPhone, bp } = useBreakpoint();
+  // Below desktop width the chips need the whole row: the view switch goes beside the search, so
+  // no cut chip peeks out under it (review 03.12., finding 36).
+  const besideSearch = bp !== 'desktop' && props.trailing !== undefined;
   const c = useTheme().colors;
   const [open, setOpen] = useState(false);
   const unfolded = open && !isPhone;
@@ -107,9 +110,31 @@ export function FilterBar(props: FilterBarProps) {
 
   return (
     <View testID={props.testID} style={{ gap: 10 }}>
-      {props.search}
+      {besideSearch ? (
+        <View
+          testID={id('search-row')}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>{props.search}</View>
+          {props.trailing}
+        </View>
+      ) : (
+        props.search
+      )}
       <View testID={id('row')} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        {/* The chips end at the hairline, faded, never under what stays (review 03.12., 36). */}
+        <View
+          style={{
+            flex: 1,
+            minWidth: 0,
+            overflow: 'hidden',
+            // Room for the focus ring of a chip, inside the clip.
+            marginVertical: -FOCUS_RING_ROOM,
+            paddingVertical: FOCUS_RING_ROOM,
+            marginLeft: -FOCUS_RING_ROOM,
+            paddingLeft: FOCUS_RING_ROOM,
+          }}
+        >
           <ScrollRow>
             <Chip
               label={props.filterLabel}
@@ -122,7 +147,7 @@ export function FilterBar(props: FilterBarProps) {
             {props.chips}
           </ScrollRow>
         </View>
-        {props.trailing ? (
+        {props.trailing && !besideSearch ? (
           <>
             {/* A hairline keeps the chips that scroll apart from what stays (review 0003). */}
             <View

@@ -123,7 +123,8 @@ export function IngredientsSection(props: {
     <RecipeSection
       title={props.title ?? 'Zutaten'}
       accessory={
-        onServings && !draft ? (
+        // Nothing to scale without ingredients (review 03.12., finding 19).
+        onServings && !draft && props.recipe.ingredients.length > 0 ? (
           <ServingsStepper value={props.servings} onChange={onServings} />
         ) : undefined
       }
@@ -164,7 +165,7 @@ function IngredientsRead(props: {
   // "+ Zutat" and "Mehrere einfügen" save at once (spec 0056, REQ-001, REQ-002): the window works
   // on the section as stored when it opened.
   const [adding, setAdding] = useState<
-    { kind: 'row' | 'paste'; base: IngredientsDraft; group?: string; variantId?: Id } | undefined
+    { kind: 'row' | 'paste'; base: IngredientsDraft } | undefined
   >();
   // ⋯ → "Artikel bearbeiten" (spec 0007, AC-007) and, from there, "Zusammenführen" (REQ-007).
   const [articleFor, setArticleFor] = useState<Id | undefined>();
@@ -185,9 +186,9 @@ function IngredientsRead(props: {
     openKeyboardNow();
     editor.start({ kind: 'ingredient', key: ingredient.id });
   };
-  const add = (kind: 'row' | 'paste', group?: string, variantId?: Id) => {
+  const add = (kind: 'row' | 'paste') => {
     openKeyboardNow();
-    setAdding({ kind, base: editor.stored().ingredients, group, variantId });
+    setAdding({ kind, base: editor.stored().ingredients });
   };
   // The rows that can be saved go at once; orange ones open the edit mode afterwards (AC-008).
   // A hint (offline) keeps the window open with what was typed (AC-003).
@@ -292,6 +293,7 @@ function IngredientsRead(props: {
         >
           {(part) => (
             <>
+              {/* One "+ Zutat" below the list; its window offers the groups (review 03.12., 20). */}
               <List>
                 {part.items.map((ingredient) => (
                   <ListRow
@@ -320,6 +322,13 @@ function IngredientsRead(props: {
                     }
                     trailing={
                       <Row gap={0}>
+                        {/* ⋯ last in the row (review 03.12., finding 35). */}
+                        <IconButton
+                          icon="shopping-basket"
+                          label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
+                          onPress={() => markEmpty(ingredient)}
+                          testID={`ingredient-empty-${ingredient.id}`}
+                        />
                         <Menu<ReadAction>
                           trigger="icon"
                           icon="ellipsis"
@@ -348,39 +357,11 @@ function IngredientsRead(props: {
                           ]}
                           testID={`ingredient-menu-${ingredient.id}`}
                         />
-                        <IconButton
-                          icon="shopping-basket"
-                          label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
-                          onPress={() => markEmpty(ingredient)}
-                          testID={`ingredient-empty-${ingredient.id}`}
-                        />
                       </Row>
                     }
                   />
                 ))}
               </List>
-              {part.group ? (
-                // Spec 0074, AC-012: "+ Zutat" under its group, without the edit mode.
-                <Button
-                  label="Zutat"
-                  icon="plus"
-                  variant="link"
-                  size="sm"
-                  accessibilityLabel={`Zutat zu „${part.group}“ hinzufügen`}
-                  onPress={() =>
-                    add(
-                      'row',
-                      part.group,
-                      part.items.every((item) => item.variantId !== undefined)
-                        ? variantId
-                        : undefined,
-                    )
-                  }
-                  disabled={online.disabled}
-                  hint={online.hint}
-                  testID={`recipe-read-add-ingredient-${part.group}`}
-                />
-              ) : null}
             </>
           )}
         </IngredientGroupTree>
@@ -414,8 +395,6 @@ function IngredientsRead(props: {
           draft={adding.base}
           servingsNote={`für ${servingsLabel(recipe.servings)}`}
           savesAtOnce
-          group={adding.group}
-          variantId={adding.variantId}
           onApply={(next) => saveAdded(next, adding.base)}
           onClose={() => setAdding(undefined)}
         />

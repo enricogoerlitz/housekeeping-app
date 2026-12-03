@@ -294,7 +294,8 @@ Personen bekommt keinen eigenen Satz. Quelle: H-03. Offline: offline lesend.
   bis Fr 11.12.“ und „Was anderes erledigt?“, keine Haken, keine Punkte · Und „Anstehend“ zeigt den
   Satz über den Abschnitten.
 - AC-050: Angenommen heute So 22.11., ich wähle auf der Übersicht Mi 9.12. · Dann steht unter „Zu tun
-  am Mittwoch“ derselbe Satz statt „Nichts geplant.“
+  am Mittwoch“ derselbe Satz statt „Nichts geplant.“ Auf der Übersicht ohne „Ihr seid unterwegs – “: das sagt dort die
+  Reisezeile über „Heute geplant“ (Review 03.12., Fund 22).
 - AC-051: Angenommen KW 49 und KW 50 im Kalender · Dann steht in der Haushalt-Zeile am 4.–10.12.
   nichts, am Fr 11.12. „Bad putzen“, „Fenster Wohnzimmer“ und weitere gerückte Aufgaben.
 - AC-052: Angenommen nur Dienstreise Hamburg, heute Fr 18.12. · Dann kein Satz zur Reise unter „Zu

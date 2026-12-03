@@ -32,6 +32,8 @@ const reise = trip('t-reise', [enrico.id], '2026-12-07', '2026-12-13');
 const urlaub = holiday('t-urlaub', [enrico.id], '2026-12-07', '2026-12-13');
 const texts = (chore: Chore, where: ChoreAway, day: ISODate = today) =>
   choreReasons(chore, day, where).map((reason) => reason.text);
+const lines = (chore: Chore, where: ChoreAway, day: ISODate = today) =>
+  choreReasons(chore, day, where).map((reason) => reason.line);
 const byNadja: ChorePostponed = {
   from: '2026-12-11',
   by: nadja.id,
@@ -58,6 +60,7 @@ describe('only a Reise moves chores (REQ-002)', () => {
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
+        line: 'Mo 14.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-kurz',
       },
     ]);
@@ -70,6 +73,7 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
+        line: 'Mo 14.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-reise',
       },
     ]);
@@ -89,6 +93,7 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis Mi 16.12.',
+        line: 'Do 17.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-zwei',
       },
     ]);
@@ -125,6 +130,7 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'standIn',
         text: 'Nadja vertritt Enrico: auf Reise bis So 13.12.',
+        line: 'Nadja vertritt Enrico: auf Reise bis So 13.12.',
         tripId: 't-reise',
       },
     ]);
@@ -132,19 +138,38 @@ describe('choreReasons (REQ-003)', () => {
 
   it('AC-007: moved by hand: the old day, who and when', () => {
     const chore = { ...bad, nextDueOn: '2026-12-12', postponed: byNadja };
-    expect(texts(chore, away())).toEqual(['Verschoben von Fr 11.12. von Nadja am Mi 9.12.']);
+    expect(texts(chore, away())).toEqual(['Verschoben von Fr 11.12. (Nadja, Mi 9.12.)']);
+  });
+
+  it('AC-007 (review 03.12., finding 4): a row says the new day first, "heute" for today', () => {
+    const chore = {
+      ...bad,
+      nextDueOn: '2026-12-05',
+      postponed: { ...byNadja, from: '2026-12-04', at: new Date(2026, 11, 3, 9).toISOString() },
+    };
+    expect(lines(chore, away())).toEqual(['Sa 5.12. · verschoben von Fr 4.12. (Nadja, heute)']);
+    expect(lines(chore, away(), '2026-12-05')).toEqual([
+      'heute · verschoben von Fr 4.12. (Nadja, Do 3.12.)',
+    ]);
+  });
+
+  it('review 03.12., finding 22: the whole household away, the row names only the trip', () => {
+    const both = trip('t-beide', [enrico.id, nadja.id], '2026-12-07', '2026-12-13');
+    expect(lines({ ...bad, assignment: { type: 'anyone' } }, away(both))).toEqual([
+      'Mo 14.12. · verschoben von Fr 11.12. (Reise)',
+    ]);
   });
 
   it('AC-007: who moved it has left the household: the days stay', () => {
     const chore = { ...bad, nextDueOn: '2026-12-12' };
-    const text = ['Verschoben von Fr 11.12. am Mi 9.12.'];
+    const text = ['Verschoben von Fr 11.12. (Mi 9.12.)'];
     expect(texts({ ...chore, postponed: { ...byNadja, by: vera.id } }, away())).toEqual(text);
     expect(texts({ ...chore, postponed: { ...byNadja, by: undefined } }, away())).toEqual(text);
   });
 
   it('REQ-003: by hand and by a trip: both lines', () => {
     expect(texts({ ...bad, nextDueOn: '2026-12-12', postponed: byNadja }, away(reise))).toEqual([
-      'Verschoben von Fr 11.12. von Nadja am Mi 9.12.',
+      'Verschoben von Fr 11.12. (Nadja, Mi 9.12.)',
       'Verschoben von Sa 12.12.: Enrico ist auf Reise bis So 13.12.',
     ]);
   });
@@ -204,7 +229,7 @@ describe('the calendar (REQ-003)', () => {
 
   it('AC-007: moved by hand only on the moved date, also when it is open today', () => {
     const chore = { ...bad, nextDueOn: '2026-12-12', postponed: byNadja };
-    const text = ['Verschoben von Fr 11.12. von Nadja am Mi 9.12.'];
+    const text = ['Verschoben von Fr 11.12. (Nadja, Mi 9.12.)'];
     expect(row(chore, away())['2026-12-12']?.[0]?.reasons).toEqual(text);
     expect(row(chore, away())['2026-12-18']?.[0]?.reasons).toBeUndefined();
     expect(row(chore, away(), '2026-12-12')['2026-12-12']?.[0]?.reasons).toEqual(text);

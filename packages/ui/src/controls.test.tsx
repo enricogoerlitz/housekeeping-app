@@ -47,7 +47,25 @@ describe('Button (AC-029)', () => {
   });
 });
 
+/** The invisible area a small control reaches out with: 44 pt at least (review 03.12., 43). */
+function hitArea(control: HTMLElement): { width: number; height: number } {
+  const area = control.querySelector('[data-hit-area]') as HTMLElement | null;
+  const out = (side: string) => -parseFloat(area?.style.getPropertyValue(side) || '0');
+  const own = (name: 'width' | 'height', fallback: number) =>
+    parseFloat(control.style.getPropertyValue(name)) || fallback;
+  return {
+    width: own('width', 0) + out('left') + out('right'),
+    height: own('height', 0) + out('top') + out('bottom'),
+  };
+}
+
 describe('Checkbox (AC-029)', () => {
+  it('review 03.12., finding 43: a 26 pt box reaches 44 pt with the finger', () => {
+    render(<Checkbox label="Bad putzen erledigt" checked={false} onChange={() => undefined} />);
+    const box = screen.getByRole('checkbox', { name: 'Bad putzen erledigt' });
+    expect(hitArea(box)).toEqual({ width: 44, height: 44 });
+  });
+
   it('is a checkbox with its name and state, and toggles', () => {
     const onChange = vi.fn();
     render(<Checkbox label="Milch" checked={false} onChange={onChange} />);
@@ -289,6 +307,24 @@ describe('IconButton', () => {
     expect(button.style.backgroundColor).toBe('');
   });
 
+  it('review 03.12., finding 33: a toggle ("Favorit") is flat like its neighbours while off, pressed and filled while on', () => {
+    const { rerender } = render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="heart" label="Favorit" toggled={false} />
+      </ThemeProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Favorit' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.style.backgroundColor).toBe('');
+    rerender(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="heart" label="Favorit" toggled />
+      </ThemeProvider>,
+    );
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.style.backgroundColor).not.toBe('');
+  });
+
   it('plain: a fine pointer hovering shades it', () => {
     pointer.fine = true;
     render(<IconButton icon="x" label="Schließen" />);
@@ -300,6 +336,13 @@ describe('IconButton', () => {
 });
 
 describe('Chip', () => {
+  it('review 03.12., finding 43: a 36 pt chip reaches 44 pt high with the finger, looking the same', () => {
+    render(<Chip label="Favoriten" onPress={() => undefined} />);
+    const chip = screen.getByRole('button', { name: 'Favoriten' });
+    expect(chip.style.minHeight).toBe('36px');
+    expect(36 + hitArea(chip).height).toBe(44);
+  });
+
   it('without onPress it is a static label, no button', () => {
     render(<Chip label="Vegan" tone="essen" icon="leaf" />);
     expect(screen.getByText('Vegan')).toBeTruthy();

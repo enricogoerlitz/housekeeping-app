@@ -28,6 +28,18 @@ export function addSheetTitle(
 }
 
 /**
+ * The examples in "Zusatz" (in brackets behind the name) and "Notiz" (beside it), fitting the kind
+ * of entry (review 0003; review 03.12., finding 15).
+ */
+export const ENTRY_EXAMPLES: Record<MealPlanEntry['kind'], { zusatz: string; notiz: string }> = {
+  recipe: { zusatz: 'z. B. mit Salat', notiz: 'z. B. doppelte Menge' },
+  leftovers: { zusatz: 'z. B. mit Salat', notiz: 'z. B. vorher auftauen' },
+  text: { zusatz: 'z. B. mit Salat', notiz: 'z. B. Brot mitbringen' },
+  restaurant: { zusatz: 'z. B. Tisch draußen', notiz: 'z. B. Tisch reserviert' },
+  activity: { zusatz: 'z. B. Hohenschönhausen', notiz: 'z. B. Schuhe leihen' },
+};
+
+/**
  * What the plan shows as the entry's name, with its Zusatz wherever the name stands (spec 0021,
  * REQ-008): "Lasagne (doppelte Menge)", "Eislaufen (Hohenschönhausen)", "Reste von Donnerstag".
  * The rule lives in core (`planEntryTitle`), which the scheduler mirrors in SQL.

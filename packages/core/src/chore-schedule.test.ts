@@ -516,9 +516,10 @@ describe('REQ-013: while the whole household is away', () => {
       shown: '2026-12-05',
       today: '2026-12-05',
     });
+    // Review 03.12., finding 22: the overview says "unterwegs" once, in its trip line.
     expect(day).toEqual({
       kind: 'away',
-      notice: 'Ihr seid unterwegs – Aufgaben warten bis Fr 11.12.',
+      notice: 'Aufgaben warten bis Fr 11.12.',
       items: [],
     });
   });
@@ -532,9 +533,7 @@ describe('REQ-013: while the whole household is away', () => {
       shown: '2026-12-09',
       today,
     });
-    expect(day.kind === 'away' && day.notice).toBe(
-      'Ihr seid unterwegs – Aufgaben warten bis Fr 11.12.',
-    );
+    expect(day.kind === 'away' && day.notice).toBe('Aufgaben warten bis Fr 11.12.');
   });
 
   it('AC-051: the household row is empty 4.–10.12. and has the moved chores on Fri 11.12.', () => {

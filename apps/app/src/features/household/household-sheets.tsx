@@ -175,6 +175,7 @@ function DeleteHouseholdSheet(props: { onClose: () => void }) {
         },
         primary: {
           label: busy ? 'Wird gelöscht …' : 'Endgültig löschen',
+          destructive: true,
           disabled: !matches || busy || online.disabled,
           hint: online.hint,
           onPress: () => void confirm(),

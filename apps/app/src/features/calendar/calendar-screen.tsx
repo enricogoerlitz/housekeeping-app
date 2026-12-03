@@ -36,6 +36,7 @@ import {
   announce,
   columnsFor,
   keyboardFocusRing,
+  openKeyboardNow,
   panelPlacement,
   tabSwipe,
   useBreakpoint,
@@ -487,7 +488,12 @@ export function CalendarScreen() {
     </View>
   );
 
-  const onAdd = (target: AddTarget) => setAdding(target);
+  const onAdd = (target: AddTarget) => {
+    // The search field of "Hinzufügen" takes the cursor; on the iPhone the keyboard comes with
+    // this tap (review 03.12., finding 18).
+    openKeyboardNow();
+    setAdding(target);
+  };
   // A stripe opens its trip window over the calendar (spec 0022, REQ-002).
   const openStripe = (stripe: TripStripe) => tripWindow.open(stripe.tripId);
   const later = orderSlotEntries(data.entries.filter((entry) => entry.date === null));

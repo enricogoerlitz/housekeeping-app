@@ -202,7 +202,7 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
 
       {props.creating ? (
         <NameSheet
-          title="Neuer Bereich"
+          title="Bereich anlegen"
           label="Name"
           placeholder="z. B. Backzutaten"
           submitLabel="Anlegen"

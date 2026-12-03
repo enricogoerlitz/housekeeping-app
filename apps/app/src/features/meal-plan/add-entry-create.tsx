@@ -308,7 +308,7 @@ function RecipePhotoField(props: Pick<CreateBodyProps, 'state' | 'create'> & { i
 function NewCollection({ state, dispatch, create }: CreateBodyProps) {
   return (
     <Stack gap={12}>
-      <NewHeading title="Neue Sammlung" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Sammlung anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
       <NewRecipeFields
         title={state.newTitle}
         onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
@@ -335,7 +335,7 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
   const { webRecipe } = create;
   return (
     <Stack gap={12}>
-      <NewHeading title="Neues Rezept" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Rezept anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
       <NewRecipeFields
         title={state.newTitle}
         onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
@@ -391,7 +391,7 @@ function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
   });
   return (
     <Stack gap={12}>
-      <NewHeading title="Neues Restaurant" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Restaurant anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
       <RestaurantFormFields
         form={form}
         focus="name"
@@ -417,7 +417,7 @@ function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
   });
   return (
     <Stack gap={12}>
-      <NewHeading title="Neue Aktivität" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Aktivität anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
       <ActivityFormFields
         form={form}
         autoFocus

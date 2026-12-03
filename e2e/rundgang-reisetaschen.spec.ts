@@ -137,9 +137,9 @@ test('AC-011 / AC-012 / AC-013: the trip window attaches bags; the button counts
   await openManaged(page, 'trips');
   await tid(page, 'trips-new').click();
   await expect(tid(page, 'trip-bags')).toBeVisible();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen');
   await tid(page, `trip-bag-${STRAND}`).click();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern · 12 Packstücke');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen · 12 Packstücke');
   await tid(page, 'trip-bag-new').click();
   await tid(page, 'trip-bag-new-name').fill('Zelt');
   await tid(page, 'trip-bag-new-save').click();

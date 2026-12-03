@@ -130,6 +130,8 @@ test('"Restaurant anlegen" and "Aktivität anlegen" ask before they discard', as
 test('a recipe created in the calendar takes a photo along', async ({ page }) => {
   const title = `Auflauf ${unique()}`;
   await page.goto('/?fenster=neu-eintrag');
+  // On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18).
+  await tid(page, 'add-entry-search').fill('Auflauf');
   await tid(page, 'add-entry-new-recipe').click();
   await tid(page, 'new-recipe-title').fill(title);
   await tid(page, 'add-entry-recipe-form-photo').click();

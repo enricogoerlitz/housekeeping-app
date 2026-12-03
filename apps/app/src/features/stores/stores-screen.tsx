@@ -95,7 +95,7 @@ function StoresList(props: {
       )}
       {creating ? (
         <NameSheet
-          title="Neuer Markt"
+          title="Markt anlegen"
           label="Name"
           placeholder="z. B. Aldi Nord"
           submitLabel="Anlegen"

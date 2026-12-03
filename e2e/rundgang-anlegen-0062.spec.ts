@@ -343,7 +343,10 @@ test.describe('REQ-007 – REQ-010: ✨ "Mit KI ändern"', () => {
     await expect(tid(page, 'recipe-ai-change-open')).toHaveCount(0);
     await expect(tid(page, 'start-cooking')).toHaveCount(0);
     await expect(tid(page, 'recipe-to-list')).toHaveCount(0);
-    await tid(page, 'recipe-ai-work-out').click();
+    // Review 03.12., finding 19: "Mit KI ausarbeiten" once, on the card; no portions to scale.
+    await expect(tid(page, 'recipe-ai-work-out')).toHaveCount(0);
+    await expect(tid(page, 'servings-value')).toHaveCount(0);
+    await tid(page, 'recipe-unfinished-ai').click();
     // The same as the card: the edit mode, "Mit KI ausfüllen" on "Websuche", searching the title.
     await expect(tid(page, 'recipe-edit-save')).toBeVisible();
     await expect(tid(page, 'recipe-ai-fill-tab-web')).toHaveAttribute('aria-selected', 'true');

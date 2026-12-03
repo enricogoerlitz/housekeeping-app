@@ -28,6 +28,7 @@ import {
   Icon,
   KindDot,
   Text,
+  useBreakpoint,
   keyboardFocusRing,
   useHover,
   useTheme,
@@ -72,6 +73,7 @@ export interface DayStripProps {
 export function DayStrip(props: DayStripProps) {
   const trips = useTrips();
   const members = useMembers();
+  const { isPhone } = useBreakpoint();
   const section = overviewSection(props.shown, props.today);
   // Spec 0041: the Termine of the series of these days too.
   const entries = usePlanEntriesWithSeries(section.from, section.to);
@@ -81,7 +83,8 @@ export function DayStrip(props: DayStripProps) {
   });
 
   return (
-    <View testID="today-week" style={{ marginBottom: props.tiles ? 28 : 20 }}>
+    // On phones it ends the bar at the top; no gap of its own below it (review 03.12., 38).
+    <View testID="today-week" style={{ marginBottom: props.tiles ? 28 : isPhone ? 0 : 20 }}>
       <View style={{ flexDirection: 'row', gap: props.tiles ? 10 : 0 }}>
         {section.dates.map((date) =>
           props.tiles ? (
