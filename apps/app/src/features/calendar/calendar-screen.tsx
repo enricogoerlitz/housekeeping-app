@@ -1,3 +1,4 @@
+import { useSelectionItems } from '@housekeeping/api';
 import {
   calendarFromParams,
   calendarViewSlug,
@@ -52,6 +53,7 @@ import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sh
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
+import { SelectionFab } from '@/features/selection/selection-fab';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
@@ -107,6 +109,7 @@ export function CalendarScreen() {
   const theme = useTheme();
   const { isPhone, isWide, bp, width } = useBreakpoint();
   const focused = useIsFocused();
+  const picks = useSelectionItems();
   const { today } = data;
   // From 1100 px the calendar fills the window's height (spec 0021, REQ-001).
   const {
@@ -144,7 +147,8 @@ export function CalendarScreen() {
     returnFocus.current = { focus: () => dayCells.current.get(panelDay)?.focus() };
   }, [panelDay]);
   // The floating assistant button would cover the lower part of the day window.
-  useHideAssistantButton(selected !== undefined && focused && panelPlacement(width) === 'bottom');
+  const dayWindowBelow = selected !== undefined && panelPlacement(width) === 'bottom';
+  useHideAssistantButton(dayWindowBelow && focused);
   // The add window keeps its target here until spec 0021 gives it times instead of slots.
   const [adding, setAdding] = useState<AddTarget | undefined>();
   // "Was kochen wir?" (spec 0063): the Wochenkarte, and what it just planned in which week.
@@ -524,7 +528,8 @@ export function CalendarScreen() {
           tone="plan"
           testID="calendar-screen"
           // A desktop calendar that fills the window ends at the page's edge (REQ-001).
-          clearFab={bp !== 'desktop'}
+          // With picks the "Auswahl" floats there (spec 0076, REQ-012).
+          clearFab={bp !== 'desktop' || picks.length > 0}
           header={<ScreenHeader title="Kalender" right={actions} />}
           // Spec 0063, REQ-008: "Was kochen wir?" stays in sight under the week's navigation.
           tabs={
@@ -743,6 +748,8 @@ export function CalendarScreen() {
           <TripWindowHost page="kalender" />
         </Screen>
       </CalendarDragProvider>
+      {/* Spec 0076, REQ-012; the day window from below would stand behind it. */}
+      {dayWindowBelow ? null : <SelectionFab page="kalender" />}
       <TripRangeBanner
         label={trip?.phase === 'drawing' && range ? rangeLabel(range.from, range.to) : null}
       />

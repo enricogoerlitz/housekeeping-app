@@ -154,8 +154,8 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
 - [x] 3. Kachel rechts öffnen (AC-007, AC-008)
 - [x] 4. „Neu“ auf der Übersicht, Notiz bearbeiten (AC-001–AC-004)
 - [x] 5. Leere Suche → Websuche, „Gibt es das schon?“, Foto-Fenster prüfen (AC-010–AC-015)
-- [ ] 6. Neue Artikel im Rezept, Varianten auf die Liste (AC-016, AC-017)
-- [ ] 7. Kalender: Auswahl, Websuche (AC-018–AC-020)
+- [x] 6. Neue Artikel im Rezept, Varianten auf die Liste (AC-016, AC-017)
+- [x] 7. Kalender: Auswahl, Websuche (AC-018–AC-020)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
 
 ## Offene Fragen
@@ -173,6 +173,15 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
   anlegen“ des AI Agent; bei KI-Entwürfen erst beim „Speichern“ (vorher steht kein Titel fest). Sammlungen prüft es nicht.
   Beim Einplanen im Kalender heißt der Knopf „Auswählen“ statt „Öffnen“.
 - OFFEN: Dieselbe Website heißt dieselbe Domain; bei Instagram, Facebook, Google und ähnlichen dieselbe Seite.
+- OFFEN (REQ-010): „Passt so“ führt zum nächsten Artikel; „Fertig“ und „Abbrechen“ beenden die Prüfung, der Hinweis nennt
+  den Rest. Er steht über den Zutaten, auch bei eigenen Zutaten einer Sammlung.
+- OFFEN (REQ-011): Die Zähler gibt es auf „Auf die Liste“ der Rezeptseite. Wer ein Rezept über „Rezept wählen …“ holt,
+  bekommt wie bisher die Standardvariante.
+- OFFEN (REQ-012): Antippen unter „Aus der Auswahl“ plant sofort mit den Vorgaben des zweiten Schritts ein und bietet
+  „Rückgängig“ (wörtlich AC-018); Uhrzeit oder Gäste ändert man danach am Eintrag. Was man über Suche oder Vorschlag
+  einplant, verschwindet ebenso aus der Auswahl. Der Abschnitt steht auch im „Hinzufügen“ der Übersicht.
+- OFFEN (REQ-013): Ein Rezept aus der Websuche wird im Kalender ohne die Bearbeiten-Seite ganz gespeichert (Zutaten,
+  Schritte, Foto) und eingeplant, in einem Schritt.
 
 ## Nachweis
 
@@ -192,3 +201,11 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   AC-015, auch Karte des AI Agent) grün auf phone und desktop. AC-015: das Foto-Fenster öffnet aus Liste
   (`rundgang-foto-dialog-0074`), Kalender und Übersicht; die Karte des Agent legt ohne Formular an. Am iPhone offen.
 - Geprüft Desktop 1440, Tablet 820 und Handy 390 (hasTouch), hell und dunkel.
+
+**Aufgaben 6 und 7 (03.12.):**
+
+- Rot zuerst: `recipes.test.ts` (`articlesToReview`, AC-016), `url-params.test.ts` (AC-018), `ai-recipes.backend.test.ts`
+  (`createAndPlanRecipePage`, AC-020). `commands-shopping.backend.test.ts` (AC-017) war sofort grün: die Datenschicht
+  konnte mehrere Varianten schon.
+- `rundgang-planen-0076.spec.ts` (AC-016 – AC-020) grün auf phone und desktop, in einem eigenen Haushalt.
+- Geprüft Desktop 1440 und Handy 390 (hasTouch), hell und dunkel. Am iPhone offen.

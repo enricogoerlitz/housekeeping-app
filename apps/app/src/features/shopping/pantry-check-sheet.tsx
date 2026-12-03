@@ -23,9 +23,12 @@ import {
   parseItemAmount,
   recurringPickerRows,
   shiftListPickerStart,
+  storedVariants,
   toggleDaySelection,
+  variantRows,
   type Id,
   type ISODate,
+  type PortionState,
   type Recipe,
   type RecurringItem,
   type RecurringPickerRow,
@@ -47,6 +50,7 @@ import {
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import { ListPickerStep, PagePager, RecipeSearch, type ChosenRecipe } from './list-picker';
@@ -228,6 +232,47 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     setRows(pantryCheckRows([], [pantryRecipeFor(single, next)]));
   };
   const [kept, setKept] = useState<Set<string>>(() => defaultKept(rows));
+  // Spec 0076, REQ-011: a recipe with variants has a counter per variant instead, like
+  // "Einplanen"; the variant shown on its page is preset.
+  const singleRecipe = single ? book.recipesById[single.recipeId] : undefined;
+  const [split, setSplit] = useState<PortionState | undefined>(() =>
+    single && singleRecipe && singleRecipe.variants.length > 0
+      ? {
+          eaterIds: [],
+          guests: 0,
+          portions: single.portions,
+          variants: variantRows(singleRecipe, single.variants ?? [], single.portions),
+        }
+      : undefined,
+  );
+  const changeSplit = (next: PortionState) => {
+    if (!single) return;
+    setSplit(next);
+    // No portion at all is nothing to buy; without variants the list would take the default one.
+    const found =
+      next.portions > 0
+        ? pantryCheckRows(
+            [],
+            [
+              {
+                recipeId: single.recipeId,
+                portions: next.portions,
+                variants: storedVariants(next),
+              },
+            ],
+          )
+        : [];
+    // What was deselected stays so; what another variant adds starts like in a new window.
+    const known = new Set(rows.map(rowKey));
+    setRows(found);
+    setKept(
+      new Set(
+        found
+          .filter((row) => (known.has(rowKey(row)) ? kept.has(rowKey(row)) : !row.isPantry))
+          .map(rowKey),
+      ),
+    );
+  };
   // "Vorrat & Gewürze" starts open, its rows still deselected (spec 0025, AC-026).
   const [showPantry, setShowPantry] = useState(true);
 
@@ -457,7 +502,20 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             },
       }}
     >
-      {single ? <PeopleStepper value={people} onChange={changePeople} /> : null}
+      {split && singleRecipe ? (
+        <View style={{ marginBottom: 12 }}>
+          <PortionFields
+            recipe={singleRecipe}
+            state={split}
+            onChange={changeSplit}
+            misfits={[]}
+            disabled={online.disabled}
+            testID="pc"
+          />
+        </View>
+      ) : single ? (
+        <PeopleStepper value={people} onChange={changePeople} />
+      ) : null}
       {rows.length === 0 ? (
         <Text color="muted" testID="pc-nothing">
           Für diese Gerichte ist nichts einzukaufen.

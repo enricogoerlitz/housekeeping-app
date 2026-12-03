@@ -56,6 +56,7 @@ import { View } from 'react-native';
 import { activityPlaceLine } from '@/features/activities/labels';
 import { RecipeDescription } from '@/features/recipes/recipe-meta';
 
+import { AddEntrySelection } from './add-entry-selection';
 import { SlotSuggestionsBlock } from './plan-suggestions';
 
 // Step one of "+ Hinzufügen" (spec 0010, REQ-007): the search "Was steht an?", the tabs, the
@@ -191,6 +192,8 @@ export function AddEntrySearch(props: {
   onToggleOlder: () => void;
   /** Spec 0063, REQ-006: "+" of a Planvorschlag; greyed out with `planHint`. */
   onPlanSuggestion: (suggestion: PlanSuggestion) => void;
+  /** Spec 0076, REQ-012: a tap under "Aus der Auswahl" plans at once. */
+  onPlanPick: (choice: AddEntryChoice) => void;
   planHint?: string;
 }) {
   const { state, slots, offline, onChoose, onCreate, onTab } = props;
@@ -343,6 +346,9 @@ export function AddEntrySearch(props: {
 
   return (
     <Stack gap={4}>
+      {trimmed ? null : (
+        <AddEntrySelection tab={tab} disabled={offline} onPlan={props.onPlanPick} />
+      )}
       {suggestions}
       {tab === 'all' && leftovers.length > 0 ? (
         <>

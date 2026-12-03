@@ -416,6 +416,14 @@ describe('uebersicht (spec 0076, REQ-001)', () => {
   });
 });
 
+describe('kalender (spec 0076, REQ-012)', () => {
+  it('AC-018: the window "Auswahl" stands in the address of the calendar', () => {
+    expect(readPageParams('kalender', { fenster: 'auswahl' }).values).toEqual({
+      fenster: 'auswahl',
+    });
+  });
+});
+
 describe('sectionOfOrigin', () => {
   it('AC-018: an unknown origin gives the own section', () => {
     expect(sectionOfOrigin('quatsch', 'essen')).toBe('essen');

@@ -1215,6 +1215,28 @@ describe('pantry check for any recipe (REQ-010, for specs 0008/0009)', () => {
     await fx.startEnrico();
   });
 
+  it('AC-017 (spec 0076): two variants share the common ingredients, one row per article', () => {
+    const curry = recipe('rec-mango-curry');
+    const ids = curry.variants.map((variant) => variant.id);
+    expect(ids).toHaveLength(2);
+    const rows = pantryCheckRows(
+      [],
+      [
+        {
+          recipeId: curry.id,
+          portions: 4,
+          variants: ids.map((variantId) => ({ variantId, portions: 2 })),
+        },
+      ],
+    );
+    const names = rows.map((row) => row.name);
+    expect(new Set(names).size).toBe(names.length);
+    const byName = Object.fromEntries(rows.map((row) => [row.name, row]));
+    expect(byName['Kokosmilch']).toMatchObject({ amount: '400 ml' });
+    expect(byName['Räuchertofu']).toMatchObject({ amount: '200 g' });
+    expect(byName['Hähnchenbrust']).toBeDefined();
+  });
+
   it('AC-058: a recipe with its portions and variant, origin without a day', () => {
     const curry = recipe('rec-mango-curry');
     const tofu = curry.variants.find((variant) => variant.name === 'mit Tofu');

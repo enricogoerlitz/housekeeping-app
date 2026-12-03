@@ -388,6 +388,36 @@ export async function switchHousehold(page: Page, householdId: string): Promise<
   await leaveManaged(page);
 }
 
+/**
+ * Signs in and makes `household` the active one for good: the device stores the choice a moment
+ * later, and a page load before that is in the old household again — the test would then write
+ * into the shared demo data.
+ */
+export async function openInHousehold(
+  page: Page,
+  household: { id: string; name: string },
+): Promise<void> {
+  await login(page);
+  const active = page.locator(`:text-is("${household.name}")${ACTIVE}`).first();
+  await expect(async () => {
+    await page.goto(`/?haushalt=${household.id}`);
+    await expect(active).toBeVisible();
+    await contentReady(page);
+    await page.goto('/');
+    await expect(active).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+}
+
+/** Deletes a household `createTestHousehold` made. */
+export async function deleteTestHousehold(id: string): Promise<void> {
+  const response = await supabaseFetch('/rest/v1/rpc/delete_household', {
+    method: 'POST',
+    token: await accessToken('enrico'),
+    body: { household_id: id },
+  });
+  if (!response.ok) throw new Error(`delete_household failed: ${response.status}`);
+}
+
 /** On the calendar (showing the current week): moves to the Monday–Sunday week of `date`. */
 export async function showPlanWeek(page: Page, date: ISODate): Promise<void> {
   await expect(tid(page, `day-${TODAY}`)).toBeVisible();
