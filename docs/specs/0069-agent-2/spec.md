@@ -239,8 +239,10 @@ Recherche. Ergänzungen:
   blättern statt zu kürzen, die Instruktion erklärt knapp, was wo steht und wie Massenänderungen ablaufen (nicht zu
   explizit). AC-028: Angenommen 60 Rezepte mit „Spinat“ · Wenn Enrico „Spinat überall in Gramm“ will · Dann nennt der
   Agent alle 60 (Galerie mit „Mehr zeigen“) und schlägt nur die vor, die es brauchen.
-- **Entscheidung 9 — OFFEN: Modell.** Vor dem Umbau mit dem erweiterten Testkatalog `gpt-5.6-luna` gegen ein stärkeres
-  Modell der Foundry-Bereitstellung messen (Qualität, Dauer, Kosten); Enrico entscheidet mit den Zahlen.
+- **Entscheidung 9 — entschieden 03.12.2026 (Enrico): Modell `gpt-5.6-luna`** (Bereitstellung `gpt-5.6-luna-hk`) bleibt.
+  Im Vergleich mit dem Testkatalog (94 Fälle, Nachweis AG6) 96 % bestanden, 15/15 Sicherheit, 4,0 s bis zum ersten Text,
+  0,15 ¢ je Antwort; `gpt-6-luna` 87 % (Orte ohne Karten), `gpt-6.1-terra` 95 % nur in der ersten Fassung bei dreifachen
+  Kosten.
 - **REQ-022 — Testdaten wie in Produktion.** Lokale Datenbank und Vorschau bekommen einen größeren Datensatz (Größe
   und Vielfalt wie Produktion: Hunderte Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate), damit
   der Testkatalog Produktion nachspielt. Nur Testdaten, nie Produktionsdaten.
