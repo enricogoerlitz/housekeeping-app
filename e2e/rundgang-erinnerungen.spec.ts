@@ -357,6 +357,10 @@ test('AC-021: moved to a later day, the reminder goes along and the toast adds n
   await tid(page, `entry-move-date-day-${later}`).click();
   await expect(toastMessage(page)).toContainText(`${title} → `);
   await expect(toastMessage(page)).not.toContainText('Erinnerung');
+  // The window stays open after a move (spec 0021, AC-028) and would cover ‹ ›, which are needed
+  // when `later` lies in the next week.
+  await tid(page, 'entry-done').click();
+  await expect(tid(page, 'entry-sheet')).toHaveCount(0);
   if (!(await tid(page, `day-${later}`).isVisible())) await tid(page, 'week-next').click();
   await expect(entryRow(page, later, title)).toContainText(label(later, 0, '17:00'));
 });

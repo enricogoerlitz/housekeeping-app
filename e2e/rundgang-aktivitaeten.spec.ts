@@ -317,6 +317,9 @@ test('AC-006: a Google Maps link fills in the place with coordinates; the name s
   await expect(tid(page, 'activity-name')).toHaveValue('');
   await tid(page, 'activity-name').fill(name);
   await tid(page, 'activity-save').click();
+  // Spec 0076, REQ-008: the household has an "Eislaufen" already.
+  await expect(tid(page, 'known-entries')).toContainText('Eislaufen');
+  await tid(page, 'known-entries-create').click();
 
   await expect(tid(page, 'activity-title')).toHaveText(name);
   await expect(tid(page, 'activity-place')).toContainText('Eisstadion Hohenschönhausen');
