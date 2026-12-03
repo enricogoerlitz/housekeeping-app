@@ -271,9 +271,7 @@ test.describe('desktop', () => {
     await expect(tid(page, 'day-panel')).toBeHidden();
   });
 
-  test('AC-014: a chore name in the week wraps onto at most two lines without "…"', async ({
-    page,
-  }) => {
+  test('AC-014: a chore name in the week wraps onto at most four lines', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/kalender');
     const chore = tid(page, `household-row-${TODAY}`)
@@ -282,7 +280,8 @@ test.describe('desktop', () => {
       .first();
     await expect(chore).toBeVisible();
     const text = chore.getByText('Bad putzen');
-    await expect(text).toHaveCSS('-webkit-line-clamp', '2');
+    // Four since 03.12. (spec 0076, second round), two before.
+    await expect(text).toHaveCSS('-webkit-line-clamp', '4');
   });
 
   test('AC-014: in the week of "Urlaub Mallorca" its stripe shows the whole text', async ({

@@ -336,9 +336,12 @@ test('AC-022 (0008): offline the recipe reads, scales and cooks; writing is grey
   await goOffline(page);
   await nav(page, 'rezepte');
   await tid(page, card('rec-lasagne')).click();
+  // At the top: scrolled to the portions, the bar shows the title in place of the heart (spec 0054,
+  // addendum 03.12.).
+  await expect(tid(page, 'recipe-favorite')).toHaveAttribute('aria-disabled', 'true');
   await tid(page, 'servings-plus').click();
   await expect(tid(page, 'servings-value')).toHaveText('5');
-  for (const id of ['recipe-plan', 'recipe-to-list', 'recipe-edit', 'recipe-favorite']) {
+  for (const id of ['recipe-plan', 'recipe-to-list', 'recipe-edit']) {
     await expect(tid(page, id), id).toHaveAttribute('aria-disabled', 'true');
   }
   await tid(page, 'start-cooking').click();
