@@ -62,6 +62,7 @@ import { handleRequest } from '../_shared/http.ts';
 import { requireMember } from '../_shared/membership.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
 import { cardNote, forgetNudge, missesCard } from './card-nudge.ts';
+import { failedOutput } from './tool-error.ts';
 import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
   CARD_TOOLS,
@@ -762,6 +763,8 @@ async function streamTurn(
     entries: false,
     proposal: false,
     nudged: false,
+    /** A tool failed and the model said so (answer quality 03.12.): its offer is no lost card. */
+    failed: false,
   };
   // The text of a further run begins a new paragraph, as it does when the chat is loaded.
   let newRun = false;
@@ -942,12 +945,17 @@ async function streamTurn(
     const again: unknown[] = [];
     // Spec 0069, REQ-006: a card that came to nothing goes back to the model, or the person would
     // read "Hier zum Übernehmen" without a card.
-    const answered = (call: FunctionCall, output: string) =>
-      (RETRIED.has(call.name) && !output.includes('"shown":true') ? again : outputs).push({
+    // Answer quality 03.12. (G04): so does a card tool that failed; she reads why in a sentence.
+    const answered = (call: FunctionCall, output: string, ok = !failedOutput(output)) => {
+      if (!ok) shown.failed = true;
+      return (
+        (RETRIED.has(call.name) && !output.includes('"shown":true')) || !ok ? again : outputs
+      ).push({
         type: 'function_call_output',
         call_id: call.callId,
         output,
       });
+    };
     for (const call of round.calls) {
       if (call.name === 'show_suggestions') {
         const parsed = parseSuggestionsArgs(call.args);
@@ -961,34 +969,24 @@ async function streamTurn(
             followUps: parsed.followUps,
           });
         }
-        outputs.push({
+        // Answer quality 03.12. (W03, AC-031): the model writes on after the cards – the next group
+        // of another kind, or the question she wanted at the end – and that text stands after them.
+        again.push({
           type: 'function_call_output',
           call_id: call.callId,
           output: functionOutput(enrichments),
         });
       } else if (call.name === 'show_images') {
-        const shown = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
-        emit({ type: 'step', step: shown.step });
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: shown.output,
-        });
+        const found = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
+        emit({ type: 'step', step: found.step });
+        answered(call, found.output, found.shown);
       } else if (call.name === 'change_recipe') {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: await runChangeTool(client, chat.household_id, call, cardContext.emit),
-        });
+        answered(call, await runChangeTool(client, chat.household_id, call, cardContext.emit));
       } else if (call.name === 'show_entities') {
         // After the lists of the same round: `all_from` may name one of them.
         entityCalls.push(call);
       } else if (call.name === SURVEY_TOOL) {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: runSurveyTool(call, emit, input.surveys === true),
-        });
+        answered(call, runSurveyTool(call, emit, input.surveys === true));
       } else if (CARD_TOOLS.has(call.name)) {
         answered(call, runCardTool(call, cardContext));
       } else {
@@ -1125,6 +1123,7 @@ async function streamTurn(
       const web = round.web || searched.size > 0;
       if (
         shown.nudged ||
+        shown.failed ||
         roundNo === MAX_TOOL_ROUNDS - 1 ||
         !missesCard({
           text: shown.text,

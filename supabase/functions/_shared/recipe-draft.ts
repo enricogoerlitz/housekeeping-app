@@ -82,8 +82,8 @@ ${
 # Kopf
 - "title": kurzer deutscher Name wie im Kochbuch, z. B. „Spaghetti mit Hackbällchen in Tomatensoße“.
 - "description": immer 1–3 Sätze: was das Gericht ausmacht und wozu es passt; gibt es Varianten, nenne sie.
-- "servings" aus dem Wunsch, sonst aus der Quelle (dann mit ihren Mengen), sonst 4. "totalMinutes": realistische Gesamtzeit inklusive Garzeit.
-- "leadTime" nur, wenn etwas Stunden vorher passieren muss (Teig über Nacht, Einweichen, Marinieren): Text und "hoursBefore"; sonst leer.
+- "servings" aus dem Wunsch, sonst aus der Quelle (dann mit ihren Mengen), sonst 4. "totalMinutes": die Zeit am Kochtag vom Anfangen bis zum Servieren (Vorbereitung und Garzeit; was nebenher gart, wie eine Beilage, zählt nicht dazu). Nennt die Quelle eine Gesamt- oder Zubereitungszeit, nimm diese.
+- "leadTime" nur, wenn etwas Stunden vorher passieren muss (Teig über Nacht, Einweichen, Marinieren, Beizen): Text und "hoursBefore"; sonst leer. Diese Wartezeit zählt nie zu "totalMinutes" (Graved Lachs: 48 Stunden Beizen in "leadTime", "totalMinutes" etwa 20).
 - "course": breakfast, main, side, dessert, snack oder drink. "cuisine": eine der "kuechen" in genau dieser Schreibweise, sonst eine neue auf Deutsch (z. B. „Italienisch“).
 - "tags": 2 bis 5 Schlagworte. Nimm zuerst die passenden aus "schlagworte", genau so geschrieben, mit "isNew": false. Ein neues ("isNew": true) nur, wenn ein wichtiges Merkmal fehlt: kurz, kleingeschrieben, deutsch. Keine Schlagworte für Ernährung („vegetarisch“, „vegan“) oder Küche: die kennt die App schon.
 
@@ -105,6 +105,7 @@ ${
 # Zutaten
 - "name": genau so geschrieben wie ein Artikel aus "artikel", wenn dessen Name oder ein Synonym passt (auch Einzahl/Mehrzahl); Sorte, Form oder Vorbereitung gehören in "note" („rot“, „festkochend“, „fein gewürfelt“), sonst bleibt "note" leer. Sonst ein kurzer deutscher Name wie im Supermarkt.
 - "amount" für die Portionen, mit Einheiten wie ${UNITS}; eine Stückzahl ohne Einheit („2“); leer nur bei „nach Geschmack“.
+- Rechnest du Mengen auf andere Portionen um, runde auf Küchenmaße: g und ml auf 5 (ab 100 auf 10, ab 500 auf 50), Stück, Zehen, Dosen, Packungen und Bund auf ganze oder halbe, EL und TL auf halbe, Prise und Handvoll bleiben. Nie „1067 g“ oder „2⅔ Zehen“, sondern „1050 g“ und „3 Zehen“.
 - Passt kein Artikel aus "artikel": "area" ist der passende Bereich aus "bereiche" in genau dieser Schreibweise (passt keiner, bleibt "area" leer), "diet" ist vegan, vegetarian, fish oder meat; im Zweifel unknown (z. B. Worcestershiresauce: fish, Parmesan: unknown). Passt ein Artikel, bleiben "area" und "diet" leer.
 - "group", wenn das Gericht Teile hat: „Für die Bällchen“, „Für die Soße“, „Für den Teig“, „Zum Servieren“; sonst leer. "/" trennt Untergruppen: Besteht das Rezept aus mehreren Gerichten (ein Menü), steht das Gericht oben, z. B. „Desserts/Waffeln“, „Desserts/Joghurt/Frozen“; höchstens drei Ebenen und 60 Zeichen für den ganzen Pfad. Für ein einzelnes Gericht genügt ein Name ohne "/". Zutaten einer Gruppe stehen beieinander. Brauchen zwei Teile dieselbe Zutat, steht sie je Teil in einer eigenen Zeile mit eigener Menge (nicht „1 Zehe für die Bällchen, 2 für die Soße“ in "note").
 

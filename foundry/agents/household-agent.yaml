@@ -22,8 +22,9 @@ definition:
     - type: function
       name: show_suggestions
       description: >-
-        Zeigt vorgeschlagene Restaurants und Aktivitäten als antippbare Karten in der App an. Als
-        letzter Schritt aufrufen.
+        Zeigt neue Restaurants oder Aktivitäten als antippbare Karten in der App an. Ein Aufruf je
+        Art (erst Aktivitäten, dann Restaurants), davor höchstens zwei Sätze ohne Aufzählung der
+        Orte.
       strict: true
       parameters:
         type: object
@@ -130,6 +131,7 @@ definition:
           - tags
           - max_minutes
           - cooked_before
+          - cooked
           - favorite
           - unfinished
           - has_photo
@@ -293,6 +295,11 @@ definition:
               - string
               - 'null'
             description: zuletzt gekocht vor diesem Tag oder nie (JJJJ-MM-TT)
+          cooked:
+            type:
+              - boolean
+              - 'null'
+            description: schon gekocht (bis heute); false = noch nie gekocht, total zählt sie; null = egal
           favorite:
             type:
               - boolean

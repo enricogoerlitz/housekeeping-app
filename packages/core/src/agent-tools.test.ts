@@ -173,6 +173,29 @@ describe('list_recipes: recipes and collections (preview 28.11., "26 von 24")', 
 });
 
 describe('list_recipes', () => {
+  it('answer quality 03.12. (M02): "noch nie gekocht" is a filter, its total is computed', () => {
+    const never = run(
+      'list_recipes',
+      { diet: ['vegan', 'vegetarian'], cooked: false, fields: ['title'] },
+      recipeHousehold(),
+    );
+    // Gemüse 3 never, Gemüse 4 only planned ahead.
+    expect(never.json.total).toBe(2);
+    expect((never.json.items as { title: string }[]).map((item) => item.title)).toEqual([
+      'Gemüse 3',
+      'Gemüse 4',
+    ]);
+    expect(stepLine(never.step)).toBe(
+      'Liest eure Rezepte · vegan oder vegetarisch · nie gekocht · 2 von 143',
+    );
+    const cooked = run(
+      'list_recipes',
+      { diet: ['vegan', 'vegetarian'], cooked: true, fields: ['title'] },
+      recipeHousehold(),
+    );
+    expect(cooked.json.total).toBe(10);
+  });
+
   it('AC-013: 12 vegetarian of 143, the longest not cooked first, never cooked before all', () => {
     const result = run(
       'list_recipes',

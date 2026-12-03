@@ -291,6 +291,30 @@ describe('fallback (REQ-006)', () => {
     ]);
   });
 
+  it('operations 03.12.: Serper out of credits logs its own code, a plain 400 does not', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reply = (body: unknown) =>
+      fakeDeps({ env: { SERPER_API_KEY: 'serper-key' }, fetch: async () => json(body, 400) });
+    await expect(
+      configuredProviders(reply({ message: 'Not enough credits', statusCode: 400 }))[0]!.images!(
+        'Dal',
+      ),
+    ).rejects.toThrow();
+    expect(error).toHaveBeenCalledWith('web_search_provider_failed', {
+      provider: 'serper',
+      status: 400,
+      code: 'serper_no_credits',
+    });
+    error.mockClear();
+    await expect(
+      configuredProviders(reply({ message: 'Bad request' }))[0]!.web('x'),
+    ).rejects.toThrow();
+    expect(error).toHaveBeenCalledWith('web_search_provider_failed', {
+      provider: 'serper',
+      status: 400,
+    });
+  });
+
   it('AC-023: both fail → search_unavailable', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const deps = fakeDeps({ env: KEYS, fetch: async () => json({}, 429) });
