@@ -1,4 +1,9 @@
-import { loadPhotoFromAddress, useAiChats, useAppView } from '@housekeeping/api';
+import {
+  loadPhotoFromAddress,
+  useActiveHouseholdId,
+  useAiChats,
+  useAppView,
+} from '@housekeeping/api';
 import {
   addBadge,
   AGENT_LIMITS,
@@ -9,6 +14,7 @@ import {
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
+  type Id,
 } from '@housekeeping/core';
 import {
   Button,
@@ -23,6 +29,7 @@ import {
   useDropAndPaste,
   useFinePointer,
   useTheme,
+  useToastAvoid,
   Screen,
   ScreenHeader,
   Text,
@@ -46,6 +53,7 @@ import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useAddressedId } from '@/lib/addressed';
 import { copyText } from '@/lib/clipboard';
 import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
@@ -62,7 +70,7 @@ import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
-import { useAttachmentPreview } from './attachment-preview';
+import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
 import { useAgentChat } from './use-agent-chat';
@@ -88,7 +96,31 @@ const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'wal
 
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
+/**
+ * Spec 0075, AC-021: a link to a chat of another own household switches to that one, like the links
+ * to entries. Each household has its own page of the agent; a person who changes the household
+ * herself leaves its chat, and the old address must not send her back.
+ */
 export function AgentScreen() {
+  const { params, replace } = usePageParams('ki-agent');
+  const chats = useAiChats();
+  const household = useActiveHouseholdId();
+  const [before, setBefore] = useState(household);
+  const [left, setLeft] = useState<Id | undefined>();
+  if (before !== household) {
+    setBefore(household);
+    setLeft(chats.some((entry) => entry.id === params.chat) ? undefined : params.chat);
+  }
+  const leaving = left !== undefined && left === params.chat;
+  useEffect(() => {
+    if (leaving) replace({ chat: undefined });
+  }, [leaving, replace]);
+  const chatId = leaving ? undefined : params.chat;
+  const switching = useAddressedId('aiChats', chatId) === 'switching';
+  return <AgentPage key={household} chatId={switching ? undefined : chatId} />;
+}
+
+function AgentPage(props: { chatId: Id | undefined }) {
   const address = usePageParams('ki-agent');
   const { params } = address;
   const view = useAppView();
@@ -117,7 +149,7 @@ export function AgentScreen() {
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
   const chats = useAiChats();
-  const chat = useAgentChat(params.chat, (chatId) => address.replace({ chat: chatId }));
+  const chat = useAgentChat(props.chatId, (chatId) => address.replace({ chat: chatId }));
   // Until the server names a new chat, the title it will give it: else the header grows a line
   // later and moves the message just sent.
   const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;
@@ -152,6 +184,8 @@ export function AgentScreen() {
   const end = useRef<HostInstance>(null);
   const field = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  // The field floats without a bar of its own: a note stands above it.
+  useToastAvoid(field);
 
   // ✨ of "Restaurants" and "Aktivitäten" hand over "Ausgehen" (spec 0067, ADR-0020): set once
   // (adjusted in render), then the address forgets it.
@@ -176,7 +210,7 @@ export function AgentScreen() {
   const pinned = useRef<string | undefined>(undefined);
   const question = turns[turns.length - 2];
   const live = lastTurn !== undefined && lastTurn.loaded !== true;
-  const { pin, toBottom, atBottom, keepPlace } = chatScroll;
+  const { pin, isPinned, toBottom, atBottom, keepPlace } = chatScroll;
   // Spec 0069, AC-037: older messages came in above, what is in view stays.
   const { olderLoaded } = chat;
   useLayoutEffect(() => {
@@ -203,8 +237,12 @@ export function AgentScreen() {
   useEffect(() => {
     if (keyboard.open) keepEnd();
   }, [keyboard.open]);
+  // Sending takes photos out of the field: that must not undo the pinned question (AC-014).
+  const fieldChanged = useEffectEvent(() => {
+    if (!isPinned()) keepEnd();
+  });
   useLayoutEffect(() => {
-    if (fieldHeight > 0) keepEnd();
+    if (fieldHeight > 0) fieldChanged();
   }, [fieldHeight]);
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);
@@ -275,10 +313,14 @@ export function AgentScreen() {
       queue.current = queue.current.then(async () => {
         try {
           const picked = await prepareAttachment(file);
+          if (leftPage.current) return URL.revokeObjectURL(picked.previewUri);
           // Read afterwards: one removed meanwhile stays gone (AC-008).
           const next = [...attachmentsNow.current, picked];
           const total = next.reduce((sum, entry) => sum + entry.attachment.dataUrl.length, 0);
-          if (total > AGENT_LIMITS.attachmentChars) throw new Error(ATTACHMENTS_TOO_LARGE);
+          if (total > AGENT_LIMITS.attachmentChars) {
+            URL.revokeObjectURL(picked.previewUri);
+            throw new Error(ATTACHMENTS_TOO_LARGE);
+          }
           attachmentsNow.current = next;
           setAttachments(next);
         } catch (cause) {
@@ -291,10 +333,18 @@ export function AgentScreen() {
   };
 
   // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
-  // the image; the server loads it like the photo window does. A page link stays text.
-  const takeImageLink = (address: string, dropped: boolean) => {
-    const url = dropped ? imageAddress(address) : imageLink(address);
-    if (!url) return false;
+  // the image; the server loads it like the photo window does. Any other link stays text and is
+  // never loaded: a one-time link would be used up.
+  const addToText = (addition: string) =>
+    setText((current) => [current.trim(), addition].filter(Boolean).join(' '));
+  const takeImageLink = (address: string, from: 'drop' | 'image' | 'paste') => {
+    const url = from === 'image' ? imageAddress(address) : imageLink(address);
+    if (!url) {
+      // Not left to the browser, which would open the link instead of the chat.
+      if (from === 'paste' || !/^https?:\/\/\S+$/i.test(address)) return false;
+      addToText(address);
+      return true;
+    }
     setPreparingCount((count) => count + 1);
     loadPhotoFromAddress(url).then(
       (image) => {
@@ -304,7 +354,7 @@ export function AgentScreen() {
       (cause: unknown) => {
         setPreparingCount((count) => count - 1);
         // A dropped link that is no image is just a link: it goes into the text.
-        if (dropped) setText((current) => [current.trim(), url].filter(Boolean).join(' '));
+        if (from !== 'paste') addToText(url);
         else setAttachError(cause instanceof Error ? cause.message : String(cause));
       },
     );
@@ -313,7 +363,7 @@ export function AgentScreen() {
   // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
   const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
     onFiles: addFiles,
-    onText: (text, from) => takeImageLink(text, from === 'drop'),
+    onText: takeImageLink,
   });
 
   const newChat = () => {
@@ -431,6 +481,10 @@ export function AgentScreen() {
     );
   };
   const attachmentPreview = useAttachmentPreview();
+  const leftPage = useLocalCopies([
+    ...attachments.map((entry) => entry.previewUri),
+    ...turns.flatMap((turn) => turn.previews?.map((preview) => preview.uri) ?? []),
+  ]);
   useChatKeyboard({ anchor: end, field, open: keyboard.open });
 
   const disabled = online.disabled;

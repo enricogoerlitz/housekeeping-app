@@ -73,6 +73,20 @@ describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
     expect(area.scrollTop).toBe(700);
   });
 
+  it('spec 0075, AC-014: the first question of a chat stays where the page put it', () => {
+    const { area, result, screen } = setup();
+    area.scrollTop = 0;
+    const question = screen.getByTestId('question');
+    // 16 px under the header by the page's padding, more than the gap of a pinned question.
+    question.getBoundingClientRect = () => ({ top: 116, bottom: 156 }) as DOMRect;
+    (screen.getByTestId('anchor') as HTMLElement).getBoundingClientRect = () =>
+      ({ top: 2010, bottom: 2011 }) as DOMRect;
+    act(() => result.current?.pin(question));
+    expect(area.scrollTop).toBe(0);
+    // With the room under it the chat is exactly as high as the area: nothing to scroll.
+    expect(result.current?.room).toBe(600 - 90 - 16);
+  });
+
   it('REQ-015: "Nach unten" goes to the end; the room under a short answer leaves what comes after it', () => {
     const { area, result, screen } = setup();
     act(() => result.current?.toBottom(false));

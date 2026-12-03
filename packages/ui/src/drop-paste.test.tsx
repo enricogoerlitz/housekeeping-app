@@ -28,7 +28,7 @@ function fire(type: string, data: DataTransfer) {
 function Probe(props: {
   enabled: boolean;
   onFiles: (files: File[]) => void;
-  onText?: (text: string, from: 'drop' | 'paste') => boolean;
+  onText?: (text: string, from: 'drop' | 'image' | 'paste') => boolean;
 }) {
   const dragging = useDropAndPaste(props.enabled, props);
   return <span data-testid="probe">{dragging ? 'dragging' : 'idle'}</span>;
@@ -67,14 +67,28 @@ describe('useDropAndPaste (spec 0069, REQ-013)', () => {
     expect(onText).toHaveBeenLastCalledWith('https://example.com/kuchen.jpg', 'paste');
   });
 
-  it('REQ-013: an image dragged out of a web page arrives as its link', () => {
+  it('REQ-013: an image dragged out of a web page arrives as its address, a link as a link', () => {
     const onFiles = vi.fn();
     const onText = vi.fn(() => true);
     render(<Probe enabled onFiles={onFiles} onText={onText} />);
-    const link = transfer([], { 'text/uri-list': 'https://example.com/bild.png' });
-    expect(fire('dragover', link).defaultPrevented).toBe(true);
-    expect(fire('drop', link).defaultPrevented).toBe(true);
-    expect(onText).toHaveBeenCalledWith('https://example.com/bild.png', 'drop');
+    const url = 'https://example.com/bild?w=1&h=2';
+    const image = transfer([], {
+      'text/uri-list': url,
+      'text/html': '<meta charset="utf-8"><img src="https://example.com/bild?w=1&amp;h=2" alt="">',
+    });
+    expect(fire('dragover', image).defaultPrevented).toBe(true);
+    expect(fire('drop', image).defaultPrevented).toBe(true);
+    expect(onText).toHaveBeenLastCalledWith(url, 'image');
+    const link = 'https://example.com/einmal/abc';
+    for (const html of [
+      '',
+      `<a href="${link}">Anmelden</a>`,
+      `<a href="${link}"><img src="https://example.com/logo.png"></a>`,
+      `<img src="${link}"> und Text`,
+    ]) {
+      fire('drop', transfer([], { 'text/uri-list': link, 'text/html': html }));
+      expect(onText).toHaveBeenLastCalledWith(link, 'drop');
+    }
     expect(onFiles).not.toHaveBeenCalled();
   });
 

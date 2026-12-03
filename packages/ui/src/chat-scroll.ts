@@ -11,6 +11,8 @@ const START_SLACK = 400;
 const STILL_MS = 150;
 /** Room above a pinned question, so it does not touch the header. */
 const PIN_GAP = 12;
+/** A question this close to the beginning is the first of its chat: it stays where it stands. */
+const FIRST_GAP = 2 * PIN_GAP;
 
 export interface ChatScroll {
   /** The chat stands at its end: no "Nach unten". */
@@ -28,6 +30,8 @@ export interface ChatScroll {
    * coming (spec 0075, AC-014) — until the person moves the chat herself.
    */
   pin: (node: unknown) => void;
+  /** Whether a pinned question is being kept in its place. */
+  isPinned: () => boolean;
   /**
    * Call it in a layout effect after messages came in above (spec 0069, AC-037): what stood in
    * view stays where it was.
@@ -43,6 +47,23 @@ export interface ChatScroll {
 const area = (anchor: RefObject<HostInstance | null>): HTMLElement | null => {
   const node = anchor.current as unknown;
   return typeof document !== 'undefined' && node instanceof HTMLElement ? scrollParent(node) : null;
+};
+
+/** Where `node` stands in the content of the scroll area. */
+const placeIn = (element: HTMLElement, node: HTMLElement) =>
+  element.scrollTop + node.getBoundingClientRect().top - element.getBoundingClientRect().top;
+
+/** The room a pinned question keeps above itself. */
+const gapAbove = (element: HTMLElement, node: HTMLElement | undefined) => {
+  const place = node?.isConnected ? placeIn(element, node) : undefined;
+  return place !== undefined && place > PIN_GAP && place <= FIRST_GAP ? place : PIN_GAP;
+};
+
+/** `ChatScroll.room`: the area without what comes after `end` and the gap above the question. */
+const roomIn = (element: HTMLElement, end: unknown, question: HTMLElement | undefined) => {
+  if (!(end instanceof HTMLElement)) return 0;
+  const after = element.scrollHeight - placeIn(element, end);
+  return Math.max(0, Math.round(element.clientHeight - after - gapAbove(element, question)));
 };
 
 /** The browser's own scrollTo: a React Native Web ScrollView replaces its node's method. */
@@ -70,8 +91,7 @@ export function useChatScroll(
   const last = useRef({ top: 0, height: 0, client: 0 });
   const pinned = useRef<HTMLElement | undefined>(undefined);
   const toTop = useCallback((element: HTMLElement, node: HTMLElement) => {
-    const from = element.getBoundingClientRect().top + PIN_GAP;
-    const top = Math.max(0, element.scrollTop + node.getBoundingClientRect().top - from);
+    const top = Math.max(0, placeIn(element, node) - gapAbove(element, node));
     if (Math.abs(top - element.scrollTop) > 1) scrollTo(element, top, true);
   }, []);
   const moving = useRef({ finger: false, at: 0 });
@@ -99,11 +119,7 @@ export function useChatScroll(
       const { scrollTop: top, scrollHeight: height, clientHeight: client } = element;
       const resized = height !== last.current.height || client !== last.current.client;
       last.current = { top, height, client };
-      const node = anchor.current as unknown;
-      if (node instanceof HTMLElement) {
-        const end = node.getBoundingClientRect().top - element.getBoundingClientRect().top + top;
-        setRoom(Math.max(0, Math.round(client - (height - end) - PIN_GAP)));
-      }
+      setRoom(roomIn(element, anchor.current, pinned.current));
       if (resized && pinned.current?.isConnected) toTop(element, pinned.current);
       setAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight <= END_SLACK);
     };
@@ -156,9 +172,13 @@ export function useChatScroll(
       if (!element || !(node instanceof HTMLElement)) return;
       pinned.current = node;
       toTop(element, node);
+      // The room under it depends on the place it keeps.
+      setRoom(roomIn(element, anchor.current, pinned.current));
     },
     [anchor, toTop],
   );
+
+  const isPinned = useCallback(() => pinned.current?.isConnected === true, []);
 
   const keepPlace = useCallback(() => {
     const element = area(anchor);
@@ -172,5 +192,5 @@ export function useChatScroll(
     };
   }, [anchor]);
 
-  return { atBottom, room, toBottom, pin, keepPlace, whenStill };
+  return { atBottom, room, toBottom, pin, isPinned, keepPlace, whenStill };
 }

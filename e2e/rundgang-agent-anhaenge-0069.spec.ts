@@ -86,10 +86,20 @@ test('REQ-013: a pasted picture address and an image out of a web page go as ima
   await expect(chips(page)).toHaveCount(1);
   expect(loaded).toEqual(['https://example.com/fotos/teller.jpg']);
   await expect(tid(page, 'agent-input')).toHaveValue('');
-  // An image dragged out of a web page arrives as its link.
-  await hand(page, 'drop', { text: { 'text/uri-list': 'https://example.com/bild' } });
+  // An image dragged out of a web page arrives as its address and as HTML.
+  await hand(page, 'drop', {
+    text: {
+      'text/uri-list': 'https://example.com/bild',
+      'text/html': '<img src="https://example.com/bild">',
+    },
+  });
   await expect(chips(page)).toHaveCount(2);
   expect(loaded).toEqual(['https://example.com/fotos/teller.jpg', 'https://example.com/bild']);
+  // Any other link only becomes text: loading it would use up a one-time link.
+  await hand(page, 'drop', { text: { 'text/uri-list': 'https://example.com/einmal/abc' } });
+  await expect(tid(page, 'agent-input')).toHaveValue('https://example.com/einmal/abc');
+  await expect(chips(page)).toHaveCount(2);
+  expect(loaded).toHaveLength(2);
 });
 
 test('REQ-013: a pasted page link stays text with its chip', async ({ page }) => {

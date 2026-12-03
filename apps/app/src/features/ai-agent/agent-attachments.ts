@@ -54,6 +54,8 @@ const ATTACHMENT_TOO_LARGE = 'Die Datei ist zu groß – höchstens 4 MB';
 export const ATTACHMENTS_TOO_LARGE = 'Zusammen zu groß – schick sie in zwei Nachrichten';
 const ATTACHMENT_UNREADABLE = 'Die Datei ließ sich nicht lesen – bitte noch einmal.';
 
+const PDF_START = '%PDF-';
+
 /** What "+" offers in the browser's picker. */
 export const ATTACHMENT_ACCEPT = 'image/*,application/pdf,.pdf';
 
@@ -96,6 +98,10 @@ export async function prepareAttachment(file: File): Promise<PickedAttachment> {
       previewUri: URL.createObjectURL(jpeg),
     };
   }
+  // Its name and type are only claims: an HTML file called "x.pdf" would open as a page of the app.
+  if ((await file.slice(0, PDF_START.length).text()) !== PDF_START) {
+    throw new Error(AGENT_ATTACHMENT_REJECTED);
+  }
   const dataUrl = `data:application/pdf;base64,${await base64Of(file)}`;
   if (dataUrl.length > AGENT_LIMITS.pdfChars) throw new Error(ATTACHMENT_TOO_LARGE);
   const name = file.name.trim().slice(0, 120) || 'Datei.pdf';
@@ -103,6 +109,6 @@ export async function prepareAttachment(file: File): Promise<PickedAttachment> {
     key,
     label: name,
     attachment: { kind: 'pdf', name, dataUrl },
-    previewUri: URL.createObjectURL(file),
+    previewUri: URL.createObjectURL(new Blob([file], { type: 'application/pdf' })),
   };
 }

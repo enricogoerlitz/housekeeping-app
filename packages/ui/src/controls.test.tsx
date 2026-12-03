@@ -17,6 +17,7 @@ import {
   keyboardFocusRing,
   keyboardFocused,
 } from './controls';
+import { SheetFocusContext } from './sheet-focus';
 import { ThemeProvider } from './theme-context';
 import { DEFAULT_THEME_ID, getTheme } from './themes';
 import { pointer } from '../test/setup';
@@ -538,10 +539,27 @@ describe('Stars (spec 0011, REQ-004)', () => {
     render(<Stars value={2} onChange={() => undefined} testID="stars" />);
     const slider = screen.getByRole('slider');
     expect(filledStars(slider)).toBe(2);
-    fireEvent.pointerEnter(screen.getByTestId('stars-4'));
+    const star = screen.getByTestId('stars-4');
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 71, clientY: 10 });
     expect(filledStars(slider)).toBe(4);
     fireEvent.pointerLeave(slider);
     expect(filledStars(slider)).toBe(2);
+  });
+
+  it('spec 0079: stars that slide under a resting mouse stay as they are until it moves', () => {
+    const onChange = vi.fn();
+    render(<Stars value={0} onChange={onChange} testID="stars" />);
+    const slider = screen.getByRole('slider');
+    const star = screen.getByTestId('stars-4');
+    // What the browser sends for the new place of the page, without any movement.
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerEnter(star, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 10 });
+    expect(filledStars(slider)).toBe(0);
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 11 });
+    expect(filledStars(slider)).toBe(4);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('disabled: shows the value, says so, and does not react', () => {
@@ -859,6 +877,36 @@ describe('TextField', () => {
         changedTouches: [finger(100, 800)],
       });
       expect(fireEvent.touchEnd(input, { changedTouches: [finger(100, 700)] })).toBe(true);
+    });
+
+    it('spec 0073: in the installed app a tapped field of a window takes the cursor in place, elsewhere Safari does it', () => {
+      asIPhone();
+      const tap = (id: string) => {
+        const input = screen.getByTestId(id);
+        const point = { identifier: 0, force: 1, clientX: 9, clientY: 9, pageX: 9, pageY: 9 };
+        const touches = [{ ...point, target: input }];
+        fireEvent.touchStart(input, { touches, changedTouches: touches });
+        return fireEvent.touchEnd(input, { changedTouches: touches });
+      };
+      const field = (id: string) => (
+        <TextField label={id} value="Mallorca" onChangeText={() => undefined} testID={id} />
+      );
+      const inWindow = (id: string) => (
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          {field(id)}
+        </SheetFocusContext.Provider>
+      );
+      const safari = render(inWindow('safari'));
+      expect(tap('safari')).toBe(true);
+      safari.unmount();
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      render(inWindow('note'));
+      expect(tap('note')).toBe(false);
+      expect(document.activeElement).toBe(screen.getByTestId('note'));
+      expect((screen.getByTestId('note') as HTMLInputElement).selectionStart).toBe(8);
+      render(field('page'));
+      expect(tap('page')).toBe(true);
+      Reflect.deleteProperty(navigator, 'standalone');
     });
 
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {

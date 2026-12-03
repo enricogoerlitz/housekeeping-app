@@ -26,6 +26,24 @@ function textOf(data: DataTransfer | null | undefined, kind: 'drop' | 'paste'): 
 }
 
 /**
+ * Whether `address` is the image that was dragged itself: the browser hands it over as nothing but
+ * that `<img>`. A link (with or without a picture in it) is not; loading it could use it up.
+ */
+function isDraggedImage(data: DataTransfer | null, address: string): boolean {
+  const html = data?.getData('text/html');
+  if (!html) return false;
+  // Parsed only: such a document neither runs scripts nor loads anything.
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  const images = body.querySelectorAll('img');
+  return (
+    images.length === 1 &&
+    body.querySelector('a') === null &&
+    body.textContent?.trim() === '' &&
+    images[0]?.getAttribute('src') === address
+  );
+}
+
+/**
  * Takes dropped and pasted files and links while `enabled`; true while something is dragged over
  * the page.
  *
@@ -61,7 +79,8 @@ export function useDropAndPaste(enabled: boolean, handlers: DropAndPaste): boole
         return;
       }
       const text = textOf(event.dataTransfer, 'drop');
-      if (text && latest.current.onText?.(text, 'drop')) event.preventDefault();
+      const from = isDraggedImage(event.dataTransfer, text) ? 'image' : 'drop';
+      if (text && latest.current.onText?.(text, from)) event.preventDefault();
     };
     const paste = (event: ClipboardEvent) => {
       const files = filesOf(event.clipboardData);
