@@ -62,13 +62,15 @@ let serial = 0;
 export async function prepareAttachment(file: File): Promise<PickedAttachment> {
   const kind = attachmentKind({ type: file.type, name: file.name });
   if (!kind) throw new Error(AGENT_ATTACHMENT_REJECTED);
+  // Taken before the first await: files prepared at once each keep their own (spec 0075, AC-008).
   serial += 1;
+  const key = `a${serial}`;
   if (kind === 'image') {
     const jpeg = await preparePhoto(file, PHOTO_SIDE);
     const dataUrl = `data:image/jpeg;base64,${await base64Of(jpeg)}`;
     if (dataUrl.length > AGENT_LIMITS.imageChars) throw new Error(ATTACHMENT_TOO_LARGE);
     return {
-      key: `a${serial}`,
+      key,
       label: 'Foto',
       attachment: { kind: 'image', dataUrl },
       previewUri: URL.createObjectURL(jpeg),
@@ -78,7 +80,7 @@ export async function prepareAttachment(file: File): Promise<PickedAttachment> {
   if (dataUrl.length > AGENT_LIMITS.pdfChars) throw new Error(ATTACHMENT_TOO_LARGE);
   const name = file.name.trim().slice(0, 120) || 'Datei.pdf';
   return {
-    key: `a${serial}`,
+    key,
     label: name,
     attachment: { kind: 'pdf', name, dataUrl },
     previewUri: URL.createObjectURL(file),

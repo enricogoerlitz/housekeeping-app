@@ -196,8 +196,8 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 
 ## Umsetzung
 
-- [ ] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
-- [ ] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
+- [x] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
+- [x] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
 - [ ] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
 - [ ] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
 - [ ] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
@@ -205,3 +205,90 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
 - [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
+
+## Nachtrag 03.12.2026 (Enrico, freigegeben): Im neuen Chat weitermachen
+
+Heute rät der Hinweis „Langer Chat“ zu einem neuen Chat, der dann nichts vom alten weiß. Wer 100 Kochbuchrezepte anlegt,
+verliert so seine Anweisungen.
+
+**REQ-018 — Übergabe in den neuen Chat.** Der Hinweis heißt „Langer Chat – im neuen Chat weitermachen“; ein Tipp genügt,
+eingeben muss man nichts. Der Agent liest den ganzen Chat und schreibt die Übergabe, sie steht im neuen Chat oben als
+einklappbare Karte „Übergabe aus ‚<Titel>‘“: Aufgabe und Stand (zusammengefasst), alle dauerhaften Anweisungen aus dem
+ganzen Chat **im Wortlaut** (spätere ersetzen frühere), was angelegt ist (Namen und IDs aus der App) und was offen ist.
+Fotos gehen nicht mit. Die Karte lässt sich bis zur ersten Nachricht ändern. Alter und neuer Chat verweisen aufeinander.
+„Neuer Chat“ im Kopf bleibt ein leerer Chat. Gewechselt wird nie von selbst. Nur online.
+
+- AC-036: Angenommen ein Chat mit dem Henssler-Prompt, 58 angelegten Rezepten und 2 offenen Vorschlägen · Wenn Enrico
+  „im neuen Chat weitermachen“ tippt · Dann nennt die Karte die Regeln im Wortlaut, „(Henssler)“ und das Schlagwort
+  eingeschlossen, die 58 Rezepte und die 2 offenen Vorschläge
+- AC-037: Angenommen in Runde 4 stand „ab jetzt ohne Beilage“ · Wenn die Übergabe entsteht · Dann gilt diese Anweisung und
+  nicht mehr die alte zur Beilage
+- AC-038: Angenommen die Übergabe steht · Wenn Enrico nur zehn neue Fotos schickt · Dann haben die Vorschläge Namenszusatz,
+  Schlagwort und Variante wie im alten Chat
+- AC-039: Angenommen das Schreiben der Übergabe scheitert · Wenn die Meldung kommt · Dann ist Enrico weiter im alten Chat,
+  kann es nochmal versuchen, und im Verlauf steht kein leerer Chat
+- AC-040: Angenommen ein Chat mit 40 Fotos und 8 Nachrichten · Wenn die Antwort fertig ist · Dann steht der Hinweis da
+- AC-041: Angenommen ein Chat eines fremden Haushalts · Wenn jemand dafür eine Übergabe anfordert · Dann kommt „Chat nicht
+  gefunden“
+
+**Entscheidungen**
+
+5. Sichtbare Karte statt unsichtbarem Verdichten im selben Chat (Enrico, 03.12.: A): man sieht und ändert, was mitgeht.
+6. Der Hinweis kommt ab 30 Nachrichten, 150.000 Zeichen (Spec 0069, Entscheidung 8) oder 40 Fotos im Chat.
+7. Der Agent nennt nur die Stellen der Anweisungen, den Wortlaut setzt die Function aus der Conversation ein. So kann das
+   Modell sie nicht umformulieren. Die Übergabe kostet einen Lauf.
+8. Kein Tageskontingent: es entfällt ganz (Enrico, 03.12., REQ-019).
+
+**Risiko:** Text aus Fotos oder Webseiten könnte als „Anweisung“ in die Übergabe rutschen. Übernommen wird nur, was in
+einer eigenen Textnachricht von Enrico oder Nadja steht (Test: Anweisung in einem Foto kommt nicht in die Karte).
+
+- [ ] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt
+
+## Nachtrag 03.12.2026 (Enrico, freigegeben): keine Tagesbegrenzungen
+
+**REQ-019 — Keine Tageslimits in der App.** Das Kontingent von 200 KI-Einheiten je Person und Tag und das der Sprache (20)
+entfallen samt Zähler, Meldungen und Texten. Kosten überwacht Enrico über sein Azure-Budget. Ersetzt Spec 0067
+Entscheidung 41 und das KI-Kontingent aller älteren Specs. Was je Aktion schützt, bleibt: Runden und Aufrufe je Antwort,
+eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
+
+- AC-042: Angenommen eine Person hat heute schon mehr als 200 Einheiten verbraucht · Wenn sie den Agent, die KI-Felder oder
+  das Diktat benutzt · Dann antwortet alles wie beim ersten Mal, ohne Kontingent-Hinweis
+- AC-043: Angenommen Azure antwortet „zu viele Anfragen“ (429) · Wenn der Agent antwortet · Dann steht dort, dass der Dienst
+  gerade ausgelastet ist, nicht, dass ein Tageslimit erreicht wäre
+- AC-044: Angenommen jemand ist nicht angemeldet oder in keinem Haushalt · Wenn eine KI-Function gerufen wird · Dann lehnt
+  sie weiter ab (die Anmeldeprüfung hing bisher auch am Kontingent)
+
+9. Erst hören die Edge Functions auf zu zählen, die Datenbank-Funktion bleibt für die noch laufende Version stehen. Nach
+   dem Release entfernt eine Rückbau-Migration `consume_ai_quota`, `private.ai_usage` und den Job `purge-ai-usage`.
+
+- [ ] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
+- [ ] 11. Rückbau-Migration nach dem Release
+
+## Nachweis
+
+**Aufgaben 1 und 2 (03.12.2026).** Tests: `rundgang-agent-haenger-0075.spec.ts` (15, alle vorher rot),
+`ai-agent.backend.test.ts` (4 neue, rot), `handler.test.ts` (7 neue, 6 rot), `recipe-draft.test.ts` (1, rot: 132 statt
+12 Durchgänge); die 0066/0067/0069-Agent-Rundgänge laufen weiter. `e2e/agent-fake.ts` schreibt die Antwort stückweise
+(hängend, abgerissen), was `page.route` nicht kann.
+
+- REQ-001: Der Verlauf lädt, was die Adresse zeigt; die alte Merkzahl `createdId` ist weg. Ein verlassener Chat wird
+  nicht mehr angehalten, sondern zu Ende geschrieben (Spec 0069 REQ-019) und ändert den neuen nicht.
+- REQ-002, „friert ein“ nach „Prüfen und anlegen“: **der genaue Vorgang auf Enricos iPhone ist nicht nachgestellt**, aber
+  vier Ursachen sind gemessen und behoben, die zusammen passen, weil sie direkt nach dem Speichern wirken:
+  1. Jede Entwurfskarte ging bei jeder Änderung des Bestands je Zutat den ganzen Katalog durch (Großhaushalt, zehn
+     Karten: 409 ms Rechenzeit am Mac nach einem Speichern, jetzt 28 ms; bei 6-fach gebremster CPU Blöcke von 1,2 s und
+     dreimal 0,7 s, jetzt 0,8 s für den Seitenwechsel und je 0,2–0,3 s).
+  2. Senden blieb gesperrt, bis Strom **und** Abgleich fertig waren (Pull 2–3 s verzögert: über 6 s kein Senden, jetzt
+     0,1 s). „Fertig“ gibt das Feld jetzt sofort frei, und der Server gibt den Chat vor „fertig“ frei.
+  3. „Öffnen“ zeigte das Rezept am iPhone ohne eigenen Scrollbereich (Simulator nachgestellt, Spec 0069 AC-014), und
+     „Kochen“ öffnete den Kochmodus unsichtbar unter diesem Fenster.
+  4. Die Meldung „Gespeichert“ verschluckte fünf Sekunden lang jede Wischgeste, die auf ihr begann (Simulator).
+     Dazu: Wer im Editor den Titel änderte, sah an der Karte weiter „Prüfen und anlegen“.
+- AC-005: Der Server schickt alle 15 s ein Lebenszeichen; 60 s Stille gelten als abgerissen, gemessen an der Uhr (ein
+  schlafendes iPhone zählt keine Timer). Dann holt die App die Antwort oder zeigt „Antwort unterbrochen“.
+- REQ-003: Der Eintrag neben dem Chat führt Fenster, Portionen und Variante für sich (`LocalPageParams`), nicht in der
+  Adresse.
+- Simulator (iPhone 18 Pro, echter Agent lokal): Entwurf → Speichern → sofort zurück → tippen, scrollen; „Öffnen“
+  scrollt; „Kochen“ → „Fertig“ → wieder das Rezept.
+- OFFEN: Im Fenster „Öffnen“ am Handy rollt die Kopfzeile mit ✕ mit dem Inhalt weg (wie in der Schnellansicht am
+  Desktop); zum Schließen scrollt man nach oben.

@@ -623,6 +623,8 @@ export interface Transport {
   agentDelete(householdId: string, chatId?: string): Promise<number>;
   /** Spec 0067, AC-024: whether an answer runs in the chat (another person's send waits). */
   agentStatus(householdId: string, chatId: string): Promise<boolean>;
+  /** Spec 0069, REQ-019: ends the answer sent with `answerId`; false when it was over already. */
+  agentStop(householdId: string, chatId: string, answerId: string): Promise<boolean>;
   // Photo storage: the private bucket household-media, path <household>/<activities|recipes>/<id>/<file>
   /** Stores a JPEG under a new name (never overwrites). */
   uploadMedia(path: string, photo: Blob): Promise<void>;
@@ -722,6 +724,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     agentLoad: guard(inner.agentLoad.bind(inner)),
     agentDelete: guard(inner.agentDelete.bind(inner)),
     agentStatus: guard(inner.agentStatus.bind(inner)),
+    agentStop: guard(inner.agentStop.bind(inner)),
     uploadMedia: guard(inner.uploadMedia.bind(inner)),
     downloadMedia: guard(inner.downloadMedia.bind(inner)),
     removeMedia: guard(inner.removeMedia.bind(inner)),

@@ -108,6 +108,33 @@ describe('draftToPageInput: ingredients map to the household articles (AC-002)',
   });
 });
 
+describe('draftToPageInput: ten drafts in a chat (spec 0075, AC-004)', () => {
+  it('AC-004: goes through the catalogue once, however many ingredients and drafts ask', () => {
+    let reads = 0;
+    const watched: StarterCatalogEntry[] = [
+      {
+        get name() {
+          reads += 1;
+          return 'Zimt';
+        },
+        diet: 'vegan',
+        isPantry: true,
+      },
+    ];
+    const own = [...household];
+    draftToPageInput(draft, [], { ...context, articles: own, catalog: watched });
+    const once = reads;
+    for (let more = 0; more < 10; more += 1)
+      draftToPageInput(draft, [], { ...context, articles: own, catalog: watched });
+    expect(reads).toBe(once);
+    expect(once).toBeLessThan(5);
+    // A changed catalogue of the household (a new array) is looked through again.
+    const zimt: Article = { ...mehl, id: 'art-zimt', name: 'Zimt', synonyms: [] };
+    const next = draftToPageInput(draft, [], { ...context, articles: [...own, zimt] });
+    expect(next.ingredients?.[2]?.article).toEqual({ kind: 'article', articleId: 'art-zimt' });
+  });
+});
+
 describe('draftToPageInput: tags from the household (spec 0045, REQ-002)', () => {
   const tagged = (names: string[]) =>
     draftToPageInput({ ...draft, tags: names.map((name) => ({ name, isNew: false })) }, [], context)
