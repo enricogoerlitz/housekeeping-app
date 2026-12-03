@@ -78,7 +78,7 @@ import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { SelectionModeButton } from '@/features/selection/selection-mode-button';
-import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
+import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -132,8 +132,6 @@ function listParams(params: FoodParams): FoodParams {
 
 /** List entries in the grid without a recipe beside it: as wide as the restaurant cards. */
 const ROW_MIN_WIDTH = 320;
-/** The list column next to the recipe in the quick view (as for restaurants). */
-const LIST_COLUMN_WIDTH = 380;
 
 /** Closes the recipe beside the list, with what its page kept in the address (spec 0038). */
 const QUICK_VIEW_CLEARED: FoodParams = {
@@ -189,8 +187,8 @@ function ErlebenView() {
   const preview = useTabPreview();
   const { isWide } = useBreakpoint();
   // "Kacheln" or "Liste", chosen on this device (spec 0038, REQ-001).
-  const listView = useListView('recipes');
-  const selectedId = listView.quick ? params.rezept : undefined;
+  const listView = useListView('recipes', params.rezept);
+  const { selectedId } = listView;
   // Phones show no quick view: the same address opens the recipe's page (AC-003).
   const addressed = params.rezept;
   const replace = address.replace;
@@ -412,9 +410,10 @@ function ErlebenView() {
   const closeQuick = () => address.replace({ ...QUICK_VIEW_CLEARED, fenster: undefined });
   // A tile opens the recipe's page, which swipes through the list in this order (spec 0034,
   // REQ-008); an entry of the list on wide screens opens beside it (AC-001).
+  const openBeside = (recipeId: Id) =>
+    address.replace({ ...QUICK_VIEW_CLEARED, rezept: recipeId, fenster: undefined });
   const openFromList = (recipeId: Id) => {
-    if (listView.quick)
-      address.replace({ ...QUICK_VIEW_CLEARED, rezept: recipeId, fenster: undefined });
+    if (listView.quick) openBeside(recipeId);
     else
       openRecipe(
         recipeId,
@@ -594,18 +593,25 @@ function ErlebenView() {
 
   const tiles = listView.view === 'tiles';
   const split = selectedId !== undefined;
-  const layout = tiles ? 'tiles' : split ? 'column' : 'grid';
+  const layout = tiles ? (split ? 'tiles-column' : 'tiles') : split ? 'column' : 'grid';
   const recipeList = (
     <InfiniteList<Recipe>
       // A new round (filter, sort, mixing) starts at the top; its place is kept per round.
       // Tiles, the grid of entries and the narrow column keep separate places.
       key={`${layout}-${list.round}`}
-      restoreKey={tiles ? `recipes-${list.round}` : `recipes-${layout}-${list.round}`}
+      restoreKey={layout === 'tiles' ? `recipes-${list.round}` : `recipes-${layout}-${list.round}`}
+      revealKey={selectedId}
       data={aiVisible ? [] : results}
       keyExtractor={(recipe) => recipe.id}
       renderItem={(recipe) =>
         tiles ? (
-          <RecipeTile recipe={recipe} articlesById={articlesById} onOpen={openFromList} />
+          <RecipeTile
+            recipe={recipe}
+            articlesById={articlesById}
+            selected={split ? recipe.id === selectedId : undefined}
+            onOpenBeside={listView.tileOpensBeside ? () => openBeside(recipe.id) : undefined}
+            onOpen={openFromList}
+          />
         ) : (
           // The grid spaces its rows itself; the plain column needs the gap per entry.
           <View style={split ? { marginBottom: 12 } : { flexGrow: 1 }}>
@@ -618,8 +624,7 @@ function ErlebenView() {
           </View>
         )
       }
-      minColumnWidth={tiles ? TILE_MIN_WIDTH : split ? undefined : ROW_MIN_WIDTH}
-      minColumns={tiles ? 2 : undefined}
+      {...(tiles ? listView.tileGrid : { minColumnWidth: split ? undefined : ROW_MIN_WIDTH })}
       ListHeaderComponent={
         <View style={{ gap: 6, marginBottom: 12 }}>
           {offlineHint}
@@ -682,7 +687,7 @@ function ErlebenView() {
             />
           }
           placeholder={{ icon: 'book-open', title: 'Wähl ein Rezept aus' }}
-          listWidth={LIST_COLUMN_WIDTH}
+          listWidth={listView.columnWidth}
           testID="recipes-split"
         />
       ) : (

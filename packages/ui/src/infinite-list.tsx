@@ -1,7 +1,16 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import {
   FlatList,
   View,
+  type HostInstance,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -11,6 +20,7 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 import { FOCUS_RING_ROOM } from './controls';
 import { columnsFor, gridRows, type GridRow } from './grid-columns';
 import { useListDragDismiss } from './list-drag-dismiss';
+import { revealInScrollParent } from './scroll-reveal';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
@@ -33,6 +43,11 @@ export interface InfiniteListProps<T> {
   isGroupHeader?: (item: T) => boolean;
   /** Remembers the scroll position under this key, e.g. across view tabs and detail pages. */
   restoreKey?: string;
+  /**
+   * The item open beside the list (spec 0076, REQ-005): a list that appears with one starts where
+   * it is, instead of at the place of `restoreKey`. Later ones do not move it.
+   */
+  revealKey?: string;
   /** Items drawn per step while scrolling; default 20. */
   batchSize?: number;
   /**
@@ -62,7 +77,9 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   const preview = useContext(TabPreviewContext) !== undefined;
   const list = useRef<FlatList<GridRow<T>>>(null);
   const offset = useSharedValue(0);
-  const saved = props.restoreKey ? (positions.get(props.restoreKey) ?? 0) : 0;
+  const [revealKey] = useState(props.revealKey);
+  const saved =
+    props.restoreKey && revealKey === undefined ? (positions.get(props.restoreKey) ?? 0) : 0;
   // The place to return to; 0 once it was reached (or there is none), so scrolling stays free.
   const target = useSharedValue(saved);
   const attempts = useRef(0);
@@ -139,8 +156,22 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   );
 
   const batch = Math.max(1, Math.ceil((props.batchSize ?? 20) / columns));
+  const [revealRow] = useState(() =>
+    rows.findIndex(
+      (row) =>
+        row.kind === 'cells' &&
+        row.cells.some((cell) => keyExtractor(cell.item, cell.index) === revealKey),
+    ),
+  );
   const firstDrawn =
-    saved > 0 && restoreKey ? Math.max(batch, drawnRows.get(restoreKey) ?? 0) : batch;
+    saved > 0 && restoreKey
+      ? Math.max(batch, drawnRows.get(restoreKey) ?? 0)
+      : batch + Math.max(0, revealRow);
+  const revealNode = useRef<HostInstance>(null);
+  const measured = !grid || width !== undefined;
+  useLayoutEffect(() => {
+    if (measured) revealInScrollParent(revealNode.current, { align: 'nearest' });
+  }, [measured]);
   const headerShift = props.ListHeaderComponent ? 1 : 0;
   const sticky = isGroupHeader
     ? rows.flatMap((row, index) => (row.kind === 'header' ? [index + headerShift] : []))
@@ -154,10 +185,19 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
         : 'empty';
   const renderRow = (row: GridRow<T>) => {
     if (row.kind === 'header') return renderItem(row.item, row.index);
+    const reveals =
+      revealKey !== undefined &&
+      row.cells.some((cell) => keyExtractor(cell.item, cell.index) === revealKey);
     const [only] = row.cells;
-    if (!grid && only) return renderItem(only.item, only.index);
+    if (!grid && only) {
+      const item = renderItem(only.item, only.index);
+      return reveals ? <View ref={revealNode}>{item}</View> : item;
+    }
     return (
-      <View style={{ flexDirection: 'row', gap, marginBottom: gap }}>
+      <View
+        ref={reveals ? revealNode : undefined}
+        style={{ flexDirection: 'row', gap, paddingBottom: gap }}
+      >
         {row.cells.map((cell) => (
           <View key={keyExtractor(cell.item, cell.index)} style={CELL}>
             {renderItem(cell.item, cell.index)}

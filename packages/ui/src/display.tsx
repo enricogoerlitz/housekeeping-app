@@ -518,10 +518,20 @@ export interface MediaCardProps {
    * kicker, or over the photo's bottom left corner when the photo is on top.
    */
   badge?: { label: string; icon?: IconName; tone?: BadgeProps['tone']; testID?: string };
+  /**
+   * A button at the bottom right of a card with the photo on top, beside its press area like
+   * `corner`, e.g. "Rechts öffnen" (spec 0076, REQ-005).
+   */
+  action?: ReactNode;
+  /** The card shown in the column next to the tiles, marked like a row of the list. */
+  selected?: boolean;
   /** The page it opens: on the web the card is a real link (new tab with Cmd, spec 0074). */
   href?: string;
   testID?: string;
 }
+
+/** Room for a MediaCard's `action`, less the card's padding. */
+const ACTION_ROOM: ViewStyle = { minHeight: 34, paddingRight: 36 };
 
 /** A card with a picture: recipe tiles, today's meals. */
 export function MediaCard(props: MediaCardProps) {
@@ -578,11 +588,15 @@ export function MediaCard(props: MediaCardProps) {
         <Text variant="caption" color="muted" numberOfLines={2} style={{ marginTop: 2 }}>
           {props.meta}
         </Text>
-      ) : props.meta ? (
-        <View style={{ marginTop: 3 }}>{props.meta}</View>
+      ) : props.meta || props.action ? (
+        // The button at the bottom right stands beside the details, never on the title.
+        <View style={[{ marginTop: 3 }, props.action ? ACTION_ROOM : null]}>{props.meta}</View>
       ) : null}
     </View>
   );
+  const selectedFrame = props.selected
+    ? { borderWidth: 1.5, borderColor: theme.colors.accent }
+    : null;
   // The corner (e.g. a "Route" button or a heart) is never placed inside the pressable card:
   // a button inside a button is invalid on the web and unreachable for screen readers.
   // With a mouse the card's surface sinks while the pointer is on it (spec 0019, AC-007).
@@ -592,6 +606,7 @@ export function MediaCard(props: MediaCardProps) {
         testID={props.testID}
         accessibilityRole="button"
         accessibilityLabel={props.badge ? `${props.title}, ${props.badge.label}` : props.title}
+        aria-selected={props.selected}
         {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
         style={(state) => [
           { flex: 1, opacity: state.pressed ? 0.75 : 1, borderRadius: theme.shape.radius.card },
@@ -609,7 +624,11 @@ export function MediaCard(props: MediaCardProps) {
     return (
       <View style={{ flex: 1 }}>
         {card((hovered) => (
-          <Surface padding={0} sunken={hovered} style={{ overflow: 'hidden', flex: 1 }}>
+          <Surface
+            padding={0}
+            sunken={hovered && !props.selected}
+            style={[{ overflow: 'hidden', flex: 1 }, selectedFrame]}
+          >
             <View>
               {cover({
                 height: props.photoAspectRatio ? undefined : large ? 190 : 122,
@@ -626,6 +645,9 @@ export function MediaCard(props: MediaCardProps) {
         ))}
         {props.corner ? (
           <View style={{ position: 'absolute', top: 8, right: 8 }}>{props.corner}</View>
+        ) : null}
+        {props.action ? (
+          <View style={{ position: 'absolute', bottom: 4, right: 4 }}>{props.action}</View>
         ) : null}
       </View>
     );

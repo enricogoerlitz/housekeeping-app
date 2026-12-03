@@ -1,11 +1,11 @@
 ---
-status: entwurf
+status: freigegeben
 datum: 2026-12-03
 ---
 
 # 0078 — Semantische Suche im AI Agent
 
-**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept wartet auf Freigabe. **Kritischer Pfad:** ja:
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept freigegeben am 03.12.. **Kritischer Pfad:** ja:
 Migration (Erweiterung `vector`, Tabelle in `private`), RLS.
 
 ## Ziel
@@ -38,7 +38,7 @@ Varianten, Notizen). Nur online.
 - AC-004: Angenommen ein Treffer · Wenn Enrico nach der Zubereitung fragt · Dann antwortet der Agent aus dem Rezept
 
 **REQ-003 — Geänderte Einträge nachziehen.** Die Einbettungen liegen dauerhaft in der Datenbank. Neu eingebettet werden
-nur Einträge, deren Text sich geändert hat oder die noch keine haben: beim Öffnen des AI Agent (im Hintergrund), vor
+nur Einträge, deren Text sich geändert hat oder die noch keine haben: beim Start der App und beim Öffnen des AI Agent (beides im Hintergrund), vor
 jeder Suche (falls seit dem Öffnen etwas dazukam, höchstens 200) und auf Knopfdruck (REQ-005). Speichern ruft keinen
 fremden Dienst. Nur online.
 
@@ -66,8 +66,12 @@ arbeitet in Teilen, bis nichts mehr fehlt. Dasselbe kann Claude per Skript. Nur 
 - AC-011: Angenommen 12 veraltete Einträge · Wenn Enrico den Agent öffnet · Dann laufen sie im Hintergrund nach, das
   Eingabefeld ist sofort nutzbar, und die Zeile verschwindet, wenn alles aktuell ist
 - AC-012: Angenommen alles ist aktuell · Wenn er den Agent öffnet · Dann geht keine Anfrage an Foundry
-- AC-013: Angenommen Enrico und Nadja öffnen ihn gleichzeitig mit 12 veralteten Einträgen · Wenn beide nachziehen · Dann
+- AC-013: Angenommen Enrico und Nadja öffnen App oder Agent gleichzeitig oder wenige Sekunden versetzt mit 12 veralteten Einträgen · Wenn beide nachziehen · Dann
   wird jeder Eintrag einmal eingebettet
+- AC-014: Angenommen ein Aufruf ist nach dem Reservieren abgebrochen · Wenn nach 2 Minuten der nächste Auslöser kommt ·
+  Dann wird der Eintrag eingebettet
+- AC-015: Angenommen 12 veraltete Einträge · Wenn Enrico die App startet, ohne den Agent zu öffnen · Dann laufen sie im
+  Hintergrund nach, und der Start wird nicht langsamer
 
 ## Konzept
 
@@ -95,10 +99,16 @@ flowchart LR
   App-Versionen und eine App, die gleich nach dem Speichern geschlossen wird. Ein Nachziehen braucht man also ohnehin.
   Dann reicht es als einziger Weg: ein Stück Code, eine Stelle für Fehler, und Speichern wartet nie auf Azure. Nachteil:
   direkt nach einem großen Import dauert es beim Öffnen des Agent ein paar Sekunden, bis alles gefunden wird.
+- **Mehrere Personen oder Geräte zugleich:** Vor dem Einbetten **reserviert** ein Aufruf seine Einträge in der Datenbank
+  (eine Anweisung, `for update skip locked`, Reservierung 2 Minuten gültig, gebunden an den Text-Hash). Wer Sekunden
+  später kommt, bekommt nur noch, was niemand reserviert hat, meist nichts, und ruft Azure nicht auf. Stürzt ein Aufruf
+  ab, läuft die Reservierung ab, und der nächste Auslöser übernimmt. Gespeichert wird nur, wenn der Hash noch der
+  reservierte ist; hat sich der Text inzwischen geändert, gilt der Eintrag weiter als veraltet. Beim Start fragt ein Gerät
+  höchstens alle 10 Minuten nach; die Frage selbst ist eine Datenbankabfrage ohne Azure.
 - **Warum eine eigene Tabelle:** Eine Spalte in `recipes` würde bei jeder Einbettung `updated_at` ändern; dann lüden alle
   Geräte das ganze Rezept neu, samt Vektor, den die App nie braucht.
 - **Warum keine Schleife möglich ist:** Einbettungen stehen in einer eigenen Tabelle. Ihr Schreiben berührt weder
-  `recipes.updated_at` noch Sync noch Realtime. Dazu: ein Nachziehen je Haushalt zur Zeit, 200 je Durchgang, 2.000 je Haushalt und Tag, drei Versuche je Text.
+  `recipes.updated_at` noch Sync noch Realtime. Dazu: Reservierung je Eintrag, 200 je Durchgang, 2.000 je Haushalt und Tag, drei Versuche je Text.
 - **Geprüfte Alternativen:** Supabase „Automatic Embeddings“ (Trigger → `pgmq` → `pg_net` → Function, `pg_cron` alle
   10 s) ist die native Lösung, aber genau der unsichtbare Dauerjob, den Enrico nicht will. Anstoß nach dem Speichern
   (202) verpasst Änderungen über Skripte, den Agent oder bei geschlossener App und braucht trotzdem ein Nachziehen.
@@ -121,7 +131,8 @@ Dimensionen als `halfvec` sind rund 3 KB je Eintrag, 1.000 Einträge rund 3 MB (
 
 ## Entscheidungen
 
-1. OFFEN (Freigabe der überarbeiteten Fassung): Nachziehen beim Öffnen des Agent, vor der Suche und auf Knopfdruck.
+1. Nachziehen beim Start der App, beim Öffnen des AI Agent, vor der Suche und auf Knopfdruck (Enrico, 03.12.; der Start
+   der App kam dazu, damit nach einem Import alles fertig ist, bevor man den Agent öffnet).
 2. `text-embedding-3-large` (Enrico, 03.12.), auf 1.536 Dimensionen gekürzt. Bereitstellung `text-embedding-3-large-hk` in
    `msf-n8n-ai`, DataZoneStandard EU, volle Quota (am 03.12. frei: 2.000), von Hand per `az` angelegt und in
    `docs/architecture/betrieb.md` beschrieben. Das Modell läuft laut Azure bis 09.02.2028.
@@ -132,7 +143,7 @@ Dimensionen als `halfvec` sind rund 3 KB je Eintrag, 1.000 Einträge rund 3 MB (
 ## Daten
 
 Neu: `private.search_embeddings` (`household_id`, genau eine von `recipe_id`/`restaurant_id`/`activity_id` mit
-`on delete cascade` und eindeutig (1:1 zum Eintrag), `text_hash`, `embedding halfvec(1536)`, `model`, `embedded_at`, `attempts`, `last_error`), RLS an,
+`on delete cascade` und eindeutig (1:1 zum Eintrag), `text_hash`, `embedding halfvec(1536)`, `model`, `embedded_at`, `claimed_at`, `claimed_hash`, `attempts`, `last_error`), RLS an,
 keine Rechte, kein Sync (AGENTS.md Regel 5). Zugriff nur über `security definer`-Funktionen, die die Mitgliedschaft
 prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agent.
 
@@ -149,7 +160,7 @@ prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agen
 
 - [ ] 1. Modell bereitstellen, betrieb.md; 20 deutsche Testfragen in den Testkatalog
 - [ ] 2. Migration, Funktionen, pgTAP
-- [ ] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009, AC-013), Testkatalog
-- [ ] 4. Anzeige, Öffnen und Skript (AC-010–AC-012), einmaliges Füllen lokal, Vorschau, Produktion
+- [ ] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009, AC-013, AC-014), Testkatalog
+- [ ] 4. Anzeige, Öffnen und Skript (AC-010–AC-012, AC-015), einmaliges Füllen lokal, Vorschau, Produktion
 - [ ] 5. ADR „Einbettungen nachziehen statt beim Speichern“, `docs/architecture/betrieb.md`
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`

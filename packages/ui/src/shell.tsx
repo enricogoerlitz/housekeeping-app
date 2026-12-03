@@ -172,7 +172,7 @@ export interface ScreenProps {
 /**
  * Page container: background, safe area, margins and content width (36 px next to the sidebar, at
  * most 1320 px, centred above). Header, tabs and toolbar stay at the top while the page scrolls;
- * a fine line under them appears once content scrolls underneath (spec 0005, REQ-002).
+ * they are opaque, without a line under them (spec 0076, REQ-006).
  */
 export function Screen(props: ScreenProps) {
   // Drawn beside another tab during a swipe: only the content, in that page's frame.
@@ -180,7 +180,6 @@ export function Screen(props: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isPhone, height } = useBreakpoint();
-  const c = theme.colors;
   const fill = pageFill(theme, height);
   const gutter = isPhone ? theme.shape.gutter : WIDE_GUTTER;
   const inner: ViewStyle = {
@@ -290,13 +289,6 @@ export function Screen(props: ScreenProps) {
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -toolbarShift.get() }],
   }));
-  // The line under the fixed part: under the toolbar while it shows, else under header and tabs.
-  const chromeLine = useAnimatedStyle(() => ({
-    opacity: scrollY.get() > 0 && toolbarShift.get() >= toolbarMax.get() ? 1 : 0,
-  }));
-  const toolbarLine = useAnimatedStyle(() => ({
-    opacity: scrollY.get() > 0 && toolbarShift.get() < toolbarMax.get() ? 1 : 0,
-  }));
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
     const now = event.nativeEvent.layout.height;
@@ -400,14 +392,6 @@ export function Screen(props: ScreenProps) {
   ) : (
     scrolling
   );
-  const line: ViewStyle = {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 1,
-    backgroundColor: c.border,
-  };
   const header = props.header ? (
     <ScreenChromeContext.Provider
       value={{ collapsed: overlay && collapsed, titleUnder: overlay ? titleUnder : undefined }}
@@ -431,7 +415,6 @@ export function Screen(props: ScreenProps) {
               {props.toolbar ? (
                 <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
               ) : null}
-              <Animated.View pointerEvents="none" style={[line, chromeLine]} />
             </View>
           ) : null}
           {props.aside ? (
@@ -470,7 +453,6 @@ export function Screen(props: ScreenProps) {
               ]}
             >
               <View style={inner}>{props.toolbar}</View>
-              <Animated.View pointerEvents="none" style={[line, toolbarLine]} />
             </Animated.View>
           ) : null}
           <View
@@ -483,7 +465,6 @@ export function Screen(props: ScreenProps) {
           >
             {header}
             {tabs}
-            <Animated.View pointerEvents="none" style={[line, chromeLine]} />
           </View>
           {aside}
         </View>

@@ -143,10 +143,27 @@ scrollt die Liste mit. Gilt überall, wo `ReorderList` steht. Offline lesend.
    Als Annahme genannt, Enrico hat nicht widersprochen (03.12.).
 3. Reine Linienfrage in REQ-006: auch Werkzeugleisten unter dem Kopf verlieren ihre Linie.
 
+## Daten
+
+Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
+
+## Umsetzung
+
+- [x] 1. `ReorderList` (AC-021, AC-022)
+- [x] 2. Hover, Zeilengröße, Linie (AC-005, AC-006, AC-009)
+- [x] 3. Kachel rechts öffnen (AC-007, AC-008)
+- [x] 4. „Neu“ auf der Übersicht, Notiz bearbeiten (AC-001–AC-004)
+- [x] 5. Leere Suche → Websuche, „Gibt es das schon?“, Foto-Fenster prüfen (AC-010–AC-015)
+- [ ] 6. Neue Artikel im Rezept, Varianten auf die Liste (AC-016, AC-017)
+- [ ] 7. Kalender: Auswahl, Websuche (AC-018–AC-020)
+- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
+
 ## Offene Fragen
 
-Annahmen beim Bau, keine blockiert:
-
+- OFFEN (REQ-005): Das Fenster-Symbol gibt es ab Tablet-Breite (700 px), nicht erst am Desktop: dort, wo auch die Liste
+  rechts öffnet. Auf dem Tablet steht links eine Kachel je Reihe, am Desktop zwei.
+- OFFEN (REQ-004): Die Zeilen sind 120 px hoch statt 104: so passt ein Rezept mit zwei Zeilen Details hinein und alle
+  drei Listen sind gleich hoch.
 - OFFEN: Der Punkt unter „Verwalten“ heißt „Reise“, bis Spec 0080 gebaut ist, dann „Urlaub oder Reise“ (`today-new.tsx`).
 - OFFEN: „Listeneintrag“ hat kein Fenster. Er öffnet die Liste mit dem Cursor in „Was fehlt?“ (kein neues Anlege-Fenster,
   siehe Nicht-Ziele).
@@ -157,22 +174,15 @@ Annahmen beim Bau, keine blockiert:
   Beim Einplanen im Kalender heißt der Knopf „Auswählen“ statt „Öffnen“.
 - OFFEN: Dieselbe Website heißt dieselbe Domain; bei Instagram, Facebook, Google und ähnlichen dieselbe Seite.
 
-## Daten
+## Nachweis
 
-Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
+**Aufgaben 1–3 (03.12.):** rot zuerst: `reorder-list.test.tsx` (3), `list-views.test.ts` (1), `display.test.tsx` (2),
+`shell.test.tsx` (2), `infinite-list.test.tsx` (1); danach grün. e2e `rundgang-listen-0076.spec.ts` (Desktop, 7 Tests:
+AC-005 – AC-009, AC-021, AC-022) lokal grün. Im Dev-Server gezogen: Bereiche, Laufreihenfolge, Reisetasche, Zutaten,
+Schritte, Sammlung mit Maus („Frisch“, „Klar“) und mit Touch (390×844), Abweichung höchstens 0,5 px. Desktop hell und
+dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
 
-## Umsetzung
-
-- [ ] 1. `ReorderList` (AC-021, AC-022)
-- [ ] 2. Hover, Zeilengröße, Linie (AC-005, AC-006, AC-009)
-- [ ] 3. Kachel rechts öffnen (AC-007, AC-008)
-- [x] 4. „Neu“ auf der Übersicht, Notiz bearbeiten (AC-001–AC-004)
-- [x] 5. Leere Suche → Websuche, „Gibt es das schon?“, Foto-Fenster prüfen (AC-010–AC-015)
-- [ ] 6. Neue Artikel im Rezept, Varianten auf die Liste (AC-016, AC-017)
-- [ ] 7. Kalender: Auswahl, Websuche (AC-018–AC-020)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
-
-### Nachweis
+**Aufgaben 4 und 5 (03.12.):**
 
 - Aufgabe 4: `url-params.test.ts`, `choice.test.tsx` (Menü mit Gruppen) und `title-fit.test.ts`, alle zuerst rot;
   `rundgang-neu-websuche-0076.spec.ts` (AC-001 – AC-003) und `rundgang-uebersicht-eintrag-0074.spec.ts` (AC-004) grün auf
