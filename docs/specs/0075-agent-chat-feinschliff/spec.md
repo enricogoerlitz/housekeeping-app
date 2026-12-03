@@ -337,7 +337,7 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
   fragen jetzt nach der Mitgliedschaft (403), `ai-assistant` bleibt bei 400 für einen unsichtbaren Haushalt, `ai-agent`
   und die übrigen prüften schon. `resolve-maps-link` ist keine KI-Function und verlangt wie bisher nur die Anmeldung.
 
-**Aufgabe 12 (03.12.2026).** Rot zuerst: `answer-blocks.test.ts` (16) und die neuen Tests in `packages/ui` (6), beide weil
+**Aufgabe 12 (03.12.2026).** Rot zuerst: `answer-blocks.test.ts` (17) und die neuen Tests in `packages/ui` (6), beide weil
 das Modul fehlte, beim Bauen dann drei echte Fehlschläge; `rundgang-agent-antworttext-0075.spec.ts` (7) grün. Gemessen im
 Dev-Server, neun Themes, hell und dunkel, 1440 × 900 und 390 × 844: vorher 16/22 px (Klar 16/21), alle Abstände 8 px, Zeile
 848 px (96 bis 113 Zeichen); jetzt 17/27 px, Absatz 16, über Überschriften 24, Zeile 680 px (76 bis 86 Zeichen). Kontrast

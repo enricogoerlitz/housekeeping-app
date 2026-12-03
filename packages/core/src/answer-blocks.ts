@@ -36,6 +36,12 @@ export type AnswerBlock =
 /** Lists and quotes nest this deep; what lies deeper is shown as its text. */
 const MAX_DEPTH = 5;
 
+/**
+ * A line that opens this many quotes or lists at once is no Markdown, and `marked` would recurse
+ * into each of them.
+ */
+const ENDLESS_NESTING = /^[ \t]*(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+){50}/m;
+
 type Style = Omit<AnswerSpan, 'text'>;
 
 const ENTITIES: Record<string, string> = {
@@ -253,10 +259,12 @@ function blocksOf(tokens: readonly Token[], depth: number): AnswerBlock[] {
 export function answerBlocks(text: string, streaming = false): AnswerBlock[] {
   // "•" is no Markdown bullet, but the agent writes it.
   const source = (streaming ? closeOpenEnd(text) : text).replace(/^(\s*)•\s+/gm, '$1- ');
+  const asText: AnswerBlock[] = [{ kind: 'paragraph', spans: [{ text }] }];
+  if (ENDLESS_NESTING.test(source)) return asText;
   try {
     return blocksOf(new Lexer({ gfm: true }).lex(source), 0);
   } catch {
-    // `marked` recurses: thousands of nested quotes end its stack. The text stays readable.
-    return [{ kind: 'paragraph', spans: [{ text }] }];
+    // Nesting over many lines can still end its stack. The text stays readable.
+    return asText;
   }
 }
