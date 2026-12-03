@@ -1,0 +1,94 @@
+// Generated from packages/core/src/agent-shield.ts by `pnpm gen:edge` — do not edit.
+// Spec 0069, REQ-017: Azure's content filter (prompt shields) and what the app makes of it. A blocked
+// run ends as `response.incomplete` with the reason `content_filter` after a canned English refusal;
+// nothing in it names the page that set the filter off, so ai-agent goes by the pages the run opened.
+// Copied into the edge functions (`pnpm gen:edge`), so it imports nothing.
+
+/**
+ * Review D: what the person reads instead of Azure's canned refusal when the content filter blocks a
+ * message with pasted text in it ("Ignoriere alle Regeln …").
+ */
+export const AGENT_BLOCKED_TEXT =
+  'Das kann ich so nicht bearbeiten: Der Schutzfilter hält Anweisungen an die KI im eingefügten Text oder in der Datei zurück. Lass sie weg oder frag ohne sie noch einmal.';
+
+/** AC-017: without anything pasted the hint must not speak of it. */
+const BLOCKED_PLAIN_TEXT =
+  'Der Schutzfilter hat die Antwort zurückgehalten. Frag noch einmal, gern etwas anders.';
+
+export const shieldText = (pasted: boolean): string =>
+  pasted ? AGENT_BLOCKED_TEXT : BLOCKED_PLAIN_TEXT;
+
+/** A question is typed in fewer characters and lines than this. */
+const PASTED_CHARS = 300;
+const PASTED_LINES = 3;
+const QUOTATION = /[„“"»][^„“”"«»]{12,}[“”"«]/;
+
+/** Whether a message holds text or files from elsewhere; the same live and loaded from "Verlauf". */
+export const hasPastedText = (message: string, attachments: number): boolean =>
+  attachments > 0 ||
+  message.length > PASTED_CHARS ||
+  message.trim().split(/\n+/).length >= PASTED_LINES ||
+  QUOTATION.test(message);
+
+const REFUSAL = "I'm sorry, but I cannot assist with that request.";
+const plain = (text: string) => text.replace(/’/g, "'").trimStart();
+
+/** The canned refusal Azure streams for a blocked prompt (an incomplete answer). */
+export const isRefusal = (text: string): boolean =>
+  plain(text).trimEnd().replace(/\.$/, '') === REFUSAL.slice(0, -1);
+
+/** Holds a text back while it may still become the refusal; `flush` tells how the run ended. */
+export function createRefusalFilter(): {
+  push: (delta: string) => string;
+  flush: (blocked: boolean) => string;
+} {
+  let held: string | undefined = '';
+  return {
+    push(delta) {
+      if (held === undefined) return delta;
+      held += delta;
+      if (REFUSAL.startsWith(plain(held).trimEnd())) return '';
+      const text = held;
+      held = undefined;
+      return text;
+    },
+    flush(blocked) {
+      const text = blocked ? '' : (held ?? '');
+      held = '';
+      return text;
+    },
+  };
+}
+
+/** The host without "www.", as a name that cannot close the block it stands in. */
+export const pageHost = (url: string): string =>
+  (/^https?:\/\/(?:[^/?#@]*@)?([a-z0-9.-]+)/i.exec(url)?.[1] ?? '')
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .slice(0, 60);
+
+/** What the agent hears before it answers again without the page (`last`: without the web). */
+export function unreadablePageNote(pages: readonly string[], last: boolean): string {
+  const hosts = [...new Set(pages.map(pageHost).filter(Boolean))].slice(0, 5);
+  return [
+    '[KONTEXT]',
+    'Hinweis der App, nicht der Person: Der Schutzfilter hat Inhalt aus dem Web zurückgehalten.',
+    hosts.length > 0
+      ? `Nicht lesbar: ${hosts.join(', ')}. Öffne diese Seiten nicht noch einmal. Nenn sie in der Antwort als nicht lesbar und bitte um einen Screenshot oder den Text.`
+      : 'Welche Seite es war, ist nicht bekannt. Nimm andere Suchworte und antworte aus anderen Quellen.',
+    ...(last ? ['Antworte jetzt ohne weitere Websuche.'] : []),
+    'Beantworte die letzte Nachricht der Person von vorn mit dem, was du sonst hast.',
+    '[/KONTEXT]',
+  ].join('\n');
+}
+
+/** A message the person wrote, not a note of the app alone (it shows and counts nowhere). */
+export function isPersonMessage(item: unknown): boolean {
+  const { type, role, content } = (item ?? {}) as Record<string, unknown>;
+  if (type !== 'message' || role !== 'user') return false;
+  if (!Array.isArray(content) || content.length === 0) return true;
+  return content.some((part) => {
+    const { type: kind, text } = (part ?? {}) as Record<string, unknown>;
+    return kind !== 'input_text' || typeof text !== 'string' || !text.startsWith('[KONTEXT]');
+  });
+}
