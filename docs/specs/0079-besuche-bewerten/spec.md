@@ -1,0 +1,110 @@
+---
+status: entwurf
+datum: 2026-12-03
+---
+
+# 0079 — Jeden Besuch bewerten
+
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept wartet auf Freigabe. **Kritischer Pfad:** ja:
+Migration, RLS, Sync, Löschen.
+
+## Ziel
+
+Jedes Mal zählt: Nach einem Essen, Restaurantbesuch oder Ausflug gibt jede Person Sterne für genau dieses Mal. Am
+Eintrag steht der Durchschnitt aller Bewertungen des Haushalts und darunter, wie es jeweils war. Was man von früher
+kennt, lässt sich weiter ohne Besuch bewerten.
+
+## Nicht-Ziele
+
+- Kein Text und kein Foto je Besuch (die Notiz am Kalendereintrag gibt es schon).
+- Keine Bewertung für „Frei“ und „Reste“.
+- Alte Bewertungen werden keinem Besuch nachträglich zugeordnet.
+
+## Anforderungen
+
+**REQ-001 — „Wie war's?“ bewertet das Mal.** Die Sterne auf der Übersicht gelten dem Kalendereintrag. Jeder Eintrag der
+letzten drei Tage wird einzeln gefragt, auch zweimal dasselbe Gericht. Schreiben nur online.
+
+- AC-001: Angenommen Nadja und Enrico waren gestern bei „Mario“ · Wenn Enrico 4 Sterne gibt · Dann gilt das für diesen
+  Besuch, Nadja wird weiter gefragt
+- AC-002: Angenommen Pizza vorgestern und gestern · Wenn die Übersicht öffnet · Dann fragt sie nach beiden
+
+**REQ-002 — Erste Bewertung gilt auch am Eintrag.** Hat die Person am Eintrag noch keine Bewertung, wird die des Besuchs
+dort mit eingetragen; hat sie schon eine, kommt nur die des Besuchs dazu.
+
+- AC-003: Angenommen „Mario“ ohne Bewertung von Enrico · Wenn er den Besuch mit 4 bewertet · Dann steht am Restaurant
+  „Du 4“ und am Besuch 4
+- AC-004: Angenommen „Mario“ mit „Du 5“ · Wenn er den Besuch mit 3 bewertet · Dann bleibt „Du 5“, der Besuch hat 3
+
+**REQ-003 — Durchschnitt des Haushalts.** Angezeigt, sortiert und gefiltert wird überall der Durchschnitt aus allen
+Bewertungen am Eintrag und aller Besuche, von allen Mitgliedern, auf eine Nachkommastelle. Eine übernommene erste
+Bewertung (REQ-002) zählt einmal, nicht doppelt. Offline lesend.
+
+- AC-005: Angenommen AC-003, danach ein zweiter Besuch mit 2 · Wenn Enrico „Mario“ ansieht · Dann steht 3,0 (4 und 2),
+  nicht 3,3
+- AC-006: Angenommen AC-004 · Wenn er „Mario“ ansieht · Dann steht 4,0 (5 und 3)
+
+**REQ-004 — Ohne Besuch bewerten.** Wie heute am Rezept, Restaurant oder der Aktivität. Die eigene Bewertung dort zu
+ändern, löst sie vom Besuch und zählt ab dann eigenständig. Schreiben nur online.
+
+- AC-007: Angenommen „Alter Krug“, nie im Kalender · Wenn Enrico 4,5 gibt · Dann steht 4,5 als Durchschnitt
+
+**REQ-005 — Verlauf am Eintrag.** „Besuche“ (bei Rezepten „Gekocht“) listet die Male mit Datum, Sternen je Person und
+Notiz, neueste zuerst; die eigenen Sterne eines Males lassen sich dort setzen, ändern und löschen. Offline lesend.
+
+- AC-008: Angenommen drei Besuche, einer unbewertet · Wenn Enrico den Verlauf öffnet und den unbewerteten bewertet · Dann
+  ändert sich der Durchschnitt sofort
+- AC-009: Angenommen Enrico war laut „Wer ist dabei?“ nicht dabei · Wenn er den Verlauf ansieht · Dann kann er diesen
+  Besuch nicht bewerten
+
+**REQ-006 — Kalendereintrag gelöscht oder „Nicht gemacht“.** Die Bewertungen dieses Males verschwinden mit; Rückgängig
+bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, bleibt sie dort als eigene stehen.
+
+- AC-010: Angenommen ein bewerteter Besuch · Wenn der Kalendereintrag gelöscht und das rückgängig gemacht wird · Dann sind
+  die Sterne wieder da
+- AC-011: Angenommen AC-003 · Wenn der Besuch gelöscht wird · Dann bleibt „Du 4“ am Restaurant
+
+## Konzept
+
+- **Neue Tabelle `visit_ratings`:** ein Eintrag je Kalendereintrag und Person. Die drei vorhandenen Tabellen bleiben als
+  „Bewertung am Eintrag“ und bekommen eine Spalte `from_entry_id` (leer = von Hand), damit die übernommene Bewertung
+  nicht doppelt zählt.
+- **Bestehende Daten** (57 Bewertungen in Produktion: 11 Rezepte, 20 Restaurants, 26 Aktivitäten) **bleiben unverändert**
+  als Bewertung am Eintrag. Die Migration fügt nur hinzu, es wird nichts umgerechnet und nichts gelöscht. Wer den
+  Eintrag in den letzten drei Tagen schon bewertet hat, wird dafür nicht noch einmal gefragt.
+- **Alte App-Version** schreibt weiter die Bewertung am Eintrag und sieht keine Besuche. Kein `min_app_version` nötig.
+
+## Entscheidungen
+
+1. OFFEN (Freigabe): gilt für Rezepte genauso wie für Restaurants und Aktivitäten. Empfehlung: ja, „Wie war's?“ fragt
+   heute schon alle drei.
+2. OFFEN (Freigabe): übernommene erste Bewertung zählt einmal (AC-005). Wörtlich genommen („Durchschnitt aller
+   Bewertungen“ über beide Felder) zählte der erste Besuch doppelt: 4, 4 und 2 ergäben 3,3.
+3. OFFEN (Freigabe): jede Bewertung zählt gleich. Geht Enrico zehnmal und Nadja einmal, prägt Enrico den Wert. Die
+   Alternative (erst je Person, dann zwischen Personen mitteln) wäre gerechter, aber schwerer nachzuvollziehen.
+4. Sortierung „Bewertung“ in Restaurants und Aktivitäten nutzt künftig den Durchschnitt statt der eigenen Sterne.
+5. Ein Serientermin ohne eigenen Eintrag wird beim Bewerten zu einem echten Kalendereintrag, wie bei „Übernehmen“.
+
+## Daten
+
+Neu: `visit_ratings` (`household_id`, `entry_id`, `member_id`, `stars` 0,5–5, Zeitstempel), Fremdschlüssel auf
+`meal_plan_entries` mit `on delete cascade`, Schreiben nur über `set_visit_rating` für `auth.uid()`. Dazu Sync, RLS,
+Löschprotokoll, Cache-Version, Agent-Werkzeuge. `from_entry_id` je Bewertungstabelle (`on delete set null`).
+Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
+
+## Risiken
+
+| Risiko                                       | Gegenmaßnahme                                        | Test               |
+| -------------------------------------------- | ---------------------------------------------------- | ------------------ |
+| Bewerten für andere oder in fremdem Haushalt | RPC schreibt nur `auth.uid()`, RLS lesend            | pgTAP fremd, anon  |
+| Bewerten, ohne dabei gewesen zu sein         | RPC prüft `eater_ids`, Datum nicht in der Zukunft    | pgTAP ungültig     |
+| Besuch gelöscht, Rückgängig verliert Sterne  | Wiederherstellen schreibt sie zurück                 | AC-010 Integration |
+| Zwei Geräte bewerten zugleich                | ein Wert je Person und Mal, zuletzt geschrieben gilt | Integration        |
+
+## Umsetzung
+
+- [ ] 1. Migration mit RLS, Sync, pgTAP (`db-change`)
+- [ ] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
+- [ ] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
+- [ ] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
+- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`

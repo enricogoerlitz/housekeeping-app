@@ -1,0 +1,87 @@
+---
+status: entwurf
+datum: 2026-12-03
+---
+
+# 0077 — Zutaten in Untergruppen
+
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`). **Kritischer Pfad:** nein (Feld und Prüfung bleiben, siehe
+Entscheidung 1).
+
+## Ziel
+
+Ein Rezept kann aus mehreren Teilen bestehen, die man auf- und zuklappt: „Desserts/Waffeln“, „Desserts/Kuchen“,
+„Desserts/Joghurt/Frozen“. Damit lassen sich ganze Menüs in einem Rezept ordnen, und Sammlungen werden später
+überflüssig.
+
+## Nicht-Ziele
+
+- Sammlungen bleiben vorerst unverändert; ihr Ausbau ist vorgemerkt (Entscheidung 5).
+- Keine Untergruppen bei Schritten.
+- Die Einkaufsliste kennt weiter keine Gruppen.
+
+## Anforderungen
+
+**REQ-001 — Pfad im Gruppennamen.** `/` trennt Ebenen, höchstens drei. Leerraum um `/` zählt nicht, leere Teile
+entfallen, Groß/Klein ist wie heute gleich. Offline vollständig (Anzeige), Schreiben braucht Netz.
+
+- AC-001: Angenommen Zutaten in „Desserts/Waffeln“, „desserts / Kuchen“ und „Desserts“ · Wenn das Rezept öffnet · Dann
+  steht eine Gruppe „Desserts“ mit ihren Zutaten und den Untergruppen „Waffeln“ und „Kuchen“
+- AC-002: Angenommen „a/b/c/d“ oder mehr als 60 Zeichen im ganzen Pfad · Wenn Enrico speichert · Dann nennt das Feld die
+  Grenze und speichert nicht
+- AC-003: Angenommen „Salz/Pfeffer“ als Gruppe eines alten Rezepts · Wenn es öffnet · Dann steht „Pfeffer“ unter „Salz“,
+  und Umbenennen in „Salz & Pfeffer“ löst das auf
+
+**REQ-002 — Einrücken und Klappen.** Jede Ebene ist etwas eingerückt und hat Abstand; Gruppennamen stehen kräftiger als
+heute und klappen ihren Teil auf und zu, in der Lese- wie in der Bearbeiten-Ansicht. Zu Beginn ist alles offen; der
+Zustand bleibt auf dem Gerät je Rezept. Im Kochmodus ist die Ordnung dieselbe. Offline vollständig.
+
+- AC-004: Angenommen „Desserts“ mit zwei Untergruppen · Wenn Enrico „Desserts“ zuklappt · Dann steht dort „3 Zutaten“
+  (alle Ebenen zusammen), und nach Neuladen ist es weiter zu
+- AC-005: Angenommen eine zugeklappte Gruppe · Wenn Enrico „Auf die Liste“ wählt · Dann sind ihre Zutaten dabei
+
+**REQ-003 — Gruppen bearbeiten.** Im Bearbeiten-Modus hat jede Gruppe und Untergruppe ⋯ mit „Umbenennen“,
+„Untergruppe hinzufügen“, „Gruppe löschen“ (Gruppe samt Zutaten, mit Rückfrage und Rückgängig). Umbenennen einer Gruppe
+nimmt ihre Untergruppen mit. Offline lesend.
+
+- AC-006: Angenommen „Desserts/Waffeln“ und „Desserts/Kuchen“ · Wenn Enrico „Desserts“ in „Nachtisch“ umbenennt · Dann
+  heißen beide „Nachtisch/…“
+- AC-007: Angenommen „Desserts“ mit 8 Zutaten in Untergruppen · Wenn Enrico „Gruppe löschen“ wählt · Dann fragt ein
+  Fenster „8 Zutaten löschen?“, und Rückgängig stellt sie an ihrer Stelle her
+- AC-008: Angenommen es gibt „Kuchen“ und „Torte“ in „Desserts“ · Wenn Enrico „Torte“ in „Kuchen“ umbenennt · Dann sind
+  sie eine Gruppe mit allen Zutaten
+
+**REQ-004 — Aus Rezept übernehmen.** Der Rezeptname wird zur obersten Gruppe, die Gruppen der Quelle stehen darunter
+(heute gehen sie verloren). Ein `/` im Rezeptnamen wird zu „–“. Wird es tiefer als drei Ebenen oder länger als 60
+Zeichen, fasst die App die untersten Ebenen zusammen bzw. kürzt den Rezeptnamen. Offline lesend.
+
+- AC-009: Angenommen „Waffeln“ mit den Gruppen „Teig“ und „Topping“ · Wenn Enrico es in „Brunch“ übernimmt · Dann gibt es
+  dort „Waffeln/Teig“ und „Waffeln/Topping“
+
+**REQ-005 — AI Agent und KI-Rezept kennen das.** Beide lesen und schreiben Gruppen als Pfad. Nur online.
+
+- AC-010: Angenommen ein Rezept ohne Gruppen · Wenn Enrico „ordne die Zutaten in Hauptgericht und Beilage/Kartoffelsalat“
+  schreibt · Dann schlägt der Agent genau diese Pfade vor, ohne Zutaten zu ändern
+
+## Entscheidungen
+
+1. Kein neues Feld: der Pfad steht in `RecipeIngredient.group` (1–60 Zeichen, Prüfung bleibt). Ältere Clients zeigen
+   „Desserts/Waffeln“ als normalen Gruppennamen. Damit gibt es keine Migration und kein `min_app_version`.
+2. Drei Ebenen: mehr passt am Handy nicht lesbar nebeneinander.
+3. OFFEN: 60 Zeichen gelten für den ganzen Pfad. Annahme: reicht; mehr bräuchte eine Migration der Prüfung.
+4. Ziehen zwischen Gruppen bleibt wie heute nicht möglich, die Gruppe ändert man an der Zutat.
+5. **Vorgemerkt:** Sammlungen entfallen in einer späteren Spec. Vorher: vorhandene Sammlungen zählen und in Rezepte mit
+   Untergruppen überführen; bis dahin bekommen sie nichts Neues.
+
+## Daten
+
+`recipes.ingredients[].group`, Auf-/Zu-Zustand lokal. Entfällt: Schema-Änderung.
+
+## Umsetzung
+
+- [ ] 1. Pfad-Logik in `packages/core/src/ingredient-groups.ts` (AC-001–AC-003)
+- [ ] 2. Anzeige, Klappen, Kochmodus (AC-004, AC-005)
+- [ ] 3. ⋯ an Gruppen (AC-006–AC-008)
+- [ ] 4. Übernehmen aus Rezept (AC-009), KI und Agent (AC-010)
+- [ ] 5. Glossar: „Untergruppe“
+- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt

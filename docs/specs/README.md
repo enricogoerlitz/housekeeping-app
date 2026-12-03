@@ -81,6 +81,13 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0072](0072-sicherung-fotos-woechentlich/spec.md)           | Nachtsicherung lädt Fotos nur noch wöchentlich                         | umgesetzt   |
 | [0073](0073-handy-feinschliff-review-abend/spec.md)         | Feinschliff aus den Tests vom 29./30.11.                               | freigegeben |
 | [0074](0074-feinschliff-nach-2026-11-7/spec.md)             | Feinschliff nach v2026.11.7                                            | freigegeben |
+| [0075](0075-agent-chat-feinschliff/spec.md)                 | AI Agent: Feinschliff nach AG10                                        | entwurf     |
+| [0076](0076-feinschliff-dezember/spec.md)                   | Feinschliff Dezember: Übersicht, Erleben, Kalender, Märkte             | entwurf     |
+| [0077](0077-zutaten-untergruppen/spec.md)                   | Zutaten in Untergruppen                                                | entwurf     |
+| [0078](0078-semantische-suche/spec.md)                      | Semantische Suche im AI Agent                                          | entwurf     |
+| [0079](0079-besuche-bewerten/spec.md)                       | Jeden Besuch bewerten                                                  | entwurf     |
+| [0080](0080-urlaub-und-reise/spec.md)                       | Urlaub und Reise                                                       | entwurf     |
+| [0081](0081-jahresrueckblick/spec.md)                       | Jahresrückblick                                                        | entwurf     |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

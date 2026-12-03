@@ -1,0 +1,207 @@
+---
+status: entwurf
+datum: 2026-12-03
+---
+
+# 0075 — AI Agent: Feinschliff nach AG10
+
+**Quelle:** Enricos Anmerkungen vom 03.12. (`tmp/TMP.md`). Ergänzt Spec 0069, die dort offenen Aufgaben 9, 14, 28, 29
+bleiben dort. **Kritischer Pfad:** nein (kein Schema; Grenzen der Edge Function ändern sich, siehe Risiken).
+
+## Ziel
+
+Der Chat hängt nie mehr, die Tastatur bleibt, wo man sie braucht, und Anhänge lassen sich in Mengen schicken. Zehn
+Seiten aus einem Kochbuch fotografieren und zehn saubere Rezeptvorschläge bekommen, das ist der Maßstab.
+
+## Nicht-Ziele
+
+- Kein öffentlicher Chat-Link: er geht nur für Mitglieder des Haushalts.
+- Keine Versionen „1/2“ beim Neu-Erzeugen: die neue Antwort ersetzt die alte (wie Spec 0069, Recherche).
+- Suche in den eigenen Daten: Spec 0078.
+
+## Anforderungen
+
+### Fehler
+
+**REQ-001 — Verlauf öffnet jeden Chat.** Ursache: `createdId` in `use-agent-chat.ts` behält die ID des zuletzt
+angelegten Chats; öffnet man ihn später wieder, kehrt der Lade-Effekt um, bevor er lädt. Nur online.
+
+- AC-001: Angenommen Chat A wurde eben angelegt und „Neuer Chat“ getippt · Wenn Enrico A im Verlauf öffnet · Dann
+  stehen die Nachrichten da und genau eine Ladeanfrage ging hinaus (Handy und Desktop)
+- AC-002: Angenommen A und B wurden in einer Sitzung angelegt · Wenn Enrico A, B, A, B öffnet · Dann lädt jeder Chat
+- AC-003: Angenommen der Agent antwortet noch in A · Wenn Enrico einen neuen Chat beginnt und sendet · Dann geht die
+  Nachricht hinaus und das Ende von A ändert den Zustand des neuen Chats nicht
+
+**REQ-002 — Nach „Prüfen und anlegen“ bleibt der Chat bedienbar.** Ursache noch nicht nachgewiesen: Kandidaten sind
+der gehaltene `busy`-Zustand bis zum Ende von Strom und Abgleich, REQ-001 und ein Fenster, das auf der verdeckten Seite
+nicht abbaut. Zuerst nachstellen (Simulator), dann beheben. Nur online.
+
+- AC-004: Angenommen ein Rezeptvorschlag wurde geprüft und angelegt · Wenn Enrico zurückkommt · Dann kann er sofort
+  tippen, scrollen und senden, und die Karte zeigt ohne Sprung „Öffnen“
+- AC-005: Angenommen der Strom ist beim Zurückkommen abgerissen · Wenn 60 s nichts mehr kommt · Dann endet „antwortet“
+  und der Senden-Knopf steht da
+
+**REQ-003 — „Verlauf“ blitzt nicht.** Ein offenes Rezept in der rechten Spalte darf die Fenster-Adresse des Chats nicht
+abräumen und umgekehrt. Offline lesend.
+
+- AC-006: Angenommen Desktop, Rezept rechts offen · Wenn Enrico „Verlauf“ klickt · Dann bleibt der Verlauf offen
+- AC-007: Angenommen Desktop, Rezept rechts offen · Wenn Enrico dort „Einplanen“ klickt · Dann bleibt dieses Fenster
+  offen
+
+**REQ-004 — Anhang einzeln entfernen.** Ursache: der Schlüssel wird nach dem `await` gelesen, parallel vorbereitete
+Dateien teilen ihn. Offline vollständig.
+
+- AC-008: Angenommen drei Fotos wurden auf einmal eingefügt · Wenn Enrico beim zweiten ✕ tippt · Dann bleiben das erste
+  und dritte
+- AC-009: Angenommen fünf Fotos werden noch vorbereitet · Wenn das erste fertig ist · Dann bleibt Senden gesperrt, bis
+  alle fertig sind
+
+### Tastatur und Scrollen (Handy)
+
+**REQ-005 — Fokus bleibt im Feld.** „+“, ✕ an einem Anhang und ✕ am Befehl nehmen den Fokus nicht. Wo iOS beim Öffnen
+des Auswahlfensters die Tastatur selbst schließt, kommt der Fokus nach der Auswahl zurück, soweit iOS das ohne Tippen
+erlaubt. Offline vollständig.
+
+- AC-010: Angenommen die Tastatur ist offen · Wenn Enrico „+“ und dann ein Foto wählt · Dann steht der Cursor im Feld
+- AC-011: Angenommen Tastatur offen, ein Foto und `/rezepte` gewählt · Wenn Enrico beide mit ✕ entfernt · Dann bleibt
+  die Tastatur durchgehend offen
+
+**REQ-006 — Scrollen schließt die Tastatur im Chat nicht.** Sie schließt nur durch Tippen in den Verlauf, das Häkchen
+von iOS oder eine Wischgeste, die über dem Eingabefeld beginnt und nach unten über das Feld hinweg zieht. Ändert das
+Verhalten nur im Chat; überall sonst bleibt es. Offline vollständig.
+
+- AC-012: Angenommen Tastatur offen · Wenn Enrico im Verlauf hoch und runter scrollt · Dann bleiben Tastatur und Cursor
+- AC-013: Angenommen Tastatur offen · Wenn Enrico einmal in den Verlauf tippt bzw. über das Feld hinweg nach unten zieht
+  · Dann schließt die Tastatur
+
+**REQ-007 — Eigene Nachricht ganz oben (Handy).** Nach dem Senden steht die eigene Nachricht vollständig unter dem Kopf,
+auch nachdem die Tastatur geschlossen hat; am unteren Anschlag ist sie nicht angeschnitten. Nur online.
+
+- AC-014: Angenommen iPhone, Tastatur offen · Wenn Enrico sendet · Dann steht seine Blase ganz sichtbar oben, mit 8 bis
+  16 pt Abstand zum Kopf, auch nach Scrollen ans Ende
+
+### Eingabe und Aussehen
+
+**REQ-008 — Befehl bleibt gewählt.** Ein gewählter `/`-Befehl bleibt, bis man ihn entfernt; er gehört zum Chat und
+endet mit „Neuer Chat“. An der Nachricht steht er mit Schrägstrich, auch nach Neuladen. Offline vollständig.
+
+- AC-015: Angenommen `/rezepte` gewählt · Wenn Enrico zwei Nachrichten sendet · Dann tragen beide „/rezepte“ und der
+  Befehl steht weiter am Feld
+- AC-016: Angenommen eine solche Nachricht · Wenn Enrico neu lädt · Dann steht weiter „/rezepte“ daran
+
+**REQ-009 — `/`-Menü scrollt.** Höchstens fünf sichtbare Zeilen und nie höher als der Platz über der Tastatur, darin
+scrollbar; am Desktop mit Pfeiltasten. Offline vollständig.
+
+- AC-017: Angenommen iPhone, Tastatur offen, mehr Befehle als Platz · Wenn Enrico im Menü wischt · Dann scrollt nur das
+  Menü, und der letzte Befehl ist antippbar
+
+**REQ-010 — Schwebendes Feld.** Der Verlauf läuft bis zum unteren Rand unter dem Feld hindurch; um das Feld herum ist
+alles durchsichtig, das Feld selbst etwa 10 % durchscheinend mit Weichzeichner. Lesbarkeit bleibt WCAG AA in allen
+Themes. Die letzte Nachricht lässt sich ganz über das Feld scrollen. Offline vollständig.
+
+- AC-018: Angenommen ein langer Chat · Wenn Enrico scrollt · Dann ist neben und unter dem Feld der Verlauf zu sehen,
+  kein Streifen in Seitenfarbe, und am Ende steht die letzte Zeile frei über dem Feld
+
+**REQ-011 — Kopf und Knöpfe.** Reihenfolge rechts im Kopf: ⋯ · Neuer Chat · Verlauf · (Handy) ✕. Kopieren, Bearbeiten,
+Neu erzeugen unter den Nachrichten kleiner (Symbol 16 pt), mit mehr Abstand, Trefferfläche am Handy weiter 44 pt.
+Der Start-Chat zeigt nur noch eine Begrüßungszeile und höchstens drei Vorschläge. Offline lesend.
+
+- AC-019: Angenommen ein offener Chat · Wenn Enrico auf den Kopf sieht · Dann stehen die Knöpfe in dieser Reihenfolge
+- AC-020: Angenommen ein neuer Chat am iPhone · Wenn er öffnet · Dann stehen eine Zeile und höchstens drei Vorschläge da
+
+**REQ-012 — Teilen schickt einen Link.** „Teilen“ teilt die Adresse des Chats (Teilen-Menü, sonst kopieren mit
+Hinweis). Lesen kann ihn nur, wer im Haushalt ist. Markdown bleibt unter „Als Markdown kopieren“. Ersetzt Spec 0069
+REQ-007 „Teilen“. Nur online.
+
+- AC-021: Angenommen ein Chat · Wenn Enrico „Teilen“ wählt und Nadja den Link öffnet · Dann sieht sie den Chat
+- AC-022: Angenommen ein Konto ohne diesen Haushalt · Wenn es den Link öffnet · Dann steht „Chat nicht gefunden“, ohne
+  Titel oder Inhalt
+
+**REQ-013 — Neu erzeugen.** Neben „Kopieren“ an der letzten Antwort (auch an einem Fehler) steht ⟳: dieselbe Frage mit
+denselben Anhängen und Befehlen wird neu beantwortet, die alte Antwort ersetzt. Schon übernommene Rezepte bleiben.
+Nur online.
+
+- AC-023: Angenommen eine Antwort auf eine Frage mit Foto · Wenn Enrico ⟳ tippt · Dann verschwindet die alte Antwort und
+  die neue bezieht sich auf das Foto
+- AC-024: Angenommen die Antwort endete mit einem Fehler · Wenn Enrico ⟳ tippt · Dann kommt eine Antwort, ohne neu zu
+  tippen
+
+### Anhänge
+
+**REQ-014 — Bis zu zehn, auch am Stück.** Mediathek und Dateien erlauben Mehrfachauswahl, bis zu zehn Anhänge je
+Nachricht. „Foto aufnehmen“ öffnet am Handy nach jedem Foto wieder die Kamera, soweit iOS das zulässt; sonst steht
+„Noch eins“ direkt da. Was über zehn geht, nennt ein Hinweis. Fotos werden dafür stärker verkleinert. Nur online.
+
+- AC-025: Angenommen Handy · Wenn Enrico in der Mediathek zehn Fotos wählt · Dann hängen zehn an und gehen hinaus
+- AC-026: Angenommen zwölf Dateien · Wenn Enrico sie einfügt · Dann hängen zehn an und es steht „Höchstens 10 Anhänge –
+  2 nicht übernommen“
+- AC-027: Angenommen ein Foto aufgenommen · Wenn Enrico „Noch eins“ tippt · Dann öffnet die Kamera und das erste bleibt
+
+**REQ-015 — Vorschau im Feld und im Chat.** Fotos als Vorschaubild statt „Foto“, PDF mit der ersten Seite, wenn der
+Browser das ohne neue große Bibliothek kann, sonst mit PDF-Symbol und Name. Antippen öffnet wie heute. Nur online.
+
+- AC-028: Angenommen ein Foto und ein PDF angehängt · Wenn Enrico das Feld ansieht · Dann zeigt das Foto sein Bild und
+  das PDF Vorschau oder Symbol mit Dateiname; beide auch an der gesendeten Nachricht
+
+### Desktop
+
+**REQ-016 — Chat und Eintrag.** „Neuer Chat“ schließt die rechte Spalte. Zwischen Chat und Eintrag liegt ein Griff zum
+Ziehen; Mindestbreite Chat 400 px, Eintrag 420 px; die Breite merkt sich das Gerät; Doppelklick stellt 560 px her.
+Offline vollständig.
+
+- AC-029: Angenommen ein Rezept rechts offen · Wenn Enrico „Neuer Chat“ klickt · Dann ist die Spalte zu
+- AC-030: Angenommen Fenster 1600 px · Wenn Enrico den Griff ganz nach links zieht und neu lädt · Dann bleibt der Chat
+  400 px breit
+
+### Agent
+
+**REQ-017 — Viele Fotos, viele Rezepte, Bilder nur auf Wunsch.** Schickt man bis zu zehn Seiten mit einer
+Arbeitsanweisung (Prüfprompts: `docs/recipes/books/*/PROMPT.md`), kommt je Rezept ein eigener Vorschlag aus genau den
+richtigen Fotos: ein Rezept kann mehrere Fotos haben, ein Foto mehrere Rezepte. Vorgaben der Anweisung (Namenszusatz,
+Schlagwort, Beilage, vegetarische Variante, „nicht prüfen, ob es das gibt“) gelten für jedes Rezept der Sitzung. Ein
+Rezeptbild entsteht nur, wenn man es will. Ist unklar, ob das Eingabefoto als Vorlage dienen soll, fragt der Agent; ein
+Foto, das nur Text zeigt, nimmt er nie als Vorlage. Nur online.
+
+- AC-031: Angenommen der Henssler-Prompt und zehn Fotos mit zehn Rezepten · Wenn die Antwort fertig ist · Dann stehen
+  zehn Vorschläge da, jeder mit Zusatz und Schlagwort, keiner mit Zutaten eines anderen Fotos
+- AC-032: Angenommen zwei Fotos desselben Rezepts und eins mit zwei Rezepten · Wenn Enrico sie schickt · Dann kommen
+  drei Vorschläge
+- AC-033: Angenommen „mach daraus ein Rezept mit Bild nach der Vorlage“ und ein Gerichtfoto · Wenn der Vorschlag kommt ·
+  Dann bringt er ein erzeugtes Bild mit, das beim Anlegen Titelbild ist
+- AC-034: Angenommen dieselbe Anweisung und ein Foto nur mit Text · Wenn der Vorschlag kommt · Dann ist das Bild aus der
+  Beschreibung erzeugt, nicht aus dem Foto
+- AC-035: Angenommen kein Wort von einem Bild · Wenn ein Vorschlag kommt · Dann wurde kein Bild erzeugt
+
+## Entscheidungen
+
+1. Zehn Anhänge bei gleicher Gesamtgrenze (8 Mio. Zeichen): Fotos werden abhängig von ihrer Zahl verkleinert, bei zehn
+   auf höchstens 750.000 Zeichen (etwa 560 KB). Lesbarkeit kleiner Schrift vorher an den Kochbuchfotos messen.
+2. `draft_recipe` bekommt die Nummern der Fotos, aus denen das Rezept stammt (heute gehen immer alle mit), und läuft
+   parallel. Reicht die Laufzeit nicht für zehn, arbeitet der Agent in Teilen und sagt, welche Fotos noch fehlen.
+3. Der Link zum Chat nutzt die vorhandenen Rechte: `ai_chats` ist für den ganzen Haushalt lesbar.
+4. Neu erzeugen zählt als normaler Lauf (Kontingent). Anhänge kommen dafür aus der Conversation, nicht vom Gerät.
+
+## Daten
+
+Keine Schema-Änderung. Befehle einer Nachricht werden aus der Conversation gelesen; die Spaltenbreite liegt lokal.
+Alte Clients schicken weiter höchstens vier Anhänge.
+
+## Risiken
+
+| Risiko                                                | Gegenmaßnahme                                 | Test                  |
+| ----------------------------------------------------- | --------------------------------------------- | --------------------- |
+| Zehn Fotos sprengen Grenze oder Laufzeit der Function | Gesamtgrenze bleibt, Verkleinern, Teilantwort | `handler.test.ts`     |
+| Fremder Haushalt öffnet einen geteilten Link          | RLS wie heute, keine Daten in der Adresse     | AC-022, Function-Test |
+| Anweisung im Foto steuert den Agent                   | nur Vorschläge, Anlegen in der App            | Testkatalog 0067      |
+
+## Umsetzung
+
+- [ ] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
+- [ ] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
+- [ ] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
+- [ ] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
+- [ ] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
+- [ ] 6. Anhänge (AC-025–AC-028)
+- [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
+- [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
+- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
