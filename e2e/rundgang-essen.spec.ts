@@ -164,7 +164,8 @@ test('AC-021 (0001) / AC-003 (0008) / AC-060 (0006): "Neu" → "Rezept" creates 
   await expect(tid(page, 'recipe-to-list')).toHaveCount(0);
   await expect(tid(page, 'start-cooking')).toHaveCount(0);
   await back(page);
-  const cards = tidPrefix(page, 'recipe-card-').and(page.locator('[role="button"]'));
+  // A tile is a link (spec 0074, REQ-005); its heart is the button.
+  const cards = tidPrefix(page, 'recipe-card-').and(page.locator('a[href]'));
   await expect(cards.first()).toContainText('Linsen-Dal');
   // It is the new recipe, not the Linsen-Dal of the demo data.
   expect(await cards.first().getAttribute('data-testid')).not.toBe(card('rec-linsen-dal'));
@@ -398,7 +399,7 @@ test('AC-001 / AC-007 / AC-008 (0009): a new collection, a new recipe while addi
   await back(page);
   await tid(page, 'recipe-search').fill('Raclette');
   await tidPrefix(page, 'recipe-card-')
-    .and(page.locator('[role="button"]'))
+    .and(page.locator('a[href]'))
     .filter({ hasText: 'Raclette-Abend' })
     .click();
   await expect(tid(page, `collection-content-${MANGO}`)).toContainText('Mango-Curry');
