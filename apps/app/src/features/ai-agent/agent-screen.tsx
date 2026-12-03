@@ -46,12 +46,12 @@ import { View, type HostInstance, type TextInput } from 'react-native';
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { copyText } from '@/lib/clipboard';
-import { shareText } from '@/lib/share';
+import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import { useOriginBack, usePageParams, usePressSection } from '@/lib/url-state';
 
 import {
-  ATTACHMENT_TOO_LARGE,
+  ATTACHMENTS_TOO_LARGE,
   prepareAttachment,
   previewOf,
   type PickedAttachment,
@@ -81,6 +81,8 @@ const COMPOSER_WIDTH = 680;
  * coordinates, which the context reads as "none sent".
  */
 const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'walk' };
+
+const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
 export function AgentScreen() {
   const address = usePageParams('ki-agent');
@@ -137,6 +139,7 @@ export function AgentScreen() {
   // Files still being prepared: "Senden" waits for all of them (spec 0075, AC-009).
   const [preparingCount, setPreparingCount] = useState(0);
   const preparing = preparingCount > 0;
+  const [oneMore, setOneMore] = useState(false);
   const [attachError, setAttachError] = useState<string | undefined>();
   const end = useRef<HostInstance>(null);
   const field = useRef<HostInstance>(null);
@@ -203,6 +206,7 @@ export function AgentScreen() {
     if (!finePointer) input.current?.blur();
     setText('');
     setAttachments([]);
+    setOneMore(false);
     setAttachError(undefined);
     setEditing(undefined);
   };
@@ -243,31 +247,39 @@ export function AgentScreen() {
   useEffect(() => {
     attachmentsNow.current = attachments;
   }, [attachments]);
-  const addFile = (file: File) => {
-    setAttachError(undefined);
-    if (attachmentsNow.current.length >= AGENT_LIMITS.attachments) return;
-    setPreparingCount((count) => count + 1);
-    prepareAttachment(file).then(
-      (picked) => {
-        setPreparingCount((count) => count - 1);
-        const current = attachmentsNow.current;
-        if (current.length >= AGENT_LIMITS.attachments) return;
-        const total = [...current, picked].reduce(
-          (sum, entry) => sum + entry.attachment.dataUrl.length,
-          0,
-        );
-        if (total > AGENT_LIMITS.attachmentChars) {
-          setAttachError(ATTACHMENT_TOO_LARGE);
-          return;
-        }
-        attachmentsNow.current = [...current, picked];
-        setAttachments(attachmentsNow.current);
-      },
-      (cause: unknown) => {
-        setPreparingCount((count) => count - 1);
-        setAttachError(cause instanceof Error ? cause.message : String(cause));
-      },
+  /** Files on their way into the list; they count for the limit too. */
+  const waitingFiles = useRef(0);
+  // One after the other: ten photos of 24 MP decoded at once are more than an iPhone has room for,
+  // and they keep the order of the pages.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const addFiles = (files: readonly File[]) => {
+    const room = AGENT_LIMITS.attachments - attachmentsNow.current.length - waitingFiles.current;
+    const taken = files.slice(0, Math.max(0, room));
+    const left = files.length - taken.length;
+    setAttachError(
+      left > 0
+        ? `Höchstens ${AGENT_LIMITS.attachments} Anhänge – ${left} nicht übernommen`
+        : undefined,
     );
+    waitingFiles.current += taken.length;
+    setPreparingCount((count) => count + taken.length);
+    for (const file of taken) {
+      queue.current = queue.current.then(async () => {
+        try {
+          const picked = await prepareAttachment(file);
+          // Read afterwards: one removed meanwhile stays gone (AC-008).
+          const next = [...attachmentsNow.current, picked];
+          const total = next.reduce((sum, entry) => sum + entry.attachment.dataUrl.length, 0);
+          if (total > AGENT_LIMITS.attachmentChars) throw new Error(ATTACHMENTS_TOO_LARGE);
+          attachmentsNow.current = next;
+          setAttachments(next);
+        } catch (cause) {
+          setAttachError(cause instanceof Error ? cause.message : String(cause));
+        }
+        waitingFiles.current -= 1;
+        setPreparingCount((count) => count - 1);
+      });
+    }
   };
 
   // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
@@ -279,7 +291,7 @@ export function AgentScreen() {
     loadPhotoFromAddress(url).then(
       (image) => {
         setPreparingCount((count) => count - 1);
-        addFile(new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' }));
+        addFiles([new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' })]);
       },
       (cause: unknown) => {
         setPreparingCount((count) => count - 1);
@@ -292,7 +304,7 @@ export function AgentScreen() {
   };
   // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
   const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
-    onFiles: (files) => files.forEach(addFile),
+    onFiles: addFiles,
     onText: (text, from) => takeImageLink(text, from === 'drop'),
   });
 
@@ -307,7 +319,7 @@ export function AgentScreen() {
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       {turns.length > 0 ? (
-        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown, or into the share menu.
+        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown; spec 0075, REQ-012: its address.
         <Menu<'markdown' | 'share'>
           trigger="icon"
           icon="ellipsis"
@@ -315,21 +327,19 @@ export function AgentScreen() {
           accessibilityLabel="Mehr zum Chat"
           options={[
             { value: 'markdown', label: 'Als Markdown kopieren' },
-            { value: 'share', label: 'Teilen' },
+            ...(chat.chatId ? [{ value: 'share' as const, label: 'Teilen' }] : []),
           ]}
           onChange={(action) => {
+            if (action === 'share') {
+              // Within the tap: the browser asks for that.
+              if (chat.chatId) void shareTarget({ kind: 'chat', id: chat.chatId });
+              return;
+            }
             // With older messages not shown yet the whole chat is loaded for it (REQ-028).
             const markdown =
               chat.older === 'none'
                 ? chatText(title, turns)
                 : chat.wholeChat().then((whole) => chatText(title, whole));
-            if (action === 'share') {
-              void Promise.resolve(markdown).then(
-                (text) => shareText(title ?? 'AI Agent', text, 'ai-agent-chat.md'),
-                () => toast.show({ message: 'Teilen hat nicht geklappt.' }),
-              );
-              return;
-            }
             void copyText(markdown).then((done) =>
               toast.show({ message: done ? 'Chat kopiert' : 'Kopieren hat nicht geklappt.' }),
             );
@@ -572,7 +582,11 @@ export function AgentScreen() {
             setAttachments((current) => current.filter((entry) => entry.key !== key))
           }
           onPreview={attachmentPreview.open}
-          onPickFile={addFile}
+          onPickFiles={(files) => {
+            addFiles(files);
+            setOneMore(!finePointer && files.length === 1 && isPhoto(files[0]));
+          }}
+          oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
           preparing={preparing}
           dictation={dictation}
           editable={editable}
@@ -663,7 +677,11 @@ export function AgentScreen() {
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}
             onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
-            onRetry={!disabled && !chat.busy && !atLimit ? chat.retry : undefined}
+            onRetry={
+              !disabled && !chat.busy && !atLimit
+                ? (index) => chat.retry(index, NO_PLACE)
+                : undefined
+            }
           />
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />

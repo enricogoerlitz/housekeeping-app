@@ -13,10 +13,31 @@ let pending: HTMLInputElement | null = null;
  * @public Metro resolves the import of the native twin to this file on the web.
  */
 export function pickImageFile(onFile: (file: File) => void, options: PickImageOptions = {}): void {
+  openPicker(false, ([file]) => file && onFile(file), options);
+}
+
+/**
+ * The same for several files at once, in the order the picker gives them (spec 0075, REQ-014).
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function pickImageFiles(
+  onFiles: (files: File[]) => void,
+  options: PickImageOptions = {},
+): void {
+  openPicker(true, (files) => files.length > 0 && onFiles(files), options);
+}
+
+function openPicker(
+  multiple: boolean,
+  onFiles: (files: File[]) => void,
+  options: PickImageOptions,
+): void {
   if (typeof document === 'undefined') return;
   pending?.remove();
   const input = document.createElement('input');
   input.type = 'file';
+  input.multiple = multiple;
   input.accept = options.accept ?? 'image/*';
   // "Foto aufnehmen" (spec 0039, AC-009): phones open the rear camera directly.
   if (options.camera) input.setAttribute('capture', 'environment');
@@ -32,9 +53,9 @@ export function pickImageFile(onFile: (file: File) => void, options: PickImageOp
     options.onClose?.();
   };
   input.addEventListener('change', () => {
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     done();
-    if (file) onFile(file);
+    onFiles(files);
   });
   input.addEventListener('cancel', done);
   document.body.append(input);

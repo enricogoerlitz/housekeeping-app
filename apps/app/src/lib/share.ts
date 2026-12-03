@@ -42,39 +42,3 @@ export async function shareTarget(target: ShareTarget): Promise<void> {
   }
   toast.show({ message: (await copyText(url)) ? 'Link kopiert' : 'Teilen hat nicht geklappt.' });
 }
-
-interface WebTextShare {
-  share?: (data: { title?: string; text?: string }) => Promise<void>;
-}
-
-/** Saves a text as a file through a link (a browser without a share menu, e.g. on a desktop). */
-function download(text: string, fileName: string): boolean {
-  const doc = (globalThis as { document?: Document }).document;
-  if (Platform.OS !== 'web' || !doc || typeof URL.createObjectURL !== 'function') return false;
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
-  const link = doc.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
-}
-
-/**
- * Spec 0069, REQ-007: a text into the device's share menu (iOS refuses a `.md` file there); without
- * a menu it is saved as a `.md` file. Stays on the device (decision 3).
- */
-export async function shareText(title: string, text: string, fileName: string): Promise<void> {
-  const navigator = (globalThis as { navigator?: WebTextShare }).navigator;
-  if (Platform.OS === 'web' && typeof navigator?.share === 'function') {
-    try {
-      await navigator.share({ title, text });
-      return;
-    } catch (error) {
-      if ((error as { name?: string } | undefined)?.name === 'AbortError') return;
-    }
-  }
-  toast.show({
-    message: download(text, fileName) ? 'Als Datei gespeichert' : 'Teilen hat nicht geklappt.',
-  });
-}

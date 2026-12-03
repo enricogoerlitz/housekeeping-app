@@ -101,6 +101,8 @@ export async function sendAgentMessage(
     editFrom?: number;
     /** Spec 0069, REQ-028: `editFrom` counts from this message of hers. */
     editBase?: string;
+    /** Spec 0075, REQ-013: that message stays, only its answer is made anew. */
+    regenerate?: boolean;
   },
   onEvent: (event: AgentStreamEvent) => void,
   signal: AbortSignal,
@@ -124,6 +126,7 @@ export async function sendAgentMessage(
             attachments: [...(input.attachments ?? [])],
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
             ...(input.editBase ? { editBase: input.editBase } : {}),
+            ...(input.regenerate ? { regenerate: true as const } : {}),
           },
           signal,
         );
@@ -149,7 +152,13 @@ export async function sendAgentMessage(
  */
 export async function loadAgentChat(chatId: Id, before?: string): Promise<AgentLoadReply> {
   const householdId = getState().activeHouseholdId;
-  return aiCall((transport) => transport.agentLoad(householdId, chatId, before));
+  return aiCall((transport) =>
+    transport.agentLoad(householdId, chatId, before).catch((error: unknown) => {
+      if (error instanceof TransportError && error.code === 'forbidden')
+        throw new AiError('chatNotFound');
+      throw error;
+    }),
+  );
 }
 
 /**

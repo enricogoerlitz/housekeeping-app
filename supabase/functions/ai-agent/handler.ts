@@ -330,13 +330,15 @@ async function closeOpenCalls(foundry: Foundry, conversation: string): Promise<v
  * it leave the conversation, newest first, before the edited one is sent; counted from her message
  * `base` when the app names one (spec 0069, REQ-028). The message right after the stored ones is
  * one whose answer was stopped before Foundry kept it (spec 0069, AC-018): nothing to delete. One
- * further on, or a base that is gone, is a bad request: nothing is deleted.
+ * further on, or a base that is gone, is a bad request: nothing is deleted. `keep` (spec 0075,
+ * REQ-013): the message itself stays with its files, which Foundry never gives back; it must be there.
  */
 async function truncateFrom(
   foundry: Foundry,
   conversation: string,
   editFrom: number,
   base?: string,
+  keep = false,
 ) {
   const all = (await foundry.items(conversation, 'asc', LOAD_PAGES)) as {
     id?: unknown;
@@ -348,10 +350,10 @@ async function truncateFrom(
   );
   const first = base === undefined ? 0 : asked.findIndex((index) => all[index]?.id === base);
   if (first < 0) throw new HttpError('invalid_request');
-  if (first + editFrom === asked.length) return;
+  if (!keep && first + editFrom === asked.length) return;
   const from = asked[first + editFrom];
   if (from === undefined) throw new HttpError('invalid_request');
-  for (const item of all.slice(from).reverse())
+  for (const item of all.slice(keep ? from + 1 : from).reverse())
     if (typeof item.id === 'string') await foundry.deleteItem(conversation, item.id);
 }
 
@@ -574,7 +576,13 @@ async function prepareTurn(
     try {
       if ((await verifyConversation(foundry, chat)) === 'gone') throw new HttpError('forbidden');
       if (input.editFrom !== undefined)
-        await truncateFrom(foundry, chat.conversation_id, input.editFrom, input.editBase);
+        await truncateFrom(
+          foundry,
+          chat.conversation_id,
+          input.editFrom,
+          input.editBase,
+          input.regenerate,
+        );
       await closeOpenCalls(foundry, chat.conversation_id);
     } catch (error) {
       await endAnswer(client, chat.id, token);
@@ -633,31 +641,34 @@ async function streamTurn(
   const sources = new Map<string, ReturnType<typeof sourcesOf>[number]>();
   // The household's zone, members and slots, once per answer (AC-025).
   const base: ToolBase = await loadToolBase(client, chat.household_id, deps.now());
-  let items: unknown[] = [
-    {
-      type: 'message',
-      role: 'user',
-      content: [
+  // The kept message is asked again without new input (measured: Foundry answers it, files too).
+  let items: unknown[] = input.regenerate
+    ? []
+    : [
         {
-          type: 'input_text',
-          text: contextBlock({
-            place: input.place,
-            now: deps.now(),
-            timeZone: input.timeZone,
-            badges: input.badges,
-            householdTimeZone: base.timeZone,
-          }),
+          type: 'message',
+          role: 'user',
+          content: [
+            {
+              type: 'input_text',
+              text: contextBlock({
+                place: input.place,
+                now: deps.now(),
+                timeZone: input.timeZone,
+                badges: input.badges,
+                householdTimeZone: base.timeZone,
+              }),
+            },
+            ...(input.message ? [{ type: 'input_text', text: input.message }] : []),
+            // Spec 0067, REQ-005: photos as JPEG, PDF as a file (decision 9).
+            ...input.attachments.map((attachment) =>
+              attachment.kind === 'image'
+                ? { type: 'input_image', image_url: attachment.dataUrl, detail: 'auto' }
+                : { type: 'input_file', filename: attachment.name, file_data: attachment.dataUrl },
+            ),
+          ],
         },
-        ...(input.message ? [{ type: 'input_text', text: input.message }] : []),
-        // Spec 0067, REQ-005: photos as JPEG, PDF as a file (decision 9).
-        ...input.attachments.map((attachment) =>
-          attachment.kind === 'image'
-            ? { type: 'input_image', image_url: attachment.dataUrl, detail: 'auto' }
-            : { type: 'input_file', filename: attachment.name, file_data: attachment.dataUrl },
-        ),
-      ],
-    },
-  ];
+      ];
   let cardsTitle: string | undefined;
   let lastResponse: string | undefined;
   // One step row per tool call (REQ-008), numbered in the order the model starts them.
