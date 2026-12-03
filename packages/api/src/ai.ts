@@ -9,7 +9,9 @@ import { onlineCall } from './backend';
 import { getState, OfflineError } from './store';
 import { TransportError, type Transport } from './transport';
 
-export const AI_QUOTA_MESSAGE = 'Für heute ist das KI-Kontingent aufgebraucht';
+/** Spec 0075, AC-043: Azure has too many requests at the moment. */
+export const AI_OVERLOADED_MESSAGE =
+  'Der KI-Dienst ist gerade ausgelastet – versuch es gleich noch einmal';
 export const AI_UNAVAILABLE_MESSAGE = 'Der Assistent ist gerade nicht erreichbar';
 export const AI_SIGN_IN_MESSAGE = 'Bitte melde dich neu an';
 export const AI_FAILED_MESSAGE = 'Das hat gerade nicht geklappt – bitte noch einmal versuchen';
@@ -24,7 +26,7 @@ const WEB_SEARCH_UNAVAILABLE_MESSAGE =
   'Die Websuche ist gerade nicht erreichbar. Versuch es gleich noch einmal.';
 
 export type AiErrorReason =
-  | 'quota'
+  | 'overloaded'
   | 'unavailable'
   | 'unauthorized'
   | 'failed'
@@ -37,7 +39,7 @@ export type AiErrorReason =
   | 'interrupted';
 
 const MESSAGES: Record<AiErrorReason, string> = {
-  quota: AI_QUOTA_MESSAGE,
+  overloaded: AI_OVERLOADED_MESSAGE,
   unavailable: AI_UNAVAILABLE_MESSAGE,
   unauthorized: AI_SIGN_IN_MESSAGE,
   failed: AI_FAILED_MESSAGE,
@@ -58,8 +60,8 @@ export class AiError extends Error {
 
 function reasonOf(error: TransportError): AiErrorReason {
   switch (error.code) {
-    case 'quota_exceeded':
-      return 'quota';
+    case 'ai_overloaded':
+      return 'overloaded';
     case 'unauthorized':
       return 'unauthorized';
     case 'search_unavailable':

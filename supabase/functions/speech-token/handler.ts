@@ -2,7 +2,8 @@ import { SpeechTokenReplySchema, type SpeechTokenReply } from '../_shared/contra
 import type { Deps } from '../_shared/deps.ts';
 import { ConfigError, HttpError, requireEnv } from '../_shared/errors.ts';
 import { handleRequest } from '../_shared/http.ts';
-import { fetchTextWithRetry } from '../_shared/retry.ts';
+import { requireMember } from '../_shared/membership.ts';
+import { UpstreamUnavailable, fetchTextWithRetry } from '../_shared/retry.ts';
 import { z } from 'zod';
 
 /** Azure issues tokens valid for 10 minutes; the app renews one minute early. */
@@ -23,9 +24,10 @@ async function issueToken(deps: Deps): Promise<SpeechTokenReply> {
       `https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
       { method: 'POST', headers: { 'Ocp-Apim-Subscription-Key': key }, body: '' },
     );
-  } catch {
-    console.error('speech_token_unavailable');
-    throw new HttpError('ai_unavailable');
+  } catch (error) {
+    const status = error instanceof UpstreamUnavailable ? error.status : undefined;
+    console.error('speech_token_unavailable', { status });
+    throw new HttpError(status === 429 ? 'ai_overloaded' : 'ai_unavailable');
   }
   if (reply.status !== 200) {
     console.error('speech_token_rejected', { status: reply.status });
@@ -45,7 +47,10 @@ async function issueToken(deps: Deps): Promise<SpeechTokenReply> {
 export function handler(request: Request, deps: Deps): Promise<Response> {
   return handleRequest(request, deps, {
     schema: z.strictObject({}),
-    quota: 'speech',
-    run: () => issueToken(deps),
+    // Spec 0075, AC-044: nothing here names a household, so any of hers will do.
+    run: async ({ client }) => {
+      await requireMember(client);
+      return issueToken(deps);
+    },
   });
 }

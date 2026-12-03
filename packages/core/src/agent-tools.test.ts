@@ -236,6 +236,27 @@ describe('list_recipes', () => {
     expect(many.json.limit).toBe(AGENT_TOOL_LIMITS.maxLimit);
   });
 
+  it('AC-010 (0077): the groups of the ingredients come as paths with their ingredients', () => {
+    const data = recipeHousehold();
+    data.rows.recipes = [
+      {
+        id: id('r', 1),
+        kind: 'recipe',
+        title: 'Brunch',
+        ingredients: [
+          { id: 'a', articleId: TOFU, group: 'Beilage / Salat' },
+          { id: 'b', articleId: RICE },
+          { id: 'c', articleId: BEEF, group: 'beilage/salat' },
+        ],
+        steps: [],
+      },
+    ];
+    const result = run('list_recipes', { fields: ['title', 'ingredient_groups'] }, data);
+    expect(result.json.items).toEqual([
+      { title: 'Brunch', ingredient_groups: ['Beilage/Salat: Tofu, Rinderhack'] },
+    ]);
+  });
+
   it('searches title, cuisine, tags and ingredient names; rating and favourites per member', () => {
     const tofu = run('list_recipes', { query: 'tofu' }, recipeHousehold());
     expect(tofu.json.total).toBe(12);

@@ -214,18 +214,26 @@ try {
   });
   check('ai-assistant: household not visible → 400', hidden.status === 400, hidden.detail);
 
-  // Quota used up (AC-030): refused before any Foundry call.
+  const foreignSearch = await call('ai-search', jwt, {
+    ...bodies['ai-search'],
+    householdId: foreignHousehold,
+  });
+  check(
+    'ai-search: household not visible → 403',
+    foreignSearch.status === 403,
+    foreignSearch.detail,
+  );
+
+  // Spec 0075, AC-042: a counter of earlier versions beyond its limit changes nothing.
   psql(
-    `insert into private.ai_usage (profile_id, day, requests)
-     select id, (now() at time zone 'Europe/Berlin')::date, 200 from public.profiles
+    `insert into private.ai_usage (profile_id, day, requests, speech_tokens)
+     select id, (now() at time zone 'Europe/Berlin')::date, 200, 20 from public.profiles
      where email = '${email}'
-     on conflict (profile_id, day) do update set requests = 200;`,
+     on conflict (profile_id, day) do update set requests = 200, speech_tokens = 20;`,
     false,
   );
-  const exhausted = await call('ai-assistant', jwt, bodies['ai-assistant']);
-  check('ai-assistant: quota used up → 429', exhausted.status === 429, exhausted.detail);
-  const exhaustedSearch = await call('ai-search', jwt, bodies['ai-search']);
-  check('ai-search: quota used up → 429', exhaustedSearch.status === 429, exhaustedSearch.detail);
+  const more = await call('speech-token', jwt, bodies['speech-token']);
+  check('speech-token: no daily limit → 200', more.status === 200, more.detail);
 } catch (error) {
   failures += 1;
   console.log(`FAIL ${error instanceof Error ? error.message : 'unexpected error'}`);

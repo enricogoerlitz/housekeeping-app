@@ -101,13 +101,23 @@ describe('ai-search', () => {
     expect(response.status).toBe(503);
   });
 
-  it('AC-030: an exhausted quota gives 429 without calling Foundry', async () => {
-    const deps = fakeDeps({
-      client: fakeClient({ tables: householdTables(), rpc: () => ({ data: false, error: null }) }),
-    });
-    const response = await handler(search(), deps);
-    expect(response.status).toBe(429);
-    expect(deps.fetchMock).not.toHaveBeenCalled();
+  it('spec 0075, AC-044: a foreign household and a person without one get 403, nothing is read', async () => {
+    for (const [deps, request] of [
+      [
+        setup(model([])),
+        post({
+          householdId: 'bbbbbbbb-0000-4000-8000-000000000002',
+          query: 'x',
+          disabledChips: [],
+        }),
+      ],
+      [setup(model([]), { ...householdTables(), household_members: [] }), search()],
+    ] as const) {
+      const response = await handler(request, deps);
+      expect(response.status).toBe(403);
+      expect(deps.client.selects.map((entry) => entry.table)).toEqual(['household_members']);
+      expect(deps.fetchMock).not.toHaveBeenCalled();
+    }
   });
 
   it('AC-005: the anon key gets 401', async () => {
