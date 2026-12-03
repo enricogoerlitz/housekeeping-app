@@ -4,7 +4,7 @@
 // Node.
 
 /** Height of the bands at the top and bottom that scroll along. */
-const AUTO_SCROLL_BAND = 64;
+export const AUTO_SCROLL_BAND = 64;
 /** Pixels per second at the very edge; the speed falls off linearly across the band. */
 export const AUTO_SCROLL_MAX_SPEED = 1200;
 /** The paging zones keep clear of the system back gesture at the screen edge. */

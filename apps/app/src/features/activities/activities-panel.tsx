@@ -42,6 +42,7 @@ import {
   EmptyState,
   FilterBar,
   useListDragDismiss,
+  useRevealOnShow,
   Icon,
   ListDetail,
   Menu,
@@ -49,22 +50,26 @@ import {
   Screen,
   ScreenHeader,
   Stars,
-  Surface,
   Text,
   TextField,
   useBreakpoint,
-  useTheme,
   FieldClearButton,
   openKeyboardNow,
   type TabSwipe,
-  linkPress,
 } from '@housekeeping/ui';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { CornerToggle } from '@/features/shell/corner-toggle';
-import { ListViewSwitch, PlaceTile, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
+import {
+  ListEntry,
+  ListViewSwitch,
+  PlaceTile,
+  useListView,
+  useRowPhoto,
+  type BesideProps,
+} from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { StartPageActions } from '@/features/shell/profile-button';
@@ -92,8 +97,6 @@ function sortShortLabel(sort: ActivitySort): string {
 const rememberLabel = (filter: RememberFilter, counts: Record<RememberFilter, number>) =>
   `${REMEMBER_FILTERS.find((entry) => entry.value === filter)?.label ?? ''} (${counts[filter]})`;
 
-/** The list column next to a chosen activity on wide screens ("Liste und Detail"). */
-const LIST_COLUMN_WIDTH = 380;
 /** Space between the cards and tiles, across and down. */
 const GAP = 12;
 
@@ -122,9 +125,13 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const { params } = address;
   const focused = useIsFocused();
   // "Kacheln" open the activity's page, "Liste" beside the list on wide screens (spec 0038).
-  const listView = useListView('activities');
+  const listView = useListView('activities', params.aktivitaet);
   const tiles = listView.view === 'tiles';
   const [listWidth, setListWidth] = useState(0);
+  // The entry opened beside the list stays in view when the list becomes a column, and again when
+  // it fills the width (spec 0076, AC-007); choosing another one does not move it.
+  const [lastOpen, setLastOpen] = useState<Id>();
+  const revealed = useRevealOnShow(lastOpen && `${listWidth}`);
   // "Gemerkt", "Alle", "Nicht gemerkt" (spec 0041, REQ-004): never in the address, and back to
   // "Gemerkt" whenever the list is left (AC-013) — not when an activity opens above it.
   const [remember, setRemember] = useState<RememberFilter>('remembered');
@@ -170,7 +177,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
 
   // On wide screens the chosen activity stands in the address and replaces the entry (spec 0019,
   // REQ-014); on phones the same address opens its page, with the list underneath.
-  const selectedId = listView.quick ? params.aktivitaet : undefined;
+  const { selectedId } = listView;
+  if (selectedId !== undefined && selectedId !== lastOpen) setLastOpen(selectedId);
   const addressed = params.aktivitaet;
   const replace = address.replace;
   useEffect(() => {
@@ -178,6 +186,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     replace({ aktivitaet: undefined });
     router.push({ pathname: '/aktivitaet/[id]', params: { id: addressed } }, { withAnchor: true });
   }, [isWide, addressed, replace, router]);
+  const openBeside = (activityId: Id) =>
+    address.replace({ fenster: undefined, aktivitaet: activityId });
   // From a new activity on to it: the window leaves the address first.
   const open = (activityId: Id) => {
     // From the list: the activity's page swipes through it in this order (spec 0070, AC-040).
@@ -185,7 +195,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       'activities',
       results.map((activity) => activity.id),
     );
-    if (listView.quick) address.replace({ fenster: undefined, aktivitaet: activityId });
+    if (listView.quick) openBeside(activityId);
     else {
       address.replace({ fenster: undefined });
       router.push({ pathname: '/aktivitaet/[id]', params: { id: activityId } });
@@ -290,7 +300,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
 
   const split = selectedId !== undefined;
   const columns = tiles
-    ? columnsFor(listWidth, { minColumnWidth: TILE_MIN_WIDTH, gap: GAP, minColumns: 2 })
+    ? columnsFor(listWidth, { ...listView.tileGrid, gap: GAP })
     : isPhone || split
       ? 1
       : bp === 'desktop'
@@ -441,10 +451,18 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}
           >
             {results.map((activity) => (
-              <View key={activity.id} style={{ width: cellWidth }}>
+              <View
+                key={activity.id}
+                ref={activity.id === lastOpen ? revealed : undefined}
+                style={{ width: cellWidth }}
+              >
                 {tiles ? (
                   <ActivityTile
                     activity={activity}
+                    selected={split ? activity.id === selectedId : undefined}
+                    onOpenBeside={
+                      listView.tileOpensBeside ? () => openBeside(activity.id) : undefined
+                    }
                     myRating={activity.ratings[me.id] ?? 0}
                     isFavorite={activity.favoriteOf.includes(me.id)}
                     visits={visitsById.get(activity.id)}
@@ -503,7 +521,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
             />
           }
           placeholder={{ icon: 'mountain', title: 'Wähl eine Aktivität aus' }}
-          listWidth={LIST_COLUMN_WIDTH}
+          listWidth={listView.columnWidth}
           testID="activities-split"
         />
       ) : (
@@ -560,13 +578,15 @@ function ActivityToggles(props: { activity: Activity; isFavorite: boolean; overl
  * "Kacheln" (spec 0038, AC-006): the own photo big in 4:3, else the symbol of its kind or its own
  * symbol (spec 0041, AC-005); kind, place, favourite, rating and visits below the name.
  */
-function ActivityTile(props: {
-  activity: Activity;
-  myRating: number;
-  isFavorite: boolean;
-  visits?: Visits;
-  onPress: () => void;
-}) {
+function ActivityTile(
+  props: BesideProps & {
+    activity: Activity;
+    myRating: number;
+    isFavorite: boolean;
+    visits?: Visits;
+    onPress: () => void;
+  },
+) {
   const kindsById = useActivityKindsById();
   const { activity } = props;
   const id = activity.id;
@@ -603,6 +623,8 @@ function ActivityTile(props: {
         </View>
       }
       corner={<ActivityToggles activity={activity} isFavorite={props.isFavorite} overlay />}
+      selected={props.selected}
+      onOpenBeside={props.onOpenBeside}
       onPress={props.onPress}
       href={`/aktivitaet/${id}`}
     />
@@ -617,7 +639,7 @@ function ActivityCard(props: {
   selected?: boolean;
   onPress: () => void;
 }) {
-  const theme = useTheme();
+  const photo = useRowPhoto(56);
   const kindsById = useActivityKindsById();
   const { activity } = props;
   const id = activity.id;
@@ -627,57 +649,43 @@ function ActivityCard(props: {
   return (
     // The toggles stand beside the card's button, not inside it (button in button).
     <View style={{ flexGrow: 1 }}>
-      <Pressable
+      <ListEntry
         testID={`activity-${id}`}
-        accessibilityRole="button"
-        accessibilityLabel={activity.name}
-        aria-selected={!!props.selected}
-        {...linkPress(`/aktivitaet/${id}`, props.onPress)}
-        // Cards of one row are as tall as the tallest (review 0003, B-15).
-        style={(state) => ({
-          flexGrow: 1,
-          opacity: state.pressed ? 0.75 : 1,
-          borderRadius: theme.shape.radius.card,
-        })}
+        label={activity.name}
+        href={`/aktivitaet/${id}`}
+        selected={!!props.selected}
+        onPress={props.onPress}
       >
-        <Surface
-          padding={12}
-          style={[
-            { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-            props.selected ? { borderWidth: 1.5, borderColor: theme.colors.accent } : null,
-          ]}
-        >
-          <ActivityPhoto
-            activity={activity}
-            size="thumb"
-            width={56}
-            height={56}
-            testID={`activity-${id}`}
-          />
-          <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 76 }}>
-            <Row gap={6}>
-              <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {activity.name}
-              </Text>
-            </Row>
-            {placeLine ? (
-              <Text variant="small" color="muted" numberOfLines={1} testID={`activity-${id}-place`}>
-                {placeLine}
+        <ActivityPhoto
+          activity={activity}
+          size="thumb"
+          width={photo}
+          height={photo}
+          testID={`activity-${id}`}
+        />
+        <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 76 }}>
+          <Row gap={6}>
+            <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {activity.name}
+            </Text>
+          </Row>
+          {placeLine ? (
+            <Text variant="small" color="muted" numberOfLines={1} testID={`activity-${id}-place`}>
+              {placeLine}
+            </Text>
+          ) : null}
+          <Row gap={8} wrap>
+            {props.myRating ? (
+              <Stars value={props.myRating} size={13} testID={`activity-${id}-stars`} />
+            ) : null}
+            {last ? (
+              <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
+                {last}
               </Text>
             ) : null}
-            <Row gap={8} wrap>
-              {props.myRating ? (
-                <Stars value={props.myRating} size={13} testID={`activity-${id}-stars`} />
-              ) : null}
-              {last ? (
-                <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
-                  {last}
-                </Text>
-              ) : null}
-            </Row>
-          </View>
-        </Surface>
-      </Pressable>
+          </Row>
+        </View>
+      </ListEntry>
       <View style={{ position: 'absolute', top: 4, right: 4 }}>
         <ActivityToggles activity={activity} isFavorite={props.isFavorite} />
       </View>

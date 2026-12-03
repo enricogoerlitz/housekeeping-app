@@ -27,6 +27,8 @@ import {
   Sheet,
   Surface,
   Text,
+  keyboardFocusRing,
+  useHover,
   useTheme,
   type IconName,
 } from '@housekeeping/ui';
@@ -266,11 +268,18 @@ function PlannedCard(props: {
   corner?: ReactNode;
 }) {
   const theme = useTheme();
+  const hover = useHover();
   const badge = badgeFor(props.entry, props.collection === true);
   const [noteOpen, setNoteOpen] = useState(false);
   const note = props.entry.notes;
-  const content = (
-    <Surface padding={0} style={{ overflow: 'hidden', flex: 1 }}>
+  const content = (hovered: boolean) => (
+    <Surface
+      padding={0}
+      style={[
+        { overflow: 'hidden', flex: 1 },
+        hovered ? { backgroundColor: theme.colors.surfaceSunken } : null,
+      ]}
+    >
       <View>
         <EntryPicture entry={props.entry} aspectRatio={PHOTO_RATIO} radius={0} />
         {badge ? (
@@ -312,17 +321,21 @@ function PlannedCard(props: {
           accessibilityRole="button"
           accessibilityLabel={badge ? `${props.title}, ${badge.label}` : props.title}
           onPress={props.onPress}
-          style={(state) => ({
-            flex: 1,
-            opacity: state.pressed ? 0.75 : 1,
-            borderRadius: theme.shape.radius.card,
-          })}
+          style={(state) => [
+            {
+              flex: 1,
+              opacity: state.pressed ? 0.75 : 1,
+              borderRadius: theme.shape.radius.card,
+            },
+            keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
+          ]}
         >
-          {content}
+          {/* Like the tiles under the mouse (spec 0076, REQ-003). */}
+          {(state) => content(hover((state as { hovered?: boolean }).hovered))}
         </Pressable>
       ) : (
         <View testID={`today-meal-${props.entry.id}`} style={{ flex: 1 }}>
-          {content}
+          {content(false)}
         </View>
       )}
       {/* Never inside the pressable card: a button in a button is invalid on the web. */}
