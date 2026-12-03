@@ -281,6 +281,7 @@ describe('Reise and Urlaub (spec 0080)', () => {
     expect(labelOf({ ...reise, note: 'Mallorca' })).toEqual(['Reise · Mallorca']);
     expect(labelOf({ ...urlaub, note: 'Renovieren' })).toEqual(['Urlaub · Renovieren']);
     expect(labelOf({ ...urlaub, note: 'Urlaub zu Hause' })).toEqual(['Urlaub zu Hause']);
+    expect(labelOf({ ...reise, note: 'Dienstreise Hamburg' })).toEqual(['Dienstreise Hamburg']);
   });
 
   it('REQ-001: the title without a note and the hint under "Wer?" fit the kind', () => {

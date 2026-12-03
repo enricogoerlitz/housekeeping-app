@@ -27,7 +27,7 @@ import {
   useTheme,
   withAlpha,
 } from '@housekeeping/ui';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
@@ -377,21 +377,26 @@ export function HouseholdDay(props: {
         if (!item) return null;
         const checked = check.isChecked(chore);
         const people = <People ids={item.memberIds} data={props.data} />;
-        // Why it stands on this day (spec 0080, REQ-003); the compact line says it in its tooltip.
+        // Why it stands on this day (spec 0080, REQ-003): written out in the day window; the narrow
+        // columns show a symbol and say it on hover.
         const reasons = item.reasons?.join('\n');
-        const detail = [
-          props.peopleBelow ? <Fragment key="people">{people}</Fragment> : null,
-          reasons && !props.compact ? (
-            <Text
-              key="reasons"
-              variant="caption"
-              color="muted"
-              testID={`chore-occ-${item.key}-reasons`}
-            >
-              {reasons}
-            </Text>
-          ) : null,
-        ].filter(Boolean);
+        const narrow = props.compact || props.peopleBelow;
+        const detail = props.peopleBelow ? (
+          reasons ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {people}
+              <View testID={`chore-occ-${item.key}-moved`}>
+                <Icon name="alarm-clock" size={14} color="muted" />
+              </View>
+            </View>
+          ) : (
+            people
+          )
+        ) : reasons && !narrow ? (
+          <Text variant="caption" color="muted" testID={`chore-occ-${item.key}-reasons`}>
+            {reasons}
+          </Text>
+        ) : undefined;
         return (
           <RowTransition key={item.key}>
             <KindLine
@@ -411,11 +416,10 @@ export function HouseholdDay(props: {
                 />
               }
               trailing={props.peopleBelow ? undefined : people}
-              detail={detail.length > 0 ? detail : undefined}
+              detail={detail}
               onPress={() => props.onOpenChore(chore.id)}
-              tooltip={[lineTooltip('chore', householdItemTitle(item)), reasons]
-                .filter(Boolean)
-                .join('\n')}
+              tooltip={lineTooltip('chore', householdItemTitle(item))}
+              hoverText={reasons}
               accessibilityLabel={[
                 householdItemTitle(item),
                 ...(item.reasons ?? []),

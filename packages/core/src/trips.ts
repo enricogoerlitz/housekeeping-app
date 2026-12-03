@@ -94,12 +94,12 @@ export function tripKindLabel(kind: TripKind | undefined): string {
 
 /**
  * The text on a stripe of the calendar names the kind (spec 0080, REQ-001): "Reise · Mallorca",
- * "Urlaub"; a note that begins with it stands alone ("Urlaub zu Hause").
+ * "Urlaub"; a note that says it already stands alone ("Dienstreise Hamburg", "Urlaub zu Hause").
  */
 export function stripeLabel(stripe: Pick<Trip, 'note' | 'kind'>): string {
   const kind = tripKindLabel(stripe.kind);
   if (stripe.note === undefined) return kind;
-  return stripe.note.toLowerCase().startsWith(kind.toLowerCase())
+  return stripe.note.toLowerCase().includes(kind.toLowerCase())
     ? stripe.note
     : `${kind} · ${stripe.note}`;
 }

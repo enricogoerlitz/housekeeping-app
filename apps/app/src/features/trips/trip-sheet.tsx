@@ -219,6 +219,9 @@ export function TripSheet(props: {
     kind: 'trip',
   });
   const [bagIds, setBagIds] = useState<Id[]>([]);
+  // On phones the window is as high as its content: "Urlaub" without the Reisetaschen keeps the
+  // height, so the choice does not jump away under the finger.
+  const [tripHeight, setTripHeight] = useState<number>();
   const { who, range, kind } = fields;
   const movedText = useMovedChoresText();
   // Spec 0080, REQ-004: only a Reise has a packing list.
@@ -287,12 +290,17 @@ export function TripSheet(props: {
         },
       }}
     >
-      <Stack gap={18}>
+      <View
+        onLayout={(event) => {
+          if (packs && range.editing === null) setTripHeight(event.nativeEvent.layout.height);
+        }}
+        style={{ minHeight: packs ? undefined : tripHeight, gap: 18 }}
+      >
         <TripFields value={fields} onChange={setFields} focusNote={props.focusNote} effectNote />
         {packs ? (
           <TripBagChips selected={bagIds} onChange={setBagIds} disabled={online.disabled} />
         ) : null}
-      </Stack>
+      </View>
     </Sheet>
   );
 }

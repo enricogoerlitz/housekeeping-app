@@ -710,10 +710,23 @@ am Tag selbst „heute, nach der Reise“. Fälligkeitstexte: „heute“, „f�
 seit n Tagen“ (ab 2); der Haushalt-Abschnitt dafür heißt „Noch offen“ (früher „Fällig seit“, Wort
 „überfällig“ entfällt) (Spec 0026, REQ-009, REQ-011).
 
-- **Im Code:** `choreDueOn` (`packages/core/src/chore-schedule.ts`), in SQL
-  `private.chore_count_day`; `chores.next_due_on` bleibt unverändert
+- **Im Code:** `choreDueOn` (`packages/core/src/chore-schedule.ts`); `chores.next_due_on` bleibt
+  unverändert. Die SQL-Kopie gibt es seit Spec 0051 nicht mehr.
 - **Nicht verwenden:** verschobener Termin (das ist „Später“), überfällig, Nachholtermin
 - **Abgrenzung:** „Später“ verschiebt von Hand; der Termin nach Reisen rechnet die App.
+- **Siehe auch:** [Grund des Verschiebens](#grund-des-verschiebens)
+
+### Grund des Verschiebens
+
+Was an einer Aufgabe steht, die nicht an ihrem eigenen Tag fällig ist (Spec 0080, REQ-003). Durch eine
+[Reise](#reise), berechnet wie der Termin selbst: „Verschoben von Fr 11.12.: Enrico ist auf Reise bis
+So 13.12.“, bei einer [Vertretung](#vertretung) „Nadja vertritt Enrico: auf Reise bis So 13.12.“. Von
+Hand, in der Datenbank gemerkt: „Verschoben von Fr 11.12. von Nadja am Mi 9.12.“ (erster Tag, letzte
+Person). Erledigen, Überspringen, ein neuer Rhythmus und der alte Tag nehmen ihn weg.
+
+- **Im Code:** `choreReasons` (`packages/core/src/chore-reasons.ts`); von Hand `Chore.postponed`, Spalten
+  `chores.postponed_from`, `postponed_by`, `postponed_at`, gesetzt nur vom Trigger `chores_mark_postponed`
+- **Nicht verwenden:** Änderungsverlauf (es ist nur das letzte Verschieben)
 
 ### Freier Tag
 
@@ -721,8 +734,7 @@ Ein Tag, an dem jemand Zuständiges zu Hause ist: bei fester Zuständigkeit die 
 beliebiges Mitglied, bei „Zu zweit“ beide. An nicht freien Tagen ist die Aufgabe nirgends fällig
 (Spec 0026, REQ-011).
 
-- **Im Code:** `canDoChoreOn`, `firstFreeDay` (`packages/core`), in SQL `private.chore_can_do_on`,
-  `private.chore_first_free_day`; liest `trips`/`trip_members`
+- **Im Code:** `canDoChoreOn`, `firstFreeDay` (`packages/core`); liest `trips`/`trip_members`
 - **Nicht verwenden:** Ruhetag, Anwesenheitstag
 - **Abgrenzung:** Der _Termin nach Reisen_ ist der erste freie Tag ab dem gespeicherten Termin.
 
@@ -768,7 +780,8 @@ und Woche, mit einer Trennzeile beim Jahreswechsel (Spec 0011, REQ-010). Ein Tip
 
 ### Reise
 
-Ein Zeitraum, in dem eine oder mehrere Personen unterwegs sind (Urlaub, Dienstreise, Besuch). Eine
+Ein Zeitraum, in dem eine oder mehrere Personen unterwegs sind (Ferienreise, Dienstreise, Besuch), eine
+der beiden Arten von „Urlaub & Reisen“ (die andere ist [Urlaub](#urlaub), Spec 0080). Eine
 Reise hat Von, Bis, eine optionale Notiz (Titel, ohne Notiz „unterwegs“) und mindestens eine Person;
 stehen alle Mitglieder darauf, heißt sie „Ganzer Haushalt“ (nur abgeleitet, nicht gespeichert).
 Wirkt nur auf Aufgaben ([Termin nach Reisen](#termin-nach-reisen), [Vertretung](#vertretung)) und
@@ -777,13 +790,26 @@ der Vergangenheit. Kann eine Packliste haben (Spec 0022). Hieß bis Spec 0022 �
 
 - **Im Code:** `Trip`, `trips` (eine Zeile je Reise) und `trip_members` (Person je Reise); vorher
   `Absence`/`absences` (Spec 0022 benennt um, bis dahin gilt der alte Code)
-- **In der Oberfläche:** „Reise“, „Reisen“, ohne Notiz „unterwegs“ (Spec 0016, REQ-008)
-- **Adressen:** die Seite „Reisen“ unter `/reisen`; die Reise selbst ist ein Fenster über der
+- **In der Oberfläche:** der Bereich „Urlaub & Reisen“, der Eintrag „Reise“, als Titel ohne Notiz
+  „unterwegs“ (Spec 0016, REQ-008)
+- **Adressen:** die Seite „Urlaub & Reisen“ unter `/reisen`; die Reise selbst ist ein Fenster über der
   aktuellen Seite, in der Adresse als `reise=<ID>` (Spec 0019, Spec 0022); `/kalender/reise/<id>`
   entfällt
-- **Nicht verwenden:** Abwesenheit (alter Name), Urlaub (ist nur ein Fall davon), Pause
-- **Siehe auch:** [Reise-Streifen](#reise-streifen), [Reise-Fenster](#reise-fenster),
+- **Nicht verwenden:** Abwesenheit (alter Name), Urlaub (die andere Art), Pause
+- **Siehe auch:** [Urlaub](#urlaub), [Reise-Streifen](#reise-streifen), [Reise-Fenster](#reise-fenster),
   [Packliste](#packliste), [Reise-Entwurf](#reise-entwurf)
+
+### Urlaub
+
+Ein Eintrag von „Urlaub & Reisen“ für freie Tage zu Hause (Spec 0080). Er steht im Kalender, wirkt aber
+auf nichts: Aufgaben, Vertretung, „Woche füllen“ und Mitteilungen bleiben, wie sie sind. Er zeigt keine
+Packliste; eine, die er als Reise hatte, bleibt gespeichert und kommt mit der Art „Reise“ wieder.
+
+- **Im Code:** `Trip.kind === 'holiday'`, Spalte `trips.kind` (`trip` | `holiday`, Vorgabe `trip`); wer weg
+  ist, entscheidet nur `tripsAway`/`isOnTrip`
+- **In der Oberfläche:** „Urlaub“, „frei, aber zu Hause“
+- **Nicht verwenden:** Urlaubskonto, Resturlaub, freier Tag (der ist bei Aufgaben vergeben)
+- **Abgrenzung:** Wer im Urlaub wegfährt, trägt eine _Reise_ ein; liegt sie im Urlaub, zählt sie.
 
 ### Reise-Entwurf
 
@@ -825,8 +851,8 @@ eine [Mitteilung](#mitteilung) an der Glocke (Spec 0051).
 
 ### Reise-Streifen
 
-Die Darstellung einer oder mehrerer Reisen im Kalender und auf der „Übersicht“: ein Streifen mit
-Notiz (ohne Notiz „unterwegs“), Ende („bis Mo 4.1.“) und Avataren. Reisen mit gleichem Von, Bis und
+Die Darstellung eines Eintrags von „Urlaub & Reisen“ im Kalender und auf der „Übersicht“: ein Streifen mit
+Art und Notiz („Reise · Mallorca“, „Urlaub“), Ende („bis Mo 4.1.“) und Avataren. Reisen mit gleichem Von, Bis und
 gleicher Notiz bilden einen Streifen. Eine Person: zart in ihrer Farbe; mehrere oder der ganze
 Haushalt: neutral (Spec 0010). Ein Tipp öffnet das [Reise-Fenster](#reise-fenster); mit Packliste
 trägt er ein Taschen-Symbol. Hieß „Abwesenheits-Streifen“.
