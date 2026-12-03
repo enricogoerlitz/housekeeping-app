@@ -139,3 +139,19 @@ test('AC-014: a question with a photo and a command goes to the top, though the 
   await page.waitForTimeout(1200);
   expect(await gap()).toBeLessThanOrEqual(45);
 });
+
+test('AC-018: a note stands above the floating field, not over it', async ({ page }) => {
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await tid(page, 'agent-input').fill('Hallo');
+  await tid(page, 'agent-send').click();
+  await pushEvents(page, 0, [{ type: 'text', delta: 'Guten Tag' }, { type: 'done' }]);
+  await tid(page, 'agent-turn-1-copy').click();
+  await expect(tid(page, 'toast')).toBeVisible();
+  const bottom = async () => {
+    const note = await tid(page, 'toast').boundingBox();
+    return (note?.y ?? 0) + (note?.height ?? 0);
+  };
+  const field = (await tid(page, 'agent-input').boundingBox())?.y ?? 0;
+  await expect.poll(bottom).toBeLessThanOrEqual(field - 12);
+});

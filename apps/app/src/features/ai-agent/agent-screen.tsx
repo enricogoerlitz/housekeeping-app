@@ -29,6 +29,7 @@ import {
   useDropAndPaste,
   useFinePointer,
   useTheme,
+  useToastAvoid,
   Screen,
   ScreenHeader,
   Text,
@@ -183,6 +184,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const end = useRef<HostInstance>(null);
   const field = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  // The field floats without a bar of its own: a note stands above it.
+  useToastAvoid(field);
 
   // ✨ of "Restaurants" and "Aktivitäten" hand over "Ausgehen" (spec 0067, ADR-0020): set once
   // (adjusted in render), then the address forgets it.

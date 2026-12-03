@@ -151,4 +151,6 @@ fragt.
 - **Sicherheitsprüfung:** eigene Prüfung ohne Befund; danach unabhängige Prüfung von PR 238 (nichts über „niedrig“). Ihre
   Befunde sind in `20261203160000_visit_ratings_audit.sql` und `agent-tools.ts` behoben, je Test zuerst rot gezeigt. Hinweis:
   Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
-- **Nicht in dieser Spec:** Die Karten im AI Agent (`agent-entities.tsx`) rechnen noch den alten Durchschnitt.
+- **Nachgezogen (03.12.2026):** Die Karten im AI Agent (`agent-entities.tsx`) zeigen den Durchschnitt der Listen; im Simulator
+  angesehen. „Wie war's?“ mit der Maus: Rutscht der nächste Eintrag unter den ruhenden Zeiger, bleiben seine Sterne leer, bis
+  sich die Maus bewegt (`controls.test.tsx`, zuerst rot; Chromium und WebKit).

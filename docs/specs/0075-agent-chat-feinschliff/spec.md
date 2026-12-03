@@ -358,7 +358,7 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
 - Die Simulator-Läufe von 12:53 bis 13:05 liefen neben einem Lasttest. Die beiden daraus gezogenen Änderungen (kein `focus()`
   nach der Auswahl, schmaler Kopf im Chat) sind ab 13:31 ohne ihn wiederholt, mit und ohne Änderung: gleiches Ergebnis.
   Auch Scrollen und Schließen der Tastatur im langen Chat (AC-012, AC-013) sind um 13:47 wiederholt, mit gleichem Ergebnis.
-- OFFEN: Im neuen Chat rückt die eigene Nachricht nach dem Ende der Antwort noch etwa 3 pt nach oben (auch ohne Last).
+- Erledigt (Durchklick unten): Im neuen Chat rückte die eigene Nachricht noch etwa 3 pt nach oben.
 - Spec 0069 AC-037: Der Test las die Stelle, bevor der letzte Dreh am Mausrad angekommen war (Abweichung immer genau 400 px;
   2 von 16 Läufen auf develop rot, 6 von 16 hier). Er hält die Antwort jetzt fest, bis der Chat steht: je 24 von 24 grün.
 
@@ -394,8 +394,7 @@ rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-age
 - AC-027: „Noch eins“ steht am Handy nach einem einzelnen Foto. iOS öffnet die Kamera nicht von selbst; die Kamera selbst
   gibt es im Simulator nicht.
 - AC-028: PDF mit Symbol und Name; nach dem Neuladen steht nur „2 Anhänge“, weil Foundry die Dateien nicht zurückgibt.
-- OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8). Ein Link zu einem Chat eines anderen
-  eigenen Haushalts als dem aktiven zeigt „Chat nicht gefunden“.
+- OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8).
 
 **Aufgabe 7 (03.12.2026).** Tests: `rundgang-agent-desktop-0075.spec.ts` (3, alle vorher rot), `split-handle.test.tsx` (5).
 
@@ -404,3 +403,25 @@ rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-age
 - Entscheidung 11, gemessen bei 1600 px mit echtem Agenten, hell und dunkel: allein 588–1268, neben dem Eintrag 308–988, bei
   400 px 292–620, jeweils gleich für Nachrichten und Feld. Unter 560 px Chatbreite zeigt der Kopf Symbole statt Knöpfen mit
   Text.
+
+**Durchklick am iPhone (03.12.2026).** iPhone 18 Pro (Simulator), Safari, Bildschirmtastatur, echter lokaler Agent, hell und
+dunkel; dazu `rundgang-agent-handy-0075.spec.ts` (5) und Unit-Tests, alle zuerst rot, bis auf eine Ausnahme unten.
+
+- „Verlauf“ verliert keinen Tipp: Die e2e-Attrappe hielt die neue Abfrage `status` für „löschen“, die Zeile verschwand
+  (Attrappe in #249 behoben). Beim Nachstellen gefunden und behoben: ein zweiter Tipp, bevor ein Fenster zu ist, ging zweimal
+  zurück und verließ die Seite (`url-state.ts`, gilt für alle Fenster mit eigener Adresse).
+- AC-014: Die erste Frage eines Chats bleibt, wo die Seite sie hinstellt (im Video vom Senden bis zum Ende 134,7 pt). Eine
+  Frage mit Foto blieb etwa 75 pt zu tief stehen, weil das kleiner werdende Feld das Festhalten aufhob; behoben. Der Test
+  dafür war mit dem alten Stand nur in etwa jedem vierten Lauf rot, jetzt 24 von 24 grün; im Simulator vorher und nachher.
+- AC-021: Ein Link zu einem Chat eines anderen eigenen Haushalts wechselt dorthin, mit Hinweis. Wer den Haushalt danach selbst
+  wechselt, verlässt den Chat. Ein fremder Chat bleibt „Chat nicht gefunden“ (Test unverändert grün).
+- AC-017: Mit Foto oder Befehl im Feld lag das `/`-Menü über dem Kopf; es rechnet jetzt mit der Höhe des Felds.
+- AC-018: Hinweise lagen 4 pt über dem Feld, jetzt stehen sie darüber.
+- Unverändert gut: zehn Fotos aus der Mediathek, ✕ an jedem, bleibender Befehl, Scrollen mit Tastatur, Neu erzeugen,
+  Kopieren, Teilen, Verlauf, Zurückblättern über 22 Nachrichten, eine Minute in einer anderen App während der Antwort,
+  „Prüfen und anlegen“ → Speichern → sofort zurück und tippen.
+- Bleibt: Ein Finger, der über das Feld zieht, während der Chat noch ausrollt, schließt die Tastatur nicht (3 von 3; in Ruhe
+  6 von 7 Zügen, der eine kam kurz nach einem anderen): vermutlich meldet iOS der Seite diese Berührung nicht. Der nächste
+  Zug schließt sie.
+- Bleibt: „Nach unten“ steht auch da, wenn unter einer kurzen Antwort nur noch der freie Platz folgt.
+- Nicht gesehen: eine Tabelle in einer echten Antwort. Der lokale Agent hat die neue Anweisung nicht und schreibt Listen.
