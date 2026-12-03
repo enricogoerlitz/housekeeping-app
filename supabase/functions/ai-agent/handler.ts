@@ -6,7 +6,7 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
-import { searchToolLabel, storedSearchStep } from '../_shared/agent-search.gen.ts';
+import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,

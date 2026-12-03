@@ -193,7 +193,7 @@ describe('agent files', () => {
     }
   });
 
-  it('spec 0078: the YAML carries exactly the search tools of core (agent-search.ts)', () => {
+  it('spec 0078: the YAML carries exactly the search tools of core (agent-household-search.ts)', () => {
     const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agents');
     const tools = loadAgents(dir)[0]?.definition.tools as { name?: string; parameters?: unknown }[];
     for (const name of AGENT_SEARCH_TOOLS) {

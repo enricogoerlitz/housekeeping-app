@@ -42,8 +42,8 @@ const copies = [
     allowedImports: ['zod'],
   },
   {
-    source: 'packages/core/src/agent-search.ts',
-    target: 'supabase/functions/_shared/agent-search.gen.ts',
+    source: 'packages/core/src/agent-household-search.ts',
+    target: 'supabase/functions/_shared/agent-household-search.gen.ts',
     allowedImports: ['zod'],
     siblings: { './agent-tools': './agent-tools.gen.ts' },
   },

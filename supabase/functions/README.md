@@ -149,7 +149,7 @@ the latest.
 also takes entries given up after three tries. The database builds the texts, decides what is stale and reserves each
 entry for one call (`claim_search_embeddings`, `store_search_embeddings`); Foundry is asked only for what was claimed.
 **The agent's search** (`ai-agent/search.ts`): `search_household` catches up the same way, embeds the question, asks
-`search_by_meaning` and lets core `agent-search.ts` rank by meaning and words; Foundry holds it 5 s at most, then words
+`search_by_meaning` and lets core `agent-household-search.ts` rank by meaning and words; Foundry holds it 5 s at most, then words
 alone search. `get_details` reads up to ten entries by id, always with the chat's household. Logs carry codes only.
 
 **Exception `media-sweep`** (spec 0039, REQ-005): called nightly by pg_net from

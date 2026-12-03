@@ -244,10 +244,10 @@ Pizzen mit Rucola und etwas dazu folgen.
 
 | AC                            | Ergebnis            | Beleg                                                                                    |
 | ----------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
-| AC-001                        | erfüllt             | Testkatalog 1, `agent-search.test.ts`, `ai-agent/search.test.ts`                         |
+| AC-001                        | erfüllt             | Testkatalog 1, `agent-household-search.test.ts`, `ai-agent/search.test.ts`               |
 | AC-002                        | erfüllt (8 von 10)  | Testkatalog 2                                                                            |
-| AC-003                        | erfüllt im Werkzeug | `agent-search.test.ts`; mit dem echten Modell prüft Paket G3-B                           |
-| AC-004                        | erfüllt im Werkzeug | `agent-search.test.ts`, `ai-agent/search.test.ts`; wie AC-003                            |
+| AC-003                        | erfüllt im Werkzeug | `agent-household-search.test.ts`; mit dem echten Modell prüft Paket G3-B                 |
+| AC-004                        | erfüllt im Werkzeug | `agent-household-search.test.ts`, `ai-agent/search.test.ts`; wie AC-003                  |
 | AC-005–AC-007, AC-009, AC-014 | erfüllt             | `supabase/tests/search_embeddings.test.sql`                                              |
 | AC-008                        | erfüllt             | pgTAP, `embeddings.test.ts`, `ai-agent/search.test.ts`, `ai-agent/handler.test.ts`       |
 | AC-010–AC-012, AC-015         | erfüllt             | `e2e/rundgang-ki-suche-0078.spec.ts`, `search-index.backend.test.ts`                     |

@@ -1,4 +1,4 @@
-// Generated from packages/core/src/agent-search.ts by `pnpm gen:edge` — do not edit.
+// Generated from packages/core/src/agent-household-search.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
 import {

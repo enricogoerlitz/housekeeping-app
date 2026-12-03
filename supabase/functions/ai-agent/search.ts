@@ -1,5 +1,5 @@
 // Spec 0078: the agent's semantic search. Reads and similarities run as the caller for the chat's
-// household, like tools.ts; ranking and output are core agent-search.ts.
+// household, like tools.ts; ranking and output are core agent-household-search.ts.
 import { z } from 'zod';
 
 import {
@@ -14,7 +14,7 @@ import {
   searchReads,
   type AgentSearchTool,
   type SearchData,
-} from '../_shared/agent-search.gen.ts';
+} from '../_shared/agent-household-search.gen.ts';
 import type { ToolData, ToolRead, ToolRow, ToolStep } from '../_shared/agent-tools.gen.ts';
 import type { Deps, UserClient } from '../_shared/deps.ts';
 import { catchUpEmbeddings, embedTexts, SEARCH_MODEL } from '../_shared/embeddings.ts';

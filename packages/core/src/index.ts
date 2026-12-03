@@ -103,7 +103,7 @@ export * from './place-proposal';
 export * from './web-preview';
 export * from './agent-badges';
 export * from './agent-tools';
-export * from './agent-search';
+export * from './agent-household-search';
 export * from './search-index';
 export * from './search-index-text';
 export * from './agent-proposals';

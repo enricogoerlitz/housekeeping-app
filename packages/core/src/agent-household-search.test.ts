@@ -13,7 +13,7 @@ import {
   storedSearchStep,
   type SearchArgs,
   type SearchData,
-} from './agent-search';
+} from './agent-household-search';
 import type { ToolRow } from './agent-tools';
 
 // Spec 0078, REQ-001/REQ-002: the ranking and the output of `search_household` and `get_details`.

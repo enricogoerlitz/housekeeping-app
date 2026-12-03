@@ -2100,7 +2100,7 @@ export function storedToolStep(
   });
 }
 
-/** What the semantic search (agent-search.ts, spec 0078) shares with the lists. */
+/** What the semantic search (agent-household-search.ts, spec 0078) shares with the lists. */
 export const agentToolParts = {
   schemas,
   lists: { recipe: listRecipes, restaurant: listRestaurants, activity: listActivities },
