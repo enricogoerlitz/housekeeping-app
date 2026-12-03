@@ -28,11 +28,12 @@ import {
   Text,
   keyboardFocusRing,
   useHover,
+  ScrollRow,
   useTheme,
   type IconName,
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
@@ -221,19 +222,19 @@ export function TodayMeals(props: TodayMealsProps) {
         </View>
       ) : (
         // The row bleeds to the screen edge, so a cut card reads as "there is more" (D7).
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          testID="today-meals-row"
-          style={{ marginHorizontal: -theme.shape.gutter }}
-          contentContainerStyle={{ gap: 12, paddingHorizontal: theme.shape.gutter }}
-        >
-          {props.entries.map((entry) => (
-            <View key={entry.id} style={{ width: PHONE_CARD_WIDTH }}>
-              {card(entry)}
-            </View>
-          ))}
-        </ScrollView>
+        <View style={{ marginHorizontal: -theme.shape.gutter }}>
+          <ScrollRow
+            gap={12}
+            contentStyle={{ paddingHorizontal: theme.shape.gutter }}
+            testID="today-meals-row"
+          >
+            {props.entries.map((entry) => (
+              <View key={entry.id} style={{ width: PHONE_CARD_WIDTH }}>
+                {card(entry)}
+              </View>
+            ))}
+          </ScrollRow>
+        </View>
       )}
       {routeFor ? (
         <RouteSheet restaurant={routeFor} visible onClose={() => setRouteFor(undefined)} />

@@ -1,6 +1,6 @@
 import { generateImagesAsync, preparePhoto } from '@housekeeping/api';
 import { IMAGE_EDIT_MAX_SIDE, type AgentExtra } from '@housekeeping/core';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 // Spec 0075, REQ-017: the image of a recipe draft, only when the person wanted one. It is made by
 // the app's own path (ai-image), from the description or from one of the photos of the question
@@ -55,11 +55,20 @@ export function useDraftImage(
     photo?: Blob;
     uri?: string;
   }>({ status: now ? 'loading' : 'idle' });
+  // Only the newest request sets the state, like the image card (agent-image-cards).
+  const round = useRef(0);
   const request = () => {
+    round.current += 1;
+    const mine = round.current;
     const template = wanted ? options.photos[wanted - 1] : undefined;
     makeImage(extra, template).then(
-      (photo) => setState({ status: 'done', photo, uri: URL.createObjectURL(photo) }),
-      () => setState({ status: 'failed' }),
+      (photo) => {
+        if (mine === round.current)
+          setState({ status: 'done', photo, uri: URL.createObjectURL(photo) });
+      },
+      () => {
+        if (mine === round.current) setState({ status: 'failed' });
+      },
     );
   };
   const requestOnce = useEffectEvent(request);
