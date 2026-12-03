@@ -110,6 +110,25 @@ function storedQueueLength(page: Page): Promise<number> {
   );
 }
 
+/** Whether the household the app has written to IndexedDB on this device holds `text` (a name). */
+function storedInCache(page: Page, householdId: string, text: string): Promise<boolean> {
+  return page.evaluate(
+    ({ key, wanted }) =>
+      new Promise<boolean>((resolve) => {
+        const request = indexedDB.open('housekeeping');
+        request.onsuccess = () => {
+          const db = request.result;
+          const household = db.transaction('cache').objectStore('cache').get(key);
+          household.onsuccess = () => {
+            db.close();
+            resolve((JSON.stringify(household.result) ?? '').includes(wanted));
+          };
+        };
+      }),
+    { key: `household:${householdId}`, wanted: text },
+  );
+}
+
 /** Items of an article in a household, read through the API as Enrico. */
 async function serverItems(
   householdId: string,
@@ -539,6 +558,9 @@ test.describe('with the service worker', () => {
       await expect
         .poll(() => serverItems(demo, name))
         .toEqual([{ checked: false, contributions: 1 }]);
+      // The device stores it with the sync after the write; offline before that, the reload would
+      // start without it.
+      await expect.poll(() => storedInCache(page, demo, name)).toBe(true);
     }
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await expect
