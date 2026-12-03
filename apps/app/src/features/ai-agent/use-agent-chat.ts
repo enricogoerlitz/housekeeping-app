@@ -19,6 +19,7 @@ import type {
   AgentBlock,
   AgentCard,
   AgentExtra,
+  AgentHandover,
   AgentLoadReply,
   AgentMessage,
   AgentPlace,
@@ -63,6 +64,8 @@ export interface ChatTurn {
   /** Spec 0067: the badges and the number of photos and files of a message of the person. */
   badges?: AgentBadgeSlug[];
   attachments?: number;
+  /** Spec 0075, REQ-018: after it the chat was handed over to that one. */
+  continuedIn?: Id;
   /** Preview feedback 28.11.: the local copies of this message's files, while the page is open. */
   previews?: AttachmentPreview[];
 }
@@ -120,6 +123,7 @@ function loadedTurn(message: AgentMessage): ChatTurn {
     ...(message.id ? { itemId: message.id } : {}),
     ...(message.attachments ? { attachments: message.attachments } : {}),
     ...(message.badges ? { badges: message.badges } : {}),
+    ...(message.continuedIn ? { continuedIn: message.continuedIn } : {}),
   };
 }
 
@@ -276,6 +280,9 @@ export interface AgentChat {
   olderLoaded: number;
   /** Decision 8: the chat as stored counts as long, also what is not shown. */
   long: boolean;
+  /** Spec 0075, REQ-018: what an older chat handed over to this one. */
+  handover?: AgentHandover;
+  setHandover: (handover: AgentHandover) => void;
   /** ⟳ and "Nochmal senden" (spec 0075, REQ-013): the question of this answer once more. */
   retry: (answerIndex: number, place: AgentPlace) => void;
   /** "Neuer Chat": an empty page. */
@@ -300,10 +307,15 @@ interface ChatState {
   /** The cursor of the messages before the first one shown (spec 0069, REQ-028). */
   before?: string;
   long?: boolean;
+  handover?: AgentHandover;
 }
 
 /** What a reply of `load` says about the rest of the chat. */
-const restOf = (reply: AgentLoadReply) => ({ before: reply.before, long: reply.long === true });
+const restOf = (reply: AgentLoadReply) => ({
+  before: reply.before,
+  long: reply.long === true,
+  handover: reply.handover,
+});
 
 /** The chat is free for the next message once this is done; without network the answer runs on. */
 const stopOnServer = (run: Run): Promise<void> =>
@@ -587,6 +599,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
                 ? {
                     ...current,
                     before: reply.before,
+                    handover: reply.handover,
                     turns: [...reply.messages.map(loadedTurn), ...current.turns],
                   }
                 : current,
@@ -654,6 +667,8 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
     wholeChat,
     olderLoaded: older.loaded,
     long: state.long === true,
+    handover: state.handover,
+    setHandover: (handover) => setState((current) => ({ ...current, handover })),
     retry,
     reset,
   };

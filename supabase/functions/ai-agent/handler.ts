@@ -6,6 +6,12 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
+import {
+  continuedItem,
+  handoverItem,
+  newestHandover,
+  nextChatTitle,
+} from '../_shared/agent-handover.gen.ts';
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
 import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
@@ -66,6 +72,7 @@ import {
   runPhotosTool,
   type CardContext,
 } from './proposals.ts';
+import { changeHandover, dropOlderHandovers, writeHandover } from './handover.ts';
 import { runSearchTool, SEARCH_TOOLS } from './search.ts';
 import { runReadPageTool, searchedUrls } from './read-page.ts';
 import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
@@ -119,12 +126,13 @@ interface ChatRow {
   household_id: string;
   conversation_id: string;
   response_ids: string[];
+  title: string;
 }
 
 async function loadChat(client: UserClient, householdId: string, chatId: string): Promise<ChatRow> {
   const { data, error } = await client
     .from('ai_chats')
-    .select('id, household_id, conversation_id, response_ids')
+    .select('id, household_id, conversation_id, response_ids, title')
     .eq('id', chatId)
     .eq('household_id', householdId)
     .limit(1);
@@ -405,7 +413,10 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-type Shows = Pick<Extract<AgentRequest, { action: 'load' }>, 'blocks' | 'surveys' | 'full'>;
+type Shows = Pick<
+  Extract<AgentRequest, { action: 'load' }>,
+  'blocks' | 'surveys' | 'full' | 'handover'
+>;
 
 /** What the app that asks can show. */
 const messageOptions = (shows: Shows) => ({
@@ -415,6 +426,7 @@ const messageOptions = (shows: Shows) => ({
   ...(shows.full ? { full: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
+  ...(shows.handover ? { handover: true } : {}),
 });
 
 /**
@@ -442,13 +454,16 @@ async function loadPage(
   const shown = start === undefined ? items : items.slice(start);
   const cursor = record(shown[0]).id;
   const more = next !== undefined || (start ?? 0) > 0;
-  const read = before === undefined ? messagesFromItems(items) : [];
+  const read = before === undefined ? messagesFromItems(items, { ids: true }) : [];
+  const photos = read.reduce((sum, message) => sum + (message.attachments ?? 0), 0);
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
-  const long = before === undefined && (next !== undefined || longChat(read.length, chars));
+  const long = before === undefined && (next !== undefined || longChat(read.length, chars, photos));
+  const handover = shows.handover ? newestHandover(shown) : undefined;
   return {
     messages: messagesFromItems(shown, { ...messageOptions(shows), ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
     ...(long ? { long: true } : {}),
+    ...(handover ? { handover } : {}),
   };
 }
 
@@ -614,6 +629,52 @@ async function streamRound(input: {
   return round;
 }
 
+/** A new conversation and its row, or neither. */
+async function createChat(
+  foundry: Foundry,
+  client: UserClient,
+  input: { householdId: string; title: string; placeLabel: string; first?: unknown },
+): Promise<{ id: string; conversation: string }> {
+  const conversation = await foundry.createConversation({
+    household_id: input.householdId,
+    app: 'housekeeping',
+    ...(foundry.env ? { env: foundry.env } : {}),
+  });
+  try {
+    if (input.first) await foundry.appendItems(conversation, [input.first]);
+    const id = await rpc(client, 'create_ai_chat', {
+      household_id: input.householdId,
+      conversation_id: conversation,
+      title: input.title,
+      place_label: input.placeLabel,
+    });
+    if (typeof id !== 'string') throw new HttpError('internal');
+    return { id, conversation };
+  } catch (error) {
+    // Without its row nobody could ever delete the conversation: it goes again (best effort).
+    await foundry.deleteConversation(conversation).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Work on a chat of the household that no answer may run beside (spec 0075, REQ-018). */
+async function withChat<T>(
+  foundry: Foundry,
+  client: UserClient,
+  input: { householdId: string; chatId: string },
+  work: (chat: ChatRow) => Promise<T>,
+): Promise<T> {
+  const chat = await loadChat(client, input.householdId, input.chatId);
+  const token = crypto.randomUUID();
+  await beginAnswer(client, chat.id, token);
+  try {
+    if ((await verifyConversation(foundry, chat)) === 'gone') throw new HttpError('forbidden');
+    return await work(chat);
+  } finally {
+    await endAnswer(client, chat.id, token);
+  }
+}
+
 interface PreparedTurn {
   chat: ChatRow;
   /** Set for a new chat: its first event. */
@@ -649,36 +710,30 @@ async function prepareTurn(
           input.regenerate,
         );
       await closeOpenCalls(foundry, chat.conversation_id);
+      // Spec 0075, REQ-018: only a chat without an answer may hold a handover being edited.
+      if (chat.response_ids.length === 0) await dropOlderHandovers(foundry, chat.conversation_id);
     } catch (error) {
       await endAnswer(client, chat.id, token);
       throw error;
     }
     return { chat, token };
   }
-  const conversation = await foundry.createConversation({
-    household_id: input.householdId,
-    app: 'housekeeping',
-    ...(foundry.env ? { env: foundry.env } : {}),
-  });
   const title = chatTitle(input.message);
-  // Without its row nobody could ever delete the conversation: it goes again (best effort).
-  const id = await rpc(client, 'create_ai_chat', {
-    household_id: input.householdId,
-    conversation_id: conversation,
+  const { id, conversation } = await createChat(foundry, client, {
+    householdId: input.householdId,
     title,
-    place_label: input.place.label,
-  }).catch(async (error: unknown) => {
-    await foundry.deleteConversation(conversation).catch(() => undefined);
-    throw error;
+    placeLabel: input.place.label,
   });
-  if (typeof id !== 'string') {
-    await foundry.deleteConversation(conversation).catch(() => undefined);
-    throw new HttpError('internal');
-  }
   // Another member may open the new chat from "Verlauf" while its first answer runs.
   await beginAnswer(client, id, token);
   return {
-    chat: { id, household_id: input.householdId, conversation_id: conversation, response_ids: [] },
+    chat: {
+      id,
+      household_id: input.householdId,
+      conversation_id: conversation,
+      response_ids: [],
+      title,
+    },
     created: { title },
     token,
   };
@@ -1216,6 +1271,29 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
       return AgentLoadReplySchema.parse({
         messages: messagesFromItems(items, messageOptions(input)).slice(-200),
       });
+    }
+    case 'handover':
+      return withChat(foundry, client, input, async (chat) => {
+        const handover = await writeHandover(deps, foundry, client, chat);
+        // The app has gone: she is still in the old chat and starts again (AC-039).
+        if (request.signal?.aborted) throw new HttpError('ai_unavailable');
+        const { id } = await createChat(foundry, client, {
+          householdId: chat.household_id,
+          title: nextChatTitle(chat.title),
+          placeLabel: 'Ohne Ort',
+          first: handoverItem(handover),
+        });
+        // Only the link back would be missing.
+        await foundry
+          .appendItems(chat.conversation_id, [continuedItem(id)])
+          .catch(() => console.error('ai_agent_handover_unlinked'));
+        return { chatId: id };
+      });
+    case 'edit_handover': {
+      const { task, instructions, open } = input;
+      return withChat(foundry, client, input, async (chat) => ({
+        handover: await changeHandover(foundry, chat.conversation_id, { task, instructions, open }),
+      }));
     }
     case 'delete': {
       const cleaned = await deleteChat(foundry, client, input.householdId, input.chatId);

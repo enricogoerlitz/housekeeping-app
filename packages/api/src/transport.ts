@@ -2,7 +2,9 @@
 // (docs/architecture/sync.md). JSON keys are the database's snake_case. Two implementations:
 // SupabaseTransport (transport-supabase.ts) and an in-memory server for tests (transport-fake.ts).
 import {
+  type AgentHandover,
   type AgentLoadReply,
+  type HandoverTexts,
   type SearchIndexReply,
   type SearchIndexRequest,
   type AppView,
@@ -652,6 +654,14 @@ export interface Transport {
   agentStatus(householdId: string, chatId: string): Promise<boolean>;
   /** Spec 0069, REQ-019: ends the answer sent with `answerId`; false when it was over already. */
   agentStop(householdId: string, chatId: string, answerId: string): Promise<boolean>;
+  /** Spec 0075, REQ-018: the new chat that goes on with this one, its handover written. */
+  agentHandover(householdId: string, chatId: string): Promise<string>;
+  /** "Ändern" of a chat's handover, until its first message. */
+  agentHandoverEdit(
+    householdId: string,
+    chatId: string,
+    texts: HandoverTexts,
+  ): Promise<AgentHandover>;
   // Photo storage: the private bucket household-media, path <household>/<activities|recipes>/<id>/<file>
   /** Stores a JPEG under a new name (never overwrites). */
   uploadMedia(path: string, photo: Blob): Promise<void>;
@@ -755,6 +765,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     agentDelete: guard(inner.agentDelete.bind(inner)),
     agentStatus: guard(inner.agentStatus.bind(inner)),
     agentStop: guard(inner.agentStop.bind(inner)),
+    agentHandover: guard(inner.agentHandover.bind(inner)),
+    agentHandoverEdit: guard(inner.agentHandoverEdit.bind(inner)),
     uploadMedia: guard(inner.uploadMedia.bind(inner)),
     downloadMedia: guard(inner.downloadMedia.bind(inner)),
     removeMedia: guard(inner.removeMedia.bind(inner)),

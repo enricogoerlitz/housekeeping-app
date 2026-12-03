@@ -2,6 +2,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   AgentDeleteReplySchema,
+  AgentHandoverEditReplySchema,
+  AgentHandoverReplySchema,
   AgentLoadReplySchema,
   SearchIndexReplySchema,
   AgentStatusReplySchema,
@@ -170,6 +172,8 @@ const FETCH_VIDEO_TIMEOUT_MS = 90_000;
 const AGENT_START_TIMEOUT_MS = 30_000;
 const AGENT_LOAD_TIMEOUT_MS = 30_000;
 const AGENT_DELETE_TIMEOUT_MS = 90_000;
+/** Spec 0075, REQ-018: one model run over the whole chat, up to 90 s. */
+const AGENT_HANDOVER_TIMEOUT_MS = 120_000;
 const VIDEO_DOWNLOAD_TIMEOUT_MS = 120_000;
 
 export function createSupabaseTransport(
@@ -546,6 +550,7 @@ export function createSupabaseTransport(
           householdId,
           chatId,
           blocks: true,
+          handover: true,
           page: before ? { before } : {},
           full: true,
           surveys: true,
@@ -579,6 +584,24 @@ export function createSupabaseTransport(
           AGENT_LOAD_TIMEOUT_MS,
         )
       ).stopped,
+    agentHandover: async (householdId, chatId) =>
+      (
+        await invokeParsed(
+          AgentHandoverReplySchema,
+          'ai-agent',
+          { action: 'handover', householdId, chatId },
+          AGENT_HANDOVER_TIMEOUT_MS,
+        )
+      ).chatId,
+    agentHandoverEdit: async (householdId, chatId, texts) =>
+      (
+        await invokeParsed(
+          AgentHandoverEditReplySchema,
+          'ai-agent',
+          { action: 'edit_handover', householdId, chatId, ...texts },
+          AGENT_LOAD_TIMEOUT_MS,
+        )
+      ).handover,
     fetchVideo: (request) =>
       invokeParsed(FetchVideoReplySchema, 'fetch-video', request, FETCH_VIDEO_TIMEOUT_MS),
     uploadMedia: async (path, photo) => {

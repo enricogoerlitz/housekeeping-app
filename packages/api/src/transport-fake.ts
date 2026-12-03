@@ -40,7 +40,9 @@ import {
   SeriesRuleSchema,
   RECIPE_LIMITS,
   sseData,
+  type AgentHandover,
   type AgentLoadReply,
+  type HandoverTexts,
   type SearchIndexReply,
   type SearchIndexRequest,
   type AgentSendRequest,
@@ -188,6 +190,9 @@ export interface FakeAi {
   agentAnswering?: (chatId: string) => boolean;
   /** Spec 0069, REQ-019: "Antwort anhalten"; nothing ran by default. */
   agentStop?: (chatId: string, answerId: string) => boolean;
+  /** Spec 0075, REQ-018: the new chat a handover makes, and the handover after "Ändern". */
+  agentHandover?: (chatId: string) => { chatId: string; title: string };
+  agentHandoverEdit?: (chatId: string, texts: HandoverTexts) => AgentHandover;
 }
 
 interface FailureRule {
@@ -4123,6 +4128,37 @@ export function createFakeServer(): FakeServer {
           if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
             throw new TransportError('permanent', 'forbidden', 403);
           return ai.agentStop ? ai.agentStop(chatId, answerId) : false;
+        }),
+      agentHandover: (householdId, chatId) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          const before = data.get(householdId) ?? {};
+          if (!isMember(userId, householdId) || !before.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.agentHandover) throw aiUnavailable();
+          const made = ai.agentHandover(chatId);
+          commit(
+            householdId,
+            before,
+            withRow(before, 'ai_chats', {
+              id: made.chatId,
+              household_id: householdId,
+              conversation_id: `conv_${made.chatId.replace(/-/g, '')}`,
+              title: made.title,
+              place_label: 'Ohne Ort',
+              created_by: userId,
+              response_ids: [],
+            }),
+          );
+          return made.chatId;
+        }),
+      agentHandoverEdit: (householdId, chatId, texts) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.agentHandoverEdit) throw aiUnavailable();
+          return ai.agentHandoverEdit(chatId, texts);
         }),
       placePreview: (request) =>
         run(userId, 'web-search', () => {
