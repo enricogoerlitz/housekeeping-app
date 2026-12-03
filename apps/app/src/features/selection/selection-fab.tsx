@@ -13,11 +13,13 @@ const FAB_GAP = 12;
 
 /**
  * The floating "Auswahl" over every list of "Erleben" and the pages of a recipe, restaurant and
- * activity (spec 0070, AC-036): with the red circle and the number of picks, none while empty. A
+ * activity (spec 0070, AC-036) and over the calendar (spec 0076, REQ-012): with the red circle and the number of picks, none while empty. A
  * tap opens the selection as a window over the page, so closing it returns to the same view,
  * place and filter; the window stands in the page's address.
  */
-export function SelectionFab(props: { page: 'rezepte' | 'rezept' | 'restaurant' | 'aktivitaet' }) {
+export function SelectionFab(props: {
+  page: 'rezepte' | 'rezept' | 'restaurant' | 'aktivitaet' | 'kalender';
+}) {
   const items = useSelectionItems();
   const address = usePageParams(props.page);
   const { isPhone } = useBreakpoint();

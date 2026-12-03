@@ -154,7 +154,7 @@ export const PAGE_PARAMS = {
   kalender: {
     ansicht: one(oneOf(values(CALENDAR_VIEW_SLUGS)), 'woche'),
     tag: one(Day),
-    fenster: one(oneOf(['tag', 'neu-eintrag', 'neu-reise', 'aus-kalender'])),
+    fenster: one(oneOf(['tag', 'neu-eintrag', 'neu-reise', 'aus-kalender', 'auswahl'])),
     eintrag: one(Uuid),
     /** A Termin of a series: the series and the day the rule gives it (spec 0041, REQ-003). */
     serie: one(Uuid),

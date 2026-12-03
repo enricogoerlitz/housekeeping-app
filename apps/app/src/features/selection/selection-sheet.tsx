@@ -1,7 +1,5 @@
 import {
   clearSelection,
-  isSelected,
-  toggleSelection,
   useActivitiesById,
   useHousehold,
   useRecipesById,
@@ -39,6 +37,8 @@ import { OwnPhoto } from '@/features/shell/own-photo';
 import { useSettings } from '@/lib/settings';
 import { afterWindowClosed } from '@/lib/url-state';
 
+import { useTakeFromSelection } from './use-take-from-selection';
+
 const KIND_LABEL: Record<SelectionItem['kind'], string> = {
   recipe: 'Rezept',
   restaurant: 'Restaurant',
@@ -55,6 +55,7 @@ const KIND_LABEL: Record<SelectionItem['kind'], string> = {
 export function SelectionSheet(props: { onClose: () => void }) {
   const online = useOnlineOnly();
   const items = useSelectionItems();
+  const remove = useTakeFromSelection();
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();
@@ -149,16 +150,6 @@ export function SelectionSheet(props: { onClose: () => void }) {
     );
   };
 
-  // Takes picks out that are still in the selection (a second device may have done it already).
-  const remove = (picks: readonly SelectionItem[]) => {
-    try {
-      for (const pick of picks) {
-        if (isSelected(items, pick.kind, pick.itemId)) toggleSelection(pick.kind, pick.itemId);
-      }
-    } catch (caught) {
-      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
-    }
-  };
   const check = useCheckWindow({
     items: rows,
     getId: (row) => row.item.id,

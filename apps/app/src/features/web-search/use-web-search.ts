@@ -76,9 +76,11 @@ export interface WebSearch {
   dictation: PromptDictation;
 }
 
-function searchMessage(error: unknown, kind: WebSearchKind, promptTab: string): string {
+function searchMessage(error: unknown, kind: WebSearchKind, promptTab: string | null): string {
   if (error instanceof OfflineError) return OFFLINE_EDIT_HINT;
-  return kind === 'recipe' ? `${UNAVAILABLE} oder nutze „${promptTab}“.` : `${UNAVAILABLE}.`;
+  return kind === 'recipe' && promptTab
+    ? `${UNAVAILABLE} oder nutze „${promptTab}“.`
+    : `${UNAVAILABLE}.`;
 }
 
 /** AC-008: where the household's restaurants and activities are. */
@@ -93,8 +95,8 @@ function useSearchCenter() {
 export function useWebSearch(
   kind: WebSearchKind,
   initialQuery = '',
-  /** The tab the hint names when the search fails: „KI-Rezept“ in „Neu“ (Nachklick 27.11., N-07). */
-  promptTab = 'Prompt',
+  /** The tab the hint names when the search fails: „KI-Rezept“ in „Neu“ (Nachklick 27.11., N-07); null without one. */
+  promptTab: string | null = 'Prompt',
 ): WebSearch {
   const near = useSearchCenter();
   const [query, setQuery] = useState(initialQuery);

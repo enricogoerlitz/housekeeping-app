@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AiError } from './ai';
 import { base64ToBytes, bytesToBase64, draftRecipeAsync, generateImagesAsync } from './ai-recipes';
 import { H, withBackend } from './backend-test-helpers';
+import { createAndPlanRecipePage, defaultEaterIds } from './commands-plan';
 import { createRecipeFromPage } from './commands-recipe-page';
 import { getData, OfflineError } from './store';
 
@@ -224,6 +225,38 @@ describe('createRecipeFromPage (spec 0040, AC-001)', () => {
       { text: 'Zimt streuen', variantId: 'f1e2d3c4-0000-4000-8000-0000000000aa' },
     ]);
     expect(getData().recipes).toHaveLength(before + 1);
+    expect(fx.server.calls.filter((call) => call.fn === 'apply_changes')).toHaveLength(1);
+  });
+
+  it('AC-020 (spec 0076): created and planned in one change, with the portions of who eats', async () => {
+    await fx.startEnrico();
+    const recipe = newRecipe({
+      id: '0b6f4f39-4a27-4cb2-9c1f-0c8f6b0e0a03',
+      kind: 'recipe',
+      title: 'Beef Wellington',
+      servings: 2,
+      createdAt: '2026-12-05T10:00:00Z',
+    });
+    const page = fillPageDraft(
+      pageDraft(recipe, []),
+      { title: recipe.title, steps: [{ text: 'Backen' }] },
+      () => 'step-1',
+    );
+    const slotId = getData().household.mealSlots[0]!.id;
+    const { entryId } = createAndPlanRecipePage(page, {
+      date: '2026-12-05',
+      slotId,
+      eaterIds: defaultEaterIds(),
+    });
+    await fx.settle();
+    expect(getData().recipes.find((candidate) => candidate.id === recipe.id)?.steps).toHaveLength(
+      1,
+    );
+    expect(getData().planEntries.find((entry) => entry.id === entryId)).toMatchObject({
+      recipeId: recipe.id,
+      date: '2026-12-05',
+      slotId,
+    });
     expect(fx.server.calls.filter((call) => call.fn === 'apply_changes')).toHaveLength(1);
   });
 

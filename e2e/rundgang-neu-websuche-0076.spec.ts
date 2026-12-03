@@ -3,13 +3,12 @@ import type { Page, Route } from '@playwright/test';
 import type { AgentStreamEvent, WebSearchReply } from '@housekeeping/core';
 
 import {
-  accessToken,
   createTestHousehold,
+  deleteTestHousehold,
   expect,
   goOffline,
-  login,
   settle,
-  supabaseFetch,
+  openInHousehold,
   test,
   tid,
   toastMessage,
@@ -20,26 +19,16 @@ import {
 // search and "Gibt es das schon?". Runs in a household of its own, deleted afterwards; the web
 // search and the recipe page are stubbed (no paid call).
 
-let household = '';
+const household = { id: '', name: `Neu ${unique()}` };
 
 test.beforeAll(async () => {
-  household = await createTestHousehold(`Neu ${unique()}`);
+  household.id = await createTestHousehold(household.name);
 });
 test.afterAll(async () => {
-  if (!household) return;
-  await supabaseFetch('/rest/v1/rpc/delete_household', {
-    method: 'POST',
-    token: await accessToken('enrico'),
-    body: { household_id: household },
-  });
+  if (household.id) await deleteTestHousehold(household.id);
 });
 
-async function start(page: Page): Promise<void> {
-  await login(page);
-  await page.goto(`/?haushalt=${household}`);
-  await expect(tid(page, 'today-screen')).toBeVisible({ timeout: 30_000 });
-  await expect(page).not.toHaveURL(/haushalt=/);
-}
+const start = (page: Page) => openInHousehold(page, household);
 
 async function choose(page: Page, item: string): Promise<void> {
   await tid(page, 'today-new').click();

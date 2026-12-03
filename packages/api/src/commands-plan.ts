@@ -23,6 +23,7 @@ import {
   type Id,
   type ISODate,
   type MealPlanEntry,
+  type PageDraft,
   type PlanEntryVariant,
   type RecipeKind,
   relabelForDay,
@@ -32,6 +33,7 @@ import {
 } from '@housekeeping/core';
 
 import { createActivity, type ActivityDraft } from './commands-activities';
+import { createRecipeFromPage } from './commands-recipe-page';
 import { createRecipe } from './commands-recipes';
 import { createRestaurant, type RestaurantDraft } from './commands-restaurants';
 import { commitEntriesWithList } from './list-additions';
@@ -640,6 +642,21 @@ export function createAndPlanRecipe(
     const recipeId = createRecipe(input);
     const entryId = addPlanEntry({ ...plan, kind: 'recipe', recipeId });
     return { recipeId, entryId };
+  });
+}
+
+/**
+ * A recipe found on the web, planned right away (spec 0076, REQ-013): every section of the page
+ * draft and the plan entry are one change.
+ */
+export function createAndPlanRecipePage(
+  page: PageDraft,
+  plan: PlanSlotInput,
+): { recipeId: Id; entryId: Id } {
+  return commit({ path: 'diff' }, () => {
+    createRecipeFromPage(page);
+    const { recipeId } = page;
+    return { recipeId, entryId: addPlanEntry({ ...plan, kind: 'recipe', recipeId }) };
   });
 }
 
