@@ -223,3 +223,10 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   Rezeptseite kam in den Verlauf, bevor das Fenster ihn verlassen hatte). Gefunden mit `rundgang-essen.spec.ts` AC-021,
   behoben mit `afterWindowClosed`. Der Test selbst suchte danach noch Kacheln mit der Rolle „Knopf“; seit Spec 0074,
   REQ-005 sind sie Links.
+
+**Nachtrag zum Durchklicken (03.12.):**
+
+- REQ-014: Die Lücke folgte der gezogenen Zeile bis zu eine Zeilenhöhe zu spät. Jetzt macht eine Zeile Platz, sobald die
+  gezogene sie halb verdeckt (`reorder-list.test.tsx`, zuerst rot). Gehalten und abgelegt: höchstens 5 px Unterschied.
+- REQ-001: „Listeneintrag“ verlor am Desktop den Cursor, wenn das Menü schon ganz eingeblendet war. REQ-004: Aktivitäten
+  stehen bei 1100 px in zwei Spalten. REQ-005: Auf dem Tablet steht neben den Kacheln nur ✨, so bleiben Stift und ⋯ sichtbar.

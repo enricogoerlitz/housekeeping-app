@@ -33,7 +33,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { bottomInset } from './bottom-inset';
 
-import { Button, IconButton } from './controls';
+import { Button, IconButton, keyboardFocusRing } from './controls';
 import type { IconName } from './icons';
 import { Text } from './primitives';
 import { sheetFrame, type SheetSize } from './sheet-size';
@@ -995,13 +995,27 @@ export function ToastHost() {
               {state.message}
             </Text>
             {state.actionLabel ? (
-              <Button
-                label={state.actionLabel}
-                variant="link"
-                size="sm"
+              // Not a `Button`: its label ignores the toast's inverted colours, and the accent on
+              // them is unreadable (in "Frisch" invisible).
+              <Pressable
                 testID="toast-action"
+                accessibilityRole="button"
+                accessibilityLabel={state.actionLabel}
                 onPress={() => store.act(state.id)}
-              />
+                style={(press) => [
+                  {
+                    minHeight: 36,
+                    justifyContent: 'center',
+                    borderRadius: theme.shape.radius.button,
+                    opacity: press.pressed ? 0.75 : 1,
+                  },
+                  keyboardFocusRing(theme, (press as { focused?: boolean }).focused),
+                ]}
+              >
+                <Text variant="smallStrong" style={{ textDecorationLine: 'underline' }}>
+                  {state.actionLabel}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         </ToneContext.Provider>

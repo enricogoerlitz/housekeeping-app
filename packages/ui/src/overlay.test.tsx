@@ -9,6 +9,8 @@ import { Button, TextField } from './controls';
 import { Text } from './primitives';
 import { Sheet, ToastHost, toast, useToastClearance } from './overlay';
 import { PageScrollContext, PageScrollControlContext, Screen } from './shell';
+import { ThemeProvider } from './theme-context';
+import { themeFamilies } from './themes';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
 function setWindow(width: number, height: number) {
@@ -452,6 +454,25 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     const alert = screen.getByRole('alert');
     expect(container.contains(alert)).toBe(false);
     expect(alert.closest('body')).toBe(document.body);
+    act(() => toast.hide());
+  });
+
+  // The toast is an inverted surface: the accent on it is unreadable, in "Frisch" it is the ground
+  // itself. The action has the page's ground as its colour, like the message.
+  it.each(
+    themeFamilies.flatMap((family) =>
+      (['light', 'dark'] as const).map((mode) => [family.id, mode] as const),
+    ),
+  )('the action is as readable as the message (%s, %s)', (themeId, mode) => {
+    render(
+      <ThemeProvider themeId={themeId} mode={mode}>
+        <ToastHost />
+      </ThemeProvider>,
+    );
+    act(() => toast.show({ message: 'Gelöscht', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    expect(getComputedStyle(screen.getByText('Rückgängig')).color).toBe(
+      getComputedStyle(screen.getByText('Gelöscht')).color,
+    );
     act(() => toast.hide());
   });
 

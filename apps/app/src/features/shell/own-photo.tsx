@@ -173,7 +173,7 @@ export function PhotoActionRow(props: {
   disabled: boolean;
   hint: string | undefined;
   onChange: () => void;
-  /** "Weiteres Foto" next to "Foto ändern" (a recipe's gallery, spec 0071, REQ-004). */
+  /** "Weiteres Foto" next to "Foto ändern" (a recipe's gallery, spec 0071, REQ-004), once there is one. */
   onAdd?: () => void;
   onShare?: () => void;
   testPrefix: string;
@@ -194,7 +194,7 @@ export function PhotoActionRow(props: {
             testID={`${props.testPrefix}-photo-change`}
           />
         ) : null}
-        {CAN_PICK_PHOTO && props.onAdd ? (
+        {CAN_PICK_PHOTO && props.hasPhoto && props.onAdd ? (
           <Button
             label="Weiteres Foto"
             icon="plus"

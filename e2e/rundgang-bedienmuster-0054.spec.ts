@@ -108,13 +108,14 @@ test.describe('desktop', () => {
   });
 });
 
-test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Zu Sammlung hinzufügen" and "Löschen"; the photo row and window keep the rest', async ({
+test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Rezept importieren" (spec 0074, REQ-009), "Zu Sammlung hinzufügen" and "Löschen"; the photo row and window keep the rest', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
   await tid(page, 'recipe-more').click();
   await expect(menuItems(page)).toHaveText([
     'Zur Auswahl hinzufügen',
+    'Rezept importieren',
     'Zu Sammlung hinzufügen',
     'Löschen',
   ]);

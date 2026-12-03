@@ -36,3 +36,14 @@ export function linkPress(
     },
   };
 }
+
+/**
+ * The press of a button inside a `linkPress` entry (the heart of a list row): the button keeps the
+ * click to itself, so the browser would follow the entry's link.
+ */
+export function pressInLink(onPress: () => void): (event: GestureResponderEvent) => void {
+  return (event) => {
+    if (Platform.OS === 'web') event.preventDefault();
+    onPress();
+  };
+}

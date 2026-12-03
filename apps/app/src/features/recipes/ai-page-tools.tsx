@@ -71,12 +71,15 @@ function offersAi(recipe: Recipe): boolean {
  */
 export function AiChangeButton(props: {
   recipe: Recipe;
+  /** Beside the list: the column on tablets has no room for the text. */
+  beside?: boolean;
   onPress: () => void;
   onWorkOut: () => void;
 }) {
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  const { bp, isPhone } = useBreakpoint();
   if (!offersAi(props.recipe)) return null;
+  const symbolOnly = isPhone || (props.beside === true && bp !== 'desktop');
   const workOut = isUnfinishedRecipe(props.recipe);
   const label = workOut ? 'Mit KI ausarbeiten' : 'Mit KI ändern';
   const testID = workOut ? 'recipe-ai-work-out' : 'recipe-ai-change-open';
@@ -88,7 +91,7 @@ export function AiChangeButton(props: {
     openKeyboardNow();
     props.onPress();
   };
-  return isPhone ? (
+  return symbolOnly ? (
     <IconButton
       icon="sparkles"
       size={44}

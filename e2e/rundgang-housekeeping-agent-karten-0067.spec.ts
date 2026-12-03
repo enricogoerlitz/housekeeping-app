@@ -157,8 +157,13 @@ test('AC-017, AC-018, decision 53, preview 28.11.: steps fold to one line; the c
   await expect(tid(page, `${card}-made-0`)).toContainText('Linsen-Dal');
 
   // "Rückgängig" takes both back and the result card goes.
+  // It is shown at once and sent afterwards: a page load before the server has it would drop it.
+  const takenBack = page.waitForResponse((response) =>
+    response.url().endsWith('/rpc/remove_contributions'),
+  );
   await tid(page, `${card}-undo`).click();
   await expect(tid(page, `${card}-entry-0-status`)).toHaveText('Auf die Liste · Zurückgenommen');
+  expect((await takenBack).ok()).toBe(true);
   await expect(tid(page, `${card}-made`)).toHaveCount(0);
   await open(page, '/liste');
   await expect(page.getByText('Eier E2E')).toHaveCount(0);

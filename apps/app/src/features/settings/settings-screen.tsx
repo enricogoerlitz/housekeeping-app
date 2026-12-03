@@ -255,7 +255,13 @@ function SyncLine() {
   // The status reads in grey; only "Jetzt abgleichen" is the link (review 0003, B-13).
   return (
     <View
-      style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}
+      style={{
+        maxWidth: '100%',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: 6,
+      }}
       testID="sync-row"
     >
       <Text variant="small" color="muted" testID="sync-status">
