@@ -13,7 +13,12 @@ import {
   nextChatTitle,
 } from '../_shared/agent-handover.gen.ts';
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
-import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
+import {
+  createRefusalFilter,
+  dataOnlyOutput,
+  isPersonMessage,
+  pageHost,
+} from '../_shared/agent-shield.gen.ts';
 import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
 import {
   agentCallKey,
@@ -62,6 +67,7 @@ import {
   CARD_TOOLS,
   draftTitled,
   lastDraft,
+  ownMessage,
   personMessages,
   runCardTool,
   runChangeTool,
@@ -785,6 +791,9 @@ async function streamTurn(
   const sources = new Map<string, ReturnType<typeof sourcesOf>[number]>();
   // The household's zone, members and slots, once per answer (AC-025).
   const base: ToolBase = await loadToolBase(client, chat.household_id, deps.now());
+  // Security check G3: options of the agent's survey she ticked are not her words.
+  const own = await ownMessage(input.message, () => foundry.items(chat.conversation_id, 'desc', 1));
+  const personal = own === input.message ? input : { ...input, message: own };
   // The kept message is asked again without new input (measured: Foundry answers it, files too).
   let items: unknown[] = input.regenerate
     ? []
@@ -836,13 +845,13 @@ async function streamTurn(
   const readKey = (name: string, args: string) =>
     UNCACHED.has(name) ? undefined : agentCallKey(name, args);
   const cardContext: CardContext = {
-    message: input.message,
+    message: own,
     emit: (extra) => {
       const shown = input.full ? extra : legacyExtra(extra);
       if (shown) emit({ type: 'extra', extra: shown });
       return shown !== undefined;
     },
-    made: { image: false, images: false },
+    made: { image: false, images: false, draftImage: false },
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
   const lastMatches = new Map<string, readonly ToolEntity[]>();
@@ -1037,7 +1046,7 @@ async function streamTurn(
           pagesAsked += 1;
           const read = await runReadPageTool(
             deps,
-            input,
+            personal,
             call,
             { before, searched, items: () => foundry.items(chat.conversation_id, 'desc', 1) },
             stepFor(call.callId),
@@ -1055,13 +1064,14 @@ async function streamTurn(
           const drafted = await runDraftTool(
             deps,
             client,
-            input,
+            personal,
             call,
             {
               emit: cardContext.emit,
               previous: previousDraft,
               earlierMessages: async () =>
                 personMessages(await foundry.items(chat.conversation_id, 'desc', 1)),
+              made: cardContext.made,
             },
             stepFor(call.callId),
           );
@@ -1102,11 +1112,13 @@ async function streamTurn(
           lastMatches.get(source),
         ),
       );
-    const nextItems = [...dataOutputs, ...again];
+    // Security check G3 (finding 5): no data the model reads carries a marker of the app.
+    const nextItems = [...dataOutputs, ...again].map(dataOnlyOutput);
     // Stopped while the tools ran: the chat is free, the next message may be in it already (and
     // closes the open calls).
     signal.throwIfAborted();
-    if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
+    if (outputs.length > 0)
+      await foundry.appendItems(chat.conversation_id, outputs.map(dataOnlyOutput));
     if (nextItems.length === 0) {
       if (shown.nudged && round.calls.length === 0)
         await forgetNudge(foundry, chat.conversation_id);

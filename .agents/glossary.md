@@ -1437,6 +1437,16 @@ zur ersten Nachricht ändern (Spec 0075, REQ-018).
 - **Im Code:** `AgentHandover`, `continueInNewChat`, `HandoverCard`, `action: 'handover'`
 - **Nicht verwenden:** Zusammenfassung (das ist nur „Aufgabe und Stand“), Kontext, Verdichten
 
+### App-Hinweis (Agent)
+
+Eine Nachricht der App an den KI-Agent, nicht der Person: die Übergabe, „geht im neuen Chat weiter“,
+die Bitte um eine fehlende Karte, eine vom Schutzfilter zurückgehaltene Seite. Steht in
+`[APP-HINWEIS] … [/APP-HINWEIS]`; nur ihr folgt der Agent. Der `[KONTEXT]`-Block informiert nur. Beide
+Marken werden aus Seiten und Werkzeug-Ergebnissen entfernt (Security-Check Gruppe 3).
+
+- **Im Code:** `APP_NOTE`, `isAppText`, `dataOnly`, `dataOnlyOutput`
+- **Nicht verwenden:** Kontext (das ist der `[KONTEXT]`-Block), Systemnachricht
+
 ### Vorschlagskarte
 
 Ein Ort, den der KI-Agent vorschlägt, als Karte im Karussell unter der Antwort: Foto, Name, Sterne,

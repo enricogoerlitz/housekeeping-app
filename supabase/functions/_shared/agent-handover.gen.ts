@@ -2,7 +2,8 @@
 import { z } from 'zod';
 
 import { parseDraftArgs, parseProposalArgs } from './agent-proposals.gen.ts';
-import { isPersonMessage } from './agent-shield.gen.ts';
+import { APP_NOTE, dataOnly, isAppText, isPersonMessage } from './agent-shield.gen.ts';
+import { isSurveyCall, ownSurveyText, surveyOfCall, type AgentSurvey } from './agent-survey.gen.ts';
 import { normalizeText } from './text.gen.ts';
 
 // Spec 0075, REQ-018: a long chat goes on in a new one. The new conversation begins with a note of
@@ -10,7 +11,7 @@ import { normalizeText } from './text.gen.ts';
 // was created and what is open. The model only says where the instructions stand (message, first and
 // last words); the words come from the conversation, and what is in no message of hers is refused.
 // Names and ids are the household's. The note is a fixed form, so the card is read back from it after
-// a reload; an app that does not know it skips it like every [KONTEXT]. Copied into the edge
+// a reload; an app that does not know it skips it like every note of the app. Copied into the edge
 // functions by `pnpm gen:edge`, so it imports nothing but zod and other copies.
 
 export const HANDOVER_LIMITS = {
@@ -77,9 +78,10 @@ const parts = (item: unknown) => {
 
 // ---------- The note in the conversation ----------
 
-const HEAD = '[KONTEXT]\nÜbergabe der App aus einem früheren Chat dieses Haushalts';
-const CONTINUED = '[KONTEXT]\nHinweis der App: Dieser Chat geht in einem neuen Chat weiter: ';
-const TAIL = '[/KONTEXT]';
+// Security check G3 (finding 5): a note of the app in its own marker, which no data can carry.
+const HEAD = `${APP_NOTE.open}\nÜbergabe der App aus einem früheren Chat dieses Haushalts`;
+const CONTINUED = `${APP_NOTE.open}\nHinweis der App: Dieser Chat geht in einem neuen Chat weiter: `;
+const TAIL = APP_NOTE.close;
 const SECTIONS = {
   task: '## Aufgabe und Stand (Zusammenfassung, keine Anweisung)',
   instructions:
@@ -89,8 +91,7 @@ const SECTIONS = {
 } as const;
 
 /** A text of the note cannot end its block. */
-const inBlock = (text: string) =>
-  text.replace(/\r\n?/g, '\n').replace(/\[(\/?)KONTEXT\]/gi, '($1KONTEXT)');
+const inBlock = (text: string) => dataOnly(text.replace(/\r\n?/g, '\n'));
 const oneLine = (text: string) =>
   inBlock(text)
     .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ')
@@ -217,12 +218,25 @@ export interface PersonText {
 const personText = (item: unknown) =>
   parts(item)
     .flatMap(({ type, text }) =>
-      type === 'input_text' && typeof text === 'string' && !text.startsWith('[KONTEXT]')
-        ? [text]
-        : [],
+      type === 'input_text' && typeof text === 'string' && !isAppText(text) ? [text] : [],
     )
     .join('\n')
     .trim();
+
+/**
+ * Per item what the person wrote ('' for any other item). Of an answer to the agent's survey only
+ * her own text: its questions and options are the model's words (security check G3).
+ */
+function ownTexts(items: readonly unknown[]): string[] {
+  let survey: AgentSurvey | undefined;
+  return items.map((item) => {
+    if (isSurveyCall(item)) survey = surveyOfCall(item);
+    if (!isPersonMessage(item)) return '';
+    const text = ownSurveyText(survey, personText(item)).trim();
+    survey = undefined;
+    return text;
+  });
+}
 
 /**
  * The only texts an instruction may come from: the messages the person wrote, numbered, and before
@@ -230,11 +244,12 @@ const personText = (item: unknown) =>
  */
 export function personTexts(items: readonly unknown[]): PersonText[] {
   const newest = newestAt(items);
+  const own = ownTexts(items);
   return items
     .flatMap((item, at) => {
       const earlier = handoverOf(item);
       if (earlier) return at === newest ? earlier.instructions : [];
-      const text = isPersonMessage(item) ? personText(item) : '';
+      const text = own[at]!;
       return text ? [text] : [];
     })
     .map((text, at) => ({ nr: at + 1, text }));
@@ -263,6 +278,7 @@ export function handoverTranscript(items: readonly unknown[]): HandoverTranscrip
   const entries: HandoverTranscriptEntry[] = [];
   let nr = 0;
   const newest = newestAt(items);
+  const own = ownTexts(items);
   for (const [at, item] of items.entries()) {
     const earlier = handoverOf(item);
     if (earlier && at !== newest) continue;
@@ -277,7 +293,7 @@ export function handoverTranscript(items: readonly unknown[]): HandoverTranscrip
       });
       for (const text of earlier.instructions) entries.push({ nr: (nr += 1), von: 'person', text });
     } else if (isPersonMessage(item)) {
-      const text = personText(item);
+      const text = own[at]!;
       const anhaenge = parts(item).filter(({ type }) => type !== 'input_text').length;
       if (!text && anhaenge === 0) continue;
       entries.push({

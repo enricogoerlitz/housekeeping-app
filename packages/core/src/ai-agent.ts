@@ -1458,7 +1458,11 @@ export function messagesFromItems(
       const parts = list(item.content).map(record);
       const text = parts
         .map((part) => (part?.type === 'input_text' ? str(part.text) : undefined) ?? '')
-        .filter((part) => part !== '' && !part.startsWith('[KONTEXT]'))
+        // The context block and a note of the app (agent-shield isAppText, APP_NOTE).
+        .filter(
+          (part) =>
+            part !== '' && !part.startsWith('[KONTEXT]') && !part.startsWith('[APP-HINWEIS]'),
+        )
         .join('\n')
         .trim();
       const attachments = Math.min(

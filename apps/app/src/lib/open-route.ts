@@ -5,6 +5,7 @@ import {
   type MapsApp,
   type RouteOpening,
 } from '@housekeeping/core';
+import { openExternalLink } from '@housekeeping/ui';
 import { Linking, Platform } from 'react-native';
 
 /** Google Maps not installed: the website opens after this long (spec 0029, AC-017). */
@@ -52,7 +53,8 @@ function launch(openingFor: (environment: { installedIosApp: boolean }) => Route
   const view = webWindow();
   const opening = openingFor({ installedIosApp: view ? installedIosApp(view) : false });
   if (opening.kind === 'new-tab' || !view) {
-    Linking.openURL(opening.url).catch(() => undefined);
+    // Security check G3: a new tab never keeps a handle on the app (noopener).
+    openExternalLink(opening.url);
     return;
   }
   const fallback = opening.fallback;

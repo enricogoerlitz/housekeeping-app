@@ -86,6 +86,20 @@ describe('readPublicPage', () => {
     expect(fake.asked).toEqual(['https://rezepte.example/robots.txt']);
   });
 
+  it('security check G3 (finding 6): a robots.txt answering 5xx counts as unreachable, 404 as none', async () => {
+    const down = deps({
+      'https://rezepte.example/robots.txt': () => new Response('down', { status: 503 }),
+      [PAGE]: html(LONG),
+    });
+    expect(await readPublicPage(PAGE, down)).toEqual({ ok: false, reason: 'unreadable' });
+    expect(down.asked).toEqual(['https://rezepte.example/robots.txt']);
+    const none = deps({
+      'https://rezepte.example/robots.txt': () => new Response('nope', { status: 404 }),
+      [PAGE]: html(LONG),
+    });
+    expect(await readPublicPage(PAGE, none)).toMatchObject({ ok: true });
+  });
+
   it('a redirect to a host that forbids it gives nothing of that page', async () => {
     const other = 'https://anders.example/geheim';
     const fake = deps({

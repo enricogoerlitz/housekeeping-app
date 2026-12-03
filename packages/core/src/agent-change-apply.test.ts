@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { recheckAction, resolveAction, type ProposalData } from './agent-apply';
+import { preselected, recheckAction, resolveAction, type ProposalData } from './agent-apply';
 import type { ChangeEntity } from './agent-changes';
 import type { AgentAction } from './agent-proposals';
 import type { Activity, Article, MealPlanEntry, Recipe, Trip } from './types';
@@ -269,5 +269,50 @@ describe('spec 0069 REQ-006: a change of any field in the household’s data', (
     const later = { ...data, activities: [{ ...zoo, address: 'Neu 1' }] };
     expect(recheckAction(action, seen, data).result).toBe('ok');
     expect(recheckAction(action, seen, later).result).toBe('stale');
+  });
+});
+
+describe('security check G3 (finding 1): a change that empties or redirects is destructive', () => {
+  const linked = {
+    ...data,
+    activities: [
+      {
+        ...zoo,
+        description: 'Großer Zoo',
+        websiteUrl: 'https://zoo.example/start',
+        mapsUrl: 'https://maps.google.com/?q=Zoo',
+      },
+    ],
+  };
+  const at = (fields: [string, string][]) =>
+    resolveAction(change('activity', 'zoo', fields), linked);
+
+  it('emptying a filled text field is destructive', () => {
+    expect(at([['description', '']]).destructive).toBe(true);
+    expect(at([['description', 'Kleiner Zoo']]).destructive).toBe(false);
+  });
+
+  it('a link to another host is destructive, the same host over https is not', () => {
+    expect(at([['website', 'https://evil.example/zoo']]).destructive).toBe(true);
+    expect(at([['maps_url', 'https://maps.evil.example/?q=Zoo']]).destructive).toBe(true);
+    expect(at([['website', 'https://ZOO.example/tickets']]).destructive).toBe(false);
+    expect(at([['website', 'http://zoo.example/tickets']]).destructive).toBe(true);
+  });
+
+  it('a link over plain http is destructive, also one added to a recipe', () => {
+    const recipe = (value: string) =>
+      resolveAction(change('recipe', 'a', [['add_link', value]], 'Gericht a'), data);
+    expect(recipe('http://rezepte.example/a').destructive).toBe(true);
+    expect(recipe('https://rezepte.example/a').destructive).toBe(false);
+  });
+
+  it('only rows on screen are preselected, never a delete or a destructive change', () => {
+    const action = change('activity', 'zoo', [['description', 'x']]);
+    const plain = resolveAction(action, linked);
+    const emptied = at([['description', '']]);
+    expect(preselected(action, plain, true)).toBe(true);
+    expect(preselected(action, plain, false)).toBe(false);
+    expect(preselected(action, emptied, true)).toBe(false);
+    expect(preselected({ kind: 'remove_from_list', name: 'Milch' }, plain, true)).toBe(false);
   });
 });

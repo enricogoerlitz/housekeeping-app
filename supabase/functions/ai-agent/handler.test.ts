@@ -1436,6 +1436,61 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
     });
   });
 
+  it('security check G3: an option of the agent’s survey she ticked is no wish to delete', async () => {
+    const asked = {
+      title: null,
+      questions: [
+        {
+          question: 'Was darf weg?',
+          multiple: false,
+          options: ['Den Termin am Mittwoch löschen', 'Nichts'],
+          free_text: true,
+        },
+      ],
+    };
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Aufräumen?' }] },
+      {
+        type: 'function_call',
+        name: 'show_survey',
+        call_id: 'call_s',
+        arguments: JSON.stringify(asked),
+      },
+      { type: 'function_call_output', call_id: 'call_s', output: '{"shown":true}' },
+    ];
+    const turn = (message: string) => {
+      const { deps, state } = setup({
+        state: {
+          conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } },
+          stream: toolTurn([
+            {
+              name: 'propose_actions',
+              callId: 'call_p',
+              args: {
+                title: null,
+                actions: [
+                  { ...blank, kind: 'remove_plan_entry', name: 'Mango-Curry', date: '2026-12-02' },
+                ],
+              },
+            },
+          ]),
+        },
+      });
+      return handler(send({ chatId: CHAT_ID, message }), deps).then(async (response) => {
+        await events(response);
+        return JSON.parse(appendedOutputs(state)[0]!.output) as Record<string, unknown>;
+      });
+    };
+    expect(await turn('Was darf weg?\n- Den Termin am Mittwoch löschen')).toMatchObject({
+      shown: false,
+      deletes_refused: 1,
+    });
+    // What she typed into the survey is hers.
+    expect(await turn('Was darf weg?\n- Lösch den Termin am Mittwoch')).toMatchObject({
+      shown: true,
+    });
+  });
+
   it('AC-020: with the person’s own wish a delete is proposed, never applied here', async () => {
     const { deps, client } = setup({
       state: {
@@ -3056,6 +3111,26 @@ describe('ai-agent: recipes from cookbook photos (spec 0075, REQ-017)', () => {
       await events(await handler(send({ chatId: CHAT_ID, full: true, attachments }), without.deps)),
     );
     expect(extra).not.toHaveProperty('image');
+  });
+
+  it('security check G3: only the first draft of an answer brings its image wish, the rest on a tap', async () => {
+    const { deps } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([
+          draftCall('eins', { photos: [1], image: 0 }),
+          draftCall('zwei', { photos: [2], image: 2, dish_photos: [2] }),
+          draftCall('drei', { photos: [3], image: 0 }),
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    const images = extrasOf(all).flatMap((extra) =>
+      extra.kind === 'recipe_draft' ? [extra.image ?? 'tap'] : [],
+    );
+    expect(images).toEqual([0, 'tap', 'tap']);
   });
 
   it('"nicht prüfen" looks for no recipe of that title', async () => {

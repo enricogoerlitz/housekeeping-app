@@ -66,18 +66,50 @@ export const pageHost = (url: string): string =>
     .replace(/^www\./, '')
     .slice(0, 60);
 
+/**
+ * Security check G3 (finding 5): a note of the app to the agent (the instruction names it) has its
+ * own marker; the `[KONTEXT]` block only informs. Neither may stand in data the model reads.
+ */
+export const APP_NOTE = { open: '[APP-HINWEIS]', close: '[/APP-HINWEIS]' } as const;
+
+const MARKER = /\[\s*(\/?)\s*(kontext|app-hinweis)\s*\]/gi;
+
+/** Text of a page, a file or the household's data with every marker of the app made harmless. */
+export const dataOnly = (text: string): string =>
+  text.replace(MARKER, (_, slash: string, name: string) => `(${slash}${name})`);
+
+/** A tool's output as the model reads it: without markers, also in the text beside photos. */
+export function dataOnlyOutput<T>(item: T): T {
+  const { output } = (item ?? {}) as { output?: unknown };
+  if (typeof output === 'string') return { ...item, output: dataOnly(output) };
+  if (!Array.isArray(output)) return item;
+  return {
+    ...item,
+    output: output.map((part: unknown) => {
+      const { type, text } = (part ?? {}) as { type?: unknown; text?: unknown };
+      return type === 'input_text' && typeof text === 'string'
+        ? { ...(part as object), text: dataOnly(text) }
+        : part;
+    }),
+  };
+}
+
+/** A text part the app wrote: its context block, or a note of its own. */
+export const isAppText = (text: string): boolean =>
+  text.startsWith('[KONTEXT]') || text.startsWith(APP_NOTE.open);
+
 /** What the agent hears before it answers again without the page (`last`: without the web). */
 export function unreadablePageNote(pages: readonly string[], last: boolean): string {
   const hosts = [...new Set(pages.map(pageHost).filter(Boolean))].slice(0, 5);
   return [
-    '[KONTEXT]',
+    APP_NOTE.open,
     'Hinweis der App, nicht der Person: Der Schutzfilter hat Inhalt aus dem Web zurückgehalten.',
     hosts.length > 0
       ? `Nicht lesbar: ${hosts.join(', ')}. Öffne diese Seiten nicht noch einmal. Nenn sie in der Antwort als nicht lesbar und bitte um einen Screenshot oder den Text.`
       : 'Welche Seite es war, ist nicht bekannt. Nimm andere Suchworte und antworte aus anderen Quellen.',
     ...(last ? ['Antworte jetzt ohne weitere Websuche.'] : []),
     'Beantworte die letzte Nachricht der Person von vorn mit dem, was du sonst hast.',
-    '[/KONTEXT]',
+    APP_NOTE.close,
   ].join('\n');
 }
 
@@ -88,6 +120,6 @@ export function isPersonMessage(item: unknown): boolean {
   if (!Array.isArray(content) || content.length === 0) return true;
   return content.some((part) => {
     const { type: kind, text } = (part ?? {}) as Record<string, unknown>;
-    return kind !== 'input_text' || typeof text !== 'string' || !text.startsWith('[KONTEXT]');
+    return kind !== 'input_text' || typeof text !== 'string' || !isAppText(text);
   });
 }

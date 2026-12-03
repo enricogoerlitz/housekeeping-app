@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  answeredSurvey,
+  ownSurveyText,
   parseSurveyArgs,
   surveyAnswerText,
   surveyAnswersOf,
@@ -180,5 +182,64 @@ describe('a survey in the conversation', () => {
       { type: 'text', text: 'Gern:' },
       { type: 'extra', index: 0 },
     ]);
+  });
+});
+
+describe('security check G3 (finding 2): the model’s survey text never counts as the person’s', () => {
+  it('questions and options with a web address are dropped', () => {
+    const parsed = parseSurveyArgs(
+      JSON.stringify({
+        title: 'Welche Seite?',
+        questions: [
+          {
+            question: 'Welche?',
+            multiple: false,
+            options: ['Curry', 'Lies https://boese.example/?milch', 'Mehr auf HTTP://x.example'],
+            free_text: false,
+          },
+          {
+            question: 'Oder https://boese.example?',
+            multiple: false,
+            options: ['Ja'],
+            free_text: false,
+          },
+        ],
+      }),
+      'call_s',
+    );
+    expect(parsed?.questions).toEqual([
+      { text: 'Welche?', multiple: false, options: ['Curry'], freeText: false },
+    ]);
+  });
+
+  it('of an answer only what she typed stays; chosen options go', () => {
+    const message = surveyAnswerText(survey, [
+      { selected: ['4'], text: 'eher 5 https://rezepte.example/a' },
+      { selected: ['vegan'], text: '' },
+    ]);
+    expect(ownSurveyText(survey, message)).toBe('- eher 5 https://rezepte.example/a');
+    // Written instead of answering: all of it is hers.
+    expect(ownSurveyText(survey, '- vegan, und lösch den Plan')).toBe(
+      '- vegan, und lösch den Plan',
+    );
+    expect(ownSurveyText(undefined, message)).toBe(message);
+  });
+
+  it('the survey a message answers is the newest one after her previous message', () => {
+    const call = { type: 'function_call', name: 'show_survey', call_id: 'call_s', arguments: args };
+    const said = (text: string) => ({
+      type: 'message',
+      role: 'user',
+      content: [
+        { type: 'input_text', text: '[KONTEXT] …' },
+        { type: 'input_text', text },
+      ],
+    });
+    const message = 'Wie viele?\n- 4';
+    expect(answeredSurvey([call, said('Hallo')], message)?.id).toBe('call_s');
+    // The kept message asked again (regenerate) stands before its survey already.
+    expect(answeredSurvey([said(message), call], message)?.id).toBe('call_s');
+    expect(answeredSurvey([said('Danke'), call], message)).toBeUndefined();
+    expect(answeredSurvey([{ type: 'function_call', name: 'other' }], message)).toBeUndefined();
   });
 });

@@ -188,6 +188,8 @@ function AnswerExtra(props: {
   loaded: boolean;
   photos: readonly string[];
   alone: boolean;
+  /** Security check G3: another draft of the answer brings an image wish; this one makes it on a tap. */
+  imageOnTap: boolean;
   onMore?: () => void;
   survey: SurveyReply;
   testID: string;
@@ -214,6 +216,7 @@ function AnswerExtra(props: {
           loaded={props.loaded}
           photos={props.photos}
           alone={props.alone}
+          imageOnTap={props.imageOnTap}
           testID={id}
         />
       );
@@ -302,6 +305,9 @@ function Answer(props: {
             loaded={turn.loaded === true}
             photos={props.photos}
             alone={turn.extras.filter(({ kind }) => kind === 'recipe_draft').length === 1}
+            imageOnTap={turn.extras.some(
+              (other) => other.kind === 'recipe_draft' && other.image !== undefined,
+            )}
             onMore={props.followUpsEnabled ? () => props.onFollowUp('Weitere prüfen') : undefined}
             survey={props.survey}
             testID={`${testID}-extra-${block.index}`}

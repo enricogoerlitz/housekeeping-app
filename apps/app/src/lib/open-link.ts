@@ -1,4 +1,4 @@
-import { parseMapsLink } from '@housekeeping/core';
+import { isMapsLink } from '@housekeeping/core';
 import { openByLink, openExternalLink } from '@housekeeping/ui';
 
 import { installedIosApp, openMaps, webWindow } from './open-route';
@@ -10,7 +10,7 @@ import { installedIosApp, openMaps, webWindow } from './open-route';
  * map app there (spec 0069, REQ-014).
  */
 export function openLink(url: string): void {
-  if (parseMapsLink(url)) {
+  if (isMapsLink(url)) {
     openMaps(url);
     return;
   }

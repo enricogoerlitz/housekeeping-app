@@ -624,6 +624,19 @@ function line(entity: ChangeEntity, field: string, value: string, before: string
   return `${label}: ${shown(value)}${before ? ` statt ${shown(before)}` : ''}`;
 }
 
+const hostOf = (url: string) =>
+  (/^https?:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(url)?.[1] ?? '').toLowerCase();
+
+/**
+ * Security check G3, finding 1: emptying a filled field, a link over plain http or a link to
+ * another host than the one it replaces is never ticked with the others.
+ */
+function destroys(entity: ChangeEntity, field: string, value: string, now: string): boolean {
+  if (value === '') return now !== '';
+  if (CHANGE_FIELDS[entity][field]?.check.type !== 'link') return false;
+  return !/^https:\/\//i.test(value) || (now !== '' && hostOf(now) !== hostOf(value));
+}
+
 interface Found<Row> {
   row: Row | undefined;
   title: string;
@@ -657,6 +670,7 @@ function build<Row, Patch extends object>(
       problem ??= error.message;
     }
     lines.push(line(entity, field, value, before?.(field, value) ?? now));
+    if (destroys(entity, field, value, now)) entry.destructive = true;
   }
   const detail = [...(found.row ? [] : ['Neu anlegen']), ...lines].join(' · ');
   if (problem) return { ...entry, detail, problem, seen };

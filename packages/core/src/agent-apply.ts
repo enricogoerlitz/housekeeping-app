@@ -1,5 +1,5 @@
 import { resolveChange, type ChangeCommand } from './agent-change-apply';
-import type { AgentAction } from './agent-proposals';
+import { isDeleteKind, type AgentAction } from './agent-proposals';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, relativeDayLabel, weekdayShort, weekdayLong } from './dates';
@@ -493,6 +493,16 @@ export const isWorkOut = (
 export function applyLabel(count: number): string {
   return `${count} übernehmen`;
 }
+
+/**
+ * Security check G3, finding 1: ticked from the start is only a row on screen that neither
+ * deletes nor empties or redirects anything; "Alle zeigen" ticks the rows it brings in.
+ */
+export const preselected = (action: AgentAction, entry: ResolvedEntry, onScreen: boolean) =>
+  onScreen && !isDeleteKind(action.kind) && !entry.destructive;
+
+/** The line at a row that empties a field or changes a link to another address. */
+export const DESTRUCTIVE_HINT = 'Leert ein Feld oder ändert einen Link – prüf es';
 
 /** The hint at an entry that changed meanwhile (REQ-009). */
 export const STALE_HINT = 'Inzwischen geändert – prüf es und wähl es neu';
