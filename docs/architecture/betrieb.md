@@ -658,6 +658,13 @@ leert nie. Lokal: `pnpm --filter @housekeeping/foundry agents --purge-conversati
 `FOUNDRY_PROJECT_ENDPOINT` und `FOUNDRY_SUBSCRIPTION` wie oben). Conversations von vor Spec 0067
 tragen kein `env` und bleiben; sie lassen sich über `household_id` zuordnen.
 
+**Serper ohne Guthaben:** Ist das Konto bei Serper.dev leer, antwortet es mit HTTP 400 „Not enough
+credits“. Die Functions loggen dann `web_search_provider_failed` mit `code: serper_no_credits`
+(sonst nur den Status). Folgen: Die Websuche des Rezept-Assistenten weicht auf Brave aus; im
+KI-Agent kommen Ortskarten ohne Sterne, Foto und Website, und „Zeig echte Bilder“ scheitert (der Agent
+sagt das in einem Satz). Abhilfe: Guthaben bei Serper.dev aufladen (Enrico); der Schlüssel
+`SERPER_API_KEY` bleibt gleich, nichts ist neu auszuliefern.
+
 ## Schlüsselwechsel
 
 Bei Verdacht auf Abfluss sofort, sonst zum Ablaufdatum. Immer: neuen Wert setzen, einen Lauf

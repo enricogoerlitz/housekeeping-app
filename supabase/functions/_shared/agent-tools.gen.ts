@@ -827,6 +827,11 @@ const listRecipes: ListTool = {
       type: 'date',
       description: 'zuletzt gekocht vor diesem Tag oder nie',
     },
+    // Answer quality 03.12. (M02): the model counted 59 of 77 rows instead of 62; `total` counts.
+    cooked: {
+      type: 'boolean',
+      description: 'schon gekocht (bis heute); false = noch nie gekocht, total zählt sie',
+    },
     favorite: { type: 'boolean', description: 'Favorit von mindestens einem Mitglied' },
     unfinished: { type: 'boolean', description: 'unfertig: ohne Zutaten und ohne Schritte' },
     has_photo: PHOTO_PARAM,
@@ -950,6 +955,8 @@ const listRecipes: ListTool = {
     (typeof args.cooked_before !== 'string' ||
       item.last_cooked_on === null ||
       String(item.last_cooked_on) < args.cooked_before) &&
+    (typeof args.cooked !== 'boolean' ||
+      (item.last_cooked_on !== null || (num(item.cooked_count) ?? 0) > 0) === args.cooked) &&
     (typeof args.favorite !== 'boolean' ||
       strings(item.favorite_of).length > 0 === args.favorite) &&
     (typeof args.unfinished !== 'boolean' || item.unfinished === args.unfinished) &&
@@ -1024,6 +1031,7 @@ const listRecipes: ListTool = {
       ? [{ short: `bis ${args.max_minutes} Min.`, long: `höchstens ${args.max_minutes} Minuten` }]
       : []),
     ...dateLabel(args.cooked_before, 'nicht gekocht seit', 'zuletzt gekocht vor'),
+    ...booleanLabel(args.cooked, 'gekocht', 'nie gekocht', 'gekocht'),
     ...booleanLabel(args.favorite, 'Favorit', 'kein Favorit', 'Favorit'),
     ...booleanLabel(args.unfinished, 'unfertig', 'fertig', 'unfertig'),
     ...photoLabel(args),

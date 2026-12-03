@@ -205,9 +205,10 @@ export async function runImagesTool(
   call: { callId: string; args: string },
   context: CardContext,
   stepId: string,
-): Promise<{ output: string; step: AgentStep }> {
+): Promise<{ output: string; step: AgentStep; shown: boolean }> {
   const query = parseImageArgs(call.args, AGENT_PROPOSAL_LIMITS.query);
   const failed = (error: string, detail: string) => ({
+    shown: false,
     output: json({ error }),
     step: {
       id: stepId,
@@ -247,7 +248,11 @@ export async function runImagesTool(
       ...(query.name ? { name: query.name } : {}),
     });
   const output = imagesOutput(images);
-  return { output, step: proposalStep('show_images', call.args, output, stepId)! };
+  return {
+    output,
+    step: proposalStep('show_images', call.args, output, stepId)!,
+    shown: images.length > 0,
+  };
 }
 
 /** The newest draft among conversation items (newest first), of that title when there is one. */

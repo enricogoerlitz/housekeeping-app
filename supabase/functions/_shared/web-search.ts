@@ -123,7 +123,15 @@ async function request(
     throw new ProviderFailed();
   }
   if (reply.status !== 200) {
-    console.error('web_search_provider_failed', { provider, status: reply.status });
+    // Operations 03.12.: an empty Serper account answers 400 "Not enough credits"; its own code
+    // tells it from a broken request in the logs (docs/architecture/betrieb.md).
+    const noCredits =
+      provider === 'serper' && reply.status === 400 && /not enough credits/i.test(reply.text);
+    console.error('web_search_provider_failed', {
+      provider,
+      status: reply.status,
+      ...(noCredits ? { code: 'serper_no_credits' } : {}),
+    });
     throw new ProviderFailed(reply.status);
   }
   try {

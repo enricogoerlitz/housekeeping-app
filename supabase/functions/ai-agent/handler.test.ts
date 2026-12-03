@@ -229,7 +229,10 @@ function foundry(state: FoundryState): typeof fetch {
       });
     }
     if (path === '/responses' && method === 'POST') {
-      return state.stream ? state.stream() : sse(turnEvents());
+      if (state.stream) return state.stream();
+      // After the cards the model runs once more (answer quality 03.12.) and has nothing to add.
+      const first = state.calls.filter((call) => call.url.endsWith('/responses')).length === 1;
+      return sse(first ? turnEvents() : [{ type: 'response.completed', response: {} }]);
     }
     return new Response('unexpected', { status: 599 });
   };
@@ -417,13 +420,13 @@ describe('ai-agent: send', () => {
       metadata: { household_id: HOUSEHOLD_ID, app: 'housekeeping', env: 'local' },
     });
 
-    // AC-037: exactly one output per call_id, carrying the enrichment (decision 11).
-    const appended = calls(state, 'POST', '/conversations/conv_new/items');
-    expect(appended).toHaveLength(1);
-    expect(appended[0]?.body).toMatchObject({
-      items: [{ type: 'function_call_output', call_id: 'call_1' }],
-    });
-    expect(JSON.stringify(appended[0]?.body)).toContain('cid=123');
+    // AC-037: exactly one output per call_id, carrying the enrichment (decision 11); since the
+    // answer quality 03.12. it goes to the model, which may write on after the cards.
+    expect(calls(state, 'POST', '/conversations/conv_new/items')).toEqual([]);
+    expect(outputsOf(state, 1)).toEqual([
+      expect.objectContaining({ type: 'function_call_output', call_id: 'call_1' }),
+    ]);
+    expect(outputOf(state, 'call_1')).toContain('cid=123');
 
     expect(client.rpcCalls).toEqual([
       {
@@ -1342,6 +1345,17 @@ const writes = (client: ReturnType<typeof setup>['client']) =>
         ].includes(fn),
     );
 
+/** A card tool's output: appended beside the runs, or – failed (answer quality 03.12.) – sent to the model. */
+const outputOf = (state: FoundryState, callId: string) =>
+  [
+    ...calls(state, 'POST', '/items').flatMap(
+      (call) => (call.body as { items?: Sent['input'] }).items ?? [],
+    ),
+    ...calls(state, 'POST', `${PROJECT}/openai/v1/responses`).flatMap(
+      (call) => (call.body as Sent).input ?? [],
+    ),
+  ].find((item) => item.call_id === callId)?.output ?? '';
+
 const appendedOutputs = (state: FoundryState) =>
   (
     calls(state, 'POST', '/conversations/conv_old/items').at(-1)?.body as {
@@ -1430,7 +1444,7 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
       await handler(send({ chatId: CHAT_ID, message: 'Fass mir die Seite zusammen' }), deps),
     );
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputOf(state, 'call_p'))).toMatchObject({
       shown: false,
       deletes_refused: 2,
     });
@@ -1478,7 +1492,7 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
       });
       return handler(send({ chatId: CHAT_ID, message }), deps).then(async (response) => {
         await events(response);
-        return JSON.parse(appendedOutputs(state)[0]!.output) as Record<string, unknown>;
+        return JSON.parse(outputOf(state, 'call_p')) as Record<string, unknown>;
       });
     };
     expect(await turn('Was darf weg?\n- Den Termin am Mittwoch löschen')).toMatchObject({
@@ -1745,7 +1759,7 @@ describe('ai-agent: images (spec 0067, REQ-011)', () => {
     });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([{ kind: 'image', id: 'call_i1', prompt: 'Dal', for: 'draft' }]);
-    expect(JSON.parse(appendedOutputs(state)[1]!.output)).toEqual({
+    expect(JSON.parse(outputOf(state, 'call_i2'))).toEqual({
       error: 'one_image_per_answer',
     });
     // The function calls no image model: the app asks ai-image for the photo.
@@ -1969,7 +1983,8 @@ describe('ai-agent: editing a sent message (spec 0067, preview feedback 28.11.)'
     expect(response.status).toBe(200);
     await events(response);
     expect(calls(state, 'DELETE', '/items/')).toEqual([]);
-    expect(calls(state, 'POST', '/responses')).toHaveLength(1);
+    // The answer and, after its cards, one more run (answer quality 03.12.).
+    expect(calls(state, 'POST', '/responses')).toHaveLength(2);
   });
 
   describe('spec 0075, REQ-013: regenerating', () => {
@@ -2675,19 +2690,19 @@ describe('ai-agent: a variant from the chat (spec 0067, step C)', () => {
     const { deps, state } = changeTurn({ id: FOREIGN_RECIPE, name: 'Pho', wish: 'vegan' });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toEqual({ error: 'recipe_not_found' });
+    expect(JSON.parse(outputOf(state, 'call_v'))).toEqual({ error: 'recipe_not_found' });
   });
 
   it('an unfinished recipe is worked out instead; invalid arguments say so', async () => {
     const dal = changeTurn({ id: DAL, name: 'Linsen-Dal', wish: 'vegan' });
     const all = await events(await handler(send({ chatId: CHAT_ID }), dal.deps));
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(dal.state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputOf(dal.state, 'call_v'))).toMatchObject({
       error: 'unfinished',
     });
     const broken = changeTurn({ id: LASAGNE, name: 'Lasagne', wish: '' });
     await events(await handler(send({ chatId: CHAT_ID }), broken.deps));
-    expect(JSON.parse(appendedOutputs(broken.state)[0]!.output)).toEqual({
+    expect(JSON.parse(outputOf(broken.state, 'call_v'))).toEqual({
       error: 'invalid_arguments',
     });
   });
@@ -3271,6 +3286,120 @@ describe('ai-agent: a survey (spec 0069, REQ-027)', () => {
     });
     const all = await events(await handler(send({ chatId: CHAT_ID, surveys: true }), deps));
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toEqual({ error: 'invalid_arguments' });
+    expect(JSON.parse(outputOf(state, 'call_s'))).toEqual({ error: 'invalid_arguments' });
+  });
+});
+
+describe('ai-agent: answer quality 03.12. (tool errors, text around place cards)', () => {
+  const runs = (state: FoundryState) => calls(state, 'POST', `${PROJECT}/openai/v1/responses`);
+  const textOf = (all: AgentStreamEvent[]) =>
+    all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+
+  it('G04: a failing image search goes back to the model, whose sentence ends the answer', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'show_images',
+            callId: 'call_s',
+            args: { query: 'Shakshuka', for: null, name: null },
+          },
+        ]),
+        routes: { 'https://google.serper.dev/images': () => new Response('x', { status: 500 }) },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(runs(state)).toHaveLength(2);
+    expect(outputsOf(state, 1)).toEqual([
+      expect.objectContaining({ call_id: 'call_s', output: '{"error":"images_unavailable"}' }),
+    ]);
+    expect(textOf(all)).toBe('Am Samstag gibt es Mango-Curry.');
+    expect(all.at(-1)).toEqual({ type: 'done' });
+  });
+
+  it('G04: after a failed tool the sentence that offers another way is not nudged into a card', async () => {
+    let round = 0;
+    const { deps, state } = setup({
+      state: {
+        stream: () => {
+          round += 1;
+          if (round === 1)
+            return toolTurn([
+              {
+                name: 'show_images',
+                callId: 'call_s',
+                args: { query: 'x', for: null, name: null },
+              },
+            ])();
+          return sse([
+            { type: 'response.created', response: { id: 'resp_2' } },
+            { type: 'response.output_text.delta', delta: 'Ich zeige dir gern ein erzeugtes Foto.' },
+            { type: 'response.output_item.done', item: { type: 'message' } },
+            { type: 'response.completed', response: { id: 'resp_2' } },
+          ]);
+        },
+        routes: { 'https://google.serper.dev/images': () => new Response('x', { status: 500 }) },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(textOf(all)).toBe('Ich zeige dir gern ein erzeugtes Foto.');
+    expect(runs(state)).toHaveLength(2);
+  });
+
+  it('G04: an image search without hits is told to the model as well', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'show_images', callId: 'call_s', args: { query: 'xyz', for: null, name: null } },
+        ]),
+        routes: {
+          'https://google.serper.dev/images': () =>
+            new Response(JSON.stringify({ images: [] }), { status: 200 }),
+        },
+      },
+    });
+    await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(runs(state)).toHaveLength(2);
+  });
+
+  it('G04: a broken proposal (error) gets a text round; a shown card none', async () => {
+    const broken = setup({
+      state: {
+        stream: toolTurn([{ name: 'propose_actions', callId: 'call_p', args: { actions: 'x' } }]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), broken.deps));
+    expect(runs(broken.state)).toHaveLength(2);
+    expect(textOf(all)).toBe('Am Samstag gibt es Mango-Curry.');
+  });
+
+  it('W03, AC-031: after the place cards the model writes on; its text stands after them', async () => {
+    let round = 0;
+    const { deps, state } = setup({
+      state: {
+        stream: () => {
+          round += 1;
+          if (round === 1) return sse(turnEvents());
+          return sse([
+            { type: 'response.created', response: { id: 'resp_q' } },
+            { type: 'response.output_item.added', item: { type: 'message' } },
+            { type: 'response.output_text.delta', delta: 'Wann wollt ihr los?' },
+            { type: 'response.output_item.done', item: { type: 'message' } },
+            { type: 'response.completed', response: { id: 'resp_q' } },
+          ]);
+        },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const order = all.flatMap((event) =>
+      event.type === 'text' ? ['text'] : event.type === 'cards' ? ['cards'] : [],
+    );
+    expect(order.filter((part, at) => part !== order[at - 1])).toEqual(['text', 'cards', 'text']);
+    expect(textOf(all)).toBe('Drei Häuser. Gute Wahl.\n\nWann wollt ihr los?');
+    // The enrichment goes to the model as the call's output, not appended beside the runs.
+    expect(outputsOf(state, 1)).toEqual([expect.objectContaining({ call_id: 'call_1' })]);
+    expect(outputsOf(state, 1)[0]?.output).toContain('cid=123');
+    expect(calls(state, 'POST', '/conversations/conv_old/items')).toHaveLength(0);
+    expect(runs(state)).toHaveLength(2);
   });
 });
