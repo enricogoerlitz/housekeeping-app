@@ -31,6 +31,7 @@ import { IconButton, keyboardFocusRing, keyboardFocus } from './controls';
 import { haptic } from './haptics';
 import { List, ListRow } from './lists';
 import { Icon, Text } from './primitives';
+import { reorderScroll, type ReorderScroll } from './reorder-scroll';
 import { useTheme } from './theme-context';
 import { ariaRef, mergeRefs } from './hint';
 
@@ -100,7 +101,8 @@ interface DragState {
   /** Where it would land (index without the dragged row). */
   to: SharedValue<number>;
   dy: SharedValue<number>;
-  height: SharedValue<number>;
+  /** The room the dragged row takes in the list: its height and the theme's gap to the next. */
+  room: SharedValue<number>;
 }
 
 /** Final index of a row whose centre is at `center`, from the rows' measured layouts. */
@@ -116,12 +118,30 @@ function dropIndex(
   return index;
 }
 
-/** How far the dragged row travels to its new place: the heights of the rows it passes. */
-function travel(layouts: readonly { height: number }[], from: number, to: number): number {
-  let distance = 0;
-  if (to > from) for (let i = from + 1; i <= to; i++) distance += layouts[i]?.height ?? 0;
-  else for (let i = to; i < from; i++) distance -= layouts[i]?.height ?? 0;
-  return distance;
+/** How far the dragged row travels to its new place, up to the far edge of the row it passes. */
+function travel(layouts: readonly Layout[], from: number, to: number): number {
+  const own = layouts[from];
+  const target = layouts[to];
+  if (!own || !target) return 0;
+  return to > from ? target.y + target.height - own.y - own.height : target.y - own.y;
+}
+
+/** The distance the theme leaves between two rows ("Frisch" lays them out as tiles). */
+function gapOf(layouts: readonly Layout[]): number {
+  const [first, second] = layouts;
+  return first && second ? Math.max(0, second.y - first.y - first.height) : 0;
+}
+
+/**
+ * Where a row stands now. On the web onLayout reports a new size but not a new place, so after a
+ * reorder the stored one is old (spec 0076, REQ-014): the element itself knows, without the offsets
+ * of an animation that still runs. Native reports every move.
+ */
+function layoutOf(node: unknown, reported: Layout | undefined): Layout {
+  if (Platform.OS === 'web' && node instanceof HTMLElement) {
+    return { y: node.offsetTop, height: node.offsetHeight };
+  }
+  return reported ?? { y: 0, height: 0 };
 }
 
 /**
@@ -135,12 +155,13 @@ export function ReorderList<T extends ReorderListItem>(props: ReorderListProps<T
   const from = useSharedValue(-1);
   const to = useSharedValue(-1);
   const dy = useSharedValue(0);
-  const height = useSharedValue(0);
-  const drag: DragState = { from, to, dy, height };
+  const room = useSharedValue(0);
+  const drag: DragState = { from, to, dy, room };
   // Measured rows by key and the shown order; the drag reads both when it starts.
   const layouts = useSharedValue<Record<string, Layout>>({});
   const keys = useSharedValue<string[]>([]);
   const handles = useRef(new Map<string, HostInstance>());
+  const [rowNodes] = useState(() => new Map<string, HostInstance>());
   const [focusKey, setFocusKey] = useState<string | undefined>();
   const order = props.items.map((item) => item.key).join('\n');
 
@@ -195,6 +216,7 @@ export function ReorderList<T extends ReorderListItem>(props: ReorderListProps<T
           drag={drag}
           layouts={layouts}
           keys={keys}
+          rowNodes={rowNodes}
           registerHandle={(node) => {
             if (node) handles.current.set(item.key, node);
             else handles.current.delete(item.key);
@@ -222,6 +244,7 @@ interface ReorderRowProps {
   drag: DragState;
   layouts: SharedValue<Record<string, Layout>>;
   keys: SharedValue<string[]>;
+  rowNodes: Map<string, HostInstance>;
   registerHandle: (node: HostInstance | null) => void;
   onMove: (toIndex: number, via: 'drag' | 'button' | 'key') => void;
   labels: ReorderListLabels;
@@ -235,8 +258,8 @@ interface ReorderRowProps {
 function ReorderRow(props: ReorderRowProps) {
   const theme = useTheme();
   const reduced = useReducedMotion();
-  const { from, to, dy, height } = props.drag;
-  const { layouts, keys, registerHandle } = props;
+  const { from, to, dy, room } = props.drag;
+  const { layouts, keys, rowNodes, registerHandle } = props;
   const ownIndex = useSharedValue(props.index);
   const enabled = useSharedValue(!props.disabled);
   const [focused, setFocused] = useState(false);
@@ -262,9 +285,24 @@ function ReorderRow(props: ReorderRowProps) {
     return () => clearTimeout(timer);
   }, [landing, reduced]);
 
-  const [responder] = useState(() => {
+  const [{ responder, stopScroll }] = useState(() => {
     let rows: Layout[] = [];
+    let scroll: ReorderScroll | undefined;
+    let pulled = 0;
+    // The row follows the pointer, also while the list scrolls under it.
+    const follow = () => {
+      const index = ownIndex.get();
+      const own = rows[index];
+      const offset = pulled + (scroll?.scrolled() ?? 0);
+      dy.set(offset);
+      if (own) to.set(dropIndex(rows, index, own.y + own.height / 2 + offset));
+    };
+    const stopScroll = () => {
+      scroll?.stop();
+      scroll = undefined;
+    };
     const finish = () => {
+      stopScroll();
       const index = ownIndex.get();
       const target = to.get();
       setDragging(false);
@@ -277,7 +315,7 @@ function ReorderRow(props: ReorderRowProps) {
       dy.set(withTiming(travel(rows, index, target), { duration: SETTLE_MS, easing: EASE_OUT }));
       setLanding(target);
     };
-    return PanResponder.create({
+    const responder = PanResponder.create({
       onStartShouldSetPanResponder: () => enabled.get(),
       onStartShouldSetPanResponderCapture: () => enabled.get(),
       onMoveShouldSetPanResponderCapture: () => enabled.get(),
@@ -285,24 +323,29 @@ function ReorderRow(props: ReorderRowProps) {
       onPanResponderGrant: () => {
         const index = ownIndex.get();
         const measured = layouts.get();
-        rows = keys.get().map((key) => measured[key] ?? { y: 0, height: 0 });
-        height.set(rows[index]?.height ?? 0);
+        const shown = keys.get();
+        rows = shown.map((key) => layoutOf(rowNodes.get(key), measured[key]));
+        room.set((rows[index]?.height ?? 0) + gapOf(rows));
+        pulled = 0;
+        scroll = reorderScroll(rowNodes.get(shown[index] ?? ''), follow);
         dy.set(0);
         to.set(index);
         from.set(index);
         setDragging(true);
       },
       onPanResponderMove: (_event, gesture) => {
-        const index = ownIndex.get();
-        const own = rows[index];
-        dy.set(gesture.dy);
-        if (own) to.set(dropIndex(rows, index, own.y + own.height / 2 + gesture.dy));
+        pulled = gesture.dy;
+        scroll?.pointAt(gesture.moveY);
+        follow();
       },
       onPanResponderRelease: () => finish(),
       // Taken over (e.g. by a scroll view): the row lands where it was last shown.
       onPanResponderTerminate: () => finish(),
     });
+    return { responder, stopScroll };
   });
+  // A row that goes mid-drag (a sync removed it) must not keep the page scrolling.
+  useEffect(() => stopScroll, [stopScroll]);
 
   const rowStyle = useAnimatedStyle(() => {
     const dragged = from.get();
@@ -311,8 +354,8 @@ function ReorderRow(props: ReorderRowProps) {
     if (index === dragged) return { transform: [{ translateY: dy.get() }], zIndex: 2 };
     const target = to.get();
     let shift = 0;
-    if (dragged < target && index > dragged && index <= target) shift = -height.get();
-    else if (target < dragged && index >= target && index < dragged) shift = height.get();
+    if (dragged < target && index > dragged && index <= target) shift = -room.get();
+    else if (target < dragged && index >= target && index < dragged) shift = room.get();
     return {
       transform: [
         {
@@ -349,6 +392,10 @@ function ReorderRow(props: ReorderRowProps) {
 
   return (
     <Animated.View
+      ref={(node: HostInstance | null) => {
+        if (node) rowNodes.set(item.key, node);
+        else rowNodes.delete(item.key);
+      }}
       testID={id('row')}
       onLayout={(event: LayoutChangeEvent) => {
         const { y, height: rowHeight } = event.nativeEvent.layout;
