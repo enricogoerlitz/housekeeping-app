@@ -10,6 +10,7 @@ import {
   useTextZoom,
   useTheme,
 } from '@housekeeping/ui';
+import type { ReactNode } from 'react';
 import type { HostInstance } from 'react-native';
 import { View } from 'react-native';
 
@@ -71,6 +72,49 @@ function CopyButton(props: { turn: ChatTurn; testID: string }) {
   );
 }
 
+function Bubble(props: { text: string; testID: string }) {
+  const theme = useTheme();
+  const zoom = useTextZoom();
+  return (
+    // Spec 0069, AC-025: the text can be marked and copied in parts (on the iPhone by a long
+    // press, so editing is the pencil below); AC-021: long links break inside the bubble.
+    <View
+      testID={props.testID}
+      style={{
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderRadius: 18,
+        borderBottomRightRadius: 4,
+        backgroundColor: theme.colors.accent,
+        maxWidth: '100%',
+      }}
+    >
+      <Text variant="answer" color="onAccent" selectable style={[BREAK_ANYWHERE, zoom]}>
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+const ON_THE_RIGHT = {
+  alignSelf: 'flex-end',
+  maxWidth: '85%',
+  alignItems: 'flex-end',
+  gap: 4,
+} as const;
+
+/** What the person searched without the agent (spec 0069, REQ-005), its command above it. */
+export function SearchBubble(props: { command: string; text: string; testID: string }) {
+  return (
+    <View style={ON_THE_RIGHT}>
+      <Text variant="caption" color="muted" testID={`${props.testID}-meta`}>
+        {props.command}
+      </Text>
+      <Bubble text={props.text} testID={props.testID} />
+    </View>
+  );
+}
+
 function UserBubble(props: {
   turn: ChatTurn;
   onOpenAttachment: (preview: AttachmentPreview) => void;
@@ -79,14 +123,12 @@ function UserBubble(props: {
   showEdit: boolean;
   testID: string;
 }) {
-  const theme = useTheme();
-  const zoom = useTextZoom();
   // With local copies the files show themselves; only a loaded chat says "1 Anhang".
   const meta = sentWith(
     props.turn.previews?.length ? { ...props.turn, attachments: 0 } : props.turn,
   );
   return (
-    <View style={{ alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: 4 }}>
+    <View style={ON_THE_RIGHT}>
       {props.turn.previews?.length ? (
         <SentAttachments
           previews={props.turn.previews}
@@ -100,23 +142,7 @@ function UserBubble(props: {
         </Text>
       ) : null}
       {props.turn.text ? (
-        // Spec 0069, AC-025: the text can be marked and copied in parts (on the iPhone by a long
-        // press, so editing is the pencil below); AC-021: long links break inside the bubble.
-        <View
-          testID={props.testID}
-          style={{
-            paddingVertical: 10,
-            paddingHorizontal: 14,
-            borderRadius: 18,
-            borderBottomRightRadius: 4,
-            backgroundColor: theme.colors.accent,
-            maxWidth: '100%',
-          }}
-        >
-          <Text variant="answer" color="onAccent" selectable style={[BREAK_ANYWHERE, zoom]}>
-            {props.turn.text}
-          </Text>
-        </View>
+        <Bubble text={props.turn.text} testID={props.testID} />
       ) : (
         <View testID={props.testID} />
       )}
@@ -344,6 +370,58 @@ function lastUserIndex(turns: readonly ChatTurn[]): number {
   return -1;
 }
 
+/** One exchange of the chat: a question with its answer, or a search without the agent. */
+interface Exchange {
+  key: string;
+  nodes: ReactNode;
+}
+
+/** A search without the agent (spec 0069, REQ-005), after the message `after`. */
+export interface ChatInsert {
+  key: string;
+  after?: string;
+  node: ReactNode;
+}
+
+/**
+ * The turns as exchanges with the inserts between them. An insert whose message went (edited, or
+ * loaded anew after a lost connection) stands before the newest question.
+ */
+function exchangesOf(
+  turns: readonly ChatTurn[],
+  inserts: readonly ChatInsert[],
+  render: (turn: ChatTurn, index: number) => ReactNode,
+): Exchange[] {
+  const groups: { key: string; from: number; to: number }[] = [];
+  turns.forEach((turn, index) => {
+    const open = groups[groups.length - 1];
+    if (!open || turn.role === 'user') groups.push({ key: turn.key, from: index, to: index + 1 });
+    else open.to = index + 1;
+  });
+  const placeOf = ({ after }: ChatInsert) => {
+    if (after === undefined) return 0;
+    const at = turns.findIndex((turn) => turn.key === after);
+    if (at < 0) return Math.max(0, groups.length - 1);
+    return groups.findIndex((group) => at < group.to) + 1;
+  };
+  const insertsAt = (place: number) =>
+    inserts
+      .filter((insert) => placeOf(insert) === place)
+      .map((insert) => ({ key: insert.key, nodes: insert.node }));
+  return [
+    ...insertsAt(0),
+    ...groups.flatMap((group, at) => [
+      {
+        key: group.key,
+        nodes: turns
+          .slice(group.from, group.to)
+          .map((turn, offset) => render(turn, group.from + offset)),
+      },
+      ...insertsAt(at + 1),
+    ]),
+  ];
+}
+
 export function AgentMessages(props: {
   turns: readonly ChatTurn[];
   onFollowUp: (text: string) => void;
@@ -357,6 +435,8 @@ export function AgentMessages(props: {
   onExchange?: (node: HostInstance | null) => void;
   /** AC-030: the room the newest exchange takes at least, so its question can reach the top. */
   roomBelow?: number;
+  /** Spec 0069, REQ-005: the searches without the agent. */
+  inserts?: readonly ChatInsert[];
 }) {
   const last = props.turns.length - 1;
   const lastUser = lastUserIndex(props.turns);
@@ -382,15 +462,23 @@ export function AgentMessages(props: {
       />
     );
   const { turns, onExchange, roomBelow = 0 } = props;
-  const split = lastUser < 0 ? turns.length : lastUser;
+  // Every exchange keeps its place in the tree, so a newer one does not mount its cards anew.
+  const exchanges = exchangesOf(turns, props.inserts ?? [], renderTurn);
   return (
     <View style={{ gap: 20 }} testID="agent-messages">
-      {turns.slice(0, split).map(renderTurn)}
-      {split < turns.length ? (
-        <View ref={onExchange} style={{ gap: 20, minHeight: roomBelow }} testID="agent-exchange">
-          {turns.slice(split).map((turn, offset) => renderTurn(turn, split + offset))}
-        </View>
-      ) : null}
+      {exchanges.map(({ key, nodes }, index) => {
+        const newest = index === exchanges.length - 1;
+        return (
+          <View
+            key={key}
+            ref={newest ? onExchange : undefined}
+            style={{ gap: 20, minHeight: newest ? roomBelow : undefined }}
+            testID={newest ? 'agent-exchange' : undefined}
+          >
+            {nodes}
+          </View>
+        );
+      })}
     </View>
   );
 }

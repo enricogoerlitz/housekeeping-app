@@ -1368,6 +1368,14 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
   `agent-tools.ts` (Werkzeuge), `features.aiAgent`
 - **Nicht verwenden:** KI-Chat (Name des PoC), Assistent (das ist Spec 0003), Chatbot
 
+### Slash-Suche
+
+Suche im Web aus dem AI Agent ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
+`/aktivität-suche`. Der Agent erfährt davon nur durch eine Notiz im Kontext der nächsten Nachricht.
+
+- **Im Code:** `AGENT_SEARCHES`, `AgentSearchNote`, `useChatSearches`
+- **Nicht verwenden:** Agent-Suche, Badge (für die Suche)
+
 ### Badge (Agent)
 
 Ein Hinweis an den Agenten in der Eingabe: „Rezepte“, „Ausgehen“, „Planen“, „Einkaufen“,
