@@ -11,7 +11,8 @@ import {
   type Recipe,
   type Restaurant,
 } from '@housekeeping/core';
-import { MediaCard, ScrollRow, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
+import { Button, MediaCard, ScrollRow, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useCoverSources } from '@/features/recipes/recipe-cover';
@@ -24,6 +25,8 @@ import { useAgentOpen } from './agent-open';
 // row like the place cards. A tap opens the entry in the app. An entry gone meanwhile is left out.
 
 const CARD_WIDTH = 220;
+/** Spec 0069, AC-012: the first cards of a long row, then "Mehr zeigen" adds as many again. */
+const ROW = 12;
 const COURSE: Record<string, string> = {
   breakfast: 'Frühstück',
   main: 'Hauptgericht',
@@ -123,6 +126,7 @@ export function AgentEntities(props: {
   const data = useAgentProposalData();
   const theme = useTheme();
   const { isPhone } = useBreakpoint();
+  const [room, setRoom] = useState(ROW);
   if (!data) return null;
   const cards = props.extra.items.flatMap((item, index) => {
     const testID = `${props.testID}-${index}`;
@@ -147,11 +151,22 @@ export function AgentEntities(props: {
           contentStyle={{ alignItems: 'stretch', paddingRight: isPhone ? theme.shape.gutter : 0 }}
           testID={`${props.testID}-row`}
         >
-          {cards.map((card) => (
+          {cards.slice(0, room).map((card) => (
             <View key={card.key} style={{ width: CARD_WIDTH }}>
               {card}
             </View>
           ))}
+          {cards.length > room ? (
+            <View style={{ justifyContent: 'center' }}>
+              <Button
+                label={`Mehr zeigen (${cards.length - room})`}
+                variant="secondary"
+                size="sm"
+                onPress={() => setRoom(room + 2 * ROW)}
+                testID={`${props.testID}-more`}
+              />
+            </View>
+          ) : null}
         </ScrollRow>
       </View>
     </View>

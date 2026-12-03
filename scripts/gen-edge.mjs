@@ -25,6 +25,10 @@ const copies = [
     source: 'packages/core/src/agent-proposals.ts',
     target: 'supabase/functions/_shared/agent-proposals.gen.ts',
     allowedImports: ['zod'],
+    siblings: {
+      './agent-changes': './agent-changes.gen.ts',
+      './agent-rhythm': './agent-rhythm.gen.ts',
+    },
   },
   {
     source: 'packages/core/src/ai-agent.ts',
@@ -37,9 +41,21 @@ const copies = [
     },
   },
   {
+    source: 'packages/core/src/agent-rhythm.ts',
+    target: 'supabase/functions/_shared/agent-rhythm.gen.ts',
+    allowedImports: [],
+  },
+  {
+    source: 'packages/core/src/agent-changes.ts',
+    target: 'supabase/functions/_shared/agent-changes.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
+  },
+  {
     source: 'packages/core/src/agent-tools.ts',
     target: 'supabase/functions/_shared/agent-tools.gen.ts',
     allowedImports: ['zod'],
+    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
   },
   {
     source: 'packages/core/src/web-results.ts',

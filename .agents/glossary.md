@@ -1384,8 +1384,10 @@ Sperre: Passt die Frage nicht dazu, folgt der Agent der Frage (Spec 0067).
 Die Karte eines Vorschlags des Agenten (Spec 0067, REQ-009): je Eintrag eine Zeile aus den Daten des
 Haushalts mit Häkchen, darunter „n übernehmen“ und danach „Rückgängig“. Jeder Eintrag läuft über
 einen Befehl der App; Löschen hat einen eigenen Knopf mit Rückfrage. Der Agent selbst schreibt nie.
+Seit Spec 0069 (REQ-006) ändert ein Eintrag beliebige Felder oder legt mit Feldern neu an; eine lange Karte zeigt
+die ersten zwölf Zeilen und „Alle n zeigen“.
 
-- **Im Code:** `propose_actions`, `AgentProposal`, `AgentAction`, `resolveAction`,
+- **Im Code:** `propose_actions`, `propose_changes`, `CHANGE_FIELDS`, `resolveChange`, `AgentProposal`, `AgentAction`, `resolveAction`,
   `runAgentCommand`, `AgentProposalCard`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
 

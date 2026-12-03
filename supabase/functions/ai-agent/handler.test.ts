@@ -2737,3 +2737,176 @@ describe('ai-agent: photos only on request (spec 0067, REQ-013)', () => {
     expect(all.at(-1)).toEqual({ type: 'done' });
   });
 });
+
+describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, REQ-008)', () => {
+  const RECIPE = '6f1c0f5e-0000-4000-8000-0000000000f1';
+  const changeCall = (over: Record<string, unknown> = {}) => ({
+    name: 'propose_changes',
+    callId: 'call_c',
+    args: {
+      title: 'Portionen',
+      mode: 'change',
+      entity: 'recipe',
+      entries: [{ id: RECIPE, name: 'Lasagne', fields: [{ field: 'servings', value: '4' }] }],
+      more: null,
+      ...over,
+    },
+  });
+  const many = Array.from({ length: 17 }, (_, n) => ({
+    household_id: HOUSEHOLD_ID,
+    id: `6f1c0f5e-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
+    name: `Aktivität ${n}`,
+    kind_id: null,
+  }));
+  const proposals = (all: AgentStreamEvent[]) =>
+    extrasOf(all).flatMap((extra) => (extra.kind === 'proposal' ? [extra.proposal] : []));
+
+  it('AC-010: a change is a card and writes nothing; an unknown field is named', async () => {
+    const { deps, state, client } = setup({
+      state: {
+        stream: toolTurn([
+          changeCall({
+            entries: [
+              {
+                id: RECIPE,
+                name: 'Lasagne',
+                fields: [
+                  { field: 'cuisine', value: 'Italienisch' },
+                  { field: 'household_id', value: FOREIGN_HOUSEHOLD },
+                ],
+              },
+            ],
+          }),
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(proposals(all)).toEqual([
+      {
+        id: 'call_c',
+        title: 'Portionen',
+        actions: [
+          {
+            kind: 'change_entry',
+            entity: 'recipe',
+            id: RECIPE,
+            name: 'Lasagne',
+            fields: [{ field: 'cuisine', value: 'Italienisch' }],
+          },
+        ],
+      },
+    ]);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({
+      shown: true,
+      entries: 1,
+      refused: [{ name: 'Lasagne', field: 'household_id', reason: 'unknown_field' }],
+    });
+    expect(writes(client)).toEqual([]);
+  });
+
+  it('a change that comes to nothing goes back to the model instead of ending without a card', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([changeCall({ entries: [{ id: null, name: 'Lasagne', fields: [] }] })]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      refused: [{ name: 'Lasagne', reason: 'id_missing' }],
+    });
+  });
+
+  it('an app from before gets what it knows, or the model hears that it is too old', async () => {
+    const old = setup({ state: { stream: toolTurn([changeCall()]) } });
+    expect(proposals(await events(await handler(send({ chatId: CHAT_ID }), old.deps)))).toEqual([
+      {
+        id: 'call_c',
+        title: 'Portionen',
+        actions: [{ kind: 'set_servings', id: RECIPE, name: 'Lasagne', servings: 4 }],
+      },
+    ]);
+    const other = setup({
+      state: {
+        stream: toolTurn([
+          changeCall({
+            entries: [{ id: RECIPE, name: 'x', fields: [{ field: 'notes', value: 'y' }] }],
+          }),
+        ]),
+      },
+    });
+    expect(extrasOf(await events(await handler(send({ chatId: CHAT_ID }), other.deps)))).toEqual(
+      [],
+    );
+    expect(outputsOf(other.state, 1)[0]!.output).toContain('app_too_old');
+  });
+
+  it('AC-012: all 17 without Art as cards, one call and one step, also over two pages', async () => {
+    const page = (offset: number) => ({
+      name: 'list_activities',
+      callId: `call_l${offset}`,
+      args: { missing: ['kind'], limit: 10, offset },
+    });
+    const { deps, state } = setup({
+      tables: { activities: many, activity_kinds: [] },
+      state: {
+        stream: toolTurn([
+          page(0),
+          page(10),
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: 'Ohne Art', all_from: 'list_activities', items: [] },
+          },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const shown = extrasOf(all)[0];
+    expect(shown?.kind === 'entities' && shown.items).toHaveLength(17);
+    const rows = new Set(
+      all.flatMap((event) =>
+        event.type === 'step' && event.step.kind === 'tool' ? [event.step.id] : [],
+      ),
+    );
+    expect(rows.size).toBe(1);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({ shown: true });
+  });
+
+  it('AC-012: an older app gets its 12 cards', async () => {
+    const { deps } = setup({
+      tables: { activities: many, activity_kinds: [] },
+      state: {
+        stream: toolTurn([
+          { name: 'list_activities', callId: 'call_l', args: {} },
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: null, all_from: 'list_activities', items: [] },
+          },
+        ]),
+      },
+    });
+    const [shown] = extrasOf(await events(await handler(send({ chatId: CHAT_ID }), deps)));
+    expect(shown?.kind === 'entities' && shown.items).toHaveLength(12);
+  });
+
+  it('all_from without a list in this answer shows nothing and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: null, all_from: 'list_recipes', items: [] },
+          },
+        ]),
+      },
+    });
+    expect(
+      extrasOf(await events(await handler(send({ chatId: CHAT_ID, full: true }), deps))),
+    ).toEqual([]);
+    expect(outputsOf(state, 1)[0]!.output).toContain('no_list');
+  });
+});

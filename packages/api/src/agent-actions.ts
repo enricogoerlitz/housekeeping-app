@@ -12,6 +12,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { runChange } from './agent-changes';
 import { loadPhotoFromAddress } from './photo-sources';
 import {
   preparePhoto,
@@ -51,6 +52,10 @@ function dataOf(state: AppState): ProposalData | undefined {
     activities: data.activities,
     planEntries: data.planEntries,
     recurringItems: data.recurringItems,
+    members: state.members.filter((member) => data.household.memberIds.includes(member.id)),
+    areas: data.areas,
+    activityKinds: data.activityKinds,
+    trips: data.trips,
   };
 }
 
@@ -74,8 +79,10 @@ const GONE = {
 /** The entry an applied command made or changed, shown as its card in the chat (preview 28.11.). */
 type Touched = AgentEntityRef | undefined;
 
-function runCommand(command: AgentCommand): Touched {
+function runCommand(command: AgentCommand): Touched | Promise<undefined> {
   switch (command.type) {
+    case 'change':
+      return runChange(command);
     case 'addToList':
       if (!addShoppingItemFromText(command.text)) throw new Error('Nichts zum Hinzufügen');
       return;
@@ -220,6 +227,6 @@ export async function savePhotoFromAddress(
  * One entry of a proposal through its command; resolves once the server took it, rejects with
  * the command's hint (AC-019). Online only (OfflineError from the command).
  */
-export function runAgentCommand(command: AgentCommand): Promise<AgentEntityRef | undefined> {
-  return commitWatched(() => runCommand(command));
+export async function runAgentCommand(command: AgentCommand): Promise<AgentEntityRef | undefined> {
+  return await commitWatched(() => runCommand(command));
 }

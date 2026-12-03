@@ -5,6 +5,7 @@ import {
   AGENT_TOOL_NAMES,
   AGENT_TOOL_LIMITS,
   agentCallKey,
+  agentStepKey,
   agentToolParameters,
   parseToolCall,
   runTool,
@@ -718,6 +719,7 @@ describe('calendar', () => {
     expect(dates).toEqual(expected);
     expect(result.json.trips).toEqual([
       {
+        id: 't0000001-0000-4000-8000-000000000000',
         from_on: '2026-12-03',
         to_on: '2026-12-07',
         note: 'London',
@@ -879,7 +881,7 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
       {
         article: 'Milch',
         amount: '1',
-        rule: { type: 'weekly', every: 1, weekdays: [1] },
+        rule: 'wöchentlich Mo',
         last_added_on: '2026-11-23',
       },
     ]);
@@ -902,6 +904,7 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     const result = run('list_trips', { upcoming: true }, shoppingHousehold());
     expect(result.json.items).toEqual([
       {
+        id: 't0000001-0000-4000-8000-000000000000',
         from_on: '2026-12-03',
         to_on: '2026-12-07',
         note: 'London',
@@ -947,7 +950,7 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     ).toBe('invalid_arguments');
   });
 
-  it('a very large page is cut to the output limit and says so', () => {
+  it('a very large page ends at the output limit and says where to go on', () => {
     const data = recipeHousehold();
     data.rows.recipes = (data.rows.recipes ?? []).map((row) => ({
       ...row,
@@ -955,7 +958,7 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     }));
     const result = run('list_recipes', { limit: 300, fields: ['title', 'description'] }, data);
     expect(result.output.length).toBeLessThanOrEqual(AGENT_TOOL_LIMITS.outputChars);
-    expect(result.json.truncated).toBe(true);
+    expect(result.json.hint).toContain('weiter mit offset');
     expect(result.json.next_offset).toBe((result.json.items as unknown[]).length);
   });
 });
@@ -994,5 +997,236 @@ describe('the same call twice in one answer (preview 28.11.)', () => {
     expect(agentCallKey('list_recipes', '{"kind":"recipe"}')).not.toBe(key);
     expect(agentCallKey('list_activities', '{"kind":"collection"}')).not.toBe(key);
     expect(agentCallKey('list_recipes', '{nope')).toBeUndefined();
+  });
+});
+
+// ---------- Spec 0069, REQ-021 and REQ-008: complete data, whole lists ----------
+
+const SPINACH = 'a0000000-0000-4000-8000-000000000009';
+const BABY = 'a0000000-0000-4000-8000-000000000010';
+
+/** 60 recipes with Spinat (20 in g, 20 a pack, 20 without amount), one only named so. */
+function spinachHousehold(): ToolData {
+  const amounts = [
+    { text: '200 g', qty: 200, unit: 'g' },
+    { text: '1 Packung', qty: 1, unit: 'Packung' },
+    undefined,
+  ];
+  const recipes: ToolRow[] = Array.from({ length: 60 }, (_, n) => ({
+    id: id('r', n + 1),
+    kind: 'recipe',
+    title: `Gericht ${String(n + 1).padStart(2, '0')}`,
+    tags: [],
+    ingredients: [
+      {
+        id: `i${n}`,
+        articleId: SPINACH,
+        amount: amounts[n % 3],
+        prepNote: 'gehackt',
+        group: 'Soße',
+      },
+      { id: `j${n}`, articleId: RICE, amount: { text: '1 Tasse', qty: 1, unit: 'Tasse' } },
+    ],
+    variants: [],
+    steps: [{ id: `s${n}`, text: 'Kochen', timerMinutes: 5 }],
+    created_at: '2026-01-01T10:00:00Z',
+  }));
+  recipes.push({
+    ...recipes[0]!,
+    id: id('r', 99),
+    title: 'Falscher Spinat (Mangold)',
+    ingredients: [{ id: 'x', articleId: RICE }],
+  });
+  return base({
+    recipes,
+    articles: [
+      { id: SPINACH, name: 'Spinat', synonyms: ['Blattspinat'], diet: 'vegan' },
+      { id: BABY, name: 'Babyspinat', synonyms: [], diet: 'vegan' },
+      { id: RICE, name: 'Reis', synonyms: [], diet: 'vegan' },
+    ],
+  });
+}
+
+describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
+  it('AC-028: the recipes of one article, by the article itself and not by the text', () => {
+    const all = run('list_recipes', { article: 'spinat', limit: 100 }, spinachHousehold());
+    expect(all.json).toMatchObject({ total: 60, article: 'Spinat', next_offset: null });
+    expect(JSON.stringify(all.json.items)).not.toContain('Mangold');
+    expect((all.json.items as ToolRow[])[0]).toMatchObject({
+      article_lines: ['200 g Spinat (gehackt) · Gruppe Soße'],
+    });
+    // Its synonym names the same article.
+    expect(run('list_recipes', { article: 'Blattspinat' }, spinachHousehold()).json.total).toBe(60);
+  });
+
+  it('AC-016, AC-028: only those whose amount is not in this unit', () => {
+    const open = run(
+      'list_recipes',
+      { article: 'Spinat', amount_not_in: 'g', limit: 100 },
+      spinachHousehold(),
+    );
+    expect(open.json).toMatchObject({ total: 40, recipes_with_article: 60 });
+    expect(open.output).not.toContain('200 g');
+    expect(open.step.detail).toContain('Zutat „Spinat“ · nicht in g');
+  });
+
+  it('an unknown article finds nothing and names similar ones', () => {
+    const none = run('list_recipes', { article: 'Spinatt' }, spinachHousehold());
+    expect(none.json).toMatchObject({ total: 0, article: null });
+    const near = run('list_recipes', { article: 'spin' }, spinachHousehold());
+    expect(near.json).toMatchObject({ total: 0, similar_articles: ['Babyspinat', 'Spinat'] });
+  });
+
+  it('a recipe comes with all it has: lines, steps, variants, notes, links', () => {
+    const data = spinachHousehold();
+    Object.assign(data.rows.recipes![0]!, {
+      variants: [{ id: 'v1', name: 'Vegan', isDefault: true }],
+      notes: 'Hält 3 Tage',
+      lead_time: { text: 'Einweichen', hoursBefore: 8 },
+      links: [{ url: 'https://example.com/a' }],
+    });
+    const fields = [
+      'title',
+      'ingredient_lines',
+      'steps',
+      'variants',
+      'notes',
+      'lead_time',
+      'links',
+    ];
+    const first = (run('list_recipes', { fields, limit: 1 }, data).json.items as ToolRow[])[0];
+    expect(first).toEqual({
+      title: 'Falscher Spinat (Mangold)',
+      ingredient_lines: ['Reis'],
+      steps: ['Kochen (5 Min.)'],
+      variants: [],
+      notes: null,
+      lead_time: null,
+      links: [],
+    });
+    const second = (
+      run('list_recipes', { fields, limit: 1, offset: 1 }, data).json.items as ToolRow[]
+    )[0];
+    expect(second).toMatchObject({
+      variants: ['Vegan'],
+      notes: 'Hält 3 Tage',
+      lead_time: '8 Std. vorher: Einweichen',
+      links: ['https://example.com/a'],
+    });
+  });
+
+  it('a page too large for one answer goes on at next_offset, nothing is lost', () => {
+    const data = spinachHousehold();
+    for (const row of data.rows.recipes!) row.description = 'x'.repeat(1900);
+    const titles: string[] = [];
+    let offset: number | null = 0;
+    for (let page = 0; offset !== null && page < 20; page += 1) {
+      const part = run(
+        'list_recipes',
+        { fields: ['title', 'description'], limit: 300, offset },
+        data,
+      );
+      expect(part.output.length).toBeLessThanOrEqual(AGENT_TOOL_LIMITS.outputChars);
+      titles.push(...(part.json.items as { title: string }[]).map((item) => item.title));
+      offset = part.json.next_offset as number | null;
+    }
+    expect(titles).toHaveLength(61);
+    expect(new Set(titles).size).toBe(61);
+  });
+
+  it('one entry larger than an answer is shortened, not skipped or repeated for ever', () => {
+    const data = spinachHousehold();
+    data.rows.recipes![0]!.description = 'y'.repeat(90_000);
+    const part = run(
+      'list_recipes',
+      { query: 'Gericht 01', fields: ['id', 'title', 'description'] },
+      data,
+    );
+    expect(part.output.length).toBeLessThanOrEqual(AGENT_TOOL_LIMITS.outputChars);
+    expect(part.json.next_offset).toBeNull();
+    expect((part.json.items as ToolRow[])[0]).toMatchObject({
+      title: 'Gericht 01',
+      shortened: true,
+    });
+  });
+
+  it('AC-012: "missing" finds the entries without a value in one call', () => {
+    const kind = 'k0000000-0000-4000-8000-000000000001';
+    const activities: ToolRow[] = Array.from({ length: 20 }, (_, n) => ({
+      id: id('b', n + 1),
+      name: `Aktivität ${n + 1}`,
+      kind_id: n < 3 ? kind : null,
+      remembered: true,
+    }));
+    const data = base({ activities, activity_kinds: [{ id: kind, name: 'Museum' }] });
+    const result = run('list_activities', { missing: ['kind'] }, data);
+    expect(result.json.total).toBe(17);
+    expect(result.step.detail).toBe('ohne Art');
+    // All of them for show_entities, not only the page.
+    expect(result.matches).toHaveLength(17);
+    expect(result.matches?.[0]).toEqual({ kind: 'activity', id: id('b', 10) });
+  });
+
+  it('every entry that can be changed has its id', () => {
+    for (const name of AGENT_TOOL_NAMES.filter((tool) => tool !== 'household_values')) {
+      const properties = agentToolParameters(name).properties as Record<
+        string,
+        { items?: { enum?: string[] } }
+      >;
+      expect(properties.fields?.items?.enum, name).toContain('id');
+    }
+  });
+
+  it('the rhythm of a Dauerposten and a chore in words', () => {
+    const data = base({
+      recurring_items: [
+        { id: 'x', article_id: RICE, rule: { type: 'weekly', every: 2, weekdays: [6] } },
+      ],
+      articles: [{ id: RICE, name: 'Reis' }],
+      chores: [
+        {
+          id: 'c',
+          title: 'Bad',
+          recurrence: { type: 'flexible', everyDays: 7 },
+          assignment: { type: 'rotating', memberIds: [ENRICO, NADJA] },
+        },
+      ],
+    });
+    expect(run('list_recurring_items', {}, data).output).toContain('alle 2 Wochen Sa');
+    const chore = run('list_chores', { fields: ['recurrence', 'assignment'] }, data);
+    expect(chore.json.items).toEqual([
+      { recurrence: 'alle 7 Tage', assignment: 'abwechselnd Enrico, Nadja' },
+    ]);
+  });
+
+  it('REQ-008: several known entries in one call, with the id the calendar names', () => {
+    const data = recipeHousehold();
+    const calendar = run(
+      'calendar',
+      { from: '2026-11-20', to: '2026-12-02', fields: ['title', 'item_id'] },
+      data,
+    );
+    const ids = (calendar.json.items as { item_id: string }[]).map((item) => item.item_id);
+    expect(ids).toEqual([id('r', 1), id('r', 4)]);
+    const both = run('list_recipes', { ids, fields: ['title'] }, data);
+    expect(both.json.items).toEqual([{ title: 'Gemüse 1' }, { title: 'Gemüse 4' }]);
+    expect(run('list_recipes', { ids: ["x' or 1=1"] }, data).json.total).toBe(0);
+  });
+
+  it('AC-012: defaults spelt out are the same call; a further page is the same step', () => {
+    const plain = agentCallKey('list_recipes', '{"query":"Linsen"}');
+    expect(
+      agentCallKey(
+        'list_recipes',
+        '{"query":"linsen ","offset":0,"descending":false,"sort":"title","limit":10}',
+      ),
+    ).toBe(plain);
+    expect(agentCallKey('list_recipes', '{"query":"Linsen","offset":10}')).not.toBe(plain);
+    expect(agentStepKey('list_recipes', '{"query":"Linsen","offset":10,"limit":50}')).toBe(
+      agentStepKey('list_recipes', '{"query":"Linsen"}'),
+    );
+    expect(agentStepKey('list_recipes', '{"query":"Reis"}')).not.toBe(
+      agentStepKey('list_recipes', '{"query":"Linsen"}'),
+    );
   });
 });

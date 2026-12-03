@@ -125,9 +125,9 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [x] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006) – ersetzt: kein Ort-Chip, Ort steht in der Nachricht (Nachtrag 01.12. abends)
 - [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
 - [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
-- [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
+- [x] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [x] 7. Kopieren, Markdown-Export, Teilen (AC-011)
-- [ ] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
+- [x] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
 - [x] 9. Fehler Foto-Auswahl, Scrollen und ⋯ der Liste (AC-013, AC-014, AC-015)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Testkatalog 0067 mit neuen Fällen;
       e2e und Security-Check vor dem Release
@@ -248,7 +248,7 @@ Recherche. Ergänzungen:
 - **REQ-013 (erweitert) — Anhänge wie überall.** Alles, was die besonderen Eingaben (KI-Bild, KI-Rezept) annehmen,
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
-- Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
+- Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [x] 19.
   Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
   [x] 22. Anhänge wie überall (REQ-013).
 
@@ -506,3 +506,28 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   echter Conversation (52 Nachrichten): während des Ausrollens verwarf iOS die gehaltene Stelle und sprang an den Anfang;
   jetzt kommen ältere Nachrichten erst herein, wenn der Chat still steht. Tests: `ai-agent-page.test.ts`,
   `handler.test.ts` (6), `chat-scroll.test.tsx` (3), `rundgang-agent-haenger-0075.spec.ts`.
+- AG6, Werkzeuge (Aufgabe 19, REQ-021, AC-028): jedes Listen-Werkzeug liefert die `id`, dazu bei Rezepten Zutatenzeilen mit
+  Menge, Schritte, Varianten, Notizen, Vorlauf und Links, im Kalender Notiz, Koch, Portionen und `item_id`, bei Aufgaben
+  wer, Saison, Vorwarnung; Rhythmen in Worten („alle 2 Wochen Sa“) statt als JSON. Ist eine Seite zu groß für eine Antwort
+  (60.000 Zeichen), endet sie früher und `next_offset` geht dort weiter; vorher konnte ein einzelner riesiger Eintrag die
+  Seite für immer festhalten. Neu: `article` (echte Zutat über Artikelname oder Synonym, nie Textsuche), `amount_not_in`,
+  `missing` („ohne Art“), `ids`. Gelesen werden bis zu 20.000 statt 5.000 Zeilen je Tabelle.
+- AG6, REQ-011 (AC-016): `article: Spinat, amount_not_in: g` findet genau die Rezepte, die es brauchen; was schon stimmt,
+  bietet auch die Karte nicht an („Ist schon so“). Im Katalog (GH1, 233 Rezepte, 40 mit Spinat, 15 schon in Gramm) schlägt
+  der Agent genau 25 vor und nennt beide Zahlen.
+- AG6, vollständige Listen (Aufgabe 8, AC-012): `show_entities` nimmt `all_from` und zeigt alle Treffer des letzten Aufrufs,
+  ohne dass das Modell ids abschreibt; die Reihe zeigt zwölf und „Mehr zeigen“. Gleiche Abfragen und weitere Seiten
+  derselben Abfrage sind ein Schritt, live und nach dem Neuladen.
+- AG6, alle Felder (Aufgabe 6, REQ-006, AC-010): neues Werkzeug `propose_changes` (eine Art je Aufruf, je Eintrag Feld und Wert).
+  Eine Tabelle (`agent-changes.ts`) sagt, welche Felder es gibt: Rezept (auch Menge und Gruppe einer Zutat, Spec 0077),
+  Restaurant, Aktivität, Termin (auch Sterne eines Besuchs, 0079), Artikel, Dauerposten, Aufgabe, Reise (Art, 0080). Jeder Eintrag läuft
+  über die Befehle der App, mit „Rückgängig“. `propose_actions` verliert dafür sechs Arten und vier Felder. Nicht dabei, weil sie
+  einen eigenen Weg haben: Schritte und Varianten (`change_recipe`), Serien im Kalender, Inhalt von Sammlungen, Fotos.
+- AG6, ältere Apps: `send` und `load` tragen `full`; ohne es (2026.11.7 und der Release davor) kommen Änderungen als die
+  bekannten Arten, sofern es eine gibt, sonst hört der Agent „App neu laden“; Kartenreihen enden bei zwölf, Extras bei zehn.
+- AG6, Fund: „Rückgängig“ löscht ein neu angelegtes Restaurant, eine Aktivität oder einen Artikel absichtlich nicht, die Karte sagte
+  trotzdem „Zurückgenommen“; jetzt „Bleibt angelegt – löschen geht beim Eintrag selbst“.
+- AG6, Negativtests: unbekanntes Feld (`household_id`, `constructor`), zu großer Wert, `javascript:`-Link, fehlende und fremde id,
+  101 Einträge, fremder Haushalt (Karte ohne Befehl), offline. Tests: `agent-tools.test.ts` (11 neue, 9 rot gezeigt),
+  `handler.test.ts` (6), `agent-changes.backend.test.ts` (6), `agent-changes.test.ts`, `agent-change-apply.test.ts` und
+  `agent-rhythm.test.ts` (mit dem Code geschrieben, nicht vorher rot), `rundgang-agent-bearbeiten-0069.spec.ts` (2).

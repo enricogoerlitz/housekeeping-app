@@ -536,7 +536,14 @@ export function createSupabaseTransport(
       invokeParsed(
         AgentLoadReplySchema,
         'ai-agent',
-        { action: 'load', householdId, chatId, blocks: true, page: before ? { before } : {} },
+        {
+          action: 'load',
+          householdId,
+          chatId,
+          blocks: true,
+          page: before ? { before } : {},
+          full: true,
+        },
         AGENT_LOAD_TIMEOUT_MS,
       ),
     agentDelete: async (householdId, chatId) =>

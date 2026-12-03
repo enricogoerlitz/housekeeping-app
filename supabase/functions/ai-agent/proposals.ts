@@ -8,6 +8,7 @@ import {
   AGENT_PROPOSAL_LIMITS,
   deleteWished,
   parseChangeArgs,
+  parseChangeProposal,
   parseDraftArgs,
   parseEntitiesArgs,
   parseFillWeekArgs,
@@ -15,6 +16,8 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   personLinks,
+  type AgentEntityRef,
+  type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
 import {
   changeOutput,
@@ -44,6 +47,7 @@ import { configuredProviders } from '../_shared/web-search.ts';
 /** The tools that end with their card: no model run follows for them. */
 export const CARD_TOOLS = new Set([
   'propose_actions',
+  'propose_changes',
   'make_image',
   'show_images',
   'show_entities',
@@ -68,8 +72,26 @@ export async function runEntitiesTool(
   householdId: string,
   call: { callId: string; args: string },
   emit: (extra: AgentExtra) => void,
+  /** The hits of the list tools this answer ran, read for this household (spec 0069, AC-012). */
+  matches: (source: AgentListSource) => readonly AgentEntityRef[] | undefined = () => undefined,
 ): Promise<string> {
-  const { title, items } = parseEntitiesArgs(call.args);
+  const { title, items, allFrom } = parseEntitiesArgs(call.args);
+  const all = allFrom && matches(allFrom);
+  if (allFrom && !all && items.length === 0)
+    return json({ error: 'no_list', hint: `Ruf zuerst ${allFrom} in dieser Antwort auf.` });
+  const shown = all
+    ? all.slice(0, AGENT_PROPOSAL_LIMITS.entities)
+    : await ownEntities(client, householdId, items);
+  if (shown.length > 0)
+    emit({ kind: 'entities', id: call.callId, ...(title ? { title } : {}), items: [...shown] });
+  return entitiesOutput(title, shown, (all ?? items).length - shown.length);
+}
+
+async function ownEntities(
+  client: UserClient,
+  householdId: string,
+  items: readonly AgentEntityRef[],
+): Promise<AgentEntityRef[]> {
   const found = new Set<string>();
   for (const table of new Set(items.map((item) => ENTITY_TABLE[item.kind]))) {
     const ids = items.filter((item) => ENTITY_TABLE[item.kind] === table).map((item) => item.id);
@@ -88,21 +110,22 @@ export async function runEntitiesTool(
       if (typeof id === 'string') found.add(id);
     }
   }
-  const shown = items.filter((item) => found.has(item.id));
-  if (shown.length > 0)
-    emit({ kind: 'entities', id: call.callId, ...(title ? { title } : {}), items: shown });
-  return entitiesOutput(title, shown, items.length - shown.length);
+  return items.filter((item) => found.has(item.id));
 }
 
 export interface CardContext {
   /** The person's own message of this turn: only it can ask for a delete (AC-020). */
   message: string;
-  emit: (extra: AgentExtra) => void;
+  /** False when the app is too old to show it. */
+  emit: (extra: AgentExtra) => boolean;
   /** One AI photo and one image row per answer (REQ-011, decision 8). */
   made: { image: boolean; images: boolean };
 }
 
 const json = (value: unknown) => JSON.stringify(value);
+
+const NOTHING_CHANGED =
+  'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.';
 
 /** propose_actions and make_image: the card in the app and what the model hears back. */
 export function runCardTool(
@@ -125,7 +148,19 @@ export function runCardTool(
             hint: 'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.',
           }
         : {}),
-      note: 'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.',
+      note: NOTHING_CHANGED,
+    });
+  }
+  if (call.name === 'propose_changes') {
+    const { proposal, refused } = parseChangeProposal(call.args, call.callId);
+    if (proposal.actions.length === 0) return json({ shown: false, refused });
+    if (!context.emit({ kind: 'proposal', proposal }))
+      return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
+    return json({
+      shown: true,
+      entries: proposal.actions.length,
+      ...(refused.length > 0 ? { refused } : {}),
+      note: NOTHING_CHANGED,
     });
   }
   if (call.name === 'fill_week') {

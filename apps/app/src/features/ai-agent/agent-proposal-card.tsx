@@ -12,6 +12,7 @@ import {
   recheckAction,
   resolveAction,
   STALE_HINT,
+  type AgentAction,
   type AgentCommand,
   type AgentEntityRef,
   type AgentProposal,
@@ -43,15 +44,29 @@ type EntryState =
   | { phase: 'done' }
   | { phase: 'failed'; reason: string }
   | { phase: 'undone' }
+  /** "Rückgängig" never deletes a new place or article (packages/api changes.ts). */
+  | { phase: 'kept' }
   /** REQ-013: handed to "Mit KI ausarbeiten" (spec 0061). */
   | { phase: 'opened' };
 
-const RESULT: Record<'done' | 'undone' | 'running' | 'opened', string> = {
+const RESULT: Record<'done' | 'undone' | 'kept' | 'running' | 'opened', string> = {
   done: 'Übernommen',
   undone: 'Zurückgenommen',
+  kept: 'Bleibt angelegt – löschen geht beim Eintrag selbst',
   running: 'Wird übernommen …',
   opened: 'Zum Ausarbeiten geöffnet',
 };
+
+/** Spec 0069, AC-028: a long card shows these first; the rest counts and applies all the same. */
+const FIRST_ROWS = 12;
+
+const staysAfterUndo = (action: AgentAction) =>
+  action.kind === 'create_restaurant' ||
+  action.kind === 'create_activity' ||
+  (action.kind === 'create_entry' &&
+    (action.entity === 'restaurant' ||
+      action.entity === 'activity' ||
+      action.entity === 'article'));
 
 /** "3 ausarbeiten". */
 const workOutLabel = (count: number) => `${count} ausarbeiten`;
@@ -62,6 +77,10 @@ function newPlaceOf(
 ): { kind: 'restaurant' | 'activity'; name: string } | undefined {
   if (command?.type === 'createRestaurant') return { kind: 'restaurant', name: command.name };
   if (command?.type === 'createActivity') return { kind: 'activity', name: command.name };
+  if (command?.type === 'change')
+    return (command.entity === 'restaurant' || command.entity === 'activity') && !command.id
+      ? { kind: command.entity, name: command.patch.name ?? '' }
+      : undefined;
   if (command?.type !== 'plan') return undefined;
   const { target } = command;
   if (target.kind === 'newRestaurant') return { kind: 'restaurant', name: target.name };
@@ -94,6 +113,7 @@ export function AgentProposalCard(props: {
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(proposal.actions.length <= FIRST_ROWS + 2);
 
   const entries: ResolvedEntry[] = proposal.actions.map((action) =>
     data
@@ -197,7 +217,11 @@ export function AgentProposalCard(props: {
     try {
       restore();
       setStates((current) =>
-        current.map((state) => (state.phase === 'done' ? { phase: 'undone' } : state)),
+        current.map((state, index) =>
+          state.phase !== 'done'
+            ? state
+            : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
+        ),
       );
       setRestore(undefined);
       setMade([]);
@@ -250,7 +274,7 @@ export function AgentProposalCard(props: {
         </Text>
       ) : null}
       <View>
-        {proposal.actions.map((action, index) => {
+        {proposal.actions.slice(0, all ? undefined : FIRST_ROWS).map((action, index) => {
           const entry = entries[index]!;
           const state = states[index]!;
           const rowId = `${testID}-entry-${index}`;
@@ -357,6 +381,17 @@ export function AgentProposalCard(props: {
           );
         })}
       </View>
+      {all ? null : (
+        <View style={{ flexDirection: 'row' }}>
+          <Button
+            label={`Alle ${proposal.actions.length} zeigen`}
+            variant="link"
+            size="sm"
+            onPress={() => setAll(true)}
+            testID={`${testID}-all`}
+          />
+        </View>
+      )}
       {!props.loaded && (openRows || anyDone) && (ticked.length > 0 || restore) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           {openRows && chosen.length > 0 ? (

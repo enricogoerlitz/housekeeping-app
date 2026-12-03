@@ -6,7 +6,13 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
-import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
+import {
+  agentCallKey,
+  agentStepKey,
+  storedToolStep,
+  toolLabel,
+  type ToolEntity,
+} from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
   AGENT_PAGE_MESSAGES,
@@ -20,6 +26,7 @@ import {
   createSseParser,
   enrichmentFromHits,
   functionOutput,
+  legacyExtra,
   longChat,
   mergeCards,
   messagesFromItems,
@@ -77,11 +84,14 @@ const STARTED_LABEL: Record<string, string> = {
 const CARD_ONLY = new Set([
   'show_suggestions',
   'propose_actions',
+  'propose_changes',
   'make_image',
   'show_entities',
   'change_recipe',
   'fill_week',
 ]);
+/** Cards the model tries again when nothing was shown. */
+const RETRIED = new Set(['propose_changes', 'show_entities']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos']);
 
@@ -378,8 +388,10 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-const messageOptions = (blocks: boolean) => ({
+const messageOptions = (blocks: boolean, full: boolean) => ({
   toolStep: storedToolStep,
+  stepKey: agentStepKey,
+  ...(full ? { full } : {}),
   ...(blocks ? { blocks: true } : {}),
 });
 
@@ -391,7 +403,7 @@ async function loadPage(
   foundry: Foundry,
   conversation: string,
   before: string | undefined,
-  blocks: boolean,
+  options: ReturnType<typeof messageOptions>,
 ): Promise<AgentLoadReply> {
   if (before !== undefined && !(await foundry.hasItem(conversation, before)))
     throw new HttpError('invalid_request');
@@ -412,7 +424,7 @@ async function loadPage(
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
   const long = before === undefined && (next !== undefined || longChat(read.length, chars));
   return {
-    messages: messagesFromItems(shown, { ...messageOptions(blocks), ids: true }),
+    messages: messagesFromItems(shown, { ...options, ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
     ...(long ? { long: true } : {}),
   };
@@ -692,14 +704,18 @@ async function streamTurn(
   let lastResponse: string | undefined;
   // One step row per tool call (REQ-008), numbered in the order the model starts them.
   const stepOf = new Map<string, string>();
+  let steps = 0;
   const stepFor = (callId: string) => {
     let id = stepOf.get(callId);
     if (!id) {
-      id = `t${stepOf.size + 1}`;
+      steps += 1;
+      id = `t${steps}`;
       stepOf.set(callId, id);
     }
     return id;
   };
+  // Spec 0069, AC-012: another page of the same query goes on in the same row.
+  const rowOf = new Map<string, string>();
   let callsRun = 0;
   // Preview 28.11.: a household read of this answer, by tool and arguments, is made once.
   const reads = new Map<string, { stepId: string; output: Promise<string> }>();
@@ -707,9 +723,15 @@ async function streamTurn(
     UNCACHED.has(name) ? undefined : agentCallKey(name, args);
   const cardContext: CardContext = {
     message: input.message,
-    emit: (extra) => emit({ type: 'extra', extra }),
+    emit: (extra) => {
+      const shown = input.full ? extra : legacyExtra(extra);
+      if (shown) emit({ type: 'extra', extra: shown });
+      return shown !== undefined;
+    },
     made: { image: false, images: false },
   };
+  // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
+  const lastMatches = new Map<string, readonly ToolEntity[]>();
   let draftOfAnswer: RecipeDraftReply | undefined;
   const previousDraft = async () =>
     draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
@@ -729,6 +751,10 @@ async function streamTurn(
           stepOf.set(callId, earlier.stepId);
           return;
         }
+        const query = UNCACHED.has(name) ? undefined : agentStepKey(name, args);
+        const row = query === undefined ? undefined : rowOf.get(query);
+        if (row) stepOf.set(callId, row);
+        else if (query !== undefined) rowOf.set(query, stepFor(callId));
         emit({
           type: 'step',
           step: {
@@ -762,6 +788,16 @@ async function streamTurn(
     // UI tools close at once without a model run; household tools answer and the model runs on.
     const outputs: unknown[] = [];
     const dataCalls: FunctionCall[] = [];
+    const entityCalls: FunctionCall[] = [];
+    const again: unknown[] = [];
+    // Spec 0069, REQ-006: a card that came to nothing goes back to the model, or the person would
+    // read "Hier zum Übernehmen" without a card.
+    const answered = (call: FunctionCall, output: string) =>
+      (RETRIED.has(call.name) && !output.includes('"shown":true') ? again : outputs).push({
+        type: 'function_call_output',
+        call_id: call.callId,
+        output,
+      });
     for (const call of round.calls) {
       if (call.name === 'show_suggestions') {
         const parsed = parseSuggestionsArgs(call.args);
@@ -795,17 +831,10 @@ async function streamTurn(
           output: await runChangeTool(client, chat.household_id, call, cardContext.emit),
         });
       } else if (call.name === 'show_entities') {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: await runEntitiesTool(client, chat.household_id, call, cardContext.emit),
-        });
+        // After the lists of the same round: `all_from` may name one of them.
+        entityCalls.push(call);
       } else if (CARD_TOOLS.has(call.name)) {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: runCardTool(call, cardContext),
-        });
+        answered(call, runCardTool(call, cardContext));
       } else {
         dataCalls.push(call);
       }
@@ -823,6 +852,7 @@ async function streamTurn(
       return { key, repeat: false, index: fresh - 1 };
     });
     callsRun += Math.min(allowed, fresh);
+    const found: ({ name: string; matches: readonly ToolEntity[] } | undefined)[] = [];
     const dataOutputs = await Promise.all(
       dataCalls.map(async (call, at) => {
         const { key, repeat, index } = plan[at]!;
@@ -892,21 +922,32 @@ async function streamTurn(
             output: running.then((result) => result.output),
           });
         const result = await running;
+        if (result.matches) found[at] = { name: call.name, matches: result.matches };
         emit({ type: 'step', step: result.step });
         return { type: 'function_call_output', call_id: call.callId, output: result.output };
       }),
     );
+    // In the order of the calls, not of their reads: `all_from` means the last one.
+    for (const entry of found) if (entry) lastMatches.set(entry.name, entry.matches);
+    for (const call of entityCalls)
+      answered(
+        call,
+        await runEntitiesTool(client, chat.household_id, call, cardContext.emit, (source) =>
+          lastMatches.get(source),
+        ),
+      );
+    const nextItems = [...dataOutputs, ...again];
     // Stopped while the tools ran: the chat is free, the next message may be in it already (and
     // closes the open calls).
     signal.throwIfAborted();
     if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
-    if (dataOutputs.length === 0) break;
+    if (nextItems.length === 0) break;
     if (roundNo === MAX_TOOL_ROUNDS - 1) {
       // No run left: the outputs still go into the conversation, so the next message is taken.
-      await foundry.appendItems(chat.conversation_id, dataOutputs);
+      await foundry.appendItems(chat.conversation_id, nextItems);
       break;
     }
-    items = dataOutputs;
+    items = nextItems;
   }
   web.status = 'done';
   if (web.details.length > 0 || web.count) emit({ type: 'step', step: { ...web } });
@@ -1027,16 +1068,16 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
-      const blocks = input.blocks === true;
+      const options = messageOptions(input.blocks === true, input.full === true);
       if (input.page)
         return AgentLoadReplySchema.parse(
-          await loadPage(foundry, chat.conversation_id, input.page.before, blocks),
+          await loadPage(foundry, chat.conversation_id, input.page.before, options),
         );
       // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
       // every tool call of it; the reply keeps the newest 200 messages (2026.11.7).
       const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, messageOptions(blocks)).slice(-200),
+        messages: messagesFromItems(items, options).slice(-200),
       });
     }
     case 'delete': {
