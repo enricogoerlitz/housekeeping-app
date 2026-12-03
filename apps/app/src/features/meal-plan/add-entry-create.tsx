@@ -23,13 +23,21 @@ import {
   type ISODate,
   type RecipeKind,
 } from '@housekeeping/core';
-import { Button, Notice, Stack, Text, toast, type SheetAction } from '@housekeeping/ui';
+import {
+  Button,
+  Notice,
+  Stack,
+  Text,
+  toast,
+  type IconName,
+  type SheetAction,
+} from '@housekeeping/ui';
 import { useState, type Dispatch } from 'react';
 import { View } from 'react-native';
 
 import {
   ActivityFormFields,
-  savePhotoChoice,
+  savePhotoChoice as saveActivityPhoto,
   useActivityForm,
 } from '@/features/activities/activity-form';
 import { startPhotoSuggestions } from '@/features/recipes/ai-draft';
@@ -42,6 +50,7 @@ import {
 } from '@/features/restaurants/restaurant-form';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
+import { PhotoChoiceField, savePhotoChoice, usePhotoChoice } from '@/features/shell/own-photo';
 import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
 import { useRecipeWebFill } from '@/features/web-search/recipe-web-fill';
 import type { WebTake } from '@/features/web-search/web-search-panel';
@@ -70,6 +79,8 @@ export function useAddEntryCreate(options: {
   const activitiesById = useActivitiesById();
   const restaurantForm = useRestaurantForm();
   const activityForm = useActivityForm();
+  // The photo of a new recipe or collection, saved with "Anlegen und einplanen" like in "Neu".
+  const recipePhoto = usePhotoChoice(undefined);
   const date = addEntryDate(state);
   const draftInput = useDraftInput();
   // Spec 0076, REQ-013: the recipe found on the web, saved with "Anlegen und einplanen".
@@ -86,6 +97,13 @@ export function useAddEntryCreate(options: {
     eaterIds: defaultEaterIds(),
   });
 
+  const saveRecipePhoto = (recipeId: Id) =>
+    savePhotoChoice(
+      recipePhoto.photo,
+      (photo) => setRecipePhoto(recipeId, photo),
+      () => Promise.resolve(),
+    );
+
   /** A new recipe or, with `kind` "collection", a new empty collection (spec 0009, AC-021). */
   const saveNewRecipe = (kind: RecipeKind) => {
     if (online.disabled) return;
@@ -97,7 +115,11 @@ export function useAddEntryCreate(options: {
     const create = () => {
       try {
         if (kind === 'recipe' && webRecipe?.recipe) saveWebRecipe(webRecipe, title);
-        else createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot());
+        else {
+          saveRecipePhoto(
+            createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot()).recipeId,
+          );
+        }
       } catch (caught) {
         dispatch({ type: 'newTitleFailed', error: errorMessage(caught, FAILED_MESSAGE) });
         return;
@@ -146,6 +168,8 @@ export function useAddEntryCreate(options: {
         prompt: taken.imageWish ?? title,
         context: draftImageContext(reply.draft),
       });
+    } else {
+      saveRecipePhoto(recipe.id);
     }
   };
 
@@ -193,7 +217,7 @@ export function useAddEntryCreate(options: {
         activityForm.fail(caught);
         return;
       }
-      savePhotoChoice(created, values.photo);
+      saveActivityPhoto(created, values.photo);
       onCreated(values.draft.name, date);
     };
     createUnlessKnown({
@@ -220,6 +244,7 @@ export function useAddEntryCreate(options: {
   return {
     restaurantForm,
     activityForm,
+    recipePhoto,
     webRecipe,
     takeWebRecipe,
     saveNewRecipe,
@@ -266,6 +291,20 @@ export function AddEntryCreateBody(props: CreateBodyProps) {
   return null;
 }
 
+/** "Foto (optional)", as for a new restaurant or activity. */
+function RecipePhotoField(props: Pick<CreateBodyProps, 'state' | 'create'> & { icon: IconName }) {
+  const title = props.state.newTitle.trim();
+  return (
+    <PhotoChoiceField
+      state={props.create.recipePhoto}
+      placeholderIcon={props.icon}
+      name={title}
+      aiContext={draftImageContext({ title })}
+      testPrefix="add-entry-recipe"
+    />
+  );
+}
+
 function NewCollection({ state, dispatch, create }: CreateBodyProps) {
   return (
     <Stack gap={12}>
@@ -282,6 +321,7 @@ function NewCollection({ state, dispatch, create }: CreateBodyProps) {
         }}
         kind="collection"
       />
+      <RecipePhotoField state={state} create={create} icon="layers" />
     </Stack>
   );
 }
@@ -330,7 +370,10 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
           }
           testID="add-entry-recipe-web-taken"
         />
-      ) : null}
+      ) : (
+        // A recipe from the web brings the photo chosen in its preview.
+        <RecipePhotoField state={state} create={create} icon="chef-hat" />
+      )}
       {web.window}
     </Stack>
   );

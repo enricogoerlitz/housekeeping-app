@@ -151,6 +151,8 @@ fragt.
 - **Sicherheitsprüfung:** eigene Prüfung ohne Befund; danach unabhängige Prüfung von PR 238 (nichts über „niedrig“). Ihre
   Befunde sind in `20261203160000_visit_ratings_audit.sql` und `agent-tools.ts` behoben, je Test zuerst rot gezeigt. Hinweis:
   Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
+- **Am iPhone (Simulator, 03.12.2026):** Ziehen über die Sterne von „Wie war’s?“ bewertet und wechselt nicht mehr den Tag
+  (`tab-swipe-area.test.tsx`, `swipe-area.test.tsx`, zuerst rot). Die Sterne sind mit dem Finger 44 pt hoch zu treffen.
 - **Nachgezogen (03.12.2026):** Die Karten im AI Agent (`agent-entities.tsx`) zeigen den Durchschnitt der Listen; im Simulator
   angesehen. „Wie war's?“ mit der Maus: Rutscht der nächste Eintrag unter den ruhenden Zeiger, bleiben seine Sterne leer, bis
   sich die Maus bewegt (`controls.test.tsx`, zuerst rot; Chromium und WebKit).

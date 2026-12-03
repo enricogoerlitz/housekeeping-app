@@ -16,7 +16,15 @@ import {
   type Recipe,
   type VariantChoice,
 } from '@housekeeping/core';
-import { Button, EmptyState, Row, Screen, Stack, useBreakpoint } from '@housekeeping/ui';
+import {
+  Button,
+  EmptyState,
+  openKeyboardNow,
+  Row,
+  Screen,
+  Stack,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -261,7 +269,13 @@ function RecipeDetailBody(props: {
         onDelete={remove}
         onAddToCollection={() => setAddingToCollection(true)}
         {...(features.aiRecipes && recipe.kind === 'recipe'
-          ? { onImport: () => editor.start({ kind: 'import' }) }
+          ? {
+              onImport: () => {
+                // The window starts on "Prompt" with the cursor (iPhone: the keyboard).
+                openKeyboardNow();
+                editor.start({ kind: 'import' });
+              },
+            }
           : {})}
       />
       {deleteDialog}

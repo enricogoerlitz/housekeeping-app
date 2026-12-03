@@ -36,6 +36,7 @@ import {
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PlaceField } from '@/features/shell/place-field';
@@ -229,8 +230,23 @@ export function useActivityForm(activity?: Activity, initialName = '') {
     if (web.photo) photoChoice.takePhoto(web.photo);
   };
 
+  // Typed, chosen or taken over from the web: closing asks first (`discardFirst`).
+  const entered = JSON.stringify([
+    name,
+    description,
+    link,
+    placeName,
+    address,
+    website,
+    kindId,
+    icon,
+    remembered,
+  ]);
+  const [opened] = useState(entered);
+
   return {
     activity,
+    dirty: entered !== opened || photo.kind !== 'keep',
     webValues,
     applyWeb,
     name,
@@ -512,7 +528,7 @@ export function ActivityFormSheet(props: {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={() => discardFirst(form.dirty, props.onClose)}
       title={editing ? 'Aktivität bearbeiten' : 'Aktivität anlegen'}
       testID="activity-sheet"
       size="m"

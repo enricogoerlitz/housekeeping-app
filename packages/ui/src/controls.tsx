@@ -732,6 +732,10 @@ export interface StarsProps {
 const STAR_GAP = 1;
 // Touch targets grow upwards and downwards only, so the halves of neighbouring stars never overlap.
 const STAR_HIT_SLOP = { top: 10, bottom: 10 };
+// On the web the app's styles grow them instead (`[data-star]` in index.html: 44 pt high for a
+// finger), and a finger moving sideways on them belongs to the stars, not to a row around them.
+const STAR_HALF = { dataSet: { star: true } } as object;
+const STAR_PAN = (Platform.OS === 'web' ? { touchAction: 'pan-y' } : null) as ViewStyle | null;
 
 /** `movementX/Y` exist on the web only. */
 type MousePlace = PointerEvent['nativeEvent'] & { movementX?: number; movementY?: number };
@@ -811,6 +815,7 @@ export function Stars(props: StarsProps) {
     onResponderTerminate: () => dispatch({ type: 'cancel' }),
     onPointerMove: (event) => onHover(value, event),
     hitSlop: STAR_HIT_SLOP,
+    ...STAR_HALF,
   });
   const id = (suffix: string) => (props.testID ? `${props.testID}-${suffix}` : undefined);
 
@@ -850,7 +855,7 @@ export function Stars(props: StarsProps) {
       style={[
         { flexDirection: 'row', gap: STAR_GAP },
         props.disabled ? { opacity: 0.45 } : null,
-        interactive ? keyboardFocusRing(theme, focused) : null,
+        interactive ? [keyboardFocusRing(theme, focused), STAR_PAN] : null,
       ]}
       {...(interactive ? ({ onKeyDown } as object) : null)}
     >

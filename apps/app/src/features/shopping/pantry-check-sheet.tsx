@@ -357,6 +357,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   };
 
   if (step === 'search') {
+    // Opened with the search, there is no step to go back to before the first recipe: only ✕.
+    const first = props.fromRecipes && chosen.length === 0;
     return (
       <Sheet
         visible
@@ -364,14 +366,17 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         title="Rezept wählen"
         testID="pantry-check-sheet"
         size="l"
-        footer={
-          <Button
-            label="Zurück"
-            icon="chevron-left"
-            variant="ghost"
-            testID="pick-recipe-back"
-            onPress={() => setStep('pick')}
-          />
+        actions={
+          first
+            ? undefined
+            : {
+                cancel: {
+                  label: 'Zurück',
+                  icon: 'chevron-left',
+                  onPress: () => setStep('pick'),
+                  testID: 'pick-recipe-back',
+                },
+              }
         }
       >
         <RecipeSearch onChoose={chooseRecipe} />

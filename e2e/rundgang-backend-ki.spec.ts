@@ -248,6 +248,7 @@ test('AC-032: a link that does not lead to Google Maps: "Das ist kein Karten-Lin
   await expect(tid(page, 'restaurant-link-error')).toHaveText('Das ist kein Karten-Link');
   await expect(tid(page, 'restaurant-sheet')).toBeVisible();
   await tid(page, 'restaurant-sheet-close').click();
+  await tid(page, 'confirm-discard-confirm').click();
   await expect(tid(page, 'restaurant-count')).toHaveText(count);
   await expect(tidPrefix(page, 'restaurant-').filter({ hasText: 'Umleitung' })).toHaveCount(0);
 });

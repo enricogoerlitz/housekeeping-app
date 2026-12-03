@@ -101,7 +101,7 @@ export function stripeA11y(
     .join(', ');
 }
 
-/** The name badges of a stripe; the whole household also gets the house. */
+/** The name badges of a stripe; the whole household also its symbol. */
 export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
   const { stripe } = props;
   const people = stripe.household
@@ -109,7 +109,7 @@ export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
     : props.members.filter((member) => stripe.memberIds.includes(member.id));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      {stripe.household ? <Icon name="house" size={14} color="muted" /> : null}
+      {stripe.household ? <Icon name="users" size={14} color="muted" /> : null}
       <AvatarStack members={people} size="xs" />
     </View>
   );

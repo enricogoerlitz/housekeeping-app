@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reducedMotion } from '../test/mocks/reanimated';
 import { pointer } from '../test/setup';
-import { Button } from './controls';
+import { Button, Stars } from './controls';
 import { DragContext } from './drag-context';
 import type { DragController } from './drag-controller';
 import { Text } from './primitives';
@@ -194,6 +194,32 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     Object.defineProperty(chips, 'clientWidth', { configurable: true, value: 390 });
     drag(chips, LEFT);
     expect(onStep).not.toHaveBeenCalled();
+  });
+
+  it('spec 0079: dragging along the stars rates and never changes the tab ("Wie war’s?")', () => {
+    const onStep = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, onStep }}>
+        <Stars value={0} onChange={onChange} label="Deine Bewertung" testID="stars" />
+      </TabSwipeArea>,
+    );
+    const star = screen.getByTestId('stars-1');
+    drag(star, RIGHT);
+    expect(onStep).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0]).toBeGreaterThan(1);
+  });
+
+  it('stars that cannot be changed (offline) leave the swipe alone', () => {
+    const onStep = vi.fn();
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, onStep }}>
+        <Stars value={3} onChange={() => undefined} disabled label="Deine Bewertung" />
+      </TabSwipeArea>,
+    );
+    drag(screen.getByRole('slider'), LEFT);
+    expect(onStep).toHaveBeenCalledWith(1);
   });
 
   it('AC-013/AC-014 (spec 0034): a swipe area inside pages, the room around it changes the tab', () => {

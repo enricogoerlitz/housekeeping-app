@@ -1,4 +1,4 @@
-import { Screen, ScreenHeader, type Tone } from '@housekeeping/ui';
+import { Screen, ScreenHeader, Text, useLargeTitle, type Tone } from '@housekeeping/ui';
 import type { ReactNode } from 'react';
 
 import { useBrowseSwipe } from '@/lib/browse-order';
@@ -44,5 +44,18 @@ export function DetailPage(props: DetailPageProps) {
     >
       {props.children}
     </Screen>
+  );
+}
+
+/**
+ * The big title in the content. A component of its own, as it registers with the Screen around it:
+ * on phones the bar shows the title once this one has scrolled under it (spec 0056, REQ-009).
+ */
+export function DetailTitle(props: { children: string; testID: string }) {
+  const largeTitle = useLargeTitle();
+  return (
+    <Text ref={largeTitle} variant="title" heading wholeWords testID={props.testID}>
+      {props.children}
+    </Text>
   );
 }

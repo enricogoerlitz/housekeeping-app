@@ -38,7 +38,7 @@ import {
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
@@ -161,6 +161,18 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // "Prüfen" in a recipe leads to the next article in the same window (spec 0076, REQ-010).
+  const [openedFor, setOpenedFor] = useState(props.articleId);
+  if (openedFor !== props.articleId) {
+    setOpenedFor(props.articleId);
+    setStep('main');
+    setRecurringSession((session) => session + 1);
+    setName(article?.name ?? '');
+    setShownName(article?.name ?? '');
+    setSynonym('');
+    setSynonymError(undefined);
+    setError(undefined);
+  }
 
   if (!article) return { title: EDIT_TITLE, body: null, footer: null };
 
@@ -599,7 +611,8 @@ export function ArticleSheet(
       actions={editor.actions}
       testID="article-sheet"
     >
-      {editor.body}
+      {/* Fresh fields for the next article: its switch does not slide over from the last one. */}
+      <Fragment key={props.articleId}>{editor.body}</Fragment>
     </Sheet>
   );
 }

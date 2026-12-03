@@ -28,7 +28,6 @@ import {
   Row,
   Stack,
   Text,
-  useLargeTitle,
   stickyTopStyle,
   useTheme,
 } from '@housekeeping/ui';
@@ -38,7 +37,7 @@ import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { RouteSheet } from '@/features/restaurants/route-sheet';
-import { DetailPage } from '@/features/shell/detail-page';
+import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { HouseholdRating } from '@/features/shell/household-rating';
@@ -117,7 +116,6 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   const theme = useTheme();
   const { activity } = props;
   const online = useOnlineOnly();
-  const largeTitle = useLargeTitle();
   const kindsById = useActivityKindsById();
   const icon = useActivityIcon(activity);
   const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
@@ -254,9 +252,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
         />
 
         <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <Text ref={largeTitle} variant="title" heading wholeWords testID="activity-title">
-            {activity.name}
-          </Text>
+          <DetailTitle testID="activity-title">{activity.name}</DetailTitle>
           {kind ? (
             <Row gap={6}>
               <Icon name={icon} size={16} color="muted" />

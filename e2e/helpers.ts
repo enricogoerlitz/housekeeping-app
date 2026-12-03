@@ -408,11 +408,20 @@ export async function openInHousehold(
   }).toPass({ timeout: 40_000 });
 }
 
-/** Deletes a household `createTestHousehold` made. */
+/** Deletes a household `createTestHousehold` made, its photos first. */
 export async function deleteTestHousehold(id: string): Promise<void> {
+  const token = await accessToken('enrico');
+  const photos = await rpc<string[]>(token, 'begin_household_deletion', { household_id: id });
+  if (photos.length > 0) {
+    await supabaseFetch('/storage/v1/object/household-media', {
+      method: 'DELETE',
+      token,
+      body: { prefixes: photos },
+    });
+  }
   const response = await supabaseFetch('/rest/v1/rpc/delete_household', {
     method: 'POST',
-    token: await accessToken('enrico'),
+    token,
     body: { household_id: id },
   });
   if (!response.ok) throw new Error(`delete_household failed: ${response.status}`);

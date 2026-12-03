@@ -74,13 +74,16 @@ function proxyField(): HTMLInputElement {
 // that asked is remembered (react-native-web's modal focuses its first field as it mounts).
 let deferring = false;
 let pending: HTMLElement | null = null;
+// The hidden field takes the focus now: the window the tap was in answers by pulling it into
+// itself (react-native-web's focus trap), to its first text field, as nothing else may take it.
+let opening = false;
 
 function holdFocus() {
   if (nativeFocus) return;
   const original = HTMLElement.prototype.focus;
   nativeFocus = original;
   HTMLElement.prototype.focus = function focusTextOnly(this: HTMLElement, options?: FocusOptions) {
-    if (!isTextField(this)) return;
+    if (!isTextField(this) || (opening && this !== proxy)) return;
     if (deferring) {
       pending ??= this;
       return;
@@ -109,7 +112,9 @@ export function openKeyboardNow(): void {
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   const input = proxyField();
   holdFocus();
+  opening = true;
   input.focus({ preventScroll: true });
+  opening = false;
   clearTimeout(timer);
   // No window took it (nothing to type after all): the keyboard goes again.
   timer = setTimeout(release, HANDOVER_MS);
@@ -128,7 +133,7 @@ export function handOverKeyboard(input: unknown): boolean {
   deferring = false;
   pending = null;
   if (!proxy || document.activeElement !== proxy || !target) return false;
-  target.focus({ preventScroll: true });
+  focusQuietly(target);
   if (document.activeElement !== target) return false;
   // Out of the page once handed over: react-native-web's modal gives the focus back on closing to
   // what had it when it opened — this field, which then kept the keyboard open (I-05). The next

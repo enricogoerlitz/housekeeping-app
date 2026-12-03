@@ -240,9 +240,14 @@ export function openRangeField(state: RangePick, field: 'from' | 'to'): RangePic
   return { ...state, editing: field };
 }
 
-/** A tap on a day: "Von" goes on to "Bis", "Bis" closes the calendar (REQ-010). */
+/**
+ * A tap on a day: "Von" goes on to "Bis" and takes an earlier "Bis" along, "Bis" closes the
+ * calendar (REQ-010).
+ */
 export function pickRangeDate(state: RangePick, date: ISODate): RangePick {
-  if (state.editing === 'from') return { ...state, from: date, editing: 'to' };
+  if (state.editing === 'from') {
+    return { from: date, to: state.to < date ? date : state.to, editing: 'to' };
+  }
   if (state.editing === 'to') return { ...state, to: date, editing: null };
   return state;
 }

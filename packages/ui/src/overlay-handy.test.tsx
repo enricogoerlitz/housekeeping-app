@@ -747,6 +747,21 @@ describe('Toast clear of the page buttons (spec 0033, REQ-009)', () => {
     }
   });
 
+  it('the bar of a page behind (inert) does not push it up: it stands just above the tab bar', () => {
+    setWindow(390, 844);
+    render(
+      <>
+        <View ref={(node) => (node as unknown as HTMLElement | null)?.setAttribute('inert', '')}>
+          <RecipeButtons />
+        </View>
+        <ToastHost />
+      </>,
+    );
+    stubRect(screen.getByTestId('buttons'), { top: 717, height: 46 });
+    act(() => toast.show({ message: 'Haushalt angelegt' }));
+    expect(bottomOf()).toBe('74px');
+  });
+
   it('buttons elsewhere: the toast keeps its place above the tab bar', () => {
     setWindow(390, 844);
     render(

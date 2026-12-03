@@ -2,6 +2,7 @@ import { createRestaurant, updateRestaurant } from '@housekeeping/api';
 import type { Id, Restaurant } from '@housekeeping/core';
 import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
@@ -84,8 +85,8 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
 /**
  * "Restaurant bearbeiten" (spec 0024, REQ-001): the form of "Restaurant anlegen", prefilled.
  * "Speichern" sends every field (a cleared one is cleared, an emptied map link takes the
- * coordinates with it) → "Restaurant gespeichert"; ✕ discards. "Notiz hinzufügen" opens it with
- * the keyboard in "Notiz" (REQ-002).
+ * coordinates with it) → "Restaurant gespeichert"; ✕ asks before it discards. "Notiz hinzufügen"
+ * opens it with the keyboard in "Notiz" (REQ-002).
  */
 export function EditRestaurantSheet(props: {
   restaurant: Restaurant;
@@ -161,7 +162,7 @@ function RestaurantFormSheet(props: {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={() => discardFirst(form.dirty, props.onClose)}
       title={props.title}
       testID={props.testID ?? 'restaurant-sheet'}
       size="m"

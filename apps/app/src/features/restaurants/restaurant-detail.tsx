@@ -29,7 +29,6 @@ import {
   Section,
   Stack,
   Text,
-  useLargeTitle,
   openKeyboardNow,
   stickyTopStyle,
   useTheme,
@@ -39,7 +38,7 @@ import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
-import { DetailPage } from '@/features/shell/detail-page';
+import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
@@ -120,7 +119,6 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
   const theme = useTheme();
   const { restaurant } = props;
   const online = useOnlineOnly();
-  const largeTitle = useLargeTitle();
   const me = useCurrentMember();
   const members = useMembers();
   const entries = usePlanEntries();
@@ -248,9 +246,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
         />
 
         <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <Text ref={largeTitle} variant="title" heading wholeWords testID="restaurant-title">
-            {restaurant.name}
-          </Text>
+          <DetailTitle testID="restaurant-title">{restaurant.name}</DetailTitle>
           {meta ? (
             <Text color="muted" testID="restaurant-meta">
               {meta}

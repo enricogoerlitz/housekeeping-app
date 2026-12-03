@@ -51,7 +51,9 @@ test('AC-013: „Restaurant anlegen“ and „Rezept anlegen“ open the same wi
   await tid(page, 'restaurant-new').click();
   await chooseInWindow(page, 'restaurant-form-photo', 'restaurant-form');
   await expect(tid(page, 'restaurant-form-photo-preview')).toBeVisible();
+  // The chosen photo is not saved yet: closing asks first.
   await tid(page, 'restaurant-sheet-close').click();
+  await tid(page, 'confirm-discard-confirm').click();
 
   await open(page, '/rezepte');
   await tid(page, 'recipe-new').click();

@@ -427,8 +427,8 @@ function IngredientsRead(props: {
         />
       ) : null}
       {reviewId ? (
+        // One window for all of them: only its content changes.
         <ArticleSheet
-          key={reviewId}
           visible
           articleId={reviewId}
           title={`Artikel ${Math.max(1, reviewing - unreviewed.length + 1)} von ${reviewing}`}
@@ -767,7 +767,10 @@ function IngredientsFields(props: {
           label="Aus Rezept übernehmen"
           icon="copy"
           variant="link"
-          onPress={() => setSheet({ kind: 'copy' })}
+          onPress={() => {
+            openKeyboardNow();
+            setSheet({ kind: 'copy' });
+          }}
           testID="recipe-copy-ingredients"
         />
         {/* A collection's own ingredients have no variants (spec 0009, AC-012). */}

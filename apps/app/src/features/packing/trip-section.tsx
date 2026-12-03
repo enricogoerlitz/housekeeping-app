@@ -11,14 +11,15 @@ import {
   Button,
   CheckRow,
   Disclosure,
+  haptic,
   List,
   Menu,
+  openKeyboardNow,
   Row,
   RowTransition,
   Section,
   SwipeToRemove,
   Text,
-  haptic,
   toast,
   useBreakpoint,
   useCheckWindow,
@@ -244,7 +245,11 @@ export function TripSection(props: { section: PackingSection }) {
           size="sm"
           disabled={online.disabled}
           hint={online.hint}
-          onPress={() => setAdding(true)}
+          onPress={() => {
+            // "Packstück" has the cursor (iPhone: the keyboard with the tap).
+            openKeyboardNow();
+            setAdding(true);
+          }}
           testID={`${testID}-add`}
         />
       </View>

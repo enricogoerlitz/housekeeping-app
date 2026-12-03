@@ -186,7 +186,7 @@ export function IngredientSheet(props: {
     : chosen.kind === 'new'
       ? props.savesAtOnce
         ? 'Wird mit „Übernehmen“ neu angelegt'
-        : 'Wird mit „Fertig“ neu angelegt'
+        : 'Wird mit „Speichern“ neu angelegt'
       : [chosen.hit.kind === 'starter' ? STARTER_DETAIL : undefined, search.areaOf(chosen.hit)]
           .filter(Boolean)
           .join(' · ') || 'Ohne Bereich';

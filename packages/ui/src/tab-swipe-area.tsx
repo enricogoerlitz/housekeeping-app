@@ -23,7 +23,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { DragContext } from './drag-context';
 import { useFinePointer } from './pointer';
-import { inSidewaysScroller } from './sideways-scroller';
+import { keepsSidewaysMove } from './sideways-scroller';
 import {
   claimsTabSwipe,
   scrollKeepsTabSwipe,
@@ -251,7 +251,7 @@ export function TabSwipeArea(props: {
     };
     const pan = PanResponder.create({
       onStartShouldSetPanResponderCapture: (event) => {
-        blocked.set(inSidewaysScroller(event.nativeEvent.target));
+        blocked.set(keepsSidewaysMove(event.nativeEvent.target));
         start.set({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
         mode.set('idle');
         return false;
