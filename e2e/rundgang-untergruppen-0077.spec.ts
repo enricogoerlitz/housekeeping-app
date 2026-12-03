@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { contentReady, expect, only, open, settle, test, tid } from './helpers';
+import { contentReady, expect, freshSeed, only, open, settle, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0077: groups of ingredients as paths ("Desserts/Waffeln") that fold, with ⋯ in the edit
@@ -10,6 +10,7 @@ const LASAGNE = seedIds['rec-lasagne'];
 const PIZZA = seedIds['rec-pizza-margherita'];
 
 only('phone');
+freshSeed();
 
 async function edit(page: Page): Promise<void> {
   await open(page, `/rezept/${LASAGNE}`);

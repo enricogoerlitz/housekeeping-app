@@ -104,6 +104,9 @@ Zeichen, fasst die App die untersten Ebenen zusammen bzw. kürzt den Rezeptnamen
   `recipe-proposal`, `agent-tools` (core), `fold-group` (ui), `ai-recipe-draft` (edge), `foundry` (YAML = core).
 - e2e `rundgang-untergruppen-0077.spec.ts` (AC-002, AC-004 – AC-009; ändert nichts dauerhaft) 5/5 grün; die betroffenen
   Fälle aus `rundgang-rezept-0074` und `rundgang-rezepte-kochmodus` 4/4 grün.
+  Nach dem Merge von develop noch einmal 5/5 grün, aber an einer Kopie der Lasagne: Ein anderer Lauf hatte die des
+  gemeinsamen lokalen Seeds geändert. Die Datei setzt den Seed deshalb jetzt selbst zurück (`freshSeed`).
+- `pnpm format:check`, `pnpm check` und `pnpm build:web` nach dem Merge grün.
 - AC-010 einmal mit dem echten Modell über `draftRecipe` (Schnitzel mit Kartoffelsalat): genau „Hauptgericht“ und
   „Beilage/Kartoffelsalat“, Zutaten und Schritte unverändert. Der Weg über den Chat läuft erst mit der neuen
   Agent-Version der Pipeline und ist noch nicht durchgespielt.
