@@ -108,7 +108,7 @@ flowchart LR
 - **Warum eine eigene Tabelle:** Eine Spalte in `recipes` würde bei jeder Einbettung `updated_at` ändern; dann lüden alle
   Geräte das ganze Rezept neu, samt Vektor, den die App nie braucht.
 - **Warum keine Schleife möglich ist:** Einbettungen stehen in einer eigenen Tabelle. Ihr Schreiben berührt weder
-  `recipes.updated_at` noch Sync noch Realtime. Dazu: Reservierung je Eintrag, 200 je Durchgang, 2.000 je Haushalt und Tag, drei Versuche je Text.
+  `recipes.updated_at` noch Sync noch Realtime. Dazu: Reservierung je Eintrag, 200 je Durchgang, drei Versuche je Text.
 - **Geprüfte Alternativen:** Supabase „Automatic Embeddings“ (Trigger → `pgmq` → `pg_net` → Function, `pg_cron` alle
   10 s) ist die native Lösung, aber genau der unsichtbare Dauerjob, den Enrico nicht will. Anstoß nach dem Speichern
   (202) verpasst Änderungen über Skripte, den Agent oder bei geschlossener App und braucht trotzdem ein Nachziehen.
@@ -149,12 +149,12 @@ prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agen
 
 ## Risiken
 
-| Risiko                           | Gegenmaßnahme                                                  | Test               |
-| -------------------------------- | -------------------------------------------------------------- | ------------------ |
-| Treffer aus fremdem Haushalt     | Funktionen filtern nach `auth.uid()`-Mitgliedschaft            | pgTAP fremd, anon  |
-| Fremde Einbettung untergeschoben | Schreibfunktion prüft Haushalt und ID des Eintrags             | pgTAP ungültige ID |
-| Schleife, unbemerkte Kosten      | kein Trigger, kein Job; Deckel je Suche, Tag und Text; Anzeige | AC-006, AC-009     |
-| Modellwechsel mischt Vektoren    | `model` je Zeile; anderes Modell gilt als veraltet             | pgTAP              |
+| Risiko                           | Gegenmaßnahme                                                 | Test               |
+| -------------------------------- | ------------------------------------------------------------- | ------------------ |
+| Treffer aus fremdem Haushalt     | Funktionen filtern nach `auth.uid()`-Mitgliedschaft           | pgTAP fremd, anon  |
+| Fremde Einbettung untergeschoben | Schreibfunktion prüft Haushalt und ID des Eintrags            | pgTAP ungültige ID |
+| Schleife, unbemerkte Kosten      | kein Trigger, kein Job; Deckel je Durchgang und Text; Anzeige | AC-006, AC-009     |
+| Modellwechsel mischt Vektoren    | `model` je Zeile; anderes Modell gilt als veraltet            | pgTAP              |
 
 ## Umsetzung
 
