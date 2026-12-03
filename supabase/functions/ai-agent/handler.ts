@@ -48,9 +48,11 @@ import { HttpError } from '../_shared/errors.ts';
 import { handleRequest } from '../_shared/http.ts';
 import { requireMember } from '../_shared/membership.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
+import { cardNote, forgetNudge, missesCard } from './card-nudge.ts';
 import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
   CARD_TOOLS,
+  draftTitled,
   lastDraft,
   personMessages,
   runCardTool,
@@ -671,9 +673,19 @@ async function streamTurn(
   input: AgentSendRequest,
   prepared: PreparedTurn,
   signal: AbortSignal,
-  emit: (event: AgentStreamEvent) => void,
+  send: (event: AgentStreamEvent) => void,
 ): Promise<AgentStreamEvent> {
   const { chat } = prepared;
+  // What the answer shows so far; while nudged (card-nudge.ts) the model's text is not for her.
+  const shown = { text: '', cards: 0, nudged: false };
+  const emit = (event: AgentStreamEvent) => {
+    if (event.type === 'text') {
+      if (shown.nudged) return;
+      shown.text += event.delta;
+    }
+    if (event.type === 'extra' || event.type === 'cards') shown.cards += 1;
+    send(event);
+  };
   if (prepared.created) emit({ type: 'chat', chatId: chat.id, title: prepared.created.title });
   const web: AgentStep = {
     id: 'web',
@@ -747,9 +759,12 @@ async function streamTurn(
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
   const lastMatches = new Map<string, readonly ToolEntity[]>();
-  let draftOfAnswer: RecipeDraftReply | undefined;
-  const previousDraft = async () =>
-    draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
+  /** Newest first. */
+  const draftsOfAnswer: RecipeDraftReply[] = [];
+  const previousDraft = async (title?: string) => {
+    const made = draftTitled(draftsOfAnswer, title) ?? (title ? undefined : draftsOfAnswer[0]);
+    return made ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1), title);
+  };
   let shieldRetries = 0;
   // Spec 0069, REQ-016: what read_page may read, and the pages whose text went into the last run.
   const searched = new Set<string>();
@@ -955,7 +970,7 @@ async function streamTurn(
             },
             stepFor(call.callId),
           );
-          if (drafted.reply) draftOfAnswer = drafted.reply;
+          if (drafted.reply) draftsOfAnswer.unshift(drafted.reply);
           emit({ type: 'step', step: drafted.step });
           return {
             type: 'function_call_output',
@@ -994,7 +1009,22 @@ async function streamTurn(
     // closes the open calls).
     signal.throwIfAborted();
     if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
-    if (nextItems.length === 0) break;
+    if (nextItems.length === 0) {
+      if (shown.nudged && round.calls.length === 0)
+        await forgetNudge(foundry, chat.conversation_id);
+      const web = round.web || searched.size > 0;
+      if (
+        shown.nudged ||
+        shown.cards > 0 ||
+        round.calls.length > 0 ||
+        roundNo === MAX_TOOL_ROUNDS - 1 ||
+        !missesCard({ text: shown.text, web })
+      )
+        break;
+      shown.nudged = true;
+      items = [cardNote()];
+      continue;
+    }
     if (roundNo === MAX_TOOL_ROUNDS - 1) {
       // No run left: the outputs still go into the conversation, so the next message is taken.
       await foundry.appendItems(chat.conversation_id, nextItems);

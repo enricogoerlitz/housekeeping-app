@@ -2930,3 +2930,177 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     expect(outputsOf(state, 1)[0]!.output).toContain('no_list');
   });
 });
+
+describe('ai-agent: recipes from cookbook photos (spec 0075, REQ-017)', () => {
+  const photo = (letter: string) => `data:image/jpeg;base64,${letter.repeat(400)}`;
+  const attachments = ['A', 'B', 'C'].map((letter) => ({ kind: 'image', dataUrl: photo(letter) }));
+  const DRAFTS = { [DRAFT_MODEL]: () => foundryReply(dalDraft) };
+  const draftCall = (callId: string, over: Record<string, unknown>) => ({
+    name: 'draft_recipe',
+    callId,
+    args: draftArgs({ wish: callId, links: [], use_photos: false, ...over }),
+  });
+  /** The photos each draft call sent to the draft model, by the wish. */
+  const photosOf = (state: FoundryState) =>
+    Object.fromEntries(
+      calls(state, 'POST', DRAFT_MODEL).map((call) => {
+        const { content } = (
+          call.body as {
+            input: { content: { type: string; text?: string; image_url?: string }[] }[];
+          }
+        ).input[0]!;
+        const wish = content.flatMap(({ text }) =>
+          text?.startsWith('{"wunsch"') ? [text] : [],
+        )[0];
+        return [
+          (JSON.parse(wish!) as { wunsch: string }).wunsch,
+          content.flatMap(({ image_url: url }) => (url ? [url.at(-1)] : [])),
+        ];
+      }),
+    );
+
+  it('AC-031, AC-032: each draft gets exactly its photos, one photo may serve two drafts', async () => {
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([
+          draftCall('eins', { photos: [1, 2] }),
+          draftCall('zwei', { photos: [3] }),
+          draftCall('drei', { photos: [3] }),
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(photosOf(state)).toEqual({ eins: ['A', 'B'], zwei: ['C'], drei: ['C'] });
+    expect(extrasOf(all).filter((extra) => extra.kind === 'recipe_draft')).toHaveLength(3);
+  });
+
+  it('a photo number the message does not have makes no draft and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([draftCall('eins', { photos: [1, 9] })]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(calls(state, 'POST', DRAFT_MODEL)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      error: 'no_such_photo',
+      photos: 3,
+    });
+  });
+
+  it('ten drafts run in one answer, the eleventh is named as skipped', async () => {
+    const eleven = Array.from({ length: 11 }, (_, n) => draftCall(`r${n}`, { photos: [1] }));
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn(eleven),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(extrasOf(all).filter((extra) => extra.kind === 'recipe_draft')).toHaveLength(10);
+    expect(outputsOf(state, 1).map((item) => item.output)).toContain('{"error":"too_many_calls"}');
+  });
+
+  it('AC-033 to AC-035: the image wish goes with the draft, an older app gets none', async () => {
+    const turn = () => toolTurn([draftCall('eins', { photos: [2], image: 2 })]);
+    const imageOf = async (body: object) => {
+      const { deps } = setup({
+        state: {
+          routes: DRAFTS,
+          stream: turn(),
+        },
+      });
+      const [extra] = extrasOf(
+        await events(await handler(send({ chatId: CHAT_ID, attachments, ...body }), deps)),
+      );
+      return extra?.kind === 'recipe_draft' ? extra.image : 'none';
+    };
+    expect(await imageOf({ full: true })).toBe(2);
+    expect(await imageOf({})).toBeUndefined();
+    const without = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([draftCall('eins', { photos: [2] })]),
+      },
+    });
+    const [extra] = extrasOf(
+      await events(await handler(send({ chatId: CHAT_ID, full: true, attachments }), without.deps)),
+    );
+    expect(extra).not.toHaveProperty('image');
+  });
+
+  it('"nicht prüfen" looks for no recipe of that title', async () => {
+    const asked = async (check: boolean) => {
+      const { deps, client } = setup({
+        state: {
+          routes: DRAFTS,
+          stream: toolTurn([draftCall('eins', { photos: [1], check_existing: check })]),
+        },
+      });
+      await events(await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps));
+      return client.selects.some(({ columns }) => columns === 'id,title,links');
+    };
+    expect(await asked(false)).toBe(false);
+    expect(await asked(true)).toBe(true);
+  });
+});
+
+describe('ai-agent: an announced card is fetched once (spec 0069)', () => {
+  const OWN = '6f1c0f5e-0000-4000-8000-0000000000e1';
+  const said = (id: string, text: string) =>
+    sse([
+      { type: 'response.created', response: { id } },
+      { type: 'response.output_text.delta', delta: text },
+      { type: 'response.output_item.done', item: { type: 'message' } },
+      { type: 'response.completed', response: { id } },
+    ]);
+  const run = async (second: () => Response) => {
+    let round = 0;
+    const { deps, state } = setup({
+      tables: {
+        recipes: [{ household_id: HOUSEHOLD_ID, id: OWN, kind: 'recipe', title: 'Dal' }],
+      },
+      state: {
+        stream: () => {
+          round += 1;
+          return round === 1 ? said('resp_n1', 'Ich zeige dir **Dal**.') : second();
+        },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const text = all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+    const runs = calls(state, 'POST', `${PROJECT}/openai/v1/responses`).length;
+    return { all, text, runs };
+  };
+
+  it('the model is asked once more and only its card shows', async () => {
+    const result = await run(
+      toolTurn([
+        {
+          name: 'show_entities',
+          callId: 'call_e',
+          args: { title: null, all_from: null, items: [{ kind: 'recipe', id: OWN }] },
+        },
+      ]),
+    );
+    expect(extrasOf(result.all)).toHaveLength(1);
+    expect(result.text).toBe('Ich zeige dir **Dal**.');
+    expect(result.runs).toBe(2);
+  });
+
+  it('without a call nothing more shows, and it is asked only once', async () => {
+    const result = await run(() => said('resp_n2', 'Ich zeige keine.'));
+    expect(result.text).toBe('Ich zeige dir **Dal**.');
+    expect(extrasOf(result.all)).toEqual([]);
+    expect(result.runs).toBe(2);
+  });
+});

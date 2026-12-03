@@ -840,6 +840,8 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
     kind: z.literal('recipe_draft'),
     id: z.string().min(1).max(200),
     reply: RecipeDraftReplySchema,
+    /** Spec 0075, REQ-017: the card makes one image on request, 0 from the description or a photo. */
+    image: z.int().min(0).max(AGENT_PROPOSAL_LIMITS.draftPhotos).optional(),
   }),
   /** REQ-011: exactly one AI photo, made by the app through ai-image (FLUX). */
   z.strictObject({
@@ -891,6 +893,7 @@ const LEGACY_EXTRAS = 10;
 export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
   if (extra.kind === 'entities')
     return { ...extra, items: extra.items.slice(0, AGENT_PROPOSAL_LIMITS.legacyEntities) };
+  if (extra.kind === 'recipe_draft') return { ...extra, image: undefined };
   if (extra.kind !== 'proposal') return extra;
   const proposal = legacyProposal(extra.proposal);
   return proposal && { ...extra, proposal };
@@ -1026,7 +1029,15 @@ export function extraOfCall(
       sources: result.sources,
       ...(result.webPhotoUrl ? { webPhotoUrl: result.webPhotoUrl } : {}),
     });
-    return reply.success ? { kind: 'recipe_draft', id: callId, reply: reply.data } : undefined;
+    const image = parseDraftArgs(args)?.image;
+    return reply.success
+      ? {
+          kind: 'recipe_draft',
+          id: callId,
+          reply: reply.data,
+          ...(image !== undefined ? { image } : {}),
+        }
+      : undefined;
   }
   if (name === 'show_images') {
     const query = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.query);
@@ -1086,7 +1097,9 @@ export function proposalStep(
       : hosts.length > 0
         ? hosts.join(', ')
         : draft?.usePhotos
-          ? 'aus den Fotos'
+          ? draft.photos.length > 0
+            ? `aus Foto ${draft.photos.join(', ')}`
+            : 'aus den Fotos'
           : draft?.page
             ? 'aus der Websuche'
             : 'aus deinem Wunsch';

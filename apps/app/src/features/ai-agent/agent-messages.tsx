@@ -176,10 +176,15 @@ function orderedBlocks(blocks: readonly AgentBlock[]): { block: AgentBlock; nth:
   });
 }
 
+const photosOf = (question: ChatTurn | undefined): string[] =>
+  (question?.previews ?? []).flatMap(({ kind, uri }) => (kind === 'image' ? [uri] : []));
+
 /** A proposal, a recipe draft, images or entities in the answer (spec 0067, step B). */
 function AnswerExtra(props: {
   extra: AgentExtra;
   loaded: boolean;
+  photos: readonly string[];
+  alone: boolean;
   onMore?: () => void;
   testID: string;
 }) {
@@ -199,7 +204,15 @@ function AnswerExtra(props: {
     case 'week_fill':
       return <AgentWeekFillCard extra={extra} loaded={props.loaded} testID={id} />;
     case 'recipe_draft':
-      return <AgentRecipeDraftCard reply={extra.reply} testID={id} />;
+      return (
+        <AgentRecipeDraftCard
+          extra={extra}
+          loaded={props.loaded}
+          photos={props.photos}
+          alone={props.alone}
+          testID={id}
+        />
+      );
     case 'image':
       return <AgentImageCard extra={extra} loaded={props.loaded} testID={id} />;
     case 'images':
@@ -211,6 +224,8 @@ function AnswerExtra(props: {
 
 function Answer(props: {
   turn: ChatTurn;
+  /** The local copies of the photos the question came with. */
+  photos: readonly string[];
   onFollowUp: (text: string) => void;
   followUpsEnabled: boolean;
   /** ⟳, and "Nochmal senden" under an answer that was lost on its way (spec 0069, AC-024). */
@@ -304,6 +319,8 @@ function Answer(props: {
             key={`extra-${block.index}`}
             extra={extra}
             loaded={turn.loaded === true}
+            photos={props.photos}
+            alone={turn.extras.filter(({ kind }) => kind === 'recipe_draft').length === 1}
             onMore={props.followUpsEnabled ? () => props.onFollowUp('Weitere prüfen') : undefined}
             testID={`${testID}-extra-${block.index}`}
           />
@@ -482,6 +499,7 @@ export function AgentMessages(props: {
       <Answer
         key={turn.key}
         turn={turn}
+        photos={photosOf(props.turns[index - 1])}
         // Follow-ups only under the newest answer.
         onFollowUp={props.onFollowUp}
         followUpsEnabled={props.followUpsEnabled && index === last}

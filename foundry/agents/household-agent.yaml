@@ -175,7 +175,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -297,17 +297,17 @@ definition:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           unfinished:
             type:
               - boolean
               - 'null'
-            description: 'unfertig: ohne Zutaten und ohne Schritte'
+            description: 'unfertig: ohne Zutaten und ohne Schritte; null = egal'
           has_photo:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
           kind:
             type:
               - string
@@ -380,7 +380,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -447,12 +447,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           visited:
             type:
               - boolean
               - 'null'
-            description: schon besucht (stand bis heute im Kalender)
+            description: schon besucht (stand bis heute im Kalender); null = egal
           visited_before:
             type:
               - string
@@ -462,7 +462,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
     - type: function
       name: list_activities
       description:
@@ -523,7 +523,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -576,17 +576,17 @@ definition:
             type:
               - boolean
               - 'null'
-            description: gemerkt („Merken“)
+            description: gemerkt („Merken“); null = egal
           favorite:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           visited:
             type:
               - boolean
               - 'null'
-            description: schon besucht (stand bis heute im Kalender)
+            description: schon besucht (stand bis heute im Kalender); null = egal
           visited_before:
             type:
               - string
@@ -596,7 +596,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
     - type: function
       name: calendar
       description:
@@ -658,7 +658,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -733,7 +733,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -766,7 +766,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: auch Abgehaktes (sonst nur Offenes)
+            description: auch Abgehaktes (sonst nur Offenes); null = egal
           area:
             type:
               - string
@@ -806,7 +806,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -841,7 +841,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: pausiert
+            description: pausiert; null = egal
     - type: function
       name: list_chores
       description: 'Liest die Aufgaben im Haushalt: fällig am, wer dran ist, Rhythmus, zuletzt erledigt.'
@@ -881,7 +881,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -937,7 +937,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: überfällig (fällig vor heute)
+            description: überfällig (fällig vor heute); null = egal
     - type: function
       name: list_trips
       description:
@@ -975,7 +975,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -1010,7 +1010,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: laufende und kommende
+            description: true laufende und kommende, false vergangene; gilt nicht mit from oder to; null = egal
           from:
             type:
               - string
@@ -1067,7 +1067,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
@@ -1121,7 +1121,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: Vorrat (hat man meist da)
+            description: Vorrat (hat man meist da); null = egal
     - type: function
       name: household_values
       description:
@@ -1373,15 +1373,29 @@ definition:
         additionalProperties: false
         required:
           - wish
+          - photos
           - links
           - page_text
           - page_url
           - refine
-          - use_photos
+          - check_existing
+          - image
         properties:
           wish:
             type: string
-            description: was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …)
+            description:
+              was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und
+              allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu
+              der Name des Rezepts
+          photos:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+              maximum: 10
+            description:
+              Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses
+              Rezept steht, höchstens 4; sonst leer
           links:
             type: array
             items:
@@ -1400,11 +1414,22 @@ definition:
               - 'null'
             description: die Seite zu page_text
           refine:
+            type:
+              - string
+              - 'null'
+            description: Titel des Entwurfs dieses Chats, den der Wunsch ändert; sonst null
+          check_existing:
             type: boolean
-            description: 'true: den letzten Entwurf dieses Chats nach dem Wunsch ändern'
-          use_photos:
-            type: boolean
-            description: 'true: die Fotos dieser Nachricht sind die Quelle'
+            description: false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt
+          image:
+            type:
+              - integer
+              - 'null'
+            description:
+              'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer
+              des Fotos, das als Vorlage dient und das Gericht zeigt; null = kein Bild'
+            minimum: 0
+            maximum: 10
     - type: function
       name: make_image
       description:

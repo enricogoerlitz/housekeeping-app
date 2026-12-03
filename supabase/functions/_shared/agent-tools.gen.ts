@@ -154,7 +154,8 @@ function jsonOf(param: Param): Record<string, unknown> {
         maximum: param.max,
       };
     case 'boolean':
-      return { type: ['boolean', 'null'], description: param.description };
+      // The model sent false for "does not matter" and read nothing (catalogue C4).
+      return { type: ['boolean', 'null'], description: `${param.description}; null = egal` };
     case 'date':
       return { type: ['string', 'null'], description: `${param.description} (JJJJ-MM-TT)` };
     case 'enum':
@@ -1803,7 +1804,10 @@ const listTrips: ListTool = {
   label: 'Liest Urlaub & Reisen',
   params: {
     ...paging(TRIP_FIELDS, TRIP_SORTS, AGENT_TOOL_LIMITS.maxLimit),
-    upcoming: { type: 'boolean', description: 'laufende und kommende' },
+    upcoming: {
+      type: 'boolean',
+      description: 'true laufende und kommende, false vergangene; gilt nicht mit from oder to',
+    },
     from: { type: 'date', description: 'überschneidet sich mit dem Zeitraum ab' },
     to: { type: 'date', description: 'überschneidet sich mit dem Zeitraum bis' },
   },
@@ -1822,13 +1826,17 @@ const listTrips: ListTool = {
     })),
   all: (data) => (data.rows.trips ?? []).length,
   matches: (item, args, data) =>
-    (args.upcoming !== true || String(item.to_on) >= data.today) &&
-    (args.upcoming !== false || String(item.to_on) < data.today) &&
+    (typeof args.from === 'string' ||
+      typeof args.to === 'string' ||
+      typeof args.upcoming !== 'boolean' ||
+      String(item.to_on) >= data.today === args.upcoming) &&
     (typeof args.from !== 'string' || String(item.to_on) >= args.from) &&
     (typeof args.to !== 'string' || String(item.from_on) <= args.to),
   search: (item) => [str(item.note), ...strings(item.people)],
   labels: (args) => [
-    ...booleanLabel(args.upcoming, 'kommende', 'vergangene', 'kommende'),
+    ...(args.from || args.to
+      ? []
+      : booleanLabel(args.upcoming, 'kommende', 'vergangene', 'kommende')),
     ...dateLabel(args.from, 'ab', 'ab'),
     ...dateLabel(args.to, 'bis', 'bis'),
   ],

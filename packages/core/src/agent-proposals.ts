@@ -89,6 +89,8 @@ export const AGENT_PROPOSAL_LIMITS = {
   actions: 20,
   /** Entries of one card: `propose_changes` lists a mass change whole (spec 0069, AC-028). */
   cardActions: CHANGE_LIMITS.entries,
+  /** Photos of one message a draft can name (AGENT_LIMITS.attachments). */
+  draftPhotos: 10,
   /** Links of one draft, as in "Mit KI ausfüllen". */
   links: 3,
   /** Characters of page text the agent read with its web search and hands to the draft. */
@@ -304,12 +306,27 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
   draft_recipe: {
     type: 'object',
     additionalProperties: false,
-    required: ['wish', 'links', 'page_text', 'page_url', 'refine', 'use_photos'],
+    required: [
+      'wish',
+      'photos',
+      'links',
+      'page_text',
+      'page_url',
+      'refine',
+      'check_existing',
+      'image',
+    ],
     properties: {
       wish: {
         type: 'string',
         description:
-          'was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …)',
+          'was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu der Name des Rezepts',
+      },
+      photos: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+        description:
+          'Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses Rezept steht, höchstens 4; sonst leer',
       },
       links: {
         type: 'array',
@@ -321,14 +338,19 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         'nur wenn ein Link nicht lesbar war: der Rezepttext, den du per Websuche von genau dieser Seite gelesen hast',
       ),
       page_url: nullable('string', 'die Seite zu page_text'),
-      refine: {
+      refine: nullable(
+        'string',
+        'Titel des Entwurfs dieses Chats, den der Wunsch ändert; sonst null',
+      ),
+      check_existing: {
         type: 'boolean',
-        description: 'true: den letzten Entwurf dieses Chats nach dem Wunsch ändern',
+        description: 'false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt',
       },
-      use_photos: {
-        type: 'boolean',
-        description: 'true: die Fotos dieser Nachricht sind die Quelle',
-      },
+      image: nullable(
+        'integer',
+        'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer des Fotos, das als Vorlage dient und das Gericht zeigt; null = kein Bild',
+        { minimum: 0, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+      ),
     },
   },
   make_image: {
@@ -687,7 +709,15 @@ export interface DraftArgs {
   links: string[];
   page?: { url: string; text: string };
   refine: boolean;
+  /** The draft of this chat to change; without one the newest. */
+  refineTitle?: string;
   usePhotos: boolean;
+  /** Spec 0075, REQ-017: which photos of the message, from 1. Empty with `usePhotos`: all of them. */
+  photos: number[];
+  /** False only when the person said not to look for the same recipe. */
+  checkExisting: boolean;
+  /** Spec 0075, REQ-017: an image on request, 0 from the description or a photo as its template. */
+  image?: number;
 }
 
 /** The arguments of `draft_recipe`; undefined when there is nothing to draft from. */
@@ -708,10 +738,31 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
     pageText && HTTPS.test(pageUrl) && pageUrl.length <= 2048
       ? { url: pageUrl, text: pageText }
       : undefined;
-  const refine = args.refine === true;
-  const usePhotos = args.use_photos === true;
+  const refineTitle = typeof args.refine === 'string' ? oneLine(args.refine).slice(0, 200) : '';
+  // `true` and `use_photos` are from before spec 0075, REQ-017: stored chats still have them.
+  const refine = args.refine === true || refineTitle !== '';
+  const number = z.int().min(1).max(AGENT_PROPOSAL_LIMITS.draftPhotos);
+  const photos = [
+    ...new Set(
+      (Array.isArray(args.photos) ? args.photos : []).filter(
+        (photo): photo is number => number.safeParse(photo).success,
+      ),
+    ),
+  ];
+  const usePhotos = args.use_photos === true || photos.length > 0;
+  const image = args.image === 0 ? 0 : number.safeParse(args.image).data;
   if (!wish && links.length === 0 && !page && !usePhotos) return undefined;
-  return { wish, links, ...(page ? { page } : {}), refine, usePhotos };
+  return {
+    wish,
+    links,
+    ...(page ? { page } : {}),
+    refine,
+    ...(refineTitle ? { refineTitle } : {}),
+    usePhotos,
+    photos,
+    checkExisting: args.check_existing !== false,
+    ...(image !== undefined ? { image } : {}),
+  };
 }
 
 /** A link's identity for personLinks: no scheme, lower-case host, no trailing slash. */

@@ -1230,3 +1230,13 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
     );
   });
 });
+
+describe('spec 0069 REQ-021: what the model sends for "does not matter"', () => {
+  it('list_trips with a range ignores "upcoming", so December is found (catalogue C4)', () => {
+    const data = base({ trips: [{ id: id('t', 9), from_on: '2026-12-15', to_on: '2026-12-21' }] });
+    const range = { from: '2026-12-01', to: '2026-12-31', upcoming: false };
+    expect(run('list_trips', range, data).json.total).toBe(1);
+    expect(run('list_trips', { upcoming: false }, data).json.total).toBe(0);
+    expect(run('list_trips', { upcoming: true }, data).json.total).toBe(1);
+  });
+});

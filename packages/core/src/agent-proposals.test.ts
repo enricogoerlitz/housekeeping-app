@@ -237,6 +237,8 @@ describe('draft_recipe (spec 0067, REQ-010)', () => {
       links: ['https://www.tiktok.com/@koch/video/1'],
       refine: false,
       usePhotos: false,
+      photos: [],
+      checkExisting: true,
     });
   });
 
@@ -490,5 +492,37 @@ describe('read_page (spec 0069, REQ-016)', () => {
     expect(proposalStep('read_page', args, '{"error":"page_unreadable"}', 't1')?.detail).toBe(
       'rezepte.example nicht lesbar',
     );
+  });
+});
+
+describe('spec 0075 REQ-017: draft_recipe names its photos and its image', () => {
+  const parse = (over: object) =>
+    parseDraftArgs(JSON.stringify({ wish: 'Wiener Schnitzel (Henssler)', links: [], ...over }));
+
+  it('AC-031, AC-032: numbers of photos, each once; anything else drops out', () => {
+    expect(parse({ photos: [3, 4, 3] })).toMatchObject({ photos: [3, 4], usePhotos: true });
+    expect(parse({ photos: [0, 11, 2.5, '1', -1, null] })).toMatchObject({
+      photos: [],
+      usePhotos: false,
+    });
+    expect(parse({ photos: 'alle' })?.photos).toEqual([]);
+  });
+
+  it('AC-033 to AC-035: an image only when asked, from the description or a photo', () => {
+    expect(parse({ image: null })?.image).toBeUndefined();
+    expect(parse({})?.image).toBeUndefined();
+    expect(parse({ image: 0 })?.image).toBe(0);
+    expect(parse({ image: 2 })?.image).toBe(2);
+    expect(parse({ image: 99 })?.image).toBeUndefined();
+  });
+
+  it('the draft to change by its title; "nicht prüfen" is kept; old chats still read', () => {
+    expect(parse({ refine: 'Lasagne' })).toMatchObject({ refine: true, refineTitle: 'Lasagne' });
+    expect(parse({ check_existing: false })?.checkExisting).toBe(false);
+    expect(parse({ refine: true, use_photos: true })).toMatchObject({
+      refine: true,
+      usePhotos: true,
+      photos: [],
+    });
   });
 });
