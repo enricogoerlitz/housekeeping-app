@@ -254,12 +254,7 @@ export function EntryLine(props: {
           ) : undefined
         }
         onPress={guardPress(() => props.onPress(entry))}
-        accessibilityLabel={withPeople(
-          spoken,
-          data.peopleOf(entry),
-          series,
-          entry.notes,
-        )}
+        accessibilityLabel={withPeople(spoken, data.peopleOf(entry), series, entry.notes)}
         accessibilityAction={{
           label: 'Verschieben',
           onAction: () => (series ? props.onPress(entry) : openMove(entry)),

@@ -97,11 +97,7 @@ function ActivityContent(props: { activity: Activity; titleLines: number }) {
   return (
     <>
       <ActivityPhoto activity={activity} size="thumb" width={ROW_PHOTO} height={ROW_PHOTO} />
-      <PlaceText
-        place={activity}
-        line={line}
-        titleLines={props.titleLines}
-      />
+      <PlaceText place={activity} line={line} titleLines={props.titleLines} />
     </>
   );
 }

@@ -288,7 +288,9 @@ export function ListPickerStep(props: {
                   recipe={recipe}
                   // Selected, the counters below say the portions.
                   subtitle={
-                    split && selected ? undefined : servingsLabel(split?.portions ?? recipe.servings)
+                    split && selected
+                      ? undefined
+                      : servingsLabel(split?.portions ?? recipe.servings)
                   }
                   selected={selected}
                   onToggle={() => props.onToggleChosen(recipe.id)}
