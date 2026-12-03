@@ -76,14 +76,6 @@ export const AGENT_BADGE_LABELS: Record<AgentBadgeSlug, string> = {
   haushalt: 'Haushalt',
 };
 
-/** Units of the AI quota one answer costs (decision 13). */
-export const AGENT_QUOTA_PER_TURN = 5;
-/**
- * Spec 0067, REQ-015: and each tool run on top — every further model run after tools, every
- * recipe draft, Google image row and photo the agent looks at.
- */
-export const AGENT_QUOTA_PER_TOOL_RUN = 1;
-
 /**
  * REQ-015, spec 0069 decision 8: from this many messages, or characters in them (about 50,000
  * tokens, so every further answer costs noticeably more), the page suggests a new chat.
@@ -1098,7 +1090,8 @@ export function proposalStep(
 
 export const AGENT_STREAM_ERRORS = [
   'ai_unavailable',
-  'quota_exceeded',
+  /** Spec 0075, AC-043: too many requests at Azure; never to 2026.11.7, which skips it. */
+  'ai_overloaded',
   'chat_too_long',
   'internal',
   /** Review D: Azure's content filter (prompt shield) refused the message. */

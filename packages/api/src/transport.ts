@@ -610,7 +610,7 @@ export interface Transport {
   placePreview(request: Extract<WebSearchRequest, { mode: 'place' }>): Promise<PlacePreviewReply>;
   /**
    * KI-Agent (`ai-agent`, spec 0066): one answer as server-sent events of core
-   * `AgentStreamEvent`; `forbidden`, `chat_too_long` (409), `quota_exceeded` before it starts.
+   * `AgentStreamEvent`; `forbidden`, `chat_too_long` (409), `ai_overloaded` before it starts.
    * `signal` stops it ("Recherche anhalten").
    */
   agentSend(request: AgentSendRequest, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;

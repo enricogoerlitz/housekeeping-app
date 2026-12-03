@@ -5,15 +5,12 @@
 // the Foundry key can read every conversation of the project. The household tools (tools.ts) read
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
-// Step C: one answer per chat at a time (a lease, AC-024), the quota per answer and tool run, the
-// environment in the conversation's metadata and the private log of chats deleted directly.
+// Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
 import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
   AGENT_PAGE_MESSAGES,
   AGENT_PING_MS,
-  AGENT_QUOTA_PER_TOOL_RUN,
-  AGENT_QUOTA_PER_TURN,
   AgentLoadReplySchema,
   AgentRequestSchema,
   chatPageStart,
@@ -42,7 +39,6 @@ import type { Deps, UserClient } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handleRequest } from '../_shared/http.ts';
 import { requireMember } from '../_shared/membership.ts';
-import { consumeQuota } from '../_shared/quota.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
 import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
@@ -438,7 +434,12 @@ interface Round {
   failed: boolean;
   /** Review D: Azure's content filter refused the message (prompt shield). */
   blocked?: boolean;
+  /** Spec 0075, AC-043: Azure had too many requests. */
+  overloaded?: boolean;
 }
+
+/** How Azure names too many requests within a stream. */
+const OVERLOADED = new Set(['429', 'too_many_requests', 'rate_limit_exceeded']);
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
@@ -529,6 +530,10 @@ async function streamRound(input: {
       case 'response.failed':
       case 'error':
         round.failed = true;
+        // `error` carries its code itself or in `error`, `response.failed` in the response.
+        round.overloaded = [event, record(event.error), record(record(event.response).error)].some(
+          ({ code }) => OVERLOADED.has(String(code)),
+        );
         console.error('foundry_agent_failed', { step: 'stream', event: event.type });
         break;
     }
@@ -551,8 +556,8 @@ interface PreparedTurn {
 }
 
 /**
- * Everything that may still answer with a status (403, 409, 429) before the stream starts: the
- * chat of the household, its length, the quota, a new conversation and its row.
+ * Everything that may still answer with a status (403, 409) before the stream starts: the
+ * chat of the household, its length, a new conversation and its row.
  */
 async function prepareTurn(
   foundry: Foundry,
@@ -570,7 +575,6 @@ async function prepareTurn(
       if ((await verifyConversation(foundry, chat)) === 'gone') throw new HttpError('forbidden');
       if (input.editFrom !== undefined)
         await truncateFrom(foundry, chat.conversation_id, input.editFrom, input.editBase);
-      await consumeQuota(client, 'request', AGENT_QUOTA_PER_TURN);
       await closeOpenCalls(foundry, chat.conversation_id);
     } catch (error) {
       await endAnswer(client, chat.id, token);
@@ -578,7 +582,6 @@ async function prepareTurn(
     }
     return { chat, token };
   }
-  await consumeQuota(client, 'request', AGENT_QUOTA_PER_TURN);
   const conversation = await foundry.createConversation({
     household_id: input.householdId,
     app: 'housekeeping',
@@ -672,18 +675,6 @@ async function streamTurn(
   const reads = new Map<string, { stepId: string; output: Promise<string> }>();
   const readKey = (name: string, args: string) =>
     UNCACHED.has(name) ? undefined : agentCallKey(name, args);
-  /** A paid tool run (a draft, a row of images): the quota first, else the model hears so. */
-  const charge = (units: number) => consumeQuota(client, 'request', units);
-  const charged = async (run: () => Promise<string>): Promise<string> => {
-    try {
-      await charge(AGENT_QUOTA_PER_TOOL_RUN);
-    } catch (error) {
-      if (error instanceof HttpError && error.code === 'quota_exceeded')
-        return '{"error":"quota_exceeded"}';
-      throw error;
-    }
-    return run();
-  };
   const cardContext: CardContext = {
     message: input.message,
     emit: (extra) => emit({ type: 'extra', extra }),
@@ -693,16 +684,6 @@ async function streamTurn(
   const previousDraft = async () =>
     draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
   for (let roundNo = 0; roundNo < MAX_TOOL_ROUNDS; roundNo += 1) {
-    // REQ-015: every further model run after tools costs on top of the answer.
-    if (roundNo > 0) {
-      try {
-        await consumeQuota(client, 'request', AGENT_QUOTA_PER_TOOL_RUN);
-      } catch (error) {
-        // The outputs still go into the conversation, so the next message is taken.
-        await foundry.appendItems(chat.conversation_id, items);
-        throw error;
-      }
-    }
     const round = await streamRound({
       foundry,
       conversation: chat.conversation_id,
@@ -742,7 +723,7 @@ async function streamTurn(
         });
       },
     });
-    if (round.failed) throw new HttpError('ai_unavailable');
+    if (round.failed) throw new HttpError(round.overloaded ? 'ai_overloaded' : 'ai_unavailable');
     if (round.blocked) {
       // The person reads one German hint instead of Azure's canned refusal (AGENT_BLOCKED_TEXT).
       return { type: 'error', error: 'blocked' };
@@ -770,24 +751,13 @@ async function streamTurn(
           output: functionOutput(enrichments),
         });
       } else if (call.name === 'show_images') {
-        let step: AgentStep | undefined;
-        const output = await charged(async () => {
-          const result = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
-          step = result.step;
-          return result.output;
+        const shown = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
+        emit({ type: 'step', step: shown.step });
+        outputs.push({
+          type: 'function_call_output',
+          call_id: call.callId,
+          output: shown.output,
         });
-        emit({
-          type: 'step',
-          step: step ?? {
-            id: stepFor(call.callId),
-            kind: 'tool',
-            label: 'Sucht Bilder',
-            detail: 'KI-Kontingent für heute aufgebraucht',
-            details: [],
-            status: 'done',
-          },
-        });
-        outputs.push({ type: 'function_call_output', call_id: call.callId, output });
       } else if (call.name === 'change_recipe') {
         outputs.push({
           type: 'function_call_output',
@@ -854,27 +824,11 @@ async function streamTurn(
           };
         }
         if (call.name === 'look_at_photos') {
-          const looked = await runPhotosTool(
-            client,
-            chat.household_id,
-            call,
-            stepFor(call.callId),
-            charge,
-          );
+          const looked = await runPhotosTool(client, chat.household_id, call, stepFor(call.callId));
           emit({ type: 'step', step: looked.step });
           return { type: 'function_call_output', call_id: call.callId, output: looked.output };
         }
         if (call.name === 'draft_recipe') {
-          try {
-            await charge(AGENT_QUOTA_PER_TOOL_RUN);
-          } catch (error) {
-            if (!(error instanceof HttpError) || error.code !== 'quota_exceeded') throw error;
-            return {
-              type: 'function_call_output',
-              call_id: call.callId,
-              output: '{"error":"quota_exceeded"}',
-            };
-          }
           const drafted = await runDraftTool(
             deps,
             client,
@@ -934,8 +888,6 @@ async function streamTurn(
   return { type: 'done' };
 }
 
-const STREAM_ERRORS = new Set(['ai_unavailable', 'quota_exceeded', 'chat_too_long']);
-
 /**
  * The checks run before the stream, so they answer with a status; once it runs, a failure is an
  * `error` event (decision 12). A turn over 120 s is aborted. Spec 0069, REQ-019: when the app has
@@ -977,13 +929,14 @@ async function streamed(
       const emit = (event: AgentStreamEvent) => write(sseData(event));
       const answer = streamTurn(deps, foundry, client, input, prepared, controller.signal, emit)
         .catch((error: unknown): AgentStreamEvent => {
-          const code =
-            error instanceof HttpError && STREAM_ERRORS.has(error.code)
-              ? (error.code as 'ai_unavailable')
-              : 'ai_unavailable';
+          // AC-043 of spec 0075; 2026.11.7 (no answerId) skips an event with a code it does not know.
+          const overloaded =
+            error instanceof HttpError &&
+            error.code === 'ai_overloaded' &&
+            input.answerId !== undefined;
           if (!(error instanceof HttpError) && !controller.signal.aborted)
             console.error('ai_agent_failed', error instanceof Error ? error.name : 'unknown');
-          return { type: 'error', error: code };
+          return { type: 'error', error: overloaded ? 'ai_overloaded' : 'ai_unavailable' };
         })
         .then(async (last) => {
           clearTimeout(timer);

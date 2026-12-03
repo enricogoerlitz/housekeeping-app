@@ -11,7 +11,7 @@ const STATUS: { [code in ErrorCode]: number } = {
   video_too_large: 422,
   video_exists: 409,
   payload_too_large: 413,
-  quota_exceeded: 429,
+  ai_overloaded: 429,
   internal: 500,
   ai_unavailable: 503,
   search_unavailable: 503,

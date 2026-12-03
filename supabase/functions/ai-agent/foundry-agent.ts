@@ -59,7 +59,7 @@ export interface Foundry {
 /** Logs only the step and the status, never a body (it may hold the prompt or a place). */
 function failed(step: string, status?: number): never {
   console.error('foundry_agent_failed', { step, status });
-  throw new HttpError('ai_unavailable');
+  throw new HttpError(status === 429 ? 'ai_overloaded' : 'ai_unavailable');
 }
 
 export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): Foundry {

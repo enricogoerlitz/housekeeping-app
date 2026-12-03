@@ -708,7 +708,7 @@ describe('supabase transport: AI edge functions', () => {
           },
           error: null,
         },
-        httpError(429, { error: 'quota_exceeded' }),
+        httpError(429, { error: 'ai_overloaded' }),
         httpError(401, { error: 'unauthorized' }),
       ],
     );
@@ -719,7 +719,7 @@ describe('supabase transport: AI edge functions', () => {
       code: 'invalid_response',
     });
     await expect(transport.askAssistant(assistantRequest)).rejects.toMatchObject({
-      code: 'quota_exceeded',
+      code: 'ai_overloaded',
       status: 429,
     });
     await expect(transport.askAssistant(assistantRequest)).rejects.toMatchObject({
