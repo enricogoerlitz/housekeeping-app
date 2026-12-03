@@ -12,8 +12,8 @@ export function TextSheet(props: {
   placeholder?: string;
   /** Under the field, e.g. what „/“ does in the name of a group. */
   hint?: string;
-  /** "Übernehmen" unless another step follows ("Weiter"). */
-  applyLabel?: string;
+  /** "Weiter →" instead of "Übernehmen": another window follows. */
+  continues?: boolean;
   multiline?: boolean;
   /** The message that keeps the text from being taken ("Name fehlt", "Gibt es schon"). */
   check: (text: string) => string | undefined;
@@ -42,8 +42,8 @@ export function TextSheet(props: {
       testID={props.testID}
       actions={{
         primary: {
-          label: props.applyLabel ?? 'Übernehmen',
-          icon: 'check',
+          label: props.continues ? 'Weiter' : 'Übernehmen',
+          icon: props.continues ? 'arrow-right' : 'check',
           onPress: apply,
           testID: `${props.testID}-apply`,
         },

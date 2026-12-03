@@ -763,10 +763,13 @@ describe('variants (REQ-008, E10)', () => {
     it('AC-002: a new name that pushes a subgroup over the limits is refused', () => {
       const draft = withGroups('Desserts/Joghurt/Frozen');
       expect(renameGroupProblem(draft, undefined, 'Desserts', 'Menü/Desserts')).toBe(
-        'Höchstens drei Ebenen, getrennt mit „/“',
+        'Mit den Untergruppen: Höchstens drei Ebenen, getrennt mit „/“',
       );
       expect(renameGroupProblem(draft, undefined, 'Desserts', 'x'.repeat(50))).toBe(
-        'Höchstens 60 Zeichen',
+        'Mit den Untergruppen: Höchstens 60 Zeichen',
+      );
+      expect(renameGroupProblem(draft, undefined, 'Desserts', 'a/b/c/d')).toBe(
+        'Höchstens drei Ebenen, getrennt mit „/“',
       );
       expect(renameGroupProblem(draft, undefined, 'Desserts', 'Nachtisch')).toBeUndefined();
     });

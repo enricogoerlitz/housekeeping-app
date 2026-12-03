@@ -35,7 +35,8 @@ test('AC-010: „Zum Schichten“ renamed in the edit mode is „Zum Belegen“ 
   await open(page, `/rezept/${LASAGNE}`);
   await contentReady(page);
   await tid(page, 'recipe-edit').click();
-  await tid(page, 'recipe-group-rename-Zum Schichten').click();
+  await tid(page, 'recipe-group-menu-Zum Schichten').click();
+  await tid(page, 'recipe-group-menu-Zum Schichten-group').click();
   await tid(page, 'recipe-group-sheet-input').fill('Zum Belegen');
   await tid(page, 'recipe-group-sheet-apply').click();
   await tid(page, 'recipe-edit-save').click();

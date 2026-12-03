@@ -174,6 +174,12 @@ eingeklappt“). Die Gruppe rückt mit den Zeilen darüber nach (`RowTransition`
 beim Auf- und Zuklappen in 200 ms ein und aus, mit „Bewegung reduzieren“ bleibt nur das Blenden.
 Die Gruppe „Erledigt (n)“ der Einkaufsliste ist noch eigener Code und wird später umgestellt.
 
+**Gruppe mit Untergruppen (Spec 0077).** `FoldGroup` gliedert Inhalt, nicht Erledigtes: die Zutaten
+eines Rezepts in „Desserts“ und darin „Waffeln“. Der Name ist Überschrift und Knopf (44 pt), der
+Pfeil steht dahinter, damit Namen und Zeilen links bündig bleiben; zugeklappt steht „3 Zutaten“
+daneben. Drei Ebenen: `cardTitle`, `bodyStrong`, `smallStrong`, jede 16 px eingerückt. Den Zustand
+hält die Seite; rechts ist Platz für einen eigenen Knopf (⋯). Nur was ein Tipp aufklappt, blendet ein.
+
 **Kennzeichen „Sammlung“ (Spec 0009, D14).** Eine Sammlung trägt überall, wo sie neben Rezepten
 steht, das neutrale `Badge` mit `KIND_ICONS.collection` (`layers`) und dem Text „Sammlung“ aus der
 App: auf der Kachel unten links über dem Foto (`MediaCard badge`), auf ihrer Seite neben dem Titel,

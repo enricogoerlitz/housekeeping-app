@@ -1269,11 +1269,14 @@ export function renameGroupProblem(
   from: string,
   to: string,
 ): string | undefined {
+  const own = groupProblem(to);
+  if (own) return own;
   const renamed = renameIngredientGroup(draft, variantId, from, to);
-  return renamed.rows
+  const below = renamed.rows
     .filter((row, index) => row !== draft.rows[index])
     .map((row) => groupProblem(row.group))
     .find(Boolean);
+  return below && `Mit den Untergruppen: ${below}`;
 }
 
 /** "Gruppe löschen" (spec 0077, AC-007): the group with the ingredients of all its levels. */

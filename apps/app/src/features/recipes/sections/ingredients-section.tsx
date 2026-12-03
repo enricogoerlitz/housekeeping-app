@@ -857,7 +857,7 @@ function IngredientsFields(props: {
           label="Name"
           placeholder="z. B. Waffeln"
           hint="Danach wählst du die erste Zutat."
-          applyLabel="Weiter"
+          continues
           initial=""
           check={(name) =>
             groupPath(name) === '' ? 'Name fehlt' : groupProblem(`${sheet.group}/${name}`)
