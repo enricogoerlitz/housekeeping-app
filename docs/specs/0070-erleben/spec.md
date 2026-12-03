@@ -175,7 +175,9 @@ Auswahl gehört dem Haushalt, kein Name wird gezeigt. Ein gelöschtes Ziel nimmt
 - [x] 5. Wischen zwischen Rezepten, Restaurants und Aktivitäten mit Vorschau (AC-040) – `browseSwipe` zeichnet die
       Nachbarseite (`PagePreview`) beim Ziehen daneben; Aktivitäten merken jetzt die Listenreihenfolge. Nachweis:
       Playwright mit Touch am Handy (Vorschau rechts daneben, nach dem Loslassen der Nachbar); im iPhone-Simulator
-      wirkte der Übergang nach dem Loslassen noch ungleichmäßig, OFFEN: Enrico prüft im Preview
+      wirkte der Übergang nach dem Loslassen noch ungleichmäßig. Am 03.12. mit dem aktuellen Stand nicht mehr nachstellbar:
+      fünf Videos (Rezepte schnell, langsam und zurück; Aktivitäten; Restaurants), die linke Kante je Bild gemessen: nach
+      dem Loslassen 60 Bilder je Sekunde, in einer Richtung, nach etwa 0,3 s still, kein leeres Bild
 - [x] 11. Kein Bild-Aufblitzen beim Wischen zwischen den Reitern (AC-041) – Ursache: nach dem Loslassen baut sich die
       Liste neu auf; expo-image blendete jedes Bild erneut ein (120 ms) und hält es im Web bis zum Ladeereignis
       verborgen (ein leeres Bild). Jetzt blendet ein Foto nur beim ersten Mal ein; ein schon gezeigtes steht im Web

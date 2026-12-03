@@ -168,6 +168,9 @@ function asked(onDiscard: () => void, unsaved: boolean): void {
   });
 }
 
+/** A tap on ✎ this soon after the edit mode closed was meant for the button before it. */
+const SECOND_TAP_MS = 500;
+
 export function usePageEditor(
   recipe: Recipe,
   options: {
@@ -206,6 +209,9 @@ export function usePageEditor(
     };
   }, []);
 
+  // Spec 0071, AC-003: ✎ comes to where "Speichern" was; the second tap of a hurried finger opened
+  // the editor again, under the note "Gespeichert".
+  const closedAt = useRef(0);
   const changed = state.draft !== undefined && pageDraftChanged(state.draft);
   // Spec 0056, REQ-006: a changed draft is kept in the tab; saved or discarded it goes. A recipe
   // that is only a draft (spec 0040) is not kept: after a reload it is gone anyway.
@@ -216,6 +222,7 @@ export function usePageEditor(
     else removePageDraftBackup(recipeId);
   }, [unsaved, state.draft, changed, recipeId]);
   const close = useCallback(() => {
+    closedAt.current = Date.now();
     photo.current = undefined;
     setChosenPhoto(undefined);
     setIntent(undefined);
@@ -235,6 +242,7 @@ export function usePageEditor(
 
   const start = useCallback(
     (next?: EditIntent) => {
+      if (Date.now() - closedAt.current < SECOND_TAP_MS) return;
       setIntent(next);
       if (!state.draft) dispatch({ type: 'open', draft: pageDraft(recipe, contents) });
     },
