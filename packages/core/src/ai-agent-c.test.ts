@@ -111,10 +111,15 @@ describe('operation (REQ-015)', () => {
   });
 
   it('from about 30 messages the chat suggests a new one; the hard end comes much later', () => {
-    expect(longChat(29)).toBe(false);
-    expect(longChat(30)).toBe(true);
+    expect(longChat(29, 0)).toBe(false);
+    expect(longChat(30, 0)).toBe(true);
     // Model runs, not answers: one answer takes up to five (the row keeps at most 100).
     expect(AGENT_LIMITS.turns).toBe(95);
+  });
+
+  it('spec 0069, decision 8: 150,000 characters are a long chat too, however few messages', () => {
+    expect(longChat(4, 149_999)).toBe(false);
+    expect(longChat(4, 150_000)).toBe(true);
   });
 
   it('decision 13: the environment of a conversation comes from the agent’s name', () => {

@@ -13,6 +13,7 @@ import type {
   AgentBlock,
   AgentCard,
   AgentExtra,
+  AgentLoadReply,
   AgentMessage,
   AgentPlace,
   AgentSource,
@@ -29,6 +30,8 @@ import type { AttachmentPreview } from './agent-attachments';
 
 export interface ChatTurn {
   key: string;
+  /** Spec 0069, REQ-028: the stored id of a loaded message of the person, for editing it. */
+  itemId?: string;
   role: 'user' | 'assistant';
   text: string;
   cards: AgentCard[];
@@ -103,6 +106,7 @@ function loadedTurn(message: AgentMessage): ChatTurn {
     extras: message.extras,
     blocks: message.blocks ?? legacyBlocks(message),
     loaded: true,
+    ...(message.id ? { itemId: message.id } : {}),
     ...(message.attachments ? { attachments: message.attachments } : {}),
   };
 }
@@ -152,6 +156,24 @@ async function waitWhileAnswering(chatId: Id, signal: AbortSignal): Promise<void
   }
 }
 
+/**
+ * Spec 0069, REQ-028: which message of the person goes with everything after it, for the server:
+ * counted from the last one before it (or itself) whose id the page knows, else from the first.
+ */
+function editPoint(
+  turns: readonly ChatTurn[],
+  at: number,
+): { editFrom: number; editBase?: string } {
+  let between = 0;
+  for (let index = at; index >= 0; index -= 1) {
+    const entry = turns[index];
+    if (entry?.role !== 'user') continue;
+    if (entry.itemId) return { editFrom: between, editBase: entry.itemId };
+    between += 1;
+  }
+  return { editFrom: Math.max(0, between - 1) };
+}
+
 /** A phone just woken needs a moment for its network: so many checks may fail in a row. */
 const WAKE_TRIES = 4;
 
@@ -159,7 +181,7 @@ const WAKE_TRIES = 4;
 async function chatWhenAnswered(
   chatId: Id,
   signal: AbortSignal,
-): Promise<AgentMessage[] | undefined> {
+): Promise<AgentLoadReply | undefined> {
   let failed = 0;
   for (let poll = 0; poll < WAIT_POLLS && failed < WAKE_TRIES && !signal.aborted; poll += 1) {
     if (poll > 0) await pause(WAIT_POLL_MS, signal);
@@ -232,6 +254,16 @@ export interface AgentChat {
   busy: boolean;
   send: (message: string, place: AgentPlace, extras?: SendExtras) => void;
   stop: () => void;
+  /** Spec 0069, REQ-028: messages before the first one shown: to load, or being loaded. */
+  older: 'none' | 'more' | 'loading';
+  /** `whenStill`: they come in above only once nobody scrolls. */
+  loadOlder: (whenStill: () => Promise<void>) => void;
+  /** Every message of the chat, for "Als Markdown kopieren": the older ones are loaded for it. */
+  wholeChat: () => Promise<readonly ChatTurn[]>;
+  /** How often older messages came in above: the view keeps its place then. */
+  olderLoaded: number;
+  /** Decision 8: the chat as stored counts as long, also what is not shown. */
+  long: boolean;
   /** "Nochmal senden" (spec 0069, AC-024): the message of an interrupted answer once more. */
   retry: (answerIndex: number) => void;
   /** "Neuer Chat": an empty page. */
@@ -253,7 +285,13 @@ interface ChatState {
   chatId?: Id;
   title?: string;
   turns: ChatTurn[];
+  /** The cursor of the messages before the first one shown (spec 0069, REQ-028). */
+  before?: string;
+  long?: boolean;
 }
+
+/** What a reply of `load` says about the rest of the chat. */
+const restOf = (reply: AgentLoadReply) => ({ before: reply.before, long: reply.long === true });
 
 /** The chat is free for the next message once this is done; without network the answer runs on. */
 const stopOnServer = (run: Run): Promise<void> =>
@@ -339,24 +377,25 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
     if (!id) return;
     const follow = new AbortController();
     following.current = follow;
-    const show = (messages: readonly AgentMessage[], pending: boolean) => {
+    const show = (reply: AgentLoadReply, pending: boolean) => {
       setState({
         chatId: id,
-        turns: [...messages.map(loadedTurn), ...(pending ? [pendingTurn()] : [])],
+        turns: [...reply.messages.map(loadedTurn), ...(pending ? [pendingTurn()] : [])],
+        ...restOf(reply),
       });
       setLoad({ status: 'idle' });
     };
     void (async () => {
       try {
         const answering = agentChatAnswering(id).catch(() => false);
-        const messages = await loadAgentChat(id);
+        const reply = await loadAgentChat(id);
         if (follow.signal.aborted) return;
-        show(messages, false);
+        show(reply, false);
         if (!(await answering) || follow.signal.aborted) return;
-        show(messages, true);
+        setState((current) => ({ ...current, turns: [...current.turns, pendingTurn()] }));
         await waitWhileAnswering(id, follow.signal);
         if (follow.signal.aborted) return;
-        const complete = await loadAgentChat(id).catch(() => messages);
+        const complete = await loadAgentChat(id).catch(() => reply);
         if (!follow.signal.aborted) show(complete, false);
       } catch (error) {
         if (!follow.signal.aborted) setLoad({ status: 'error', message: aiErrorMessage(error) });
@@ -394,8 +433,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
       const before = (edit === undefined ? state.turns : state.turns.slice(0, edit)).filter(
         (entry) => !isPending(entry),
       );
-      const editFrom =
-        edit === undefined ? undefined : before.filter((entry) => entry.role === 'user').length;
+      const point = edit === undefined ? undefined : editPoint(state.turns, edit);
       const repeated = repeatedAt([...before, question], before.length);
       setState((current) => ({ ...current, turns: [...before, question, answer] }));
       const update = (change: (current: ChatTurn) => ChatTurn) =>
@@ -410,7 +448,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             chatId: run.chatId,
             answerId: run.answerId,
             // After waiting for another answer the message goes as a new one.
-            ...(editFrom !== undefined && !again ? { editFrom } : {}),
+            ...(point && !again ? point : {}),
             message,
             place,
             badges: extras.badges,
@@ -435,23 +473,30 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
       /** Spec 0069, AC-023, AC-024: the connection went; the answer as the server has it. */
       const resume = async (id: Id) => {
         update((current) => ({ ...current, status: 'resuming' }));
-        const messages = await chatWhenAnswered(id, signal);
+        const reply = await chatWhenAnswered(id, signal);
         if (signal.aborted) return;
-        const stored = messages && storedAnswer(messages, question.text, repeated);
-        if (!messages || !stored?.arrived) {
+        const stored = reply && storedAnswer(reply.messages, question.text, repeated);
+        if (!reply || !stored?.arrived) {
           // What the server kept of it goes with the next attempt ("Nochmal senden").
           if (stored)
             setState((current) => ({
               ...current,
-              turns: [...stored.before.map(loadedTurn), question, answer],
+              ...restOf(reply),
+              turns: [
+                ...stored.before.map(loadedTurn),
+                question,
+                // The half that had come stays to be read.
+                current.turns.find((entry) => entry.key === answer.key) ?? answer,
+              ],
             }));
           end((current) => ({ ...current, status: 'interrupted' }));
           return;
         }
         // The files of this page's message stay to be seen; the rest is as "Verlauf" loads it.
-        const turns = messages.map(loadedTurn);
-        turns[stored.before.length] = question;
-        setState((current) => ({ ...current, turns }));
+        const turns = reply.messages.map(loadedTurn);
+        const asked = stored.before.length;
+        turns[asked] = { ...question, itemId: turns[asked]?.itemId };
+        setState((current) => ({ ...current, ...restOf(reply), turns }));
         end((current) => current);
       };
       // AC-024: another person's answer runs in this chat — "Agent antwortet gerade …" until it is
@@ -473,11 +518,16 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             update((current) => ({ ...current, status: 'waiting' }));
             await waitWhileAnswering(id, signal);
             if (signal.aborted) return;
-            const messages = await loadAgentChat(id);
+            const reply = await loadAgentChat(id);
             if (signal.aborted) return;
             setState((current) => ({
               ...current,
-              turns: [...messages.map(loadedTurn), question, { ...answer, status: 'streaming' }],
+              ...restOf(reply),
+              turns: [
+                ...reply.messages.map(loadedTurn),
+                question,
+                { ...answer, status: 'streaming' },
+              ],
             }));
           }
         }
@@ -497,6 +547,51 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
     },
     [state.chatId, state.turns, finish, stopRun],
   );
+
+  const loadingOlder = useRef(false);
+  const [older, setOlder] = useState({ loading: false, loaded: 0 });
+  const { chatId: shownId, before: cursor } = state;
+  const loadOlder = useCallback(
+    (whenStill: () => Promise<void>) => {
+      if (!shownId || !cursor || loadingOlder.current) return;
+      loadingOlder.current = true;
+      setOlder((current) => ({ ...current, loading: true }));
+      loadAgentChat(shownId, cursor)
+        .then(
+          async (reply) => {
+            await whenStill();
+            // Another chat, or this one loaded anew meanwhile: its own cursor counts.
+            setState((current) =>
+              current.chatId === shownId && current.before === cursor
+                ? {
+                    ...current,
+                    before: reply.before,
+                    turns: [...reply.messages.map(loadedTurn), ...current.turns],
+                  }
+                : current,
+            );
+            setOlder((current) => ({ ...current, loaded: current.loaded + 1 }));
+          },
+          // "Ältere Nachrichten laden" stays; scrolling up tries again.
+          () => undefined,
+        )
+        .finally(() => {
+          loadingOlder.current = false;
+          setOlder((current) => ({ ...current, loading: false }));
+        });
+    },
+    [shownId, cursor],
+  );
+
+  const wholeChat = async () => {
+    const turns = [...state.turns];
+    for (let before = cursor; shownId && before;) {
+      const reply = await loadAgentChat(shownId, before);
+      turns.unshift(...reply.messages.map(loadedTurn));
+      before = reply.before;
+    }
+    return turns;
+  };
 
   const retry = useCallback(
     (answerIndex: number) => {
@@ -529,6 +624,11 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
     busy,
     send,
     stop,
+    older: state.before === undefined ? 'none' : older.loading ? 'loading' : 'more',
+    loadOlder,
+    wholeChat,
+    olderLoaded: older.loaded,
+    long: state.long === true,
     retry,
     reset,
   };

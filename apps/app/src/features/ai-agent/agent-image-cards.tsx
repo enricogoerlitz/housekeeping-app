@@ -12,6 +12,7 @@ import {
 } from '@housekeeping/api';
 import {
   imageTarget,
+  normalizeText,
   type AgentEntityRef,
   type AgentExtra,
   type AgentImageHit,
@@ -113,29 +114,26 @@ function TakeButton(props: {
   slots: SourceSlots;
   name?: string;
   photo: () => Promise<Blob>;
+  /** Which picture is chosen; undefined: none yet. Another one can be taken after the first. */
+  chosen: string | undefined;
   sourceUrl?: string;
-  disabled: boolean;
   /** The stored entry that got the photo (not for a draft, which shows it in its own card). */
   onTaken: (entry: AgentEntityRef) => void;
   testID: string;
 }) {
   const online = useOnlineOnly();
+  const { chosen, target } = props;
   const [saving, setSaving] = useState(false);
-  const [taken, setTaken] = useState(false);
-  const missing = !props.target;
+  // Spec 0069, AC-013: which picture the entry has now, not whether one was ever taken.
+  const [taken, setTaken] = useState<string>();
+  const isTaken = chosen !== undefined && taken === chosen;
   const take = async () => {
-    if (!props.target || saving) return;
+    if (!target || saving) return;
     setSaving(true);
     try {
-      const message = await takePhoto(
-        props.target,
-        await props.photo(),
-        props.slots,
-        props.sourceUrl,
-      );
-      setTaken(true);
-      if (props.target.kind !== 'draft')
-        props.onTaken({ kind: props.target.kind, id: props.target.id });
+      const message = await takePhoto(target, await props.photo(), props.slots, props.sourceUrl);
+      setTaken(chosen);
+      if (target.kind !== 'draft') props.onTaken({ kind: target.kind, id: target.id });
       toast.show({ message, duration: 2500 });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
@@ -143,22 +141,33 @@ function TakeButton(props: {
       setSaving(false);
     }
   };
+  // A hint nobody sees on a phone left the button locked without a reason (review 0003, 1–4).
+  const note = !target
+    ? `„${props.name ?? 'Das'}“ finde ich nicht in euren Daten`
+    : target.kind !== 'draft' && normalizeText(target.title) !== normalizeText(props.name ?? '')
+      ? `Foto für „${target.title}“`
+      : undefined;
   return (
-    <Button
-      label={taken ? 'Übernommen' : 'Als Foto nehmen'}
-      icon={taken ? 'check' : 'image'}
-      size="sm"
-      disabled={props.disabled || saving || missing || taken || online.disabled}
-      hint={
-        missing
-          ? `„${props.name ?? 'Das'}“ finde ich nicht in euren Daten`
-          : online.disabled
-            ? online.hint
-            : undefined
-      }
-      onPress={() => void take()}
-      testID={props.testID}
-    />
+    <View style={{ gap: 4, alignItems: 'flex-start' }}>
+      <Button
+        label={saving ? 'Wird gespeichert …' : isTaken ? 'Übernommen' : 'Als Foto nehmen'}
+        icon={isTaken ? 'check' : 'image'}
+        size="sm"
+        disabled={chosen === undefined || saving || !target || isTaken || online.disabled}
+        hint={online.disabled ? online.hint : undefined}
+        onPress={() => void take()}
+        testID={props.testID}
+      />
+      {note ? (
+        <Text
+          variant="caption"
+          color={target ? 'muted' : 'warn'}
+          testID={props.testID.replace(/-take$/, '-target')}
+        >
+          {note}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -237,7 +246,7 @@ export function AgentImageCard(props: {
             if (state.status !== 'done') throw new Error('Noch kein Foto');
             return state.photo;
           }}
-          disabled={state.status !== 'done'}
+          chosen={uri}
           onTaken={setTaken}
           testID={`${testID}-take`}
         />
@@ -362,7 +371,7 @@ export function AgentImagesRow(props: {
               : Promise.reject(new Error('Tipp erst ein Bild an'))
           }
           sourceUrl={hit?.pageUrl}
-          disabled={!hit}
+          chosen={hit?.imageUrl}
           onTaken={setTaken}
           testID={`${testID}-take`}
         />

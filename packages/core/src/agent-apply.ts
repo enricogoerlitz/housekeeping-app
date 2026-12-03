@@ -491,9 +491,13 @@ export function namedEntity(
   name: string,
   data: Pick<ProposalData, 'recipes' | 'restaurants' | 'activities'>,
 ): Exclude<ImageTarget, { kind: 'draft' }> | undefined {
-  for (const subject of ['recipe', 'restaurant', 'activity'] as const) {
-    const target = imageTarget(subject, name, data);
-    if (target && target.kind !== 'draft') return target;
+  const recipe = data.recipes.find((row) => same(row.title, name));
+  if (recipe) return { kind: 'recipe', id: recipe.id, title: recipe.title };
+  for (const kind of ['restaurant', 'activity'] as const) {
+    const rows: readonly { id: Id; name: string }[] =
+      kind === 'restaurant' ? data.restaurants : data.activities;
+    const row = rows.find((candidate) => same(candidate.name, name));
+    if (row) return { kind, id: row.id, title: row.name };
   }
   return undefined;
 }
@@ -505,6 +509,26 @@ export type ImageTarget =
   | { kind: 'restaurant'; id: Id; title: string }
   | { kind: 'activity'; id: Id; title: string };
 
+const wordsOf = (name: string) => normalizeText(name).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when one name is the other with words added at its end ("Botanischer Garten (Berlin)"). */
+function continues(a: string, b: string): boolean {
+  const [short, long] = [wordsOf(a), wordsOf(b)].sort((one, two) => one.length - two.length);
+  return !!short?.length && !!long && short.every((word, index) => long[index] === word);
+}
+
+/**
+ * By its name, else the only one whose name goes on or stops earlier (spec 0069, AC-013): the
+ * agent wrote "Botanischer Garten (Berlin)" for "Botanischer Garten", and "Als Foto nehmen" stayed
+ * locked. The card names the entry, so nobody saves to another one unseen.
+ */
+function byPhotoName<T>(rows: readonly T[], nameOf: (row: T) => string, name: string) {
+  const exact = rows.find((row) => same(nameOf(row), name));
+  if (exact) return exact;
+  const close = rows.filter((row) => continues(nameOf(row), name));
+  return close.length === 1 ? close[0] : undefined;
+}
+
 /** The entry an image is for, by its name in the household's data; undefined when unknown. */
 export function imageTarget(
   subject: 'recipe' | 'restaurant' | 'activity' | 'draft',
@@ -514,11 +538,11 @@ export function imageTarget(
   if (subject === 'draft') return { kind: 'draft' };
   if (!name) return undefined;
   if (subject === 'recipe') {
-    const recipe = data.recipes.find((row) => same(row.title, name));
+    const recipe = byPhotoName(data.recipes, (row) => row.title, name);
     return recipe ? { kind: 'recipe', id: recipe.id, title: recipe.title } : undefined;
   }
   const rows: readonly { id: Id; name: string }[] =
     subject === 'restaurant' ? data.restaurants : data.activities;
-  const row = rows.find((candidate) => same(candidate.name, name));
+  const row = byPhotoName(rows, (candidate) => candidate.name, name);
   return row ? { kind: subject, id: row.id, title: row.name } : undefined;
 }
