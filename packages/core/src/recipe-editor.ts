@@ -1304,7 +1304,8 @@ export function restoreIngredientRows(
     if (left.has(row.key) || rows.some((known) => known.key === row.key)) return;
     const behind = before.rows
       .slice(0, index)
-      .findLast((known) => rows.some((entry) => entry.key === known.key));
+      .reverse()
+      .find((known) => rows.some((entry) => entry.key === known.key));
     rows.splice(rows.findIndex((entry) => entry.key === behind?.key) + 1, 0, row);
   });
   return { ...draft, rows };
