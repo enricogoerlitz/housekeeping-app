@@ -84,7 +84,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0075](0075-agent-chat-feinschliff/spec.md)                 | AI Agent: Feinschliff nach AG10                                        | freigegeben |
 | [0076](0076-feinschliff-dezember/spec.md)                   | Feinschliff Dezember: Übersicht, Erleben, Kalender, Märkte             | freigegeben |
 | [0077](0077-zutaten-untergruppen/spec.md)                   | Zutaten in Untergruppen                                                | freigegeben |
-| [0078](0078-semantische-suche/spec.md)                      | Semantische Suche im AI Agent                                          | entwurf     |
+| [0078](0078-semantische-suche/spec.md)                      | Semantische Suche im AI Agent                                          | freigegeben |
 | [0079](0079-besuche-bewerten/spec.md)                       | Jeden Besuch bewerten                                                  | freigegeben |
 | [0080](0080-urlaub-und-reise/spec.md)                       | Urlaub und Reise                                                       | freigegeben |
 | [0081](0081-jahresrueckblick/spec.md)                       | Jahresrückblick                                                        | entwurf     |

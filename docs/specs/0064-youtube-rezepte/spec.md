@@ -123,7 +123,7 @@ gespeichert außer dem Link und dem gewählten Foto des Rezepts.
       und App (AC-009, AC-010)
 - [x] 3. e2e mit `page.route`: Link im KI-Feld → Entwurf mit Link und Foto-Wahl „Original“
       (`e2e/rundgang-youtube-0064.spec.ts`, läuft beim Mergen)
-- [ ] 4. Auf der Vorschau mit 3 echten Videos prüfen (Video, Short, `youtu.be`), Ergebnis hier
+- [x] 4. (entfällt, Enrico 03.12.: YouTube wird nicht weiter verfolgt) Auf der Vorschau mit 3 echten Videos prüfen (Video, Short, `youtu.be`), Ergebnis hier
       eintragen
   - **Lokal (27.11., deutscher Anschluss, `readYouTube` aus `_shared/youtube.ts`):** alle drei über
     die Video-Seite gelesen, ohne oEmbed-Rückfall, je 0,8–1 s, Seiten 1,45–1,63 MB.
