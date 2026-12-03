@@ -171,6 +171,40 @@ test('security check G3: emptying a field or a link to another host starts untic
   await expect(page.getByText('Leert ein Feld oder ändert einen Link – prüf es')).toHaveCount(2);
 });
 
+test('AC-016 (REQ-011): what already holds is offered as "Ist schon so", only the rest to take over', async ({
+  page,
+}) => {
+  const token = await accessToken('enrico');
+  const recipes = (await (
+    await supabaseFetch(
+      `/rest/v1/recipes?household_id=eq.${seedIds['hh-demo']}&kind=eq.recipe&servings=lt.90&select=id,title,servings&order=title&limit=3`,
+      { token },
+    )
+  ).json()) as { id: string; title: string; servings: number }[];
+  expect(recipes).toHaveLength(3);
+  // Shown only, never taken over: the seed stays as it is.
+  await answer(page, [
+    {
+      type: 'extra',
+      extra: {
+        kind: 'proposal',
+        proposal: {
+          id: 'call_5',
+          actions: recipes.map((recipe, at) => ({
+            kind: 'change_entry' as const,
+            entity: 'recipe' as const,
+            id: recipe.id,
+            name: recipe.title,
+            fields: [{ field: 'servings', value: String(recipe.servings + (at === 0 ? 0 : 7)) }],
+          })),
+        },
+      },
+    },
+  ]);
+  await expect(page.getByText('Ist schon so')).toHaveCount(1);
+  await expect(page.getByText('2 übernehmen')).toBeVisible();
+});
+
 const PHOTO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/eislaufen-gps.jpg');
 
 /** A draft of a cookbook page as `draft_recipe` hands it over. */
@@ -232,4 +266,20 @@ test('spec 0075 AC-033, AC-035: nur der Entwurf mit Bildwunsch erzeugt eins, aus
   await tid(page, 'agent-turn-1-extra-0-make-image').click();
   await expect(tid(page, 'agent-turn-1-extra-0').getByAltText('Foto zum Entwurf')).toBeVisible();
   expect(asked).toHaveLength(2);
+});
+
+test('spec 0075 AC-031, AC-032: ten recipes from the photos are ten proposals of their own, without images unasked', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  await page.route('**/functions/v1/ai-image*', async (route) => {
+    asked.push(route.request().url());
+    await route.abort();
+  });
+  const titles = Array.from({ length: 10 }, (_, n) => `Seite ${n + 1} (Henssler) ${unique()}`);
+  await answer(page, [...titles.map((title, n) => draftOf(`call_s${n}`, title))]);
+  for (const [n, title] of titles.entries())
+    await expect(tid(page, `agent-turn-1-extra-${n}`)).toContainText(title);
+  await expect(page.getByText('Prüfen und anlegen')).toHaveCount(10);
+  expect(asked).toEqual([]);
 });

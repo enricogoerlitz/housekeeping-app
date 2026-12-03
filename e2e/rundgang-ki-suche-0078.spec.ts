@@ -1,10 +1,13 @@
 import type { SearchIndexReply } from '@housekeeping/core';
 import type { Page } from '@playwright/test';
 
+import { fakeAgent, pushEvents } from './agent-fake';
 import { expect, fulfilFunction, open, openSettings, requestBody, test, tid } from './helpers';
+import { seedIds } from './seed-ids';
 
-// Spec 0078, REQ-005: the state of the agent's search, with `search-embeddings` answered here. No
-// test writes anything.
+// Spec 0078, REQ-005: the state of the agent's search, with `search-embeddings` answered here;
+// REQ-001: the hits of `search_household` in the chat, the answer written by the test
+// (agent-fake.ts). No test writes anything.
 
 const TOTAL = 808;
 
@@ -95,4 +98,56 @@ test('AC-012, AC-015: the start asks once in the background, a reload within ten
   await expect(tid(page, 'today-screen')).toBeVisible();
   await page.waitForTimeout(6000);
   expect(fake.asked).toEqual(['run']);
+});
+
+test('AC-012: with everything current, opening the agent shows no line and asks no more than a pass', async ({
+  page,
+}) => {
+  const fake = await searchIndex(page, 0);
+  await open(page, '/ki-agent');
+  await expect(tid(page, 'agent-input')).toBeVisible();
+  await expect.poll(() => fake.asked).toContain('run');
+  await expect(page.getByTestId('agent-search-index')).toHaveCount(0);
+  // Only the silent pass, which finds nothing to embed; never the button's `retry`.
+  expect(fake.asked.filter((action) => action !== 'run')).toEqual([]);
+});
+
+test('REQ-001, AC-001: hits of the search by meaning stand in the chat as the household’s own entries', async ({
+  page,
+}) => {
+  await searchIndex(page, 0);
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await tid(page, 'agent-input').fill('Hast du was mit Gemüselasagne?');
+  await tid(page, 'agent-send').click();
+  const lasagne = seedIds['rec-lasagne'];
+  await pushEvents(page, 0, [
+    // The step as `searchStep` in packages/core names it.
+    {
+      type: 'step',
+      step: {
+        id: 'call_s',
+        kind: 'tool',
+        label: 'Sucht in euren Daten',
+        detail: '„Gemüselasagne“ · Rezepte',
+        details: ['Nach Bedeutung und Wörtern gesucht'],
+        count: 3,
+        countLabel: 'Treffer',
+        status: 'done',
+      },
+    },
+    { type: 'text', delta: 'Am nächsten kommt eure Lasagne.' },
+    {
+      type: 'extra',
+      extra: { kind: 'entities', id: 'call_e', items: [{ kind: 'recipe', id: lasagne }] },
+    },
+    { type: 'done' },
+  ]);
+  await expect(tid(page, 'agent-turn-1-steps')).toContainText(
+    'Sucht in euren Daten · „Gemüselasagne“ · Rezepte · 3 Treffer',
+  );
+  const card = tid(page, `recipe-card-${lasagne}`);
+  await expect(card).toContainText('Lasagne');
+  await card.click();
+  await expect(tid(page, 'agent-open-window')).toContainText('Lasagne');
 });
