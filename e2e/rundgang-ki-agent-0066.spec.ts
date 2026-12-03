@@ -151,7 +151,8 @@ async function openAgentForOutings(page: Page): Promise<void> {
   await open(page, '/');
   await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  await tid(page, 'agent-ability-ausgehen').click();
+  await tid(page, 'agent-input').pressSequentially('/aus');
+  await tid(page, 'agent-slash-ausgehen').click();
   await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
 }
 
@@ -161,7 +162,7 @@ test('AC-001, AC-003, AC-004, AC-005: the agent opens with the empty page, back 
   await openAgentForOutings(page);
   // Spec 0067: the one household agent with its start page.
   await expect(tid(page, 'agent-title')).toHaveText('AI Agent');
-  await expect(tid(page, 'agent-abilities')).toBeVisible();
+  await expect(tid(page, 'agent-start')).toBeVisible();
   // Spec 0069, REQ-003 (Enrico 01.12.): no place chip; the place goes in the message.
   await expect(tid(page, 'agent-place-chip')).toHaveCount(0);
   await expect(page.locator('[data-testid^="agent-turn-"]')).toHaveCount(0);

@@ -29,10 +29,12 @@ import {
   Stack,
   Text,
   useLargeTitle,
+  stickyTopStyle,
+  useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { RouteSheet } from '@/features/restaurants/route-sheet';
@@ -111,6 +113,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
 }
 
 function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity }) {
+  const theme = useTheme();
   const { activity } = props;
   const online = useOnlineOnly();
   const largeTitle = useLargeTitle();
@@ -206,7 +209,10 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
     >
       <View testID="activity-detail">
         {props.onBack ? null : (
-          <Row justify="space-between" style={{ marginBottom: 8 }}>
+          <Row
+            justify="space-between"
+            style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+          >
             {props.onClose ? (
               <IconButton
                 icon="x"

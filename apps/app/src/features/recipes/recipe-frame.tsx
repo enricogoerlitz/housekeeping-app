@@ -1,6 +1,14 @@
-import { IconButton, Row, Screen, ScreenHeader, type TabSwipe } from '@housekeeping/ui';
+import {
+  IconButton,
+  Row,
+  Screen,
+  ScreenHeader,
+  stickyTopStyle,
+  useTheme,
+  type TabSwipe,
+} from '@housekeeping/ui';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 export interface RecipeFrameProps {
   /**
@@ -27,10 +35,15 @@ export const STACKED_PHOTO_MAX_WIDTH = 420;
 
 /** The page around a recipe or a collection, or the quick view beside the list. */
 export function RecipeFrame(props: RecipeFrameProps) {
+  const theme = useTheme();
   if (props.quick) {
     return (
       <View testID="recipe-screen">
-        <Row justify="space-between" style={{ marginBottom: 8 }}>
+        {/* ✕ and the actions stay in reach while the recipe scrolls (spec 0075, 0069 AC-014). */}
+        <Row
+          justify="space-between"
+          style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+        >
           <IconButton
             icon="x"
             label="Rezept schließen"

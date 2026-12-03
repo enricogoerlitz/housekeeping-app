@@ -16,10 +16,26 @@ import {
   pickImageFile,
   Surface,
   Text,
+  useKeepFieldFocus,
+  useKeyboard,
   useTheme,
 } from '@housekeeping/ui';
-import { useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { Pressable, View, type TextInput } from 'react-native';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import {
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type HostInstance,
+  type TextInput,
+} from 'react-native';
 
 import { DictationField } from '@/features/shell/dictation-field';
 import type { PromptDictation } from '@/lib/use-prompt-dictation';
@@ -59,6 +75,12 @@ export interface AgentInputProps {
   inputRef: RefObject<ComponentRef<typeof TextInput> | null>;
 }
 
+/** The slash menu (spec 0075, REQ-009): at most five rows, less where there is no room for them. */
+const SLASH_ROW = 44;
+const SLASH_ROWS = 5;
+/** The page's header and the field below the menu. */
+const AROUND_MENU = 190;
+
 export function AgentInput(props: AgentInputProps) {
   const theme = useTheme();
   const [selection, setSelection] = useState({ start: props.text.length, end: props.text.length });
@@ -66,6 +88,33 @@ export function AgentInput(props: AgentInputProps) {
   const slash = caret >= 0 ? slashQuery(props.text, caret) : undefined;
   const matches = slash ? matchBadges(slash.query, props.badges) : [];
   const menu = slash !== undefined && matches.length > 0 && props.editable;
+  // REQ-009: the row the arrow keys stand on; another search word starts at the first again.
+  const [marked, setMarked] = useState({ query: '', at: 0 });
+  const at = slash && marked.query === slash.query ? Math.min(marked.at, matches.length - 1) : 0;
+  const markedRow = useRef<HostInstance | null>(null);
+  useEffect(() => {
+    const row = markedRow.current as unknown as Partial<HTMLElement> | null;
+    if (menu) row?.scrollIntoView?.({ block: 'nearest' });
+  }, [menu, at]);
+  const keyboard = useKeyboard();
+  const { height } = useWindowDimensions();
+  const menuRoom = (keyboard.open ? keyboard.visibleHeight : height) - AROUND_MENU;
+  // REQ-005: nothing in here takes the cursor out of the field, ✕ and the menu's rows included.
+  const keepFocus = useKeepFieldFocus(true);
+
+  const pickFile = () => {
+    const typing = props.inputRef.current?.isFocused() === true;
+    pickImageFile(props.onPickFile, {
+      accept: ATTACHMENT_ACCEPT,
+      // AC-010: the cursor goes back where it was. iOS puts the keyboard away for its picker but
+      // leaves the cursor, and brings the keyboard only for a tap: there a focus of ours would
+      // raise the page for a keyboard that never comes (simulator 03.12.).
+      onClose: () => {
+        const input = props.inputRef.current;
+        if (typing && input?.isFocused() === false) input.focus();
+      },
+    });
+  };
 
   const choose = (slug: AgentBadgeSlug) => {
     if (!slash) return;
@@ -84,7 +133,7 @@ export function AgentInput(props: AgentInputProps) {
         {props.badges.map((slug) => (
           <Chip
             key={slug}
-            label={badgeLabel(slug)}
+            label={`/${badgeLabel(slug)}`}
             tone="ki"
             size="sm"
             removable
@@ -126,33 +175,59 @@ export function AgentInput(props: AgentInputProps) {
     ) : null;
 
   return (
-    <View style={{ gap: 6 }}>
+    <View ref={keepFocus}>
       {menu ? (
         // UI review 27.11.: one line per area, no heading, so the menu stays small over the keyboard.
-        <Surface testID="agent-slash-menu" padding={4} style={{ gap: 0 }}>
-          {matches.map((badge) => (
-            <Pressable
-              key={badge.slug}
-              accessibilityRole="button"
-              accessibilityLabel={`/${badge.label}: ${badge.line}`}
-              onPress={() => choose(badge.slug)}
-              testID={`agent-slash-${badge.slug}`}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                minHeight: 44,
-                paddingHorizontal: 10,
-                borderRadius: theme.shape.radius.control,
-                backgroundColor: pressed ? theme.colors.surfaceSunken : 'transparent',
-              })}
-            >
-              <Text variant="bodyStrong">/{badge.label}</Text>
-              <Text variant="small" color="muted" numberOfLines={1} style={{ flex: 1 }}>
-                {badge.line}
-              </Text>
-            </Pressable>
-          ))}
+        <Surface
+          padding={0}
+          style={{
+            position: 'absolute',
+            bottom: '100%',
+            left: 0,
+            right: 0,
+            marginBottom: 6,
+            overflow: 'hidden',
+            boxShadow: theme.colors.shadowRaised,
+          }}
+        >
+          <ScrollView
+            testID="agent-slash-menu"
+            style={
+              {
+                maxHeight: Math.max(2, Math.min(SLASH_ROWS, menuRoom / SLASH_ROW)) * SLASH_ROW + 8,
+                overscrollBehavior: 'contain',
+              } as object
+            }
+            contentContainerStyle={{ padding: 4 }}
+            keyboardShouldPersistTaps="always"
+          >
+            {matches.map((badge, index) => (
+              <Pressable
+                key={badge.slug}
+                ref={index === at ? markedRow : undefined}
+                accessibilityRole="button"
+                aria-selected={index === at}
+                accessibilityLabel={`/${badge.label}: ${badge.line}`}
+                onPress={() => choose(badge.slug)}
+                testID={`agent-slash-${badge.slug}`}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  minHeight: 44,
+                  paddingHorizontal: 10,
+                  borderRadius: theme.shape.radius.control,
+                  backgroundColor:
+                    pressed || index === at ? theme.colors.surfaceSunken : 'transparent',
+                })}
+              >
+                <Text variant="bodyStrong">/{badge.label}</Text>
+                <Text variant="small" color="muted" numberOfLines={1} style={{ flex: 1 }}>
+                  {badge.line}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </Surface>
       ) : null}
       <DictationField
@@ -166,7 +241,15 @@ export function AgentInput(props: AgentInputProps) {
         }}
         onSelection={setSelection}
         onKeyPress={(event) => {
-          if (event.nativeEvent.key !== 'Backspace') return;
+          const { key } = event.nativeEvent;
+          if (menu && (key === 'ArrowDown' || key === 'ArrowUp')) {
+            event.preventDefault();
+            const step = key === 'ArrowDown' ? 1 : -1;
+            const next = (at + step + matches.length) % matches.length;
+            setMarked({ query: slash.query, at: next });
+            return;
+          }
+          if (key !== 'Backspace') return;
           const next = backspaceRemovesBadge(props.badges, selection);
           if (next) props.onBadges(next);
         }}
@@ -183,14 +266,14 @@ export function AgentInput(props: AgentInputProps) {
             label="Foto oder Datei anhängen"
             variant="plain"
             disabled={!props.editable || props.preparing}
-            onPress={() => pickImageFile(props.onPickFile, { accept: ATTACHMENT_ACCEPT })}
+            onPress={pickFile}
             testID="agent-attach"
           />
         }
         dictation={props.dictation}
         onSubmitEditing={() => {
-          const first = matches[0];
-          if (menu && first) choose(first.slug);
+          const chosen = matches[at];
+          if (menu && chosen) choose(chosen.slug);
           else props.onSubmit();
         }}
         returnKeyType="send"
