@@ -28,11 +28,12 @@ import Animated, {
 
 import { announce } from './announce';
 import { IconButton, keyboardFocusRing, keyboardFocus } from './controls';
+import { Menu } from './choice';
 import { haptic } from './haptics';
 import { List, ListRow } from './lists';
 import { Icon, Text } from './primitives';
 import { reorderScroll, type ReorderScroll } from './reorder-scroll';
-import { useTheme } from './theme-context';
+import { useBreakpoint, useTheme } from './theme-context';
 import { ariaRef, mergeRefs } from './hint';
 
 export interface ReorderListItem {
@@ -49,6 +50,8 @@ export interface ReorderListLabels {
   handle: (name: string) => string;
   up: (name: string) => string;
   down: (name: string) => string;
+  /** Phones: the button that opens `up` and `down`, e.g. "Platz von Getränke ändern". */
+  move: (name: string) => string;
   /** Said after every move: "Getränke, Position 1 von 14" (index 0-based). */
   position: (name: string, index: number, total: number) => string;
   /** With `onPress`: the accessible name of a row, e.g. "Badehose 2× bearbeiten". */
@@ -65,6 +68,11 @@ export interface ReorderListProps<T extends ReorderListItem> {
   disabledHint?: string;
   /** More buttons at the end of a row, e.g. "Ausblenden" or ⋯. */
   trailing?: (item: T, index: number) => ReactNode;
+  /**
+   * The ⋯ of `trailing` offers "Nach oben" and "Nach unten": on phones the row then needs no button
+   * of its own for it.
+   */
+  trailingMoves?: boolean;
   /**
    * A tap on the row (name and subtitle; handle, arrows and `trailing` stay buttons of their
    * own), e.g. to open the details. Disabled together with the list, with `disabledHint`.
@@ -233,6 +241,7 @@ export function ReorderList<T extends ReorderListItem>(props: ReorderListProps<T
           disabled={props.disabled}
           disabledHint={props.disabledHint}
           trailing={props.trailing?.(item, index)}
+          trailingMoves={props.trailingMoves}
           onPress={props.onPress ? () => props.onPress?.(item.key) : undefined}
           testID={props.testID}
         />
@@ -255,12 +264,14 @@ interface ReorderRowProps {
   disabled?: boolean;
   disabledHint?: string;
   trailing?: ReactNode;
+  trailingMoves?: boolean;
   onPress?: () => void;
   testID?: string;
 }
 
 function ReorderRow(props: ReorderRowProps) {
   const theme = useTheme();
+  const { isPhone } = useBreakpoint();
   const reduced = useReducedMotion();
   const { from, to, dy, room } = props.drag;
   const { layouts, keys, rowNodes, registerHandle } = props;
@@ -513,22 +524,50 @@ function ReorderRow(props: ReorderRowProps) {
         }
         trailing={
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <IconButton
-              icon="chevron-up"
-              label={labels.up(item.name)}
-              hint={props.disabled ? props.disabledHint : undefined}
-              disabled={props.disabled || first}
-              onPress={() => props.onMove(index - 1, 'button')}
-              testID={id('up')}
-            />
-            <IconButton
-              icon="chevron-down"
-              label={labels.down(item.name)}
-              hint={props.disabled ? props.disabledHint : undefined}
-              disabled={props.disabled || last}
-              onPress={() => props.onMove(index + 1, 'button')}
-              testID={id('down')}
-            />
+            {/* Phones: two arrows per row left the name 72 px at 360 (click-through 03.12.). */}
+            {isPhone && props.trailingMoves ? null : isPhone ? (
+              <Menu<'up' | 'down'>
+                trigger="icon"
+                icon="arrow-up-down"
+                label={labels.move(item.name)}
+                accessibilityLabel={labels.move(item.name)}
+                options={[
+                  {
+                    value: 'up',
+                    label: labels.up(item.name),
+                    disabled: props.disabled || first,
+                    hint: props.disabled ? props.disabledHint : undefined,
+                  },
+                  {
+                    value: 'down',
+                    label: labels.down(item.name),
+                    disabled: props.disabled || last,
+                    hint: props.disabled ? props.disabledHint : undefined,
+                  },
+                ]}
+                onChange={(way) => props.onMove(index + (way === 'up' ? -1 : 1), 'button')}
+                testID={id('move')}
+              />
+            ) : (
+              <>
+                <IconButton
+                  icon="chevron-up"
+                  label={labels.up(item.name)}
+                  hint={props.disabled ? props.disabledHint : undefined}
+                  disabled={props.disabled || first}
+                  onPress={() => props.onMove(index - 1, 'button')}
+                  testID={id('up')}
+                />
+                <IconButton
+                  icon="chevron-down"
+                  label={labels.down(item.name)}
+                  hint={props.disabled ? props.disabledHint : undefined}
+                  disabled={props.disabled || last}
+                  onPress={() => props.onMove(index + 1, 'button')}
+                  testID={id('down')}
+                />
+              </>
+            )}
             {props.trailing}
           </View>
         }

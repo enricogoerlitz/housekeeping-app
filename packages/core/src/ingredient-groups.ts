@@ -144,23 +144,37 @@ export function fitGroupPath(group: string): string {
 
 /** What a long recipe name keeps at least; a longer group below it is cut instead. */
 const MIN_COPIED_TITLE = 20;
+/** What a variant's name behind it may take, so both fit. */
+const MAX_COPIED_VARIANT = 20;
+
+/** A name as one level of a path: „/“ becomes „–“. */
+export function asOneLevel(name: string): string {
+  return name.trim().replaceAll('/', '–');
+}
 
 /**
  * "Aus Rezept übernehmen" (spec 0077, REQ-004): the recipe's name on top, the source's groups
  * below. „/“ in the name becomes „–“; what is too deep is joined, a name too long is cut — the
- * same for every row, so the copy stays one group.
+ * same for every row, so the copy stays one group. `variant` (another than the default) stands
+ * behind the name, "Lasagne (Vegetarisch)", and stays when the name is cut.
  */
-export function copiedGroupPaths(title: string, groups: readonly (string | undefined)[]): string[] {
+export function copiedGroupPaths(
+  title: string,
+  groups: readonly (string | undefined)[],
+  variant?: string,
+): string[] {
   const rests = groups.map((group) =>
     joinedParts([title, ...groupParts(group)])
       .slice(1)
       .join('/'),
   );
   const longest = Math.max(0, ...rests.map((rest) => (rest === '' ? 0 : length(rest) + 1)));
-  const name = shorten(
-    title.trim().replaceAll('/', '–'),
-    Math.max(MIN_COPIED_TITLE, MAX_GROUP_LENGTH - longest),
-  );
+  const suffix = variant ? ` (${shorten(asOneLevel(variant), MAX_COPIED_VARIANT)})` : '';
+  const name =
+    shorten(
+      asOneLevel(title),
+      Math.max(MIN_COPIED_TITLE, MAX_GROUP_LENGTH - longest - length(suffix)),
+    ) + suffix;
   return rests.map((rest) => (rest === '' ? name : shorten(`${name}/${rest}`, MAX_GROUP_LENGTH)));
 }
 

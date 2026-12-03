@@ -13,6 +13,7 @@ import {
   type Id,
   type ISODate,
   type MealPlanEntry,
+  tripKindLabel,
 } from '@housekeeping/core';
 import {
   Button,
@@ -127,7 +128,10 @@ function WeekdayHeads(props: { long?: boolean; onHeight?: (height: number) => vo
   );
 }
 
-/** Thin lines under a week of the phone grid, one per stripe, in the person's colour. */
+/**
+ * Thin lines under a week of the phone grid, one per stripe, in the person's colour; the word below
+ * tells Urlaub from Reise.
+ */
 function StripeLines(props: { week: ISODate[]; data: CalendarData }) {
   const first = props.week[0];
   const last = props.week[6];
@@ -155,18 +159,22 @@ function StripeLines(props: { week: ISODate[]; data: CalendarData }) {
 function StripeLine(props: { stripe: TripStripe; start: number; end: number; data: CalendarData }) {
   const colors = useStripeColors(props.stripe, props.data.membersById);
   return (
-    <View style={{ height: 3 }}>
+    <View
+      style={{
+        marginLeft: `${(props.start / 7) * 100}%`,
+        width: `${((props.end - props.start + 1) / 7) * 100}%`,
+      }}
+    >
       <View
         style={{
-          position: 'absolute',
-          top: 0,
-          bottom: 0,
-          left: `${(props.start / 7) * 100}%`,
-          width: `${((props.end - props.start + 1) / 7) * 100}%`,
+          height: 3,
           borderRadius: 2,
           ...stripeLine(colors.edge, props.stripe.draft, 'top', 3),
         }}
       />
+      <Text variant="caption" color="muted" numberOfLines={1}>
+        {tripKindLabel(props.stripe.kind)}
+      </Text>
     </View>
   );
 }

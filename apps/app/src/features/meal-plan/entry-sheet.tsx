@@ -50,6 +50,7 @@ import {
   type Id,
   type ISODate,
   type TimeOfDay,
+  lostStarsText,
   type MealPlanEntry,
 } from '@housekeeping/core';
 import {
@@ -397,6 +398,7 @@ export function EntrySheet(props: {
       ? setConfirmRemove(true)
       : confirmFirst({
           title: `„${title}“ entfernen?`,
+          message: lostStarsText(entry),
           confirmLabel: 'Entfernen',
           onConfirm: () => remove(false),
           testID: 'confirm-remove-entry',
@@ -731,7 +733,7 @@ export function EntrySheet(props: {
           />
         ) : null}
         <Button
-          label="Aus dem Plan nehmen"
+          label="Entfernen"
           icon="trash"
           variant="ghost"
           disabled={online.disabled}
@@ -744,7 +746,7 @@ export function EntrySheet(props: {
         <Sheet
           visible
           size="s"
-          title={`${entryTitle(entry, recipesById, entries)} aus dem Plan nehmen?`}
+          title={`„${title}“ entfernen?`}
           onClose={() => setConfirmRemove(false)}
           testID="entry-remove-dialog"
           footer={
@@ -773,7 +775,12 @@ export function EntrySheet(props: {
           }
         >
           <Text testID="entry-remove-message">
-            {`Für ${share.label} stehen ${zutaten(share.articles)} auf der Einkaufsliste.`}
+            {[
+              `Für ${share.label} stehen ${zutaten(share.articles)} auf der Einkaufsliste.`,
+              lostStarsText(entry),
+            ]
+              .filter(Boolean)
+              .join(' ')}
           </Text>
         </Sheet>
       ) : null}

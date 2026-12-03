@@ -230,3 +230,6 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   gezogene sie halb verdeckt (`reorder-list.test.tsx`, zuerst rot). Gehalten und abgelegt: höchstens 5 px Unterschied.
 - REQ-001: „Listeneintrag“ verlor am Desktop den Cursor, wenn das Menü schon ganz eingeblendet war. REQ-004: Aktivitäten
   stehen bei 1100 px in zwei Spalten. REQ-005: Auf dem Tablet steht neben den Kacheln nur ✨, so bleiben Stift und ⋯ sichtbar.
+- Zweite Runde (03.12.): Am Handy stehen in sortierbaren Listen keine zwei Pfeile mehr (DESIGN.md, „Ordnen am Handy“). In
+  der Woche am Desktop hat ein Name bis zu vier Zeilen, unter 100 px Spaltenbreite in kleinerer Schrift; ein einzelnes zu
+  langes Wort bleibt mit „…“ gekürzt (Spec 0057, REQ-004). „Entfernen“ im Kalender nennt die Sterne, die mitgehen.

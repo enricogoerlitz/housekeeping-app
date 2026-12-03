@@ -299,7 +299,7 @@ test('AC-018 / AC-019 (0018): an exact recipe name offers no new recipe; a simil
   await expect(tid(page, 'add-entry-new-recipe')).toHaveCount(0);
   await tid(page, 'add-entry-search').fill('Lasagne vegetarisch');
   await expect(tid(page, 'add-entry-new-recipe')).toHaveText(
-    '+ „Lasagne vegetarisch“ als Rezept anlegen',
+    '„Lasagne vegetarisch“ als Rezept anlegen',
   );
 });
 

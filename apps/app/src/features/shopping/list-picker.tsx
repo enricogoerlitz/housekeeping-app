@@ -360,7 +360,7 @@ export function RecipeSearch(props: { onChoose: (recipe: Recipe) => void }) {
       />
       {hits.length === 0 ? (
         <Text color="muted" testID="pick-recipe-none">
-          Kein Rezept gefunden.
+          {recipes.length === 0 ? 'Noch keine Rezepte.' : 'Kein Rezept gefunden.'}
         </Text>
       ) : (
         <List>

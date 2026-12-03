@@ -324,6 +324,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
             onChange={edit}
             disabled={online.disabled}
             hint={online.hint}
+            effectNote={values.kind !== fieldsOf(trip).kind}
           />
           <Text color="muted" testID="trip-subtitle">
             {preview.duration}
