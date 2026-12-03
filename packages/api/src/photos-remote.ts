@@ -75,8 +75,8 @@ const unusable = () => new Error(PHOTO_UNUSABLE_MESSAGE);
 // ---------------------------------------------------------------------------------------------
 
 /** AC-010: an image of at most 15 MB, or "Dieses Bild können wir nicht verwenden". */
-export function checkPhotoFile(file: Blob): void {
-  if (!file.type.startsWith('image/') || file.size === 0 || file.size > PHOTO_MAX_INPUT_BYTES) {
+export function checkPhotoFile(file: Blob, maxBytes = PHOTO_MAX_INPUT_BYTES): void {
+  if (!file.type.startsWith('image/') || file.size === 0 || file.size > maxBytes) {
     throw unusable();
   }
 }
@@ -137,14 +137,15 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
  * Web only: the chosen file as the JPEG that gets stored — decoded (camera rotation applied),
  * drawn at most 1600 px (or `maxSide`: the AI gets 1280 or 1024 px, spec 0040; a preview 480 px)
  * on a canvas and encoded at quality 0.82 (or `quality`), metadata stripped. Throws
- * PHOTO_UNUSABLE_MESSAGE for a file that is no usable image (AC-010).
+ * PHOTO_UNUSABLE_MESSAGE for a file that is no usable image (AC-010) or larger than `maxBytes`.
  */
 export async function preparePhoto(
   file: Blob,
   maxSide = PHOTO_MAX_SIDE,
   quality = JPEG_QUALITY,
+  maxBytes?: number,
 ): Promise<Blob> {
-  checkPhotoFile(file);
+  checkPhotoFile(file, maxBytes);
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });

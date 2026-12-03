@@ -289,6 +289,8 @@ async function existingRecipes(
 const UNREADABLE_HINT =
   'Lies die Seite mit deiner Websuche und ruf draft_recipe noch einmal mit dem Rezepttext als page_text und page_url auf. Geht das auch nicht, sag es ehrlich und bitte um den Text oder Screenshots – erfinde keine Mengen.';
 
+const PHOTOS_IN_CHAT_HINT =
+  'Lies die Fotos selbst: schreib Titel, Zutaten mit Mengen und Schritte daraus in wish und ruf draft_recipe noch einmal ohne use_photos auf.';
 const FOREIGN_LINK_HINT =
   'Gelesen werden nur Links, die die Person selbst geschickt hat. Lies die Seite mit deiner Websuche und ruf draft_recipe mit dem Rezepttext als page_text und page_url auf, oder bitte die Person um den Link.';
 
@@ -334,6 +336,10 @@ export async function runDraftTool(
         .flatMap((attachment) => (attachment.kind === 'image' ? [attachment.dataUrl] : []))
         .slice(0, RECIPE_DRAFT_LIMITS.photos)
     : [];
+  // Spec 0075, REQ-013: photos of an earlier message or of a question asked again are only in the
+  // chat, where the agent sees them; the draft model would invent a recipe without them.
+  if (args.usePhotos && photos.length === 0 && links.length === 0 && !args.page && !current)
+    return done(json({ error: 'photos_only_in_chat', hint: PHOTOS_IN_CHAT_HINT }));
   if (dropped.length > 0 && links.length === 0 && !args.page && photos.length === 0)
     return done(json({ error: 'link_not_from_person', urls: dropped, hint: FOREIGN_LINK_HINT }));
   const read = await readLinks(links, deps);

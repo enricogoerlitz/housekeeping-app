@@ -13,6 +13,7 @@ import {
 import {
   Button,
   ComposerBar,
+  READING_WIDTH,
   focusAfterChange,
   glassStyle,
   IconButton,
@@ -46,19 +47,19 @@ import { View, type HostInstance, type TextInput } from 'react-native';
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { copyText } from '@/lib/clipboard';
-import { shareText } from '@/lib/share';
+import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import { useOriginBack, usePageParams, usePressSection } from '@/lib/url-state';
 
 import {
-  ATTACHMENT_TOO_LARGE,
+  ATTACHMENTS_TOO_LARGE,
   prepareAttachment,
   previewOf,
   type PickedAttachment,
 } from './agent-attachments';
 import { clearDraftPhoto } from './agent-draft-photo';
 import { AgentInput } from './agent-input';
-import { AgentOpenHost } from './agent-open';
+import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview } from './attachment-preview';
@@ -71,16 +72,21 @@ import { useAgentChat } from './use-agent-chat';
 // badge "Ausgehen"). Online only: offline it shows "Verlauf" from the cache and the input is off.
 
 const OFFLINE_AGENT_HINT = 'Offline – für den Agent brauchst du Netz';
-/** One reading column on wide screens: text, cards and the input line up. */
-const CHAT_WIDTH = 920;
-/** Spec 0069 (Enrico 01.12., Gemini): the floating field stays narrower than the chat on wide screens. */
-const COMPOSER_WIDTH = 680;
+/**
+ * Spec 0075, decision 11: header, messages, cards and the input stand in one column as wide as a
+ * line of an answer, so all of them share both edges; a carousel or a table scrolls inside it.
+ */
+const CHAT_WIDTH = READING_WIDTH + 2 * WIDE_GUTTER;
+/** Below this the header's two named buttons no longer fit beside the title. */
+const NARROW_CHAT = 560;
 /**
  * Spec 0069, REQ-003 (Enrico 01.12.): no place chip, no device location; the person names the place
  * in her message. The request still carries a place (2026.11.7's contract), one without
  * coordinates, which the context reads as "none sent".
  */
 const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'walk' };
+
+const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
 export function AgentScreen() {
   const address = usePageParams('ki-agent');
@@ -120,6 +126,10 @@ export function AgentScreen() {
     chat.title ??
     (first ? chatTitle(first) : undefined);
 
+  const [opened, setOpened] = useState<OpenTarget | undefined>();
+  // Beside an entry the chat can be as narrow as a phone; its header then uses the phone's icons.
+  const [chatWidth, setChatWidth] = useState(0);
+  const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
   const [text, setText] = useState('');
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
   // here, else what her last message of the chat went with.
@@ -137,6 +147,7 @@ export function AgentScreen() {
   // Files still being prepared: "Senden" waits for all of them (spec 0075, AC-009).
   const [preparingCount, setPreparingCount] = useState(0);
   const preparing = preparingCount > 0;
+  const [oneMore, setOneMore] = useState(false);
   const [attachError, setAttachError] = useState<string | undefined>();
   const end = useRef<HostInstance>(null);
   const field = useRef<HostInstance>(null);
@@ -203,6 +214,7 @@ export function AgentScreen() {
     if (!finePointer) input.current?.blur();
     setText('');
     setAttachments([]);
+    setOneMore(false);
     setAttachError(undefined);
     setEditing(undefined);
   };
@@ -243,31 +255,39 @@ export function AgentScreen() {
   useEffect(() => {
     attachmentsNow.current = attachments;
   }, [attachments]);
-  const addFile = (file: File) => {
-    setAttachError(undefined);
-    if (attachmentsNow.current.length >= AGENT_LIMITS.attachments) return;
-    setPreparingCount((count) => count + 1);
-    prepareAttachment(file).then(
-      (picked) => {
-        setPreparingCount((count) => count - 1);
-        const current = attachmentsNow.current;
-        if (current.length >= AGENT_LIMITS.attachments) return;
-        const total = [...current, picked].reduce(
-          (sum, entry) => sum + entry.attachment.dataUrl.length,
-          0,
-        );
-        if (total > AGENT_LIMITS.attachmentChars) {
-          setAttachError(ATTACHMENT_TOO_LARGE);
-          return;
-        }
-        attachmentsNow.current = [...current, picked];
-        setAttachments(attachmentsNow.current);
-      },
-      (cause: unknown) => {
-        setPreparingCount((count) => count - 1);
-        setAttachError(cause instanceof Error ? cause.message : String(cause));
-      },
+  /** Files on their way into the list; they count for the limit too. */
+  const waitingFiles = useRef(0);
+  // One after the other: ten photos of 24 MP decoded at once are more than an iPhone has room for,
+  // and they keep the order of the pages.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const addFiles = (files: readonly File[]) => {
+    const room = AGENT_LIMITS.attachments - attachmentsNow.current.length - waitingFiles.current;
+    const taken = files.slice(0, Math.max(0, room));
+    const left = files.length - taken.length;
+    setAttachError(
+      left > 0
+        ? `Höchstens ${AGENT_LIMITS.attachments} Anhänge – ${left} nicht übernommen`
+        : undefined,
     );
+    waitingFiles.current += taken.length;
+    setPreparingCount((count) => count + taken.length);
+    for (const file of taken) {
+      queue.current = queue.current.then(async () => {
+        try {
+          const picked = await prepareAttachment(file);
+          // Read afterwards: one removed meanwhile stays gone (AC-008).
+          const next = [...attachmentsNow.current, picked];
+          const total = next.reduce((sum, entry) => sum + entry.attachment.dataUrl.length, 0);
+          if (total > AGENT_LIMITS.attachmentChars) throw new Error(ATTACHMENTS_TOO_LARGE);
+          attachmentsNow.current = next;
+          setAttachments(next);
+        } catch (cause) {
+          setAttachError(cause instanceof Error ? cause.message : String(cause));
+        }
+        waitingFiles.current -= 1;
+        setPreparingCount((count) => count - 1);
+      });
+    }
   };
 
   // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
@@ -279,7 +299,7 @@ export function AgentScreen() {
     loadPhotoFromAddress(url).then(
       (image) => {
         setPreparingCount((count) => count - 1);
-        addFile(new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' }));
+        addFiles([new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' })]);
       },
       (cause: unknown) => {
         setPreparingCount((count) => count - 1);
@@ -292,13 +312,15 @@ export function AgentScreen() {
   };
   // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
   const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
-    onFiles: (files) => files.forEach(addFile),
+    onFiles: addFiles,
     onText: (text, from) => takeImageLink(text, from === 'drop'),
   });
 
   const newChat = () => {
     chat.reset();
     clearInput();
+    // Spec 0075, AC-029: what was opened belongs to the old chat.
+    setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
@@ -307,7 +329,7 @@ export function AgentScreen() {
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       {turns.length > 0 ? (
-        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown, or into the share menu.
+        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown; spec 0075, REQ-012: its address.
         <Menu<'markdown' | 'share'>
           trigger="icon"
           icon="ellipsis"
@@ -315,21 +337,19 @@ export function AgentScreen() {
           accessibilityLabel="Mehr zum Chat"
           options={[
             { value: 'markdown', label: 'Als Markdown kopieren' },
-            { value: 'share', label: 'Teilen' },
+            ...(chat.chatId ? [{ value: 'share' as const, label: 'Teilen' }] : []),
           ]}
           onChange={(action) => {
+            if (action === 'share') {
+              // Within the tap: the browser asks for that.
+              if (chat.chatId) void shareTarget({ kind: 'chat', id: chat.chatId });
+              return;
+            }
             // With older messages not shown yet the whole chat is loaded for it (REQ-028).
             const markdown =
               chat.older === 'none'
                 ? chatText(title, turns)
                 : chat.wholeChat().then((whole) => chatText(title, whole));
-            if (action === 'share') {
-              void Promise.resolve(markdown).then(
-                (text) => shareText(title ?? 'AI Agent', text, 'ai-agent-chat.md'),
-                () => toast.show({ message: 'Teilen hat nicht geklappt.' }),
-              );
-              return;
-            }
             void copyText(markdown).then((done) =>
               toast.show({ message: done ? 'Chat kopiert' : 'Kopieren hat nicht geklappt.' }),
             );
@@ -338,7 +358,7 @@ export function AgentScreen() {
         />
       ) : null}
       {chat.chatId || turns.length > 0 ? (
-        isPhone ? (
+        narrow ? (
           <IconButton
             icon="message-square-plus"
             label="Neuer Chat"
@@ -356,7 +376,7 @@ export function AgentScreen() {
           />
         )
       ) : null}
-      {isPhone ? (
+      {narrow ? (
         <IconButton
           icon="history"
           label="Verlauf"
@@ -441,11 +461,12 @@ export function AgentScreen() {
     <ComposerBar testID="agent-composer" dense floating>
       <View
         ref={field}
+        testID="agent-composer-field"
         pointerEvents="box-none"
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
-          maxWidth: Math.min(COMPOSER_WIDTH, CHAT_WIDTH - 2 * WIDE_GUTTER),
+          maxWidth: READING_WIDTH,
           alignSelf: 'center',
           // Spec 0069 (Gemini): on wide screens the field floats with room below it.
           // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
@@ -572,7 +593,11 @@ export function AgentScreen() {
             setAttachments((current) => current.filter((entry) => entry.key !== key))
           }
           onPreview={attachmentPreview.open}
-          onPickFile={addFile}
+          onPickFiles={(files) => {
+            addFiles(files);
+            setOneMore(!finePointer && files.length === 1 && isPhoto(files[0]));
+          }}
+          oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
           preparing={preparing}
           dictation={dictation}
           editable={editable}
@@ -606,7 +631,7 @@ export function AgentScreen() {
   );
 
   return (
-    <AgentOpenHost>
+    <AgentOpenHost opened={opened} onOpened={setOpened} onChatWidth={setChatWidth}>
       <Screen
         testID="agent-screen"
         tone="essen"
@@ -663,7 +688,11 @@ export function AgentScreen() {
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}
             onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
-            onRetry={!disabled && !chat.busy && !atLimit ? chat.retry : undefined}
+            onRetry={
+              !disabled && !chat.busy && !atLimit
+                ? (index) => chat.retry(index, NO_PLACE)
+                : undefined
+            }
           />
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />

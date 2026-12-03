@@ -1,4 +1,12 @@
-import { Icon, openExternalLink, Photo, PhotoViewer, Text, useTheme } from '@housekeeping/ui';
+import {
+  Icon,
+  IconButton,
+  openExternalLink,
+  Photo,
+  PhotoViewer,
+  Text,
+  useTheme,
+} from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -31,7 +39,87 @@ export function useAttachmentPreview(): {
   };
 }
 
-const THUMB = 64;
+/** Large enough that the 44 pt of ✕ on its corner leave the middle to open it. */
+const THUMB = 72;
+
+/** A file in the input: the photo itself, a PDF as its symbol and name; ✕ removes it (REQ-015). */
+export function AttachmentTile(props: {
+  preview: AttachmentPreview;
+  onOpen: () => void;
+  onRemove: () => void;
+  disabled: boolean;
+  testID: string;
+}) {
+  const theme = useTheme();
+  const { preview } = props;
+  return (
+    <View testID={props.testID} style={{ flexDirection: 'row' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${preview.name} ansehen`}
+        disabled={props.disabled}
+        onPress={props.onOpen}
+        testID={`${props.testID}-open`}
+        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+      >
+        <AttachmentFace preview={preview} />
+      </Pressable>
+      <View
+        style={{
+          position: 'absolute',
+          top: -2,
+          right: -2,
+          borderRadius: 12,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <IconButton
+          icon="x"
+          label={`${preview.name} entfernen`}
+          size={24}
+          touchFrame
+          color="text"
+          disabled={props.disabled}
+          onPress={props.onRemove}
+          testID={`${props.testID}-remove`}
+        />
+      </View>
+    </View>
+  );
+}
+
+function AttachmentFace(props: { preview: AttachmentPreview }) {
+  const theme = useTheme();
+  const { preview } = props;
+  return preview.kind === 'image' ? (
+    <Photo
+      source={{ uri: preview.uri }}
+      width={THUMB}
+      height={THUMB}
+      radius={theme.shape.radius.control}
+      alt={preview.name}
+    />
+  ) : (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        height: THUMB,
+        maxWidth: 220,
+        paddingLeft: 12,
+        paddingRight: 34,
+        borderRadius: theme.shape.radius.control,
+        backgroundColor: theme.colors.surfaceSunken,
+      }}
+    >
+      <Icon name="file-text" color="muted" />
+      <Text variant="small" numberOfLines={2} style={{ flexShrink: 1 }}>
+        {preview.name}
+      </Text>
+    </View>
+  );
+}
 
 /** The files above the person's sent message: photo thumbnails, a PDF as its icon and name. */
 export function SentAttachments(props: {
@@ -39,7 +127,6 @@ export function SentAttachments(props: {
   onOpen: (preview: AttachmentPreview) => void;
   testID: string;
 }) {
-  const theme = useTheme();
   return (
     <View
       style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 }}
@@ -54,33 +141,7 @@ export function SentAttachments(props: {
           testID={`${props.testID}-${index}`}
           style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
         >
-          {preview.kind === 'image' ? (
-            <Photo
-              source={{ uri: preview.uri }}
-              width={THUMB}
-              height={THUMB}
-              radius={theme.shape.radius.control}
-              alt={preview.name}
-            />
-          ) : (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                height: THUMB,
-                maxWidth: 220,
-                paddingHorizontal: 12,
-                borderRadius: theme.shape.radius.control,
-                backgroundColor: theme.colors.surfaceSunken,
-              }}
-            >
-              <Icon name="file-text" color="muted" />
-              <Text variant="small" numberOfLines={2} style={{ flexShrink: 1 }}>
-                {preview.name}
-              </Text>
-            </View>
-          )}
+          <AttachmentFace preview={preview} />
         </Pressable>
       ))}
     </View>

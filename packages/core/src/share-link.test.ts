@@ -15,6 +15,10 @@ describe('shareLink (spec 0047, REQ-001)', () => {
     expect(shareLink(APP, { kind: 'activity', id: 'a1' })).toBe(`${APP}/aktivitaet/a1`);
   });
 
+  it('spec 0075, AC-021: a chat shares its address, nothing of its content', () => {
+    expect(shareLink(APP, { kind: 'chat', id: 'c1' })).toBe(`${APP}/ki-agent?chat=c1`);
+  });
+
   it('AC-002: a trailing slash of the origin and odd characters of the id stay harmless', () => {
     expect(shareLink(`${APP}/`, { kind: 'recipe', id: 'a b/c' })).toBe(`${APP}/rezept/a%20b%2Fc`);
   });

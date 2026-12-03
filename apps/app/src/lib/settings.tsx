@@ -40,6 +40,8 @@ export interface LocalSettings {
   selectionMode: boolean;
   /** Folded ingredient groups per recipe (spec 0077, REQ-002); emptied at sign-out. */
   foldedGroups: FoldedGroups;
+  /** The entry beside the agent's chat, in px; undefined: the usual width (spec 0075, REQ-016). */
+  agentPanelWidth?: number;
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -80,6 +82,9 @@ function parseSettings(raw: string | null): LocalSettings {
       listViews: parseListViews(record.listViews),
       selectionMode: record.selectionMode === true,
       foldedGroups: parseFoldedGroups(record.foldedGroups),
+      ...(typeof record.agentPanelWidth === 'number' && Number.isFinite(record.agentPanelWidth)
+        ? { agentPanelWidth: record.agentPanelWidth }
+        : {}),
     };
   } catch {
     return defaults;

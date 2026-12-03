@@ -57,7 +57,7 @@ export {
   type SheetAction,
   type SheetActions,
 } from './overlay';
-export { pickImageFile } from './pick-image';
+export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
@@ -134,5 +134,6 @@ export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';
 export { linkPress, pressInLink } from './link-press';
 export { installMarginWheel } from './margin-wheel';
+export { clampPanel, SplitHandle } from './split-handle';
 export { useChatScroll } from './chat-scroll';
 export { useDropAndPaste } from './drop-paste';

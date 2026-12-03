@@ -200,9 +200,9 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [x] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
 - [x] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
 - [x] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
-- [ ] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
-- [ ] 6. Anhänge (AC-025–AC-028)
-- [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
+- [x] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
+- [x] 6. Anhänge (AC-025–AC-028)
+- [x] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
 - [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
 
@@ -288,8 +288,8 @@ Darstellung bleibt unsere. Nur online, wie die Nachrichten selbst.
 
 10. `OFFEN` (Wahl des Agents): 17/27 pt auch am Desktop. ChatGPT, Gemini und Claude setzen dort grob 16 px auf 24 bis 28 px
     (Erfahrungswerte, nicht nachgemessen).
-11. `OFFEN`: Am Desktop steht der Antworttext links in der 848 px breiten Chatspalte, das Eingabefeld ist 680 px breit und
-    mittig. Bündig wären beide mit einer Chatspalte von 680 px; dann hätten Karten und Tabellen weniger Platz.
+11. Am Desktop stehen Kopf, Nachrichten, Karten und Eingabefeld in einer Spalte von 680 px mit denselben Kanten, auch neben
+    einem Eintrag und bei 400 px (REQ-016). Breite Tabellen und Karussells scrollen darin.
 12. `OFFEN`: Die Systemschriftgröße wirkt im Web nur auf den Text im Chat, der Rest der App bleibt bei seinen Pixeln.
 13. `OFFEN`: Nicht dabei sind Formeln, Fußnoten, Syntaxfarben im Code und ein eigener Kopierknopf an Code oder Tabelle.
 
@@ -372,3 +372,35 @@ unverändert 8,4:1 (Wolke hell) bis 21:1, neu geprüft ist `text` auf `surfaceSu
 - AC-050: im Browser mit 24 px Grundschrift geprüft; iOS (Dynamic Type) und Android nur als Rechnung im Unit-Test. `OFFEN`:
   am Gerät prüfen.
 - Die Anweisung ist nur im Repo geändert; kein Agent wurde bereitgestellt.
+
+**Aufgaben 5 und 6 (03.12.2026).** Tests: `rundgang-agent-teilen-0075.spec.ts` (9, alle vorher rot), `handler.test.ts` (5 neue,
+rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-agent.backend` (alle zuerst rot).
+
+- AC-021, AC-022 gegen die echte lokale Function: Nadja öffnet den Link und sieht Frage und Antwort. Ein Konto außerhalb des
+  Haushalts bekommt für Laden, Neu erzeugen und Anhalten 403, mit eigener und mit fremder Haushalts-ID; der Chat bleibt
+  unverändert.
+- AC-023, Abweichung von Entscheidung 4: **Foundry gibt Fotos und PDF einer Conversation nicht zurück** (gemessen, auch mit
+  `include`). Nach dem Neuladen bleibt die Frage deshalb beim Server stehen, nur die Antwort geht, und der Agent antwortet
+  ohne neue Eingabe (`regenerate`); im Simulator mit zwei Fotos geprüft. Auf der offenen Seite schickt das Gerät die Frage
+  samt Anhängen noch einmal, damit `draft_recipe` die Fotos hat. Ohne sie sagt das Werkzeug `photos_only_in_chat`.
+- An einer unterbrochenen Antwort steht weiter „Nochmal senden“ statt ⟳ (kein doppelter Knopf).
+- AC-025: zehn Kochbuchseiten (PNG, 22 bis 26 MB) durch die App zum echten Agenten: alle kamen an. Vorher lehnte die App sie
+  ab, weil Fotos höchstens 15 MB haben dürfen; **für Anhänge des Agenten gelten jetzt 40 MB** (eigene Entscheidung, sonst
+  überall weiter 15 MB).
+- Entscheidung 1, gemessen über den Agenten mit zehn Seiten: eine kleine „1,3“ las er bei 1280 px in 29 von 35 Antworten
+  richtig, bei 1600 px in 36 von 36. Deshalb 1600 px (bis 515.000 Zeichen je Seite, Grenze 750.000). Es ist **eine** Ziffer auf
+  **einer** Seite eines Buchs; mehr Kleingedrucktes prüft Aufgabe 8. Die erste Messung (fünf Seiten einzeln, ohne Agent) hatte
+  den Fehler nicht gezeigt.
+- AC-027: „Noch eins“ steht am Handy nach einem einzelnen Foto. iOS öffnet die Kamera nicht von selbst; die Kamera selbst
+  gibt es im Simulator nicht.
+- AC-028: PDF mit Symbol und Name; nach dem Neuladen steht nur „2 Anhänge“, weil Foundry die Dateien nicht zurückgibt.
+- OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8). Ein Link zu einem Chat eines anderen
+  eigenen Haushalts als dem aktiven zeigt „Chat nicht gefunden“.
+
+**Aufgabe 7 (03.12.2026).** Tests: `rundgang-agent-desktop-0075.spec.ts` (3, alle vorher rot), `split-handle.test.tsx` (5).
+
+- AC-029, AC-030: wie beschrieben. Der Griff geht auch mit ← und →. Ist für beide kein Platz (unter 820 px), behält der
+  Eintrag 420 px und der Chat wird schmaler. Die Breite liegt in den Geräteeinstellungen.
+- Entscheidung 11, gemessen bei 1600 px mit echtem Agenten, hell und dunkel: allein 588–1268, neben dem Eintrag 308–988, bei
+  400 px 292–620, jeweils gleich für Nachrichten und Feld. Unter 560 px Chatbreite zeigt der Kopf Symbole statt Knöpfen mit
+  Text.

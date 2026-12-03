@@ -47,8 +47,8 @@ export const AGENT_LIMITS = {
   steps: 20,
   /** Badges of one message (spec 0067, REQ-004). */
   badges: 5,
-  /** Photos and files of one message (spec 0067, REQ-005). */
-  attachments: 4,
+  /** Photos and files of one message (spec 0067, REQ-005; spec 0075, REQ-014: ten). */
+  attachments: 10,
   /** Base64 characters of one photo: a JPEG of preparePhoto (1280 px) is far below. */
   imageChars: 2_000_000,
   /** Base64 characters of one PDF (about 4 MB). */
@@ -363,8 +363,19 @@ export const AgentSendRequestSchema = z
      * message of hers (0 = this one) instead of the chat's first.
      */
     editBase: ItemId.optional(),
+    /**
+     * Spec 0075, REQ-013: the person's message named by `editFrom` stays as it is in the
+     * conversation, its files included; only what followed goes and is answered anew.
+     */
+    regenerate: z.literal(true).optional(),
   })
-  .refine((request) => request.message !== '' || request.attachments.length > 0)
+  .refine(
+    (request) => request.regenerate || request.message !== '' || request.attachments.length > 0,
+  )
+  .refine(
+    (request) =>
+      !request.regenerate || (request.editFrom !== undefined && request.attachments.length === 0),
+  )
   .refine((request) => request.editFrom === undefined || request.chatId !== undefined)
   .refine(
     (request) =>
@@ -1317,6 +1328,9 @@ function emptyAnswer(): AgentMessage {
  * without the context block, the answer's text without citation tokens, its cards with the
  * enrichment of the matching `function_call_output`, its web searches as one step.
  */
+/** 2026.11.7 refuses a loaded message with more (it does not page, so it asks without ids). */
+const LEGACY_ATTACHMENTS = 4;
+
 /** The badges a stored message went with, from the hint line of its context block. */
 function badgesOfContext(context: string): AgentBadgeSlug[] {
   const labels = /^Hinweise der Person: ([^(\n]+) \(/m.exec(context)?.[1]?.split(', ') ?? [];
@@ -1368,7 +1382,7 @@ export function messagesFromItems(
         .join('\n')
         .trim();
       const attachments = Math.min(
-        AGENT_LIMITS.attachments,
+        options.ids ? AGENT_LIMITS.attachments : LEGACY_ATTACHMENTS,
         parts.filter((part) => part?.type === 'input_image' || part?.type === 'input_file').length,
       );
       if (!text && attachments === 0) continue;

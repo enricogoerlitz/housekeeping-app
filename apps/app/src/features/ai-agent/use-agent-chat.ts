@@ -70,6 +70,8 @@ export interface SendExtras {
    * everything after it are replaced by this message.
    */
   editTurn?: number;
+  /** Spec 0075, REQ-013: that message stays at the server with its files; only its answer goes. */
+  regenerate?: boolean;
 }
 
 export type ChatLoad =
@@ -265,8 +267,8 @@ export interface AgentChat {
   olderLoaded: number;
   /** Decision 8: the chat as stored counts as long, also what is not shown. */
   long: boolean;
-  /** "Nochmal senden" (spec 0069, AC-024): the message of an interrupted answer once more. */
-  retry: (answerIndex: number) => void;
+  /** ⟳ and "Nochmal senden" (spec 0075, REQ-013): the question of this answer once more. */
+  retry: (answerIndex: number, place: AgentPlace) => void;
   /** "Neuer Chat": an empty page. */
   reset: () => void;
 }
@@ -428,9 +430,11 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
         ...(extras.attachments?.length ? { attachments: extras.attachments.length } : {}),
         ...(extras.previews?.length ? { previews: [...extras.previews] } : {}),
       };
-      sentWith.current.set(question.key, { place, extras });
-      setBusy(true);
       const edit = extras.editTurn;
+      const kept = extras.regenerate && edit !== undefined ? state.turns[edit] : undefined;
+      if (kept) Object.assign(question, kept, { key: question.key });
+      else sentWith.current.set(question.key, { place, extras });
+      setBusy(true);
       const before = (edit === undefined ? state.turns : state.turns.slice(0, edit)).filter(
         (entry) => !isPending(entry),
       );
@@ -454,6 +458,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             place,
             badges: extras.badges,
             attachments: extras.attachments,
+            regenerate: kept !== undefined,
           },
           (event) => {
             // Left meanwhile ("Neuer Chat"): nothing of it reaches the chat shown now (AC-003).
@@ -515,7 +520,8 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
               await resume(id);
               return;
             }
-            if (reason !== 'busy' || !id || tries >= BUSY_RETRIES) throw error;
+            // A kept question cannot go as a new message after the other answer.
+            if (reason !== 'busy' || kept || !id || tries >= BUSY_RETRIES) throw error;
             update((current) => ({ ...current, status: 'waiting' }));
             await waitWhileAnswering(id, signal);
             if (signal.aborted) return;
@@ -595,11 +601,15 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
   };
 
   const retry = useCallback(
-    (answerIndex: number) => {
+    (answerIndex: number, place: AgentPlace) => {
       const question = state.turns[answerIndex - 1];
       const sent = question && sentWith.current.get(question.key);
-      if (question && sent)
-        send(question.text, sent.place, { ...sent.extras, editTurn: answerIndex - 1 });
+      if (question?.role !== 'user') return;
+      const editTurn = answerIndex - 1;
+      // What this page sent goes once more, so a draft gets its photos; of a loaded message only
+      // the server has the files.
+      if (sent) send(question.text, sent.place, { ...sent.extras, editTurn });
+      else send(question.text, place, { badges: question.badges, editTurn, regenerate: true });
     },
     [state.turns, send],
   );

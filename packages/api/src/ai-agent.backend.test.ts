@@ -244,6 +244,14 @@ describe('loading and deleting', () => {
     expect(getData().aiChats).toEqual([]);
   });
 
+  it('spec 0075, AC-022: a chat of a foreign household says "Chat nicht gefunden", nothing else', async () => {
+    await fx.startEnrico();
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'forbidden', 403));
+    const failed = await loadAgentChat(CHAT).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(AiError);
+    expect((failed as AiError).message).toBe('Chat nicht gefunden');
+  });
+
   it('AC-031: deleting the household deletes its chats first', async () => {
     await fx.startEnrico();
     fx.server.setAi({ agent: () => answer });

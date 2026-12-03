@@ -112,6 +112,15 @@ afterEach(() => {
 });
 
 describe('checking the chosen file (AC-010)', () => {
+  it('spec 0075, AC-025: a caller may take larger files; everyone else stays at 15 MB', () => {
+    const page = new Blob([new Uint8Array(26 * MB)], { type: 'image/png' });
+    expect(() => checkPhotoFile(page)).toThrow(PHOTO_UNUSABLE_MESSAGE);
+    expect(() => checkPhotoFile(page, 40 * MB)).not.toThrow();
+    expect(() =>
+      checkPhotoFile(new Blob([new Uint8Array(40 * MB + 1)], { type: 'image/png' }), 40 * MB),
+    ).toThrow(PHOTO_UNUSABLE_MESSAGE);
+  });
+
   it('AC-010: a file that is no image or larger than 15 MB is refused with the German message', () => {
     expect(() => checkPhotoFile(new Blob(['%PDF'], { type: 'application/pdf' }))).toThrow(
       PHOTO_UNUSABLE_MESSAGE,
