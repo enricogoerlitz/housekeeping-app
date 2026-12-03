@@ -81,6 +81,7 @@ export interface SheetProps {
    * The window's actions (spec 0032, REQ-003): on phones in the header ("Abbrechen" left, the
    * primary right; without `cancel`, "Abbrechen" closes like ✕), on wider screens at the bottom.
    * `cancel: null` for a window that keeps its changes on closing: no "Abbrechen" then.
+   * Without `primary` a step where a tap on a row goes on: only "Zurück".
    * `footer` then holds only what comes besides them; on phones it ends the content.
    */
   actions?: SheetActions;
@@ -88,7 +89,7 @@ export interface SheetProps {
 }
 
 export interface SheetActions {
-  primary: SheetAction;
+  primary?: SheetAction;
   cancel?: SheetAction | null;
 }
 
@@ -613,6 +614,7 @@ function SheetActionsHeader(props: {
     onTitle,
     onAction,
   } = useTitleFit({ padding: 2 * HEADER_PADDING, gap: HEADER_GAP, actions: 2 });
+  const [cancelWidth, setCancelWidth] = useState(0);
   const [primaryWidth, setPrimaryWidth] = useState(0);
   const cancel =
     props.actions.cancel === null
@@ -649,7 +651,12 @@ function SheetActionsHeader(props: {
           paddingHorizontal: HEADER_PADDING,
         }}
       >
-        <View onLayout={onAction(0)}>
+        <View
+          onLayout={(event) => {
+            onAction(0)(event);
+            setCancelWidth(event.nativeEvent.layout.width);
+          }}
+        >
           {cancel ? (
             <HeaderAction action={cancel} />
           ) : (
@@ -665,7 +672,11 @@ function SheetActionsHeader(props: {
             setPrimaryWidth(event.nativeEvent.layout.width);
           }}
         >
-          <HeaderAction action={props.actions.primary} />
+          {props.actions.primary ? (
+            <HeaderAction action={props.actions.primary} />
+          ) : (
+            <View style={{ width: cancelWidth }} />
+          )}
         </View>
       </View>
       {titleBelow ? (
@@ -713,17 +724,19 @@ function SheetActionsFooter(props: { actions: SheetActions }) {
           />
         </View>
       ) : null}
-      <View style={{ flex: 1 }}>
-        <Button
-          label={primary.label}
-          icon={primary.icon}
-          full
-          disabled={primary.disabled}
-          hint={primary.hint}
-          onPress={primary.onPress}
-          testID={primary.testID}
-        />
-      </View>
+      {primary ? (
+        <View style={{ flex: 1 }}>
+          <Button
+            label={primary.label}
+            icon={primary.icon}
+            full
+            disabled={primary.disabled}
+            hint={primary.hint}
+            onPress={primary.onPress}
+            testID={primary.testID}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -849,6 +862,8 @@ function avoidedBands(): Band[] {
   for (const ref of avoided) {
     const node = ref.current;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) continue;
+    // The bar of a page that stays mounted behind the shown one ("Liste", a recipe) covers nothing.
+    if (node.closest('[inert]')) continue;
     const rect = node.getBoundingClientRect();
     if (rect.height > 0) bands.push({ top: rect.top, bottom: rect.bottom });
   }

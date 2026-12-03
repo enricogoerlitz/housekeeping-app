@@ -224,6 +224,16 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   behoben mit `afterWindowClosed`. Der Test selbst suchte danach noch Kacheln mit der Rolle „Knopf“; seit Spec 0074,
   REQ-005 sind sie Links.
 
+**iPhone-Durchklick (03.12., Simulator iPhone 17e, iOS 27.2):**
+
+- REQ-001: „Rezeptzutaten übernehmen“ bringt die Tastatur mit dem Tipp; „Rezept wählen“ hat dort nur ✕, sonst „Zurück“ im
+  Fensterkopf. REQ-002: Der Cursor steht beim Bearbeiten der Notiz am Ende.
+- REQ-009: Auch ein neues Rezept oder eine neue Sammlung aus „Hinzufügen“ hat „Foto (optional)“.
+- REQ-010: Beim Prüfen bleibt ein Fenster stehen und wechselt nur den Inhalt.
+- „Restaurant anlegen/bearbeiten“, „Aktivität anlegen/bearbeiten“ und „Schritt“ fragen vor dem Verwerfen.
+- `rundgang-iphone-funde.spec.ts` (eigener Haushalt, iPhone-Kennung): auf develop rot, dann grün; `keyboard-proxy.test.tsx`,
+  `overlay-handy.test.tsx`, `overlay.test.tsx`, `trips.test.ts` je zuerst rot.
+
 **Nachtrag zum Durchklicken (03.12.):**
 
 - REQ-014: Die Lücke folgte der gezogenen Zeile bis zu eine Zeilenhöhe zu spät. Jetzt macht eine Zeile Platz, sobald die

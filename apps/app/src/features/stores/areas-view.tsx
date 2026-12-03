@@ -95,11 +95,10 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
   };
 
   const onAction = (areaId: Id, action: Exclude<AreaAction, 'up' | 'down'>) => {
-    if (action === 'rename') {
-      // The keyboard opens with the tap (Nachklick 27.11., B-01).
-      openKeyboardNow();
-      setDialog({ kind: 'rename', areaId });
-    } else if (action === 'merge') setDialog({ kind: 'mergePick', areaId });
+    // The keyboard opens with the tap for the window's field (Nachklick 27.11., B-01).
+    if (action !== 'delete') openKeyboardNow();
+    if (action === 'rename') setDialog({ kind: 'rename', areaId });
+    else if (action === 'merge') setDialog({ kind: 'mergePick', areaId });
     // Also an empty area asks first; "Rückgängig" is gone (spec 0036, Entscheidung 1).
     else setDialog({ kind: 'delete', areaId });
   };

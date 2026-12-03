@@ -23,7 +23,7 @@ export function TodayTrips(props: { shown: ISODate }) {
               {people.length > 0 ? (
                 <AvatarStack members={people} size="xs" />
               ) : (
-                <Icon name="house" size={16} color="muted" />
+                <Icon name="users" size={16} color="muted" />
               )}
               <Text variant="small" color="muted" style={{ flex: 1 }}>
                 {line.text}

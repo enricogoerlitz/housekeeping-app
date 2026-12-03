@@ -209,9 +209,14 @@ export function useRestaurantForm(
     if (web.photo) photoChoice.takePhoto(web.photo);
   };
 
+  // Typed, chosen or taken over from the web: closing asks first (`discardFirst`).
+  const entered = JSON.stringify([link, name, cuisine, address, priceLevel, tags, website, notes]);
+  const [opened] = useState(entered);
+
   return {
     restaurant,
     restaurants,
+    dirty: entered !== opened || photoChoice.photo.kind !== 'keep',
     webValues,
     applyWeb,
     link,

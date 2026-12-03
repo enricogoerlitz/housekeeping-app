@@ -297,6 +297,33 @@ describe('Sheet actions (spec 0032, REQ-003)', () => {
     expect(screen.getByTestId('sheet-balance')).toBeTruthy();
   });
 
+  it('a step that only picks has "Zurück" in the header and nothing to confirm ("Rezept wählen")', () => {
+    for (const phone of [true, false]) {
+      setWindow(phone ? 390 : 1440, 900);
+      const { unmount } = render(
+        <Sheet
+          visible
+          onClose={close}
+          title="Rezept wählen"
+          size="l"
+          testID="sheet"
+          actions={{ cancel: { label: 'Zurück', onPress: cancel, testID: 'sheet-back' } }}
+        >
+          <Text>Inhalt</Text>
+        </Sheet>,
+      );
+      const bar = screen.getByTestId(phone ? 'sheet-header' : 'sheet-footer');
+      expect(
+        within(bar)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Zurück']);
+      fireEvent.click(screen.getByTestId('sheet-back'));
+      unmount();
+    }
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
   it('AC-008: offline "Speichern" is greyed out and says why', () => {
     setWindow(390, 844);
     render(sheet(false, true));

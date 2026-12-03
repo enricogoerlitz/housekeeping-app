@@ -23,6 +23,7 @@ import {
   Icon,
   List,
   ListRow,
+  openKeyboardNow,
   RowTransition,
   Section,
   Text,
@@ -114,7 +115,11 @@ function DoneLink() {
           variant="link"
           disabled={online.disabled}
           hint={online.hint}
-          onPress={() => setSheetOpen(true)}
+          onPress={() => {
+            // The window starts with its search field (iPhone: the keyboard with the tap).
+            openKeyboardNow();
+            setSheetOpen(true);
+          }}
           testID="today-spontaneous"
         />
       </View>

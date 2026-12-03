@@ -162,8 +162,12 @@ export function ChoresScreen() {
     openKeyboardNow();
     setCreating(true);
   };
-  const setLogging = (open: boolean) =>
-    open ? address.open({ fenster: 'erledigt' }) : address.close({ fenster: undefined });
+  // "Was hast du erledigt?" starts with its search field (iPhone: the keyboard with the tap).
+  const setLogging = (open: boolean) => {
+    if (!open) return address.close({ fenster: undefined });
+    openKeyboardNow();
+    address.open({ fenster: 'erledigt' });
+  };
 
   const changeTab = (next: Tab) =>
     address.replace({

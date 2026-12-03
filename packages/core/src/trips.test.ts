@@ -187,7 +187,8 @@ describe('choosing the period in the month calendar (spec 0010, REQ-010)', () =>
     const fromOpen = openRangeField(start, 'from');
     expect(fromOpen.editing).toBe('from');
     const afterFrom = pickRangeDate(fromOpen, '2026-12-28');
-    expect(afterFrom).toEqual({ from: '2026-12-28', to: '2026-11-20', editing: 'to' });
+    // "Bis" lay before the new "Von": it moves along (iPhone click-through, Dezember).
+    expect(afterFrom).toEqual({ from: '2026-12-28', to: '2026-12-28', editing: 'to' });
     const afterTo = pickRangeDate(afterFrom, '2027-01-03');
     expect(afterTo).toEqual({ from: '2026-12-28', to: '2027-01-03', editing: null });
   });
@@ -197,6 +198,14 @@ describe('choosing the period in the month calendar (spec 0010, REQ-010)', () =>
     expect(inRange('2027-01-03', '2026-12-28', '2027-01-03')).toBe(true);
     expect(inRange('2027-01-04', '2026-12-28', '2027-01-03')).toBe(false);
     expect(inRange('2027-01-02', '2027-01-04', '2027-01-01')).toBe(false);
+  });
+
+  it('a "Von" before "Bis" leaves "Bis" alone', () => {
+    const fromOpen = openRangeField(
+      { from: '2027-01-02', to: '2027-01-04', editing: null },
+      'from',
+    );
+    expect(pickRangeDate(fromOpen, '2026-12-30').to).toBe('2027-01-04');
   });
 
   it('AC-043, AC-044 (0010): a tap on "Bis" changes only "Bis", also before "Von"', () => {

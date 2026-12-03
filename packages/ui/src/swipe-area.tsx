@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
-import { inSidewaysScroller } from './sideways-scroller';
+import { keepsSidewaysMove } from './sideways-scroller';
 import { claimsSwipe, swipeStep } from './swipe-step';
 
 export interface SwipeAreaProps {
@@ -45,7 +45,7 @@ export function SwipeArea(props: SwipeAreaProps) {
       enabled.get() && !blocked.get() && claimsSwipe(dx, dy);
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: (event) => {
-        blocked.set(inSidewaysScroller(event.nativeEvent.target));
+        blocked.set(keepsSidewaysMove(event.nativeEvent.target));
         return false;
       },
       onMoveShouldSetPanResponderCapture: (_event, gesture) => claims(gesture.dx, gesture.dy),

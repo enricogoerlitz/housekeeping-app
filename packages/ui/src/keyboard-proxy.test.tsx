@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TextField } from './controls';
-import { HANDOVER_MS, handOverKeyboard, openKeyboardNow } from './keyboard-proxy';
+import { focusAfterChange, HANDOVER_MS, handOverKeyboard, openKeyboardNow } from './keyboard-proxy';
 import { Sheet } from './overlay';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
@@ -123,5 +123,64 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     );
     expect(focused()).not.toBe(screen.getByTestId('note'));
     expect(focused()).not.toBeInstanceOf(HTMLInputElement);
+  });
+
+  it('a text to go on writing: the cursor stands at its end ("Notiz" of the Übersicht, spec 0076)', () => {
+    const note = document.createElement('textarea');
+    note.value = 'Auflauf im Kühlschrank';
+    document.body.append(note);
+    for (const iPhone of [false, true]) {
+      if (iPhone) asIPhone();
+      note.blur();
+      // Where a browser leaves the cursor of a text the page opens with.
+      note.setSelectionRange(0, 0);
+      focusAfterChange(
+        () => undefined,
+        () => note,
+      );
+      expect(focused()).toBe(note);
+      expect(note.selectionStart).toBe(note.value.length);
+    }
+    // A place chosen in the text stays.
+    note.blur();
+    note.setSelectionRange(3, 3);
+    focusAfterChange(
+      () => undefined,
+      () => note,
+    );
+    expect(note.selectionStart).toBe(3);
+    note.remove();
+  });
+
+  it('tapped in a window with fields, the window does not pull the cursor into its own first field', () => {
+    asIPhone();
+    const trip = (adding: boolean) => (
+      <>
+        <Sheet visible onClose={() => undefined} title="Mallorca" size="l">
+          <TextField label="Notiz" value="" onChangeText={() => undefined} testID="trip-note" />
+        </Sheet>
+        <Sheet visible={adding} onClose={() => undefined} title="Packstück" size="s">
+          <TextField
+            label="Packstück"
+            value=""
+            onChangeText={() => undefined}
+            autoFocus
+            testID="trip-item"
+          />
+        </Sheet>
+      </>
+    );
+    const { rerender } = render(trip(false));
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => openKeyboardNow());
+    expect(focused()).not.toBe(screen.getByTestId('trip-note'));
+    rerender(trip(true));
+    act(() => vi.advanceTimersByTime(300));
+    expect(focused()).toBe(screen.getByTestId('trip-item'));
+    act(() => vi.advanceTimersByTime(2000));
+    rerender(trip(false));
+    act(() => vi.advanceTimersByTime(1000));
+    // Closed, nothing opens the keyboard again for a field nobody tapped.
+    expect(focused()).not.toBe(screen.getByTestId('trip-note'));
   });
 });

@@ -592,7 +592,9 @@ Und         „Aktivität anlegen“ ist ausgegraut mit „Offline – zum Bearb
 
 **Regeln:** Die Beschriftung ist die Notiz, ohne Notiz „abwesend“; jeder Streifen trägt sein Ende
 („bis Mo 4.1.“). Der Streifen einer Person ist zart in ihrer Mitgliederfarbe, ein gemeinsamer
-Streifen neutral mit allen Avataren, der ganze Haushalt neutral mit Haus-Symbol und allen Avataren.
+Streifen neutral mit allen Avataren, der ganze Haushalt neutral mit
+Haus-Symbol und allen Avataren (geändert am 03.12.2026: Personen-Symbol statt Haus, auf einer Reise ist
+niemand zu Hause).
 Desktop: eigene Zeile „Abwesenheit“ (Glossar; geändert am 21.11.2026) ganz oben, Streifen über mehrere Tage. Handy: senkrechte Leiste links
 neben den Tagen, beschriftet am ersten Tag der Abwesenheit und, wenn sie früher begann, am ersten
 Tag der gezeigten Woche. Ein Tipp auf einen Streifen öffnet das Fenster „Abwesenheit bearbeiten“
@@ -773,6 +775,7 @@ Wenn        er auf „Von“ tippt
 Dann        steht im Fenster der Monatskalender „November 2026“ mit dem 20. als „Von“
 Wenn        er › wählt und in „Dezember 2026“ den 28. antippt
 Dann        zeigt „Von“ „Mo 28.12.2026“, und der nächste Tipp wählt „Bis“
+Und         ein früheres „Bis“ rückt auf den 28.12. mit (geändert am 03.12.2026)
 Wenn        er › wählt und in „Januar 2027“ den 3. antippt
 Dann        zeigen die Felder „Mo 28.12.2026“ und „So 3.1.2027“, und der Kalender ist zu
 Wenn        er erneut auf „Von“ tippt

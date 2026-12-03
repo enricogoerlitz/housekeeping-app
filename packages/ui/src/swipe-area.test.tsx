@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Text } from 'react-native';
 
-import { Button } from './controls';
+import { Button, Stars } from './controls';
 import { SwipeArea } from './swipe-area';
 
 // react-native-web builds PanResponder's gestures from mouse events on the document; the time
@@ -126,5 +126,22 @@ describe('SwipeArea (spec 0016, REQ-006)', () => {
       [150, 100],
     ]);
     expect(onSwipe).not.toHaveBeenCalled();
+  });
+
+  it('spec 0079: dragging along the stars rates and never changes the item', () => {
+    const onSwipe = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <SwipeArea onSwipe={onSwipe}>
+        <Stars value={0} onChange={onChange} label="Deine Bewertung" testID="stars" />
+      </SwipeArea>,
+    );
+    drag(screen.getByTestId('stars-1'), [
+      [10, 100],
+      [40, 100],
+      [90, 100],
+    ]);
+    expect(onSwipe).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

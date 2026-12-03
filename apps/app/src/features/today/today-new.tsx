@@ -66,7 +66,12 @@ const GROUPS: { title: string; options: NewOption[] }[] = [
     title: 'Liste',
     options: [
       { value: 'neu-posten', label: 'Listeneintrag', icon: 'shopping-basket', typing: true },
-      { value: 'rezeptzutaten', label: 'Rezeptzutaten übernehmen', icon: 'book-open' },
+      {
+        value: 'rezeptzutaten',
+        label: 'Rezeptzutaten übernehmen',
+        icon: 'book-open',
+        typing: true,
+      },
       { value: 'aus-kalender', label: 'Aus Kalender', icon: 'calendar-days' },
       { value: 'neu-dauerposten', label: 'Dauerposten', icon: 'repeat', typing: true },
     ],
