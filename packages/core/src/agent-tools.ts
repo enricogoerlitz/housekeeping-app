@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
+import { rhythmText } from './agent-rhythm';
+
 // Spec 0067 "Housekeeping-Agent", REQ-007/REQ-008: the read tools of the household agent. The
 // edge function `ai-agent` reads the household's rows as the person (her JWT, RLS; the household
 // id only from the chat, never from the model) with the fixed tables and columns of `toolReads`
 // and hands them to `runTool`. The model's arguments are untrusted: every field, sort and filter is
 // on an allow-list, every value is only compared in code, never put into a query (AC-015).
-// Copied into the edge functions by `pnpm gen:edge`, so it imports nothing but zod. A few rules of
+// Copied into the edge functions by `pnpm gen:edge`, so it imports nothing but zod and agent-rhythm.ts. A few rules of
 // the app are repeated here for that reason (cooking history, visits, diet, series Termine); the
 // tests compare them with the app's own functions.
 
@@ -31,7 +33,7 @@ export const AGENT_TOOL_LIMITS = {
   maxLimit: 300,
   /** Values of one column in `household_values`. */
   maxValues: 3000,
-  /** Characters of one tool output; longer pages are cut and say so. */
+  /** Characters of one tool output; a longer page ends earlier and goes on at `next_offset`. */
   outputChars: 60_000,
   /** Days of one calendar range. */
   calendarDays: 62,
@@ -135,7 +137,7 @@ function zodOf(param: Param): z.ZodType<unknown> {
     case 'enumArray':
       return z.array(z.enum(param.values as [string, ...string[]])).max(param.values.length);
     case 'stringArray':
-      return z.array(z.string().transform((value) => oneLine(value).slice(0, 60))).max(20);
+      return z.array(z.string().transform((value) => oneLine(value).slice(0, 60))).max(100);
   }
 }
 
@@ -151,7 +153,8 @@ function jsonOf(param: Param): Record<string, unknown> {
         maximum: param.max,
       };
     case 'boolean':
-      return { type: ['boolean', 'null'], description: param.description };
+      // The model sent false for "does not matter" and read nothing (catalogue C4).
+      return { type: ['boolean', 'null'], description: `${param.description}; null = egal` };
     case 'date':
       return { type: ['string', 'null'], description: `${param.description} (JJJJ-MM-TT)` };
     case 'enum':
@@ -495,6 +498,12 @@ interface FilterLabel {
   long: string;
 }
 
+/** An entry the household has, as `show_entities` refers to it. */
+export interface ToolEntity {
+  kind: 'recipe' | 'collection' | 'restaurant' | 'activity';
+  id: string;
+}
+
 interface ListTool {
   label: string;
   countNoun?: string;
@@ -511,6 +520,10 @@ interface ListTool {
   matches: (item: Item, args: Args, data: ToolData) => boolean;
   search: (item: Item) => (string | undefined)[];
   labels: (args: Args) => FilterLabel[];
+  /** The kind of a card of its own (`show_entities`), for the lists that have one. */
+  entity?: (item: Item) => ToolEntity['kind'];
+  /** Fields that come with a filter whatever was asked. */
+  always?: (args: Args) => string[];
   /** Extra keys of the output next to the page (the calendar's chores and trips). */
   extra?: (data: ToolData, args: Args) => Record<string, unknown>;
   /** The step's detail besides the filters (the calendar's range). */
@@ -523,15 +536,29 @@ const read = (table: ToolTable, columns: string, filters: ToolRead['filters'] = 
   filters,
 });
 
-const paging = (fields: Record<string, string>, sorts: Record<string, Sort>, maxLimit: number) => ({
+const paging = (
+  fields: Record<string, string>,
+  sorts: Record<string, Sort>,
+  maxLimit: number,
+  emptyable: readonly string[] = [],
+) => ({
   query: { type: 'string', description: 'Freitext-Suche', max: AGENT_TOOL_LIMITS.query } as Param,
+  ...(emptyable.length > 0
+    ? {
+        missing: {
+          type: 'enumArray',
+          values: emptyable,
+          description: 'nur Einträge, bei denen alle diese Felder leer sind',
+        } as Param,
+      }
+    : {}),
   sort: { type: 'enum', values: Object.keys(sorts), description: 'Sortierung' } as Param,
   descending: { type: 'boolean', description: 'absteigend sortieren' } as Param,
   limit: {
     type: 'integer',
     min: 1,
     max: maxLimit,
-    description: `Einträge je Seite (Standard klein, bis ${maxLimit} auf ausdrücklichen Wunsch)`,
+    description: `Einträge je Seite (Standard klein; bei „alle“ gleich bis ${maxLimit})`,
   } as Param,
   offset: {
     type: 'integer',
@@ -545,6 +572,29 @@ const paging = (fields: Record<string, string>, sorts: Record<string, Sort>, max
     description: 'Felder der Antwort; nur anfragen, was gebraucht wird',
   } as Param,
 });
+
+/** Several known entries in one call instead of one search each. */
+const IDS_PARAM: Param = {
+  type: 'stringArray',
+  description: 'nur diese Einträge, z. B. die item_id des Kalenders',
+};
+const idsMatch = (item: Item, args: Args) =>
+  strings(args.ids).length === 0 || strings(args.ids).includes(String(item.id));
+
+/** Spec 0069, REQ-008: "ohne Art" in one call. */
+const isEmpty = (value: unknown) =>
+  value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length);
+const missingMatch = (item: Item, args: Args) =>
+  strings(args.missing).every((field) => isEmpty(item[field]));
+const missingLabels = (args: Args, fields: Record<string, string>): FilterLabel[] => [
+  ...(strings(args.ids).length > 0
+    ? [{ short: 'bestimmte Einträge', long: `${strings(args.ids).length} bestimmte Einträge` }]
+    : []),
+  ...strings(args.missing).map((field) => ({
+    short: `ohne ${fields[field] ?? field}`,
+    long: `ohne ${fields[field] ?? field}`,
+  })),
+];
 
 const booleanLabel = (value: unknown, yes: string, no: string, long: string): FilterLabel[] =>
   value === true
@@ -630,7 +680,13 @@ const RECIPE_FIELDS = {
   rating: 'Bewertung',
   favorite_of: 'Favorit von',
   ingredients: 'Zutaten',
+  ingredient_lines: 'Zutaten mit Mengen',
   ingredient_groups: 'Gruppen der Zutaten',
+  steps: 'Schritte',
+  variants: 'Varianten',
+  notes: 'Notizen',
+  lead_time: 'Vorlauf',
+  links: 'Links',
   has_photo: 'Foto',
   unfinished: 'unfertig',
   description: 'Beschreibung',
@@ -688,10 +744,69 @@ function ingredientGroups(
   return [...groups.values()].map((group) => `${group.path}: ${group.names.join(', ')}`);
 }
 
+/** "200 g Spinat (gehackt) · Gruppe Soße · nur Vegan": one ingredient as the recipe shows it. */
+function ingredientLine(
+  entry: ToolRow,
+  names: ReadonlyMap<string, string>,
+  variants: readonly ToolRow[],
+): string {
+  const variant = variants.find((candidate) => candidate.id === entry.variantId);
+  const prep = str(entry.prepNote);
+  const group = str(entry.group);
+  return [
+    [
+      str(record(entry.amount).text),
+      names.get(String(entry.articleId)) ?? '',
+      prep ? `(${prep})` : undefined,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    ...(group ? [`Gruppe ${group}`] : []),
+    ...(variant ? [`nur ${String(variant.name)}`] : []),
+  ].join(' · ');
+}
+
+/** REQ-011: the article itself – its name or a synonym, never a text that only contains it. */
+function articleNamed(data: ToolData, name: unknown): ToolRow | undefined {
+  if (typeof name !== 'string') return undefined;
+  const wanted = fold(name.trim());
+  const rows = data.rows.articles ?? [];
+  return (
+    rows.find((row) => fold(String(row.name ?? '')) === wanted) ??
+    rows.find((row) => strings(row.synonyms).some((synonym) => fold(synonym) === wanted))
+  );
+}
+
+const unitOf = (entry: ToolRow) => fold(str(record(entry.amount).unit) ?? '');
+
+const RECIPE_EMPTYABLE = [
+  'course',
+  'cuisine',
+  'tags',
+  'total_minutes',
+  'description',
+  'ingredients',
+  'steps',
+  'notes',
+  'lead_time',
+  'links',
+] as const;
+
 const listRecipes: ListTool = {
   label: 'Liest eure Rezepte',
   params: {
-    ...paging(RECIPE_FIELDS, RECIPE_SORTS, AGENT_TOOL_LIMITS.maxLimit),
+    ...paging(RECIPE_FIELDS, RECIPE_SORTS, AGENT_TOOL_LIMITS.maxLimit, RECIPE_EMPTYABLE),
+    ids: IDS_PARAM,
+    article: {
+      type: 'string',
+      description:
+        'nur Rezepte, deren Zutaten diesen Artikel wirklich haben (Name oder Synonym des Artikels, z. B. Spinat); article_lines nennt die Zeilen',
+    },
+    amount_not_in: {
+      type: 'string',
+      description:
+        'mit article: nur Rezepte, in denen er nicht in dieser Einheit steht (z. B. g), auch ohne Menge',
+    },
     course: { type: 'enumArray', values: COURSES, description: 'Gang, einer davon' },
     diet: {
       type: 'enumArray',
@@ -727,9 +842,9 @@ const listRecipes: ListTool = {
   reads: (_args, today) => [
     read(
       'recipes',
-      'id,kind,title,course,cuisine,tags,total_minutes,servings,last_cooked_on,cooked_count,ingredients,variants,steps,photo,photo_path,description,created_at',
+      'id,kind,title,course,cuisine,tags,total_minutes,servings,last_cooked_on,cooked_count,ingredients,variants,steps,photo,photo_path,description,notes,lead_time,links,created_at',
     ),
-    read('articles', 'id,name,diet'),
+    read('articles', 'id,name,synonyms,diet'),
     read('recipe_ratings', 'recipe_id,member_id,stars,from_entry_id'),
     read('visit_ratings', 'entry_id,member_id,stars'),
     read('recipe_favorites', 'recipe_id,member_id'),
@@ -745,6 +860,9 @@ const listRecipes: ListTool = {
     const names = new Map(articles.map((row) => [String(row.id), String(row.name ?? '')]));
     const history = cookingHistory(data);
     const rating = averageStars(data, 'recipe');
+    const article = articleNamed(data, args.article);
+    const unit =
+      typeof args.amount_not_in === 'string' ? fold(args.amount_not_in.trim()) : undefined;
     return (data.rows.recipes ?? [])
       .filter((row) => kindMatches(row, args))
       .map((row) => {
@@ -757,8 +875,18 @@ const listRecipes: ListTool = {
             : (cooked?.last ?? null);
         const ingredients = list(row.ingredients).map(record);
         const course = str(row.course);
+        const variants = list(row.variants).map(record);
+        const lead = record(row.lead_time);
+        const lines = (entries: readonly ToolRow[]) =>
+          entries.map((entry) => ingredientLine(entry, names, variants));
+        const ofArticle = article
+          ? ingredients.filter((entry) => entry.articleId === article.id)
+          : [];
         return {
           id: recipeId,
+          article_lines: lines(
+            unit === undefined ? ofArticle : ofArticle.filter((entry) => unitOf(entry) !== unit),
+          ),
           title: String(row.title ?? ''),
           kind: row.kind,
           course: course ? (COURSE_LABEL[course] ?? course) : null,
@@ -780,7 +908,25 @@ const listRecipes: ListTool = {
                 .filter(Boolean),
             ),
           ],
+          ingredient_lines: lines(ingredients),
           ingredient_groups: ingredientGroups(ingredients, names),
+          steps: list(row.steps)
+            .map(record)
+            .map((step) => {
+              const variant = variants.find((candidate) => candidate.id === step.variantId);
+              const minutes = num(step.timerMinutes);
+              return [
+                variant ? `[${String(variant.name)}] ` : '',
+                str(step.text) ?? '',
+                minutes ? ` (${minutes} Min.)` : '',
+              ].join('');
+            }),
+          variants: variants.map((variant) => String(variant.name ?? '')),
+          notes: str(row.notes) ?? null,
+          lead_time: str(lead.text)
+            ? `${num(lead.hoursBefore) ?? 0} Std. vorher: ${String(lead.text)}`
+            : null,
+          links: list(row.links).flatMap((link) => str(record(link).url) ?? []),
           has_photo: Boolean(str(row.photo) ?? str(row.photo_path)),
           unfinished:
             row.kind === 'recipe' && ingredients.length === 0 && list(row.steps).length === 0,
@@ -792,6 +938,7 @@ const listRecipes: ListTool = {
   // The same set as the items (preview 28.11.: "26 von 24" counted collections in the page only).
   all: (data, everything) => everything.length,
   matches: (item, args) =>
+    (typeof args.article !== 'string' || strings(item.article_lines).length > 0) &&
     (strings(args.course).length === 0 ||
       strings(args.course).includes(String(item.course_code))) &&
     (strings(args.diet).length === 0 || strings(args.diet).includes(String(item.diet_code))) &&
@@ -813,7 +960,31 @@ const listRecipes: ListTool = {
     ...strings(item.ingredients),
     str(item.description),
   ],
+  entity: (item) => (item.kind === 'collection' ? 'collection' : 'recipe'),
+  always: (args) => (typeof args.article === 'string' ? ['article_lines'] : []),
+  extra: (data, args) => {
+    if (typeof args.article !== 'string') return {};
+    const article = articleNamed(data, args.article);
+    if (article) {
+      // With `amount_not_in` the total counts only those: the whole number stands beside it.
+      const having = (data.rows.recipes ?? []).filter((row) =>
+        list(row.ingredients).some((entry) => record(entry).articleId === article.id),
+      );
+      return { article: String(article.name), recipes_with_article: having.length };
+    }
+    const near = (data.rows.articles ?? [])
+      .filter((row) =>
+        contains([String(row.name ?? ''), ...strings(row.synonyms)], String(args.article)),
+      )
+      .map((row) => String(row.name))
+      .sort((a, b) => a.localeCompare(b, 'de'));
+    return { article: null, similar_articles: near.slice(0, 20) };
+  },
   labels: (args) => [
+    ...textLabel(args.article, 'Zutat').map((label) => ({ ...label, short: label.long })),
+    ...(typeof args.article === 'string' && typeof args.amount_not_in === 'string'
+      ? [{ short: `nicht in ${args.amount_not_in}`, long: `nicht in ${args.amount_not_in}` }]
+      : []),
     ...(args.kind === 'collection' || args.kind === 'all'
       ? [
           {
@@ -905,7 +1076,16 @@ const visitParams: Record<string, Param> = {
 const listRestaurants: ListTool = {
   label: 'Liest eure Restaurants',
   params: {
-    ...paging(RESTAURANT_FIELDS, PLACE_SORTS('name'), AGENT_TOOL_LIMITS.maxLimit),
+    ...paging(RESTAURANT_FIELDS, PLACE_SORTS('name'), AGENT_TOOL_LIMITS.maxLimit, [
+      'cuisine',
+      'address',
+      'price_level',
+      'tags',
+      'website',
+      'maps_url',
+      'notes',
+    ]),
+    ids: IDS_PARAM,
     cuisine: { type: 'string', description: 'Küche, z. B. Italienisch' },
     tags: { type: 'stringArray', description: 'Schlagworte, alle müssen passen' },
     max_price_level: {
@@ -963,6 +1143,7 @@ const listRestaurants: ListTool = {
       };
     });
   },
+  entity: () => 'restaurant',
   all: (data) => (data.rows.restaurants ?? []).length,
   matches: (item, args) =>
     (typeof args.cuisine !== 'string' || contains([str(item.cuisine)], args.cuisine)) &&
@@ -1012,7 +1193,15 @@ const ACTIVITY_FIELDS = {
 const listActivities: ListTool = {
   label: 'Liest eure Aktivitäten',
   params: {
-    ...paging(ACTIVITY_FIELDS, PLACE_SORTS('name'), AGENT_TOOL_LIMITS.maxLimit),
+    ...paging(ACTIVITY_FIELDS, PLACE_SORTS('name'), AGENT_TOOL_LIMITS.maxLimit, [
+      'kind',
+      'place_name',
+      'address',
+      'description',
+      'website',
+      'maps_url',
+    ]),
+    ids: IDS_PARAM,
     kind: { type: 'string', description: 'Art, z. B. Museum' },
     remembered: { type: 'boolean', description: 'gemerkt („Merken“)' },
     ...visitParams,
@@ -1063,6 +1252,7 @@ const listActivities: ListTool = {
       };
     });
   },
+  entity: () => 'activity',
   all: (data) => (data.rows.activities ?? []).length,
   matches: (item, args) =>
     (typeof args.kind !== 'string' || contains([str(item.kind)], args.kind)) &&
@@ -1093,15 +1283,20 @@ const ENTRY_KIND_LABEL: Record<string, string> = {
   leftovers: 'Reste',
 };
 const CALENDAR_FIELDS = {
+  id: 'ID',
   date: 'Tag',
   weekday: 'Wochentag',
   slot: 'Tageszeit',
   starts_at: 'Uhrzeit',
   kind: 'Art',
   title: 'Titel',
+  item_id: 'ID des Rezepts oder Orts',
   note: 'Zusatz',
   guests: 'Gäste',
   people: 'wer',
+  cook: 'wer kocht',
+  portions: 'Portionen',
+  notes: 'Notiz',
   not_done: 'nicht stattgefunden',
   ratings: 'Sterne je Person',
   series: 'Serie',
@@ -1124,6 +1319,7 @@ function tripsIn(data: ToolData, from: string, to: string) {
     .filter((row) => String(row.from_on) <= to && String(row.to_on) >= from)
     .sort((a, b) => String(a.from_on).localeCompare(String(b.from_on)))
     .map((row) => ({
+      id: String(row.id),
       from_on: String(row.from_on),
       to_on: String(row.to_on),
       note: str(row.note) ?? null,
@@ -1152,12 +1348,14 @@ const calendar: ListTool = {
   },
   fields: CALENDAR_FIELDS,
   defaultFields: [
+    'id',
     'date',
     'weekday',
     'slot',
     'starts_at',
     'kind',
     'title',
+    'item_id',
     'note',
     'guests',
     'people',
@@ -1169,7 +1367,7 @@ const calendar: ListTool = {
   reads: (args) => [
     read(
       'meal_plan_entries',
-      'id,date,slot_id,sort,kind,recipe_id,restaurant_id,activity_id,text,note,guests,eater_ids,not_done,starts_at',
+      'id,date,slot_id,sort,kind,recipe_id,restaurant_id,activity_id,text,note,notes,guests,eater_ids,cook_id,portions,not_done,starts_at',
       [
         { op: 'gte', column: 'date', value: String(args.from) },
         { op: 'lte', column: 'date', value: String(args.to) },
@@ -1204,21 +1402,28 @@ const calendar: ListTool = {
         .sort((a, b) => a.localeCompare(b, 'de'));
     const slot = (slotId: unknown) => data.mealSlots.find((entry) => entry.id === slotId);
     const item = (input: {
+      id?: string;
       date: string;
       slotId: unknown;
       sort: number;
       startsAt?: string;
       kind: string;
       title?: string;
+      itemId?: string;
       note?: string;
       guests: number;
       people: string[];
+      cook?: string;
+      portions?: number;
+      notes?: string;
       notDone: boolean;
       ratings: string[];
       series: boolean;
     }) => {
       const at = slot(input.slotId);
       return {
+        // A Termin of a series has none: the series itself is changed in the calendar.
+        id: input.id ?? null,
         date: input.date,
         weekday: weekdayName(input.date),
         slot: at?.name ?? null,
@@ -1226,9 +1431,13 @@ const calendar: ListTool = {
         kind_code: input.kind,
         kind: ENTRY_KIND_LABEL[input.kind] ?? input.kind,
         title: input.title ?? null,
+        item_id: input.itemId ?? null,
         note: input.note ?? null,
         guests: input.guests,
         people: input.people,
+        cook: input.cook ?? null,
+        portions: input.portions ?? null,
+        notes: input.notes ?? null,
         not_done: input.notDone,
         ratings: input.ratings,
         series: input.series,
@@ -1243,6 +1452,7 @@ const calendar: ListTool = {
       })
       .map((row) =>
         item({
+          id: str(row.id),
           date: String(row.date),
           slotId: row.slot_id,
           sort: num(row.sort) ?? 0,
@@ -1258,9 +1468,13 @@ const calendar: ListTool = {
                   : row.kind === 'leftovers'
                     ? 'Reste'
                     : str(row.text),
+          itemId: str(row.recipe_id) ?? str(row.restaurant_id) ?? str(row.activity_id),
           note: str(row.note),
           guests: num(row.guests) ?? 0,
           people: namesOf(strings(row.eater_ids), data),
+          cook: namesOf([String(row.cook_id ?? '')], data)[0],
+          portions: num(row.portions),
+          notes: str(row.notes),
           notDone: row.not_done === true,
           ratings: starsPerPerson(row.id),
           series: false,
@@ -1280,6 +1494,7 @@ const calendar: ListTool = {
             : series.restaurant_id
               ? { kind: 'restaurant', title: title('restaurants', 'name', series.restaurant_id) }
               : { kind: 'activity', title: title('activities', 'name', series.activity_id) }),
+          itemId: str(series.recipe_id) ?? str(series.restaurant_id) ?? str(series.activity_id),
           note: str(series.note),
           guests: num(series.guests) ?? 0,
           people: namesOf(strings(series.eater_ids), data),
@@ -1356,6 +1571,7 @@ const amountOf = (rows: readonly ToolRow[]): string | null => {
 };
 
 const SHOPPING_FIELDS = {
+  id: 'ID',
   article: 'Artikel',
   area: 'Bereich',
   amount: 'Menge',
@@ -1413,6 +1629,7 @@ const shoppingList: ListTool = {
       const { article, area } = lookup(row.article_id);
       const name = String(article?.name ?? '');
       return {
+        id: String(row.id),
         article: name,
         area: area?.name ?? null,
         amount: amountOf(contributions.filter((entry) => entry.item_id === row.id)),
@@ -1436,6 +1653,7 @@ const shoppingList: ListTool = {
 };
 
 const RECURRING_FIELDS = {
+  id: 'ID',
   article: 'Artikel',
   amount: 'Menge',
   rule: 'Rhythmus',
@@ -1449,12 +1667,6 @@ const RECURRING_SORTS: Record<string, Sort> = {
   last_added: lastSort('last_added_on', 'zuletzt auf die Liste'),
 };
 
-const ruleOf = (value: unknown) => {
-  const rule = record(value);
-  const allowed = ['type', 'every', 'weekdays', 'day', 'date', 'everyDays'];
-  return Object.fromEntries(Object.entries(rule).filter(([key]) => allowed.includes(key)));
-};
-
 const listRecurringItems: ListTool = {
   label: 'Liest die Dauerposten',
   params: {
@@ -1462,7 +1674,7 @@ const listRecurringItems: ListTool = {
     paused: { type: 'boolean', description: 'pausiert' },
   },
   fields: RECURRING_FIELDS,
-  defaultFields: ['article', 'amount', 'rule', 'paused'],
+  defaultFields: ['id', 'article', 'amount', 'rule', 'paused'],
   sorts: RECURRING_SORTS,
   defaultSort: 'article',
   defaultLimit: 50,
@@ -1478,9 +1690,10 @@ const listRecurringItems: ListTool = {
       (data.rows.articles ?? []).map((row) => [String(row.id), String(row.name ?? '')]),
     );
     return (data.rows.recurring_items ?? []).map((row) => ({
+      id: String(row.id),
       article: names.get(String(row.article_id)) ?? '',
       amount: amountOf([{ count: row.count, qty: row.qty, unit: row.unit }]),
-      rule: ruleOf(row.rule),
+      rule: rhythmText(row.rule),
       paused: row.paused === true,
       starts_on: str(row.starts_on) ?? null,
       last_added_on: str(row.last_added_on) ?? null,
@@ -1494,6 +1707,7 @@ const listRecurringItems: ListTool = {
 };
 
 const CHORE_FIELDS = {
+  id: 'ID',
   title: 'Titel',
   room: 'Raum',
   next_due_on: 'fällig am',
@@ -1502,6 +1716,10 @@ const CHORE_FIELDS = {
   last_done_on: 'zuletzt erledigt',
   effort: 'Aufwand',
   due_time: 'Uhrzeit',
+  assignment: 'wer es macht',
+  active_months: 'Saison (Monate)',
+  notice_days: 'Vorwarnung in Tagen',
+  remind: 'Erinnern',
   overdue: 'überfällig',
 };
 const CHORE_SORTS: Record<string, Sort> = {
@@ -1516,6 +1734,16 @@ const CHORE_SORTS: Record<string, Sort> = {
   last_done: lastSort('last_done_on', 'zuletzt erledigt'),
 };
 
+/** "Enrico", "abwechselnd Enrico, Nadja", "zusammen", "egal wer". */
+function assignmentText(value: unknown, data: ToolData): string {
+  const assignment = record(value);
+  if (assignment.type === 'fixed')
+    return namesOf([String(assignment.memberId)], data)[0] ?? 'egal wer';
+  if (assignment.type === 'rotating')
+    return `abwechselnd ${namesOf(strings(assignment.memberIds), data).join(', ')}`;
+  return assignment.type === 'together' ? 'zusammen' : 'egal wer';
+}
+
 const listChores: ListTool = {
   label: 'Liest die Aufgaben',
   params: {
@@ -1526,28 +1754,33 @@ const listChores: ListTool = {
     overdue: { type: 'boolean', description: 'überfällig (fällig vor heute)' },
   },
   fields: CHORE_FIELDS,
-  defaultFields: ['title', 'room', 'next_due_on', 'assignee'],
+  defaultFields: ['id', 'title', 'room', 'next_due_on', 'assignee'],
   sorts: CHORE_SORTS,
   defaultSort: 'next_due',
   defaultLimit: 20,
   reads: () => [
     read(
       'chores',
-      'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,effort,due_time',
+      'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,assignment,effort,due_time,remind_at_due_time,notice_days_before,active_months',
     ),
   ],
   items: (data) =>
     (data.rows.chores ?? []).map((row) => {
       const due = str(row.next_due_on);
       return {
+        id: String(row.id),
         title: String(row.title ?? ''),
         room: str(row.room) ?? null,
         next_due_on: due ?? null,
         assignee: namesOf([String(row.next_assignee_id ?? '')], data)[0] ?? null,
-        recurrence: ruleOf(row.recurrence),
+        recurrence: rhythmText(row.recurrence),
         last_done_on: str(row.last_done_on) ?? null,
         effort: num(row.effort) ?? null,
         due_time: str(row.due_time)?.slice(0, 5) ?? null,
+        assignment: assignmentText(row.assignment, data),
+        active_months: list(row.active_months),
+        notice_days: num(row.notice_days_before) ?? null,
+        remind: row.remind_at_due_time !== false,
         overdue: due !== undefined && due < data.today,
       };
     }),
@@ -1568,6 +1801,7 @@ const listChores: ListTool = {
 };
 
 const TRIP_FIELDS = {
+  id: 'ID',
   from_on: 'von',
   to_on: 'bis',
   note: 'Notiz',
@@ -1589,12 +1823,15 @@ const listTrips: ListTool = {
   label: 'Liest Urlaub & Reisen',
   params: {
     ...paging(TRIP_FIELDS, TRIP_SORTS, AGENT_TOOL_LIMITS.maxLimit),
-    upcoming: { type: 'boolean', description: 'laufende und kommende' },
+    upcoming: {
+      type: 'boolean',
+      description: 'true laufende und kommende, false vergangene; gilt nicht mit from oder to',
+    },
     from: { type: 'date', description: 'überschneidet sich mit dem Zeitraum ab' },
     to: { type: 'date', description: 'überschneidet sich mit dem Zeitraum bis' },
   },
   fields: TRIP_FIELDS,
-  defaultFields: ['from_on', 'to_on', 'note', 'people', 'draft', 'kind'],
+  defaultFields: ['id', 'from_on', 'to_on', 'note', 'people', 'draft', 'kind'],
   sorts: TRIP_SORTS,
   defaultSort: 'from_on',
   reads: () => [
@@ -1608,24 +1845,30 @@ const listTrips: ListTool = {
     })),
   all: (data) => (data.rows.trips ?? []).length,
   matches: (item, args, data) =>
-    (args.upcoming !== true || String(item.to_on) >= data.today) &&
-    (args.upcoming !== false || String(item.to_on) < data.today) &&
+    (typeof args.from === 'string' ||
+      typeof args.to === 'string' ||
+      typeof args.upcoming !== 'boolean' ||
+      String(item.to_on) >= data.today === args.upcoming) &&
     (typeof args.from !== 'string' || String(item.to_on) >= args.from) &&
     (typeof args.to !== 'string' || String(item.from_on) <= args.to),
   search: (item) => [str(item.note), ...strings(item.people)],
   labels: (args) => [
-    ...booleanLabel(args.upcoming, 'kommende', 'vergangene', 'kommende'),
+    ...(args.from || args.to
+      ? []
+      : booleanLabel(args.upcoming, 'kommende', 'vergangene', 'kommende')),
     ...dateLabel(args.from, 'ab', 'ab'),
     ...dateLabel(args.to, 'bis', 'bis'),
   ],
 };
 
 const ARTICLE_FIELDS = {
+  id: 'ID',
   name: 'Name',
   area: 'Bereich',
   diet: 'Ernährung',
   synonyms: 'andere Namen',
   is_pantry: 'Vorrat',
+  shopping_rule: 'Einkaufsregel',
   needs_review: 'zu prüfen',
 };
 const ARTICLE_SORTS: Record<string, Sort> = {
@@ -1641,7 +1884,7 @@ const ARTICLE_SORTS: Record<string, Sort> = {
 const listArticles: ListTool = {
   label: 'Liest die Artikel',
   params: {
-    ...paging(ARTICLE_FIELDS, ARTICLE_SORTS, AGENT_TOOL_LIMITS.maxLimit),
+    ...paging(ARTICLE_FIELDS, ARTICLE_SORTS, AGENT_TOOL_LIMITS.maxLimit, ['area']),
     area: { type: 'string', description: 'Bereich, z. B. Gewürze' },
     diet: {
       type: 'enumArray',
@@ -1651,12 +1894,12 @@ const listArticles: ListTool = {
     pantry: { type: 'boolean', description: 'Vorrat (hat man meist da)' },
   },
   fields: ARTICLE_FIELDS,
-  defaultFields: ['name', 'area', 'diet'],
+  defaultFields: ['id', 'name', 'area', 'diet'],
   sorts: ARTICLE_SORTS,
   defaultSort: 'name',
   defaultLimit: 50,
   reads: () => [
-    read('articles', 'id,name,area_id,diet,synonyms,is_pantry,needs_review'),
+    read('articles', 'id,name,area_id,diet,synonyms,is_pantry,default_shopping_rule,needs_review'),
     read('areas', 'id,name,sort'),
   ],
   items: (data) => {
@@ -1665,12 +1908,14 @@ const listArticles: ListTool = {
       const { area } = lookup(row.id);
       const diet = String(row.diet ?? 'unknown');
       return {
+        id: String(row.id),
         name: String(row.name ?? ''),
         area: area?.name ?? null,
         diet_code: diet,
         diet: DIET_LABEL[diet] ?? diet,
         synonyms: strings(row.synonyms),
         is_pantry: row.is_pantry === true,
+        shopping_rule: str(row.default_shopping_rule) ?? null,
         needs_review: row.needs_review === true,
         order: `${String(area?.sort ?? 999).padStart(4, '0')}|${fold(String(row.name ?? ''))}`,
       };
@@ -1830,11 +2075,8 @@ export function parseToolCall(name: string, rawArgs: string): ParsedToolCall {
   return { ok: true, name, args };
 }
 
-/**
- * Preview 28.11.: the same tool with the same arguments (in any order, nulls left out) has one
- * key, so an answer reads it once and the second call gets the first result.
- */
-export function agentCallKey(name: string, rawArgs: string): string | undefined {
+/** The arguments of a tool of another module as they were sent, without what is not set. */
+function sentArgs(rawArgs: string) {
   let json: unknown;
   try {
     json = JSON.parse(rawArgs || '{}');
@@ -1842,11 +2084,42 @@ export function agentCallKey(name: string, rawArgs: string): string | undefined 
     return undefined;
   }
   const args = record(json);
-  const entries = Object.keys(args)
+  return Object.keys(args)
     .sort()
     .filter((key) => args[key] !== null && args[key] !== undefined && args[key] !== '')
     .map((key) => [key, args[key]]);
-  return `${name}:${JSON.stringify(entries)}`;
+}
+
+/** The checked arguments without what is the default anyway; undefined for a refused call. */
+function plainArgs(name: string, rawArgs: string, without: readonly string[]) {
+  const call = parseToolCall(name, rawArgs);
+  if (!call.ok) return undefined;
+  const tool = call.name === 'household_values' ? undefined : LIST_TOOLS[call.name];
+  const defaults: Args = {
+    offset: 0,
+    descending: false,
+    sort: tool?.defaultSort,
+    limit: tool?.defaultLimit ?? AGENT_TOOL_LIMITS.defaultLimit,
+  };
+  return Object.keys(call.args)
+    .sort()
+    .filter((key) => call.args[key] !== defaults[key] && !without.includes(key))
+    .map((key) => [key, key === 'query' ? fold(String(call.args[key])) : call.args[key]]);
+}
+
+/**
+ * Preview 28.11.: the same tool with the same arguments (in any order, nulls and defaults left out)
+ * has one key, so an answer reads it once and the second call gets the first result.
+ */
+export function agentCallKey(name: string, rawArgs: string): string | undefined {
+  const args = isToolName(name) ? plainArgs(name, rawArgs, []) : sentArgs(rawArgs);
+  return args && `${name}:${JSON.stringify(args)}`;
+}
+
+/** AC-012: pages and other fields of one query are one step row. */
+export function agentStepKey(name: string, rawArgs: string): string | undefined {
+  const args = plainArgs(name, rawArgs, ['offset', 'limit', 'fields']);
+  return args && `${name}:${JSON.stringify(args)}`;
 }
 
 /** The fixed reads of a call; values only from checked arguments (the calendar's days). */
@@ -1874,29 +2147,52 @@ function compare(a: string | number | null, b: string | number | null, nullsLow:
   return String(a).localeCompare(String(b), 'de');
 }
 
+/** One entry that alone is too large: its long texts shortened, so the page can go on. */
+function shortened(item: unknown): unknown {
+  const short = (value: unknown): unknown =>
+    typeof value === 'string'
+      ? value.slice(0, 2000)
+      : Array.isArray(value)
+        ? value.slice(0, 20).map((entry) => short(entry))
+        : value;
+  const entries = Object.entries(record(item)).map(([key, value]) => [key, short(value)]);
+  return { ...Object.fromEntries(entries), shortened: true };
+}
+
+/**
+ * REQ-021: as many entries as one answer takes; the rest stands at `next_offset`, or without pages
+ * (the search of agent-household-search.ts) the answer says that some are missing.
+ */
 function fitted(
-  page: Record<string, unknown>,
+  page: { total?: number; offset?: number; [key: string]: unknown },
   items: unknown[],
-): { text: string; shown: number; truncated: boolean } {
-  let shown = items.length;
-  let text = JSON.stringify({ ...page, items });
-  if (text.length <= AGENT_TOOL_LIMITS.outputChars) return { text, shown, truncated: false };
-  while (shown > 0) {
-    shown = Math.max(
-      0,
-      Math.min(shown - 1, Math.floor((shown * AGENT_TOOL_LIMITS.outputChars) / text.length)),
-    );
-    const offset = Number(page.offset ?? 0);
-    text = JSON.stringify({
-      ...page,
-      next_offset: offset + shown,
-      truncated: true,
-      hint: 'Seite gekürzt: weniger Felder oder eine kleinere Seite anfragen.',
-      items: items.slice(0, shown),
-    });
-    if (text.length <= AGENT_TOOL_LIMITS.outputChars) return { text, shown, truncated: true };
+): { text: string; shown: number } {
+  const all = items.length;
+  let shown = all;
+  const rest = (): Record<string, unknown> => {
+    if (page.offset === undefined)
+      return shown < all ? { hint: `${shown} von ${all}: frag die übrigen einzeln an.` } : {};
+    const total = page.total ?? all;
+    const next = page.offset + shown;
+    return next < total && shown > 0
+      ? {
+          next_offset: next,
+          hint: `${next} von ${total}: weiter mit offset ${next}, sonst fehlt der Rest.`,
+        }
+      : { next_offset: null };
+  };
+  for (;;) {
+    const text = JSON.stringify({ ...page, ...rest(), items: items.slice(0, shown) });
+    if (text.length <= AGENT_TOOL_LIMITS.outputChars || shown === 0) return { text, shown };
+    if (shown === 1) {
+      if (record(items[0]).shortened === true) return { text: text.slice(0, 0), shown: 0 };
+      items = [shortened(items[0])];
+    } else
+      shown = Math.max(
+        1,
+        Math.min(shown - 1, Math.floor((shown * AGENT_TOOL_LIMITS.outputChars) / text.length)),
+      );
   }
-  return { text, shown: 0, truncated: true };
 }
 
 /**
@@ -1907,7 +2203,7 @@ export function runTool(
   call: ParsedToolCall,
   data: ToolData,
   stepId: string,
-): { output: string; step: ToolStep } {
+): { output: string; step: ToolStep; matches?: ToolEntity[] } {
   if (!call.ok) {
     if (call.error === 'unknown_tool')
       return {
@@ -1959,9 +2255,18 @@ export function runTool(
   const { args } = call;
   const everything = tool.items(data, args);
   const query = typeof args.query === 'string' ? args.query : undefined;
+  // "Zahnpasta und Duschgel" means either, "Pasta Spinat" both words.
+  const wishes = (query ?? '')
+    .split(/,|\s+(?:und|oder)\s+/i)
+    .map((part) => part.trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length > 0);
   const matching = everything.filter(
     (item) =>
-      tool.matches(item, args, data) && (query === undefined || contains(tool.search(item), query)),
+      tool.matches(item, args, data) &&
+      missingMatch(item, args) &&
+      idsMatch(item, args) &&
+      (query === undefined ||
+        wishes.some((words) => words.every((word) => contains(tool.search(item), word)))),
   );
   const sortKey = typeof args.sort === 'string' ? args.sort : tool.defaultSort;
   const sort = tool.sorts[sortKey] ?? tool.sorts[tool.defaultSort]!;
@@ -1980,20 +2285,23 @@ export function runTool(
       ? args.limit
       : (tool.defaultLimit ?? AGENT_TOOL_LIMITS.defaultLimit);
   const offset = typeof args.offset === 'number' ? args.offset : 0;
-  const fields = strings(args.fields).length > 0 ? strings(args.fields) : [...tool.defaultFields];
+  const asked = strings(args.fields).length > 0 ? strings(args.fields) : [...tool.defaultFields];
+  const fields = [...asked, ...(tool.always?.(args) ?? [])];
   const page = sorted
     .slice(offset, offset + limit)
     .map((item) => Object.fromEntries(fields.map((field) => [field, item[field] ?? null])));
-  const nextOffset = offset + page.length < sorted.length ? offset + page.length : null;
   const extra = tool.extra?.(data, args) ?? {};
-  const head = {
-    total: sorted.length,
-    offset,
-    limit,
-    next_offset: nextOffset,
-    ...extra,
-  };
-  const fit = fitted(head, page);
+  // "asiatisch" with Thai and Vietnamese places: the agent said there were none.
+  const worded = ['query', 'cuisine', 'kind', 'tags'].some(
+    (key) => args[key] !== undefined && tool.params[key]?.type !== 'enum',
+  );
+  const nothing = sorted.length === 0 &&
+    worded &&
+    tool.entity !== undefined && {
+      hint: 'Kein Eintrag mit genau diesem Wort. Such mit search_household, bevor du sagst, dass es nichts gibt.',
+    };
+  const fit = fitted({ total: sorted.length, offset, limit, ...extra, ...nothing }, page);
+  const { entity } = tool;
   return {
     output: fit.text,
     step: listStep(tool, args, stepId, {
@@ -2002,6 +2310,9 @@ export function runTool(
       shown: fit.shown,
       offset,
     }),
+    ...(entity
+      ? { matches: sorted.map((item) => ({ kind: entity(item), id: String(item.id) })) }
+      : {}),
   };
 }
 
@@ -2016,7 +2327,7 @@ function listStep(
   const sort = tool.sorts[sortKey] ?? tool.sorts[tool.defaultSort]!;
   const descending = args.descending === true;
   const fields = strings(args.fields).length > 0 ? strings(args.fields) : [...tool.defaultFields];
-  const labels = tool.labels(args);
+  const labels = [...tool.labels(args), ...missingLabels(args, tool.fields)];
   const search = query ? [`Suche ${quoted(query)}`] : [];
   const detail = [tool.detail?.(args), ...search, ...labels.map((label) => label.short)]
     .filter(Boolean)

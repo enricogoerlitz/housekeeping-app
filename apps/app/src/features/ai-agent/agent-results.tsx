@@ -1,5 +1,5 @@
 import type { ListView } from '@housekeeping/core';
-import { ScrollRow, Surface, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
+import { Button, ScrollRow, Surface, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -11,6 +11,8 @@ import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 
 /** Below this a row has no room for its buttons beside the text. */
 const NARROW_LIST = 600;
+/** Spec 0069, AC-012: the first entries of a long set, then "Mehr zeigen". */
+const FIRST = 12;
 
 export interface AgentResult {
   key: string;
@@ -35,6 +37,18 @@ export function AgentResults(props: {
   const [width, setWidth] = useState(0);
   const narrow = width > 0 ? width < NARROW_LIST : isPhone;
   const switchable = props.items.length > 1;
+  const [room, setRoom] = useState(FIRST);
+  const items = props.items.slice(0, room);
+  const hidden = props.items.length - items.length;
+  const more = hidden > 0 && (
+    <Button
+      label={`Mehr zeigen (${hidden})`}
+      variant="secondary"
+      size="sm"
+      onPress={() => setRoom(room + 2 * FIRST)}
+      testID={`${props.testID}-more`}
+    />
+  );
   return (
     <View
       style={{ gap: 8 }}
@@ -60,7 +74,7 @@ export function AgentResults(props: {
       ) : null}
       {view === 'list' ? (
         <Surface padding={0} style={{ overflow: 'hidden' }} testID={`${props.testID}-list`}>
-          {props.items.map((item, index) => (
+          {items.map((item, index) => (
             <View
               key={item.key}
               style={
@@ -70,6 +84,7 @@ export function AgentResults(props: {
               {item.row(narrow)}
             </View>
           ))}
+          {more ? <View style={{ padding: 12, flexDirection: 'row' }}>{more}</View> : null}
         </Surface>
       ) : (
         // The cards run to the screen edge on phones; the first one stays in line with the text.
@@ -79,11 +94,12 @@ export function AgentResults(props: {
             contentStyle={{ alignItems: 'stretch', paddingRight: isPhone ? theme.shape.gutter : 0 }}
             testID={props.rowTestID ?? `${props.testID}-row`}
           >
-            {props.items.map((item) => (
+            {items.map((item) => (
               <View key={item.key} style={{ width: props.cardWidth }}>
                 {item.card()}
               </View>
             ))}
+            {more ? <View style={{ justifyContent: 'center' }}>{more}</View> : null}
           </ScrollRow>
         </View>
       )}

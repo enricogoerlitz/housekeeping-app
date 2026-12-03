@@ -7,7 +7,9 @@ import {
   AgentProposalSchema,
   deleteWished,
   isProposalTool,
+  legacyProposal,
   parseChangeArgs,
+  parseChangeProposal,
   parseDraftArgs,
   parseFillWeekArgs,
   parseImageArgs,
@@ -335,6 +337,13 @@ export type AgentAttachment = z.infer<typeof AgentAttachmentSchema>;
 /** The id of an item of a Foundry conversation; it becomes part of an address there. */
 const ItemId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
 
+/**
+ * Spec 0069, REQ-006/REQ-008: the app knows changes of any field, long card rows and more than ten
+ * extras of one answer. Without it (up to the release of December 2026) it gets what it can read
+ * (`legacyExtra`), because its schemas are strict.
+ */
+const FullSchema = z.literal(true).optional();
+
 export const AgentSendRequestSchema = z
   .strictObject({
     action: z.literal('send'),
@@ -376,6 +385,7 @@ export const AgentSendRequestSchema = z
      * conversation, its files included; only what followed goes and is answered anew.
      */
     regenerate: z.literal(true).optional(),
+    full: FullSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -408,6 +418,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
      * Without it (2026.11.7) the newest 200, without ids and cursor.
      */
     page: z.strictObject({ before: ItemId.optional() }).optional(),
+    full: FullSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -833,6 +844,8 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
     kind: z.literal('recipe_draft'),
     id: z.string().min(1).max(200),
     reply: RecipeDraftReplySchema,
+    /** Spec 0075, REQ-017: the card makes one image on request, 0 from the description or a photo. */
+    image: z.int().min(0).max(AGENT_PROPOSAL_LIMITS.draftPhotos).optional(),
   }),
   /** REQ-011: exactly one AI photo, made by the app through ai-image (FLUX). */
   z.strictObject({
@@ -878,8 +891,19 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
 ]);
 export type AgentExtra = z.infer<typeof AgentExtraSchema>;
 
-/** Extras of one answer. */
-const MAX_EXTRAS = 10;
+/** Extras of one answer: ten recipe drafts and what stands beside them (spec 0075, REQ-017). */
+const MAX_EXTRAS = 40;
+const LEGACY_EXTRAS = 10;
+
+/** An extra as an app from before spec 0069, REQ-006 reads it; undefined when it knows none of it. */
+export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
+  if (extra.kind === 'entities')
+    return { ...extra, items: extra.items.slice(0, AGENT_PROPOSAL_LIMITS.legacyEntities) };
+  if (extra.kind === 'recipe_draft') return { ...extra, image: undefined };
+  if (extra.kind !== 'proposal') return extra;
+  const proposal = legacyProposal(extra.proposal);
+  return proposal && { ...extra, proposal };
+}
 
 /**
  * The output of `draft_recipe` in the conversation: the draft, for a chat opened later too, and
@@ -964,6 +988,10 @@ export function extraOfCall(
     });
     return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
   }
+  if (name === 'propose_changes') {
+    const { proposal } = parseChangeProposal(args, callId);
+    return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
+  }
   if (name === 'make_image') {
     const image = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.prompt);
     return image
@@ -1007,7 +1035,15 @@ export function extraOfCall(
       sources: result.sources,
       ...(result.webPhotoUrl ? { webPhotoUrl: result.webPhotoUrl } : {}),
     });
-    return reply.success ? { kind: 'recipe_draft', id: callId, reply: reply.data } : undefined;
+    const image = parseDraftArgs(args)?.image;
+    return reply.success
+      ? {
+          kind: 'recipe_draft',
+          id: callId,
+          reply: reply.data,
+          ...(image !== undefined ? { image } : {}),
+        }
+      : undefined;
   }
   if (name === 'show_images') {
     const query = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.query);
@@ -1067,7 +1103,9 @@ export function proposalStep(
       : hosts.length > 0
         ? hosts.join(', ')
         : draft?.usePhotos
-          ? 'aus den Fotos'
+          ? draft.photos.length > 0
+            ? `aus Foto ${draft.photos.join(', ')}`
+            : 'aus den Fotos'
           : draft?.page
             ? 'aus der Websuche'
             : 'aus deinem Wunsch';
@@ -1356,6 +1394,10 @@ export function messagesFromItems(
     blocks?: boolean;
     /** Spec 0069, REQ-028: the ids of the person's messages; spec 0075, AC-016: their badges. */
     ids?: boolean;
+    /** Spec 0069, REQ-006: see FullSchema. */
+    full?: boolean;
+    /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
+    stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
     surveys?: boolean;
   } = {},
@@ -1369,6 +1411,7 @@ export function messagesFromItems(
       message.blocks.push(block);
   };
   const toolCalls = new Map<string, { message: AgentMessage; name: string; args: string }>();
+  const stepOf = new Map<string, AgentStep>();
   // Spec 0067, step B: calls of the proposal tools, with the person's message of their turn.
   const proposalCalls = new Map<
     string,
@@ -1415,6 +1458,7 @@ export function messagesFromItems(
         ...(badges.length > 0 ? { badges } : {}),
       });
       answer = undefined;
+      stepOf.clear();
     } else if (type === 'message' && item.role === 'assistant') {
       const parts = list(item.content)
         .map(record)
@@ -1522,8 +1566,10 @@ export function messagesFromItems(
           if (web < 0) proposal.message.steps.push(step);
           else proposal.message.steps.splice(web, 0, step);
         }
-        const extra = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        if (extra && proposal.message.extras.length < MAX_EXTRAS) {
+        const made = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
+        const extra = made && !options.full ? legacyExtra(made) : made;
+        const limit = options.full ? MAX_EXTRAS : LEGACY_EXTRAS;
+        if (extra && proposal.message.extras.length < limit) {
           addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });
           proposal.message.extras.push(extra);
         }
@@ -1536,6 +1582,13 @@ export function messagesFromItems(
           str(item.output) ?? '',
           `t${call.message.steps.length + 1}`,
         );
+        const key = options.stepKey?.(call.name, call.args);
+        const earlier = key === undefined ? undefined : stepOf.get(key);
+        if (earlier) {
+          Object.assign(earlier, step, { id: earlier.id });
+          continue;
+        }
+        if (key !== undefined) stepOf.set(key, step);
         // The web search stays the last row, as it was while the answer streamed.
         const web = call.message.steps.findIndex((entry) => entry.id === 'web');
         if (web < 0) call.message.steps.push(step);

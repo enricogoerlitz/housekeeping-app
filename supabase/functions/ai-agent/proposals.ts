@@ -8,6 +8,7 @@ import {
   AGENT_PROPOSAL_LIMITS,
   deleteWished,
   parseChangeArgs,
+  parseChangeProposal,
   parseDraftArgs,
   parseEntitiesArgs,
   parseFillWeekArgs,
@@ -15,6 +16,8 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   personLinks,
+  type AgentEntityRef,
+  type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
 import {
   changeOutput,
@@ -44,6 +47,7 @@ import { configuredProviders } from '../_shared/web-search.ts';
 /** The tools that end with their card: no model run follows for them. */
 export const CARD_TOOLS = new Set([
   'propose_actions',
+  'propose_changes',
   'make_image',
   'show_images',
   'show_entities',
@@ -68,8 +72,26 @@ export async function runEntitiesTool(
   householdId: string,
   call: { callId: string; args: string },
   emit: (extra: AgentExtra) => void,
+  /** The hits of the list tools this answer ran, read for this household (spec 0069, AC-012). */
+  matches: (source: AgentListSource) => readonly AgentEntityRef[] | undefined = () => undefined,
 ): Promise<string> {
-  const { title, items } = parseEntitiesArgs(call.args);
+  const { title, items, allFrom } = parseEntitiesArgs(call.args);
+  const all = allFrom && matches(allFrom);
+  if (allFrom && !all && items.length === 0)
+    return json({ error: 'no_list', hint: `Ruf zuerst ${allFrom} in dieser Antwort auf.` });
+  const shown = all
+    ? all.slice(0, AGENT_PROPOSAL_LIMITS.entities)
+    : await ownEntities(client, householdId, items);
+  if (shown.length > 0)
+    emit({ kind: 'entities', id: call.callId, ...(title ? { title } : {}), items: [...shown] });
+  return entitiesOutput(title, shown, (all ?? items).length - shown.length);
+}
+
+async function ownEntities(
+  client: UserClient,
+  householdId: string,
+  items: readonly AgentEntityRef[],
+): Promise<AgentEntityRef[]> {
   const found = new Set<string>();
   for (const table of new Set(items.map((item) => ENTITY_TABLE[item.kind]))) {
     const ids = items.filter((item) => ENTITY_TABLE[item.kind] === table).map((item) => item.id);
@@ -88,21 +110,22 @@ export async function runEntitiesTool(
       if (typeof id === 'string') found.add(id);
     }
   }
-  const shown = items.filter((item) => found.has(item.id));
-  if (shown.length > 0)
-    emit({ kind: 'entities', id: call.callId, ...(title ? { title } : {}), items: shown });
-  return entitiesOutput(title, shown, items.length - shown.length);
+  return items.filter((item) => found.has(item.id));
 }
 
 export interface CardContext {
   /** The person's own message of this turn: only it can ask for a delete (AC-020). */
   message: string;
-  emit: (extra: AgentExtra) => void;
+  /** False when the app is too old to show it. */
+  emit: (extra: AgentExtra) => boolean;
   /** One AI photo and one image row per answer (REQ-011, decision 8). */
   made: { image: boolean; images: boolean };
 }
 
 const json = (value: unknown) => JSON.stringify(value);
+
+const NOTHING_CHANGED =
+  'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.';
 
 /** propose_actions and make_image: the card in the app and what the model hears back. */
 export function runCardTool(
@@ -125,7 +148,19 @@ export function runCardTool(
             hint: 'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.',
           }
         : {}),
-      note: 'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.',
+      note: NOTHING_CHANGED,
+    });
+  }
+  if (call.name === 'propose_changes') {
+    const { proposal, refused } = parseChangeProposal(call.args, call.callId);
+    if (proposal.actions.length === 0) return json({ shown: false, refused });
+    if (!context.emit({ kind: 'proposal', proposal }))
+      return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
+    return json({
+      shown: true,
+      entries: proposal.actions.length,
+      ...(refused.length > 0 ? { refused } : {}),
+      note: NOTHING_CHANGED,
     });
   }
   if (call.name === 'fill_week') {
@@ -204,8 +239,18 @@ export async function runImagesTool(
   return { output, step: proposalStep('show_images', call.args, output, stepId)! };
 }
 
-/** The newest draft of this chat, for `refine`: one made in this answer, else the conversation's. */
-export function lastDraft(items: readonly unknown[]): RecipeDraftReply | undefined {
+/** The newest draft among conversation items (newest first), of that title when there is one. */
+export function lastDraft(items: readonly unknown[], title?: string): RecipeDraftReply | undefined {
+  const drafts = draftsOf(items);
+  return draftTitled(drafts, title) ?? drafts[0];
+}
+
+/** Spec 0075, REQ-017: "beim Schnitzel …" of ten drafts means that one. */
+export const draftTitled = (drafts: readonly RecipeDraftReply[], title: string | undefined) =>
+  title === undefined ? undefined : drafts.find((reply) => fold(reply.draft.title) === fold(title));
+
+function draftsOf(items: readonly unknown[]): RecipeDraftReply[] {
+  const drafts: RecipeDraftReply[] = [];
   for (const raw of items) {
     const item = raw as { type?: unknown; output?: unknown };
     if (item.type !== 'function_call_output' || typeof item.output !== 'string') continue;
@@ -217,12 +262,12 @@ export function lastDraft(items: readonly unknown[]): RecipeDraftReply | undefin
         sources: value.sources,
         ...(value.webPhotoUrl ? { webPhotoUrl: value.webPhotoUrl } : {}),
       });
-      if (reply.success) return reply.data;
+      if (reply.success) drafts.push(reply.data);
     } catch {
       // Not ours.
     }
   }
-  return undefined;
+  return drafts;
 }
 
 /** The texts the person wrote among conversation items, without the app's [KONTEXT] block. */
@@ -290,7 +335,9 @@ const UNREADABLE_HINT =
   'Lies die Seite mit deiner Websuche und ruf draft_recipe noch einmal mit dem Rezepttext als page_text und page_url auf. Geht das auch nicht, sag es ehrlich und bitte um den Text oder Screenshots – erfinde keine Mengen.';
 
 const PHOTOS_IN_CHAT_HINT =
-  'Lies die Fotos selbst: schreib Titel, Zutaten mit Mengen und Schritte daraus in wish und ruf draft_recipe noch einmal ohne use_photos auf.';
+  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte knapp daraus in wish (höchstens 1.800 Zeichen) und ruf draft_recipe noch einmal ohne photos auf.';
+const NO_PHOTO_HINT =
+  'Dieses Foto gibt es in der Nachricht nicht: zähl nur die Fotos ab 1, in ihrer Reihenfolge.';
 const FOREIGN_LINK_HINT =
   'Gelesen werden nur Links, die die Person selbst geschickt hat. Lies die Seite mit deiner Websuche und ruf draft_recipe mit dem Rezepttext als page_text und page_url auf, oder bitte die Person um den Link.';
 
@@ -305,7 +352,7 @@ export async function runDraftTool(
   call: { callId: string; args: string },
   context: {
     emit: (extra: AgentExtra) => void;
-    previous: () => Promise<RecipeDraftReply | undefined>;
+    previous: (title?: string) => Promise<RecipeDraftReply | undefined>;
     /** The texts of the person's earlier messages in this chat (read only when needed). */
     earlierMessages: () => Promise<string[]>;
   },
@@ -318,7 +365,7 @@ export async function runDraftTool(
     ...(reply ? { reply } : {}),
   });
   if (!args) return done(json({ error: 'invalid_arguments' }));
-  const current = args.refine ? await context.previous() : undefined;
+  const current = args.refine ? await context.previous(args.refineTitle) : undefined;
   if (args.refine && !current) return done(json({ error: 'no_draft_to_change' }));
   // A page the agent read itself stands in for the same link (one source, not two).
   const asked = args.links.filter((link) => link !== args.page?.url);
@@ -331,11 +378,17 @@ export async function runDraftTool(
       ...sent,
       ...(await context.earlierMessages()),
     ]));
-  const photos = args.usePhotos
-    ? input.attachments
-        .flatMap((attachment) => (attachment.kind === 'image' ? [attachment.dataUrl] : []))
-        .slice(0, RECIPE_DRAFT_LIMITS.photos)
-    : [];
+  const sentPhotos = input.attachments.flatMap((attachment) =>
+    attachment.kind === 'image' ? [attachment.dataUrl] : [],
+  );
+  // Spec 0075, REQ-017: exactly the photos of this recipe, never those of another one.
+  if (sentPhotos.length > 0 && args.photos.some((photo) => photo > sentPhotos.length))
+    return done(json({ error: 'no_such_photo', photos: sentPhotos.length, hint: NO_PHOTO_HINT }));
+  const named = args.photos.flatMap((photo) => sentPhotos[photo - 1] ?? []);
+  const photos = (args.usePhotos && args.photos.length === 0 ? sentPhotos : named).slice(
+    0,
+    RECIPE_DRAFT_LIMITS.photos,
+  );
   // Spec 0075, REQ-013: photos of an earlier message or of a question asked again are only in the
   // chat, where the agent sees them; the draft model would invent a recipe without them.
   if (args.usePhotos && photos.length === 0 && links.length === 0 && !args.page && !current)
@@ -372,8 +425,15 @@ export async function runDraftTool(
       sources: made.sources.length > 0 ? made.sources : (current?.sources ?? []),
       ...(made.webPhotoUrl ? { webPhotoUrl: made.webPhotoUrl } : {}),
     });
-    context.emit({ kind: 'recipe_draft', id: call.callId, reply });
-    const existing = await existingRecipes(client, input.householdId, reply);
+    context.emit({
+      kind: 'recipe_draft',
+      id: call.callId,
+      reply,
+      ...(args.image !== undefined ? { image: args.image } : {}),
+    });
+    const existing = args.checkExisting
+      ? await existingRecipes(client, input.householdId, reply)
+      : [];
     if (existing.length > 0)
       context.emit({
         kind: 'entities',

@@ -60,7 +60,9 @@ export async function inputWithoutPage(
   const stored = at >= 0 && (blocked.input.length === 0 || ours.has(inputKey(newest[at])));
   if (!stored) return [...replaced, note];
   for (const raw of newest.slice(0, at)) {
-    const { id, response_id: response } = record(raw);
+    const { id, created_by: author } = record(raw);
+    // Where Foundry names the response of an item (measured 03.12.2026; only its answers have it).
+    const { response_id: response } = record(author);
     const foreign = typeof response === 'string' && response !== blocked.responseId;
     if (typeof id === 'string' && !foreign) await foundry.deleteItem(conversation, id);
   }
