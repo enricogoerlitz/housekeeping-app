@@ -205,3 +205,42 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
 - [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
+
+## Nachtrag 03.12.2026 (Enrico, freigegeben): Im neuen Chat weitermachen
+
+Heute rät der Hinweis „Langer Chat“ zu einem neuen Chat, der dann nichts vom alten weiß. Wer 100 Kochbuchrezepte anlegt,
+verliert so seine Anweisungen.
+
+**REQ-018 — Übergabe in den neuen Chat.** Der Hinweis heißt „Langer Chat – im neuen Chat weitermachen“; ein Tipp genügt,
+eingeben muss man nichts. Der Agent liest den ganzen Chat und schreibt die Übergabe, sie steht im neuen Chat oben als
+einklappbare Karte „Übergabe aus ‚<Titel>‘“: Aufgabe und Stand (zusammengefasst), alle dauerhaften Anweisungen aus dem
+ganzen Chat **im Wortlaut** (spätere ersetzen frühere), was angelegt ist (Namen und IDs aus der App) und was offen ist.
+Fotos gehen nicht mit. Die Karte lässt sich bis zur ersten Nachricht ändern. Alter und neuer Chat verweisen aufeinander.
+„Neuer Chat“ im Kopf bleibt ein leerer Chat. Gewechselt wird nie von selbst. Nur online.
+
+- AC-036: Angenommen ein Chat mit dem Henssler-Prompt, 58 angelegten Rezepten und 2 offenen Vorschlägen · Wenn Enrico
+  „im neuen Chat weitermachen“ tippt · Dann nennt die Karte die Regeln im Wortlaut, „(Henssler)“ und das Schlagwort
+  eingeschlossen, die 58 Rezepte und die 2 offenen Vorschläge
+- AC-037: Angenommen in Runde 4 stand „ab jetzt ohne Beilage“ · Wenn die Übergabe entsteht · Dann gilt diese Anweisung und
+  nicht mehr die alte zur Beilage
+- AC-038: Angenommen die Übergabe steht · Wenn Enrico nur zehn neue Fotos schickt · Dann haben die Vorschläge Namenszusatz,
+  Schlagwort und Variante wie im alten Chat
+- AC-039: Angenommen das Schreiben der Übergabe scheitert · Wenn die Meldung kommt · Dann ist Enrico weiter im alten Chat,
+  kann es nochmal versuchen, und im Verlauf steht kein leerer Chat
+- AC-040: Angenommen ein Chat mit 40 Fotos und 8 Nachrichten · Wenn die Antwort fertig ist · Dann steht der Hinweis da
+- AC-041: Angenommen ein Chat eines fremden Haushalts · Wenn jemand dafür eine Übergabe anfordert · Dann kommt „Chat nicht
+  gefunden“
+
+**Entscheidungen**
+
+5. Sichtbare Karte statt unsichtbarem Verdichten im selben Chat (Enrico, 03.12.: A): man sieht und ändert, was mitgeht.
+6. Der Hinweis kommt ab 30 Nachrichten, 150.000 Zeichen (Spec 0069, Entscheidung 8) oder 40 Fotos im Chat.
+7. Der Agent nennt nur die Stellen der Anweisungen, den Wortlaut setzt die Function aus der Conversation ein. So kann das
+   Modell sie nicht umformulieren. Die Übergabe kostet einen Lauf.
+8. OFFEN: Tageskontingent je Person. 200 Einheiten reichen für 100 Rezepte nur knapp (5 je Antwort, 1 je Entwurf und je
+   weiterem Lauf). Vorschlag 1.000, mit den Migrationen der Gruppe 2. Bis Enrico entscheidet, bleibt es bei 200.
+
+**Risiko:** Text aus Fotos oder Webseiten könnte als „Anweisung“ in die Übergabe rutschen. Übernommen wird nur, was in
+einer eigenen Textnachricht von Enrico oder Nadja steht (Test: Anweisung in einem Foto kommt nicht in die Karte).
+
+- [ ] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt
