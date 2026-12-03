@@ -1,4 +1,4 @@
-import { Icon, ariaRef, useTheme, type IconName } from '@housekeeping/ui';
+import { Icon, ariaRef, pressInLink, useTheme, type IconName } from '@housekeeping/ui';
 import { Pressable, View } from 'react-native';
 
 /** The bookmark in the header of an activity: remembered by the household (spec 0041, AC-015). */
@@ -68,7 +68,7 @@ export function CornerToggle(props: {
       ref={ariaRef({ 'aria-description': props.hint })}
       aria-pressed={props.active}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={pressInLink(props.onPress)}
       style={(state) => ({
         width: 44,
         height: 44,

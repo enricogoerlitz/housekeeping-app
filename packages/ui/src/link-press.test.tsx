@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Pressable, Text } from 'react-native';
 import { describe, expect, it, vi } from 'vitest';
 
-import { linkPress } from './link-press';
+import { linkPress, pressInLink } from './link-press';
 
 function Card(props: { onOpen: () => void }) {
   return (
@@ -34,5 +34,26 @@ describe('linkPress (spec 0074, AC-007)', () => {
     // A plain click: the app opens it and the browser does not follow the link.
     expect(fireEvent.click(card)).toBe(false);
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pressInLink (spec 0074, AC-008)', () => {
+  it('AC-008: the heart inside a list row toggles; neither the app nor the browser opens the entry', () => {
+    const onOpen = vi.fn();
+    const onToggle = vi.fn();
+    render(
+      <Pressable testID="row" {...linkPress('/rezept/lasagne', onOpen)}>
+        <Pressable
+          testID="heart"
+          accessibilityRole="button"
+          aria-label="Als Favorit markieren"
+          onPress={pressInLink(onToggle)}
+        />
+      </Pressable>,
+    );
+    // False: the browser does not follow the link around the heart.
+    expect(fireEvent.click(screen.getByTestId('heart'))).toBe(false);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
