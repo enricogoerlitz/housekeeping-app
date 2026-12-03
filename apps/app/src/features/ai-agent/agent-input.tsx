@@ -37,6 +37,7 @@ import {
   type HostInstance,
   type TextInput,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DictationField } from '@/features/shell/dictation-field';
 import type { PromptDictation } from '@/lib/use-prompt-dictation';
@@ -82,8 +83,8 @@ export interface AgentInputProps {
 /** The slash menu (spec 0075, REQ-009): at most five rows, less where there is no room for them. */
 const SLASH_ROW = 44;
 const SLASH_ROWS = 5;
-/** The page's header and the field below the menu. */
-const AROUND_MENU = 190;
+/** The page's header above the menu and the gaps around it; the field below is measured. */
+const AROUND_MENU = 80;
 
 export function AgentInput(props: AgentInputProps) {
   const theme = useTheme();
@@ -102,7 +103,11 @@ export function AgentInput(props: AgentInputProps) {
   }, [menu, at]);
   const keyboard = useKeyboard();
   const { height } = useWindowDimensions();
-  const menuRoom = (keyboard.open ? keyboard.visibleHeight : height) - AROUND_MENU;
+  // Photos, commands and more lines make the field higher and leave the menu less room.
+  const [fieldHeight, setFieldHeight] = useState(60);
+  const insets = useSafeAreaInsets();
+  const menuRoom =
+    (keyboard.open ? keyboard.visibleHeight : height) - insets.top - AROUND_MENU - fieldHeight;
   // REQ-005: nothing in here takes the cursor out of the field, ✕ and the menu's rows included.
   const keepFocus = useKeepFieldFocus(true);
 
@@ -195,7 +200,7 @@ export function AgentInput(props: AgentInputProps) {
     ) : null;
 
   return (
-    <View ref={keepFocus}>
+    <View ref={keepFocus} onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}>
       {menu ? (
         // UI review 27.11.: one line per area, no heading, so the menu stays small over the keyboard.
         <Surface

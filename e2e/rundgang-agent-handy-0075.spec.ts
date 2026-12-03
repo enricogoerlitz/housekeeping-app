@@ -1,4 +1,7 @@
-import { callsOf, fakeAgent, message, storeChat } from './agent-fake';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { callsOf, fakeAgent, message, pushEvents, storeChat } from './agent-fake';
 import {
   deleteAiChatRow,
   expect,
@@ -12,6 +15,8 @@ import {
 import { seedIds } from './seed-ids';
 
 // Spec 0075: what a click-through of the chat on the phone found (03.12.2026).
+
+const PHOTO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/eislaufen-gps.jpg');
 
 const rows: string[] = [];
 test.afterEach(() => {
@@ -67,4 +72,58 @@ test('AC-021: a link to a chat of another own household switches to it; switchin
   await open(page, '/');
   await openManaged(page, 'members');
   await expect(tid(page, `household-${seedIds['hh-demo']}-active`)).toBeVisible();
+});
+
+test('AC-017: with a photo in the field the slash menu stays below the header', async ({
+  page,
+}) => {
+  // As high as the room over an iPhone's keyboard.
+  await page.setViewportSize({ width: 402, height: 400 });
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  const waiting = page.waitForEvent('filechooser');
+  await tid(page, 'agent-attach').click();
+  await (await waiting).setFiles(PHOTO);
+  await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
+  await tid(page, 'agent-input').pressSequentially('/');
+  await expect(tid(page, 'agent-slash-menu')).toBeVisible();
+  const title = await tid(page, 'agent-title').boundingBox();
+  const bottom = (title?.y ?? 0) + (title?.height ?? 0);
+  await expect
+    .poll(async () => (await tid(page, 'agent-slash-menu').boundingBox())?.y ?? 0)
+    .toBeGreaterThanOrEqual(bottom);
+});
+
+test('AC-014: a question with a photo and a command goes to the top, though the field shrinks', async ({
+  page,
+}) => {
+  const id = insertAiChat({
+    householdId: seedIds['hh-demo'],
+    title: 'Foto 0075',
+    createdBy: seedIds['m-enrico'],
+  });
+  rows.push(id);
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await storeChat(page, id, [
+    message('user', 'Hallo'),
+    message('assistant', 'Guten Tag. '.repeat(120)),
+  ]);
+  await tid(page, 'agent-history-open').click();
+  await tid(page, `agent-history-${id}-open`).click();
+  await expect(tid(page, 'agent-turn-1-text')).toBeVisible();
+  const waiting = page.waitForEvent('filechooser');
+  await tid(page, 'agent-attach').click();
+  await (await waiting).setFiles(PHOTO);
+  await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
+  await tid(page, 'agent-input').fill('Was ist das?');
+  await tid(page, 'agent-send').click();
+  await pushEvents(page, 0, [{ type: 'text', delta: 'Ein Foto.' }, { type: 'done' }]);
+  const gap = async () => {
+    const exchange = await tid(page, 'agent-exchange').boundingBox();
+    const title = await tid(page, 'agent-title').boundingBox();
+    return (exchange?.y ?? 0) - (title?.y ?? 0) - (title?.height ?? 0);
+  };
+  await page.waitForTimeout(1200);
+  expect(await gap()).toBeLessThanOrEqual(45);
 });

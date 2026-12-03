@@ -17,6 +17,7 @@ import {
   View,
   type GestureResponderEvent,
   type HostInstance,
+  type PointerEvent,
   type StyleProp,
   type TextInputProps,
   type ViewProps,
@@ -732,6 +733,9 @@ const STAR_GAP = 1;
 // Touch targets grow upwards and downwards only, so the halves of neighbouring stars never overlap.
 const STAR_HIT_SLOP = { top: 10, bottom: 10 };
 
+/** `movementX/Y` exist on the web only. */
+type MousePlace = PointerEvent['nativeEvent'] & { movementX?: number; movementY?: number };
+
 /**
  * Rating stars in half steps (spec 0011, REQ-004). Mouse: hovering fills the stars in advance,
  * the left half of a star means half a star, a click sets it, leaving without a click shows the
@@ -756,6 +760,16 @@ export function Stars(props: StarsProps) {
     pointerRef.current = next.state;
     setPointer(next.state);
     if (next.commit !== undefined) props.onChange?.(next.commit);
+  };
+  // Spec 0079: the browser also tells of entering when the page moves under a resting mouse (the next
+  // entry of "Wie war's?"), and Safari of a move that went nowhere. Only a real one previews.
+  const entered = useRef<{ x: number; y: number } | undefined>(undefined);
+  const onHover = (value: number, event: PointerEvent) => {
+    const { clientX, clientY, movementX, movementY } = event.nativeEvent as MousePlace;
+    const from = entered.current;
+    const moved = !!movementX || !!movementY || from?.x !== clientX || from.y !== clientY;
+    const { preview } = pointerRef.current;
+    if (preview !== value && (moved || preview !== undefined)) dispatch({ type: 'hover', value });
   };
   const step = (kind: StarStep) => {
     const next = stepStars(props.value, kind);
@@ -795,7 +809,7 @@ export function Stars(props: StarsProps) {
     },
     onResponderRelease: () => dispatch({ type: 'up' }),
     onResponderTerminate: () => dispatch({ type: 'cancel' }),
-    onPointerEnter: () => dispatch({ type: 'hover', value }),
+    onPointerMove: (event) => onHover(value, event),
     hitSlop: STAR_HIT_SLOP,
   });
   const id = (suffix: string) => (props.testID ? `${props.testID}-${suffix}` : undefined);
@@ -824,6 +838,14 @@ export function Stars(props: StarsProps) {
       focusable={interactive}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
+      onPointerEnter={
+        interactive
+          ? (event) => {
+              const { clientX, clientY } = event.nativeEvent;
+              entered.current = { x: clientX, y: clientY };
+            }
+          : undefined
+      }
       onPointerLeave={interactive ? () => dispatch({ type: 'leave' }) : undefined}
       style={[
         { flexDirection: 'row', gap: STAR_GAP },

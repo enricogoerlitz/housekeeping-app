@@ -538,10 +538,27 @@ describe('Stars (spec 0011, REQ-004)', () => {
     render(<Stars value={2} onChange={() => undefined} testID="stars" />);
     const slider = screen.getByRole('slider');
     expect(filledStars(slider)).toBe(2);
-    fireEvent.pointerEnter(screen.getByTestId('stars-4'));
+    const star = screen.getByTestId('stars-4');
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 71, clientY: 10 });
     expect(filledStars(slider)).toBe(4);
     fireEvent.pointerLeave(slider);
     expect(filledStars(slider)).toBe(2);
+  });
+
+  it('spec 0079: stars that slide under a resting mouse stay as they are until it moves', () => {
+    const onChange = vi.fn();
+    render(<Stars value={0} onChange={onChange} testID="stars" />);
+    const slider = screen.getByRole('slider');
+    const star = screen.getByTestId('stars-4');
+    // What the browser sends for the new place of the page, without any movement.
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerEnter(star, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 10 });
+    expect(filledStars(slider)).toBe(0);
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 11 });
+    expect(filledStars(slider)).toBe(4);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('disabled: shows the value, says so, and does not react', () => {
