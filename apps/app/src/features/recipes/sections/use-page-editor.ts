@@ -168,7 +168,7 @@ function asked(onDiscard: () => void, unsaved: boolean): void {
   });
 }
 
-/** A tap on ✎ this soon after the edit mode closed was meant for the button before it. */
+/** A tap on ✎ this soon after saving was meant for "Speichern". */
 const SECOND_TAP_MS = 500;
 
 export function usePageEditor(
@@ -210,8 +210,9 @@ export function usePageEditor(
   }, []);
 
   // Spec 0071, AC-003: ✎ comes to where "Speichern" was; the second tap of a hurried finger opened
-  // the editor again, under the note "Gespeichert".
-  const closedAt = useRef(0);
+  // the editor again, under the note "Gespeichert". Only that: after "Abbrechen" ✎ opens at once,
+  // and so does everything that opens the editor for a purpose ("Mit KI ausarbeiten").
+  const savedAt = useRef(0);
   const changed = state.draft !== undefined && pageDraftChanged(state.draft);
   // Spec 0056, REQ-006: a changed draft is kept in the tab; saved or discarded it goes. A recipe
   // that is only a draft (spec 0040) is not kept: after a reload it is gone anyway.
@@ -222,7 +223,6 @@ export function usePageEditor(
     else removePageDraftBackup(recipeId);
   }, [unsaved, state.draft, changed, recipeId]);
   const close = useCallback(() => {
-    closedAt.current = Date.now();
     photo.current = undefined;
     setChosenPhoto(undefined);
     setIntent(undefined);
@@ -242,7 +242,7 @@ export function usePageEditor(
 
   const start = useCallback(
     (next?: EditIntent) => {
-      if (Date.now() - closedAt.current < SECOND_TAP_MS) return;
+      if (!next && Date.now() - savedAt.current < SECOND_TAP_MS) return;
       setIntent(next);
       if (!state.draft) dispatch({ type: 'open', draft: pageDraft(recipe, contents) });
     },
@@ -287,6 +287,7 @@ export function usePageEditor(
     const pendingPhoto = photo.current;
     forgetUnsavedRecipe(recipeId);
     if (pendingPhoto) void setRecipePhoto(recipeId, pendingPhoto).catch(() => {});
+    savedAt.current = Date.now();
     close();
     if (created.open.length > 0) {
       const next = pageDraft(latest.current.recipe, latest.current.contents);
@@ -370,6 +371,7 @@ export function usePageEditor(
             draft: withSection(next, addIngredientRows(next.ingredients, open)),
           });
         } else {
+          savedAt.current = Date.now();
           close();
         }
         toast.show({ message: changedMeanwhile ? CHANGED_MEANWHILE_NOTICE : 'Gespeichert' });

@@ -124,7 +124,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [x] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004) – eine Zeile, höheres Feld (Entscheidung 10)
 - [x] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006) – ersetzt: kein Ort-Chip, Ort steht in der Nachricht (Nachtrag 01.12. abends)
 - [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
-- [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
+- [x] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [x] 7. Kopieren, Markdown-Export, Teilen (AC-011)
 - [ ] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
@@ -201,7 +201,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
   durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
   Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
-- Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
+- Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [x] 12. REQ-017 Quelle weglassen (AC-020), danach
   Entscheidung 6. [x] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
   [x] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
 
@@ -249,7 +249,7 @@ Recherche. Ergänzungen:
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
 - Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
-  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [x] 21. Karten/Liste (REQ-024).
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [x] 21. Karten/Liste (REQ-024).
   [x] 22. Anhänge wie überall (REQ-013).
 
 ## Nachtrag 30.11.2026 nachmittags (Enrico)
@@ -541,11 +541,44 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   echter Conversation (52 Nachrichten): während des Ausrollens verwarf iOS die gehaltene Stelle und sprang an den Anfang;
   jetzt kommen ältere Nachrichten erst herein, wenn der Chat still steht. Tests: `ai-agent-page.test.ts`,
   `handler.test.ts` (6), `chat-scroll.test.tsx` (3), `rundgang-agent-haenger-0075.spec.ts`.
+- AG9, Slash-Suchen (Aufgabe 5, 20; AC-008, AC-009, AC-029): „/“ zeigt zwei Gruppen, „Hinweis an den Agent“ und „Suchen
+  ohne Agent“; `/rezept-suche`, `/restaurant-suche`, `/aktivität-suche` stehen als Chip im Feld (auch ganz getippt oder
+  eingefügt), gelten für eine Suche und nutzen die Function `web-search`. Die Treffer stehen im Chat; antippen öffnet ein
+  Fenster mit „Übernehmen“ (Rezept im Editor, Ort im Formular, jeweils mit „Gibt es das schon?“). Die Notiz geht mit der
+  nächsten Nachricht in den Kontext-Block: höchstens 3 Suchen mit je 5 Treffern, Titel bis 100 Zeichen, ohne Klammern und
+  Zeilenwechsel, als Information gekennzeichnet; sie geht erneut, wenn aus der Suche etwas angelegt wurde. Ältere Apps
+  schicken das Feld `searches` nicht, der Vertrag bleibt. Annahme: die Treffer leben, solange die Seite offen ist; nach
+  Neuladen bleibt nur die Notiz in der Conversation. Die Teile eines Chats behalten jetzt ihren Platz im Baum, eine neue
+  Nachricht lädt Karten darüber nicht neu. Tests: `agent-search.test.ts` (rot: Modul fehlte), `handler.test.ts` (Notiz im
+  Kontext rot gezeigt, vier Notizen 400), `rundgang-agent-suche-0069.spec.ts` (6, nach dem Code geschrieben). Offen: ob
+  AC-008 unter 3 s bleibt (echte Suche) und AC-009 mit echtem Agent.
+- AG9, Schutzfilter (Aufgabe 12; AC-017, AC-020), zuerst geklärt an Code, Tests und den gespeicherten Läufen des PoC (keine
+  neuen Modellaufrufe): Ein blockierter Lauf endet mit `response.incomplete`, Grund `content_filter`, davor die englische
+  Absage; die Antwort trägt `content_filters` (Eingabe/Ausgabe, `jailbreak`), aber **nicht** die auslösende Seite. Die
+  Function geht deshalb nach den im Lauf geöffneten Seiten (`open_page`). Sie löscht, was dieser Lauf nach der Frage in der
+  Conversation ließ (nie etwas einer anderen Antwort), und fragt mit einem Hinweis im Kontext neu: höchstens zweimal, beim
+  letzten Mal ohne Web. Die Absage erreicht die App nicht, die Schrittzeile sagt „… nicht lesbar“. Ohne Webinhalt im Lauf
+  bleibt es beim Fehler. Der Hinweis auf eingefügten Text kommt nur bei Anhang, Zitat, mindestens 3 Zeilen oder mehr als
+  300 Zeichen (Annahme, live und nach Neuladen gleich). Der Hinweis zählt beim Bearbeiten und Blättern nicht als Nachricht.
+  Tests rot gezeigt: `agent-shield.test.ts` (Modul fehlte), `shield.test.ts` (3 von 5). OFFEN: ob Foundry bei indirekten
+  Angriffen genauso endet und die Einträge des Laufs so ablegt, ist nur am Stub geprüft (Testkatalog SF1–SF3).
+- REQ-014: „Neue Orte immer als Karten“ stand schon in der Instruktion; ergänzt ist die nicht lesbare Seite.
+- AG9, eigener Seitenleser (REQ-016): Werkzeug `read_page` als Rückfall, ohne Google-Suche. Gelesen wird nur eine Adresse
+  aus Nachrichten der Person, aus ihren Slash-Suchen oder aus Treffern der Foundry-Websuche; eine Adresse, die das Modell
+  selbst bildet (auch eine, die es nur „geöffnet“ hat), lehnt die Function ab, weil ihr Aufruf Haushaltsdaten hinaustragen
+  könnte. Schutz wie bei `fetch-image` (`fetch-public.ts`: nur https, keine internen Adressen, jede Umleitung geprüft),
+  2 MB, 8 s, 12.000 Zeichen, höchstens 4 Seiten je Antwort, kein Tageslimit. `robots.txt` gilt für jeden antwortenden Host;
+  401, 403 und Seiten ohne Text sind „nicht lesbar“. Pinterest (`pinterest.ts`): Titel, Text und Zielseite aus den
+  Meta-Angaben des Pins, die Zielseite mit denselben Regeln. Löst ein so gelesener Text den Schutzfilter aus, wird er in der
+  Conversation ersetzt (REQ-017). `ai-recipe-draft` ist unverändert. Tests rot gezeigt: `read-public-page.test.ts` (Modul
+  fehlte), `read-page.test.ts` (7 von 7). OFFEN: was Pinterest der Function wirklich ausliefert und ob seine `robots.txt` das
+  Lesen erlaubt, ist nicht mit echten Aufrufen geprüft; verbietet sie es, meldet der Agent „nicht lesbar“.
+  Restrisiko wie ADR-0016: DNS-Rebinding.
 - AG7, Karten ausgereift (Aufgabe 21, REQ-024, REQ-014; AC-070–AC-073): eigene Einträge im Chat sind die Kacheln der
   Listen (`RecipeTile`, `RestaurantTile`, `ActivityTile`, dafür aus den Listenseiten in `restaurant-entry.tsx` und
   `activity-entry.tsx` geholt) mit ⋯ (`agent-entry-menu.tsx`); die Liste nutzt `ListEntry` (`flat`) und dieselben Herz-/
-  Merken-/Auswahl-Knöpfe. Sterne sind der Durchschnitt aus Spec 0079. Instruktion: keine Portal-Links, nicht lesbare
-  Seite → Bitte um Screenshot oder Text. Tests: `list-views.test.ts`, `restaurants.test.ts` (`mapsOpening`),
+  Merken-/Auswahl-Knöpfe. Sterne sind der Durchschnitt aus Spec 0079. Instruktion: keine Portal-Links (die nicht
+  lesbare Seite steht bei AG9). Tests: `list-views.test.ts`, `restaurants.test.ts` (`mapsOpening`),
   `choice.test.tsx` (je rot gezeigt), `rundgang-agent-karten-0069.spec.ts` (5). Geprüft Desktop, 390 und 360, hell und
   dunkel. OFFEN: am iPhone prüfen, ob `comgooglemapsurl:` die Karten-App öffnet; echter Agent nur mit Stub geprüft.
 - AG8, Umfragen (Aufgabe 26, AC-032, AC-033, AC-074–AC-076): `show_survey` ist ein UI-Werkzeug wie `show_suggestions`

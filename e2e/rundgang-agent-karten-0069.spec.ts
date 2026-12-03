@@ -114,6 +114,14 @@ async function openAgent(page: Page): Promise<void> {
 
 const ROW = 'agent-turn-1-extra-0';
 
+/** Escape once the ⋯ that opened the window has faded out; until then the menu's layer takes it. */
+async function escape(page: Page, window: string): Promise<void> {
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(window)).toHaveCount(0, { timeout: 1_000 });
+  }).toPass();
+}
+
 /** Records what `window.open` got instead of opening it. */
 async function catchWindows(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
@@ -183,7 +191,7 @@ test('AC-071: an entry of the household is opened, planned, marked and shared fr
   await tid(page, `${ROW}-1-more`).click();
   await tid(page, `${ROW}-1-more-route`).click();
   await expect(tid(page, 'route-google')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page, 'route-google');
   await tid(page, `${ROW}-1-more`).click();
   await tid(page, `${ROW}-1-more-selection`).click();
   await expect(tid(page, `restaurant-${mario}-selection`)).toHaveAttribute('aria-pressed', 'true');
@@ -193,7 +201,7 @@ test('AC-071: an entry of the household is opened, planned, marked and shared fr
   await expect(tid(page, `${ROW}-0-more-route`)).toHaveCount(0);
   await tid(page, `${ROW}-0-more-plan`).click();
   await expect(tid(page, 'plan-recipe-sheet')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page, 'plan-recipe-sheet');
 
   // Opened beside the chat, the card is marked.
   await tid(page, `recipe-card-${soup}`).click();
@@ -222,7 +230,7 @@ test('AC-072: a place from the web has website and Google Maps, is saved and pla
   await tid(page, `${card}-more`).click();
   await tid(page, `${card}-more-plan`).click();
   await expect(tid(page, 'plan-recipe-sheet')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escape(page, 'plan-recipe-sheet');
   // Saved: the card is the household's entry now, with its heart and its ⋯.
   await expect(tid(page, `${card}-saved`)).toBeVisible();
   await tid(page, `${card}-more`).click();

@@ -64,10 +64,11 @@ export interface SlashQuery {
 
 export function slashQuery(text: string, cursor: number): SlashQuery | undefined {
   const before = text.slice(0, Math.max(0, Math.min(cursor, text.length)));
-  const match = /(^|\s)\/([\p{L}]{0,20})$/u.exec(before);
+  // With the hyphen of "/rezept-suche" (spec 0069, REQ-005).
+  const match = /(^|\s)\/([\p{L}-]{0,20})$/u.exec(before);
   if (!match) return undefined;
   // A word that goes on behind the cursor is not being typed.
-  if (/^[\p{L}]/u.test(text.slice(before.length))) return undefined;
+  if (/^[\p{L}-]/u.test(text.slice(before.length))) return undefined;
   const start = before.length - match[2]!.length - 1;
   return { start, end: before.length, query: match[2]! };
 }
