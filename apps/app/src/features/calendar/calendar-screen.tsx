@@ -532,20 +532,20 @@ export function CalendarScreen() {
           clearFab={bp !== 'desktop' || picks.length > 0}
           header={<ScreenHeader title="Kalender" right={actions} />}
           // Spec 0063, REQ-008: "Was kochen wir?" stays in sight under the week's navigation.
+          // The line comes and goes with the week: the grid then begins elsewhere, which its own
+          // marker cannot tell (it keeps its size).
           tabs={
-            view === 'week' ? (
-              <View>
-                {tabs}
+            <View onLayout={onFillLayout}>
+              {tabs}
+              {view === 'week' ? (
                 <WeekMenuLine
                   weekStart={start}
                   planned={menuPlanned?.weekStart === start ? menuPlanned.ids : []}
                   onOpen={() => setWeekMenuOpen(true)}
                   onToList={() => openWindow('aus-kalender')}
                 />
-              </View>
-            ) : (
-              tabs
-            )
+              ) : null}
+            </View>
           }
           // Phones: a swipe outside the grid changes the view Woche ↔ Monat ↔ Jahr like the tabs;
           // in the grid it pages (CalendarSwipe takes it first; spec 0034, REQ-006).
