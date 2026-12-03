@@ -1232,6 +1232,15 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
 });
 
 describe('spec 0069 REQ-021: several words in a search', () => {
+  it('nothing for a word is not "nothing at all": the list points to the search by meaning', () => {
+    const data = base({ restaurants: [{ id: 'x', name: 'Saigon', cuisine: 'Vietnamesisch' }] });
+    const hint = (args: object) => run('list_restaurants', args, data).json.hint;
+    expect(hint({ cuisine: 'Asiatisch' })).toContain('search_household');
+    expect(hint({ query: 'asiatisch' })).toContain('search_household');
+    expect(hint({ favorite: true })).toBeUndefined();
+    expect(hint({ cuisine: 'Vietnam' })).toBeUndefined();
+  });
+
   it('"… und …" or a comma means either, words side by side mean all', () => {
     const data = base({
       areas: [],

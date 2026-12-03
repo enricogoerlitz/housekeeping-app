@@ -2292,7 +2292,16 @@ export function runTool(
     .slice(offset, offset + limit)
     .map((item) => Object.fromEntries(fields.map((field) => [field, item[field] ?? null])));
   const extra = tool.extra?.(data, args) ?? {};
-  const fit = fitted({ total: sorted.length, offset, limit, ...extra }, page);
+  // "asiatisch" with Thai and Vietnamese places: the agent said there were none.
+  const worded = ['query', 'cuisine', 'kind', 'tags'].some(
+    (key) => args[key] !== undefined && tool.params[key]?.type !== 'enum',
+  );
+  const nothing = sorted.length === 0 &&
+    worded &&
+    tool.entity !== undefined && {
+      hint: 'Kein Eintrag mit genau diesem Wort. Such mit search_household, bevor du sagst, dass es nichts gibt.',
+    };
+  const fit = fitted({ total: sorted.length, offset, limit, ...extra, ...nothing }, page);
   const { entity } = tool;
   return {
     output: fit.text,
