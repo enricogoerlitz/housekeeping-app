@@ -48,6 +48,7 @@ import {
   Row,
   Screen,
   Stack,
+  SwipeArea,
   Text,
   toast,
   useBreakpoint,
@@ -161,26 +162,32 @@ function Cooking(props: {
   useTimerChime(timers, now);
   const cooked = useCookedToday(recipe, variant?.id, props.servings, props.onLeave);
 
+  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
   const stepPart = step ? (
-    <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>
-      <Text variant="smallStrong" color="accent" testID="cook-step-index">
-        Schritt {index + 1} von {steps.length}
-      </Text>
-      {/* The step is reading text in the font of the controls, no heading (AC-037). */}
-      <Text variant={twoColumns ? 'readingLarge' : 'reading'} selectable testID="cook-step-text">
-        {step.text}
-      </Text>
-      {step.timerMinutes ? (
-        <StepTimerControl
-          stepId={step.id}
-          stepNumber={index + 1}
-          minutes={step.timerMinutes}
-          timers={timers}
-          now={now}
-          onChange={setTimers}
-        />
-      ) : null}
-    </Stack>
+    <SwipeArea
+      onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
+      testID="cook-step-swipe"
+    >
+      <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>
+        <Text variant="smallStrong" color="accent" testID="cook-step-index">
+          Schritt {index + 1} von {steps.length}
+        </Text>
+        {/* The step is reading text in the font of the controls, no heading (AC-037). */}
+        <Text variant={twoColumns ? 'readingLarge' : 'reading'} selectable testID="cook-step-text">
+          {step.text}
+        </Text>
+        {step.timerMinutes ? (
+          <StepTimerControl
+            stepId={step.id}
+            stepNumber={index + 1}
+            minutes={step.timerMinutes}
+            timers={timers}
+            now={now}
+            onChange={setTimers}
+          />
+        ) : null}
+      </Stack>
+    </SwipeArea>
   ) : (
     <EmptyState
       icon="chef-hat"

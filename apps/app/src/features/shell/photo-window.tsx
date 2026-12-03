@@ -11,10 +11,12 @@ import {
   Photo,
   Sheet,
   Stack,
+  TabSwipeContent,
   Text,
   TextField,
   ViewTabs,
   pickImageFile,
+  tabSwipe,
   useBreakpoint,
   useFinePointer,
   useImageDropAndPaste,
@@ -207,6 +209,11 @@ export function PhotoWindow(props: {
       props.onRemove();
     });
 
+  const changeView = (next: View_) => {
+    setView(next);
+    setError(undefined);
+  };
+
   const shown = candidate ? { uri: candidate.uri } : props.current;
   const disabled = online.disabled || busy !== undefined;
   // The note under the sources scrolls into view, so it never hides behind the footer.
@@ -223,16 +230,7 @@ export function PhotoWindow(props: {
       onClose={props.onClose}
       header={
         VIEWS.length > 1 ? (
-          <ViewTabs
-            options={VIEWS}
-            value={view}
-            onChange={(next) => {
-              setView(next);
-              setError(undefined);
-            }}
-            label="Quelle"
-            testID={id}
-          />
+          <ViewTabs options={VIEWS} value={view} onChange={changeView} label="Quelle" testID={id} />
         ) : undefined
       }
       actions={{
@@ -247,92 +245,95 @@ export function PhotoWindow(props: {
       }}
       testID={id}
     >
-      <Stack gap={16}>
-        {online.hint ? (
-          <Notice icon="wifi-off" text={online.hint} testID={`${id}-offline`} />
-        ) : null}
-        <View
-          testID={candidate ? `${id}-preview-new` : `${id}-preview`}
-          style={{
-            borderRadius: theme.shape.radius.tile,
-            borderWidth: 2,
-            borderStyle: 'dashed',
-            borderColor: dragging ? theme.colors.accent : 'transparent',
-            overflow: 'hidden',
-            width: '100%',
-            maxWidth: Math.round(PREVIEW_MAX_HEIGHT * props.aspectRatio),
-            alignSelf: 'center',
-          }}
-        >
-          <Photo
-            source={shown}
-            placeholderIcon={props.placeholderIcon}
-            loading={busy !== undefined}
-            aspectRatio={props.aspectRatio}
-            alt={shown ? props.name : undefined}
-          />
-        </View>
-        {view === 'ai' ? (
-          <PhotoWindowAi
-            prompt={props.aiPrompt ?? props.name}
-            context={props.aiContext}
-            templatePath={props.templatePath}
-            reference={reference}
-            onPickReference={() => pickImageFile(takeReference)}
-            onClearReference={() => setReference(undefined)}
-            dropHint={touch ? undefined : pasteKeys()}
-            onPick={(photo) => take('prepare', async () => photo)}
-            testID={`${id}-ai`}
-          />
-        ) : null}
-        {view === 'ai' || touch ? null : (
-          <Text variant="small" color="muted" testID={`${id}-drop-hint`}>
-            {dragging
-              ? 'Zum Übernehmen hier loslassen'
-              : `Bild hierher ziehen, mit ${pasteKeys()} einfügen oder eine Datei wählen`}
-          </Text>
-        )}
-        {view === 'choose' ? (
-          <ChooseSources
-            id={id}
-            touch={touch}
-            disabled={disabled}
-            online={online}
-            pick={pick}
-            address={address}
-            changeAddress={changeAddress}
-            loadAddress={loadAddress}
-          />
-        ) : null}
-        {busy ? (
-          <View ref={busyRef}>
-            <Text variant="small" color="muted" testID={`${id}-busy`}>
-              {busy === 'address' ? 'Bild wird geladen …' : 'Bild wird vorbereitet …'}
-            </Text>
-          </View>
-        ) : null}
-        {error ? (
-          <View ref={errorRef}>
-            <Text variant="small" color="warn" testID={`${id}-error`}>
-              {error}
-            </Text>
-          </View>
-        ) : null}
-        {props.hasPhoto ? (
-          <View style={{ alignItems: 'flex-start' }}>
-            <Button
-              label="Foto entfernen"
-              icon="trash"
-              variant="link"
-              size="sm"
-              disabled={online.disabled}
-              hint={online.hint}
-              onPress={remove}
-              testID={`${props.testPrefix}-photo-remove`}
+      {/* A swipe changes the tab like a tap (code review 03.12.; spec 0055, REQ-002). */}
+      <TabSwipeContent swipe={tabSwipe(VIEWS, view, changeView)} testID={`${id}-swipe`}>
+        <Stack gap={16}>
+          {online.hint ? (
+            <Notice icon="wifi-off" text={online.hint} testID={`${id}-offline`} />
+          ) : null}
+          <View
+            testID={candidate ? `${id}-preview-new` : `${id}-preview`}
+            style={{
+              borderRadius: theme.shape.radius.tile,
+              borderWidth: 2,
+              borderStyle: 'dashed',
+              borderColor: dragging ? theme.colors.accent : 'transparent',
+              overflow: 'hidden',
+              width: '100%',
+              maxWidth: Math.round(PREVIEW_MAX_HEIGHT * props.aspectRatio),
+              alignSelf: 'center',
+            }}
+          >
+            <Photo
+              source={shown}
+              placeholderIcon={props.placeholderIcon}
+              loading={busy !== undefined}
+              aspectRatio={props.aspectRatio}
+              alt={shown ? props.name : undefined}
             />
           </View>
-        ) : null}
-      </Stack>
+          {view === 'ai' ? (
+            <PhotoWindowAi
+              prompt={props.aiPrompt ?? props.name}
+              context={props.aiContext}
+              templatePath={props.templatePath}
+              reference={reference}
+              onPickReference={() => pickImageFile(takeReference)}
+              onClearReference={() => setReference(undefined)}
+              dropHint={touch ? undefined : pasteKeys()}
+              onPick={(photo) => take('prepare', async () => photo)}
+              testID={`${id}-ai`}
+            />
+          ) : null}
+          {view === 'ai' || touch ? null : (
+            <Text variant="small" color="muted" testID={`${id}-drop-hint`}>
+              {dragging
+                ? 'Zum Übernehmen hier loslassen'
+                : `Bild hierher ziehen, mit ${pasteKeys()} einfügen oder eine Datei wählen`}
+            </Text>
+          )}
+          {view === 'choose' ? (
+            <ChooseSources
+              id={id}
+              touch={touch}
+              disabled={disabled}
+              online={online}
+              pick={pick}
+              address={address}
+              changeAddress={changeAddress}
+              loadAddress={loadAddress}
+            />
+          ) : null}
+          {busy ? (
+            <View ref={busyRef}>
+              <Text variant="small" color="muted" testID={`${id}-busy`}>
+                {busy === 'address' ? 'Bild wird geladen …' : 'Bild wird vorbereitet …'}
+              </Text>
+            </View>
+          ) : null}
+          {error ? (
+            <View ref={errorRef}>
+              <Text variant="small" color="warn" testID={`${id}-error`}>
+                {error}
+              </Text>
+            </View>
+          ) : null}
+          {props.hasPhoto ? (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Button
+                label="Foto entfernen"
+                icon="trash"
+                variant="link"
+                size="sm"
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={remove}
+                testID={`${props.testPrefix}-photo-remove`}
+              />
+            </View>
+          ) : null}
+        </Stack>
+      </TabSwipeContent>
     </Sheet>
   );
 }
