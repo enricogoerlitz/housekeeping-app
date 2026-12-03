@@ -11,6 +11,7 @@ import {
   pagePlanChoice,
   planButtonLabel,
   plannedNotice,
+  planPickerMonth,
   planWeek,
   refreshPlanEaters,
   weekdayShort,
@@ -265,7 +266,7 @@ export function PlanSheet(props: {
           </Row>
           {picking ? (
             <PlanDateCalendar
-              month={week.start}
+              month={planPickerMonth(choice.date, today, weekOffset)}
               today={today}
               marked={choice.date}
               onSelect={pickDate}
