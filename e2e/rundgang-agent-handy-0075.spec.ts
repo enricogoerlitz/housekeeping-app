@@ -155,3 +155,74 @@ test('AC-018: a note stands above the floating field, not over it', async ({ pag
   const field = (await tid(page, 'agent-input').boundingBox())?.y ?? 0;
   await expect.poll(bottom).toBeLessThanOrEqual(field - 12);
 });
+
+test('AC-028: a file that only calls itself a PDF is refused, a PDF opens as one; its address goes with it', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const own = window as unknown as { previews: Record<string, string> };
+    own.previews = {};
+    const make = URL.createObjectURL.bind(URL);
+    const drop = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (blob: Blob) => {
+      const uri = make(blob);
+      own.previews[uri] = blob.type;
+      return uri;
+    };
+    URL.revokeObjectURL = (uri) => {
+      delete own.previews[uri];
+      drop(uri);
+    };
+  });
+  const pdfs = () =>
+    page.evaluate(() =>
+      Object.values((window as unknown as { previews: Record<string, string> }).previews).filter(
+        (type) => !type.startsWith('image/'),
+      ),
+    );
+  const attach = async (name: string, mimeType: string, content: string) => {
+    const waiting = page.waitForEvent('filechooser');
+    await tid(page, 'agent-attach').click();
+    await (await waiting).setFiles({ name, mimeType, buffer: Buffer.from(content) });
+  };
+  const tile = page.locator('[data-testid^="agent-attachment-"][data-testid$="-remove"]');
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await attach('rezept.pdf', 'text/html', '<script>alert(1)</script>');
+  await expect(tid(page, 'agent-attach-error')).toHaveText(
+    'Dieses Format geht nicht – Fotos und PDF schon',
+  );
+  await expect(tile).toHaveCount(0);
+  expect(await pdfs()).toEqual([]);
+
+  // Removed, and with the message that leaves the page.
+  await attach('rezept.pdf', 'text/html', '%PDF-1.4 <script>alert(1)</script>');
+  await expect(tile).toHaveCount(1);
+  expect(await pdfs()).toEqual(['application/pdf']);
+  await tile.click();
+  await expect.poll(pdfs).toEqual([]);
+  await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');
+  await expect(tile).toHaveCount(1);
+  await tid(page, 'agent-send').click();
+  await pushEvents(page, 0, [{ type: 'text', delta: 'Ein Rezept.' }, { type: 'done' }]);
+  await expect(tid(page, 'agent-turn-1-copy')).toBeVisible();
+  expect(await pdfs()).toEqual(['application/pdf']);
+  await tid(page, 'agent-new').click();
+  await expect.poll(pdfs).toEqual([]);
+
+  // Another page and back: what the page still shows is still there; signing out frees it.
+  await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');
+  await expect(tile).toHaveCount(1);
+  await tid(page, 'agent-close').click();
+  await page.getByRole('button', { name: 'AI Agent' }).first().click();
+  await expect(tid(page, 'agent-input')).toBeVisible();
+  expect((await pdfs()).length).toBe(await tile.count());
+  if ((await tile.count()) === 0) await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');
+  await expect.poll(pdfs).toEqual(['application/pdf']);
+  await tid(page, 'agent-close').click();
+  await page.getByRole('tab', { name: 'Übersicht' }).first().click();
+  await page.getByRole('button', { name: 'Profil und Einstellungen' }).first().click();
+  await tid(page, 'settings-sign-out').click();
+  await expect(tid(page, 'login-dev-enrico')).toBeVisible();
+  await expect.poll(pdfs).toEqual([]);
+});

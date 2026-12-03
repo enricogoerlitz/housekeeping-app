@@ -425,3 +425,13 @@ dunkel; dazu `rundgang-agent-handy-0075.spec.ts` (5) und Unit-Tests, alle zuerst
   Zug schließt sie.
 - Bleibt: „Nach unten“ steht auch da, wenn unter einer kurzen Antwort nur noch der freie Platz folgt.
 - Nicht gesehen: eine Tabelle in einer echten Antwort. Der lokale Agent hat die neue Anweisung nicht und schreibt Listen.
+
+**Sicherheitsprüfung vor dem Release, Befunde im Chat (03.12.2026).** Tests zuerst rot (`drop-paste.test.tsx`,
+`rundgang-agent-handy-0075.spec.ts` AC-028, `rundgang-agent-anhaenge-0069.spec.ts`).
+
+- Eine Datei gilt nur als PDF, wenn sie mit `%PDF-` beginnt; die Vorschau öffnet sie immer als `application/pdf`. Eine
+  HTML-Datei namens „x.pdf“ wird mit dem bekannten Hinweis abgelehnt.
+- Die lokalen Kopien der Anhänge (blob-Adressen) werden frei: beim ✕, mit der Nachricht, die die Seite verlässt, beim Verlassen
+  der Seite und beim Abmelden.
+- Gezogene Links lädt der Server nicht mehr: nur Adressen mit Bildendung und ein gezogenes Bild selbst. Alles andere wird Text,
+  auch ein Bild, das in einem Link steckt (ändert Spec 0069 REQ-013).

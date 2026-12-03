@@ -7,7 +7,7 @@ import {
   Text,
   useTheme,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { AttachmentPreview } from './agent-attachments';
@@ -37,6 +37,31 @@ export function useAttachmentPreview(): {
       />
     ) : null,
   };
+}
+
+/**
+ * Frees the local copies (object URLs) the page no longer shows: an attachment removed, a message
+ * gone, the page left or the person signed out. `uris` are all in use now; the result is true once
+ * the page is left, for one still being prepared.
+ */
+export function useLocalCopies(uris: readonly string[]): RefObject<boolean> {
+  const held = useRef<ReadonlySet<string>>(new Set());
+  const left = useRef(false);
+  const key = uris.join('\n');
+  useEffect(() => {
+    const now = new Set(key === '' ? [] : key.split('\n'));
+    for (const uri of held.current) if (!now.has(uri)) URL.revokeObjectURL(uri);
+    held.current = now;
+  }, [key]);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      for (const uri of held.current) URL.revokeObjectURL(uri);
+      held.current = new Set();
+    };
+  }, []);
+  return left;
 }
 
 /** Large enough that the 44 pt of ✕ on its corner leave the middle to open it. */

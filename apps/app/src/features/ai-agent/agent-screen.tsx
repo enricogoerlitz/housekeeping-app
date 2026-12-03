@@ -70,7 +70,7 @@ import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
-import { useAttachmentPreview } from './attachment-preview';
+import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
 import { useAgentChat } from './use-agent-chat';
@@ -313,10 +313,14 @@ function AgentPage(props: { chatId: Id | undefined }) {
       queue.current = queue.current.then(async () => {
         try {
           const picked = await prepareAttachment(file);
+          if (leftPage.current) return URL.revokeObjectURL(picked.previewUri);
           // Read afterwards: one removed meanwhile stays gone (AC-008).
           const next = [...attachmentsNow.current, picked];
           const total = next.reduce((sum, entry) => sum + entry.attachment.dataUrl.length, 0);
-          if (total > AGENT_LIMITS.attachmentChars) throw new Error(ATTACHMENTS_TOO_LARGE);
+          if (total > AGENT_LIMITS.attachmentChars) {
+            URL.revokeObjectURL(picked.previewUri);
+            throw new Error(ATTACHMENTS_TOO_LARGE);
+          }
           attachmentsNow.current = next;
           setAttachments(next);
         } catch (cause) {
@@ -329,10 +333,18 @@ function AgentPage(props: { chatId: Id | undefined }) {
   };
 
   // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
-  // the image; the server loads it like the photo window does. A page link stays text.
-  const takeImageLink = (address: string, dropped: boolean) => {
-    const url = dropped ? imageAddress(address) : imageLink(address);
-    if (!url) return false;
+  // the image; the server loads it like the photo window does. Any other link stays text and is
+  // never loaded: a one-time link would be used up.
+  const addToText = (addition: string) =>
+    setText((current) => [current.trim(), addition].filter(Boolean).join(' '));
+  const takeImageLink = (address: string, from: 'drop' | 'image' | 'paste') => {
+    const url = from === 'image' ? imageAddress(address) : imageLink(address);
+    if (!url) {
+      // Not left to the browser, which would open the link instead of the chat.
+      if (from === 'paste' || !/^https?:\/\/\S+$/i.test(address)) return false;
+      addToText(address);
+      return true;
+    }
     setPreparingCount((count) => count + 1);
     loadPhotoFromAddress(url).then(
       (image) => {
@@ -342,7 +354,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
       (cause: unknown) => {
         setPreparingCount((count) => count - 1);
         // A dropped link that is no image is just a link: it goes into the text.
-        if (dropped) setText((current) => [current.trim(), url].filter(Boolean).join(' '));
+        if (from !== 'paste') addToText(url);
         else setAttachError(cause instanceof Error ? cause.message : String(cause));
       },
     );
@@ -351,7 +363,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
   const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
     onFiles: addFiles,
-    onText: (text, from) => takeImageLink(text, from === 'drop'),
+    onText: takeImageLink,
   });
 
   const newChat = () => {
@@ -469,6 +481,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
     );
   };
   const attachmentPreview = useAttachmentPreview();
+  const leftPage = useLocalCopies([
+    ...attachments.map((entry) => entry.previewUri),
+    ...turns.flatMap((turn) => turn.previews?.map((preview) => preview.uri) ?? []),
+  ]);
   useChatKeyboard({ anchor: end, field, open: keyboard.open });
 
   const disabled = online.disabled;
