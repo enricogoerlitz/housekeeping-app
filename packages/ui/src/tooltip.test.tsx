@@ -66,6 +66,20 @@ describe('Tooltip on a calendar line (spec 0035, REQ-005)', () => {
     );
   });
 
+  it('spec 0080 REQ-003: a line with more to say says it on hover, fitting or not', () => {
+    pointer.fine = true;
+    render(
+      <KindLine kind="chore" title={LONG} hoverText="Verschoben von Fr 11.12." testID="line" />,
+    );
+    sizeTitle(false);
+    expect(screen.queryByTestId('line-note')).toBeNull();
+    hover('line');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    expect(screen.getByTestId('line-tooltip').textContent).toBe(
+      `${LONG}\nVerschoben von Fr 11.12.`,
+    );
+  });
+
   it('spec 0071 AC-009: a line without a Notiz has no symbol', () => {
     render(<KindLine kind="activity" title={LONG} testID="line" />);
     expect(screen.queryByTestId('line-note')).toBeNull();

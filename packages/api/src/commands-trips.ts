@@ -7,6 +7,7 @@ import {
   type Id,
   type ISODate,
   type Trip,
+  type TripKind,
 } from '@housekeeping/core';
 
 import { commit, getData, newId, updateData } from './store';
@@ -27,7 +28,8 @@ function cleanNote(note: string | undefined): string | undefined {
 /**
  * "Reise eintragen" (AC-008, AC-009): the trip, every chosen person and a packing list of the
  * chosen Reisetaschen ("je Tag" with the trip's days) in one change. `draft`: saved as "Entwurf"
- * (spec 0030, REQ-004). Returns the trip's id.
+ * (spec 0030, REQ-004). `kind` 'holiday': "Urlaub", without a packing list (spec 0080). Returns
+ * the trip's id.
  */
 export function createTrip(input: {
   memberIds: Id[];
@@ -36,6 +38,7 @@ export function createTrip(input: {
   note?: string;
   bagIds?: Id[];
   draft?: boolean;
+  kind?: TripKind;
 }): Id {
   validate(input);
   const data = getData();
@@ -47,10 +50,11 @@ export function createTrip(input: {
     note: cleanNote(input.note),
     members: memberIds.map((memberId) => ({ id: newId(), memberId })),
     ...(input.draft ? { draft: true } : {}),
+    ...(input.kind === 'holiday' ? { kind: 'holiday' as const } : {}),
   };
   const packing = planPackingList({
     trip,
-    bagIds: input.bagIds ?? [],
+    bagIds: input.kind === 'holiday' ? [] : (input.bagIds ?? []),
     bags: data.packingBags,
     bagItems: data.packingBagItems,
     newId,
@@ -77,6 +81,8 @@ export interface TripChanges {
   note?: string;
   /** "Entwurf" on or off (spec 0030, REQ-004). */
   draft?: boolean;
+  /** "Reise" or "Urlaub"; the packing list stays stored either way (spec 0080, REQ-004). */
+  kind?: TripKind;
 }
 
 /**
@@ -88,7 +94,7 @@ export interface TripChanges {
 export function updateTrip(tripId: Id, changes: TripChanges): void {
   const data = getData();
   const trip = data.trips.find((candidate) => candidate.id === tripId);
-  if (!trip) throw new Error('Diese Reise gibt es nicht mehr.');
+  if (!trip) throw new Error('Diesen Eintrag gibt es nicht mehr.');
   const memberIds = changes.memberIds ? [...new Set(changes.memberIds)] : undefined;
   const next: Trip = {
     ...trip,
@@ -96,6 +102,7 @@ export function updateTrip(tripId: Id, changes: TripChanges): void {
     to: changes.to ?? trip.to,
     note: changes.note === undefined ? trip.note : cleanNote(changes.note),
     draft: changes.draft ?? trip.draft,
+    kind: changes.kind ?? trip.kind,
     members: memberIds
       ? memberIds.map(
           (memberId) =>

@@ -160,7 +160,7 @@ const PLACE_PREVIEW_TIMEOUT_MS = 45_000;
  */
 const FETCH_VIDEO_TIMEOUT_MS = 90_000;
 /**
- * Spec 0066: until the stream starts the server checks the chat, the quota and may create a
+ * Spec 0066: until the stream starts the server checks the chat and may create a
  * conversation (a few Foundry calls); the answer itself streams for up to 120 s. Deleting walks
  * every answer of a chat.
  */

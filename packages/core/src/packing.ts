@@ -632,8 +632,8 @@ export function packingCards(input: {
   const section = overviewSection(input.shownDay, input.today);
   return [...input.trips]
     .filter((trip) => {
-      // A draft has no packing card yet (spec 0030, AC-013).
-      if (trip.draft) return false;
+      // A draft has no packing card yet (spec 0030, AC-013), a holiday none (spec 0080, REQ-004).
+      if (trip.draft || trip.kind === 'holiday') return false;
       const ahead = daysBetween(input.shownDay, trip.from);
       const inSection = trip.from <= section.to && trip.to >= section.from;
       return inSection || (ahead >= 1 && ahead <= 7);
@@ -666,12 +666,15 @@ export function packingCards(input: {
     });
 }
 
-/** The bag icon on a stripe: its trip has a packing list (AC-046). */
+/**
+ * The bag icon on a stripe: its trip has a packing list (AC-046). A holiday shows none; a list it
+ * had as a trip stays stored and comes back with the kind (spec 0080, REQ-004).
+ */
 export function stripeHasPackingList(
-  stripe: Pick<TripStripe, 'tripId'>,
+  stripe: Pick<TripStripe, 'tripId' | 'kind'>,
   listBags: readonly PackingListBag[],
 ): boolean {
-  return listBags.some((bag) => bag.tripId === stripe.tripId);
+  return stripe.kind !== 'holiday' && listBags.some((bag) => bag.tripId === stripe.tripId);
 }
 
 // ---------- Changing a Packstück of the packing list (spec 0022, REQ-009) ----------
@@ -757,7 +760,7 @@ export function bagDeviations(input: {
   const template = bagItemsOf(input.bag.id, input.bagItems);
   const byId = new Map(template.map((bagItem) => [bagItem.id, bagItem]));
   return [...input.trips]
-    .filter((trip) => trip.to >= input.today)
+    .filter((trip) => trip.to >= input.today && trip.kind !== 'holiday')
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
     .flatMap((trip): BagDeviation[] =>
       input.listBags
@@ -891,7 +894,7 @@ export function upcomingPackingLists(input: {
   today: ISODate;
 }): UpcomingPackingList[] {
   return [...input.trips]
-    .filter((trip) => trip.to >= input.today)
+    .filter((trip) => trip.to >= input.today && trip.kind !== 'holiday')
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
     .flatMap((trip): UpcomingPackingList[] => {
       const own = new Set(

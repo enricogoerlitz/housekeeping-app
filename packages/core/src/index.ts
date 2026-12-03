@@ -27,6 +27,7 @@ export * from './shopping-picker';
 export * from './recurring-items';
 export * from './chores';
 export * from './chore-schedule';
+export * from './chore-reasons';
 export * from './chore-form';
 export * from './ratings';
 export * from './visit-ratings';

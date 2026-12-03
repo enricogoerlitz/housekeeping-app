@@ -498,6 +498,15 @@ export interface Chore {
    * the bell; undefined = none.
    */
   noticeDaysBefore?: number;
+  /** Moved by hand (spec 0080, REQ-003); read-only, the database sets it. */
+  postponed?: ChorePostponed;
+}
+
+/** The first day a chore was moved from, who moved it last (undefined: has left) and when. */
+export interface ChorePostponed {
+  from: ISODate;
+  by?: Id;
+  at: string;
 }
 
 export interface ChoreEvent {
@@ -521,6 +530,7 @@ export interface ChoreEventPrevious {
   nextDueOn?: ISODate;
   lastDoneOn?: ISODate;
   nextAssigneeId?: Id;
+  postponed?: ChorePostponed;
 }
 
 /** One person of a trip (a row of trip_members). */
@@ -529,7 +539,12 @@ export interface TripMember {
   memberId: Id;
 }
 
-/** "Reise" (spec 0022): period, note and at least one person of the household. */
+/** "Reise" (away) or "Urlaub" (off, but at home) (spec 0080, REQ-001). */
+export type TripKind = 'trip' | 'holiday';
+
+/**
+ * An entry of "Urlaub & Reisen" (spec 0022): period, note and at least one person of the household.
+ */
 export interface Trip {
   id: Id;
   from: ISODate;
@@ -538,6 +553,8 @@ export interface Trip {
   members: TripMember[];
   /** "Entwurf" (spec 0030, REQ-004): shown everywhere, but nobody on it is away yet. */
   draft?: boolean;
+  /** Undefined = "Reise", the default. Only a Reise makes people away (core `tripsAway`). */
+  kind?: TripKind;
 }
 
 // ---------- KI-Agent (spec 0066) ----------

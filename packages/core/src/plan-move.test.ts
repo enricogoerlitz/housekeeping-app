@@ -321,6 +321,11 @@ describe('travellersOn (screen-reader text of a calendar day)', () => {
     ]);
   });
 
+  it('REQ-002 (0080): who has a holiday at home is no traveller', () => {
+    const urlaub = { ...nadjaAway, kind: 'holiday' as const };
+    expect(travellersOn(['enrico', 'nadja'], '2026-11-27', [urlaub])).toEqual([]);
+  });
+
   it('AC-016: a parked entry has nobody travelling', () => {
     expect(travellersOn(['enrico', 'nadja'], null, [nadjaAway])).toEqual([]);
   });

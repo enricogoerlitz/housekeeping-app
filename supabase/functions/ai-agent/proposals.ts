@@ -456,14 +456,13 @@ function base64(bytes: Uint8Array): string {
  * look_at_photos (REQ-013: photos only on request, each one costs): the household's own photos
  * of up to six entries, read as the person (RLS on the rows and on the bucket), go to the model's
  * next run as images. Entries of another household, without a photo or whose photo cannot be
- * loaded are left out and counted. `charge` takes the quota for the photos first.
+ * loaded are left out and counted.
  */
 export async function runPhotosTool(
   client: UserClient,
   householdId: string,
   call: { callId: string; args: string },
   stepId: string,
-  charge: (photos: number) => Promise<void>,
 ): Promise<{ output: string | unknown[]; step: AgentStep }> {
   const args = parsePhotoArgs(call.args);
   const step = (text: string) => proposalStep('look_at_photos', call.args, text, stepId)!;
@@ -482,13 +481,6 @@ export async function runPhotosTool(
   const withPhoto = rows.filter(
     (row) => typeof row.photo_path === 'string' && row.photo_path.startsWith(`${householdId}/`),
   );
-  try {
-    if (withPhoto.length > 0) await charge(withPhoto.length);
-  } catch (caught) {
-    if (!(caught instanceof HttpError) || caught.code !== 'quota_exceeded') throw caught;
-    const output = json({ error: 'quota_exceeded' });
-    return { output, step: step(output) };
-  }
   const seen: { id: string; title: string }[] = [];
   const images: unknown[] = [];
   for (const row of withPhoto) {

@@ -66,9 +66,7 @@ test('AC-011 / AC-013 (0022): changing the note shows "Speichern", the window st
   await tid(page, 'trip-note').fill('Mallorca mit Oma');
   await expect(tid(page, 'trip-save')).toBeVisible();
   await tid(page, 'trip-window-close').click();
-  await expect(tid(page, 'trip-discard-dialog')).toContainText(
-    'Änderungen an der Reise verwerfen?',
-  );
+  await expect(tid(page, 'trip-discard-dialog')).toContainText('Änderungen verwerfen?');
   await tid(page, 'trip-discard-dialog-cancel').click();
   await tid(page, 'trip-save').click();
   await expect(toastMessage(page)).toHaveText('Reise geändert');
@@ -143,15 +141,15 @@ test('AC-039 (0022): "Kommende Packlisten" on "Reisetaschen" opens the window ov
   await expect(tid(page, 'bags-screen')).toBeAttached();
 });
 
-test('AC-020 (0022): without trips "Noch keine Reisen" with "Reise eintragen"', async ({
+test('AC-020 (0022): without trips "Noch nichts eingetragen" with "Eintragen"', async ({
   page,
 }) => {
   await open(page, '/');
   await switchHousehold(page, seedIds['hh-test']);
   await openManaged(page, 'trips');
-  await expect(tid(page, 'trips-empty')).toContainText('Noch keine Reisen');
+  await expect(tid(page, 'trips-empty')).toContainText('Noch nichts eingetragen');
   await expect(tid(page, 'trips-empty')).toContainText(
     'Tragt Urlaub oder Dienstreisen ein, auch im Kalender durch Ziehen über die Tage.',
   );
-  await expect(tid(page, 'trips-empty-new')).toHaveText('Reise eintragen');
+  await expect(tid(page, 'trips-empty-new')).toHaveText('Eintragen');
 });

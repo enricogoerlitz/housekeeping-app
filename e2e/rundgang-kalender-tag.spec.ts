@@ -36,7 +36,7 @@ import { seedIds } from './seed-ids';
 
 // Spec 0016, REQ-006 and REQ-007 (AC-032): the day window of month and year. A tap on a day opens
 // it instead of changing the view; it lists the trips, every Tageszeit with "+ Hinzufügen",
-// "Reise eintragen" and "Woche anzeigen ›". Phone: from the bottom; desktop: beside the grid.
+// "Urlaub oder Reise" and "Woche anzeigen ›". Phone: from the bottom; desktop: beside the grid.
 // The seed is dated from the real today: Eislaufen in the morning, the curry's leftovers at noon
 // and Lasagne in the evening; today + 3 only has Bouldern; today - 7 is empty; "Urlaub Mallorca"
 // is today + 12 to + 18. The tests change the plan, so the file starts from a fresh seed.
@@ -118,7 +118,7 @@ test.describe('phone', () => {
     for (const slot of [SLOT_MORNING, SLOT_LUNCH, SLOT_DINNER]) {
       await expect(tid(page, `day-panel-add-${slot}`)).toContainText('Hinzufügen');
     }
-    await expect(tid(page, 'day-panel-trip')).toHaveText('Reise eintragen');
+    await expect(tid(page, 'day-panel-trip')).toHaveText('Urlaub oder Reise');
     await expect(tid(page, 'day-panel-week')).toHaveText('Woche anzeigen ›');
 
     await tid(page, `month-day-${NEIGHBOUR}`).click();
@@ -248,7 +248,7 @@ test.describe('phone', () => {
     await expect(tid(page, 'day-panel')).toBeHidden();
   });
 
-  test('AC-032: "Reise eintragen" in the day window fills "Von" and "Bis" with the day', async ({
+  test('AC-032: "Urlaub oder Reise" in the day window fills "Von" and "Bis" with the day', async ({
     page,
   }) => {
     const from = day(40);

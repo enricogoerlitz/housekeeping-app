@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   AI_FAILED_MESSAGE,
-  AI_QUOTA_MESSAGE,
+  AI_OVERLOADED_MESSAGE,
   AI_SIGN_IN_MESSAGE,
   AI_UNAVAILABLE_MESSAGE,
   AiError,
@@ -93,12 +93,14 @@ describe('askAssistantAsync (backend)', () => {
     await expect(askAssistantAsync('Hallo', {})).rejects.toBeInstanceOf(AiError);
   });
 
-  it('AC-030: an exhausted quota says so in German', async () => {
+  it('spec 0075, AC-043: too many requests at Azure: busy, no daily limit', async () => {
     await fx.startEnrico();
     fx.server.setAi({ assistant: () => reply });
-    fx.server.failNext('ai-assistant', new TransportError('transient', 'quota_exceeded', 429));
-    await expect(askAssistantAsync('Hallo', {})).rejects.toThrow(AI_QUOTA_MESSAGE);
-    expect(AI_QUOTA_MESSAGE).toBe('Für heute ist das KI-Kontingent aufgebraucht');
+    fx.server.failNext('ai-assistant', new TransportError('transient', 'ai_overloaded', 429));
+    await expect(askAssistantAsync('Hallo', {})).rejects.toThrow(AI_OVERLOADED_MESSAGE);
+    expect(AI_OVERLOADED_MESSAGE).toBe(
+      'Der KI-Dienst ist gerade ausgelastet – versuch es gleich noch einmal',
+    );
   });
 
   it('an expired session asks to sign in again; anything else is a generic message', async () => {
@@ -174,11 +176,11 @@ describe('getSpeechToken (backend)', () => {
     expect(issued).toBe(2);
   });
 
-  it('a quota for speech and offline are reported like the other AI calls', async () => {
+  it('an overloaded speech service and offline are reported like the other AI calls', async () => {
     const engine = await fx.startEnrico();
     fx.server.setAi({ speechToken: () => token(new Date(Date.now() + 9 * 60_000).toISOString()) });
-    fx.server.failNext('speech-token', new TransportError('transient', 'quota_exceeded', 429));
-    await expect(getSpeechToken()).rejects.toThrow(AI_QUOTA_MESSAGE);
+    fx.server.failNext('speech-token', new TransportError('transient', 'ai_overloaded', 429));
+    await expect(getSpeechToken()).rejects.toThrow(AI_OVERLOADED_MESSAGE);
     engine.setSimulatedOffline(true);
     await expect(getSpeechToken()).rejects.toBeInstanceOf(OfflineError);
   });

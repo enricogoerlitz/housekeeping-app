@@ -380,6 +380,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
   const invalid = () => new TransportError('permanent', '23514', 400);
   if (table === 'trips') {
     if (String(row.to_on) < String(row.from_on)) throw invalid();
+    if (!['trip', 'holiday'].includes(String(row.kind ?? 'trip'))) throw invalid();
     if (typeof row.note === 'string' && Array.from(row.note).length > 500) throw invalid();
   } else if (table === 'trip_members') {
     const clash = Object.values(tables.trip_members ?? {}).some(
@@ -695,6 +696,24 @@ const isAsNeeded = (chore: Row) =>
   typeof chore.recurrence === 'object' &&
   chore.recurrence !== null &&
   (chore.recurrence as { type?: unknown }).type === 'asNeeded';
+
+/** chores.postponed_* of a chore nobody moved by hand (spec 0080, REQ-003). */
+const NOT_POSTPONED = { postponed_from: null, postponed_by: null, postponed_at: null };
+
+/** chores_mark_postponed: a member's own change of the next date or the rhythm. */
+function markPostponed(old: Row, row: Row, userId: string, at: string): Row {
+  const rhythm = (chore: Row) => {
+    const { date: _date, ...rest } = (chore.recurrence ?? {}) as Record<string, unknown>;
+    return JSON.stringify(Object.entries(rest).sort());
+  };
+  const from = old.postponed_from ?? old.next_due_on ?? null;
+  const due = row.next_due_on ?? null;
+  if (from === null || due === null || due === from || rhythm(row) !== rhythm(old)) {
+    return { ...row, ...NOT_POSTPONED };
+  }
+  if (due === (old.next_due_on ?? null)) return row;
+  return { ...row, postponed_from: from, postponed_by: userId, postponed_at: at };
+}
 
 const COMPLETION_KEYS = new Set([
   'chore_id',
@@ -1873,6 +1892,10 @@ export function createFakeServer(): FakeServer {
     if (assignee !== null && !members.has(assignee)) throw foreignKey('chores_next_assignee_fkey');
     if (tables.chore_events?.[completion.event_id]) throw conflict('23505');
 
+    const once =
+      typeof chore.recurrence === 'object' &&
+      chore.recurrence !== null &&
+      (chore.recurrence as { type?: unknown }).type === 'once';
     let next = withRow(tables, 'chore_events', {
       id: completion.event_id,
       chore_id: chore.id,
@@ -1884,13 +1907,13 @@ export function createFakeServer(): FakeServer {
       prev_last_done_on: chore.last_done_on ?? null,
       prev_next_assignee_id: chore.next_assignee_id ?? null,
       prev_recorded: true,
+      prev_chore_id: completion.kind === 'done' && once ? chore.id : null,
+      prev_postponed_from: chore.postponed_from ?? null,
+      prev_postponed_by: chore.postponed_by ?? null,
+      prev_postponed_at: chore.postponed_at ?? null,
       // clock_timestamp() of chore_events_stamp_booking: two bookings in one call keep their order.
       created_at: now(),
     });
-    const once =
-      typeof chore.recurrence === 'object' &&
-      chore.recurrence !== null &&
-      (chore.recurrence as { type?: unknown }).type === 'once';
     if (completion.kind === 'done' && once) {
       next = withoutRows(next, 'chores', [chore.id]);
     } else if (completion.kind === 'done') {
@@ -1900,9 +1923,10 @@ export function createFakeServer(): FakeServer {
         last_done_on: last !== null && last > completion.done_on ? last : completion.done_on,
         next_due_on: nextDueOn,
         next_assignee_id: assignee,
+        ...NOT_POSTPONED,
       });
     } else {
-      next = withRow(next, 'chores', { ...chore, next_due_on: nextDueOn });
+      next = withRow(next, 'chores', { ...chore, next_due_on: nextDueOn, ...NOT_POSTPONED });
     }
     return [next, { event_id: completion.event_id }];
   }
@@ -1964,6 +1988,7 @@ export function createFakeServer(): FakeServer {
                 ? before
                 : value.done_on
               : (chore.last_done_on ?? null),
+          ...NOT_POSTPONED,
         });
         moved = true;
       }
@@ -1985,7 +2010,9 @@ export function createFakeServer(): FakeServer {
     if (!event) throw new TransportError('permanent', 'chore_event_not_found', 404);
     let next = tables;
     let restored = false;
-    const chore = typeof event.chore_id === 'string' ? tables.chores?.[event.chore_id] : undefined;
+    // A done one-off chore: "Rückgängig" has just inserted it again under its id (spec 0080).
+    const choreId = event.chore_id ?? event.prev_chore_id;
+    const chore = typeof choreId === 'string' ? tables.chores?.[choreId] : undefined;
     if (chore && event.prev_recorded === true) {
       const later = Object.values(tables.chore_events ?? {}).some(
         (row) => row.chore_id === chore.id && row.id !== event.id && bookedAfter(row, event),
@@ -1996,6 +2023,9 @@ export function createFakeServer(): FakeServer {
           next_due_on: isAsNeeded(chore) ? null : (event.prev_next_due_on ?? null),
           last_done_on: event.prev_last_done_on ?? null,
           next_assignee_id: event.prev_next_assignee_id ?? null,
+          postponed_from: event.prev_postponed_from ?? null,
+          postponed_by: event.prev_postponed_by ?? null,
+          postponed_at: event.prev_postponed_at ?? null,
         });
         restored = true;
       }
@@ -2126,8 +2156,10 @@ export function createFakeServer(): FakeServer {
                         reminder_text: null,
                       }
                     : op.table === 'chores'
-                      ? { due_time: null, remind_at_due_time: true }
-                      : {};
+                      ? { due_time: null, remind_at_due_time: true, ...NOT_POSTPONED }
+                      : op.table === 'trips'
+                        ? { kind: 'trip' }
+                        : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2182,7 +2214,9 @@ export function createFakeServer(): FakeServer {
             op.table === 'packing_items' &&
             ('quantity' in op.changes || 'per_day_quantity' in op.changes)
               ? { ...merged, quantity: perDayQuantity(tables, merged) }
-              : merged;
+              : op.table === 'chores' && ('next_due_on' in op.changes || 'recurrence' in op.changes)
+                ? markPostponed(row, merged, userId, now())
+                : merged;
           tables = withRow(
             tables,
             op.table,

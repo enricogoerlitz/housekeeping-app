@@ -79,7 +79,7 @@ describe('sendAgentMessage', () => {
     fx.server.setAi({
       agent: () => [
         { type: 'text', delta: 'Moment' },
-        { type: 'error', error: 'quota_exceeded' },
+        { type: 'error', error: 'ai_overloaded' },
       ],
     });
     const seen: AgentStreamEvent[] = [];
@@ -89,7 +89,7 @@ describe('sendAgentMessage', () => {
       new AbortController().signal,
     ).catch((error: unknown) => error);
     expect(seen).toEqual([{ type: 'text', delta: 'Moment' }]);
-    expect((failed as AiError).reason).toBe('quota');
+    expect((failed as AiError).reason).toBe('overloaded');
   });
 
   it('review D: "blocked" (content filter) is AiError with the German hint, never the refusal', async () => {

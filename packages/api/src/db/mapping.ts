@@ -59,6 +59,7 @@ import {
   type Area,
   type Article,
   type Chore,
+  type ChorePostponed,
   type ChoreEvent,
   type CollectionRecipe,
   type FeedbackEntry,
@@ -564,13 +565,18 @@ const choreRow = (householdId: string, chore: Chore) =>
     due_time: chore.dueTime === undefined ? null : toDbTime(chore.dueTime),
     remind_at_due_time: chore.remindAtDueTime !== false,
     notice_days_before: chore.noticeDaysBefore ?? null,
+    // The database's (spec 0080, REQ-003): for the local view, never sent (NEVER_SENT_COLUMNS).
+    postponed_from: chore.postponed?.from ?? null,
+    postponed_by: chore.postponed?.by ?? null,
+    postponed_at: chore.postponed?.at ?? null,
   }));
 
 /** The row of one chore as an insert of `apply_changes` takes it (spec 0011: new chores, undo). */
 export function choreToRow(householdId: string, chore: Chore): Row {
   const row = choreRow(householdId, chore).chores?.[0];
   if (!row) throw new Error('chore row missing');
-  return row;
+  const { postponed_from: _from, postponed_by: _by, postponed_at: _at, ...sent } = row;
+  return sent;
 }
 
 const choreEventRow = (householdId: string, event: ChoreEvent) =>
@@ -595,6 +601,7 @@ function tripRows(householdId: string, trip: Trip): HouseholdRows {
         to_on: trip.to,
         note: trip.note ?? null,
         draft: trip.draft === true,
+        kind: trip.kind ?? 'trip',
       } satisfies Cached<'trips'>,
     ],
     trip_members: trip.members.map(
@@ -1183,7 +1190,16 @@ function toChore(row: Row): Chore {
     // Undefined is on, the default (spec 0027, REQ-009).
     remindAtDueTime: r.remind_at_due_time === false ? false : undefined,
     noticeDaysBefore: opt(r.notice_days_before),
+    postponed: toPostponed(r.postponed_from, r.postponed_by, r.postponed_at),
   };
+}
+
+function toPostponed(
+  from: string | null | undefined,
+  by: string | null | undefined,
+  at: string | null | undefined,
+): ChorePostponed | undefined {
+  return from == null || at == null ? undefined : { from, by: opt(by), at };
 }
 
 function toChoreEvent(row: Row): ChoreEvent {
@@ -1201,6 +1217,7 @@ function toChoreEvent(row: Row): ChoreEvent {
           nextDueOn: opt(r.prev_next_due_on),
           lastDoneOn: opt(r.prev_last_done_on),
           nextAssigneeId: opt(r.prev_next_assignee_id),
+          postponed: toPostponed(r.prev_postponed_from, r.prev_postponed_by, r.prev_postponed_at),
         }
       : undefined,
   };
@@ -1215,6 +1232,8 @@ function toTrip(row: Row, members: Row[]): Trip {
     note: opt(r.note),
     members: members.map((member) => ({ id: member.id, memberId: String(member.member_id) })),
     ...(r.draft === true ? { draft: true } : {}),
+    // Undefined is a Reise, the default (spec 0080, REQ-001).
+    ...(r.kind === 'holiday' ? { kind: 'holiday' as const } : {}),
   };
 }
 
