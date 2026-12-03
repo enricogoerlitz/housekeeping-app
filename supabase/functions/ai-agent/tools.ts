@@ -100,7 +100,7 @@ export async function loadToolBase(
 }
 
 /** One fixed read of the household, in stable pages (ratings and favourites by their key). */
-async function readRows(
+export async function readRows(
   client: UserClient,
   householdId: string,
   read: ToolRead,

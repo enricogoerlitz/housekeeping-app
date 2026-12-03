@@ -76,6 +76,7 @@ import { AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
+import { SearchIndexLine } from './search-index';
 import { useAgentChat } from './use-agent-chat';
 import { useChatSearches } from './use-chat-searches';
 
@@ -488,19 +489,22 @@ function AgentPage(props: { chatId: Id | undefined }) {
     </View>
   );
   const header = (
-    <ScreenHeader
-      title="AI Agent"
-      subtitle={
-        inChat
-          ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
-          : undefined
-      }
-      subtitleStays
-      backLabel={showBack && !isPhone ? origin.label : undefined}
-      onBack={showBack && !isPhone ? origin.back : undefined}
-      right={right}
-      testID="agent-title"
-    />
+    <>
+      <ScreenHeader
+        title="AI Agent"
+        subtitle={
+          inChat
+            ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
+            : undefined
+        }
+        subtitleStays
+        backLabel={showBack && !isPhone ? origin.label : undefined}
+        onBack={showBack && !isPhone ? origin.back : undefined}
+        right={right}
+        testID="agent-title"
+      />
+      <SearchIndexLine />
+    </>
   );
 
   // Long-press on a message of the person, or ✎ under the last one: back into the input; sending
@@ -570,11 +574,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
           opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
       >
-        {/* REQ-015: back to the end of the chat, floating over its bottom edge. */}
+        {/* REQ-015: back to the end of the chat, floating over its bottom edge; at the right, clear of
+            the buttons of the cards under it ("Absenden", AC-077). */}
         {turns.length > 0 && !chatScroll.atBottom ? (
           <View
             pointerEvents="box-none"
-            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'center' }}
+            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'flex-end' }}
           >
             <View
               style={{

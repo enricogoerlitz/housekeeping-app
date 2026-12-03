@@ -328,6 +328,7 @@ insert into public.household_invitations (household_id, email, invited_by) value
 insert into private.deletions (household_id, kind, target_id, deleted_by, snapshot)
 values (tests.fx('wg'), 'recipe', gen_random_uuid(), tests.fx('enrico'), '{}');
 insert into private.ai_chat_deletions (household_id, conversation_id) values (tests.fx('wg'), 'conv_wg_old');
+insert into private.search_embeddings (household_id, recipe_id) values (tests.fx('wg'), tests.fx('recipe'));
 insert into public.deleted_records (household_id, table_name, record_id) values (tests.fx('wg'), 'recipes', gen_random_uuid());
 -- The same in "Kuschelnest", which must stay.
 insert into public.recipes (household_id, title) values (tests.fx('home'), 'Mango-Curry');

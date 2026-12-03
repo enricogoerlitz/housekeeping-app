@@ -164,7 +164,9 @@ test.describe('shell at phone width', () => {
       'recipe-assistant',
       'dictate',
       'list-assistant',
-      'settings-ai',
+      // Spec 0078: the section "KI" is there for the agent's search, its switches are not.
+      'setting-ai-search',
+      'setting-ai-assist',
       'nav-assistant',
     ];
     const noAi = async (where: string) => {

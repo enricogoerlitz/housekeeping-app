@@ -1093,6 +1093,26 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(all.at(-1)).toEqual({ type: 'done' });
   });
 
+  it('spec 0078, AC-008: search_household answers the model, by words when Foundry does not embed', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'search_household', callId: 'call_s', args: { query: 'Mango-Curry' } },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const steps = all.flatMap((event) => (event.type === 'step' ? [event.step] : []));
+    expect(steps.map((step) => [step.label, step.status])).toEqual([
+      ['Sucht in euren Daten', 'running'],
+      ['Sucht in euren Daten', 'done'],
+    ]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      semantic: false,
+      items: [{ title: 'Mango-Curry' }],
+    });
+  });
+
   it('AC-014: the tools read only the chat household, as the caller, never a foreign row', async () => {
     const { deps, state, client } = setup({
       state: {

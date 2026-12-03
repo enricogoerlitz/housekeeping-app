@@ -135,6 +135,28 @@ test('AC-033: a message typed instead takes the place of the answers', async ({ 
   await expect(tid(page, `${CARD}-send`)).toHaveCount(0);
 });
 
+for (const viewport of [
+  { width: 390, height: 740 },
+  { width: 360, height: 740 },
+  { width: 1440, height: 700 },
+])
+  test(`AC-077: at ${viewport.width} px "Nach unten" stands apart from "Absenden"`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await ask(page);
+    // At its place beside the round button, as far as the chat can stand.
+    await tid(page, 'agent-messages').hover();
+    await page.mouse.wheel(0, -3000);
+    await expect(tid(page, 'agent-to-bottom')).toBeVisible();
+    const down = await tid(page, 'agent-to-bottom').boundingBox();
+    const sending = await page.getByTestId(`${CARD}-send`).boundingBox();
+    const field = await page.getByTestId('agent-composer-field').boundingBox();
+    const right = (box: typeof down) => (box?.x ?? 0) + (box?.width ?? 0);
+    expect((down?.x ?? 0) - right(sending)).toBeGreaterThanOrEqual(80);
+    expect(right(field) - right(down)).toBeGreaterThanOrEqual(0);
+  });
+
 test('keyboard and screen reader: groups have the question as name, arrows choose, Enter sends', async ({
   page,
 }) => {

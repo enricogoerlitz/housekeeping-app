@@ -30,6 +30,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { SearchIndexSettings } from '@/features/ai-agent/search-index';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
@@ -56,6 +57,9 @@ const SLUG_OF_SECTION = {
   appearance: 'darstellung',
   ai: 'ki',
 } as const satisfies Record<SettingsSection, keyof typeof SECTION_OF_SLUG>;
+
+/** Spec 0078: the section is there for the agent's search too; the switches only with `ai`. */
+const hasAiSection = features.ai || features.aiAgent;
 
 const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: 'Profil',
@@ -86,13 +90,13 @@ export function SettingsScreen() {
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut />
         <AppearanceSection />
-        {features.ai ? <AiSection /> : null}
+        {hasAiSection ? <AiSection /> : null}
         <VersionLine />
       </Screen>
     );
   }
 
-  const sections: SettingsSection[] = features.ai
+  const sections: SettingsSection[] = hasAiSection
     ? ['profile', 'appearance', 'ai']
     : ['profile', 'appearance'];
   return (
@@ -362,29 +366,38 @@ function AppearanceSection() {
 }
 
 function AiSection() {
-  const settings = useSettings();
   return (
     <Section title="KI" testID="settings-ai">
       <Stack gap={4}>
-        <SwitchRow
-          label="KI-Suche in Rezepten"
-          description="Versteht Suchen wie „was Schnelles mit Tofu“."
-          value={settings.aiSearch}
-          onValueChange={(aiSearch) => settings.update({ aiSearch })}
-          testID="setting-ai-search"
-        />
-        <SwitchRow
-          label="KI-Hilfe beim Anlegen"
-          description="Schlägt beim Anlegen von Rezepten und Artikeln Werte vor."
-          value={settings.aiAssist}
-          onValueChange={(aiAssist) => settings.update({ aiAssist })}
-          testID="setting-ai-assist"
-        />
-        <Text variant="small" color="muted">
-          Wird nur auf diesem Gerät gespeichert. Die KI arbeitet nur, wenn du sie einschaltest oder
-          fragst.
-        </Text>
+        {features.aiAgent ? <SearchIndexSettings /> : null}
+        {features.ai ? <AiSwitches /> : null}
       </Stack>
     </Section>
+  );
+}
+
+function AiSwitches() {
+  const settings = useSettings();
+  return (
+    <>
+      <SwitchRow
+        label="KI-Suche in Rezepten"
+        description="Versteht Suchen wie „was Schnelles mit Tofu“."
+        value={settings.aiSearch}
+        onValueChange={(aiSearch) => settings.update({ aiSearch })}
+        testID="setting-ai-search"
+      />
+      <SwitchRow
+        label="KI-Hilfe beim Anlegen"
+        description="Schlägt beim Anlegen von Rezepten und Artikeln Werte vor."
+        value={settings.aiAssist}
+        onValueChange={(aiAssist) => settings.update({ aiAssist })}
+        testID="setting-ai-assist"
+      />
+      <Text variant="small" color="muted">
+        Wird nur auf diesem Gerät gespeichert. Die KI arbeitet nur, wenn du sie einschaltest oder
+        fragst.
+      </Text>
+    </>
   );
 }

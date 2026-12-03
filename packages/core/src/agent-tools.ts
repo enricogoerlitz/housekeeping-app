@@ -244,25 +244,45 @@ function countedVisitRatings(data: ToolData, kind: RatedKind): ToolRow[] {
  * core averageRatings (spec 0079): all ratings at the item and of its done visits by who was there,
  * each counting the same; a rating taken over from a counting visit counts with that visit.
  */
-function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
+function countedStars(data: ToolData, kind: RatedKind): Map<string, ToolRow[]> {
   const key = `${kind}_id`;
   const visits = countedVisitRatings(data, kind);
   const counted = new Set(visits.map((row) => `${row.entry_id}:${row.member_id}`));
   const atItem = (data.rows[`${kind}_ratings`] ?? []).flatMap((row): ToolRow[] =>
     counted.has(`${row.from_entry_id}:${row.member_id}`) ? [] : [{ ...row, target: row[key] }],
   );
-  const stars = new Map<string, number[]>();
+  const stars = new Map<string, ToolRow[]>();
   for (const row of [...visits, ...atItem]) {
-    const value = num(row.stars);
-    if (value === undefined) continue;
+    if (num(row.stars) === undefined) continue;
     const target = String(row.target);
-    stars.set(target, [...(stars.get(target) ?? []), value]);
+    stars.set(target, [...(stars.get(target) ?? []), row]);
   }
+  return stars;
+}
+
+function mean(rows: readonly ToolRow[]): number {
+  const sum = rows.reduce((total, row) => total + (num(row.stars) ?? 0), 0);
+  return Math.round((sum / rows.length) * 10) / 10;
+}
+
+function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
+  const stars = countedStars(data, kind);
   return (id) => {
-    const values = stars.get(id);
-    if (values === undefined) return null;
-    return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
+    const rows = stars.get(id);
+    return rows === undefined ? null : mean(rows);
   };
+}
+
+/** Spec 0078: the same ratings per person, { Enrico: 4.5 }. */
+function starsPerPerson(data: ToolData, kind: RatedKind): (id: string) => Record<string, number> {
+  const stars = countedStars(data, kind);
+  return (id) =>
+    Object.fromEntries(
+      data.members.flatMap((member) => {
+        const rows = (stars.get(id) ?? []).filter((row) => row.member_id === member.id);
+        return rows.length > 0 ? [[member.name, mean(rows)]] : [];
+      }),
+    );
 }
 
 function favoritesOf(rows: readonly ToolRow[], key: string, id: string, data: ToolData): string[] {
@@ -2078,3 +2098,21 @@ export function storedToolStep(
     offset: num(output.offset) ?? 0,
   });
 }
+
+/** What the semantic search (agent-household-search.ts, spec 0078) shares with the lists. */
+export const agentToolParts = {
+  schemas,
+  lists: { recipe: listRecipes, restaurant: listRestaurants, activity: listActivities },
+  kindsOfCourse: COURSES,
+  kindsOfDiet: DIETS,
+  starsPerPerson,
+  fitted,
+  fold,
+  str,
+  num,
+  strings,
+  list,
+  record,
+  oneLine,
+  quoted,
+};

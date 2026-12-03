@@ -355,6 +355,8 @@ Geschärft beim Bau (REQ-027):
   dort als Text im Chat, gestreamt und nach dem Laden. Die App sagt mit `surveys` in `send` und `load`, dass sie sie zeigt.
 - AC-076: Angenommen Handy, Cursor in „Eigene Angabe“ · Wenn die Tastatur kommt · Dann rückt das Feld höchstens einmal in
   den sichtbaren Teil, und das Nachrichtenfeld liegt solange nicht darüber.
+- AC-077: Angenommen eine offene Umfrage reicht bis ans Nachrichtenfeld · Dann steht „Nach unten“ am rechten Rand, klar
+  getrennt von „Absenden“ (und von „2 übernehmen“ der Sammelkarten), am Handy und am Desktop.
 - Keine Frage ist Pflicht („keine Angabe“ heißt für den Agent: entscheide selbst); eine Antwort braucht es zum Absenden.
   Auswahl und eigene Angabe dürfen zusammen stehen. Wer stattdessen eine Nachricht tippt, beantwortet die Umfrage damit.
 - Die Antworten sind eine gewöhnliche Nachricht in fester Form („Wie viele?“, darunter „- 4“). Daraus liest die App sie
@@ -586,6 +588,6 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   `survey`, Karte in `agent-survey-card.tsx`, Auswahl in `OptionList` (packages/ui: Radiogruppe bzw. Kästchen, Pfeiltasten,
   44 pt). Tests (je rot gezeigt): `agent-survey.test.ts` (11), `handler.test.ts` (4: gezeigt, alte App, Laden, ungültig),
   `run.test.ts` (YAML = core), `option-list.test.tsx` (5), `chat-keyboard.test.tsx`, `rundgang-agent-umfrage-0069.spec.ts`
-  (4, AC-076 mit nachgestelltem `visualViewport`). Geprüft Desktop, 390 und 360, hell und dunkel. Security-Check (Diff):
+  (7, AC-077 bei 390 und 360 rot gezeigt, AC-076 mit nachgestelltem `visualViewport`). Geprüft Desktop, 390 und 360, hell und dunkel. Security-Check (Diff):
   Modell-Ausgabe wird geprüft und gekürzt, reiner Text, kein neuer Lese- oder Schreibweg, Zugriff wie jede Aktion
   (401/403-Tests), keine Befunde. OFFEN: echter Agent (Testkatalog UM1) und Tastatur am iPhone.
