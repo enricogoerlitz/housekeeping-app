@@ -9,6 +9,7 @@ import {
   goOffline,
   settle,
   openInHousehold,
+  openSettings,
   test,
   tid,
   toastMessage,
@@ -209,6 +210,31 @@ test('AC-012: "Gemüse-Lasagne" next to "Gemüselasagne" asks, and creates only 
     .first()
     .click();
   await expect(tid(page, 'recipe-title')).toHaveText(/Gemüse-?lasagne/i);
+});
+
+test('release security check: signing out in another tab closes "Gibt es das schon?"', async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  const title = `Brotsuppe ${unique()}`;
+  await choose(page, 'neu-rezept');
+  await tid(page, 'new-recipe-title').fill(title);
+  await tid(page, 'new-recipe-save').click();
+  await expect(toastMessage(page)).toHaveText('Rezept angelegt');
+  await choose(page, 'neu-rezept');
+  await tid(page, 'new-recipe-title').fill(title);
+  await tid(page, 'new-recipe-save').click();
+  await expect(tid(page, 'known-entries')).toContainText(title);
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await openSettings(other);
+  await tid(other, 'settings-sign-out').click();
+  await expect(tid(other, 'login-screen')).toBeVisible();
+  await page.bringToFront();
+  await expect(tid(page, 'login-screen')).toBeVisible();
+  await expect(tid(page, 'known-entries')).toHaveCount(0);
 });
 
 test('AC-013: the same website of a chain is named and allowed', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { Lexer, type Token, type Tokens } from 'marked';
 
 import { closeOpenEnd } from './answer-streaming';
+import { linkHost } from './web-link';
 
 // Spec 0075, REQ-020 (ADR-0021): the agent's Markdown as plain data for the app's own components.
 // `marked` only splits the text into tokens; nothing is ever rendered as HTML (10-security).
@@ -42,6 +43,21 @@ const MAX_DEPTH = 5;
  */
 const ENDLESS_NESTING = /^[ \t]*(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+){50}/m;
 
+/** More runs of "*", "_" and "~" than any paragraph of an answer has. */
+const MAX_MARKS = 500;
+
+/**
+ * `marked` looks for the partner of every mark in all the text after it: thousands of them in one
+ * paragraph (list item, cell) would hold the app for seconds, so that paragraph stays its text.
+ */
+class AnswerLexer extends Lexer {
+  override inlineTokens(src: string, tokens: Token[] = []): Token[] {
+    if ((src.match(/\*+|_+|~+/g)?.length ?? 0) <= MAX_MARKS) return super.inlineTokens(src, tokens);
+    tokens.push({ type: 'text', raw: src, text: src });
+    return tokens;
+  }
+}
+
 type Style = Omit<AnswerSpan, 'text'>;
 
 const ENTITIES: Record<string, string> = {
@@ -75,6 +91,29 @@ function push(spans: AnswerSpan[], text: string, style: Style): void {
 
 const isHttps = (href: string) => /^https:\/\/[^\s/]/.test(href);
 
+/** The host an address opens; "name@" before it is none. */
+function hostOf(href: string): string {
+  const host = /^https:\/\/(?:[^/?#]*@)?([^/?#:]*)/i.exec(href)?.[1] ?? '';
+  try {
+    // `marked` writes "müller.de" as "m%C3%BCller.de".
+    return linkHost(decodeURIComponent(host));
+  } catch {
+    return host;
+  }
+}
+
+/** "chefkoch.de" anywhere in a link text. */
+const ADDRESS = /(?:[\p{L}\d-]+\.)+\p{L}{2,}/giu;
+
+/** " (boese.example)" when the text names another address than the one it opens, else "". */
+function realHost(text: string, href: string): string {
+  const target = hostOf(href);
+  const honest = (text.match(ADDRESS) ?? [])
+    .map(linkHost)
+    .every((named) => target === named || target.endsWith(`.${named}`));
+  return honest ? '' : ` (${target})`;
+}
+
 function addLink(spans: AnswerSpan[], token: Tokens.Link, style: Style): void {
   if (!isHttps(token.href)) {
     // Spec 0067: another scheme is no link of the app; what the agent wrote stays readable.
@@ -89,7 +128,10 @@ function addLink(spans: AnswerSpan[], token: Tokens.Link, style: Style): void {
     push(spans, token.text.slice(label.length), style);
     return;
   }
-  addInline(spans, token.tokens, { ...style, url: token.href });
+  const label = addInline([], token.tokens, { ...style, url: token.href });
+  for (const { text, ...own } of label) push(spans, text, own);
+  const text = label.map((span) => span.text).join('');
+  push(spans, realHost(text, token.href), { ...style, url: token.href });
 }
 
 function addInline(
@@ -125,8 +167,10 @@ function addInline(
       case 'image': {
         // Never loaded from a foreign server: a picture is a link with its description.
         const image = token as Tokens.Image;
-        if (isHttps(image.href)) push(spans, image.text || 'Bild', { ...style, url: image.href });
-        else push(spans, image.raw, style);
+        if (isHttps(image.href)) {
+          const label = (image.text || 'Bild') + realHost(image.text, image.href);
+          push(spans, label, { ...style, url: image.href });
+        } else push(spans, image.raw, style);
         break;
       }
       case 'html':
@@ -262,7 +306,7 @@ export function answerBlocks(text: string, streaming = false): AnswerBlock[] {
   const asText: AnswerBlock[] = [{ kind: 'paragraph', spans: [{ text }] }];
   if (ENDLESS_NESTING.test(source)) return asText;
   try {
-    return blocksOf(new Lexer({ gfm: true }).lex(source), 0);
+    return blocksOf(new AnswerLexer({ gfm: true }).lex(source), 0);
   } catch {
     // Nesting over many lines can still end its stack. The text stays readable.
     return asText;
