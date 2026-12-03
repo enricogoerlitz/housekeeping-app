@@ -1267,6 +1267,8 @@ export const AgentMessageSchema = z.strictObject({
   text: z.string().max(Math.max(40_000, AGENT_LIMITS.message)),
   /** Spec 0067: photos and files of a user message, counted; their data never comes back. */
   attachments: z.number().int().min(0).max(AGENT_LIMITS.attachments).optional(),
+  /** Spec 0075, AC-016: the badges of a message of the person; only for an app that pages. */
+  badges: z.array(z.enum(AGENT_BADGE_SLUGS)).max(AGENT_LIMITS.badges).optional(),
   cards: z.array(AgentCardSchema).max(AGENT_LIMITS.cards),
   cardsTitle: z.string().max(AGENT_LIMITS.title).optional(),
   followUps: z.array(z.string().max(120)).max(AGENT_LIMITS.followUps),
@@ -1314,6 +1316,12 @@ function emptyAnswer(): AgentMessage {
  * without the context block, the answer's text without citation tokens, its cards with the
  * enrichment of the matching `function_call_output`, its web searches as one step.
  */
+/** The badges a stored message went with, from the hint line of its context block. */
+function badgesOfContext(context: string): AgentBadgeSlug[] {
+  const labels = /^Hinweise der Person: ([^(\n]+) \(/m.exec(context)?.[1]?.split(', ') ?? [];
+  return AGENT_BADGE_SLUGS.filter((slug) => labels.includes(AGENT_BADGE_LABELS[slug]));
+}
+
 export function messagesFromItems(
   items: readonly unknown[],
   options: {
@@ -1321,7 +1329,7 @@ export function messagesFromItems(
     toolStep?: (name: string, args: string, output: string, id: string) => AgentStep;
     /** Spec 0069, REQ-026: the parts of each answer in their order. */
     blocks?: boolean;
-    /** Spec 0069, REQ-028: the ids of the person's messages. */
+    /** Spec 0069, REQ-028: the ids of the person's messages; spec 0075, AC-016: their badges. */
     ids?: boolean;
   } = {},
 ): AgentMessage[] {
@@ -1365,12 +1373,17 @@ export function messagesFromItems(
       if (!text && attachments === 0) continue;
       asked = text;
       const id = options.ids ? ItemId.safeParse(item.id).data : undefined;
+      const context = parts
+        .map((part) => str(part?.text) ?? '')
+        .find((part) => part.startsWith('[KONTEXT]'));
+      const badges = options.ids && context ? badgesOfContext(context) : [];
       messages.push({
         ...emptyAnswer(),
         role: 'user',
         ...(id ? { id } : {}),
         text: text.slice(0, AGENT_LIMITS.message),
         ...(attachments > 0 ? { attachments } : {}),
+        ...(badges.length > 0 ? { badges } : {}),
       });
       answer = undefined;
     } else if (type === 'message' && item.role === 'assistant') {

@@ -198,8 +198,8 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 
 - [x] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
 - [x] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
-- [ ] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
-- [ ] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
+- [x] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
+- [x] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
 - [ ] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
 - [ ] 6. Anhänge (AC-025–AC-028)
 - [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
@@ -290,8 +290,7 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
   Adresse.
 - Simulator (iPhone 18 Pro, echter Agent lokal): Entwurf → Speichern → sofort zurück → tippen, scrollen; „Öffnen“
   scrollt; „Kochen“ → „Fertig“ → wieder das Rezept.
-- OFFEN: Im Fenster „Öffnen“ am Handy rollt die Kopfzeile mit ✕ mit dem Inhalt weg (wie in der Schnellansicht am
-  Desktop); zum Schließen scrollt man nach oben.
+- Im Fenster „Öffnen“ rollte die Kopfzeile mit ✕ weg; seit Aufgabe 3/4 bleibt sie oben stehen.
 
 **Aufgabe 10 (03.12.2026).** Rot: 14 Function-Tests (zählt noch, 429 als „Kontingent“ oder „nicht erreichbar“, Diktat und
 KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
@@ -305,3 +304,29 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
 - AC-044: Die Anmeldung prüfte schon `authenticate` (getClaims), der Haushalt hing an nichts: `speech-token` und `ai-search`
   fragen jetzt nach der Mitgliedschaft (403), `ai-assistant` bleibt bei 400 für einen unsichtbaren Haushalt, `ai-agent`
   und die übrigen prüften schon. `resolve-maps-link` ist keine KI-Function und verlangt wie bisher nur die Anmeldung.
+
+**Aufgaben 3 und 4 (03.12.2026).** Tests: `rundgang-agent-eingabe-0075.spec.ts` (10, alle vorher rot), `chat-keyboard.test.tsx`,
+`chat-scroll.test.tsx`, `contrast.test.ts` (Feld über Seite, Text und Akzent in allen Themes ≥ 4,5:1),
+`ai-agent-0067.test.ts` (Befehle aus der Conversation). Die älteren Agent-Rundgänge laufen weiter. Im iPhone-Simulator
+(iPhone 18 Pro, Safari, deutsche Bildschirmtastatur, echter Agent lokal), dazu Desktop 1440×900 hell und dunkel:
+
+- AC-010: Nach der Fotoauswahl ist das Feld noch markiert, **die Tastatur öffnet iOS aber erst beim nächsten Tippen** ins
+  Feld; ein `focus()` aus der Auswahl heraus ignoriert es (gemessen: die Seite fuhr hoch und 1,5 s später zurück, deshalb
+  wieder entfernt). Auf Android und am Desktop steht der Cursor sofort im Feld.
+- AC-011: ✕ an Foto und Befehl, dazu die Zeilen des `/`-Menüs: Tastatur bleibt offen, kein `blur`.
+- AC-012, AC-013: Scrollen hoch und runter lässt die Tastatur; Tippen in den Verlauf und Ziehen über das Feld hinweg
+  schließen sie.
+- AC-014: Im neuen Chat schnitt der große Kopf die eigene Nachricht an (nachgestellt). Am Handy bleibt der Kopf im Chat
+  jetzt die schmale Leiste mit dem Chat-Titel als zweiter Zeile; die Nachricht wird gehalten, solange sich Tastatur oder
+  Antwort ändern und niemand selbst scrollt. Kurzer und langer Chat: ganz sichtbar, 12 pt unter dem Kopf.
+- AC-015, AC-016: Der Befehl heißt überall „/Rezepte“ (wie im Menü). Beim Öffnen eines Chats gilt der Befehl seiner letzten
+  eigenen Nachricht wieder. 2026.11.7 bekommt das neue Feld nicht (es lehnt Unbekanntes ab).
+- AC-017: Es gibt fünf Befehle; unter der Tastatur passen vier, der fünfte kommt mit Wischen im Menü.
+- AC-018: Feld 90 % deckend mit Weichzeichner; Hinweise über dem Feld stehen auf demselben Glas.
+- AC-019, AC-020: wie beschrieben; die drei Vorschläge sind Rezepte, Planen, Einkaufen, „/“ zeigt alle.
+- Die Simulator-Läufe von 12:53 bis 13:05 liefen neben einem Lasttest. Die beiden daraus gezogenen Änderungen (kein `focus()`
+  nach der Auswahl, schmaler Kopf im Chat) sind ab 13:31 ohne ihn wiederholt, mit und ohne Änderung: gleiches Ergebnis.
+  Auch Scrollen und Schließen der Tastatur im langen Chat (AC-012, AC-013) sind um 13:47 wiederholt, mit gleichem Ergebnis.
+- OFFEN: Im neuen Chat rückt die eigene Nachricht nach dem Ende der Antwort noch etwa 3 pt nach oben (auch ohne Last).
+- Spec 0069 AC-037: Der Test las die Stelle, bevor der letzte Dreh am Mausrad angekommen war (Abweichung immer genau 400 px;
+  2 von 16 Läufen auf develop rot, 6 von 16 hier). Er hält die Antwort jetzt fest, bis der Chat steht: je 24 von 24 grün.

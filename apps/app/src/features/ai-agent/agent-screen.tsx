@@ -2,6 +2,7 @@ import { loadPhotoFromAddress, useAiChats, useAppView } from '@housekeeping/api'
 import {
   addBadge,
   AGENT_LIMITS,
+  chatTitle,
   imageAddress,
   imageLink,
   longChat,
@@ -13,6 +14,7 @@ import {
   Button,
   ComposerBar,
   focusAfterChange,
+  glassStyle,
   IconButton,
   LoadingLines,
   Menu,
@@ -26,7 +28,7 @@ import {
   toast,
   useBottomInset,
   useBreakpoint,
-  useDragDismissKeyboard,
+  useChatKeyboard,
   useKeyboard,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
@@ -110,10 +112,25 @@ export function AgentScreen() {
   const online = useOnlineOnly();
   const chats = useAiChats();
   const chat = useAgentChat(params.chat, (chatId) => address.replace({ chat: chatId }));
-  const title = chats.find((entry) => entry.id === chat.chatId)?.title ?? chat.title;
+  // Until the server names a new chat, the title it will give it: else the header grows a line
+  // later and moves the message just sent.
+  const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;
+  const title =
+    chats.find((entry) => entry.id === chat.chatId)?.title ??
+    chat.title ??
+    (first ? chatTitle(first) : undefined);
 
   const [text, setText] = useState('');
-  const [badges, setBadges] = useState<AgentBadgeSlug[]>([]);
+  // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
+  // here, else what her last message of the chat went with.
+  const [chosen, setBadges] = useState<AgentBadgeSlug[] | undefined>();
+  const badges = chosen ?? chat.turns.findLast((turn) => turn.role === 'user')?.badges ?? [];
+  const [chatOfBadges, setChatOfBadges] = useState(chat.chatId);
+  if (chatOfBadges !== chat.chatId) {
+    setChatOfBadges(chat.chatId);
+    // Not when the new chat only gets its id.
+    if (chatOfBadges !== undefined) setBadges(undefined);
+  }
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   // Preview feedback 28.11.: the turn of the person's message being edited (ChatGPT's way).
   const [editing, setEditing] = useState<number | undefined>();
@@ -122,6 +139,7 @@ export function AgentScreen() {
   const preparing = preparingCount > 0;
   const [attachError, setAttachError] = useState<string | undefined>();
   const end = useRef<HostInstance>(null);
+  const field = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
 
   // ✨ of "Restaurants" and "Aktivitäten" hand over "Ausgehen" (spec 0067, ADR-0020): set once
@@ -165,13 +183,18 @@ export function AgentScreen() {
     // After the room below the question is laid out.
     requestAnimationFrame(() => pin(exchange.current));
   }, [lastTurn, question, pin, toBottom]);
-  // The keyboard opening keeps the end in view when the chat stood there (UI review 27.11.).
+  // The keyboard opening, or the field growing over the chat (spec 0075, REQ-010), keeps the end in
+  // view when the chat stood there (UI review 27.11.).
+  const [fieldHeight, setFieldHeight] = useState(0);
   const keepEnd = useEffectEvent(() => {
     if (atBottom) toBottom(false);
   });
   useEffect(() => {
     if (keyboard.open) keepEnd();
   }, [keyboard.open]);
+  useLayoutEffect(() => {
+    if (fieldHeight > 0) keepEnd();
+  }, [fieldHeight]);
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);
 
@@ -179,7 +202,6 @@ export function AgentScreen() {
     // Spec 0069, REQ-023: on a phone sending puts the keyboard away; with a mouse the cursor stays.
     if (!finePointer) input.current?.blur();
     setText('');
-    setBadges([]);
     setAttachments([]);
     setAttachError(undefined);
     setEditing(undefined);
@@ -210,7 +232,7 @@ export function AgentScreen() {
   const pickBadge = (slug: AgentBadgeSlug) =>
     focusAfterChange(
       () => {
-        setBadges((current) => addBadge(current, slug));
+        setBadges(addBadge(badges, slug));
         setText((current) => withoutSlash(current, current.length).text);
       },
       () => input.current,
@@ -277,30 +299,13 @@ export function AgentScreen() {
   const newChat = () => {
     chat.reset();
     clearInput();
+    setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      {chat.chatId || turns.length > 0 ? (
-        isPhone ? (
-          <IconButton
-            icon="message-square-plus"
-            label="Neuer Chat"
-            onPress={newChat}
-            testID="agent-new"
-          />
-        ) : (
-          <Button
-            label="Neuer Chat"
-            icon="message-square-plus"
-            size="sm"
-            variant="secondary"
-            onPress={newChat}
-            testID="agent-new"
-          />
-        )
-      ) : null}
       {turns.length > 0 ? (
         // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown, or into the share menu.
         <Menu<'markdown' | 'share'>
@@ -331,6 +336,25 @@ export function AgentScreen() {
           }}
           testID="agent-more"
         />
+      ) : null}
+      {chat.chatId || turns.length > 0 ? (
+        isPhone ? (
+          <IconButton
+            icon="message-square-plus"
+            label="Neuer Chat"
+            onPress={newChat}
+            testID="agent-new"
+          />
+        ) : (
+          <Button
+            label="Neuer Chat"
+            icon="message-square-plus"
+            size="sm"
+            variant="secondary"
+            onPress={newChat}
+            testID="agent-new"
+          />
+        )
       ) : null}
       {isPhone ? (
         <IconButton
@@ -363,6 +387,7 @@ export function AgentScreen() {
           ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
           : undefined
       }
+      subtitleStays
       backLabel={showBack && !isPhone ? origin.label : undefined}
       onBack={showBack && !isPhone ? origin.back : undefined}
       right={right}
@@ -386,7 +411,7 @@ export function AgentScreen() {
     );
   };
   const attachmentPreview = useAttachmentPreview();
-  const dragDismiss = useDragDismissKeyboard(keyboard.open);
+  useChatKeyboard({ anchor: end, field, open: keyboard.open });
 
   const disabled = online.disabled;
   const atLimit =
@@ -403,9 +428,21 @@ export function AgentScreen() {
   const editable = !disabled && !atLimit;
   const tooLong = text.trim().length > AGENT_LIMITS.message;
   const ready = (text.trim() !== '' || attachments.length > 0 || dictation.pending) && !tooLong;
+  // The chat runs under the floating field (REQ-010): its hints stand on glass of their own.
+  const hasHints =
+    disabled ||
+    atLimit ||
+    long ||
+    editing !== undefined ||
+    dragging ||
+    tooLong ||
+    attachError !== undefined;
   const composer = (
     <ComposerBar testID="agent-composer" dense floating>
       <View
+        ref={field}
+        pointerEvents="box-none"
+        onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
           maxWidth: Math.min(COMPOSER_WIDTH, CHAT_WIDTH - 2 * WIDE_GUTTER),
@@ -441,70 +478,85 @@ export function AgentScreen() {
             </View>
           </View>
         ) : null}
-        {disabled ? (
-          <Text variant="small" color="warn" testID="agent-offline-hint">
-            {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
-          </Text>
-        ) : null}
-        {atLimit ? (
-          <Text variant="small" color="muted" testID="agent-limit-hint">
-            Dieser Chat ist lang geworden – starte einen neuen.
-          </Text>
-        ) : long && !disabled ? (
-          // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
-          // costs less.
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
-              Langer Chat – ein neuer antwortet schneller und günstiger.
-            </Text>
-            <Button
-              label="Neuer Chat"
-              variant="link"
-              size="sm"
-              onPress={newChat}
-              testID="agent-long-new"
-            />
-          </View>
-        ) : null}
-        {editing !== undefined ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
-              Nachricht bearbeiten – was danach kam, ersetzt die neue Antwort
-            </Text>
-            <Button
-              label="Abbrechen"
-              variant="link"
-              quiet
-              size="sm"
-              onPress={clearInput}
-              testID="agent-edit-cancel"
-            />
-          </View>
-        ) : null}
-        {dragging ? (
+        {hasHints ? (
           <View
-            testID="agent-drop-hint"
             style={{
-              borderWidth: 2,
-              borderStyle: 'dashed',
-              borderColor: theme.colors.accent,
+              gap: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
               borderRadius: theme.shape.radius.control,
-              paddingVertical: 14,
-              alignItems: 'center',
+              ...glassStyle(theme.colors.surface),
             }}
           >
-            <Text variant="smallStrong">Zum Anhängen loslassen – Fotos oder PDF</Text>
+            {disabled ? (
+              <Text variant="small" color="warn" testID="agent-offline-hint">
+                {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
+              </Text>
+            ) : null}
+            {atLimit ? (
+              <Text variant="small" color="muted" testID="agent-limit-hint">
+                Dieser Chat ist lang geworden – starte einen neuen.
+              </Text>
+            ) : long && !disabled ? (
+              // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
+              // costs less.
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
+                  Langer Chat – ein neuer antwortet schneller und günstiger.
+                </Text>
+                <Button
+                  label="Neuer Chat"
+                  variant="link"
+                  size="sm"
+                  onPress={newChat}
+                  testID="agent-long-new"
+                />
+              </View>
+            ) : null}
+            {editing !== undefined ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
+                  Nachricht bearbeiten – was danach kam, ersetzt die neue Antwort
+                </Text>
+                <Button
+                  label="Abbrechen"
+                  variant="link"
+                  quiet
+                  size="sm"
+                  onPress={() => {
+                    clearInput();
+                    setBadges(undefined);
+                  }}
+                  testID="agent-edit-cancel"
+                />
+              </View>
+            ) : null}
+            {dragging ? (
+              <View
+                testID="agent-drop-hint"
+                style={{
+                  borderWidth: 2,
+                  borderStyle: 'dashed',
+                  borderColor: theme.colors.accent,
+                  borderRadius: theme.shape.radius.control,
+                  paddingVertical: 14,
+                  alignItems: 'center',
+                }}
+              >
+                <Text variant="smallStrong">Zum Anhängen loslassen – Fotos oder PDF</Text>
+              </View>
+            ) : null}
+            {tooLong ? (
+              <Text variant="small" color="warn" testID="agent-too-long">
+                {`Höchstens ${AGENT_LIMITS.message.toLocaleString('de-DE')} Zeichen`}
+              </Text>
+            ) : null}
+            {attachError ? (
+              <Text variant="small" color="warn" testID="agent-attach-error">
+                {attachError}
+              </Text>
+            ) : null}
           </View>
-        ) : null}
-        {tooLong ? (
-          <Text variant="small" color="warn" testID="agent-too-long">
-            {`Höchstens ${AGENT_LIMITS.message.toLocaleString('de-DE')} Zeichen`}
-          </Text>
-        ) : null}
-        {attachError ? (
-          <Text variant="small" color="warn" testID="agent-attach-error">
-            {attachError}
-          </Text>
         ) : null}
         <AgentInput
           text={text}
@@ -560,12 +612,12 @@ export function AgentScreen() {
         tone="essen"
         header={header}
         footer={composer}
+        footerFloats
         clearFab={false}
-        compactHeader={keyboard.open}
+        compactHeader={keyboard.open || inChat}
         maxWidth={CHAT_WIDTH}
       >
-        {/* Preview feedback 28.11.: dragging the chat down to read sends the keyboard away. */}
-        <View {...dragDismiss}>
+        <View>
           {!inChat && chat.load.status === 'idle' ? (
             <AgentStart onPick={pickBadge} disabled={!editable} />
           ) : null}
@@ -606,7 +658,7 @@ export function AgentScreen() {
               exchange.current = node;
             }}
             // AC-030: a short answer leaves room under it, so its question can stand at the top.
-            roomBelow={live ? Math.max(0, chatScroll.viewport - 24) : 0}
+            roomBelow={live ? chatScroll.room : 0}
             onFollowUp={send}
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}
@@ -622,6 +674,7 @@ export function AgentScreen() {
             onOpen={(chatId) => {
               address.close({ fenster: undefined });
               address.replace({ chat: chatId });
+              if (chatId !== chat.chatId) setBadges(undefined);
             }}
             onDeleted={(chatId) => {
               if (chatId === chat.chatId) newChat();

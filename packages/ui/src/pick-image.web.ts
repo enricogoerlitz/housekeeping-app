@@ -8,7 +8,7 @@ let pending: HTMLInputElement | null = null;
 
 /**
  * Opens the picker (on phones also the camera). Call it synchronously inside the press handler:
- * browsers open the picker only for a direct user action. Cancelling calls nothing.
+ * browsers open the picker only for a direct user action. Cancelling only calls `onClose`.
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
@@ -29,6 +29,7 @@ export function pickImageFile(onFile: (file: File) => void, options: PickImageOp
   const done = () => {
     input.remove();
     if (pending === input) pending = null;
+    options.onClose?.();
   };
   input.addEventListener('change', () => {
     const file = input.files?.[0];

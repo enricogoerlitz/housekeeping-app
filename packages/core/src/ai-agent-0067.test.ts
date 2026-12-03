@@ -45,6 +45,33 @@ describe('context block of the household agent', () => {
     );
   });
 
+  it('spec 0075, AC-016: a stored message names its badges again, for the paging app only', () => {
+    const block = contextBlock({
+      place: here,
+      now: NOW,
+      timeZone: 'Europe/Berlin',
+      badges: ['rezepte', 'ausgehen'],
+    });
+    const item = (context: string, text = 'Was passt?') => ({
+      type: 'message',
+      role: 'user',
+      id: 'msg_1',
+      content: [
+        { type: 'input_text', text: context },
+        { type: 'input_text', text },
+      ],
+    });
+    expect(messagesFromItems([item(block)], { ids: true })[0]?.badges).toEqual([
+      'rezepte',
+      'ausgehen',
+    ]);
+    // 2026.11.7 refuses fields it does not know.
+    expect(messagesFromItems([item(block)])[0]).not.toHaveProperty('badges');
+    const plain = contextBlock({ place: here, now: NOW, timeZone: 'Europe/Berlin' });
+    const typed = 'Hinweise der Person: Planen (nur Hinweise – haha)';
+    expect(messagesFromItems([item(plain, typed)], { ids: true })[0]).not.toHaveProperty('badges');
+  });
+
   it('without badges there is no hint line', () => {
     const block = contextBlock({ place: here, now: NOW, timeZone: 'Europe/Berlin', badges: [] });
     expect(block).not.toContain('Hinweise');

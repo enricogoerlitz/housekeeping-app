@@ -31,10 +31,12 @@ import {
   Text,
   useLargeTitle,
   openKeyboardNow,
+  stickyTopStyle,
+  useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { DetailPage } from '@/features/shell/detail-page';
@@ -115,6 +117,7 @@ export function RestaurantDetail(props: RestaurantDetailProps) {
 }
 
 function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Restaurant }) {
+  const theme = useTheme();
   const { restaurant } = props;
   const online = useOnlineOnly();
   const largeTitle = useLargeTitle();
@@ -202,7 +205,10 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
     >
       <View testID="restaurant-detail">
         {props.onBack ? null : (
-          <Row justify="space-between" style={{ marginBottom: 8 }}>
+          <Row
+            justify="space-between"
+            style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+          >
             {props.onClose ? (
               <IconButton
                 icon="x"

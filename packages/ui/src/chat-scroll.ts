@@ -15,11 +15,18 @@ const PIN_GAP = 12;
 export interface ChatScroll {
   /** The chat stands at its end: no "Nach unten". */
   atBottom: boolean;
-  /** Height of the scroll area, for the room under a short answer (AC-030). */
-  viewport: number;
+  /**
+   * The least height of the newest question with its answer, so the question can stand at the top
+   * (AC-030): the area without what comes after it, the room for the floating field included.
+   */
+  room: number;
   /** "Nach unten" (REQ-015). */
   toBottom: (smooth?: boolean) => void;
-  /** Brings `node` (the question just sent) to the top of the area, even if visible (AC-030). */
+  /**
+   * Brings `node` (the question just sent) to the top of the area, even if visible (AC-030), and
+   * keeps it there while the area or the chat changes its size — the keyboard going, the answer
+   * coming (spec 0075, AC-014) — until the person moves the chat herself.
+   */
   pin: (node: unknown) => void;
   /**
    * Call it in a layout effect after messages came in above (spec 0069, AC-037): what stood in
@@ -58,9 +65,15 @@ export function useChatScroll(
   onNearStart?: (whenStill: () => Promise<void>) => void,
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true);
-  const [viewport, setViewport] = useState(0);
+  const [room, setRoom] = useState(0);
 
-  const last = useRef({ top: 0, height: 0 });
+  const last = useRef({ top: 0, height: 0, client: 0 });
+  const pinned = useRef<HTMLElement | undefined>(undefined);
+  const toTop = useCallback((element: HTMLElement, node: HTMLElement) => {
+    const from = element.getBoundingClientRect().top + PIN_GAP;
+    const top = Math.max(0, element.scrollTop + node.getBoundingClientRect().top - from);
+    if (Math.abs(top - element.scrollTop) > 1) scrollTo(element, top, true);
+  }, []);
   const moving = useRef({ finger: false, at: 0 });
   const whenStill = useCallback(
     () =>
@@ -83,8 +96,15 @@ export function useChatScroll(
     // `keepPlace` does it alike everywhere; Safari has no scroll anchoring, and both would add up.
     element.style.setProperty('overflow-anchor', 'none');
     const measure = () => {
-      last.current = { top: element.scrollTop, height: element.scrollHeight };
-      setViewport(element.clientHeight);
+      const { scrollTop: top, scrollHeight: height, clientHeight: client } = element;
+      const resized = height !== last.current.height || client !== last.current.client;
+      last.current = { top, height, client };
+      const node = anchor.current as unknown;
+      if (node instanceof HTMLElement) {
+        const end = node.getBoundingClientRect().top - element.getBoundingClientRect().top + top;
+        setRoom(Math.max(0, Math.round(client - (height - end) - PIN_GAP)));
+      }
+      if (resized && pinned.current?.isConnected) toTop(element, pinned.current);
       setAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight <= END_SLACK);
     };
     const movement = moving.current;
@@ -93,6 +113,12 @@ export function useChatScroll(
     };
     const touches = ['touchstart', 'touchend', 'touchcancel'] as const;
     for (const type of touches) element.addEventListener(type, onTouch, { passive: true });
+    // Whoever moves the chat decides where it stands.
+    const own = ['touchstart', 'wheel', 'mousedown', 'keydown'] as const;
+    const release = () => {
+      pinned.current = undefined;
+    };
+    for (const type of own) element.addEventListener(type, release, { passive: true });
     const onScroll = () => {
       movement.at = Date.now();
       const up = element.scrollTop < last.current.top;
@@ -108,14 +134,16 @@ export function useChatScroll(
     if (element.firstElementChild) observer?.observe(element.firstElementChild);
     return () => {
       for (const type of touches) element.removeEventListener(type, onTouch);
+      for (const type of own) element.removeEventListener(type, release);
       movement.finger = false;
       element.removeEventListener('scroll', onScroll);
       observer?.disconnect();
     };
-  }, [anchor]);
+  }, [anchor, toTop]);
 
   const toBottom = useCallback(
     (smooth = true) => {
+      pinned.current = undefined;
       const element = area(anchor);
       if (element) scrollTo(element, element.scrollHeight - element.clientHeight, smooth);
     },
@@ -126,10 +154,10 @@ export function useChatScroll(
     (node: unknown) => {
       const element = area(anchor);
       if (!element || !(node instanceof HTMLElement)) return;
-      const top = element.scrollTop + node.getBoundingClientRect().top;
-      scrollTo(element, Math.max(0, top - element.getBoundingClientRect().top - PIN_GAP), true);
+      pinned.current = node;
+      toTop(element, node);
     },
-    [anchor],
+    [anchor, toTop],
   );
 
   const keepPlace = useCallback(() => {
@@ -137,8 +165,12 @@ export function useChatScroll(
     if (!element) return;
     const { top, height } = last.current;
     element.scrollTop = top + element.scrollHeight - height;
-    last.current = { top: element.scrollTop, height: element.scrollHeight };
+    last.current = {
+      top: element.scrollTop,
+      height: element.scrollHeight,
+      client: element.clientHeight,
+    };
   }, [anchor]);
 
-  return { atBottom, viewport, toBottom, pin, keepPlace, whenStill };
+  return { atBottom, room, toBottom, pin, keepPlace, whenStill };
 }
