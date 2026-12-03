@@ -205,6 +205,11 @@ Rechts die alte Wortsuche mit dem naheliegendsten **einzelnen** Wort; mit der ga
 | 19  | etwas bei Regen mit Kindern            | Aktivität  | Brunch bei Oma, Flohmarkt                     | **1 von 10** | 0                           |
 | 20  | entspannen                             | Aktivität  | Wellness-Tag, Yoga, Sauna                     | 3 von 4      | 0                           |
 
+**Einschränkung:** Die Grenze, ab der ein Eintrag als Treffer zählt (85 %, mindestens fünf ab 75 %, sortiert 90 %), wurde nach
+einem ersten Lauf an genau diesen 20 Fragen eingestellt. Sie ändert die Zahl der Treffer, nicht ihre Reihenfolge nach Bedeutung.
+Die Werte sind also keine unabhängige Messung, und die Seed-Texte sind gleichförmiger als echte Rezepte. Mit echten Daten
+in Vorschau oder Produktion einmal nachprüfen.
+
 Im Mittel 145 ms je Suche samt Einbetten der Frage. Genaue Namen bleiben oben: „Pizza mit Rucola“ steht auf Platz 1, die
 Pizzen mit Rucola und etwas dazu folgen.
 
