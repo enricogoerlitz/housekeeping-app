@@ -70,6 +70,7 @@ import { CornerToggle } from '@/features/shell/corner-toggle';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
 import { ListViewSwitch, PlaceTile, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
+import { SearchWebButton } from '@/features/web-search/search-web-button';
 
 import { AddRestaurantSheet, type AddRestaurantSheetProps } from './add-restaurant-sheet';
 import { lastVisitLabel, restaurantMeta } from './labels';
@@ -83,7 +84,10 @@ const CARD_MIN_WIDTH = 320;
 /** The list column next to an open restaurant on wide screens ("Liste und Detail"). */
 const LIST_COLUMN_WIDTH = 380;
 
-type SheetRequest = Pick<AddRestaurantSheetProps, 'initialText' | 'initialName' | 'focus'>;
+type SheetRequest = Pick<
+  AddRestaurantSheetProps,
+  'initialText' | 'initialName' | 'focus' | 'searchNow'
+>;
 
 /** "↕ Zuletzt ▾": the short text for "Zuletzt besucht", else the menu text (T2, decision 6). */
 function sortShortLabel(sort: RestaurantListSort): string {
@@ -115,6 +119,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   // Where "Restaurant hinzufügen" puts the cursor: a new restaurant starts with its name; only
   // "Link einfügen" in the empty state starts with the link. The window stands in the address.
   const [focus, setFocus] = useState<SheetRequest['focus']>('name');
+  // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
+  const [webSearch, setWebSearch] = useState<string>();
 
   // On wide screens the chosen restaurant stands in the address and replaces the entry (spec 0019,
   // REQ-014, AC-043); on phones the same address opens its page, with the list underneath (AC-044).
@@ -137,11 +143,14 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const shared = params.link !== undefined || params.name !== undefined;
   const sheetRequest: SheetRequest | undefined =
     params.fenster === 'neu-restaurant'
-      ? { initialText: params.link, initialName: params.name, focus: shared ? 'name' : focus }
+      ? webSearch !== undefined
+        ? { initialName: webSearch, searchNow: true }
+        : { initialText: params.link, initialName: params.name, focus: shared ? 'name' : focus }
       : undefined;
   const setSheet = (request: { focus: SheetRequest['focus'] }) => {
     openKeyboardNow();
     setFocus(request.focus);
+    setWebSearch(undefined);
     address.open({ fenster: 'neu-restaurant' });
   };
 
@@ -381,6 +390,13 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
       testID="restaurants-no-results"
     >
+      <SearchWebButton
+        text={searchText}
+        onPress={(text) => {
+          setWebSearch(text);
+          address.open({ fenster: 'neu-restaurant' });
+        }}
+      />
       {filterCount > 0 ? (
         <Button
           label="Filter zurücksetzen"

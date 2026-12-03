@@ -69,6 +69,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
+import { SearchWebButton } from '@/features/web-search/search-web-button';
 import { usePageParams } from '@/lib/url-state';
 
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
@@ -164,6 +165,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   });
   const creating = params.fenster === 'neu-aktivitaet' && focused;
   const kindsOpen = params.fenster === 'arten' && focused;
+  // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
+  const [webSearch, setWebSearch] = useState<string>();
   const setQuery = list.setQuery;
   const setCreating = (open: boolean) =>
     open ? address.open({ fenster: 'neu-aktivitaet' }) : address.close({ fenster: undefined });
@@ -221,6 +224,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
 
   // The window's name field gets the keyboard with the tap (spec 0033, REQ-006).
   const startCreating = () => {
+    setWebSearch(undefined);
     openKeyboardNow();
     setCreating(true);
   };
@@ -253,7 +257,12 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   ) : null;
 
   const sheet = creating ? (
-    <ActivityFormSheet onClose={() => setCreating(false)} onSaved={open} onOpenExisting={open} />
+    <ActivityFormSheet
+      webSearch={webSearch}
+      onClose={() => setCreating(false)}
+      onSaved={open}
+      onOpenExisting={open}
+    />
   ) : kindsOpen ? (
     <ActivityKindsSheet onClose={() => address.close({ fenster: undefined })} />
   ) : null;
@@ -422,6 +431,13 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
           text={emptyResults.text}
           testID="activities-no-results"
         >
+          <SearchWebButton
+            text={searchText}
+            onPress={(text) => {
+              setWebSearch(text);
+              setCreating(true);
+            }}
+          />
           {emptyResults.showAll ? (
             <Button
               label="Alle zeigen"

@@ -1292,6 +1292,14 @@ Annahme).
 - **Abgrenzung:** Der _interne Testkanal der Play Console_ ist ein anderer Weg (Spec 0015, Offene
   Frage 4 B).
 
+### Gibt es das schon?
+
+Die Frage vor dem Anlegen eines Rezepts, Restaurants oder einer Aktivität, deren Name oder Website einem vorhandenen
+Eintrag gleicht (Spec 0076, REQ-008): „Öffnen“, „Trotzdem anlegen“ oder „Abbrechen“. Nur ein Hinweis, kein Verbot.
+
+- **Im Code:** `similarEntries`, `createUnlessKnown`
+- **Nicht verwenden:** Duplikatprüfung, Dublette
+
 ### Websuche
 
 Das Suchen eines Rezepts, Restaurants oder einer Aktivität im Web aus „Mit KI ausfüllen“ bzw. „Im

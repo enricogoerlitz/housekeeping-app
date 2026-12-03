@@ -28,7 +28,7 @@ import { useRecurringForm } from './recurring-form';
 type Editing = { kind: 'new' } | { kind: 'existing'; id: Id };
 
 /** The window of one Dauerposten (REQ-001): its fields, "Anlegen" / "Speichern", "Löschen". */
-function RecurringSheet(props: {
+export function RecurringSheet(props: {
   recurringId?: Id;
   articleId?: Id;
   onClose: () => void;

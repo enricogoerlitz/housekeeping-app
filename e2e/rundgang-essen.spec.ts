@@ -156,6 +156,8 @@ test('AC-021 (0001) / AC-003 (0008) / AC-060 (0006): "Neu" → "Rezept" creates 
   await expect(tid(page, 'new-recipe-ai-tab-web')).toHaveAttribute('aria-selected', 'true');
   await tid(page, 'new-recipe-title').fill('Linsen-Dal');
   await tid(page, 'new-recipe-save').click();
+  // Spec 0076, REQ-008: the demo data has one of that name.
+  await tid(page, 'known-entries-create').click();
   await expect(tid(page, 'recipe-title')).toHaveText('Linsen-Dal');
   // Nachklick 27.11., N-03 (replaces AC-060 of spec 0006): without ingredients and steps
   // "Auf die Liste" and "Kochen" are not there.

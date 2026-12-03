@@ -2,6 +2,7 @@ import { createRestaurant, updateRestaurant } from '@housekeeping/api';
 import type { Id, Restaurant } from '@housekeeping/core';
 import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
 
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
 
@@ -25,6 +26,8 @@ export interface AddRestaurantSheetProps {
   initialName?: string;
   /** Which field gets the keyboard first. */
   focus?: 'link' | 'name';
+  /** "Im Web suchen" of an empty search: searches `initialName` at once (spec 0076, REQ-007). */
+  searchNow?: boolean;
 }
 
 /**
@@ -39,16 +42,30 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
     if (online.disabled) return;
     const draft = await form.submit();
     if (!draft) return;
-    try {
-      const id = createRestaurant(draft);
-      props.onClose();
-      props.onCreated(id);
-      saveRestaurantPhoto(id, form.photo);
-      // Review 0004, N-09: a new one is "angelegt", like the window and its button say.
-      toast.show({ message: 'Restaurant angelegt' });
-    } catch (caught) {
-      form.fail(caught);
-    }
+    const create = () => {
+      try {
+        const id = createRestaurant(draft);
+        props.onClose();
+        // Review 0004, N-09: a new one is "angelegt", like the window and its button say. Before
+        // onCreated: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
+        toast.show({ message: 'Restaurant angelegt' });
+        props.onCreated(id);
+        saveRestaurantPhoto(id, form.photo);
+      } catch (caught) {
+        form.fail(caught);
+      }
+    };
+    // Spec 0076, REQ-008.
+    createUnlessKnown({
+      kind: 'restaurant',
+      name: draft.name,
+      websiteUrl: draft.websiteUrl,
+      onCreate: create,
+      onOpen: (id) => {
+        props.onClose();
+        props.onOpenExisting(id);
+      },
+    });
   };
 
   return (
@@ -56,6 +73,7 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
       title="Restaurant anlegen"
       form={form}
       focus={props.focus}
+      searchNow={props.searchNow}
       onSave={() => void save()}
       onClose={props.onClose}
       onOpenExisting={props.onOpenExisting}
@@ -121,6 +139,7 @@ function RestaurantFormSheet(props: {
   title: string;
   form: RestaurantForm;
   focus?: RestaurantFormFocus;
+  searchNow?: boolean;
   onSave: () => void;
   onClose: () => void;
   onOpenExisting: (restaurantId: Id) => void;
@@ -136,6 +155,7 @@ function RestaurantFormSheet(props: {
     hasPhoto: form.restaurant?.photoPath !== undefined,
     onApply: form.applyWeb,
     onLink: form.changeLink,
+    searchNow: props.searchNow,
     testID: 'restaurant-web',
   });
   return (

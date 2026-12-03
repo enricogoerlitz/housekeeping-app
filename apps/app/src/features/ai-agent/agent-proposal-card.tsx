@@ -12,6 +12,7 @@ import {
   recheckAction,
   resolveAction,
   STALE_HINT,
+  type AgentCommand,
   type AgentEntityRef,
   type AgentProposal,
   type ResolvedEntry,
@@ -23,9 +24,11 @@ import { View } from 'react-native';
 import { useWorkOut } from '@/features/recipes/work-out';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { AgentEntities } from './agent-entities';
+import { useAgentOpen } from './agent-open';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the
 // household's data and a check mark; "n übernehmen" runs the ticked ones one by one through the
@@ -53,6 +56,18 @@ const RESULT: Record<'done' | 'undone' | 'running' | 'opened', string> = {
 /** "3 ausarbeiten". */
 const workOutLabel = (count: number) => `${count} ausarbeiten`;
 
+/** What a command creates: a restaurant or an activity, also one that is planned at once. */
+function newPlaceOf(
+  command: AgentCommand | undefined,
+): { kind: 'restaurant' | 'activity'; name: string } | undefined {
+  if (command?.type === 'createRestaurant') return { kind: 'restaurant', name: command.name };
+  if (command?.type === 'createActivity') return { kind: 'activity', name: command.name };
+  if (command?.type !== 'plan') return undefined;
+  const { target } = command;
+  if (target.kind === 'newRestaurant') return { kind: 'restaurant', name: target.name };
+  return target.kind === 'newActivity' ? { kind: 'activity', name: target.name } : undefined;
+}
+
 export function AgentProposalCard(props: {
   proposal: AgentProposal;
   /** From "Verlauf": shown, not applied (it may have been applied then). */
@@ -63,6 +78,7 @@ export function AgentProposalCard(props: {
 }) {
   const { proposal, testID } = props;
   const workOut = useWorkOut();
+  const openEntry = useAgentOpen();
   const theme = useTheme();
   const online = useOnlineOnly();
   const data = useAgentProposalData();
@@ -134,6 +150,19 @@ export function AgentProposalCard(props: {
     return applied;
   };
 
+  const wanted = (place: { kind: 'restaurant' | 'activity'; name: string }) =>
+    new Promise<boolean>((answer) =>
+      createUnlessKnown({
+        ...place,
+        onCreate: () => answer(true),
+        onCancel: () => answer(false),
+        onOpen: (id) => {
+          answer(false);
+          openEntry({ kind: place.kind, id });
+        },
+      }),
+    );
+
   const apply = async () => {
     if (busy || chosen.length === 0 || online.disabled) return;
     setBusy(true);
@@ -145,7 +174,10 @@ export function AgentProposalCard(props: {
     for (const index of chosen) {
       const check = recheckAction(proposal.actions[index]!, seen[index] ?? '', now);
       nextSeen[index] = check.entry.seen;
-      if (check.result === 'failed')
+      const place = check.result === 'ok' ? newPlaceOf(check.entry.command) : undefined;
+      // Spec 0076, REQ-008: one that may exist already is only created after "Trotzdem anlegen".
+      if (place && !(await wanted(place))) setState(index, { phase: 'open', selected: false });
+      else if (check.result === 'failed')
         setState(index, { phase: 'failed', reason: check.entry.problem ?? 'Geht nicht mehr' });
       else if (check.result === 'stale')
         setState(index, { phase: 'open', selected: false, note: STALE_HINT });

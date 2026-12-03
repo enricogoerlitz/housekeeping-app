@@ -23,6 +23,17 @@ test('AC-004: the entry button opens the entry window, the note symbol opens the
   await tid(page, `today-note-${id}`).click();
   await expect(tid(page, 'today-note-sheet')).toBeVisible();
   await expect(tid(page, 'today-note-sheet-text')).toHaveText('doppelte Menge');
+
+  // Spec 0076, AC-004: changed right here; the entry in the calendar has the new text too.
+  await tid(page, 'today-note-sheet-edit').click();
+  await expect(tid(page, 'today-note-sheet-input')).toBeFocused();
+  await tid(page, 'today-note-sheet-input').fill('dreifache Menge');
+  await tid(page, 'today-note-sheet-save').click();
+  await expect(tid(page, 'today-note-sheet-text')).toHaveText('dreifache Menge');
+  await tid(page, 'today-note-sheet-entry').click();
+  await expect(tid(page, 'entry-notes-input')).toHaveValue('dreifache Menge');
+  await tid(page, 'entry-done').click();
+  await tid(page, `today-note-${id}`).click();
   await tid(page, 'today-note-sheet-close').click();
   await expect(tid(page, 'today-note-sheet')).toBeHidden();
 

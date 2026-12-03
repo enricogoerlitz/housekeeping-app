@@ -8,8 +8,8 @@ import {
   type SmartInput,
 } from '@housekeeping/core';
 import { Button, Chip, ComposerBar, IconButton, Text, TextField } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ScrollView, View, type TextInput } from 'react-native';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
 const MAX_SUGGESTIONS = 4;
@@ -68,6 +68,8 @@ export function SmartComposer(props: {
   label?: string;
   inputTestID?: string;
   submitTestID?: string;
+  /** E.g. for "Neu → Listeneintrag" of the Übersicht, which puts the cursor here. */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Runs after an item went on the list, e.g. for a hint in "Einkaufen". */
   onAdded?: (added: AddedItem) => void;
 }) {
@@ -165,6 +167,7 @@ export function SmartComposer(props: {
       <TextField
         key={fieldKey}
         autoFocus={fieldKey > 0}
+        inputRef={props.inputRef}
         value={text}
         onChangeText={(value) => {
           setText(value);

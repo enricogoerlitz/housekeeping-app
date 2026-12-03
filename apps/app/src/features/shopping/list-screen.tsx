@@ -48,8 +48,8 @@ import {
   expandableA11y,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View, type HostInstance } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, Pressable, View, type HostInstance, type TextInput } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -208,6 +208,15 @@ export function ListScreen() {
   const pantryCheck = params.fenster === 'vorratscheck' && focused;
   const setPantryCheck = (open: boolean) =>
     open ? address.open({ fenster: 'vorratscheck' }) : address.close({ fenster: undefined });
+  // "Neu → Listeneintrag" of the Übersicht (spec 0076): the cursor waits in "Was fehlt?".
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const newItem = params.fenster === 'neu-posten' && focused;
+  const replace = address.replace;
+  useEffect(() => {
+    if (!newItem) return;
+    field.current?.focus();
+    replace({ fenster: undefined });
+  }, [newItem, replace]);
   const [showDone, setShowDone] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [showDishes, setShowDishes] = useState(false);
@@ -586,6 +595,7 @@ export function ListScreen() {
       footer={
         <View ref={composer}>
           <SmartComposer
+            inputRef={field}
             onDictate={features.ai ? dictate : undefined}
             dictating={speech.status === 'listening'}
             dictateDisabled={

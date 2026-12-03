@@ -18,6 +18,7 @@ import {
 import { List, SearchOrCreate, SelectRow, Sheet, Text } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
@@ -79,7 +80,7 @@ export function CollectionRecipesSheet(props: { collection: Recipe; onClose: () 
     cause instanceof OfflineError ? OFFLINE_EDIT_HINT : errorMessage(cause, FAILED_MESSAGE);
 
   // AC-007: the recipe exists before anything is taken over, and is ticked in the window.
-  const createAndTick = () => {
+  const create = () => {
     try {
       const id = createRecipe({ title: query, kind: 'recipe' });
       setSelected((current) => new Set(current).add(id));
@@ -88,6 +89,15 @@ export function CollectionRecipesSheet(props: { collection: Recipe; onClose: () 
       setError(failure(cause));
     }
   };
+  // Spec 0076, REQ-008: the existing one is ticked instead.
+  const createAndTick = () =>
+    createUnlessKnown({
+      kind: 'recipe',
+      name: query,
+      onCreate: create,
+      onOpen: (id) => setSelected((current) => new Set(current).add(id)),
+      openLabel: 'Auswählen',
+    });
 
   const takeOver = () => {
     try {

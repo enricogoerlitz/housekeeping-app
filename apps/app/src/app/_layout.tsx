@@ -16,6 +16,7 @@ import { AssistantSheet } from '@/features/assistant/assistant-sheet';
 import { AuthGate } from '@/features/auth/auth-gate';
 import { ReturnAfterSignIn } from '@/features/auth/return-path';
 import { ConfirmHost } from '@/features/shell/confirm-dialog';
+import { KnownEntriesHost } from '@/features/shell/known-entries';
 import { PortraitHint } from '@/features/shell/portrait-hint';
 import { AssistantProvider } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -40,6 +41,7 @@ export default function RootLayout() {
           </AuthGate>
           {/* "… löschen?" before every delete, over every window (spec 0036, REQ-012). */}
           <ConfirmHost />
+          <KnownEntriesHost />
           <ToastHost />
           <PortraitHint />
         </Themed>

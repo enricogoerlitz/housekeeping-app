@@ -80,6 +80,7 @@ import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-wor
 import { SelectionModeButton } from '@/features/selection/selection-mode-button';
 import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
+import { SearchWebButton } from '@/features/web-search/search-web-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -207,8 +208,12 @@ function ErlebenView() {
   const openNew = (kind: RecipeKind) => {
     openKeyboardNow();
     setNewKind(kind);
+    setWebSearch(undefined);
     address.open({ fenster: 'neu' });
   };
+
+  // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
+  const [webSearch, setWebSearch] = useState<string>();
 
   const { query, filter, sort } = list;
   // "Zuletzt gekocht" and "Lange nicht gekocht" count what the calendar says was cooked, for a
@@ -355,6 +360,7 @@ function ErlebenView() {
     <NewRecipeSheet
       visible={newSheet.open}
       kind={newSheet.kind}
+      webSearch={webSearch}
       onClose={() => address.close({ fenster: undefined })}
       onCreated={openRecipe}
     />
@@ -567,6 +573,14 @@ function ErlebenView() {
       text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
       testID="recipes-no-results"
     >
+      <SearchWebButton
+        text={searchText}
+        onPress={(text) => {
+          setNewKind('recipe');
+          setWebSearch(text);
+          address.open({ fenster: 'neu' });
+        }}
+      />
       {filterCount > 0 ? (
         <Button
           label="Filter zurücksetzen"
