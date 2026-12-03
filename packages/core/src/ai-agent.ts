@@ -14,14 +14,15 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
 } from './agent-proposals';
+import { AgentSurveySchema, parseSurveyArgs, SURVEY_TOOL, surveyText } from './agent-survey';
 import { RecipeDraftReplySchema } from './ai-contract';
 
 // Spec 0066 "KI-Agent" (step 1): the contract between the app and the edge function `ai-agent`,
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and two other copies (agent-proposals.ts,
-// ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and three other copies (agent-proposals.ts,
+// agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -367,6 +368,8 @@ export const AgentSendRequestSchema = z
      * conversation, its files included; only what followed goes and is answered anew.
      */
     regenerate: z.literal(true).optional(),
+    /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
+    surveys: z.literal(true).optional(),
   })
   .refine(
     (request) => request.regenerate || request.message !== '' || request.attachments.length > 0,
@@ -390,6 +393,8 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     chatId: Uuid,
     /** Spec 0069, REQ-026: the client shows the parts of an answer in their order. */
     blocks: z.literal(true).optional(),
+    /** Spec 0069, REQ-027: as in `send`. */
+    surveys: z.literal(true).optional(),
     /**
      * Spec 0069, REQ-028: the newest messages only, or those before the cursor of an earlier reply.
      * Without it (2026.11.7) the newest 200, without ids and cursor.
@@ -852,6 +857,8 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
     id: z.string().min(1).max(200),
     wishes: WeekFillWishesSchema,
   }),
+  /** Spec 0069, REQ-027: questions of the agent; the next message of the person answers them. */
+  z.strictObject({ kind: z.literal('survey'), survey: AgentSurveySchema }),
   /** REQ-011: Google images to pick one from. */
   z.strictObject({
     kind: z.literal('images'),
@@ -1345,6 +1352,8 @@ export function messagesFromItems(
     blocks?: boolean;
     /** Spec 0069, REQ-028: the ids of the person's messages; spec 0075, AC-016: their badges. */
     ids?: boolean;
+    /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
+    surveys?: boolean;
   } = {},
 ): AgentMessage[] {
   const messages: AgentMessage[] = [];
@@ -1454,6 +1463,18 @@ export function messagesFromItems(
       if (callId) {
         callOf.set(callId, current);
         blockOf.set(callId, block);
+      }
+    } else if (type === 'function_call' && item.name === SURVEY_TOOL) {
+      const survey = parseSurveyArgs(str(item.arguments) ?? '', str(item.call_id) ?? '');
+      if (!survey) continue;
+      const current = answerNow();
+      if (!options.surveys) {
+        const text = surveyText(survey);
+        current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
+        addBlock(current, { type: 'text', text });
+      } else if (current.extras.length < MAX_EXTRAS) {
+        addBlock(current, { type: 'extra', index: current.extras.length });
+        current.extras.push({ kind: 'survey', survey });
       }
     } else if (type === 'function_call' && isProposalTool(str(item.name) ?? '')) {
       const callId = str(item.call_id);

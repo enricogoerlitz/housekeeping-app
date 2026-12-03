@@ -124,6 +124,7 @@ export async function sendAgentMessage(
             timeZone: deviceTimeZone(),
             badges: [...(input.badges ?? [])],
             attachments: [...(input.attachments ?? [])],
+            surveys: true,
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
             ...(input.editBase ? { editBase: input.editBase } : {}),
             ...(input.regenerate ? { regenerate: true as const } : {}),

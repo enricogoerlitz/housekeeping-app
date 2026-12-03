@@ -24,6 +24,7 @@ import { AgentProposalCard } from './agent-proposal-card';
 import { AgentRecipeChangeCard } from './agent-recipe-change-card';
 import { AgentWeekFillCard } from './agent-week-fill-card';
 import { AgentRecipeDraftCard } from './agent-recipe-draft-card';
+import { AgentSurveyCard, type SurveyReply } from './agent-survey-card';
 
 import type { AttachmentPreview } from './agent-attachments';
 import { SentAttachments } from './attachment-preview';
@@ -153,6 +154,7 @@ function AnswerExtra(props: {
   extra: AgentExtra;
   loaded: boolean;
   onMore?: () => void;
+  survey: SurveyReply;
   testID: string;
 }) {
   const { extra, testID: id } = props;
@@ -178,6 +180,8 @@ function AnswerExtra(props: {
       return <AgentImagesRow extra={extra} testID={id} />;
     case 'entities':
       return <AgentEntities extra={extra} testID={id} />;
+    case 'survey':
+      return <AgentSurveyCard survey={extra.survey} reply={props.survey} testID={id} />;
   }
 }
 
@@ -185,6 +189,7 @@ function Answer(props: {
   turn: ChatTurn;
   onFollowUp: (text: string) => void;
   followUpsEnabled: boolean;
+  survey: SurveyReply;
   /** ⟳, and "Nochmal senden" under an answer that was lost on its way (spec 0069, AC-024). */
   onRetry?: () => void;
   testID: string;
@@ -251,6 +256,7 @@ function Answer(props: {
             extra={extra}
             loaded={turn.loaded === true}
             onMore={props.followUpsEnabled ? () => props.onFollowUp('Weitere prüfen') : undefined}
+            survey={props.survey}
             testID={`${testID}-extra-${block.index}`}
           />
         ) : null;
@@ -348,6 +354,9 @@ export function AgentMessages(props: {
   turns: readonly ChatTurn[];
   onFollowUp: (text: string) => void;
   followUpsEnabled: boolean;
+  /** Spec 0069, REQ-027: sends the answers of a survey in the newest answer. */
+  onAnswer: (message: string) => void;
+  onSurveyTyping: (typing: boolean) => void;
   onOpenAttachment: (preview: AttachmentPreview) => void;
   /** Preview feedback 28.11.: "Bearbeiten" of a message of the person, when it may be edited. */
   onEdit?: (index: number) => void;
@@ -377,6 +386,11 @@ export function AgentMessages(props: {
         // Follow-ups only under the newest answer.
         onFollowUp={props.onFollowUp}
         followUpsEnabled={props.followUpsEnabled && index === last}
+        survey={{
+          message: props.turns[index + 1]?.text,
+          onAnswer: props.followUpsEnabled && index === last ? props.onAnswer : undefined,
+          onTyping: props.onSurveyTyping,
+        }}
         onRetry={props.onRetry && index === last ? () => props.onRetry?.(index) : undefined}
         testID={`agent-turn-${index}`}
       />

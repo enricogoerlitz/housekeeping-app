@@ -75,7 +75,10 @@ export function useChatKeyboard(input: {
         Date.now() - start.at < TAP_MS &&
         Math.hypot(now.x - start.x, now.y - start.y) <= TAP_SLOP;
       start = undefined;
-      if (tapped) dismissing();
+      // A field in the chat (a survey's own answer) takes the keyboard over: no down and up again.
+      const toField =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+      if (tapped && !toField) dismissing();
     };
     const onCancel = () => {
       start = undefined;

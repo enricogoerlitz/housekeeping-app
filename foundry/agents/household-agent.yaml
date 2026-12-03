@@ -1427,3 +1427,39 @@ definition:
             items:
               type: string
             description: höchstens 6 ids aus einem Werkzeug-Ergebnis
+    - type: function
+      name: show_survey
+      description:
+        Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen. Nur wenn die Antwort
+        wirklich davon abhängt. Als letzter Schritt; die Antworten kommen als nächste Nachricht.
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [title, questions]
+        properties:
+          title:
+            type: [string, 'null']
+            description: Kurzer Titel, z. B. „Abendessen am Freitag“
+          questions:
+            type: array
+            description: Höchstens 5 Fragen, so wenige wie möglich
+            items:
+              type: object
+              additionalProperties: false
+              required: [question, multiple, options, free_text]
+              properties:
+                question:
+                  type: string
+                  description: Kurze Frage, z. B. „Wie viele?“
+                multiple:
+                  type: boolean
+                  description: 'true: mehrere Antworten möglich'
+                options:
+                  type: array
+                  items:
+                    type: string
+                  description: Höchstens 8 kurze Antworten zur Auswahl; leer bei reinem Freitext
+                free_text:
+                  type: boolean
+                  description: 'true: zusätzlich eigene Angabe als Text'

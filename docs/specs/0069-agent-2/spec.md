@@ -287,7 +287,7 @@ Recherche. Ergänzungen:
   öffnen und schließen, während der Antwort scrollen und Karten antippen, um Springen, Hängen und Doppel-Scrollen zu
   finden (gilt für jede Aufgabe dieser Spec).
 - Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
-- Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
+- Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [x] 26. Umfragen (AC-032, AC-033).
 
 ## Nachtrag 01.12.2026 abends (AG10, Enrico: „AG10, entscheide du“)
 
@@ -343,6 +343,22 @@ Geschärft beim Bau, Nummern ab AC-070, damit sie nicht mit den anderen Paketen 
   tippt · Dann klappt die Karte auf eine Zeile mit „Zurückholen“ zu und nichts wurde geschrieben. Der Agent erfährt es
   nicht; nach dem Neuladen ist die Karte wieder da (nichts wird gespeichert).
 - Offline: Karten und Listen lesend, Öffnen, Route und Teilen gehen; Schreiben ist gesperrt wie überall.
+
+## Nachtrag 03.12.2026 (AG8, Umfragen; G3-C)
+
+Geschärft beim Bau (REQ-027):
+
+- AC-074: Angenommen der Agent schickt mehr als erlaubt · Dann zeigt die App höchstens 5 Fragen mit je 8 Antworten; Titel
+  60, Frage 200, Antwort 80, eigene Angabe 500 Zeichen, jede Frage und Antwort einmal. Eine Frage ohne Antworten zur
+  Auswahl ist Freitext; ohne brauchbare Frage erscheint nichts.
+- AC-075: Angenommen eine App, die Umfragen nicht kennt (2026.11.7 und der Dezember-Release) · Dann stehen die Fragen
+  dort als Text im Chat, gestreamt und nach dem Laden. Die App sagt mit `surveys` in `send` und `load`, dass sie sie zeigt.
+- AC-076: Angenommen Handy, Cursor in „Eigene Angabe“ · Wenn die Tastatur kommt · Dann rückt das Feld höchstens einmal in
+  den sichtbaren Teil, und das Nachrichtenfeld liegt solange nicht darüber.
+- Keine Frage ist Pflicht („keine Angabe“ heißt für den Agent: entscheide selbst); eine Antwort braucht es zum Absenden.
+  Auswahl und eigene Angabe dürfen zusammen stehen. Wer stattdessen eine Nachricht tippt, beantwortet die Umfrage damit.
+- Die Antworten sind eine gewöhnliche Nachricht in fester Form („Wie viele?“, darunter „- 4“). Daraus liest die App sie
+  nach dem Neuladen zurück; gespeichert wird sonst nichts, und der Agent liest sie ohne Sonderfall.
 
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
@@ -532,3 +548,11 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Seite → Bitte um Screenshot oder Text. Tests: `list-views.test.ts`, `restaurants.test.ts` (`mapsOpening`),
   `choice.test.tsx` (je rot gezeigt), `rundgang-agent-karten-0069.spec.ts` (5). Geprüft Desktop, 390 und 360, hell und
   dunkel. OFFEN: am iPhone prüfen, ob `comgooglemapsurl:` die Karten-App öffnet; echter Agent nur mit Stub geprüft.
+- AG8, Umfragen (Aufgabe 26, AC-032, AC-033, AC-074–AC-076): `show_survey` ist ein UI-Werkzeug wie `show_suggestions`
+  (kein zweiter Modelllauf), Schema und Antwortform in `packages/core/src/agent-survey.ts`, Teil einer Antwort als Extra
+  `survey`, Karte in `agent-survey-card.tsx`, Auswahl in `OptionList` (packages/ui: Radiogruppe bzw. Kästchen, Pfeiltasten,
+  44 pt). Tests (je rot gezeigt): `agent-survey.test.ts` (11), `handler.test.ts` (4: gezeigt, alte App, Laden, ungültig),
+  `run.test.ts` (YAML = core), `option-list.test.tsx` (5), `chat-keyboard.test.tsx`, `rundgang-agent-umfrage-0069.spec.ts`
+  (4, AC-076 mit nachgestelltem `visualViewport`). Geprüft Desktop, 390 und 360, hell und dunkel. Security-Check (Diff):
+  Modell-Ausgabe wird geprüft und gekürzt, reiner Text, kein neuer Lese- oder Schreibweg, Zugriff wie jede Aktion
+  (401/403-Tests), keine Befunde. OFFEN: echter Agent (Testkatalog UM1) und Tastatur am iPhone.
