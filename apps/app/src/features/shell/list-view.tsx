@@ -61,6 +61,8 @@ export interface BesideProps {
   selected?: boolean;
   /** The window button opens the entry beside the tiles; undefined without the button. */
   onOpenBeside?: () => void;
+  /** Instead of the window button, e.g. ⋯ of a card in the agent's chat (spec 0069, REQ-024). */
+  action?: ReactNode;
 }
 
 /** The window button at the bottom right of a tile: opens the entry beside the tiles. */
@@ -102,6 +104,8 @@ export function ListEntry(props: {
   href: string;
   selected: boolean;
   onPress: () => void;
+  /** A row of a table-like list, whose frame marks the selected one (spec 0069, REQ-024). */
+  flat?: boolean;
   children: ReactNode;
   testID: string;
 }) {
@@ -127,18 +131,19 @@ export function ListEntry(props: {
     >
       {(state) => (
         <Surface
-          padding={12}
+          padding={props.flat ? 8 : 12}
           style={[
             {
               flexGrow: 1,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 12,
-              minHeight: bp === 'desktop' ? DESKTOP_ROW_HEIGHT : undefined,
+              minHeight: bp === 'desktop' && !props.flat ? DESKTOP_ROW_HEIGHT : undefined,
             },
-            props.selected
+            props.flat ? { borderWidth: 0, backgroundColor: 'transparent' } : null,
+            props.selected && !props.flat
               ? { borderWidth: 1.5, borderColor: theme.colors.accent }
-              : hover((state as { hovered?: boolean }).hovered)
+              : hover((state as { hovered?: boolean }).hovered) && !props.selected
                 ? { backgroundColor: theme.colors.surfaceSunken }
                 : null,
           ]}
@@ -199,13 +204,14 @@ export function PlaceTile(
       meta={props.meta}
       corner={props.corner}
       action={
-        props.onOpenBeside ? (
+        props.action ??
+        (props.onOpenBeside ? (
           <OpenBesideButton
             name={props.name}
             onPress={props.onOpenBeside}
             testID={`${props.testID}-beside`}
           />
-        ) : undefined
+        ) : undefined)
       }
       selected={props.selected}
       onPress={props.onPress}

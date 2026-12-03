@@ -10,6 +10,7 @@ import { useOpenRecipe } from '@/features/recipes/navigation';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 
 import { useDraftPhoto } from './agent-draft-photo';
+import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 
@@ -89,6 +90,8 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
       onOpen: (id) => openEntry({ kind: 'recipe', id }),
     });
 
+  const decline = useDecline(draft.title, testID);
+  if (decline.line) return decline.line;
   return (
     <Surface testID={testID} style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -150,7 +153,7 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
           </Text>
         ) : null}
       </View>
-      <View style={{ flexDirection: 'row' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         {saved ? (
           <Button
             label="Öffnen"
@@ -162,14 +165,17 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
             testID={`${testID}-open`}
           />
         ) : (
-          <Button
-            label="Prüfen und anlegen"
-            icon="pencil"
-            size="sm"
-            disabled={opening}
-            onPress={checkUnlessKnown}
-            testID={`${testID}-check`}
-          />
+          <>
+            <Button
+              label="Prüfen und anlegen"
+              icon="pencil"
+              size="sm"
+              disabled={opening}
+              onPress={checkUnlessKnown}
+              testID={`${testID}-check`}
+            />
+            {decline.button}
+          </>
         )}
       </View>
       {saved ? (

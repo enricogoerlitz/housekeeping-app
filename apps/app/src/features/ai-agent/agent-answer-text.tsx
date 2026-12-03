@@ -3,7 +3,6 @@ import { answerBlocks, namedEntity, type AnswerBlock, type AnswerSpan } from '@h
 import {
   CODE_TEXT,
   CodeBlock,
-  openExternalLink,
   READING_WIDTH,
   space,
   Text,
@@ -14,6 +13,8 @@ import {
 } from '@housekeeping/ui';
 import { useDeferredValue, type ReactNode } from 'react';
 import { Text as NativeText, View, type TextStyle } from 'react-native';
+
+import { openLink } from '@/lib/open-link';
 
 import { useAgentOpen } from './agent-open';
 
@@ -52,7 +53,7 @@ function Spans(props: {
         <NativeText
           key={at}
           accessibilityRole="link"
-          onPress={() => openExternalLink(url)}
+          onPress={() => openLink(url)}
           style={[...style, { color: theme.colors.accent, textDecorationLine: 'underline' }]}
         >
           {span.text}

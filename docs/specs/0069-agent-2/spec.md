@@ -249,7 +249,7 @@ Recherche. Ergänzungen:
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
 - Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
-  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [x] 21. Karten/Liste (REQ-024).
   [x] 22. Anhänge wie überall (REQ-013).
 
 ## Nachtrag 30.11.2026 nachmittags (Enrico)
@@ -324,6 +324,25 @@ Recherche. Ergänzungen:
 - **Entscheidung 7 (Versuch zuerst, Ergebnis im Nachweis).**
 - Aufgaben: [x] 27. Fünf Ansichten (AC-035, AC-036) und Fokusansicht (AC-034). [x] 28. Langer Chat nach Länge
   (Entscheidung 8). [x] 29. Rückwärts blättern (AC-037).
+
+## Nachtrag 03.12.2026 (AG7, Karten ausgereift; G3-C)
+
+Geschärft beim Bau, Nummern ab AC-070, damit sie nicht mit den anderen Paketen der Gruppe 3 zusammenstoßen:
+
+- AC-070 (REQ-024): Angenommen eine Antwort mit mehreren Karten · Wenn Enrico rechts über ihnen „Liste“ wählt · Dann
+  stehen sie als ruhige Liste (Foto, Name, eine Zeile, Herz, ⋯ in gleichen Spalten), und neue Antworten und der
+  nächste Start zeigen wieder die Liste. Ein Satz Karten weiter oben behält seine Ansicht, damit nichts springt.
+- AC-071 (REQ-024): Angenommen ein eigener Eintrag als Karte oder Zeile · Dann gehen Öffnen (Desktop: Spalte rechts, die
+  Karte ist markiert), Herz, „Merken“ und im Auswahlmodus ⊕/✓ wie in den Listen; ⋯ hat Einplanen, Route, Webseite,
+  Teilen und „Zur Auswahl hinzufügen“, jeweils nur, wenn es das gibt.
+- AC-072 (REQ-014): Angenommen ein Ort aus dem Web · Dann hat seine Karte „Speichern“, Google Maps und Webseite (wenn
+  bekannt) und in ⋯ „Speichern und einplanen“ und „Route“; gespeichert kann sie, was ein eigener Eintrag kann. In der
+  installierten iPhone-App öffnet Google Maps ohne leeres Fenster (Schema `comgooglemapsurl:`, sonst nach 1,5 s die
+  Website); das gilt für jeden Karten-Link, den die App öffnet.
+- AC-073 (REQ-024): Angenommen ein Vorschlag (Sammelkarte, Rezeptentwurf, Änderung, Woche) · Wenn Enrico „Ablehnen“
+  tippt · Dann klappt die Karte auf eine Zeile mit „Zurückholen“ zu und nichts wurde geschrieben. Der Agent erfährt es
+  nicht; nach dem Neuladen ist die Karte wieder da (nichts wird gespeichert).
+- Offline: Karten und Listen lesend, Öffnen, Route und Teilen gehen; Schreiben ist gesperrt wie überall.
 
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
@@ -539,3 +558,10 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   fehlte), `read-page.test.ts` (7 von 7). OFFEN: was Pinterest der Function wirklich ausliefert und ob seine `robots.txt` das
   Lesen erlaubt, ist nicht mit echten Aufrufen geprüft; verbietet sie es, meldet der Agent „nicht lesbar“.
   Restrisiko wie ADR-0016: DNS-Rebinding.
+- AG7, Karten ausgereift (Aufgabe 21, REQ-024, REQ-014; AC-070–AC-073): eigene Einträge im Chat sind die Kacheln der
+  Listen (`RecipeTile`, `RestaurantTile`, `ActivityTile`, dafür aus den Listenseiten in `restaurant-entry.tsx` und
+  `activity-entry.tsx` geholt) mit ⋯ (`agent-entry-menu.tsx`); die Liste nutzt `ListEntry` (`flat`) und dieselben Herz-/
+  Merken-/Auswahl-Knöpfe. Sterne sind der Durchschnitt aus Spec 0079. Instruktion: keine Portal-Links (die nicht
+  lesbare Seite steht bei AG9). Tests: `list-views.test.ts`, `restaurants.test.ts` (`mapsOpening`),
+  `choice.test.tsx` (je rot gezeigt), `rundgang-agent-karten-0069.spec.ts` (5). Geprüft Desktop, 390 und 360, hell und
+  dunkel. OFFEN: am iPhone prüfen, ob `comgooglemapsurl:` die Karten-App öffnet; echter Agent nur mit Stub geprüft.

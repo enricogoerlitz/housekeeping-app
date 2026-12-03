@@ -306,6 +306,8 @@ export interface MenuProps<T extends string> {
    * actions such as ⋯ (spec 0010); create = filled like CreateButton, for "Neu ▾" (spec 0076).
    */
   trigger?: 'button' | 'icon' | 'create';
+  /** Side of the icon's circle, 36 unless given: 44 where fingers have no room beside it. */
+  iconSize?: number;
   /** In a row of buttons: as tall and as rounded as they are ("Später" beside "Erledigt"). */
   tall?: boolean;
   /** One line above the entries, e.g. why all of them are greyed out. */
@@ -343,6 +345,7 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   const items = useRef(new Map<T, HostInstance>());
   const area = useAreaColors();
   const iconOnly = props.trigger === 'icon';
+  const iconSize = props.iconSize ?? 36;
   const create = props.trigger === 'create';
   const startsGroup = (index: number) =>
     props.options[index]?.group !== undefined &&
@@ -433,9 +436,9 @@ export function Menu<T extends string>(props: MenuProps<T>) {
           if (iconOnly) {
             return [
               {
-                width: 36,
-                height: 36,
-                borderRadius: 18,
+                width: iconSize,
+                height: iconSize,
+                borderRadius: iconSize / 2,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: hover(hovered) || isOpen ? c.surfaceSunken : 'transparent',
