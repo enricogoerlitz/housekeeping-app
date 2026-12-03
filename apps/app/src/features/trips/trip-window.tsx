@@ -15,6 +15,8 @@ import {
   stripeOf,
   tripDeleteDialog,
   tripHeader,
+  tripKindLabel,
+  tripNoOneHint,
   tripCalendarEvent,
   tripPreview,
   validateTripDraft,
@@ -47,6 +49,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
 
 import { TripFields, type TripFieldValues } from './trip-sheet';
+import { useMovedChoresText } from './use-moved-chores';
 
 type TripAction = 'reset' | 'delete';
 
@@ -83,6 +86,7 @@ function fieldsOf(trip: Trip): TripFieldValues {
     range: { from: trip.from, to: trip.to, editing: null },
     note: trip.note ?? '',
     draft: trip.draft === true,
+    kind: trip.kind ?? 'trip',
   };
 }
 
@@ -98,6 +102,7 @@ function changesOf(base: TripFieldValues, draft: TripFieldValues): TripChanges {
   if (base.range.to !== draft.range.to) changes.to = draft.range.to;
   if (base.note.trim() !== draft.note.trim()) changes.note = draft.note.trim();
   if (base.draft !== draft.draft) changes.draft = draft.draft;
+  if (base.kind !== draft.kind) changes.kind = draft.kind;
   return changes;
 }
 
@@ -121,16 +126,17 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
   const [dialog, setDialog] = useState<TripAction | 'discard'>();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const movedText = useMovedChoresText();
 
   if (leaving) return null;
   if (!trip) {
     // Deleted on another device (AC-004): unsaved fields are dropped without an error.
     return (
-      <Sheet visible size="s" title="Reise" onClose={props.onClose} testID="trip-window">
+      <Sheet visible size="s" title="Urlaub & Reisen" onClose={props.onClose} testID="trip-window">
         <EmptyState
           icon="calendar-off"
-          title="Diese Reise gibt es nicht mehr"
-          text="Vielleicht hat sie jemand gelöscht."
+          title="Diesen Eintrag gibt es nicht mehr"
+          text="Vielleicht hat ihn jemand gelöscht."
           testID="trip-not-found"
         >
           <Button label="Schließen" onPress={props.onClose} testID="trip-not-found-close" />
@@ -145,6 +151,9 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
   const progress = packingProgress(items);
   const deleteMessage = tripDeleteDialog(trip.id, listBags, items);
   const values = draft ?? fieldsOf(trip);
+  // Spec 0080, REQ-004: "Urlaub" shows no packing list; what is stored comes back with "Reise".
+  const packs = values.kind === 'trip';
+  const kindLabel = tripKindLabel(trip.kind);
   const changes = base && draft ? changesOf(base, draft) : {};
   const dirty = Object.keys(changes).length > 0;
   // While "Speichern" shows, duration and "je Tag" quantities follow the period set (AC-068).
@@ -177,15 +186,24 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
       toast.show({ message: messageOf(failure) });
       return;
     }
-    // Spec 0030, AC-014, AC-015: confirming makes the trip count, without a further question.
-    toast.show({
-      message:
-        changes.draft === false
-          ? 'Reise bestätigt'
-          : changes.draft === true
-            ? 'Entwurf gespeichert'
-            : 'Reise geändert',
+    // Spec 0030, AC-014, AC-015: confirming makes the trip count, without a further question. Spec
+    // 0080, Risiken: chores that move with it are named.
+    const label = tripKindLabel(values.kind);
+    const saved =
+      changes.draft === false
+        ? `${label} bestätigt`
+        : changes.draft === true
+          ? 'Entwurf gespeichert'
+          : `${label} geändert`;
+    const moved = movedText(trip, {
+      ...trip,
+      from: values.range.from,
+      to: values.range.to,
+      members: values.who.map((memberId) => ({ id: memberId, memberId })),
+      draft: values.draft,
+      kind: values.kind,
     });
+    toast.show({ message: [saved, moved].filter(Boolean).join(' · ') });
     setBase(undefined);
     setDraft(undefined);
   };
@@ -199,7 +217,9 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
     }
     setLeaving(true);
     props.onClose();
-    toast.show({ message: deleteMessage ? 'Reise und Packliste gelöscht' : 'Reise gelöscht' });
+    toast.show({
+      message: deleteMessage ? `${kindLabel} und Packliste gelöscht` : `${kindLabel} gelöscht`,
+    });
   };
   const remove = () => {
     if (online.disabled) return;
@@ -209,7 +229,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
     else if (deleteMessage) removeNow();
     else {
       confirmFirst({
-        title: 'Reise löschen?',
+        title: `${kindLabel} löschen?`,
         confirmLabel: 'Löschen',
         onConfirm: removeNow,
         testID: 'confirm-delete-trip',
@@ -258,17 +278,21 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
             trigger="icon"
             icon="ellipsis"
             label="Mehr"
-            accessibilityLabel="Mehr zur Reise"
+            accessibilityLabel="Mehr zum Eintrag"
             options={[
-              {
-                value: 'reset',
-                label: 'Für die Rückreise zurücksetzen',
-                disabled: progress.packed === 0,
-                hint: progress.packed === 0 ? 'Noch nichts gepackt' : undefined,
-              },
+              ...(packs
+                ? [
+                    {
+                      value: 'reset' as const,
+                      label: 'Für die Rückreise zurücksetzen',
+                      disabled: progress.packed === 0,
+                      hint: progress.packed === 0 ? 'Noch nichts gepackt' : undefined,
+                    },
+                  ]
+                : []),
               {
                 value: 'delete',
-                label: 'Reise löschen',
+                label: `${kindLabel} löschen`,
                 disabled: online.disabled,
                 hint: online.hint,
               },
@@ -286,7 +310,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
                 icon: 'check',
                 onPress: save,
                 disabled: online.disabled || problems.noOne,
-                hint: online.hint ?? (problems.noOne ? 'Wähle, wer unterwegs ist' : undefined),
+                hint: online.hint ?? (problems.noOne ? tripNoOneHint(values.kind) : undefined),
                 testID: 'trip-save',
               },
             }
@@ -315,7 +339,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
           testID="trip-calendar"
         />
 
-        {sections.length > 0 ? (
+        {packs && sections.length > 0 ? (
           <Stack gap={8}>
             <Text variant="bodyStrong" testID="trip-progress">
               {`Packliste · ${progress.label}`}
@@ -331,38 +355,45 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
           </Stack>
         ) : null}
 
-        <View testID={`trip-list-${trip.id}`}>
-          {sections.length === 0 ? (
-            <EmptyState
-              icon="luggage"
-              title="Noch keine Packliste"
-              text="Hänge eine Reisetasche an, dann entsteht die Packliste."
-              testID={`trip-empty-${trip.id}`}
-            >
-              {addButton}
-            </EmptyState>
-          ) : (
-            <>
-              <View
-                style={
-                  isWide
-                    ? { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 32 }
-                    : undefined
-                }
+        {packs ? (
+          <View testID={`trip-list-${trip.id}`}>
+            {sections.length === 0 ? (
+              <EmptyState
+                icon="luggage"
+                title="Noch keine Packliste"
+                text="Hänge eine Reisetasche an, dann entsteht die Packliste."
+                testID={`trip-empty-${trip.id}`}
               >
-                {sections.map((section) => (
-                  <View
-                    key={section.listBag.id}
-                    style={isWide ? { flexGrow: 1, flexBasis: 240, maxWidth: 420 } : undefined}
-                  >
-                    <TripSection section={section} />
-                  </View>
-                ))}
-              </View>
-              <View style={{ alignItems: 'flex-start' }}>{addButton}</View>
-            </>
-          )}
-        </View>
+                {addButton}
+              </EmptyState>
+            ) : (
+              <>
+                <View
+                  style={
+                    isWide
+                      ? {
+                          flexDirection: 'row',
+                          flexWrap: 'wrap',
+                          alignItems: 'flex-start',
+                          gap: 32,
+                        }
+                      : undefined
+                  }
+                >
+                  {sections.map((section) => (
+                    <View
+                      key={section.listBag.id}
+                      style={isWide ? { flexGrow: 1, flexBasis: 240, maxWidth: 420 } : undefined}
+                    >
+                      <TripSection section={section} />
+                    </View>
+                  ))}
+                </View>
+                <View style={{ alignItems: 'flex-start' }}>{addButton}</View>
+              </>
+            )}
+          </View>
+        ) : null}
       </Stack>
 
       {adding ? <TripAddBagSheet tripId={trip.id} onClose={() => setAdding(false)} /> : null}
@@ -379,7 +410,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
       ) : null}
       {dialog === 'delete' && deleteMessage ? (
         <ConfirmDialog
-          title="Reise löschen?"
+          title={`${kindLabel} löschen?`}
           message={deleteMessage}
           confirmLabel="Löschen"
           needsNetwork
@@ -390,7 +421,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
       ) : null}
       {dialog === 'discard' ? (
         <ConfirmDialog
-          title="Änderungen an der Reise verwerfen?"
+          title="Änderungen verwerfen?"
           confirmLabel="Verwerfen"
           cancelLabel="Weiter bearbeiten"
           needsNetwork={false}

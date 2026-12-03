@@ -74,8 +74,7 @@ const GROUPS: { title: string; options: NewOption[] }[] = [
   {
     title: 'Verwalten',
     options: [
-      // "Urlaub oder Reise" once spec 0080 is built.
-      { value: 'neu-reise', label: 'Reise', icon: 'calendar-off' },
+      { value: 'neu-reise', label: 'Urlaub oder Reise', icon: 'calendar-off' },
       { value: 'neu-reisetasche', label: 'Reisetasche', icon: 'luggage', typing: true },
       { value: 'neu-artikel', label: 'Artikel', icon: 'package', typing: true },
     ],

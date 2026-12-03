@@ -3,6 +3,7 @@ import {
   choreDueState,
   choreMemberIds,
   choreNextDate,
+  choreReasons,
   choreTurnLabel,
   daysBetween,
   flexibleProgress,
@@ -108,6 +109,16 @@ export function ChoreRow(props: ChoreRowProps) {
               {dueText}
             </Text>
           ) : null}
+          {choreReasons(chore, today, away).map((reason) => (
+            <Text
+              key={reason.key}
+              variant="caption"
+              color="muted"
+              testID={`chore-${chore.id}-reason-${reason.key}`}
+            >
+              {reason.text}
+            </Text>
+          ))}
           {flexible && !props.paused ? (
             <DueBar value={progress} label={flexibleBarLabel(progress)} />
           ) : null}

@@ -5,7 +5,7 @@ import {
   entryCountRole,
   entryKindRole,
   lineTooltip,
-  stripeText,
+  stripeLabel,
   type TripStripe,
   householdItemTitle,
   type HouseholdRowItem,
@@ -91,7 +91,7 @@ export function stripeA11y(
   hasPackingList = false,
 ): string {
   return [
-    `${stripeWho(stripe, membersById)} unterwegs`,
+    `${stripeWho(stripe, membersById)} ${stripe.kind === 'holiday' ? 'im Urlaub' : 'unterwegs'}`,
     stripe.draft ? 'Entwurf' : undefined,
     stripe.note,
     dateRangeLabel(stripe.from, stripe.to),
@@ -116,7 +116,7 @@ export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
 }
 
 /**
- * One trip as a stripe: badges, note and end ("(E) Urlaub Mallorca · bis Mo 4.1."), the bag
+ * One trip as a stripe: badges, kind, note and end ("(E) Reise · Mallorca · bis Mo 4.1."), the bag
  * icon when it has a packing list. A tap opens its trip (spec 0012, AC-016, AC-046).
  */
 export function TripStripeView(props: {
@@ -134,7 +134,7 @@ export function TripStripeView(props: {
   const { stripe, data } = props;
   const colors = useStripeColors(stripe, data.membersById);
   const draft = stripe.draft ? 'Entwurf · ' : '';
-  const text = `${draft}${stripeText(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
+  const text = `${draft}${stripeLabel(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
   const testID = props.testID ?? `trip-stripe-${stripe.tripId}`;
   const packing = data.hasPackingList(stripe);
   return (
@@ -142,8 +142,8 @@ export function TripStripeView(props: {
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={stripeA11y(stripe, data.membersById, packing)}
-      accessibilityHint="Seite der Reise öffnen"
-      ref={ariaRef({ 'aria-description': 'Seite der Reise öffnen' })}
+      accessibilityHint="Eintrag öffnen"
+      ref={ariaRef({ 'aria-description': 'Eintrag öffnen' })}
       onPress={() => props.onPress(stripe)}
       style={(state) => ({
         flexDirection: 'row',
@@ -377,6 +377,26 @@ export function HouseholdDay(props: {
         if (!item) return null;
         const checked = check.isChecked(chore);
         const people = <People ids={item.memberIds} data={props.data} />;
+        // Why it stands on this day (spec 0080, REQ-003): written out in the day window; the narrow
+        // columns show a symbol and say it on hover.
+        const reasons = item.reasons?.join('\n');
+        const narrow = props.compact || props.peopleBelow;
+        const detail = props.peopleBelow ? (
+          reasons ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {people}
+              <View testID={`chore-occ-${item.key}-moved`}>
+                <Icon name="alarm-clock" size={14} color="muted" />
+              </View>
+            </View>
+          ) : (
+            people
+          )
+        ) : reasons && !narrow ? (
+          <Text variant="caption" color="muted" testID={`chore-occ-${item.key}-reasons`}>
+            {reasons}
+          </Text>
+        ) : undefined;
         return (
           <RowTransition key={item.key}>
             <KindLine
@@ -396,10 +416,15 @@ export function HouseholdDay(props: {
                 />
               }
               trailing={props.peopleBelow ? undefined : people}
-              detail={props.peopleBelow ? people : undefined}
+              detail={detail}
               onPress={() => props.onOpenChore(chore.id)}
               tooltip={lineTooltip('chore', householdItemTitle(item))}
-              accessibilityLabel={`${householdItemTitle(item)}, Details`}
+              hoverText={reasons}
+              accessibilityLabel={[
+                householdItemTitle(item),
+                ...(item.reasons ?? []),
+                'Details',
+              ].join(', ')}
               testID={`chore-occ-${item.key}`}
             />
           </RowTransition>

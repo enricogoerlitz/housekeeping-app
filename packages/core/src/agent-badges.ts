@@ -31,7 +31,7 @@ export const AGENT_BADGES: readonly AgentBadge[] = [
   {
     slug: 'planen',
     label: AGENT_BADGE_LABELS.planen,
-    line: 'Kalender und Reisen im Blick: was ansteht, wo noch Platz ist',
+    line: 'Kalender, Urlaub und Reisen im Blick: was ansteht, wo noch Platz ist',
     keywords: ['Kalender', 'Woche', 'Wochenplan'],
   },
   {

@@ -484,6 +484,87 @@ describe('spec 0011: editing and deleting a chore', () => {
   });
 });
 
+describe('spec 0080: who moved a chore by hand', () => {
+  const postponedOf = (id: string) => choreById(id)?.postponed;
+
+  it('AC-007: "Später" sends only the date; the old day and who come from the server', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    postponeChore('chore-bad', '2026-11-21');
+    await fx.settle(nadja);
+    expect(opsOf(0)).toEqual([
+      { kind: 'patch', table: 'chores', id: 'chore-bad', changes: { next_due_on: '2026-11-21' } },
+    ]);
+    expect(postponedOf('chore-bad')).toMatchObject({ from: TODAY, by: ENRICO });
+    expect(
+      fx.nadjaData(nadja).chores.find((chore) => chore.id === 'chore-bad')?.postponed,
+    ).toMatchObject({ from: TODAY, by: ENRICO, at: expect.any(String) });
+  });
+
+  it('AC-008: "Rückgängig" of "Später" takes the reason away', async () => {
+    await fx.startEnrico();
+    const restore = snapshot();
+    postponeChore('chore-bad', '2026-11-21');
+    await fx.settle();
+    restore();
+    await fx.settle();
+    expect(choreById('chore-bad')?.nextDueOn).toBe(TODAY);
+    expect(postponedOf('chore-bad')).toBeUndefined();
+  });
+
+  it('AC-008: done clears it at once, "Rückgängig" brings it back', async () => {
+    await fx.startEnrico();
+    postponeChore('chore-bad', '2026-11-21');
+    await fx.settle();
+    const moved = postponedOf('chore-bad');
+    expect(moved).toBeDefined();
+    const restore = snapshot();
+    completeChore('chore-bad');
+    expect(postponedOf('chore-bad')).toBeUndefined();
+    await fx.settle();
+    expect(postponedOf('chore-bad')).toBeUndefined();
+    restore();
+    expect(postponedOf('chore-bad')).toEqual(moved);
+    await fx.settle();
+    expect(postponedOf('chore-bad')).toEqual(moved);
+  });
+
+  it('AC-008: skipping clears it, removing that entry brings it back', async () => {
+    await fx.startEnrico();
+    postponeChore('chore-bad', '2026-11-21');
+    await fx.settle();
+    const moved = postponedOf('chore-bad');
+    expect(moved).toBeDefined();
+    const eventId = skipChore('chore-bad');
+    expect(postponedOf('chore-bad')).toBeUndefined();
+    await fx.settle();
+    removeChoreEvent(eventId ?? '');
+    expect(postponedOf('chore-bad')).toEqual(moved);
+    await fx.settle();
+    expect(postponedOf('chore-bad')).toEqual(moved);
+  });
+
+  it('AC-008: a one-off chore keeps its reason through "Erledigt" and "Rückgängig"', async () => {
+    await fx.startEnrico();
+    updateChore('chore-gluehbirne', {
+      ...choreById('chore-gluehbirne')!,
+      recurrence: { type: 'once', date: '2026-11-30' },
+    });
+    await fx.settle();
+    postponeChore('chore-gluehbirne', '2026-12-02');
+    await fx.settle();
+    const moved = postponedOf('chore-gluehbirne');
+    expect(moved).toBeDefined();
+    const restore = snapshot();
+    completeChore('chore-gluehbirne');
+    await fx.settle();
+    restore();
+    await fx.settle();
+    expect(rejected).toEqual([]);
+    expect(postponedOf('chore-gluehbirne')).toEqual(moved);
+  });
+});
+
 describe('spec 0011: history entries', () => {
   it('AC-059: "Erledigt von" on the latest entry moves the turn; on an older one only the avatar', async () => {
     await fx.startEnrico();

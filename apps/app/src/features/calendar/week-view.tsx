@@ -156,10 +156,10 @@ function AddCell(props: { date: ISODate; slotId: Id; onAdd: WeekViewProps['onAdd
   );
 }
 
-function RowLabel(props: { children: string }) {
+function RowLabel(props: { children: string; lines?: number }) {
   return (
     <View style={{ width: LABEL_WIDTH, paddingTop: 4 }}>
-      <Text variant="smallStrong" color="muted" numberOfLines={1}>
+      <Text variant="smallStrong" color="muted" numberOfLines={props.lines ?? 1}>
         {props.children}
       </Text>
     </View>
@@ -236,7 +236,7 @@ function WeekGrid(props: WeekViewProps) {
       >
         {stripes.length > 0 ? (
           <View style={{ flexDirection: 'row', gap: 4 }} testID="week-trip-row">
-            <RowLabel>Reise</RowLabel>
+            <RowLabel lines={2}>Urlaub & Reisen</RowLabel>
             <View style={{ flex: 1, gap: 3 }}>
               {stripes.map(({ stripe, segment }) => (
                 <View key={stripe.key} style={{ position: 'relative', height: 26 }}>

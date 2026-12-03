@@ -78,7 +78,9 @@ die Packliste gespeichert und erscheint wieder, sobald es eine Reise ist. Offlin
 ## Daten
 
 `trips.kind`; `chores.postponed_from`, `postponed_by`, `postponed_at`, nur per Trigger gesetzt, nicht in der Liste
-erlaubter Felder von `apply_changes`. Personenbezogen: wer verschoben hat, sichtbar für den Haushalt.
+erlaubter Felder von `apply_changes`. Personenbezogen: wer verschoben hat, sichtbar für den Haushalt; beim Verlassen
+des Haushalts wird die Person geleert. Für „Rückgängig“ merkt sich der Verlaufseintrag den Stand davor
+(`chore_events.prev_postponed_*`) und bei einer erledigten einmaligen Aufgabe deren ID (`prev_chore_id`).
 
 ## Risiken
 
@@ -89,10 +91,44 @@ erlaubter Felder von `apply_changes`. Personenbezogen: wer verschoben hat, sicht
 | Fremder Haushalt, anon                              | RLS wie heute                                          | pgTAP        |
 | `complete_chore` löst das Verschieben-Merkmal aus   | Funktion leert die Spalten ausdrücklich                | pgTAP AC-008 |
 
+Sicherheitsprüfung über den Diff (Zugriff, Eingaben, Geheimnisse, Datenschutz, 03.12.): kein Befund ab „niedrig“.
+Hinweise, bewusst so:
+
+- `chores_mark_postponed` unterscheidet über `current_user`, ob ein Mitglied selbst schreibt oder eine
+  Domänenfunktion (Muster wie bei `packing_items`). Schlägt das je fehl, fehlt ein Grund; gefälscht werden kann keiner,
+  weil niemand Schreibrecht auf die Spalten hat.
+- `prev_chore_id` hat keinen Fremdschlüssel (die Aufgabe ist dann gelöscht). `remove_chore_event` sucht sie nur im
+  eigenen Haushalt.
+
+## Offene Fragen
+
+- OFFEN: „Rückgängig“ nach mehrmaligem „Später“ zählt als Verschieben der Person, die es tippt (Entscheidung 3: Person und
+  Tag sind die letzten). Der erste Tag bleibt richtig; liegt der alte Tag wieder an, ist der Grund weg.
+- OFFEN: Jede Datumsänderung von Hand zählt, auch „Nächstes Mal“ im Formular und ein früherer Tag. Ein neuer Rhythmus
+  zählt nicht.
+- OFFEN: Der Streifen nennt die Art auch vor einer Notiz wie „Urlaub Mallorca“ („Reise · Urlaub Mallorca“); steht die
+  Art schon in der Notiz („Dienstreise Hamburg“), nicht doppelt.
+- OFFEN: In den schmalen Spalten der Woche (Desktop) steht ein Wecker-Symbol, der Grund kommt beim Zeigen und im
+  Fenster der Aufgabe; am Handy und im Tages-Fenster steht er ausgeschrieben.
+- OFFEN: Ohne eigenen Tag wartet eine fast fällige flexible Aufgabe: „Wartet: Enrico ist auf Reise bis …“.
+
 ## Umsetzung
 
-- [ ] 1. Migration, Trigger, pgTAP, Sync-Felder (`db-change`)
-- [ ] 2. Core: Art in `trips.ts`, Aufgaben, „Woche füllen“, Hinweise (AC-003–AC-005)
-- [ ] 3. Oberfläche und Texte, Agent-Instruktion, Glossar (AC-001, AC-002, AC-009)
-- [ ] 4. Gründe an Aufgaben (AC-006–AC-008)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+- [x] 1. Migration, Trigger, pgTAP, Sync-Felder (`db-change`)
+- [x] 2. Core: Art in `trips.ts`, Aufgaben, „Woche füllen“, Hinweise (AC-003–AC-005)
+- [x] 3. Oberfläche und Texte, Agent-Instruktion, Glossar (AC-001, AC-002, AC-009)
+- [x] 4. Gründe an Aufgaben (AC-006–AC-008)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+
+## Nachweis (03.12.2026)
+
+- Rot gezeigt: `holidays_and_postponed_chores.test.sql` (Spalte fehlt, 0 von 53), 11 Core-Tests und `chore-reasons`, 5
+  Backend-Tests. Danach grün.
+- `pnpm exec supabase test db`: 68 Dateien, 3005 Tests grün; Migration lokal nur mit `migration up` angewendet.
+- `pnpm format:check && pnpm check && pnpm build:web` grün.
+- Dev-Server, Desktop 1440×900 hell und Handy-Viewport 390×844 dunkel mit einer eigenen Testaufgabe (Fr 11.12., fest bei
+  Enrico): AC-001, AC-003, AC-006 bis AC-009, „Zur Reise ›“, Hinweis „Reise geändert · 1 Aufgabe verschiebt sich“.
+- e2e `rundgang-urlaub-reise-0080.spec.ts` (eigener Haushalt, `E2E_SKIP_RESET=1`) grün. Die übrigen e2e-Dateien sind nur auf die
+  neuen Texte angepasst und laufen in der Suite vor dem Release.
+- Core/pgTAP/Backend: AC-002 bis AC-009, fremder Haushalt, abgemeldet, gefälschtes `postponed_by`, ungültige Art.
+- Kein neuer `CACHE_VERSION`, kein `min_app_version`, kein Foundry-Agent deployt (die Pipeline übernimmt das).

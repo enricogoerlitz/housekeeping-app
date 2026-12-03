@@ -187,6 +187,16 @@ describe('fillWeek (REQ-014)', () => {
     expect(rows.find((row) => row.date === '2026-12-01')?.notes).toContain('Nadja ist weg');
   });
 
+  it('REQ-002 (0080): a holiday at home leaves every evening to fill, nobody is away', () => {
+    const holidays = [...TRIPS, trip('2026-12-01', '2026-12-01', [nadja.id])].map((one) => ({
+      ...one,
+      kind: 'holiday' as const,
+    }));
+    const { rows, skipped } = fillWeek(input(), holidays, WISHES);
+    expect(skipped).toEqual([{ date: '2026-12-03', reason: 'schon belegt' }]);
+    expect(rows.find((row) => row.date === '2026-12-01')?.notes).not.toContain('Nadja ist weg');
+  });
+
   it('days to leave free, past days and a range over a week are the code’s, not the model’s', () => {
     const result = fillWeek(input(), [], {
       from: '2026-11-26',

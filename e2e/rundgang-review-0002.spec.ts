@@ -71,7 +71,7 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
-    await expect(tid(page, 'trips-period-empty')).toContainText('Keine Reisen in diesem Zeitraum.');
+    await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');
     await tid(page, 'trips-period-all').click();
     await expect(tid(page, `trip-${HAMBURG}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=abc');
@@ -94,7 +94,7 @@ test.describe('REQ-004: a trip as a draft', () => {
     await expect(tid(page, 'trip-draft-badge')).toBeVisible();
     await tid(page, 'trip-draft').click();
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText('Reise bestätigt');
+    await expect(toastMessage(page)).toHaveText(/^Reise bestätigt/);
     await expect(tid(page, 'trip-draft-badge')).toHaveCount(0);
   });
 
@@ -302,7 +302,7 @@ test.describe('REQ-008: trips act only on chores', () => {
     await open(page, '/reisen?fenster=neu-reise');
     await expect(tid(page, 'trip-effect-note')).not.toContainText('Wer isst mit');
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText('Reise eingetragen');
+    await expect(toastMessage(page)).toHaveText(/^Reise eingetragen/);
     await expect(tid(page, 'trip-sheet')).toHaveCount(0);
   });
 });

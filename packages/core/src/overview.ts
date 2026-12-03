@@ -1,4 +1,4 @@
-import { stripesOn, tripEndLabel, tripStripes } from './trips';
+import { stripeLabel, stripesOn, tripEndLabel, tripStripes } from './trips';
 import { dayKinds, entryKindRole, monthName, type KindRole } from './calendar';
 import { dueChores, householdAwayNotice } from './chore-schedule';
 import {
@@ -232,7 +232,8 @@ function joinNames(names: string[]): string {
 /**
  * The quiet lines about trips on the shown day (AC-007, Offene Frage 2 e): "Nadja · Urlaub
  * Mallorca · bis Do 26.11.", without a note "Nadja ist unterwegs bis Do 26.11."; several people
- * "Enrico und Vera sind unterwegs …", the whole household "Alle …". One line per stripe.
+ * "Enrico und Vera sind unterwegs …", the whole household "Alle …"; a holiday "Nadja hat Urlaub
+ * bis …" (spec 0080). One line per stripe.
  */
 export function tripLines(input: { trips: Trip[]; members: Member[]; date: ISODate }): TripLine[] {
   const { members, date } = input;
@@ -246,9 +247,13 @@ export function tripLines(input: { trips: Trip[]; members: Member[]; date: ISODa
     const end = tripEndLabel(stripe.to);
     const plural = stripe.household || stripe.memberIds.length > 1;
     const text =
-      stripe.note !== undefined
-        ? `${who} · ${stripe.note} · ${end}`
-        : `${who} ${plural ? 'sind' : 'ist'} unterwegs ${end}`;
+      stripe.kind === 'holiday'
+        ? stripe.note !== undefined
+          ? `${who} · ${stripeLabel(stripe)} · ${end}`
+          : `${who} ${plural ? 'haben' : 'hat'} Urlaub ${end}`
+        : stripe.note !== undefined
+          ? `${who} · ${stripe.note} · ${end}`
+          : `${who} ${plural ? 'sind' : 'ist'} unterwegs ${end}`;
     return { key: stripe.key, memberIds: stripe.household ? [] : stripe.memberIds, text };
   });
 }

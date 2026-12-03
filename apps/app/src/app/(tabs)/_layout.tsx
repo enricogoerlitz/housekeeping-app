@@ -111,7 +111,7 @@ export default function TabsLayout() {
           {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
           <Tabs.Screen name="verwalten" options={{ title: 'Verwalten', ...page }} />
           <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen', ...page }} />
-          <Tabs.Screen name="reisen" options={{ title: 'Reisen', ...page }} />
+          <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen', ...page }} />
           <Tabs.Screen name="(artikel)" options={{ title: 'Artikel', ...page }} />
           <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche', ...page }} />
           <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten', ...page }} />

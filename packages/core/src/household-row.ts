@@ -1,4 +1,11 @@
 import {
+  choreReasons,
+  postponedReason,
+  standInReason,
+  tripReason,
+  type ChoreReason,
+} from './chore-reasons';
+import {
   canDoChoreOn,
   choreIsPaused,
   choreMemberIds,
@@ -28,6 +35,8 @@ export interface HouseholdRowItem {
   status: 'done' | 'open' | 'planned';
   /** Flexible chores: "etwa", drawn dashed. */
   approximate: boolean;
+  /** Why it stands on this day (spec 0080, REQ-003); undefined when nothing moved it. */
+  reasons?: string[];
   /** A done item's entry in the history, to take it back (spec 0035, REQ-001). */
   eventId?: Id;
 }
@@ -56,18 +65,23 @@ function isOpenToday(chore: Chore, today: ISODate, away: ChoreAway): boolean {
   return stored !== undefined && stored <= today && canDoChoreOn(chore, today, away);
 }
 
+interface FutureDate {
+  date: ISODate;
+  scheduled: ISODate;
+  memberIds: Id[];
+  reasons: ChoreReason[];
+}
+
+const withReasons = (reasons: ChoreReason[]) =>
+  reasons.length > 0 ? { reasons: reasons.map((reason) => reason.text) } : {};
+
 /**
  * The days a chore shows up after today up to `to`, each moved to its first free day, with who
  * does it. The rhythm goes on as if it was done on that day by that person, so dates of a trip
  * that land on the same day show once (AC-034, AC-048).
  */
-function futureDates(
-  chore: Chore,
-  today: ISODate,
-  to: ISODate,
-  away: ChoreAway,
-): { date: ISODate; scheduled: ISODate; memberIds: Id[] }[] {
-  const result: { date: ISODate; scheduled: ISODate; memberIds: Id[] }[] = [];
+function futureDates(chore: Chore, today: ISODate, to: ISODate, away: ChoreAway): FutureDate[] {
+  const result: FutureDate[] = [];
   let date = storedDueOn(chore);
   if (date === undefined) return result;
   let current: Chore = chore;
@@ -82,14 +96,24 @@ function futureDates(
       chore.recurrence.type === 'flexible'
         ? addDays(doneOn, Math.max(1, Math.floor(chore.recurrence.everyDays)))
         : nextDueAfter(scheduled, doneOn);
-    current = { ...current, nextDueOn: date, nextAssigneeId };
+    // Only the stored date was moved by hand, not the dates after it.
+    current = { ...current, nextDueOn: date, nextAssigneeId, postponed: undefined };
   };
   // Due or overdue and done today: the rhythm goes on from today (OFFEN in spec 0010's plan).
   if (date <= today && isOpenToday(chore, today, away)) advance(today);
   for (let step = 0; step < MAX_STEPS && date !== undefined; step++) {
     const shown = firstFreeDay(current, date > today ? date : addDays(today, 1), away);
     if (shown > to) break;
-    result.push({ date: shown, scheduled: date, memberIds: avatarsOn(current, shown, away) });
+    result.push({
+      date: shown,
+      scheduled: date,
+      memberIds: avatarsOn(current, shown, away),
+      reasons: [
+        postponedReason(current, today, away),
+        tripReason(current, date, shown, today, away),
+        standInReason(current, shown, today, away),
+      ].flatMap((reason) => reason ?? []),
+    });
     advance(shown);
   }
   return result;
@@ -127,6 +151,7 @@ export function householdRow(input: {
         memberIds: avatarsOn(chore, today, away),
         status: 'open',
         approximate: false,
+        ...withReasons(choreReasons(chore, today, away)),
       });
     }
   }
@@ -157,7 +182,7 @@ export function householdRow(input: {
     for (const chore of chores) {
       if (chore.recurrence.type === 'asNeeded') continue;
       const approximate = chore.recurrence.type === 'flexible';
-      for (const { date, scheduled, memberIds } of futureDates(chore, today, to, away)) {
+      for (const { date, scheduled, memberIds, reasons } of futureDates(chore, today, to, away)) {
         if (date < from || choreIsPaused(chore, date)) continue;
         planned.push({
           date,
@@ -170,6 +195,7 @@ export function householdRow(input: {
             memberIds,
             status: 'planned',
             approximate,
+            ...withReasons(reasons),
           },
         });
       }

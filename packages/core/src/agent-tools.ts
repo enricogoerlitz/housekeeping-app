@@ -1059,6 +1059,9 @@ const CALENDAR_SORTS: Record<string, Sort> = {
   },
 };
 
+/** Spec 0080, REQ-001: "Urlaub" is off but at home; only a "Reise" makes people away. */
+const tripKindName = (kind: unknown) => (kind === 'holiday' ? 'Urlaub' : 'Reise');
+
 function tripsIn(data: ToolData, from: string, to: string) {
   const members = data.rows.trip_members ?? [];
   return (data.rows.trips ?? [])
@@ -1075,6 +1078,7 @@ function tripsIn(data: ToolData, from: string, to: string) {
         data,
       ),
       draft: row.draft === true,
+      kind: tripKindName(row.kind),
     }));
 }
 
@@ -1123,7 +1127,7 @@ const calendar: ListTool = {
       'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
     ),
     read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
-    read('trips', 'id,from_on,to_on,note,draft'),
+    read('trips', 'id,from_on,to_on,note,draft,kind'),
     read('trip_members', 'id,trip_id,member_id'),
     read('chores', 'id,title,room,next_due_on,next_assignee_id'),
   ],
@@ -1499,6 +1503,7 @@ const TRIP_FIELDS = {
   note: 'Notiz',
   people: 'wer',
   draft: 'Entwurf',
+  kind: 'Art',
   days: 'Tage',
 };
 const TRIP_SORTS: Record<string, Sort> = {
@@ -1511,7 +1516,7 @@ const TRIP_SORTS: Record<string, Sort> = {
 };
 
 const listTrips: ListTool = {
-  label: 'Liest eure Reisen',
+  label: 'Liest Urlaub & Reisen',
   params: {
     ...paging(TRIP_FIELDS, TRIP_SORTS, AGENT_TOOL_LIMITS.maxLimit),
     upcoming: { type: 'boolean', description: 'laufende und kommende' },
@@ -1519,11 +1524,11 @@ const listTrips: ListTool = {
     to: { type: 'date', description: 'überschneidet sich mit dem Zeitraum bis' },
   },
   fields: TRIP_FIELDS,
-  defaultFields: ['from_on', 'to_on', 'note', 'people', 'draft'],
+  defaultFields: ['from_on', 'to_on', 'note', 'people', 'draft', 'kind'],
   sorts: TRIP_SORTS,
   defaultSort: 'from_on',
   reads: () => [
-    read('trips', 'id,from_on,to_on,note,draft'),
+    read('trips', 'id,from_on,to_on,note,draft,kind'),
     read('trip_members', 'id,trip_id,member_id'),
   ],
   items: (data) =>

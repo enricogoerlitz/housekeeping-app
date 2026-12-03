@@ -133,7 +133,7 @@ const SECTION_LABEL: Record<Origin, string> = {
   liste: 'Liste',
   haushalt: 'Haushalt',
   verwalten: 'Verwalten',
-  reisen: 'Reisen',
+  reisen: 'Urlaub & Reisen',
   agent: 'Agent',
 };
 

@@ -48,7 +48,7 @@ const MANAGE_GROUPS: ManageGroup[] = [
       },
       {
         key: 'trips',
-        label: 'Reisen',
+        label: 'Urlaub & Reisen',
         icon: 'calendar-off',
         href: '/reisen',
         route: 'reisen',
