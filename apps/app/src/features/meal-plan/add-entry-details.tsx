@@ -23,8 +23,8 @@ import {
   type TimeOfDay,
 } from '@housekeeping/core';
 import { Button, Chip, ChoiceChips, Stack, Text, TextField, TimeField } from '@housekeeping/ui';
-import { useState, type ComponentRef, type Dispatch, type Ref } from 'react';
-import { ScrollView, View, type TextInput } from 'react-native';
+import { useState, type Dispatch } from 'react';
+import { ScrollView, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
@@ -170,8 +170,6 @@ export function AddEntryDetails(props: {
   onSave: () => void;
   /** Spec 0041, REQ-003: "Rhythmus" of an activity with a day; spec 0071 REQ-007: also recipes and restaurants. */
   repeat?: { value: RepeatDraft; onChange: (next: RepeatDraft) => void };
-  /** "Was gibt es?" of "Freier Text", which takes the cursor within the tap that chose it. */
-  textRef?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   const { state, dispatch, context, slots, reminder } = props;
   const entries = usePlanEntries();
@@ -277,7 +275,6 @@ export function AddEntryDetails(props: {
           placeholder="z. B. Essen bei Oma"
           error={state.error}
           autoFocus={!state.text}
-          inputRef={props.textRef}
           returnKeyType="done"
           onSubmitEditing={props.onSave}
           testID="add-entry-text"

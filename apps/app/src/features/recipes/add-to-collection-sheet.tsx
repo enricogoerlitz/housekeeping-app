@@ -12,6 +12,7 @@ import {
   type Recipe,
 } from '@housekeeping/core';
 import {
+  focusAfterChange,
   Icon,
   KIND_ICONS,
   List,
@@ -22,7 +23,8 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -40,6 +42,7 @@ export function AddToCollectionSheet(props: { recipe: Recipe; onClose: () => voi
   const collectionRecipes = useCollectionRecipes();
   const choices = collectionChoices(recipe.id, recipes, collectionRecipes);
   const [creating, setCreating] = useState(false);
+  const titleField = useRef<ComponentRef<typeof TextInput>>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | undefined>();
 
@@ -124,7 +127,7 @@ export function AddToCollectionSheet(props: { recipe: Recipe; onClose: () => voi
             }}
             onSubmitEditing={createNew}
             error={error}
-            autoFocus
+            inputRef={titleField}
             testID="add-to-collection-title"
           />
         ) : (
@@ -132,10 +135,16 @@ export function AddToCollectionSheet(props: { recipe: Recipe; onClose: () => voi
             title="Neue Sammlung"
             leading={<Icon name="plus" size={18} color="accent" />}
             disabled={online.disabled}
-            onPress={() => {
-              setCreating(true);
-              setError(undefined);
-            }}
+            // The name takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+            onPress={() =>
+              focusAfterChange(
+                () => {
+                  setCreating(true);
+                  setError(undefined);
+                },
+                () => titleField.current,
+              )
+            }
             testID="add-to-collection-new"
           />
         )}

@@ -33,9 +33,8 @@ import {
   type PlanSuggestion,
   type SelectionItem,
 } from '@housekeeping/core';
-import { focusAfterChange, Sheet, Text, toast, type SheetAction } from '@housekeeping/ui';
-import { useReducer, useRef, useState, type ComponentRef } from 'react';
-import type { TextInput } from 'react-native';
+import { Sheet, Text, toast, type SheetAction } from '@housekeeping/ui';
+import { useReducer, useState } from 'react';
 
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
 import { useTakeFromSelection } from '@/features/selection/use-take-from-selection';
@@ -115,15 +114,9 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     context,
     firstSlotId: [...slots].sort((a, b) => a.sort - b.sort)[0]?.id,
   });
-  // "Freier Text" shows "Was gibt es?": the cursor goes there within the tap (code review 03.12.).
-  const textField = useRef<ComponentRef<typeof TextInput>>(null);
   const choose = (next: AddEntryChoice) => {
-    const change = () => {
-      dispatch(chooseAction(next));
-      reminder.reset();
-    };
-    if (next.kind === 'text') focusAfterChange(change, () => textField.current);
-    else change();
+    dispatch(chooseAction(next));
+    reminder.reset();
   };
   // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
   const takeFromSelection = useTakeFromSelection();
@@ -319,7 +312,6 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           online={online}
           onSave={save}
           repeat={{ value: repeat, onChange: setRepeat }}
-          textRef={textField}
         />
       ) : (
         <AddEntrySearch

@@ -14,6 +14,7 @@ import {
 import {
   Button,
   Chip,
+  focusAfterChange,
   Icon,
   List,
   ListRow,
@@ -24,7 +25,15 @@ import {
   TextField,
   useTheme,
 } from '@housekeeping/ui';
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Platform, ScrollView, View, type TextInput } from 'react-native';
 
 import { useArticleSearch } from './article-search';
@@ -77,6 +86,18 @@ export function IngredientLinesField(props: IngredientLinesFieldProps) {
   // Escape hides the chips until the text changes (AC-010).
   const [hiddenFor, setHiddenFor] = useState<string | undefined>();
   const [picking, setPicking] = useState<string | undefined>();
+  // The article search of the row just opened takes the cursor within the tap (code review 03.12.).
+  const pickField = useRef<ComponentRef<typeof TextInput>>(null);
+  const togglePicking = (key: string) => {
+    if (picking === key) {
+      setPicking(undefined);
+      return;
+    }
+    focusAfterChange(
+      () => setPicking(key),
+      () => pickField.current,
+    );
+  };
   // The window closes on Escape's keyup (react-native-web's Modal); one that hid the chips must not.
   const escaped = useRef(false);
 
@@ -202,7 +223,8 @@ export function IngredientLinesField(props: IngredientLinesFieldProps) {
                 line={line}
                 picked={props.picks.has(linePickKey(line.typed))}
                 open={picking === line.key}
-                onToggle={() => setPicking(picking === line.key ? undefined : line.key)}
+                onToggle={() => togglePicking(line.key)}
+                pickRef={pickField}
                 onPick={(article) => pick(line.typed, article)}
                 testID={`${props.testID}-preview-${index}`}
               />
@@ -238,6 +260,7 @@ function PreviewRow(props: {
   open: boolean;
   onToggle: () => void;
   onPick: (article: DraftArticle | undefined) => void;
+  pickRef: Ref<ComponentRef<typeof TextInput>>;
   testID: string;
 }) {
   const { line } = props;
@@ -263,7 +286,12 @@ function PreviewRow(props: {
       />
       {props.open ? (
         <Revealed>
-          <PickArticle typed={line.typed} onPick={props.onPick} testID={`${props.testID}-pick`} />
+          <PickArticle
+            typed={line.typed}
+            onPick={props.onPick}
+            inputRef={props.pickRef}
+            testID={`${props.testID}-pick`}
+          />
           {props.picked ? (
             <Button
               label="Wie getippt"
@@ -295,6 +323,7 @@ function Revealed(props: { children: ReactNode }) {
 function PickArticle(props: {
   typed: string;
   onPick: (article: DraftArticle) => void;
+  inputRef: Ref<ComponentRef<typeof TextInput>>;
   testID: string;
 }) {
   const [query, setQuery] = useState(props.typed);
@@ -307,7 +336,7 @@ function PickArticle(props: {
       label="Artikel"
       placeholder="Artikel suchen oder anlegen"
       clearLabel="Suche leeren"
-      autoFocus
+      inputRef={props.inputRef}
       enterSelects
       hits={search.hits}
       onSelect={(key) => {
