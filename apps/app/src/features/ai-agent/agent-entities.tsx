@@ -1,5 +1,16 @@
-import { useAgentProposalData, usePhoto, useRecipeImage } from '@housekeeping/api';
-import type { Activity, AgentExtra, Recipe, Restaurant } from '@housekeeping/core';
+import {
+  useAgentProposalData,
+  usePhoto,
+  useRatingAverages,
+  useRecipeImage,
+} from '@housekeeping/api';
+import {
+  formatAverage,
+  type Activity,
+  type AgentExtra,
+  type Recipe,
+  type Restaurant,
+} from '@housekeeping/core';
 import { MediaCard, ScrollRow, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
 import { View } from 'react-native';
 
@@ -73,13 +84,6 @@ function RecipeCard(props: { recipe: Recipe; testID: string }) {
   );
 }
 
-const stars = (ratings: Record<string, number>) => {
-  const values = Object.values(ratings);
-  if (values.length === 0) return '';
-  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-  return `★ ${average.toLocaleString('de-DE', { maximumFractionDigits: 1 })}`;
-};
-
 function PlaceEntityCard(props: {
   place: Restaurant | Activity;
   kind: 'restaurant' | 'activity';
@@ -88,8 +92,10 @@ function PlaceEntityCard(props: {
   const { place, kind } = props;
   const photo = usePhoto(place.photoPath, 'thumb');
   const open = useAgentOpen();
+  // Spec 0079: the average of the lists, visits included.
+  const average = useRatingAverages().get(place.id);
   const meta = [
-    stars(place.ratings),
+    average === undefined ? '' : `★ ${formatAverage(average)}`,
     kind === 'restaurant' ? ((place as Restaurant).cuisine ?? '') : '',
     kind === 'activity' && (place as Activity).remembered ? 'Gemerkt' : '',
   ]

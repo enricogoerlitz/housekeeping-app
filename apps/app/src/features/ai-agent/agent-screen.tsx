@@ -1,4 +1,9 @@
-import { loadPhotoFromAddress, useAiChats, useAppView } from '@housekeeping/api';
+import {
+  loadPhotoFromAddress,
+  useActiveHouseholdId,
+  useAiChats,
+  useAppView,
+} from '@housekeeping/api';
 import {
   addBadge,
   AGENT_LIMITS,
@@ -9,6 +14,7 @@ import {
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
+  type Id,
 } from '@housekeeping/core';
 import {
   Button,
@@ -46,6 +52,7 @@ import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useAddressedId } from '@/lib/addressed';
 import { copyText } from '@/lib/clipboard';
 import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
@@ -88,7 +95,31 @@ const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'wal
 
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
+/**
+ * Spec 0075, AC-021: a link to a chat of another own household switches to that one, like the links
+ * to entries. Each household has its own page of the agent; a person who changes the household
+ * herself leaves its chat, and the old address must not send her back.
+ */
 export function AgentScreen() {
+  const { params, replace } = usePageParams('ki-agent');
+  const chats = useAiChats();
+  const household = useActiveHouseholdId();
+  const [before, setBefore] = useState(household);
+  const [left, setLeft] = useState<Id | undefined>();
+  if (before !== household) {
+    setBefore(household);
+    setLeft(chats.some((entry) => entry.id === params.chat) ? undefined : params.chat);
+  }
+  const leaving = left !== undefined && left === params.chat;
+  useEffect(() => {
+    if (leaving) replace({ chat: undefined });
+  }, [leaving, replace]);
+  const chatId = leaving ? undefined : params.chat;
+  const switching = useAddressedId('aiChats', chatId) === 'switching';
+  return <AgentPage key={household} chatId={switching ? undefined : chatId} />;
+}
+
+function AgentPage(props: { chatId: Id | undefined }) {
   const address = usePageParams('ki-agent');
   const { params } = address;
   const view = useAppView();
@@ -117,7 +148,7 @@ export function AgentScreen() {
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
   const chats = useAiChats();
-  const chat = useAgentChat(params.chat, (chatId) => address.replace({ chat: chatId }));
+  const chat = useAgentChat(props.chatId, (chatId) => address.replace({ chat: chatId }));
   // Until the server names a new chat, the title it will give it: else the header grows a line
   // later and moves the message just sent.
   const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;

@@ -208,6 +208,9 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
   );
   const close = useCallback(
     (patch: PageParams<K>) => {
+      // A second tap before the browser went back (a quick double tap on ✕ or beside the window)
+      // would go back once more, out of the page.
+      if (closingWindow) return;
       if (ownWindowOnTop()) {
         closingWindow = true;
         window.history.back();
