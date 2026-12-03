@@ -647,6 +647,10 @@ test('spec 0069, AC-013: a name nobody knows says so under the button instead of
   page,
 }) => {
   const a = chatRow('Fotos 0069');
+  const photo = await readFile(PHOTO);
+  await page.route('**/functions/v1/fetch-image', (route) =>
+    route.fulfill({ contentType: 'application/octet-stream', body: photo }),
+  );
   await openAgent(page);
   await ask(page, 'Zeig echte Bilder');
   await pushEvents(page, 0, [
