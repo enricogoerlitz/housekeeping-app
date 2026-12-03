@@ -618,6 +618,17 @@ az cognitiveservices account deployment create -g <gruppe> -n msf-n8n-ai \
   `search-embeddings` (App-Start, Öffnen des Agent, Knopf) und in `ai-agent` vor jeder Suche. Kein Job, kein Trigger.
 - Nach einem Release füllt sich die Tabelle beim ersten Öffnen von selbst. Von Hand, auch zum Prüfen (`--status`):
   `node scripts/with-env.mjs pnpm exec tsx scripts/search-embeddings.mts --household "<Name>" --target <project-ref>`.
+- **Nach der ersten Vorschau und nach dem ersten Release einmal prüfen** (die Migration legt die Tabelle leer an):
+  1. Angemeldet Einstellungen → KI öffnen, „Jetzt aktualisieren“ tippen. Am Ende muss links und rechts dieselbe Zahl
+     stehen, in der Produktion zuletzt „808 von 808 aktuell“ (die Zahl der Rezepte, Sammlungen, Restaurants und
+     Aktivitäten des Haushalts), und es darf kein „Letzter Fehler“ da sein. Jeder Haushalt zählt für sich.
+  2. Den AI Agent öffnen: Unter dem Titel steht keine Zeile mehr.
+  3. Im Agent „Haben wir eine Gemüselasagne?“ fragen: Im Schritt „Sucht in euren Daten“ steht „Nach Bedeutung und Wörtern
+     gesucht“. „Nur nach Wörtern gesucht“ heißt: Die Einbettung der Frage ist gescheitert, dann ins Log von `ai-agent` sehen
+     (`search_by_words_only`).
+  4. Ein Rezept umbenennen und im Agent unter dem neuen Namen suchen; danach ist der Stand wieder vollständig.
+  5. Bleibt der Stand stehen: Fehlercode in Einstellungen → KI lesen. `foundry_401` oder `foundry_404` heißt, dass Schlüssel
+     oder Adresse nicht zu `msf-n8n-ai` gehören oder dort die Bereitstellung fehlt.
 - Nachsehen: Einstellungen → KI, oder im Log der Function `search_embeddings_failed` mit dem Code (`foundry_429`,
   `foundry_500`, `timeout`). Nach drei Fehlversuchen mit demselben Text ruht ein Eintrag; „Jetzt aktualisieren“ beginnt neu.
 - Anderes Modell: neue Bereitstellung, beide Konstanten ändern (`DEPLOYMENT`, `SEARCH_MODEL`); alle Einträge gelten dann

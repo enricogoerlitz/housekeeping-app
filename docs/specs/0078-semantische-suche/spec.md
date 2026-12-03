@@ -227,7 +227,7 @@ Pizzen mit Rucola und etwas dazu folgen.
 
 ## Offene Fragen
 
-- **OFFEN 1 — Knopf und aufgegebene Einträge:** AC-009 sagt „nicht noch einmal versucht, bis sich sein Text ändert“. Bei einem
+- **Entschieden (Koordinator, 03.12.2026) — Knopf und aufgegebene Einträge:** AC-009 sagt „nicht noch einmal versucht, bis sich sein Text ändert“. Bei einem
   längeren Azure-Ausfall wären nach drei Auslösern alle Einträge für immer aufgegeben. Gebaut: Die stillen Auslöser halten
   sich an AC-009, der Knopf (und das Skript) nimmt auch aufgegebene Einträge und gibt ihnen drei neue Versuche.
 - **OFFEN 2 — Versuche zählen beim Reservieren**, nicht beim Fehler. So ist auch ein abstürzender Aufruf begrenzt. Ein
@@ -238,7 +238,7 @@ Pizzen mit Rucola und etwas dazu folgen.
 - **OFFEN 5 — Vor der Suche wartet der Agent höchstens 5 s** auf das Nachziehen; es läuft dann im Hintergrund zu Ende.
 - **OFFEN 6 — Regeltexte:** Der Stand der Suche ist ein dritter Abruf, den es nur online gibt (neben Versionsprüfung und
   Chat-Nachrichten), und `search_embeddings` ist eine weitere Ausnahme im Schema `private`. AGENTS.md (Regeln 4 und 5) und
-  `.claude/rules/31-sync.md` nennen beides noch nicht. Enrico entscheidet über die Ergänzung; hier wurden sie nicht geändert.
+  `.claude/rules/31-sync.md` nennen beides noch nicht. Der Koordinator klärt die Ergänzung mit Enrico; hier wurden sie nicht geändert.
 
 ## Nachweis (03.12.2026)
 

@@ -1216,6 +1216,26 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(content[0]!.text).toContain('Heute im Haushalt: Samstag, 2026-11-28 (Europe/Berlin)');
   });
 
+  it('spec 0069, AC-009: the note of a search without the agent goes into the context block', async () => {
+    const { deps, state } = setup();
+    const searches = [
+      {
+        kind: 'recipe',
+        query: 'Lasagne',
+        found: [{ title: 'Klassische Lasagne', url: 'https://www.chefkoch.de/1' }],
+        created: [{ kind: 'recipe', id: CHAT_ID, name: 'Klassische Lasagne' }],
+      },
+    ];
+    await events(await handler(send({ chatId: CHAT_ID, searches }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content as {
+      text: string;
+    }[];
+    expect(content[0]!.text).toContain(`Rezept „Klassische Lasagne“ (id ${CHAT_ID})`);
+    expect(content[1]!.text).toBe('Romantisch in Mitte');
+    const four = Array.from({ length: 4 }, () => searches[0]);
+    expect((await handler(send({ chatId: CHAT_ID, searches: four }), deps)).status).toBe(400);
+  });
+
   it('REQ-005: photos go as input_image, a PDF as input_file; a body over the limit is 413', async () => {
     const { deps, state } = setup();
     const jpeg = `data:image/jpeg;base64,${'A'.repeat(64)}`;

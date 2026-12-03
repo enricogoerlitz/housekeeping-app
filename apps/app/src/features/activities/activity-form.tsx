@@ -51,6 +51,7 @@ import { ActivityIconField, ActivityKindField } from './activity-kind-field';
 import { ACTIVITY_ICON } from './activity-photo';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { usePlaceWebFill, type WebPlace } from '@/features/web-search/place-web-fill';
+import type { WebTake } from '@/features/web-search/web-search-panel';
 
 /** activities_name_length. */
 const ACTIVITY_NAME_MAX_LENGTH = 120;
@@ -452,6 +453,8 @@ export function ActivityFormSheet(props: {
   activity?: Activity;
   /** "Im Web suchen" of an empty search: the name, searched at once (spec 0076, REQ-007). */
   webSearch?: string;
+  /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
+  taken?: WebTake;
   onClose: () => void;
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
@@ -523,6 +526,7 @@ export function ActivityFormSheet(props: {
     onApply: form.applyWeb,
     onLink: form.changeLink,
     searchNow: props.webSearch !== undefined,
+    taken: props.taken,
     testID: 'activity-web',
   });
   return (
@@ -557,7 +561,7 @@ export function ActivityFormSheet(props: {
           form={form}
           // Only a new one starts typing; an existing one opens calm, without the keyboard coming
           // up while the window slides in (Nachklick 27.11., Ruckeln).
-          autoFocus={!editing && props.webSearch === undefined}
+          autoFocus={!editing && props.webSearch === undefined && props.taken === undefined}
           {...(editing ? {} : { nameAction: web.nameButton, onNameSearch: web.searchName })}
           onOpenExisting={(existing) => {
             props.onClose();

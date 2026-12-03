@@ -7,6 +7,7 @@ import {
 import {
   addBadge,
   AGENT_LIMITS,
+  agentSearchOf,
   chatTitle,
   imageAddress,
   imageLink,
@@ -14,6 +15,7 @@ import {
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
+  type AgentSearchSlug,
   type Id,
 } from '@housekeeping/core';
 import {
@@ -69,12 +71,14 @@ import { clearDraftPhoto } from './agent-draft-photo';
 import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
+import { AgentSearchResult } from './agent-search-result';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
 import { SearchIndexLine } from './search-index';
 import { useAgentChat } from './use-agent-chat';
+import { useChatSearches } from './use-chat-searches';
 
 // Spec 0066 "KI-Agent" (ADR-0018), since spec 0067 the one household agent: its own page — a tab
 // in "KI zuerst", otherwise from ⊞ → "Agent" or ✨ of "Restaurants" and "Aktivitäten" (with the
@@ -174,6 +178,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
     // Not when the new chat only gets its id.
     if (chatOfBadges !== undefined) setBadges(undefined);
   }
+  // Spec 0069, REQ-005: the text goes to the app's web search, not to the agent.
+  const searches = useChatSearches(chat);
+  const [searchCommand, setSearchCommand] = useState<AgentSearchSlug | undefined>();
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   // Preview feedback 28.11.: the turn of the person's message being edited (ChatGPT's way).
   const [editing, setEditing] = useState<number | undefined>();
@@ -229,6 +236,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
     // After the room below the question is laid out.
     requestAnimationFrame(() => pin(exchange.current));
   }, [lastTurn, question, pin, toBottom]);
+  const newestSearch = searches.entries[searches.entries.length - 1];
+  const searchIsLast =
+    newestSearch !== undefined && newestSearch.after === turns[turns.length - 1]?.key;
+  const newestSearchId = newestSearch?.id;
+  useEffect(() => {
+    if (newestSearchId) requestAnimationFrame(() => pin(exchange.current));
+  }, [newestSearchId, pin]);
   // The keyboard opening, or the field growing over the chat (spec 0075, REQ-010), keeps the end in
   // view when the chat stood there (UI review 27.11.).
   const [fieldHeight, setFieldHeight] = useState(0);
@@ -266,16 +280,29 @@ function AgentPage(props: { chatId: Id | undefined }) {
       badges,
       attachments: attachments.map((entry) => entry.attachment),
       previews: attachments.map(previewOf),
+      searches: searches.notes(editing !== undefined || lastTurn?.status !== 'done'),
       ...(editing !== undefined ? { editTurn: editing } : {}),
     };
     chat.send(trimmed, NO_PLACE, extras);
     clearInput();
   };
+  /** The composer's text: to the agent, or with a search command to the web search (AC-008). */
+  const submit = () => {
+    if (!searchCommand) {
+      send(text);
+      return;
+    }
+    if (!text.trim() || chat.busy || online.disabled) return;
+    searches.start(searchCommand, text);
+    setSearchCommand(undefined);
+    setText('');
+    if (!finePointer) input.current?.blur();
+  };
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
     value: text,
     onChangeText: setText,
-    onSend: () => send(text),
+    onSend: submit,
   });
 
   // AC-005: the badge and the cursor behind it in one tap, so iOS opens the keyboard too. A "/re"
@@ -370,12 +397,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const newChat = () => {
     chat.reset();
     clearInput();
+    searches.clear();
+    setSearchCommand(undefined);
     // Spec 0075, AC-029: what was opened belongs to the old chat.
     setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
   // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -408,7 +438,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
           testID="agent-more"
         />
       ) : null}
-      {chat.chatId || turns.length > 0 ? (
+      {inChat ? (
         narrow ? (
           <IconButton
             icon="message-square-plus"
@@ -449,7 +479,6 @@ function AgentPage(props: { chatId: Id | undefined }) {
       ) : null}
     </View>
   );
-  const inChat = chat.chatId !== undefined || turns.length > 0;
   const header = (
     <>
       <ScreenHeader
@@ -505,7 +534,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
   const editable = !disabled && !atLimit;
   const tooLong = text.trim().length > AGENT_LIMITS.message;
-  const ready = (text.trim() !== '' || attachments.length > 0 || dictation.pending) && !tooLong;
+  const ready =
+    (text.trim() !== '' || (attachments.length > 0 && !searchCommand) || dictation.pending) &&
+    !tooLong;
   // The chat runs under the floating field (REQ-010): its hints stand on glass of their own.
   const hasHints =
     disabled ||
@@ -646,6 +677,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
           }}
           badges={badges}
           onBadges={setBadges}
+          search={searchCommand}
+          onSearch={setSearchCommand}
           attachments={attachments}
           onRemoveAttachment={(key) =>
             setAttachments((current) => current.filter((entry) => entry.key !== key))
@@ -659,7 +692,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
           preparing={preparing}
           dictation={dictation}
           editable={editable}
-          placeholder={inChat ? 'Nachfragen …' : 'Nachricht'}
+          placeholder={
+            searchCommand
+              ? agentSearchOf(searchCommand).placeholder
+              : inChat
+                ? 'Nachfragen …'
+                : 'Nachricht'
+          }
           onSubmit={dictation.send}
           inputRef={input}
           trailing={
@@ -673,8 +712,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
               />
             ) : (
               <IconButton
-                icon="send"
-                label="Senden"
+                icon={searchCommand ? 'search' : 'send'}
+                label={searchCommand ? 'Suchen' : 'Senden'}
                 variant="filled"
                 disabled={disabled || preparing || atLimit || !ready}
                 hint={disabled ? OFFLINE_AGENT_HINT : undefined}
@@ -741,7 +780,19 @@ function AgentPage(props: { chatId: Id | undefined }) {
               exchange.current = node;
             }}
             // AC-030: a short answer leaves room under it, so its question can stand at the top.
-            roomBelow={live ? chatScroll.room : 0}
+            roomBelow={live || searchIsLast ? chatScroll.room : 0}
+            inserts={searches.entries.map((search, index) => ({
+              key: search.id,
+              after: search.after,
+              node: (
+                <AgentSearchResult
+                  search={search}
+                  onFound={searches.onFound}
+                  onTaken={searches.onTaken}
+                  testID={`agent-search-${index}`}
+                />
+              ),
+            }))}
             onFollowUp={send}
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}

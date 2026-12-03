@@ -14,7 +14,9 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   personLinks,
+  parseReadPageArgs,
 } from './agent-proposals';
+import { proposalStep } from './ai-agent';
 
 const empty = {
   target: null,
@@ -466,5 +468,27 @@ describe('personLinks (security check 28.11.)', () => {
   });
   it('without any text of the person every link is dropped', () => {
     expect(personLinks(['https://a.de'], [])).toEqual({ allowed: [], dropped: ['https://a.de'] });
+  });
+});
+
+describe('read_page (spec 0069, REQ-016)', () => {
+  it('takes one https address and nothing else', () => {
+    const args = (url: unknown) => parseReadPageArgs(JSON.stringify({ url }));
+    expect(args('https://rezepte.example/curry?x=1')).toBe('https://rezepte.example/curry?x=1');
+    for (const bad of ['http://a.example/', 'javascript:alert(1)', 'https://', 7, undefined])
+      expect(args(bad)).toBeUndefined();
+    expect(args(`https://a.example/${'x'.repeat(3000)}`)).toBeUndefined();
+    expect(parseReadPageArgs('kaputt')).toBeUndefined();
+  });
+
+  it('its step names the host, and says when it was not readable', () => {
+    const args = JSON.stringify({ url: 'https://www.rezepte.example/curry' });
+    expect(proposalStep('read_page', args, '{"url":"x"}', 't1')).toMatchObject({
+      label: 'Liest eine Seite',
+      detail: 'rezepte.example',
+    });
+    expect(proposalStep('read_page', args, '{"error":"page_unreadable"}', 't1')?.detail).toBe(
+      'rezepte.example nicht lesbar',
+    );
   });
 });
