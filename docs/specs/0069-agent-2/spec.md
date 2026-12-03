@@ -373,6 +373,9 @@ Die offenen Aufgaben, gebündelt; Enrico gibt Pakete einzeln frei. Reihenfolge =
   / "chicken breast" darf nie scheitern), Prompt Shields (Jailbreak und indirekt) bleiben an. Geht es nicht, bleibt es so. REQ-022: `db reset` (lokal) und der Vorschau-Seed
   bekommen deutlich mehr erfundene Daten (Rezepte mit Zutaten, Restaurants, Aktivitäten, Kalender über Monate).
 
+- Freigabe 03.12. (Enrico): AG6–AG9 und der Rest von AG10, alles im nächsten Release. Modellvergleich (Entscheidung 9):
+  Zahlen zur Vorschau, bis zu Enricos Entscheidung bleibt `gpt-5.6-luna`; zusätzlich messen: `gpt-6-luna`, `gpt-6.1-terra`.
+
 ## Nachweis
 
 - AG1, Schutzfilter (01.12.): Richtlinie `housekeeping-relaxed` (Hass/Sexuelles erst ab „hoch“, Prompt Shields an;
