@@ -73,6 +73,7 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { useOpenActivity } from '@/features/activities/navigation';
+import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
@@ -107,8 +108,6 @@ function Label(props: { children: string }) {
 /** The names of the fields in "Nicht gespeichert: Was gibt es?" (REQ-009). */
 const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz', notes: 'Notiz' } as const;
 type TypedField = keyof typeof FIELD_NAMES;
-
-const zutaten = (count: number) => (count === 1 ? '1 Zutat' : `${count} Zutaten`);
 
 /**
  * The window of one entry in the plan (spec 0021): everything chosen when planning can be changed
@@ -387,7 +386,7 @@ export function EntrySheet(props: {
     toast.show({
       message:
         taken > 0
-          ? `${title} entfernt · ${zutaten(taken)} von der Liste genommen`
+          ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
           : `„${title}“ entfernt`,
     });
   };
@@ -776,7 +775,7 @@ export function EntrySheet(props: {
         >
           <Text testID="entry-remove-message">
             {[
-              `Für ${share.label} stehen ${zutaten(share.articles)} auf der Einkaufsliste.`,
+              `Für ${share.label} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
               lostStarsText(entry),
             ]
               .filter(Boolean)

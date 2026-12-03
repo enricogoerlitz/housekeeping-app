@@ -4,6 +4,7 @@ import {
   changeEaters,
   MAX_GUESTS,
   portionsFor,
+  servingsLabel,
   stepPortions,
   type Id,
   type Member,
@@ -80,9 +81,6 @@ export function EaterPicker(props: {
     </View>
   );
 }
-
-export const portionsText = (portions: number) =>
-  portions === 1 ? '1 Portion' : `${portions} Portionen`;
 
 /** One counter: "−", the value, "+". */
 function Counter(props: {
@@ -170,7 +168,7 @@ export function PortionFields(props: {
             />
           ))}
           <Text variant="small" color="muted" testID={`${props.testID}-portions-value`}>
-            {portionsText(state.portions)}
+            {servingsLabel(state.portions)}
           </Text>
         </>
       )}
