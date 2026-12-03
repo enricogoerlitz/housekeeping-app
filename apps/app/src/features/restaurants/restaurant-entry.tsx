@@ -3,7 +3,7 @@ import type { Id, Restaurant } from '@housekeeping/core';
 import { Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
 
-import { CornerToggle } from '@/features/shell/corner-toggle';
+import { FavoriteToggle } from '@/features/shell/corner-toggle';
 import { AverageRating } from '@/features/shell/household-rating';
 import {
   ListEntry,
@@ -12,7 +12,6 @@ import {
   useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 
@@ -32,14 +31,9 @@ type RestaurantEntryProps = {
 
 /** The heart at the top right of a card or tile: tap toggles without opening (spec 0041, AC-017). */
 function RestaurantHeart(props: { restaurantId: Id; isFavorite: boolean; overlay?: boolean }) {
-  const online = useOnlineOnly();
   return (
-    <CornerToggle
-      icon="heart"
-      label={props.isFavorite ? 'Favorit' : 'Als Favorit markieren'}
+    <FavoriteToggle
       active={props.isFavorite}
-      disabled={online.disabled}
-      hint={online.hint}
       overlay={props.overlay}
       onPress={() => toggleRestaurantFavorite(props.restaurantId)}
       testID={`restaurant-${props.restaurantId}-favorite`}

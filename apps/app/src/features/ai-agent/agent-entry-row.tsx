@@ -1,11 +1,10 @@
-import { useActivityKindsById, useArticlesById, useRatingAverages } from '@housekeeping/api';
+import { useArticlesById, useRatingAverages } from '@housekeeping/api';
 import type { Activity, Recipe, Restaurant } from '@housekeeping/core';
 import { Photo, PhotoCollage, Row, Text, useTheme } from '@housekeeping/ui';
 import { View } from 'react-native';
 
-import { ActivityToggles } from '@/features/activities/activity-entry';
+import { ActivityToggles, useActivityLine } from '@/features/activities/activity-entry';
 import { ActivityPhoto } from '@/features/activities/activity-photo';
-import { activityPlaceLine } from '@/features/activities/labels';
 import { COLLECTION_BADGE, RecipeToggles, useCardMedia } from '@/features/recipes/recipe-grid';
 import { RecipeCardMeta } from '@/features/recipes/recipe-meta';
 import { restaurantMeta } from '@/features/restaurants/labels';
@@ -93,15 +92,14 @@ function RestaurantContent(props: { restaurant: Restaurant; titleLines: number }
 }
 
 function ActivityContent(props: { activity: Activity; titleLines: number }) {
-  const kindsById = useActivityKindsById();
   const { activity } = props;
-  const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
+  const line = useActivityLine(activity);
   return (
     <>
       <ActivityPhoto activity={activity} size="thumb" width={ROW_PHOTO} height={ROW_PHOTO} />
       <PlaceText
         place={activity}
-        line={[kind?.name, activityPlaceLine(activity)].filter(Boolean).join(' · ')}
+        line={line}
         titleLines={props.titleLines}
       />
     </>
