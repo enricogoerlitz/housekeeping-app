@@ -68,6 +68,7 @@ import {
   type PickedAttachment,
 } from './agent-attachments';
 import { clearDraftPhoto } from './agent-draft-photo';
+import { ContinuedLink, ContinueHint, HandoverCard, useHandover } from './agent-handover';
 import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
@@ -172,11 +173,19 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // here, else what her last message of the chat went with.
   const [chosen, setBadges] = useState<AgentBadgeSlug[] | undefined>();
   const badges = chosen ?? chat.turns.findLast((turn) => turn.role === 'user')?.badges ?? [];
+  // Spec 0075, REQ-018: "im neuen Chat weitermachen" takes the command and what stands in the field.
+  const handing = useHandover(chat.chatId, (made) => {
+    setBadges(badges);
+    setOpened(undefined);
+    address.replace({ chat: made });
+  });
+  /** No message goes: the agent answers, or the handover is being written. */
+  const occupied = chat.busy || handing.running;
   const [chatOfBadges, setChatOfBadges] = useState(chat.chatId);
   if (chatOfBadges !== chat.chatId) {
     setChatOfBadges(chat.chatId);
     // Not when the new chat only gets its id.
-    if (chatOfBadges !== undefined) setBadges(undefined);
+    if (chatOfBadges !== undefined && chat.chatId !== handing.made) setBadges(undefined);
   }
   // Spec 0069, REQ-005: the text goes to the app's web search, not to the agent.
   const searches = useChatSearches(chat);
@@ -277,7 +286,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
 
   const send = (message: string) => {
     const trimmed = message.trim();
-    if ((!trimmed && attachments.length === 0) || chat.busy || preparing) return;
+    if ((!trimmed && attachments.length === 0) || occupied || preparing) return;
     if (online.disabled || trimmed.length > AGENT_LIMITS.message) return;
     const extras = {
       badges,
@@ -301,7 +310,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
       send(text);
       return;
     }
-    if (!text.trim() || chat.busy || online.disabled) return;
+    if (!text.trim() || occupied || online.disabled) return;
     searches.start(searchCommand, text);
     setSearchCommand(undefined);
     setText('');
@@ -413,6 +422,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
     setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
+  };
+  const openChat = (chatId: Id) => {
+    address.replace({ chat: chatId });
+    if (chatId !== chat.chatId) setBadges(undefined);
   };
   const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
   // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
@@ -538,6 +551,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
     longChat(
       turns.length,
       turns.reduce((sum, turn) => sum + turn.text.length, 0),
+      turns.reduce((sum, turn) => sum + (turn.attachments ?? 0), 0),
     );
   // Preview feedback 28.11.: typing goes on while the agent answers; sending waits for its end
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
@@ -614,25 +628,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
                 {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
               </Text>
             ) : null}
-            {atLimit ? (
-              <Text variant="small" color="muted" testID="agent-limit-hint">
-                Dieser Chat ist lang geworden – starte einen neuen.
-              </Text>
-            ) : long && !disabled ? (
+            {(atLimit || long) && !disabled ? (
               // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
               // costs less.
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
-                  Langer Chat – ein neuer antwortet schneller und günstiger.
-                </Text>
-                <Button
-                  label="Neuer Chat"
-                  variant="link"
-                  size="sm"
-                  onPress={newChat}
-                  testID="agent-long-new"
-                />
-              </View>
+              <ContinueHint full={atLimit} handing={handing} answering={chat.busy} />
             ) : null}
             {editing !== undefined ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -726,7 +725,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
                 icon={searchCommand ? 'search' : 'send'}
                 label={searchCommand ? 'Suchen' : 'Senden'}
                 variant="filled"
-                disabled={disabled || preparing || atLimit || !ready}
+                disabled={disabled || preparing || atLimit || handing.running || !ready}
                 hint={disabled ? OFFLINE_AGENT_HINT : undefined}
                 onPress={dictation.send}
                 testID="agent-send"
@@ -785,6 +784,14 @@ function AgentPage(props: { chatId: Id | undefined }) {
               )}
             </View>
           ) : null}
+          {chat.handover ? (
+            <HandoverCard
+              key={chat.chatId}
+              chat={chat}
+              handover={chat.handover}
+              onOpenChat={openChat}
+            />
+          ) : null}
           <AgentMessages
             turns={turns}
             onExchange={(node) => {
@@ -792,26 +799,45 @@ function AgentPage(props: { chatId: Id | undefined }) {
             }}
             // AC-030: a short answer leaves room under it, so its question can stand at the top.
             roomBelow={live || searchIsLast ? chatScroll.room : 0}
-            inserts={searches.entries.map((search, index) => ({
-              key: search.id,
-              after: search.after,
-              node: (
-                <AgentSearchResult
-                  search={search}
-                  onFound={searches.onFound}
-                  onTaken={searches.onTaken}
-                  testID={`agent-search-${index}`}
-                />
+            inserts={[
+              ...turns.flatMap((turn, index) =>
+                turn.continuedIn
+                  ? [
+                      {
+                        key: `continued-${turn.key}`,
+                        after: turn.key,
+                        node: (
+                          <ContinuedLink
+                            chatId={turn.continuedIn}
+                            onOpen={openChat}
+                            testID={`agent-continued-${index}`}
+                          />
+                        ),
+                      },
+                    ]
+                  : [],
               ),
-            }))}
+              ...searches.entries.map((search, index) => ({
+                key: search.id,
+                after: search.after,
+                node: (
+                  <AgentSearchResult
+                    search={search}
+                    onFound={searches.onFound}
+                    onTaken={searches.onTaken}
+                    testID={`agent-search-${index}`}
+                  />
+                ),
+              })),
+            ]}
             onFollowUp={send}
-            followUpsEnabled={!disabled && !chat.busy && !atLimit}
+            followUpsEnabled={!disabled && !occupied && !atLimit}
             onAnswer={answerSurvey}
             onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
-            onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
+            onEdit={!disabled && !occupied && !atLimit ? startEdit : undefined}
             onRetry={
-              !disabled && !chat.busy && !atLimit
+              !disabled && !occupied && !atLimit
                 ? (index) => chat.retry(index, NO_PLACE)
                 : undefined
             }
@@ -824,8 +850,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             activeChatId={chat.chatId}
             onOpen={(chatId) => {
               address.close({ fenster: undefined });
-              address.replace({ chat: chatId });
-              if (chatId !== chat.chatId) setBadges(undefined);
+              openChat(chatId);
             }}
             onDeleted={(chatId) => {
               if (chatId === chat.chatId) newChat();

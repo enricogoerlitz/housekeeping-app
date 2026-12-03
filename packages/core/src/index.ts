@@ -116,5 +116,6 @@ export * from './agent-apply';
 export * from './agent-markdown';
 export * from './agent-resume';
 export * from './agent-survey';
+export * from './agent-handover';
 export * from './selection';
 export * from './filter-words';

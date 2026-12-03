@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AgentHandoverSchema, continuedInOf, HandoverTextsSchema } from './agent-handover';
 import {
   AGENT_IMAGE_SUBJECTS,
   AGENT_PROPOSAL_LIMITS,
@@ -27,7 +28,7 @@ import { RecipeDraftReplySchema } from './ai-contract';
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
 // `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
-// agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -88,9 +89,13 @@ export const AGENT_BADGE_LABELS: Record<AgentBadgeSlug, string> = {
  */
 const AGENT_LONG_CHAT_MESSAGES = 30;
 const AGENT_LONG_CHAT_CHARS = 150_000;
+/** Spec 0075, decision 6: every later answer reads the photos again. */
+const AGENT_LONG_CHAT_PHOTOS = 40;
 
-export const longChat = (messages: number, chars: number): boolean =>
-  messages >= AGENT_LONG_CHAT_MESSAGES || chars >= AGENT_LONG_CHAT_CHARS;
+export const longChat = (messages: number, chars: number, photos = 0): boolean =>
+  messages >= AGENT_LONG_CHAT_MESSAGES ||
+  chars >= AGENT_LONG_CHAT_CHARS ||
+  photos >= AGENT_LONG_CHAT_PHOTOS;
 
 /** Spec 0069, REQ-028: the messages a chat opens with, and those each step back brings. */
 export const AGENT_PAGE_MESSAGES = 20;
@@ -413,6 +418,8 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     blocks: z.literal(true).optional(),
     /** Spec 0069, REQ-027: as in `send`. */
     surveys: z.literal(true).optional(),
+    /** Spec 0075, REQ-018: the app shows the handover of a chat and where it goes on. */
+    handover: z.literal(true).optional(),
     /**
      * Spec 0069, REQ-028: the newest messages only, or those before the cursor of an earlier reply.
      * Without it (2026.11.7) the newest 200, without ids and cursor.
@@ -431,6 +438,13 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     householdId: Uuid,
     chatId: Uuid,
     answerId: Uuid,
+  }),
+  /** Spec 0075, REQ-018: "im neuen Chat weitermachen" and, before its first message, "Ändern". */
+  z.strictObject({ action: z.literal('handover'), householdId: Uuid, chatId: Uuid }),
+  HandoverTextsSchema.extend({
+    action: z.literal('edit_handover'),
+    householdId: Uuid,
+    chatId: Uuid,
   }),
 ]);
 
@@ -1338,6 +1352,8 @@ export const AgentMessageSchema = z.strictObject({
   extras: z.array(AgentExtraSchema).max(MAX_EXTRAS),
   /** Spec 0069, REQ-026: only for a client that asks for it (`load` with `blocks`). */
   blocks: z.array(AgentBlockSchema).max(MAX_BLOCKS).optional(),
+  /** Spec 0075, REQ-018: after this message the chat was handed over to that one. */
+  continuedIn: Uuid.optional(),
 });
 export type AgentMessage = z.infer<typeof AgentMessageSchema>;
 
@@ -1347,6 +1363,8 @@ export const AgentLoadReplySchema = z.strictObject({
   before: ItemId.optional(),
   /** With the newest page: the whole chat counts as long (`longChat`), not only what is shown. */
   long: z.literal(true).optional(),
+  /** Spec 0075, REQ-018: with the page that reaches the beginning of a continued chat. */
+  handover: AgentHandoverSchema.optional(),
 });
 export type AgentLoadReply = z.infer<typeof AgentLoadReplySchema>;
 
@@ -1400,6 +1418,8 @@ export function messagesFromItems(
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
     surveys?: boolean;
+    /** Spec 0075, REQ-018: where the chat goes on in another one. */
+    handover?: boolean;
   } = {},
 ): AgentMessage[] {
   const messages: AgentMessage[] = [];
@@ -1430,7 +1450,11 @@ export function messagesFromItems(
     const item = record(raw);
     if (!item) continue;
     const type = str(item.type);
-    if (type === 'message' && item.role === 'user') {
+    const continued = options.handover ? continuedInOf(item) : undefined;
+    if (continued) {
+      const last = messages.at(-1);
+      if (last) last.continuedIn = continued;
+    } else if (type === 'message' && item.role === 'user') {
       const parts = list(item.content).map(record);
       const text = parts
         .map((part) => (part?.type === 'input_text' ? str(part.text) : undefined) ?? '')
@@ -1598,7 +1622,11 @@ export function messagesFromItems(
   }
   return messages.filter(
     (message) =>
-      message.role === 'user' || message.text || message.cards.length || message.extras.length,
+      message.role === 'user' ||
+      message.text ||
+      message.cards.length ||
+      message.extras.length ||
+      message.continuedIn,
   );
 }
 

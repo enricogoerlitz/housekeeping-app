@@ -242,7 +242,7 @@ Fotos gehen nicht mit. Die Karte lässt sich bis zur ersten Nachricht ändern. A
 **Risiko:** Text aus Fotos oder Webseiten könnte als „Anweisung“ in die Übergabe rutschen. Übernommen wird nur, was in
 einer eigenen Textnachricht von Enrico oder Nadja steht (Test: Anweisung in einem Foto kommt nicht in die Karte).
 
-- [ ] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt
+- [x] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt (Modelllauf; mit dem echten Agent: OFFEN, siehe Nachweis)
 
 ## Nachtrag 03.12.2026 (Enrico, freigegeben): keine Tagesbegrenzungen
 
@@ -465,3 +465,32 @@ Tests: `agent-proposals.test.ts` (3, rot gezeigt), `handler.test.ts` (5, rot gez
 - Weitermachen ohne Anhang („mach mit dem anderen Rezept auf dem Foto weiter“): Foundry gibt die Fotos nicht zurück, der
   Agent liest sie selbst aus dem Chat und schreibt Zutaten und Schritte in den Wunsch (`photos_only_in_chat`); im Test alle
   Zutaten richtig. Grenze: 2.000 Zeichen Wunsch, ein sehr langes Rezept wird dort gekürzt (OFFEN).
+
+**Aufgabe 9, Übergabe (03.12.2026).** Rot zuerst: `agent-handover.test.ts` (26, Modul fehlte), `handover.test.ts` der
+Function (14), `agent-handover.backend.test.ts` (5), `rundgang-agent-uebergabe-0075.spec.ts` (8 Fälle, Handy und Desktop;
+mit dem alten `agent-screen.tsx` 7 rot, danach alle grün).
+
+- Ablauf: „Im neuen Chat weitermachen“ ruft `ai-agent` mit `action: 'handover'`. Die Function hält den alten Chat wie eine
+  Antwort (sonst `chat_busy`), liest die ganze Conversation und ruft **einmal** das Entwurfsmodell
+  (`FOUNDRY_LLM_DEPLOYMENT`, nicht den Agent), legt dann erst Conversation mit der Übergabe als erstem Eintrag und Zeile an
+  und hängt im alten Chat den Verweis an. Scheitert etwas davor, gibt es keinen neuen Chat (AC-039).
+- Entscheidung 7: Das Modell nennt je Anweisung Nachricht, erste und letzte Wörter; den Text dazwischen schneidet
+  `quotedInstructions` aus der Nachricht. Zitate, die in keiner eigenen Nachricht stehen (Antworten, Werkzeug-Ausgaben,
+  Webseiten, Fotos, [KONTEXT]-Hinweise der App), fallen weg. Ersetzte Stellen nennt es mit der neueren Nachricht; die
+  Function schneidet sie als „[…]“ heraus (AC-037), nur wenn die neuere selbst mitgeht.
+- „Angelegt“ sind Rezeptentwürfe und vorgeschlagene Orte des Chats, die der Haushalt jetzt unter dem Namen hat (wie die
+  Karten im Chat), aus einer früheren Übergabe nach ID; der Rest steht unter „Offen“.
+- Die Übergabe ist ein [KONTEXT]-Eintrag in fester Form (jede Textzeile hinter „> “); `load` mit `handover: true` gibt
+  sie mit der ersten Seite zurück, die Nachricht vor dem Verweis trägt `continuedIn`. 2026.11.7 und der kommende Release
+  fragen nicht danach und sehen einen Chat ohne die Karte (Test).
+- Ändern geht bis zur ersten Nachricht (`edit_handover`); Herkunft und „Angelegt“ ändert nur die App.
+- Bricht ein Ändern zwischen Anhängen und Löschen ab, stehen zwei Übergaben im Chat: Laden, die nächste Übergabe und das
+  Modell nehmen nur die neueste, das nächste Ändern und die erste Nachricht (ein Chat ohne Antwort) löschen die älteren.
+  Rezeptentwürfe zählen wie seit Aufgabe 8: ein Entwurf je Aufruf, `refine` mit Titel ersetzt genau diesen.
+- AC-040: 40 Anhänge zählen als langer Chat, auf Gerät und Server.
+- Echter Lauf (`tmp/handover/real.ts`, 3 Läufe, `gpt-6.1-terra`) mit Enricos `PROMPT.md`, 58 angelegten Rezepten, einer
+  Anweisung „ab jetzt ohne beilage“ in Runde 4 und Trüffelöl nur in einer Antwort: der Prompt kommt als ein Stück im
+  Wortlaut, der Beilagen-Absatz als „[…]“ heraus, „für 4 Personen“ und „ohne Beilage“ dabei, Trüffelöl nicht; 6–7 s,
+  rund 2.200 Eingabe- und 700 Ausgabe-Token.
+- `household-agent.md`: eine Ausnahme für die Anweisungen der Übergabe (sonst gilt [KONTEXT] nie als Anweisung). **OFFEN:**
+  AC-038 mit dem echten Agent und zehn neuen Fotos ist nicht geprüft (keine Bereitstellung in diesem Paket).
