@@ -4,11 +4,16 @@ import {
   searchRecipes,
   servingsLabel,
   sortRecipes,
+  storedVariants,
   type IngredientsDraft,
+  type PortionState,
   type Recipe,
 } from '@housekeeping/core';
 import { List, ListRow, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
+
+import { PortionFields } from '@/features/meal-plan/plan-fields';
+import { variantSplit } from '@/features/shopping/list-picker';
 
 import { newRowKey } from './ingredient-handover';
 
@@ -16,7 +21,8 @@ import { newRowKey } from './ingredient-handover';
  * "Aus Rezept übernehmen" in the edit mode (spec 0037, REQ-003): a recipe chosen here gives its
  * ingredients as copies into a group named like it, with its own groups below (spec 0077,
  * REQ-004), scaled to the portions of this page
- * (AC-010, AC-011); a recipe without ingredients says so (AC-012). Nothing is saved before
+ * (AC-010, AC-011); a recipe without ingredients says so (AC-012). One with variants asks first how
+ * many portions of each, with the counters of "Auf die Liste" (spec 0077, AC-011 to AC-014). Nothing is saved before
  * "Speichern" of the page.
  */
 export function CopyIngredientsSheet(props: {
@@ -30,17 +36,70 @@ export function CopyIngredientsSheet(props: {
   const articlesById = useArticlesById();
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState<string | undefined>();
+  const [split, setSplit] = useState<{ recipe: Recipe; state: PortionState }>();
   const own = recipes.filter((recipe) => recipe.kind === 'recipe');
   const hits = query.trim() ? searchRecipes(query, own, articlesById) : sortRecipes(own, 'title');
 
   const choose = (recipe: Recipe) => {
-    const copied = copyIngredientsFrom(props.draft, recipe, props.servings, newRowKey);
+    const state = variantSplit(recipe, props.servings);
+    if (state && recipe.ingredients.length > 0) setSplit({ recipe, state });
+    else copy(recipe);
+  };
+  const copy = (recipe: Recipe, state?: PortionState) => {
+    const copied = copyIngredientsFrom(
+      props.draft,
+      recipe,
+      props.servings,
+      newRowKey,
+      state && storedVariants(state),
+    );
     if ('problem' in copied) {
       setProblem(copied.problem);
       return;
     }
     props.onApply(copied.draft);
   };
+
+  if (split) {
+    return (
+      <Sheet
+        visible
+        size="m"
+        title={split.recipe.title}
+        onClose={props.onClose}
+        testID="copy-ingredients-sheet"
+        actions={{
+          cancel: {
+            label: 'Zurück',
+            onPress: () => setSplit(undefined),
+            testID: 'copy-ingredients-back',
+          },
+          primary: {
+            label: 'Übernehmen',
+            icon: 'check',
+            disabled: split.state.portions === 0,
+            hint: split.state.portions === 0 ? 'Wähle mindestens eine Portion' : undefined,
+            onPress: () => copy(split.recipe, split.state),
+            testID: 'copy-ingredients-apply',
+          },
+        }}
+      >
+        <Stack gap={12}>
+          <PortionFields
+            recipe={split.recipe}
+            state={split.state}
+            onChange={(state) => setSplit({ ...split, state })}
+            misfits={[]}
+            testID="copy-ingredients"
+          />
+          <Text variant="small" color="muted">
+            Gemeinsame Zutaten kommen einmal für alle Portionen. Bei mehreren Varianten bekommt jede
+            eine Untergruppe.
+          </Text>
+        </Stack>
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet

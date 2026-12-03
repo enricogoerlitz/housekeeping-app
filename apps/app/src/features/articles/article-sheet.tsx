@@ -50,6 +50,8 @@ import { AreaPicker } from '@/features/stores/area-picker';
 import { DIET_OPTIONS, RULE_OPTIONS, type RuleChoice } from './labels';
 import { errorMessage } from '@/features/shell/error-message';
 
+const EDIT_TITLE = 'Artikel bearbeiten';
+
 const FAILED = 'Das hat nicht geklappt.';
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 const messageOf = (error: unknown) => errorMessage(error, FAILED);
@@ -160,7 +162,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
 
-  if (!article) return { title: 'Artikel bearbeiten', body: null, footer: null };
+  if (!article) return { title: EDIT_TITLE, body: null, footer: null };
 
   const write = (action: () => void): boolean => {
     try {
@@ -567,7 +569,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     testID: 'article-done',
   };
   return {
-    title: 'Artikel bearbeiten',
+    title: EDIT_TITLE,
     body,
     footer: (
       <Row gap={10} style={{ justifyContent: 'flex-end' }}>
@@ -579,13 +581,19 @@ export function useArticleEditor(props: ArticleEditorProps): {
 }
 
 /** "Artikel bearbeiten" on phones: a medium window (AC-028). */
-export function ArticleSheet(props: ArticleEditorProps & { visible: boolean }) {
+export function ArticleSheet(
+  props: ArticleEditorProps & {
+    visible: boolean;
+    /** In place of "Artikel bearbeiten" while several are checked: "Artikel 1 von 3". */
+    title?: string;
+  },
+) {
   const editor = useArticleEditor(props);
   return (
     <Sheet
       visible={props.visible}
       size="m"
-      title={editor.title}
+      title={(editor.title === EDIT_TITLE && props.title) || editor.title}
       onClose={props.onClose}
       footer={editor.actions ? editor.windowFooter : editor.footer}
       actions={editor.actions}

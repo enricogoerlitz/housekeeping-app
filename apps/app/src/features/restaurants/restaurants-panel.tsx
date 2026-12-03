@@ -73,6 +73,7 @@ import {
   PlaceTile,
   useListView,
   useRowPhoto,
+  useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
@@ -547,13 +548,19 @@ function RestaurantHeart(props: { restaurantId: Id; isFavorite: boolean; overlay
 }
 
 /** Heart and "Auswahl" (spec 0070, REQ-002) at the top right of a row or tile. */
-function RestaurantToggles(props: { restaurantId: Id; isFavorite: boolean; overlay?: boolean }) {
+function RestaurantToggles(props: {
+  restaurantId: Id;
+  name: string;
+  isFavorite: boolean;
+  overlay?: boolean;
+}) {
   return (
     <Row gap={0}>
       <RestaurantHeart {...props} />
       <SelectionToggle
         kind="restaurant"
         itemId={props.restaurantId}
+        name={props.name}
         overlay={props.overlay}
         testID={`restaurant-${props.restaurantId}-selection`}
       />
@@ -598,7 +605,12 @@ function RestaurantTile(props: RestaurantEntryProps & BesideProps) {
         </View>
       }
       corner={
-        <RestaurantToggles restaurantId={restaurant.id} isFavorite={props.isFavorite} overlay />
+        <RestaurantToggles
+          name={restaurant.name}
+          restaurantId={restaurant.id}
+          isFavorite={props.isFavorite}
+          overlay
+        />
       }
       selected={props.selected}
       onOpenBeside={props.onOpenBeside}
@@ -620,6 +632,7 @@ function RestaurantCard(props: {
   const meta = restaurantMeta(restaurant);
   const id = restaurant.id;
   const photo = useRowPhoto(48);
+  const titleLines = useRowTitleLines();
   return (
     <View style={{ flexGrow: 1 }}>
       <ListEntry
@@ -641,7 +654,7 @@ function RestaurantCard(props: {
         />
         <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 40 }}>
           <Row gap={6}>
-            <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
+            <Text variant="rowTitle" numberOfLines={titleLines} style={{ flexShrink: 1 }}>
               {restaurant.name}
             </Text>
           </Row>
@@ -661,7 +674,7 @@ function RestaurantCard(props: {
         </View>
       </ListEntry>
       <View style={{ position: 'absolute', top: 4, right: 4 }}>
-        <RestaurantToggles restaurantId={id} isFavorite={props.isFavorite} />
+        <RestaurantToggles name={restaurant.name} restaurantId={id} isFavorite={props.isFavorite} />
       </View>
     </View>
   );

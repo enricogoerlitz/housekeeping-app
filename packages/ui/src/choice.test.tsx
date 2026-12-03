@@ -242,6 +242,19 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(within(menu).getByText('Noch keine Bewertungen')).toBeTruthy();
   });
 
+  it('a long entry gets the wide menu, so it stays on one line ("Einen Tag später · Di 15.12.")', async () => {
+    render(
+      <Menu
+        label="Später"
+        accessibilityLabel="Später"
+        options={[{ value: 'plus1', label: 'Einen Tag später · Di 15.12.' }]}
+        onChange={vi.fn()}
+      />,
+    );
+    const menu = await openMenu(screen.getByRole('button', { name: 'Später' }));
+    expect(menu.style.width).toBe('260px');
+  });
+
   it('AC-010: opened by mouse or finger, no entry takes the focus', async () => {
     const { trigger } = renderSort();
     const menu = await openMenu(trigger);

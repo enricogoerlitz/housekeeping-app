@@ -177,6 +177,8 @@ export async function stopAgentAnswer(chatId: Id, answerId: Id): Promise<void> {
 }
 
 const AGENT_DELETE_FAILED_MESSAGE = 'Löschen hat nicht geklappt – bitte noch einmal.';
+const AGENT_DELETE_BUSY_MESSAGE =
+  'Der Agent antwortet in diesem Chat noch. Lösch ihn, wenn die Antwort fertig ist.';
 
 /** AC-028, AC-029: the chat in Foundry and its row, for every device of the household. */
 export async function deleteAgentChat(chatId: Id): Promise<void> {
@@ -185,7 +187,8 @@ export async function deleteAgentChat(chatId: Id): Promise<void> {
     await householdCall((transport) => transport.agentDelete(householdId, chatId));
   } catch (error) {
     if (error instanceof OfflineError) throw error;
-    throw new Error(AGENT_DELETE_FAILED_MESSAGE);
+    const busy = error instanceof TransportError && error.code === 'chat_busy';
+    throw new Error(busy ? AGENT_DELETE_BUSY_MESSAGE : AGENT_DELETE_FAILED_MESSAGE);
   }
 }
 

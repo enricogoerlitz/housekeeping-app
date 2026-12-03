@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { contentsInBook } from './collections';
 import { parseAmount } from './amounts';
+import { groupProblem } from './ingredient-groups';
 import {
   changedSections,
   copyIngredientsFrom,
@@ -561,6 +562,121 @@ describe('"Aus Rezept übernehmen" (spec 0037, REQ-003)', () => {
       'Waffeln/Topping',
       'Waffeln',
     ]);
+  });
+
+  describe('a source with variants (spec 0077, REQ-004)', () => {
+    const lasagne = makeRecipe({
+      id: 'rec-lasagne',
+      title: 'Lasagne',
+      servings: 2,
+      variants: [
+        { id: 'v-fleisch', name: 'Fleisch', isDefault: true },
+        { id: 'v-veg', name: 'Vegetarisch', isDefault: false },
+      ],
+      ingredients: [
+        {
+          id: 'l-hack',
+          articleId: 'art-hack',
+          amount: parseAmount('300 g'),
+          shoppingRule: 'recipeAmount',
+          variantId: 'v-fleisch',
+          group: 'Soße',
+        },
+        {
+          id: 'l-platten',
+          articleId: 'art-platten',
+          amount: parseAmount('200 g'),
+          shoppingRule: 'recipeAmount',
+        },
+        {
+          id: 'l-milch',
+          articleId: 'art-milch',
+          amount: parseAmount('500 ml'),
+          shoppingRule: 'recipeAmount',
+          group: 'Béchamel',
+        },
+        {
+          id: 'l-linsen',
+          articleId: 'art-linsen',
+          amount: parseAmount('250 g'),
+          shoppingRule: 'recipeAmount',
+          variantId: 'v-veg',
+        },
+      ],
+    });
+    const copy = (fleisch: number, veg: number, source: Recipe = lasagne) => {
+      const copied = copyIngredientsFrom(pageDraft(margherita, []).ingredients, source, 4, newKey, [
+        { variantId: 'v-fleisch', portions: fleisch },
+        { variantId: 'v-veg', portions: veg },
+      ]);
+      if (!('draft' in copied)) return copied.problem;
+      expect(copied.draft.variants).toEqual([]);
+      expect(copied.draft.rows.every((row) => row.variantId === undefined)).toBe(true);
+      return copied.draft.rows.map((row) => [
+        row.article?.kind === 'article' ? row.article.articleId : '',
+        row.amountText,
+        row.group,
+      ]);
+    };
+
+    it('AC-011: several variants: common ingredients once for all portions, own ones for their own', () => {
+      expect(copy(2, 2)).toEqual([
+        ['art-platten', '400 g', 'Lasagne'],
+        ['art-milch', '1000 ml', 'Lasagne/Béchamel'],
+        ['art-hack', '300 g', 'Lasagne/Fleisch/Soße'],
+        ['art-linsen', '250 g', 'Lasagne/Vegetarisch'],
+      ]);
+      expect(copy(4, 2)).toEqual([
+        ['art-platten', '600 g', 'Lasagne'],
+        ['art-milch', '1500 ml', 'Lasagne/Béchamel'],
+        ['art-hack', '600 g', 'Lasagne/Fleisch/Soße'],
+        ['art-linsen', '250 g', 'Lasagne/Vegetarisch'],
+      ]);
+    });
+
+    it('AC-012: one variant: all in one group, another than the default is named in it', () => {
+      expect(copy(4, 0)).toEqual([
+        ['art-hack', '600 g', 'Lasagne/Soße'],
+        ['art-platten', '400 g', 'Lasagne'],
+        ['art-milch', '1000 ml', 'Lasagne/Béchamel'],
+      ]);
+      expect(copy(0, 4)).toEqual([
+        ['art-platten', '400 g', 'Lasagne (Vegetarisch)'],
+        ['art-milch', '1000 ml', 'Lasagne (Vegetarisch)/Béchamel'],
+        ['art-linsen', '500 g', 'Lasagne (Vegetarisch)'],
+      ]);
+    });
+
+    it('AC-013: no portion at all copies nothing and says so', () => {
+      expect(copy(0, 0)).toBe('Wähle mindestens eine Portion');
+    });
+
+    it('AC-014: a "/" in the name becomes „–“, deep groups are joined, every ingredient stays', () => {
+      const deep: Recipe = {
+        ...lasagne,
+        title: 'Lasagne mit einem sehr langen Namen für das große Familienfest',
+        variants: [
+          { id: 'v-fleisch', name: 'Rind/Schwein', isDefault: true },
+          { id: 'v-veg', name: 'Vegetarisch', isDefault: false },
+        ],
+        ingredients: lasagne.ingredients.map((ingredient) => ({
+          ...ingredient,
+          ...(ingredient.variantId ? { group: 'Soße/Grund' } : {}),
+        })),
+      };
+      const rows = copy(2, 2, deep);
+      if (typeof rows === 'string') throw new Error(rows);
+      expect(rows).toHaveLength(4);
+      const groups = rows.map((row) => row[2] ?? '');
+      expect(groups[2]).toMatch(/\/Rind–Schwein\/Soße – Grund$/);
+      for (const group of groups) expect(groupProblem(group)).toBeUndefined();
+      const one = copy(0, 2, deep);
+      if (typeof one === 'string') throw new Error(one);
+      for (const row of one) {
+        expect(row[2]).toContain(' (Vegetarisch)');
+        expect(groupProblem(row[2] ?? '')).toBeUndefined();
+      }
+    });
   });
 
   it('AC-012: a recipe without ingredients says so', () => {

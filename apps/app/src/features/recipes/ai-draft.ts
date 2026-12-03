@@ -62,6 +62,14 @@ export function forgetUnsavedRecipe(recipeId: Id): void {
   drafts.delete(recipeId);
 }
 
+/** Sign-out: nothing of a recipe that was never saved stays in memory, its photos included. */
+export function forgetAllUnsavedRecipes(): void {
+  askedTitles.clear();
+  unsaved.clear();
+  drafts.clear();
+  for (const recipeId of [...suggestions.keys()]) dismissPhotoSuggestions(recipeId);
+}
+
 /** The photo handed over with the draft, without taking it (the page shows it from the start). */
 export function peekAiDraftPhoto(recipeId: Id): Blob | undefined {
   return drafts.get(recipeId)?.photo;

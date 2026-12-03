@@ -24,6 +24,7 @@ import {
   ListEntry,
   OpenBesideButton,
   useRowPhoto,
+  useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -213,6 +214,7 @@ export function RecipeRow(props: {
   const { recipe } = props;
   const { contents, ...media } = useCardMedia(recipe);
   const side = useRowPhoto(ROW_PHOTO);
+  const titleLines = useRowTitleLines();
   const frame = { width: side, height: side, radius: theme.shape.radius.photo };
   const label = 'badge' in media ? `${recipe.title}, ${COLLECTION_BADGE.label}` : recipe.title;
   return (
@@ -229,7 +231,7 @@ export function RecipeRow(props: {
         <Photo {...frame} source={media.image} />
       )}
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <Text variant="rowTitle" numberOfLines={1}>
+        <Text variant="rowTitle" numberOfLines={titleLines}>
           {recipe.title}
         </Text>
         <RecipeDescription recipe={recipe} />
@@ -264,6 +266,7 @@ function RecipeToggles(props: { recipe: Recipe; overlay?: boolean }) {
       <SelectionToggle
         kind="recipe"
         itemId={recipe.id}
+        name={recipe.title}
         overlay={props.overlay}
         testID={`recipe-card-${recipe.id}-selection`}
       />

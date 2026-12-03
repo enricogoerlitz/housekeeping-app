@@ -247,7 +247,7 @@ export function renameHousehold(input: string): 'saved' | 'kept' {
  */
 export async function deleteHousehold(householdId: Id): Promise<void> {
   const name = getState().households[householdId]?.household.name ?? '';
-  const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da. Bitte mit Netz noch einmal löschen.`;
+  const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da.`;
   try {
     const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
     // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
@@ -269,7 +269,11 @@ export async function deleteHousehold(householdId: Id): Promise<void> {
     if (error.kind === 'permanent' && error.code === 'not_last_member') {
       throw new Error(NOT_LAST_MEMBER_MESSAGE);
     }
-    throw new Error(notDone);
+    throw new Error(
+      error.code === 'chat_busy'
+        ? `${notDone} Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.`
+        : `${notDone} Bitte mit Netz noch einmal löschen.`,
+    );
   }
 }
 
