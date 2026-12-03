@@ -196,8 +196,8 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 
 ## Umsetzung
 
-- [ ] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
-- [ ] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
+- [x] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
+- [x] 2. Freeze nachstellen und beheben (AC-004, AC-005), zusammen mit Spec 0069 Aufgabe 14
 - [ ] 3. Tastatur, Scrollen, Nachricht oben (AC-010–AC-014)
 - [ ] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
 - [ ] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
@@ -263,3 +263,32 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
 
 - [ ] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
 - [ ] 11. Rückbau-Migration nach dem Release
+
+## Nachweis
+
+**Aufgaben 1 und 2 (03.12.2026).** Tests: `rundgang-agent-haenger-0075.spec.ts` (15, alle vorher rot),
+`ai-agent.backend.test.ts` (4 neue, rot), `handler.test.ts` (7 neue, 6 rot), `recipe-draft.test.ts` (1, rot: 132 statt
+12 Durchgänge); die 0066/0067/0069-Agent-Rundgänge laufen weiter. `e2e/agent-fake.ts` schreibt die Antwort stückweise
+(hängend, abgerissen), was `page.route` nicht kann.
+
+- REQ-001: Der Verlauf lädt, was die Adresse zeigt; die alte Merkzahl `createdId` ist weg. Ein verlassener Chat wird
+  nicht mehr angehalten, sondern zu Ende geschrieben (Spec 0069 REQ-019) und ändert den neuen nicht.
+- REQ-002, „friert ein“ nach „Prüfen und anlegen“: **der genaue Vorgang auf Enricos iPhone ist nicht nachgestellt**, aber
+  vier Ursachen sind gemessen und behoben, die zusammen passen, weil sie direkt nach dem Speichern wirken:
+  1. Jede Entwurfskarte ging bei jeder Änderung des Bestands je Zutat den ganzen Katalog durch (Großhaushalt, zehn
+     Karten: 409 ms Rechenzeit am Mac nach einem Speichern, jetzt 28 ms; bei 6-fach gebremster CPU Blöcke von 1,2 s und
+     dreimal 0,7 s, jetzt 0,8 s für den Seitenwechsel und je 0,2–0,3 s).
+  2. Senden blieb gesperrt, bis Strom **und** Abgleich fertig waren (Pull 2–3 s verzögert: über 6 s kein Senden, jetzt
+     0,1 s). „Fertig“ gibt das Feld jetzt sofort frei, und der Server gibt den Chat vor „fertig“ frei.
+  3. „Öffnen“ zeigte das Rezept am iPhone ohne eigenen Scrollbereich (Simulator nachgestellt, Spec 0069 AC-014), und
+     „Kochen“ öffnete den Kochmodus unsichtbar unter diesem Fenster.
+  4. Die Meldung „Gespeichert“ verschluckte fünf Sekunden lang jede Wischgeste, die auf ihr begann (Simulator).
+     Dazu: Wer im Editor den Titel änderte, sah an der Karte weiter „Prüfen und anlegen“.
+- AC-005: Der Server schickt alle 15 s ein Lebenszeichen; 60 s Stille gelten als abgerissen, gemessen an der Uhr (ein
+  schlafendes iPhone zählt keine Timer). Dann holt die App die Antwort oder zeigt „Antwort unterbrochen“.
+- REQ-003: Der Eintrag neben dem Chat führt Fenster, Portionen und Variante für sich (`LocalPageParams`), nicht in der
+  Adresse.
+- Simulator (iPhone 18 Pro, echter Agent lokal): Entwurf → Speichern → sofort zurück → tippen, scrollen; „Öffnen“
+  scrollt; „Kochen“ → „Fertig“ → wieder das Rezept.
+- OFFEN: Im Fenster „Öffnen“ am Handy rollt die Kopfzeile mit ✕ mit dem Inhalt weg (wie in der Schnellansicht am
+  Desktop); zum Schließen scrollt man nach oben.

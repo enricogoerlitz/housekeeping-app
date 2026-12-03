@@ -178,6 +178,8 @@ export interface FakeAi {
   agentMessages?: (chatId: string) => AgentLoadReply['messages'];
   /** Spec 0067, AC-024: whether an answer runs in the chat; none by default. */
   agentAnswering?: (chatId: string) => boolean;
+  /** Spec 0069, REQ-019: "Antwort anhalten"; nothing ran by default. */
+  agentStop?: (chatId: string, answerId: string) => boolean;
 }
 
 interface FailureRule {
@@ -3918,6 +3920,13 @@ export function createFakeServer(): FakeServer {
           if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
             throw new TransportError('permanent', 'forbidden', 403);
           return ai.agentAnswering ? ai.agentAnswering(chatId) : false;
+        }),
+      agentStop: (householdId, chatId, answerId) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          return ai.agentStop ? ai.agentStop(chatId, answerId) : false;
         }),
       placePreview: (request) =>
         run(userId, 'web-search', () => {

@@ -1,7 +1,8 @@
 import type { Id } from '@housekeeping/core';
 import { useBreakpoint, useTheme } from '@housekeeping/ui';
+import { useIsFocused } from 'expo-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActivityDetail, type ActivityWindow } from '@/features/activities/activity-detail';
@@ -10,6 +11,7 @@ import { RecipeDetail } from '@/features/recipes/recipe-detail';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { RestaurantDetail, type RestaurantWindow } from '@/features/restaurants/restaurant-detail';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
+import { LocalPageParams } from '@/lib/url-state';
 
 // Spec 0067, decision 29 (preview 28.11.): the household's own entries opened from the chat stay
 // beside it — on the phone a window over the whole chat (closing it returns to the same place of
@@ -86,14 +88,23 @@ export function AgentOpenHost(props: { children: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [opened, setOpened] = useState<OpenTarget | undefined>();
+  // "Kochen" in the window leads to a page of its own: the window goes meanwhile and is back with
+  // the chat; it would lie over that page (spec 0075, AC-004).
+  const focused = useIsFocused();
   const close = () => setOpened(undefined);
   const detail = opened ? (
-    <Detail
+    // The details of a quick view have no scrolling of their own (spec 0069, AC-014).
+    <ScrollView
       key={`${opened.kind}-${opened.id}-${opened.again ?? 0}`}
-      target={opened}
-      onClose={close}
-      onOpen={setOpened}
-    />
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <LocalPageParams>
+        <Detail target={opened} onClose={close} onOpen={setOpened} />
+      </LocalPageParams>
+    </ScrollView>
   ) : null;
   return (
     <OpenContext.Provider value={setOpened}>
@@ -101,7 +112,7 @@ export function AgentOpenHost(props: { children: ReactNode }) {
         <>
           {props.children}
           <Modal
-            visible={opened !== undefined}
+            visible={opened !== undefined && focused}
             animationType="slide"
             onRequestClose={close}
             transparent={false}

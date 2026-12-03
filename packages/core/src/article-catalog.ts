@@ -307,16 +307,49 @@ function exactHit<T extends Article>(
   );
 }
 
+interface CatalogIndex {
+  catalog: readonly StarterCatalogEntry[];
+  byName: Map<string, CatalogHit>;
+  bySynonym: Map<string, CatalogHit>;
+}
+
+/**
+ * The index of the last catalogue per household articles (an array the cache replaces, never
+ * changes). Spec 0075, AC-004: the agent's draft cards ask for every ingredient again with every
+ * change of the cache; going through all articles and entries each time held the phone for
+ * seconds right after a recipe was saved.
+ */
+const indexes = new WeakMap<readonly Article[], CatalogIndex>();
+
+function catalogIndex(
+  articles: readonly Article[],
+  catalog: readonly StarterCatalogEntry[],
+): CatalogIndex {
+  const known = indexes.get(articles);
+  if (known?.catalog === catalog) return known;
+  const index: CatalogIndex = { catalog, byName: new Map(), bySynonym: new Map() };
+  for (const hit of catalogHits(articles, catalog)) {
+    const name = normalizeText(hit.name);
+    if (!index.byName.has(name)) index.byName.set(name, hit);
+    for (const synonym of hit.synonyms.map(normalizeText))
+      if (!index.bySynonym.has(synonym)) index.bySynonym.set(synonym, hit);
+  }
+  indexes.set(articles, index);
+  return index;
+}
+
 /**
  * The article or available starter entry whose name, else one of whose synonyms, is `name`
  * (after normalising) — the "sure" match of a pasted line, for one name (spec 0040, AC-002).
  */
-export function exactCatalogHit<T extends Article>(
+export function exactCatalogHit(
   name: string,
-  articles: readonly T[],
+  articles: readonly Article[],
   catalog: readonly StarterCatalogEntry[],
-): CatalogHit<T> | undefined {
-  return exactHit(normalizeText(name), catalogHits(articles, catalog));
+): CatalogHit | undefined {
+  const key = normalizeText(name);
+  const index = catalogIndex(articles, catalog);
+  return index.byName.get(key) ?? index.bySynonym.get(key);
 }
 
 /**

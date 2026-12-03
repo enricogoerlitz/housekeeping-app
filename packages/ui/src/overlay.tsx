@@ -963,6 +963,9 @@ export function ToastHost() {
           <View
             testID="toast"
             accessibilityRole="alert"
+            // Spec 0075, AC-004: only its button takes touches; a finger that starts scrolling on
+            // the message moves the page below, which else stood still for as long as it showed.
+            pointerEvents="box-none"
             onLayout={(event) => setToastWidth(event.nativeEvent.layout.width)}
             style={{
               flexDirection: 'row',
@@ -978,7 +981,11 @@ export function ToastHost() {
               backgroundColor: c.text,
             }}
           >
-            <Text variant="small" style={{ flexShrink: 1 }} testID="toast-message">
+            <Text
+              variant="small"
+              style={{ flexShrink: 1, pointerEvents: 'none' }}
+              testID="toast-message"
+            >
               {state.message}
             </Text>
             {state.actionLabel ? (

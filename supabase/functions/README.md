@@ -106,7 +106,7 @@ about the link or the video is logged.
 
 **`ai-agent`** (spec 0066, ADR-0018, "KI-Agent"; since spec 0067 the one household agent, ADR-0020):
 the common path (a body up to 8 MB for photos and PDF files, `AgentRequestSchema` from
-core `ai-agent.ts`, copied by `pnpm gen:edge`), membership of `householdId` (403), then one of four
+core `ai-agent.ts`, copied by `pnpm gen:edge`), membership of `householdId` (403), then one of six
 actions. `send`: the chat row under the caller's RLS **and** the conversation's metadata
 (`household_id`) must name the household (403; the Foundry key can read every conversation of the
 project), at most 20 answers per chat (409 `chat_too_long`), quota 5 units per answer, open
@@ -121,8 +121,11 @@ tokens, cards_pending, cards, sources, done, error) — never Foundry's objects,
 instructions. Every `show_suggestions` call is validated (zod), its cards enriched by one Serper
 maps search each (stars, `cid` link, photo, coordinates; nothing from the agent), and closed with a
 `function_call_output` holding that enrichment (else the next message is refused with 400). Each
-answer id is recorded (`record_ai_chat_turn`). The person's "Anhalten" closes the request and
-aborts the run; 120 s at most. `load`: the conversation's items (5 pages of 100), turned into
+answer id is recorded (`record_ai_chat_turn`). 120 s at most. A quiet stream carries a comment
+(`: ping`) every 15 s. With an `answerId` (the lease's token) the answer is written to its end when
+the app has gone (`EdgeRuntime.waitUntil`, spec 0069 REQ-019); the person's "Anhalten" is `stop`
+with that id, which aborts the run and replies once the chat is free. Without one (2026.11.7)
+closing the request aborts it. `status`: whether an answer runs in the chat. `load`: the conversation's items (5 pages of 100), turned into
 messages by core `messagesFromItems` (without the context block). `delete`: each recorded answer
 that belongs to this conversation, the conversation, then `delete_ai_chat`; a Foundry failure
 keeps the row (503). `purge`: every chat of the household, before "Haushalt endgültig löschen".

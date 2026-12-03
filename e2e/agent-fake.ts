@@ -1,0 +1,117 @@
+import type { AgentMessage, AgentStreamEvent } from '@housekeeping/core';
+import type { Page } from '@playwright/test';
+
+// Spec 0075: the edge function ai-agent inside the page, with a stream the test writes piece by
+// piece and can leave hanging, end or tear. `page.route` only answers whole bodies, so it cannot
+// show an answer that still runs, a silent connection or one lost halfway.
+
+interface FakeWindow extends Window {
+  agentFake: {
+    calls: Record<string, unknown>[];
+    streams: ReadableStreamDefaultController<Uint8Array>[];
+    /** The messages `load` answers per chat; unknown chats are empty. */
+    chats: Record<string, AgentMessage[]>;
+    /** Answers of `status`, in order; then "nothing runs". */
+    answering: boolean[];
+  };
+}
+
+/** Installs the fake before the page loads; call it before `open`. */
+export async function fakeAgent(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const own = window as unknown as FakeWindow;
+    const fake: FakeWindow['agentFake'] = { calls: [], streams: [], chats: {}, answering: [] };
+    own.agentFake = fake;
+    const real = window.fetch.bind(window);
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes('/functions/v1/ai-agent')) return real(input, init);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      fake.calls.push(body);
+      if (body.action === 'load') return json({ messages: fake.chats[String(body.chatId)] ?? [] });
+      if (body.action === 'status') return json({ answering: fake.answering.shift() ?? false });
+      if (body.action === 'stop') return json({ stopped: true });
+      const stream = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          fake.streams.push(controller);
+        },
+      });
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+    };
+  });
+}
+
+/** Sends events into the `index`-th answer once it was asked for. */
+export async function pushEvents(
+  page: Page,
+  index: number,
+  events: readonly AgentStreamEvent[],
+): Promise<void> {
+  await page.waitForFunction(
+    (at) => (window as unknown as FakeWindow).agentFake.streams[at] !== undefined,
+    index,
+  );
+  await page.evaluate(
+    ({ at, data }) => {
+      const stream = (window as unknown as FakeWindow).agentFake.streams[at];
+      stream?.enqueue(new TextEncoder().encode(data));
+    },
+    { at: index, data: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') },
+  );
+}
+
+/** Ends the `index`-th stream: closed as after "done", or torn like a lost connection. */
+export async function endStream(
+  page: Page,
+  index: number,
+  how: 'closed' | 'torn' = 'closed',
+): Promise<void> {
+  await page.evaluate(
+    ({ at, torn }) => {
+      const stream = (window as unknown as FakeWindow).agentFake.streams[at];
+      if (torn) stream?.error(new TypeError('Load failed'));
+      else stream?.close();
+    },
+    { at: index, torn: how === 'torn' },
+  );
+}
+
+/** What `load` answers from now on. */
+export async function storeChat(
+  page: Page,
+  chatId: string,
+  messages: readonly AgentMessage[],
+): Promise<void> {
+  await page.evaluate(
+    ({ id, value }) => {
+      (window as unknown as FakeWindow).agentFake.chats[id] = value;
+    },
+    { id: chatId, value: [...messages] },
+  );
+}
+
+/** The next answers of `status`. */
+export async function setAnswering(page: Page, answers: readonly boolean[]): Promise<void> {
+  await page.evaluate(
+    (value) => {
+      (window as unknown as FakeWindow).agentFake.answering = value;
+    },
+    [...answers],
+  );
+}
+
+/** Every request of one action so far, in order. */
+export function callsOf(page: Page, action: string): Promise<Record<string, unknown>[]> {
+  return page.evaluate(
+    (wanted) =>
+      (window as unknown as FakeWindow).agentFake.calls.filter((call) => call.action === wanted),
+    action,
+  );
+}
+
+/** A message as `load` answers it. */
+export function message(role: AgentMessage['role'], text: string): AgentMessage {
+  return { role, text, cards: [], followUps: [], sources: [], steps: [], extras: [] };
+}

@@ -3,6 +3,7 @@
 // the pull after it, so "Verlauf" shows it. Loading and deleting are online; the content of a
 // chat is never stored on the device.
 import {
+  AGENT_SILENCE_MS,
   type AgentAttachment,
   type AgentBadgeSlug,
   AgentStreamEventSchema,
@@ -16,6 +17,7 @@ import {
 import { AiError, aiCall, type AiErrorReason } from './ai';
 import { householdCall, onlineCall } from './backend';
 import { getState, OfflineError } from './store';
+import { TransportError } from './transport';
 
 const STREAM_REASON: Record<string, AiErrorReason> = {
   quota_exceeded: 'quota',
@@ -32,7 +34,15 @@ function deviceTimeZone(): string {
   }
 }
 
-async function readEvents(
+/** How often a silent stream is checked; a device back from sleep notices within this time. */
+const SILENCE_CHECK_MS = 5000;
+
+/**
+ * Reads the answer to its "done". Spec 0075, AC-005: a stream that is torn, ends without it or is
+ * silent for a minute (the function sends a ping every 15 s) is "interrupted"; by the clock, since
+ * a sleeping iPhone runs no timers.
+ */
+export async function readEvents(
   stream: ReadableStream<Uint8Array>,
   onEvent: (event: AgentStreamEvent) => void,
   signal: AbortSignal,
@@ -42,23 +52,31 @@ async function readEvents(
   const parser = createSseParser();
   const stop = () => void reader.cancel().catch(() => undefined);
   signal.addEventListener('abort', stop);
+  let heard = Date.now();
+  const silence = setInterval(() => {
+    if (Date.now() - heard > AGENT_SILENCE_MS) stop();
+  }, SILENCE_CHECK_MS);
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      if (done || signal.aborted) return;
+      if (signal.aborted) return;
+      if (done) throw new AiError('interrupted');
+      heard = Date.now();
       for (const raw of parser.push(decoder.decode(value, { stream: true }))) {
         const event = AgentStreamEventSchema.safeParse(raw);
         if (!event.success) continue;
         if (event.data.type === 'error')
           throw new AiError(STREAM_REASON[event.data.error] ?? 'failed');
         onEvent(event.data);
+        if (event.data.type === 'done') return;
       }
     }
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof AiError) throw error;
-    throw new AiError('unavailable');
+    throw new AiError('interrupted');
   } finally {
+    clearInterval(silence);
     signal.removeEventListener('abort', stop);
   }
 }
@@ -71,6 +89,8 @@ async function readEvents(
 export async function sendAgentMessage(
   input: {
     chatId?: Id;
+    /** Spec 0069, REQ-019: the app's id of this answer, for `stopAgentAnswer`. */
+    answerId?: Id;
     message: string;
     place: AgentPlace;
     /** Spec 0067: the badges of the message, as hints. */
@@ -89,11 +109,12 @@ export async function sendAgentMessage(
     // the transport becomes the AI's message (aiCall).
     await aiCall(() =>
       householdCall(async (transport) => {
-        const stream = await transport.agentSend(
+        const sending = transport.agentSend(
           {
             action: 'send',
             householdId,
             ...(input.chatId ? { chatId: input.chatId } : {}),
+            ...(input.answerId ? { answerId: input.answerId } : {}),
             message: input.message.trim(),
             place: input.place,
             timeZone: deviceTimeZone(),
@@ -103,6 +124,13 @@ export async function sendAgentMessage(
           },
           signal,
         );
+        // The message may have arrived all the same: the page looks in the chat first.
+        const stream = await sending.catch((error: unknown) => {
+          const lost =
+            error instanceof TransportError &&
+            (error.code === 'network' || error.code === 'timeout');
+          throw lost && input.chatId ? new AiError('interrupted') : error;
+        });
         await readEvents(stream, onEvent, signal);
       }),
     );
@@ -126,6 +154,12 @@ export async function loadAgentChat(chatId: Id): Promise<AgentMessage[]> {
 export async function agentChatAnswering(chatId: Id): Promise<boolean> {
   const householdId = getState().activeHouseholdId;
   return aiCall((transport) => transport.agentStatus(householdId, chatId));
+}
+
+/** "Antwort anhalten" (spec 0069, REQ-019): also after the connection went; the chat is free then. */
+export async function stopAgentAnswer(chatId: Id, answerId: Id): Promise<void> {
+  const householdId = getState().activeHouseholdId;
+  await aiCall((transport) => transport.agentStop(householdId, chatId, answerId));
 }
 
 const AGENT_DELETE_FAILED_MESSAGE = 'Löschen hat nicht geklappt – bitte noch einmal.';

@@ -1,4 +1,4 @@
-import { useAgentProposalData } from '@housekeeping/api';
+import { AI_INTERRUPTED_MESSAGE, useAgentProposalData } from '@housekeeping/api';
 import {
   answerBlocks,
   badgeLabel,
@@ -8,6 +8,7 @@ import {
   type AgentExtra,
 } from '@housekeeping/core';
 import {
+  Button,
   Chip,
   IconButton,
   ProgressSteps,
@@ -247,6 +248,8 @@ function Answer(props: {
   turn: ChatTurn;
   onFollowUp: (text: string) => void;
   followUpsEnabled: boolean;
+  /** "Nochmal senden" under an answer that was lost on its way (spec 0069, AC-024). */
+  onRetry?: () => void;
   testID: string;
 }) {
   const { turn, testID } = props;
@@ -356,6 +359,27 @@ function Answer(props: {
           ))}
         </View>
       ) : null}
+      {turn.status === 'resuming' ? (
+        <Text variant="small" color="muted" testID={`${testID}-resuming`}>
+          Der Agent antwortet noch – die Antwort kommt gleich …
+        </Text>
+      ) : null}
+      {turn.status === 'interrupted' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text variant="small" color="warn" testID={`${testID}-interrupted`}>
+            {AI_INTERRUPTED_MESSAGE}
+          </Text>
+          {props.onRetry ? (
+            <Button
+              label="Nochmal senden"
+              variant="link"
+              size="sm"
+              onPress={props.onRetry}
+              testID={`${testID}-retry`}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {turn.status === 'stopped' ? (
         <Text variant="small" color="muted" testID={`${testID}-stopped`}>
           Angehalten.
@@ -403,6 +427,8 @@ export function AgentMessages(props: {
   onOpenAttachment: (preview: AttachmentPreview) => void;
   /** Preview feedback 28.11.: "Bearbeiten" of a message of the person, when it may be edited. */
   onEdit?: (index: number) => void;
+  /** "Nochmal senden" of the newest answer, when a message may be sent (spec 0069, AC-024). */
+  onRetry?: (index: number) => void;
   /** Spec 0069, AC-030: the newest question and its answer, pinned to the top after sending. */
   onExchange?: (node: HostInstance | null) => void;
   /** AC-030: the room the newest exchange takes at least, so its question can reach the top. */
@@ -427,6 +453,7 @@ export function AgentMessages(props: {
         // Follow-ups only under the newest answer.
         onFollowUp={props.onFollowUp}
         followUpsEnabled={props.followUpsEnabled && index === last}
+        onRetry={props.onRetry && index === last ? () => props.onRetry?.(index) : undefined}
         testID={`agent-turn-${index}`}
       />
     );

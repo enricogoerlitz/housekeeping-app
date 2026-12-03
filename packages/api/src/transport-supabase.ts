@@ -4,6 +4,7 @@ import {
   AgentDeleteReplySchema,
   AgentLoadReplySchema,
   AgentStatusReplySchema,
+  AgentStopReplySchema,
   AiImageReplySchema,
   PlacePreviewReplySchema,
   WebSearchReplySchema,
@@ -540,6 +541,15 @@ export function createSupabaseTransport(
           AGENT_LOAD_TIMEOUT_MS,
         )
       ).answering,
+    agentStop: async (householdId, chatId, answerId) =>
+      (
+        await invokeParsed(
+          AgentStopReplySchema,
+          'ai-agent',
+          { action: 'stop', householdId, chatId, answerId },
+          AGENT_LOAD_TIMEOUT_MS,
+        )
+      ).stopped,
     fetchVideo: (request) =>
       invokeParsed(FetchVideoReplySchema, 'fetch-video', request, FETCH_VIDEO_TIMEOUT_MS),
     uploadMedia: async (path, photo) => {

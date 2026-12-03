@@ -110,7 +110,9 @@ export function AgentScreen() {
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   // Preview feedback 28.11.: the turn of the person's message being edited (ChatGPT's way).
   const [editing, setEditing] = useState<number | undefined>();
-  const [preparing, setPreparing] = useState(false);
+  // Files still being prepared: "Senden" waits for all of them (spec 0075, AC-009).
+  const [preparingCount, setPreparingCount] = useState(0);
+  const preparing = preparingCount > 0;
   const [attachError, setAttachError] = useState<string | undefined>();
   const end = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
@@ -210,10 +212,10 @@ export function AgentScreen() {
   const addFile = (file: File) => {
     setAttachError(undefined);
     if (attachmentsNow.current.length >= AGENT_LIMITS.attachments) return;
-    setPreparing(true);
+    setPreparingCount((count) => count + 1);
     prepareAttachment(file).then(
       (picked) => {
-        setPreparing(false);
+        setPreparingCount((count) => count - 1);
         const current = attachmentsNow.current;
         if (current.length >= AGENT_LIMITS.attachments) return;
         const total = [...current, picked].reduce(
@@ -228,7 +230,7 @@ export function AgentScreen() {
         setAttachments(attachmentsNow.current);
       },
       (cause: unknown) => {
-        setPreparing(false);
+        setPreparingCount((count) => count - 1);
         setAttachError(cause instanceof Error ? cause.message : String(cause));
       },
     );
@@ -239,14 +241,14 @@ export function AgentScreen() {
   const takeImageLink = (address: string, dropped: boolean) => {
     const url = dropped ? imageAddress(address) : imageLink(address);
     if (!url) return false;
-    setPreparing(true);
+    setPreparingCount((count) => count + 1);
     loadPhotoFromAddress(url).then(
       (image) => {
-        setPreparing(false);
+        setPreparingCount((count) => count - 1);
         addFile(new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' }));
       },
       (cause: unknown) => {
-        setPreparing(false);
+        setPreparingCount((count) => count - 1);
         // A dropped link that is no image is just a link: it goes into the text.
         if (dropped) setText((current) => [current.trim(), url].filter(Boolean).join(' '));
         else setAttachError(cause instanceof Error ? cause.message : String(cause));
@@ -560,6 +562,7 @@ export function AgentScreen() {
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
             onOpenAttachment={attachmentPreview.open}
             onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
+            onRetry={!disabled && !chat.busy && !atLimit ? chat.retry : undefined}
           />
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
