@@ -25,6 +25,7 @@ import {
 } from '@housekeeping/core';
 import {
   Button,
+  focusAfterChange,
   Notice,
   Stack,
   Text,
@@ -32,8 +33,8 @@ import {
   type IconName,
   type SheetAction,
 } from '@housekeeping/ui';
-import { useState, type Dispatch } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef, type Dispatch } from 'react';
+import { TextInput, View } from 'react-native';
 
 import {
   ActivityFormFields,
@@ -233,12 +234,21 @@ export function useAddEntryCreate(options: {
     });
   };
 
+  // The name field of the form "Neu" shows: it takes the cursor within the tap, so the keyboard
+  // comes on the iPhone (code review 03.12.; spec 0055, REQ-001).
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+
   /** "Neu": what was searched for is usually the name of the new thing. */
   const start = (kind: AddEntryState['creating'] & string) => {
     const name = state.query.trim();
-    if (kind === 'restaurant' && !restaurantForm.name) restaurantForm.setName(name);
-    if (kind === 'activity' && !activityForm.name) activityForm.setName(name);
-    dispatch({ type: 'startCreating', kind });
+    focusAfterChange(
+      () => {
+        if (kind === 'restaurant' && !restaurantForm.name) restaurantForm.setName(name);
+        if (kind === 'activity' && !activityForm.name) activityForm.setName(name);
+        dispatch({ type: 'startCreating', kind });
+      },
+      () => nameField.current,
+    );
   };
 
   return {
@@ -251,6 +261,7 @@ export function useAddEntryCreate(options: {
     saveNewRestaurant,
     saveNewActivity,
     start,
+    nameField,
   };
 }
 
@@ -315,6 +326,7 @@ function NewCollection({ state, dispatch, create }: CreateBodyProps) {
         error={state.newTitleError}
         onSubmit={() => create.saveNewRecipe('collection')}
         autoFocus
+        inputRef={create.nameField}
         servings={{
           value: state.newServings,
           onChange: (servings) => dispatch({ type: 'setNewServings', servings }),
@@ -344,6 +356,7 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
         titleAction={web.titleButton}
         onTitleSearch={web.searchTitle}
         autoFocus
+        inputRef={create.nameField}
         // The amounts of the page belong to its own portions.
         servings={
           webRecipe
@@ -395,6 +408,7 @@ function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
       <RestaurantFormFields
         form={form}
         focus="name"
+        nameRef={create.nameField}
         nameAction={web.nameButton}
         onNameSearch={web.searchName}
         openLabel="Auswählen"
@@ -421,6 +435,7 @@ function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
       <ActivityFormFields
         form={form}
         autoFocus
+        nameRef={create.nameField}
         nameAction={web.nameButton}
         onNameSearch={web.searchName}
         openLabel="Auswählen"

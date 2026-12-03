@@ -21,8 +21,8 @@ import {
   type Restaurant,
 } from '@housekeeping/core';
 import { Button, Chip, Icon, Notice, Row, Stack, Text, TextField } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { ValuePicker } from '@/features/recipes/sections/classification-section';
 import { PlaceField } from '@/features/shell/place-field';
@@ -274,6 +274,8 @@ export function RestaurantFormFields(props: {
   openLabel?: string;
   /** Which field gets the keyboard first. */
   focus?: RestaurantFormFocus;
+  /** For a tap that shows the form and puts the cursor into "Name" (`focusAfterChange`). */
+  nameRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Right in the field "Name": "Im Web suchen" of a new one (spec 0055, REQ-010). */
   nameAction?: ReactNode;
   /** Return in "Name" searches like the magnifier instead of saving (review 0004, N-04). */
@@ -297,6 +299,7 @@ export function RestaurantFormFields(props: {
         onChangeText={form.setName}
         placeholder="z. B. Trattoria Da Enzo"
         autoFocus={props.focus === 'name'}
+        inputRef={props.nameRef}
         error={form.nameError}
         right={props.nameAction}
         onSubmitEditing={props.onNameSearch}
