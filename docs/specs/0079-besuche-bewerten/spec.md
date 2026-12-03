@@ -57,11 +57,12 @@ Notiz, neueste zuerst; die eigenen Sterne eines Males lassen sich dort setzen, �
 - AC-009: Angenommen Enrico war laut „Wer ist dabei?“ nicht dabei · Wenn er den Verlauf ansieht · Dann kann er diesen
   Besuch nicht bewerten
 
-**REQ-006 — Kalendereintrag gelöscht oder „Nicht gemacht“.** Die Bewertungen dieses Males verschwinden mit; Rückgängig
-bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, bleibt sie dort als eigene stehen.
+**REQ-006 — Kalendereintrag gelöscht oder „Nicht gemacht“.** Die Bewertungen dieses Males verschwinden mit. Im Kalender fragt
+das Löschen vorher nach und hat kein „Rückgängig“ (Entscheidung 6); „Nicht gemacht“ zurückgenommen, sind sie wieder da.
+Wurde die erste Bewertung am Eintrag daraus übernommen, bleibt sie dort als eigene stehen.
 
-- AC-010: Angenommen ein bewerteter Besuch · Wenn der Kalendereintrag gelöscht und das rückgängig gemacht wird · Dann sind
-  die Sterne wieder da
+- AC-010: Angenommen ein bewerteter Besuch, dessen Kalendereintrag entfernt wurde · Wenn derselbe Eintrag über einen
+  vorhandenen Weg zurückkommt (heute nur „Rückgängig“ an einem Vorschlag des AI Agent) · Dann sind die Sterne wieder da
 - AC-011: Angenommen AC-003 · Wenn der Besuch gelöscht wird · Dann bleibt „Du 4“ am Restaurant
 
 ## Konzept
@@ -82,6 +83,8 @@ bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, ble
 4. Sortierung „Bewertung“ in Restaurants und Aktivitäten nutzt künftig den Durchschnitt statt der eigenen Sterne.
 5. Ein Serientermin ohne eigenen Eintrag wird beim Bewerten zu einem echten Kalendereintrag, wie bei „Übernehmen“.
    „Wie war's?“ fragt deshalb auch nach Serienterminen; „Nicht gemacht“ macht daraus einen Eintrag, der nicht war.
+6. Einen Kalendereintrag zu löschen behält nur die Rückfrage, kein „Rückgängig“ in der Oberfläche: Die Frage vor dem Löschen
+   reicht (Enrico, 03.12.). Der Teil auf dem Server bleibt für Wege, auf denen ein Eintrag zurückkommt (AC-010).
 
 ## Offene Fragen
 
@@ -89,9 +92,10 @@ Beim Bauen entschieden, bitte prüfen (je `OFFEN`):
 
 - Solange die Bewertung am Eintrag aus einem Besuch übernommen ist, folgt sie ihm: Ändert man den Besuch, ändert sie sich
   mit; löscht man dort die eigenen Sterne, geht sie mit. Nur beim Löschen des Kalendereintrags bleibt sie (REQ-006).
-- AC-010 setzt ein „Rückgängig“ nach dem Löschen voraus. Die Oberfläche hat dort keins: Jede Löschaktion fragt stattdessen
-  vorher (Spec 0036, REQ-012). Server und Gerät bringen die Sterne zurück, sobald der Eintrag zurückkommt; einen Knopf
-  dafür hat diese Spec nicht eingebaut. Soll es ihn wieder geben?
+- Das Wiederherstellen der Sterne auf dem Server nutzt heute nur ein Weg in der App: „Rückgängig“ an einem Vorschlag des AI
+  Agent, der einen Kalendereintrag entfernt hat. Rezept, Restaurant und Aktivität zu löschen hat seit Spec 0036 kein
+  „Rückgängig“ in der Oberfläche (`restore_*` ruft dort niemand auf); Verschieben und Ändern lassen den Eintrag stehen und
+  brauchen es nicht. Soll das „Rückgängig“ des AI Agent nach Entscheidung 6 bleiben?
 - „Gekocht“ listet auch die Male, an denen das Rezept in einer geplanten Sammlung stand („mit „Grillabend““), wie „Zuletzt
   gekocht“ sie zählt; Sterne gibt es dort keine, sie gehören der Sammlung.
 - An Aktivitäten heißt der Abschnitt jetzt „Besuche“ statt „Verlauf“ (Wortlaut REQ-005).
@@ -141,7 +145,7 @@ fragt.
 - **Integration** (`visits.integration.test.ts`, lokal und CI): zwei Geräte zugleich, Löschen und Wiederkommen, Serientermin.
 - **Core, API:** `visit-ratings.test.ts` (zuerst rot), `commands-visits.backend.test.ts`; `pnpm check` 20 von 20.
 - **Oberfläche:** `rundgang-besuche-0079.spec.ts` (eigener Haushalt, Handybreite) grün: AC-002, AC-003, AC-005, AC-008,
-  AC-009, AC-011, offline. AC-010 nur ohne Oberfläche geprüft, siehe Offene Fragen. Bilder Desktop und Handybreite, hell
+  AC-009, AC-011, offline. AC-010 nur ohne Oberfläche geprüft (pgTAP, API-Test, Integration). Bilder Desktop und Handybreite, hell
   und dunkel angesehen. Nicht am iPhone geprüft.
 - **Alte App:** `withCompositeIds` aus v2026.11.7 nimmt die Zeilen mit `id` und bricht ohne `id` ab (Probe).
 - **Sicherheitsprüfung:** eigene Prüfung ohne Befund; danach unabhängige Prüfung von PR 238 (nichts über „niedrig“). Ihre
