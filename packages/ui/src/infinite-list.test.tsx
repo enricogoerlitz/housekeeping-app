@@ -107,6 +107,62 @@ const gridRows = (list: HTMLElement) =>
     .filter((node) => node.style.flexDirection === 'row' && node.style.gap === '12px')
     .map((row) => Array.from(row.children).map((cell) => cell.textContent));
 
+describe('InfiniteList beside an open entry (spec 0076, AC-007)', () => {
+  const Column = (props: { shown?: string; restoreKey?: string }) => (
+    <InfiniteList
+      testID="column"
+      data={tiles(60)}
+      keyExtractor={(row) => row.id}
+      renderItem={(row) => <Text testID={row.id}>{row.id}</Text>}
+      batchSize={5}
+      minColumnWidth={100}
+      minColumns={2}
+      revealKey={props.shown}
+      restoreKey={props.restoreKey}
+    />
+  );
+  /** A column 300 px high over rows of 50 px. */
+  const withRects = (run: () => void) => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.testid === 'column') return new DOMRect(0, 0, 250, 300);
+        const tile = this.querySelector<HTMLElement>('[data-testid^="t"]');
+        return new DOMRect(0, Math.floor(Number(tile?.dataset.testid?.slice(1)) / 2) * 50, 250, 50);
+      });
+    try {
+      run();
+    } finally {
+      rect.mockRestore();
+    }
+  };
+
+  it('starts where the opened entry is, also far down, and does not move for the next one', () => {
+    withRects(() => {
+      const { rerender } = render(<Column shown="t41" />);
+      const column = screen.getByTestId('column');
+      column.style.overflowY = 'auto';
+      layout(column, 250, 300);
+      expect(screen.getByTestId('t41')).toBeTruthy();
+      // Row 20 ends at 1050; the column shows 300.
+      expect(column.scrollTop).toBe(750);
+      rerender(<Column shown="t3" />);
+      layout(column, 250, 300);
+      expect(column.scrollTop).toBe(750);
+    });
+  });
+
+  it('without an opened entry it starts at the top, with the first batch only', () => {
+    withRects(() => {
+      render(<Column />);
+      const column = screen.getByTestId('column');
+      layout(column, 250, 300);
+      expect(column.scrollTop).toBe(0);
+      expect(screen.queryByTestId('t41')).toBeNull();
+    });
+  });
+});
+
 describe('InfiniteList as a grid (spec 0008, REQ-004)', () => {
   const Grid = (props: { data: Row[]; minColumns?: number; header?: boolean }) => (
     <InfiniteList

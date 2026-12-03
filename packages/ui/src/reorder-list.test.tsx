@@ -359,7 +359,11 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
           testID="areas"
           onMove={(key, toIndex) => {
             const rest = items.filter((item) => item.key !== key);
-            rest.splice(toIndex, 0, items.find((item) => item.key === key)!);
+            rest.splice(
+              toIndex,
+              0,
+              items.find((item) => item.key === key)!,
+            );
             setItems(rest);
           }}
         />
@@ -427,7 +431,14 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
       scroller.getBoundingClientRect = rect(0, 200);
       const list = screen.getByTestId('areas-list');
       list.getBoundingClientRect = () => rect(-top, 600)();
-      const mouse = (y: number) => ({ button: 0, buttons: 1, clientX: 20, clientY: y, pageX: 20, pageY: y });
+      const mouse = (y: number) => ({
+        button: 0,
+        buttons: 1,
+        clientX: 20,
+        clientY: y,
+        pageX: 20,
+        pageY: y,
+      });
       const node = handle('b12');
       fireEvent.mouseDown(node, mouse(175));
       wait(16);

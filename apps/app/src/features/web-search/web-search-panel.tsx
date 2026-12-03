@@ -25,6 +25,8 @@ import {
   Stack,
   SwitchRow,
   Text,
+  keyboardFocusRing,
+  useHover,
   useTheme,
   type SheetAction,
 } from '@housekeeping/ui';
@@ -134,6 +136,7 @@ function ResultCard(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  const hover = useHover();
   const { card } = props;
   return (
     <Pressable
@@ -141,16 +144,23 @@ function ResultCard(props: {
       accessibilityLabel={`${card.title}, ${card.source}`}
       onPress={props.onPress}
       testID={props.testID}
-      style={{
-        flexDirection: 'row',
-        gap: 12,
-        padding: 8,
-        borderRadius: theme.shape.radius.card,
-        backgroundColor: theme.colors.surface,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        minHeight: 44,
-      }}
+      style={(state) => [
+        {
+          flexDirection: 'row',
+          gap: 12,
+          padding: 8,
+          borderRadius: theme.shape.radius.card,
+          // Like the tiles under the mouse (spec 0076, REQ-003).
+          backgroundColor: hover((state as { hovered?: boolean }).hovered)
+            ? theme.colors.surfaceSunken
+            : theme.colors.surface,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          minHeight: 44,
+          opacity: state.pressed ? 0.75 : 1,
+        },
+        keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
+      ]}
     >
       <View style={{ width: THUMB }}>
         <CardImage photo={props.photo} size={THUMB} alt={card.title} />

@@ -304,6 +304,26 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(toolbar.style.transform).toBe('translateY(-50px)');
   });
 
+  it.each([
+    ['phones', PHONE],
+    ['wider screens', DESKTOP],
+  ] as const)(
+    'AC-009 (0076): %s: no line under header and toolbar while scrolled',
+    (_name, size) => {
+      setWindow(size[0], size[1]);
+      const { container } = render(
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      scrollTo(scrollArea(screen.getByText('Inhalt')), 400);
+      const lines = [...container.querySelectorAll<HTMLElement>('div')].filter(
+        (node) => node.style.height === '1px',
+      );
+      expect(lines).toEqual([]);
+    },
+  );
+
   it('wider screens: the header never shrinks', () => {
     setWindow(...DESKTOP);
     render(

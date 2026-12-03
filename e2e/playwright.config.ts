@@ -56,10 +56,10 @@ export default defineConfig({
       // overview and the calendar at desktop width (specs 0020, 0021) and the day window of the
       // calendar beside the grid and dragging with the mouse (spec 0016), the desktop half of the
       // operating patterns (spec 0054), the unfinished recipes beside the list (spec 0061) and the
-      // tooltip of a Notiz (spec 0071).
+      // tooltip of a Notiz (spec 0071), the lists and dragging of spec 0076.
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-eintrag-0074)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-eintrag-0074|listen-0076)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],
