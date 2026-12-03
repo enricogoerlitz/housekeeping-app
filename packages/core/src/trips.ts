@@ -1,5 +1,5 @@
 import { formatShortDate, daysBetween, weekdayShort } from './dates';
-import type { Id, ISODate, Member, Trip } from './types';
+import type { Id, ISODate, Member, Trip, TripKind } from './types';
 
 // Trips in the calendar (spec 0010, REQ-009, REQ-010; spec 0022, REQ-014, REQ-015): one trip is
 // one stripe and one packing list; "Ganzer Haushalt" is derived from its people.
@@ -10,17 +10,23 @@ export function tripMemberIds(trip: Pick<Trip, 'members'>): Id[] {
 }
 
 /**
- * True when the person is on a trip that covers the day; from and to are inclusive. A draft has
- * no effect yet (spec 0030, REQ-004): nobody on it is away.
+ * The trips the person is away on that day; from and to are inclusive. A draft has no effect yet
+ * (spec 0030, REQ-004), and with "Urlaub" she is at home (spec 0080, REQ-002).
  */
-export function isOnTrip(memberId: Id, date: ISODate, trips: readonly Trip[]): boolean {
-  return trips.some(
+export function tripsAway(memberId: Id, date: ISODate, trips: readonly Trip[]): Trip[] {
+  return trips.filter(
     (trip) =>
       trip.draft !== true &&
+      trip.kind !== 'holiday' &&
       trip.from <= date &&
       date <= trip.to &&
       trip.members.some((member) => member.memberId === memberId),
   );
+}
+
+/** The one place that decides who is away: chores, "Woche füllen", notices and warnings ask it. */
+export function isOnTrip(memberId: Id, date: ISODate, trips: readonly Trip[]): boolean {
+  return tripsAway(memberId, date, trips).length > 0;
 }
 
 /** "Reise-Streifen": one per trip. */
@@ -37,6 +43,7 @@ export interface TripStripe {
   note?: string;
   /** "Entwurf": drawn hatched, no effect (spec 0030, REQ-004). */
   draft: boolean;
+  kind: TripKind;
 }
 
 function orderOf(members: readonly Member[]) {
@@ -59,6 +66,7 @@ export function stripeOf(trip: Trip, members: readonly Member[]): TripStripe {
     to: trip.to,
     note: trip.note?.trim() || undefined,
     draft: trip.draft === true,
+    kind: trip.kind ?? 'trip',
   };
 }
 
@@ -74,9 +82,26 @@ export function tripStripes(trips: readonly Trip[], members: readonly Member[]):
     );
 }
 
-/** The text on a stripe: its note, else "unterwegs" (D22; spec 0016, REQ-008). */
-export function stripeText(stripe: Pick<TripStripe, 'note'>): string {
-  return stripe.note ?? 'unterwegs';
+/** The title of an entry: its note, else "unterwegs" (D22; spec 0016, REQ-008) or "Urlaub". */
+export function stripeText(stripe: Pick<Trip, 'note' | 'kind'>): string {
+  return stripe.note ?? (stripe.kind === 'holiday' ? 'Urlaub' : 'unterwegs');
+}
+
+/** "Reise", "Urlaub". */
+export function tripKindLabel(kind: TripKind | undefined): string {
+  return kind === 'holiday' ? 'Urlaub' : 'Reise';
+}
+
+/**
+ * The text on a stripe of the calendar names the kind (spec 0080, REQ-001): "Reise · Mallorca",
+ * "Urlaub"; a note that says it already stands alone ("Dienstreise Hamburg", "Urlaub zu Hause").
+ */
+export function stripeLabel(stripe: Pick<Trip, 'note' | 'kind'>): string {
+  const kind = tripKindLabel(stripe.kind);
+  if (stripe.note === undefined) return kind;
+  return stripe.note.toLowerCase().includes(kind.toLowerCase())
+    ? stripe.note
+    : `${kind} · ${stripe.note}`;
 }
 
 /** "bis Mo 4.1.": every stripe shows its end. */
@@ -185,13 +210,22 @@ export function validateTripDraft(input: {
  * The hint under "Wer?" describes who is chosen (spec 0018, AC-021; spec 0022, AC-009, AC-010):
  * "Nur Enrico", "Nur Enrico und Vera", everyone "Ganzer Haushalt"; names in household order.
  */
-export function tripWhoHint(memberIds: readonly Id[], members: readonly Member[]): string {
+export function tripWhoHint(
+  memberIds: readonly Id[],
+  members: readonly Member[],
+  kind?: TripKind,
+): string {
   const chosen = members.filter((member) => memberIds.includes(member.id));
-  if (chosen.length === 0) return 'Wähle, wer unterwegs ist';
+  if (chosen.length === 0) return tripNoOneHint(kind);
   if (chosen.length === members.length) return 'Ganzer Haushalt';
   const names = chosen.map((member) => member.name);
   const last = names.pop();
   return `Nur ${names.length > 0 ? `${names.join(', ')} und ${last}` : last}`;
+}
+
+/** Why "Speichern" is greyed out while nobody is chosen. */
+export function tripNoOneHint(kind?: TripKind): string {
+  return kind === 'holiday' ? 'Wähle, wer Urlaub hat' : 'Wähle, wer unterwegs ist';
 }
 
 /** The two date fields and which one the open month calendar is choosing (null = closed). */

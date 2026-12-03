@@ -318,7 +318,7 @@ test('AC-021 (0018): the trip window names who is chosen: "Nur Enrico", then "Ga
   await expect(tid(page, 'trip-who-hint')).toHaveText('Ganzer Haushalt');
 });
 
-test('AC-033 (0016) / AC-011 (0054): no ⋯ in the calendar; a trip from "Reisen" without a note reads "unterwegs"; no old word for a trip', async ({
+test('AC-033 (0016) / AC-011 (0054): no ⋯ in the calendar; a trip without a note reads "Reise" (0080); no old word for a trip', async ({
   page,
 }) => {
   const year = Number(TODAY.slice(0, 4)) + 1;
@@ -344,7 +344,7 @@ test('AC-033 (0016) / AC-011 (0054): no ⋯ in the calendar; a trip from "Reisen
   await tid(page, `year-day-${from}`).click();
   const stripe = tid(page, 'day-panel')
     .locator('[data-testid^="day-panel-stripe-"]')
-    .filter({ hasText: 'unterwegs' });
+    .filter({ hasText: 'Reise' });
   await expect(stripe).toContainText(tripEndLabel(to));
   await expectNoAbsenceWord(page);
 });

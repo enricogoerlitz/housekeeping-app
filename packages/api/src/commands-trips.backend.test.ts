@@ -98,6 +98,49 @@ describe('creating a trip (REQ-003)', () => {
   });
 });
 
+describe('Reise or Urlaub (spec 0080)', () => {
+  it('AC-001, AC-002: a holiday is stored with its kind, an entry without one is a trip', async () => {
+    const engine = await fx.startEnrico();
+    const reise = createTrip({ memberIds: [ENRICO], ...sommer });
+    const urlaub = createTrip({ memberIds: [ENRICO], ...sommer, kind: 'holiday' });
+    await fx.settle(engine);
+    expect(fx.server.row(H, 'trips', reise)).toMatchObject({ kind: 'trip' });
+    expect(fx.server.row(H, 'trips', urlaub)).toMatchObject({ kind: 'holiday' });
+    expect(tripOf(reise)?.kind).toBeUndefined();
+    expect(tripOf(urlaub)?.kind).toBe('holiday');
+  });
+
+  it('REQ-004: a holiday is created without a packing list', async () => {
+    await fx.startEnrico();
+    const id = createTrip({
+      memberIds: [ENRICO],
+      ...sommer,
+      kind: 'holiday',
+      bagIds: [bagId('Strand')],
+    });
+    expect(listOf(id).listBags).toEqual([]);
+  });
+
+  it('AC-009: to a holiday and back only the kind is sent, the packing list is unchanged', async () => {
+    const engine = await fx.startEnrico();
+    const id = createTrip({ memberIds: [ENRICO], ...sommer, bagIds: [bagId('Strand')] });
+    await fx.settle(engine);
+    const before = listOf(id);
+    updateTrip(id, { kind: 'holiday' });
+    await fx.settle(engine);
+    expect(tripOf(id)?.kind).toBe('holiday');
+    updateTrip(id, { note: 'Renovieren' });
+    expect(tripOf(id)?.kind).toBe('holiday');
+    updateTrip(id, { kind: 'trip' });
+    await fx.settle(engine);
+    expect(tripOf(id)?.kind).toBeUndefined();
+    expect(fx.calls[1]?.args[1]).toEqual([
+      { kind: 'patch', table: 'trips', id, changes: { kind: 'holiday' } },
+    ]);
+    expect(listOf(id)).toEqual(before);
+  });
+});
+
 describe('changing a trip (REQ-004)', () => {
   it('AC-011: "Bis" earlier sends only to_on; open "je Tag" 5× at once, packed ones stay 7×', async () => {
     const engine = await fx.startEnrico();
@@ -175,7 +218,7 @@ describe('changing a trip (REQ-004)', () => {
     const id = createTrip({ memberIds: [ENRICO], ...sommer });
     expect(() => updateTrip(id, { memberIds: [] })).toThrow('Wähle, wer unterwegs ist.');
     expect(() => updateTrip(id, { from: '2027-01-09' })).toThrow('„Bis“ liegt vor „Von“.');
-    expect(() => updateTrip('gone', { note: 'x' })).toThrow('Diese Reise gibt es nicht mehr.');
+    expect(() => updateTrip('gone', { note: 'x' })).toThrow('Diesen Eintrag gibt es nicht mehr.');
   });
 });
 

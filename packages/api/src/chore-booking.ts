@@ -97,8 +97,9 @@ export function bookLocally(chore: Chore, input: BookingInput, isNew = false): B
           nextDueOn: outcome.nextDueOn,
           lastDoneOn: outcome.lastDoneOn,
           nextAssigneeId: outcome.nextAssigneeId,
+          postponed: undefined,
         }
-      : { ...chore, nextDueOn: outcome.nextDueOn };
+      : { ...chore, nextDueOn: outcome.nextDueOn, postponed: undefined };
   updateData((data) => {
     const others = data.chores.filter((candidate) => candidate.id !== chore.id);
     const chores = isNew

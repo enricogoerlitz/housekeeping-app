@@ -510,7 +510,14 @@ function calendarHousehold(): ToolData {
     ],
     activity_series_exceptions: [],
     trips: [
-      { id: id('t', 1), from_on: '2026-12-03', to_on: '2026-12-07', note: 'London', draft: false },
+      {
+        id: id('t', 1),
+        from_on: '2026-12-03',
+        to_on: '2026-12-07',
+        note: 'London',
+        draft: false,
+        kind: 'trip',
+      },
     ],
     trip_members: [{ trip_id: id('t', 1), member_id: NADJA }],
     chores: [
@@ -647,6 +654,7 @@ describe('calendar', () => {
         note: 'London',
         people: ['Nadja'],
         draft: false,
+        kind: 'Reise',
       },
     ]);
   });
@@ -761,8 +769,22 @@ function shoppingHousehold(): ToolData {
       },
     ],
     trips: [
-      { id: id('t', 1), from_on: '2026-12-03', to_on: '2026-12-07', note: 'London', draft: false },
-      { id: id('t', 2), from_on: '2026-07-01', to_on: '2026-07-10', note: 'Rom', draft: false },
+      {
+        id: id('t', 1),
+        from_on: '2026-12-03',
+        to_on: '2026-12-07',
+        note: 'London',
+        draft: false,
+        kind: 'trip',
+      },
+      {
+        id: id('t', 2),
+        from_on: '2026-07-01',
+        to_on: '2026-07-10',
+        note: 'Renovieren',
+        draft: false,
+        kind: 'holiday',
+      },
     ],
     trip_members: [{ trip_id: id('t', 1), member_id: NADJA }],
   });
@@ -816,8 +838,18 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
         note: 'London',
         people: ['Nadja'],
         draft: false,
+        kind: 'Reise',
       },
     ]);
+  });
+
+  it('REQ-001 (0080): a holiday at home is told apart from a trip', () => {
+    const result = run(
+      'list_trips',
+      { upcoming: false, fields: ['note', 'kind'] },
+      shoppingHousehold(),
+    );
+    expect(result.json.items).toEqual([{ note: 'Renovieren', kind: 'Urlaub' }]);
   });
 
   it('articles by area and diet, synonyms found by the search', () => {

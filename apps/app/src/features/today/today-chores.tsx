@@ -2,6 +2,7 @@ import { useChoreEvents, useChores, useMembersById } from '@housekeeping/api';
 import {
   choreDueLabel,
   choreMemberIds,
+  choreReasons,
   choreTurnLabel,
   choresOfDay,
   duePoints,
@@ -86,6 +87,16 @@ export function TodayChores(props: { shown: ISODate; today: ISODate; title: stri
   );
 }
 
+/** Why a chore stands on this day (spec 0080, REQ-003). */
+function Reasons(props: { texts: string[] }) {
+  if (props.texts.length === 0) return null;
+  return (
+    <Text variant="caption" color="muted">
+      {props.texts.join('\n')}
+    </Text>
+  );
+}
+
 /** "Was anderes erledigt?" under "Zu tun" today, also during a trip (AC-049). */
 function DoneLink() {
   const online = useOnlineOnly();
@@ -132,6 +143,7 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
             const checked = check.isChecked(chore);
             const flexible = chore.recurrence.type === 'flexible';
             const progress = flexibleProgress(chore, props.today);
+            const reasons = choreReasons(chore, props.today, away).map((reason) => reason.text);
             const assignees = choreMemberIds(chore, props.today, away).flatMap((id) =>
               members.filter((member) => member.id === id),
             );
@@ -150,11 +162,20 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                           {recurrenceLabel(chore.recurrence)}
                         </Text>
                         <DueBar value={progress} label={flexibleBarLabel(progress)} />
+                        <Reasons texts={reasons} />
                       </View>
                     ) : (
-                      [recurrenceLabel(chore.recurrence), choreDueLabel(chore, props.today, away)]
-                        .filter(Boolean)
-                        .join(' · ')
+                      <View>
+                        <Text variant="small" color="muted">
+                          {[
+                            recurrenceLabel(chore.recurrence),
+                            choreDueLabel(chore, props.today, away),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                        <Reasons texts={reasons} />
+                      </View>
                     )
                   }
                   trailing={
@@ -210,6 +231,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
                 checked={check.isChecked(chore)}
                 disabled={online.disabled}
                 onToggle={() => check.toggle(chore)}
+                subtitle={item.reasons ? <Reasons texts={item.reasons} /> : undefined}
                 trailing={people.length > 0 ? <AvatarStack members={people} /> : undefined}
               />
             </RowTransition>

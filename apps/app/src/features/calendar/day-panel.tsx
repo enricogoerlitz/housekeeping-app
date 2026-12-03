@@ -58,7 +58,7 @@ export interface DayPanelProps {
 /**
  * The day window of month and year (spec 0016, REQ-006): the day with its week strip, the trips
  * of the day, its chores, then every Tageszeit with its entries and "+ Hinzufügen", at the end
- * "Reise eintragen" and "Woche anzeigen ›". It leaves the grid usable: another day, paging and
+ * "Urlaub oder Reise" and "Woche anzeigen ›". It leaves the grid usable: another day, paging and
  * opening an entry keep it open (AC-022, AC-025, AC-027). Its entries can be dragged onto the
  * grid (AC-008).
  */
@@ -175,8 +175,8 @@ export function DayPanel(props: DayPanelProps) {
           }}
         >
           <Button
-            label="Reise eintragen"
-            icon="luggage"
+            label="Urlaub oder Reise"
+            icon="calendar-off"
             variant="secondary"
             disabled={online.disabled}
             hint={online.hint}

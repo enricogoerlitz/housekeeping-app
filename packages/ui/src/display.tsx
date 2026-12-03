@@ -1135,6 +1135,8 @@ export interface KindLineProps {
    * under the tooltip's text, also when nothing is cut off.
    */
   note?: string;
+  /** More to say on hover under the tooltip's text, also when nothing is cut off (spec 0080). */
+  hoverText?: string;
   testID?: string;
 }
 
@@ -1145,10 +1147,10 @@ export interface KindLineProps {
 export function KindLine(props: KindLineProps) {
   const hover = useHover();
   const theme = useTheme();
-  const tooltipText = props.note
-    ? `${props.tooltip ?? props.title}\nNotiz: ${props.note}`
-    : props.tooltip;
-  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, !!props.note);
+  const more = [props.hoverText, props.note ? `Notiz: ${props.note}` : undefined].filter(Boolean);
+  const tooltipText =
+    more.length > 0 ? [props.tooltip ?? props.title, ...more].join('\n') : props.tooltip;
+  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, more.length > 0);
   const compact = props.size === 'compact';
   const title = (
     <Text
