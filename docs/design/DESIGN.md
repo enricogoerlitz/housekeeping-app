@@ -16,7 +16,8 @@
    oder Inhalt (Spec 0005, REQ-002).
 3. **Ruhe statt Druck.** Kein Rot. Hinweise, Offline und Überfälliges sind orange
    (`warnBg`/`warnText`). Einzige Ausnahme auf Wunsch des Eigentümers: die Zahl offener
-   Mitteilungen an der Glocke (`badge`, Spec 0051). Keine Punkte, Serien oder Ranglisten.
+   Mitteilungen an der Glocke (`badge`, Spec 0051). Kein Wettbewerb: keine Serien, Ranglisten
+   oder Punkte als Belohnung. „Punkte“ bei Aufgaben messen nur den Aufwand (Spec 0011, 0026).
 4. **Fotos sind die Bühne für Essen**, Symbole für alles andere. Keine Emojis als Symbole.
 5. **Nur Tokens.** Feature-Code enthält keine Farbwerte und keine Schriftnamen; die Lint-Regel prüft
    das (Spec 0001, AC-005).
