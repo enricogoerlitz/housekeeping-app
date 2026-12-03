@@ -117,13 +117,25 @@ test('AC-014: a question with a photo and a command goes to the top, though the 
   await (await waiting).setFiles(PHOTO);
   await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
   await tid(page, 'agent-input').fill('Was ist das?');
-  await tid(page, 'agent-send').click();
+  // The keyboard takes half the window and goes a moment after sending.
+  const full = page.viewportSize() ?? { width: 390, height: 844 };
+  await page.setViewportSize({ width: full.width, height: 420 });
+  await tid(page, 'agent-messages').evaluate((node) => {
+    let area = node.parentElement;
+    while (area && !['auto', 'scroll'].includes(getComputedStyle(area).overflowY))
+      area = area.parentElement;
+    if (area) area.scrollTop = area.scrollHeight;
+  });
+  await page.waitForTimeout(300);
+  await tid(page, 'agent-send').click({ noWaitAfter: true });
+  await page.setViewportSize(full);
   await pushEvents(page, 0, [{ type: 'text', delta: 'Ein Foto.' }, { type: 'done' }]);
   const gap = async () => {
     const exchange = await tid(page, 'agent-exchange').boundingBox();
     const title = await tid(page, 'agent-title').boundingBox();
     return (exchange?.y ?? 0) - (title?.y ?? 0) - (title?.height ?? 0);
   };
+  // The room between the title and the chat, and 12 px above the question.
   await page.waitForTimeout(1200);
   expect(await gap()).toBeLessThanOrEqual(45);
 });

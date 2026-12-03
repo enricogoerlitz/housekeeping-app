@@ -207,7 +207,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const pinned = useRef<string | undefined>(undefined);
   const question = turns[turns.length - 2];
   const live = lastTurn !== undefined && lastTurn.loaded !== true;
-  const { pin, toBottom, atBottom, keepPlace } = chatScroll;
+  const { pin, isPinned, toBottom, atBottom, keepPlace } = chatScroll;
   // Spec 0069, AC-037: older messages came in above, what is in view stays.
   const { olderLoaded } = chat;
   useLayoutEffect(() => {
@@ -234,8 +234,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
   useEffect(() => {
     if (keyboard.open) keepEnd();
   }, [keyboard.open]);
+  // Sending takes photos out of the field: that must not undo the pinned question (AC-014).
+  const fieldChanged = useEffectEvent(() => {
+    if (!isPinned()) keepEnd();
+  });
   useLayoutEffect(() => {
-    if (fieldHeight > 0) keepEnd();
+    if (fieldHeight > 0) fieldChanged();
   }, [fieldHeight]);
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);

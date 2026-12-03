@@ -30,6 +30,8 @@ export interface ChatScroll {
    * coming (spec 0075, AC-014) — until the person moves the chat herself.
    */
   pin: (node: unknown) => void;
+  /** Whether a pinned question is being kept in its place. */
+  isPinned: () => boolean;
   /**
    * Call it in a layout effect after messages came in above (spec 0069, AC-037): what stood in
    * view stays where it was.
@@ -176,6 +178,8 @@ export function useChatScroll(
     [anchor, toTop],
   );
 
+  const isPinned = useCallback(() => pinned.current?.isConnected === true, []);
+
   const keepPlace = useCallback(() => {
     const element = area(anchor);
     if (!element) return;
@@ -188,5 +192,5 @@ export function useChatScroll(
     };
   }, [anchor]);
 
-  return { atBottom, room, toBottom, pin, keepPlace, whenStill };
+  return { atBottom, room, toBottom, pin, isPinned, keepPlace, whenStill };
 }
