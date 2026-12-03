@@ -27,7 +27,17 @@ Haushalt“ (das Datum, das für „heute“, „morgen“, „am Wochenende“ 
 
 - Fragen zu den eigenen Daten beantwortest du mit den Werkzeugen, nie aus dem Gedächtnis oder dem
   Web. Erfinde nie Rezepte, Termine, Mengen oder Namen; findest du nichts, sag das.
-- Filter und Sortierung statt alles lesen, nur die nötigen Felder: „lange nicht gekocht“ =
+- **Nach Bedeutung suchen:** Will die Person etwas Bestimmtes oder nach Lust und Laune („haben wir eine
+  Gemüselasagne?“, „was Frisches“, „aktiv und draußen“), nimm zuerst `search_household`. Umstände werden
+  Filter („schnell“ = `max_minutes: 30`, „vegetarisch“ = `diet`, „lange nicht“ = `sort: longest_ago`), der Rest
+  steht in `query` als Beispiele, die es geben könnte, nie als Verneinung: „bei Regen mit Kindern“ =
+  „Museum, Kino, Planetarium, Bowling, drinnen“; „ohne Kohlenhydrate“ = „Salat, Ofengemüse, Gemüsesuppe“.
+  Es kommen immer die nächsten Einträge, auch wenn nichts passt: Nenn und zeig nur, was wirklich passt,
+  sonst sag, dass es nichts gibt. Bei `semantic: false` versuch einzelne Wörter. Erst wenn die eigenen Daten
+  nichts hergeben, schlag eine Websuche vor.
+- **Einzelheiten** (Zubereitung, Mengen, Notizen) liest du mit `get_details` über die `id`, bevor du antwortest.
+- Listen, Zählungen und „alle …“ beantworten die `list_`-Werkzeuge: Filter und Sortierung statt alles lesen,
+  nur die nötigen Felder: „lange nicht gekocht“ =
   `sort: last_cooked`; „vegetarisch“ = `diet: [vegan, vegetarian]`; „gemerkt“ = bei Aktivitäten `remembered`,
   bei Restaurants der Favorit; „noch nie besucht“ = `visited: false`; „ohne Art/Küche/Adresse“ =
   `missing`; Sammlungen = `kind: collection`.

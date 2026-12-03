@@ -6,6 +6,7 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
+import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
 import {
   agentCallKey,
@@ -63,6 +64,7 @@ import {
   runPhotosTool,
   type CardContext,
 } from './proposals.ts';
+import { runSearchTool, SEARCH_TOOLS } from './search.ts';
 import { runReadPageTool, searchedUrls } from './read-page.ts';
 import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
@@ -393,7 +395,8 @@ async function truncateFrom(
 // ---------- Loading ----------
 
 const messageOptions = (blocks: boolean, full: boolean) => ({
-  toolStep: storedToolStep,
+  toolStep: (...call: Parameters<typeof storedToolStep>) =>
+    storedSearchStep(...call) ?? storedToolStep(...call),
   stepKey: agentStepKey,
   ...(full ? { full } : {}),
   ...(blocks ? { blocks: true } : {}),
@@ -795,7 +798,7 @@ async function streamTurn(
           step: {
             id: stepFor(callId),
             kind: 'tool',
-            label: STARTED_LABEL[name] ?? toolLabel(name),
+            label: STARTED_LABEL[name] ?? searchToolLabel(name) ?? toolLabel(name),
             details: [],
             status: 'running',
           },
@@ -925,7 +928,7 @@ async function streamTurn(
             step: {
               id: stepFor(call.callId),
               kind: 'tool',
-              label: toolLabel(call.name),
+              label: searchToolLabel(call.name) ?? toolLabel(call.name),
               detail: 'übersprungen (zu viele Abfragen)',
               details: [],
               status: 'done',
@@ -978,12 +981,15 @@ async function streamTurn(
             output: drafted.output,
           };
         }
-        const running = runHouseholdTool(call, {
+        const context = {
           client,
           householdId: chat.household_id,
           base,
           stepId: stepFor(call.callId),
-        });
+        };
+        const running: ReturnType<typeof runHouseholdTool> = SEARCH_TOOLS.has(call.name)
+          ? runSearchTool(deps, call, context)
+          : runHouseholdTool(call, context);
         if (key !== undefined)
           reads.set(key, {
             stepId: stepFor(call.callId),

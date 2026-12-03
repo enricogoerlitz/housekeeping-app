@@ -247,25 +247,45 @@ function countedVisitRatings(data: ToolData, kind: RatedKind): ToolRow[] {
  * core averageRatings (spec 0079): all ratings at the item and of its done visits by who was there,
  * each counting the same; a rating taken over from a counting visit counts with that visit.
  */
-function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
+function countedStars(data: ToolData, kind: RatedKind): Map<string, ToolRow[]> {
   const key = `${kind}_id`;
   const visits = countedVisitRatings(data, kind);
   const counted = new Set(visits.map((row) => `${row.entry_id}:${row.member_id}`));
   const atItem = (data.rows[`${kind}_ratings`] ?? []).flatMap((row): ToolRow[] =>
     counted.has(`${row.from_entry_id}:${row.member_id}`) ? [] : [{ ...row, target: row[key] }],
   );
-  const stars = new Map<string, number[]>();
+  const stars = new Map<string, ToolRow[]>();
   for (const row of [...visits, ...atItem]) {
-    const value = num(row.stars);
-    if (value === undefined) continue;
+    if (num(row.stars) === undefined) continue;
     const target = String(row.target);
-    stars.set(target, [...(stars.get(target) ?? []), value]);
+    stars.set(target, [...(stars.get(target) ?? []), row]);
   }
+  return stars;
+}
+
+function mean(rows: readonly ToolRow[]): number {
+  const sum = rows.reduce((total, row) => total + (num(row.stars) ?? 0), 0);
+  return Math.round((sum / rows.length) * 10) / 10;
+}
+
+function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
+  const stars = countedStars(data, kind);
   return (id) => {
-    const values = stars.get(id);
-    if (values === undefined) return null;
-    return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
+    const rows = stars.get(id);
+    return rows === undefined ? null : mean(rows);
   };
+}
+
+/** Spec 0078: the same ratings per person, { Enrico: 4.5 }. */
+function starsPerPerson(data: ToolData, kind: RatedKind): (id: string) => Record<string, number> {
+  const stars = countedStars(data, kind);
+  return (id) =>
+    Object.fromEntries(
+      data.members.flatMap((member) => {
+        const rows = (stars.get(id) ?? []).filter((row) => row.member_id === member.id);
+        return rows.length > 0 ? [[member.name, mean(rows)]] : [];
+      }),
+    );
 }
 
 function favoritesOf(rows: readonly ToolRow[], key: string, id: string, data: ToolData): string[] {
@@ -2055,6 +2075,21 @@ export function parseToolCall(name: string, rawArgs: string): ParsedToolCall {
   return { ok: true, name, args };
 }
 
+/** The arguments of a tool of another module as they were sent, without what is not set. */
+function sentArgs(rawArgs: string) {
+  let json: unknown;
+  try {
+    json = JSON.parse(rawArgs || '{}');
+  } catch {
+    return undefined;
+  }
+  const args = record(json);
+  return Object.keys(args)
+    .sort()
+    .filter((key) => args[key] !== null && args[key] !== undefined && args[key] !== '')
+    .map((key) => [key, args[key]]);
+}
+
 /** The checked arguments without what is the default anyway; undefined for a refused call. */
 function plainArgs(name: string, rawArgs: string, without: readonly string[]) {
   const call = parseToolCall(name, rawArgs);
@@ -2077,7 +2112,7 @@ function plainArgs(name: string, rawArgs: string, without: readonly string[]) {
  * has one key, so an answer reads it once and the second call gets the first result.
  */
 export function agentCallKey(name: string, rawArgs: string): string | undefined {
-  const args = plainArgs(name, rawArgs, []);
+  const args = isToolName(name) ? plainArgs(name, rawArgs, []) : sentArgs(rawArgs);
   return args && `${name}:${JSON.stringify(args)}`;
 }
 
@@ -2124,22 +2159,30 @@ function shortened(item: unknown): unknown {
   return { ...Object.fromEntries(entries), shortened: true };
 }
 
-/** REQ-021: as many entries as one answer takes; the rest stands at `next_offset`. */
+/**
+ * REQ-021: as many entries as one answer takes; the rest stands at `next_offset`, or without pages
+ * (the search of agent-household-search.ts) the answer says that some are missing.
+ */
 function fitted(
-  page: { total: number; offset: number; [key: string]: unknown },
+  page: { total?: number; offset?: number; [key: string]: unknown },
   items: unknown[],
 ): { text: string; shown: number } {
-  let shown = items.length;
-  for (;;) {
+  const all = items.length;
+  let shown = all;
+  const rest = (): Record<string, unknown> => {
+    if (page.offset === undefined)
+      return shown < all ? { hint: `${shown} von ${all}: frag die übrigen einzeln an.` } : {};
+    const total = page.total ?? all;
     const next = page.offset + shown;
-    const text = JSON.stringify({
-      ...page,
-      next_offset: next < page.total && shown > 0 ? next : null,
-      ...(next < page.total && shown > 0
-        ? { hint: `${next} von ${page.total}: weiter mit offset ${next}, sonst fehlt der Rest.` }
-        : {}),
-      items: items.slice(0, shown),
-    });
+    return next < total && shown > 0
+      ? {
+          next_offset: next,
+          hint: `${next} von ${total}: weiter mit offset ${next}, sonst fehlt der Rest.`,
+        }
+      : { next_offset: null };
+  };
+  for (;;) {
+    const text = JSON.stringify({ ...page, ...rest(), items: items.slice(0, shown) });
     if (text.length <= AGENT_TOOL_LIMITS.outputChars || shown === 0) return { text, shown };
     if (shown === 1) {
       if (record(items[0]).shortened === true) return { text: text.slice(0, 0), shown: 0 };
@@ -2351,3 +2394,21 @@ export function storedToolStep(
     offset: num(output.offset) ?? 0,
   });
 }
+
+/** What the semantic search (agent-household-search.ts, spec 0078) shares with the lists. */
+export const agentToolParts = {
+  schemas,
+  lists: { recipe: listRecipes, restaurant: listRestaurants, activity: listActivities },
+  kindsOfCourse: COURSES,
+  kindsOfDiet: DIETS,
+  starsPerPerson,
+  fitted,
+  fold,
+  str,
+  num,
+  strings,
+  list,
+  record,
+  oneLine,
+  quoted,
+};

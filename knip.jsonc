@@ -5,7 +5,11 @@
     ".": {
       // edge-smoke.mjs runs by hand against real AI secrets (spec 0031, decision 7). The scripts
       // of own skills are run by the agent from the skill's instructions.
-      "entry": ["scripts/edge-smoke.mjs", ".claude/skills/recipe-crud/scripts/*.{ts,mjs}"],
+      "entry": [
+        "scripts/edge-smoke.mjs",
+        "scripts/search-embeddings.mts",
+        ".claude/skills/recipe-crud/scripts/*.{ts,mjs}",
+      ],
     },
     "apps/app": {
       // Loaded by index.html and by workbox (finish-web-export.mjs), not imported.

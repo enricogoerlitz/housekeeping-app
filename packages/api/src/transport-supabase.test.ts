@@ -1097,3 +1097,31 @@ describe('supabase transport: web-search (spec 0049)', () => {
     ]);
   });
 });
+
+describe('supabase transport: search-embeddings (spec 0078)', () => {
+  it('AC-010: the reply is checked against the contract', async () => {
+    const reply = {
+      total: 808,
+      current: 808,
+      open: 0,
+      running: 0,
+      failed: 0,
+      lastError: null,
+      embedded: 3,
+    };
+    const { client, invoked } = stubClient(
+      [],
+      [
+        { data: reply, error: null },
+        { data: { total: -1 }, error: null },
+      ],
+    );
+    const transport = createSupabaseTransport(client);
+    const request = { householdId: 'h1', action: 'run' } as const;
+    await expect(transport.searchIndex(request)).resolves.toEqual(reply);
+    await expect(transport.searchIndex(request)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(invoked.map((call) => call.name)).toEqual(['search-embeddings', 'search-embeddings']);
+  });
+});

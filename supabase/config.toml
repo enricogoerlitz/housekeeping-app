@@ -491,6 +491,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Spec 0078: embeds the household's changed entries for the agent's search.
+[functions.search-embeddings]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Spec 0066: "KI-Agent" (Foundry places agent, streams server-sent events).
 [functions.ai-agent]
 verify_jwt = false
