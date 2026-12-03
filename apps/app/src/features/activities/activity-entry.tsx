@@ -3,7 +3,7 @@ import type { Activity, Visits } from '@housekeeping/core';
 import { Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
 
-import { CornerToggle } from '@/features/shell/corner-toggle';
+import { CornerToggle, FavoriteToggle } from '@/features/shell/corner-toggle';
 import { AverageRating } from '@/features/shell/household-rating';
 import {
   ListEntry,
@@ -22,6 +22,13 @@ import { toggleRemembered } from './remember';
 // One activity of a list, as a row or a tile: in "Erleben" and in the agent's chat (spec 0069,
 // REQ-024).
 
+/** The line under an activity's name in lists: its kind and its place, joined by " · ". */
+export function useActivityLine(activity: Activity): string {
+  const kindsById = useActivityKindsById();
+  const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
+  return [kind?.name, activityPlaceLine(activity)].filter(Boolean).join(' · ');
+}
+
 /**
  * Heart (my favourite) and bookmark (remembered by the household) at the top right of every row
  * and tile; a tap toggles without opening the activity (spec 0041, AC-017).
@@ -37,12 +44,8 @@ export function ActivityToggles(props: {
   const { activity } = props;
   return (
     <Row gap={0}>
-      <CornerToggle
-        icon="heart"
-        label={props.isFavorite ? 'Favorit' : 'Als Favorit markieren'}
+      <FavoriteToggle
         active={props.isFavorite}
-        disabled={online.disabled}
-        hint={online.hint}
         overlay={props.overlay}
         onPress={() => toggleActivityFavorite(activity.id)}
         testID={`activity-${activity.id}-favorite`}
@@ -83,12 +86,10 @@ export function ActivityTile(
     onPress: () => void;
   },
 ) {
-  const kindsById = useActivityKindsById();
   const { activity } = props;
   const id = activity.id;
   const icon = useActivityIcon(activity);
-  const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
-  const placeLine = [kind?.name, activityPlaceLine(activity)].filter(Boolean).join(' · ');
+  const placeLine = useActivityLine(activity);
   const last = props.visits ? activityVisitsLabel(props.visits) : undefined;
   const signals = props.average !== undefined || last !== undefined;
   return (
@@ -136,11 +137,9 @@ export function ActivityCard(props: {
 }) {
   const photo = useRowPhoto(56);
   const titleLines = useRowTitleLines();
-  const kindsById = useActivityKindsById();
   const { activity } = props;
   const id = activity.id;
-  const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
-  const placeLine = [kind?.name, activityPlaceLine(activity)].filter(Boolean).join(' · ');
+  const placeLine = useActivityLine(activity);
   const last = props.visits ? activityVisitsLabel(props.visits) : undefined;
   return (
     // The toggles stand beside the card's button, not inside it (button in button).

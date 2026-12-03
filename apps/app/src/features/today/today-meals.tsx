@@ -401,8 +401,6 @@ function CircleButton(props: {
   icon: IconName;
   label: string;
   onPress: () => void;
-  /** With a mouse: resting on it (the Notiz shows, spec 0074, AC-004). */
-  onHover?: (hovered: boolean) => void;
   testID: string;
 }) {
   const theme = useTheme();
@@ -412,8 +410,6 @@ function CircleButton(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      onHoverIn={props.onHover ? () => props.onHover?.(true) : undefined}
-      onHoverOut={props.onHover ? () => props.onHover?.(false) : undefined}
       style={(state) => ({
         width: 44,
         height: 44,

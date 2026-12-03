@@ -2,7 +2,7 @@ import { Sheet, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
 
 /**
- * A small window for one text of the open section (a step, a variant name). "Übernehmen" only
+ * A small window for one text of the open section (a variant or group name). "Übernehmen" only
  * changes the draft; "Fertig" of the section saves (E9).
  */
 export function TextSheet(props: {
@@ -14,7 +14,6 @@ export function TextSheet(props: {
   hint?: string;
   /** "Weiter →" instead of "Übernehmen": another window follows. */
   continues?: boolean;
-  multiline?: boolean;
   /** The message that keeps the text from being taken ("Name fehlt", "Gibt es schon"). */
   check: (text: string) => string | undefined;
   /** "Übernehmen" with a text that passed `check`; the caller closes the window. */
@@ -58,8 +57,7 @@ export function TextSheet(props: {
           setText(value);
           setError(undefined);
         }}
-        multiline={props.multiline}
-        onSubmitEditing={props.multiline ? undefined : apply}
+        onSubmitEditing={apply}
         error={error}
         autoFocus
         testID={`${props.testID}-input`}

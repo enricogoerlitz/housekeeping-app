@@ -215,7 +215,7 @@ const TOUCH_TARGET = 44;
 /**
  * The size of the icon buttons inside a field: the composer's are 34 pt circles with a 44 pt tap
  * area (spec 0067, composer polish), so its "+", microphone and "Senden" match without each owner
- * knowing the measure. They also leave the cursor in the field (`keepFieldFocus`).
+ * knowing the measure. They also leave the cursor in the field (`useKeepFieldFocus`).
  */
 const IconButtonSizeContext = createContext<number | undefined>(undefined);
 

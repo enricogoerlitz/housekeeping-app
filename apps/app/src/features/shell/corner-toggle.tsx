@@ -1,6 +1,8 @@
 import { Icon, ariaRef, pressInLink, useTheme, type IconName } from '@housekeeping/ui';
 import { Pressable, View } from 'react-native';
 
+import { useOnlineOnly } from './offline';
+
 /** The bookmark in the header of an activity: remembered by the household (spec 0041, AC-015). */
 export function RememberButton(props: {
   active: boolean;
@@ -95,5 +97,30 @@ export function CornerToggle(props: {
         />
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * The heart at the top right of a recipe, restaurant or activity in a list: my favourite, a tap
+ * toggles without opening the entry (spec 0041, AC-017; recipes spec 0074, AC-008).
+ */
+export function FavoriteToggle(props: {
+  active: boolean;
+  overlay?: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const online = useOnlineOnly();
+  return (
+    <CornerToggle
+      icon="heart"
+      label={props.active ? 'Favorit' : 'Als Favorit markieren'}
+      active={props.active}
+      disabled={online.disabled}
+      hint={online.hint}
+      overlay={props.overlay}
+      onPress={props.onPress}
+      testID={props.testID}
+    />
   );
 }

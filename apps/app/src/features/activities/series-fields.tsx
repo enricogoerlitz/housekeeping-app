@@ -69,7 +69,7 @@ function Counter(props: {
 /**
  * "Rhythmus" of an activity (spec 0041, REQ-003): einmalig, wöchentlich (Wochentage, alle N
  * Wochen), monatlich (am Tag X) or jährlich (am Datum des Starts), and "Ende": dauerhaft or bis
- * a day. `startsOn` is the first day; `fixedKind` hides "Einmalig" (Serie bearbeiten).
+ * a day. `startsOn` is the first day; `withoutOnce` hides "Einmalig" (Serie bearbeiten).
  */
 export function RepeatFields(props: {
   value: RepeatDraft;

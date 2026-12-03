@@ -19,7 +19,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { CornerToggle } from '@/features/shell/corner-toggle';
+import { FavoriteToggle } from '@/features/shell/corner-toggle';
 import {
   ListEntry,
   OpenBesideButton,
@@ -27,7 +27,6 @@ import {
   useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 
 import { useCoverSources } from './recipe-cover';
@@ -248,18 +247,13 @@ export function RecipeRow(props: {
  * and activities (spec 0074, AC-008): a tap toggles without opening the recipe.
  */
 export function RecipeToggles(props: { recipe: Recipe; overlay?: boolean }) {
-  const online = useOnlineOnly();
   const me = useCurrentMember();
   const { recipe } = props;
   const favorite = recipe.favoriteOf.includes(me.id);
   return (
     <Row gap={0}>
-      <CornerToggle
-        icon="heart"
-        label={favorite ? 'Favorit' : 'Als Favorit markieren'}
+      <FavoriteToggle
         active={favorite}
-        disabled={online.disabled}
-        hint={online.hint}
         overlay={props.overlay}
         onPress={() => toggleFavorite(recipe.id)}
         testID={`recipe-card-${recipe.id}-favorite`}
