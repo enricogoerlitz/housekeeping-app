@@ -73,6 +73,7 @@ import { AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
+import { SearchIndexLine } from './search-index';
 import { useAgentChat } from './use-agent-chat';
 
 // Spec 0066 "KI-Agent" (ADR-0018), since spec 0067 the one household agent: its own page — a tab
@@ -450,19 +451,22 @@ function AgentPage(props: { chatId: Id | undefined }) {
   );
   const inChat = chat.chatId !== undefined || turns.length > 0;
   const header = (
-    <ScreenHeader
-      title="AI Agent"
-      subtitle={
-        inChat
-          ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
-          : undefined
-      }
-      subtitleStays
-      backLabel={showBack && !isPhone ? origin.label : undefined}
-      onBack={showBack && !isPhone ? origin.back : undefined}
-      right={right}
-      testID="agent-title"
-    />
+    <>
+      <ScreenHeader
+        title="AI Agent"
+        subtitle={
+          inChat
+            ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
+            : undefined
+        }
+        subtitleStays
+        backLabel={showBack && !isPhone ? origin.label : undefined}
+        onBack={showBack && !isPhone ? origin.back : undefined}
+        right={right}
+        testID="agent-title"
+      />
+      <SearchIndexLine />
+    </>
   );
 
   // Long-press on a message of the person, or ✎ under the last one: back into the input; sending

@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 import {
   AGENT_PROPOSAL_TOOLS,
+  AGENT_SEARCH_TOOLS,
   AGENT_TOOL_NAMES,
   agentProposalParameters,
+  agentSearchParameters,
   agentToolParameters,
 } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
@@ -175,6 +177,7 @@ describe('agent files', () => {
       'web_search',
       'show_suggestions',
       ...AGENT_TOOL_NAMES,
+      ...AGENT_SEARCH_TOOLS,
       ...AGENT_PROPOSAL_TOOLS,
     ]);
     expect(tools.every((tool) => tool.type === 'web_search' || tool.strict === true)).toBe(true);
@@ -186,6 +189,16 @@ describe('agent files', () => {
     for (const name of AGENT_TOOL_NAMES) {
       expect(tools.find((tool) => tool.name === name)?.parameters, name).toEqual(
         agentToolParameters(name),
+      );
+    }
+  });
+
+  it('spec 0078: the YAML carries exactly the search tools of core (agent-search.ts)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agents');
+    const tools = loadAgents(dir)[0]?.definition.tools as { name?: string; parameters?: unknown }[];
+    for (const name of AGENT_SEARCH_TOOLS) {
+      expect(tools.find((tool) => tool.name === name)?.parameters, name).toEqual(
+        agentSearchParameters(name),
       );
     }
   });

@@ -15,6 +15,7 @@ under Node.
 | `ai-image`          | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
 | `fetch-video`       | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
 | `web-search`        | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
+| `search-embeddings` | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
 | `media-sweep`       | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
 | `ai-agent`          | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
 
@@ -142,6 +143,14 @@ at most 5 runs per answer, and every call is a step row of the stream. The agent
 environment by `@housekeeping/foundry` (ADR-0019, `docs/architecture/betrieb.md`); the pipeline sets
 `FOUNDRY_HOUSEHOLD_AGENT` and the pinned `FOUNDRY_HOUSEHOLD_AGENT_VERSION`, locally an empty version means
 the latest.
+
+**`search-embeddings`** (spec 0078, ADR-0022): the common path, membership of `householdId` (403), then
+`status` counts, `run` embeds one pass (up to 200 entries whose text changed), `retry` (the person's button)
+also takes entries given up after three tries. The database builds the texts, decides what is stale and reserves each
+entry for one call (`claim_search_embeddings`, `store_search_embeddings`); Foundry is asked only for what was claimed.
+**The agent's search** (`ai-agent/search.ts`): `search_household` catches up the same way, embeds the question, asks
+`search_by_meaning` and lets core `agent-search.ts` rank by meaning and words; Foundry holds it 5 s at most, then words
+alone search. `get_details` reads up to ten entries by id, always with the chat's household. Logs carry codes only.
 
 **Exception `media-sweep`** (spec 0039, REQ-005): called nightly by pg_net from
 `private.run_media_orphan_sweep()` (job `media-orphan-sweep`, 02:30 UTC), signed with an HMAC

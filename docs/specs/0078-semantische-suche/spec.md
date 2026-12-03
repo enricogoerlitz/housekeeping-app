@@ -156,11 +156,98 @@ prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agen
 | Schleife, unbemerkte Kosten      | kein Trigger, kein Job; Deckel je Durchgang und Text; Anzeige | AC-006, AC-009     |
 | Modellwechsel mischt Vektoren    | `model` je Zeile; anderes Modell gilt als veraltet            | pgTAP              |
 
+**`/security-check` über den Diff (03.12.2026, vom bauenden Agent selbst):** keine Befunde ab „mittel“. Geprüft: jede der vier
+Funktionen prüft zuerst die Mitgliedschaft (`private.check_search_caller`), `search_path = ''`, keine Rechte für `anon`, kein
+Zugriff auf die Tabelle; Function und Werkzeuge nehmen den Haushalt nie vom Modell; Argumente nur über Listen erlaubter Werte,
+IDs als UUID; Logs nur Codes; kein neues Geheimnis, keine neue Abhängigkeit.
+
+- [hinweis] Ein Mitglied kann über die Datenbankfunktionen Einträge des **eigenen** Haushalts reservieren, ohne sie
+  einzubetten, oder falsche Vektoren speichern. Schlimmstenfalls findet der Agent schlechter; nach 2 Minuten bzw. mit geleerter
+  Tabelle ist es behoben. Hingenommen, weil die Functions als die Person arbeiten und keinen Server-Schlüssel haben.
+- [hinweis] `retry` hat bewusst keine Tagesgrenze. Jeder Aufruf bettet höchstens 200 veraltete Einträge ein.
+
 ## Umsetzung
 
-- [ ] 1. Modell bereitstellen, betrieb.md; 20 deutsche Testfragen in den Testkatalog
-- [ ] 2. Migration, Funktionen, pgTAP
-- [ ] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009, AC-013, AC-014), Testkatalog
-- [ ] 4. Anzeige, Öffnen und Skript (AC-010–AC-012, AC-015), einmaliges Füllen lokal, Vorschau, Produktion
-- [ ] 5. ADR „Einbettungen nachziehen statt beim Speichern“, `docs/architecture/betrieb.md`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+- [x] 1. Modell bereitstellen, betrieb.md; 20 deutsche Testfragen in den Testkatalog
+- [x] 2. Migration, Funktionen, pgTAP
+- [x] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009, AC-013, AC-014), Testkatalog
+- [x] 4. Anzeige, Öffnen und Skript (AC-010–AC-012, AC-015), einmaliges Füllen lokal
+- [ ] 4b. Füllen in Vorschau und Produktion (geschieht beim ersten Öffnen von selbst, danach Stand prüfen)
+- [x] 5. ADR „Einbettungen nachziehen statt beim Speichern“, `docs/architecture/betrieb.md`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+
+## Testkatalog (03.12.2026, „Großhaushalt“: 233 Rezepte, 40 Restaurants, 40 Aktivitäten)
+
+Echte Einbettungen, das echte Werkzeug `search_household` mit der Frage im Wortlaut und der passenden Art, ohne Filter und
+ohne Modell davor. „Passend“ hat der Agent von Hand beurteilt, unter den ersten zehn (oder allen, wenn es weniger sind).
+Rechts die alte Wortsuche mit dem naheliegendsten **einzelnen** Wort; mit der ganzen Frage fand sie bei keiner der 20 etwas.
+
+| #   | Frage                                  | Art        | Treffer oben                                  | Passend      | Alte Wortsuche              |
+| --- | -------------------------------------- | ---------- | --------------------------------------------- | ------------ | --------------------------- |
+| 1   | Gemüselasagne                          | Rezept     | Zucchini-, Spinat-, Linsen-Lasagne            | 4 von 5      | 0                           |
+| 2   | heute was Frisches                     | Rezept     | Feldsalat, Tomatensalat, Spinatsalat          | 8 von 10     | „frisch“: 0                 |
+| 3   | etwas Deftiges                         | Rezept     | Wraps mit Hackfleisch, Speck-Quiche           | 8 von 10     | „deftig“: 0                 |
+| 4   | was Schnelles nach der Arbeit          | Rezept     | Salate und Wraps, alle bis 30 Min.            | 10 von 10    | „schnell“: 115, unsortiert  |
+| 5   | Lasanje                                | Rezept     | alle fünf Lasagnen                            | 5 von 5      | 0                           |
+| 6   | Rissoto mit Spargl                     | Rezept     | Spargel-Risotto, vier weitere Risottos        | 5 von 5      | 0                           |
+| 7   | was Süßes zum Kaffee                   | Rezept     | alle sieben Kuchen                            | 7 von 7      | „süß“: 10, nur Süßkartoffel |
+| 8   | etwas Wärmendes bei Erkältung          | Rezept     | Suppen, dazwischen Wraps und ein Salat        | 6 von 10     | 0                           |
+| 9   | Frühstück zum Vorbereiten              | Rezept     | alle fünf Overnight Oats                      | 5 von 5      | „Frühstück“: 5              |
+| 10  | scharf und indisch                     | Rezept     | zehn Currys                                   | 10 von 10    | „indisch“: 34, nach Titel   |
+| 11  | Meeresfrüchte                          | Rezept     | zehn Gerichte mit Garnelen                    | 10 von 10    | 0                           |
+| 12  | Fast Food selber machen                | Rezept     | Wraps und alle vier Burger, keine Pizza       | 7 von 10     | 0                           |
+| 13  | leichtes Abendessen ohne Kohlenhydrate | Rezept     | Overnight Oats, Pasta                         | **1 von 10** | 0                           |
+| 14  | asiatische Nudelsuppe                  | Restaurant | Pho Hanoi, Saigon Kitchen, Ramen Ichiban      | 5 von 5      | 0                           |
+| 15  | romantisch essen zu zweit              | Restaurant | Bistro Paris, Il Gusto, Le Petit Coin         | 4 von 5      | „romantisch“: 2             |
+| 16  | vegetarisch oder vegan essen gehen     | Restaurant | Green Bowl, Kale & Co, Burger Bros, Taj Mahal | 4 von 5      | „vegan“: 3                  |
+| 17  | ein gutes Stück Fleisch                | Restaurant | Steakhaus Gaucho, Gasthaus Krone              | 4 von 5      | „Fleisch“: 1                |
+| 18  | aktiv und draußen                      | Aktivität  | Joggen, Fotowalk, dazwischen Wellness         | 6 von 10     | 0                           |
+| 19  | etwas bei Regen mit Kindern            | Aktivität  | Brunch bei Oma, Flohmarkt                     | **1 von 10** | 0                           |
+| 20  | entspannen                             | Aktivität  | Wellness-Tag, Yoga, Sauna                     | 3 von 4      | 0                           |
+
+Im Mittel 145 ms je Suche samt Einbetten der Frage. Genaue Namen bleiben oben: „Pizza mit Rucola“ steht auf Platz 1, die
+Pizzen mit Rucola und etwas dazu folgen.
+
+**Was nicht geht und was hilft:**
+
+- **Verneinungen und Bedingungen** (Nr. 13, 19): Ein Vektor kennt kein „ohne“; „ohne Kohlenhydrate“ liegt nah an
+  Kohlenhydraten. Was bei Regen geht, steht in keinem Text. Es hilft, wenn der Agent die Frage in Beispiele übersetzt. So
+  steht es in seiner Anweisung und in der Beschreibung von `query`. Gemessen: „Museum, Kino, Planetarium, Schwimmbad,
+  Bowling, drinnen mit Kindern“ findet Planetarium, Bowling, Kino, Minigolf (4 von 5), „Suppe, Eintopf, Chili, wärmend“ zehn
+  von zehn. „Salat, Gemüsesuppe, Ofengemüse, ohne Nudeln …“ bleibt mit 5 von 10 mäßig, weil „ohne Nudeln“ Couscous anzieht.
+- **Sehr kurze Einträge** (Nr. 18): Die Aktivitäten im Seed haben kaum Text (im Schnitt 71 Zeichen). Mit „Wandern, Radtour,
+  Klettern, Joggen, Paddeln, draußen in der Natur“ sind es 6 von 7. Eine Beschreibung am Eintrag hilft auch.
+- **Zahlen** (Dauer, Preis): immer als Filter (`max_minutes`, `max_price_level`), nie als Text.
+- Die Suche liefert immer die nächsten Einträge, auch wenn nichts passt. Der Agent muss das beurteilen (Anweisung).
+
+## Offene Fragen
+
+- **OFFEN 1 — Knopf und aufgegebene Einträge:** AC-009 sagt „nicht noch einmal versucht, bis sich sein Text ändert“. Bei einem
+  längeren Azure-Ausfall wären nach drei Auslösern alle Einträge für immer aufgegeben. Gebaut: Die stillen Auslöser halten
+  sich an AC-009, der Knopf (und das Skript) nimmt auch aufgegebene Einträge und gibt ihnen drei neue Versuche.
+- **OFFEN 2 — Versuche zählen beim Reservieren**, nicht beim Fehler. So ist auch ein abstürzender Aufruf begrenzt. Ein
+  Erfolg setzt den Zähler zurück.
+- **OFFEN 3 — Sammlungen** sind Zeilen in `recipes` und deshalb dabei, als eigene Art `collection`, ohne die Titel ihrer Gerichte.
+- **OFFEN 4 — Abschnitt „KI“ in den Einstellungen** war mit `features.ai = false` verborgen. Er ist jetzt da und zeigt nur
+  die Suche des AI Agent; die beiden alten Schalter bleiben verborgen.
+- **OFFEN 5 — Vor der Suche wartet der Agent höchstens 5 s** auf das Nachziehen; es läuft dann im Hintergrund zu Ende.
+- **OFFEN 6 — Regeltexte:** Der Stand der Suche ist ein dritter Abruf, den es nur online gibt (neben Versionsprüfung und
+  Chat-Nachrichten), und `search_embeddings` ist eine weitere Ausnahme im Schema `private`. AGENTS.md (Regeln 4 und 5) und
+  `.claude/rules/31-sync.md` nennen beides noch nicht. Enrico entscheidet über die Ergänzung; hier wurden sie nicht geändert.
+
+## Nachweis (03.12.2026)
+
+| AC                            | Ergebnis            | Beleg                                                                                    |
+| ----------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
+| AC-001                        | erfüllt             | Testkatalog 1, `agent-search.test.ts`, `ai-agent/search.test.ts`                         |
+| AC-002                        | erfüllt (8 von 10)  | Testkatalog 2                                                                            |
+| AC-003                        | erfüllt im Werkzeug | `agent-search.test.ts`; mit dem echten Modell prüft Paket G3-B                           |
+| AC-004                        | erfüllt im Werkzeug | `agent-search.test.ts`, `ai-agent/search.test.ts`; wie AC-003                            |
+| AC-005–AC-007, AC-009, AC-014 | erfüllt             | `supabase/tests/search_embeddings.test.sql`                                              |
+| AC-008                        | erfüllt             | pgTAP, `embeddings.test.ts`, `ai-agent/search.test.ts`, `ai-agent/handler.test.ts`       |
+| AC-010–AC-012, AC-015         | erfüllt             | `e2e/rundgang-ki-suche-0078.spec.ts`, `search-index.backend.test.ts`                     |
+| AC-013                        | erfüllt             | `search-embeddings.integration.test.ts` (zwei Personen, sechs Verbindungen, 60 Einträge) |
+
+- Echter Lauf lokal: 313 Einträge in zwei Durchgängen (1,9 s und 0,7 s), 25.408 Token; „Enrico & Nadja“ 33 von 33.
+  Gesamtkosten der Entwicklung rund 30.000 Token, **0,4 Cent**.
+- Textbau und Hash für 313 Einträge: 4 ms.

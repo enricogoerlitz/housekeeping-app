@@ -1355,6 +1355,15 @@ gespeichert, bevor die Person „Speichern“ tippt.
 - **Nicht verwenden:** Google-Suche, Internetsuche, KI-Suche (das ist die Suche in den eigenen
   Rezepten, Spec 0003)
 
+### Einbettung
+
+Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des AI Agent festhält (Spec 0078,
+ADR-0022). Reine Ableitung aus dem Text des Eintrags; veraltet, sobald sich der Text ändert, dann wird sie „nachgezogen“.
+In der App heißt das „in der Suche“ oder „wird vorbereitet“.
+
+- **Im Code:** `private.search_embeddings`, `search-embeddings` (Edge Function), `catchUpEmbeddings`, `SearchIndexReply`
+- **Nicht verwenden:** Index, Embedding (in der Oberfläche)
+
 ### KI-Agent
 
 Die eigene Seite „Agent“ (Spec 0066; seit Spec 0067 der Housekeeping-Agent): Nachricht, Badges,

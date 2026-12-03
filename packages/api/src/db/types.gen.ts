@@ -2309,6 +2309,10 @@ export type Database = {
       assign_article_area: { Args: { p_area_id: string; p_article_id: string }; Returns: Json };
       begin_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: boolean };
       begin_household_deletion: { Args: { household_id: string }; Returns: string[] };
+      claim_search_embeddings: {
+        Args: { p_household_id: string; p_limit: number; p_model: string; p_retry: boolean };
+        Returns: Json;
+      };
       clear_checked_items: { Args: { p_household_id: string }; Returns: Json };
       clear_selection: { Args: { p_household_id: string }; Returns: number };
       clear_shopping_list: { Args: { p_household_id: string }; Returns: Json };
@@ -2387,6 +2391,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      search_by_meaning: {
+        Args: { p_household_id: string; p_model: string; p_query: string };
+        Returns: Json;
+      };
+      search_embeddings_status: {
+        Args: { p_household_id: string; p_model: string };
+        Returns: Json;
+      };
       set_activity_favorite: {
         Args: { activity_id: string; favorite: boolean };
         Returns: undefined;
@@ -2433,6 +2445,10 @@ export type Database = {
       set_visit_rating: {
         Args: { entry_id: string; kind: string; stars: number; target_id: string };
         Returns: undefined;
+      };
+      store_search_embeddings: {
+        Args: { p_household_id: string; p_items: Json; p_model: string };
+        Returns: number;
       };
       sync_pull: { Args: { p_request: Json }; Returns: Json };
       update_profile: {

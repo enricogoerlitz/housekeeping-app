@@ -27,3 +27,4 @@ neue abgelöst.
 | [0019](0019-foundry-agenten-als-code-je-umgebung.md)                  | Foundry-Agenten als YAML je Umgebung, Upsert in der Pipeline über REST mit OIDC, Version gepinnt    | angenommen          |
 | [0020](0020-ein-agent-fuer-den-haushalt.md)                           | Ein Foundry-Agent für den Haushalt; ✨ öffnet ihn mit „Ausgehen“, `places-agent` entfällt           | angenommen          |
 | [0021](0021-markdown-parser-fuer-antworten.md)                        | Antworten des Agents mit `marked` in Tokens zerlegen, eigene Darstellung ohne HTML                  | angenommen          |
+| [0022](0022-einbettungen-nachziehen.md)                               | Vektoren der Agent-Suche nachziehen (Hash, Reservierung) statt beim Speichern oder per Job          | angenommen          |

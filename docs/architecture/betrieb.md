@@ -601,6 +601,29 @@ geschütztes Material bleiben an. Beides liegt außerhalb der IaC; angelegt mit 
 `…/accounts/msf-n8n-ai/raiPolicies/housekeeping-relaxed` bzw. `…/deployments/gpt-5.6-luna-hk`,
 `api-version=2024-10-01`). Die übrigen Functions (`FOUNDRY_LLM_DEPLOYMENT`) bleiben auf ihrer Bereitstellung.
 
+**Einbettungen der Agent-Suche (Spec 0078, ADR-0022, 03.12.2026).** Bereitstellung `text-embedding-3-large-hk` auf
+`msf-n8n-ai`: Modell `text-embedding-3-large` Version 1, `DataZoneStandard` EU, Kapazität 2000 (volle Quota), gemeinsam
+für lokal, Vorschau und Produktion. Außerhalb der IaC, von Hand angelegt:
+
+```bash
+az cognitiveservices account deployment create -g <gruppe> -n msf-n8n-ai \
+  --deployment-name text-embedding-3-large-hk --model-format OpenAI \
+  --model-name text-embedding-3-large --model-version 1 \
+  --sku-name DataZoneStandard --sku-capacity 2000
+```
+
+- Name und 1.536 Dimensionen stehen als Konstanten in `supabase/functions/_shared/embeddings.ts`; die Functions nehmen
+  `FOUNDRY_OPENAI_BASE_URL` und `FOUNDRY_API_KEY` wie bisher. **Es gibt kein neues Geheimnis.**
+- Die Vektoren liegen in `private.search_embeddings` (Erweiterung `vector`, Schema `extensions`). Nachgezogen wird durch
+  `search-embeddings` (App-Start, Öffnen des Agent, Knopf) und in `ai-agent` vor jeder Suche. Kein Job, kein Trigger.
+- Nach einem Release füllt sich die Tabelle beim ersten Öffnen von selbst. Von Hand, auch zum Prüfen (`--status`):
+  `node scripts/with-env.mjs pnpm exec tsx scripts/search-embeddings.mts --household "<Name>" --target <project-ref>`.
+- Nachsehen: Einstellungen → KI, oder im Log der Function `search_embeddings_failed` mit dem Code (`foundry_429`,
+  `foundry_500`, `timeout`). Nach drei Fehlversuchen mit demselben Text ruht ein Eintrag; „Jetzt aktualisieren“ beginnt neu.
+- Anderes Modell: neue Bereitstellung, beide Konstanten ändern (`DEPLOYMENT`, `SEARCH_MODEL`); alle Einträge gelten dann
+  als veraltet. Andere Dimensionen brauchen eine Migration. Azure schaltet das Modell am 09.02.2028 ab.
+- Die Tabelle ist Ableitung: Leeren schadet nicht, Wiederherstellen aus der Sicherung ist nicht nötig.
+
 **Eine Änderung ausrollen:** YAML oder Instruktion ändern, per PR nach `develop`; die nächste
 Vorschau legt `household-agent-preview` in neuer Version an und pinnt sie, die nächste Veröffentlichung
 `household-agent-prod`. Zurück geht es mit einem Revert oder, schnell, mit der alten Nummer in
