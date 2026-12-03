@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: freigegeben
 datum: 2026-12-03
 ---
 

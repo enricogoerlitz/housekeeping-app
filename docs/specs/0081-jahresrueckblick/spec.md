@@ -5,12 +5,12 @@ datum: 2026-12-03
 
 # 0081 — Jahresrückblick
 
-**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept wartet auf Freigabe. **Kritischer Pfad:** ja:
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`); Konzept gut, Umsetzung zurückgestellt (Enrico, 03.12.). **Kritischer Pfad:** ja:
 Migration, Fotos (Aufräumjob), RLS.
 
 ## Ziel
 
-Anfang Januar erzählt die App das gemeinsame Jahr als Diaschau wie bei Spotify Wrapped: Lieblingsrestaurants, das
+Ab dem 1. Februar erzählt die App das gemeinsame Jahr als Diaschau wie bei Spotify Wrapped: Lieblingsrestaurants, das
 Gericht des Jahres, der vollste Monat, schöne Fotos. Jeder Rückblick bleibt so, wie er war, auch wenn die App oder das
 Konzept sich ändert, und kein Jahr gleicht dem anderen.
 
@@ -22,15 +22,15 @@ Konzept sich ändert, und kein Jahr gleicht dem anderen.
 
 ## Anforderungen
 
-**REQ-001 — Erstellen und ansehen.** Ab 1. Januar zeigt die Übersicht „Euer 2027“; Antippen erstellt den Rückblick
+**REQ-001 — Erstellen und ansehen.** Ab 1. Februar zeigt die Übersicht „Euer 2027“ für das Vorjahr, egal wie wenig es zu zeigen gibt; Antippen erstellt den Rückblick
 einmal für den Haushalt und spielt ihn ab. Danach liegt er unter Verwalten → „Rückblicke“. Erstellen nur online,
 Ansehen offline lesend (Fotos, soweit geladen).
 
-- AC-001: Angenommen 2.1.2028, kein Rückblick 2027 · Wenn Enrico die Karte antippt · Dann entsteht er, spielt ab, und
+- AC-001: Angenommen 1.2.2028, kein Rückblick 2027 · Wenn Enrico die Karte antippt · Dann entsteht er, spielt ab, und
   Nadja sieht auf ihrem Gerät denselben
 - AC-002: Angenommen beide tippen gleichzeitig · Wenn beide erstellen · Dann gibt es genau einen
-- AC-003: Angenommen weniger als 20 Kalendereinträge im Jahr · Wenn der Januar beginnt · Dann erscheint keine Karte;
-  unter „Rückblicke“ lässt er sich trotzdem erstellen
+- AC-003: Angenommen nur fünf Kalendereinträge im Jahr · Wenn der 1. Februar kommt · Dann erscheint die Karte, und der
+  Rückblick zeigt nur Seiten, für die es Daten gibt
 
 **REQ-002 — Diaschau.** Vollbild mit Fortschrittsstrichen; Tippen rechts/links blättert, Halten pausiert, ✕ schließt,
 am Desktop auch Pfeiltasten. Zahlen zählen hoch, Fotos bewegen sich langsam; bei „Bewegung reduzieren“ steht alles
@@ -87,7 +87,8 @@ lesend.
 - **Fotos werden kopiert** in einen eigenen Ordner, höchstens 25 je Rückblick (rund 6 MB; Speicher heute 362 MB von
   1 GB). Die Speicherregeln und der Aufräumjob `media_orphans` lernen den Ordner, bevor die erste Kopie entsteht, sonst
   löscht der Job sie in der nächsten Nacht.
-- **Neu erstellen** geht bis 31. Januar (etwa nach Nachtragen im Kalender); danach ist der Rückblick fest.
+- **Neu erstellen** geht bis Ende Februar (etwa nach Nachtragen im Kalender); danach ist der Rückblick fest.
+- **Testen:** die Testdaten bekommen ein volles Vorjahr, dazu einen Fall mit fast leerem Jahr.
 
 **Rechnen.** Eine reine Funktion in `packages/core` nimmt die Daten aus dem lokalen Speicher, das Jahr und die Seiten des
 Vorjahres. Gleiche Eingabe ergibt gleiches Ergebnis (Auswahl über eine feste Zufallsfolge aus Haushalt und Jahr).
@@ -103,12 +104,10 @@ Aufgaben, Rezepte, Fotos. **Nicht vorhanden:** was eingekauft wurde, denn abgeha
 
 ## Entscheidungen
 
-1. OFFEN (Freigabe): Diaschau mit gespeichertem JSON und kopierten Fotos wie oben.
-2. OFFEN (Freigabe): Zeitpunkt. Die Produktion hat Daten erst seit dem 24.11.2026 (49 Kalendereinträge). Empfehlung:
-   bauen im Herbst 2027, weil ein Rückblick 2026 fast leer wäre, und **jetzt nur 0079 bauen**, damit 2027 die Besuche
-   bewertet sind. Alternative: jetzt bauen und 2026 als kleine Probe erstellen.
-3. OFFEN (Freigabe): Einkäufe bleiben draußen. Wer „meistgekauft“ will, muss ab Januar zählen; das wäre eine eigene
-   kleine Tabelle (Artikel, Monat, Anzahl) und sollte dann vor dem 1.1.2027 kommen.
+1. Diaschau mit gespeichertem JSON und kopierten Fotos (Enrico, 03.12.: passt).
+2. Erscheint jedes Jahr am 1. Februar, ohne Mindestmenge (Enrico, 03.12.). Die Umsetzung ist zurückgestellt. OFFEN: Soll
+   2026 schon am 1.2.2027 erscheinen, muss die Spec im Januar gebaut werden; die Daten gehen bis dahin nicht verloren.
+3. Einkäufe bleiben draußen, es wird nichts gezählt (Enrico, 03.12.: B).
 
 ## Daten
 

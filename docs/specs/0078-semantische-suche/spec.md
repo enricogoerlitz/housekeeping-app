@@ -37,8 +37,10 @@ Varianten, Notizen). Nur online.
 
 - AC-004: Angenommen ein Treffer · Wenn Enrico nach der Zubereitung fragt · Dann antwortet der Agent aus dem Rezept
 
-**REQ-003 — Einbettungen sind beim Suchen aktuell.** Beim Suchen werden zuerst nur die Einträge eingebettet, deren Text
-sich geändert hat oder die noch keine haben, höchstens 200 je Suche. Speichern ruft keinen fremden Dienst. Nur online.
+**REQ-003 — Geänderte Einträge nachziehen.** Die Einbettungen liegen dauerhaft in der Datenbank. Neu eingebettet werden
+nur Einträge, deren Text sich geändert hat oder die noch keine haben: beim Öffnen des AI Agent (im Hintergrund), vor
+jeder Suche (falls seit dem Öffnen etwas dazukam, höchstens 200) und auf Knopfdruck (REQ-005). Speichern ruft keinen
+fremden Dienst. Nur online.
 
 - AC-005: Angenommen ein Rezept wurde eben umbenannt · Wenn der Agent sucht · Dann findet er es unter dem neuen Namen,
   und genau ein Eintrag wurde eingebettet
@@ -55,33 +57,48 @@ vorhandenen Einbettungen. Nur online.
 - AC-009: Angenommen drei Fehlversuche mit demselben Text · Wenn er wieder sucht · Dann wird dieser Eintrag nicht noch
   einmal versucht, bis sich sein Text ändert
 
-**REQ-005 — Stand sehen und anstoßen.** Einstellungen → KI zeigt „Suche: 808 von 808 aktuell“; fehlt etwas, stehen dort
-Zahl, letzter Fehler und „Jetzt aktualisieren“. Dasselbe kann Claude per Skript. Nur online.
+**REQ-005 — Stand sehen und anstoßen.** Fehlt etwas, steht oben im Agent eine schmale Zeile: „12 Einträge werden
+vorbereitet …“, nach einem Fehler „12 Einträge fehlen in der Suche · Jetzt starten“. Ist alles aktuell, steht dort
+nichts. Einstellungen → KI zeigt immer den Stand („808 von 808 aktuell“), den letzten Fehler und denselben Knopf; er
+arbeitet in Teilen, bis nichts mehr fehlt. Dasselbe kann Claude per Skript. Nur online.
 
 - AC-010: Angenommen 3 veraltete Einträge · Wenn Enrico „Jetzt aktualisieren“ tippt · Dann steht danach „808 von 808“
+- AC-011: Angenommen 12 veraltete Einträge · Wenn Enrico den Agent öffnet · Dann laufen sie im Hintergrund nach, das
+  Eingabefeld ist sofort nutzbar, und die Zeile verschwindet, wenn alles aktuell ist
+- AC-012: Angenommen alles ist aktuell · Wenn er den Agent öffnet · Dann geht keine Anfrage an Foundry
+- AC-013: Angenommen Enrico und Nadja öffnen ihn gleichzeitig mit 12 veralteten Einträgen · Wenn beide nachziehen · Dann
+  wird jeder Eintrag einmal eingebettet
 
 ## Konzept
 
 ```mermaid
 flowchart LR
   S[Speichern] --> DB[(recipes, restaurants, activities)]
-  A[Agent sucht] --> F[Edge Function]
-  F -- "Text-Hash ≠ gespeicherter Hash?" --> DB
-  F -- "nur diese, in einem Aufruf" --> E[Foundry Embedding]
+  O[Agent öffnen, Suche, Knopf] --> N[Nachziehen: Text-Hash anders?]
+  N --> DB
+  N -- "nur die geänderten, gesammelt" --> E[Foundry text-embedding-3-large]
   E --> I[(private.search_embeddings)]
-  F -- "Bedeutung + Wörter" --> I
+  A[Agent sucht] -- "Frage einbetten" --> E
+  A -- "Vektor- und Wortsuche" --> I
+  I -- "IDs + Titel, Sterne, Favorit, zuletzt" --> A
 ```
 
 - **Text je Eintrag** (ein Stück, keine Zerlegung), in SQL gebaut. Rezept: Titel, Beschreibung, Gang, Küche,
   Schlagworte, Dauer, Zutatennamen, Varianten, Notizen, ohne Schritte (sie verwässern die Bedeutung und verdreifachen
   den Text). Restaurant: Name, Küche, Schlagworte, Preisstufe, Notizen, Ort. Aktivität: Name, Art, Beschreibung, Ort.
-- **Warum Hash statt Zeitstempel:** `updated_at` ändert sich auch bei Foto oder Bewertung (unnötig neu) und nicht, wenn
+- **Warum Hash statt Zeitstempel:** `updated_at` ändert sich auch bei Foto oder Schritten (unnötig neu) und nicht, wenn
   ein Artikel umbenannt wird (fälschlich aktuell). Der Hash trifft beides.
-- **Warum beim Suchen:** Es gibt nichts, das im Hintergrund laufen, hängen oder sich selbst auslösen könnte. Jede
-  Einbettung hat einen Menschen, der gerade sucht. Der Bestand (heute 808 Einträge) zieht sich in fünf Suchen nach oder
-  einmal per Skript.
+- **Die Suche selbst ist die übliche:** gespeicherte Vektoren, die Frage wird eingebettet, `pgvector` liefert die
+  nächsten Einträge, dazu kommen ID und Metadaten. Anders ist nur, **wann ein geänderter Vektor erneuert wird**.
+- **Warum nicht beim Speichern:** Es gibt mehr Wege, auf denen sich der Text ändert, als das Speichern eines Rezepts:
+  ein umbenannter Artikel ändert alle Rezepte mit ihm, dazu kommen Rückgängig, das Skript `recipe-crud`, alte
+  App-Versionen und eine App, die gleich nach dem Speichern geschlossen wird. Ein Nachziehen braucht man also ohnehin.
+  Dann reicht es als einziger Weg: ein Stück Code, eine Stelle für Fehler, und Speichern wartet nie auf Azure. Nachteil:
+  direkt nach einem großen Import dauert es beim Öffnen des Agent ein paar Sekunden, bis alles gefunden wird.
+- **Warum eine eigene Tabelle:** Eine Spalte in `recipes` würde bei jeder Einbettung `updated_at` ändern; dann lüden alle
+  Geräte das ganze Rezept neu, samt Vektor, den die App nie braucht.
 - **Warum keine Schleife möglich ist:** Einbettungen stehen in einer eigenen Tabelle. Ihr Schreiben berührt weder
-  `recipes.updated_at` noch Sync noch Realtime. Dazu: 200 je Suche, 2.000 je Haushalt und Tag, drei Versuche je Text.
+  `recipes.updated_at` noch Sync noch Realtime. Dazu: ein Nachziehen je Haushalt zur Zeit, 200 je Durchgang, 2.000 je Haushalt und Tag, drei Versuche je Text.
 - **Geprüfte Alternativen:** Supabase „Automatic Embeddings“ (Trigger → `pgmq` → `pg_net` → Function, `pg_cron` alle
   10 s) ist die native Lösung, aber genau der unsichtbare Dauerjob, den Enrico nicht will. Anstoß nach dem Speichern
   (202) verpasst Änderungen über Skripte, den Agent oder bei geschlossener App und braucht trotzdem ein Nachziehen.
@@ -104,19 +121,18 @@ Dimensionen als `halfvec` sind rund 3 KB je Eintrag, 1.000 Einträge rund 3 MB (
 
 ## Entscheidungen
 
-1. OFFEN (Freigabe): Konzept „beim Suchen nachziehen“ statt Job oder Anstoß beim Speichern.
-2. OFFEN (Freigabe): `text-embedding-3-large`, auf 1.536 Dimensionen gekürzt, EU-Datenzone: deutlich besser auf Deutsch
-   als `ada-002` (Vorgänger-Generation), für 0,3 Cent mehr je 1.000 Rezepte. Vor dem Bau mit 20 Fragen gegen `ada-002`
-   gemessen; gewinnt `3-large` nicht klar, bleibt es beim vorhandenen Modell. Ob es in der Region der Ressource
-   bereitsteht, zeigt derselbe Versuch.
-3. OFFEN (Freigabe): Restaurants und Aktivitäten von Anfang an dabei.
+1. OFFEN (Freigabe der überarbeiteten Fassung): Nachziehen beim Öffnen des Agent, vor der Suche und auf Knopfdruck.
+2. `text-embedding-3-large` (Enrico, 03.12.), auf 1.536 Dimensionen gekürzt. Bereitstellung `text-embedding-3-large-hk` in
+   `msf-n8n-ai`, DataZoneStandard EU, volle Quota (am 03.12. frei: 2.000), von Hand per `az` angelegt und in
+   `docs/architecture/betrieb.md` beschrieben. Das Modell läuft laut Azure bis 09.02.2028.
+3. Restaurants und Aktivitäten sind von Anfang an dabei. Sterne werden nicht eingebettet (Enrico, 03.12.).
 4. Genaue Suche ohne Vektorindex: bei einigen Tausend Zeilen je Haushalt ist sie schnell genug.
 5. Treffer aus Bedeutung und Wörtern werden über ihre Ränge zusammengeführt, damit genaue Namen oben bleiben.
 
 ## Daten
 
 Neu: `private.search_embeddings` (`household_id`, genau eine von `recipe_id`/`restaurant_id`/`activity_id` mit
-`on delete cascade`, `text_hash`, `embedding halfvec(1536)`, `model`, `embedded_at`, `attempts`, `last_error`), RLS an,
+`on delete cascade` und eindeutig (1:1 zum Eintrag), `text_hash`, `embedding halfvec(1536)`, `model`, `embedded_at`, `attempts`, `last_error`), RLS an,
 keine Rechte, kein Sync (AGENTS.md Regel 5). Zugriff nur über `security definer`-Funktionen, die die Mitgliedschaft
 prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agent.
 
@@ -131,9 +147,9 @@ prüfen. Texte von Einträgen gehen an Foundry (EU), wie heute schon an den Agen
 
 ## Umsetzung
 
-- [ ] 1. Versuch: 20 Fragen, `ada-002` gegen `3-large`, Ergebnis in diese Spec
+- [ ] 1. Modell bereitstellen, betrieb.md; 20 deutsche Testfragen in den Testkatalog
 - [ ] 2. Migration, Funktionen, pgTAP
-- [ ] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009), Testkatalog
-- [ ] 4. Anzeige und Skript (AC-010), einmaliges Füllen lokal, Vorschau, Produktion
-- [ ] 5. ADR „Einbettungen beim Suchen nachziehen“, `docs/architecture/betrieb.md`
+- [ ] 3. Edge: Nachziehen, Suche, `get_details` (AC-001–AC-009, AC-013), Testkatalog
+- [ ] 4. Anzeige, Öffnen und Skript (AC-010–AC-012), einmaliges Füllen lokal, Vorschau, Produktion
+- [ ] 5. ADR „Einbettungen nachziehen statt beim Speichern“, `docs/architecture/betrieb.md`
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`

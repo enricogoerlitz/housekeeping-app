@@ -1,11 +1,11 @@
 ---
-status: entwurf
+status: freigegeben
 datum: 2026-12-03
 ---
 
 # 0079 — Jeden Besuch bewerten
 
-**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept wartet auf Freigabe. **Kritischer Pfad:** ja:
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`); Konzept freigegeben am 03.12.. **Kritischer Pfad:** ja:
 Migration, RLS, Sync, Löschen.
 
 ## Ziel
@@ -76,12 +76,9 @@ bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, ble
 
 ## Entscheidungen
 
-1. OFFEN (Freigabe): gilt für Rezepte genauso wie für Restaurants und Aktivitäten. Empfehlung: ja, „Wie war's?“ fragt
-   heute schon alle drei.
-2. OFFEN (Freigabe): übernommene erste Bewertung zählt einmal (AC-005). Wörtlich genommen („Durchschnitt aller
-   Bewertungen“ über beide Felder) zählte der erste Besuch doppelt: 4, 4 und 2 ergäben 3,3.
-3. OFFEN (Freigabe): jede Bewertung zählt gleich. Geht Enrico zehnmal und Nadja einmal, prägt Enrico den Wert. Die
-   Alternative (erst je Person, dann zwischen Personen mitteln) wäre gerechter, aber schwerer nachzuvollziehen.
+1. Gilt für Rezepte, Restaurants und Aktivitäten überall gleich (Enrico, 03.12.).
+2. Die übernommene erste Bewertung zählt einmal (AC-005; Enrico, 03.12.: A).
+3. Jede Bewertung zählt gleich, egal von wem und wie oft jemand bewertet (freigegeben mit dem Konzept).
 4. Sortierung „Bewertung“ in Restaurants und Aktivitäten nutzt künftig den Durchschnitt statt der eigenen Sterne.
 5. Ein Serientermin ohne eigenen Eintrag wird beim Bewerten zu einem echten Kalendereintrag, wie bei „Übernehmen“.
 

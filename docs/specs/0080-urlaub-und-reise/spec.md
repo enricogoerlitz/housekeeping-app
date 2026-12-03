@@ -1,11 +1,11 @@
 ---
-status: entwurf
+status: freigegeben
 datum: 2026-12-03
 ---
 
 # 0080 — Urlaub und Reise
 
-**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`), Konzept wartet auf Freigabe. **Kritischer Pfad:** ja:
+**Quelle:** Enricos Anmerkung vom 03.12. (`tmp/TMP.md`); Konzept freigegeben am 03.12.. **Kritischer Pfad:** ja:
 Migration, Verschieben von Aufgaben.
 
 ## Ziel
@@ -21,11 +21,11 @@ verschobenen Aufgabe steht, warum sie verschoben ist.
 
 ## Anforderungen
 
-**REQ-001 — Bereich heißt „Urlaub“, Einträge haben eine Art.** Überall, wo der Bereich gemeint ist, steht „Urlaub“
+**REQ-001 — Bereich heißt „Urlaub & Reisen“, Einträge haben eine Art.** Überall, wo der Bereich gemeint ist, steht „Urlaub & Reisen“
 (Verwalten, Kalender, Titel, Agent). Beim Eintragen wählt man **Reise** („ihr seid weg“) oder **Urlaub** („frei, aber
 zu Hause“); der Streifen im Kalender nennt die Art. Vorhandene Einträge sind Reisen. Schreiben nur online.
 
-- AC-001: Angenommen Verwalten · Wenn Enrico „Urlaub“ öffnet und „Eintragen“ wählt · Dann steht die Auswahl Reise/Urlaub
+- AC-001: Angenommen Verwalten · Wenn Enrico „Urlaub & Reisen“ öffnet und „Eintragen“ wählt · Dann steht die Auswahl Reise/Urlaub
   oben, „Reise“ ist vorgewählt
 - AC-002: Angenommen ein Eintrag von vor der Umstellung · Wenn Enrico ihn öffnet · Dann ist er eine Reise und wirkt wie
   bisher
@@ -59,7 +59,7 @@ die Packliste gespeichert und erscheint wieder, sobald es eine Reise ist. Offlin
 
 ## Konzept
 
-- `trips.kind` (`trip` oder `holiday`, Vorgabe `trip`): vorhandene Zeilen bleiben Reisen, die Migration rechnet nichts um.
+- Keine neue Tabelle, nur eine Spalte `trips.kind` (`trip` oder `holiday`, Vorgabe `trip`): vorhandene Zeilen bleiben Reisen, die Migration rechnet nichts um.
 - Das Verschieben durch Reisen wird heute **berechnet, nicht gespeichert**. Das bleibt so, dadurch ist der Grund immer
   richtig: löscht man die Reise, springt die Aufgabe zurück und der Grund verschwindet. An einer Stelle
   (`isOnTrip`) zählt künftig nur die Art „Reise“.
@@ -68,9 +68,7 @@ die Packliste gespeichert und erscheint wieder, sobald es eine Reise ist. Offlin
 
 ## Entscheidungen
 
-1. OFFEN (Freigabe): Bereichsname „Urlaub“, die Arten heißen „Reise“ und „Urlaub“. Das Wort steht damit für Bereich und
-   Art; Alternative wäre „Urlaub & Reisen“ als Bereichsname. Empfehlung: „Urlaub & Reisen“, weil sonst eine Geschäftsreise
-   unter „Urlaub“ steht. Gebaut wird, was Enrico freigibt.
+1. Der Bereich heißt „Urlaub & Reisen“, die Arten „Reise“ und „Urlaub“ (Enrico, 03.12.: A).
 2. Vorgewählt ist „Reise“: sie wirkt stärker und entspricht allen heutigen Einträgen.
 3. Wird mehrmals von Hand verschoben, bleibt das erste ursprüngliche Datum, Person und Tag sind die letzten.
 4. Ältere App-Versionen kennen die Art nicht und behandeln Urlaub als Reise, bis sie neu laden. `min_app_version` wird

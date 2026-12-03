@@ -6,6 +6,6 @@ Oft steht unten rechts sogar, was dazu passt.
 
 Und sollte das Rezept auch vegeratisch möglich sein (wenn es das nicht schon ist), dann bitte eine Vegetarische Variante ebenso hinzufügen.
 
-Bitte prüfe nicht, ob wir die Rezepte schon haben. Ich will explizit diese Rezepte haben. Das sind Rezepte aus dem Henssler Rezeptbuch. Und jedes Rezept startet mit "{Rezeptname-aus-dem-Buch} (Hennsler)" und ein Schlagwort ist IMMER "Henssler".
+Bitte prüfe nicht, ob wir die Rezepte schon haben. Ich will explizit diese Rezepte haben. Das sind Rezepte aus dem Henssler Rezeptbuch. Und jedes Rezept startet mit "{Rezeptname-aus-dem-Buch} (Henssler)" und ein Schlagwort ist IMMER "Henssler".
 
 Verstanden? Wiederhole bitte einmal deine Aufgabe in deinen Worten.

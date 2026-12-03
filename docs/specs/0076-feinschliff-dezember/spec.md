@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: freigegeben
 datum: 2026-12-03
 ---
 
@@ -112,11 +112,11 @@ für Portionen (wie „Einplanen“); vorbelegt ist die gezeigte Variante. Nur o
 ### Kalender
 
 **REQ-012 — Auswahl im Kalender.** Liegt etwas auf der Auswahl, zeigt der Kalender den Auswahl-Knopf, und
-„Hinzufügen“ zeigt über den Vorschlägen „Aus der Auswahl“ (Rezepte, Restaurants, Aktivitäten). Einplanen nimmt den
-Eintrag nicht von der Auswahl. Offline lesend.
+„Hinzufügen“ zeigt über den Vorschlägen „Aus der Auswahl“ (Rezepte, Restaurants, Aktivitäten). Was man
+einplant, verschwindet aus der Auswahl (wie Spec 0070, AC-031). Offline lesend.
 
 - AC-018: Angenommen zwei Einträge auf der Auswahl · Wenn Enrico im Kalender am Freitag „Hinzufügen“ öffnet · Dann stehen
-  beide zuoberst, und Antippen plant sie am Freitag ein
+  beide zuoberst, Antippen plant sie am Freitag ein und nimmt sie aus der Auswahl
 - AC-019: Angenommen leere Auswahl · Wenn der Kalender öffnet · Dann fehlen Knopf und Abschnitt
 
 **REQ-013 — Websuche beim Anlegen im Kalender.** Restaurant, Aktivität und Rezept lassen sich aus „Hinzufügen“ mit
@@ -140,7 +140,7 @@ scrollt die Liste mit. Gilt überall, wo `ReorderList` steht. Offline lesend.
 1. „Sehr ähnlich“ bei Namen: nach dem Vereinheitlichen gleich, oder ein Name enthält den anderen als ganzes Wort, oder
    höchstens zwei abweichende Zeichen bei mindestens acht. Mehr als fünf Treffer zeigt das Fenster nicht.
 2. Die Sperre gleicher Aktivitätsnamen bleibt (eindeutiger `name_key` in der Datenbank): dort fehlt „Trotzdem anlegen“.
-   OFFEN: Annahme, dass das so bleiben soll; aufheben hieße Migration.
+   Als Annahme genannt, Enrico hat nicht widersprochen (03.12.).
 3. Reine Linienfrage in REQ-006: auch Werkzeugleisten unter dem Kopf verlieren ihre Linie.
 
 ## Daten

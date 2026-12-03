@@ -1,5 +1,6 @@
-*.HEIC
-*.png
+# Cookbook page photos stay local (2.8 GB)
+docs/recipes/books/**/*.HEIC
+docs/recipes/books/**/*.png
 .env
 # dependencies
 node_modules/
