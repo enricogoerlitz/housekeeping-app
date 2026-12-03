@@ -4,7 +4,7 @@
 -- and "Rückgängig" of entries, recipes, restaurants and activities bring the stars back.
 begin;
 \ir _helpers.psql
-select plan(57);
+select plan(58);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -171,6 +171,11 @@ select is(
   (select jsonb_array_length(public.sync_pull(jsonb_build_object('households', jsonb_build_object(
      tests.fx('home_a'), jsonb_build_object('full', true)))) -> 'households' -> tests.fx('home_a')::text -> 'rows' -> 'visit_ratings')),
   2, 'REQ-003: the pull brings the visit ratings of the household');
+select ok(
+  (select bool_and(r ->> 'id' = (r ->> 'entry_id') || ':' || (r ->> 'member_id'))
+   from jsonb_array_elements(public.sync_pull(jsonb_build_object('households', jsonb_build_object(
+     tests.fx('home_a'), jsonb_build_object('full', true)))) -> 'households' -> tests.fx('home_a')::text -> 'rows' -> 'visit_ratings') r),
+  'spec 0079 sync: every row carries an id, or the sync of app versions up to 2026.11.7 would stop');
 select tests.clear_authentication();
 select ok(exists (select 1 from public.deleted_records where table_name = 'visit_ratings'
                   and record_id = tests.fx('e_mario') || ':' || tests.fx('enrico')),

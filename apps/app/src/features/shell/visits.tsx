@@ -163,6 +163,7 @@ export function VisitList({
 /** Everyone's stars of one time: "Du" to set, the others' only when they rated. */
 function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: string }) {
   const { entry, testID } = props;
+  const theme = useTheme();
   const me = useCurrentMember();
   const members = useMembers();
   const online = useOnlineOnly();
@@ -172,8 +173,10 @@ function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: strin
   );
   if (rows.length === 0) return null;
   const day = formatLongDate(entry.date ?? props.today);
+  // Under the row's text: its icon and gap, plus the side padding a ListRow has.
+  const side = theme.shape.list === 'hairline' ? 0 : 14;
   return (
-    <Row gap={20} wrap style={{ paddingLeft: 46, paddingRight: 14, paddingBottom: 10 }}>
+    <Row gap={20} wrap style={{ paddingLeft: side + 32, paddingRight: side, paddingBottom: 10 }}>
       {rows.map((row) => (
         <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
           <Text variant="small" color="muted">

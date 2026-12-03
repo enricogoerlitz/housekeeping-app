@@ -2198,6 +2198,7 @@ export type Database = {
           created_at: string;
           entry_id: string;
           household_id: string;
+          id: string;
           member_id: string;
           stars: number;
           updated_at: string;
@@ -2207,6 +2208,7 @@ export type Database = {
           created_at?: string;
           entry_id: string;
           household_id: string;
+          id?: never;
           member_id: string;
           stars: number;
           updated_at?: string;
@@ -2215,6 +2217,7 @@ export type Database = {
           created_at?: string;
           entry_id?: string;
           household_id?: string;
+          id?: never;
           member_id?: string;
           stars?: number;
           updated_at?: string;

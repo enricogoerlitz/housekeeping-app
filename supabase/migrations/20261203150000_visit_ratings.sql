@@ -18,7 +18,11 @@
 -- visit_ratings
 -- ---------------------------------------------------------------------------------------------
 
+-- Keyed like the other rating tables. `id` is the key its tombstones and the devices use
+-- ("entry:member"): app versions up to 2026.11.7 do not know the table, and their sync refuses a row
+-- of an unknown table without an id.
 create table public.visit_ratings (
+  id text not null generated always as (entry_id::text || ':' || member_id::text) stored,
   household_id uuid not null references public.households (id) on delete cascade,
   entry_id uuid not null,
   member_id uuid not null,
@@ -27,6 +31,7 @@ create table public.visit_ratings (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (household_id, entry_id, member_id),
+  constraint visit_ratings_household_id_id_key unique (household_id, id),
   constraint visit_ratings_entry_fkey foreign key (household_id, entry_id)
     references public.meal_plan_entries (household_id, id) on delete cascade,
   constraint visit_ratings_member_fkey foreign key (household_id, member_id)

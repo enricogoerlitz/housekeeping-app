@@ -593,3 +593,16 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   sind deaktiviert. Es gibt keine Warteschlange für Nachrichten.
 - **Haushalt löschen:** Die App löscht zuerst alle Chats über `ai-agent` (`purge`);
   `delete_household` lehnt mit `ai_chats_remaining` ab, solange einer übrig ist.
+
+## Nachtrag Spec 0079 — Besuchsbewertungen
+
+- `visit_ratings` (Schlüssel Haushalt, Eintrag, Person) wird wie die übrigen Bewertungstabellen gelesen und nur über
+  `set_visit_rating` geschrieben (`apply_changes` kennt sie nicht). Im Gerät stehen die Sterne in
+  `MealPlanEntry.ratings`; `from_entry_id` der drei Bewertungstabellen steht in `ratedFrom`. Den Durchschnitt rechnet das
+  Gerät selbst (`core.averageRatings`), offline genauso. Cache-Version 28.
+- **Serientermin bewerten:** `rate_occurrence` ruft `apply_changes` (neuer Eintrag, Ausnahme der Serie) und
+  `set_visit_rating` in einer Transaktion auf.
+- **Löschen und „Rückgängig“:** Ein Trigger auf `meal_plan_entries` legt die Sterne eines gelöschten oder zu Freitext
+  gewordenen Eintrags in `private.deletions` ab (`kind = 'visit'`); kommt derselbe Eintrag mit demselben Ziel von
+  derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
+  zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).
