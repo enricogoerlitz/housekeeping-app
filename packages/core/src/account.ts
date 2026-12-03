@@ -145,7 +145,7 @@ export function deleteHouseholdPrompt(
 ): { title: string; message: string; invitations: string | undefined } {
   return {
     title: `„${name}“ endgültig löschen?`,
-    message: `Alles aus „${name}“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Reisen und Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.`,
+    message: `Alles aus „${name}“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Urlaub & Reisen, Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.`,
     invitations:
       invitationEmails.length === 0
         ? undefined

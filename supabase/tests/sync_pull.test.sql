@@ -280,7 +280,10 @@ select is(
      tests.pull_full('home_a') -> 'households' -> tests.fx('home_a')::text -> 'rows' -> 'chore_events') e),
   jsonb_build_object('chore_id', tests.fx('chore_a'), 'title', 'Bad putzen', 'kind', 'done', 'done_on', current_date,
                      'done_by', tests.fx('enrico'), 'prev_next_due_on', current_date, 'prev_last_done_on', null,
-                     'prev_next_assignee_id', null, 'prev_recorded', true),
+                     'prev_next_assignee_id', null,
+                     -- Spec 0080: nothing was moved by hand, and the chore stays.
+                     'prev_chore_id', null, 'prev_postponed_from', null, 'prev_postponed_by', null,
+                     'prev_postponed_at', null, 'prev_recorded', true),
   'spec 0011 sync_pull: a chore event is pulled with the recorded state before it');
 
 -- The 2-minute safety window of the delta sync assumes no statement runs longer than 8 s.

@@ -312,7 +312,7 @@ function deadlineNotice(chore: Chore, input: NoticeInput): Notice | undefined {
 }
 
 /**
- * Spec 0059, REQ-005: on the eve of a trip (not a draft) from 18:00, for who travels, while a
+ * Spec 0059, REQ-005: on the eve of a trip (no draft, no holiday) from 18:00, for who travels, while a
  * Packstück of its packing list is open: "Morgen geht's los · 12 von 30 gepackt".
  */
 function packingNotices(input: NoticeInput): Notice[] {
@@ -320,7 +320,13 @@ function packingNotices(input: NoticeInput): Notice[] {
   if (!packing || `${today} ${input.now.slice(0, 5)}` < `${today} ${PACKING_EVE}`) return [];
   const tomorrow = addDays(today, 1);
   return input.away.trips.flatMap((trip): Notice[] => {
-    if (trip.draft || trip.from !== tomorrow || !tripMemberIds(trip).includes(me)) return [];
+    if (
+      trip.draft ||
+      trip.kind === 'holiday' ||
+      trip.from !== tomorrow ||
+      !tripMemberIds(trip).includes(me)
+    )
+      return [];
     const bags = new Set(
       packing.listBags.filter((bag) => bag.tripId === trip.id).map((bag) => bag.id),
     );

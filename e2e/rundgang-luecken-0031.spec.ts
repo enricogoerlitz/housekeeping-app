@@ -172,7 +172,7 @@ test('AC-004 (0022): Nadja deletes the open trip; the window says so and drops t
     p_household_id: HOUSEHOLD,
     p_ops: [{ kind: 'delete', table: 'trips', id: tripId }],
   });
-  await expect(tid(page, 'trip-not-found')).toContainText('Diese Reise gibt es nicht mehr');
+  await expect(tid(page, 'trip-not-found')).toContainText('Diesen Eintrag gibt es nicht mehr');
   await expect(tid(page, 'trip-save')).toHaveCount(0);
   await tid(page, 'trip-not-found-close').click();
   await expect(tid(page, 'trip-window')).toHaveCount(0);

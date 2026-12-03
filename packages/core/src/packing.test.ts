@@ -30,6 +30,7 @@ import {
   sourceBag,
   startsInLabel,
   stripeHasPackingList,
+  upcomingPackingLists,
   tripDays,
   tripDeleteDialog,
   tripHeader,
@@ -631,6 +632,20 @@ describe('Übersicht und Kalender', () => {
 
   it('AC-013 (0030): a draft has no packing card', () => {
     expect(cards('2026-11-23', [{ ...week, draft: true }, hamburg])).toEqual([]);
+  });
+
+  it('AC-009 (0080): a holiday has no packing list anywhere, a trip has it again', () => {
+    const holiday = { ...week, kind: 'holiday' as const };
+    const shown = (one: typeof week) => {
+      const stripes = tripStripes([one], members);
+      return [
+        cards('2026-11-23', [one]).length,
+        upcomingPackingLists({ trips: stripes, listBags, items, today: '2026-11-23' }).length,
+        stripes.filter((stripe) => stripeHasPackingList(stripe, listBags)).length,
+      ];
+    };
+    expect(shown(holiday)).toEqual([0, 0, 0]);
+    expect(shown({ ...holiday, kind: 'trip' })).toEqual([1, 1, 1]);
   });
 
   it('AC-042: no card two weeks before, from 7 days before "beginnt in 7 Tagen"', () => {

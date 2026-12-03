@@ -9,7 +9,8 @@ import {
 import {
   packingProgress,
   parseTripPeriod,
-  stripeText,
+  stripeHasPackingList,
+  stripeLabel,
   tripDateTile,
   tripListSections,
   tripPeriodLabel,
@@ -49,7 +50,7 @@ import { TripWindowHost, useTripWindow } from './trip-window';
 const ALL_PERIODS = 'alle';
 
 /**
- * "Reisen" (spec 0010, AC-037; spec 0030, REQ-003), from "Verwalten":
+ * "Urlaub & Reisen" (spec 0010, AC-037; spec 0030, REQ-003; spec 0080), from "Verwalten":
  * "Kommend" earliest first, then "Vergangen" newest first, each under the months the trips start
  * in; the menu "Zeitraum" filters by year or month (`zeitraum` in the address). One row per trip
  * with a date tile in the stripe's colour, hatched for a draft. A tap opens the trip window over
@@ -82,21 +83,23 @@ export function TripsScreen() {
       listBags.filter((bag) => bag.tripId === stripe.tripId).map((bag) => bag.id),
     );
     const progress =
-      own.size > 0 ? packingProgress(items.filter((item) => own.has(item.listBagId))) : undefined;
+      own.size > 0 && stripeHasPackingList(stripe, listBags)
+        ? packingProgress(items.filter((item) => own.has(item.listBagId)))
+        : undefined;
     return (
       <ListRow
         key={stripe.key}
         testID={`trip-${stripe.tripId}`}
         title={
           <Row gap={8} align="center" wrap>
-            <Text variant="rowTitle">{stripeText(stripe)}</Text>
+            <Text variant="rowTitle">{stripeLabel(stripe)}</Text>
             {stripe.draft ? (
               <Badge label="Entwurf" icon="pencil" testID={`trip-${stripe.tripId}-draft`} />
             ) : null}
           </Row>
         }
         accessibilityLabel={[
-          stripeText(stripe),
+          stripeLabel(stripe),
           stripe.draft ? 'Entwurf' : undefined,
           tripRowDetail(stripe, who),
         ]
@@ -131,12 +134,12 @@ export function TripsScreen() {
       clearFab={false}
       header={
         <ScreenHeader
-          title="Reisen"
+          title="Urlaub & Reisen"
           backLabel={back.label}
           onBack={back.back}
           right={
             <CreateButton
-              label="Reise eintragen"
+              label="Eintragen"
               disabled={online.disabled}
               hint={online.hint}
               onPress={() => address.open({ fenster: 'neu-reise' })}
@@ -154,12 +157,12 @@ export function TripsScreen() {
       {stripes.length === 0 ? (
         <EmptyState
           icon="calendar-off"
-          title="Noch keine Reisen"
-          text="Tragt Urlaub oder Dienstreisen ein, auch im Kalender durch Ziehen über die Tage."
+          title="Noch nichts eingetragen"
+          text="Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage."
           testID="trips-empty"
         >
           <Button
-            label="Reise eintragen"
+            label="Eintragen"
             icon="plus"
             disabled={online.disabled}
             hint={online.hint}
@@ -186,7 +189,7 @@ export function TripsScreen() {
           {sections.length === 0 ? (
             <EmptyState
               icon="calendar-off"
-              title="Keine Reisen in diesem Zeitraum."
+              title="Nichts in diesem Zeitraum."
               testID="trips-period-empty"
             >
               <Button

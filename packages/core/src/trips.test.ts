@@ -10,6 +10,7 @@ import {
   stripeLabelDate,
   stripeSegment,
   stripesOfYear,
+  stripeLabel,
   stripeText,
   tripEndLabel,
   tripStripes,
@@ -18,6 +19,7 @@ import {
   yearDayTrip,
   type RangePick,
 } from './trips';
+import type { Trip } from './types';
 
 const members = [enrico, nadja];
 const wg = [enrico, nadja, vera];
@@ -252,5 +254,38 @@ describe('spec 0030: a trip can be a draft (REQ-004)', () => {
     });
     const both = tripStripes([draft, trip('e', [enrico.id], '2026-12-14', '2026-12-14')], members);
     expect(yearDayTrip('2026-12-14', both)).toEqual({ kind: 'one', memberId: enrico.id });
+  });
+});
+
+describe('Reise and Urlaub (spec 0080)', () => {
+  const urlaub = {
+    ...trip('t', [enrico.id], '2026-12-07', '2026-12-13'),
+    kind: 'holiday' as const,
+  };
+  const reise = trip('r', [enrico.id], '2026-12-07', '2026-12-13');
+  const labelOf = (one: Trip) => tripStripes([one], members).map(stripeLabel);
+
+  it('AC-002: an entry without a kind is a trip and works as before', () => {
+    expect(tripStripes([reise], members)[0]).toMatchObject({ kind: 'trip' });
+    expect(isOnTrip(enrico.id, '2026-12-11', [reise])).toBe(true);
+  });
+
+  it('AC-003: nobody is on a trip during a holiday', () => {
+    expect(isOnTrip(enrico.id, '2026-12-11', [urlaub])).toBe(false);
+    expect(isOnTrip(enrico.id, '2026-12-11', [urlaub, reise])).toBe(true);
+  });
+
+  it('REQ-001: the stripe names the kind, not twice', () => {
+    expect(labelOf(reise)).toEqual(['Reise']);
+    expect(labelOf(urlaub)).toEqual(['Urlaub']);
+    expect(labelOf({ ...reise, note: 'Mallorca' })).toEqual(['Reise · Mallorca']);
+    expect(labelOf({ ...urlaub, note: 'Renovieren' })).toEqual(['Urlaub · Renovieren']);
+    expect(labelOf({ ...urlaub, note: 'Urlaub zu Hause' })).toEqual(['Urlaub zu Hause']);
+  });
+
+  it('REQ-001: the title without a note and the hint under "Wer?" fit the kind', () => {
+    expect(tripStripes([reise, urlaub], members).map(stripeText)).toEqual(['unterwegs', 'Urlaub']);
+    expect(tripWhoHint([], members, 'holiday')).toBe('Wähle, wer Urlaub hat');
+    expect(tripWhoHint([], members)).toBe('Wähle, wer unterwegs ist');
   });
 });

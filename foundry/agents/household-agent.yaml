@@ -504,8 +504,8 @@ definition:
       name: calendar
       description:
         'Liest den Kalender eines Zeitraums (höchstens 62 Tage): Einträge je Tag und Tageszeit
-        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben
-        und Reisen.'
+        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben,
+        Urlaub und Reisen.'
       strict: true
       parameters:
         type: object
@@ -830,7 +830,9 @@ definition:
             description: überfällig (fällig vor heute)
     - type: function
       name: list_trips
-      description: Liest die Reisen des Haushalts mit Zeitraum, Notiz und wer mitfährt.
+      description:
+        'Liest „Urlaub & Reisen“ des Haushalts mit Zeitraum, Art, Notiz und wer dabei ist. Art
+        „Reise“: wer dabei ist, ist weg; „Urlaub“: frei, aber zu Hause.'
       strict: true
       parameters:
         type: object
@@ -890,6 +892,7 @@ definition:
                 - note
                 - people
                 - draft
+                - kind
                 - days
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           upcoming:

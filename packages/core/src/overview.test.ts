@@ -221,6 +221,18 @@ describe('AC-007: the trip line', () => {
     );
   });
 
+  it('REQ-001 (0080): a holiday reads "hat Urlaub", not "ist unterwegs"', () => {
+    const plain = { ...mallorca, note: undefined, kind: 'holiday' as const };
+    const text = (one: Trip) => tripLines({ trips: [one], members, date: '2026-11-23' })[0]?.text;
+    expect(text(plain)).toBe('Nadja hat Urlaub bis Do 26.11.');
+    expect(text({ ...plain, members: trip('b', [enrico.id, nadja.id], '', '').members })).toBe(
+      'Alle haben Urlaub bis Do 26.11.',
+    );
+    expect(text({ ...plain, note: 'Renovieren' })).toBe(
+      'Nadja · Urlaub · Renovieren · bis Do 26.11.',
+    );
+  });
+
   it('several people and the whole household', () => {
     const three = [enrico, nadja, vera];
     const both: Trip[] = [trip('e', [enrico.id, vera.id], '2026-11-21', '2026-11-22')];

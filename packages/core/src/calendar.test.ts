@@ -273,6 +273,7 @@ describe('spec 0016: day window, range drag and changing the view', () => {
     memberIds: ['nadja'],
     household: false,
     draft: false,
+    kind: 'trip',
     from: '2026-11-27',
     to: '2026-11-29',
     note: 'Hamburg',

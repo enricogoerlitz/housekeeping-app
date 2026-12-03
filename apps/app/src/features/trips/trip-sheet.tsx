@@ -7,6 +7,8 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  tripKindLabel,
+  tripNoOneHint,
   tripWhoHint,
   formatPickerDate,
   monthTitle,
@@ -20,9 +22,11 @@ import {
   type Id,
   type ISODate,
   type RangePick,
+  type TripKind,
 } from '@housekeeping/core';
 import {
   Chip,
+  ChoiceChips,
   MonthCalendar,
   Sheet,
   Stack,
@@ -32,6 +36,7 @@ import {
   toast,
   useTheme,
   expandableA11y,
+  type ChoiceOption,
 } from '@housekeeping/ui';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -40,6 +45,7 @@ import { messageOf } from '@/features/packing/packing-labels';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { TripBagChips } from './trip-bag-chips';
+import { useMovedChoresText } from './use-moved-chores';
 
 export interface TripFieldValues {
   who: Id[];
@@ -47,20 +53,29 @@ export interface TripFieldValues {
   note: string;
   /** "Entwurf" (spec 0030, REQ-004). */
   draft: boolean;
+  kind: TripKind;
 }
 
+/** "Reise" (away) or "Urlaub" (off, but at home) (spec 0080, REQ-001); "Reise" comes first. */
+const KIND_OPTIONS: ChoiceOption<TripKind>[] = [
+  { value: 'trip', label: tripKindLabel('trip'), detail: 'ihr seid weg' },
+  { value: 'holiday', label: tripKindLabel('holiday'), detail: 'frei, aber zu Hause' },
+];
+
 /**
- * What a trip does, under "Wer?" when creating one (spec 0026, REQ-015; spec 0030, REQ-008: a trip
- * changes nothing about eating).
+ * What an entry does, under "Wer?" when creating one (spec 0026, REQ-015; spec 0030, REQ-008: a
+ * trip changes nothing about eating; spec 0080, REQ-002: a holiday changes nothing at all).
  */
-const TRIP_EFFECT_NOTE =
-  'Wer weg ist, bekommt keine Nachrichten und wird bei Aufgaben übersprungen. Was niemand erledigen kann, wartet bis danach.';
+const EFFECT_NOTE: Record<TripKind, string> = {
+  trip: 'Wer weg ist, bekommt keine Nachrichten und wird bei Aufgaben übersprungen. Was niemand erledigen kann, wartet bis danach.',
+  holiday: 'Steht nur im Kalender: Aufgaben und Nachrichten bleiben, wie sie sind.',
+};
 
 /** Under the switch "Entwurf" (spec 0030, REQ-004). */
 const DRAFT_NOTE = 'Noch in Planung: wirkt erst, wenn du den Entwurf ausschaltest.';
 
 /**
- * The fields of a trip (spec 0022, REQ-001, REQ-003): "Wer?" with the hint, "Von", "Bis" with the
+ * The fields of a trip (spec 0022, REQ-001, REQ-003): "Reise" or "Urlaub", "Wer?" with the hint, "Von", "Bis" with the
  * month calendar, "Notiz" and "Entwurf" (spec 0030, REQ-004). `disabled` greys them out offline
  * (AC-015; spec 0030, AC-016). `effectNote`: "Reise eintragen" explains what a trip does (spec
  * 0026, REQ-015).
@@ -75,7 +90,7 @@ export function TripFields(props: {
 }) {
   const members = useMembers();
   const today = useToday();
-  const { who, range, note } = props.value;
+  const { who, range, note, kind } = props.value;
   const [month, setMonth] = useState<ISODate>(startOfMonth(range.from));
   const problems = validateTripDraft({ memberIds: who, from: range.from, to: range.to });
   // While "Bis" is being chosen right after "Von", the old "Bis" is not a mistake yet (AC-042).
@@ -95,6 +110,15 @@ export function TripFields(props: {
 
   return (
     <Stack gap={18}>
+      <ChoiceChips<TripKind>
+        label="Art"
+        options={KIND_OPTIONS}
+        value={kind}
+        onChange={(next) => set({ kind: next })}
+        disabled={props.disabled}
+        hint={props.hint}
+        testID="trip-kind"
+      />
       <Stack gap={8}>
         <Text variant="smallStrong">Wer?</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -109,11 +133,11 @@ export function TripFields(props: {
           ))}
         </View>
         <Text variant="caption" color="muted" testID="trip-who-hint">
-          {tripWhoHint(who, members)}
+          {tripWhoHint(who, members, kind)}
         </Text>
         {props.effectNote ? (
           <Text variant="caption" color="muted" testID="trip-effect-note">
-            {TRIP_EFFECT_NOTE}
+            {EFFECT_NOTE[kind]}
           </Text>
         ) : null}
       </Stack>
@@ -145,7 +169,7 @@ export function TripFields(props: {
       </Stack>
       <TextField
         label="Notiz (optional)"
-        placeholder="z. B. Urlaub Mallorca"
+        placeholder={kind === 'holiday' ? 'z. B. Renovieren' : 'z. B. Mallorca'}
         value={note}
         onChangeText={(value) => set({ note: value })}
         autoFocus={props.focusNote}
@@ -192,14 +216,18 @@ export function TripSheet(props: {
     },
     note: '',
     draft: false,
+    kind: 'trip',
   });
   const [bagIds, setBagIds] = useState<Id[]>([]);
-  const { who, range } = fields;
+  const { who, range, kind } = fields;
+  const movedText = useMovedChoresText();
+  // Spec 0080, REQ-004: only a Reise has a packing list.
+  const packs = kind === 'trip';
   const problems = validateTripDraft({ memberIds: who, from: range.from, to: range.to });
 
   // The Packstücke of the new packing list, for the button.
   const newItemCount =
-    bagIds.length === 0
+    !packs || bagIds.length === 0
       ? 0
       : planPackingList({
           trip: { id: 'draft', from: range.from, to: range.to },
@@ -217,14 +245,27 @@ export function TripSheet(props: {
         from: range.from,
         to: range.to,
         note: fields.note.trim(),
-        bagIds,
+        bagIds: packs ? bagIds : [],
         draft: fields.draft,
+        kind,
       });
     } catch (failure) {
       toast.show({ message: messageOf(failure) });
       return;
     }
-    toast.show({ message: fields.draft ? 'Entwurf gespeichert' : 'Reise eingetragen' });
+    const moved = movedText(undefined, {
+      id: 'new',
+      from: range.from,
+      to: range.to,
+      members: who.map((memberId) => ({ id: memberId, memberId })),
+      draft: fields.draft,
+      kind,
+    });
+    toast.show({
+      message: [fields.draft ? 'Entwurf gespeichert' : `${tripKindLabel(kind)} eingetragen`, moved]
+        .filter(Boolean)
+        .join(' · '),
+    });
     props.onClose();
   };
 
@@ -232,7 +273,7 @@ export function TripSheet(props: {
     <Sheet
       visible
       onClose={props.onClose}
-      title="Reise eintragen"
+      title={`${tripKindLabel(kind)} eintragen`}
       testID="trip-sheet"
       size="m"
       actions={{
@@ -241,14 +282,16 @@ export function TripSheet(props: {
           icon: 'check',
           onPress: save,
           disabled: online.disabled || problems.noOne,
-          hint: online.hint ?? (problems.noOne ? 'Wähle, wer unterwegs ist' : undefined),
+          hint: online.hint ?? (problems.noOne ? tripNoOneHint(kind) : undefined),
           testID: 'trip-save',
         },
       }}
     >
       <Stack gap={18}>
         <TripFields value={fields} onChange={setFields} focusNote={props.focusNote} effectNote />
-        <TripBagChips selected={bagIds} onChange={setBagIds} disabled={online.disabled} />
+        {packs ? (
+          <TripBagChips selected={bagIds} onChange={setBagIds} disabled={online.disabled} />
+        ) : null}
       </Stack>
     </Sheet>
   );

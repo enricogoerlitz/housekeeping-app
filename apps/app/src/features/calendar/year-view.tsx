@@ -5,6 +5,7 @@ import {
   parseISODate,
   sharedHeight,
   startOfMonth,
+  stripeLabel,
   stripesOfYear,
   yearDayTrip,
   yearMonths,
@@ -153,10 +154,10 @@ export function YearView(props: YearViewProps) {
       </CalendarSwipe>
       {props.belowGrid}
       <View style={{ marginTop: 24 }}>
-        <Section title={`Reisen ${props.year}`} testID="year-trips">
+        <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
           {stripes.length === 0 ? (
             <Text color="muted" testID="year-trips-empty">
-              {`Keine Reisen ${props.year}`}
+              {`Nichts eingetragen für ${props.year}`}
             </Text>
           ) : (
             <List>
@@ -166,7 +167,7 @@ export function YearView(props: YearViewProps) {
                   title={[
                     stripe.household ? 'Ganzer Haushalt' : undefined,
                     dateRangeLabel(stripe.from, stripe.to),
-                    stripe.note,
+                    stripeLabel(stripe),
                   ]
                     .filter(Boolean)
                     .join(' · ')}

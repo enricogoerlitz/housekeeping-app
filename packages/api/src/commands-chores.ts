@@ -277,6 +277,7 @@ export function removeChoreEvent(eventId: Id): ChoreEventRemoval | null {
           nextDueOn: restored.nextDueOn,
           lastDoneOn: restored.lastDoneOn,
           nextAssigneeId: restored.nextAssigneeId,
+          postponed: restored.postponed,
         }
       : undefined;
   const undoable =
@@ -319,7 +320,8 @@ export function removeChoreEvent(eventId: Id): ChoreEventRemoval | null {
 /**
  * „Später“ (spec 0026, REQ-005): moves only the next date to `day` (today or later, as chosen in
  * the menu); rhythm, last time and person stay, nothing goes into the history. „Bei Bedarf“ has
- * no date to move. Throws for a day before today.
+ * no date to move. Who moved it from which day is set by the database and comes with the sync that
+ * follows (spec 0080, REQ-003). Throws for a day before today.
  */
 export function postponeChore(choreId: Id, day: ISODate): void {
   checkNextDue(day, getState().today);
@@ -374,7 +376,12 @@ export function changeChoreEventDay(eventId: Id, doneOn: ISODate): boolean {
           chore && outcome
             ? current.chores.map((candidate) =>
                 candidate.id === chore.id
-                  ? { ...candidate, nextDueOn: outcome.nextDueOn, lastDoneOn: outcome.lastDoneOn }
+                  ? {
+                      ...candidate,
+                      nextDueOn: outcome.nextDueOn,
+                      lastDoneOn: outcome.lastDoneOn,
+                      postponed: undefined,
+                    }
                   : candidate,
               )
             : current.chores,

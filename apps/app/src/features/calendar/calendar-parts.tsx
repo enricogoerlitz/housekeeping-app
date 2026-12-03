@@ -5,7 +5,7 @@ import {
   entryCountRole,
   entryKindRole,
   lineTooltip,
-  stripeText,
+  stripeLabel,
   type TripStripe,
   householdItemTitle,
   type HouseholdRowItem,
@@ -27,7 +27,7 @@ import {
   useTheme,
   withAlpha,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
@@ -91,7 +91,7 @@ export function stripeA11y(
   hasPackingList = false,
 ): string {
   return [
-    `${stripeWho(stripe, membersById)} unterwegs`,
+    `${stripeWho(stripe, membersById)} ${stripe.kind === 'holiday' ? 'im Urlaub' : 'unterwegs'}`,
     stripe.draft ? 'Entwurf' : undefined,
     stripe.note,
     dateRangeLabel(stripe.from, stripe.to),
@@ -116,7 +116,7 @@ export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
 }
 
 /**
- * One trip as a stripe: badges, note and end ("(E) Urlaub Mallorca · bis Mo 4.1."), the bag
+ * One trip as a stripe: badges, kind, note and end ("(E) Reise · Mallorca · bis Mo 4.1."), the bag
  * icon when it has a packing list. A tap opens its trip (spec 0012, AC-016, AC-046).
  */
 export function TripStripeView(props: {
@@ -134,7 +134,7 @@ export function TripStripeView(props: {
   const { stripe, data } = props;
   const colors = useStripeColors(stripe, data.membersById);
   const draft = stripe.draft ? 'Entwurf · ' : '';
-  const text = `${draft}${stripeText(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
+  const text = `${draft}${stripeLabel(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
   const testID = props.testID ?? `trip-stripe-${stripe.tripId}`;
   const packing = data.hasPackingList(stripe);
   return (
@@ -142,8 +142,8 @@ export function TripStripeView(props: {
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={stripeA11y(stripe, data.membersById, packing)}
-      accessibilityHint="Seite der Reise öffnen"
-      ref={ariaRef({ 'aria-description': 'Seite der Reise öffnen' })}
+      accessibilityHint="Eintrag öffnen"
+      ref={ariaRef({ 'aria-description': 'Eintrag öffnen' })}
       onPress={() => props.onPress(stripe)}
       style={(state) => ({
         flexDirection: 'row',
@@ -377,6 +377,21 @@ export function HouseholdDay(props: {
         if (!item) return null;
         const checked = check.isChecked(chore);
         const people = <People ids={item.memberIds} data={props.data} />;
+        // Why it stands on this day (spec 0080, REQ-003); the compact line says it in its tooltip.
+        const reasons = item.reasons?.join('\n');
+        const detail = [
+          props.peopleBelow ? <Fragment key="people">{people}</Fragment> : null,
+          reasons && !props.compact ? (
+            <Text
+              key="reasons"
+              variant="caption"
+              color="muted"
+              testID={`chore-occ-${item.key}-reasons`}
+            >
+              {reasons}
+            </Text>
+          ) : null,
+        ].filter(Boolean);
         return (
           <RowTransition key={item.key}>
             <KindLine
@@ -396,10 +411,16 @@ export function HouseholdDay(props: {
                 />
               }
               trailing={props.peopleBelow ? undefined : people}
-              detail={props.peopleBelow ? people : undefined}
+              detail={detail.length > 0 ? detail : undefined}
               onPress={() => props.onOpenChore(chore.id)}
-              tooltip={lineTooltip('chore', householdItemTitle(item))}
-              accessibilityLabel={`${householdItemTitle(item)}, Details`}
+              tooltip={[lineTooltip('chore', householdItemTitle(item)), reasons]
+                .filter(Boolean)
+                .join('\n')}
+              accessibilityLabel={[
+                householdItemTitle(item),
+                ...(item.reasons ?? []),
+                'Details',
+              ].join(', ')}
               testID={`chore-occ-${item.key}`}
             />
           </RowTransition>

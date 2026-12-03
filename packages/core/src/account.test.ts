@@ -160,7 +160,7 @@ describe('Haushalt löschen (REQ-005)', () => {
     expect(deleteHouseholdPrompt('WG Köln', ['tom@example.com'])).toEqual({
       title: '„WG Köln“ endgültig löschen?',
       message:
-        'Alles aus „WG Köln“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Reisen und Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.',
+        'Alles aus „WG Köln“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Urlaub & Reisen, Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.',
       invitations: 'Die Einladung an tom@example.com verfällt.',
     });
     expect(deleteHouseholdPrompt('WG Köln', []).invitations).toBeUndefined();

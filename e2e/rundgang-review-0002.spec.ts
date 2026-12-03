@@ -71,7 +71,7 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
-    await expect(tid(page, 'trips-period-empty')).toContainText('Keine Reisen in diesem Zeitraum.');
+    await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');
     await tid(page, 'trips-period-all').click();
     await expect(tid(page, `trip-${HAMBURG}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=abc');

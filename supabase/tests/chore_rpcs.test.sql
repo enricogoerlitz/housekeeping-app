@@ -164,7 +164,9 @@ select is(tests.event('ev_bett1'),
   jsonb_build_object('chore_id', tests.fx('bett'), 'title', 'Bettwäsche wechseln', 'kind', 'done',
                      'done_on', current_date, 'done_by', tests.fx('nadja'), 'prev_next_due_on', current_date + 4,
                      'prev_last_done_on', current_date - 10, 'prev_next_assignee_id', tests.fx('enrico'),
-                     'prev_recorded', true),
+                     -- Spec 0080: nothing was moved by hand, and the chore stays.
+                     'prev_chore_id', null, 'prev_postponed_from', null, 'prev_postponed_by', null,
+                     'prev_postponed_at', null, 'prev_recorded', true),
   'AC-036 complete_chore: the event takes its title from the chore and records the state before it');
 select tests.apply('home_a', jsonb_build_array(
   tests.completion('bett', 'ev_bett2', 'done', current_date - 1, 'enrico', current_date + 14, 'nadja')));
