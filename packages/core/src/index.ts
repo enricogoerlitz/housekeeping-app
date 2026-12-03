@@ -102,6 +102,7 @@ export * from './recipe-proposal';
 export * from './place-proposal';
 export * from './web-preview';
 export * from './agent-badges';
+export * from './agent-search';
 export * from './agent-tools';
 export * from './agent-proposals';
 export * from './agent-apply';

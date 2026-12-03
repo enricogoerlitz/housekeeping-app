@@ -32,6 +32,8 @@ describe('slash menu (REQ-004)', () => {
     expect(slashQuery('/re', 3)).toEqual({ start: 0, end: 3, query: 're' });
     expect(slashQuery('Hallo /Ein', 10)).toEqual({ start: 6, end: 10, query: 'Ein' });
     expect(slashQuery('/', 1)).toEqual({ start: 0, end: 1, query: '' });
+    // Spec 0069, REQ-005: the searches have a hyphen.
+    expect(slashQuery('/rezept-su', 10)).toEqual({ start: 0, end: 10, query: 'rezept-su' });
   });
 
   it('is no slash word inside a link, after a letter or behind the cursor', () => {

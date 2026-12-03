@@ -1,13 +1,17 @@
 import {
   addBadge,
+  agentSearchOf,
   backspaceRemovesBadge,
   badgeLabel,
   matchBadges,
+  matchSearches,
   messageLinks,
   slashQuery,
+  takeSearchCommand,
   takeSlash,
   withoutLink,
   type AgentBadgeSlug,
+  type AgentSearchSlug,
 } from '@housekeeping/core';
 import {
   Chip,
@@ -40,6 +44,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DictationField } from '@/features/shell/dictation-field';
+import { features } from '@/lib/features';
 import type { PromptDictation } from '@/lib/use-prompt-dictation';
 
 import { AttachmentTile } from './attachment-preview';
@@ -62,6 +67,9 @@ export interface AgentInputProps {
   onChangeText: (text: string) => void;
   badges: readonly AgentBadgeSlug[];
   onBadges: (badges: AgentBadgeSlug[]) => void;
+  /** Spec 0069, REQ-005: the search without the agent the text goes to. */
+  search?: AgentSearchSlug;
+  onSearch: (slug: AgentSearchSlug | undefined) => void;
   attachments: readonly PickedAttachment[];
   onRemoveAttachment: (key: string) => void;
   /** Preview feedback 28.11.: a tap on a file's chip shows it; its ✕ removes it. */
@@ -83,6 +91,14 @@ export interface AgentInputProps {
 /** The slash menu (spec 0075, REQ-009): at most five rows, less where there is no room for them. */
 const SLASH_ROW = 44;
 const SLASH_ROWS = 5;
+
+/** One line of the slash menu: a badge for the agent or a search without it. */
+interface SlashRow {
+  slug: string;
+  label: string;
+  line: string;
+  choose: () => void;
+}
 /** The page's header above the menu and the gaps around it; the field below is measured. */
 const AROUND_MENU = 80;
 
@@ -91,7 +107,34 @@ export function AgentInput(props: AgentInputProps) {
   const [selection, setSelection] = useState({ start: props.text.length, end: props.text.length });
   const caret = selection.start === selection.end ? Math.min(selection.end, props.text.length) : -1;
   const slash = caret >= 0 ? slashQuery(props.text, caret) : undefined;
-  const matches = slash ? matchBadges(slash.query, props.badges) : [];
+  /** The command chosen in place of the "/…" typed. */
+  const taking = (set: () => void) => () => {
+    if (!slash) return;
+    const next = takeSlash(props.text, slash);
+    props.onChangeText(next.text);
+    setSelection({ start: next.cursor, end: next.cursor });
+    set();
+    props.inputRef.current?.focus();
+  };
+  const groups: { title: string; rows: SlashRow[] }[] = slash
+    ? [
+        {
+          title: 'Hinweis an den Agent',
+          rows: matchBadges(slash.query, props.badges).map((badge) => ({
+            ...badge,
+            choose: taking(() => props.onBadges(addBadge(props.badges, badge.slug))),
+          })),
+        },
+        {
+          title: 'Suchen ohne Agent',
+          rows: (features.aiRecipes ? matchSearches(slash.query) : []).map((entry) => ({
+            ...entry,
+            choose: taking(() => props.onSearch(entry.slug)),
+          })),
+        },
+      ].filter((group) => group.rows.length > 0)
+    : [];
+  const matches = groups.flatMap((group) => group.rows);
   const menu = slash !== undefined && matches.length > 0 && props.editable;
   // REQ-009: the row the arrow keys stand on; another search word starts at the first again.
   const [marked, setMarked] = useState({ query: '', at: 0 });
@@ -125,19 +168,13 @@ export function AgentInput(props: AgentInputProps) {
     });
   };
 
-  const choose = (slug: AgentBadgeSlug) => {
-    if (!slash) return;
-    const next = takeSlash(props.text, slash);
-    props.onChangeText(next.text);
-    setSelection({ start: next.cursor, end: next.cursor });
-    props.onBadges(addBadge(props.badges, slug));
-    props.inputRef.current?.focus();
-  };
-
   // REQ-005 (review D): a pasted link shows as a chip with its host; tap opens it, ✕ removes it.
   const links = messageLinks(props.text);
   const chips =
-    props.badges.length > 0 || props.attachments.length > 0 || links.length > 0 ? (
+    props.badges.length > 0 ||
+    props.search !== undefined ||
+    props.attachments.length > 0 ||
+    links.length > 0 ? (
       <View style={{ gap: 6 }}>
         {props.attachments.length > 0 ? (
           // One row that scrolls, so ten photos leave room for the chat over the keyboard.
@@ -181,6 +218,18 @@ export function AgentInput(props: AgentInputProps) {
               testID={`agent-badge-${slug}`}
             />
           ))}
+          {props.search ? (
+            <Chip
+              label={`/${agentSearchOf(props.search).label}`}
+              icon="search"
+              size="sm"
+              removable
+              disabled={!props.editable}
+              accessibilityLabel={`${agentSearchOf(props.search).label} entfernen`}
+              onPress={() => props.onSearch(undefined)}
+              testID="agent-search-command"
+            />
+          ) : null}
           {links.map((link, index) => (
             <Chip
               key={link.url}
@@ -202,7 +251,8 @@ export function AgentInput(props: AgentInputProps) {
   return (
     <View ref={keepFocus} onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}>
       {menu ? (
-        // UI review 27.11.: one line per area, no heading, so the menu stays small over the keyboard.
+        // UI review 27.11.: one line per area, so the menu stays small over the keyboard; spec 0069,
+        // REQ-005: in two groups, what the agent gets as a hint and what searches without it.
         <Surface
           padding={0}
           style={{
@@ -226,31 +276,42 @@ export function AgentInput(props: AgentInputProps) {
             contentContainerStyle={{ padding: 4 }}
             keyboardShouldPersistTaps="always"
           >
-            {matches.map((badge, index) => (
-              <Pressable
-                key={badge.slug}
-                ref={index === at ? markedRow : undefined}
-                accessibilityRole="button"
-                aria-selected={index === at}
-                accessibilityLabel={`/${badge.label}: ${badge.line}`}
-                onPress={() => choose(badge.slug)}
-                testID={`agent-slash-${badge.slug}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  minHeight: 44,
-                  paddingHorizontal: 10,
-                  borderRadius: theme.shape.radius.control,
-                  backgroundColor:
-                    pressed || index === at ? theme.colors.surfaceSunken : 'transparent',
-                })}
-              >
-                <Text variant="bodyStrong">/{badge.label}</Text>
-                <Text variant="small" color="muted" numberOfLines={1} style={{ flex: 1 }}>
-                  {badge.line}
+            {groups.map((group) => (
+              <View key={group.title} role="group" aria-label={group.title}>
+                <Text
+                  variant="caption"
+                  color="muted"
+                  style={{ paddingHorizontal: 10, paddingTop: 6 }}
+                >
+                  {group.title}
                 </Text>
-              </Pressable>
+                {group.rows.map((row) => (
+                  <Pressable
+                    key={row.slug}
+                    ref={row === matches[at] ? markedRow : undefined}
+                    accessibilityRole="button"
+                    aria-selected={row === matches[at]}
+                    accessibilityLabel={`/${row.label}: ${row.line}`}
+                    onPress={row.choose}
+                    testID={`agent-slash-${row.slug}`}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      minHeight: 44,
+                      paddingHorizontal: 10,
+                      borderRadius: theme.shape.radius.control,
+                      backgroundColor:
+                        pressed || row === matches[at] ? theme.colors.surfaceSunken : 'transparent',
+                    })}
+                  >
+                    <Text variant="bodyStrong">/{row.label}</Text>
+                    <Text variant="small" color="muted" numberOfLines={1} style={{ flex: 1 }}>
+                      {row.line}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             ))}
           </ScrollView>
         </Surface>
@@ -259,7 +320,11 @@ export function AgentInput(props: AgentInputProps) {
         accessibilityLabel="Nachricht an den Agent"
         placeholder={props.placeholder}
         value={props.text}
-        onChangeText={(next) => {
+        onChangeText={(typed) => {
+          // "/rezept-suche Lasagne" typed or pasted whole (spec 0069, AC-008).
+          const command = features.aiRecipes ? takeSearchCommand(typed) : undefined;
+          if (command) props.onSearch(command.slug);
+          const next = command?.text ?? typed;
           // Typing leaves the cursor behind the change; a reported selection corrects it.
           setSelection({ start: next.length, end: next.length });
           props.onChangeText(next);
@@ -275,6 +340,11 @@ export function AgentInput(props: AgentInputProps) {
             return;
           }
           if (key !== 'Backspace') return;
+          // The search stands last, right before the text.
+          if (props.search && selection.start === 0 && selection.end === 0) {
+            props.onSearch(undefined);
+            return;
+          }
           const next = backspaceRemovesBadge(props.badges, selection);
           if (next) props.onBadges(next);
         }}
@@ -298,7 +368,7 @@ export function AgentInput(props: AgentInputProps) {
         dictation={props.dictation}
         onSubmitEditing={() => {
           const chosen = matches[at];
-          if (menu && chosen) choose(chosen.slug);
+          if (menu && chosen) chosen.choose();
           else props.onSubmit();
         }}
         returnKeyType="send"

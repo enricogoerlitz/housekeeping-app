@@ -124,7 +124,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [x] 2. Eingabe wie Gemini, 3 Zeilen, Abstand, Fokus nach Senden (AC-003, AC-004) – eine Zeile, höheres Feld (Entscheidung 10)
 - [x] 3. Ort nur von Hand, lokal gemerkt, Agent fragt (AC-005, AC-006) – ersetzt: kein Ort-Chip, Ort steht in der Nachricht (Nachtrag 01.12. abends)
 - [x] 4. Navigation Standard / AI First 1 / AI First 2, ✨ in Restaurants/Aktivitäten entfernen (AC-007) – ✨ in Restaurants/Aktivitäten ist schon entfernt (Spec 0070, 30.11.)
-- [ ] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
+- [x] 5. Slash-Suchen ohne Agent mit Notiz an den Agent (AC-008, AC-009)
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [x] 7. Kopieren, Markdown-Export, Teilen (AC-011)
 - [ ] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
@@ -249,7 +249,7 @@ Recherche. Ergänzungen:
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
 - Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [ ] 19.
-  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [ ] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
   [x] 22. Anhänge wie überall (REQ-013).
 
 ## Nachtrag 30.11.2026 nachmittags (Enrico)
@@ -506,3 +506,14 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   echter Conversation (52 Nachrichten): während des Ausrollens verwarf iOS die gehaltene Stelle und sprang an den Anfang;
   jetzt kommen ältere Nachrichten erst herein, wenn der Chat still steht. Tests: `ai-agent-page.test.ts`,
   `handler.test.ts` (6), `chat-scroll.test.tsx` (3), `rundgang-agent-haenger-0075.spec.ts`.
+- AG9, Slash-Suchen (Aufgabe 5, 20; AC-008, AC-009, AC-029): „/“ zeigt zwei Gruppen, „Hinweis an den Agent“ und „Suchen
+  ohne Agent“; `/rezept-suche`, `/restaurant-suche`, `/aktivität-suche` stehen als Chip im Feld (auch ganz getippt oder
+  eingefügt), gelten für eine Suche und nutzen die Function `web-search`. Die Treffer stehen im Chat; antippen öffnet ein
+  Fenster mit „Übernehmen“ (Rezept im Editor, Ort im Formular, jeweils mit „Gibt es das schon?“). Die Notiz geht mit der
+  nächsten Nachricht in den Kontext-Block: höchstens 3 Suchen mit je 5 Treffern, Titel bis 100 Zeichen, ohne Klammern und
+  Zeilenwechsel, als Information gekennzeichnet; sie geht erneut, wenn aus der Suche etwas angelegt wurde. Ältere Apps
+  schicken das Feld `searches` nicht, der Vertrag bleibt. Annahme: die Treffer leben, solange die Seite offen ist; nach
+  Neuladen bleibt nur die Notiz in der Conversation. Die Teile eines Chats behalten jetzt ihren Platz im Baum, eine neue
+  Nachricht lädt Karten darüber nicht neu. Tests: `agent-search.test.ts` (rot: Modul fehlte), `handler.test.ts` (Notiz im
+  Kontext rot gezeigt, vier Notizen 400), `rundgang-agent-suche-0069.spec.ts` (6, nach dem Code geschrieben). Offen: ob
+  AC-008 unter 3 s bleibt (echte Suche) und AC-009 mit echtem Agent.

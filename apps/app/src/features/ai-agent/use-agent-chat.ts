@@ -16,6 +16,7 @@ import type {
   AgentLoadReply,
   AgentMessage,
   AgentPlace,
+  AgentSearchNote,
   AgentSource,
   AgentStep,
   AgentStreamEvent,
@@ -65,6 +66,8 @@ export interface SendExtras {
   badges?: readonly AgentBadgeSlug[];
   attachments?: readonly AgentAttachment[];
   previews?: readonly AttachmentPreview[];
+  /** Spec 0069, REQ-005: what she searched without the agent since. */
+  searches?: readonly AgentSearchNote[];
   /**
    * Preview feedback 28.11. (like ChatGPT): the turn of the person's message she edited; it and
    * everything after it are replaced by this message.
@@ -458,6 +461,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             place,
             badges: extras.badges,
             attachments: extras.attachments,
+            searches: extras.searches,
             regenerate: kept !== undefined,
           },
           (event) => {
