@@ -83,7 +83,8 @@ function DayHead(props: {
   return (
     <View
       ref={(node) => props.register?.(node)}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+      // In a narrow column "Heute" goes below the date, which stays on one line.
+      style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}
       testID={`day-${props.date}`}
     >
       <Text

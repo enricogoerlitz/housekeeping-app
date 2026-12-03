@@ -103,6 +103,9 @@ wirkt das Foto wie in der Fotos-App und nichts Helles lenkt ab.
 Mitgliederfarben (Avatare) kommen aus den Daten, nicht aus dem Theme, und sind dunkel genug für
 weiße Initialen.
 
+**Hinweis (`toast`):** umgekehrte Fläche (`text` als Grund, `bg` als Schrift). „Rückgängig“ steht dort
+unterstrichen in derselben Schriftfarbe: Der Akzent ist darauf in keinem Theme lesbar.
+
 ## 4. Schrift
 
 Textstile sind Rollen (`packages/ui/src/themes/types.ts`): `display`, `title`, `heading`,

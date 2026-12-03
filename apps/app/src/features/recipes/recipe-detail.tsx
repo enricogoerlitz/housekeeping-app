@@ -241,6 +241,7 @@ function RecipeDetailBody(props: {
       {/* Spec 0062, REQ-007: ✨ beside the pen. */}
       <AiChangeButton
         recipe={recipe}
+        beside={props.quick}
         onPress={() => setChanging(true)}
         onWorkOut={() => editor.start({ kind: 'ai' })}
       />

@@ -394,6 +394,21 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
       expect(order().indexOf('b9')).toBe(7);
     });
 
+    it('AC-021: a row makes room once the dragged one covers half of it, up and down', () => {
+      render(<Areas />);
+      layOut(TWELVE.map((item) => item.key));
+      // Almost on the place of b2: it lands there, not a whole row away.
+      dragHandle('b5', -145);
+      wait(200);
+      expect(order().indexOf('b5')).toBe(1);
+      dragHandle('b1', 195);
+      wait(200);
+      expect(order().indexOf('b1')).toBe(4);
+      dragHandle('b12', -20);
+      wait(200);
+      expect(order().indexOf('b12')).toBe(11);
+    });
+
     it('AC-021: the gaps of the theme count, for the landing and for the rows making room', () => {
       const list = () => (
         <ThemeProvider themeId="frisch" mode="light">

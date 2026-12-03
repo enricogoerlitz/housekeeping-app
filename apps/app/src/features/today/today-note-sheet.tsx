@@ -1,6 +1,6 @@
 import { saveEntry } from '@housekeeping/api';
 import { MAX_ENTRY_NOTES, type Id } from '@housekeeping/core';
-import { Button, focusAfterChange, Sheet, Text, TextField } from '@housekeeping/ui';
+import { Button, focusAfterChange, Sheet, Text, TextField, useBreakpoint } from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
@@ -21,6 +21,7 @@ export function TodayNoteSheet(props: {
   onClose: () => void;
 }) {
   const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
   // What is typed while editing; reading without it.
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
@@ -65,6 +66,10 @@ export function TodayNoteSheet(props: {
               },
             }
           : {
+              // Nothing to cancel while reading; wider windows have their ✕.
+              cancel: isPhone
+                ? { label: 'Schließen', onPress: props.onClose, testID: 'today-note-sheet-close' }
+                : undefined,
               primary: {
                 label: 'Bearbeiten',
                 icon: 'pencil',

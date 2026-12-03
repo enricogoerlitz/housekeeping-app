@@ -105,15 +105,19 @@ interface DragState {
   room: SharedValue<number>;
 }
 
-/** Final index of a row whose centre is at `center`, from the rows' measured layouts. */
-function dropIndex(
-  layouts: readonly { y: number; height: number }[],
-  from: number,
-  center: number,
-): number {
+/**
+ * Final index of the row at `from` moved by `offset`, from the rows' measured layouts: a row makes
+ * room once the dragged one covers half of it, so the gap is always where the dragged row is.
+ */
+function dropIndex(layouts: readonly Layout[], from: number, offset: number): number {
+  const own = layouts[from];
+  if (!own) return from;
+  const top = own.y + offset;
+  const bottom = top + own.height;
   let index = 0;
   layouts.forEach((layout, other) => {
-    if (other !== from && layout.y + layout.height / 2 < center) index++;
+    const center = layout.y + layout.height / 2;
+    if (other !== from && center < (other < from ? top : bottom)) index++;
   });
   return index;
 }
@@ -292,10 +296,9 @@ function ReorderRow(props: ReorderRowProps) {
     // The row follows the pointer, also while the list scrolls under it.
     const follow = () => {
       const index = ownIndex.get();
-      const own = rows[index];
       const offset = pulled + (scroll?.scrolled() ?? 0);
       dy.set(offset);
-      if (own) to.set(dropIndex(rows, index, own.y + own.height / 2 + offset));
+      to.set(dropIndex(rows, index, offset));
     };
     const stopScroll = () => {
       scroll?.stop();

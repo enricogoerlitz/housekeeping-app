@@ -102,6 +102,8 @@ const rememberLabel = (filter: RememberFilter, counts: Record<RememberFilter, nu
 
 /** Space between the cards and tiles, across and down. */
 const GAP = 12;
+/** List entries on desktops: at least this wide, like recipes and restaurants. */
+const CARD_MIN_WIDTH = 320;
 
 /**
  * "Aktivitäten" as its own page under "Verwalten" (spec 0024, REQ-008, REQ-009; spec 0004,
@@ -323,9 +325,12 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     ? columnsFor(listWidth, { ...listView.tileGrid, gap: GAP })
     : isPhone || split
       ? 1
-      : bp === 'desktop'
-        ? 3
-        : 2;
+      : bp !== 'desktop'
+        ? 2
+        : // Three at 1440 px, two where the name would be cut beside the photo.
+          listWidth === 0
+          ? 3
+          : columnsFor(listWidth, { minColumnWidth: CARD_MIN_WIDTH, minColumns: 2, gap: GAP });
   const cellWidth =
     columns === 1
       ? '100%'
