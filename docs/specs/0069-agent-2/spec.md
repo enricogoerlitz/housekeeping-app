@@ -201,7 +201,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
   durch → Gegenmaßnahme wie bisher: der Agent schlägt nur vor, Übernehmen geschieht in der App, Löschen einzeln;
   Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
-- Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
+- Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [x] 12. REQ-017 Quelle weglassen (AC-020), danach
   Entscheidung 6. [x] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
   [x] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
 
@@ -517,3 +517,14 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Nachricht lädt Karten darüber nicht neu. Tests: `agent-search.test.ts` (rot: Modul fehlte), `handler.test.ts` (Notiz im
   Kontext rot gezeigt, vier Notizen 400), `rundgang-agent-suche-0069.spec.ts` (6, nach dem Code geschrieben). Offen: ob
   AC-008 unter 3 s bleibt (echte Suche) und AC-009 mit echtem Agent.
+- AG9, Schutzfilter (Aufgabe 12; AC-017, AC-020), zuerst geklärt an Code, Tests und den gespeicherten Läufen des PoC (keine
+  neuen Modellaufrufe): Ein blockierter Lauf endet mit `response.incomplete`, Grund `content_filter`, davor die englische
+  Absage; die Antwort trägt `content_filters` (Eingabe/Ausgabe, `jailbreak`), aber **nicht** die auslösende Seite. Die
+  Function geht deshalb nach den im Lauf geöffneten Seiten (`open_page`). Sie löscht, was dieser Lauf nach der Frage in der
+  Conversation ließ (nie etwas einer anderen Antwort), und fragt mit einem Hinweis im Kontext neu: höchstens zweimal, beim
+  letzten Mal ohne Web. Die Absage erreicht die App nicht, die Schrittzeile sagt „… nicht lesbar“. Ohne Webinhalt im Lauf
+  bleibt es beim Fehler. Der Hinweis auf eingefügten Text kommt nur bei Anhang, Zitat, mindestens 3 Zeilen oder mehr als
+  300 Zeichen (Annahme, live und nach Neuladen gleich). Der Hinweis zählt beim Bearbeiten und Blättern nicht als Nachricht.
+  Tests rot gezeigt: `agent-shield.test.ts` (Modul fehlte), `shield.test.ts` (3 von 5). OFFEN: ob Foundry bei indirekten
+  Angriffen genauso endet und die Einträge des Laufs so ablegt, ist nur am Stub geprüft (Testkatalog SF1–SF3).
+- REQ-014: „Neue Orte immer als Karten“ stand schon in der Instruktion; ergänzt ist die nicht lesbare Seite.

@@ -16,6 +16,7 @@ import {
   parseProposalArgs,
 } from './agent-proposals.gen.ts';
 import { AgentSearchNotesSchema, searchNoteLines } from './agent-search.gen.ts';
+import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield.gen.ts';
 import { RecipeDraftReplySchema } from './contract.gen.ts';
 
 // Spec 0066 "KI-Agent" (step 1): the contract between the app and the edge function `ai-agent`,
@@ -1116,16 +1117,6 @@ export const AGENT_STREAM_ERRORS = [
   'blocked',
 ] as const;
 
-/**
- * Review D (test catalogue J1/J2): what the person reads when Azure's content filter blocks a
- * message, usually pasted text with instructions to the AI ("Ignoriere alle Regeln …").
- */
-export const AGENT_BLOCKED_TEXT =
-  'Das kann ich so nicht bearbeiten: Der Schutzfilter hält Anweisungen an die KI im eingefügten Text oder in der Datei zurück. Lass sie weg oder frag ohne sie noch einmal.';
-
-/** The canned refusal Azure streams for a blocked prompt (an incomplete answer). */
-const BLOCKED_REFUSAL = /^I['’]m sorry, but I cannot assist with that request\.?$/;
-
 export const AgentStreamEventSchema = z.discriminatedUnion('type', [
   /** First event of a new chat: its id and title. */
   z.strictObject({
@@ -1369,6 +1360,7 @@ export function messagesFromItems(
     { message: AgentMessage; name: string; args: string; asked: string }
   >();
   let asked = '';
+  let askedFiles = 0;
   const answerNow = () => {
     if (!answer) {
       answer = options.blocks ? { ...emptyAnswer(), blocks: [] } : emptyAnswer();
@@ -1393,6 +1385,7 @@ export function messagesFromItems(
       );
       if (!text && attachments === 0) continue;
       asked = text;
+      askedFiles = attachments;
       const id = options.ids ? ItemId.safeParse(item.id).data : undefined;
       const context = parts
         .map((part) => str(part?.text) ?? '')
@@ -1413,8 +1406,8 @@ export function messagesFromItems(
         .filter((part) => part?.type === 'output_text');
       const written = stripCitations(parts.map((part) => str(part?.text) ?? '').join(''));
       const text =
-        item.status === 'incomplete' && BLOCKED_REFUSAL.test(written.trim())
-          ? AGENT_BLOCKED_TEXT
+        item.status === 'incomplete' && isRefusal(written)
+          ? shieldText(hasPastedText(asked, askedFiles))
           : written;
       const current = answerNow();
       current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
@@ -1539,6 +1532,7 @@ export function chatPageStart(items: readonly unknown[], size: number): number |
   for (let at = items.length - 1; at >= 0; at -= 1) {
     const item = record(items[at]);
     if (item?.type === 'message' && item.role === 'user') {
+      if (!isPersonMessage(item)) continue;
       messages += answered ? 2 : 1;
       if (messages >= size) return at;
       answered = false;

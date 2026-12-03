@@ -33,6 +33,11 @@ const copies = [
     siblings: { './ai-contract': './contract.gen.ts' },
   },
   {
+    source: 'packages/core/src/agent-shield.ts',
+    target: 'supabase/functions/_shared/agent-shield.gen.ts',
+    allowedImports: [],
+  },
+  {
     source: 'packages/core/src/ai-agent.ts',
     target: 'supabase/functions/_shared/ai-agent.gen.ts',
     allowedImports: ['zod'],
@@ -40,6 +45,7 @@ const copies = [
     siblings: {
       './agent-proposals': './agent-proposals.gen.ts',
       './agent-search': './agent-search.gen.ts',
+      './agent-shield': './agent-shield.gen.ts',
       './ai-contract': './contract.gen.ts',
     },
   },

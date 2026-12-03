@@ -6,7 +6,13 @@ import {
   sendAgentMessage,
   stopAgentAnswer,
 } from '@housekeeping/api';
-import { appendStreamBlock, legacyBlocks, storedAnswer } from '@housekeeping/core';
+import {
+  appendStreamBlock,
+  shieldText,
+  hasPastedText,
+  legacyBlocks,
+  storedAnswer,
+} from '@housekeeping/core';
 import type {
   AgentAttachment,
   AgentBadgeSlug,
@@ -548,7 +554,11 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
           ...current,
           status:
             error instanceof AiError && error.reason === 'interrupted' ? 'interrupted' : 'error',
-          error: aiErrorMessage(error),
+          // Spec 0069, AC-017: the hint speaks of pasted text only where there was some.
+          error:
+            error instanceof AiError && error.reason === 'blocked'
+              ? shieldText(hasPastedText(question.text, question.attachments ?? 0))
+              : aiErrorMessage(error),
           // Review D: Azure's canned English refusal never stays; the hint says it in German.
           ...(error instanceof AiError && error.reason === 'blocked'
             ? { text: '', blocks: [] }
