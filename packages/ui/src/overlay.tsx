@@ -329,7 +329,12 @@ export function Sheet(props: SheetProps) {
           reclaim = undefined;
           return;
         }
-        focusQuietly(input);
+        // Only once whoever moves the focus is done: react-native-web's focus trap answers the
+        // menu's button by trying the elements of this window one after the other, and taken back
+        // in between it went on to the next one, the ✕, and left the focus there.
+        queueMicrotask(() => {
+          if (reclaim && !inLaterWindow(document.activeElement, box)) focusQuietly(input);
+        });
       };
       document.addEventListener('focusin', reclaim, true);
       settle = setTimeout(() => {
@@ -341,6 +346,7 @@ export function Sheet(props: SheetProps) {
       clearTimeout(opened);
       clearTimeout(settle);
       if (reclaim) document.removeEventListener('focusin', reclaim, true);
+      reclaim = undefined;
     };
   }, [props.visible, started]);
 

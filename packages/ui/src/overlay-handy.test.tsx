@@ -1,10 +1,11 @@
 // Spec 0033 "Handy: Fenster, Tastatur und Fotos": the window on a phone (drag, no scrim, focus,
 // the page behind) and the toast that stays off the page's buttons.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useRef } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { TextInput, View, type HostInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Menu } from './choice';
 import { TextField } from './controls';
 import { useKeyboard } from './keyboard';
 import { HANDOVER_MS, openKeyboardNow } from './keyboard-proxy';
@@ -216,7 +217,7 @@ describe('Sheet focus on opening (spec 0033, REQ-006)', () => {
     expect(document.activeElement).toBe(screen.getByTestId('title'));
   });
 
-  it('AC-017: a layer closing behind the window (the "Neu" menu) does not take the cursor away', () => {
+  it('AC-017: a layer closing behind the window (the "Neu" menu) does not take the cursor away', async () => {
     setWindow(1280, 800);
     const trigger = document.createElement('button');
     document.body.append(trigger);
@@ -226,13 +227,12 @@ describe('Sheet focus on opening (spec 0033, REQ-006)', () => {
       </Sheet>,
     );
     act(() => vi.advanceTimersByTime(300));
-    act(() => trigger.focus());
-    act(() => vi.advanceTimersByTime(10));
+    await act(async () => trigger.focus());
     expect(document.activeElement).toBe(screen.getByTestId('title'));
     trigger.remove();
   });
 
-  it('AC-019: a search field of its own with autoFocus keeps the cursor as well', () => {
+  it('AC-019: a search field of its own with autoFocus keeps the cursor as well', async () => {
     setWindow(1280, 800);
     const trigger = document.createElement('button');
     document.body.append(trigger);
@@ -243,9 +243,97 @@ describe('Sheet focus on opening (spec 0033, REQ-006)', () => {
     );
     act(() => trigger.focus());
     act(() => vi.advanceTimersByTime(300));
-    act(() => trigger.focus());
+    await act(async () => trigger.focus());
     expect(document.activeElement).toBe(screen.getByTestId('search'));
     trigger.remove();
+  });
+
+  // Chromium on Android and the desktop: the menu's layer goes after its fade-out, about when the
+  // window focuses its field, and hands the focus back to its button.
+  function MenuWithWindow(props: { children: ReactNode }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <Menu
+          trigger="icon"
+          label="Mehr"
+          accessibilityLabel="Mehr"
+          options={[{ value: 'rename', label: 'Umbenennen' }]}
+          onChange={() => setOpen(true)}
+          testID="more"
+        />
+        {open ? (
+          <Sheet
+            visible
+            onClose={() => setOpen(false)}
+            title="Umbenennen"
+            size="s"
+            testID="sheet"
+            actions={{ primary: { label: 'Übernehmen', onPress: () => undefined } }}
+          >
+            {props.children}
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
+  // Chromium reports no `focusin` for an element that lost the focus again in its `focus` event;
+  // jsdom does.
+  const asInChromium = (event: Event) => {
+    if (event.target !== document.activeElement) event.stopImmediatePropagation();
+  };
+  beforeEach(() => window.addEventListener('focusin', asInChromium, true));
+  afterEach(() => window.removeEventListener('focusin', asInChromium, true));
+
+  /** Opens the window from the menu, whose fade-out ends `fadeOutMs` after the tap. */
+  async function openFromMenu(fadeOutMs: number) {
+    const trigger = screen.getByTestId('more');
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    act(() => vi.advanceTimersByTime(20));
+    const layer = screen.getByRole('menu').closest('[aria-modal="true"]')?.parentElement
+      ?.parentElement as HTMLElement;
+    // jsdom knows no AnimationEvent: React listens for the prefixed name there.
+    const faded = () => layer.dispatchEvent(new Event('webkitAnimationEnd', { bubbles: true }));
+    act(() => void faded());
+    fireEvent.click(screen.getByTestId('more-rename'));
+    act(() => vi.advanceTimersByTime(fadeOutMs));
+    await act(async () => void faded());
+    expect(screen.queryByRole('menu')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+  }
+
+  it.each([
+    ['phone', 390, 200],
+    ['phone', 390, 270],
+    ['desktop', 1280, 200],
+    ['desktop', 1280, 270],
+  ])(
+    'opened from a menu (%s, %i px), the field keeps the cursor when the menu goes after %i ms',
+    async (_name, width, fadeOutMs) => {
+      setWindow(width, 844);
+      render(
+        <MenuWithWindow>
+          <TextField label="Name" autoFocus testID="name" />
+          <TextField label="Notiz" testID="note" />
+        </MenuWithWindow>,
+      );
+      await openFromMenu(fadeOutMs);
+      expect(document.activeElement).toBe(screen.getByTestId('name'));
+    },
+  );
+
+  it('opened from a menu without a field to fill in, the window still takes the focus from the menu', async () => {
+    setWindow(390, 844);
+    render(
+      <MenuWithWindow>
+        <Text>Alle zwei Wochen</Text>
+      </MenuWithWindow>,
+    );
+    await openFromMenu(270);
+    expect(screen.getByTestId('sheet-layer').contains(document.activeElement)).toBe(true);
   });
 
   it('AC-020: a window that only shows something focuses no field', () => {
