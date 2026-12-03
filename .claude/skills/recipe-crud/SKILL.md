@@ -36,10 +36,11 @@ what and why.
   "festkochend"). Create a new article only when nothing existing fits for shopping; it appears as
   "Neu aus Rezepten" for the household to review and needs a sensible Ernährung (step 4).
 - **Per ingredient:** amount as text ("2–3 EL", "½ Bund"; parsed and scaled by portions), group
-  ("Teig", "Sauce"), Hinweis for cooking, and the Einkaufsregel: buy the recipe amount, put it on
+  ("Teig", "Sauce"; "/" makes subgroups, at most three levels and 60 characters: "Desserts/Waffeln"),
+  Hinweis for cooking, and the Einkaufsregel: buy the recipe amount, put it on
   the list once, or never (water).
 - **Rezept in Rezept:** a base recipe (e.g. Pizzateig) is copied into another recipe as an
-  ingredient group named after it — copied, not linked.
+  ingredient group named after it, its own groups below ("Pizza/Teig") — copied, not linked.
 - **Schritte:** numbered, optionally for one variant, optionally with a cooking timer of 1–600
   minutes (longer waiting is Vorlauf).
 - **What belongs to the household, not to you:** favourites, ratings, "gekocht" counts and dates,

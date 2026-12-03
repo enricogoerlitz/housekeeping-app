@@ -7,6 +7,7 @@ import {
 } from './collection-editor';
 import type { CollectionContent } from './collections';
 import { scaleAmount } from './amounts';
+import { copiedGroupPaths } from './ingredient-groups';
 import {
   addIngredientRows,
   addMissingIngredientRows,
@@ -410,7 +411,7 @@ export function fillPageDraft(
 
 /**
  * The ingredients of `source` (base and default variant) as copies at the end of the draft, in a
- * group named like the recipe, scaled from its portions to `servings` of the page (AC-010,
+ * group named like the recipe with the source's groups below it (spec 0077, AC-009), scaled from its portions to `servings` of the page (AC-010,
  * AC-011). Copies: they never follow later changes of the source. Without ingredients the
  * problem „„Pizzateig“ hat keine Zutaten“ (AC-012).
  */
@@ -423,7 +424,11 @@ export function copyIngredientsFrom(
   const ingredients = ingredientsForVariant(source, undefined);
   if (ingredients.length === 0) return { problem: `„${source.title}“ hat keine Zutaten` };
   const factor = servings / source.servings;
-  const rows = ingredients.map((ingredient): IngredientRow => ({
+  const groups = copiedGroupPaths(
+    source.title,
+    ingredients.map((ingredient) => ingredient.group),
+  );
+  const rows = ingredients.map((ingredient, index): IngredientRow => ({
     key: newKey(),
     amountText: ingredient.amount ? scaleAmount(ingredient.amount, factor).text : '',
     article: { kind: 'article', articleId: ingredient.articleId },
@@ -431,7 +436,7 @@ export function copyIngredientsFrom(
     shoppingRuleChosen: false,
     shoppingNote: ingredient.shoppingNote ?? '',
     prepNote: ingredient.prepNote ?? '',
-    group: source.title,
+    group: groups[index] ?? '',
   }));
   return { draft: addIngredientRows(draft, rows) };
 }
