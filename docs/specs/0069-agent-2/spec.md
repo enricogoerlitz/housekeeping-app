@@ -249,7 +249,7 @@ Recherche. Ergänzungen:
   nimmt auch der Chat an, mindestens: Drag & Drop von Fotos und Dokumenten, Einfügen von Bildern und Dateien, ein Bild
   aus einer Webseite hineinziehen; das Feld zeigt die Anhänge vor dem Senden.
 - Aufgaben: [x] 17. Testdaten vergrößern (REQ-022). [ ] 18. Modellvergleich mit Testkatalog (Entscheidung 9). [x] 19.
-  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [ ] 21. Karten/Liste (REQ-024).
+  Werkzeuge und Instruktion verfeinern (REQ-021, AC-028). [x] 20. Fokus (AC-029). [x] 21. Karten/Liste (REQ-024).
   [x] 22. Anhänge wie überall (REQ-013).
 
 ## Nachtrag 30.11.2026 nachmittags (Enrico)
@@ -287,7 +287,7 @@ Recherche. Ergänzungen:
   öffnen und schließen, während der Antwort scrollen und Karten antippen, um Springen, Hängen und Doppel-Scrollen zu
   finden (gilt für jede Aufgabe dieser Spec).
 - Enrico: der Chat soll sich großartig anfühlen und der Agent richtig gut sein – beides gleich wichtig.
-- Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [ ] 26. Umfragen (AC-032, AC-033).
+- Aufgaben: [x] 25. Reihenfolge im Verlauf, auch nach Neuladen (AC-031). [x] 26. Umfragen (AC-032, AC-033).
 
 ## Nachtrag 01.12.2026 abends (AG10, Enrico: „AG10, entscheide du“)
 
@@ -324,6 +324,43 @@ Recherche. Ergänzungen:
 - **Entscheidung 7 (Versuch zuerst, Ergebnis im Nachweis).**
 - Aufgaben: [x] 27. Fünf Ansichten (AC-035, AC-036) und Fokusansicht (AC-034). [x] 28. Langer Chat nach Länge
   (Entscheidung 8). [x] 29. Rückwärts blättern (AC-037).
+
+## Nachtrag 03.12.2026 (AG7, Karten ausgereift; G3-C)
+
+Geschärft beim Bau, Nummern ab AC-070, damit sie nicht mit den anderen Paketen der Gruppe 3 zusammenstoßen:
+
+- AC-070 (REQ-024): Angenommen eine Antwort mit mehreren Karten · Wenn Enrico rechts über ihnen „Liste“ wählt · Dann
+  stehen sie als ruhige Liste (Foto, Name, eine Zeile, Herz, ⋯ in gleichen Spalten), und neue Antworten und der
+  nächste Start zeigen wieder die Liste. Ein Satz Karten weiter oben behält seine Ansicht, damit nichts springt.
+- AC-071 (REQ-024): Angenommen ein eigener Eintrag als Karte oder Zeile · Dann gehen Öffnen (Desktop: Spalte rechts, die
+  Karte ist markiert), Herz, „Merken“ und im Auswahlmodus ⊕/✓ wie in den Listen; ⋯ hat Einplanen, Route, Webseite,
+  Teilen und „Zur Auswahl hinzufügen“, jeweils nur, wenn es das gibt.
+- AC-072 (REQ-014): Angenommen ein Ort aus dem Web · Dann hat seine Karte „Speichern“, Google Maps und Webseite (wenn
+  bekannt) und in ⋯ „Speichern und einplanen“ und „Route“; gespeichert kann sie, was ein eigener Eintrag kann. In der
+  installierten iPhone-App öffnet Google Maps ohne leeres Fenster (Schema `comgooglemapsurl:`, sonst nach 1,5 s die
+  Website); das gilt für jeden Karten-Link, den die App öffnet.
+- AC-073 (REQ-024): Angenommen ein Vorschlag (Sammelkarte, Rezeptentwurf, Änderung, Woche) · Wenn Enrico „Ablehnen“
+  tippt · Dann klappt die Karte auf eine Zeile mit „Zurückholen“ zu und nichts wurde geschrieben. Der Agent erfährt es
+  nicht; nach dem Neuladen ist die Karte wieder da (nichts wird gespeichert).
+- Offline: Karten und Listen lesend, Öffnen, Route und Teilen gehen; Schreiben ist gesperrt wie überall.
+
+## Nachtrag 03.12.2026 (AG8, Umfragen; G3-C)
+
+Geschärft beim Bau (REQ-027):
+
+- AC-074: Angenommen der Agent schickt mehr als erlaubt · Dann zeigt die App höchstens 5 Fragen mit je 8 Antworten; Titel
+  60, Frage 200, Antwort 80, eigene Angabe 500 Zeichen, jede Frage und Antwort einmal. Eine Frage ohne Antworten zur
+  Auswahl ist Freitext; ohne brauchbare Frage erscheint nichts.
+- AC-075: Angenommen eine App, die Umfragen nicht kennt (2026.11.7 und der Dezember-Release) · Dann stehen die Fragen
+  dort als Text im Chat, gestreamt und nach dem Laden. Die App sagt mit `surveys` in `send` und `load`, dass sie sie zeigt.
+- AC-076: Angenommen Handy, Cursor in „Eigene Angabe“ · Wenn die Tastatur kommt · Dann rückt das Feld höchstens einmal in
+  den sichtbaren Teil, und das Nachrichtenfeld liegt solange nicht darüber.
+- AC-077: Angenommen eine offene Umfrage reicht bis ans Nachrichtenfeld · Dann steht „Nach unten“ am rechten Rand, klar
+  getrennt von „Absenden“ (und von „2 übernehmen“ der Sammelkarten), am Handy und am Desktop.
+- Keine Frage ist Pflicht („keine Angabe“ heißt für den Agent: entscheide selbst); eine Antwort braucht es zum Absenden.
+  Auswahl und eigene Angabe dürfen zusammen stehen. Wer stattdessen eine Nachricht tippt, beantwortet die Umfrage damit.
+- Die Antworten sind eine gewöhnliche Nachricht in fester Form („Wie viele?“, darunter „- 4“). Daraus liest die App sie
+  nach dem Neuladen zurück; gespeichert wird sonst nichts, und der Agent liest sie ohne Sonderfall.
 
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
@@ -539,6 +576,21 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   fehlte), `read-page.test.ts` (7 von 7). OFFEN: was Pinterest der Function wirklich ausliefert und ob seine `robots.txt` das
   Lesen erlaubt, ist nicht mit echten Aufrufen geprüft; verbietet sie es, meldet der Agent „nicht lesbar“.
   Restrisiko wie ADR-0016: DNS-Rebinding.
+- AG7, Karten ausgereift (Aufgabe 21, REQ-024, REQ-014; AC-070–AC-073): eigene Einträge im Chat sind die Kacheln der
+  Listen (`RecipeTile`, `RestaurantTile`, `ActivityTile`, dafür aus den Listenseiten in `restaurant-entry.tsx` und
+  `activity-entry.tsx` geholt) mit ⋯ (`agent-entry-menu.tsx`); die Liste nutzt `ListEntry` (`flat`) und dieselben Herz-/
+  Merken-/Auswahl-Knöpfe. Sterne sind der Durchschnitt aus Spec 0079. Instruktion: keine Portal-Links (die nicht
+  lesbare Seite steht bei AG9). Tests: `list-views.test.ts`, `restaurants.test.ts` (`mapsOpening`),
+  `choice.test.tsx` (je rot gezeigt), `rundgang-agent-karten-0069.spec.ts` (5). Geprüft Desktop, 390 und 360, hell und
+  dunkel. OFFEN: am iPhone prüfen, ob `comgooglemapsurl:` die Karten-App öffnet; echter Agent nur mit Stub geprüft.
+- AG8, Umfragen (Aufgabe 26, AC-032, AC-033, AC-074–AC-076): `show_survey` ist ein UI-Werkzeug wie `show_suggestions`
+  (kein zweiter Modelllauf), Schema und Antwortform in `packages/core/src/agent-survey.ts`, Teil einer Antwort als Extra
+  `survey`, Karte in `agent-survey-card.tsx`, Auswahl in `OptionList` (packages/ui: Radiogruppe bzw. Kästchen, Pfeiltasten,
+  44 pt). Tests (je rot gezeigt): `agent-survey.test.ts` (11), `handler.test.ts` (4: gezeigt, alte App, Laden, ungültig),
+  `run.test.ts` (YAML = core), `option-list.test.tsx` (5), `chat-keyboard.test.tsx`, `rundgang-agent-umfrage-0069.spec.ts`
+  (7, AC-077 bei 390 und 360 rot gezeigt, AC-076 mit nachgestelltem `visualViewport`). Geprüft Desktop, 390 und 360, hell und dunkel. Security-Check (Diff):
+  Modell-Ausgabe wird geprüft und gekürzt, reiner Text, kein neuer Lese- oder Schreibweg, Zugriff wie jede Aktion
+  (401/403-Tests), keine Befunde. OFFEN: echter Agent (Testkatalog UM1) und Tastatur am iPhone.
 - AG6, Werkzeuge (Aufgabe 19, REQ-021, AC-028): jedes Listen-Werkzeug liefert die `id`, dazu bei Rezepten Zutatenzeilen mit
   Menge, Schritte, Varianten, Notizen, Vorlauf und Links, im Kalender Notiz, Koch, Portionen und `item_id`, bei Aufgaben
   wer, Saison, Vorwarnung; Rhythmen in Worten („alle 2 Wochen Sa“) statt als JSON. Ist eine Seite zu groß für eine Antwort

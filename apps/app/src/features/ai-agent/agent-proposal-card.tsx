@@ -28,6 +28,7 @@ import { errorMessage } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 
@@ -246,7 +247,6 @@ export function AgentProposalCard(props: {
     });
   };
 
-  const anyDone = states.some((state) => state.phase === 'done');
   // A chat from "Verlauf": the entries of the proposal the household has now.
   const shown: AgentEntityRef[] = props.loaded
     ? proposal.actions.flatMap((action) => {
@@ -259,6 +259,8 @@ export function AgentProposalCard(props: {
     (ref, index) => shown.findIndex((other) => other.id === ref.id) === index,
   );
   const openRows = states.some((state) => state.phase === 'open');
+  const decline = useDecline(proposal.title ?? 'Vorschlag', testID);
+  if (decline.line) return decline.line;
 
   return (
     <Surface testID={testID} style={{ gap: 6 }}>
@@ -392,7 +394,7 @@ export function AgentProposalCard(props: {
           />
         </View>
       )}
-      {!props.loaded && (openRows || anyDone) && (ticked.length > 0 || restore) ? (
+      {!props.loaded && (openRows || restore) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           {openRows && chosen.length > 0 ? (
             <Button
@@ -428,7 +430,9 @@ export function AgentProposalCard(props: {
               onPress={undoAll}
               testID={`${testID}-undo`}
             />
-          ) : null}
+          ) : busy ? null : (
+            decline.button
+          )}
         </View>
       ) : null}
       {proposal.more && !props.loaded && props.onMore ? (

@@ -29,7 +29,12 @@ export interface OpenTarget {
   again?: number;
 }
 
-const OpenContext = createContext<((target: OpenTarget) => void) | undefined>(undefined);
+const OpenContext = createContext<
+  { open: (target: OpenTarget) => void; beside?: OpenTarget } | undefined
+>(undefined);
+
+/** The entry standing beside the chat, to mark its card; none on phones, where it covers the chat. */
+export const useOpenedBeside = (): OpenTarget | undefined => useContext(OpenContext)?.beside;
 
 /** Opens an entry: beside the chat on the agent page, otherwise its own page. */
 export function useAgentOpen(): (target: OpenTarget) => void {
@@ -38,7 +43,7 @@ export function useAgentOpen(): (target: OpenTarget) => void {
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
   return (target) => {
-    if (inChat) inChat(target);
+    if (inChat) inChat.open(target);
     else if (target.kind === 'restaurant') openRestaurant(target.id);
     else if (target.kind === 'activity') openActivity(target.id);
     else openRecipe(target.id);
@@ -126,7 +131,7 @@ export function AgentOpenHost(props: {
     </ScrollView>
   ) : null;
   return (
-    <OpenContext.Provider value={setOpened}>
+    <OpenContext.Provider value={{ open: setOpened, beside: isPhone ? undefined : opened }}>
       {isPhone ? (
         <>
           {props.children}

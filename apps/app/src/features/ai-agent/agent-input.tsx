@@ -16,7 +16,6 @@ import {
 import {
   Chip,
   IconButton,
-  openExternalLink,
   pickImageFiles,
   ScrollRow,
   Surface,
@@ -45,6 +44,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DictationField } from '@/features/shell/dictation-field';
 import { features } from '@/lib/features';
+import { openLink } from '@/lib/open-link';
 import type { PromptDictation } from '@/lib/use-prompt-dictation';
 
 import { AttachmentTile } from './attachment-preview';
@@ -238,7 +238,7 @@ export function AgentInput(props: AgentInputProps) {
               size="sm"
               disabled={!props.editable}
               accessibilityLabel={`${link.host} öffnen`}
-              onPress={() => openExternalLink(link.url)}
+              onPress={() => openLink(link.url)}
               onRemove={() => props.onChangeText(withoutLink(props.text, link.url))}
               removeLabel={`${link.host} entfernen`}
               testID={`agent-link-${index}`}

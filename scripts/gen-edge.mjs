@@ -31,6 +31,11 @@ const copies = [
     },
   },
   {
+    source: 'packages/core/src/agent-survey.ts',
+    target: 'supabase/functions/_shared/agent-survey.gen.ts',
+    allowedImports: ['zod'],
+  },
+  {
     source: 'packages/core/src/agent-search.ts',
     target: 'supabase/functions/_shared/agent-search.gen.ts',
     allowedImports: ['zod'],
@@ -50,6 +55,7 @@ const copies = [
       './agent-proposals': './agent-proposals.gen.ts',
       './agent-search': './agent-search.gen.ts',
       './agent-shield': './agent-shield.gen.ts',
+      './agent-survey': './agent-survey.gen.ts',
       './ai-contract': './contract.gen.ts',
     },
   },

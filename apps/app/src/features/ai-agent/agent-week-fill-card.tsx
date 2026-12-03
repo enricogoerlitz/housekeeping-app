@@ -20,6 +20,7 @@ import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 
+import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 
 // Spec 0067, REQ-014: "Füll die Woche: 2× vegetarisch, Mittwoch wenig Zeit, Samstag Gäste". The
@@ -127,6 +128,8 @@ export function AgentWeekFillCard(props: {
     .map((row): AgentEntityRef => ({ kind: 'recipe', id: row.suggestion.recipe.id }))
     .filter((ref, index, all) => all.findIndex((other) => other.id === ref.id) === index);
   const title = `Woche ${formatShortDate(extra.wishes.from)}–${formatShortDate(extra.wishes.to)}`;
+  const decline = useDecline(title, testID);
+  if (decline.line) return decline.line;
   return (
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -235,7 +238,9 @@ export function AgentWeekFillCard(props: {
                 testID={`${testID}-undo`}
               />
             </>
-          ) : null}
+          ) : busy ? null : (
+            decline.button
+          )}
         </View>
       ) : null}
       {made.length > 0 ? (

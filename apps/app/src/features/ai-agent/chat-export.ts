@@ -1,6 +1,7 @@
 import {
   chatMarkdown,
   messageMarkdown,
+  surveyText,
   type ChatExportMessage,
   type ChatExportPart,
 } from '@housekeeping/core';
@@ -16,7 +17,8 @@ function turnParts(turn: ChatTurn): ChatExportPart[] {
       const names = block.cards.map((card) => card.name);
       return block.title ? [`**${block.title}**`, names] : [names];
     }
-    return [];
+    const extra = turn.extras[block.index];
+    return extra?.kind === 'survey' ? [surveyText(extra.survey)] : [];
   });
 }
 

@@ -8,6 +8,7 @@
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
+import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
 import {
   agentCallKey,
   agentStepKey,
@@ -67,6 +68,7 @@ import {
 import { runSearchTool, SEARCH_TOOLS } from './search.ts';
 import { runReadPageTool, searchedUrls } from './read-page.ts';
 import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
+import { runSurveyTool } from './survey.ts';
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
 
 /** The whole answer, all rounds included (decision 13). */
@@ -97,6 +99,7 @@ const CARD_ONLY = new Set([
   'show_entities',
   'change_recipe',
   'fill_week',
+  SURVEY_TOOL,
 ]);
 /** Reads whose entries show as cards (card-nudge.ts). */
 const ENTRY_READS = new Set([
@@ -401,12 +404,16 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-const messageOptions = (blocks: boolean, full: boolean) => ({
+type Shows = Pick<Extract<AgentRequest, { action: 'load' }>, 'blocks' | 'surveys' | 'full'>;
+
+/** What the app that asks can show. */
+const messageOptions = (shows: Shows) => ({
   toolStep: (...call: Parameters<typeof storedToolStep>) =>
     storedSearchStep(...call) ?? storedToolStep(...call),
   stepKey: agentStepKey,
-  ...(full ? { full } : {}),
-  ...(blocks ? { blocks: true } : {}),
+  ...(shows.full ? { full: true } : {}),
+  ...(shows.blocks ? { blocks: true } : {}),
+  ...(shows.surveys ? { surveys: true } : {}),
 });
 
 /**
@@ -417,7 +424,7 @@ async function loadPage(
   foundry: Foundry,
   conversation: string,
   before: string | undefined,
-  options: ReturnType<typeof messageOptions>,
+  shows: Shows,
 ): Promise<AgentLoadReply> {
   if (before !== undefined && !(await foundry.hasItem(conversation, before)))
     throw new HttpError('invalid_request');
@@ -438,7 +445,7 @@ async function loadPage(
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
   const long = before === undefined && (next !== undefined || longChat(read.length, chars));
   return {
-    messages: messagesFromItems(shown, { ...options, ids: true }),
+    messages: messagesFromItems(shown, { ...messageOptions(shows), ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
     ...(long ? { long: true } : {}),
   };
@@ -902,6 +909,12 @@ async function streamTurn(
       } else if (call.name === 'show_entities') {
         // After the lists of the same round: `all_from` may name one of them.
         entityCalls.push(call);
+      } else if (call.name === SURVEY_TOOL) {
+        outputs.push({
+          type: 'function_call_output',
+          call_id: call.callId,
+          output: runSurveyTool(call, emit, input.surveys === true),
+        });
       } else if (CARD_TOOLS.has(call.name)) {
         answered(call, runCardTool(call, cardContext));
       } else {
@@ -1175,16 +1188,15 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
-      const options = messageOptions(input.blocks === true, input.full === true);
       if (input.page)
         return AgentLoadReplySchema.parse(
-          await loadPage(foundry, chat.conversation_id, input.page.before, options),
+          await loadPage(foundry, chat.conversation_id, input.page.before, input),
         );
       // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
       // every tool call of it; the reply keeps the newest 200 messages (2026.11.7).
       const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, options).slice(-200),
+        messages: messagesFromItems(items, messageOptions(input)).slice(-200),
       });
     }
     case 'delete': {

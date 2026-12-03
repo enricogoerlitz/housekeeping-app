@@ -548,6 +548,7 @@ export function createSupabaseTransport(
           blocks: true,
           page: before ? { before } : {},
           full: true,
+          surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,
       ),

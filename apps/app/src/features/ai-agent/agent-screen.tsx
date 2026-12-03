@@ -246,8 +246,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // The keyboard opening, or the field growing over the chat (spec 0075, REQ-010), keeps the end in
   // view when the chat stood there (UI review 27.11.).
   const [fieldHeight, setFieldHeight] = useState(0);
+  // Spec 0069, AC-076: with the cursor in a survey the page shows that field (`reveal`), not its end,
+  // and the field below the chat makes room for it without changing its size.
+  const [inSurvey, setInSurvey] = useState(false);
   const keepEnd = useEffectEvent(() => {
-    if (atBottom) toBottom(false);
+    if (atBottom && !inSurvey) toBottom(false);
   });
   useEffect(() => {
     if (keyboard.open) keepEnd();
@@ -285,6 +288,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
     };
     chat.send(trimmed, NO_PLACE, extras);
     clearInput();
+  };
+  // REQ-027: the answers of a survey; what stands in the field meanwhile stays there.
+  const answerSurvey = (message: string) => {
+    chat.send(message, NO_PLACE, { badges });
+    // The button is gone with the survey: the cursor goes where the next message is written.
+    if (finePointer) input.current?.focus();
   };
   /** The composer's text: to the agent, or with a search command to the web search (AC-008). */
   const submit = () => {
@@ -551,7 +560,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
       <View
         ref={field}
         testID="agent-composer-field"
-        pointerEvents="box-none"
+        pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
@@ -562,13 +571,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
           // corners of the installed app (the safe area and its gap, `useBottomInset`).
           paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
           gap: 8,
+          opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
       >
-        {/* REQ-015: back to the end of the chat, floating over its bottom edge. */}
+        {/* REQ-015: back to the end of the chat, floating over its bottom edge; at the right, clear of
+            the buttons of the cards under it ("Absenden", AC-077). */}
         {turns.length > 0 && !chatScroll.atBottom ? (
           <View
             pointerEvents="box-none"
-            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'center' }}
+            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'flex-end' }}
           >
             <View
               style={{
@@ -795,6 +806,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
             }))}
             onFollowUp={send}
             followUpsEnabled={!disabled && !chat.busy && !atLimit}
+            onAnswer={answerSurvey}
+            onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
             onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
             onRetry={

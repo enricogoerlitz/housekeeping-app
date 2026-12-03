@@ -1430,13 +1430,22 @@ Inhalt liegt nur in Foundry; bei uns steht nur der Verweis. Im „Verlauf“ der
 ### Vorschlagskarte
 
 Ein Ort, den der KI-Agent vorschlägt, als Karte im Karussell unter der Antwort: Foto, Name, Sterne,
-Preis, Art, Öffnungsstatus, warum er passt, „Google Maps“ und „Speichern“. Sterne, Foto und
+Preis, Art, Öffnungsstatus, warum er passt, Google Maps, Webseite und „Speichern“; gespeichert mit
+Herz und ⋯ eines eigenen Eintrags, auch als Zeile einer Liste (Spec 0069). Sterne, Foto und
 Maps-Link kommen aus der Google-Suche (Serper), nie vom Agent. „Speichern“ legt ein Restaurant oder
 eine Aktivität an.
 
 - **Im Code:** `AgentCard`, `PlaceCard`, `show_suggestions` (Funktion des Agents),
   `enrichmentFromHits`
 - **Nicht verwenden:** Treffer (das ist die Websuche), Ergebniskarte
+
+### Umfrage (Agent)
+
+Rückfragen des Agents zum Antippen: höchstens 5 Fragen mit einer oder mehreren Antworten und eigener Angabe. „Absenden“
+schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0069, REQ-027).
+
+- **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
+- **Nicht verwenden:** Formular, Fragebogen, Quiz
 
 ### Bezugspunkt (KI-Agent)
 
