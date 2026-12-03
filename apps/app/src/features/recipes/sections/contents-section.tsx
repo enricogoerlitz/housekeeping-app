@@ -44,6 +44,7 @@ const ROW_LABELS: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
   open: (name) => `${name} bearbeiten`,
 };
@@ -175,6 +176,7 @@ function ContentsFields(props: {
           onMove={move}
           onPress={(key) => setEditingRow(key)}
           labels={ROW_LABELS}
+          trailingMoves
           trailing={(item, index) => (
             <Menu<RowAction>
               trigger="icon"

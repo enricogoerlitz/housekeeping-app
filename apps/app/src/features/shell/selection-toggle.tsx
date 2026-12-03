@@ -20,6 +20,8 @@ import { useSettings } from '@/lib/settings';
 export function SelectionToggle(props: {
   kind: SelectionKind;
   itemId: Id;
+  /** Read before the state: a list has many of these buttons. */
+  name: string;
   overlay?: boolean;
   testID: string;
 }) {
@@ -32,7 +34,7 @@ export function SelectionToggle(props: {
     <CornerToggle
       icon={selected ? 'circle-check' : 'circle-plus'}
       fillActive={false}
-      label={selected ? 'In der Auswahl' : 'Zur Auswahl'}
+      label={`${props.name}: ${selected ? 'In der Auswahl' : 'Zur Auswahl'}`}
       active={selected}
       disabled={online.disabled}
       hint={online.hint}

@@ -426,7 +426,7 @@ export function AddEntrySearch(props: {
       <List testID="add-entry-new">
         {(tab === 'all' || tab === 'recipes') && offerNew.recipe ? (
           <NewRow
-            label={`+ ${quoted}als Rezept anlegen`}
+            label={`${quoted}als Rezept anlegen`}
             disabled={offline}
             onPress={() => onCreate('recipe')}
             testID="add-entry-new-recipe"
@@ -434,7 +434,7 @@ export function AddEntrySearch(props: {
         ) : null}
         {tab === 'collections' && offerNew.collection ? (
           <NewRow
-            label={`+ ${quoted}als Sammlung anlegen`}
+            label={`${quoted}als Sammlung anlegen`}
             disabled={offline}
             onPress={() => onCreate('collection')}
             testID="add-entry-new-collection"
@@ -442,7 +442,7 @@ export function AddEntrySearch(props: {
         ) : null}
         {tab === 'restaurants' && offerNew.restaurant ? (
           <NewRow
-            label={`+ ${quoted}als Restaurant anlegen`}
+            label={`${quoted}als Restaurant anlegen`}
             disabled={offline}
             onPress={() => onCreate('restaurant')}
             testID="add-entry-new-restaurant"
@@ -450,7 +450,7 @@ export function AddEntrySearch(props: {
         ) : null}
         {tab === 'activities' && offerNew.activity ? (
           <NewRow
-            label={`+ ${quoted}als Aktivität anlegen`}
+            label={`${quoted}als Aktivität anlegen`}
             disabled={offline}
             onPress={() => onCreate('activity')}
             testID="add-entry-new-activity"
@@ -460,7 +460,7 @@ export function AddEntrySearch(props: {
           <ListRow
             title={
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-                <Text>+ als </Text>
+                <Text>als </Text>
                 <Button
                   label="Sammlung"
                   variant="link"
@@ -496,7 +496,7 @@ export function AddEntrySearch(props: {
         ) : null}
         {tab === 'all' ? (
           <NewRow
-            label={trimmed ? `+ ${quoted}als Freitext eintragen` : '+ Freitext eintragen'}
+            label={trimmed ? `${quoted}als Freitext eintragen` : 'Freitext eintragen'}
             disabled={offline}
             onPress={() => onChoose({ kind: 'text' })}
             testID="add-entry-new-text"

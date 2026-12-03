@@ -32,6 +32,7 @@ import {
   useHover,
   useTheme,
 } from '@housekeeping/ui';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { stripeA11y, stripeLine, useStripeColors } from '@/features/calendar/calendar-parts';
@@ -46,6 +47,8 @@ type PressState = { pressed: boolean; hovered?: boolean; focused?: boolean };
 
 /** The picture of a tile; the "+" of an empty day lies exactly over it. */
 const TILE_PICTURE_RATIO = 1.2;
+/** Narrower, "Heute" and the number no longer fit side by side in a tile. */
+const NARROW_TILE = 70;
 const TILE_PADDING = 8;
 const TILE_GAP = 6;
 
@@ -199,11 +202,18 @@ function DayTile(props: DayProps) {
   const title = entry
     ? plannedTitle(entry, recipesById, props.entries, restaurantsById, activitiesById)
     : undefined;
-  const head = isToday ? 'Heute' : weekdayShort(date);
+  // A narrow tile (1100 px) has no room for "Heute" beside the number, nor for "+1" on the picture;
+  // the accent still marks today.
+  const [width, setWidth] = useState(0);
+  const narrow = width > 0 && width < NARROW_TILE;
+  const head = isToday && !narrow ? 'Heute' : weekdayShort(date);
   // The "+" lies over the picture, beside the tile's pressable: never a button in a button.
   const pictureTop = TILE_PADDING + theme.type.caption.lineHeight + TILE_GAP;
   return (
-    <View style={{ flex: 1, minWidth: 0 }}>
+    <View
+      style={{ flex: 1, minWidth: 0 }}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
       <Pressable
         testID={`today-week-${date}`}
         accessibilityRole="button"
@@ -237,7 +247,7 @@ function DayTile(props: DayProps) {
         {entry ? (
           <View>
             <EntryPicture entry={entry} aspectRatio={TILE_PICTURE_RATIO} />
-            {more > 0 ? (
+            {more > 0 && !narrow ? (
               <View style={{ position: 'absolute', right: 4, bottom: 4 }}>
                 <Badge label={`+${more}`} testID={`today-week-${date}-more`} />
               </View>
@@ -256,14 +266,19 @@ function DayTile(props: DayProps) {
         )}
         <Text
           variant="caption"
-          numberOfLines={2}
+          numberOfLines={narrow && more > 0 ? 1 : 2}
           // Not "Kichererb-|sen-…": whole words, a too long one cut with "…" (spec 0057, REQ-004).
           wholeWords
-          style={{ minHeight: theme.type.caption.lineHeight * 2 }}
+          style={{ minHeight: theme.type.caption.lineHeight * (narrow && more > 0 ? 1 : 2) }}
           testID={`today-week-${date}-title`}
         >
           {title ?? 'frei'}
         </Text>
+        {narrow && more > 0 ? (
+          <Text variant="caption" color="muted" testID={`today-week-${date}-more`}>
+            {`+${more}`}
+          </Text>
+        ) : null}
       </Pressable>
       {entry ? null : (
         <Pressable

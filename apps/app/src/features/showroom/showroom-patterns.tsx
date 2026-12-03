@@ -876,6 +876,7 @@ const SAMPLE_ORDER_LABELS = {
   handle: (name: string) => `${name} verschieben`,
   up: (name: string) => `${name} nach oben`,
   down: (name: string) => `${name} nach unten`,
+  move: (name: string) => `Platz von ${name} ändern`,
   position: orderAnnouncement,
 };
 

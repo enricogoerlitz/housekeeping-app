@@ -658,6 +658,19 @@ describe('KindLine (spec 0010, D19)', () => {
     expect(screen.getByText('Mango-Curry').style.getPropertyValue('padding-right')).toBe('');
   });
 
+  it('a name of several words has up to four lines in a week column, one in the month', () => {
+    render(
+      <>
+        <KindLine kind="restaurant" title="Beef 64 House" />
+        <KindLine kind="restaurant" title="Peter Pane Mitte" size="compact" />
+      </>,
+    );
+    const lines = (text: string) =>
+      screen.getByText(text).style.getPropertyValue('-webkit-line-clamp');
+    expect(lines('Beef 64 House')).toBe('4');
+    expect(lines('Peter Pane Mitte')).toBe('');
+  });
+
   it('spec 0057 AC-024: the title breaks between words, without automatic hyphenation', () => {
     render(<KindLine kind="restaurant" title="Gasthausbesuch" />);
     expect(screen.getByText('Gasthausbesuch').style.getPropertyValue('hyphens')).toBe('manual');

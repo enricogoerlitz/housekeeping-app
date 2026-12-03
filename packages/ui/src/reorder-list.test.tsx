@@ -11,6 +11,7 @@ const labels: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
   open: (name) => `${name} bearbeiten`,
 };
@@ -21,8 +22,17 @@ const AREAS: ReorderListItem[] = [
   { key: 'kuehl', name: 'Kühlregal', muted: true },
 ];
 
+const setWidth = (width: number) => {
+  Object.defineProperty(document.documentElement, 'clientWidth', {
+    configurable: true,
+    value: width,
+  });
+  act(() => void window.dispatchEvent(new Event('resize')));
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
+  setWidth(1280);
 });
 
 afterEach(() => {
@@ -141,6 +151,39 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
     expect(announced()).toBe('Kühlregal, Position 2 von 3');
     fireEvent.click(screen.getByRole('button', { name: 'Obst nach oben' }));
     expect(onMove).toHaveBeenCalledTimes(2);
+  });
+
+  describe('on phones the names get the room of the arrows (click-through 03.12.)', () => {
+    beforeEach(() => setWidth(360));
+
+    it('one button per row opens "nach oben" and "nach unten"', () => {
+      const onMove = vi.fn();
+      render(<ReorderList items={AREAS} onMove={onMove} labels={labels} testID="areas" />);
+      expect(screen.queryByTestId('areas-up-brot')).toBeNull();
+      expect(screen.queryByTestId('areas-down-brot')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Platz von Brot ändern' }));
+      wait(20);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Brot nach oben' }));
+      expect(onMove).toHaveBeenCalledWith('brot', 0);
+    });
+
+    it('the first row cannot go up, the last not down', () => {
+      render(<ReorderList items={AREAS} onMove={vi.fn()} labels={labels} testID="areas" />);
+      fireEvent.click(screen.getByTestId('areas-move-obst'));
+      wait(20);
+      expect(screen.getByTestId('areas-move-obst-up').getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByTestId('areas-move-obst-down').getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('none where the ⋯ of the row moves it already; dragging and the keys stay', () => {
+      const onMove = vi.fn();
+      render(
+        <ReorderList items={AREAS} onMove={onMove} labels={labels} trailingMoves testID="areas" />,
+      );
+      expect(screen.queryByTestId('areas-move-brot')).toBeNull();
+      fireEvent.keyDown(handle('brot'), { key: 'ArrowUp' });
+      expect(onMove).toHaveBeenCalledWith('brot', 0);
+    });
   });
 
   it('REQ-010: on the web the arrow keys on the focused handle move the row', () => {

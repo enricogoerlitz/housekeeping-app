@@ -205,6 +205,10 @@ entfernen“); bei einer Pflicht-Uhrzeit gibt es „–“ nur, solange noch kei
 zählt als abgeschlossene Eingabe. Angezeigt werden Uhrzeiten als `H:MM` („7:30“, „19:00“,
 `formatTime`). Offline sind beide ausgegraut, der Grund steht in `hint`.
 
+**Ordnen am Handy (`ReorderList`, Durchklick 03.12.).** Unter 700 px stehen in der Zeile keine zwei Pfeile,
+damit der Name Platz hat: Ein Knopf ↑↓ öffnet „… nach oben“ und „… nach unten“. Bietet das ⋯ der Zeile das schon
+an (`trailingMoves`), entfällt auch er. Ziehen am Griff, Pfeiltasten am Griff und die Aktionen für Screenreader bleiben.
+
 **Schalter mit Detail (Spec 0013, Entscheidung 25).** Eine Einstellung mit Uhrzeit oder Teilen
 („Tagesüberblick“) ist ein `SwitchRow` mit `onDetail`: Titel, Untertitel („7:30 · Essen · Aufgaben“)
 und „›“ sind zusammen ein Knopf von mindestens 44 pt, der das Fenster mit den Details öffnet; der

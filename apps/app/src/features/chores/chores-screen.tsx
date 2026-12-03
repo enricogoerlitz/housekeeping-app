@@ -204,12 +204,14 @@ export function ChoresScreen() {
   );
   const empty = <ChoresEmpty disabled={online.disabled} hint={online.hint} />;
 
+  const fills = tab === 'upcoming' || (tab === 'all' && chores.length === 0);
   let body: ReactElement;
-  if (tab === 'upcoming') {
+  // Without a chore there is none to choose beside the list.
+  if (fills) {
     body =
       chores.length === 0 ? (
         <View>
-          {offlineHint}
+          {tab === 'all' ? listHeader : offlineHint}
           {empty}
         </View>
       ) : (
@@ -287,8 +289,8 @@ export function ChoresScreen() {
     <Screen
       testID="chores-screen"
       tone="haushalt"
-      scroll={tab === 'upcoming'}
-      style={tab === 'upcoming' ? undefined : { flex: 1, paddingBottom: 0 }}
+      scroll={fills}
+      style={fills ? undefined : { flex: 1, paddingBottom: 0 }}
       header={
         <ScreenHeader
           title="Haushalt"

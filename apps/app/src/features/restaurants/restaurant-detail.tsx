@@ -239,6 +239,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
             <SelectionToggle
               kind="restaurant"
               itemId={restaurant.id}
+              name={restaurant.name}
               overlay
               testID="restaurant-selection"
             />

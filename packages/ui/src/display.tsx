@@ -1100,6 +1100,9 @@ export const KIND_ICONS: Record<KindColor, IconName> = {
   chore: 'check',
 };
 
+/** A line narrower than this (a week column below about 1250 px) takes the smaller text. */
+const NARROW_LINE = 100;
+
 export interface KindLineProps {
   kind: KindColor;
   title: string;
@@ -1152,12 +1155,15 @@ export function KindLine(props: KindLineProps) {
     more.length > 0 ? [props.tooltip ?? props.title, ...more].join('\n') : props.tooltip;
   const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, more.length > 0);
   const compact = props.size === 'compact';
+  // Seven columns at 1100 px: the smaller text and symbol leave room for whole words.
+  const [width, setWidth] = useState(0);
+  const narrow = !compact && width > 0 && width < NARROW_LINE;
   const title = (
     <Text
       ref={onTarget}
-      variant={compact ? 'caption' : props.quiet ? 'small' : 'body'}
+      variant={compact || narrow ? 'caption' : props.quiet ? 'small' : 'body'}
       color={props.quiet || props.struck ? 'muted' : 'text'}
-      numberOfLines={compact ? 1 : 2}
+      numberOfLines={compact ? 1 : 4}
       // Narrow week columns: "Kichererbsen-|Eintopf", never "Kichererbsen|-Eintopf" (N-18).
       wholeWords={!compact}
       hangingHyphens
@@ -1173,12 +1179,13 @@ export function KindLine(props: KindLineProps) {
   );
   const body = (
     <View
+      onLayout={compact ? undefined : (event) => setWidth(event.nativeEvent.layout.width)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: compact ? 5 : 8,
+        gap: compact || narrow ? 5 : 8,
         minHeight: compact ? 22 : 36,
-        paddingLeft: compact ? 5 : 8,
+        paddingLeft: compact || narrow ? 5 : 8,
         paddingRight: 4,
         borderLeftWidth: 3,
         borderLeftColor: theme.colors.kinds[props.kind],
@@ -1191,7 +1198,7 @@ export function KindLine(props: KindLineProps) {
         </Text>
       ) : null}
       {props.leading ?? (
-        <Icon name={KIND_ICONS[props.kind]} size={compact ? 13 : 15} color="muted" />
+        <Icon name={KIND_ICONS[props.kind]} size={compact || narrow ? 13 : 15} color="muted" />
       )}
       {props.detail ? (
         <View style={{ flex: 1, minWidth: 0, paddingVertical: compact ? 1 : 3 }}>

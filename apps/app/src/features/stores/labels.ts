@@ -19,6 +19,7 @@ export const ORDER_LABELS: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: orderAnnouncement,
 };
 
