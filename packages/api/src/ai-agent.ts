@@ -8,7 +8,7 @@ import {
   type AgentBadgeSlug,
   AgentStreamEventSchema,
   createSseParser,
-  type AgentMessage,
+  type AgentLoadReply,
   type AgentPlace,
   type AgentStreamEvent,
   type Id,
@@ -99,6 +99,8 @@ export async function sendAgentMessage(
     attachments?: readonly AgentAttachment[];
     /** Preview feedback 28.11.: the person's n-th message is edited; it and the rest go. */
     editFrom?: number;
+    /** Spec 0069, REQ-028: `editFrom` counts from this message of hers. */
+    editBase?: string;
   },
   onEvent: (event: AgentStreamEvent) => void,
   signal: AbortSignal,
@@ -121,6 +123,7 @@ export async function sendAgentMessage(
             badges: [...(input.badges ?? [])],
             attachments: [...(input.attachments ?? [])],
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
+            ...(input.editBase ? { editBase: input.editBase } : {}),
           },
           signal,
         );
@@ -140,11 +143,13 @@ export async function sendAgentMessage(
   }
 }
 
-/** The messages of a chat (AC-025), loaded online from its Foundry conversation. */
-export async function loadAgentChat(chatId: Id): Promise<AgentMessage[]> {
+/**
+ * The newest messages of a chat (AC-025), loaded online from its Foundry conversation; with the
+ * cursor of an earlier reply those before it (spec 0069, REQ-028).
+ */
+export async function loadAgentChat(chatId: Id, before?: string): Promise<AgentLoadReply> {
   const householdId = getState().activeHouseholdId;
-  const reply = await aiCall((transport) => transport.agentLoad(householdId, chatId));
-  return reply.messages;
+  return aiCall((transport) => transport.agentLoad(householdId, chatId, before));
 }
 
 /**

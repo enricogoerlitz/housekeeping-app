@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -41,7 +41,8 @@ function useEscapeCloses(
   hide: () => void,
   trigger: { current: HostInstance | null },
 ): void {
-  useEffect(() => {
+  // Before the paint: a key pressed as soon as the menu shows must not be missed.
+  useLayoutEffect(() => {
     if (!isOpen || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;

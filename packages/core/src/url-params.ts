@@ -763,6 +763,8 @@ const OPENING_PARAMS = new Set<string>([
   'link',
   'name',
   'haushalt',
+  // Chosen again, a section is its own origin (spec 0057, AC-017).
+  'von',
 ]);
 
 /** The address of a start page as left, without what opens a window or a detail (AC-012, AC-013). */

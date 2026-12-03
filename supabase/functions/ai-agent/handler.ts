@@ -10,23 +10,27 @@
 import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
+  AGENT_PAGE_MESSAGES,
   AGENT_PING_MS,
   AGENT_QUOTA_PER_TOOL_RUN,
   AGENT_QUOTA_PER_TURN,
   AgentLoadReplySchema,
   AgentRequestSchema,
+  chatPageStart,
   chatTitle,
   contextBlock,
   createCitationFilter,
   createSseParser,
   enrichmentFromHits,
   functionOutput,
+  longChat,
   mergeCards,
   messagesFromItems,
   parseSuggestionsArgs,
   sourcesOf,
   sseData,
   type AgentCard,
+  type AgentLoadReply,
   type AgentRequest,
   type AgentSendRequest,
   type AgentStep,
@@ -327,24 +331,74 @@ async function closeOpenCalls(foundry: Foundry, conversation: string): Promise<v
 
 /**
  * Preview feedback 28.11. (like ChatGPT): the person's `editFrom`-th message and everything after
- * it leave the conversation, newest first, before the edited one is sent. The message right after
- * the stored ones is one whose answer was stopped before Foundry kept it (spec 0069, AC-018):
- * nothing to delete. One further on is a bad request: nothing is deleted.
+ * it leave the conversation, newest first, before the edited one is sent; counted from her message
+ * `base` when the app names one (spec 0069, REQ-028). The message right after the stored ones is
+ * one whose answer was stopped before Foundry kept it (spec 0069, AC-018): nothing to delete. One
+ * further on, or a base that is gone, is a bad request: nothing is deleted.
  */
-async function truncateFrom(foundry: Foundry, conversation: string, editFrom: number) {
-  const items = (await foundry.items(conversation, 'asc', 5)) as {
+async function truncateFrom(
+  foundry: Foundry,
+  conversation: string,
+  editFrom: number,
+  base?: string,
+) {
+  const all = (await foundry.items(conversation, 'asc', LOAD_PAGES)) as {
     id?: unknown;
     type?: unknown;
     role?: unknown;
   }[];
-  const asked = items.flatMap((item, index) =>
+  const asked = all.flatMap((item, index) =>
     item.type === 'message' && item.role === 'user' ? [index] : [],
   );
-  if (editFrom === asked.length) return;
-  const from = asked[editFrom];
+  const first = base === undefined ? 0 : asked.findIndex((index) => all[index]?.id === base);
+  if (first < 0) throw new HttpError('invalid_request');
+  if (first + editFrom === asked.length) return;
+  const from = asked[first + editFrom];
   if (from === undefined) throw new HttpError('invalid_request');
-  for (const item of items.slice(from).reverse())
+  for (const item of all.slice(from).reverse())
     if (typeof item.id === 'string') await foundry.deleteItem(conversation, item.id);
+}
+
+// ---------- Loading ----------
+
+const messageOptions = (blocks: boolean) => ({
+  toolStep: storedToolStep,
+  ...(blocks ? { blocks: true } : {}),
+});
+
+/**
+ * Spec 0069, REQ-028: the newest messages, or those before the cursor, read backwards only as far
+ * as the page needs. Whole exchanges, so a page begins at a question.
+ */
+async function loadPage(
+  foundry: Foundry,
+  conversation: string,
+  before: string | undefined,
+  blocks: boolean,
+): Promise<AgentLoadReply> {
+  if (before !== undefined && !(await foundry.hasItem(conversation, before)))
+    throw new HttpError('invalid_request');
+  let items: unknown[] = [];
+  let start: number | undefined;
+  let next = before;
+  for (let page = 0; page < LOAD_PAGES; page += 1) {
+    const read = await foundry.itemsPage(conversation, 'desc', next);
+    items = [...read.items.reverse(), ...items];
+    next = read.next;
+    start = chatPageStart(items, AGENT_PAGE_MESSAGES);
+    if (start !== undefined || next === undefined) break;
+  }
+  const shown = start === undefined ? items : items.slice(start);
+  const cursor = record(shown[0]).id;
+  const more = next !== undefined || (start ?? 0) > 0;
+  const read = before === undefined ? messagesFromItems(items) : [];
+  const chars = read.reduce((sum, message) => sum + message.text.length, 0);
+  const long = before === undefined && (next !== undefined || longChat(read.length, chars));
+  return {
+    messages: messagesFromItems(shown, { ...messageOptions(blocks), ids: true }),
+    ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
+    ...(long ? { long: true } : {}),
+  };
 }
 
 async function enrich(
@@ -515,7 +569,7 @@ async function prepareTurn(
     try {
       if ((await verifyConversation(foundry, chat)) === 'gone') throw new HttpError('forbidden');
       if (input.editFrom !== undefined)
-        await truncateFrom(foundry, chat.conversation_id, input.editFrom);
+        await truncateFrom(foundry, chat.conversation_id, input.editFrom, input.editBase);
       await consumeQuota(client, 'request', AGENT_QUOTA_PER_TURN);
       await closeOpenCalls(foundry, chat.conversation_id);
     } catch (error) {
@@ -987,14 +1041,16 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
+      const blocks = input.blocks === true;
+      if (input.page)
+        return AgentLoadReplySchema.parse(
+          await loadPage(foundry, chat.conversation_id, input.page.before, blocks),
+        );
       // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
-      // every tool call of it; the reply keeps the newest 200 messages.
+      // every tool call of it; the reply keeps the newest 200 messages (2026.11.7).
       const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, {
-          toolStep: storedToolStep,
-          ...(input.blocks ? { blocks: true } : {}),
-        }).slice(-200),
+        messages: messagesFromItems(items, messageOptions(blocks)).slice(-200),
       });
     }
     case 'delete': {

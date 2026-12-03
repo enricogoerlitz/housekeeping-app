@@ -435,23 +435,26 @@ export function ListScreen() {
       {shopper ? (
         <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
       ) : null}
-      <Row gap={10} wrap>
-        <Button
-          label="Einkaufen"
-          icon="shopping-basket"
-          disabled={open.length === 0}
-          testID="start-shopping"
-          onPress={() => router.push('/einkaufen')}
-        />
-        <Button
-          label="+ Aus Kalender …"
-          variant="secondary"
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="list-from-plan"
-          onPress={() => setPantryCheck(true)}
-        />
-        {isPhone ? <View style={{ marginLeft: 'auto' }}>{more}</View> : null}
+      {/* Spec 0069, AC-015: "⋯" stays in the row; only on very narrow phones the buttons stack. */}
+      <Row gap={6} align="flex-start">
+        <Row gap={8} wrap style={{ flex: 1 }}>
+          <Button
+            label="Einkaufen"
+            icon="shopping-basket"
+            disabled={open.length === 0}
+            testID="start-shopping"
+            onPress={() => router.push('/einkaufen')}
+          />
+          <Button
+            label="+ Aus Kalender …"
+            variant="secondary"
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="list-from-plan"
+            onPress={() => setPantryCheck(true)}
+          />
+        </Row>
+        {isPhone ? <View style={{ marginTop: 5, marginRight: -8 }}>{more}</View> : null}
       </Row>
     </Stack>
   );

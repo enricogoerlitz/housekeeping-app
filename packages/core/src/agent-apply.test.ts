@@ -308,6 +308,25 @@ describe('what an agent image is for (spec 0067, REQ-011)', () => {
     expect(imageTarget('restaurant', 'Unbekannt', data())).toBeUndefined();
     expect(imageTarget('recipe', undefined, data())).toBeUndefined();
   });
+
+  it('spec 0069, AC-013: a photo finds its entry when the agent adds or leaves out a word, if only one fits', () => {
+    const garden = { ...bouldern, id: 'act-garten', name: 'Botanischer Garten' };
+    const of = (activities: (typeof bouldern)[]) => ({ ...data(), activities });
+    expect(imageTarget('activity', 'Botanischer Garten (Berlin)', of([bouldern, garden]))).toEqual({
+      kind: 'activity',
+      id: 'act-garten',
+      title: 'Botanischer Garten',
+    });
+    expect(imageTarget('activity', 'Botanischer', of([garden]))).toMatchObject({
+      id: 'act-garten',
+    });
+    // Two fit: the person decides, not the app.
+    const other = { ...garden, id: 'act-potsdam', name: 'Botanischer Garten Potsdam' };
+    expect(imageTarget('activity', 'Botanischer', of([garden, other]))).toBeUndefined();
+    expect(imageTarget('activity', 'Garten', of([garden]))).toBeUndefined();
+    // A name in the answer's text links only its own entry.
+    expect(namedEntity('Botanischer Garten (Berlin)', of([garden]))).toBeUndefined();
+  });
 });
 
 describe('bulk editing (spec 0067, REQ-013)', () => {

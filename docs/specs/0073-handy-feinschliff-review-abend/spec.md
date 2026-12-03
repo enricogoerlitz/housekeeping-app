@@ -92,7 +92,8 @@ Keine Änderung an Datenbank oder Gerätespeicher.
       eintragen“ den Cursor in „Notiz“, die Tastatur kam ungefragt unter dem sich öffnenden Fenster hoch, und das Fenster
       sprang mehrmals. Mit dem Finger bleibt der Cursor jetzt draußen (Maus: weiter in „Notiz“). Nachweis: e2e
       `rundgang-kalender-ziehen` AC-029 (Handy, zuerst rot), Handy-Tests der Datei grün; die Desktop-Tests AC-031,
-      AC-015, AC-028 schlagen auch auf develop fehl (vor dem Release, Enrico). OFFEN: Springen beim Antippen von „Notiz“
+      AC-015, AC-028 schlugen am 30.11. auch auf develop fehl: Testfehler (am Monatsende zeigt der Monat den der
+      Wochenmitte, also schon Dezember), seit #205 behoben und am 03.12. einzeln grün. OFFEN: Springen beim Antippen von „Notiz“
       in der installierten App ließ sich im Simulator (Safari) nicht nachstellen – Enrico prüft in der Vorschau
 - [x] 3. Mikrofon – verworfen (REQ-003)
 - [x] 4. Kalender-Woche ohne Flackern (AC-008, AC-009) – Ursache: `wholeWords` kürzte einen Titel auf eine Zeile; der

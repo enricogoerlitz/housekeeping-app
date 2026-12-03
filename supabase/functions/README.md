@@ -125,8 +125,10 @@ answer id is recorded (`record_ai_chat_turn`). 120 s at most. A quiet stream car
 (`: ping`) every 15 s. With an `answerId` (the lease's token) the answer is written to its end when
 the app has gone (`EdgeRuntime.waitUntil`, spec 0069 REQ-019); the person's "Anhalten" is `stop`
 with that id, which aborts the run and replies once the chat is free. Without one (2026.11.7)
-closing the request aborts it. `status`: whether an answer runs in the chat. `load`: the conversation's items (5 pages of 100), turned into
-messages by core `messagesFromItems` (without the context block). `delete`: each recorded answer
+closing the request aborts it. `status`: whether an answer runs in the chat. `load`: the conversation's items, turned into
+messages by core `messagesFromItems` (without the context block): with `page` the newest 20 messages
+or the 20 before the cursor of the last reply (spec 0069, REQ-028; a cursor the conversation does not
+have is 400), without it (2026.11.7) the newest 200. `delete`: each recorded answer
 that belongs to this conversation, the conversation, then `delete_ai_chat`; a Foundry failure
 keeps the row (503). `purge`: every chat of the household, before "Haushalt endgültig löschen".
 Logs carry a step and a status, never a message, a place or a body. **Household tools** (spec 0067,

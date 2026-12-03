@@ -25,7 +25,6 @@ import {
   shiftListPickerStart,
   storedVariants,
   toggleDaySelection,
-  variantRows,
   type Id,
   type ISODate,
   type PortionState,
@@ -53,9 +52,20 @@ import { Platform, Pressable, View } from 'react-native';
 import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
-import { ListPickerStep, PagePager, RecipeSearch, type ChosenRecipe } from './list-picker';
+import {
+  ListPickerStep,
+  PagePager,
+  RecipeSearch,
+  variantSplit,
+  type ChosenRecipe,
+} from './list-picker';
 
 const PICK_AT_LEAST_ONE = 'Wähle mindestens ein Gericht';
+
+/** A recipe with its portions per variant (spec 0076, REQ-011). */
+function splitPantryRecipe(recipeId: Id, split: PortionState): PantryRecipe {
+  return { recipeId, portions: split.portions, variants: storedVariants(split) };
+}
 
 /** The recipes' default "Zusatz" for this article, e.g. "Fior di Latte"; several side by side. */
 function rowNote(row: PantryCheckRow): string | undefined {
@@ -236,32 +246,14 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   // "Einplanen"; the variant shown on its page is preset.
   const singleRecipe = single ? book.recipesById[single.recipeId] : undefined;
   const [split, setSplit] = useState<PortionState | undefined>(() =>
-    single && singleRecipe && singleRecipe.variants.length > 0
-      ? {
-          eaterIds: [],
-          guests: 0,
-          portions: single.portions,
-          variants: variantRows(singleRecipe, single.variants ?? [], single.portions),
-        }
-      : undefined,
+    single ? variantSplit(singleRecipe, single.portions, single.variants) : undefined,
   );
   const changeSplit = (next: PortionState) => {
     if (!single) return;
     setSplit(next);
     // No portion at all is nothing to buy; without variants the list would take the default one.
     const found =
-      next.portions > 0
-        ? pantryCheckRows(
-            [],
-            [
-              {
-                recipeId: single.recipeId,
-                portions: next.portions,
-                variants: storedVariants(next),
-              },
-            ],
-          )
-        : [];
+      next.portions > 0 ? pantryCheckRows([], [splitPantryRecipe(single.recipeId, next)]) : [];
     // What was deselected stays so; what another variant adds starts like in a new window.
     const known = new Set(rows.map(rowKey));
     setRows(found);
@@ -280,8 +272,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   // Only entries that still exist count; one could be deleted on another device meanwhile.
   const entryIds = entries.filter((entry) => selected.has(entry.id)).map((entry) => entry.id);
   const chosenRecipes: PantryRecipe[] = chosen
-    .filter((choice) => choice.selected)
-    .map((choice) => ({ recipeId: choice.recipe.id, portions: choice.recipe.servings }));
+    // With variants all counted down to 0 there is nothing to buy for it.
+    .filter((choice) => choice.selected && choice.split?.portions !== 0)
+    .map(({ recipe, split }) =>
+      split
+        ? splitPantryRecipe(recipe.id, split)
+        : { recipeId: recipe.id, portions: recipe.servings },
+    );
   const dishes = entryIds.length + chosenRecipes.length;
   const recurringRows = recurringPickerRows({ recurringItems, articlesById, items, start });
   // Only Dauerposten that still exist and are not open on the list meanwhile.
@@ -313,7 +310,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         ? current.map((choice) =>
             choice.recipe.id === recipe.id ? { ...choice, selected: true } : choice,
           )
-        : [...current, { recipe, selected: true }],
+        : [...current, { recipe, selected: true, split: variantSplit(recipe, recipe.servings) }],
     );
     setStep('pick');
   };
@@ -322,6 +319,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     setChosen((current) =>
       current.map((choice) =>
         choice.recipe.id === recipeId ? { ...choice, selected: !choice.selected } : choice,
+      ),
+    );
+
+  const splitChosen = (recipeId: Id, next: PortionState) =>
+    setChosen((current) =>
+      current.map((choice) =>
+        choice.recipe.id === recipeId ? { ...choice, split: next } : choice,
       ),
     );
 
@@ -422,6 +426,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           onToggleDay={(ids) => setSelected(toggleDaySelection(selected, ids))}
           chosen={chosen}
           onToggleChosen={toggleChosen}
+          onSplitChosen={splitChosen}
           recurring={recurringRows}
           selectedRecurring={new Set(recurringChosen.keys())}
           onToggleRecurring={toggleRecurring}

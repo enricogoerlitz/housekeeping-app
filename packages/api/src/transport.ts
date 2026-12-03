@@ -614,8 +614,11 @@ export interface Transport {
    * `signal` stops it ("Recherche anhalten").
    */
   agentSend(request: AgentSendRequest, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
-  /** The messages of a chat from its Foundry conversation (online only, ADR-0018). */
-  agentLoad(householdId: string, chatId: string): Promise<AgentLoadReply>;
+  /**
+   * The newest messages of a chat from its Foundry conversation (online only, ADR-0018), or those
+   * before the cursor of an earlier reply (spec 0069, REQ-028).
+   */
+  agentLoad(householdId: string, chatId: string, before?: string): Promise<AgentLoadReply>;
   /**
    * Deletes a chat in Foundry (conversation and answers) and its row; without `chatId` every
    * chat of the household (before "Haushalt endgültig löschen"). The number deleted.

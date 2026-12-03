@@ -91,6 +91,20 @@ describe('placeAfter', () => {
     );
   });
 
+  it('spec 0057 AC-017: an activity or restaurant beside the list, opened from the calendar, highlights "Kalender"', () => {
+    const calendar = placeAfter(EMPTY_PLACE, '/kalender', {});
+    for (const name of ['aktivitaet', 'restaurant']) {
+      const beside = placeAfter(calendar, '/erleben', { [name]: LASAGNE, von: 'kalender' });
+      expect(beside.current?.section).toBe('kalender');
+      // "Erleben" then opens the list as its own, without the origin.
+      expect(tabPressAction(beside, 'essen')).toEqual({ kind: 'open', href: '/erleben' });
+    }
+    // AC-018: without `von` its own section.
+    expect(placeAfter(calendar, '/erleben', { aktivitaet: LASAGNE }).current?.section).toBe(
+      'essen',
+    );
+  });
+
   it('spec 0057 AC-016: a page opened from a page with `von` inherits its section', () => {
     const overview = placeAfter(EMPTY_PLACE, '/', {});
     const first = placeAfter(overview, `/rezept/${LASAGNE}`, { id: LASAGNE, von: 'uebersicht' });

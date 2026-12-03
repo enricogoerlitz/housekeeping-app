@@ -84,10 +84,18 @@ export const AGENT_QUOTA_PER_TURN = 5;
  */
 export const AGENT_QUOTA_PER_TOOL_RUN = 1;
 
-/** REQ-015: from about this many messages the page suggests a new chat (cheaper, faster). */
-export const AGENT_LONG_CHAT_MESSAGES = 30;
+/**
+ * REQ-015, spec 0069 decision 8: from this many messages, or characters in them (about 50,000
+ * tokens, so every further answer costs noticeably more), the page suggests a new chat.
+ */
+const AGENT_LONG_CHAT_MESSAGES = 30;
+const AGENT_LONG_CHAT_CHARS = 150_000;
 
-export const longChat = (messages: number): boolean => messages >= AGENT_LONG_CHAT_MESSAGES;
+export const longChat = (messages: number, chars: number): boolean =>
+  messages >= AGENT_LONG_CHAT_MESSAGES || chars >= AGENT_LONG_CHAT_CHARS;
+
+/** Spec 0069, REQ-028: the messages a chat opens with, and those each step back brings. */
+export const AGENT_PAGE_MESSAGES = 20;
 
 /**
  * Decision 13: the environment a conversation belongs to, from the agent's name
@@ -325,6 +333,9 @@ export const AgentAttachmentSchema = z.discriminatedUnion('kind', [
 ]);
 export type AgentAttachment = z.infer<typeof AgentAttachmentSchema>;
 
+/** The id of an item of a Foundry conversation; it becomes part of an address there. */
+const ItemId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
+
 export const AgentSendRequestSchema = z
   .strictObject({
     action: z.literal('send'),
@@ -354,6 +365,11 @@ export const AgentSendRequestSchema = z
      * (0 = the first); it and everything after it go before this one is sent.
      */
     editFrom: z.int().min(0).max(200).optional(),
+    /**
+     * Spec 0069, REQ-028: the app shows only the newest messages, so `editFrom` counts from this
+     * message of hers (0 = this one) instead of the chat's first.
+     */
+    editBase: ItemId.optional(),
   })
   .refine((request) => request.message !== '' || request.attachments.length > 0)
   .refine((request) => request.editFrom === undefined || request.chatId !== undefined)
@@ -371,6 +387,11 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     chatId: Uuid,
     /** Spec 0069, REQ-026: the client shows the parts of an answer in their order. */
     blocks: z.literal(true).optional(),
+    /**
+     * Spec 0069, REQ-028: the newest messages only, or those before the cursor of an earlier reply.
+     * Without it (2026.11.7) the newest 200, without ids and cursor.
+     */
+    page: z.strictObject({ before: ItemId.optional() }).optional(),
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -1247,6 +1268,8 @@ export function legacyBlocks(
 
 export const AgentMessageSchema = z.strictObject({
   role: z.enum(['user', 'assistant']),
+  /** Spec 0069, REQ-028: of a message of the person, only for a client that pages (`editBase`). */
+  id: ItemId.optional(),
   /** A message of the person may be as long as it was sent (spec 0069, AC-026). */
   text: z.string().max(Math.max(40_000, AGENT_LIMITS.message)),
   /** Spec 0067: photos and files of a user message, counted; their data never comes back. */
@@ -1265,6 +1288,10 @@ export type AgentMessage = z.infer<typeof AgentMessageSchema>;
 
 export const AgentLoadReplySchema = z.strictObject({
   messages: z.array(AgentMessageSchema).max(200),
+  /** Spec 0069, REQ-028, only for a client that pages: the cursor of what stands before, if any. */
+  before: ItemId.optional(),
+  /** With the newest page: the whole chat counts as long (`longChat`), not only what is shown. */
+  long: z.literal(true).optional(),
 });
 export type AgentLoadReply = z.infer<typeof AgentLoadReplySchema>;
 
@@ -1301,6 +1328,8 @@ export function messagesFromItems(
     toolStep?: (name: string, args: string, output: string, id: string) => AgentStep;
     /** Spec 0069, REQ-026: the parts of each answer in their order. */
     blocks?: boolean;
+    /** Spec 0069, REQ-028: the ids of the person's messages. */
+    ids?: boolean;
   } = {},
 ): AgentMessage[] {
   const messages: AgentMessage[] = [];
@@ -1342,9 +1371,11 @@ export function messagesFromItems(
       );
       if (!text && attachments === 0) continue;
       asked = text;
+      const id = options.ids ? ItemId.safeParse(item.id).data : undefined;
       messages.push({
         ...emptyAnswer(),
         role: 'user',
+        ...(id ? { id } : {}),
         text: text.slice(0, AGENT_LIMITS.message),
         ...(attachments > 0 ? { attachments } : {}),
       });
@@ -1469,4 +1500,22 @@ export function messagesFromItems(
     (message) =>
       message.role === 'user' || message.text || message.cards.length || message.extras.length,
   );
+}
+
+/**
+ * Spec 0069, REQ-028: where the newest page of at least `size` messages begins in Foundry's items
+ * (oldest first) — at a question, so every answer is whole. Undefined when they hold fewer.
+ */
+export function chatPageStart(items: readonly unknown[], size: number): number | undefined {
+  let messages = 0;
+  let answered = false;
+  for (let at = items.length - 1; at >= 0; at -= 1) {
+    const item = record(items[at]);
+    if (item?.type === 'message' && item.role === 'user') {
+      messages += answered ? 2 : 1;
+      if (messages >= size) return at;
+      answered = false;
+    } else if (item?.type === 'message' || item?.type === 'function_call') answered = true;
+  }
+  return undefined;
 }

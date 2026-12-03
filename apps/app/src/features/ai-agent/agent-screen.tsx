@@ -30,7 +30,14 @@ import {
   useKeyboard,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
-import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import { useRouter } from 'expo-router';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
@@ -135,12 +142,17 @@ export function AgentScreen() {
   // Spec 0069, AC-030 (like ChatGPT and Gemini): after sending, the question goes to the top and
   // the answer grows below it; the view does not follow line by line. A chat from "Verlauf" opens
   // at its end. "Nach unten" shows when the end is out of view (REQ-015).
-  const chatScroll = useChatScroll(end);
+  const chatScroll = useChatScroll(end, chat.loadOlder);
   const exchange = useRef<HostInstance>(null);
   const pinned = useRef<string | undefined>(undefined);
   const question = turns[turns.length - 2];
   const live = lastTurn !== undefined && lastTurn.loaded !== true;
-  const { pin, toBottom, atBottom } = chatScroll;
+  const { pin, toBottom, atBottom, keepPlace } = chatScroll;
+  // Spec 0069, AC-037: older messages came in above, what is in view stays.
+  const { olderLoaded } = chat;
+  useLayoutEffect(() => {
+    if (olderLoaded > 0) keepPlace();
+  }, [olderLoaded, keepPlace]);
   useEffect(() => {
     if (!lastTurn) return;
     if (lastTurn.loaded) {
@@ -301,9 +313,16 @@ export function AgentScreen() {
             { value: 'share', label: 'Teilen' },
           ]}
           onChange={(action) => {
-            const markdown = chatText(title, turns);
+            // With older messages not shown yet the whole chat is loaded for it (REQ-028).
+            const markdown =
+              chat.older === 'none'
+                ? chatText(title, turns)
+                : chat.wholeChat().then((whole) => chatText(title, whole));
             if (action === 'share') {
-              void shareText(title ?? 'AI Agent', markdown, 'ai-agent-chat.md');
+              void Promise.resolve(markdown).then(
+                (text) => shareText(title ?? 'AI Agent', text, 'ai-agent-chat.md'),
+                () => toast.show({ message: 'Teilen hat nicht geklappt.' }),
+              );
               return;
             }
             void copyText(markdown).then((done) =>
@@ -373,6 +392,12 @@ export function AgentScreen() {
   const atLimit =
     (chats.find((entry) => entry.id === chat.chatId)?.responseIds.length ?? 0) >=
     AGENT_LIMITS.turns;
+  const long =
+    chat.long ||
+    longChat(
+      turns.length,
+      turns.reduce((sum, turn) => sum + turn.text.length, 0),
+    );
   // Preview feedback 28.11.: typing goes on while the agent answers; sending waits for its end
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
   const editable = !disabled && !atLimit;
@@ -425,8 +450,9 @@ export function AgentScreen() {
           <Text variant="small" color="muted" testID="agent-limit-hint">
             Dieser Chat ist lang geworden – starte einen neuen.
           </Text>
-        ) : longChat(chat.turns.length) && !disabled ? (
-          // REQ-015: from about 30 messages a new chat answers faster and costs less.
+        ) : long && !disabled ? (
+          // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
+          // costs less.
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
               Langer Chat – ein neuer antwortet schneller und günstiger.
@@ -550,6 +576,29 @@ export function AgentScreen() {
             <Text color="warn" testID="agent-load-error">
               {online.disabled ? 'Offline – den Chat lädst du mit Netz.' : chat.load.message}
             </Text>
+          ) : null}
+          {chat.older !== 'none' ? (
+            // Spec 0069, REQ-028: scrolling up loads them too; the line keeps its height.
+            <View
+              style={{ height: 44, alignItems: 'center', justifyContent: 'center' }}
+              testID="agent-older"
+            >
+              {chat.older === 'loading' ? (
+                <Text variant="small" color="muted">
+                  Ältere Nachrichten werden geladen …
+                </Text>
+              ) : (
+                <Button
+                  label="Ältere Nachrichten laden"
+                  variant="link"
+                  size="sm"
+                  disabled={disabled}
+                  hint={disabled ? OFFLINE_AGENT_HINT : undefined}
+                  onPress={() => chat.loadOlder(chatScroll.whenStill)}
+                  testID="agent-older-load"
+                />
+              )}
+            </View>
           ) : null}
           <AgentMessages
             turns={turns}

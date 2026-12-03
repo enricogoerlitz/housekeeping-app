@@ -128,7 +128,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
 - [ ] 6. Alle Felder als Vorschlag änderbar (AC-010)
 - [x] 7. Kopieren, Markdown-Export, Teilen (AC-011)
 - [ ] 8. Vollständige Listen, keine doppelten Abfragen (AC-012)
-- [ ] 9. Fehler Foto-Auswahl, Scrollen und ⋯ der Liste (AC-013, AC-014, AC-015)
+- [x] 9. Fehler Foto-Auswahl, Scrollen und ⋯ der Liste (AC-013, AC-014, AC-015)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Testkatalog 0067 mit neuen Fällen;
       e2e und Security-Check vor dem Release
 
@@ -322,8 +322,8 @@ Recherche. Ergänzungen:
   · Dann stehen die neuesten 20 da, und nach Scrollen an den Anfang die 20 davor, die zuvor oberste Nachricht bleibt an
   ihrer Stelle im Bild.
 - **Entscheidung 7 (Versuch zuerst, Ergebnis im Nachweis).**
-- Aufgaben: [x] 27. Fünf Ansichten (AC-035, AC-036) und Fokusansicht (AC-034). [ ] 28. Langer Chat nach Länge
-  (Entscheidung 8). [ ] 29. Rückwärts blättern (AC-037).
+- Aufgaben: [x] 27. Fünf Ansichten (AC-035, AC-036) und Fokusansicht (AC-034). [x] 28. Langer Chat nach Länge
+  (Entscheidung 8). [x] 29. Rückwärts blättern (AC-037).
 
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
@@ -489,3 +489,20 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   und nach 70 s zurück: vollständig; Safari mitten in der Antwort beendet und neu geöffnet: Antwort steht da.
 - AC-014 (Aufgabe 9): Ursache war der fehlende Scrollbereich des Fensters „Öffnen“; behoben mit Spec 0075 Aufgabe 2
   (im Simulator vorher nachgestellt, danach geprüft).
+- AG10, Fehler (Aufgabe 9): AC-013 hatte zwei Ursachen. Auf Bild 1–4 nannte der Agent „Botanischer Garten (Berlin)“, in
+  den Daten steht „Botanischer Garten“: kein Ziel, der Knopf blieb ohne sichtbaren Grund gesperrt. Jetzt findet ein Foto
+  auch den einzigen Eintrag, dessen Name kürzer oder länger weitergeht, die Karte nennt ihn („Foto für „…““), sonst steht
+  „… finde ich nicht in euren Daten“ unter dem Knopf. Und nach dem ersten „Übernommen“ blieb der Knopf auch bei einem
+  anderen Bild gesperrt. AC-014: siehe Spec 0075. AC-015: ⋯ steht ab 375 px in der Reihe der beiden Knöpfe; auf 360 px und
+  schmaler rutscht nur „+ Aus Kalender …“ darunter. Tests: `agent-apply.test.ts`, `rundgang-agent-haenger-0075.spec.ts`,
+  `rundgang-handy.spec.ts` (rot bei 375 px).
+- AG10, langer Chat und Blättern (Aufgaben 28, 29; AC-037, Entscheidung 8): `load` nimmt `page` (neueste 20 Nachrichten,
+  ganze Fragen mit Antwort) und danach `before` aus der letzten Antwort; ohne `page` (2026.11.7) bleibt alles wie heute.
+  „Langer Chat“ zählt die Zeichen der Nachrichten, die Antwort sagt es auch für das, was noch nicht geladen ist. Bearbeiten
+  zählt ab einer Nachricht mit Kennung (`editBase`), weil die App den Anfang nicht mehr kennt. „Als Markdown kopieren“ lädt
+  den Rest nach. Negativtests: abgemeldet 401, fremder Haushalt und Chat 403, ungültiger und unbekannter Cursor 400,
+  `editBase` nicht vorhanden 400 ohne Löschen (an Foundry geprüft: einen unbekannten Cursor ignoriert es und liefert wieder
+  das Neueste, deshalb die Vorprüfung; eine Kennung in falscher Form lehnt Foundry ab, dann 503). iPhone-Simulator mit
+  echter Conversation (52 Nachrichten): während des Ausrollens verwarf iOS die gehaltene Stelle und sprang an den Anfang;
+  jetzt kommen ältere Nachrichten erst herein, wenn der Chat still steht. Tests: `ai-agent-page.test.ts`,
+  `handler.test.ts` (6), `chat-scroll.test.tsx` (3), `rundgang-agent-haenger-0075.spec.ts`.

@@ -178,6 +178,12 @@ function foundry(state: FoundryState): typeof fetch {
       return json({ id: 'conv_new', metadata: body.metadata });
     }
     const item = /^\/conversations\/([^/]+)\/items\/([^/]+)$/.exec(path);
+    if (item && method === 'GET') {
+      const known = state.conversations[item[1]!]?.items.find(
+        (entry) => (entry as { id?: string }).id === item[2],
+      );
+      return known ? json(known) : json({ error: {} }, 404);
+    }
     if (item && method === 'DELETE') {
       const found = state.conversations[item[1]!];
       if (!found) return json({ error: {} }, 404);
@@ -189,8 +195,14 @@ function foundry(state: FoundryState): typeof fetch {
       const found = state.conversations[id];
       if (!found) return json({ error: { code: 'not_found' } }, 404);
       if (conv[2] && method === 'GET') {
-        const desc = new URL(url).searchParams.get('order') === 'desc';
-        return json({ data: desc ? [...found.items].reverse() : found.items, has_more: false });
+        // Like Foundry: pages of `limit` after a cursor; one it does not know is ignored.
+        const query = new URL(url).searchParams;
+        const all = query.get('order') === 'desc' ? [...found.items].reverse() : found.items;
+        const idOf = (entry: unknown) => (entry as { id?: string } | undefined)?.id;
+        const from = all.findIndex((entry) => idOf(entry) === query.get('after')) + 1;
+        const data = all.slice(query.get('after') ? from : 0).slice(0, Number(query.get('limit')));
+        const more = data.length > 0 && all.at(-1) !== data.at(-1);
+        return json({ data, has_more: more, last_id: idOf(data.at(-1)) });
       }
       if (conv[2] && method === 'POST') {
         found.items.push(...body.items);
@@ -691,6 +703,7 @@ describe('ai-agent: load', () => {
 describe('ai-agent: load of a long chat (spec 0069, REQ-012)', () => {
   it('REQ-012: the newest 200 messages, the last question included', async () => {
     const items = Array.from({ length: 250 }, (_, index) => ({
+      id: `msg_${index}`,
       type: 'message',
       role: 'user',
       content: [{ type: 'input_text', text: `Frage ${index + 1}` }],
@@ -707,6 +720,144 @@ describe('ai-agent: load of a long chat (spec 0069, REQ-012)', () => {
     expect(reply.messages.at(-1)?.text).toBe('Frage 250');
     expect(reply.messages[0]?.text).toBe('Frage 51');
     expect(calls(state, 'GET', '/items')[0]?.url).toContain('order=desc');
+  });
+});
+
+describe('ai-agent: paging backwards (spec 0069, REQ-028)', () => {
+  const said = (index: number) => ({
+    id: `msg_u${index}`,
+    type: 'message',
+    role: 'user',
+    content: [{ type: 'input_text', text: `Frage ${index}` }],
+  });
+  const answered = (index: number) => ({
+    id: `msg_a${index}`,
+    type: 'message',
+    role: 'assistant',
+    content: [{ type: 'output_text', text: `Antwort ${index}`, annotations: [] }],
+  });
+  const chat = (exchanges: number) =>
+    Array.from({ length: exchanges }, (_, at) => [said(at + 1), answered(at + 1)]).flat();
+  const withItems = (items: unknown[], options: Parameters<typeof setup>[0] = {}) =>
+    setup({
+      ...options,
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+  const load = (page: unknown, over: Record<string, unknown> = {}, options = {}) =>
+    post(
+      { action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, blocks: true, page, ...over },
+      options,
+    );
+  const reply = async (response: Response) => {
+    expect(response.status).toBe(200);
+    return AgentLoadReplySchema.parse(await response.json());
+  };
+
+  it('AC-037: a chat of 50 messages opens with the newest 20, then the 20 before, then the rest', async () => {
+    const { deps } = withItems(chat(25));
+    const first = await reply(await handler(load({}), deps));
+    expect(first.messages).toHaveLength(20);
+    expect(first.messages[0]).toMatchObject({ text: 'Frage 16', id: 'msg_u16' });
+    expect(first.messages.at(-1)?.text).toBe('Antwort 25');
+    expect(first.before).toBe('msg_u16');
+    const second = await reply(await handler(load({ before: first.before }), deps));
+    expect(second.messages).toHaveLength(20);
+    expect(second.messages[0]?.text).toBe('Frage 6');
+    expect(second.messages.at(-1)?.text).toBe('Antwort 15');
+    const third = await reply(await handler(load({ before: second.before }), deps));
+    expect(third.messages).toHaveLength(10);
+    expect(third.messages[0]?.text).toBe('Frage 1');
+    expect(third.before).toBeUndefined();
+  });
+
+  it('AC-037: a page that spans several pages of Foundry (tool calls) is whole; exactly 20 have nothing before', async () => {
+    const toolCalls = (exchange: number) =>
+      Array.from({ length: 12 }, (_, at) => ({
+        id: `fc_${exchange}_${at}`,
+        type: 'function_call',
+        call_id: `c${exchange}_${at}`,
+        name: 'show_suggestions',
+        arguments: '{}',
+      }));
+    const long = withItems(
+      Array.from({ length: 11 }, (_, at) => [
+        said(at + 1),
+        ...toolCalls(at),
+        answered(at + 1),
+      ]).flat(),
+    );
+    const page = await reply(await handler(load({}), long.deps));
+    expect(page.messages[0]?.text).toBe('Frage 2');
+    expect(page.messages).toHaveLength(20);
+    expect(page.before).toBe('msg_u2');
+    const exact = withItems(chat(10));
+    expect((await reply(await handler(load({}), exact.deps))).before).toBeUndefined();
+    const empty = withItems([]);
+    expect(await reply(await handler(load({}), empty.deps))).toEqual({ messages: [] });
+  });
+
+  it('a client without paging (2026.11.7) gets what it knows: no ids, no cursor', async () => {
+    const { deps } = withItems(chat(25));
+    const plain = await reply(await handler(load(undefined), deps));
+    expect(plain.messages).toHaveLength(50);
+    expect(plain.before).toBeUndefined();
+    expect(plain.long).toBeUndefined();
+    expect(plain.messages.every((message) => message.id === undefined)).toBe(true);
+  });
+
+  it('decision 8: the newest page says when the whole chat is long, by messages or characters', async () => {
+    const long = async (items: unknown[], page: unknown = {}) =>
+      (await reply(await handler(load(page), withItems(items).deps))).long;
+    expect(await long(chat(14))).toBeUndefined();
+    expect(await long(chat(15))).toBe(true);
+    const wide = [...chat(14)];
+    wide[0] = { ...said(1), content: [{ type: 'input_text', text: 'x'.repeat(150_000) }] };
+    expect(await long(wide)).toBe(true);
+    // More than one page of Foundry's items was not even read.
+    expect(await long(chat(60))).toBe(true);
+  });
+
+  it('signed out 401, foreign household or chat 403, a malformed or unknown cursor 400', async () => {
+    const { deps, state } = withItems(chat(25));
+    const page = { before: 'msg_u16' };
+    expect((await handler(load(page, {}, { jwt: ANON_JWT }), deps)).status).toBe(401);
+    expect((await handler(load(page, { householdId: FOREIGN_HOUSEHOLD }), deps)).status).toBe(403);
+    expect((await handler(load({ before: '../conv_other' }), deps)).status).toBe(400);
+    expect(state.calls).toEqual([]);
+    // Foundry would ignore it and answer the newest messages again.
+    expect((await handler(load({ before: 'msg_gone' }), deps)).status).toBe(400);
+    const foreign = withItems(chat(25), { chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+    expect((await handler(load(page), foreign.deps)).status).toBe(403);
+    expect(foreign.state.calls).toEqual([]);
+  });
+
+  it('editing counts from a message of the page (`editBase`); one that is gone deletes nothing', async () => {
+    const left = async (edit: Record<string, unknown>) => {
+      const run = withItems(chat(25));
+      const response = await handler(send({ chatId: CHAT_ID, ...edit }), run.deps);
+      if (response.status === 200) await events(response);
+      return {
+        status: response.status,
+        ids: (run.state.conversations.conv_old?.items ?? []).map(
+          (item) => (item as { id?: string }).id,
+        ),
+        deleted: calls(run.state, 'DELETE', '/items/').length,
+      };
+    };
+    const itself = await left({ editBase: 'msg_u24', editFrom: 0 });
+    expect(itself.ids.slice(0, 46)).toEqual(chat(23).map((item) => item.id));
+    expect(itself.ids).not.toContain('msg_u24');
+    const next = await left({ editBase: 'msg_u24', editFrom: 1 });
+    expect(next.ids).toContain('msg_a24');
+    expect(next.ids).not.toContain('msg_u25');
+    // Right after the stored ones: a stopped message Foundry never kept (AC-018).
+    expect((await left({ editBase: 'msg_u25', editFrom: 1 })).deleted).toBe(0);
+    for (const bad of [
+      { editBase: 'msg_gone', editFrom: 0 },
+      { editBase: 'msg_u25', editFrom: 2 },
+      { editBase: 'msg_a25', editFrom: 0 },
+    ])
+      expect(await left(bad)).toMatchObject({ status: 400, deleted: 0 });
   });
 });
 

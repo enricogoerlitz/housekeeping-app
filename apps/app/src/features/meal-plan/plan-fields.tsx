@@ -81,7 +81,8 @@ export function EaterPicker(props: {
   );
 }
 
-const portionsText = (portions: number) => (portions === 1 ? '1 Portion' : `${portions} Portionen`);
+export const portionsText = (portions: number) =>
+  portions === 1 ? '1 Portion' : `${portions} Portionen`;
 
 /** One counter: "−", the value, "+". */
 function Counter(props: {

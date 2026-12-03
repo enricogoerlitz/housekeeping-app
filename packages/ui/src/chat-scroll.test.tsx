@@ -1,16 +1,16 @@
 import { act, render } from '@testing-library/react';
 import { createRef } from 'react';
 import { View, type HostInstance } from 'react-native';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useChatScroll, type ChatScroll } from './chat-scroll';
 
 /** A scroll area of 600 px holding 2,000 px of chat, with the anchor at its end. */
-function setup() {
+function setup(onNearStart?: () => void) {
   const anchor = createRef<HostInstance>();
   const result: { current?: ChatScroll } = {};
   function Chat() {
-    result.current = useChatScroll(anchor);
+    result.current = useChatScroll(anchor, onNearStart);
     return (
       <View testID="area" style={{ overflowY: 'auto' } as object}>
         <View testID="question" />
@@ -56,5 +56,59 @@ describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
     expect(area.scrollTop).toBe(2000 - 600);
     act(() => area.dispatchEvent(new Event('scroll')));
     expect(result.current?.viewport).toBe(600);
+  });
+
+  it('spec 0069, AC-037: near the beginning it asks for older messages, only on the way up', () => {
+    const onNearStart = vi.fn();
+    const { area } = setup(onNearStart);
+    const scrollTo = (top: number) =>
+      act(() => {
+        area.scrollTop = top;
+        area.dispatchEvent(new Event('scroll'));
+      });
+    scrollTo(1400);
+    scrollTo(900);
+    expect(onNearStart).not.toHaveBeenCalled();
+    scrollTo(350);
+    expect(onNearStart).toHaveBeenCalledTimes(1);
+    scrollTo(380);
+    expect(onNearStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0069, AC-037: messages coming in above move nothing in view', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.scrollTop = 120;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 3500 });
+    act(() => result.current?.keepPlace());
+    expect(area.scrollTop).toBe(1620);
+  });
+
+  it('spec 0069, AC-037: still means no finger and no gliding, else iOS drops the place', async () => {
+    vi.useFakeTimers();
+    try {
+      const { area, result } = setup();
+      const touch = (type: string, fingers: number) =>
+        area.dispatchEvent(Object.assign(new Event(type), { touches: { length: fingers } }));
+      touch('touchstart', 1);
+      let still = false;
+      void result.current?.whenStill().then(() => {
+        still = true;
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(still).toBe(false);
+      touch('touchend', 0);
+      for (let glide = 0; glide < 5; glide += 1) {
+        act(() => area.dispatchEvent(new Event('scroll')));
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(still).toBe(false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(still).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

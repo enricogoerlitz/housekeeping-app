@@ -104,10 +104,14 @@ Fenster (Name, Bereich, Ernährung, „Passt so“), ohne das Rezept zu verlasse
   ist der Hinweis weg und beide Artikel sind bestätigt; er steht noch im Rezept
 
 **REQ-011 — Mehrere Varianten auf die Liste.** „Auf die Liste“ zeigt bei Rezepten mit Varianten je Variante einen Zähler
-für Portionen (wie „Einplanen“); vorbelegt ist die gezeigte Variante. Nur online.
+für Portionen (wie „Einplanen“); vorbelegt ist die gezeigte Variante. Dieselben Zähler stehen unter jedem Rezept mit
+Varianten, das man mit „Rezept wählen …“ holt; vorbelegt ist die Standardvariante. Nur online.
 
 - AC-017: Angenommen Lasagne mit „Fleisch“ und „Vegetarisch“ · Wenn Enrico je 2 Portionen übernimmt · Dann stehen
   gemeinsame Zutaten für 4 und die eigenen je für 2 auf der Liste, einmal je Artikel
+- AC-023: Angenommen „Rezeptzutaten übernehmen“ oder „Rezept wählen …“ · Wenn Enrico „Lasagne“ wählt · Dann stehen unter
+  ihr die Zähler „Fleisch“ 2 und „Vegetarisch“ 0, und mit je 2 kommt dasselbe wie in AC-017 auf die Liste; ein Rezept ohne
+  Varianten zeigt wie bisher nur seine Portionen
 
 ### Kalender
 
@@ -175,8 +179,8 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
 - OFFEN: Dieselbe Website heißt dieselbe Domain; bei Instagram, Facebook, Google und ähnlichen dieselbe Seite.
 - OFFEN (REQ-010): „Passt so“ führt zum nächsten Artikel; „Fertig“ und „Abbrechen“ beenden die Prüfung, der Hinweis nennt
   den Rest. Er steht über den Zutaten, auch bei eigenen Zutaten einer Sammlung.
-- OFFEN (REQ-011): Die Zähler gibt es auf „Auf die Liste“ der Rezeptseite. Wer ein Rezept über „Rezept wählen …“ holt,
-  bekommt wie bisher die Standardvariante.
+- OFFEN (REQ-011): Stehen bei einem gewählten Rezept alle Varianten auf 0, zählt es nicht als Gericht (wie auf der
+  Rezeptseite: nichts einzukaufen). Geplante Gerichte behalten ihre Portionen aus dem Kalender, ohne Zähler.
 - OFFEN (REQ-012): Antippen unter „Aus der Auswahl“ plant sofort mit den Vorgaben des zweiten Schritts ein und bietet
   „Rückgängig“ (wörtlich AC-018); Uhrzeit oder Gäste ändert man danach am Eintrag. Was man über Suche oder Vorschlag
   einplant, verschwindet ebenso aus der Auswahl. Der Abschnitt steht auch im „Hinzufügen“ der Übersicht.
@@ -209,3 +213,13 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   konnte mehrere Varianten schon.
 - `rundgang-planen-0076.spec.ts` (AC-016 – AC-020) grün auf phone und desktop, in einem eigenen Haushalt.
 - Geprüft Desktop 1440 und Handy 390 (hasTouch), hell und dunkel. Am iPhone offen.
+
+**Nachtrag zu REQ-011 und REQ-008 (03.12.):**
+
+- AC-023: `rundgang-planen-0076.spec.ts` zuerst rot (keine Zähler), dann grün auf phone und desktop; ohne Varianten:
+  `rundgang-liste.spec.ts` AC-053. Das zuletzt gewählte Rezept steht im Blick, auch unter einer vollen Woche. Angesehen
+  Desktop 1440 und Handy 390 (hasTouch), hell und dunkel. Am iPhone offen.
+- REQ-008, Fehler der App: Nach „Trotzdem anlegen“ bei einem Rezept führte „Zurück“ zur Übersicht statt in die Liste (die
+  Rezeptseite kam in den Verlauf, bevor das Fenster ihn verlassen hatte). Gefunden mit `rundgang-essen.spec.ts` AC-021,
+  behoben mit `afterWindowClosed`. Der Test selbst suchte danach noch Kacheln mit der Rolle „Knopf“; seit Spec 0074,
+  REQ-005 sind sie Links.
