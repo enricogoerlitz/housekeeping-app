@@ -25,6 +25,8 @@ const type: Record<TextVariant, TextVariantStyle> = {
   body: { fontFamily: ui, fontSize: 16, lineHeight: 22 },
   reading: { fontFamily: ui, fontSize: 20, lineHeight: 31 },
   readingLarge: { fontFamily: ui, fontSize: 26, lineHeight: 40 },
+  answer: { fontFamily: ui, fontSize: 17, lineHeight: 27 },
+  answerStrong: { fontFamily: uiStrong, fontSize: 17, lineHeight: 27 },
   bodyStrong: { fontFamily: uiStrong, fontSize: 16, lineHeight: 22 },
   small: { fontFamily: ui, fontSize: 13.5, lineHeight: 18 },
   smallStrong: { fontFamily: uiStrong, fontSize: 13.5, lineHeight: 18 },

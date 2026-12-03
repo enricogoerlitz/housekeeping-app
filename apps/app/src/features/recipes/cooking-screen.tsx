@@ -44,6 +44,7 @@ import {
   List,
   ListRow,
   Menu,
+  READING_WIDTH,
   Row,
   Screen,
   Stack,
@@ -371,8 +372,6 @@ function Cooking(props: {
 
 const NARROW_MAX_WIDTH = 860;
 const WIDE_MAX_WIDTH = 1200;
-/** About 60 characters a line in the reading text. */
-const READING_WIDTH = 680;
 const SIDE_WIDTH = 340;
 
 /**

@@ -1,5 +1,7 @@
 import { photoSource } from '@housekeeping/api';
 import {
+  CodeBlock,
+  TextTable,
   Avatar,
   AvatarStack,
   Badge,
@@ -301,6 +303,19 @@ function TextBlock() {
         <Text color="warn">warn</Text>
         <Text strike>durchgestrichen</Text>
       </Row>
+      <TextTable
+        columns={[
+          { head: 'Tag', align: 'left', short: true },
+          { head: 'Gericht', align: 'left', short: false },
+          { head: 'Zeit', align: 'right', short: true },
+        ]}
+        rows={[
+          ['Mo, 07.12.', 'Linsen-Dal mit Reis und Koriander', '35 Min.'],
+          ['Di, 08.12.', 'Reste', '5 Min.'],
+        ]}
+        testID="showroom-text-table"
+      />
+      <CodeBlock text={'Möhren 3\nFeta   200 g'} />
     </Block>
   );
 }

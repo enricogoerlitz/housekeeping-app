@@ -1,12 +1,5 @@
-import { AI_INTERRUPTED_MESSAGE, useAgentProposalData } from '@housekeeping/api';
-import {
-  answerBlocks,
-  badgeLabel,
-  namedEntity,
-  stepLine,
-  type AgentBlock,
-  type AgentExtra,
-} from '@housekeeping/core';
+import { AI_INTERRUPTED_MESSAGE } from '@housekeeping/api';
+import { badgeLabel, stepLine, type AgentBlock, type AgentExtra } from '@housekeeping/core';
 import {
   Button,
   Chip,
@@ -16,16 +9,17 @@ import {
   Text,
   toast,
   useBreakpoint,
+  useTextZoom,
   useTheme,
   openExternalLink,
 } from '@housekeeping/ui';
 import type { HostInstance } from 'react-native';
-import { Text as NativeText, View } from 'react-native';
+import { View } from 'react-native';
 
 import { copyText } from '@/lib/clipboard';
 
+import { AnswerText } from './agent-answer-text';
 import { AgentEntities } from './agent-entities';
-import { useAgentOpen } from './agent-open';
 import { AgentImageCard, AgentImagesRow } from './agent-image-cards';
 import { AgentProposalCard } from './agent-proposal-card';
 import { AgentRecipeChangeCard } from './agent-recipe-change-card';
@@ -81,6 +75,7 @@ function UserBubble(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  const zoom = useTextZoom();
   // With local copies the files show themselves; only a loaded chat says "1 Anhang".
   const meta = sentWith(
     props.turn.previews?.length ? { ...props.turn, attachments: 0 } : props.turn,
@@ -113,7 +108,7 @@ function UserBubble(props: {
             maxWidth: '100%',
           }}
         >
-          <Text color="onAccent" selectable style={BREAK_ANYWHERE}>
+          <Text variant="answer" color="onAccent" selectable style={[BREAK_ANYWHERE, zoom]}>
             {props.turn.text}
           </Text>
         </View>
@@ -134,69 +129,6 @@ function UserBubble(props: {
           ) : null}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * Spec 0067 (preview feedback 28.11.): a bold name that is one of the household's recipes,
- * restaurants or activities opens it in the app; an https link opens the app's way — on the
- * iPhone's installed app iOS shows it in its in-app browser over the app.
- */
-function AnswerText(props: { text: string; streaming: boolean; testID: string }) {
-  const blocks = answerBlocks(props.text);
-  const theme = useTheme();
-  const data = useAgentProposalData();
-  const openEntry = useAgentOpen();
-  const open = (target: NonNullable<ReturnType<typeof namedEntity>>) => {
-    openEntry({ kind: target.kind, id: target.id });
-  };
-  return (
-    <View testID={props.testID} style={{ gap: 8 }}>
-      {blocks.map((block, index) => (
-        <View
-          key={index}
-          style={block.kind === 'bullet' ? { flexDirection: 'row', gap: 8, paddingLeft: 4 } : null}
-        >
-          {block.kind === 'bullet' ? <Text>•</Text> : null}
-          <Text selectable style={[{ flexShrink: 1 }, BREAK_ANYWHERE]}>
-            {block.spans.map((span, at) => {
-              const url = span.url;
-              if (url)
-                return (
-                  <NativeText
-                    key={at}
-                    accessibilityRole="link"
-                    onPress={() => openExternalLink(url)}
-                    style={{ color: theme.colors.accent, textDecorationLine: 'underline' }}
-                  >
-                    {span.text}
-                  </NativeText>
-                );
-              const target =
-                span.bold && data && !props.streaming ? namedEntity(span.text, data) : undefined;
-              if (target)
-                return (
-                  <NativeText
-                    key={at}
-                    accessibilityRole="link"
-                    accessibilityHint={`Öffnet ${target.title}`}
-                    onPress={() => open(target)}
-                    testID={`${props.testID}-entity-${at}`}
-                    style={[theme.type.bodyStrong, { color: theme.colors.accent }]}
-                  >
-                    {span.text}
-                  </NativeText>
-                );
-              return (
-                <Text key={at} variant={span.bold ? 'bodyStrong' : 'body'}>
-                  {span.text}
-                </Text>
-              );
-            })}
-          </Text>
-        </View>
-      ))}
     </View>
   );
 }

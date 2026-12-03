@@ -26,3 +26,4 @@ neue abgelöst.
 | [0018](0018-ki-agent-chats-online.md)                                 | KI-Agent: Chatinhalt nur in Foundry, online gelesen; der Verlauf im Cache                           | angenommen          |
 | [0019](0019-foundry-agenten-als-code-je-umgebung.md)                  | Foundry-Agenten als YAML je Umgebung, Upsert in der Pipeline über REST mit OIDC, Version gepinnt    | angenommen          |
 | [0020](0020-ein-agent-fuer-den-haushalt.md)                           | Ein Foundry-Agent für den Haushalt; ✨ öffnet ihn mit „Ausgehen“, `places-agent` entfällt           | angenommen          |
+| [0021](0021-markdown-parser-fuer-antworten.md)                        | Antworten des Agents mit `marked` in Tokens zerlegen, eigene Darstellung ohne HTML                  | angenommen          |

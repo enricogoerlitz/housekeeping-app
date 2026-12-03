@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { AgentCard } from './ai-agent';
 import {
   activityDraftOfCard,
-  answerBlocks,
   chatMetaLine,
   restaurantDraftOfCard,
   savedPlaceOf,
@@ -83,48 +82,5 @@ describe('history line', () => {
       expect(
         chatMetaLine({ placeLabel, createdAt: '2026-11-27T09:00:00Z' }, {}, '2026-11-27'),
       ).toBe('heute');
-  });
-});
-
-describe('answer text', () => {
-  const plain = (text: string) => ({ text, bold: false });
-  const bold = (text: string) => ({ text, bold: true });
-  it('paragraphs, bullets and bold names of the agent text; no other markup', () => {
-    expect(
-      answerBlocks(
-        'Drei Häuser in **Mitte**.\n\n### Crackers\nVersteckt.\n- Für Vegetarier: **stark**\n* Atmosphäre: dunkel\n\nEher klassisch?',
-      ),
-    ).toEqual([
-      { kind: 'paragraph', spans: [plain('Drei Häuser in '), bold('Mitte'), plain('.')] },
-      { kind: 'paragraph', spans: [bold('Crackers')] },
-      { kind: 'paragraph', spans: [plain('Versteckt.')] },
-      { kind: 'bullet', spans: [plain('Für Vegetarier: '), bold('stark')] },
-      { kind: 'bullet', spans: [plain('Atmosphäre: dunkel')] },
-      { kind: 'paragraph', spans: [plain('Eher klassisch?')] },
-    ]);
-  });
-  it('spec 0067: a Markdown link and a bare https address are links; other schemes stay text', () => {
-    expect(
-      answerBlocks(
-        'Rezept bei [Chefkoch](https://www.chefkoch.de/r/1) und https://koch.de/dal. [x](javascript:alert(1))',
-      ),
-    ).toEqual([
-      {
-        kind: 'paragraph',
-        spans: [
-          plain('Rezept bei '),
-          { text: 'Chefkoch', bold: false, url: 'https://www.chefkoch.de/r/1' },
-          plain(' und '),
-          { text: 'koch.de/dal', bold: false, url: 'https://koch.de/dal' },
-          plain('. [x](javascript:alert(1))'),
-        ],
-      },
-    ]);
-  });
-
-  it('an unclosed ** while streaming stays text', () => {
-    expect(answerBlocks('Das **Crack')).toEqual([
-      { kind: 'paragraph', spans: [plain('Das **Crack')] },
-    ]);
   });
 });

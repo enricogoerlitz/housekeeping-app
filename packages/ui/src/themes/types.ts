@@ -89,6 +89,10 @@ export type TextVariant =
   | 'reading'
   /** `reading` on wide screens. */
   | 'readingLarge'
+  /** Text read at length in a chat: the agent's answers and the person's messages (spec 0075). */
+  | 'answer'
+  /** Names and the head of an answer's smallest headings, in its size. */
+  | 'answerStrong'
   | 'bodyStrong'
   | 'small'
   | 'smallStrong'
