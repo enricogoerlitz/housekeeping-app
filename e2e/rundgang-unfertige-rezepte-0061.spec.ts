@@ -8,7 +8,8 @@ import { seedIds } from './seed-ids';
 // Spec 0061 — unfinished recipes worked out one after the other: the quick chip „Unfertig (n)“,
 // „Noch n unfertig“ with „Ausarbeiten“ over the list, the card on the recipe's page and „Weiter
 // zum nächsten“. The web search and the AI are replaced with `page.route` (no paid call). The
-// seed has no unfinished recipe; the tests create them, so the file starts from a fresh seed.
+// seed has no unfinished recipe; the tests create them, so the file starts from a fresh seed. Their
+// names are like none of the seed's, or "Gibt es das schon?" would ask (spec 0076, REQ-008).
 
 only('desktop');
 freshSeed();
@@ -80,7 +81,7 @@ test('AC-012, AC-014: the card stands on a recipe with only a title, not on the 
   await open(page, `/rezept/${LASAGNE}`);
   await expect(tid(page, 'recipe-title')).toBeVisible();
   await expect(tid(page, 'recipe-unfinished')).toHaveCount(0);
-  await titleOnly(page, 'Chili');
+  await titleOnly(page, 'Chop Suey');
   await expect(tid(page, 'recipe-unfinished')).toContainText('Noch nicht ausgearbeitet');
   await expect(tid(page, 'recipe-unfinished-ai')).toBeEnabled();
 });
@@ -113,7 +114,7 @@ test('AC-005, AC-007, AC-008, AC-010, AC-017 – AC-020: the chip, „Ausarbeite
   // A taken hit without a photo asks for photo suggestions (ai-image); none is made here.
   allowConsoleError(/^Failed to load resource: the server responded with a status of 503/);
   const queries = await stubAi(page);
-  // „Chili“ and „Bami Goreng“ come from the tests above.
+  // „Chop Suey“ and „Bami Goreng“ come from the tests above.
   await titleOnly(page, 'Apfelstrudel');
   await open(page, '/rezepte?sortierung=name');
   await expect(tid(page, 'recipe-quick-unfinished')).toHaveText('Unfertig (3)');
@@ -148,7 +149,7 @@ test('AC-005, AC-007, AC-008, AC-010, AC-017 – AC-020: the chip, „Ausarbeite
   await tid(page, 'recipe-edit-cancel').click();
   await expect(tid(page, 'recipe-unfinished-others')).toHaveText('Noch 1 weiteres unfertig');
   await tid(page, 'recipe-unfinished-next').click();
-  await expect(tid(page, 'recipe-ai-fill-web-query')).toHaveValue('Chili');
+  await expect(tid(page, 'recipe-ai-fill-web-query')).toHaveValue('Chop Suey');
 
   // AC-019: after the last of the list it starts from the front.
   await takeFirstHitAndSave(page);
@@ -175,15 +176,15 @@ test('AC-005, AC-007, AC-008, AC-010, AC-017 – AC-020: the chip, „Ausarbeite
 test('AC-011, AC-015, AC-024: offline the recipes open to read, the AI is off', async ({
   page,
 }) => {
-  await titleOnly(page, 'Dal');
-  await titleOnly(page, 'Eintopf');
+  await titleOnly(page, 'Dampfnudeln');
+  await titleOnly(page, 'Empanadas');
   await open(page, '/rezepte?unfertig=1&sortierung=name');
   await goOffline(page);
   await tid(page, 'recipe-work-out').click();
-  await expect(tid(page, 'recipe-title')).toHaveText('Dal');
+  await expect(tid(page, 'recipe-title')).toHaveText('Dampfnudeln');
   await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
   await expect(tid(page, 'recipe-unfinished-ai')).toBeDisabled();
   await tid(page, 'recipe-unfinished-next').click();
-  await expect(tid(page, 'recipe-title')).toHaveText('Eintopf');
+  await expect(tid(page, 'recipe-title')).toHaveText('Empanadas');
   await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
 });

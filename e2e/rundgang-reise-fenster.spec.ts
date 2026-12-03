@@ -149,7 +149,8 @@ test('AC-020 (0022): without trips "Noch nichts eingetragen" with "Eintragen"', 
   await openManaged(page, 'trips');
   await expect(tid(page, 'trips-empty')).toContainText('Noch nichts eingetragen');
   await expect(tid(page, 'trips-empty')).toContainText(
-    'Tragt Urlaub oder Dienstreisen ein, auch im Kalender durch Ziehen über die Tage.',
+    // Spec 0080: "Urlaub zu Hause" stands next to trips.
+    'Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage.',
   );
   await expect(tid(page, 'trips-empty-new')).toHaveText('Eintragen');
 });

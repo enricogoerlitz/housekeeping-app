@@ -134,20 +134,19 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'restaurant-title')).toHaveText('Pho Saigon');
   await back(page);
   // "KI-Agent" (spec 0066) from its own entry under "Verwalten" (spec 0067; spec 0070 took the ✨
-  // out of "Restaurants"): the page, the window "In der Nähe von" and "Verlauf" once.
+  // out of "Restaurants"): the page, a command and "Verlauf" once. Since spec 0069 the place goes
+  // in the message (no window) and on phones ✕ closes the focus view (AC-034).
   await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  await tid(page, 'agent-ability-ausgehen').click();
-  await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
-  await tid(page, 'agent-place-chip').click();
-  await expect(tid(page, 'agent-place-sheet')).toBeVisible();
-  await tid(page, 'agent-place-done').click();
-  await expect(tid(page, 'agent-place-sheet')).toBeHidden();
+  await tid(page, 'agent-ability-planen').click();
+  await expect(tid(page, 'agent-badge-planen')).toBeVisible();
   await tid(page, 'agent-history-open').click();
   await expect(tid(page, 'agent-history')).toBeVisible();
   await tid(page, 'agent-history-close').click();
   await expect(tid(page, 'agent-history')).toBeHidden();
-  await leaveManaged(page);
+  await tid(page, 'agent-close').click();
+  await expect(tid(page, 'manage-screen')).toBeVisible();
+  await back(page);
 
   // Erleben → Aktivitäten (spec 0070, REQ-001; before under "Verwalten"): the page, one activity,
   // the add sheet's tabs and its "Neu anlegen" forms (spec 0010, REQ-007, REQ-008; spec 0024,

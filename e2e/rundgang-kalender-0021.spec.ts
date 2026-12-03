@@ -51,6 +51,11 @@ const MALLORCA = seedIds['trip-mallorca'];
 /** A day of this month's grid other than today, in today's row when possible. */
 const NEIGHBOUR = isoWeekday(TODAY) === 7 ? day(-1) : day(1);
 const HOLD_MS = 600;
+/**
+ * A week without meals of the seed. A Tageszeit is at least as high as its fullest day, and which
+ * evenings of this week are full depends on today's weekday (the seed's Saturday, spec 0009).
+ */
+const QUIET_DAY = day(35);
 
 interface Box {
   x: number;
@@ -137,7 +142,8 @@ test.describe('desktop', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/kalender');
-    const before = await slotHeights(page, TODAY);
+    await showPlanWeek(page, QUIET_DAY);
+    const before = await slotHeights(page, QUIET_DAY);
     for (const height of before) expect(height).toBeGreaterThanOrEqual(119);
     expect(Math.max(...before) - Math.min(...before)).toBeLessThanOrEqual(2);
     const parked = await boxOf(tid(page, 'planned-later'));
@@ -146,9 +152,9 @@ test.describe('desktop', () => {
 
     await page.setViewportSize({ width: 1440, height: 1200 });
     await expect
-      .poll(async () => (await slotHeights(page, TODAY))[0] ?? 0)
+      .poll(async () => (await slotHeights(page, QUIET_DAY))[0] ?? 0)
       .toBeGreaterThan((before[0] ?? 0) + 50);
-    const after = await slotHeights(page, TODAY);
+    const after = await slotHeights(page, QUIET_DAY);
     const grown = after.map((height, index) => height - (before[index] ?? 0));
     expect(Math.max(...grown) - Math.min(...grown)).toBeLessThanOrEqual(3);
   });
@@ -158,7 +164,8 @@ test.describe('desktop', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 600 });
     await open(page, '/kalender');
-    for (const height of await slotHeights(page, addDays(startOfWeek(TODAY), 6))) {
+    await showPlanWeek(page, QUIET_DAY);
+    for (const height of await slotHeights(page, QUIET_DAY)) {
       expect(height).toBeGreaterThanOrEqual(119);
       expect(height).toBeLessThan(140);
     }
