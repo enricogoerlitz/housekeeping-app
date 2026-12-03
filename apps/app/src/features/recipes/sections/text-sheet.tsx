@@ -10,6 +10,10 @@ export function TextSheet(props: {
   label: string;
   initial: string;
   placeholder?: string;
+  /** Under the field, e.g. what „/“ does in the name of a group. */
+  hint?: string;
+  /** "Übernehmen" unless another step follows ("Weiter"). */
+  applyLabel?: string;
   multiline?: boolean;
   /** The message that keeps the text from being taken ("Name fehlt", "Gibt es schon"). */
   check: (text: string) => string | undefined;
@@ -38,7 +42,7 @@ export function TextSheet(props: {
       testID={props.testID}
       actions={{
         primary: {
-          label: 'Übernehmen',
+          label: props.applyLabel ?? 'Übernehmen',
           icon: 'check',
           onPress: apply,
           testID: `${props.testID}-apply`,
@@ -48,6 +52,7 @@ export function TextSheet(props: {
       <TextField
         label={props.label}
         placeholder={props.placeholder}
+        hint={props.hint}
         value={text}
         onChangeText={(value) => {
           setText(value);

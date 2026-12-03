@@ -12,6 +12,8 @@ import {
   articlesToReview,
   chooseRowArticle,
   groupIngredients,
+  groupName,
+  groupPath,
   groupProblem,
   ingredientLine,
   ingredientSections,
@@ -19,11 +21,15 @@ import {
   keepDuplicateRow,
   moveIngredientAmong,
   openRows,
+  MAX_GROUP_LEVELS,
   readViewSave,
   removeIngredient,
+  removeIngredientGroup,
   removeVariant,
+  renameGroupProblem,
   renameIngredientGroup,
   renameVariant,
+  restoreIngredientRows,
   rowArticleName,
   scaleAmount,
   servingsLabel,
@@ -39,7 +45,6 @@ import {
 import {
   Button,
   ChoiceChips,
-  GroupLabel,
   Icon,
   IconButton,
   List,
@@ -54,7 +59,7 @@ import {
   type ReorderListLabels,
   openKeyboardNow,
 } from '@housekeeping/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { ArticleSheet } from '@/features/articles/article-sheet';
@@ -63,7 +68,12 @@ import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { features } from '@/lib/features';
 
-import { IngredientSheet } from '../ingredient-sheet';
+import {
+  IngredientGroupTree,
+  ingredientCountLabel,
+  useGroupFolding,
+} from '../ingredient-group-tree';
+import { GROUP_HINT, IngredientSheet } from '../ingredient-sheet';
 import { IngredientsPasteSheet } from '../ingredients-paste-sheet';
 
 import { CopyIngredientsSheet } from './copy-ingredients-sheet';
@@ -74,6 +84,7 @@ import type { PageEditor } from './use-page-editor';
 
 type RowAction = 'edit' | 'article' | 'up' | 'down' | 'remove';
 type ReadAction = 'ingredient' | 'article' | 'remove';
+type GroupAction = 'group' | 'subgroup' | 'remove';
 type VariantAction = 'rename' | 'default' | 'remove';
 
 const ROW_LABELS: ReorderListLabels = {
@@ -85,11 +96,12 @@ const ROW_LABELS: ReorderListLabels = {
 
 /**
  * Zutaten (REQ-008) with the portions stepper (display only, AC-028) and the variant choice. Read:
- * the ingredients without group, then each group under its heading (spec 0023, REQ-004); "Ist
+ * the ingredients without group, then each group with its subgroups, each to fold (spec 0023,
+ * REQ-004; spec 0077, REQ-002); "Ist
  * alle" and ⋯ "Zutat bearbeiten" (opens the edit mode with the row, spec 0037), "Artikel
  * bearbeiten", "Entfernen" per ingredient; "+ Zutat" and "Mehrere einfügen" save at once (spec
  * 0056, REQ-001, REQ-002; replaces spec 0037, AC-002). In the edit mode: the rows by variant and group
- * (Nachklick 27.11., N-01) with ≡, Menge, Artikel and ⋯,
+ * (Nachklick 27.11., N-01) with ≡, Menge, Artikel and ⋯, groups with a ⋯ of their own (spec 0077),
  * "+ Zutat", "Mehrere einfügen", "Aus Rezept übernehmen" (REQ-003) and "+ Variante" (E9).
  */
 export function IngredientsSection(props: {
@@ -117,7 +129,12 @@ export function IngredientsSection(props: {
       testID="recipe-ingredients"
     >
       {draft ? (
-        <IngredientsFields draft={draft} editor={editor} servings={servings} />
+        <IngredientsFields
+          recipeId={props.recipe.id}
+          draft={draft}
+          editor={editor}
+          servings={servings}
+        />
       ) : (
         <IngredientsRead
           recipe={props.recipe}
@@ -142,6 +159,7 @@ function IngredientsRead(props: {
   const articles = useArticles();
   const articlesById = useArticlesById();
   const online = useOnlineOnly();
+  const folding = useGroupFolding(recipe.id);
   // "+ Zutat" and "Mehrere einfügen" save at once (spec 0056, REQ-001, REQ-002): the window works
   // on the section as stored when it opened.
   const [adding, setAdding] = useState<
@@ -265,103 +283,105 @@ function IngredientsRead(props: {
           ) : null}
         </Stack>
       ) : (
-        groupIngredients(ingredients).map((part) => (
-          <View
-            key={part.group ?? ''}
-            testID={part.group ? `ingredient-group-${part.group}` : undefined}
-          >
-            {part.group ? <GroupLabel>{part.group}</GroupLabel> : null}
-            <List>
-              {part.items.map((ingredient) => (
-                <ListRow
-                  key={ingredient.id}
-                  testID={`ingredient-${ingredient.id}`}
-                  title={<IngredientTitle ingredient={ingredient} />}
-                  accessibilityLabel={[
-                    ingredientLine(
-                      ingredient,
-                      articlesById[ingredient.articleId]?.name ?? '',
-                      factor,
-                    ),
-                    ingredient.shoppingNote ? `(${ingredient.shoppingNote})` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  leading={
-                    <Text
-                      variant="bodyStrong"
-                      selectable
-                      style={{ width: 76 }}
-                      testID={`ingredient-amount-${ingredient.id}`}
-                    >
-                      {ingredient.amount ? scaleAmount(ingredient.amount, factor).text : ''}
-                    </Text>
+        <IngredientGroupTree
+          groups={groupIngredients(ingredients)}
+          folding={folding}
+          testID={(group) => `ingredient-group-${group}`}
+        >
+          {(part) => (
+            <>
+              <List>
+                {part.items.map((ingredient) => (
+                  <ListRow
+                    key={ingredient.id}
+                    testID={`ingredient-${ingredient.id}`}
+                    title={<IngredientTitle ingredient={ingredient} />}
+                    accessibilityLabel={[
+                      ingredientLine(
+                        ingredient,
+                        articlesById[ingredient.articleId]?.name ?? '',
+                        factor,
+                      ),
+                      ingredient.shoppingNote ? `(${ingredient.shoppingNote})` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    leading={
+                      <Text
+                        variant="bodyStrong"
+                        selectable
+                        style={{ width: 76 }}
+                        testID={`ingredient-amount-${ingredient.id}`}
+                      >
+                        {ingredient.amount ? scaleAmount(ingredient.amount, factor).text : ''}
+                      </Text>
+                    }
+                    trailing={
+                      <Row gap={0}>
+                        <Menu<ReadAction>
+                          trigger="icon"
+                          icon="ellipsis"
+                          label="Mehr"
+                          accessibilityLabel={`Mehr zu ${nameOf(ingredient)}`}
+                          onChange={(action) => onAction(action, ingredient)}
+                          options={[
+                            {
+                              value: 'ingredient',
+                              label: 'Zutat bearbeiten',
+                              disabled: online.disabled,
+                              hint: online.hint,
+                            },
+                            {
+                              value: 'article',
+                              label: 'Artikel bearbeiten',
+                              disabled: online.disabled || !articlesById[ingredient.articleId],
+                              hint: online.hint,
+                            },
+                            {
+                              value: 'remove',
+                              label: 'Entfernen',
+                              disabled: online.disabled,
+                              hint: online.hint,
+                            },
+                          ]}
+                          testID={`ingredient-menu-${ingredient.id}`}
+                        />
+                        <IconButton
+                          icon="shopping-basket"
+                          label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
+                          onPress={() => markEmpty(ingredient)}
+                          testID={`ingredient-empty-${ingredient.id}`}
+                        />
+                      </Row>
+                    }
+                  />
+                ))}
+              </List>
+              {part.group ? (
+                // Spec 0074, AC-012: "+ Zutat" under its group, without the edit mode.
+                <Button
+                  label="Zutat"
+                  icon="plus"
+                  variant="link"
+                  size="sm"
+                  accessibilityLabel={`Zutat zu „${part.group}“ hinzufügen`}
+                  onPress={() =>
+                    add(
+                      'row',
+                      part.group,
+                      part.items.every((item) => item.variantId !== undefined)
+                        ? variantId
+                        : undefined,
+                    )
                   }
-                  trailing={
-                    <Row gap={0}>
-                      <Menu<ReadAction>
-                        trigger="icon"
-                        icon="ellipsis"
-                        label="Mehr"
-                        accessibilityLabel={`Mehr zu ${nameOf(ingredient)}`}
-                        onChange={(action) => onAction(action, ingredient)}
-                        options={[
-                          {
-                            value: 'ingredient',
-                            label: 'Zutat bearbeiten',
-                            disabled: online.disabled,
-                            hint: online.hint,
-                          },
-                          {
-                            value: 'article',
-                            label: 'Artikel bearbeiten',
-                            disabled: online.disabled || !articlesById[ingredient.articleId],
-                            hint: online.hint,
-                          },
-                          {
-                            value: 'remove',
-                            label: 'Entfernen',
-                            disabled: online.disabled,
-                            hint: online.hint,
-                          },
-                        ]}
-                        testID={`ingredient-menu-${ingredient.id}`}
-                      />
-                      <IconButton
-                        icon="shopping-basket"
-                        label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
-                        onPress={() => markEmpty(ingredient)}
-                        testID={`ingredient-empty-${ingredient.id}`}
-                      />
-                    </Row>
-                  }
+                  disabled={online.disabled}
+                  hint={online.hint}
+                  testID={`recipe-read-add-ingredient-${part.group}`}
                 />
-              ))}
-            </List>
-            {part.group ? (
-              // Spec 0074, AC-012: "+ Zutat" under its group, without the edit mode.
-              <Button
-                label="Zutat"
-                icon="plus"
-                variant="link"
-                size="sm"
-                accessibilityLabel={`Zutat zu „${part.group}“ hinzufügen`}
-                onPress={() =>
-                  add(
-                    'row',
-                    part.group,
-                    part.items.every((item) => item.variantId !== undefined)
-                      ? variantId
-                      : undefined,
-                  )
-                }
-                disabled={online.disabled}
-                hint={online.hint}
-                testID={`recipe-read-add-ingredient-${part.group}`}
-              />
-            ) : null}
-          </View>
-        ))
+              ) : null}
+            </>
+          )}
+        </IngredientGroupTree>
       )}
       <Row gap={16} wrap style={{ marginTop: 8 }}>
         <Button
@@ -464,11 +484,11 @@ function rowName(row: IngredientRow, articlesById: Record<Id, Article>): string 
 }
 
 type FieldsSheet =
-  | { kind: 'row'; key?: string }
+  | { kind: 'row'; key?: string; group?: string; variantId?: Id }
   | { kind: 'paste' }
   | { kind: 'copy' }
   | { kind: 'variant'; id?: Id }
-  | { kind: 'group'; variantId?: Id; group: string };
+  | { kind: 'group' | 'subgroup'; variantId?: Id; group: string };
 
 /** The window the edit mode opened with ("+ Zutat", ⋯ "Zutat bearbeiten" in the read view). */
 function sheetOf(intent: PageEditor['intent']): FieldsSheet | undefined {
@@ -479,6 +499,7 @@ function sheetOf(intent: PageEditor['intent']): FieldsSheet | undefined {
 }
 
 function IngredientsFields(props: {
+  recipeId: Id;
   draft: IngredientsDraft;
   editor: PageEditor;
   servings: number;
@@ -495,6 +516,51 @@ function IngredientsFields(props: {
   const [articleFor, setArticleFor] = useState<Id | undefined>();
   const [merging, setMerging] = useState<{ sourceId: Id; targetId: Id } | undefined>();
   const set = (next: IngredientsDraft) => editor.change(next);
+  const folding = useGroupFolding(props.recipeId);
+
+  // "Rückgängig" of "Gruppe löschen" comes later: it works on the draft as it stands then, and goes
+  // with the edit mode.
+  const latest = useRef<{ draft: IngredientsDraft; set: typeof set } | undefined>(undefined);
+  const undoShown = useRef(false);
+  useLayoutEffect(() => {
+    latest.current = { draft, set };
+  });
+  useEffect(
+    () => () => {
+      latest.current = undefined;
+      if (undoShown.current) toast.hide();
+    },
+    [],
+  );
+  // Spec 0077, AC-007: the group with the ingredients of all its levels.
+  const removeGroup = (variantId: Id | undefined, group: string) => {
+    const after = removeIngredientGroup(draft, variantId, group);
+    const count = ingredientCountLabel(draft.rows.length - after.rows.length);
+    confirmFirst({
+      title: `${count} löschen?`,
+      message: `Die Gruppe „${group}“ mit allem, was darin ist.`,
+      confirmLabel: 'Löschen',
+      // Only the draft changes; "Speichern" of the page needs the network.
+      needsNetwork: false,
+      onConfirm: () => {
+        set(after);
+        toast.show({
+          message: `${groupName(group)} gelöscht`,
+          actionLabel: 'Rückgängig',
+          onAction: () => {
+            undoShown.current = false;
+            const now = latest.current;
+            now?.set(restoreIngredientRows(now.draft, draft, after));
+          },
+          onExpire: () => {
+            undoShown.current = false;
+          },
+        });
+        undoShown.current = true;
+      },
+      testID: 'confirm-remove-group',
+    });
+  };
 
   const open = openRows(draft, articles);
   const openKeys = new Set(open.map((row) => row.key));
@@ -577,31 +643,41 @@ function IngredientsFields(props: {
                 {section.title}
               </Text>
             ) : null}
-            {section.groups.map((part) => {
-              const keys = part.items.map((row) => row.key);
-              return (
-                <View key={part.group ?? ''}>
-                  {part.group ? (
-                    <Row gap={4} style={{ alignItems: 'flex-end' }}>
-                      <GroupLabel>{part.group}</GroupLabel>
-                      {/* Spec 0074, AC-010: the group's name changes for all its rows. */}
-                      <IconButton
-                        icon="pencil"
-                        size={32}
-                        touchFrame
-                        color="muted"
-                        label={`Gruppe „${part.group}“ umbenennen`}
-                        onPress={() =>
-                          setSheet({
-                            kind: 'group',
-                            variantId: section.variantId,
-                            group: part.group ?? '',
-                          })
-                        }
-                        testID={`recipe-group-rename-${part.group}`}
-                      />
-                    </Row>
-                  ) : null}
+            <IngredientGroupTree
+              groups={section.groups}
+              folding={folding}
+              testID={(group) => `recipe-group-${group}`}
+              action={(group, level) => (
+                <Menu<GroupAction>
+                  trigger="icon"
+                  icon="ellipsis"
+                  label="Mehr"
+                  accessibilityLabel={`Mehr zu Gruppe ${group}`}
+                  onChange={(action) => {
+                    if (action === 'remove') {
+                      removeGroup(section.variantId, group);
+                      return;
+                    }
+                    openKeyboardNow();
+                    setSheet({ kind: action, variantId: section.variantId, group });
+                  }}
+                  options={[
+                    { value: 'group', label: 'Umbenennen' },
+                    {
+                      value: 'subgroup',
+                      label: 'Untergruppe hinzufügen',
+                      disabled: level === MAX_GROUP_LEVELS,
+                      hint: level === MAX_GROUP_LEVELS ? 'Höchstens drei Ebenen' : undefined,
+                    },
+                    { value: 'remove', label: 'Gruppe löschen' },
+                  ]}
+                  testID={`recipe-group-menu-${group}`}
+                />
+              )}
+            >
+              {(part) => {
+                const keys = part.items.map((row) => row.key);
+                return (
                   <ReorderList
                     items={part.items.map((row) => ({
                       key: row.key,
@@ -646,9 +722,9 @@ function IngredientsFields(props: {
                     )}
                     testID="recipe-rows"
                   />
-                </View>
-              );
-            })}
+                );
+              }}
+            </IngredientGroupTree>
           </View>
         ))
       ) : open.length === 0 ? (
@@ -720,6 +796,8 @@ function IngredientsFields(props: {
         <IngredientSheet
           draft={draft}
           rowKey={sheet.key}
+          group={sheet.group}
+          variantId={sheet.variantId}
           servingsNote={`für ${servingsLabel(props.servings)}`}
           onApply={(next) => {
             set(next);
@@ -762,13 +840,38 @@ function IngredientsFields(props: {
           label="Name"
           placeholder="z. B. Tomatensoße"
           initial={sheet.group}
-          check={groupProblem}
+          hint={GROUP_HINT}
+          check={(name) => renameGroupProblem(draft, sheet.variantId, sheet.group, name)}
           onApply={(name) => {
             set(renameIngredientGroup(draft, sheet.variantId, sheet.group, name));
             setSheet(undefined);
           }}
           onClose={() => setSheet(undefined)}
           testID="recipe-group-sheet"
+        />
+      ) : null}
+      {sheet?.kind === 'subgroup' ? (
+        // A group is there through its ingredients, so the first one follows at once.
+        <TextSheet
+          title={`Untergruppe in „${groupName(sheet.group)}“`}
+          label="Name"
+          placeholder="z. B. Waffeln"
+          hint="Danach wählst du die erste Zutat."
+          applyLabel="Weiter"
+          initial=""
+          check={(name) =>
+            groupPath(name) === '' ? 'Name fehlt' : groupProblem(`${sheet.group}/${name}`)
+          }
+          onApply={(name) => {
+            openKeyboardNow();
+            setSheet({
+              kind: 'row',
+              group: groupPath(`${sheet.group}/${name}`),
+              variantId: sheet.variantId,
+            });
+          }}
+          onClose={() => setSheet(undefined)}
+          testID="recipe-subgroup-sheet"
         />
       ) : null}
       {variantSheet ? (
