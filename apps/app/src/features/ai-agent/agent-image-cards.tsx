@@ -19,11 +19,12 @@ import {
   type ImageTarget,
 } from '@housekeeping/core';
 import { Button, Photo, ScrollRow, Surface, Text, toast, useTheme } from '@housekeeping/ui';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useBlobUri } from '@/features/shell/use-blob-uri';
 
 import { setDraftPhoto } from './agent-draft-photo';
 import { AgentEntities } from './agent-entities';
@@ -38,17 +39,6 @@ import { AgentEntities } from './agent-entities';
 /** FLUX refuses some subjects; the function does not say which failure it was (ai_unavailable). */
 const IMAGE_FAILED =
   'Das Foto ist diesmal nicht gelungen – manche Motive lehnt die Bild-KI ab. Versuch es neu oder beschreib es anders.';
-
-function useBlobUri(blob: Blob | undefined): string | undefined {
-  const uri = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
-  useEffect(
-    () => () => {
-      if (uri) URL.revokeObjectURL(uri);
-    },
-    [uri],
-  );
-  return uri;
-}
 
 /** What an entry has where a photo's source goes. */
 interface SourceSlots {
