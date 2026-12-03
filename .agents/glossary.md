@@ -1437,6 +1437,14 @@ eine Aktivität an.
   `enrichmentFromHits`
 - **Nicht verwenden:** Treffer (das ist die Websuche), Ergebniskarte
 
+### Umfrage (Agent)
+
+Rückfragen des Agents zum Antippen: höchstens 5 Fragen mit einer oder mehreren Antworten und eigener Angabe. „Absenden“
+schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0069, REQ-027).
+
+- **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
+- **Nicht verwenden:** Formular, Fragebogen, Quiz
+
 ### Bezugspunkt (KI-Agent)
 
 Wo der KI-Agent sucht: der aktuelle Standort des Geräts (Standard), ein gewählter Ort (Adresse oder

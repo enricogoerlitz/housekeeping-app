@@ -128,6 +128,7 @@ export async function sendAgentMessage(
             badges: [...(input.badges ?? [])],
             attachments: [...(input.attachments ?? [])],
             searches: [...(input.searches ?? [])],
+            surveys: true,
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
             ...(input.editBase ? { editBase: input.editBase } : {}),
             ...(input.regenerate ? { regenerate: true as const } : {}),

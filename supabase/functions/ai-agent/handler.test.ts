@@ -2777,3 +2777,78 @@ describe('ai-agent: photos only on request (spec 0067, REQ-013)', () => {
     expect(all.at(-1)).toEqual({ type: 'done' });
   });
 });
+
+describe('ai-agent: a survey (spec 0069, REQ-027)', () => {
+  const survey = {
+    title: null,
+    questions: [{ question: 'Wie viele?', multiple: false, options: ['2', '4'], free_text: true }],
+  };
+  const asking = () => ({
+    stream: toolTurn([{ name: 'show_survey', callId: 'call_s', args: survey }]),
+  });
+
+  it('AC-032: shown as it is, closed without a second model run', async () => {
+    const { deps, state } = setup({ state: asking() });
+    const all = await events(await handler(send({ chatId: CHAT_ID, surveys: true }), deps));
+    expect(extrasOf(all)).toEqual([
+      {
+        kind: 'survey',
+        survey: {
+          id: 'call_s',
+          questions: [{ text: 'Wie viele?', multiple: false, options: ['2', '4'], freeText: true }],
+        },
+      },
+    ]);
+    expect(all.filter((event) => event.type === 'step')).toEqual([]);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({ shown: true });
+    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(1);
+  });
+
+  it('AC-075: an app that does not ask for surveys gets the questions as text', async () => {
+    const { deps } = setup({ state: asking() });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    const text = all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+    expect(text).toContain('**Wie viele?**\n- 2\n- 4\n- oder eigene Angabe');
+  });
+
+  it('AC-033, AC-075: a loaded chat has the survey only for an app that knows it', async () => {
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Abendessen?' }] },
+      {
+        type: 'function_call',
+        name: 'show_survey',
+        call_id: 'call_s',
+        arguments: JSON.stringify(survey),
+      },
+      { type: 'function_call_output', call_id: 'call_s', output: '{"shown":true}' },
+    ];
+    const load = async (body: Record<string, unknown>) => {
+      const { deps } = setup({
+        state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+      });
+      const request = { action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, ...body };
+      const response = await handler(post(request), deps);
+      return AgentLoadReplySchema.parse(await response.json()).messages[1];
+    };
+    const known = await load({ blocks: true, page: {}, surveys: true });
+    expect(known?.extras).toMatchObject([{ kind: 'survey', survey: { id: 'call_s' } }]);
+    const older = await load({ blocks: true, page: {} });
+    expect(older?.extras).toEqual([]);
+    expect(older?.text).toContain('**Wie viele?**');
+    expect((await load({}))?.text).toContain('**Wie viele?**');
+  });
+
+  it('invalid input: a survey without a question shows nothing and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'show_survey', callId: 'call_s', args: { title: 'x', questions: [] } },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, surveys: true }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toEqual({ error: 'invalid_arguments' });
+  });
+});

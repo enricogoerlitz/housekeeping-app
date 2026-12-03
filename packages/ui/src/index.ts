@@ -42,6 +42,7 @@ export {
 } from './display';
 export { ViewTabs, ChoiceChips, Menu, type ChoiceOption, type MenuOption } from './choice';
 export { IconChoice } from './icon-choice';
+export { OptionList } from './option-list';
 export { ViewSwitch } from './view-switch';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';

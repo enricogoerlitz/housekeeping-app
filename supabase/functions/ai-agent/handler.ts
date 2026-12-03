@@ -8,6 +8,7 @@
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
+import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
 import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
@@ -58,6 +59,7 @@ import {
 import { runSearchTool, SEARCH_TOOLS } from './search.ts';
 import { runReadPageTool, searchedUrls } from './read-page.ts';
 import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
+import { runSurveyTool } from './survey.ts';
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
 
 /** The whole answer, all rounds included (decision 13). */
@@ -87,6 +89,7 @@ const CARD_ONLY = new Set([
   'show_entities',
   'change_recipe',
   'fill_week',
+  SURVEY_TOOL,
 ]);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
@@ -382,10 +385,14 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-const messageOptions = (blocks: boolean) => ({
+type Shows = Pick<Extract<AgentRequest, { action: 'load' }>, 'blocks' | 'surveys'>;
+
+/** What the app that asks can show. */
+const messageOptions = (shows: Shows) => ({
   toolStep: (...call: Parameters<typeof storedToolStep>) =>
     storedSearchStep(...call) ?? storedToolStep(...call),
-  ...(blocks ? { blocks: true } : {}),
+  ...(shows.blocks ? { blocks: true } : {}),
+  ...(shows.surveys ? { surveys: true } : {}),
 });
 
 /**
@@ -396,7 +403,7 @@ async function loadPage(
   foundry: Foundry,
   conversation: string,
   before: string | undefined,
-  blocks: boolean,
+  shows: Shows,
 ): Promise<AgentLoadReply> {
   if (before !== undefined && !(await foundry.hasItem(conversation, before)))
     throw new HttpError('invalid_request');
@@ -417,7 +424,7 @@ async function loadPage(
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
   const long = before === undefined && (next !== undefined || longChat(read.length, chars));
   return {
-    messages: messagesFromItems(shown, { ...messageOptions(blocks), ids: true }),
+    messages: messagesFromItems(shown, { ...messageOptions(shows), ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
     ...(long ? { long: true } : {}),
   };
@@ -841,6 +848,12 @@ async function streamTurn(
           call_id: call.callId,
           output: await runEntitiesTool(client, chat.household_id, call, cardContext.emit),
         });
+      } else if (call.name === SURVEY_TOOL) {
+        outputs.push({
+          type: 'function_call_output',
+          call_id: call.callId,
+          output: runSurveyTool(call, emit, input.surveys === true),
+        });
       } else if (CARD_TOOLS.has(call.name)) {
         outputs.push({
           type: 'function_call_output',
@@ -1086,16 +1099,15 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
-      const blocks = input.blocks === true;
       if (input.page)
         return AgentLoadReplySchema.parse(
-          await loadPage(foundry, chat.conversation_id, input.page.before, blocks),
+          await loadPage(foundry, chat.conversation_id, input.page.before, input),
         );
       // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
       // every tool call of it; the reply keeps the newest 200 messages (2026.11.7).
       const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, messageOptions(blocks)).slice(-200),
+        messages: messagesFromItems(items, messageOptions(input)).slice(-200),
       });
     }
     case 'delete': {

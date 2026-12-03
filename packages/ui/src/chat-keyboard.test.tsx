@@ -17,6 +17,7 @@ function setup(open = true) {
       <View>
         <View testID="area" style={{ overflowY: 'auto' } as object}>
           <View testID="text" />
+          <TextInput testID="answer" />
           <View ref={anchor} />
         </View>
         <View ref={field} testID="field">
@@ -29,7 +30,7 @@ function setup(open = true) {
   screen.getByTestId('field').getBoundingClientRect = () => ({ top: 400, bottom: 450 }) as DOMRect;
   const input = screen.getByTestId('input');
   act(() => input.focus());
-  const touch = (type: string, x: number, y: number) =>
+  const touch = (type: string, x: number, y: number, on = 'text') =>
     act(() => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       const points = [{ clientX: x, clientY: y }];
@@ -37,7 +38,7 @@ function setup(open = true) {
         touches: type === 'touchend' ? [] : points,
         changedTouches: points,
       });
-      screen.getByTestId('text').dispatchEvent(event);
+      screen.getByTestId(on).dispatchEvent(event);
     });
   return { input, touch, view };
 }
@@ -57,6 +58,13 @@ describe('useChatKeyboard (spec 0075)', () => {
     touch('touchstart', 100, 100);
     touch('touchend', 102, 101);
     expect(document.activeElement).not.toBe(input);
+  });
+
+  it('spec 0069, AC-076: a tap on a text field in the chat keeps the keyboard for it', () => {
+    const { input, touch } = setup();
+    touch('touchstart', 100, 100, 'answer');
+    touch('touchend', 100, 100, 'answer');
+    expect(document.activeElement).toBe(input);
   });
 
   it('AC-013: a drag from above the field down across it sends the keyboard away', () => {
