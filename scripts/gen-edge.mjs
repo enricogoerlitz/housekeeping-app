@@ -43,11 +43,27 @@ const copies = [
     allowedImports: [],
   },
   {
+    source: 'packages/core/src/text.ts',
+    target: 'supabase/functions/_shared/text.gen.ts',
+    allowedImports: [],
+  },
+  {
+    source: 'packages/core/src/agent-handover.ts',
+    target: 'supabase/functions/_shared/agent-handover.gen.ts',
+    allowedImports: ['zod'],
+    siblings: {
+      './agent-proposals': './agent-proposals.gen.ts',
+      './agent-shield': './agent-shield.gen.ts',
+      './text': './text.gen.ts',
+    },
+  },
+  {
     source: 'packages/core/src/ai-agent.ts',
     target: 'supabase/functions/_shared/ai-agent.gen.ts',
     allowedImports: ['zod'],
     // Spec 0067: the agent's contract uses other copies; Deno imports them by their file.
     siblings: {
+      './agent-handover': './agent-handover.gen.ts',
       './agent-proposals': './agent-proposals.gen.ts',
       './agent-search': './agent-search.gen.ts',
       './agent-shield': './agent-shield.gen.ts',

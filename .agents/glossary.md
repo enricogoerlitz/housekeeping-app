@@ -1425,6 +1425,16 @@ Inhalt liegt nur in Foundry; bei uns steht nur der Verweis. Im „Verlauf“ der
   `deleteAgentChat`
 - **Nicht verwenden:** Konversation (außer für die Foundry-Conversation), Recherche (allein), Thread
 
+### Übergabe (Agent)
+
+Was ein langer Recherche-Chat dem neuen Chat mitgibt, in dem er weitergeht („im neuen Chat
+weitermachen“): Aufgabe und Stand, die festen Anweisungen der Person in ihrem Wortlaut, was angelegt
+ist (aus der App) und was offen ist. Steht als einklappbare Karte oben im neuen Chat und lässt sich bis
+zur ersten Nachricht ändern (Spec 0075, REQ-018).
+
+- **Im Code:** `AgentHandover`, `continueInNewChat`, `HandoverCard`, `action: 'handover'`
+- **Nicht verwenden:** Zusammenfassung (das ist nur „Aufgabe und Stand“), Kontext, Verdichten
+
 ### Vorschlagskarte
 
 Ein Ort, den der KI-Agent vorschlägt, als Karte im Karussell unter der Antwort: Foto, Name, Sterne,
