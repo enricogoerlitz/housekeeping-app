@@ -34,7 +34,8 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import type { TextInput } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
@@ -301,6 +302,8 @@ export function ActivityFormFields(props: {
   onOpenExisting: (activity: Activity) => void;
   openLabel?: string;
   autoFocus?: boolean;
+  /** For a tap that shows the form and puts the cursor into "Name" (`focusAfterChange`). */
+  nameRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Right in the field "Name": "Im Web suchen" of a new one (spec 0055, REQ-010). */
   nameAction?: ReactNode;
   /** Return in "Name" searches like the magnifier instead of saving (review 0004, N-04). */
@@ -328,6 +331,7 @@ export function ActivityFormFields(props: {
           placeholder="z. B. Eislaufen"
           maxLength={ACTIVITY_NAME_MAX_LENGTH}
           autoFocus={props.autoFocus}
+          inputRef={props.nameRef}
           error={form.nameError}
           right={props.nameAction}
           onSubmitEditing={props.onNameSearch}

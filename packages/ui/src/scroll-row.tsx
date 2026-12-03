@@ -85,8 +85,8 @@ export function ScrollRow(props: ScrollRowProps) {
         { offset: node.scrollLeft, content: node.scrollWidth, view: node.clientWidth },
         { start: box.left - left, end: box.right - left },
       );
-      if (next !== undefined)
-        node.scrollTo?.({ left: next, behavior: reduced ? 'auto' : 'smooth' });
+      // The ScrollView's own call, like `go`: with `left` it scrolled to 0 (review 03.12., iN-08).
+      if (next !== undefined) scroller.current?.scrollTo({ x: next, animated: !reduced });
     },
     [reduced],
   );

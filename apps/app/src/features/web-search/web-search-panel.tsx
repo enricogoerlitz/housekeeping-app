@@ -18,6 +18,7 @@ import {
 import {
   Button,
   ChoiceChips,
+  focusAfterChange,
   LoadingLines,
   Notice,
   Photo,
@@ -30,7 +31,7 @@ import {
   useTheme,
   type SheetAction,
 } from '@housekeeping/ui';
-import type { ComponentRef, Ref } from 'react';
+import { useRef, type ComponentRef, type RefObject } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
 import { DictationField } from '@/features/shell/dictation-field';
@@ -472,7 +473,7 @@ export function WebSearchPanel(props: {
   /** The field takes the cursor when the window opens (nothing to search for yet). */
   autoFocus?: boolean;
   /** The search field, to give it the cursor on a tab change (spec 0055, REQ-001). */
-  inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   /** false: the window's own field above searches (spec 0062, REQ-004); only cards and preview. */
   withField?: boolean;
   /** false: the hits stay while a window of its own shows the preview (spec 0069, REQ-005). */
@@ -481,6 +482,8 @@ export function WebSearchPanel(props: {
 }) {
   const { search, testID } = props;
   const online = useOnlineOnly();
+  const ownField = useRef<ComponentRef<typeof TextInput>>(null);
+  const field = props.inputRef ?? ownField;
   if (search.preview && props.withPreview !== false)
     return <WebSearchPreview search={search} rows={props.recipeRows} testID={testID} />;
   const status = searchStatusLine(search.kind);
@@ -489,7 +492,6 @@ export function WebSearchPanel(props: {
     <Stack gap={12}>
       {withField ? (
         <DictationField
-          key={search.focusRequest}
           label="Im Web suchen"
           placeholder={PLACEHOLDERS[search.kind]}
           value={search.query}
@@ -504,8 +506,8 @@ export function WebSearchPanel(props: {
           dictation={search.dictation}
           onSubmitEditing={search.dictation.send}
           returnKeyType="search"
-          autoFocus={props.autoFocus === true || search.focusRequest > 0}
-          inputRef={props.inputRef}
+          autoFocus={props.autoFocus === true}
+          inputRef={field}
           editable={!online.disabled && search.state.status !== 'searching'}
           maxLength={WEB_SEARCH_LIMITS.query}
           testID={`${testID}-query`}
@@ -546,7 +548,9 @@ export function WebSearchPanel(props: {
                   label="Nichts dabei? Suche ändern"
                   variant="link"
                   size="sm"
-                  onPress={search.edit}
+                  // The field keeps the query and takes the cursor within the tap (code
+                  // review 03.12.; spec 0055, REQ-001).
+                  onPress={() => focusAfterChange(search.edit, () => field.current)}
                   testID={`${testID}-edit`}
                 />
               </View>

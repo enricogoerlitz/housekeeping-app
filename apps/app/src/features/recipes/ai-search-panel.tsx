@@ -1,7 +1,6 @@
 import { useRecipesById, type AiSearchResult } from '@housekeeping/api';
 import type { Id, Recipe } from '@housekeeping/core';
-import { Button, Chip, Icon, Row, Stack, Text } from '@housekeeping/ui';
-import { ScrollView } from 'react-native';
+import { Button, Chip, Icon, Row, ScrollRow, Stack, Text } from '@housekeeping/ui';
 
 import { RecipeGrid } from './recipe-grid';
 
@@ -36,11 +35,7 @@ export function AiSearchPanel(props: AiSearchPanelProps) {
         </Row>
       ) : null}
       {chips.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8 }}
-        >
+        <ScrollRow>
           {chips.map((chip) => (
             <Chip
               key={chip.id}
@@ -51,7 +46,7 @@ export function AiSearchPanel(props: AiSearchPanelProps) {
               testID={`ai-chip-${chip.id}`}
             />
           ))}
-        </ScrollView>
+        </ScrollRow>
       ) : null}
       <Text variant="caption" color="muted" testID="ai-search-trace">
         {props.result.trace}

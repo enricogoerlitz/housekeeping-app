@@ -22,11 +22,13 @@ import {
   ChoiceChips,
   Chip,
   EmptyState,
+  focusAfterChange,
   IconButton,
   Menu,
   ReorderList,
   Screen,
   ScreenHeader,
+  ScrollRow,
   Section,
   Stack,
   Text,
@@ -35,8 +37,8 @@ import {
   openKeyboardNow,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -156,14 +158,14 @@ function BagItemInput(props: { bagId: Id }) {
   const online = useOnlineOnly();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
-  // Remounting with autoFocus brings the focus back after a chip took it.
-  const [fieldKey, setFieldKey] = useState(0);
+  // A tap on "+" or a chip gives the cursor back to the same field within the tap, so the keyboard
+  // stays open on the iPhone (code review 03.12.; spec 0055, REQ-001).
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
 
   const line = parsePackingLine(text);
   const suggestions = line ? packingNameSuggestions(line.name, props.bagId, items) : [];
 
-  const add = (value: string, refocus: boolean) => {
-    if (online.disabled) return;
+  const save = (value: string) => {
     try {
       addPackingBagItem(props.bagId, value);
     } catch (caught) {
@@ -172,14 +174,21 @@ function BagItemInput(props: { bagId: Id }) {
     }
     setText('');
     setError(undefined);
-    if (refocus) setFieldKey(fieldKey + 1);
+  };
+  const add = (value: string, refocus: boolean) => {
+    if (online.disabled) return;
+    if (refocus)
+      focusAfterChange(
+        () => save(value),
+        () => field.current,
+      );
+    else save(value);
   };
 
   return (
     <Stack gap={8}>
       <TextField
-        key={fieldKey}
-        autoFocus={fieldKey > 0}
+        inputRef={field}
         value={text}
         onChangeText={(value) => {
           setText(value);
@@ -207,27 +216,18 @@ function BagItemInput(props: { bagId: Id }) {
         }
       />
       {suggestions.length > 0 && !online.disabled ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View
-            testID="bag-item-suggestions"
-            style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}
-          >
-            {suggestions.map((name) => (
-              <Chip
-                key={name}
-                label={name}
-                icon="plus"
-                accessibilityLabel={`${name} hinzufügen`}
-                onPress={() => add(line?.quantity ? `${line.quantity} ${name}` : name, true)}
-                testID={`bag-item-suggestion-${name}`}
-              />
-            ))}
-          </View>
-        </ScrollView>
+        <ScrollRow testID="bag-item-suggestions">
+          {suggestions.map((name) => (
+            <Chip
+              key={name}
+              label={name}
+              icon="plus"
+              accessibilityLabel={`${name} hinzufügen`}
+              onPress={() => add(line?.quantity ? `${line.quantity} ${name}` : name, true)}
+              testID={`bag-item-suggestion-${name}`}
+            />
+          ))}
+        </ScrollRow>
       ) : null}
     </Stack>
   );

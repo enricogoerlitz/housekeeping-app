@@ -24,6 +24,7 @@ import {
   Button,
   Chip,
   ChoiceChips,
+  focusAfterChange,
   List,
   ListRow,
   Row,
@@ -233,11 +234,17 @@ export function IngredientSheet(props: {
                     label="Ändern"
                     variant="link"
                     size="sm"
-                    onPress={() => {
-                      setQuery(chosenName);
-                      setChosen(undefined);
-                      requestAnimationFrame(() => articleInput.current?.focus());
-                    }}
+                    // The search takes the cursor within the tap: a focus a frame later moved the
+                    // window up for a keyboard that never came (code review 03.12.).
+                    onPress={() =>
+                      focusAfterChange(
+                        () => {
+                          setQuery(chosenName);
+                          setChosen(undefined);
+                        },
+                        () => articleInput.current,
+                      )
+                    }
                     testID="ingredient-article-change"
                   />
                 }
