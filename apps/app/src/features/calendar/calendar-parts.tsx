@@ -188,8 +188,6 @@ export function EntryLine(props: {
   entry: MealPlanEntry;
   data: CalendarData;
   onPress: (entry: MealPlanEntry) => void;
-  /** The Tageszeit in front, in day lists ("Vormittag ▲ Strandtag"). */
-  withSlot?: boolean;
   compact?: boolean;
   /** The bell of the entry's reminder under the text (spec 0017): week and day panel only. */
   withReminder?: boolean;
@@ -234,7 +232,6 @@ export function EntryLine(props: {
       <KindLine
         kind={kind}
         title={title}
-        prefix={props.withSlot ? data.slotName(entry.slotId) : undefined}
         size={size}
         leading={leading}
         detail={
@@ -258,7 +255,7 @@ export function EntryLine(props: {
         }
         onPress={guardPress(() => props.onPress(entry))}
         accessibilityLabel={withPeople(
-          props.withSlot ? `${data.slotName(entry.slotId)}: ${spoken}` : spoken,
+          spoken,
           data.peopleOf(entry),
           series,
           entry.notes,
