@@ -147,11 +147,28 @@ export function PagePreview<K extends PageKey>(props: {
   );
 }
 
+const LocalAddressContext = createContext<PageAddress<PageKey> | undefined>(undefined);
+
+/**
+ * An entry shown beside another page (spec 0075, REQ-003: a recipe beside the agent's chat) keeps
+ * its parameters and windows here instead of in the address: that belongs to the page, and each
+ * would clear away the other's windows as unknown values.
+ */
+export function LocalPageParams(props: { children: ReactNode }) {
+  const [params, setParams] = useState<PageParams<PageKey>>({});
+  const address = useMemo(() => {
+    const patch = (next: PageParams<PageKey>) => setParams((current) => ({ ...current, ...next }));
+    return { params, replace: patch, open: patch, close: patch };
+  }, [params]);
+  return createElement(LocalAddressContext.Provider, { value: address }, props.children);
+}
+
 const ignore = () => undefined;
 
 export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
   const preview = useContext(PreviewAddressContext);
   const previewing = preview?.page === page;
+  const local = useContext(LocalAddressContext) as unknown as PageAddress<K> | undefined;
   const raw = useLocalSearchParams<Raw>();
   // On the page's own route: router.setParams would set them on the focused route above it.
   const navigation = useNavigation();
@@ -173,9 +190,9 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
   // Invalid values and defaults leave the address (the route id stays, it is part of the path).
   const invalid = read.invalid.filter((name) => name !== 'id').join(',');
   useEffect(() => {
-    if (invalid && !previewing)
+    if (invalid && !previewing && !local)
       setParams(Object.fromEntries(invalid.split(',').map((name) => [name, undefined])));
-  }, [invalid, previewing, setParams]);
+  }, [invalid, previewing, local, setParams]);
 
   const values = read.values;
   const open = useCallback(
@@ -206,7 +223,7 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       close: ignore,
     };
   }
-  return { params: values, replace, open, close };
+  return local ?? { params: values, replace, open, close };
 }
 
 // ---------- Where the person is: sections, origins, start pages ----------

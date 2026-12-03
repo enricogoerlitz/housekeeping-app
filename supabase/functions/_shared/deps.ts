@@ -65,4 +65,6 @@ export interface Deps {
   now: () => Date;
   /** Every A and AAAA address of a host name (fetch-public's SSRF check). */
   resolveDns: (hostname: string) => Promise<string[]>;
+  /** Keeps the function running until `work` is done, also after the app has gone (spec 0069). */
+  background: (work: Promise<unknown>) => void;
 }

@@ -33,10 +33,11 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
   const openEntry = useAgentOpen();
   const chatPhoto = useDraftPhoto();
   const [opening, setOpening] = useState(false);
+  // In state too: the compiler keeps what it once read from the map.
+  const [handedId, setHandedId] = useState(() => handedRecipes.get(reply));
   const data = useAgentProposalData();
   // Preview 28.11.: once the draft is a recipe (saved here, or one of that title when the chat
   // is opened later) the card opens it instead of drafting again.
-  const handedId = handedRecipes.get(props.reply);
   const saved =
     (handedId ? data?.recipes.find((recipe) => recipe.id === handedId) : undefined) ??
     (data
@@ -73,6 +74,7 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
     handOverNewRecipe(recipe, handed, photo);
     rememberAskedTitle(recipe.id, recipe.title);
     handedRecipes.set(reply, recipe.id);
+    setHandedId(recipe.id);
     setOpening(false);
     openRecipe(recipe.id);
     toastUnreadLinks(reply.sources);
@@ -127,7 +129,7 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
       <View style={{ gap: 4 }} testID={`${testID}-ingredients`}>
         {rows.slice(0, MAX_SHOWN).map((row, index) => (
           <View
-            key={row.key}
+            key={index}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
             testID={`${testID}-ingredient-${index}`}
           >

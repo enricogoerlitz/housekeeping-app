@@ -99,5 +99,6 @@ export function liveDeps(): Deps {
     resolveDns: (hostname) =>
       resolveAddresses(hostname, (host, type) => Deno.resolveDns(host, type)),
     createUserClient: (authorization) => userClient(env, authorization),
+    background: (work) => EdgeRuntime.waitUntil(work),
   };
 }

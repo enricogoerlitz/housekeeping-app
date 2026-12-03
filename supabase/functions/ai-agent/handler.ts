@@ -10,6 +10,7 @@
 import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
+  AGENT_PING_MS,
   AGENT_QUOTA_PER_TOOL_RUN,
   AGENT_QUOTA_PER_TURN,
   AgentLoadReplySchema,
@@ -139,6 +140,58 @@ function endAnswer(client: UserClient, chatId: string, token: string): Promise<v
     () => undefined,
     () => console.error('ai_agent_lease_kept'),
   );
+}
+
+// ---------- "Antwort anhalten" (spec 0069, REQ-019) ----------
+
+// An answer goes on when the app has gone, so closing the request no longer stops it. "stop" may
+// reach another isolate than the one answering; both see only the chat's lease. "stop" takes the
+// lease over with the stop mark of the answer's id; the answer, once its app has gone, gives that
+// mark back each second and finds the chat free: only then it was stopped. The chat stays taken in
+// between, so the next message never runs beside the stopped answer.
+
+const STOP_WATCH_MS = 1000;
+const STOP_POLL_MS = 250;
+/** How long "stop" waits for the answer to end; a crashed one never gives the mark back. */
+const STOP_WAIT_MS = 5000;
+
+/** Another uuid, the same for everyone who knows the answer's id. */
+const stopMark = (answerId: string) =>
+  `${answerId.slice(0, -1)}${(parseInt(answerId.slice(-1), 16) ^ 1).toString(16)}`;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const answering = async (client: UserClient, chatId: string) =>
+  (await rpc(client, 'ai_chat_answering', { chat_id: chatId })) === true;
+
+/** Runs while the app has gone, until the answer is over. */
+async function watchForStop(
+  client: UserClient,
+  chatId: string,
+  token: string,
+  answer: AbortController,
+): Promise<void> {
+  while (!answer.signal.aborted) {
+    await endAnswer(client, chatId, stopMark(token));
+    // A failing check is no stop: the answer goes on.
+    if (!(await answering(client, chatId).catch(() => true))) answer.abort();
+    else await pause(STOP_WATCH_MS);
+  }
+}
+
+async function stopAnswer(client: UserClient, chatId: string, answerId: string): Promise<boolean> {
+  if (!(await answering(client, chatId))) return false;
+  await endAnswer(client, chatId, answerId);
+  const mark = stopMark(answerId);
+  // Still taken: another person's answer, which nobody stops this way.
+  if ((await rpc(client, 'begin_ai_chat_answer', { chat_id: chatId, token: mark })) !== true)
+    return false;
+  for (let waited = 0; waited < STOP_WAIT_MS; waited += STOP_POLL_MS) {
+    if (!(await answering(client, chatId))) return true;
+    await pause(STOP_POLL_MS);
+  }
+  await endAnswer(client, chatId, mark);
+  return true;
 }
 
 async function rpc(
@@ -452,7 +505,7 @@ async function prepareTurn(
   client: UserClient,
   input: AgentSendRequest,
 ): Promise<PreparedTurn> {
-  const token = crypto.randomUUID();
+  const token = input.answerId ?? crypto.randomUUID();
   if (input.chatId) {
     const chat = await loadChat(client, input.householdId, input.chatId);
     if (chat.response_ids.length >= AGENT_LIMITS.turns) throw new HttpError('chat_too_long');
@@ -509,7 +562,7 @@ async function streamTurn(
   prepared: PreparedTurn,
   signal: AbortSignal,
   emit: (event: AgentStreamEvent) => void,
-): Promise<void> {
+): Promise<AgentStreamEvent> {
   const { chat } = prepared;
   if (prepared.created) emit({ type: 'chat', chatId: chat.id, title: prepared.created.title });
   const web: AgentStep = {
@@ -638,8 +691,7 @@ async function streamTurn(
     if (round.failed) throw new HttpError('ai_unavailable');
     if (round.blocked) {
       // The person reads one German hint instead of Azure's canned refusal (AGENT_BLOCKED_TEXT).
-      emit({ type: 'error', error: 'blocked' });
-      return;
+      return { type: 'error', error: 'blocked' };
     }
 
     // UI tools close at once without a model run; household tools answer and the model runs on.
@@ -825,15 +877,17 @@ async function streamTurn(
       title: prepared.created && cardsTitle ? cardsTitle : null,
     });
   }
-  emit({ type: 'done' });
+  return { type: 'done' };
 }
 
 const STREAM_ERRORS = new Set(['ai_unavailable', 'quota_exceeded', 'chat_too_long']);
 
 /**
  * The checks run before the stream, so they answer with a status; once it runs, a failure is an
- * `error` event (decision 12). "Recherche anhalten" closes the request: the upstream run is
- * aborted with it, and so is a turn over 120 s.
+ * `error` event (decision 12). A turn over 120 s is aborted. Spec 0069, REQ-019: when the app has
+ * gone, an answer with an `answerId` is written to its end all the same (`background` keeps the
+ * function alive) and the app loads it later; without one (2026.11.7) the closed request is
+ * "Antwort anhalten" and aborts the upstream run.
  */
 async function streamed(
   deps: Deps,
@@ -843,45 +897,60 @@ async function streamed(
   request: Request,
 ): Promise<Response> {
   const prepared = await prepareTurn(foundry, client, input);
+  const { chat, token } = prepared;
   const encoder = new TextEncoder();
   const controller = new AbortController();
-  request.signal?.addEventListener('abort', () => controller.abort());
+  let gone = false;
+  const left = () => {
+    if (gone) return;
+    gone = true;
+    if (input.answerId === undefined) controller.abort();
+    else deps.background(watchForStop(client, chat.id, token, controller));
+  };
+  request.signal?.addEventListener('abort', left);
   const body = new ReadableStream<Uint8Array>({
     start(stream) {
       const timer = setTimeout(() => controller.abort(), TURN_MS);
-      const emit = (event: AgentStreamEvent) => {
+      const write = (text: string) => {
         try {
-          stream.enqueue(encoder.encode(sseData(event)));
+          stream.enqueue(encoder.encode(text));
         } catch {
-          // The app has gone (stopped): nothing more to send.
+          // The app has gone: nothing more to send.
         }
       };
-      void streamTurn(deps, foundry, client, input, prepared, controller.signal, emit)
-        .catch((error: unknown) => {
+      // Spec 0075, AC-005: a sign of life, so the app knows a slow answer from a lost connection.
+      const ping = setInterval(() => write(': ping\n\n'), AGENT_PING_MS);
+      const emit = (event: AgentStreamEvent) => write(sseData(event));
+      const answer = streamTurn(deps, foundry, client, input, prepared, controller.signal, emit)
+        .catch((error: unknown): AgentStreamEvent => {
           const code =
             error instanceof HttpError && STREAM_ERRORS.has(error.code)
               ? (error.code as 'ai_unavailable')
               : 'ai_unavailable';
           if (!(error instanceof HttpError) && !controller.signal.aborted)
             console.error('ai_agent_failed', error instanceof Error ? error.name : 'unknown');
-          emit({ type: 'error', error: code });
+          return { type: 'error', error: code };
         })
-        .finally(() => {
-          // AC-024: the chat is free for the next answer, before the app sees the end.
-          void endAnswer(client, prepared.chat.id, prepared.token);
+        .then(async (last) => {
           clearTimeout(timer);
+          clearInterval(ping);
           // A failure mid-stream must not leave the upstream run going (tokens, web searches).
           controller.abort();
+          // AC-024, spec 0075 AC-004: the chat is free for the next answer before the app sees
+          // the end of this one.
+          await endAnswer(client, chat.id, token);
+          // Stopped in the moment it ended: the mark goes too.
+          if (gone) await endAnswer(client, chat.id, stopMark(token));
+          emit(last);
           try {
             stream.close();
           } catch {
             // Already closed by the app.
           }
         });
+      deps.background(answer);
     },
-    cancel() {
-      controller.abort();
-    },
+    cancel: left,
   });
   return new Response(body, {
     status: 200,
@@ -905,7 +974,11 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
   if (input.action === 'status') {
     // AC-024: the other person's send waits while this is true; no Foundry call.
     const chat = await loadChat(client, input.householdId, input.chatId);
-    return { answering: (await rpc(client, 'ai_chat_answering', { chat_id: chat.id })) === true };
+    return { answering: await answering(client, chat.id) };
+  }
+  if (input.action === 'stop') {
+    const chat = await loadChat(client, input.householdId, input.chatId);
+    return { stopped: await stopAnswer(client, chat.id, input.answerId) };
   }
   const foundry = foundryClient(deps, agentConfig(deps.env));
   switch (input.action) {

@@ -195,7 +195,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   weglassen, einmal ohne sie wiederholen). Zusätzlich möglich: eigene Filter-Richtlinie für die Bereitstellung mit
   „Prompt Shields für indirekte Angriffe“ (Webseiten, Dateien) auf „nur markieren“ statt „blockieren“; Jailbreak-Schutz
   für eingetippten Text bleibt an. Gilt für alle Nutzer der Bereitstellung; Enrico entscheidet vor dem Bau.
-- **Entscheidung 7 — OFFEN (REQ-019):** Annahme: die Edge Function schreibt die Antwort zu Ende in die Foundry-
+- **Entscheidung 7 — erledigt 03.12. (geht, siehe Nachweis) (REQ-019):** Annahme: die Edge Function schreibt die Antwort zu Ende in die Foundry-
   Conversation, auch wenn die App die Verbindung verliert, und die App lädt beim Zurückkehren den Chat nach. Ob das
   innerhalb der Laufzeitgrenze der Edge Functions geht, klärt ein Versuch zuerst; sonst gilt nur AC-024.
 - Risiken (Ergänzung): Prompt Shields auf „nur markieren“ lässt eingeschleuste Anweisungen aus Webseiten zum Modell
@@ -203,7 +203,7 @@ Karte), ohne dass man nachfragen muss; gleiche Abfragen stehen nur einmal in den
   Test: Testkatalog 0067 (J1/J2) mit Webseite, die Anweisungen enthält.
 - Aufgaben: [x] 11. REQ-018 Abbrechen/Bearbeiten (AC-018, AC-019). [ ] 12. REQ-017 Quelle weglassen (AC-020), danach
   Entscheidung 6. [x] 13. Links umbrechen, Return am Handy (AC-021, AC-022) – mit der neuen Eingabe aus Aufgabe 2.
-  [ ] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
+  [x] 14. REQ-019 Antwort im Hintergrund (AC-023, AC-024), vorher Versuch zu Entscheidung 7.
 
 ## Nachtrag 30.11.2026 morgens (Enrico, freigegeben)
 
@@ -474,3 +474,18 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
 - Noch offen in AG10 (an Claude übergeben): Aufgabe 9 (Foto-Auswahl, Rezeptseite scrollt nicht, ⋯ der Liste),
   Aufgabe 28 (Langer Chat nach Länge), Aufgabe 29 (Rückwärts blättern, AC-037), Aufgabe 14 (Antwort im Hintergrund,
   Entscheidung 7).
+- AG10, Antwort im Hintergrund (Aufgabe 14, AC-023, AC-024, Entscheidung 7): **Versuch 03.12., geht.** Mit
+  `EdgeRuntime.waitUntil` schreibt die Edge Function die Antwort zu Ende, auch wenn die App die Verbindung nach 1,5 s
+  bzw. 5 s schließt (lokale Edge Runtime 1.79.1, `per_worker`, echter Agent: 500-Wörter-Text und Antwort mit Werkzeugen
+  danach vollständig in der Conversation). Grenzen: eine Antwort dauert höchstens 120 s, die Laufzeitgrenze von Supabase
+  ist 150 s (Free) bzw. 400 s; auf der Vorschau noch einmal prüfen. Weil ein geschlossener Request nun nichts mehr
+  anhält, gibt es die Aktion `stop` mit der Kennung der Antwort (`answerId`, zugleich Schlüssel der Sperre): sie
+  übernimmt die Sperre, die Antwort bemerkt das und bricht ab, erst dann ist der Chat frei (gemessen 0,3 s). 2026.11.7
+  schickt keine `answerId`, dort hält Schließen weiter an. Kein Schema. Die App holt die Antwort nach, sobald der Server
+  nicht mehr antwortet, auch beim Öffnen eines Chats, in dem noch geantwortet wird; sonst „Antwort unterbrochen“ mit
+  „Nochmal senden“ (gleiche Anhänge und Befehle). Negativtests `stop`: abgemeldet 401, fremder Haushalt und fremder Chat
+  403, ungültige oder fehlende Kennung 400, Antwort einer anderen Person bleibt. Tests: `handler.test.ts`,
+  `agent-resume.test.ts`, `rundgang-agent-haenger-0075.spec.ts`. iPhone-Simulator: während der Antwort zum Home-Bildschirm
+  und nach 70 s zurück: vollständig; Safari mitten in der Antwort beendet und neu geöffnet: Antwort steht da.
+- AC-014 (Aufgabe 9): Ursache war der fehlende Scrollbereich des Fensters „Öffnen“; behoben mit Spec 0075 Aufgabe 2
+  (im Simulator vorher nachgestellt, danach geprüft).

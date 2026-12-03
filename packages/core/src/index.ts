@@ -103,5 +103,6 @@ export * from './agent-tools';
 export * from './agent-proposals';
 export * from './agent-apply';
 export * from './agent-markdown';
+export * from './agent-resume';
 export * from './selection';
 export * from './filter-words';

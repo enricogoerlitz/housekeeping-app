@@ -331,6 +331,12 @@ export const AgentSendRequestSchema = z
     householdId: Uuid,
     /** Missing: a new chat. */
     chatId: Uuid.optional(),
+    /**
+     * Spec 0069, REQ-019: the app's own id for this answer. With it the answer is written to its end
+     * when the connection goes (the iPhone app in the background); only `stop` ends it earlier.
+     * Without it (2026.11.7) closing the request stops the answer.
+     */
+    answerId: Uuid.optional(),
     /** Empty only with an attachment (a photo alone is a question too). */
     message: z.string().trim().max(AGENT_LIMITS.message),
     place: AgentPlaceSchema,
@@ -371,10 +377,18 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('purge'), householdId: Uuid }),
   /** Spec 0067, AC-024: whether an answer runs in the chat (another person's send waits). */
   z.strictObject({ action: z.literal('status'), householdId: Uuid, chatId: Uuid }),
+  /** Spec 0069, REQ-019: "Antwort anhalten" of the answer sent with this `answerId`. */
+  z.strictObject({
+    action: z.literal('stop'),
+    householdId: Uuid,
+    chatId: Uuid,
+    answerId: Uuid,
+  }),
 ]);
 
 export const AgentStatusReplySchema = z.strictObject({ answering: z.boolean() });
 export type AgentStatusReply = z.infer<typeof AgentStatusReplySchema>;
+export const AgentStopReplySchema = z.strictObject({ stopped: z.boolean() });
 export type AgentRequest = z.infer<typeof AgentRequestSchema>;
 export type AgentSendRequest = z.infer<typeof AgentSendRequestSchema>;
 
@@ -1104,6 +1118,11 @@ export const AgentStreamEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('error'), error: z.enum(AGENT_STREAM_ERRORS) }),
 ]);
 export type AgentStreamEvent = z.infer<typeof AgentStreamEventSchema>;
+
+/** Spec 0075, REQ-002: how often a quiet stream says that it lives (an SSE comment). */
+export const AGENT_PING_MS = 15_000;
+/** AC-005: a stream without any sign for this long is torn; the app stops waiting for it. */
+export const AGENT_SILENCE_MS = 60_000;
 
 export function sseData(event: AgentStreamEvent): string {
   return `data: ${JSON.stringify(event)}\n\n`;

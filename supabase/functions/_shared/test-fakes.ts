@@ -117,6 +117,7 @@ export function fakeDeps(
     now: () => new Date('2026-11-20T09:30:00Z'),
     // Every name is public unless a test says otherwise.
     resolveDns: async () => ['93.184.215.14'],
+    background: () => undefined,
   };
 }
 

@@ -1890,6 +1890,166 @@ describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
   });
 });
 
+describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', () => {
+  const ANSWER_ID = 'eeeeeeee-0000-4000-8000-000000000001';
+  const OTHER_ANSWER = 'eeeeeeee-0000-4000-8000-000000000002';
+
+  /** The lease of the chat as the database keeps it (private.ai_chat_answers). */
+  function leased(options: { first?: string } = {}) {
+    let holder: string | undefined = options.first;
+    let upstream: AbortSignal | undefined;
+    let model: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const setupResult = setup({
+      rpc: (fn, args) => {
+        if (fn === 'begin_ai_chat_answer') {
+          if (holder !== undefined) return { data: false, error: null };
+          holder = String(args.token);
+          return { data: true, error: null };
+        }
+        if (fn === 'end_ai_chat_answer') {
+          if (holder === args.token) holder = undefined;
+          return { data: null, error: null };
+        }
+        if (fn === 'ai_chat_answering') return { data: holder !== undefined, error: null };
+        return { data: true, error: null };
+      },
+      state: {
+        // The model writes when the test says so, and stops when its request is aborted.
+        stream: () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                model = controller;
+                upstream?.addEventListener('abort', () =>
+                  controller.error(new DOMException('aborted', 'AbortError')),
+                );
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      },
+    });
+    const { deps } = setupResult;
+    const work: Promise<unknown>[] = [];
+    deps.background = (task) => {
+      work.push(task);
+    };
+    const fetch = deps.fetch;
+    deps.fetch = (input, init) => {
+      if (String(input).endsWith('/openai/v1/responses') && init?.method === 'POST')
+        upstream = init.signal ?? undefined;
+      return fetch(input, init);
+    };
+    return {
+      ...setupResult,
+      work,
+      holder: () => holder,
+      aborted: () => upstream?.aborted,
+      /** The model's whole answer, at once. */
+      finish: async () => {
+        await vi.waitFor(() => expect(model).toBeDefined());
+        for (const event of turnEvents(false))
+          model?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+        model?.close();
+      },
+      started: () => vi.waitFor(() => expect(model).toBeDefined()),
+    };
+  }
+
+  const stop = (over: Record<string, unknown> = {}, options = {}) =>
+    post(
+      {
+        action: 'stop',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        answerId: ANSWER_ID,
+        ...over,
+      },
+      options,
+    );
+
+  it('AC-023: the app gone mid-answer, the answer is written to its end and the chat is free again', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    expect(run.holder()).toBe(ANSWER_ID);
+    await response.body?.cancel();
+    expect(run.aborted()).toBe(false);
+    await run.finish();
+    expect(run.work.length).toBeGreaterThan(0);
+    await Promise.all(run.work);
+    expect(rpcNames(run.client).filter((fn) => fn === 'record_ai_chat_turn')).toHaveLength(2);
+    expect(run.holder()).toBeUndefined();
+  });
+
+  it('a client without an answerId (2026.11.7) still stops the answer by closing the request', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID }), run.deps);
+    await run.started();
+    await response.body?.cancel();
+    expect(run.aborted()).toBe(true);
+    await vi.waitFor(() => expect(run.holder()).toBeUndefined());
+  });
+
+  it('"stop" ends the answer of the app that left: the model run is aborted and the chat free when it replies', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    await response.body?.cancel();
+    const reply = await handler(stop(), run.deps);
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual({ stopped: true });
+    expect(run.aborted()).toBe(true);
+    expect(run.holder()).toBeUndefined();
+  });
+
+  it('"stop" of an answer that is over replies at once; one of another person stays', async () => {
+    const over = leased();
+    expect(await (await handler(stop(), over.deps)).json()).toEqual({ stopped: false });
+    const other = leased({ first: OTHER_ANSWER });
+    expect(await (await handler(stop(), other.deps)).json()).toEqual({ stopped: false });
+    expect(other.holder()).toBe(OTHER_ANSWER);
+  });
+
+  it('"stop": signed out 401, a foreign household or chat 403, an invalid id 400; the answer goes on', async () => {
+    const run = leased({ first: ANSWER_ID });
+    expect((await handler(stop({}, { jwt: ANON_JWT }), run.deps)).status).toBe(401);
+    expect((await handler(stop({ householdId: FOREIGN_HOUSEHOLD }), run.deps)).status).toBe(403);
+    expect((await handler(stop({ answerId: 'x' }), run.deps)).status).toBe(400);
+    expect((await handler(stop({ answerId: undefined }), run.deps)).status).toBe(400);
+    expect(run.holder()).toBe(ANSWER_ID);
+    const foreign = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+    expect((await handler(stop(), foreign.deps)).status).toBe(403);
+    expect(rpcNames(foreign.client)).not.toContain('end_ai_chat_answer');
+  });
+
+  it('spec 0075, AC-004: the chat is free before the app hears "done", so the next message goes at once', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.finish();
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('{"type":"done"}')) text += decoder.decode((await reader.read()).value);
+    expect(run.holder()).toBeUndefined();
+  });
+
+  it('spec 0075, AC-005: a quiet stream says every 15 s that it lives', async () => {
+    vi.useFakeTimers();
+    try {
+      const run = leased();
+      const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+      const reader = response.body!.getReader();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(': ping\n\n');
+      await reader.cancel();
+      await vi.advanceTimersByTimeAsync(120_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('ai-agent: quota per answer and tool run (spec 0067, REQ-015)', () => {
   it('an answer costs 5, every further model run after tools 1 more', async () => {
     const { deps, client } = setup({
