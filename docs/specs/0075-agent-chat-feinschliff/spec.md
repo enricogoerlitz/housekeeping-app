@@ -237,13 +237,32 @@ Fotos gehen nicht mit. Die Karte lässt sich bis zur ersten Nachricht ändern. A
 6. Der Hinweis kommt ab 30 Nachrichten, 150.000 Zeichen (Spec 0069, Entscheidung 8) oder 40 Fotos im Chat.
 7. Der Agent nennt nur die Stellen der Anweisungen, den Wortlaut setzt die Function aus der Conversation ein. So kann das
    Modell sie nicht umformulieren. Die Übergabe kostet einen Lauf.
-8. OFFEN: Tageskontingent je Person. 200 Einheiten reichen für 100 Rezepte nur knapp (5 je Antwort, 1 je Entwurf und je
-   weiterem Lauf). Vorschlag 1.000, mit den Migrationen der Gruppe 2. Bis Enrico entscheidet, bleibt es bei 200.
+8. Kein Tageskontingent: es entfällt ganz (Enrico, 03.12., REQ-019).
 
 **Risiko:** Text aus Fotos oder Webseiten könnte als „Anweisung“ in die Übergabe rutschen. Übernommen wird nur, was in
 einer eigenen Textnachricht von Enrico oder Nadja steht (Test: Anweisung in einem Foto kommt nicht in die Karte).
 
 - [ ] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt
+
+## Nachtrag 03.12.2026 (Enrico, freigegeben): keine Tagesbegrenzungen
+
+**REQ-019 — Keine Tageslimits in der App.** Das Kontingent von 200 KI-Einheiten je Person und Tag und das der Sprache (20)
+entfallen samt Zähler, Meldungen und Texten. Kosten überwacht Enrico über sein Azure-Budget. Ersetzt Spec 0067
+Entscheidung 41 und das KI-Kontingent aller älteren Specs. Was je Aktion schützt, bleibt: Runden und Aufrufe je Antwort,
+eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
+
+- AC-042: Angenommen eine Person hat heute schon mehr als 200 Einheiten verbraucht · Wenn sie den Agent, die KI-Felder oder
+  das Diktat benutzt · Dann antwortet alles wie beim ersten Mal, ohne Kontingent-Hinweis
+- AC-043: Angenommen Azure antwortet „zu viele Anfragen“ (429) · Wenn der Agent antwortet · Dann steht dort, dass der Dienst
+  gerade ausgelastet ist, nicht, dass ein Tageslimit erreicht wäre
+- AC-044: Angenommen jemand ist nicht angemeldet oder in keinem Haushalt · Wenn eine KI-Function gerufen wird · Dann lehnt
+  sie weiter ab (die Anmeldeprüfung hing bisher auch am Kontingent)
+
+9. Erst hören die Edge Functions auf zu zählen, die Datenbank-Funktion bleibt für die noch laufende Version stehen. Nach
+   dem Release entfernt eine Rückbau-Migration `consume_ai_quota`, `private.ai_usage` und den Job `purge-ai-usage`.
+
+- [ ] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
+- [ ] 11. Rückbau-Migration nach dem Release
 
 ## Nachweis
 
