@@ -41,6 +41,10 @@ test('AC-003: a second tap on "Speichern" does not open the editor again', async
     await page.waitForTimeout(500);
     await tid(page, 'recipe-edit').click();
     await expect(tid(page, 'recipe-edit-save')).toBeVisible();
+    // "Abbrechen" is no second tap: ✎ opens at once again.
+    await tid(page, 'recipe-edit-cancel').click();
+    await tid(page, 'recipe-edit').click();
+    await expect(tid(page, 'recipe-edit-save')).toBeVisible();
   } finally {
     await deleteTestHousehold(household.id);
   }
