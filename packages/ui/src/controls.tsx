@@ -1007,6 +1007,11 @@ function onAppleTouch(): boolean {
   );
 }
 
+/** The app from the home screen of an iPhone or iPad (`standalone` is Safari's own property). */
+function installedOnAppleTouch(): boolean {
+  return onAppleTouch() && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /** A finger that moved this far is scrolling, not tapping. */
 const TAP_SLOP = 10;
 
@@ -1017,11 +1022,18 @@ const TAP_SLOP = 10;
  * itself with `preventScroll` (inside the tap, so the keyboard opens): the page stays where it is
  * and only the keyboard moves. The cursor goes to the end of the text, as a chat app does; once
  * the field has it, taps place it natively.
+ *
+ * Spec 0073: the same for a field of a window in the installed app. iOS scrolled the page by 338 pt
+ * there while the window rode up onto the keyboard, and the app setting it back threw the window
+ * down to the middle of the screen for a tenth of a second ("Notiz" in "Reise eintragen").
  */
 function useTapFocusInPlace(field: { current: unknown }, active: boolean) {
   useEffect(() => {
     const node = field.current;
-    if (!active || !onAppleTouch() || !(node instanceof HTMLTextAreaElement)) return;
+    if (!active || !onAppleTouch()) return;
+    if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) return;
+    // The common base type: it knows the touch events.
+    const target: HTMLElement = node;
     let start: { x: number; y: number } | undefined;
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -1038,13 +1050,14 @@ function useTapFocusInPlace(field: { current: unknown }, active: boolean) {
       event.preventDefault();
       node.focus({ preventScroll: true });
       const end = node.value.length;
-      node.setSelectionRange(end, end);
+      // Some kinds of input (e-mail, number) have no selection to set and throw.
+      if (node.selectionStart !== null) node.setSelectionRange(end, end);
     };
-    node.addEventListener('touchstart', onStart, { passive: true });
-    node.addEventListener('touchend', onEnd, { passive: false });
+    target.addEventListener('touchstart', onStart, { passive: true });
+    target.addEventListener('touchend', onEnd, { passive: false });
     return () => {
-      node.removeEventListener('touchstart', onStart);
-      node.removeEventListener('touchend', onEnd);
+      target.removeEventListener('touchstart', onStart);
+      target.removeEventListener('touchend', onEnd);
     };
   }, [field, active]);
 }
@@ -1116,7 +1129,8 @@ export function TextField(props: TextFieldProps) {
     autoComplete: props.autoComplete,
   });
   const words = autofill.disguise && onAppleTouch() ? disguiseContactWords : unchanged;
-  useTapFocusInPlace(own, composer === true);
+  const inWindow = claimFocus !== undefined;
+  useTapFocusInPlace(own, composer === true || (inWindow && installedOnAppleTouch()));
   useLayoutEffect(() => {
     const node = own.current as unknown;
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;

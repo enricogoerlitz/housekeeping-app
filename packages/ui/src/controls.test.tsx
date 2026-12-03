@@ -17,6 +17,7 @@ import {
   keyboardFocusRing,
   keyboardFocused,
 } from './controls';
+import { SheetFocusContext } from './sheet-focus';
 import { ThemeProvider } from './theme-context';
 import { DEFAULT_THEME_ID, getTheme } from './themes';
 import { pointer } from '../test/setup';
@@ -876,6 +877,36 @@ describe('TextField', () => {
         changedTouches: [finger(100, 800)],
       });
       expect(fireEvent.touchEnd(input, { changedTouches: [finger(100, 700)] })).toBe(true);
+    });
+
+    it('spec 0073: in the installed app a tapped field of a window takes the cursor in place, elsewhere Safari does it', () => {
+      asIPhone();
+      const tap = (id: string) => {
+        const input = screen.getByTestId(id);
+        const point = { identifier: 0, force: 1, clientX: 9, clientY: 9, pageX: 9, pageY: 9 };
+        const touches = [{ ...point, target: input }];
+        fireEvent.touchStart(input, { touches, changedTouches: touches });
+        return fireEvent.touchEnd(input, { changedTouches: touches });
+      };
+      const field = (id: string) => (
+        <TextField label={id} value="Mallorca" onChangeText={() => undefined} testID={id} />
+      );
+      const inWindow = (id: string) => (
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          {field(id)}
+        </SheetFocusContext.Provider>
+      );
+      const safari = render(inWindow('safari'));
+      expect(tap('safari')).toBe(true);
+      safari.unmount();
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      render(inWindow('note'));
+      expect(tap('note')).toBe(false);
+      expect(document.activeElement).toBe(screen.getByTestId('note'));
+      expect((screen.getByTestId('note') as HTMLInputElement).selectionStart).toBe(8);
+      render(field('page'));
+      expect(tap('page')).toBe(true);
+      Reflect.deleteProperty(navigator, 'standalone');
     });
 
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {
