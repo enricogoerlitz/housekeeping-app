@@ -1,8 +1,10 @@
 import {
   createAndPlanActivity,
   createAndPlanRecipe,
+  createAndPlanRecipePage,
   createAndPlanRestaurant,
   defaultEaterIds,
+  setRecipePhoto,
   useActivitiesById,
   useRecipesById,
   useRestaurantsById,
@@ -10,6 +12,10 @@ import {
 } from '@housekeeping/api';
 import {
   addEntryDate,
+  draftImageContext,
+  fillPageDraft,
+  newRecipe,
+  pageDraft,
   type AddEntryAction,
   type AddEntryChoice,
   type AddEntryState,
@@ -17,8 +23,8 @@ import {
   type ISODate,
   type RecipeKind,
 } from '@housekeeping/core';
-import { Button, Stack, Text, type SheetAction } from '@housekeeping/ui';
-import type { Dispatch } from 'react';
+import { Button, Notice, Stack, Text, toast, type SheetAction } from '@housekeeping/ui';
+import { useState, type Dispatch } from 'react';
 import { View } from 'react-native';
 
 import {
@@ -26,6 +32,8 @@ import {
   savePhotoChoice,
   useActivityForm,
 } from '@/features/activities/activity-form';
+import { startPhotoSuggestions } from '@/features/recipes/ai-draft';
+import { useDraftInput } from '@/features/recipes/ai-fill';
 import { NewRecipeFields } from '@/features/recipes/recipe-form';
 import {
   RestaurantFormFields,
@@ -34,6 +42,9 @@ import {
 } from '@/features/restaurants/restaurant-form';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
+import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
+import { useRecipeWebFill } from '@/features/web-search/recipe-web-fill';
+import type { WebTake } from '@/features/web-search/web-search-panel';
 
 import { ZusatzField } from './add-entry-details';
 
@@ -60,6 +71,13 @@ export function useAddEntryCreate(options: {
   const restaurantForm = useRestaurantForm();
   const activityForm = useActivityForm();
   const date = addEntryDate(state);
+  const draftInput = useDraftInput();
+  // Spec 0076, REQ-013: the recipe found on the web, saved with "Anlegen und einplanen".
+  const [webRecipe, setWebRecipe] = useState<WebTake>();
+  const takeWebRecipe = (taken: WebTake | undefined) => {
+    setWebRecipe(taken);
+    if (taken?.recipe) dispatch({ type: 'setNewTitle', title: taken.recipe.draft.title });
+  };
 
   /** Where and for whom something new is planned: everyone at home that day. */
   const planSlot = (): PlanSlotInput => ({
@@ -78,7 +96,8 @@ export function useAddEntryCreate(options: {
     }
     const create = () => {
       try {
-        createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot());
+        if (kind === 'recipe' && webRecipe?.recipe) saveWebRecipe(webRecipe, title);
+        else createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot());
       } catch (caught) {
         dispatch({ type: 'newTitleFailed', error: errorMessage(caught, FAILED_MESSAGE) });
         return;
@@ -99,6 +118,35 @@ export function useAddEntryCreate(options: {
       },
       openLabel: 'Auswählen',
     });
+  };
+
+  /** The whole recipe of the page, with its photo like "Übernehmen" in the window "Neu". */
+  const saveWebRecipe = (taken: WebTake, title: string) => {
+    const reply = taken.recipe;
+    if (!reply) return;
+    const recipe = newRecipe({
+      id: crypto.randomUUID(),
+      kind: 'recipe',
+      title,
+      servings: reply.draft.servings,
+      createdAt: new Date().toISOString(),
+    });
+    createAndPlanRecipePage(
+      fillPageDraft(pageDraft(recipe, []), { ...draftInput(reply), title }, () =>
+        crypto.randomUUID(),
+      ),
+      planSlot(),
+    );
+    if (taken.photoChoice === 'source' && taken.photo) {
+      void setRecipePhoto(recipe.id, taken.photo).catch((caught: unknown) =>
+        toast.show({ message: errorMessage(caught, FAILED_MESSAGE) }),
+      );
+    } else if (taken.photoChoice === 'ai') {
+      startPhotoSuggestions(recipe.id, {
+        prompt: taken.imageWish ?? title,
+        context: draftImageContext(reply.draft),
+      });
+    }
   };
 
   const saveNewRestaurant = async () => {
@@ -169,7 +217,16 @@ export function useAddEntryCreate(options: {
     dispatch({ type: 'startCreating', kind });
   };
 
-  return { restaurantForm, activityForm, saveNewRecipe, saveNewRestaurant, saveNewActivity, start };
+  return {
+    restaurantForm,
+    activityForm,
+    webRecipe,
+    takeWebRecipe,
+    saveNewRecipe,
+    saveNewRestaurant,
+    saveNewActivity,
+    start,
+  };
 }
 
 export type AddEntryCreate = ReturnType<typeof useAddEntryCreate>;
@@ -192,66 +249,144 @@ function NewHeading(props: { title: string; onBack: () => void }) {
   );
 }
 
-/** The form of the kind being created. */
-export function AddEntryCreateBody(props: {
+interface CreateBodyProps {
   state: AddEntryState;
   dispatch: Dispatch<AddEntryAction>;
   create: AddEntryCreate;
   onChoose: (choice: AddEntryChoice) => void;
-}) {
-  const { state, dispatch, create } = props;
-  const { creating } = state;
-  const back = () => dispatch({ type: 'stopCreating' });
-  if (creating === 'recipe' || creating === 'collection') {
-    return (
-      <Stack gap={12}>
-        <NewHeading
-          title={creating === 'collection' ? 'Neue Sammlung' : 'Neues Rezept'}
-          onBack={back}
-        />
-        <NewRecipeFields
-          title={state.newTitle}
-          onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
-          error={state.newTitleError}
-          onSubmit={() => create.saveNewRecipe(creating)}
-          autoFocus
-          servings={{
-            value: state.newServings,
-            onChange: (servings) => dispatch({ type: 'setNewServings', servings }),
-          }}
-          kind={creating}
-        />
-      </Stack>
-    );
-  }
-  if (creating === 'restaurant') {
-    return (
-      <Stack gap={12}>
-        <NewHeading title="Neues Restaurant" onBack={back} />
-        <RestaurantFormFields
-          form={create.restaurantForm}
-          focus="name"
-          openLabel="Auswählen"
-          onOpenExisting={(chosen) => props.onChoose({ kind: 'restaurant', restaurant: chosen })}
-        />
-      </Stack>
-    );
-  }
-  if (creating === 'activity') {
-    return (
-      <Stack gap={12}>
-        <NewHeading title="Neue Aktivität" onBack={back} />
-        <ActivityFormFields
-          form={create.activityForm}
-          autoFocus
-          openLabel="Auswählen"
-          onOpenExisting={(chosen) => props.onChoose({ kind: 'activity', activity: chosen })}
-        />
-        <ZusatzField state={state} dispatch={dispatch} />
-      </Stack>
-    );
-  }
+}
+
+/** The form of the kind being created; each searches the web from its name (spec 0076, REQ-013). */
+export function AddEntryCreateBody(props: CreateBodyProps) {
+  const { creating } = props.state;
+  if (creating === 'recipe') return <NewRecipe {...props} />;
+  if (creating === 'collection') return <NewCollection {...props} />;
+  if (creating === 'restaurant') return <NewRestaurant {...props} />;
+  if (creating === 'activity') return <NewActivity {...props} />;
   return null;
+}
+
+function NewCollection({ state, dispatch, create }: CreateBodyProps) {
+  return (
+    <Stack gap={12}>
+      <NewHeading title="Neue Sammlung" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewRecipeFields
+        title={state.newTitle}
+        onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
+        error={state.newTitleError}
+        onSubmit={() => create.saveNewRecipe('collection')}
+        autoFocus
+        servings={{
+          value: state.newServings,
+          onChange: (servings) => dispatch({ type: 'setNewServings', servings }),
+        }}
+        kind="collection"
+      />
+    </Stack>
+  );
+}
+
+function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
+  const web = useRecipeWebFill({
+    title: state.newTitle,
+    onTake: create.takeWebRecipe,
+    testID: 'add-entry-recipe-web',
+  });
+  const { webRecipe } = create;
+  return (
+    <Stack gap={12}>
+      <NewHeading title="Neues Rezept" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewRecipeFields
+        title={state.newTitle}
+        onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
+        error={state.newTitleError}
+        onSubmit={() => create.saveNewRecipe('recipe')}
+        titleAction={web.titleButton}
+        onTitleSearch={web.searchTitle}
+        autoFocus
+        // The amounts of the page belong to its own portions.
+        servings={
+          webRecipe
+            ? undefined
+            : {
+                value: state.newServings,
+                onChange: (servings) => dispatch({ type: 'setNewServings', servings }),
+              }
+        }
+        kind="recipe"
+      />
+      {webRecipe ? (
+        <Notice
+          icon="circle-check"
+          text={`Mit Zutaten und Schritten von ${webRecipe.card.source}`}
+          action={
+            <Button
+              label="Entfernen"
+              variant="link"
+              size="sm"
+              onPress={() => create.takeWebRecipe(undefined)}
+              testID="add-entry-recipe-web-remove"
+            />
+          }
+          testID="add-entry-recipe-web-taken"
+        />
+      ) : null}
+      {web.window}
+    </Stack>
+  );
+}
+
+function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
+  const form = create.restaurantForm;
+  const web = usePlaceWebFill({
+    kind: 'restaurant',
+    name: form.name,
+    hasPhoto: false,
+    onApply: form.applyWeb,
+    onLink: form.changeLink,
+    testID: 'restaurant-web',
+  });
+  return (
+    <Stack gap={12}>
+      <NewHeading title="Neues Restaurant" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <RestaurantFormFields
+        form={form}
+        focus="name"
+        nameAction={web.nameButton}
+        onNameSearch={web.searchName}
+        openLabel="Auswählen"
+        onOpenExisting={(chosen) => onChoose({ kind: 'restaurant', restaurant: chosen })}
+      />
+      {web.windows}
+    </Stack>
+  );
+}
+
+function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
+  const form = create.activityForm;
+  const web = usePlaceWebFill({
+    kind: 'activity',
+    name: form.name,
+    hasPhoto: false,
+    onApply: form.applyWeb,
+    onLink: form.changeLink,
+    testID: 'activity-web',
+  });
+  return (
+    <Stack gap={12}>
+      <NewHeading title="Neue Aktivität" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <ActivityFormFields
+        form={form}
+        autoFocus
+        nameAction={web.nameButton}
+        onNameSearch={web.searchName}
+        openLabel="Auswählen"
+        onOpenExisting={(chosen) => onChoose({ kind: 'activity', activity: chosen })}
+      />
+      <ZusatzField state={state} dispatch={dispatch} />
+      {web.windows}
+    </Stack>
+  );
 }
 
 /** "Anlegen und einplanen" / "Anlegen und vormerken" of the kind being created. */

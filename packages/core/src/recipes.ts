@@ -15,6 +15,19 @@ import type {
   RecipeStep,
 } from './types';
 
+/**
+ * The articles of these ingredients that are "Neu aus Rezepten" (spec 0076, REQ-010), once each in
+ * the order of the ingredients.
+ */
+export function articlesToReview(
+  ingredients: readonly Pick<RecipeIngredient, 'articleId'>[],
+  articlesById: Readonly<Record<Id, Pick<Article, 'needsReview'> | undefined>>,
+): Id[] {
+  return [...new Set(ingredients.map((ingredient) => ingredient.articleId))].filter(
+    (id) => articlesById[id]?.needsReview === true,
+  );
+}
+
 export {
   chooseVariant,
   defaultVariantId,

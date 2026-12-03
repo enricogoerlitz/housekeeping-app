@@ -9,6 +9,7 @@ import {
 import {
   addPastedRows,
   addVariant,
+  articlesToReview,
   chooseRowArticle,
   groupIngredients,
   groupProblem,
@@ -44,6 +45,7 @@ import {
   List,
   ListRow,
   Menu,
+  Notice,
   ReorderList,
   Row,
   Stack,
@@ -148,6 +150,11 @@ function IngredientsRead(props: {
   // ⋯ → "Artikel bearbeiten" (spec 0007, AC-007) and, from there, "Zusammenführen" (REQ-007).
   const [articleFor, setArticleFor] = useState<Id | undefined>();
   const [merging, setMerging] = useState<{ sourceId: Id; targetId: Id } | undefined>();
+  // Spec 0076, REQ-010: the new articles one after the other; "Passt so" leads to the next.
+  const unreviewed = articlesToReview(recipe.ingredients, articlesById);
+  const [reviewing, setReviewing] = useState(false);
+  if (reviewing && unreviewed.length === 0) setReviewing(false);
+  const reviewId = reviewing ? unreviewed[0] : undefined;
   const ingredients = ingredientsForVariant(recipe, variantId);
   const factor = props.servings / recipe.servings;
   const nameOf = (ingredient: RecipeIngredient) => articlesById[ingredient.articleId]?.name ?? '';
@@ -209,6 +216,24 @@ function IngredientsRead(props: {
 
   return (
     <>
+      {unreviewed.length > 0 ? (
+        <View style={{ marginBottom: 12 }}>
+          <Notice
+            icon="circle-alert"
+            text={`${unreviewed.length === 1 ? '1 Artikel' : `${unreviewed.length} Artikel`} neu aus Rezepten – stimmen Name, Bereich und Ernährung?`}
+            action={
+              <Button
+                label="Prüfen"
+                variant="link"
+                size="sm"
+                onPress={() => setReviewing(true)}
+                testID="recipe-review-articles"
+              />
+            }
+            testID="recipe-needs-review"
+          />
+        </View>
+      ) : null}
       {recipe.variants.length > 0 && variantId ? (
         <View testID="variant-select" style={{ marginBottom: 12 }}>
           <ChoiceChips
@@ -377,6 +402,18 @@ function IngredientsRead(props: {
         <IngredientsPasteSheet
           onPaste={(rows) => saveAdded(addPastedRows(adding.base, rows), adding.base)}
           onClose={() => setAdding(undefined)}
+        />
+      ) : null}
+      {reviewId ? (
+        <ArticleSheet
+          key={reviewId}
+          visible
+          articleId={reviewId}
+          onClose={() => setReviewing(false)}
+          onMerge={(targetId) => {
+            setMerging({ sourceId: reviewId, targetId });
+            setReviewing(false);
+          }}
         />
       ) : null}
       {articleFor ? (
