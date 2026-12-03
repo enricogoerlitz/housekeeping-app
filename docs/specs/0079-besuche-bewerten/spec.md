@@ -104,20 +104,21 @@ Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
 
 ## Risiken
 
-| Risiko                                       | Gegenmaßnahme                                                                                                                                                | Test               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Bewerten für andere oder in fremdem Haushalt | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon  |
-| Bewerten, ohne dabei gewesen zu sein         | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig     |
-| Besuch gelöscht, Rückgängig verliert Sterne  | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration |
-| Zwei Geräte bewerten zugleich                | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration        |
-| Rückgängig schiebt fremde Sterne unter       | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP              |
-| Haushalt löschen scheitert am neuen Trigger  | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP              |
-| Gelöschter Besuch, anderes Mal noch offen    | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                  |
+| Risiko                                                                              | Gegenmaßnahme                                                                                                                                                | Test               |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Bewerten für andere oder in fremdem Haushalt                                        | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon  |
+| Bewerten, ohne dabei gewesen zu sein                                                | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig     |
+| Besuch gelöscht, Rückgängig verliert Sterne                                         | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration |
+| Zwei Geräte bewerten zugleich                                                       | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration        |
+| Rückgängig schiebt fremde Sterne unter                                              | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP              |
+| 2026.11.7 kennt die neue Tabelle nicht: ihr Abgleich bricht bei Zeilen ohne `id` ab | `visit_ratings.id` (erzeugt, „Eintrag:Person“)                                                                                                               | pgTAP              |
+| Haushalt löschen scheitert am neuen Trigger                                         | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP              |
+| Gelöschter Besuch, anderes Mal noch offen                                           | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                  |
 
 ## Umsetzung
 
-- [ ] 1. Migration mit RLS, Sync, pgTAP (`db-change`)
-- [ ] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
-- [ ] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
-- [ ] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
+- [x] 1. Migration mit RLS, Sync, pgTAP (`db-change`)
+- [x] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
+- [x] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
+- [x] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
