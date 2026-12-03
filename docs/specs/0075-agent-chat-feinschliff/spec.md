@@ -202,7 +202,7 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [x] 4. Befehl, Menü, Feld, Kopf, Start (AC-015–AC-020)
 - [x] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
 - [x] 6. Anhänge (AC-025–AC-028)
-- [ ] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
+- [x] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
 - [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
 
@@ -288,8 +288,8 @@ Darstellung bleibt unsere. Nur online, wie die Nachrichten selbst.
 
 10. `OFFEN` (Wahl des Agents): 17/27 pt auch am Desktop. ChatGPT, Gemini und Claude setzen dort grob 16 px auf 24 bis 28 px
     (Erfahrungswerte, nicht nachgemessen).
-11. `OFFEN`: Am Desktop steht der Antworttext links in der 848 px breiten Chatspalte, das Eingabefeld ist 680 px breit und
-    mittig. Bündig wären beide mit einer Chatspalte von 680 px; dann hätten Karten und Tabellen weniger Platz.
+11. Am Desktop stehen Kopf, Nachrichten, Karten und Eingabefeld in einer Spalte von 680 px mit denselben Kanten, auch neben
+    einem Eintrag und bei 400 px (REQ-016). Breite Tabellen und Karussells scrollen darin.
 12. `OFFEN`: Die Systemschriftgröße wirkt im Web nur auf den Text im Chat, der Rest der App bleibt bei seinen Pixeln.
 13. `OFFEN`: Nicht dabei sind Formeln, Fußnoten, Syntaxfarben im Code und ein eigener Kopierknopf an Code oder Tabelle.
 
@@ -396,3 +396,11 @@ rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-age
 - AC-028: PDF mit Symbol und Name; nach dem Neuladen steht nur „2 Anhänge“, weil Foundry die Dateien nicht zurückgibt.
 - OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8). Ein Link zu einem Chat eines anderen
   eigenen Haushalts als dem aktiven zeigt „Chat nicht gefunden“.
+
+**Aufgabe 7 (03.12.2026).** Tests: `rundgang-agent-desktop-0075.spec.ts` (3, alle vorher rot), `split-handle.test.tsx` (5).
+
+- AC-029, AC-030: wie beschrieben. Der Griff geht auch mit ← und →. Ist für beide kein Platz (unter 820 px), behält der
+  Eintrag 420 px und der Chat wird schmaler. Die Breite liegt in den Geräteeinstellungen.
+- Entscheidung 11, gemessen bei 1600 px mit echtem Agenten, hell und dunkel: allein 588–1268, neben dem Eintrag 308–988, bei
+  400 px 292–620, jeweils gleich für Nachrichten und Feld. Unter 560 px Chatbreite zeigt der Kopf Symbole statt Knöpfen mit
+  Text.
