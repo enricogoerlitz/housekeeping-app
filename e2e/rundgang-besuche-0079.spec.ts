@@ -10,9 +10,9 @@ import {
   goOffline,
   openInHousehold,
   rpc,
+  supabaseFetch,
   test,
   tid,
-  toastMessage,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -32,12 +32,10 @@ test('AC-001 to AC-011: two visits of "Mario", rated on the overview and in "Bes
   const token = await accessToken('enrico');
   const [mario, first, second, hers] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   try {
-    const created = await rpc<{ households: Record<string, unknown> }>(token, 'sync_pull', {
-      p_request: { households: { [household.id]: { full: true } } },
-    });
-    const rows = (created as unknown as { small: { households: Record<string, unknown>[] } }).small
-      .households;
-    const slots = rows.find((row) => row.id === household.id)?.meal_slots as { id: string }[];
+    const pulled = await rpc<{
+      small: { households: { id: string; meal_slots: { id: string }[] }[] };
+    }>(token, 'sync_pull', { p_request: { households: {} } });
+    const slots = pulled.small.households.find((row) => row.id === household.id)?.meal_slots ?? [];
     const visit = (id: string, offset: number, eaters: string[] = []) => ({
       kind: 'insert',
       table: 'meal_plan_entries',
@@ -90,27 +88,34 @@ test('AC-001 to AC-011: two visits of "Mario", rated on the overview and in "Bes
     await page.goto('/erleben?ansicht=restaurants');
     await expect(tid(page, `restaurant-${mario}-stars`)).toHaveText('4,0', SYNC);
 
-    // AC-010, AC-011: the entry goes, "Du 4" stays; "Rückgängig" brings the stars back.
-    await page.goto(`/kalender?tag=${day(-1)}`);
-    await tid(page, `entry-${second}`).click();
-    await tid(page, 'entry-remove').click();
-    await expect(toastMessage(page)).toBeVisible();
-    await page.getByRole('button', { name: 'Rückgängig' }).click();
-    await expect(tid(page, `entry-${second}`)).toBeVisible(SYNC);
-    await page.goto(`/restaurant/${mario}`);
-    await expect(tid(page, 'restaurant-history-0-stars')).toHaveAttribute(
-      'aria-valuenow',
-      '4',
-      SYNC,
-    );
-    await expect(tid(page, 'restaurant-average')).toHaveText('4,0');
-
     // Offline: to read, not to change.
+    await page.goto(`/restaurant/${mario}`);
+    await expect(tid(page, 'restaurant-history-0-stars')).toBeVisible(SYNC);
     await goOffline(page);
     await expect(tid(page, 'restaurant-history-0-stars')).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator(`[data-testid="restaurant-average"]${ACTIVE}`)).toHaveText('4,0');
+    await page.context().setOffline(false);
+
+    // AC-011: the entry goes with its stars, "Du 4" stays. Deleting asks first and has no
+    // "Rückgängig" (spec 0036, REQ-012); AC-010 is proven in commands-visits.backend.test.ts,
+    // visits.integration.test.ts and visit_ratings.test.sql.
+    await page.goto(`/kalender?tag=${day(-1)}`);
+    await tid(page, `entry-${second}`).click();
+    await tid(page, 'entry-remove').click();
+    await tid(page, 'confirm-remove-entry-confirm').click();
+    await expect(tid(page, `entry-${second}`)).toHaveCount(0);
+    await page.goto(`/restaurant/${mario}`);
+    await expect(tid(page, 'restaurant-stars')).toHaveAttribute('aria-valuenow', '4', SYNC);
+    await expect(tid(page, 'restaurant-average')).toHaveText('4,0');
+    await expect(tid(page, 'restaurant-history-2')).toHaveCount(0);
   } finally {
     await page.context().setOffline(false);
+    // delete_household needs the last member.
+    await supabaseFetch('/rest/v1/rpc/remove_member', {
+      method: 'POST',
+      token,
+      body: { household_id: household.id, profile_id: seedIds['m-nadja'] },
+    });
     await deleteTestHousehold(household.id);
   }
 });

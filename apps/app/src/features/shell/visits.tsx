@@ -176,7 +176,11 @@ function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: strin
   // Under the row's text: its icon and gap, plus the side padding a ListRow has.
   const side = theme.shape.list === 'hairline' ? 0 : 14;
   return (
-    <Row gap={20} wrap style={{ paddingLeft: side + 32, paddingRight: side, paddingBottom: 10 }}>
+    <Row
+      gap={20}
+      wrap
+      style={{ paddingLeft: side + 32, paddingRight: side, paddingBottom: 10, rowGap: 0 }}
+    >
       {rows.map((row) => (
         <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
           <Text variant="small" color="muted">

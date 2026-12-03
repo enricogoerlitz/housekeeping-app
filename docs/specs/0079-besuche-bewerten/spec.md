@@ -89,6 +89,9 @@ Beim Bauen entschieden, bitte prüfen (je `OFFEN`):
 
 - Solange die Bewertung am Eintrag aus einem Besuch übernommen ist, folgt sie ihm: Ändert man den Besuch, ändert sie sich
   mit; löscht man dort die eigenen Sterne, geht sie mit. Nur beim Löschen des Kalendereintrags bleibt sie (REQ-006).
+- AC-010 setzt ein „Rückgängig“ nach dem Löschen voraus. Die Oberfläche hat dort keins: Jede Löschaktion fragt stattdessen
+  vorher (Spec 0036, REQ-012). Server und Gerät bringen die Sterne zurück, sobald der Eintrag zurückkommt; einen Knopf
+  dafür hat diese Spec nicht eingebaut. Soll es ihn wieder geben?
 - „Gekocht“ listet auch die Male, an denen das Rezept in einer geplanten Sammlung stand („mit „Grillabend““), wie „Zuletzt
   gekocht“ sie zählt; Sterne gibt es dort keine, sie gehören der Sammlung.
 - An Aktivitäten heißt der Abschnitt jetzt „Besuche“ statt „Verlauf“ (Wortlaut REQ-005).
@@ -121,4 +124,19 @@ Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
 - [x] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
 - [x] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
 - [x] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+
+## Nachweis
+
+- **Datenbank:** Migration nach 0080 lokal angewandt (nur `migration up`); Zahl und Summe der vorhandenen Bewertungen davor
+  und danach gleich. pgTAP komplett grün (69 Dateien, 3063 Tests), darunter `visit_ratings.test.sql`: fremder Haushalt,
+  abgemeldet, für andere, nicht dabei, späterer Tag, ungültige Sterne.
+- **Integration** (`visits.integration.test.ts`, lokal und CI): zwei Geräte zugleich, Löschen und Wiederkommen, Serientermin.
+- **Core, API:** `visit-ratings.test.ts` (zuerst rot), `commands-visits.backend.test.ts`; `pnpm check` 20 von 20.
+- **Oberfläche:** `rundgang-besuche-0079.spec.ts` (eigener Haushalt, Handybreite) grün: AC-002, AC-003, AC-005, AC-008,
+  AC-009, AC-011, offline. AC-010 nur ohne Oberfläche geprüft, siehe Offene Fragen. Bilder Desktop und Handybreite, hell
+  und dunkel angesehen. Nicht am iPhone geprüft.
+- **Alte App:** `withCompositeIds` aus v2026.11.7 nimmt die Zeilen mit `id` und bricht ohne `id` ab (Probe).
+- **Sicherheitsprüfung** (Selbstprüfung der Checkliste über den Diff: Zugriff, Eingaben, Datenschutz, Abhängigkeiten): keine
+  Befunde. Hinweis: Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
+- **Nicht in dieser Spec:** Die Karten im AI Agent (`agent-entities.tsx`) rechnen noch den alten Durchschnitt.
