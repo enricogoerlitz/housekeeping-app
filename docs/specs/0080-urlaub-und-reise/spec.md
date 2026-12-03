@@ -128,5 +128,7 @@ Hinweise, bewusst so:
 - `pnpm format:check && pnpm check && pnpm build:web` grün.
 - Dev-Server, Desktop 1440×900 hell und Handy-Viewport 390×844 dunkel mit einer eigenen Testaufgabe (Fr 11.12., fest bei
   Enrico): AC-001, AC-003, AC-006 bis AC-009, „Zur Reise ›“, Hinweis „Reise geändert · 1 Aufgabe verschiebt sich“.
+- e2e `rundgang-urlaub-reise-0080.spec.ts` (eigener Haushalt, `E2E_SKIP_RESET=1`) grün. Die übrigen e2e-Dateien sind nur auf die
+  neuen Texte angepasst und laufen in der Suite vor dem Release.
 - Core/pgTAP/Backend: AC-002 bis AC-009, fremder Haushalt, abgemeldet, gefälschtes `postponed_by`, ungültige Art.
 - Kein neuer `CACHE_VERSION`, kein `min_app_version`, kein Foundry-Agent deployt (die Pipeline übernimmt das).
