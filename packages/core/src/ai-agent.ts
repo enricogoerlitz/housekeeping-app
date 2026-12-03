@@ -13,6 +13,7 @@ import {
   parseImageArgs,
   parsePhotoArgs,
   parseProposalArgs,
+  parseReadPageArgs,
 } from './agent-proposals';
 import { AgentSearchNotesSchema, searchNoteLines } from './agent-search';
 import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield';
@@ -1072,6 +1073,12 @@ export function proposalStep(
       details: [],
       status: 'done',
     };
+  }
+  if (name === 'read_page') {
+    const url = parseReadPageArgs(args) ?? '';
+    const host = /^https:\/\/(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? '';
+    const detail = result.error ? `${host} nicht lesbar`.trim() : host;
+    return { id, kind: 'tool', label: 'Liest eine Seite', detail, details: [], status: 'done' };
   }
   if (name === 'look_at_photos') {
     const photos = parsePhotoArgs(args);

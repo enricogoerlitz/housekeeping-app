@@ -1427,3 +1427,18 @@ definition:
             items:
               type: string
             description: höchstens 6 ids aus einem Werkzeug-Ergebnis
+    - type: function
+      name: read_page
+      description: >-
+        Liest den Text einer offenen Webseite oder eines Pinterest-Pins, wenn die Websuche dazu nichts
+        Brauchbares zeigt. Nur Links der Person und Treffer der Websuche, höchstens 4 je Antwort.
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - url
+        properties:
+          url:
+            type: string
+            description: ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)
