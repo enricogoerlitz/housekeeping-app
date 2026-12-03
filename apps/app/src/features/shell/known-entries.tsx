@@ -56,6 +56,11 @@ export function createUnlessKnown(request: NewEntryRequest): void {
   else slot.open({ ...request, hits });
 }
 
+/** Sign-out: the question names entries of the household, and its window is outside AuthGate. */
+export function closeKnownEntries(): void {
+  slot.close();
+}
+
 /** Shows the open question; mounted once at the root, over every window. */
 export function KnownEntriesHost() {
   const request = useSyncExternalStore(slot.subscribe, slot.current, slot.current);

@@ -51,6 +51,17 @@ export function countedVisitRatings(entry: MealPlanEntry, today: ISODate): [Id, 
   );
 }
 
+/**
+ * What the question before removing a plan entry adds when it has stars (REQ-006): they go with it,
+ * without "Rückgängig" (Enrico, 03.12.). Also those hidden by "Nicht gemacht".
+ */
+export function lostStarsText(entry: MealPlanEntry): string | undefined {
+  const people = Object.keys(entry.ratings ?? {}).length;
+  if (people === 0) return undefined;
+  const whose = people === 1 ? '' : ` von ${people} Personen`;
+  return `Die Sterne${whose} für dieses Mal gehen mit verloren.`;
+}
+
 /** Every counting star value of one item: the visits, then the ratings at the item itself. */
 function countedStars(item: RatedItem, visits: readonly MealPlanEntry[], today: ISODate): number[] {
   const counted = visits.map((entry) => ({ entry, ratings: countedVisitRatings(entry, today) }));

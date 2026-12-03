@@ -39,6 +39,7 @@ const STEP_LABELS: ReorderListLabels = {
   handle: (name) => `Schritt „${name}“ verschieben`,
   up: (name) => `Schritt „${name}“ nach oben`,
   down: (name) => `Schritt „${name}“ nach unten`,
+  move: (name) => `Platz von Schritt „${name}“ ändern`,
   position: (name, index, total) => `${name}, Schritt ${index + 1} von ${total}`,
 };
 
@@ -153,6 +154,7 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
           }))}
           onMove={(key, toIndex) => set(moveStep(draft, key, toIndex))}
           labels={STEP_LABELS}
+          trailingMoves
           trailing={(item, index) => (
             <Menu<StepAction>
               trigger="icon"

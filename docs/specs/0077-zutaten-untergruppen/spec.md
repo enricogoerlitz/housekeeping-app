@@ -57,6 +57,16 @@ Zeichen, fasst die App die untersten Ebenen zusammen bzw. kürzt den Rezeptnamen
 
 - AC-009: Angenommen „Waffeln“ mit den Gruppen „Teig“ und „Topping“ · Wenn Enrico es in „Brunch“ übernimmt · Dann gibt es
   dort „Waffeln/Teig“ und „Waffeln/Topping“
+- AC-011: Angenommen „Lasagne“ (2 Portionen) mit „Fleisch“ und „Vegetarisch“ · Wenn Enrico je 2 Portionen übernimmt ·
+  Dann stehen gemeinsame Zutaten einmal für 4 in „Lasagne“, die eigenen für je 2 in „Lasagne/Fleisch“ und
+  „Lasagne/Vegetarisch“
+- AC-012: Angenommen dieselbe Lasagne · Wenn er nur „Vegetarisch“ übernimmt · Dann steht alles in „Lasagne
+  (Vegetarisch)“, mit nur der Standardvariante in „Lasagne“
+- AC-013: Angenommen das Rezept ist gewählt · Wenn alle Zähler auf 0 stehen · Dann ist „Übernehmen“ ausgegraut; vorbelegt
+  ist die Standardvariante mit den Portionen der Seite, und ein Rezept ohne Varianten kommt wie bisher sofort
+- AC-014: Angenommen eine Quelle mit eigenen Gruppen und „Rind/Schwein“ als Variante · Wenn Enrico mehrere Varianten
+  übernimmt · Dann heißt die Untergruppe „Rind–Schwein“, die Gruppen der Quelle stehen darunter, zu Tiefes und Langes wird
+  wie oben zusammengefasst oder gekürzt, und keine Zutat fehlt
 
 **REQ-005 — AI Agent und KI-Rezept kennen das.** Beide lesen und schreiben Gruppen als Pfad. Nur online.
 
@@ -84,6 +94,9 @@ Zeichen, fasst die App die untersten Ebenen zusammen bzw. kürzt den Rezeptnamen
    Gruppe der Quelle sehr lang, behält der Rezeptname mindestens 20 Zeichen und die Gruppe wird gekürzt.
 10. OFFEN: Im Chat führt „ordne die Zutaten …“ über `change_recipe` zur Karte „Mit KI ändern“, dort steht der Vorschlag
     (Spec 0067). Der Agent liest die Gruppen mit `list_recipes`, Feld `ingredient_groups`.
+11. „Aus Rezept übernehmen“ lässt die Varianten der Quelle mit denselben Zählern wie „Auf die Liste“ wählen, auch mehrere
+    zugleich (Enrico, 03.12.). Die Kopie legt im Zielrezept keine Varianten an: Es sind Zutaten in Gruppen. Heißt eine
+    Gruppe der gemeinsamen Zutaten wie eine Variante, stehen beide zusammen in ihr.
 
 ## Daten
 

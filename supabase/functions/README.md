@@ -21,8 +21,8 @@ under Node.
 Every function: CORS allowlist → POST only → JWT verified with `auth.getClaims()` and
 `role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft` and
 `ai-image`; more is 413 `payload_too_large`) and zod contract → work. There
-is no daily limit (spec 0075, REQ-019); `speech-token`, `ai-search` and every function that names a
-household ask for membership first (403), `ai-assistant` answers 400 for one the caller cannot see.
+is no daily limit (spec 0075, REQ-019); `speech-token` and every function that names a household ask
+for membership first (403; a visible household row is not enough, an invited person sees it too).
 Azure's 429 is 429 `ai_overloaded`. Errors are `{ "error": code }`
 (`ErrorReplySchema` in `packages/core/src/ai-contract.ts`). No service-role key is used (except by `media-sweep`, below);
 all database reads run under the caller's RLS.
@@ -131,8 +131,8 @@ closing the request aborts it. `status`: whether an answer runs in the chat. `lo
 messages by core `messagesFromItems` (without the context block): with `page` the newest 20 messages
 or the 20 before the cursor of the last reply (spec 0069, REQ-028; a cursor the conversation does not
 have is 400), without it (2026.11.7) the newest 200. `delete`: each recorded answer
-that belongs to this conversation, the conversation, then `delete_ai_chat`; a Foundry failure
-keeps the row (503). `purge`: every chat of the household, before "Haushalt endgültig löschen".
+that belongs to this conversation, the conversation, then `delete_ai_chat`, all under the chat's
+lease (409 `chat_busy` while an answer runs, also for `purge`); a Foundry failure keeps the row (503). `purge`: every chat of the household, before "Haushalt endgültig löschen".
 Logs carry a step and a status, never a message, a place or a body. **Household tools** (spec 0067,
 `ai-agent/tools.ts`): every other function call is checked by core `agent-tools.ts` (allow-listed
 fields, sorts and filters; values only compared in code, never put into a query), then read as the

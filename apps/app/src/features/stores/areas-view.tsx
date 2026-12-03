@@ -39,7 +39,7 @@ import { ConfirmDialog } from '@/features/shell/confirm-dialog';
 
 import { MergeAreaPicker, NameSheet } from './store-dialogs';
 
-type AreaAction = 'rename' | 'merge' | 'delete';
+type AreaAction = 'rename' | 'merge' | 'up' | 'down' | 'delete';
 type Dialog =
   | { kind: 'rename'; areaId: Id }
   | { kind: 'mergePick'; areaId: Id }
@@ -92,7 +92,7 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
     return undefined;
   };
 
-  const onAction = (areaId: Id, action: AreaAction) => {
+  const onAction = (areaId: Id, action: Exclude<AreaAction, 'up' | 'down'>) => {
     if (action === 'rename') {
       // The keyboard opens with the tap (Nachklick 27.11., B-01).
       openKeyboardNow();
@@ -102,19 +102,35 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
     else setDialog({ kind: 'delete', areaId });
   };
 
-  const menu = (areaId: Id, name: string) => (
+  const menu = (areaId: Id, name: string, index: number) => (
     <Menu<AreaAction>
       trigger="icon"
       icon="ellipsis"
       label="Mehr"
       accessibilityLabel={`Mehr zu ${name}`}
-      onChange={(action) => onAction(areaId, action)}
+      onChange={(action) => {
+        if (action === 'up') write(() => moveArea(areaId, index - 1));
+        else if (action === 'down') write(() => moveArea(areaId, index + 1));
+        else onAction(areaId, action);
+      }}
       options={[
         { value: 'rename', label: 'Umbenennen', disabled: online.disabled, hint: online.hint },
         {
           value: 'merge',
           label: 'Zusammenlegen mit …',
           disabled: online.disabled || areas.length < 2,
+          hint: online.hint,
+        },
+        {
+          value: 'up',
+          label: 'Nach oben',
+          disabled: online.disabled || index === 0,
+          hint: online.hint,
+        },
+        {
+          value: 'down',
+          label: 'Nach unten',
+          disabled: online.disabled || index === sorted.length - 1,
           hint: online.hint,
         },
         { value: 'delete', label: 'Löschen …', disabled: online.disabled, hint: online.hint },
@@ -153,9 +169,10 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
             labels={ORDER_LABELS}
             disabled={online.disabled}
             disabledHint={online.hint}
-            trailing={(item) => (
+            trailingMoves
+            trailing={(item, index) => (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {menu(item.key, item.name)}
+                {menu(item.key, item.name, index)}
                 <IconButton
                   icon="chevron-right"
                   label={`Artikel in ${item.name}`}

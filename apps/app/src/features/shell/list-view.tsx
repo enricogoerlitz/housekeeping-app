@@ -87,6 +87,11 @@ export function useRowPhoto(small: number): number {
   return useBreakpoint().bp === 'desktop' ? DESKTOP_ROW_PHOTO : small;
 }
 
+/** The taller rows of the desktop have room for a name on two lines. */
+export function useRowTitleLines(): number {
+  return useBreakpoint().bp === 'desktop' ? 2 : 1;
+}
+
 /**
  * The card of one list entry ("Liste") of recipes, restaurants and activities: a real link to its
  * page (spec 0074), its surface sinks under the mouse like a tile's (spec 0076, REQ-003), and

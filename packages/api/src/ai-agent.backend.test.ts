@@ -252,6 +252,25 @@ describe('loading and deleting', () => {
     expect((failed as AiError).message).toBe('Chat nicht gefunden');
   });
 
+  it('release security check: a chat whose answer still runs stays, and the person reads why', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({ agent: () => answer });
+    await sendAgentMessage({ message: 'x', place }, () => undefined, new AbortController().signal);
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'chat_busy', 409));
+    await expect(deleteAgentChat(CHAT)).rejects.toThrow(
+      'Der Agent antwortet in diesem Chat noch. Lösch ihn, wenn die Antwort fertig ist.',
+    );
+    expect(getData().aiChats).toHaveLength(1);
+    const wg = await createHousehold('WG Köln');
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'chat_busy', 409));
+    await expect(deleteHousehold(wg)).rejects.toThrow(
+      'Löschen nicht abgeschlossen – „WG Köln“ ist noch da. Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.',
+    );
+    expect(getState().households[wg]).toBeDefined();
+    await deleteHousehold(wg);
+    expect(getState().households[wg]).toBeUndefined();
+  });
+
   it('AC-031: deleting the household deletes its chats first', async () => {
     await fx.startEnrico();
     fx.server.setAi({ agent: () => answer });

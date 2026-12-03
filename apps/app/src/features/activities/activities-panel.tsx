@@ -70,6 +70,7 @@ import {
   PlaceTile,
   useListView,
   useRowPhoto,
+  useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -599,6 +600,7 @@ function ActivityToggles(props: { activity: Activity; isFavorite: boolean; overl
       <SelectionToggle
         kind="activity"
         itemId={activity.id}
+        name={activity.name}
         overlay={props.overlay}
         testID={`activity-${activity.id}-selection`}
       />
@@ -670,6 +672,7 @@ function ActivityCard(props: {
   onPress: () => void;
 }) {
   const photo = useRowPhoto(56);
+  const titleLines = useRowTitleLines();
   const kindsById = useActivityKindsById();
   const { activity } = props;
   const id = activity.id;
@@ -695,7 +698,7 @@ function ActivityCard(props: {
         />
         <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 76 }}>
           <Row gap={6}>
-            <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
+            <Text variant="rowTitle" numberOfLines={titleLines} style={{ flexShrink: 1 }}>
               {activity.name}
             </Text>
           </Row>

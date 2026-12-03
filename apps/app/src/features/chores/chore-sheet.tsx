@@ -328,6 +328,7 @@ function useChoreDetail(props: ChoreDetailProps): {
             <Menu<PostponeChoice>
               label="Später"
               icon="alarm-clock"
+              tall
               accessibilityLabel="Später: auf welchen Tag?"
               options={[
                 ...postponeChoices.map((option) => ({ value: option.key, label: option.label })),

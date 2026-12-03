@@ -91,6 +91,7 @@ const ROW_LABELS: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
 };
 
@@ -169,10 +170,11 @@ function IngredientsRead(props: {
   const [articleFor, setArticleFor] = useState<Id | undefined>();
   const [merging, setMerging] = useState<{ sourceId: Id; targetId: Id } | undefined>();
   // Spec 0076, REQ-010: the new articles one after the other; "Passt so" leads to the next.
+  // The number of articles there were at the start, 0 while nothing is reviewed ("Artikel 1 von 3").
   const unreviewed = articlesToReview(recipe.ingredients, articlesById);
-  const [reviewing, setReviewing] = useState(false);
-  if (reviewing && unreviewed.length === 0) setReviewing(false);
-  const reviewId = reviewing ? unreviewed[0] : undefined;
+  const [reviewing, setReviewing] = useState(0);
+  if (reviewing > 0 && unreviewed.length === 0) setReviewing(0);
+  const reviewId = reviewing > 0 ? unreviewed[0] : undefined;
   const ingredients = ingredientsForVariant(recipe, variantId);
   const factor = props.servings / recipe.servings;
   const nameOf = (ingredient: RecipeIngredient) => articlesById[ingredient.articleId]?.name ?? '';
@@ -244,7 +246,7 @@ function IngredientsRead(props: {
                 label="Prüfen"
                 variant="link"
                 size="sm"
-                onPress={() => setReviewing(true)}
+                onPress={() => setReviewing(unreviewed.length)}
                 testID="recipe-review-articles"
               />
             }
@@ -429,10 +431,11 @@ function IngredientsRead(props: {
           key={reviewId}
           visible
           articleId={reviewId}
-          onClose={() => setReviewing(false)}
+          title={`Artikel ${Math.max(1, reviewing - unreviewed.length + 1)} von ${reviewing}`}
+          onClose={() => setReviewing(0)}
           onMerge={(targetId) => {
             setMerging({ sourceId: reviewId, targetId });
-            setReviewing(false);
+            setReviewing(0);
           }}
         />
       ) : null}
@@ -686,6 +689,7 @@ function IngredientsFields(props: {
                     }))}
                     onMove={(key, toIndex) => move(key, toIndex, keys)}
                     labels={ROW_LABELS}
+                    trailingMoves
                     trailing={(item, index) => (
                       <Menu<RowAction>
                         trigger="icon"

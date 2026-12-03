@@ -77,8 +77,8 @@ const DRAFT_NOTE = 'Noch in Planung: wirkt erst, wenn du den Entwurf ausschaltes
 /**
  * The fields of a trip (spec 0022, REQ-001, REQ-003): "Reise" or "Urlaub", "Wer?" with the hint, "Von", "Bis" with the
  * month calendar, "Notiz" and "Entwurf" (spec 0030, REQ-004). `disabled` greys them out offline
- * (AC-015; spec 0030, AC-016). `effectNote`: "Reise eintragen" explains what a trip does (spec
- * 0026, REQ-015).
+ * (AC-015; spec 0030, AC-016). `effectNote`: what the kind does, when creating one (spec 0026,
+ * REQ-015) and when changing the kind of an entry.
  */
 export function TripFields(props: {
   value: TripFieldValues;

@@ -8,6 +8,7 @@ import {
   averageRatings,
   canRateVisit,
   ratingCount,
+  lostStarsText,
   visitHistory,
   withVisitRating,
 } from './visit-ratings';
@@ -267,5 +268,21 @@ describe('spec 0079 REQ-001: "Wie war\'s?" asks per entry', () => {
     const copied = { ...mario, ratings: { [me]: 3 }, ratedFrom: { [me]: 'v2' } };
     const open = visit({ id: 'v1', date: '2026-12-01' });
     expect(ask([open, later], { place: copied })[0]?.stars).toBeUndefined();
+  });
+});
+
+describe('removing a rated entry asks with the stars (spec 0079, REQ-006)', () => {
+  const entry = (ratings?: Record<Id, number>) => visit({ id: 'v', date: '2026-12-02', ratings });
+
+  it('REQ-006: names nothing without stars', () => {
+    expect(lostStarsText(entry())).toBeUndefined();
+    expect(lostStarsText(entry({}))).toBeUndefined();
+  });
+
+  it('REQ-006: says that the stars go too, with the number of people from two on', () => {
+    expect(lostStarsText(entry({ [me]: 4 }))).toBe('Die Sterne für dieses Mal gehen mit verloren.');
+    expect(lostStarsText(entry({ [me]: 4, [her]: 5 }))).toBe(
+      'Die Sterne von 2 Personen für dieses Mal gehen mit verloren.',
+    );
   });
 });

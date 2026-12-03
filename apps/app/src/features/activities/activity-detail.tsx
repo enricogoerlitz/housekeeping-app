@@ -245,6 +245,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             <SelectionToggle
               kind="activity"
               itemId={activity.id}
+              name={activity.name}
               overlay
               testID="activity-selection"
             />

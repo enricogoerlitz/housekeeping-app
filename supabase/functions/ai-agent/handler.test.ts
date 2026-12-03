@@ -880,6 +880,7 @@ describe('ai-agent: delete', () => {
     ]);
     expect(calls(state, 'DELETE', '/conversations/conv_old')).toHaveLength(1);
     expect(client.rpcCalls).toEqual([
+      { fn: 'begin_ai_chat_answer', args: { chat_id: CHAT_ID, token: expect.any(String) } },
       { fn: 'delete_ai_chat', args: { chat_id: CHAT_ID } },
       // Spec 0067: then the log of chats deleted another way (empty here).
       { fn: 'pending_ai_chat_deletions', args: { household_id: HOUSEHOLD_ID } },
@@ -890,7 +891,8 @@ describe('ai-agent: delete', () => {
     const { deps, client } = setup({ state: { failDeleteConversation: true } });
     const response = await handler(del(), deps);
     expect(response.status).toBe(503);
-    expect(client.rpcCalls).toEqual([]);
+    // The chat is free again for the next try.
+    expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('AC-030: an answer of another conversation is not deleted', async () => {
@@ -913,13 +915,14 @@ describe('ai-agent: delete', () => {
     });
     expect((await handler(del(), deps)).status).toBe(403);
     expect(state.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
-    expect(client.rpcCalls).toEqual([]);
+    expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('a conversation already gone still deletes the answers and the row', async () => {
     const { deps, client } = setup({ state: { conversations: {} } });
     expect((await handler(del(), deps)).status).toBe(200);
     expect(client.rpcCalls.map((call) => call.fn)).toEqual([
+      'begin_ai_chat_answer',
       'delete_ai_chat',
       'pending_ai_chat_deletions',
     ]);
@@ -939,10 +942,43 @@ describe('ai-agent: delete', () => {
     const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
     expect(await response.json()).toEqual({ deleted: 2 });
     expect(client.rpcCalls.map((call) => call.fn)).toEqual([
+      'begin_ai_chat_answer',
       'delete_ai_chat',
+      'begin_ai_chat_answer',
       'delete_ai_chat',
       'pending_ai_chat_deletions',
     ]);
+  });
+
+  const purge = () => post({ action: 'purge', householdId: HOUSEHOLD_ID });
+
+  it('release security check: while an answer runs, delete and purge are 409 chat_busy and delete nothing', async () => {
+    for (const request of [del(), purge()]) {
+      const { deps, state, client } = setup({
+        rpc: (fn) => ({ data: fn !== 'begin_ai_chat_answer', error: null }),
+      });
+      const response = await handler(request, deps);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: 'chat_busy' });
+      expect(state.calls).toEqual([]);
+      expect(rpcNames(client)).toEqual(['begin_ai_chat_answer']);
+    }
+  });
+
+  it('release security check: an answer that ended just before the delete goes with the chat', async () => {
+    for (const request of [del(), purge()]) {
+      const row = chatRow({ response_ids: ['resp_a'] });
+      const { deps, state } = setup({
+        chats: [row],
+        rpc: (fn) => {
+          // Recorded after the row was first read and before the chat was free.
+          if (fn === 'begin_ai_chat_answer') row.response_ids = ['resp_a', 'resp_b'];
+          return { data: true, error: null };
+        },
+      });
+      expect((await handler(request, deps)).status).toBe(200);
+      expect(state.responses).toEqual({ resp_a: undefined, resp_b: undefined });
+    }
   });
 
   it('AC-031: a household without chats is purged without any Foundry setting (no agent configured)', async () => {
@@ -2168,8 +2204,11 @@ describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', ()
     };
     const fetch = deps.fetch;
     deps.fetch = (input, init) => {
-      if (String(input).endsWith('/openai/v1/responses') && init?.method === 'POST')
+      if (String(input).endsWith('/openai/v1/responses') && init?.method === 'POST') {
         upstream = init.signal ?? undefined;
+        // Like the real fetch: a request aborted before is never sent.
+        if (upstream?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
+      }
       return fetch(input, init);
     };
     return {
@@ -2178,9 +2217,9 @@ describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', ()
       holder: () => holder,
       aborted: () => upstream?.aborted,
       /** The model's whole answer, at once. */
-      finish: async () => {
+      finish: async (written = turnEvents(false)) => {
         await vi.waitFor(() => expect(model).toBeDefined());
-        for (const event of turnEvents(false))
+        for (const event of written)
           model?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
         model?.close();
       },
@@ -2233,6 +2272,53 @@ describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', ()
     expect(await reply.json()).toEqual({ stopped: true });
     expect(run.aborted()).toBe(true);
     expect(run.holder()).toBeUndefined();
+  });
+
+  it('release security check: "stop" ends the answer also while the function still sees the app', async () => {
+    const run = leased();
+    // Nobody cancels the response: to the function the connection looks open.
+    await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    expect(await (await handler(stop(), run.deps)).json()).toEqual({ stopped: true });
+    expect(run.aborted()).toBe(true);
+    await Promise.all(run.work);
+    expect(run.holder()).toBeUndefined();
+  }, 10_000);
+
+  it('release security check: an answer stopped while a tool runs writes nothing into the freed chat', async () => {
+    const run = leased();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetch = run.deps.fetch;
+    let enriching = false;
+    run.deps.fetch = async (input, init) => {
+      if (String(input).startsWith('https://google.serper.dev/')) {
+        enriching = true;
+        await held;
+      }
+      return fetch(input, init);
+    };
+    await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.finish(turnEvents());
+    await vi.waitFor(() => expect(enriching).toBe(true));
+    expect(await (await handler(stop(), run.deps)).json()).toEqual({ stopped: true });
+    release();
+    await Promise.all(run.work);
+    expect(calls(run.state, 'POST', '/items')).toEqual([]);
+  }, 10_000);
+
+  it('release security check: a request closed while the answer was prepared ends it too (2026.11.7)', async () => {
+    const run = leased();
+    const closed = new AbortController();
+    const rpc = run.client.rpc;
+    run.client.rpc = (fn, args) => {
+      if (fn === 'begin_ai_chat_answer') closed.abort();
+      return rpc(fn, args);
+    };
+    await handler(new Request(send({ chatId: CHAT_ID }), { signal: closed.signal }), run.deps);
+    await vi.waitFor(() => expect(run.holder()).toBeUndefined());
   });
 
   it('"stop" of an answer that is over replies at once; one of another person stays', async () => {
@@ -2392,6 +2478,29 @@ describe('ai-agent: the deletion log (spec 0067, decision 13)', () => {
     });
     // The chat just deleted is not asked again.
     expect(calls(state, 'GET', '/responses/resp_a')).toHaveLength(1);
+  });
+
+  it('release security check: an answer only the log names goes too, also of the chat just deleted', async () => {
+    for (const request of [del(), post({ action: 'purge', householdId: HOUSEHOLD_ID })]) {
+      const { deps, state, client } = withLog({
+        responses: {
+          resp_a: { conversation: 'conv_old' },
+          resp_b: { conversation: 'conv_old' },
+          resp_d: { conversation: 'conv_old' },
+        },
+      });
+      // resp_d came after the chat's answers were read and before its row went.
+      const late = { id: LOG_OWN, conversation_id: 'conv_old', response_ids: ['resp_a', 'resp_d'] };
+      const rpc = client.rpc;
+      client.rpc = (fn, args) =>
+        fn === 'pending_ai_chat_deletions'
+          ? Promise.resolve({ data: [late], error: null })
+          : rpc(fn, args);
+      expect((await handler(request, deps)).status).toBe(200);
+      expect(state.responses.resp_d).toBeUndefined();
+      expect(calls(state, 'GET', '/responses/resp_a')).toHaveLength(1);
+      expect(rpcNames(client)).toContain('forget_ai_chat_deletions');
+    }
   });
 
   it('purge cleans the log too, so delete_household can run', async () => {

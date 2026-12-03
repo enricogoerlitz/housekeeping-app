@@ -333,8 +333,8 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
   es gleich noch einmal“. 2026.11.7 kennt ihn im Strom nicht (es überspränge das Ende) und bekommt weiter
   `ai_unavailable`, erkannt an der fehlenden `answerId`.
 - AC-044: Die Anmeldung prüfte schon `authenticate` (getClaims), der Haushalt hing an nichts: `speech-token` und `ai-search`
-  fragen jetzt nach der Mitgliedschaft (403), `ai-assistant` bleibt bei 400 für einen unsichtbaren Haushalt, `ai-agent`
-  und die übrigen prüften schon. `resolve-maps-link` ist keine KI-Function und verlangt wie bisher nur die Anmeldung.
+  fragen jetzt nach der Mitgliedschaft (403), `ai-assistant` seit dem Release-Security-Check auch (eingeladene Personen
+  sehen die Haushaltszeile, das reichte vorher), `ai-agent` und die übrigen prüften schon. `resolve-maps-link` ist keine KI-Function und verlangt wie bisher nur die Anmeldung.
 
 **Aufgaben 3 und 4 (03.12.2026).** Tests: `rundgang-agent-eingabe-0075.spec.ts` (10, alle vorher rot), `chat-keyboard.test.tsx`,
 `chat-scroll.test.tsx`, `contrast.test.ts` (Feld über Seite, Text und Akzent in allen Themes ≥ 4,5:1),

@@ -212,7 +212,13 @@ function RecipeDetailBody(props: {
   const share = () => void shareTarget({ kind: 'recipe', id: recipe.id });
   // Spec 0070, AC-036: "Auswahl" over the photo in the "Auswahlmodus"; a draft is no recipe yet.
   const selectionCorner = editing ? undefined : (
-    <SelectionToggle kind="recipe" itemId={recipe.id} overlay testID="recipe-selection" />
+    <SelectionToggle
+      kind="recipe"
+      itemId={recipe.id}
+      name={recipe.title}
+      overlay
+      testID="recipe-selection"
+    />
   );
 
   const actions = (

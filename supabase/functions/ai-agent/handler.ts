@@ -146,9 +146,10 @@ function endAnswer(client: UserClient, chatId: string, token: string): Promise<v
 
 // An answer goes on when the app has gone, so closing the request no longer stops it. "stop" may
 // reach another isolate than the one answering; both see only the chat's lease. "stop" takes the
-// lease over with the stop mark of the answer's id; the answer, once its app has gone, gives that
-// mark back each second and finds the chat free: only then it was stopped. The chat stays taken in
-// between, so the next message never runs beside the stopped answer.
+// lease over with the stop mark of the answer's id; the answer gives that mark back each second and
+// finds the chat free: only then it was stopped. It watches from its start, because the function may
+// notice late or never that the app has gone. The chat stays taken in between, so the next message
+// never runs beside the stopped answer.
 
 const STOP_WATCH_MS = 1000;
 const STOP_POLL_MS = 250;
@@ -164,7 +165,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const answering = async (client: UserClient, chatId: string) =>
   (await rpc(client, 'ai_chat_answering', { chat_id: chatId })) === true;
 
-/** Runs while the app has gone, until the answer is over. */
+/** Runs until the answer is over. */
 async function watchForStop(
   client: UserClient,
   chatId: string,
@@ -209,17 +210,41 @@ async function rpc(
 
 // ---------- Deleting ----------
 
-/** AC-028–030: every answer of this conversation, the conversation, then our row. */
-async function deleteChat(foundry: Foundry, client: UserClient, chat: ChatRow): Promise<void> {
-  const state = await verifyConversation(foundry, chat);
-  for (const responseId of chat.response_ids) {
-    const conversation = await foundry.responseConversation(responseId);
-    // Gone, or of another conversation (a forged id): left alone.
-    if (conversation !== chat.conversation_id) continue;
-    await foundry.deleteResponse(responseId);
+/** What a delete cleaned in Foundry: the answers of each conversation. */
+type Cleaned = Map<string, ReadonlySet<string>>;
+
+/**
+ * AC-028–030: every answer of this conversation, the conversation, then our row. The chat's lease is
+ * held meanwhile: while an answer runs this is chat_busy, and none begins before the row is gone, so
+ * the answers read under it are all there are. Returned for `drainDeletions`.
+ */
+async function deleteChat(
+  foundry: Foundry,
+  client: UserClient,
+  householdId: string,
+  chatId: string,
+): Promise<[string, ReadonlySet<string>]> {
+  // The chat must be the household's before its lease is touched.
+  await loadChat(client, householdId, chatId);
+  const token = crypto.randomUUID();
+  await beginAnswer(client, chatId, token);
+  try {
+    const chat = await loadChat(client, householdId, chatId);
+    const state = await verifyConversation(foundry, chat);
+    for (const responseId of chat.response_ids) {
+      const conversation = await foundry.responseConversation(responseId);
+      // Gone, or of another conversation (a forged id): left alone.
+      if (conversation !== chat.conversation_id) continue;
+      await foundry.deleteResponse(responseId);
+    }
+    if (state === 'ok') await foundry.deleteConversation(chat.conversation_id);
+    // The lease goes with the row.
+    await rpc(client, 'delete_ai_chat', { chat_id: chat.id });
+    return [chat.conversation_id, new Set(chat.response_ids)];
+  } catch (error) {
+    await endAnswer(client, chatId, token);
+    throw error;
   }
-  if (state === 'ok') await foundry.deleteConversation(chat.conversation_id);
-  await rpc(client, 'delete_ai_chat', { chat_id: chat.id });
 }
 
 interface LogEntry {
@@ -231,14 +256,14 @@ interface LogEntry {
 /**
  * Decision 13: the private log of deleted chats. Entries of chats deleted another way (the RPC
  * called directly) are cleaned in Foundry — answers of that conversation only, the conversation
- * only when it names this household — then forgotten; `cleaned` were deleted just now. A failure
- * of Foundry keeps the entries for the next time.
+ * only when it names this household — then forgotten; of those `cleaned` just now only answers that
+ * delete did not know. A failure of Foundry keeps the entries for the next time.
  */
 async function drainDeletions(
   foundry: () => Foundry,
   client: UserClient,
   householdId: string,
-  cleaned: ReadonlySet<string>,
+  cleaned: Cleaned,
 ): Promise<void> {
   const data = await rpc(client, 'pending_ai_chat_deletions', { household_id: householdId });
   const entries = (Array.isArray(data) ? data : []).filter(
@@ -252,14 +277,16 @@ async function drainDeletions(
   );
   if (entries.length === 0) return;
   for (const entry of entries) {
-    if (cleaned.has(entry.conversation_id)) continue;
+    const known = cleaned.get(entry.conversation_id);
+    const responseIds = entry.response_ids.filter((id) => !known?.has(id));
+    if (known && responseIds.length === 0) continue;
     const api = foundry();
     const metadata = await api.conversationMetadata(entry.conversation_id);
     if (metadata !== undefined && !sameOwner(metadata, householdId, api.env)) {
       console.error('ai_agent_foreign_log_entry');
       continue;
     }
-    for (const responseId of entry.response_ids) {
+    for (const responseId of responseIds) {
       if (typeof responseId !== 'string' || !/^resp_[A-Za-z0-9_-]{1,200}$/.test(responseId))
         continue;
       if ((await api.responseConversation(responseId)) !== entry.conversation_id) continue;
@@ -280,23 +307,15 @@ async function purge(
 ): Promise<number> {
   const { data, error } = await client
     .from('ai_chats')
-    .select('id, household_id, conversation_id, response_ids')
+    .select('id')
     .eq('household_id', householdId)
     .limit(1000);
   if (error) throw new Error('chat_lookup_failed');
-  const chats = (Array.isArray(data) ? data : []) as ChatRow[];
-  for (const chat of chats) {
-    await deleteChat(foundry(), client, {
-      ...chat,
-      response_ids: Array.isArray(chat.response_ids) ? chat.response_ids : [],
-    });
-  }
-  await drainDeletions(
-    foundry,
-    client,
-    householdId,
-    new Set(chats.map((chat) => chat.conversation_id)),
-  );
+  const chats = (Array.isArray(data) ? data : []) as Pick<ChatRow, 'id'>[];
+  const cleaned: Cleaned = new Map();
+  for (const chat of chats)
+    cleaned.set(...(await deleteChat(foundry(), client, householdId, chat.id)));
+  await drainDeletions(foundry, client, householdId, cleaned);
   return chats.length;
 }
 
@@ -877,6 +896,9 @@ async function streamTurn(
         return { type: 'function_call_output', call_id: call.callId, output: result.output };
       }),
     );
+    // Stopped while the tools ran: the chat is free, the next message may be in it already (and
+    // closes the open calls).
+    signal.throwIfAborted();
     if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
     if (dataOutputs.length === 0) break;
     if (roundNo === MAX_TOOL_ROUNDS - 1) {
@@ -917,14 +939,14 @@ async function streamed(
   const { chat, token } = prepared;
   const encoder = new TextEncoder();
   const controller = new AbortController();
-  let gone = false;
+  const stoppable = input.answerId !== undefined;
   const left = () => {
-    if (gone) return;
-    gone = true;
-    if (input.answerId === undefined) controller.abort();
-    else deps.background(watchForStop(client, chat.id, token, controller));
+    if (!stoppable) controller.abort();
   };
+  if (stoppable) deps.background(watchForStop(client, chat.id, token, controller));
   request.signal?.addEventListener('abort', left);
+  // Closed while the answer was prepared: the event is over.
+  if (request.signal?.aborted) left();
   const body = new ReadableStream<Uint8Array>({
     start(stream) {
       const timer = setTimeout(() => controller.abort(), TURN_MS);
@@ -958,7 +980,7 @@ async function streamed(
           // the end of this one.
           await endAnswer(client, chat.id, token);
           // Stopped in the moment it ended: the mark goes too.
-          if (gone) await endAnswer(client, chat.id, stopMark(token));
+          if (stoppable) await endAnswer(client, chat.id, stopMark(token));
           emit(last);
           try {
             stream.close();
@@ -1018,15 +1040,11 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
       });
     }
     case 'delete': {
-      const chat = await loadChat(client, input.householdId, input.chatId);
-      await deleteChat(foundry, client, chat);
+      const cleaned = await deleteChat(foundry, client, input.householdId, input.chatId);
       // Chats deleted another way meanwhile; this one is gone either way.
-      await drainDeletions(
-        () => foundry,
-        client,
-        input.householdId,
-        new Set([chat.conversation_id]),
-      ).catch(() => console.error('ai_agent_log_kept'));
+      await drainDeletions(() => foundry, client, input.householdId, new Map([cleaned])).catch(() =>
+        console.error('ai_agent_log_kept'),
+      );
       return { deleted: 1 };
     }
   }

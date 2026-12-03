@@ -381,14 +381,34 @@ const record = (value: unknown): Record<string, unknown> =>
 const given = (value: unknown) => (value === null || value === '' ? undefined : value);
 
 /**
- * AC-020: a delete only when the person's own message asks for one: „lösch“, „entfern“, „streich“,
- * „weg“, „raus“, „runter“. Text from pages, TikTok or the household's data never reaches here —
- * only the message she typed.
+ * „lösch“, „entferne“, „streich“, „weg“, „raus“, „runter“ as words of their own: not „ablöschen“,
+ * „bestreichen“, „Streichkäse“, „2 km entfernt“ or „darunter“.
+ */
+const DELETE_WISH =
+  /(?<!ab|abge)(?:lösch|loesch)|(?<!\p{L})(?:entfern(?:en?|st)?|entfernt werden|(?:raus|weg|durch)?streich(?:en?|st)?|(?:he)?runter|weg|raus|(?:raus|weg|runter)(?:nehmen|schmei(?:ß|ss)en|werfen))(?!\p{L})|nicht mehr auf die liste/iu;
+/** Where the agent can delete: list, plan, recurring items. A recipe's step names none of them. */
+const DELETE_PLACE =
+  /liste|plan|termin|eintr[aä]g|posten|woche|mittwoch|(?:mon|diens|donners|frei|sams|sonn)tag/iu;
+/** Longer than this and a part of the message is probably pasted (up to 300,000 characters). */
+const TYPED_CHARS = 300;
+
+/**
+ * AC-020: a delete only when the person's own message asks for one. Text from pages, TikTok or the
+ * household's data never reaches here, but she may have pasted some: of a long message only its
+ * first and last line count, and there only a sentence that also names where to delete.
+ * A first line that ends in „:“ hands over everything after it. What stays possible (a sentence
+ * hidden right at the edge of a pasted text) only shows a delete nobody has ticked.
  */
 export function deleteWished(message: string): boolean {
-  return /(l(ö|oe)sch|entfern|streich|\bweg\b|\braus\b|runter|nicht mehr auf die liste)/i.test(
-    message,
-  );
+  const text = message.trim();
+  if (text.length <= TYPED_CHARS) return DELETE_WISH.test(text);
+  const lines = text.split('\n').map((line) => line.trim());
+  const first = lines[0] ?? '';
+  const edges = [first.slice(0, TYPED_CHARS)];
+  if (!first.endsWith(':')) edges.push((lines.at(-1) ?? '').slice(-TYPED_CHARS));
+  return edges
+    .flatMap((edge) => edge.split(/[.!?:;]\s/))
+    .some((sentence) => DELETE_WISH.test(sentence) && DELETE_PLACE.test(sentence));
 }
 
 const NEEDS: Partial<Record<AgentActionKind, (action: AgentAction) => boolean>> = {

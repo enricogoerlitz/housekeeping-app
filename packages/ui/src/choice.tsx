@@ -306,6 +306,8 @@ export interface MenuProps<T extends string> {
    * actions such as ⋯ (spec 0010); create = filled like CreateButton, for "Neu ▾" (spec 0076).
    */
   trigger?: 'button' | 'icon' | 'create';
+  /** In a row of buttons: as tall and as rounded as they are ("Später" beside "Erledigt"). */
+  tall?: boolean;
   /** One line above the entries, e.g. why all of them are greyed out. */
   hint?: string;
   options: MenuOption<T>[];
@@ -318,6 +320,9 @@ export interface MenuProps<T extends string> {
 
 const MENU_ITEM_HEIGHT = 46;
 const MENU_MIN_WIDTH = 200;
+const MENU_WIDE = 260;
+/** Longer labels would break over two tight lines in the narrow menu. */
+const MENU_LONG_LABEL = 20;
 const MENU_GROUP_HEIGHT = 32;
 const MENU_HINT_HEIGHT = 48;
 const itemRole = (choice: boolean): object =>
@@ -396,7 +401,12 @@ export function Menu<T extends string>(props: MenuProps<T>) {
     if (option && !option.disabled) choose(option.value);
   };
 
-  const width = Math.max(anchor?.width ?? 0, iconOnly || create ? 260 : MENU_MIN_WIDTH);
+  const width = Math.max(
+    anchor?.width ?? 0,
+    iconOnly || create || props.options.some((option) => option.label.length > MENU_LONG_LABEL)
+      ? MENU_WIDE
+      : MENU_MIN_WIDTH,
+  );
   const height =
     props.options.length * MENU_ITEM_HEIGHT +
     props.options.filter((option) => option.hint).length * 18 +
@@ -455,9 +465,9 @@ export function Menu<T extends string>(props: MenuProps<T>) {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 6,
-              minHeight: 36,
-              paddingHorizontal: 12,
-              borderRadius: theme.shape.radius.chip,
+              minHeight: props.tall ? 46 : 36,
+              paddingHorizontal: props.tall ? 16 : 12,
+              borderRadius: props.tall ? theme.shape.radius.button : theme.shape.radius.chip,
               backgroundColor: c.surface,
               borderWidth: 1,
               borderColor: c.border,
