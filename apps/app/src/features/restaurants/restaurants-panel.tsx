@@ -5,6 +5,7 @@ import {
   useRestaurants,
   useToday,
   useSelectionItems,
+  useRatingAverages,
 } from '@housekeeping/api';
 import {
   applyRestaurantListFilter,
@@ -47,7 +48,6 @@ import {
   Row,
   Screen,
   ScreenHeader,
-  Stars,
   Text,
   TextField,
   useBreakpoint,
@@ -61,6 +61,7 @@ import { View, type TextInput } from 'react-native';
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
+import { AverageRating } from '@/features/shell/household-rating';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { CornerToggle } from '@/features/shell/corner-toggle';
@@ -99,7 +100,7 @@ function sortShortLabel(sort: RestaurantListSort): string {
 
 /**
  * "Essen → Restaurants" (spec 0008, REQ-005): the same search and filter row as for recipes,
- * with Favoriten, Küche, Preisniveau and the own rating, the sort menu incl. "Zufall", and an
+ * with Favoriten, Küche, Preisniveau and the household average, the sort menu incl. "Zufall", and an
  * endless list; on wide screens list and detail side by side (spec 0002). Search, filters, sort
  * and the random order stay while the app runs (E14).
  */
@@ -191,11 +192,23 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       ),
     [restaurants, entries, today],
   );
+  const averages = useRatingAverages();
   const results = useMemo(() => {
     const searched = restaurants.filter((restaurant) => restaurantMatches(searchText, restaurant));
-    const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds);
-    return sortRestaurantList(filtered, sort, { me: me.id, entries, today, shuffle });
-  }, [searchText, restaurants, filter, me.id, sort, entries, today, shuffle, selectedIds]);
+    const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds, averages);
+    return sortRestaurantList(filtered, sort, { averages, entries, today, shuffle });
+  }, [
+    searchText,
+    restaurants,
+    filter,
+    me.id,
+    sort,
+    entries,
+    today,
+    shuffle,
+    selectedIds,
+    averages,
+  ]);
 
   // From the list: the restaurant's page swipes through it in this order (spec 0034, REQ-008).
   const openFromList = (restaurantId: Id) => {
@@ -427,7 +440,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
         tiles ? (
           <RestaurantTile
             restaurant={restaurant}
-            myRating={restaurant.ratings[me.id] ?? 0}
+            average={averages.get(restaurant.id)}
             isFavorite={restaurant.favoriteOf.includes(me.id)}
             lastVisit={lastVisitLabel(visitsById.get(restaurant.id)?.daysSince)}
             selected={split ? restaurant.id === selectedId : undefined}
@@ -439,7 +452,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
           <View style={split ? { marginBottom: 12 } : { flexGrow: 1 }}>
             <RestaurantCard
               restaurant={restaurant}
-              myRating={restaurant.ratings[me.id] ?? 0}
+              average={averages.get(restaurant.id)}
               isFavorite={restaurant.favoriteOf.includes(me.id)}
               lastVisit={lastVisitLabel(visitsById.get(restaurant.id)?.daysSince)}
               selected={restaurant.id === selectedId}
@@ -510,7 +523,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
 
 type RestaurantEntryProps = {
   restaurant: Restaurant;
-  myRating: number;
+  average?: number;
   isFavorite: boolean;
   lastVisit?: string;
   onPress: () => void;
@@ -548,15 +561,13 @@ function RestaurantToggles(props: { restaurantId: Id; isFavorite: boolean; overl
   );
 }
 
-/** Own rating and last visit, below the name of a card or a tile. */
+/** Household average (spec 0079) and last visit, below the name of a card or a tile. */
 function RestaurantSignals(props: RestaurantEntryProps) {
   const id = props.restaurant.id;
-  if (!props.myRating && !props.lastVisit) return null;
+  if (props.average === undefined && !props.lastVisit) return null;
   return (
     <Row gap={8} wrap>
-      {props.myRating ? (
-        <Stars value={props.myRating} size={13} testID={`restaurant-${id}-stars`} />
-      ) : null}
+      <AverageRating average={props.average} testID={`restaurant-${id}-stars`} />
       {props.lastVisit ? (
         <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
           {props.lastVisit}
@@ -599,7 +610,7 @@ function RestaurantTile(props: RestaurantEntryProps & BesideProps) {
 
 function RestaurantCard(props: {
   restaurant: Restaurant;
-  myRating: number;
+  average?: number;
   isFavorite: boolean;
   lastVisit?: string;
   selected: boolean;
@@ -640,10 +651,7 @@ function RestaurantCard(props: {
             </Text>
           ) : null}
           <Row gap={8} wrap>
-            {/* The own rating in half stars (spec 0008, REQ-011, AC-041). */}
-            {props.myRating ? (
-              <Stars value={props.myRating} size={13} testID={`restaurant-${id}-stars`} />
-            ) : null}
+            <AverageRating average={props.average} testID={`restaurant-${id}-stars`} />
             {props.lastVisit ? (
               <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
                 {props.lastVisit}

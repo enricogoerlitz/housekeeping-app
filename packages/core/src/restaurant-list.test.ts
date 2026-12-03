@@ -18,6 +18,7 @@ import {
 import { cuisineFacets } from './recipe-list';
 import { enrico, nadja } from './test-fixtures';
 import type { MealPlanEntry, Restaurant } from './types';
+import { averageRatings } from './visit-ratings';
 
 function restaurant(partial: Partial<Restaurant> & Pick<Restaurant, 'id' | 'name'>): Restaurant {
   return {
@@ -111,7 +112,9 @@ describe('restaurant list (REQ-005)', () => {
       visit('e3', 'enzo', '2026-12-01'),
     ];
     expect(
-      names(sortRestaurantList(all, 'lastVisit', { me: enrico.id, entries, today, shuffle: [] })),
+      names(
+        sortRestaurantList(all, 'lastVisit', { averages: new Map(), entries, today, shuffle: [] }),
+      ),
     ).toEqual(['Pho Saigon', 'Trattoria Da Enzo', 'Da Mario']);
   });
 
@@ -123,7 +126,7 @@ describe('restaurant list (REQ-005)', () => {
       'A–Z',
       'Zufall',
     ]);
-    const ctx = { me: enrico.id, entries: [], today, shuffle: ['pho', 'mario', 'enzo'] };
+    const ctx = { averages: new Map(), entries: [], today, shuffle: ['pho', 'mario', 'enzo'] };
     expect(names(sortRestaurantList(all, 'title', ctx))).toEqual([
       'Da Mario',
       'Pho Saigon',
@@ -138,20 +141,24 @@ describe('restaurant list (REQ-005)', () => {
     expect(names(sortRestaurantList([...all, added], 'random', ctx)).at(-1)).toBe('Burger Bar');
   });
 
-  it('own rating counts for the rating filter and sort; unrated come last', () => {
+  it('spec 0079 REQ-003: the average counts for filter and sort, not the own stars; unrated last', () => {
     const rated = [
       { ...enzo, ratings: { [enrico.id]: 3.5, [nadja.id]: 5 } },
       { ...pho, ratings: { [enrico.id]: 4.5 } },
       { ...mario, ratings: { [nadja.id]: 5 } },
+      restaurant({ id: 'neu', name: 'Burger Bar' }),
     ];
-    const ctx = { me: enrico.id, entries: [], today, shuffle: [] };
+    const averages = averageRatings(rated, [], today);
+    const ctx = { averages, entries: [], today, shuffle: [] };
     expect(names(sortRestaurantList(rated, 'rating', ctx))).toEqual([
+      'Da Mario',
       'Pho Saigon',
       'Trattoria Da Enzo',
-      'Da Mario',
+      'Burger Bar',
     ]);
-    const filter = { ...EMPTY_RESTAURANT_LIST_FILTER, minRating: 4 as const };
-    expect(names(applyRestaurantListFilter(rated, filter, enrico.id))).toEqual(['Pho Saigon']);
+    const filter = { ...EMPTY_RESTAURANT_LIST_FILTER, minRating: 4.5 as const };
+    const shown = applyRestaurantListFilter(rated, filter, enrico.id, new Set(), averages);
+    expect(names(shown)).toEqual(['Pho Saigon', 'Da Mario']);
   });
 
   it('quick chip "Favoriten" means the own favourites', () => {
@@ -205,7 +212,7 @@ describe('restaurants: "Auswahl" and "Neu" (spec 0070, AC-032, AC-033)', () => {
     const older = restaurant({ id: 'o', name: 'Alt', createdAt: '2026-01-01T00:00:00.000Z' });
     const newer = restaurant({ id: 'n', name: 'Neu', createdAt: '2026-11-01T00:00:00.000Z' });
     const sorted = sortRestaurantList([older, enzo, newer], 'new', {
-      me: enrico.id,
+      averages: new Map(),
       entries: [],
       today: '2026-12-01',
       shuffle: [],

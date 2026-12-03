@@ -57,11 +57,12 @@ Notiz, neueste zuerst; die eigenen Sterne eines Males lassen sich dort setzen, �
 - AC-009: Angenommen Enrico war laut „Wer ist dabei?“ nicht dabei · Wenn er den Verlauf ansieht · Dann kann er diesen
   Besuch nicht bewerten
 
-**REQ-006 — Kalendereintrag gelöscht oder „Nicht gemacht“.** Die Bewertungen dieses Males verschwinden mit; Rückgängig
-bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, bleibt sie dort als eigene stehen.
+**REQ-006 — Kalendereintrag gelöscht oder „Nicht gemacht“.** Die Bewertungen dieses Males verschwinden mit. Im Kalender fragt
+das Löschen vorher nach und hat kein „Rückgängig“ (Entscheidung 6); „Nicht gemacht“ zurückgenommen, sind sie wieder da.
+Wurde die erste Bewertung am Eintrag daraus übernommen, bleibt sie dort als eigene stehen.
 
-- AC-010: Angenommen ein bewerteter Besuch · Wenn der Kalendereintrag gelöscht und das rückgängig gemacht wird · Dann sind
-  die Sterne wieder da
+- AC-010: Angenommen ein bewerteter Besuch, dessen Kalendereintrag entfernt wurde · Wenn derselbe Eintrag über einen
+  vorhandenen Weg zurückkommt (heute nur „Rückgängig“ an einem Vorschlag des AI Agent) · Dann sind die Sterne wieder da
 - AC-011: Angenommen AC-003 · Wenn der Besuch gelöscht wird · Dann bleibt „Du 4“ am Restaurant
 
 ## Konzept
@@ -81,27 +82,73 @@ bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, ble
 3. Jede Bewertung zählt gleich, egal von wem und wie oft jemand bewertet (freigegeben mit dem Konzept).
 4. Sortierung „Bewertung“ in Restaurants und Aktivitäten nutzt künftig den Durchschnitt statt der eigenen Sterne.
 5. Ein Serientermin ohne eigenen Eintrag wird beim Bewerten zu einem echten Kalendereintrag, wie bei „Übernehmen“.
+   „Wie war's?“ fragt deshalb auch nach Serienterminen; „Nicht gemacht“ macht daraus einen Eintrag, der nicht war.
+6. Einen Kalendereintrag zu löschen behält nur die Rückfrage, kein „Rückgängig“ in der Oberfläche: Die Frage vor dem Löschen
+   reicht (Enrico, 03.12.). Der Teil auf dem Server bleibt für Wege, auf denen ein Eintrag zurückkommt (AC-010).
+
+## Offene Fragen
+
+Beim Bauen entschieden, bitte prüfen (je `OFFEN`):
+
+- Solange die Bewertung am Eintrag aus einem Besuch übernommen ist, folgt sie ihm: Ändert man den Besuch, ändert sie sich
+  mit; löscht man dort die eigenen Sterne, geht sie mit. Nur beim Löschen des Kalendereintrags bleibt sie (REQ-006).
+- Das Wiederherstellen der Sterne auf dem Server nutzt heute nur ein Weg in der App: „Rückgängig“ an einem Vorschlag des AI
+  Agent, der einen Kalendereintrag entfernt hat. Rezept, Restaurant und Aktivität zu löschen hat seit Spec 0036 kein
+  „Rückgängig“ in der Oberfläche (`restore_*` ruft dort niemand auf); Verschieben und Ändern lassen den Eintrag stehen und
+  brauchen es nicht. Soll das „Rückgängig“ des AI Agent nach Entscheidung 6 bleiben?
+- „Gekocht“ listet auch die Male, an denen das Rezept in einer geplanten Sammlung stand („mit „Grillabend““), wie „Zuletzt
+  gekocht“ sie zählt; Sterne gibt es dort keine, sie gehören der Sammlung.
+- An Aktivitäten heißt der Abschnitt jetzt „Besuche“ statt „Verlauf“ (Wortlaut REQ-005).
+- Vergangene Serientermine stehen erst in „Besuche“, wenn sie bewertet oder übernommen wurden (wie bisher).
+- „Wann ist heute?“ beim Bewerten prüft der Server nach der Zeitzone des Haushalts.
 
 ## Daten
 
 Neu: `visit_ratings` (`household_id`, `entry_id`, `member_id`, `stars` 0,5–5, Zeitstempel), Fremdschlüssel auf
 `meal_plan_entries` mit `on delete cascade`, Schreiben nur über `set_visit_rating` für `auth.uid()`. Dazu Sync, RLS,
 Löschprotokoll, Cache-Version, Agent-Werkzeuge. `from_entry_id` je Bewertungstabelle (`on delete set null`).
-Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
+Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute. Mit den Agent-Werkzeugen gehen Sterne je Person mit
+Namen an Foundry (Kalender, Feld `ratings`, nur gezählte; Listen nur der Durchschnitt), wenn jemand den AI Agent danach
+fragt.
 
 ## Risiken
 
-| Risiko                                       | Gegenmaßnahme                                        | Test               |
-| -------------------------------------------- | ---------------------------------------------------- | ------------------ |
-| Bewerten für andere oder in fremdem Haushalt | RPC schreibt nur `auth.uid()`, RLS lesend            | pgTAP fremd, anon  |
-| Bewerten, ohne dabei gewesen zu sein         | RPC prüft `eater_ids`, Datum nicht in der Zukunft    | pgTAP ungültig     |
-| Besuch gelöscht, Rückgängig verliert Sterne  | Wiederherstellen schreibt sie zurück                 | AC-010 Integration |
-| Zwei Geräte bewerten zugleich                | ein Wert je Person und Mal, zuletzt geschrieben gilt | Integration        |
+| Risiko                                                                                   | Gegenmaßnahme                                                                                                                                                | Test                                                 |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Bewerten für andere oder in fremdem Haushalt                                             | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon                                    |
+| Bewerten, ohne dabei gewesen zu sein                                                     | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig                                       |
+| Besuch gelöscht, Rückgängig verliert Sterne                                              | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration                                   |
+| Zwei Geräte bewerten zugleich                                                            | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration                                          |
+| Rückgängig schiebt fremde Sterne unter                                                   | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP                                                |
+| 2026.11.7 kennt die neue Tabelle nicht: ihr Abgleich bricht bei Zeilen ohne `id` ab      | `visit_ratings.id` (erzeugt, „Eintrag:Person“)                                                                                                               | pgTAP                                                |
+| Haushalt löschen scheitert am neuen Trigger                                              | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP                                                |
+| Rückgängig bindet eine inzwischen von Hand gesetzte Bewertung an den Besuch (REQ-004)    | nur binden, wenn seit dem Löschen unverändert oder im selben Wiederherstellen eingefügt                                                                      | pgTAP                                                |
+| Zurückgenommene Sterne kommen später wieder                                              | Bewerten und Zurücknehmen verwerfen den alten Schnappschuss des Eintrags                                                                                     | pgTAP                                                |
+| Sterne landen auf einem anderen Ziel, weil der Eintrag geändert wurde                    | `set_visit_rating` und `rate_occurrence` bekommen Art und Ziel mit; sonst `visit_changed`, die App sagt es                                                   | pgTAP, API-Test                                      |
+| Bewerten und Löschen eines Rezepts warten aufeinander                                    | erst das Ziel, dann den Eintrag sperren, wie `delete_*`; Eintrag danach neu prüfen                                                                           | zwei Sitzungen vorher/nachher, pgTAP (Funktionstext) |
+| Dabei sein und Datum sind keine harte Grenze: Mitglieder dürfen beides am Eintrag ändern | angenommen: Man setzt nur eigene Sterne, und sie zählen nur, solange man laut Eintrag dabei war und der Tag vorbei ist                                       | pgTAP, Core                                          |
+| Gelöschter Besuch, anderes Mal noch offen                                                | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                                                    |
 
 ## Umsetzung
 
-- [ ] 1. Migration mit RLS, Sync, pgTAP (`db-change`)
-- [ ] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
-- [ ] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
-- [ ] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+- [x] 1. Migration mit RLS, Sync, pgTAP (`db-change`)
+- [x] 2. Core: Durchschnitt, „Wie war's?“ je Eintrag (AC-001–AC-006)
+- [x] 3. Verlauf und Bewerten am Eintrag (AC-007–AC-009), Löschen/Rückgängig (AC-010, AC-011)
+- [x] 4. Listen, Sortierung, Agent-Werkzeuge; Glossar „Besuchsbewertung“
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`, `/security-check`
+
+## Nachweis
+
+- **Datenbank:** Migration nach 0080 lokal angewandt (nur `migration up`); Zahl und Summe der vorhandenen Bewertungen davor
+  und danach gleich. pgTAP komplett grün (69 Dateien, 3063 Tests), darunter `visit_ratings.test.sql`: fremder Haushalt,
+  abgemeldet, für andere, nicht dabei, späterer Tag, ungültige Sterne.
+- **Integration** (`visits.integration.test.ts`, lokal und CI): zwei Geräte zugleich, Löschen und Wiederkommen, Serientermin.
+- **Core, API:** `visit-ratings.test.ts` (zuerst rot), `commands-visits.backend.test.ts`; `pnpm check` 20 von 20.
+- **Oberfläche:** `rundgang-besuche-0079.spec.ts` (eigener Haushalt, Handybreite) grün: AC-002, AC-003, AC-005, AC-008,
+  AC-009, AC-011, offline. AC-010 nur ohne Oberfläche geprüft (pgTAP, API-Test, Integration). Bilder Desktop und Handybreite, hell
+  und dunkel angesehen. Nicht am iPhone geprüft.
+- **Alte App:** `withCompositeIds` aus v2026.11.7 nimmt die Zeilen mit `id` und bricht ohne `id` ab (Probe).
+- **Sicherheitsprüfung:** eigene Prüfung ohne Befund; danach unabhängige Prüfung von PR 238 (nichts über „niedrig“). Ihre
+  Befunde sind in `20261203160000_visit_ratings_audit.sql` und `agent-tools.ts` behoben, je Test zuerst rot gezeigt. Hinweis:
+  Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
+- **Nicht in dieser Spec:** Die Karten im AI Agent (`agent-entities.tsx`) rechnen noch den alten Durchschnitt.

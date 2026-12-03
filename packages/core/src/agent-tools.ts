@@ -53,6 +53,7 @@ export const TOOL_TABLES = [
   'activity_series',
   'activity_series_exceptions',
   'meal_plan_entries',
+  'visit_ratings',
   'trips',
   'trip_members',
   'shopping_items',
@@ -225,15 +226,43 @@ function namesOf(ids: readonly string[], data: ToolData): string[] {
   });
 }
 
-function averageStars(rows: readonly ToolRow[], key: string, id: string): number | null {
-  const stars = rows
-    .filter((row) => row[key] === id)
-    .flatMap((row) => {
-      const value = num(row.stars);
-      return value === undefined ? [] : [value];
-    });
-  if (stars.length === 0) return null;
-  return Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10;
+const RATED_KINDS = ['recipe', 'restaurant', 'activity'] as const;
+type RatedKind = (typeof RATED_KINDS)[number];
+
+/** core countedVisitRatings (spec 0079): stars of done visits by who was there, with their target. */
+function countedVisitRatings(data: ToolData, kind: RatedKind): ToolRow[] {
+  const entries = new Map(doneEntries(data, kind).map((row) => [String(row.id), row]));
+  return (data.rows.visit_ratings ?? []).flatMap((row): ToolRow[] => {
+    const entry = entries.get(String(row.entry_id));
+    const eaters = strings(entry?.eater_ids);
+    const there = eaters.length === 0 || eaters.includes(String(row.member_id));
+    return entry && there ? [{ ...row, target: entry[`${kind}_id`] }] : [];
+  });
+}
+
+/**
+ * core averageRatings (spec 0079): all ratings at the item and of its done visits by who was there,
+ * each counting the same; a rating taken over from a counting visit counts with that visit.
+ */
+function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
+  const key = `${kind}_id`;
+  const visits = countedVisitRatings(data, kind);
+  const counted = new Set(visits.map((row) => `${row.entry_id}:${row.member_id}`));
+  const atItem = (data.rows[`${kind}_ratings`] ?? []).flatMap((row): ToolRow[] =>
+    counted.has(`${row.from_entry_id}:${row.member_id}`) ? [] : [{ ...row, target: row[key] }],
+  );
+  const stars = new Map<string, number[]>();
+  for (const row of [...visits, ...atItem]) {
+    const value = num(row.stars);
+    if (value === undefined) continue;
+    const target = String(row.target);
+    stars.set(target, [...(stars.get(target) ?? []), value]);
+  }
+  return (id) => {
+    const values = stars.get(id);
+    if (values === undefined) return null;
+    return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
+  };
 }
 
 function favoritesOf(rows: readonly ToolRow[], key: string, id: string, data: ToolData): string[] {
@@ -681,10 +710,11 @@ const listRecipes: ListTool = {
       'id,kind,title,course,cuisine,tags,total_minutes,servings,last_cooked_on,cooked_count,ingredients,variants,steps,photo,photo_path,description,created_at',
     ),
     read('articles', 'id,name,diet'),
-    read('recipe_ratings', 'recipe_id,member_id,stars'),
+    read('recipe_ratings', 'recipe_id,member_id,stars,from_entry_id'),
+    read('visit_ratings', 'entry_id,member_id,stars'),
     read('recipe_favorites', 'recipe_id,member_id'),
     read('collection_recipes', 'id,collection_id,recipe_id'),
-    read('meal_plan_entries', 'id,kind,recipe_id,date,not_done', [
+    read('meal_plan_entries', 'id,kind,recipe_id,date,not_done,eater_ids', [
       { op: 'eq', column: 'kind', value: 'recipe' },
       { op: 'lte', column: 'date', value: today },
     ]),
@@ -694,6 +724,7 @@ const listRecipes: ListTool = {
     const diet = new Map(articles.map((row) => [String(row.id), String(row.diet ?? 'unknown')]));
     const names = new Map(articles.map((row) => [String(row.id), String(row.name ?? '')]));
     const history = cookingHistory(data);
+    const rating = averageStars(data, 'recipe');
     return (data.rows.recipes ?? [])
       .filter((row) => kindMatches(row, args))
       .map((row) => {
@@ -720,7 +751,7 @@ const listRecipes: ListTool = {
           servings: num(row.servings) ?? null,
           last_cooked_on: last,
           cooked_count: (num(row.cooked_count) ?? 0) + (cooked?.count ?? 0),
-          rating: averageStars(data.rows.recipe_ratings ?? [], 'recipe_id', recipeId),
+          rating: rating(recipeId),
           favorite_of: favoritesOf(data.rows.recipe_favorites ?? [], 'recipe_id', recipeId, data),
           ingredients: [
             ...new Set(
@@ -874,15 +905,17 @@ const listRestaurants: ListTool = {
       'restaurants',
       'id,name,cuisine,address,price_level,tags,website_url,maps_url,notes,photo_path,created_at',
     ),
-    read('restaurant_ratings', 'restaurant_id,member_id,stars'),
+    read('restaurant_ratings', 'restaurant_id,member_id,stars,from_entry_id'),
+    read('visit_ratings', 'entry_id,member_id,stars'),
     read('restaurant_favorites', 'restaurant_id,member_id'),
-    read('meal_plan_entries', 'id,kind,restaurant_id,date,not_done', [
+    read('meal_plan_entries', 'id,kind,restaurant_id,date,not_done,eater_ids', [
       { op: 'eq', column: 'kind', value: 'restaurant' },
       { op: 'lte', column: 'date', value: today },
     ]),
   ],
   items: (data) => {
     const done = doneEntries(data, 'restaurant');
+    const rating = averageStars(data, 'restaurant');
     return (data.rows.restaurants ?? []).map((row) => {
       const placeId = String(row.id);
       const visit = visits(done, 'restaurant_id', placeId);
@@ -893,7 +926,7 @@ const listRestaurants: ListTool = {
         address: str(row.address) ?? null,
         price_level: num(row.price_level) ?? null,
         tags: strings(row.tags),
-        rating: averageStars(data.rows.restaurant_ratings ?? [], 'restaurant_id', placeId),
+        rating: rating(placeId),
         favorite_of: favoritesOf(
           data.rows.restaurant_favorites ?? [],
           'restaurant_id',
@@ -974,15 +1007,17 @@ const listActivities: ListTool = {
       'id,name,kind_id,place_name,address,description,remembered,website_url,maps_url,photo_path,created_at',
     ),
     read('activity_kinds', 'id,name'),
-    read('activity_ratings', 'activity_id,member_id,stars'),
+    read('activity_ratings', 'activity_id,member_id,stars,from_entry_id'),
+    read('visit_ratings', 'entry_id,member_id,stars'),
     read('activity_favorites', 'activity_id,member_id'),
-    read('meal_plan_entries', 'id,kind,activity_id,date,not_done', [
+    read('meal_plan_entries', 'id,kind,activity_id,date,not_done,eater_ids', [
       { op: 'eq', column: 'kind', value: 'activity' },
       { op: 'lte', column: 'date', value: today },
     ]),
   ],
   items: (data) => {
     const done = doneEntries(data, 'activity');
+    const rating = averageStars(data, 'activity');
     const kinds = new Map(
       (data.rows.activity_kinds ?? []).map((row) => [String(row.id), String(row.name ?? '')]),
     );
@@ -996,7 +1031,7 @@ const listActivities: ListTool = {
         place_name: str(row.place_name) ?? null,
         address: str(row.address) ?? null,
         description: str(row.description) ?? null,
-        rating: averageStars(data.rows.activity_ratings ?? [], 'activity_id', placeId),
+        rating: rating(placeId),
         favorite_of: favoritesOf(data.rows.activity_favorites ?? [], 'activity_id', placeId, data),
         remembered: row.remembered === true,
         visits: visit.count,
@@ -1048,6 +1083,7 @@ const CALENDAR_FIELDS = {
   guests: 'Gäste',
   people: 'wer',
   not_done: 'nicht stattgefunden',
+  ratings: 'Sterne je Person',
   series: 'Serie',
 };
 const CALENDAR_SORTS: Record<string, Sort> = {
@@ -1122,6 +1158,7 @@ const calendar: ListTool = {
     read('recipes', 'id,title'),
     read('restaurants', 'id,name'),
     read('activities', 'id,name'),
+    read('visit_ratings', 'entry_id,member_id,stars'),
     read(
       'activity_series',
       'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
@@ -1136,6 +1173,15 @@ const calendar: ListTool = {
     const to = String(args.to);
     const title = (table: ToolTable, key: string, value: unknown) =>
       str((data.rows[table] ?? []).find((row) => row.id === value)?.[key]);
+    // "Nadja 4.5": the stars of one time that count, as in the average (spec 0079).
+    const counted = RATED_KINDS.flatMap((kind) => countedVisitRatings(data, kind));
+    const starsPerPerson = (entryId: unknown) =>
+      counted
+        .filter((row) => row.entry_id === entryId)
+        .flatMap((row) =>
+          namesOf([String(row.member_id)], data).map((name) => `${name} ${num(row.stars)}`),
+        )
+        .sort((a, b) => a.localeCompare(b, 'de'));
     const slot = (slotId: unknown) => data.mealSlots.find((entry) => entry.id === slotId);
     const item = (input: {
       date: string;
@@ -1148,6 +1194,7 @@ const calendar: ListTool = {
       guests: number;
       people: string[];
       notDone: boolean;
+      ratings: string[];
       series: boolean;
     }) => {
       const at = slot(input.slotId);
@@ -1163,6 +1210,7 @@ const calendar: ListTool = {
         guests: input.guests,
         people: input.people,
         not_done: input.notDone,
+        ratings: input.ratings,
         series: input.series,
         // Day, then the slot's place, then the time and the entry's own place.
         order: `${input.date}|${String(at?.sort ?? 99).padStart(3, '0')}|${input.startsAt ?? '99:99'}|${String(input.sort).padStart(4, '0')}`,
@@ -1194,6 +1242,7 @@ const calendar: ListTool = {
           guests: num(row.guests) ?? 0,
           people: namesOf(strings(row.eater_ids), data),
           notDone: row.not_done === true,
+          ratings: starsPerPerson(row.id),
           series: false,
         }),
       );
@@ -1215,6 +1264,7 @@ const calendar: ListTool = {
           guests: num(series.guests) ?? 0,
           people: namesOf(strings(series.eater_ids), data),
           notDone: false,
+          ratings: [],
           series: true,
         }),
       ),

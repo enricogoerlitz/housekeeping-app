@@ -53,6 +53,8 @@ export const COMPOSITE_TABLES = {
   activity_favorites: ['activity_id', 'member_id'],
   activity_ratings: ['activity_id', 'member_id'],
   feedback_votes: ['feedback_id', 'member_id'],
+  // Spec 0079: the stars of one plan entry, written only through set_visit_rating.
+  visit_ratings: ['entry_id', 'member_id'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type IdTable = (typeof ID_TABLES)[number];
@@ -279,7 +281,7 @@ export const DERIVED_COLUMNS: Partial<Record<WritableTable, readonly string[]>> 
 
 /** A reference to a parent row that the database follows on delete. */
 export interface ChildReference {
-  table: WritableTable;
+  table: WritableTable | CompositeTable;
   column: string;
 }
 
@@ -296,6 +298,8 @@ export const CASCADE_CHILDREN: Partial<Record<WritableTable, readonly ChildRefer
   packing_bags: [{ table: 'packing_bag_items', column: 'bag_id' }],
   // Spec 0041: a series goes with its activity (delete_activity), its exceptions with it.
   activity_series: [{ table: 'activity_series_exceptions', column: 'series_id' }],
+  // Spec 0079: an entry takes its stars along; the server brings them back with "Rückgängig".
+  meal_plan_entries: [{ table: 'visit_ratings', column: 'entry_id' }],
 };
 
 /** `on delete set null`: deleting the parent clears the reference; the diff does not send it. */

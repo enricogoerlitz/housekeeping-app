@@ -91,6 +91,7 @@ import {
   type PackResult,
   type RawPullResult,
   type Transport,
+  type VisitTarget,
 } from './transport';
 
 type RpcName =
@@ -145,6 +146,8 @@ type RpcName =
   | 'remove_recipe_video'
   | 'add_recipe_photo'
   | 'clear_selection'
+  | 'set_visit_rating'
+  | 'rate_occurrence'
   | 'remove_recipe_photo'
   | 'set_recipe_cover'
   | 'ai-assistant'
@@ -293,6 +296,13 @@ const REFERENCES: {
     onDelete: 'restrict',
   },
   { table: 'meal_plan_entries', column: 'activity_id', target: 'activities', onDelete: 'restrict' },
+  // Spec 0079: the visit a rating was taken over from.
+  ...['recipe_ratings', 'restaurant_ratings', 'activity_ratings'].map((table) => ({
+    table,
+    column: 'from_entry_id',
+    target: 'meal_plan_entries',
+    onDelete: 'set null' as const,
+  })),
   // Spec 0041.
   { table: 'activities', column: 'kind_id', target: 'activity_kinds', onDelete: 'set null' },
   { table: 'activity_series', column: 'activity_id', target: 'activities', onDelete: 'cascade' },
@@ -2167,6 +2177,9 @@ export function createFakeServer(): FakeServer {
           if (op.table === 'meal_plan_entries' && inserted) {
             tables = withRow(tables, op.table, reminderTriggers(undefined, inserted, timeZone));
           }
+          if (op.table === 'meal_plan_entries') {
+            tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
+          }
           if (op.table === 'packing_items' && inserted) {
             tables = withRow(tables, op.table, {
               ...inserted,
@@ -2233,6 +2246,8 @@ export function createFakeServer(): FakeServer {
           if (!Object.hasOwn(WRITABLE_COLUMNS, op.table) || NO_DELETE_TABLES.has(op.table)) {
             throw reject('invalid_change');
           }
+          if (op.table === 'meal_plan_entries')
+            keepVisitRatings(userId, householdId, tables, op.id);
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -2367,6 +2382,124 @@ export function createFakeServer(): FakeServer {
         : withoutRows(tables, table, [id]),
       undefined,
     ]);
+  }
+
+  // ---------- visit_ratings (spec 0079) ----------
+
+  const VISIT_TARGETS = [
+    { kind: 'recipe', column: 'recipe_id', ratings: 'recipe_ratings' },
+    { kind: 'restaurant', column: 'restaurant_id', ratings: 'restaurant_ratings' },
+    { kind: 'activity', column: 'activity_id', ratings: 'activity_ratings' },
+  ] as const;
+  const visitTargetOf = (entry: Row | undefined) =>
+    VISIT_TARGETS.find((target) => target.kind === entry?.kind);
+  const keptVisits = new Map<string, { by: string; target: string; visits: Row[]; taken: Row[] }>();
+
+  /** meal_plan_entries_keep_visit_ratings: only for deleted entries (a converted one keeps them). */
+  function keepVisitRatings(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    entryId: string,
+  ): void {
+    const entry = tables.meal_plan_entries?.[entryId];
+    const target = visitTargetOf(entry);
+    const visits = Object.values(tables.visit_ratings ?? {}).filter(
+      (row) => row.entry_id === entryId,
+    );
+    if (!entry || !target || visits.length === 0) return;
+    keptVisits.set(`${householdId}:${entryId}`, {
+      by: userId,
+      target: String(entry[target.column]),
+      visits,
+      taken: Object.values(tables[target.ratings] ?? {}).filter(
+        (row) => row.from_entry_id === entryId,
+      ),
+    });
+  }
+
+  /** meal_plan_entries_restore_visit_ratings. */
+  function restoreVisitRatings(
+    userId: string,
+    householdId: string,
+    before: TableRows,
+    entryId: string,
+  ): TableRows {
+    const kept = keptVisits.get(`${householdId}:${entryId}`);
+    const entry = before.meal_plan_entries?.[entryId];
+    const target = visitTargetOf(entry);
+    if (!kept || kept.by !== userId || !entry || !target) return before;
+    if (String(entry[target.column]) !== kept.target) return before;
+    keptVisits.delete(`${householdId}:${entryId}`);
+    let tables = withRows(before, 'visit_ratings', kept.visits.map(withoutTimestamps));
+    for (const taken of kept.taken) {
+      const now = tables[target.ratings]?.[taken.id];
+      if (!now || now.from_entry_id != null || now.stars !== taken.stars) continue;
+      tables = withRow(tables, target.ratings, { ...now, from_entry_id: entryId });
+    }
+    return tables;
+  }
+
+  /** private.set_visit_rating: the caller's stars, and the first rating taken over (REQ-002). */
+  function setVisitRating(
+    userId: string,
+    entryId: string,
+    stars: number | null,
+    expected: VisitTarget,
+  ): void {
+    const householdId = locate(userId, 'meal_plan_entries', entryId);
+    if (!householdId) throw new TransportError('permanent', 'entry_not_found', 500);
+    const row = rating(stars);
+    const today = new Date(Date.now()).toISOString().slice(0, 10);
+    transaction(householdId, (before) => {
+      const entry = before.meal_plan_entries?.[entryId];
+      const target = visitTargetOf(entry);
+      if (entry?.kind !== expected.kind || (target && entry[target.column] !== expected.id)) {
+        throw new TransportError('permanent', 'visit_changed', 400);
+      }
+      keptVisits.delete(`${householdId}:${entryId}`);
+      const visit = { entry_id: entryId, member_id: userId };
+      const visitId = compositeId('visit_ratings', visit);
+      if (!entry || !row) {
+        const taken = target
+          ? Object.values(before[target.ratings] ?? {}).filter(
+              (own) => own.from_entry_id === entryId && own.member_id === userId,
+            )
+          : [];
+        const without = withoutRows(before, 'visit_ratings', [visitId]);
+        return [
+          target
+            ? withoutRows(
+                without,
+                target.ratings,
+                taken.map((own) => own.id),
+              )
+            : without,
+          undefined,
+        ];
+      }
+      if (!target || entry.not_done === true || entry.date == null || String(entry.date) > today) {
+        throw reject('visit_not_ratable');
+      }
+      const eaters = Array.isArray(entry.eater_ids) ? entry.eater_ids : [];
+      if (eaters.length > 0 && !eaters.includes(userId)) {
+        throw new TransportError('permanent', 'not_there', 403);
+      }
+      const tables = withRow(before, 'visit_ratings', { id: visitId, ...visit, ...row });
+      const atItem = { [target.column]: entry[target.column], member_id: userId };
+      const itemId = compositeId(target.ratings, atItem);
+      const own = tables[target.ratings]?.[itemId];
+      if (own && own.from_entry_id !== entryId) return [tables, undefined];
+      return [
+        withRow(tables, target.ratings, {
+          id: itemId,
+          ...atItem,
+          ...row,
+          from_entry_id: entryId,
+        }),
+        undefined,
+      ];
+    });
   }
 
   /** 0.5 … 5 in half steps, checked unrounded (spec 0011, AC-026); null deletes. Always writes. */
@@ -3820,6 +3953,13 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
+      setVisitRating: (entryId, stars, target) =>
+        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars, target)),
+      rateOccurrence: (householdId, ops, entryId, stars, target) =>
+        run(userId, 'rate_occurrence', () => {
+          applyChanges(userId, householdId, ops);
+          setVisitRating(userId, entryId, stars, target);
+        }),
       clearSelection: (householdId) =>
         run(userId, 'clear_selection', () => {
           requireUser(userId);

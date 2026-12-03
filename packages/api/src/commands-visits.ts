@@ -1,0 +1,127 @@
+// "Besuchsbewertung" (spec 0079): the stars of one plan entry, per person over their own RPC. The
+// first rating is taken over to the recipe, restaurant or activity (core withVisitRating, the same
+// rule as set_visit_rating). A Termin of a series becomes a plan entry on the way.
+import {
+  canRateVisit,
+  isHalfStar,
+  ratedTargetId,
+  withVisitRating,
+  type Id,
+  type MealPlanEntry,
+  type RatedItem,
+} from '@housekeeping/core';
+
+import { sendable } from './changes';
+import { adoptOccurrence } from './commands-activity-series';
+import { updatePlanEntry } from './commands-plan';
+import { INVALID_STARS } from './commands-restaurants';
+import { commit, getData, getState, nowISO, snapshot, updateData } from './store';
+import { TransportError, type ChangeOp } from './transport';
+
+const NOT_THERE = 'Das kannst du nicht bewerten.';
+const VISIT_CHANGED =
+  'Der Eintrag wurde zwischendurch geändert – bitte schau noch einmal und bewerte dann';
+
+const rejectedMessage = (error: unknown) =>
+  error instanceof TransportError && error.code === 'visit_changed' ? VISIT_CHANGED : undefined;
+
+/** The tables "Übernehmen" of a Termin writes; the rest of the change is set_visit_rating's. */
+const ADOPT_TABLES = new Set(['meal_plan_entries', 'activity_series_exceptions']);
+
+/** Shows the stars at the entry and, when they are taken over, at its recipe or place. */
+function applyVisitRating(entryId: Id, stars: number | null): void {
+  const me = getState().currentMemberId;
+  updateData((data) => {
+    const entry = data.planEntries.find((candidate) => candidate.id === entryId);
+    if (!entry) return data;
+    const target = ratedTargetId(entry);
+    let rated = entry;
+    const rate = <T extends RatedItem & { ratedAt?: Record<Id, string> }>(items: T[]): T[] =>
+      items.map((item) => {
+        if (item.id !== target) return item;
+        const next = withVisitRating(item, entry, me, stars);
+        rated = next.entry;
+        if (next.item === item) return item;
+        return { ...next.item, ratedAt: { ...item.ratedAt, [me]: nowISO() } };
+      });
+    const next = {
+      ...data,
+      recipes: entry.kind === 'recipe' ? rate(data.recipes) : data.recipes,
+      restaurants: entry.kind === 'restaurant' ? rate(data.restaurants) : data.restaurants,
+      activities: entry.kind === 'activity' ? rate(data.activities) : data.activities,
+    };
+    return {
+      ...next,
+      planEntries: data.planEntries.map((candidate) =>
+        candidate.id === entryId ? rated : candidate,
+      ),
+    };
+  });
+}
+
+/**
+ * Rates one visit for the signed-in member, or takes the stars back with null (REQ-001, REQ-005).
+ * Throws before sending: stars outside the half steps, a visit she cannot rate (later, "Nicht
+ * gemacht", not among the eaters) and OfflineError. A Termin of a series is taken over as a plan
+ * entry in the same call (Entscheidung 5).
+ */
+export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
+  const { currentMemberId: me, today } = getState();
+  if (stars !== null) {
+    if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
+    if (!canRateVisit(entry, me, today)) throw new Error(NOT_THERE);
+  }
+  const target = { kind: entry.kind, id: ratedTargetId(entry) ?? null };
+  if (entry.series) {
+    if (stars === null) return;
+    const { seriesId, on } = entry.series;
+    commit(
+      {
+        path: 'rpc',
+        send: (transport, { householdId, ops, result }) =>
+          transport.rateOccurrence(
+            householdId,
+            sendable(ops.filter((op) => ADOPT_TABLES.has(op.table))) as ChangeOp[],
+            result,
+            stars,
+            target,
+          ),
+        rejectedMessage,
+      },
+      () => {
+        const id = adoptOccurrence(seriesId, on);
+        applyVisitRating(id, stars);
+        return id;
+      },
+    );
+    return;
+  }
+  const previous =
+    getData().planEntries.find((candidate) => candidate.id === entry.id)?.ratings?.[me] ?? null;
+  commit(
+    {
+      path: 'rpc',
+      send: (transport) => transport.setVisitRating(entry.id, stars, target),
+      inverse: (transport) => transport.setVisitRating(entry.id, previous, target),
+      rejectedMessage,
+    },
+    () => applyVisitRating(entry.id, stars),
+  );
+}
+
+/**
+ * "Nicht gemacht" in "Wie war's?": marks the entry; a Termin of a series becomes a plan entry that
+ * did not happen, so it stays in the calendar. Returns "Rückgängig".
+ */
+export function markVisitNotDone(entry: MealPlanEntry): () => void {
+  const { series } = entry;
+  if (!series) {
+    updatePlanEntry(entry.id, { notDone: true });
+    return () => updatePlanEntry(entry.id, { notDone: false });
+  }
+  const undo = snapshot();
+  commit({ path: 'diff' }, () => {
+    updatePlanEntry(adoptOccurrence(series.seriesId, series.on), { notDone: true });
+  });
+  return undo;
+}

@@ -391,6 +391,33 @@ describe('list_restaurants and list_activities', () => {
     );
   });
 
+  it('spec 0079 REQ-003: the rating is the average of all ratings, a taken-over one counts once', () => {
+    const data = placesHousehold();
+    const visit = { kind: 'restaurant', restaurant_id: id('p', 1), not_done: false, eater_ids: [] };
+    data.rows.meal_plan_entries = [
+      { ...visit, id: id('m', 1), date: '2026-10-03' },
+      { ...visit, id: id('m', 2), date: '2026-11-03', eater_ids: [ENRICO] },
+      { ...visit, id: id('m', 3), date: '2026-11-04', not_done: true },
+    ];
+    data.rows.restaurant_ratings = [
+      { restaurant_id: id('p', 1), member_id: ENRICO, stars: 4, from_entry_id: id('m', 1) },
+      { restaurant_id: id('p', 2), member_id: NADJA, stars: 5, from_entry_id: id('m', 3) },
+    ];
+    data.rows.visit_ratings = [
+      { entry_id: id('m', 1), member_id: ENRICO, stars: 4 },
+      { entry_id: id('m', 2), member_id: ENRICO, stars: 2 },
+      // Not among the eaters any more, and "Nicht gemacht": do not count.
+      { entry_id: id('m', 2), member_id: NADJA, stars: 5 },
+      { entry_id: id('m', 3), member_id: ENRICO, stars: 5 },
+    ];
+    const result = run('list_restaurants', { fields: ['name', 'rating'] }, data);
+    expect(result.json.items).toEqual([
+      { name: 'Crackers', rating: 5 },
+      { name: 'Katz Orange', rating: 3 },
+      { name: 'Pho Ngon', rating: null },
+    ]);
+  });
+
   it('filters by price level and cuisine, sorts by last visit', () => {
     const cheap = run(
       'list_restaurants',
@@ -540,6 +567,48 @@ function calendarHousehold(): ToolData {
 }
 
 describe('calendar', () => {
+  it('spec 0079, audit 6: the calendar names only stars that count', () => {
+    const stars = (changes: ToolRow, date = '2026-11-20') => {
+      const household = calendarHousehold();
+      household.rows.meal_plan_entries = (household.rows.meal_plan_entries ?? [])
+        .filter((row) => row.id === id('m', 1))
+        .map((row) => ({ ...row, ...changes, date }));
+      household.rows.activity_series = [];
+      household.rows.visit_ratings = [
+        { entry_id: id('m', 1), member_id: NADJA, stars: 4.5 },
+        { entry_id: id('m', 1), member_id: ENRICO, stars: 3 },
+      ];
+      const result = run('calendar', { from: date, to: date, fields: ['ratings'] }, household);
+      return result.json.items;
+    };
+    expect(stars({})).toEqual([{ ratings: ['Enrico 3', 'Nadja 4.5'] }]);
+    expect(stars({ eater_ids: [] })).toEqual([{ ratings: ['Enrico 3', 'Nadja 4.5'] }]);
+    expect(stars({ eater_ids: [NADJA] })).toEqual([{ ratings: ['Nadja 4.5'] }]);
+    expect(stars({ not_done: true })).toEqual([{ ratings: [] }]);
+    expect(stars({ kind: 'text', text: 'Curry', recipe_id: null })).toEqual([{ ratings: [] }]);
+    expect(stars({}, '2026-12-24')).toEqual([{ ratings: [] }]);
+  });
+
+  it('spec 0079: the field "ratings" has the stars of each person for that time', () => {
+    const household = calendarHousehold();
+    household.rows.meal_plan_entries = (household.rows.meal_plan_entries ?? []).map((row) =>
+      row.id === id('m', 1) ? { ...row, date: '2026-11-20' } : row,
+    );
+    household.rows.visit_ratings = [
+      { entry_id: id('m', 1), member_id: NADJA, stars: 4.5 },
+      { entry_id: id('m', 1), member_id: ENRICO, stars: 3 },
+    ];
+    const result = run(
+      'calendar',
+      { from: '2026-11-20', to: '2026-11-20', fields: ['title', 'ratings'] },
+      household,
+    );
+    expect(result.json.items).toContainEqual({
+      title: 'Mango-Curry',
+      ratings: ['Enrico 3', 'Nadja 4.5'],
+    });
+  });
+
   it('spec 0071 REQ-007: a series of a recipe shows its Termine as recipes', () => {
     const household = calendarHousehold();
     const [series] = household.rows.activity_series ?? [];

@@ -392,6 +392,12 @@ export const RawPullResultSchema = z.object({
 });
 export type RawPullResult = z.infer<typeof RawPullResultSchema>;
 
+/** The recipe, restaurant or activity a visit is rated for (spec 0079). */
+export interface VisitTarget {
+  kind: string;
+  id: string | null;
+}
+
 export interface Transport {
   // Generic write (ADR-0011)
   applyChanges(householdId: string, ops: readonly ChangeOp[]): Promise<ApplyChangesResult>;
@@ -537,6 +543,20 @@ export interface Transport {
   setRecipeCover(householdId: string, recipeId: string, path: string): Promise<boolean>;
   /** Spec 0070, AC-003: "Auswahl leeren"; the number of picks removed. */
   clearSelection(householdId: string): Promise<number>;
+  // Besuchsbewertung (spec 0079)
+  /**
+   * The caller's stars of one plan entry; null takes them back. `target` is what the device showed:
+   * `visit_changed` when the entry stands for something else by now.
+   */
+  setVisitRating(entryId: string, stars: number | null, target: VisitTarget): Promise<void>;
+  /** A Termin of a series becomes a plan entry (`ops` as for applyChanges) and is rated, in one step. */
+  rateOccurrence(
+    householdId: string,
+    ops: readonly ChangeOp[],
+    entryId: string,
+    stars: number,
+    target: VisitTarget,
+  ): Promise<void>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;
   setActivityFavorite(activityId: string, favorite: boolean): Promise<void>;
@@ -687,6 +707,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     removeRecipeVideo: guard(inner.removeRecipeVideo.bind(inner)),
     addRecipePhoto: guard(inner.addRecipePhoto.bind(inner)),
     clearSelection: guard(inner.clearSelection.bind(inner)),
+    setVisitRating: guard(inner.setVisitRating.bind(inner)),
+    rateOccurrence: guard(inner.rateOccurrence.bind(inner)),
     removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
     setRecipeCover: guard(inner.setRecipeCover.bind(inner)),
     deleteRestaurant: guard(inner.deleteRestaurant.bind(inner)),

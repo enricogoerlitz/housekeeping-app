@@ -7,6 +7,7 @@ import {
   usePlanEntries,
   toggleActivityFavorite,
   useToday,
+  useRatingAverages,
 } from '@housekeeping/api';
 import {
   ACTIVITY_SORTS,
@@ -50,7 +51,6 @@ import {
   Row,
   Screen,
   ScreenHeader,
-  Stars,
   Text,
   TextField,
   useBreakpoint,
@@ -63,6 +63,7 @@ import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState
 import { View, type TextInput } from 'react-native';
 
 import { CornerToggle } from '@/features/shell/corner-toggle';
+import { AverageRating } from '@/features/shell/household-rating';
 import {
   ListEntry,
   ListViewSwitch,
@@ -220,18 +221,20 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const visitsById = new Map<Id, Visits>(
     activities.map((activity) => [activity.id, visitsOf('activity', activity.id, entries, today)]),
   );
+  const averages = useRatingAverages();
   // The counts in the "Merken" menu follow search and filter (spec 0041, AC-016).
   const searched = filterActivities(
     activities.filter((activity) => activityMatches(searchText, activity)),
     filter,
     me.id,
     selectedIds,
+    averages,
   );
   const rememberCounts = countRememberFilters(searched);
   const ids = activities.map((activity) => activity.id);
   const shuffle = list.shuffleFor(ids);
   const results = sortActivities(filterRemembered(searched, remember), sort, {
-    me: me.id,
+    averages,
     entries,
     today,
     shuffle,
@@ -487,7 +490,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
                     onOpenBeside={
                       listView.tileOpensBeside ? () => openBeside(activity.id) : undefined
                     }
-                    myRating={activity.ratings[me.id] ?? 0}
+                    average={averages.get(activity.id)}
                     isFavorite={activity.favoriteOf.includes(me.id)}
                     visits={visitsById.get(activity.id)}
                     onPress={() => open(activity.id)}
@@ -495,7 +498,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
                 ) : (
                   <ActivityCard
                     activity={activity}
-                    myRating={activity.ratings[me.id] ?? 0}
+                    average={averages.get(activity.id)}
                     isFavorite={activity.favoriteOf.includes(me.id)}
                     visits={visitsById.get(activity.id)}
                     selected={activity.id === selectedId}
@@ -605,7 +608,7 @@ function ActivityToggles(props: { activity: Activity; isFavorite: boolean; overl
 function ActivityTile(
   props: BesideProps & {
     activity: Activity;
-    myRating: number;
+    average?: number;
     isFavorite: boolean;
     visits?: Visits;
     onPress: () => void;
@@ -618,7 +621,7 @@ function ActivityTile(
   const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
   const placeLine = [kind?.name, activityPlaceLine(activity)].filter(Boolean).join(' · ');
   const last = props.visits ? activityVisitsLabel(props.visits) : undefined;
-  const signals = props.myRating > 0 || last !== undefined;
+  const signals = props.average !== undefined || last !== undefined;
   return (
     <PlaceTile
       testID={`activity-${id}`}
@@ -634,9 +637,7 @@ function ActivityTile(
           ) : null}
           {signals ? (
             <Row gap={8} wrap>
-              {props.myRating ? (
-                <Stars value={props.myRating} size={13} testID={`activity-${id}-stars`} />
-              ) : null}
+              <AverageRating average={props.average} testID={`activity-${id}-stars`} />
               {last ? (
                 <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
                   {last}
@@ -657,7 +658,7 @@ function ActivityTile(
 
 function ActivityCard(props: {
   activity: Activity;
-  myRating: number;
+  average?: number;
   isFavorite: boolean;
   visits?: Visits;
   selected?: boolean;
@@ -699,9 +700,7 @@ function ActivityCard(props: {
             </Text>
           ) : null}
           <Row gap={8} wrap>
-            {props.myRating ? (
-              <Stars value={props.myRating} size={13} testID={`activity-${id}-stars`} />
-            ) : null}
+            <AverageRating average={props.average} testID={`activity-${id}-stars`} />
             {last ? (
               <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
                 {last}

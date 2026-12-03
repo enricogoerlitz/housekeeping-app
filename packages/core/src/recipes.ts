@@ -14,6 +14,7 @@ import type {
   RecipeKind,
   RecipeStep,
 } from './types';
+import type { RatingAverages } from './visit-ratings';
 
 /**
  * The articles of these ingredients that are "Neu aus Rezepten" (spec 0076, REQ-010), once each in
@@ -173,27 +174,24 @@ export function planCandidates(
 
 export type RecipeSort = 'recent' | 'new' | 'title' | 'rating' | 'count';
 /**
- * recent = last cooked first (never cooked last); new = created last first; rating = best average
- * rating first (unrated last); count = most often cooked first. Ties are ordered by title.
+ * recent = last cooked first (never cooked last); new = created last first; rating = best household
+ * average first (`averages`, spec 0079; unrated last); count = most often cooked first. Ties are ordered by title.
  */
-export function sortRecipes(recipes: Recipe[], by: RecipeSort): Recipe[] {
+export function sortRecipes(
+  recipes: Recipe[],
+  by: RecipeSort,
+  averages: RatingAverages = new Map(),
+): Recipe[] {
   const compare: Record<RecipeSort, (a: Recipe, b: Recipe) => number> = {
     recent: (a, b) =>
       lastCookedKey(a) === lastCookedKey(b) ? 0 : lastCookedKey(a) < lastCookedKey(b) ? 1 : -1,
     new: (a, b) => createdTime(b) - createdTime(a),
     title: () => 0,
-    rating: (a, b) => (averageRating(b) ?? 0) - (averageRating(a) ?? 0),
+    rating: (a, b) => (averages.get(b.id) ?? 0) - (averages.get(a.id) ?? 0),
     count: (a, b) => b.cookedCount - a.cookedCount,
   };
   return [...recipes].sort((a, b) => compare[by](a, b) || byTitle(a, b));
 }
-/** Average rating over all members, undefined when unrated. */
-export function averageRating(recipe: Recipe): number | undefined {
-  const ratings = Object.values(recipe.ratings);
-  if (ratings.length === 0) return undefined;
-  return ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
-}
-
 /**
  * One ingredient as shown in the recipe: amount scaled by the factor, the article name and the
  * Hinweis after "·" ("4 Zwiebeln · fein gehackt"); without Hinweis no "·" (AC-011, AC-013). The

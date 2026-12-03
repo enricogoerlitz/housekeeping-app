@@ -2,6 +2,7 @@ import { visitsOf } from './meal-plan';
 import { minRatingLabel, orderByShuffle, type MinRating } from './recipe-list';
 import { fuzzyIncludes, normalizeText } from './text';
 import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from './types';
+import type { RatingAverages } from './visit-ratings';
 
 /**
  * An existing activity with the same normalised name ("bouldern" → "Bouldern"). Same rule as the
@@ -39,7 +40,8 @@ export const ACTIVITY_SORTS: readonly { value: ActivitySort; label: string }[] =
 ];
 
 export interface ActivitySortContext {
-  me: Id;
+  /** The household average per activity (averageRatings). */
+  averages: RatingAverages;
   /** The meal plan; what was done is an activity entry up to today (visitsOf). */
   entries: MealPlanEntry[];
   today: ISODate;
@@ -48,7 +50,7 @@ export interface ActivitySortContext {
 }
 
 /**
- * "Bewertung": the own rating, best first, unrated last; "Zuletzt besucht": the last time first,
+ * "Bewertung": the household average (spec 0079, Entscheidung 4), best first, unrated last; "Zuletzt besucht": the last time first,
  * never done last (AC-053). Ties and "A–Z" go by name.
  */
 export function sortActivities(
@@ -67,7 +69,8 @@ export function sortActivities(
       : [],
   );
   const compare = (a: Activity, b: Activity): number => {
-    if (sort === 'rating') return (b.ratings[context.me] ?? 0) - (a.ratings[context.me] ?? 0);
+    if (sort === 'rating')
+      return (context.averages.get(b.id) ?? 0) - (context.averages.get(a.id) ?? 0);
     if (sort === 'new') return b.createdAt.localeCompare(a.createdAt);
     if (sort === 'recent') {
       const daysA = daysSince.get(a.id) ?? Number.POSITIVE_INFINITY;
@@ -90,7 +93,7 @@ export interface ActivityListFilter {
   selection: boolean;
   /** A kind's id, "none" for activities without a kind (AC-034), undefined for all. */
   kind?: Id | 'none';
-  /** The own rating from this value on, as for restaurants. */
+  /** The household average from this value on, as for restaurants. */
   minRating?: MinRating;
 }
 
@@ -105,6 +108,7 @@ export function filterActivities(
   filter: ActivityListFilter,
   me: Id,
   selectedIds: ReadonlySet<Id>,
+  averages: RatingAverages = new Map(),
 ): Activity[] {
   const { kind, minRating } = filter;
   return activities.filter((activity) => {
@@ -112,7 +116,7 @@ export function filterActivities(
     if (filter.selection && !selectedIds.has(activity.id)) return false;
     if (kind === 'none' && activity.kindId !== undefined) return false;
     if (kind !== undefined && kind !== 'none' && activity.kindId !== kind) return false;
-    return minRating === undefined || (activity.ratings[me] ?? 0) >= minRating;
+    return minRating === undefined || (averages.get(activity.id) ?? 0) >= minRating;
   });
 }
 

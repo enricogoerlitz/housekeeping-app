@@ -201,6 +201,7 @@ export type Database = {
         Row: {
           activity_id: string;
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           stars: number;
@@ -210,6 +211,7 @@ export type Database = {
         Insert: {
           activity_id: string;
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           stars: number;
@@ -218,6 +220,7 @@ export type Database = {
         Update: {
           activity_id?: string;
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           stars?: number;
@@ -229,6 +232,13 @@ export type Database = {
             columns: ['household_id', 'activity_id'];
             isOneToOne: false;
             referencedRelation: 'activities';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'activity_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
             referencedColumns: ['household_id', 'id'];
           },
           {
@@ -1547,6 +1557,7 @@ export type Database = {
       recipe_ratings: {
         Row: {
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           recipe_id: string;
@@ -1556,6 +1567,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           recipe_id: string;
@@ -1564,6 +1576,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           recipe_id?: string;
@@ -1571,6 +1584,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'recipe_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
           {
             foreignKeyName: 'recipe_ratings_household_id_fkey';
             columns: ['household_id'];
@@ -1798,6 +1818,7 @@ export type Database = {
       restaurant_ratings: {
         Row: {
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           restaurant_id: string;
@@ -1807,6 +1828,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           restaurant_id: string;
@@ -1815,6 +1837,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           restaurant_id?: string;
@@ -1822,6 +1845,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'restaurant_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
           {
             foreignKeyName: 'restaurant_ratings_household_id_fkey';
             columns: ['household_id'];
@@ -2201,6 +2231,59 @@ export type Database = {
           },
         ];
       };
+      visit_ratings: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          household_id: string;
+          id: string;
+          member_id: string;
+          stars: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          household_id: string;
+          id?: never;
+          member_id: string;
+          stars: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          household_id?: string;
+          id?: never;
+          member_id?: string;
+          stars?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'visit_ratings_entry_fkey';
+            columns: ['household_id', 'entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'visit_ratings_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'visit_ratings_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -2263,6 +2346,17 @@ export type Database = {
           id: string;
           response_ids: string[];
         }[];
+      };
+      rate_occurrence: {
+        Args: {
+          p_entry_id: string;
+          p_household_id: string;
+          p_kind: string;
+          p_ops: Json;
+          p_stars: number;
+          p_target_id: string;
+        };
+        Returns: undefined;
       };
       record_ai_chat_turn: {
         Args: { chat_id: string; response_id: string; title: string };
@@ -2335,6 +2429,10 @@ export type Database = {
       set_shopping_item_not_available: {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
+      };
+      set_visit_rating: {
+        Args: { entry_id: string; kind: string; stars: number; target_id: string };
+        Returns: undefined;
       };
       sync_pull: { Args: { p_request: Json }; Returns: Json };
       update_profile: {

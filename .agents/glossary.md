@@ -357,14 +357,27 @@ statt eines Rezepts im Wochenplan stehen.
 
 ### Besuch
 
-Ein Restaurant, das an einem Tag bis heute im Wochenplan stand. Besuche werden nicht eigens
-gespeichert, sondern aus den Einträgen des Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3
-Besuche“).
+Ein Restaurant oder eine Aktivität, die an einem Tag bis heute im Wochenplan stand (bei Rezepten
+heißt die Liste „Gekocht“). Besuche werden nicht eigens gespeichert, sondern aus den Einträgen des
+Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3 Besuche“); gespeichert wird nur die
+[Besuchsbewertung](#besuchsbewertung).
 
-- **Im Code:** abgeleitet mit `restaurantVisits` aus `MealPlanEntry` mit `kind: 'restaurant'`
+- **Im Code:** abgeleitet mit `visitsOf`, `restaurantVisits` und `visitHistory` aus `MealPlanEntry`
 - **Nicht verwenden:** Termin, Check-in
 - **Abgrenzung:** Eine _Reservierung_ ist die Uhrzeit an einem Restaurant-Eintrag (Spec 0021), kein
   Besuch und kein Ersatz dafür.
+
+### Besuchsbewertung
+
+Die Sterne (0,5 bis 5) einer Person für genau ein Mal: einen Kalendereintrag mit Rezept, Restaurant
+oder Aktivität (Spec 0079). Daneben steht die _Bewertung am Eintrag_, also am Rezept, Restaurant oder
+an der Aktivität selbst; die erste Besuchsbewertung einer Person wird dort übernommen und zählt im
+Durchschnitt des Haushalts einmal.
+
+- **Im Code:** `MealPlanEntry.ratings`, Tabelle `visit_ratings`, `rateVisit`, `set_visit_rating`;
+  übernommen `ratedFrom` / `from_entry_id`; Durchschnitt `averageRatings`
+- **Nicht verwenden:** Rezension, Review, Terminbewertung
+- **Abgrenzung:** „Nicht gemacht“ ist keine Bewertung; die Sterne dieses Males zählen dann nicht.
 
 ### Reservierung
 
@@ -786,9 +799,9 @@ und Woche, mit einer Trennzeile beim Jahreswechsel (Spec 0011, REQ-010). Ein Tip
 - **Im Code:** Ansicht `history` im Haushalt, `ChoreHistory` (App), Gliederung `historyGroups`
   (`packages/core`); Test-IDs `history-*`
 - **Nicht verwenden:** Historie, Log, Protokoll
-- **Abgrenzung:** An einer Aktivität heißt der Abschnitt mit den Tagen, an denen sie im Plan stand,
-  ebenfalls „Verlauf“ (Spec 0024); beim Restaurant heißt er „Besuche“. Der _Verlauf_ des
-  Haushaltsplans listet Erledigungen von Aufgaben, nicht Planeinträge.
+- **Abgrenzung:** An Restaurants und Aktivitäten heißt der Abschnitt mit den Tagen, an denen sie im
+  Plan standen, „Besuche“, am Rezept „Gekocht“ (Spec 0079). Der _Verlauf_ des Haushaltsplans listet
+  Erledigungen von Aufgaben, nicht Planeinträge.
 
 ### Reise
 

@@ -23,8 +23,10 @@ import { View } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { VisitList } from '@/features/shell/visits';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
@@ -267,15 +269,18 @@ function RecipeDetailBody(props: {
         editor={editor}
       />
       {editing ? null : (
-        <MemberRatings
-          ratings={recipe.ratings}
-          members={members}
-          me={me.id}
-          onRate={(stars) => rateRecipe(recipe.id, stars)}
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="recipe-rating"
-        />
+        <Stack gap={10}>
+          <HouseholdRating item={recipe} testID="recipe-average" />
+          <MemberRatings
+            ratings={recipe.ratings}
+            members={members}
+            me={me.id}
+            onRate={(stars) => rateRecipe(recipe.id, stars)}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="recipe-rating"
+          />
+        </Stack>
       )}
     </Stack>
   );
@@ -296,6 +301,15 @@ function RecipeDetailBody(props: {
     <>
       <NotesSection recipe={recipe} editor={editor} />
       <LinksSection recipe={recipe} editor={editor} />
+      {editing ? null : (
+        <VisitList
+          kind="recipe"
+          itemId={recipe.id}
+          title="Gekocht"
+          empty="Noch kein Mal im Kalender. Vergangene Tage stehen dann hier."
+          testID="recipe-history"
+        />
+      )}
     </>
   );
 
