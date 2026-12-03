@@ -290,6 +290,24 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(below).toHaveBeenCalledTimes(1);
   });
 
+  it('Escape closes the menu from the moment it is on screen', async () => {
+    const { trigger } = renderSort();
+    // The observer runs right after the menu is drawn, before React's passive effects.
+    const pressed = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="menu"]')) return;
+        observer.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    // As in a browser: without act, which would run the effects at once.
+    trigger.click();
+    await pressed;
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+  });
+
   it('AC-011: opened with the keyboard, the current entry gets the focus', async () => {
     const { trigger } = renderSort();
     act(() => trigger.focus());
