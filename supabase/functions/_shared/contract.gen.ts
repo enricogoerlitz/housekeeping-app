@@ -488,7 +488,8 @@ export const ErrorCodeSchema = z.enum([
   'unauthorized',
   'invalid_request',
   'not_a_maps_link',
-  'quota_exceeded',
+  /** Spec 0075, AC-043: Azure answered "too many requests" (429); there is no daily limit. */
+  'ai_overloaded',
   'ai_unavailable',
   'internal',
   /** The caller is no member of the household named in the request (fetch-image). */

@@ -20,7 +20,7 @@ import { getState, OfflineError } from './store';
 import { TransportError } from './transport';
 
 const STREAM_REASON: Record<string, AiErrorReason> = {
-  quota_exceeded: 'quota',
+  ai_overloaded: 'overloaded',
   chat_too_long: 'chatTooLong',
   ai_unavailable: 'unavailable',
   blocked: 'blocked',
@@ -84,7 +84,7 @@ export async function readEvents(
 /**
  * Sends a message of the active household (REQ-005): in `chatId` or a new chat. Events arrive as
  * they come; "Recherche anhalten" aborts `signal` and the promise settles quietly. Offline:
- * OfflineError before anything is sent; refusals are AiError (quota, chat too long).
+ * OfflineError before anything is sent; refusals are AiError (overloaded, chat too long).
  */
 export async function sendAgentMessage(
   input: {

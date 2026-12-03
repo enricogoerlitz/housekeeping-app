@@ -991,12 +991,6 @@ geht als ein Aufruf.
   Schlüssel `queue`
 - **Nicht verwenden:** Abhak-Warteschlange (alter Name), Outbox
 
-### KI-Kontingent
-
-Die Höchstmenge an KI-Nutzung je Mitglied und Tag, die der Server durchsetzt.
-
-- **Im Code:** `ai_usage`, `consume_ai_quota` (Grenze je Art in der Funktion)
-
 ### Überlagerung
 
 Was die App anzeigt, solange Änderungen noch nicht vom Server bestätigt sind: die Serverzeilen

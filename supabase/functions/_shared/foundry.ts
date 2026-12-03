@@ -38,7 +38,8 @@ function outputText(body: unknown): string | undefined {
 /**
  * Calls the Foundry LLM (OpenAI-compatible Responses API) with strict structured output and
  * returns the answer validated against `schema`. Every failure — network, status, truncated or
- * off-contract output — is `ai_unavailable`. Logs carry only a reason and a status.
+ * off-contract output — is `ai_unavailable`, 429 to the
+ * last attempt `ai_overloaded` (spec 0075, AC-043). Logs carry only a reason and a status.
  */
 export async function callFoundry<T>(
   deps: Pick<Deps, 'fetch' | 'env'>,
@@ -76,7 +77,7 @@ export async function callFoundry<T>(
   } catch (error) {
     const status = error instanceof UpstreamUnavailable ? error.status : undefined;
     console.error('foundry_unavailable', { status });
-    throw new HttpError('ai_unavailable');
+    throw new HttpError(status === 429 ? 'ai_overloaded' : 'ai_unavailable');
   }
   if (reply.status !== 200) {
     console.error('foundry_rejected', { status: reply.status });

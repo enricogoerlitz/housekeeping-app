@@ -254,7 +254,7 @@ describe('ErrorReplySchema', () => {
       'unauthorized',
       'invalid_request',
       'not_a_maps_link',
-      'quota_exceeded',
+      'ai_overloaded',
       'ai_unavailable',
       'internal',
       'forbidden',

@@ -54,6 +54,13 @@ select set_config(
 select public.create_household('Smoke-Haushalt', '{"areas": [], "articles": []}') as household_id
 \gset
 
+-- Every ingredient names an article of the household.
+insert into public.articles (household_id, id, name, name_key)
+values
+  (:'household_id', '7b0f5c1e-0000-4000-8000-000000000031', 'Räuchertofu', 'räuchertofu'),
+  (:'household_id', '7b0f5c1e-0000-4000-8000-000000000032', 'Brokkoli', 'brokkoli'),
+  (:'household_id', '7b0f5c1e-0000-4000-8000-000000000033', 'Chili', 'chili');
+
 -- One small recipe in the stored shape (camelCase JSON, see packages/core/src/types.ts).
 insert into public.recipes (household_id, title, servings, total_minutes, course, cuisine, tags,
                             variants, ingredients, steps)
@@ -61,10 +68,13 @@ values (
   :'household_id', 'Tofu-Pfanne mit Brokkoli', 2, 25, 'main', 'asiatisch', '{schnell,vegan}',
   '[{"id": "7b0f5c1e-0000-4000-8000-000000000001", "name": "Scharf", "isDefault": false}]',
   '[{"id": "7b0f5c1e-0000-4000-8000-000000000011", "name": "Räuchertofu",
+     "articleId": "7b0f5c1e-0000-4000-8000-000000000031",
      "amount": {"text": "200 g", "qty": 200, "unit": "g"}, "shoppingRule": "count"},
     {"id": "7b0f5c1e-0000-4000-8000-000000000012", "name": "Brokkoli",
+     "articleId": "7b0f5c1e-0000-4000-8000-000000000032",
      "amount": {"text": "1 Kopf", "qty": 1, "unit": "Kopf"}, "shoppingRule": "count"},
     {"id": "7b0f5c1e-0000-4000-8000-000000000013", "name": "Chili",
+     "articleId": "7b0f5c1e-0000-4000-8000-000000000033",
      "amount": {"text": "1"}, "variantId": "7b0f5c1e-0000-4000-8000-000000000001",
      "shoppingRule": "count"}]',
   '[{"id": "7b0f5c1e-0000-4000-8000-000000000021", "text": "Tofu anbraten, Brokkoli dazu."}]'

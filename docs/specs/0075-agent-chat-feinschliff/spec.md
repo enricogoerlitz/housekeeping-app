@@ -261,7 +261,7 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
 9. Erst hören die Edge Functions auf zu zählen, die Datenbank-Funktion bleibt für die noch laufende Version stehen. Nach
    dem Release entfernt eine Rückbau-Migration `consume_ai_quota`, `private.ai_usage` und den Job `purge-ai-usage`.
 
-- [ ] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
+- [x] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
 - [ ] 11. Rückbau-Migration nach dem Release
 
 ## Nachweis
@@ -292,3 +292,16 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
   scrollt; „Kochen“ → „Fertig“ → wieder das Rezept.
 - OFFEN: Im Fenster „Öffnen“ am Handy rollt die Kopfzeile mit ✕ mit dem Inhalt weg (wie in der Schnellansicht am
   Desktop); zum Schließen scrollt man nach oben.
+
+**Aufgabe 10 (03.12.2026).** Rot: 14 Function-Tests (zählt noch, 429 als „Kontingent“ oder „nicht erreichbar“, Diktat und
+KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
+
+- AC-042: `_shared/quota.ts` und jeder Aufruf von `consume_ai_quota` sind weg. `scripts/edge-smoke.mjs` gegen die lokalen
+  Functions: mit einem Zähler auf 200/20 kommt das Sprach-Token wie beim ersten Mal (die Vorlage des Skripts war seit den
+  Pflicht-Artikeln kaputt und ist repariert). Geschützt bleiben Runden, Aufrufe je Antwort, eine Antwort je Chat und 120 s.
+- AC-043: neuer Fehlercode `ai_overloaded` (429, auch mitten im Strom), Text „Der KI-Dienst ist gerade ausgelastet – versuch
+  es gleich noch einmal“. 2026.11.7 kennt ihn im Strom nicht (es überspränge das Ende) und bekommt weiter
+  `ai_unavailable`, erkannt an der fehlenden `answerId`.
+- AC-044: Die Anmeldung prüfte schon `authenticate` (getClaims), der Haushalt hing an nichts: `speech-token` und `ai-search`
+  fragen jetzt nach der Mitgliedschaft (403), `ai-assistant` bleibt bei 400 für einen unsichtbaren Haushalt, `ai-agent`
+  und die übrigen prüften schon. `resolve-maps-link` ist keine KI-Function und verlangt wie bisher nur die Anmeldung.

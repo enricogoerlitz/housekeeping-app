@@ -6,7 +6,6 @@ import { ANON_JWT, fakeClient, fakeDeps, post } from './test-fakes.ts';
 
 const echo: Endpoint<{ message: string }> = {
   schema: z.strictObject({ message: z.string().max(2000) }),
-  quota: 'request',
   run: async ({ input, userId }) => ({ echo: input.message, userId }),
 };
 
@@ -113,7 +112,7 @@ describe('CORS', () => {
 });
 
 describe('request body', () => {
-  it('rejects a body over 64 KB before parsing it, without charging the quota', async () => {
+  it('rejects a body over 64 KB before parsing it', async () => {
     const deps = fakeDeps();
     const big = JSON.stringify({ message: 'x'.repeat(MAX_BODY_BYTES) });
     const response = await handleRequest(post(undefined, { raw: big }), deps, echo);
@@ -152,44 +151,12 @@ describe('request body', () => {
   });
 });
 
-describe('quota', () => {
-  it('charges one request with the caller’s own client before running the endpoint', async () => {
-    const deps = fakeDeps();
-    await handleRequest(post({ message: 'x' }), deps, echo);
-    expect(deps.client.rpcCalls).toEqual([
-      { fn: 'consume_ai_quota', args: { kind: 'request', amount: 1 } },
-    ]);
-  });
-
-  it.each([
-    ['false', { data: false, error: null }],
-    ['{ allowed: false }', { data: { allowed: false }, error: null }],
-    ['a quota_exceeded error', { data: null, error: { message: 'quota_exceeded', code: 'P0001' } }],
-  ])('AC-030: %s gives 429 quota_exceeded and the endpoint never runs', async (_, result) => {
-    const run = vi.fn();
-    const deps = fakeDeps({ client: fakeClient({ rpc: () => result }) });
-    const response = await handleRequest(post({ message: 'x' }), deps, { ...echo, run });
-    expect(response.status).toBe(429);
-    expect(await json(response)).toEqual({ error: 'quota_exceeded' });
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it('fails closed when the quota check itself fails', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const run = vi.fn();
+describe('no daily limit (spec 0075, REQ-019)', () => {
+  it('AC-042: a request is counted nowhere before the endpoint runs', async () => {
     const deps = fakeDeps({
-      client: fakeClient({ rpc: () => ({ data: null, error: { message: 'boom' } }) }),
-    });
-    const response = await handleRequest(post({ message: 'x' }), deps, { ...echo, run });
-    expect(response.status).toBe(500);
-    expect(run).not.toHaveBeenCalled();
-    errors.mockRestore();
-  });
-
-  it('accepts { allowed: true } as well as true', async () => {
-    const deps = fakeDeps({
-      client: fakeClient({ rpc: () => ({ data: { allowed: true }, error: null }) }),
+      client: fakeClient({ rpc: () => ({ data: false, error: null }) }),
     });
     expect((await handleRequest(post({ message: 'x' }), deps, echo)).status).toBe(200);
+    expect(deps.client.rpcCalls).toEqual([]);
   });
 });
