@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { Tokenizer } from 'marked';
+import { describe, expect, it, vi } from 'vitest';
 
 import { answerBlocks, type AnswerBlock, type AnswerSpan } from './answer-blocks';
 
@@ -146,6 +147,40 @@ describe('answer text (spec 0075, REQ-020)', () => {
       '[x](HTTPS:evil)',
     ])
       expect(answerBlocks(text), text).toEqual([p(t(text))]);
+  });
+
+  it('release security check: a link text that names another address shows where it leads', () => {
+    const evil = 'https://boese.example/login';
+    const link = (text: string, url = evil) => answerBlocks(`[${text}](${url})`);
+    for (const text of [
+      'chefkoch.de',
+      'https://www.chefkoch.de/r/1',
+      'Zu chefkoch.de',
+      'müller.de',
+    ])
+      expect(link(text), text).toEqual([p({ text: `${text} (boese.example)`, url: evil })]);
+    expect(link('**chefkoch**.de')).toEqual([
+      p({ text: 'chefkoch', bold: true, url: evil }, { text: '.de (boese.example)', url: evil }),
+    ]);
+    // "name@" before the host is no host.
+    expect(link('chefkoch.de', 'https://chefkoch.de@boese.example/')).toEqual([
+      p({ text: 'chefkoch.de (boese.example)', url: 'https://chefkoch.de@boese.example/' }),
+    ]);
+    expect(answerBlocks(`![chefkoch.de](${evil})`)).toEqual([
+      p({ text: 'chefkoch.de (boese.example)', url: evil }),
+    ]);
+  });
+
+  it('release security check: a text without an address, or with the right one, stays as it is', () => {
+    for (const [text, url] of [
+      ['Chefkoch', 'https://www.chefkoch.de/r/1'],
+      ['chefkoch.de', 'https://www.chefkoch.de/r/1'],
+      ['www.chefkoch.de/r/1', 'https://chefkoch.de/r/1'],
+      ['Chefkoch.de', 'https://mein.chefkoch.de/'],
+      ['z.B. Dal am 24.12.2026 für 3.50', 'https://koch.de/dal'],
+    ] as const)
+      expect(answerBlocks(`[${text}](${url})`), text).toEqual([p({ text, url })]);
+    expect(shown(answerBlocks('[müller.de](https://müller.de/)'))).toBe('müller.de');
   });
 
   it('AC-049: raw HTML stays text and an image is never loaded, only linked', () => {
@@ -302,6 +337,34 @@ describe('malformed and huge answers (spec 0075, AC-049)', () => {
         expect(Array.isArray(answerBlocks(text, streaming)), text.slice(0, 10)).toBe(true);
     // A hang fails by the limit below; measured it takes well under a second on a quiet machine.
   }, 30_000);
+
+  it('release security check: a paragraph of endless marks is its text, its marks are never paired', () => {
+    // `marked` looks for a partner of every mark in the rest of the paragraph: quadratic. Counted
+    // are its looks, not the time.
+    const looks = [vi.spyOn(Tokenizer.prototype, 'emStrong'), vi.spyOn(Tokenizer.prototype, 'del')];
+    try {
+      for (const unit of [')**a', ')_a', ')~~a']) {
+        const text = unit.repeat(5000);
+        expect(answerBlocks(text)).toEqual([p(t(text))]);
+        expect(answerBlocks(`- ${text}`)).toEqual([
+          { kind: 'list', items: [{ blocks: [p(t(text))] }] },
+        ]);
+      }
+      expect(looks.reduce((sum, spy) => sum + spy.mock.calls.length, 0)).toBeLessThan(100);
+    } finally {
+      for (const spy of looks) spy.mockRestore();
+    }
+  });
+
+  it('release security check: long normal answers keep their marks', () => {
+    const paragraph = 'Nimm **Möhren** und *Dill* dazu. '.repeat(100).trim();
+    const list = Array.from({ length: 400 }, (_, at) => `- **Zutat ${at}:** *frisch*`).join('\n');
+    const blocks = answerBlocks(`${paragraph}\n\n${list}\n\n${paragraph}`);
+    const text = shown(blocks);
+    expect(text).not.toContain('*');
+    expect(text).toContain('Zutat 399');
+    expect(blocks).toHaveLength(3);
+  });
 
   it('AC-049: thousands of nested quotes or lists in one line are shown as their text', () => {
     for (const mark of ['> ', '1. ', '- '])

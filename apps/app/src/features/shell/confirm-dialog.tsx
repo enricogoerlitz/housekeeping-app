@@ -93,6 +93,11 @@ export function confirmFirst(request: ConfirmRequest): void {
   confirmSlot.open(request);
 }
 
+/** Sign-out: the question names an entry of the household, and its window is outside AuthGate. */
+export function closeConfirm(): void {
+  confirmSlot.close();
+}
+
 /**
  * Closing a window with typed text (Escape, a tap outside, "Abbrechen", pulled down) asks
  * "Änderungen verwerfen?" first; an untouched window just closes (review 0003: B-04 for "Neu",
