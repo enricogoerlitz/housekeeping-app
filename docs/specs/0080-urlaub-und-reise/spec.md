@@ -42,7 +42,10 @@ gilt, wo Reisen sonst wirken: „Woche füllen“, Warnung beim Einplanen, Ruhe 
 
 **REQ-003 — Warum verschoben?** An einer verschobenen Aufgabe (Liste, Kalender, Fenster) steht der Grund. Durch eine
 Reise: „Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.“, mit Absprung zur Reise. Von Hand: „Verschoben
-von Fr 11.12. von Nadja am Mi 9.12.“. Beides zugleich: beide Zeilen. Vertretung wegen einer Reise nennt ebenfalls den
+von Fr 11.12. (Nadja, Mi 9.12.)“, am Tag des Verschiebens „(Nadja, heute)“. In einer Liste nennt die Zeile zuerst den
+neuen Tag: „Sa 12.12. · verschoben von Fr 11.12. (Nadja, heute)“, „Mo 14.12. · verschoben von Fr 11.12. (Enrico auf
+Reise)“, und nur „(Reise)“, wenn der ganze Haushalt weg ist (das sagt die Seite schon; geändert: Review 03.12., Funde 4
+und 22). Beides zugleich: beide Zeilen. Vertretung wegen einer Reise nennt ebenfalls den
 Grund. Offline lesend.
 
 - AC-006: Angenommen AC-004 · Wenn Nadja die Aufgabe öffnet · Dann steht dort der Reise-Grund mit beiden Daten

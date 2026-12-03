@@ -278,11 +278,10 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
               </Text>
             </Row>
           ) : null}
-          <VisitsLine
-            label={visitsLabel ?? 'Noch nicht gemacht'}
-            onPress={visitsLabel ? jumpToHistory : undefined}
-            testID="activity-visits"
-          />
+          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+          {visitsLabel ? (
+            <VisitsLine label={visitsLabel} onPress={jumpToHistory} testID="activity-visits" />
+          ) : null}
           <HouseholdRating item={activity} testID="activity-average" />
           {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
               restaurant (spec 0031, AC-086). */}

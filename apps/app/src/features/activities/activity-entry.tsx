@@ -14,6 +14,7 @@ import {
 } from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
+import { DotLine } from '@/features/shell/dot-line';
 
 import { ActivityPhoto, useActivityIcon } from './activity-photo';
 import { activityPlaceLine, activityVisitsLabel } from './labels';
@@ -110,7 +111,7 @@ export function ActivityTile(
               <AverageRating average={props.average} testID={`activity-${id}-stars`} />
               {last ? (
                 <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
-                  {last}
+                  <DotLine text={last} />
                 </Text>
               ) : null}
             </Row>
@@ -173,7 +174,7 @@ export function ActivityCard(props: {
             <AverageRating average={props.average} testID={`activity-${id}-stars`} />
             {last ? (
               <Text variant="caption" color="muted" testID={`activity-${id}-last`}>
-                {last}
+                <DotLine text={last} />
               </Text>
             ) : null}
           </Row>

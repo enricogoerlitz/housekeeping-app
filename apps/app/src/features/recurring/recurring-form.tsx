@@ -327,7 +327,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   );
 
   return {
-    title: existing ? 'Dauerposten bearbeiten' : 'Neuer Dauerposten',
+    title: existing ? 'Dauerposten bearbeiten' : 'Dauerposten anlegen',
     body,
     save: {
       // N-10 (review 0004): a new one is created, an existing one changed.

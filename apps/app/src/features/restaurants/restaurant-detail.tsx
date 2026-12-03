@@ -44,7 +44,7 @@ import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
-import { DetailPhotoBlock } from '@/features/shell/own-photo';
+import { DETAIL_COLUMN, DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
 import { openLink } from '@/lib/open-link';
@@ -266,11 +266,14 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
               </Text>
             </Row>
           ) : null}
-          <VisitsLine
-            label={visitsLabel(visits)}
-            onPress={visits.count > 0 ? jumpToVisits : undefined}
-            testID="restaurant-visits"
-          />
+          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+          {visits.count > 0 ? (
+            <VisitsLine
+              label={visitsLabel(visits)}
+              onPress={jumpToVisits}
+              testID="restaurant-visits"
+            />
+          ) : null}
           {restaurant.tags.length > 0 ? (
             <View testID="restaurant-tags-shown">
               <Row gap={6} wrap>
@@ -327,34 +330,36 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
           </Row>
         </Stack>
 
-        <Section
-          title="Notiz"
-          testID="restaurant-notes-section"
-          // An existing note is edited with the pencil at the top; an empty one keeps its first
-          // step (spec 0054, REQ-005).
-          action={
-            restaurant.notes ? undefined : (
-              <Button
-                label="Notiz hinzufügen"
-                icon="pencil"
-                variant="link"
-                size="sm"
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={() => edit('notes')}
-                testID="restaurant-notes-edit"
-              />
-            )
-          }
-        >
-          <Text
-            selectable
-            color={restaurant.notes ? 'text' : 'muted'}
-            testID="restaurant-notes-text"
+        <View style={{ maxWidth: DETAIL_COLUMN }}>
+          <Section
+            title="Notiz"
+            testID="restaurant-notes-section"
+            // An existing note is edited with the pencil at the top; an empty one keeps its first
+            // step (spec 0054, REQ-005).
+            action={
+              restaurant.notes ? undefined : (
+                <Button
+                  label="Notiz hinzufügen"
+                  icon="pencil"
+                  variant="link"
+                  size="sm"
+                  disabled={online.disabled}
+                  hint={online.hint}
+                  onPress={() => edit('notes')}
+                  testID="restaurant-notes-edit"
+                />
+              )
+            }
           >
-            {restaurant.notes ?? 'Noch keine Notiz'}
-          </Text>
-        </Section>
+            <Text
+              selectable
+              color={restaurant.notes ? 'text' : 'muted'}
+              testID="restaurant-notes-text"
+            >
+              {restaurant.notes ?? 'Noch keine Notiz'}
+            </Text>
+          </Section>
+        </View>
 
         <VisitList
           ref={visitsSection}

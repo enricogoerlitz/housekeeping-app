@@ -26,6 +26,9 @@ import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
 const message = (error: unknown) => errorMessage(error, FAILED_MESSAGE);
 
+/** The column of a detail page's photo; what belongs to it keeps to it (review 03.12., 34). */
+export const DETAIL_COLUMN = 560;
+
 /**
  * The own photo, or the placeholder symbol while there is none or it cannot load. With a testID,
  * `<testID>-photo` or `<testID>-placeholder` says which one shows.
@@ -102,7 +105,7 @@ export function DetailPhotoBlock(props: {
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ maxWidth: 560 }}>
+      <View style={{ maxWidth: DETAIL_COLUMN }}>
         <ZoomablePhoto
           sources={photo.uri ? [{ uri: photo.uri }] : []}
           name={props.name}
@@ -123,7 +126,7 @@ export function DetailPhotoBlock(props: {
           Foto wird geladen …
         </Text>
       ) : null}
-      <View style={{ maxWidth: 560 }}>
+      <View style={{ maxWidth: DETAIL_COLUMN }}>
         <PhotoActionRow
           hasPhoto={hasPhoto}
           disabled={online.disabled || busy !== undefined}

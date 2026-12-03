@@ -104,6 +104,108 @@ describe('Sheet and the cursor (spec 0033, REQ-006)', () => {
   });
 });
 
+describe('Sheet asking before it deletes (review 03.12., finding 41)', () => {
+  it('on wider screens: "Endgültig löschen" not in the accent, "Abbrechen" beside it and no ✕', () => {
+    setWindow(1440, 900);
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <Sheet
+          visible
+          onClose={() => undefined}
+          title="„Review“ endgültig löschen?"
+          size="m"
+          testID="sheet"
+          actions={{
+            cancel: { label: 'Abbrechen', onPress: () => undefined },
+            primary: { label: 'Endgültig löschen', destructive: true, onPress: () => undefined },
+          }}
+        >
+          <Text>Alles wird gelöscht.</Text>
+        </Sheet>
+      </ThemeProvider>,
+    );
+    expect(screen.queryByTestId('sheet-close')).toBeNull();
+    const confirm = screen.getByRole('button', { name: 'Endgültig löschen' });
+    expect(confirm.style.backgroundColor).not.toBe('rgb(180, 65, 31)');
+    expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeTruthy();
+  });
+});
+
+describe('Sheet heads on wider screens (review 03.12., finding 42)', () => {
+  it('a window with only its main action has "Abbrechen" beside it, which closes like ✕', () => {
+    setWindow(1440, 900);
+    const onClose = vi.fn();
+    render(
+      <Sheet
+        visible
+        onClose={onClose}
+        title="Restaurant anlegen"
+        size="m"
+        testID="sheet"
+        actions={{ primary: { label: 'Anlegen', onPress: () => undefined } }}
+      >
+        <Text>Name</Text>
+      </Sheet>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
+  function Page(props: { open: boolean; mounted?: boolean; opener?: boolean }) {
+    return (
+      <>
+        {props.opener === false ? null : (
+          <Button label="Neu" onPress={() => undefined} testID="opener" />
+        )}
+        <Text variant="title" heading testID="page-title">
+          Übersicht
+        </Text>
+        {props.mounted === false ? null : (
+          <Sheet visible={props.open} onClose={() => undefined} title="Aktivität anlegen" size="m">
+            <Button label="Anlegen" onPress={() => undefined} />
+          </Sheet>
+        )}
+      </>
+    );
+  }
+
+  it('closed with Escape or ✕: the button that opened it has the focus again', async () => {
+    const { rerender } = render(<Page open={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    expect(document.activeElement).not.toBe(screen.getByTestId('opener'));
+    act(() => rerender(<Page open={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('opener'));
+  });
+
+  it('removed with its page state while open (the address closed it): the opener again', async () => {
+    const { rerender } = render(<Page open={false} mounted={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    act(() => rerender(<Page open mounted={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('opener'));
+  });
+
+  it('its opener went with what it created (a template): the page title takes the focus', async () => {
+    const { rerender } = render(<Page open={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    act(() => rerender(<Page open={false} opener={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('page-title'));
+  });
+});
+
 describe('Sheet leaving with its page (spec 0029, REQ-001)', () => {
   const exitCopy = () => document.body.querySelector('[data-sheet-exit]');
 

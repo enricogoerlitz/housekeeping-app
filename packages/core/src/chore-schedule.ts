@@ -329,8 +329,21 @@ export function householdAwayNotice(
   today: ISODate,
   away: ChoreAway,
 ): string | undefined {
+  const wait = choresWaitNotice(day, today, away);
+  return wait === undefined ? undefined : `Ihr seid unterwegs – ${wait}`;
+}
+
+/**
+ * "Aufgaben warten bis Fr 11.12.": the overview, whose trip line says "unterwegs" already (review
+ * 03.12., finding 22).
+ */
+export function choresWaitNotice(
+  day: ISODate,
+  today: ISODate,
+  away: ChoreAway,
+): string | undefined {
   if (!householdAwayOn(day, away)) return undefined;
-  return `Ihr seid unterwegs – Aufgaben warten bis ${choreDayLabel(householdBackOn(day, away), today)}`;
+  return `Aufgaben warten bis ${choreDayLabel(householdBackOn(day, away), today)}`;
 }
 
 export type ChoreBucket =

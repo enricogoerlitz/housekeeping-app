@@ -11,10 +11,11 @@ import {
   firstFreeDay,
   flexibleProgress,
   FLEXIBLE_DUE_FROM,
+  householdAwayOn,
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
-import { addDays, toISODate } from './dates';
+import { addDays, relativeDayLabel, toISODate } from './dates';
 import { tripsAway } from './trips';
 import type { Chore, Id, ISODate, Trip } from './types';
 
@@ -24,8 +25,14 @@ import type { Chore, Id, ISODate, Trip } from './types';
 
 export interface ChoreReason {
   key: 'hand' | 'trip' | 'standIn';
-  /** "Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.". */
+  /** "Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12." (window, calendar day). */
   text: string;
+  /**
+   * The line of a list row, with the day it stands on now (review 03.12., findings 4 and 22):
+   * "Sa 12.12. · verschoben von Fr 11.12. (Nadja, heute)", "Mo 14.12. · verschoben von Fr 11.12.
+   * (Enrico auf Reise)"; only "(Reise)" while the whole household is away, which the page says.
+   */
+  line: string;
   /** The trip to open from here. */
   tripId?: Id;
 }
@@ -44,7 +51,18 @@ function lastEnding(trips: readonly Trip[]): Trip | undefined {
   return [...trips].sort((a, b) => b.to.localeCompare(a.to))[0];
 }
 
-/** "Verschoben von Fr 11.12. von Nadja am Mi 9.12." (AC-007); gone on the old day (AC-008). */
+/** "heute", "gestern", else "Mi 9.12.". */
+function nearDay(day: ISODate, today: ISODate): string {
+  const near = relativeDayLabel(day, today);
+  return near === 'heute' || near === 'gestern' ? near : choreDayLabel(day, today);
+}
+
+/** "heute" or "Sa 12.12.": the day a row stands on. */
+function rowDay(day: ISODate, today: ISODate): string {
+  return day === today ? 'heute' : choreDayLabel(day, today);
+}
+
+/** "Verschoben von Fr 11.12. (Nadja, Mi 9.12.)" (AC-007); gone on the old day (AC-008). */
 export function postponedReason(
   chore: Chore,
   today: ISODate,
@@ -54,13 +72,12 @@ export function postponedReason(
   if (!postponed || nextDueOn === undefined || nextDueOn === postponed.from) return undefined;
   const name = nameOf(away, postponed.by);
   const day = toISODate(new Date(postponed.at));
+  const why = `(${[...(name ? [name] : []), nearDay(day, today)].join(', ')})`;
+  const moved = `verschoben von ${choreDayLabel(postponed.from, today)} ${why}`;
   return {
     key: 'hand',
-    text: [
-      `Verschoben von ${choreDayLabel(postponed.from, today)}`,
-      ...(name ? [`von ${name}`] : []),
-      `am ${choreDayLabel(day, today)}`,
-    ].join(' '),
+    text: `V${moved.slice(1)}`,
+    line: `${rowDay(nextDueOn, today)} · ${moved}`,
   };
 }
 
@@ -90,9 +107,12 @@ export function tripReason(
   const past = last < today;
   const verb = names.length === 1 ? (past ? 'war' : 'ist') : past ? 'waren' : 'sind';
   const moved = from === undefined ? 'Wartet' : `Verschoben von ${choreDayLabel(from, today)}`;
+  const who = householdAwayOn(last, away) ? 'Reise' : `${joinNames(names)} auf Reise`;
+  const rowMoved = from === undefined ? 'wartet' : `verschoben von ${choreDayLabel(from, today)}`;
   return {
     key: 'trip',
     text: `${moved}: ${joinNames(names)} ${verb} auf Reise bis ${choreDayLabel(last, today)}`,
+    line: `${rowDay(shown, today)} · ${rowMoved} (${who})`,
     tripId: trip?.id,
   };
 }
@@ -110,11 +130,8 @@ export function standInReason(
   const acting = nameOf(away, actingId);
   const trip = lastEnding(tripsAway(regularId, day, away.trips));
   if (!regular || !acting || !trip) return undefined;
-  return {
-    key: 'standIn',
-    text: `${acting} vertritt ${regular}: auf Reise bis ${choreDayLabel(trip.to, today)}`,
-    tripId: trip.id,
-  };
+  const text = `${acting} vertritt ${regular}: auf Reise bis ${choreDayLabel(trip.to, today)}`;
+  return { key: 'standIn', text, line: text, tripId: trip.id };
 }
 
 /** The reasons an opened or listed chore shows, in the order they happened (REQ-003). */

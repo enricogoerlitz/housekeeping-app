@@ -72,7 +72,8 @@ export interface NewRecipeSheetProps {
   webSearch?: string;
   onClose: () => void;
   /** Called with the new recipe's or collection's id after it was saved. */
-  onCreated: (recipeId: Id) => void;
+  /** `kind` says what "Anlegen" made, for its hint (review 03.12., finding 14). */
+  onCreated: (recipeId: Id, kind?: 'recipe' | 'collection') => void;
   /** "Öffnen" of one that exists already; `onCreated` without it. */
   onOpenExisting?: (recipeId: Id) => void;
 }
@@ -286,7 +287,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       );
     }
     close();
-    props.onCreated(recipeId);
+    props.onCreated(recipeId, kind);
   };
 
   const collection = kind === 'collection';
@@ -407,7 +408,8 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     <Sheet
       visible={props.visible}
       onClose={dismiss}
-      title="Neu"
+      // One rule for creating (review 03.12., finding 14): "X anlegen" · "Anlegen".
+      title={collection ? 'Sammlung anlegen' : 'Rezept anlegen'}
       testID="new-recipe-sheet"
       // Nachklick 27.11., N-06: one size whatever the tab shows, so nothing jumps.
       size="l"

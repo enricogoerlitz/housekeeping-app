@@ -224,11 +224,14 @@ function useChoreDetail(props: ChoreDetailProps): {
   const lastDone = recent.find((event) => event.kind === 'done');
   const extra = [chore.room, seasonLabel(chore.activeMonths)].filter(Boolean).join(' · ');
   const next = choreNextDate(chore, today, away);
+  const reasons = choreReasons(chore, today, away);
+  // The trip's line below says why (review 03.12., finding 22).
+  const afterTrip = next?.afterTrip && !reasons.some((reason) => reason.key === 'trip');
   const nextText = asNeeded
     ? 'Ohne Termin – bei Bedarf'
     : next
       ? withTime(
-          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${next.afterTrip ? ' · nach der Reise' : ''}`,
+          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${afterTrip ? ' · nach der Reise' : ''}`,
           chore.dueTime,
         )
       : 'Noch kein Termin';
@@ -260,7 +263,7 @@ function useChoreDetail(props: ChoreDetailProps): {
           <Text variant="smallStrong" testID="chore-next">
             {nextText}
           </Text>
-          {choreReasons(chore, today, away).map(({ key, text, tripId }) => (
+          {reasons.map(({ key, text, tripId }) => (
             <Row key={key} wrap gap={8} align="center">
               <Text
                 variant="small"
@@ -366,7 +369,18 @@ function useChoreDetail(props: ChoreDetailProps): {
             testID="chore-postpone-calendar"
           />
         ) : null}
-        <Row wrap gap={8} justify="space-between">
+        {due ? (
+          <AddToCalendar
+            event={choreCalendarEvent({
+              chore,
+              due,
+              link: appLink({ screen: 'chore', choreId: chore.id }),
+            })}
+            testID="chore-calendar"
+          />
+        ) : null}
+        {/* Together at the end of the window, "Löschen" last (review 03.12., finding 40). */}
+        <Row wrap gap={20}>
           <Button
             label="Bearbeiten ›"
             variant="link"
@@ -404,16 +418,6 @@ function useChoreDetail(props: ChoreDetailProps): {
             testID="chore-delete"
           />
         </Row>
-        {due ? (
-          <AddToCalendar
-            event={choreCalendarEvent({
-              chore,
-              due,
-              link: appLink({ screen: 'chore', choreId: chore.id }),
-            })}
-            testID="chore-calendar"
-          />
-        ) : null}
       </Stack>
     ),
   };

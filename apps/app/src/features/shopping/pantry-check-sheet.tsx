@@ -393,10 +393,12 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         testID="pantry-check-sheet"
         size="l"
         header={
-          <PagePager
-            page={shown}
-            onShift={(direction) => setStart(shiftListPickerStart(start, today, direction))}
-          />
+          props.fromRecipes ? undefined : (
+            <PagePager
+              page={shown}
+              onShift={(direction) => setStart(shiftListPickerStart(start, today, direction))}
+            />
+          )
         }
         footer={
           <View style={{ gap: 8 }}>
@@ -435,6 +437,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           recurring={recurringRows}
           selectedRecurring={new Set(recurringChosen.keys())}
           onToggleRecurring={toggleRecurring}
+          onlyChosen={props.fromRecipes}
         />
       </Sheet>
     );

@@ -201,7 +201,8 @@ export function bagSummary(count: number): string {
 
 /** "Speichern · 21 Packstücke"; without a packing list just "Speichern" (AC-011, AC-012). */
 export function saveLabel(itemCount: number): string {
-  return itemCount === 0 ? 'Speichern' : `Speichern · ${countOf(itemCount)}`;
+  // A new Reise is "eingetragen" (review 03.12., finding 14).
+  return itemCount === 0 ? 'Eintragen' : `Eintragen · ${countOf(itemCount)}`;
 }
 
 /** Stops a save that would write more rows than one call allows (decision 13). */

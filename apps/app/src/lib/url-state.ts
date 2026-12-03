@@ -326,6 +326,17 @@ export function useOriginBack(
   return { section: plan.section, label: plan.label, back };
 }
 
+/**
+ * Back to the section a page without its own section was opened from, named like on every other
+ * page ("‹ Übersicht"); "‹ Verwalten" when it was loaded directly (the settings, review 03.12.,
+ * finding 44).
+ */
+export function useOpenerBack(fallback: Origin): OriginBack {
+  const pathname = usePathname();
+  const [opener] = useState(() => openerOf(place, pathname));
+  return useOriginBack(opener?.section, fallback);
+}
+
 // ---------- Old addresses ----------
 
 /**

@@ -13,6 +13,7 @@ import {
   supabaseFetch,
   test,
   tid,
+  toastMessage,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -64,6 +65,8 @@ test('AC-001 to AC-011: two visits of "Mario", rated on the overview and in "Bes
     await expect(tid(page, 'today-recap-position')).toHaveText('1 von 2', SYNC);
     await tid(page, `recap-${second}-stars-4`).click();
     await expect(tid(page, `recap-${first}`)).toBeVisible(SYNC);
+    // Review 03.12., finding 17: the card leaves with a hint and "Rückgängig".
+    await expect(toastMessage(page)).toHaveText('★ 4 für Mario');
     await expect(tid(page, `recap-${first}-earlier`)).toHaveCount(0);
 
     // AC-003: the first rating stands at the restaurant too and counts once.

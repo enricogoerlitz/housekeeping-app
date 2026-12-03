@@ -1,6 +1,6 @@
 import { stripeLabel, stripesOn, tripEndLabel, tripStripes } from './trips';
 import { dayKinds, entryKindRole, monthName, type KindRole } from './calendar';
-import { dueChores, householdAwayNotice } from './chore-schedule';
+import { choresWaitNotice, dueChores } from './chore-schedule';
 import {
   addDays,
   daysBetween,
@@ -287,7 +287,7 @@ export function choresOfDay(input: {
 }): ChoresOfDay {
   const { shown, today } = input;
   const away = { members: input.members, trips: input.trips };
-  const notice = shown >= today ? householdAwayNotice(shown, today, away) : undefined;
+  const notice = shown >= today ? choresWaitNotice(shown, today, away) : undefined;
   if (notice !== undefined) return { kind: 'away', notice, items: [] };
   if (shown === today) {
     const done = (householdRow({ ...input, from: today, to: today })[today] ?? []).filter(

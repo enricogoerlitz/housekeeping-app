@@ -1,7 +1,9 @@
-import { Icon, ariaRef, useTheme } from '@housekeeping/ui';
-import { Pressable } from 'react-native';
+import { IconButton } from '@housekeeping/ui';
 
-/** The heart in the header of a recipe, restaurant or activity: the own favourite. */
+/**
+ * The heart in the header of a recipe, restaurant or activity: the own favourite. Flat like ✨, ✎
+ * and ⋯ beside it while off (review 03.12., finding 33).
+ */
 export function FavoriteButton(props: {
   active: boolean;
   disabled: boolean;
@@ -9,34 +11,17 @@ export function FavoriteButton(props: {
   onPress: () => void;
   testID: string;
 }) {
-  const theme = useTheme();
   return (
-    <Pressable
-      testID={props.testID}
-      accessibilityRole="button"
-      accessibilityLabel="Favorit"
-      accessibilityHint={props.hint}
-      // react-native-web drops accessibilityHint.
-      ref={ariaRef({ 'aria-description': props.hint })}
-      aria-pressed={props.active}
+    <IconButton
+      icon="heart"
+      label="Favorit"
+      size={44}
+      toggled={props.active}
+      color={props.active ? 'accent' : 'muted'}
       disabled={props.disabled}
+      hint={props.hint}
       onPress={props.onPress}
-      style={(state) => ({
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.surfaceSunken,
-        opacity: props.disabled ? 0.45 : state.pressed ? 0.6 : 1,
-      })}
-    >
-      <Icon
-        name="heart"
-        size={22}
-        color={props.active ? 'accent' : 'muted'}
-        filled={props.active}
-      />
-    </Pressable>
+      testID={props.testID}
+    />
   );
 }

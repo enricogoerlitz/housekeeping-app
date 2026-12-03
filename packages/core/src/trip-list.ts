@@ -29,8 +29,8 @@ export interface TripMonth {
 }
 
 export interface TripListSection {
-  key: 'upcoming' | 'past';
-  title: 'Kommend' | 'Vergangen';
+  key: 'current' | 'upcoming' | 'past';
+  title: 'Aktuell' | 'Kommend' | 'Vergangen';
   months: TripMonth[];
 }
 
@@ -47,8 +47,8 @@ function byMonth(stripes: readonly TripStripe[]): TripMonth[] {
 }
 
 /**
- * The sections of "Reisen" (AC-007 to AC-010): "Kommend" (running and future, earliest first)
- * before "Vergangen" (newest first), each by start month; empty sections are left out, so no
+ * The sections of "Reisen" (AC-007 to AC-010): "Aktuell" (running today), "Kommend" (future,
+ * earliest first) before "Vergangen" (newest first), each by start month; empty sections are left out, so no
  * trip in the period gives no section.
  */
 export function tripListSections(
@@ -64,8 +64,15 @@ export function tripListSections(
   const pastByStart = [...past].sort(
     (a, b) => b.from.localeCompare(a.from) || b.to.localeCompare(a.to),
   );
+  // What runs today, a trip of one day today too, is "Aktuell" (review 03.12., finding 45).
+  const running = upcoming.filter((stripe) => stripe.from <= today);
   const sections: TripListSection[] = [
-    { key: 'upcoming', title: 'Kommend', months: byMonth(upcoming) },
+    { key: 'current', title: 'Aktuell', months: byMonth(running) },
+    {
+      key: 'upcoming',
+      title: 'Kommend',
+      months: byMonth(upcoming.filter((stripe) => stripe.from > today)),
+    },
     { key: 'past', title: 'Vergangen', months: byMonth(pastByStart) },
   ];
   return sections.filter((section) => section.months.length > 0);

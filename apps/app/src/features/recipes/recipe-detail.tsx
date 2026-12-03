@@ -268,7 +268,8 @@ function RecipeDetailBody(props: {
         recipe={recipe}
         onDelete={remove}
         onAddToCollection={() => setAddingToCollection(true)}
-        {...(features.aiRecipes && recipe.kind === 'recipe'
+        // Without ingredients the empty section offers it already (review 03.12., finding 19).
+        {...(features.aiRecipes && recipe.kind === 'recipe' && recipe.ingredients.length > 0
           ? {
               onImport: () => {
                 // The window starts on "Prompt" with the cursor (iPhone: the keyboard).

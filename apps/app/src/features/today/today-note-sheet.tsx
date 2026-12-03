@@ -1,12 +1,15 @@
 import { saveEntry } from '@housekeeping/api';
 import { MAX_ENTRY_NOTES, type Id } from '@housekeeping/core';
-import { Button, focusAfterChange, Sheet, Text, TextField, useBreakpoint } from '@housekeeping/ui';
+import { Button, focusAfterChange, Row, Sheet, Text, TextField } from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef } from 'react';
-import type { TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+
+/** The text of a TextField inside its frame: its border and inner padding. */
+const READ_INSET = { paddingHorizontal: 15, paddingVertical: 13 } as const;
 
 /**
  * The whole Notiz of a planned entry on the Übersicht (spec 0074, REQ-002; Enrico 01.12.: on the
@@ -21,7 +24,6 @@ export function TodayNoteSheet(props: {
   onClose: () => void;
 }) {
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
   // What is typed while editing; reading without it.
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
@@ -65,36 +67,38 @@ export function TodayNoteSheet(props: {
                 testID: 'today-note-sheet-save',
               },
             }
-          : {
-              // Nothing to cancel while reading; wider windows have their ✕.
-              cancel: isPhone
-                ? { label: 'Schließen', onPress: props.onClose, testID: 'today-note-sheet-close' }
-                : undefined,
-              primary: {
-                label: 'Bearbeiten',
-                icon: 'pencil',
-                // The keyboard comes with the tap (iPhone).
-                onPress: () =>
-                  focusAfterChange(
-                    () => setDraft(props.note),
-                    () => field.current,
-                  ),
-                disabled: online.disabled,
-                hint: online.hint,
-                testID: 'today-note-sheet-edit',
-              },
-            }
+          : // Only reading: title and ✕, nothing to confirm (review 03.12., finding 39).
+            undefined
       }
       footer={
-        props.onEntry && !editing ? (
-          <Button
-            label="Eintrag öffnen"
-            variant="secondary"
-            icon="calendar-days"
-            onPress={props.onEntry}
-            testID="today-note-sheet-entry"
-          />
-        ) : undefined
+        editing ? undefined : (
+          <Row gap={10} wrap>
+            {props.onEntry ? (
+              <Button
+                label="Eintrag öffnen"
+                variant="secondary"
+                icon="calendar-days"
+                onPress={props.onEntry}
+                testID="today-note-sheet-entry"
+              />
+            ) : null}
+            <Button
+              label="Bearbeiten"
+              variant="secondary"
+              icon="pencil"
+              // The keyboard comes with the tap (iPhone).
+              onPress={() =>
+                focusAfterChange(
+                  () => setDraft(props.note),
+                  () => field.current,
+                )
+              }
+              disabled={online.disabled}
+              hint={online.hint}
+              testID="today-note-sheet-edit"
+            />
+          </Row>
+        )
       }
       testID="today-note-sheet"
     >
@@ -118,9 +122,12 @@ export function TodayNoteSheet(props: {
           testID="today-note-sheet-input"
         />
       ) : (
-        <Text selectable testID="today-note-sheet-text">
-          {props.note}
-        </Text>
+        // Where the field's text will stand, so nothing jumps on "Bearbeiten" (review 03.12., 39).
+        <View style={READ_INSET}>
+          <Text selectable testID="today-note-sheet-text">
+            {props.note}
+          </Text>
+        </View>
       )}
     </Sheet>
   );

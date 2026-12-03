@@ -130,7 +130,11 @@ test('AC-007, AC-008: "Später" → "Morgen" says from when, by whom and when; d
   await expect(toastMessage(page)).toContainText(`Verschoben auf ${choreDayLabel(day(1), TODAY)}`);
   await page.goto(`/haushalt?ansicht=alle&aufgabe=${binId}`);
   await expect(tid(page, 'chore-reason-hand')).toHaveText(
-    `Verschoben von ${today} von ${ENRICO} am ${today}`,
+    `Verschoben von ${today} (${ENRICO}, heute)`,
+  );
+  // Review 03.12., finding 4: the row in the list says the new day first.
+  await expect(tid(page, `chore-${binId}-reason-hand`)).toHaveText(
+    `${choreDayLabel(day(1), TODAY)} · verschoben von ${today} (${ENRICO}, heute)`,
   );
   await tid(page, 'chore-done').click();
   await expect(tid(page, 'chore-reason-hand')).toHaveCount(0);

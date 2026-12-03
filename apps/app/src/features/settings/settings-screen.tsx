@@ -26,7 +26,6 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -36,7 +35,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { ownAppVersion } from '@/lib/app-version';
 import { features } from '@/lib/features';
-import { usePageParams } from '@/lib/url-state';
+import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
 import { ProfileSheet } from './profile-sheet';
@@ -74,7 +73,6 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
  * "Benachrichtigungen" is gone with Web Push; notices live behind the bell.
  */
 export function SettingsScreen() {
-  const router = useRouter();
   const { isPhone } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
@@ -82,8 +80,9 @@ export function SettingsScreen() {
   const setChosen = (next: SettingsSection) =>
     address.replace({ abschnitt: next === 'profile' ? undefined : SLUG_OF_SECTION[next] });
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const header = <ScreenHeader title="Einstellungen" onBack={back} />;
+  // Named like every other page, back where it was opened from (review 03.12., finding 44).
+  const back = useOpenerBack('verwalten');
+  const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
 
   if (isPhone) {
     return (

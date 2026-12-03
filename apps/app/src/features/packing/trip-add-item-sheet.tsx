@@ -41,13 +41,13 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
     <Sheet
       visible
       size="s"
-      title={`Packstück für „${props.listBag.name}“`}
+      title="Packstück anlegen"
       onClose={props.onClose}
       testID="trip-add-item-sheet"
       actions={{
         primary: {
-          label: 'Hinzufügen',
-          icon: 'plus',
+          label: 'Anlegen',
+          icon: 'check',
           onPress: save,
           disabled: online.disabled,
           hint: online.hint,

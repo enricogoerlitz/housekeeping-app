@@ -14,6 +14,7 @@ import {
 } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
+import { DotLine } from '@/features/shell/dot-line';
 
 import { restaurantMeta } from './labels';
 import { RESTAURANT_ICON } from './restaurant-form';
@@ -71,7 +72,7 @@ function RestaurantSignals(props: RestaurantEntryProps) {
       <AverageRating average={props.average} testID={`restaurant-${id}-stars`} />
       {props.lastVisit ? (
         <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
-          {props.lastVisit}
+          <DotLine text={props.lastVisit} />
         </Text>
       ) : null}
     </Row>
@@ -162,7 +163,7 @@ export function RestaurantCard(props: {
             <AverageRating average={props.average} testID={`restaurant-${id}-stars`} />
             {props.lastVisit ? (
               <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
-                {props.lastVisit}
+                <DotLine text={props.lastVisit} />
               </Text>
             ) : null}
           </Row>

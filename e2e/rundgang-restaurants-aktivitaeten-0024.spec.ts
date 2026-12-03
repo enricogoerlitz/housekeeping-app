@@ -204,9 +204,11 @@ test('AC-024: Bouldern "Zuletzt … · 3-mal" jumps to "Besuche", a day opens it
   await expect(page).toHaveURL(/\/kalender\?tag=/);
 });
 
-test('AC-025: without a visit the line is no button and "Besuche" says so', async ({ page }) => {
+test('AC-025: without a visit only "Besuche" says so, once (review 03.12., finding 34)', async ({
+  page,
+}) => {
   await open(page, `/restaurant/${BURGER}`);
-  await expect(tid(page, 'restaurant-visits')).toHaveText('Noch kein Besuch im Plan');
+  await expect(tid(page, 'restaurant-visits')).toHaveCount(0);
   await expect(tid(page, 'restaurant-visits-jump')).toHaveCount(0);
   await expect(tid(page, 'restaurant-history-empty')).toHaveText(
     'Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier.',

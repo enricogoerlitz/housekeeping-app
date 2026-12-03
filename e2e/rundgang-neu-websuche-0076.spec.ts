@@ -112,14 +112,18 @@ test('AC-002: each of the eleven opens the window of its area', async ({ page })
   await expect(page).toHaveURL(/\/liste$/);
 });
 
-test('AC-003: offline the entries are greyed out and say why', async ({ page }) => {
+test('AC-003: offline "Neu" itself is greyed out and says why', async ({ page }) => {
   await start(page);
   await goOffline(page);
-  await tid(page, 'today-new').click();
-  const menu = tid(page, 'today-new-menu');
-  await expect(menu).toContainText('Offline – zum Bearbeiten brauchst du Netz');
-  await expect(tid(page, 'today-new-neu-rezept')).toHaveAttribute('aria-disabled', 'true');
-  await expect(tid(page, 'today-new-neu-artikel')).toHaveAttribute('aria-disabled', 'true');
+  const neu = tid(page, 'today-new');
+  await expect(neu).toHaveAttribute('aria-disabled', 'true');
+  await expect(neu).toHaveAttribute(
+    'aria-description',
+    'Offline – zum Bearbeiten brauchst du Netz',
+  );
+  await neu.click({ force: true });
+  await expect(tid(page, 'today-new-menu')).toHaveCount(0);
+  await expect(tid(page, 'today-new-neu-rezept')).toHaveCount(0);
 });
 
 test('AC-010: an empty search looks on the web at once: restaurants, activities, recipes', async ({
