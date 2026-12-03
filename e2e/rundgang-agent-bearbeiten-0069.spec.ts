@@ -125,11 +125,50 @@ test('AC-012, AC-028: lange Kartenreihe und lange Sammelkarte zeigen den Rest au
   const more = page.getByText('Mehr zeigen (5)');
   await more.click();
   await expect(more).toBeHidden();
-  await expect(page.getByText('17 übernehmen')).toBeVisible();
+  // Security check G3: only the rows on screen are ticked, "Alle 17 zeigen" ticks the rest.
+  await expect(page.getByText('12 übernehmen')).toBeVisible();
   const tags = page.getByText('Schlagworte dazu: nur Vorschau');
   await expect(tags).toHaveCount(12);
   await page.getByText('Alle 17 zeigen').click();
   await expect(tags).toHaveCount(17);
+  await expect(page.getByText('17 übernehmen')).toBeVisible();
+});
+
+test('security check G3: emptying a field or a link to another host starts unticked, with a hint', async ({
+  page,
+}) => {
+  const token = await accessToken('enrico');
+  const [recipe] = (await (
+    await supabaseFetch(
+      `/rest/v1/recipes?household_id=eq.${seedIds['hh-demo']}&kind=eq.recipe&description=neq.&select=id,title&order=title&limit=1`,
+      { token },
+    )
+  ).json()) as { id: string; title: string }[];
+  const change = (field: string, value: string) => ({
+    kind: 'change_entry' as const,
+    entity: 'recipe' as const,
+    id: recipe!.id,
+    name: recipe!.title,
+    fields: [{ field, value }],
+  });
+  await answer(page, [
+    {
+      type: 'extra',
+      extra: {
+        kind: 'proposal',
+        proposal: {
+          id: 'call_4',
+          actions: [
+            change('add_tags', 'nur Vorschau'),
+            change('description', ''),
+            change('add_link', 'http://rezepte.example/a'),
+          ],
+        },
+      },
+    },
+  ]);
+  await expect(page.getByText('1 übernehmen')).toBeVisible();
+  await expect(page.getByText('Leert ein Feld oder ändert einen Link – prüf es')).toHaveCount(2);
 });
 
 const PHOTO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/eislaufen-gps.jpg');
@@ -189,4 +228,8 @@ test('spec 0075 AC-033, AC-035: nur der Entwurf mit Bildwunsch erzeugt eins, aus
   expect(asked).toHaveLength(1);
   expect(asked[0]?.image).toMatch(/^data:image\/jpeg;base64,/);
   expect(asked[0]?.prompt).toContain('Only the dish shown in the photo');
+  // Security check G3: in an answer with an image wish another draft makes its image on a tap.
+  await tid(page, 'agent-turn-1-extra-0-make-image').click();
+  await expect(tid(page, 'agent-turn-1-extra-0').getByAltText('Foto zum Entwurf')).toBeVisible();
+  expect(asked).toHaveLength(2);
 });

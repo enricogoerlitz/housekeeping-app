@@ -91,6 +91,12 @@ const ArgsSchema = z.object({
   ),
 });
 
+/**
+ * Security check G3: the person sends a chosen option verbatim, so an address in it would count as a
+ * link she sent herself (read_page, draft_recipe).
+ */
+const WEB_ADDRESS = /https?:\/\//i;
+
 /** The survey of a call (model output: every field checked, cut and once); undefined: none. */
 export function parseSurveyArgs(args: string, callId: string): AgentSurvey | undefined {
   let json: unknown;
@@ -105,11 +111,12 @@ export function parseSurveyArgs(args: string, callId: string): AgentSurvey | und
   for (const raw of parsed.data.questions) {
     // A leading dash would read as an answer (`surveyAnswersOf`).
     const text = oneLine(raw.question, SURVEY_LIMITS.question).replace(/^[-–•*\s]+/, '');
-    if (!text || questions.some((question) => question.text === text)) continue;
+    if (!text || WEB_ADDRESS.test(text) || questions.some((question) => question.text === text))
+      continue;
     if (questions.length >= SURVEY_LIMITS.questions) break;
     const options = (Array.isArray(raw.options) ? raw.options : [])
       .map((option) => oneLine(option, SURVEY_LIMITS.option))
-      .filter(Boolean);
+      .filter((option) => option && !WEB_ADDRESS.test(option));
     const kept = [...new Set(options)].slice(0, SURVEY_LIMITS.options);
     questions.push({
       text,
@@ -185,5 +192,66 @@ export function surveyAnswersOf(
   });
   return message !== undefined && surveyAnswerText(survey, answers) === message.trim()
     ? answers
+    : undefined;
+}
+
+/**
+ * Security check G3: what of a message the person wrote herself. Of an answer to `survey` (its fixed
+ * form) the questions and the chosen options are the model's words and go ("Was darf weg?" reads as
+ * a wish to delete); her own text stays. Anything else is all hers.
+ */
+export function ownSurveyText(survey: AgentSurvey | undefined, message: string): string {
+  if (!survey || !surveyAnswersOf(survey, message)) return message;
+  const model = new Set(
+    survey.questions.flatMap((question) => [
+      question.text,
+      ...question.options.map((option) => `- ${option}`),
+    ]),
+  );
+  return message
+    .trim()
+    .split('\n')
+    .filter((line) => !model.has(line))
+    .join('\n');
+}
+
+const texts = (item: { content?: unknown }): string[] =>
+  Array.isArray(item.content)
+    ? (item.content as ({ text?: unknown } | null)[]).flatMap((part) =>
+        typeof part?.text === 'string' ? [part.text] : [],
+      )
+    : [];
+
+/**
+ * The survey `message` may answer: the newest `show_survey` call of the conversation (items newest
+ * first) after the person's previous message. The message itself may stand there already (asked
+ * again).
+ */
+export function answeredSurvey(
+  newestFirst: readonly unknown[],
+  message: string,
+): AgentSurvey | undefined {
+  for (const raw of newestFirst) {
+    const item = (raw ?? {}) as { type?: unknown; role?: unknown; content?: unknown };
+    if (item.type === 'message' && item.role === 'user') {
+      if (texts(item).includes(message)) continue;
+      return undefined;
+    }
+    if (isSurveyCall(raw)) return surveyOfCall(raw);
+  }
+  return undefined;
+}
+
+/** A `show_survey` call among the conversation's items. */
+export const isSurveyCall = (raw: unknown): boolean => {
+  const item = (raw ?? {}) as { type?: unknown; name?: unknown };
+  return item.type === 'function_call' && item.name === SURVEY_TOOL;
+};
+
+/** The survey a `show_survey` call of the conversation showed. */
+export function surveyOfCall(raw: unknown): AgentSurvey | undefined {
+  const item = (raw ?? {}) as { call_id?: unknown; arguments?: unknown };
+  return isSurveyCall(raw) && typeof item.arguments === 'string' && typeof item.call_id === 'string'
+    ? parseSurveyArgs(item.arguments, item.call_id)
     : undefined;
 }

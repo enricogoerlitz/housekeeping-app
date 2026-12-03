@@ -40,6 +40,8 @@ export function AgentRecipeDraftCard(props: {
   photos: readonly string[];
   /** The only draft of its answer: the photo taken in the chat is its. */
   alone: boolean;
+  /** Security check G3: another draft of the answer brings an image wish; this one makes it on a tap. */
+  imageOnTap: boolean;
   testID: string;
 }) {
   const { extra, testID } = props;
@@ -49,7 +51,11 @@ export function AgentRecipeDraftCard(props: {
   const openRecipe = useOpenRecipe();
   const openEntry = useAgentOpen();
   const taken = useDraftPhoto();
-  const image = useDraftImage(extra, { loaded: props.loaded, photos: props.photos });
+  const image = useDraftImage(extra, {
+    loaded: props.loaded,
+    photos: props.photos,
+    onTap: props.imageOnTap,
+  });
   const chatPhoto = props.alone && taken ? taken : image.status === 'done' ? image : undefined;
   const [opening, setOpening] = useState(false);
   // In state too: the compiler keeps what it once read from the map.

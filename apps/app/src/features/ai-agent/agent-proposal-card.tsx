@@ -7,8 +7,10 @@ import {
 } from '@housekeeping/api';
 import {
   applyLabel,
+  DESTRUCTIVE_HINT,
   isDeleteKind,
   namedEntity,
+  preselected,
   recheckAction,
   resolveAction,
   STALE_HINT,
@@ -37,7 +39,9 @@ import { useAgentOpen } from './agent-open';
 // app's own commands, each with its own result (AC-018, AC-019); before that the data is read
 // again and an entry changed meanwhile is unticked with a hint. "Rückgängig" takes back what was
 // applied. A delete is never ticked with the others: it has its own button and asks first. A card
-// of a chat from "Verlauf" only shows what was proposed.
+// of a chat from "Verlauf" only shows what was proposed. Security check G3: only rows on screen
+// start ticked, so "n übernehmen" never counts a row nobody saw; "Alle zeigen" ticks the rows it
+// brings in. A change that empties a field or points a link elsewhere is never ticked at first.
 
 type EntryState =
   | { phase: 'open'; selected: boolean; note?: string }
@@ -107,14 +111,18 @@ export function AgentProposalCard(props: {
     const now = data;
     return proposal.actions.map((action) => (now ? resolveAction(action, now).seen : ''));
   });
+  const [all, setAll] = useState(proposal.actions.length <= FIRST_ROWS + 2);
   const [states, setStates] = useState<EntryState[]>(() =>
-    proposal.actions.map((action) => ({ phase: 'open', selected: !isDeleteKind(action.kind) })),
+    proposal.actions.map((action, index) => ({
+      phase: 'open',
+      selected:
+        !!data && preselected(action, resolveAction(action, data), all || index < FIRST_ROWS),
+    })),
   );
   const [restore, setRestore] = useState<(() => void) | undefined>();
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
-  const [all, setAll] = useState(proposal.actions.length <= FIRST_ROWS + 2);
 
   const entries: ResolvedEntry[] = proposal.actions.map((action) =>
     data
@@ -123,6 +131,17 @@ export function AgentProposalCard(props: {
   );
   const setState = (index: number, next: EntryState) =>
     setStates((current) => current.map((state, at) => (at === index ? next : state)));
+
+  const showAll = () => {
+    setAll(true);
+    setStates((current) =>
+      current.map((state, index) =>
+        index >= FIRST_ROWS && state.phase === 'open' && !state.note
+          ? { ...state, selected: preselected(proposal.actions[index]!, entries[index]!, true) }
+          : state,
+      ),
+    );
+  };
 
   const ticked = states.flatMap((state, index) =>
     state.phase === 'open' && state.selected && !entries[index]?.problem ? [index] : [],
@@ -374,7 +393,7 @@ export function AgentProposalCard(props: {
               key={index}
               title={entry.title}
               subtitle={entry.detail}
-              hint={state.note}
+              hint={state.note ?? (entry.destructive ? DESTRUCTIVE_HINT : undefined)}
               selected={state.selected}
               disabled={busy}
               onToggle={() => setState(index, { phase: 'open', selected: !state.selected })}
@@ -389,7 +408,7 @@ export function AgentProposalCard(props: {
             label={`Alle ${proposal.actions.length} zeigen`}
             variant="link"
             size="sm"
-            onPress={() => setAll(true)}
+            onPress={showAll}
             testID={`${testID}-all`}
           />
         </View>

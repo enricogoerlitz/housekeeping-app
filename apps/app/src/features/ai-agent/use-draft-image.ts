@@ -41,14 +41,20 @@ export function useDraftImage(
     loaded: boolean;
     /** The local copies of the question's photos in their order. */
     photos: readonly string[];
+    /**
+     * Security check G3: the function hands the image wish only to the first draft of an answer;
+     * the others make theirs from the description on a tap.
+     */
+    onTap: boolean;
   },
 ): DraftImage {
-  const wanted = extra.image;
+  const wanted = extra.image ?? (options.onTap ? 0 : undefined);
+  const now = extra.image !== undefined && !options.loaded;
   const [state, setState] = useState<{
     status: 'idle' | 'loading' | 'failed' | 'done';
     photo?: Blob;
     uri?: string;
-  }>({ status: options.loaded ? 'idle' : 'loading' });
+  }>({ status: now ? 'loading' : 'idle' });
   const request = () => {
     const template = wanted ? options.photos[wanted - 1] : undefined;
     makeImage(extra, template).then(
@@ -57,10 +63,9 @@ export function useDraftImage(
     );
   };
   const requestOnce = useEffectEvent(request);
-  const { loaded } = options;
   useEffect(() => {
-    if (wanted !== undefined && !loaded) requestOnce();
-  }, [wanted, loaded]);
+    if (now) requestOnce();
+  }, [now]);
   const { uri } = state;
   useEffect(
     () => () => {

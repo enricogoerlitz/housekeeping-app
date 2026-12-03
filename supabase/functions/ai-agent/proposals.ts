@@ -20,6 +20,13 @@ import {
   type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
 import {
+  answeredSurvey,
+  isSurveyCall,
+  ownSurveyText,
+  surveyOfCall,
+  type AgentSurvey,
+} from '../_shared/agent-survey.gen.ts';
+import {
   changeOutput,
   draftOutput,
   entitiesOutput,
@@ -118,8 +125,11 @@ export interface CardContext {
   message: string;
   /** False when the app is too old to show it. */
   emit: (extra: AgentExtra) => boolean;
-  /** One AI photo and one image row per answer (REQ-011, decision 8). */
-  made: { image: boolean; images: boolean };
+  /**
+   * One AI photo and one image row per answer (REQ-011, decision 8); one draft image made without a
+   * tap (security check G3).
+   */
+  made: { image: boolean; images: boolean; draftImage: boolean };
 }
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -270,10 +280,15 @@ function draftsOf(items: readonly unknown[]): RecipeDraftReply[] {
   return drafts;
 }
 
-/** The texts the person wrote among conversation items, without the app's [KONTEXT] block. */
+/**
+ * The texts the person wrote among conversation items (newest first), without the app's [KONTEXT]
+ * block and without the options of the agent's survey she ticked (security check G3).
+ */
 export function personMessages(items: readonly unknown[]): string[] {
   const texts: string[] = [];
-  for (const raw of items) {
+  let survey: AgentSurvey | undefined;
+  for (const raw of [...items].reverse()) {
+    if (isSurveyCall(raw)) survey = surveyOfCall(raw);
     const item = raw as { type?: unknown; role?: unknown; content?: unknown };
     if (item.type !== 'message' || item.role !== 'user' || !Array.isArray(item.content)) continue;
     for (const part of item.content as ({ type?: unknown; text?: unknown } | null)[])
@@ -282,9 +297,22 @@ export function personMessages(items: readonly unknown[]): string[] {
         typeof part.text === 'string' &&
         !part.text.startsWith('[KONTEXT]')
       )
-        texts.push(part.text);
+        texts.push(ownSurveyText(survey, part.text));
+    survey = undefined;
   }
   return texts;
+}
+
+/**
+ * Security check G3: the person's message of this turn; of an answer to the agent's survey only
+ * what she typed herself (read only when it has the answer's "- " lines).
+ */
+export async function ownMessage(
+  message: string,
+  newestItems: () => Promise<unknown[]>,
+): Promise<string> {
+  if (!/^- /m.test(message)) return message;
+  return ownSurveyText(answeredSurvey(await newestItems(), message), message);
 }
 
 const fold = (value: string) =>
@@ -355,6 +383,7 @@ export async function runDraftTool(
     previous: (title?: string) => Promise<RecipeDraftReply | undefined>;
     /** The texts of the person's earlier messages in this chat (read only when needed). */
     earlierMessages: () => Promise<string[]>;
+    made: CardContext['made'];
   },
   stepId: string,
 ): Promise<{ output: string; step: AgentStep; reply?: RecipeDraftReply }> {
@@ -425,11 +454,15 @@ export async function runDraftTool(
       sources: made.sources.length > 0 ? made.sources : (current?.sources ?? []),
       ...(made.webPhotoUrl ? { webPhotoUrl: made.webPhotoUrl } : {}),
     });
+    // Security check G3: the app makes the image of a draft that brings `image` at once; of the
+    // other drafts of this answer only on a tap (the image wish is in the conversation for "Verlauf").
+    const image = args.image !== undefined && !context.made.draftImage ? args.image : undefined;
+    if (image !== undefined) context.made.draftImage = true;
     context.emit({
       kind: 'recipe_draft',
       id: call.callId,
       reply,
-      ...(args.image !== undefined ? { image: args.image } : {}),
+      ...(image !== undefined ? { image } : {}),
     });
     const existing = args.checkExisting
       ? await existingRecipes(client, input.householdId, reply)
