@@ -255,7 +255,7 @@ export function ArticlesScreen() {
       <EmptyState
         icon="package"
         title="Noch keine Artikel"
-        text="Artikel entstehen, wenn du etwas auf die Liste setzt oder Zutaten in ein Rezept schreibst."
+        text={`Artikel entstehen, wenn du etwas auf die Liste setzt oder Zutaten in ein Rezept schreibst.${isPhone ? ' Mit „+“ oben legst du einen Artikel an.' : ''}`}
         testID="articles-empty"
       />
     ) : query.trim() ? (

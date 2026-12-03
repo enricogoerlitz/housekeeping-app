@@ -16,6 +16,7 @@ import {
   Sheet,
   Text,
   openKeyboardNow,
+  useBreakpoint,
 } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -94,6 +95,7 @@ export function RecurringScreen() {
   const articlesById = useArticlesById();
   const today = useToday();
   const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
   const { params } = usePageParams('dauerposten');
   // "‹ Liste" from the list's ⋯ (`von=liste`), otherwise "‹ Verwalten".
   const { label: backLabel, back } = useOriginBack(params.von, 'verwalten');
@@ -147,7 +149,7 @@ export function RecurringScreen() {
           <EmptyState
             icon="repeat"
             title="Noch keine Dauerposten"
-            text="Was ihr regelmäßig braucht, kommt am fälligen Tag von selbst auf die Liste."
+            text={`Was ihr regelmäßig braucht, kommt am fälligen Tag von selbst auf die Liste.${isPhone ? ' Mit „+“ oben legst du einen Dauerposten an.' : ''}`}
             testID="recurring-empty"
           />
         ) : (

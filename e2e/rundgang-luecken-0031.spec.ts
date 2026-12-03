@@ -187,7 +187,7 @@ test('AC-048 (0023): offline without recipes both buttons are greyed out with th
   await nav(page, 'rezepte');
   await expect(tid(page, 'recipes-empty')).toContainText('Noch keine Rezepte');
   await goOffline(page);
-  for (const id of ['empty-recipe-new', 'empty-collection-new']) {
+  for (const id of ['recipe-new', 'empty-collection-new']) {
     await expect(tid(page, id)).toBeDisabled();
     await expect(tid(page, id)).toHaveAccessibleDescription(OFFLINE_HINT);
   }

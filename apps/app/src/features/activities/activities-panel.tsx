@@ -251,7 +251,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     setCreating(true);
   };
   const empty = activities.length === 0;
-  const addButton = empty ? null : (
+  const addButton = (
     <CreateButton
       label="Aktivität anlegen"
       disabled={online.disabled}
@@ -304,18 +304,9 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
         <EmptyState
           icon="mountain"
           title="Noch keine Aktivitäten"
-          text="Eislaufen, Bouldern, Spieleabend: Leg an, was ihr gern unternehmt, und plant es in die Woche."
+          text={`Eislaufen, Bouldern, Spieleabend: Leg an, was ihr gern unternehmt, und plant es in die Woche.${isPhone ? ' Mit „+“ oben legst du eine Aktivität an.' : ''}`}
           testID="activities-empty"
-        >
-          <Button
-            label="Aktivität anlegen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={startCreating}
-            testID="activity-add"
-          />
-        </EmptyState>
+        />
         {sheet}
       </Screen>
     );

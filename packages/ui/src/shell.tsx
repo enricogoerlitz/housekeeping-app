@@ -511,6 +511,11 @@ export interface ScreenHeaderProps {
   subtitleStays?: boolean;
   /** Content on the right: avatar, buttons, chips. They stay in the narrow bar. */
   right?: ReactNode;
+  /**
+   * With `titleOnScroll`: buttons left of `right` that give their room to the title on phones while
+   * it stands in the bar ("Bru…" beside four buttons), e.g. the heart and ✨ of a recipe.
+   */
+  rightAtTop?: ReactNode;
   /** Shows a back arrow on the left. */
   onBack?: () => void;
   /** Names where "Zurück" leads, e.g. "Kalender": shown as "‹ Kalender" above the title. */
@@ -683,8 +688,13 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
             (title ?? <View key="spacer" style={{ flex: 1 }} />)
           ))}
         <View onLayout={onAction(1)}>
-          {props.right ? (
+          {props.right || props.rightAtTop ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {props.rightAtTop && !(props.fade && props.showTitle) ? (
+                <View style={[AT_TOP_ROW, props.fade ? AT_TOP_OVER_TITLE : null]}>
+                  {props.rightAtTop}
+                </View>
+              ) : null}
               {props.right}
             </View>
           ) : null}
@@ -694,6 +704,10 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     </View>
   );
 }
+
+const AT_TOP_ROW: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 8 };
+/** Over the invisible title's end: the title keeps its width, so it never fades as "Bru…". */
+const AT_TOP_OVER_TITLE: ViewStyle = { position: 'absolute', right: '100%', marginRight: 8 };
 
 /** On the web: the bar's title fades, short and only in opacity (spec 0056, REQ-009). */
 const TITLE_FADE = (

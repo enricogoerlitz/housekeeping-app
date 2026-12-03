@@ -34,6 +34,7 @@ import {
   Row,
   Section,
   Text,
+  useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
 import { View } from 'react-native';
@@ -64,6 +65,7 @@ export function TripsScreen() {
   const listBags = usePackingListBags();
   const items = usePackingItems();
   const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
   const tripWindow = useTripWindow('reisen');
   const address = usePageParams('reisen');
   // "‹ Verwalten", or the page it was opened from with `von` (spec 0031, REQ-036).
@@ -158,18 +160,9 @@ export function TripsScreen() {
         <EmptyState
           icon="calendar-off"
           title="Noch nichts eingetragen"
-          text="Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage."
+          text={`Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage.${isPhone ? ' Mit „+“ oben trägst du etwas ein.' : ''}`}
           testID="trips-empty"
-        >
-          <Button
-            label="Eintragen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => address.open({ fenster: 'neu-reise' })}
-            testID="trips-empty-new"
-          />
-        </EmptyState>
+        />
       ) : (
         <>
           <View style={{ alignItems: 'flex-start', marginBottom: 16 }}>

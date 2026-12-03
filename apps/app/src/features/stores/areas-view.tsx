@@ -24,6 +24,7 @@ import {
   ReorderList,
   Section,
   Text,
+  useBreakpoint,
   toast,
   openKeyboardNow,
 } from '@housekeeping/ui';
@@ -56,6 +57,7 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
   const areas = useAreas();
   const articles = useArticles();
   const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -156,7 +158,7 @@ export function AreasView(props: { creating: boolean; onCreatingChange: (open: b
           <EmptyState
             icon="layers"
             title="Noch keine Bereiche"
-            text="Leg einen Bereich an, z. B. „Obst & Gemüse“. Die Liste sortiert sich dann danach."
+            text={`Leg einen Bereich an, z. B. „Obst & Gemüse“. Die Liste sortiert sich dann danach.${isPhone ? ' Mit „+“ oben legst du ihn an.' : ''}`}
           />
         ) : (
           <ReorderList
