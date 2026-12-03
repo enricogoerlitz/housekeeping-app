@@ -528,3 +528,14 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Tests rot gezeigt: `agent-shield.test.ts` (Modul fehlte), `shield.test.ts` (3 von 5). OFFEN: ob Foundry bei indirekten
   Angriffen genauso endet und die Einträge des Laufs so ablegt, ist nur am Stub geprüft (Testkatalog SF1–SF3).
 - REQ-014: „Neue Orte immer als Karten“ stand schon in der Instruktion; ergänzt ist die nicht lesbare Seite.
+- AG9, eigener Seitenleser (REQ-016): Werkzeug `read_page` als Rückfall, ohne Google-Suche. Gelesen wird nur eine Adresse
+  aus Nachrichten der Person, aus ihren Slash-Suchen oder aus Treffern der Foundry-Websuche; eine Adresse, die das Modell
+  selbst bildet (auch eine, die es nur „geöffnet“ hat), lehnt die Function ab, weil ihr Aufruf Haushaltsdaten hinaustragen
+  könnte. Schutz wie bei `fetch-image` (`fetch-public.ts`: nur https, keine internen Adressen, jede Umleitung geprüft),
+  2 MB, 8 s, 12.000 Zeichen, höchstens 4 Seiten je Antwort, kein Tageslimit. `robots.txt` gilt für jeden antwortenden Host;
+  401, 403 und Seiten ohne Text sind „nicht lesbar“. Pinterest (`pinterest.ts`): Titel, Text und Zielseite aus den
+  Meta-Angaben des Pins, die Zielseite mit denselben Regeln. Löst ein so gelesener Text den Schutzfilter aus, wird er in der
+  Conversation ersetzt (REQ-017). `ai-recipe-draft` ist unverändert. Tests rot gezeigt: `read-public-page.test.ts` (Modul
+  fehlte), `read-page.test.ts` (7 von 7). OFFEN: was Pinterest der Function wirklich ausliefert und ob seine `robots.txt` das
+  Lesen erlaubt, ist nicht mit echten Aufrufen geprüft; verbietet sie es, meldet der Agent „nicht lesbar“.
+  Restrisiko wie ADR-0016: DNS-Rebinding.
