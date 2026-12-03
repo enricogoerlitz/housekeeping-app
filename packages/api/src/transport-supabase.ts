@@ -516,11 +516,11 @@ export function createSupabaseTransport(
       if (data instanceof Response && data.body) return data.body;
       throw new TransportError('permanent', 'invalid_response');
     },
-    agentLoad: (householdId, chatId) =>
+    agentLoad: (householdId, chatId, before) =>
       invokeParsed(
         AgentLoadReplySchema,
         'ai-agent',
-        { action: 'load', householdId, chatId, blocks: true },
+        { action: 'load', householdId, chatId, blocks: true, page: before ? { before } : {} },
         AGENT_LOAD_TIMEOUT_MS,
       ),
     agentDelete: async (householdId, chatId) =>

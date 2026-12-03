@@ -35,8 +35,16 @@ export interface Foundry {
   createConversation(metadata: Record<string, string>): Promise<string>;
   /** The metadata, or undefined when the conversation is gone (404). */
   conversationMetadata(id: string): Promise<Record<string, unknown> | undefined>;
-  /** All items, oldest first, at most `pages` pages of 100. */
+  /** All items in this order, at most `pages` pages of 100. */
   items(id: string, order: 'asc' | 'desc', pages: number): Promise<unknown[]>;
+  /** One page of 100 items, after the item `after`; `next` is the cursor of the following one. */
+  itemsPage(
+    id: string,
+    order: 'asc' | 'desc',
+    after?: string,
+  ): Promise<{ items: unknown[]; next?: string }>;
+  /** Foundry ignores a cursor it does not know and starts over: ask before paging from one. */
+  hasItem(id: string, itemId: string): Promise<boolean>;
   appendItems(id: string, items: unknown[]): Promise<void>;
   /** One item of a conversation (an edited message and what followed it). */
   deleteItem(id: string, itemId: string): Promise<void>;
@@ -92,6 +100,18 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
       ? (value as Record<string, unknown>)[name]
       : undefined;
 
+  const itemsPage: Foundry['itemsPage'] = async (id, order, after) => {
+    const query = new URLSearchParams({ order, limit: '100', ...(after ? { after } : {}) });
+    const { json } = await call('list_items', 'GET', `/conversations/${id}/items?${query}`);
+    const items = field(json, 'data');
+    if (!Array.isArray(items)) failed('list_items');
+    const last = field(json, 'last_id');
+    return {
+      items,
+      ...(field(json, 'has_more') === true && typeof last === 'string' ? { next: last } : {}),
+    };
+  };
+
   const env = agentEnvironment(config.agent);
   return {
     ...(env ? { env } : {}),
@@ -116,20 +136,21 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
         ? (metadata as Record<string, unknown>)
         : {};
     },
+    itemsPage,
     async items(id, order, pages) {
       const all: unknown[] = [];
       let after: string | undefined;
       for (let page = 0; page < pages; page += 1) {
-        const query = new URLSearchParams({ order, limit: '100', ...(after ? { after } : {}) });
-        const { json } = await call('list_items', 'GET', `/conversations/${id}/items?${query}`);
-        const data = field(json, 'data');
-        if (!Array.isArray(data)) failed('list_items');
-        all.push(...data);
-        const last = field(json, 'last_id');
-        if (field(json, 'has_more') !== true || typeof last !== 'string') break;
-        after = last;
+        const { items, next } = await itemsPage(id, order, after);
+        all.push(...items);
+        if (next === undefined) break;
+        after = next;
       }
       return all;
+    },
+    async hasItem(id, itemId) {
+      const path = `/conversations/${id}/items/${itemId}`;
+      return (await call('get_item', 'GET', path, undefined, true)).status !== 404;
     },
     async appendItems(id, items) {
       await call('append_items', 'POST', `/conversations/${id}/items`, { items });

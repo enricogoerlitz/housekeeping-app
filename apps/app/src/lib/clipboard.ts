@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 
 interface WebClipboard {
   writeText?: (text: string) => Promise<void>;
+  write?: (items: ClipboardItem[]) => Promise<void>;
 }
 
 function webClipboard(): WebClipboard | undefined {
@@ -13,12 +14,21 @@ function webClipboard(): WebClipboard | undefined {
   return (globalThis as { navigator?: { clipboard?: WebClipboard } }).navigator?.clipboard;
 }
 
-/** Copies a text; false when the browser refused. */
-export async function copyText(text: string): Promise<boolean> {
-  const write = webClipboard()?.writeText;
-  if (!write) return false;
+/**
+ * Copies a text; false when the browser refused. One that has to be loaded first goes as a promise:
+ * Safari only lets a tap write, so the write must start in it.
+ */
+export async function copyText(text: string | Promise<string>): Promise<boolean> {
+  const clipboard = webClipboard();
   try {
-    await write.call(webClipboard(), text);
+    if (typeof text !== 'string') {
+      const blob = text.then((loaded) => new Blob([loaded], { type: 'text/plain' }));
+      if (!clipboard?.write) return false;
+      await clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      return true;
+    }
+    if (!clipboard?.writeText) return false;
+    await clipboard.writeText(text);
     return true;
   } catch {
     return false;
