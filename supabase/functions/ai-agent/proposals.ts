@@ -122,7 +122,7 @@ export function runCardTool(
       ...(deletesDropped > 0
         ? {
             deletes_refused: deletesDropped,
-            hint: 'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht.',
+            hint: 'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.',
           }
         : {}),
       note: 'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.',

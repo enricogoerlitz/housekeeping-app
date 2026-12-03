@@ -212,7 +212,7 @@ try {
     message: 'Hallo',
     context: {},
   });
-  check('ai-assistant: household not visible → 400', hidden.status === 400, hidden.detail);
+  check('ai-assistant: household not visible → 403', hidden.status === 403, hidden.detail);
 
   const foreignSearch = await call('ai-search', jwt, {
     ...bodies['ai-search'],

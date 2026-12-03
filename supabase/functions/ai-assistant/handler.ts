@@ -14,6 +14,7 @@ import type { Deps, UserClient } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { callFoundry } from '../_shared/foundry.ts';
 import { handleRequest } from '../_shared/http.ts';
+import { requireMember } from '../_shared/membership.ts';
 
 /** What the model returns: the reply without ids — those are assigned here. */
 const ModelReplySchema = z.strictObject({
@@ -138,6 +139,10 @@ async function answer(
 export function handler(request: Request, deps: Deps): Promise<Response> {
   return handleRequest(request, deps, {
     schema: AssistantRequestSchema,
-    run: ({ input, client }) => answer(deps, client, input),
+    run: async ({ input, client }) => {
+      // Not by the household's row: people with an open invitation see it too.
+      await requireMember(client, input.householdId);
+      return answer(deps, client, input);
+    },
   });
 }
