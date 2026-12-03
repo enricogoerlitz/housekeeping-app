@@ -326,7 +326,7 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
 - AC-019, AC-020: wie beschrieben; die drei Vorschläge sind Rezepte, Planen, Einkaufen, „/“ zeigt alle.
 - Die Simulator-Läufe von 12:53 bis 13:05 liefen neben einem Lasttest. Die beiden daraus gezogenen Änderungen (kein `focus()`
   nach der Auswahl, schmaler Kopf im Chat) sind ab 13:31 ohne ihn wiederholt, mit und ohne Änderung: gleiches Ergebnis.
-  Nicht wiederholt sind Scrollen und Schließen der Tastatur im langen Chat (AC-012, AC-013).
+  Auch Scrollen und Schließen der Tastatur im langen Chat (AC-012, AC-013) sind um 13:47 wiederholt, mit gleichem Ergebnis.
 - OFFEN: Im neuen Chat rückt die eigene Nachricht nach dem Ende der Antwort noch etwa 3 pt nach oben (auch ohne Last).
 - Spec 0069 AC-037: Der Test las die Stelle, bevor der letzte Dreh am Mausrad angekommen war (Abweichung immer genau 400 px;
   2 von 16 Läufen auf develop rot, 6 von 16 hier). Er hält die Antwort jetzt fest, bis der Chat steht: je 24 von 24 grün.
