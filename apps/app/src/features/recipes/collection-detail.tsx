@@ -100,9 +100,7 @@ export function CollectionDetailBody(props: {
     />
   );
 
-  const headerRight = editing ? (
-    <EditControls editor={editor} />
-  ) : (
+  const headerAtTop = editing ? undefined : (
     <>
       <FavoriteButton
         testID="recipe-favorite"
@@ -112,6 +110,12 @@ export function CollectionDetailBody(props: {
         onPress={() => toggleFavorite(collection.id)}
       />
       {desktop ? actions : null}
+    </>
+  );
+  const headerRight = editing ? (
+    <EditControls editor={editor} />
+  ) : (
+    <>
       <EditControls editor={editor} />
       <RecipeMoreMenu recipe={collection} onDelete={remove} />
       {deleteDialog}
@@ -197,6 +201,7 @@ export function CollectionDetailBody(props: {
       backLabel={props.backLabel}
       onBack={back}
       right={headerRight}
+      rightAtTop={headerAtTop}
       swipe={swipe}
     >
       <View testID="collection-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>

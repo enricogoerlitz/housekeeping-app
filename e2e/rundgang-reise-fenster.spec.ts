@@ -141,7 +141,7 @@ test('AC-039 (0022): "Kommende Packlisten" on "Reisetaschen" opens the window ov
   await expect(tid(page, 'bags-screen')).toBeAttached();
 });
 
-test('AC-020 (0022): without trips "Noch nichts eingetragen" with "Eintragen"', async ({
+test('AC-020 (0022): without trips "Noch nichts eingetragen"; "Eintragen" stands once, in the head', async ({
   page,
 }) => {
   await open(page, '/');
@@ -152,5 +152,6 @@ test('AC-020 (0022): without trips "Noch nichts eingetragen" with "Eintragen"', 
     // Spec 0080: "Urlaub zu Hause" stands next to trips.
     'Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage.',
   );
-  await expect(tid(page, 'trips-empty-new')).toHaveText('Eintragen');
+  await expect(tid(page, 'trips-new')).toHaveAccessibleName('Eintragen');
+  await expect(tid(page, 'trips-empty').getByRole('button')).toHaveCount(0);
 });

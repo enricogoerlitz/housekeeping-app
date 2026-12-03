@@ -117,7 +117,7 @@ test('0002 AC-001 (spec 0070, AC-001: "Erleben" replaces "Essen"): "Erleben" sho
   await expect(tid(page, `${ENZO}-stars`)).toHaveText('4,5');
 });
 
-test('0002 AC-002: the household "Test" shows the empty state with link, manual and the share hint', async ({
+test('0002 AC-002: the household "Test" shows the empty state with link and the share hint; by hand from the head', async ({
   page,
 }) => {
   await open(page, '/');
@@ -126,7 +126,8 @@ test('0002 AC-002: the household "Test" shows the empty state with link, manual 
   const empty = tid(page, 'restaurants-empty');
   await expect(empty).toContainText('Noch keine Restaurants');
   await expect(tid(page, 'restaurant-empty-link')).toHaveText(/Link einfügen/);
-  await expect(tid(page, 'restaurant-empty-manual')).toHaveText(/Von Hand anlegen/);
+  await expect(tid(page, 'restaurant-new')).toHaveAccessibleName('Restaurant anlegen');
+  await expect(empty.getByRole('button')).toHaveCount(1);
   await expect(empty).toContainText('Google Maps');
   await expect(empty).toContainText('Apple Karten');
   await expect(empty).toContainText('Teilen');

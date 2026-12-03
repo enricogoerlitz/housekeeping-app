@@ -21,6 +21,8 @@ export interface RecipeFrameProps {
   onBack: () => void;
   backLabel: string;
   right?: ReactNode;
+  /** Left of `right`; on phones they make room for the small title of the bar. */
+  rightAtTop?: ReactNode;
   /** The page's swipe through the list it was opened from (spec 0034, REQ-008). */
   swipe?: TabSwipe;
   children?: ReactNode;
@@ -50,7 +52,12 @@ export function RecipeFrame(props: RecipeFrameProps) {
             onPress={props.onBack}
             testID="recipe-close"
           />
-          {props.right ? <Row gap={4}>{props.right}</Row> : null}
+          {props.right ? (
+            <Row gap={4}>
+              {props.rightAtTop}
+              {props.right}
+            </Row>
+          ) : null}
         </Row>
         {props.children}
       </View>
@@ -68,6 +75,7 @@ export function RecipeFrame(props: RecipeFrameProps) {
           backLabel={props.backLabel}
           onBack={props.onBack}
           right={props.right}
+          rightAtTop={props.rightAtTop}
           testID="recipe-bar-title"
         />
       }

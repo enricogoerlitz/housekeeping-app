@@ -186,7 +186,7 @@ function ErlebenView() {
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
-  const { isWide } = useBreakpoint();
+  const { isPhone, isWide } = useBreakpoint();
   // "Kacheln" or "Liste", chosen on this device (spec 0038, REQ-001).
   const listView = useListView('recipes', params.rezept);
   const { selectedId } = listView;
@@ -369,8 +369,8 @@ function ErlebenView() {
     />
   );
 
-  // Nothing created yet: no search and no filter row, only the first step (AC-018; spec 0023,
-  // REQ-011: no starter recipes any more).
+  // Nothing created yet: no search and no filter row, only other first steps (AC-018; spec 0023,
+  // REQ-011: no starter recipes any more); "Rezept anlegen" stands in the head (spec 0054).
   if (recipes.length === 0) {
     return (
       <Screen testID="recipes-screen" tone="essen" header={header} tabs={switcher} tabSwipe={swipe}>
@@ -378,17 +378,9 @@ function ErlebenView() {
         <EmptyState
           icon="book-open"
           title="Noch keine Rezepte"
-          text="Legt euer erstes Rezept an. Ein Titel reicht; Zutaten, Schritte und Links kommen später dazu."
+          text={`Legt euer erstes Rezept an. Ein Titel reicht; Zutaten, Schritte und Links kommen später dazu.${isPhone ? ' Mit „+“ oben legst du ein Rezept an.' : ''}`}
           testID="recipes-empty"
         >
-          <Button
-            label="Rezept anlegen"
-            icon="pencil"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => openNew('recipe')}
-            testID="empty-recipe-new"
-          />
           <Button
             label="Sammlung anlegen"
             icon="layers"

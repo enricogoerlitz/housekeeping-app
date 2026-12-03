@@ -486,6 +486,7 @@ function AllChores(props: {
 function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
   const members = useMembers();
   const today = useToday();
+  const { isPhone } = useBreakpoint();
   const weekday = isoWeekday(today);
   const templates = [
     {
@@ -525,7 +526,7 @@ function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
     <EmptyState
       icon="list-checks"
       title="Noch keine Aufgaben"
-      text="Nehmt eine Vorlage oder legt eine eigene Aufgabe an."
+      text={`Nehmt eine Vorlage oder legt eine eigene Aufgabe an.${isPhone ? ' Die eigene legst du mit „+“ oben an.' : ''}`}
       testID="chores-empty"
     >
       {templates.map((template, index) => (

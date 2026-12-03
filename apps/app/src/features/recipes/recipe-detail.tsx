@@ -232,9 +232,7 @@ function RecipeDetailBody(props: {
     />
   );
 
-  const headerRight = editing ? (
-    <EditControls editor={editor} />
-  ) : (
+  const headerAtTop = editing ? undefined : (
     <>
       <FavoriteButton
         testID="recipe-favorite"
@@ -251,6 +249,12 @@ function RecipeDetailBody(props: {
         onPress={() => setChanging(true)}
         onWorkOut={() => editor.start({ kind: 'ai' })}
       />
+    </>
+  );
+  const headerRight = editing ? (
+    <EditControls editor={editor} />
+  ) : (
+    <>
       <EditControls editor={editor} />
       <RecipeMoreMenu
         recipe={recipe}
@@ -330,6 +334,7 @@ function RecipeDetailBody(props: {
       backLabel={props.backLabel}
       onBack={back}
       right={headerRight}
+      rightAtTop={headerAtTop}
       swipe={swipe}
     >
       <View testID="recipe-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>

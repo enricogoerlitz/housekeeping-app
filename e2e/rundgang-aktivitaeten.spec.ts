@@ -269,14 +269,17 @@ test('AC-004: "Aktivitäten" lists Eislaufen and Bouldern with picture, name and
   await expect(tid(page, `activity-${BOULDERN}`)).toBeVisible({ timeout: 30_000 });
 });
 
-test('AC-005: the household "Test" shows "Noch keine Aktivitäten" with "Aktivität anlegen"', async ({
+test('AC-005: the household "Test" shows "Noch keine Aktivitäten"; "Aktivität anlegen" stands once, in the head', async ({
   page,
 }) => {
   await open(page, '/');
   await switchHousehold(page, seedIds['hh-test']);
   await openActivities(page);
   await expect(tid(page, 'activities-empty')).toContainText('Noch keine Aktivitäten');
-  await expect(tid(page, 'activity-add')).toHaveText('Aktivität anlegen');
+  // On phones the head has only "+", the text names it (spec 0054, addendum 03.12.).
+  await expect(tid(page, 'activities-empty')).toContainText('Mit „+“ oben');
+  await expect(tid(page, 'activity-add')).toHaveAccessibleName('Aktivität anlegen');
+  await expect(tid(page, 'activities-empty').getByRole('button')).toHaveCount(0);
 });
 
 // ---------- REQ-006: what was done ----------

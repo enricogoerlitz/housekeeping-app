@@ -110,7 +110,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const router = useRouter();
   const address = usePageParams('rezepte');
   const { params } = address;
-  const { isWide } = useBreakpoint();
+  const { isPhone, isWide } = useBreakpoint();
   const online = useOnlineOnly();
   const restaurants = useRestaurants();
   const entries = usePlanEntries();
@@ -256,7 +256,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     />
   ) : null;
 
-  // Nothing created yet: no search and no filter row, only the first step (AC-018).
+  // Nothing created yet: no search and no filter row (AC-018). By hand: the head's "Restaurant
+  // anlegen" (spec 0054); the middle keeps the link.
   if (restaurants.length === 0) {
     return (
       <Screen
@@ -270,25 +271,17 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
         <EmptyState
           icon="utensils"
           title="Noch keine Restaurants"
-          text="Tipp: In Google Maps oder Apple Karten bei einem Ort auf „Teilen“ tippen und den Link hier einfügen."
+          text={`Tipp: In Google Maps oder Apple Karten bei einem Ort auf „Teilen“ tippen und den Link hier einfügen.${isPhone ? ' Mit „+“ oben legst du ein Restaurant von Hand an.' : ''}`}
           testID="restaurants-empty"
         >
           <Button
             label="Link einfügen"
             icon="link"
+            variant="secondary"
             disabled={online.disabled}
             hint={online.hint}
             onPress={() => setSheet({ focus: 'link' })}
             testID="restaurant-empty-link"
-          />
-          <Button
-            label="Von Hand anlegen"
-            icon="pencil"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => setSheet({ focus: 'name' })}
-            testID="restaurant-empty-manual"
           />
         </EmptyState>
         {sheets}

@@ -457,7 +457,9 @@ test('AC-034 (0001): moving "Getränke" up at Rewe makes it the first group in "
     Number(await tid(page, `area-pos-${area('kuehlregal')}`).innerText()),
   );
   for (let step = 1; step < before; step += 1) {
-    await tid(page, `area-up-${area('getraenke')}`).click();
+    // On phones one button opens "… nach oben" and "… nach unten".
+    await tid(page, `area-move-${area('getraenke')}`).click();
+    await tid(page, `area-move-${area('getraenke')}-up`).click();
     await expect(drinks).toHaveText(String(before - step));
   }
   await back(page);

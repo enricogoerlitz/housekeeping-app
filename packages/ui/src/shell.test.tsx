@@ -669,6 +669,66 @@ describe('ScreenHeader', () => {
       }
     });
 
+    it('release December: on phones the title takes the room of the `rightAtTop` buttons, they are back above', () => {
+      let bigBottom = 300;
+      function Page() {
+        const largeTitle = useLargeTitle();
+        return (
+          <Text ref={largeTitle} testID="big">
+            Lasagne
+          </Text>
+        );
+      }
+      const rect = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          const bottom = this.getAttribute('data-testid') === 'big' ? bigBottom : 60;
+          return { top: bottom - 30, bottom, height: 30, width: 390 } as DOMRect;
+        });
+      const heart = () => screen.queryByRole('button', { name: 'Favorit' });
+      try {
+        render(
+          <Screen
+            header={
+              <ScreenHeader
+                title="Lasagne"
+                titleOnScroll
+                rightAtTop={<Button label="Favorit" onPress={() => undefined} />}
+                right={<Button label="Mehr" onPress={() => undefined} />}
+              />
+            }
+          >
+            <Page />
+          </Screen>,
+        );
+        const area = scrollArea(screen.getByTestId('big'));
+        expect(heart()).toBeTruthy();
+        bigBottom = 58;
+        scrollTo(area, 250);
+        expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
+        expect(heart()).toBeNull();
+        expect(screen.getByRole('button', { name: 'Mehr' })).toBeTruthy();
+        bigBottom = 120;
+        scrollTo(area, 180);
+        expect(heart()).toBeTruthy();
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
+    it('release December: wider screens show the `rightAtTop` buttons beside the title', () => {
+      setWindow(...DESKTOP);
+      render(
+        <ScreenHeader
+          title="Lasagne"
+          titleOnScroll
+          rightAtTop={<Button label="Favorit" onPress={() => undefined} />}
+        />,
+      );
+      expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Favorit' })).toBeTruthy();
+    });
+
     it('AC-020: wider screens show the title from the start', () => {
       setWindow(...DESKTOP);
       render(bar);
