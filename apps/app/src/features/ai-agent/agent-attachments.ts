@@ -35,8 +35,23 @@ export const previewOf = (picked: PickedAttachment): AttachmentPreview => ({
   name: picked.label,
 });
 
-const PHOTO_SIDE = 1280;
-export const ATTACHMENT_TOO_LARGE = 'Die Datei ist zu groß – höchstens 4 MB';
+/**
+ * Spec 0075, decision 1, measured through the agent with ten cookbook pages (03.12.2026): a small
+ * "1,3" was read right in 29 of 35 answers at 1280 px and 36 of 36 at 1600 px, where a page takes
+ * up to 515,000 characters. Ten photos share the limit of a message, so a heavier one is drawn
+ * smaller.
+ */
+const PHOTO_CHARS = 750_000;
+/** A photographed book page exported as PNG has up to 26 MB; only its small copy is sent. */
+const PHOTO_INPUT_BYTES = 40 * 1024 * 1024;
+const PHOTO_STEPS = [
+  [1600, 0.82],
+  [1280, 0.82],
+  [1280, 0.6],
+  [1024, 0.6],
+] as const;
+const ATTACHMENT_TOO_LARGE = 'Die Datei ist zu groß – höchstens 4 MB';
+export const ATTACHMENTS_TOO_LARGE = 'Zusammen zu groß – schick sie in zwei Nachrichten';
 const ATTACHMENT_UNREADABLE = 'Die Datei ließ sich nicht lesen – bitte noch einmal.';
 
 /** What "+" offers in the browser's picker. */
@@ -66,8 +81,13 @@ export async function prepareAttachment(file: File): Promise<PickedAttachment> {
   serial += 1;
   const key = `a${serial}`;
   if (kind === 'image') {
-    const jpeg = await preparePhoto(file, PHOTO_SIDE);
-    const dataUrl = `data:image/jpeg;base64,${await base64Of(jpeg)}`;
+    let jpeg!: Blob;
+    let dataUrl = '';
+    for (const [side, quality] of PHOTO_STEPS) {
+      jpeg = await preparePhoto(file, side, quality, PHOTO_INPUT_BYTES);
+      dataUrl = `data:image/jpeg;base64,${await base64Of(jpeg)}`;
+      if (dataUrl.length <= PHOTO_CHARS) break;
+    }
     if (dataUrl.length > AGENT_LIMITS.imageChars) throw new Error(ATTACHMENT_TOO_LARGE);
     return {
       key,

@@ -1841,6 +1841,96 @@ describe('ai-agent: editing a sent message (spec 0067, preview feedback 28.11.)'
     expect(calls(state, 'POST', '/responses')).toHaveLength(1);
   });
 
+  describe('spec 0075, REQ-013: regenerating', () => {
+    const stored = () => ({
+      conversations: {
+        conv_old: {
+          metadata: { household_id: HOUSEHOLD_ID },
+          items: [
+            { id: 'msg_u1', type: 'message', role: 'user', content: [{ type: 'input_image' }] },
+            { id: 'msg_a1', type: 'message', role: 'assistant', content: [] },
+            { id: 'fc_1', type: 'function_call', name: 'list_recipes', call_id: 'c1' },
+            { id: 'fo_1', type: 'function_call_output', call_id: 'c1' },
+          ],
+        },
+      },
+      stream: () => sse(turnEvents(false)),
+    });
+    const again = (over: Record<string, unknown> = {}) =>
+      send({ chatId: CHAT_ID, message: '', editFrom: 0, regenerate: true, ...over });
+
+    it('AC-023: the answer goes, the question with its photo stays and is asked without new input', async () => {
+      const { deps, state } = setup({ state: stored() });
+      const all = await events(await handler(again({ editBase: 'msg_u1' }), deps));
+      expect(all.at(-1)).toEqual({ type: 'done' });
+      expect(calls(state, 'DELETE', '/items/').map((call) => call.url.split('/').at(-1))).toEqual([
+        'fo_1',
+        'fc_1',
+        'msg_a1',
+      ]);
+      const asked = calls(state, 'POST', `${PROJECT}/openai/v1/responses`)[0]?.body;
+      expect((asked as { input: unknown[] }).input).toEqual([]);
+    });
+
+    it('a question that is not there is 400; nothing is deleted or asked, the lease goes back', async () => {
+      const { deps, state, client } = setup({ state: stored() });
+      expect((await handler(again({ editFrom: 1 }), deps)).status).toBe(400);
+      expect(calls(state, 'DELETE', '/items/')).toEqual([]);
+      expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toEqual([]);
+      expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
+    });
+
+    it('a foreign chat is 403, signed out 401, with files 400: Foundry is not asked', async () => {
+      const foreign = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+      expect((await handler(again(), foreign.deps)).status).toBe(403);
+      const { deps, state } = setup({ state: stored() });
+      expect((await handler(post({}, { jwt: ANON_JWT }), deps)).status).toBe(401);
+      const photo = { kind: 'image', dataUrl: 'data:image/jpeg;base64,AAAA' };
+      expect((await handler(again({ attachments: [photo] }), deps)).status).toBe(400);
+      expect([...foreign.state.calls, ...state.calls]).toEqual([]);
+    });
+
+    it('a draft from photos that are only in the chat says so instead of inventing one', async () => {
+      const { deps, state } = setup({
+        state: {
+          ...stored(),
+          stream: toolTurn([
+            {
+              name: 'draft_recipe',
+              callId: 'call_d',
+              args: draftArgs({ use_photos: true, links: [] }),
+            },
+          ]),
+        },
+      });
+      const all = await events(await handler(again(), deps));
+      expect(extrasOf(all)).toEqual([]);
+      expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+        error: 'photos_only_in_chat',
+      });
+    });
+  });
+
+  it('spec 0075, AC-025: ten photos go to the model, eleven and too many characters are 400', async () => {
+    const photos = (count: number, chars = 400) =>
+      Array.from({ length: count }, () => ({
+        kind: 'image',
+        dataUrl: `data:image/jpeg;base64,${'A'.repeat(chars)}`,
+      }));
+    const { deps, state } = setup();
+    await events(await handler(send({ attachments: photos(10) }), deps));
+    const body = calls(state, 'POST', `${PROJECT}/openai/v1/responses`)[0]?.body as {
+      input: { content: { type: string }[] }[];
+    };
+    expect(body.input[0]?.content.filter((part) => part.type === 'input_image')).toHaveLength(10);
+    const refused = setup();
+    expect((await handler(send({ attachments: photos(11) }), refused.deps)).status).toBe(400);
+    expect((await handler(send({ attachments: photos(10, 800_100) }), refused.deps)).status).toBe(
+      400,
+    );
+    expect(refused.state.calls).toEqual([]);
+  });
+
   it('a foreign chat cannot be edited: 403 before anything is deleted', async () => {
     const { deps, state } = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
     expect((await handler(send({ chatId: CHAT_ID, editFrom: 0 }), deps)).status).toBe(403);

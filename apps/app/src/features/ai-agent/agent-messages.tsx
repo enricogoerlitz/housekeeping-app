@@ -187,7 +187,7 @@ function Answer(props: {
   turn: ChatTurn;
   onFollowUp: (text: string) => void;
   followUpsEnabled: boolean;
-  /** "Nochmal senden" under an answer that was lost on its way (spec 0069, AC-024). */
+  /** ⟳, and "Nochmal senden" under an answer that was lost on its way (spec 0069, AC-024). */
   onRetry?: () => void;
   testID: string;
 }) {
@@ -205,6 +205,7 @@ function Answer(props: {
   const waiting = turn.status === 'streaming' && turn.text === '' && steps.length === 0;
   // AC-024: another person's answer runs in this chat; this one starts after it.
   const queued = turn.status === 'waiting';
+  const ended = turn.status === 'done' || turn.status === 'stopped' || turn.status === 'error';
   return (
     <View testID={testID} style={{ gap: 12 }}>
       {/* Decision 22: from three steps on one row "4 Schritte", opened by a tap. */}
@@ -329,9 +330,21 @@ function Answer(props: {
           {turn.error}
         </Text>
       ) : null}
-      {(turn.status === 'done' || turn.status === 'stopped') && turnText(turn) ? (
+      {ended ? (
         <View style={MESSAGE_BUTTONS}>
-          <CopyButton turn={turn} testID={`${testID}-copy`} />
+          {turn.status !== 'error' && turnText(turn) ? (
+            <CopyButton turn={turn} testID={`${testID}-copy`} />
+          ) : null}
+          {/* Spec 0075, REQ-013; a lost answer has "Nochmal senden" instead. */}
+          {props.onRetry ? (
+            <IconButton
+              icon="refresh-cw"
+              label="Neu erzeugen"
+              {...MESSAGE_BUTTON}
+              onPress={props.onRetry}
+              testID={`${testID}-again`}
+            />
+          ) : null}
         </View>
       ) : null}
       {turn.status === 'done' && turn.followUps.length > 0 ? (

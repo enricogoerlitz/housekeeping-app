@@ -32,6 +32,8 @@ export type AiErrorReason =
   | 'failed'
   | 'search'
   | 'chatTooLong'
+  /** Spec 0075, AC-022: no chat of a household of hers. */
+  | 'chatNotFound'
   | 'busy'
   /** Review D: the content filter refused the agent's message. */
   | 'blocked'
@@ -45,6 +47,7 @@ const MESSAGES: Record<AiErrorReason, string> = {
   failed: AI_FAILED_MESSAGE,
   search: WEB_SEARCH_UNAVAILABLE_MESSAGE,
   chatTooLong: AI_CHAT_TOO_LONG_MESSAGE,
+  chatNotFound: 'Chat nicht gefunden',
   busy: AI_CHAT_BUSY_MESSAGE,
   blocked: AGENT_BLOCKED_TEXT,
   interrupted: AI_INTERRUPTED_MESSAGE,

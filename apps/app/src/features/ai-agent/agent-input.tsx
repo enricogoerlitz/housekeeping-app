@@ -13,7 +13,8 @@ import {
   Chip,
   IconButton,
   openExternalLink,
-  pickImageFile,
+  pickImageFiles,
+  ScrollRow,
   Surface,
   Text,
   useKeepFieldFocus,
@@ -40,6 +41,7 @@ import {
 import { DictationField } from '@/features/shell/dictation-field';
 import type { PromptDictation } from '@/lib/use-prompt-dictation';
 
+import { AttachmentTile } from './attachment-preview';
 import {
   ATTACHMENT_ACCEPT,
   previewOf,
@@ -63,7 +65,9 @@ export interface AgentInputProps {
   onRemoveAttachment: (key: string) => void;
   /** Preview feedback 28.11.: a tap on a file's chip shows it; its ✕ removes it. */
   onPreview: (preview: AttachmentPreview) => void;
-  onPickFile: (file: File) => void;
+  onPickFiles: (files: File[]) => void;
+  /** AC-027: one photo was just taken or chosen on a phone: "Noch eins" opens the camera. */
+  oneMore: boolean;
   /** A photo being prepared: "+" waits. */
   preparing: boolean;
   dictation: PromptDictation;
@@ -102,10 +106,10 @@ export function AgentInput(props: AgentInputProps) {
   // REQ-005: nothing in here takes the cursor out of the field, ✕ and the menu's rows included.
   const keepFocus = useKeepFieldFocus(true);
 
-  const pickFile = () => {
+  const pickFiles = (camera: boolean) => {
     const typing = props.inputRef.current?.isFocused() === true;
-    pickImageFile(props.onPickFile, {
-      accept: ATTACHMENT_ACCEPT,
+    pickImageFiles(props.onPickFiles, {
+      ...(camera ? { camera } : { accept: ATTACHMENT_ACCEPT }),
       // AC-010: the cursor goes back where it was. iOS puts the keyboard away for its picker but
       // leaves the cursor, and brings the keyboard only for a tap: there a focus of ours would
       // raise the page for a keyboard that never comes (simulator 03.12.).
@@ -129,48 +133,64 @@ export function AgentInput(props: AgentInputProps) {
   const links = messageLinks(props.text);
   const chips =
     props.badges.length > 0 || props.attachments.length > 0 || links.length > 0 ? (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} testID="agent-input-chips">
-        {props.badges.map((slug) => (
-          <Chip
-            key={slug}
-            label={`/${badgeLabel(slug)}`}
-            tone="ki"
-            size="sm"
-            removable
-            disabled={!props.editable}
-            accessibilityLabel={`${badgeLabel(slug)} entfernen`}
-            onPress={() => props.onBadges(props.badges.filter((entry) => entry !== slug))}
-            testID={`agent-badge-${slug}`}
-          />
-        ))}
-        {props.attachments.map((entry) => (
-          <Chip
-            key={entry.key}
-            label={entry.label}
-            icon={entry.attachment.kind === 'image' ? 'image' : 'file-text'}
-            size="sm"
-            disabled={!props.editable}
-            accessibilityLabel={`${entry.label} ansehen`}
-            onPress={() => props.onPreview(previewOf(entry))}
-            onRemove={() => props.onRemoveAttachment(entry.key)}
-            removeLabel={`${entry.label} entfernen`}
-            testID={`agent-attachment-${entry.key}`}
-          />
-        ))}
-        {links.map((link, index) => (
-          <Chip
-            key={link.url}
-            label={link.host}
-            icon="link"
-            size="sm"
-            disabled={!props.editable}
-            accessibilityLabel={`${link.host} öffnen`}
-            onPress={() => openExternalLink(link.url)}
-            onRemove={() => props.onChangeText(withoutLink(props.text, link.url))}
-            removeLabel={`${link.host} entfernen`}
-            testID={`agent-link-${index}`}
-          />
-        ))}
+      <View style={{ gap: 6 }}>
+        {props.attachments.length > 0 ? (
+          // One row that scrolls, so ten photos leave room for the chat over the keyboard.
+          <ScrollRow
+            gap={8}
+            contentStyle={{ alignItems: 'center', paddingTop: 12, paddingRight: 12 }}
+            testID="agent-input-files"
+          >
+            {props.attachments.map((entry) => (
+              <AttachmentTile
+                key={entry.key}
+                preview={previewOf(entry)}
+                disabled={!props.editable}
+                onOpen={() => props.onPreview(previewOf(entry))}
+                onRemove={() => props.onRemoveAttachment(entry.key)}
+                testID={`agent-attachment-${entry.key}`}
+              />
+            ))}
+            {props.oneMore ? (
+              <Chip
+                label="Noch eins"
+                icon="camera"
+                disabled={!props.editable || props.preparing}
+                onPress={() => pickFiles(true)}
+                testID="agent-attach-more"
+              />
+            ) : null}
+          </ScrollRow>
+        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} testID="agent-input-chips">
+          {props.badges.map((slug) => (
+            <Chip
+              key={slug}
+              label={`/${badgeLabel(slug)}`}
+              tone="ki"
+              size="sm"
+              removable
+              disabled={!props.editable}
+              accessibilityLabel={`${badgeLabel(slug)} entfernen`}
+              onPress={() => props.onBadges(props.badges.filter((entry) => entry !== slug))}
+              testID={`agent-badge-${slug}`}
+            />
+          ))}
+          {links.map((link, index) => (
+            <Chip
+              key={link.url}
+              label={link.host}
+              icon="link"
+              size="sm"
+              disabled={!props.editable}
+              accessibilityLabel={`${link.host} öffnen`}
+              onPress={() => openExternalLink(link.url)}
+              onRemove={() => props.onChangeText(withoutLink(props.text, link.url))}
+              removeLabel={`${link.host} entfernen`}
+              testID={`agent-link-${index}`}
+            />
+          ))}
+        </View>
       </View>
     ) : null;
 
@@ -266,7 +286,7 @@ export function AgentInput(props: AgentInputProps) {
             label="Foto oder Datei anhängen"
             variant="plain"
             disabled={!props.editable || props.preparing}
-            onPress={pickFile}
+            onPress={() => pickFiles(false)}
             testID="agent-attach"
           />
         }

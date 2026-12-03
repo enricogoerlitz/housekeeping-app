@@ -57,7 +57,7 @@ export {
   type SheetAction,
   type SheetActions,
 } from './overlay';
-export { pickImageFile } from './pick-image';
+export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';

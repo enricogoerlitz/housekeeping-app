@@ -425,7 +425,9 @@ test.describe('beside an open recipe on the desktop', () => {
 });
 
 const chips = (page: Page) =>
-  tid(page, 'agent-input-chips').locator('> [data-testid^="agent-attachment-"]');
+  tid(page, 'agent-input-files').locator(
+    '[data-testid^="agent-attachment-"]:not([data-testid$="-open"]):not([data-testid$="-remove"])',
+  );
 
 async function paste(page: Page, names: string[]): Promise<void> {
   const base64 = (await readFile(PHOTO)).toString('base64');

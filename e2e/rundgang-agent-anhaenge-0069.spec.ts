@@ -15,7 +15,9 @@ const PHOTO = path.join(here, 'fixtures/eislaufen-gps.jpg');
 
 /** The attachment chips over the field (not their buttons). */
 const chips = (page: Page) =>
-  tid(page, 'agent-input-chips').locator('> [data-testid^="agent-attachment-"]');
+  tid(page, 'agent-input-files').locator(
+    '[data-testid^="agent-attachment-"]:not([data-testid$="-open"]):not([data-testid$="-remove"])',
+  );
 
 /** Drops or pastes files (base64) or text on the page, as the browser would. */
 async function hand(

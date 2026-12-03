@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { pickImageFile } from './pick-image';
+import { pickImageFile, pickImageFiles } from './pick-image';
 
 const picker = () => document.body.querySelector<HTMLInputElement>('input[type="file"]');
 
@@ -36,6 +36,22 @@ describe('pickImageFile (spec 0033, REQ-008)', () => {
     picker()?.dispatchEvent(new Event('cancel'));
     expect(onFile).not.toHaveBeenCalled();
     expect(picker()).toBeNull();
+    click.mockRestore();
+  });
+
+  it('spec 0075, AC-025: several files at once, in their order; closing is told either way', () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const onFiles = vi.fn();
+    const onClose = vi.fn();
+    pickImageFiles(onFiles, { onClose });
+    expect(picker()?.multiple).toBe(true);
+    const files = ['1.jpg', '2.jpg'].map((name) => new File(['x'], name, { type: 'image/jpeg' }));
+    choose(picker() as HTMLInputElement, files);
+    expect(onFiles).toHaveBeenCalledWith(files);
+    pickImageFiles(onFiles, { onClose });
+    picker()?.dispatchEvent(new Event('cancel'));
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(2);
     click.mockRestore();
   });
 

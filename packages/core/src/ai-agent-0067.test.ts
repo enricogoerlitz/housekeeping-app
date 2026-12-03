@@ -133,7 +133,8 @@ describe('request with badges and attachments', () => {
     );
   });
 
-  it('takes JPEG photos and PDF files as data URLs, at most four', () => {
+  it('spec 0075, AC-025: takes JPEG photos and PDF files as data URLs, at most ten', () => {
+    expect(AGENT_LIMITS.attachments).toBe(10);
     const parsed = AgentRequestSchema.parse({
       ...base,
       attachments: [
@@ -151,6 +152,34 @@ describe('request with badges and attachments', () => {
         })),
       }).success,
     ).toBe(false);
+  });
+
+  it('spec 0075, AC-025: 2026.11.7 refuses more than four files, so its replies count at most four', () => {
+    const item = {
+      type: 'message',
+      role: 'user',
+      id: 'msg_1',
+      content: Array.from({ length: 10 }, () => ({ type: 'input_image' })),
+    };
+    expect(messagesFromItems([item], { ids: true })[0]?.attachments).toBe(10);
+    expect(messagesFromItems([item])[0]?.attachments).toBe(4);
+  });
+
+  it('spec 0075, AC-023: regenerating names a chat and a message and brings no files', () => {
+    const again = {
+      ...base,
+      chatId: 'cccccccc-0000-4000-8000-000000000001',
+      message: '',
+      editFrom: 0,
+      regenerate: true,
+    };
+    const ok = (value: object) => AgentRequestSchema.safeParse(value).success;
+    expect(ok(again)).toBe(true);
+    expect(ok({ ...again, editFrom: undefined })).toBe(false);
+    expect(ok({ ...again, chatId: undefined })).toBe(false);
+    expect(ok({ ...again, attachments: [{ kind: 'image', dataUrl: JPEG }] })).toBe(false);
+    // Without it an empty message still needs a file.
+    expect(ok({ ...again, regenerate: undefined })).toBe(false);
   });
 
   it('AC-010: refuses any other format and a photo that is not a JPEG', () => {
