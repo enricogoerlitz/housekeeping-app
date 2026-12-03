@@ -42,7 +42,11 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = () => (current ??= measure());
 
-/** The style for the outermost element of long text; null at the usual text size. */
+/**
+ * The style for the outermost element of long text; null at the usual text size.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
 export function useTextZoom(): TextStyle | null {
   const zoom = useSyncExternalStore(subscribe, snapshot, () => 1);
   return zoom === 1 ? null : ({ zoom } as unknown as TextStyle);

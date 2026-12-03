@@ -106,7 +106,7 @@ export { Disclosure } from './disclosure';
 export { FoldGroup } from './fold-group';
 export { ProgressSteps } from './progress-steps';
 export { ScrollRow } from './scroll-row';
-export { CODE_TEXT, CodeBlock, TextTable, type TextTableColumn } from './text-table';
+export { CODE_TEXT, CodeBlock, TextTable } from './text-table';
 export { useTextZoom } from './text-zoom';
 export { expandableA11y } from './expandable';
 export { PhotoCollage } from './display';
