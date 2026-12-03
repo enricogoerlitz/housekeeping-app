@@ -1,3 +1,5 @@
+*.HEIC
+*.png
 .env
 # dependencies
 node_modules/
