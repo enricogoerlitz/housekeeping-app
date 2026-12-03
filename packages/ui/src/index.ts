@@ -103,6 +103,7 @@ export {
 } from './shell';
 export { columnsFor } from './grid-columns';
 export { Disclosure } from './disclosure';
+export { FoldGroup } from './fold-group';
 export { ProgressSteps } from './progress-steps';
 export { ScrollRow } from './scroll-row';
 export { CODE_TEXT, CodeBlock, TextTable, type TextTableColumn } from './text-table';

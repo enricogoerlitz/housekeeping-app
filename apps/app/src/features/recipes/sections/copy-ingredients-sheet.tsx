@@ -14,7 +14,8 @@ import { newRowKey } from './ingredient-handover';
 
 /**
  * "Aus Rezept übernehmen" in the edit mode (spec 0037, REQ-003): a recipe chosen here gives its
- * ingredients as copies into a group named like it, scaled to the portions of this page
+ * ingredients as copies into a group named like it, with its own groups below (spec 0077,
+ * REQ-004), scaled to the portions of this page
  * (AC-010, AC-011); a recipe without ingredients says so (AC-012). Nothing is saved before
  * "Speichern" of the page.
  */
@@ -51,7 +52,7 @@ export function CopyIngredientsSheet(props: {
     >
       <Stack gap={12}>
         <Text variant="small" color="muted">
-          {`Die Zutaten kommen als Kopie in eine eigene Gruppe, umgerechnet auf ${servingsLabel(props.servings)}.`}
+          {`Die Zutaten kommen als Kopie in eine Gruppe mit dem Namen des Rezepts, seine Gruppen darunter, umgerechnet auf ${servingsLabel(props.servings)}.`}
         </Text>
         <TextField
           accessibilityLabel="Rezept suchen"

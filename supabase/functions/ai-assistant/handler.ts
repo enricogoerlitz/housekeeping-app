@@ -138,7 +138,6 @@ async function answer(
 export function handler(request: Request, deps: Deps): Promise<Response> {
   return handleRequest(request, deps, {
     schema: AssistantRequestSchema,
-    quota: 'request',
     run: ({ input, client }) => answer(deps, client, input),
   });
 }

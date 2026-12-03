@@ -75,6 +75,14 @@ describe('callFoundry', () => {
     expect(deps.fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('spec 0075, AC-043: 429 to the last attempt is ai_overloaded, not a daily limit', async () => {
+    const deps = fakeDeps({ fetch: async () => new Response('busy', { status: 429 }) });
+    const promise = callFoundry(deps, request);
+    const settled = expect(promise).rejects.toMatchObject({ code: 'ai_overloaded' });
+    await vi.runAllTimersAsync();
+    await settled;
+  });
+
   it('AC-029: a hanging Foundry is aborted; all attempts together stay within 20 s', async () => {
     const deps = fakeDeps({
       fetch: (_url, init) =>

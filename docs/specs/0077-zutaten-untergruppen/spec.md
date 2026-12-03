@@ -73,15 +73,42 @@ Zeichen, fasst die App die untersten Ebenen zusammen bzw. kürzt den Rezeptnamen
 5. **Vorgemerkt:** Sammlungen entfallen in einer späteren Spec. Vorher: vorhandene Sammlungen zählen und in Rezepte mit
    Untergruppen überführen; bis dahin bekommen sie nichts Neues.
 
+6. „Umbenennen“ zeigt den ganzen Pfad („Desserts/Torte“), nicht nur den eigenen Namen. Nur so geht AC-003 (aus
+   „Salz/Pfeffer“ wird „Salz & Pfeffer“) und eine Gruppe lässt sich unter eine andere legen. Zu tiefe oder zu lange
+   Untergruppen nennt das Feld („Mit den Untergruppen: Höchstens …“). Ein leerer Name löst die Gruppe auf, wie bisher.
+7. „Untergruppe hinzufügen“ fragt erst den Namen, dann die erste Zutat: Eine Gruppe ohne Zutat gibt es nicht. Auf der
+   dritten Ebene ist der Eintrag ausgegraut („Höchstens drei Ebenen“).
+8. Der Auf-/Zu-Zustand gilt je Rezept und Gruppenname, in Lesen und Bearbeiten gemeinsam, und wird beim Abmelden
+   gelöscht. Der Kochmodus beginnt weiter mit allem offen (Spec 0073).
+9. OFFEN: „Unterste Ebenen zusammenfassen“ (REQ-004) heißt hier „b – c“ als ein Name, damit nichts verloren geht. Ist eine
+   Gruppe der Quelle sehr lang, behält der Rezeptname mindestens 20 Zeichen und die Gruppe wird gekürzt.
+10. OFFEN: Im Chat führt „ordne die Zutaten …“ über `change_recipe` zur Karte „Mit KI ändern“, dort steht der Vorschlag
+    (Spec 0067). Der Agent liest die Gruppen mit `list_recipes`, Feld `ingredient_groups`.
+
 ## Daten
 
 `recipes.ingredients[].group`, Auf-/Zu-Zustand lokal. Entfällt: Schema-Änderung.
 
 ## Umsetzung
 
-- [ ] 1. Pfad-Logik in `packages/core/src/ingredient-groups.ts` (AC-001–AC-003)
-- [ ] 2. Anzeige, Klappen, Kochmodus (AC-004, AC-005)
-- [ ] 3. ⋯ an Gruppen (AC-006–AC-008)
-- [ ] 4. Übernehmen aus Rezept (AC-009), KI und Agent (AC-010)
-- [ ] 5. Glossar: „Untergruppe“
+- [x] 1. Pfad-Logik in `packages/core/src/ingredient-groups.ts` (AC-001–AC-003)
+- [x] 2. Anzeige, Klappen, Kochmodus (AC-004, AC-005)
+- [x] 3. ⋯ an Gruppen (AC-006–AC-008)
+- [x] 4. Übernehmen aus Rezept (AC-009), KI und Agent (AC-010)
+- [x] 5. Glossar: „Untergruppe“
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
+
+## Nachweis
+
+- Unit-Tests zuerst rot, dann grün: `ingredient-groups`, `recipe-editor`, `page-editor`, `recipe-draft`,
+  `recipe-proposal`, `agent-tools` (core), `fold-group` (ui), `ai-recipe-draft` (edge), `foundry` (YAML = core).
+- e2e `rundgang-untergruppen-0077.spec.ts` (AC-002, AC-004 – AC-009; ändert nichts dauerhaft) 5/5 grün; die betroffenen
+  Fälle aus `rundgang-rezept-0074` und `rundgang-rezepte-kochmodus` 4/4 grün.
+  Nach dem Merge von develop noch einmal 5/5 grün, aber an einer Kopie der Lasagne: Ein anderer Lauf hatte die des
+  gemeinsamen lokalen Seeds geändert. Die Datei setzt den Seed deshalb jetzt selbst zurück (`freshSeed`).
+- `pnpm format:check`, `pnpm check` und `pnpm build:web` nach dem Merge grün.
+- AC-010 einmal mit dem echten Modell über `draftRecipe` (Schnitzel mit Kartoffelsalat): genau „Hauptgericht“ und
+  „Beilage/Kartoffelsalat“, Zutaten und Schritte unverändert. Der Weg über den Chat läuft erst mit der neuen
+  Agent-Version der Pipeline und ist noch nicht durchgespielt.
+- Desktop 1440 × 900 und Handy-Viewport 390 × 844 (Touch), hell und dunkel: Lesen, Zuklappen, Neuladen, Bearbeiten, ⋯,
+  Umbenennen, Untergruppe, Löschen mit Rückgängig, Kochmodus. Der iPhone-Simulator war belegt und steht noch aus.

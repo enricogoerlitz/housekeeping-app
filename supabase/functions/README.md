@@ -4,24 +4,26 @@ Server side of the AI features, the map-link resolver (spec 0003, ADR-0009), pho
 and the nightly media sweep. Deno in the Supabase Edge Runtime; unit-tested with vitest
 under Node.
 
-| Function            | Input (contract)           | Quota     | Calls                                                |
-| ------------------- | -------------------------- | --------- | ---------------------------------------------------- |
-| `ai-assistant`      | `AssistantRequestSchema`   | `request` | Foundry LLM (structured output)                      |
-| `ai-search`         | `AiSearchRequestSchema`    | `request` | Foundry LLM (structured output)                      |
-| `speech-token`      | empty body                 | `speech`  | Azure STS `issueToken` (short token)                 |
-| `resolve-maps-link` | `ResolveMapsLinkRequest…`  | none      | Google short links only, manual hops                 |
-| `fetch-image`       | `FetchImageRequestSchema`  | none      | any public https address (SSRF-safe)                 |
-| `ai-recipe-draft`   | `RecipeDraftRequestSchema` | none      | recipe pages, TikTok, Foundry LLM                    |
-| `ai-image`          | `AiImageRequestSchema`     | none      | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
-| `fetch-video`       | `FetchVideoRequestSchema`  | none      | TikTok and its CDNs only, then Storage as the caller |
-| `web-search`        | `WebSearchRequestSchema`   | none      | Serper.dev, else Brave; recipe pages; Foundry LLM    |
-| `media-sweep`       | `{ names, videos? }`       | none      | Storage API (deletes orphan photos and videos)       |
-| `ai-agent`          | `AgentRequestSchema`       | 5 / turn  | Foundry places agent (SSE), Serper maps              |
+| Function            | Input (contract)           | Calls                                                |
+| ------------------- | -------------------------- | ---------------------------------------------------- |
+| `ai-assistant`      | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
+| `ai-search`         | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
+| `speech-token`      | empty body                 | Azure STS `issueToken` (short token)                 |
+| `resolve-maps-link` | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
+| `fetch-image`       | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
+| `ai-recipe-draft`   | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
+| `ai-image`          | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
+| `fetch-video`       | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
+| `web-search`        | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
+| `media-sweep`       | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
+| `ai-agent`          | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
 
 Every function: CORS allowlist → POST only → JWT verified with `auth.getClaims()` and
 `role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft` and
-`ai-image`; more is 413 `payload_too_large`) and zod contract → quota via
-`consume_ai_quota` with the caller's own client → work. Errors are `{ "error": code }`
+`ai-image`; more is 413 `payload_too_large`) and zod contract → work. There
+is no daily limit (spec 0075, REQ-019); `speech-token`, `ai-search` and every function that names a
+household ask for membership first (403), `ai-assistant` answers 400 for one the caller cannot see.
+Azure's 429 is 429 `ai_overloaded`. Errors are `{ "error": code }`
 (`ErrorReplySchema` in `packages/core/src/ai-contract.ts`). No service-role key is used (except by `media-sweep`, below);
 all database reads run under the caller's RLS.
 
@@ -36,8 +38,8 @@ the bytes as `application/octet-stream` (`Cache-Control: no-store`). Rest risk: 
 between our lookup and fetch's own (ADR-0016). Spec 0040 reuses `fetchPublic` for recipe pages.
 
 **`ai-recipe-draft`** (spec 0040, "Mit KI ausfüllen"): the common path with a 6 MB body (up to 4
-photos, shrunk by the app to 1280 px, as JPEG data URLs; nothing goes to the bucket), no quota
-(Entscheidung 2), membership of `householdId` (403). Up to 3 links in parallel, each through
+photos, shrunk by the app to 1280 px, as JPEG data URLs; nothing goes to the bucket),
+membership of `householdId` (403). Up to 3 links in parallel, each through
 `fetchPublic` (html/xhtml/plain, 2 MB, 10 s, 3 redirects) and `_shared/page-text.ts` (JSON-LD
 first, then visible text, 20 000 characters). A TikTok link (`_shared/tiktok.ts`) stays on TikTok
 and its CDNs (`allowHost`, 5 redirects): the page JSON `__UNIVERSAL_DATA_FOR_REHYDRATION__` gives
@@ -51,7 +53,7 @@ try on 429/5xx (Entscheidung 4), else 503 `ai_unavailable`. Answer `{ draft, sou
 is written.
 
 **`ai-image`** (spec 0040, tab "KI" of the photo window; spec 0052): 6 MB body ("Aus diesem
-Foto" sends the photo, at most 1024 px), no quota, membership (403). Request: `prompt` (the wish,
+Foto" sends the photo, at most 1024 px), membership (403). Request: `prompt` (the wish,
 ≤ 1000), `styles?`, `image?`, `extra?` ("Was soll anders sein?", ≤ 300) and `context?` —
 `{ kind: 'recipe' | 'collection' | 'restaurant' | 'activity', title, ingredients? (≤ 8),
 description?, category? (cuisine or kind of activity), place? }`. **One** Foundry LLM call
@@ -68,7 +70,7 @@ keeps running until its own 45 s (cost accepted, spec "Risiken"). Answer
 `{ images: [base64, …], failed }`; no variant at all is 503. Variants are never stored: only
 "Übernehmen" in the app uploads one through the normal photo path.
 
-**`web-search`** (spec 0049, "Websuche"): the common path (64 KB), no quota, membership of
+**`web-search`** (spec 0049, "Websuche"): the common path (64 KB), membership of
 `householdId` (403) before any provider is asked. `mode: 'search'`: a text of more than 4 words or
 with "Bild/Foto" first goes to the Foundry LLM as data (`text_nur_daten`, strict
 `SearchIntentSchema`: `query` and an optional `imageWish`; 12 s, one try; failing it the text is
@@ -101,7 +103,7 @@ private bucket `household-videos` as `<household>/recipes/<recipe>/<uuid>.mp4` w
 `add_recipe_video` appends `{ path, url }` to the recipe's `videos`, also as the caller; when that
 is refused the file is removed again (`false`, the same link saved meanwhile: 409
 `video_exists`). Answer `{ videoPath, coverUrl? }`: the cover's https address on TikTok's hosts,
-which the app loads through `fetch-image` as the video's poster. No server key, no quota. Nothing
+which the app loads through `fetch-image` as the video's poster. No server key. Nothing
 about the link or the video is logged.
 
 **`ai-agent`** (spec 0066, ADR-0018, "KI-Agent"; since spec 0067 the one household agent, ADR-0020):
@@ -109,7 +111,7 @@ the common path (a body up to 8 MB for photos and PDF files, `AgentRequestSchema
 core `ai-agent.ts`, copied by `pnpm gen:edge`), membership of `householdId` (403), then one of six
 actions. `send`: the chat row under the caller's RLS **and** the conversation's metadata
 (`household_id`) must name the household (403; the Foundry key can read every conversation of the
-project), at most 20 answers per chat (409 `chat_too_long`), quota 5 units per answer, open
+project), at most 20 answers per chat (409 `chat_too_long`), open
 `function_call`s of an interrupted answer closed first, a new chat gets a conversation with that
 metadata and its row (`create_ai_chat`). Then the pinned agent (`FOUNDRY_HOUSEHOLD_AGENT`,
 `FOUNDRY_HOUSEHOLD_AGENT_VERSION`) answers in `FOUNDRY_PROJECT_ENDPOINT` with `stream: true`; the
@@ -158,7 +160,7 @@ never logged.
 
 - `<name>/index.ts` — `Deno.serve` entry, wires `liveDeps()` into the handler.
 - `<name>/handler.ts` — logic with injected deps (`fetch`, `env`, `createUserClient`, `now`).
-- `_shared/` — auth, CORS, errors, quota, Foundry client with retries, strict JSON schema helper,
+- `_shared/` — auth, CORS, errors, Foundry client with retries, strict JSON schema helper,
   database reads (`context.ts`), map-link parsing (`maps-link.gen.ts`, generated from core `maps-link.ts` by `pnpm gen:edge`).
 - `_shared/contract.gen.ts`, `_shared/image-source.gen.ts` — generated by `pnpm gen:edge`; never
   edit by hand.
@@ -256,7 +258,7 @@ Checks: anon key and missing JWT → 401 for all functions; preflight and POST f
 contract reply and without the API key in it; `resolve-maps-link` with a long Google URL → 200,
 with `https://evil.example/` → 422; `ai-search` and `ai-assistant` → 200 with replies that pass
 the contract schemas (`packages/core/src/ai-contract.ts`); a household the caller cannot see →
-400; daily request quota used up (`ai_usage.requests = 200`) → 429 before any Foundry call.
+400, `ai-search` 403.
 
 Cost per run: two Foundry LLM calls and one Azure speech token. Output: status codes, reply keys
 and timings only — never tokens or keys.

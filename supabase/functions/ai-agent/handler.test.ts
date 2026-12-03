@@ -302,7 +302,7 @@ describe('ai-agent: access', () => {
   });
 
   it('AC-034: a conversation whose metadata names another household is 403, nothing is sent', async () => {
-    const { deps, state, client } = setup({
+    const { deps, state } = setup({
       state: {
         conversations: {
           conv_old: { metadata: { household_id: FOREIGN_HOUSEHOLD }, items: [] },
@@ -311,7 +311,6 @@ describe('ai-agent: access', () => {
     });
     expect((await handler(send({ chatId: CHAT_ID }), deps)).status).toBe(403);
     expect(calls(state, 'POST', '/responses')).toEqual([]);
-    expect(client.rpcCalls.map((call) => call.fn)).not.toContain('consume_ai_quota');
   });
 
   it('AC-035 (spec 0067, step C: model runs, not answers): the 96th run is 409 chat_too_long', async () => {
@@ -322,16 +321,23 @@ describe('ai-agent: access', () => {
     expect(await response.json()).toEqual({ error: 'chat_too_long' });
   });
 
-  it('AC-036: an exhausted quota is 429 and costs nothing at Foundry', async () => {
-    const { deps, state } = setup({
-      rpc: (fn) =>
-        fn === 'consume_ai_quota'
-          ? { data: null, error: { message: 'quota_exceeded', code: 'P0001' } }
-          : { data: true, error: null },
-    });
-    const response = await handler(send(), deps);
-    expect(response.status).toBe(429);
+  it('spec 0075, AC-044: a person without a household is 403 for every action, Foundry is not asked', async () => {
+    const { deps, state, client } = setup({ tables: { household_members: [], ai_chats: [] } });
+    for (const action of ['send', 'load', 'delete', 'purge', 'status', 'stop']) {
+      const extra =
+        action === 'purge'
+          ? {}
+          : action === 'stop'
+            ? { chatId: CHAT_ID, answerId: NEW_CHAT_ID }
+            : { chatId: CHAT_ID };
+      const request =
+        action === 'send'
+          ? send({ chatId: CHAT_ID })
+          : post({ action, householdId: HOUSEHOLD_ID, ...extra });
+      expect([action, (await handler(request, deps)).status]).toEqual([action, 403]);
+    }
     expect(state.calls).toEqual([]);
+    expect(client.rpcCalls).toEqual([]);
   });
 
   it('a missing agent setting is 500 and names only the variable', async () => {
@@ -420,7 +426,6 @@ describe('ai-agent: send', () => {
     expect(JSON.stringify(appended[0]?.body)).toContain('cid=123');
 
     expect(client.rpcCalls).toEqual([
-      { fn: 'consume_ai_quota', args: { kind: 'request', amount: 5 } },
       {
         fn: 'create_ai_chat',
         args: {
@@ -1247,14 +1252,13 @@ const blank = {
 const extrasOf = (all: AgentStreamEvent[]) =>
   all.flatMap((event) => (event.type === 'extra' ? [event.extra] : []));
 
-/** Writes of the household: the function only records the turn and the quota (REQ-009). */
+/** Writes of the household: the function only records the turn (REQ-009). */
 const writes = (client: ReturnType<typeof setup>['client']) =>
   client.rpcCalls
     .map((call) => call.fn)
     .filter(
       (fn) =>
         ![
-          'consume_ai_quota',
           'record_ai_chat_turn',
           'is_household_member',
           'begin_ai_chat_answer',
@@ -1983,7 +1987,7 @@ const rpcNames = (client: ReturnType<typeof setup>['client']) =>
   client.rpcCalls.map((call) => call.fn);
 
 describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
-  it('AC-024: a send while another answer runs is 409 chat_busy; nothing reaches Foundry or the quota', async () => {
+  it('AC-024: a send while another answer runs is 409 chat_busy; nothing reaches Foundry', async () => {
     const { deps, state, client } = setup({
       rpc: (fn) =>
         fn === 'begin_ai_chat_answer' ? { data: false, error: null } : { data: true, error: null },
@@ -2010,23 +2014,10 @@ describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
   it('a new chat holds its lease from the start; a refusal before the stream gives it back', async () => {
     const { deps, client } = setup();
     await events(await handler(send(), deps));
-    expect(rpcNames(client).slice(0, 3)).toEqual([
-      'consume_ai_quota',
-      'create_ai_chat',
-      'begin_ai_chat_answer',
-    ]);
-    const refused = setup({
-      rpc: (fn) =>
-        fn === 'consume_ai_quota'
-          ? { data: null, error: { message: 'quota_exceeded', code: 'P0001' } }
-          : { data: true, error: null },
-    });
-    expect((await handler(send({ chatId: CHAT_ID }), refused.deps)).status).toBe(429);
-    expect(rpcNames(refused.client)).toEqual([
-      'begin_ai_chat_answer',
-      'consume_ai_quota',
-      'end_ai_chat_answer',
-    ]);
+    expect(rpcNames(client).slice(0, 2)).toEqual(['create_ai_chat', 'begin_ai_chat_answer']);
+    const refused = setup({ state: { conversations: {} } });
+    expect((await handler(send({ chatId: CHAT_ID }), refused.deps)).status).toBe(403);
+    expect(rpcNames(refused.client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('AC-024: status says whether an answer runs; a foreign chat is 403, signed out 401', async () => {
@@ -2201,36 +2192,38 @@ describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', ()
   });
 });
 
-describe('ai-agent: quota per answer and tool run (spec 0067, REQ-015)', () => {
-  it('an answer costs 5, every further model run after tools 1 more', async () => {
-    const { deps, client } = setup({
-      state: { stream: toolTurn([{ name: 'list_recipes', callId: 'call_r', args: {} }]) },
-    });
-    await events(await handler(send({ chatId: CHAT_ID }), deps));
-    expect(
-      client.rpcCalls.filter((call) => call.fn === 'consume_ai_quota').map((call) => call.args),
-    ).toEqual([
-      { kind: 'request', amount: 5 },
-      { kind: 'request', amount: 1 },
+describe('ai-agent: no daily limit (spec 0075, REQ-019)', () => {
+  const ANSWER = 'eeeeeeee-0000-4000-8000-000000000009';
+  const busy = () => new Response('{"error":{"code":"429"}}', { status: 429 });
+  const busyStream = () =>
+    sse([
+      { type: 'response.created', response: { id: 'resp_new' } },
+      { type: 'response.failed', response: { error: { code: 'rate_limit_exceeded' } } },
     ]);
-  });
 
-  it('the quota running out mid-answer ends it with quota_exceeded; the tool outputs are kept', async () => {
-    let charged = 0;
-    const { deps, state } = setup({
-      rpc: (fn) => {
-        if (fn !== 'consume_ai_quota') return { data: true, error: null };
-        charged += 1;
-        return charged === 1
-          ? { data: true, error: null }
-          : { data: null, error: { message: 'quota_exceeded', code: 'P0001' } };
-      },
+  it('AC-042: an answer with tools counts nothing and ends as ever, whatever the counter says', async () => {
+    const { deps, client } = setup({
+      rpc: (fn) => ({ data: fn !== 'consume_ai_quota', error: null }),
       state: { stream: toolTurn([{ name: 'list_recipes', callId: 'call_r', args: {} }]) },
     });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
-    expect(all.at(-1)).toEqual({ type: 'error', error: 'quota_exceeded' });
-    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(1);
-    expect(appendedOutputs(state).map((item) => item.call_id)).toEqual(['call_r']);
+    expect(all.at(-1)).toEqual({ type: 'done' });
+    expect(client.rpcCalls.map((call) => call.fn)).not.toContain('consume_ai_quota');
+  });
+
+  it.each([
+    ['refuses the request', busy],
+    ['fails in the stream', busyStream],
+  ])('AC-043: Azure %s with 429: the answer ends with ai_overloaded', async (_, stream) => {
+    const { deps } = setup({ state: { stream } });
+    const all = await events(await handler(send({ chatId: CHAT_ID, answerId: ANSWER }), deps));
+    expect(all.at(-1)).toEqual({ type: 'error', error: 'ai_overloaded' });
+  });
+
+  it('AC-043: 2026.11.7 (no answerId) does not know the code and hears ai_unavailable', async () => {
+    const { deps } = setup({ state: { stream: busy } });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(all.at(-1)).toEqual({ type: 'error', error: 'ai_unavailable' });
   });
 });
 
@@ -2529,11 +2522,6 @@ describe('ai-agent: photos only on request (spec 0067, REQ-013)', () => {
     expect(JSON.parse(output.output[0]!.text!)).toMatchObject({ count: 2, without_photo: 1 });
     expect(output.output[1]!.image_url).toMatch(/^data:image\/jpeg;base64,/);
     expect(loaded).toEqual([`${HOUSEHOLD_ID}/recipes/a.jpg`, `${HOUSEHOLD_ID}/recipes/b.jpg`]);
-    // 5 for the answer, 2 photos, 1 further run.
-    const charged = client.rpcCalls
-      .filter((call) => call.fn === 'consume_ai_quota')
-      .map((call) => call.args.amount);
-    expect(charged).toEqual([5, 2, 1]);
     const steps = all.flatMap((event) =>
       event.type === 'step' && event.step.status === 'done' ? [event.step] : [],
     );

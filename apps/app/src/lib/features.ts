@@ -3,7 +3,7 @@
  *
  * `ai`: every way into the AI — the assistant, the AI search, dictation, "Beschreiben ✨",
  * "Anpassen" and the KI settings — is hidden while this is false, so the UI can trigger no AI
- * request. Data, quota and edge functions stay as they are; the device keeps its stored AI
+ * request. Data and edge functions stay as they are; the device keeps its stored AI
  * settings. Set it to true to bring every entry point back.
  *
  * `aiRecipes` (spec 0040, Entscheidung 1): only "Mit KI ausfüllen", the tab "KI" of the photo
