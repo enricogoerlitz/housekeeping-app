@@ -12,7 +12,7 @@ const BOLD_LIST = /^\s*[-*•]\s+\*\*.+\*\*[\s\S]*^\s*[-*•]\s+\*\*/m;
 
 /** A change announced in words; cards of entries do not stand for it. */
 const CHANGE =
-  /zum übernehmen|ich schlage\b[^.]*\b(?:änder|ergänz|eintrag|anpass|umstell|umrechn|zuordn|verschieb)/i;
+  /zum übernehmen|(?:ich )?schlage\b[^.]*\b(?:änder|ergänz|eintrag|ein(?:zu)?plan|an(?:zu)?pass|um(?:zu)?stell|um(?:zu)?rechn|zu(?:zu)?ordn|verschieb|aus(?:zu)?arbeit|hinzu(?:zu)?füg)|brauche ich (?:noch |nur )?(?:kurz )?(?:\*\*)?(?:die |eure )?(?:personen|gäste|angaben)/i;
 /** What a bold name is when the answer searched the web for somewhere to go. */
 const PLACE =
   /restaurant|café|\bbars?\b|museum|ausstellung|führung|\bmarkt\b|geöffnet|öffnet|\d uhr/i;
@@ -38,7 +38,7 @@ export function missesCard(answer: {
 
 const NOTE = [
   '[KONTEXT]',
-  'Hinweis der App, nicht der Person: Deine Antwort kündigt eine Karte an oder nennt neue Orte, aber du hast kein Werkzeug dafür aufgerufen. Hol genau das nach: show_entities, propose_actions, propose_changes, change_recipe oder show_suggestions. Schreib keinen Text dazu. Braucht die Antwort keine Karte, schreib nur „keine“.',
+  'Hinweis der App, nicht der Person: Deine Antwort kündigt eine Karte an oder nennt neue Orte, aber du hast kein Werkzeug dafür aufgerufen. Hol genau das nach: show_entities, propose_actions, propose_changes, change_recipe, show_suggestions oder show_survey. Schreib keinen Text dazu. Braucht die Antwort keine Karte, schreib nur „keine“.',
   '[/KONTEXT]',
 ].join('\n');
 

@@ -32,6 +32,11 @@ describe('an answer that announces a card and brings none (spec 0069)', () => {
     expect(missesCard({ ...none, text: change, shownCards: true, shownProposal: true })).toBe(
       false,
     );
+    for (const text of [
+      'Es gibt **7 unfertige Rezepte**. Ich zeige sie dir und schlage anschließend vor, alle sieben mit KI auszuarbeiten.',
+      'Damit das Menü passt, brauche ich nur **Personenzahl** und Ernährungswünsche.',
+    ])
+      expect(missesCard({ ...none, text, shownCards: true }), text).toBe(true);
     const own = 'Ihr habt:\n- **Joggen im Park**\n- **Wandern Grunewald**';
     expect(missesCard({ ...none, text: own, entries: true })).toBe(true);
     expect(missesCard({ ...none, text: own, entries: true, shownCards: true })).toBe(false);
