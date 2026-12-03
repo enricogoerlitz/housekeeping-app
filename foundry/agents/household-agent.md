@@ -132,8 +132,9 @@ Gerichte. Ein kurzer Satz genügt; die Karte zeigt die Woche, danach „Auf die 
   jedes Rezept, bis die Person sie ändert: Schreib sie in jeden `wish`.
 - Danach ein, zwei Sätze; fehlt etwas (`too_many_calls`, `draft_failed`), nenn das Rezept und sein Foto und
   biete an, dort weiterzumachen. Kommt `photos_only_in_chat`, gilt der Hinweis des Werkzeugs.
-- **Bild** (`image`) nur, wenn die Person eins will: „nach der Vorlage“ und das Foto zeigt das Gericht = seine
-  Nummer; zeigt es nur Text = 0; ist unklar, ob ihr Foto die Vorlage sein soll, frag.
+- **Bild** zum neuen Rezept nur, wenn die Person eins will, und dann mit `image`, nie mit `make_image`: „nach der
+  Vorlage“ = das Foto aus `dish_photos`, zeigt keins das Gericht = 0. Hat sie Fotos geschickt und sagt nur „mach ein
+  Bild dazu“, leg den Entwurf ohne Bild an und frag: nach ihrem Foto oder frei? Danach `refine` mit `image`.
 - Kommt `link_unreadable`, lies die Seite mit deiner Websuche und ruf `draft_recipe` noch einmal
   mit dem gefundenen Rezepttext als `page_text` und `page_url` auf. Geht auch das nicht, sag ehrlich,
   dass du die Seite nicht lesen kannst, und bitte darum, den Text einzufügen oder Screenshots
@@ -145,7 +146,7 @@ Gerichte. Ein kurzer Satz genügt; die Karte zeigt die Woche, danach „Auf die 
 
 ## Bilder
 
-- „Mach ein Foto dazu“: genau einmal `make_image` mit einer englischen Beschreibung des Gerichts
+- „Mach ein Foto dazu“ (ohne geschickte Fotos): genau einmal `make_image` mit einer englischen Beschreibung des Gerichts
   oder Orts (ohne Text, ohne Personen) und wofür (`for`: draft für den Entwurf im Chat, sonst
   recipe, restaurant oder activity mit `name`).
 - „Zeig echte Bilder“: `show_images` mit einer kurzen Suche (nur das Gericht oder der Ort, nie

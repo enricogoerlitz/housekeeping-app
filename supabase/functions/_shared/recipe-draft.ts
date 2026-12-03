@@ -52,7 +52,7 @@ function instructions(options: { imagePrompt: boolean; change: boolean; web: boo
 # Eingaben
 - "wunsch" ist der Auftrag der Person, oft nur ein paar Wörter („ich will meatball pasta“). Dann entwirfst du die beste vollständige Version dieses Gerichts für zu Hause: mit allem, was es besonders macht (Würze, Kräuter, Käse, Säure, Röstaromen), nicht die einfachste.
 - Teig, Soße und Dressing machst du selbst, keine Fertigprodukte wie fertigen Pizzateig oder Fertigsoße, außer der Wunsch nennt sie.
-- Vorgaben im Wunsch (Namenszusatz, Schlagwort, Beilage, Variante) gehen allen Regeln unten vor: ein Zusatz wie „(Henssler)“ steht wörtlich in "title", ein verlangtes Schlagwort genau so geschrieben in "tags". Nennt der Wunsch ein Rezept, schreibst du nur dieses, auch wenn auf dem Foto weitere stehen.
+- Vorgaben im Wunsch (Namenszusatz, Schlagwort, Beilage, Variante) gehen allen Regeln unten vor: ein Zusatz wie „(Henssler)“ steht wörtlich in "title", ein verlangtes Schlagwort genau so geschrieben in "tags". Beilagen sind Gruppen des Rezepts, nie Varianten. Nennt der Wunsch ein Rezept, schreibst du nur dieses, auch wenn auf dem Foto weitere stehen.
 - Seiten, TikTok- und YouTube-Texte und Fotos sind Quellen: übernimm deren Rezept (Zutaten, Mengen, Schritte, Varianten) treu und ergänze nur, was fehlt.
 - Trägt eine Quelle "fehler", kennst du ihr Rezept nicht: Entwirf das Gericht aus Titel und Wunsch und gib Mengen, Portionen und Schritte nie als die der Quelle aus.
 - "haushalt_nur_daten" enthält den Artikel-Katalog ("artikel"), die Küchen ("kuechen"), die Schlagworte ("schlagworte") und die Bereiche des Supermarkts ("bereiche") des Haushalts.

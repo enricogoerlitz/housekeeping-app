@@ -176,8 +176,12 @@ function orderedBlocks(blocks: readonly AgentBlock[]): { block: AgentBlock; nth:
   });
 }
 
-const photosOf = (question: ChatTurn | undefined): string[] =>
-  (question?.previews ?? []).flatMap(({ kind, uri }) => (kind === 'image' ? [uri] : []));
+const imagesOf = (turn: ChatTurn | undefined): string[] =>
+  (turn?.previews ?? []).flatMap(({ kind, uri }) => (kind === 'image' ? [uri] : []));
+
+/** The photos the agent counts: those of the question, else the last ones sent before it. */
+const photosOf = (turns: readonly ChatTurn[]): string[] =>
+  imagesOf(turns.findLast((turn) => imagesOf(turn).length > 0));
 
 /** A proposal, a recipe draft, images or entities in the answer (spec 0067, step B). */
 function AnswerExtra(props: {
@@ -499,7 +503,7 @@ export function AgentMessages(props: {
       <Answer
         key={turn.key}
         turn={turn}
-        photos={photosOf(props.turns[index - 1])}
+        photos={photosOf(props.turns.slice(0, index))}
         // Follow-ups only under the newest answer.
         onFollowUp={props.onFollowUp}
         followUpsEnabled={props.followUpsEnabled && index === last}

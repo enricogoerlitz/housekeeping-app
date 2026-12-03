@@ -1523,6 +1523,7 @@ definition:
           - page_url
           - refine
           - check_existing
+          - dish_photos
           - image
         properties:
           wish:
@@ -1565,13 +1566,22 @@ definition:
           check_existing:
             type: boolean
             description: false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt
+          dish_photos:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+              maximum: 10
+            description:
+              Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit
+              Text gehört nicht dazu
           image:
             type:
               - integer
               - 'null'
             description:
               'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer
-              des Fotos, das als Vorlage dient und das Gericht zeigt; null = kein Bild'
+              aus dish_photos, die als Vorlage dient; null = kein Bild'
             minimum: 0
             maximum: 10
     - type: function

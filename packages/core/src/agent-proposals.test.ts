@@ -512,7 +512,9 @@ describe('spec 0075 REQ-017: draft_recipe names its photos and its image', () =>
     expect(parse({ image: null })?.image).toBeUndefined();
     expect(parse({})?.image).toBeUndefined();
     expect(parse({ image: 0 })?.image).toBe(0);
-    expect(parse({ image: 2 })?.image).toBe(2);
+    expect(parse({ image: 2, dish_photos: [2] })?.image).toBe(2);
+    // AC-034: a page with text only is no template.
+    expect(parse({ image: 2, dish_photos: [] })?.image).toBe(0);
     expect(parse({ image: 99 })?.image).toBeUndefined();
   });
 

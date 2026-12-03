@@ -335,7 +335,7 @@ const UNREADABLE_HINT =
   'Lies die Seite mit deiner Websuche und ruf draft_recipe noch einmal mit dem Rezepttext als page_text und page_url auf. Geht das auch nicht, sag es ehrlich und bitte um den Text oder Screenshots – erfinde keine Mengen.';
 
 const PHOTOS_IN_CHAT_HINT =
-  'Lies die Fotos selbst: schreib Titel, Zutaten mit Mengen und Schritte daraus in wish und ruf draft_recipe noch einmal ohne photos auf.';
+  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte knapp daraus in wish (höchstens 1.800 Zeichen) und ruf draft_recipe noch einmal ohne photos auf.';
 const NO_PHOTO_HINT =
   'Dieses Foto gibt es in der Nachricht nicht: zähl nur die Fotos ab 1, in ihrer Reihenfolge.';
 const FOREIGN_LINK_HINT =

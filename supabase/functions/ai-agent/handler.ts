@@ -98,6 +98,13 @@ const CARD_ONLY = new Set([
   'change_recipe',
   'fill_week',
 ]);
+/** Reads whose entries show as cards (card-nudge.ts). */
+const ENTRY_READS = new Set([
+  'list_recipes',
+  'list_restaurants',
+  'list_activities',
+  'search_household',
+]);
 /** Cards the model tries again when nothing was shown. */
 const RETRIED = new Set(['propose_changes', 'show_entities']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
@@ -680,13 +687,18 @@ async function streamTurn(
 ): Promise<AgentStreamEvent> {
   const { chat } = prepared;
   // What the answer shows so far; while nudged (card-nudge.ts) the model's text is not for her.
-  const shown = { text: '', cards: 0, nudged: false };
+  const shown = { text: '', cards: false, places: false, entries: false, nudged: false };
+  // The text of a further run begins a new paragraph, as it does when the chat is loaded.
+  let newRun = false;
   const emit = (event: AgentStreamEvent) => {
     if (event.type === 'text') {
       if (shown.nudged) return;
+      if (newRun && shown.text) event = { ...event, delta: `\n\n${event.delta}` };
+      newRun = false;
       shown.text += event.delta;
     }
-    if (event.type === 'extra' || event.type === 'cards') shown.cards += 1;
+    if (event.type === 'extra') shown.cards = true;
+    if (event.type === 'cards') shown.places = true;
     send(event);
   };
   if (prepared.created) emit({ type: 'chat', chatId: chat.id, title: prepared.created.title });
@@ -774,6 +786,7 @@ async function streamTurn(
   let pagesAsked = 0;
   const readPages = new Map<string, string>();
   for (let roundNo = 0; roundNo < MAX_TOOL_ROUNDS; roundNo += 1) {
+    newRun = true;
     const round = await streamRound({
       foundry,
       conversation: chat.conversation_id,
@@ -908,6 +921,7 @@ async function streamTurn(
       return { key, repeat: false, index: fresh - 1 };
     });
     callsRun += Math.min(allowed, fresh);
+    shown.entries ||= dataCalls.some(({ name }) => ENTRY_READS.has(name));
     readPages.clear();
     const found: ({ name: string; matches: readonly ToolEntity[] } | undefined)[] = [];
     const dataOutputs = await Promise.all(
@@ -1021,10 +1035,14 @@ async function streamTurn(
       const web = round.web || searched.size > 0;
       if (
         shown.nudged ||
-        shown.cards > 0 ||
-        round.calls.length > 0 ||
         roundNo === MAX_TOOL_ROUNDS - 1 ||
-        !missesCard({ text: shown.text, web })
+        !missesCard({
+          text: shown.text,
+          web,
+          entries: shown.entries,
+          shownPlaces: shown.places,
+          shownCards: shown.cards,
+        })
       )
         break;
       shown.nudged = true;

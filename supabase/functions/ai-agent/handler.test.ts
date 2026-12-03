@@ -3031,7 +3031,7 @@ describe('ai-agent: recipes from cookbook photos (spec 0075, REQ-017)', () => {
   });
 
   it('AC-033 to AC-035: the image wish goes with the draft, an older app gets none', async () => {
-    const turn = () => toolTurn([draftCall('eins', { photos: [2], image: 2 })]);
+    const turn = () => toolTurn([draftCall('eins', { photos: [2], image: 2, dish_photos: [2] })]);
     const imageOf = async (body: object) => {
       const { deps } = setup({
         state: {

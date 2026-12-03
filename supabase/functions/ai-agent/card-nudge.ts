@@ -7,12 +7,28 @@ import type { Foundry } from './foundry-agent.ts';
 
 const ANNOUNCED =
   /zum übernehmen|zur auswahl|als karten?\b|ich (?:zeige|schlage)\b|hier (?:ist|sind|kommt|kommen)\b|(?:die|der) (?:folgende[n]?|vorschläge?)\b.*:\s*$|vorschlag (?:ist|steht) bereit/im;
-/** Two bold entries of a list: places, when they came from the web. */
+/** Two bold entries of a list: own entries when the household's were read, else places. */
 const BOLD_LIST = /^\s*[-*•]\s+\*\*.+\*\*[\s\S]*^\s*[-*•]\s+\*\*/m;
 
-/** Whether an answer without any card should have one. */
-export const missesCard = (answer: { text: string; web: boolean }): boolean =>
-  ANNOUNCED.test(answer.text) || (answer.web && BOLD_LIST.test(answer.text));
+/** What a bold name is when the answer searched the web for somewhere to go. */
+const PLACE =
+  /restaurant|café|\bbars?\b|museum|ausstellung|führung|\bmarkt\b|geöffnet|öffnet|\d uhr/i;
+
+/** Whether an answer should have a card it did not bring. */
+export function missesCard(answer: {
+  text: string;
+  /** It searched the web. */
+  web: boolean;
+  /** It read the household's recipes, restaurants or activities. */
+  entries: boolean;
+  shownPlaces: boolean;
+  shownCards: boolean;
+}): boolean {
+  const { text, web } = answer;
+  if (web && !answer.shownPlaces && /\*\*/.test(text) && PLACE.test(text)) return true;
+  if (answer.shownCards || answer.shownPlaces) return false;
+  return ANNOUNCED.test(text) || (answer.entries && BOLD_LIST.test(text));
+}
 
 const NOTE = [
   '[KONTEXT]',

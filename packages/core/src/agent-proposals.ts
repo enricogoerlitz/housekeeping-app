@@ -314,6 +314,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
       'page_url',
       'refine',
       'check_existing',
+      'dish_photos',
       'image',
     ],
     properties: {
@@ -346,9 +347,15 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         type: 'boolean',
         description: 'false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt',
       },
+      dish_photos: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+        description:
+          'Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit Text gehört nicht dazu',
+      },
       image: nullable(
         'integer',
-        'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer des Fotos, das als Vorlage dient und das Gericht zeigt; null = kein Bild',
+        'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer aus dish_photos, die als Vorlage dient; null = kein Bild',
         { minimum: 0, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
       ),
     },
@@ -742,15 +749,18 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
   // `true` and `use_photos` are from before spec 0075, REQ-017: stored chats still have them.
   const refine = args.refine === true || refineTitle !== '';
   const number = z.int().min(1).max(AGENT_PROPOSAL_LIMITS.draftPhotos);
-  const photos = [
+  const numbers = (value: unknown) => [
     ...new Set(
-      (Array.isArray(args.photos) ? args.photos : []).filter(
+      (Array.isArray(value) ? value : []).filter(
         (photo): photo is number => number.safeParse(photo).success,
       ),
     ),
   ];
+  const photos = numbers(args.photos);
   const usePhotos = args.use_photos === true || photos.length > 0;
-  const image = args.image === 0 ? 0 : number.safeParse(args.image).data;
+  // AC-034: a photo that shows only text is never the template, whatever `image` says.
+  const wanted = args.image === 0 ? 0 : number.safeParse(args.image).data;
+  const image = wanted && !numbers(args.dish_photos).includes(wanted) ? 0 : wanted;
   if (!wish && links.length === 0 && !page && !usePhotos) return undefined;
   return {
     wish,
