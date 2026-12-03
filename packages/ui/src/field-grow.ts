@@ -43,6 +43,18 @@ export const COMPOSER = {
   lineStep: 2,
 } as const;
 
+/** Spec 0075, REQ-010: the field over the chat lets 10 % of it through (the alpha, as hex). */
+export const COMPOSER_GLASS = 'E6';
+
+/** A panel floating over the chat: its colour a little see-through, what is behind it blurred. */
+export function glassStyle(surface: string): object {
+  return {
+    backgroundColor: `${surface}${COMPOSER_GLASS}`,
+    backdropFilter: 'blur(16px)',
+    WebkitBackdropFilter: 'blur(16px)',
+  };
+}
+
 /**
  * The same inset around the buttons on every side, and the text padded so one line is exactly as
  * high as a button: its centre is the buttons' centre, and while the field grows they stay on the

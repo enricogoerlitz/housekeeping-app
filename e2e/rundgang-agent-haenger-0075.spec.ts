@@ -100,7 +100,7 @@ for (const viewport of [undefined, DESKTOP]) {
       await openAgent(page);
       await askNewChat(page, 0, a, 'Frage A');
       await tid(page, 'agent-new').click();
-      await expect(tid(page, 'agent-abilities')).toBeVisible();
+      await expect(tid(page, 'agent-start')).toBeVisible();
       await openFromHistory(page, a);
       await expect(tid(page, 'agent-turn-0')).toHaveText('Frage A');
       await expect(tid(page, 'agent-loading')).toHaveCount(0);
@@ -172,7 +172,7 @@ test('AC-003: ⊞ → "AI Agent" while A answers starts an empty chat that can s
   await expect(page).toHaveURL(new RegExp(`chat=${a}`));
   await tid(page, 'agent-close').click();
   await openManaged(page, 'agent');
-  await expect(tid(page, 'agent-abilities')).toBeVisible();
+  await expect(tid(page, 'agent-start')).toBeVisible();
   await expect(tid(page, 'agent-stop')).toHaveCount(0);
   await ask(page, 'Frage B');
   await expect.poll(() => callsOf(page, 'send')).toHaveLength(2);
@@ -276,6 +276,8 @@ test('AC-004, spec 0069 AC-014: the recipe opened from the card scrolls, and "Ko
   await recipe.hover();
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await recipe.boundingBox())?.y ?? 0).toBeLessThan(before - 100);
+  // REQ-002: ✕ stays in reach, whatever is scrolled.
+  await expect(tid(page, 'recipe-close')).toBeInViewport({ ratio: 1 });
   await page.mouse.wheel(0, -2000);
   await tid(page, 'start-cooking').click();
   await expect(tid(page, 'cooking-screen')).toBeVisible();
