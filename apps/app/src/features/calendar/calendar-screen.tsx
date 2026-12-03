@@ -530,7 +530,7 @@ export function CalendarScreen() {
           // A desktop calendar that fills the window ends at the page's edge (REQ-001).
           // With picks the "Auswahl" floats there (spec 0076, REQ-012).
           clearFab={bp !== 'desktop' || picks.length > 0}
-          header={<ScreenHeader title="Kalender" right={actions} />}
+          header={<ScreenHeader title="Kalender" titleOneLine right={actions} />}
           // Spec 0063, REQ-008: "Was kochen wir?" stays in sight under the week's navigation.
           tabs={
             view === 'week' ? (

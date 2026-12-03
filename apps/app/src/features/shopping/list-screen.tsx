@@ -185,6 +185,9 @@ interface Dictation {
 
 type MoreAction = 'clear-done' | 'clear-list' | 'recurring';
 
+/** A menu's fade-out (react-native-web's Modal: 250 ms) and the focus it hands back are over. */
+const MENU_GONE_MS = 400;
+
 export function ListScreen() {
   const items = useShoppingItems();
   const articlesById = useArticlesById();
@@ -215,8 +218,11 @@ export function ListScreen() {
   useEffect(() => {
     if (!newItem) return;
     field.current?.focus();
+    // Wider screens: the menu "Neu" fades out over this page and pulls the cursor back until it is
+    // gone. Not bound to this effect, whose run ends with the next line.
+    if (!isPhone) setTimeout(() => field.current?.focus(), MENU_GONE_MS);
     replace({ fenster: undefined });
-  }, [newItem, replace]);
+  }, [newItem, isPhone, replace]);
   const [showDone, setShowDone] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [showDishes, setShowDishes] = useState(false);

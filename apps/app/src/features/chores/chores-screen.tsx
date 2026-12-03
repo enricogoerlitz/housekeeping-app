@@ -292,6 +292,7 @@ export function ChoresScreen() {
       header={
         <ScreenHeader
           title="Haushalt"
+          titleOneLine
           right={
             <>
               <CreateButton
