@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import type { AgentStreamEvent } from '@housekeeping/core';
 import type { Page } from '@playwright/test';
 
@@ -126,4 +130,63 @@ test('AC-012, AC-028: lange Kartenreihe und lange Sammelkarte zeigen den Rest au
   await expect(tags).toHaveCount(12);
   await page.getByText('Alle 17 zeigen').click();
   await expect(tags).toHaveCount(17);
+});
+
+const PHOTO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/eislaufen-gps.jpg');
+
+/** A draft of a cookbook page as `draft_recipe` hands it over. */
+const draftOf = (id: string, title: string, image?: number): AgentStreamEvent => ({
+  type: 'extra',
+  extra: {
+    kind: 'recipe_draft',
+    id,
+    reply: {
+      draft: {
+        title,
+        description: 'Aus dem Kochbuch.',
+        servings: 2,
+        totalMinutes: 20,
+        course: 'main',
+        tags: [],
+        variants: [],
+        ingredients: [{ name: 'Mehl', amount: '100 g' }],
+        steps: [{ text: 'Braten.' }],
+        imagePrompt: 'Fried food on a plate',
+      },
+      sources: [],
+    },
+    ...(image === undefined ? {} : { image }),
+  },
+});
+
+test('spec 0075 AC-033, AC-035: nur der Entwurf mit Bildwunsch erzeugt eins, aus dem geschickten Foto', async ({
+  page,
+}) => {
+  const asked: { image?: string; prompt: string }[] = [];
+  const jpeg = (await readFile(PHOTO)).toString('base64');
+  await page.route('**/functions/v1/ai-image*', async (route) => {
+    asked.push(route.request().postDataJSON() as { prompt: string });
+    await route.fulfill({ json: { images: [jpeg], failed: 0 } });
+  });
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  const chooser = page.waitForEvent('filechooser');
+  await tid(page, 'agent-attach').click();
+  await (await chooser).setFiles(PHOTO);
+  await expect(tid(page, 'agent-send')).toBeEnabled();
+  await tid(page, 'agent-input').fill('Nach der Vorlage');
+  await tid(page, 'agent-send').click();
+  const plain = `Ohne Bild ${unique()}`;
+  const withImage = `Mit Bild ${unique()}`;
+  await pushEvents(page, 0, [
+    { type: 'chat', chatId: CHAT, title: 'Rezepte' },
+    draftOf('call_a', plain),
+    draftOf('call_b', withImage, 1),
+    { type: 'done' },
+  ]);
+  await expect(tid(page, 'agent-turn-1-extra-1').getByAltText('Foto zum Entwurf')).toBeVisible();
+  await expect(tid(page, 'agent-turn-1-extra-0').getByAltText('Foto zum Entwurf')).toHaveCount(0);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]?.image).toMatch(/^data:image\/jpeg;base64,/);
+  expect(asked[0]?.prompt).toContain('Only the dish shown in the photo');
 });

@@ -2256,12 +2256,18 @@ export function runTool(
   const { args } = call;
   const everything = tool.items(data, args);
   const query = typeof args.query === 'string' ? args.query : undefined;
+  // "Zahnpasta und Duschgel" means either, "Pasta Spinat" both words.
+  const wishes = (query ?? '')
+    .split(/,|\s+(?:und|oder)\s+/i)
+    .map((part) => part.trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length > 0);
   const matching = everything.filter(
     (item) =>
       tool.matches(item, args, data) &&
       missingMatch(item, args) &&
       idsMatch(item, args) &&
-      (query === undefined || contains(tool.search(item), query)),
+      (query === undefined ||
+        wishes.some((words) => words.every((word) => contains(tool.search(item), word)))),
   );
   const sortKey = typeof args.sort === 'string' ? args.sort : tool.defaultSort;
   const sort = tool.sorts[sortKey] ?? tool.sorts[tool.defaultSort]!;

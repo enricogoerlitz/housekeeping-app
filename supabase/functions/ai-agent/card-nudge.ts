@@ -10,6 +10,9 @@ const ANNOUNCED =
 /** Two bold entries of a list: own entries when the household's were read, else places. */
 const BOLD_LIST = /^\s*[-*•]\s+\*\*.+\*\*[\s\S]*^\s*[-*•]\s+\*\*/m;
 
+/** A change announced in words; cards of entries do not stand for it. */
+const CHANGE =
+  /zum übernehmen|ich schlage\b[^.]*\b(?:änder|ergänz|eintrag|anpass|umstell|umrechn|zuordn|verschieb)/i;
 /** What a bold name is when the answer searched the web for somewhere to go. */
 const PLACE =
   /restaurant|café|\bbars?\b|museum|ausstellung|führung|\bmarkt\b|geöffnet|öffnet|\d uhr/i;
@@ -23,9 +26,12 @@ export function missesCard(answer: {
   entries: boolean;
   shownPlaces: boolean;
   shownCards: boolean;
+  /** A collect card, a draft or a change of a recipe. */
+  shownProposal: boolean;
 }): boolean {
   const { text, web } = answer;
   if (web && !answer.shownPlaces && /\*\*/.test(text) && PLACE.test(text)) return true;
+  if (CHANGE.test(text) && !answer.shownProposal) return true;
   if (answer.shownCards || answer.shownPlaces) return false;
   return ANNOUNCED.test(text) || (answer.entries && BOLD_LIST.test(text));
 }

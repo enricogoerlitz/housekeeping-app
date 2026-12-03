@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { cardNote, forgetNudge, missesCard } from './card-nudge.ts';
 import type { Foundry } from './foundry-agent.ts';
 
-const none = { web: false, entries: false, shownPlaces: false, shownCards: false };
+const none = {
+  web: false,
+  entries: false,
+  shownPlaces: false,
+  shownCards: false,
+  shownProposal: false,
+};
 
 describe('an answer that announces a card and brings none (spec 0069)', () => {
   it('answers of the catalogue that missed their card are found', () => {
@@ -21,6 +27,11 @@ describe('an answer that announces a card and brings none (spec 0069)', () => {
     // An own restaurant as a card does not stand for the new one in the text.
     const mixed = 'Nehmt **Bangkok Street**. Neu aus dem Web: **Côwei**, bis 23 Uhr geöffnet.';
     expect(missesCard({ ...none, text: mixed, web: true, shownCards: true })).toBe(true);
+    const change = 'Ich zeige die Rezepte und schlage die Ergänzung gesammelt zum Übernehmen vor.';
+    expect(missesCard({ ...none, text: change, shownCards: true })).toBe(true);
+    expect(missesCard({ ...none, text: change, shownCards: true, shownProposal: true })).toBe(
+      false,
+    );
     const own = 'Ihr habt:\n- **Joggen im Park**\n- **Wandern Grunewald**';
     expect(missesCard({ ...none, text: own, entries: true })).toBe(true);
     expect(missesCard({ ...none, text: own, entries: true, shownCards: true })).toBe(false);

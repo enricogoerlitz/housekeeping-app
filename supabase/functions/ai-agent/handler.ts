@@ -694,7 +694,14 @@ async function streamTurn(
 ): Promise<AgentStreamEvent> {
   const { chat } = prepared;
   // What the answer shows so far; while nudged (card-nudge.ts) the model's text is not for her.
-  const shown = { text: '', cards: false, places: false, entries: false, nudged: false };
+  const shown = {
+    text: '',
+    cards: false,
+    places: false,
+    entries: false,
+    proposal: false,
+    nudged: false,
+  };
   // The text of a further run begins a new paragraph, as it does when the chat is loaded.
   let newRun = false;
   const emit = (event: AgentStreamEvent) => {
@@ -704,7 +711,10 @@ async function streamTurn(
       newRun = false;
       shown.text += event.delta;
     }
-    if (event.type === 'extra') shown.cards = true;
+    if (event.type === 'extra') {
+      shown.cards = true;
+      shown.proposal ||= event.extra.kind !== 'entities' && event.extra.kind !== 'images';
+    }
     if (event.type === 'cards') shown.places = true;
     send(event);
   };
@@ -1055,6 +1065,7 @@ async function streamTurn(
           entries: shown.entries,
           shownPlaces: shown.places,
           shownCards: shown.cards,
+          shownProposal: shown.proposal,
         })
       )
         break;

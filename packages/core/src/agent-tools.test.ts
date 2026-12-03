@@ -1231,6 +1231,23 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
   });
 });
 
+describe('spec 0069 REQ-021: several words in a search', () => {
+  it('"… und …" or a comma means either, words side by side mean all', () => {
+    const data = base({
+      areas: [],
+      articles: [
+        { id: 'a', name: 'Zahnpasta' },
+        { id: 'b', name: 'Duschgel mild' },
+      ],
+    });
+    const total = (query: string) => run('list_articles', { query }, data).json.total;
+    expect(total('Zahnpasta und Duschgel')).toBe(2);
+    expect(total('Zahnpasta, Milch')).toBe(1);
+    expect(total('mild Duschgel')).toBe(1);
+    expect(total('Zahnpasta Duschgel')).toBe(0);
+  });
+});
+
 describe('spec 0069 REQ-021: what the model sends for "does not matter"', () => {
   it('list_trips with a range ignores "upcoming", so December is found (catalogue C4)', () => {
     const data = base({ trips: [{ id: id('t', 9), from_on: '2026-12-15', to_on: '2026-12-21' }] });
