@@ -72,6 +72,11 @@ describe('routeOpening (spec 0029, REQ-004)', () => {
     });
   });
 
+  it('security check G3 (finding 4): text that merely contains a map link is no map link', () => {
+    const sneaky = 'javascript:alert(1)//https://www.google.com/maps?cid=42';
+    expect(mapsOpening(sneaky, installed)).toEqual({ kind: 'new-tab', url: sneaky });
+  });
+
   it('spec 0069, AC-072: elsewhere, and for a link that is no map, a new tab', () => {
     expect(mapsOpening('https://www.google.com/maps?cid=42', browser)).toEqual({
       kind: 'new-tab',

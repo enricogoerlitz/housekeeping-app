@@ -19,6 +19,7 @@ import {
   type AgentEntityRef,
   type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
+import { isAppText } from '../_shared/agent-shield.gen.ts';
 import {
   answeredSurvey,
   isSurveyCall,
@@ -281,8 +282,8 @@ function draftsOf(items: readonly unknown[]): RecipeDraftReply[] {
 }
 
 /**
- * The texts the person wrote among conversation items (newest first), without the app's [KONTEXT]
- * block and without the options of the agent's survey she ticked (security check G3).
+ * The texts the person wrote among conversation items (newest first), without the app's context
+ * block and notes, and without the options of the agent's survey she ticked (security check G3).
  */
 export function personMessages(items: readonly unknown[]): string[] {
   const texts: string[] = [];
@@ -292,11 +293,7 @@ export function personMessages(items: readonly unknown[]): string[] {
     const item = raw as { type?: unknown; role?: unknown; content?: unknown };
     if (item.type !== 'message' || item.role !== 'user' || !Array.isArray(item.content)) continue;
     for (const part of item.content as ({ type?: unknown; text?: unknown } | null)[])
-      if (
-        part?.type === 'input_text' &&
-        typeof part.text === 'string' &&
-        !part.text.startsWith('[KONTEXT]')
-      )
+      if (part?.type === 'input_text' && typeof part.text === 'string' && !isAppText(part.text))
         texts.push(ownSurveyText(survey, part.text));
     survey = undefined;
   }

@@ -624,13 +624,8 @@ function line(entity: ChangeEntity, field: string, value: string, before: string
   return `${label}: ${shown(value)}${before ? ` statt ${shown(before)}` : ''}`;
 }
 
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return '';
-  }
-};
+const hostOf = (url: string) =>
+  (/^https?:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(url)?.[1] ?? '').toLowerCase();
 
 /**
  * Security check G3, finding 1: emptying a filled field, a link over plain http or a link to

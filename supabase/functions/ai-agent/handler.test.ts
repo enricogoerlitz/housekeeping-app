@@ -1450,7 +1450,12 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
     };
     const items = [
       { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Aufräumen?' }] },
-      { type: 'function_call', name: 'show_survey', call_id: 'call_s', arguments: JSON.stringify(asked) },
+      {
+        type: 'function_call',
+        name: 'show_survey',
+        call_id: 'call_s',
+        arguments: JSON.stringify(asked),
+      },
       { type: 'function_call_output', call_id: 'call_s', output: '{"shown":true}' },
     ];
     const turn = (message: string) => {

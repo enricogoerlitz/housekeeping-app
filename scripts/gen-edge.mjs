@@ -58,6 +58,7 @@ const copies = [
     siblings: {
       './agent-proposals': './agent-proposals.gen.ts',
       './agent-shield': './agent-shield.gen.ts',
+      './agent-survey': './agent-survey.gen.ts',
       './text': './text.gen.ts',
     },
   },

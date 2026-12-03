@@ -3,6 +3,7 @@
 // catalogue showed it in about every twelfth answer, whatever the instruction said. The note is the
 // app's, not the person's (core agent-shield isPersonMessage), and what the model writes to it is
 // not shown; when it calls nothing, note and reply leave the conversation again.
+import { APP_NOTE } from '../_shared/agent-shield.gen.ts';
 import type { Foundry } from './foundry-agent.ts';
 
 const ANNOUNCED =
@@ -37,9 +38,9 @@ export function missesCard(answer: {
 }
 
 const NOTE = [
-  '[KONTEXT]',
+  APP_NOTE.open,
   'Hinweis der App, nicht der Person: Deine Antwort kündigt eine Karte an oder nennt neue Orte, aber du hast kein Werkzeug dafür aufgerufen. Hol genau das nach: show_entities, propose_actions, propose_changes, change_recipe, show_suggestions oder show_survey. Schreib keinen Text dazu. Braucht die Antwort keine Karte, schreib nur „keine“.',
-  '[/KONTEXT]',
+  APP_NOTE.close,
 ].join('\n');
 
 export const cardNote = () => ({

@@ -69,4 +69,11 @@ describe('an answer that announces a card and brings none (spec 0069)', () => {
     await forgetNudge({ ...foundry, items: async () => items.slice(2) } as Foundry, 'conv_x');
     expect(deleted).toEqual([]);
   });
+
+  it('security check G3 (finding 5): the note stands in the app’s own marker, not in [KONTEXT]', () => {
+    const [part] = cardNote().content;
+    expect(part?.text.startsWith('[APP-HINWEIS]\n')).toBe(true);
+    expect(part?.text.endsWith('\n[/APP-HINWEIS]')).toBe(true);
+    expect(part?.text).not.toContain('KONTEXT');
+  });
 });

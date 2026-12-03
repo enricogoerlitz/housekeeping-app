@@ -59,7 +59,10 @@ export function robotsAllow(robots: string, path: string): boolean {
   return decided?.allow ?? true;
 }
 
-/** A site without a robots.txt allows; one whose robots.txt cannot be reached is left alone. */
+/**
+ * A site without a robots.txt allows; one whose robots.txt cannot be reached is left alone, also
+ * when it answers 5xx (security check G3: a broken server is no permission).
+ */
 export async function robotsOf(
   address: string,
   deps: PublicFetchDeps,
@@ -80,8 +83,9 @@ export async function robotsOf(
     return robotsAllow(rules, `${url.pathname}${url.search}`) ? 'allowed' : 'forbidden';
   } catch (error) {
     if (!(error instanceof PublicFetchError)) throw error;
-    return error.reason === 'http_status' || error.reason === 'wrong_type'
-      ? 'allowed'
-      : 'unreachable';
+    const none =
+      error.reason === 'wrong_type' ||
+      (error.reason === 'http_status' && (error.status === undefined || error.status < 500));
+    return none ? 'allowed' : 'unreachable';
   }
 }

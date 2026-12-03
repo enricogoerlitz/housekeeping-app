@@ -1,4 +1,4 @@
-import { parseMapsLink } from './maps-link';
+import { isMapsLink, parseMapsLink } from './maps-link';
 import { visitsOf, type Visits } from './meal-plan';
 import { normalizeText } from './text';
 import type { Activity, GeoPoint, ISODate, MealPlanEntry, Restaurant } from './types';
@@ -78,7 +78,8 @@ export function routeOpening(
  * a Google Maps address as it is. Anything that is no map link opens in a new tab.
  */
 export function mapsOpening(url: string, environment: { installedIosApp: boolean }): RouteOpening {
-  const provider = environment.installedIosApp ? parseMapsLink(url)?.provider : undefined;
+  const provider =
+    environment.installedIosApp && isMapsLink(url) ? parseMapsLink(url)?.provider : undefined;
   const address = url.trim().replace(/^https?:\/\//i, '');
   if (provider === 'google')
     return { kind: 'app-scheme', url: `comgooglemapsurl://${address}`, fallback: url };

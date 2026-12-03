@@ -13,7 +13,12 @@ import {
   nextChatTitle,
 } from '../_shared/agent-handover.gen.ts';
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
-import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
+import {
+  createRefusalFilter,
+  dataOnlyOutput,
+  isPersonMessage,
+  pageHost,
+} from '../_shared/agent-shield.gen.ts';
 import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
 import {
   agentCallKey,
@@ -787,9 +792,7 @@ async function streamTurn(
   // The household's zone, members and slots, once per answer (AC-025).
   const base: ToolBase = await loadToolBase(client, chat.household_id, deps.now());
   // Security check G3: options of the agent's survey she ticked are not her words.
-  const own = await ownMessage(input.message, () =>
-    foundry.items(chat.conversation_id, 'desc', 1),
-  );
+  const own = await ownMessage(input.message, () => foundry.items(chat.conversation_id, 'desc', 1));
   const personal = own === input.message ? input : { ...input, message: own };
   // The kept message is asked again without new input (measured: Foundry answers it, files too).
   let items: unknown[] = input.regenerate
@@ -1109,11 +1112,13 @@ async function streamTurn(
           lastMatches.get(source),
         ),
       );
-    const nextItems = [...dataOutputs, ...again];
+    // Security check G3 (finding 5): no data the model reads carries a marker of the app.
+    const nextItems = [...dataOutputs, ...again].map(dataOnlyOutput);
     // Stopped while the tools ran: the chat is free, the next message may be in it already (and
     // closes the open calls).
     signal.throwIfAborted();
-    if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
+    if (outputs.length > 0)
+      await foundry.appendItems(chat.conversation_id, outputs.map(dataOnlyOutput));
     if (nextItems.length === 0) {
       if (shown.nudged && round.calls.length === 0)
         await forgetNudge(foundry, chat.conversation_id);
