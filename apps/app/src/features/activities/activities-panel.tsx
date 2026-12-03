@@ -21,6 +21,7 @@ import {
   filterActivities,
   filterButtonLabel,
   removeActivityFilterChip,
+  quickViewOrigin,
   selectedIdsOf,
   countRememberFilters,
   filterRemembered,
@@ -75,7 +76,7 @@ import { ScrollColumn } from '@/features/shell/scroll-column';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
-import { usePageParams } from '@/lib/url-state';
+import { useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { rememberBrowseOrder } from '@/lib/browse-order';
@@ -204,10 +205,15 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       router.push({ pathname: '/aktivitaet/[id]', params: { id: activityId } });
     }
   };
-  const closeDetail = () => address.replace({ aktivitaet: undefined, fenster: undefined });
+  // Opened from another section ("Öffnen" in the calendar): "‹ Kalender" and ✕ lead back there, as
+  // for restaurants (spec 0035, REQ-002; spec 0057, AC-017).
+  const origin = useOriginBack(params.von, 'essen');
+  const fromOther = selectedId !== undefined && quickViewOrigin(params.von, 'essen') !== undefined;
+  const closeBeside = () => address.replace({ aktivitaet: undefined, fenster: undefined });
+  const closeDetail = fromOther ? origin.back : closeBeside;
   // Spec 0038, AC-005: "Kacheln" close the activity beside the list; the tiles fill the width.
   const changeView = (next: typeof listView.view) => {
-    if (selectedId) closeDetail();
+    if (selectedId) closeBeside();
     listView.setView(next);
   };
 
@@ -251,6 +257,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const header = (
     <ScreenHeader
       title="Erleben"
+      backLabel={fromOther ? origin.label : undefined}
+      onBack={fromOther ? origin.back : undefined}
       right={
         <Row gap={8}>
           {addButton}
@@ -532,7 +540,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
                 window ? address.open({ fenster: window }) : address.close({ fenster: undefined })
               }
               // Spec 0024, REQ-010: after "Löschen" the grid, with search and filter.
-              onDeleted={closeDetail}
+              onDeleted={closeBeside}
               onOpen={open}
             />
           }

@@ -155,3 +155,20 @@ test.describe('store mode on the phone (review 0003, feedback 1)', () => {
     expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(page.viewportSize()?.height);
   });
 });
+
+for (const width of [375, 390, 402])
+  test(`spec 0069, AC-015: at ${width} px "⋯" of the list stands in the row of "Einkaufen" and "+ Aus Kalender …"`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await open(page, '/liste');
+    const middle = async (id: string) => {
+      const box = await tid(page, id).boundingBox();
+      return (box?.y ?? 0) + (box?.height ?? 0) / 2;
+    };
+    const row = await middle('start-shopping');
+    expect(Math.abs((await middle('list-from-plan')) - row)).toBeLessThan(6);
+    expect(Math.abs((await middle('list-more')) - row)).toBeLessThan(6);
+    const more = await tid(page, 'list-more').boundingBox();
+    expect((more?.x ?? 0) + (more?.width ?? 0)).toBeLessThanOrEqual(width - 8);
+  });

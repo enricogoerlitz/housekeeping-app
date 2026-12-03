@@ -30,7 +30,15 @@ export async function fakeAgent(page: Page): Promise<void> {
       if (!url.includes('/functions/v1/ai-agent')) return real(input, init);
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
       fake.calls.push(body);
-      if (body.action === 'load') return json({ messages: fake.chats[String(body.chatId)] ?? [] });
+      if (body.action === 'load') {
+        // Newest 20 first, like the function (spec 0069, REQ-028); the cursor is a message's id.
+        const all = fake.chats[String(body.chatId)] ?? [];
+        const { before } = (body.page ?? {}) as { before?: string };
+        const end = before ? all.findIndex((entry) => entry.id === before) : all.length;
+        const start = Math.max(0, end - 20);
+        const cursor = start > 0 ? all[start]?.id : undefined;
+        return json({ messages: all.slice(start, end), ...(cursor ? { before: cursor } : {}) });
+      }
       if (body.action === 'status') return json({ answering: fake.answering.shift() ?? false });
       if (body.action === 'stop') return json({ stopped: true });
       const stream = new ReadableStream<Uint8Array>({

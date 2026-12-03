@@ -85,7 +85,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useSettings } from '@/lib/settings';
-import { PagePreview, usePageParams, type PageAddress } from '@/lib/url-state';
+import { afterWindowClosed, PagePreview, usePageParams, type PageAddress } from '@/lib/url-state';
 
 import { AiSearchPanel } from './ai-search-panel';
 import { useOpenRecipe } from './navigation';
@@ -360,7 +360,8 @@ function ErlebenView() {
       kind={newSheet.kind}
       webSearch={webSearch}
       onClose={() => address.close({ fenster: undefined })}
-      onCreated={openRecipe}
+      // The window's own entry leaves the history first, or "Zurück" skips the list.
+      onCreated={(recipeId) => afterWindowClosed(() => openRecipe(recipeId))}
     />
   );
 

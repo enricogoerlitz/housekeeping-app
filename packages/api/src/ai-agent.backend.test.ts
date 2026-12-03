@@ -227,17 +227,19 @@ describe('loading and deleting', () => {
       ],
     });
     await sendAgentMessage({ message: 'x', place }, () => undefined, new AbortController().signal);
-    await expect(loadAgentChat(CHAT)).resolves.toEqual([
-      {
-        role: 'user',
-        text: 'Hallo',
-        cards: [],
-        followUps: [],
-        sources: [],
-        steps: [],
-        extras: [],
-      },
-    ]);
+    await expect(loadAgentChat(CHAT)).resolves.toEqual({
+      messages: [
+        {
+          role: 'user',
+          text: 'Hallo',
+          cards: [],
+          followUps: [],
+          sources: [],
+          steps: [],
+          extras: [],
+        },
+      ],
+    });
     await deleteAgentChat(CHAT);
     expect(getData().aiChats).toEqual([]);
   });
