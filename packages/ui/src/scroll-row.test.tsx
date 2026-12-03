@@ -64,7 +64,10 @@ describe('ScrollRow: a chosen chip stands whole (iPhone click-through, review 00
     box(screen.getByTestId('unfinished'), 380, 100);
     expect(scrollTo).not.toHaveBeenCalled();
     rerender(<Row selected />);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 200 }));
+    // The ScrollView's own call (react-native-web puts it on the element): `x`, not the DOM's
+    // `left`, which it read as 0 and rolled the row back to its start (review 03.12., iN-08).
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ x: 200 }));
+    expect(scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ left: 200 }));
   });
 });
 
