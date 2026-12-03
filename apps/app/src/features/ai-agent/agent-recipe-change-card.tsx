@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { requestAiChange, useAiChangeApplied } from '@/features/recipes/ai-change-request';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 
@@ -25,6 +26,8 @@ export function AgentRecipeChangeCard(props: {
   const open = useAgentOpen();
   const recipe = data?.recipes.find((row) => row.id === extra.recipeId);
   const applied = useAiChangeApplied(extra.id);
+  const decline = useDecline(recipe?.title ?? extra.title, testID);
+  if (decline.line) return decline.line;
   return (
     <Surface testID={testID} style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -56,7 +59,7 @@ export function AgentRecipeChangeCard(props: {
           <Text variant="small" color="muted">
             Du siehst zuerst, was sich ändert, und übernimmst es dort – mit Rückgängig.
           </Text>
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Button
               label="Änderung ansehen"
               icon="sparkles"
@@ -69,6 +72,7 @@ export function AgentRecipeChangeCard(props: {
               }}
               testID={`${testID}-open`}
             />
+            {decline.button}
           </View>
         </>
       ) : (

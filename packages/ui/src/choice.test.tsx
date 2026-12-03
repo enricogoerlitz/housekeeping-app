@@ -386,6 +386,23 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).toHaveBeenCalledWith('delete');
   });
 
+  it('spec 0069, AC-071: the icon of a card in the chat is 44 pt to tap', () => {
+    render(
+      <Menu
+        trigger="icon"
+        iconSize={44}
+        label="Mehr"
+        accessibilityLabel="Mehr zu Lasagne"
+        options={[{ value: 'plan', label: 'Einplanen' }]}
+        onChange={vi.fn()}
+      />,
+    );
+    const { width, height } = getComputedStyle(
+      screen.getByRole('button', { name: 'Mehr zu Lasagne' }),
+    );
+    expect([width, height]).toEqual(['44px', '44px']);
+  });
+
   it('without a value the first entry gets the keyboard focus', async () => {
     render(
       <Menu

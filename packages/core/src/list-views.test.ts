@@ -16,6 +16,11 @@ describe('list views (spec 0038, REQ-001)', () => {
     expect(listViewOf(stored, 'activities')).toBe('list');
   });
 
+  it('spec 0069, AC-070: the cards of the agent are tiles until "Liste" is chosen on the device', () => {
+    expect(listViewOf({}, 'agent')).toBe('tiles');
+    expect(listViewOf(parseListViews({ agent: 'list' }), 'agent')).toBe('list');
+  });
+
   it('drops what is not a view (stored values are untrusted)', () => {
     expect(parseListViews({ recipes: 'table', restaurants: 3, activities: 'tiles' })).toEqual({
       activities: 'tiles',

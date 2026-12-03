@@ -1,118 +1,58 @@
 import {
   useAgentProposalData,
-  usePhoto,
+  useArticlesById,
+  useCurrentMember,
   useRatingAverages,
-  useRecipeImage,
 } from '@housekeeping/api';
-import {
-  formatAverage,
-  type Activity,
-  type AgentExtra,
-  type Recipe,
-  type Restaurant,
-} from '@housekeeping/core';
-import { MediaCard, ScrollRow, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
+import type { AgentEntityRef, AgentExtra } from '@housekeeping/core';
 import { View } from 'react-native';
 
-import { useCoverSources } from '@/features/recipes/recipe-cover';
-import { RecipeDescription } from '@/features/recipes/recipe-meta';
+import { ActivityTile } from '@/features/activities/activity-entry';
+import { RecipeTile } from '@/features/recipes/recipe-grid';
+import { RestaurantTile } from '@/features/restaurants/restaurant-entry';
 
-import { useAgentOpen } from './agent-open';
+import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
+import { AgentEntryRow } from './agent-entry-row';
+import { useAgentOpen, useOpenedBeside } from './agent-open';
+import { AgentResults, type AgentResult } from './agent-results';
 
-// Preview feedback 28.11.: the household's own entries the agent shows (show_entities) — cards
-// from the app's own data (photo, title, a line of what matters), one card alone, several as a
-// row like the place cards. A tap opens the entry in the app. An entry gone meanwhile is left out.
+// Preview feedback 28.11.: the household's own entries the agent shows (show_entities), from the
+// app's own data; an entry gone meanwhile is left out. Spec 0069, REQ-024: they are the tiles of the
+// app's lists with everything those can do, or the rows of a calm list. A tap opens the entry beside
+// the chat.
 
 const CARD_WIDTH = 220;
-const COURSE: Record<string, string> = {
-  breakfast: 'Frühstück',
-  main: 'Hauptgericht',
-  side: 'Beilage',
-  dessert: 'Dessert',
-  snack: 'Snack',
-  drink: 'Getränk',
-};
 
-function RecipeCard(props: { recipe: Recipe; testID: string }) {
-  const { recipe } = props;
-  const image = useRecipeImage(recipe, 'thumb');
-  // Spec 0067, step C (B's open point): a collection without its own photo shows the collage of
-  // its recipes' photos, as everywhere else (spec 0009, E14).
-  const covers = useCoverSources(recipe, 'thumb');
-  const open = useAgentOpen();
-  const collection = recipe.kind === 'collection';
-  // A collection says so in its badge; its line stays empty.
-  const meta = collection
-    ? ''
-    : [
-        recipe.course ? COURSE[recipe.course] : '',
-        recipe.totalMinutes ? `${recipe.totalMinutes} Min.` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-  return (
-    <MediaCard
-      title={recipe.title}
-      meta={
-        recipe.description?.trim() ? (
-          <View style={{ gap: 2 }}>
-            <RecipeDescription recipe={recipe} />
-            {meta ? (
-              <Text variant="caption" color="muted">
-                {meta}
-              </Text>
-            ) : null}
-          </View>
-        ) : (
-          meta || undefined
-        )
-      }
-      image={image}
-      {...(collection && covers.length > 1 ? { images: covers } : {})}
-      placeholderIcon={collection ? 'folder-open' : 'utensils'}
-      layout="photoTop"
-      photoAspectRatio={4 / 3}
-      badge={{
-        label: collection ? 'Sammlung' : 'Rezept',
-        icon: collection ? 'folder-open' : 'chef-hat',
-      }}
-      onPress={() =>
-        open({ kind: recipe.kind === 'collection' ? 'collection' : 'recipe', id: recipe.id })
-      }
-      testID={props.testID}
-    />
-  );
-}
-
-function PlaceEntityCard(props: {
-  place: Restaurant | Activity;
-  kind: 'restaurant' | 'activity';
+function EntryTile(props: {
+  item: HouseholdEntry;
+  isFavorite: boolean;
+  selected: boolean;
+  onOpen: () => void;
   testID: string;
 }) {
-  const { place, kind } = props;
-  const photo = usePhoto(place.photoPath, 'thumb');
-  const open = useAgentOpen();
-  // Spec 0079: the average of the lists, visits included.
-  const average = useRatingAverages().get(place.id);
-  const meta = [
-    average === undefined ? '' : `★ ${formatAverage(average)}`,
-    kind === 'restaurant' ? ((place as Restaurant).cuisine ?? '') : '',
-    kind === 'activity' && (place as Activity).remembered ? 'Gemerkt' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const { item } = props;
+  const articlesById = useArticlesById();
+  const average = useRatingAverages().get(item.entry.id);
+  const shared = {
+    selected: props.selected,
+    action: <EntryMenu item={item} testID={`${props.testID}-more`} />,
+  };
+  const place = { ...shared, average, isFavorite: props.isFavorite, onPress: props.onOpen };
   return (
-    <MediaCard
-      title={place.name}
-      meta={meta || undefined}
-      image={photo.uri ? { uri: photo.uri } : undefined}
-      placeholderIcon={kind === 'restaurant' ? 'utensils' : 'mountain'}
-      layout="photoTop"
-      photoAspectRatio={4 / 3}
-      badge={{ label: kind === 'restaurant' ? 'Restaurant' : 'Aktivität' }}
-      onPress={() => open({ kind, id: place.id })}
-      testID={props.testID}
-    />
+    <View style={{ flex: 1 }} testID={props.testID}>
+      {item.kind === 'recipe' ? (
+        <RecipeTile
+          {...shared}
+          recipe={item.entry}
+          articlesById={articlesById}
+          onOpen={props.onOpen}
+        />
+      ) : item.kind === 'restaurant' ? (
+        <RestaurantTile {...place} restaurant={item.entry} />
+      ) : (
+        <ActivityTile {...place} activity={item.entry} />
+      )}
+    </View>
   );
 }
 
@@ -121,39 +61,47 @@ export function AgentEntities(props: {
   testID: string;
 }) {
   const data = useAgentProposalData();
-  const theme = useTheme();
-  const { isPhone } = useBreakpoint();
+  const me = useCurrentMember();
+  const open = useAgentOpen();
+  const beside = useOpenedBeside();
   if (!data) return null;
-  const cards = props.extra.items.flatMap((item, index) => {
-    const testID = `${props.testID}-${index}`;
-    if (item.kind === 'recipe' || item.kind === 'collection') {
-      const recipe = data.recipes.find((row) => row.id === item.id);
-      return recipe ? [<RecipeCard key={item.id} recipe={recipe} testID={testID} />] : [];
+  const entryOf = (ref: AgentEntityRef): HouseholdEntry | undefined => {
+    if (ref.kind === 'restaurant') {
+      const entry = data.restaurants.find((row) => row.id === ref.id);
+      return entry && { kind: 'restaurant', entry };
     }
-    const rows: readonly (Restaurant | Activity)[] =
-      item.kind === 'restaurant' ? data.restaurants : data.activities;
-    const place = rows.find((row) => row.id === item.id);
-    return place
-      ? [<PlaceEntityCard key={item.id} place={place} kind={item.kind} testID={testID} />]
-      : [];
+    if (ref.kind === 'activity') {
+      const entry = data.activities.find((row) => row.id === ref.id);
+      return entry && { kind: 'activity', entry };
+    }
+    const entry = data.recipes.find((row) => row.id === ref.id);
+    return entry && { kind: 'recipe', entry };
+  };
+  const items = props.extra.items.flatMap((ref, index): AgentResult[] => {
+    const item = entryOf(ref);
+    if (!item) return [];
+    const shared = {
+      item,
+      isFavorite: item.entry.favoriteOf.includes(me.id),
+      selected: beside?.id === ref.id,
+      onOpen: () => open({ kind: ref.kind, id: ref.id }),
+      testID: `${props.testID}-${index}`,
+    };
+    return [
+      {
+        key: ref.id,
+        card: () => <EntryTile {...shared} />,
+        row: (narrow) => <AgentEntryRow {...shared} narrow={narrow} />,
+      },
+    ];
   });
-  if (cards.length === 0) return null;
+  if (items.length === 0) return null;
   return (
-    <View style={{ gap: 8 }} testID={props.testID}>
-      {props.extra.title ? <Text variant="smallStrong">{props.extra.title}</Text> : null}
-      <View style={isPhone ? { marginRight: -theme.shape.gutter } : null}>
-        <ScrollRow
-          gap={10}
-          contentStyle={{ alignItems: 'stretch', paddingRight: isPhone ? theme.shape.gutter : 0 }}
-          testID={`${props.testID}-row`}
-        >
-          {cards.map((card) => (
-            <View key={card.key} style={{ width: CARD_WIDTH }}>
-              {card}
-            </View>
-          ))}
-        </ScrollRow>
-      </View>
-    </View>
+    <AgentResults
+      title={props.extra.title ?? (items.length > 1 ? `${items.length} Einträge` : undefined)}
+      items={items}
+      cardWidth={CARD_WIDTH}
+      testID={props.testID}
+    />
   );
 }

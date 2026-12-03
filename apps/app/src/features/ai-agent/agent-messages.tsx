@@ -5,22 +5,21 @@ import {
   Chip,
   IconButton,
   ProgressSteps,
-  ScrollRow,
   Text,
   toast,
-  useBreakpoint,
   useTextZoom,
   useTheme,
-  openExternalLink,
 } from '@housekeeping/ui';
 import type { HostInstance } from 'react-native';
 import { View } from 'react-native';
 
 import { copyText } from '@/lib/clipboard';
+import { openLink } from '@/lib/open-link';
 
 import { AnswerText } from './agent-answer-text';
 import { AgentEntities } from './agent-entities';
 import { AgentImageCard, AgentImagesRow } from './agent-image-cards';
+import { AgentPlaceCards } from './agent-place-cards';
 import { AgentProposalCard } from './agent-proposal-card';
 import { AgentRecipeChangeCard } from './agent-recipe-change-card';
 import { AgentWeekFillCard } from './agent-week-fill-card';
@@ -30,7 +29,6 @@ import type { AttachmentPreview } from './agent-attachments';
 import { SentAttachments } from './attachment-preview';
 import { turnText } from './chat-export';
 import type { ChatTurn } from './use-agent-chat';
-import { PlaceCard, PlaceCardSkeleton } from './place-card';
 
 // Spec 0066, REQ-005/REQ-006: the turns of a chat. The person's message is a bubble on the right;
 // an answer shows its steps, its text, its cards as a carousel, its sources and follow-ups.
@@ -192,8 +190,6 @@ function Answer(props: {
   testID: string;
 }) {
   const { turn, testID } = props;
-  const { isPhone } = useBreakpoint();
-  const theme = useTheme();
   const steps = turn.steps.map((step) => ({
     id: step.id,
     line: stepLine(step),
@@ -238,38 +234,14 @@ function Answer(props: {
           );
         }
         if (block.type === 'cards') {
-          const id = nth === 0 ? testID : `${testID}-cards-${nth}`;
           return (
-            <View key={`cards-${position}`} style={{ gap: 12 }}>
-              {/* The carousel runs to the screen edge on phones; the first card stays in line with the text. */}
-              <View style={isPhone ? { marginRight: -theme.shape.gutter } : null}>
-                <ScrollRow
-                  gap={10}
-                  contentStyle={{
-                    alignItems: 'stretch',
-                    paddingRight: isPhone ? theme.shape.gutter : 0,
-                  }}
-                  testID={nth === 0 ? `${testID}-cards` : id}
-                >
-                  {block.cards.length > 0
-                    ? block.cards.map((card) => (
-                        <PlaceCard
-                          key={card.index}
-                          card={card}
-                          testID={`${id}-card-${card.index}`}
-                        />
-                      ))
-                    : [0, 1].map((index) => (
-                        <PlaceCardSkeleton key={index} testID={`${id}-skeleton-${index}`} />
-                      ))}
-                </ScrollRow>
-              </View>
-              {block.cards.length === 0 ? (
-                <Text variant="small" color="muted">
-                  Vorschläge werden geladen · dauert meist 15–25 Sekunden
-                </Text>
-              ) : null}
-            </View>
+            <AgentPlaceCards
+              key={`cards-${position}`}
+              cards={block.cards}
+              title={block.title}
+              testID={nth === 0 ? `${testID}-cards` : `${testID}-cards-${nth}`}
+              cardTestID={nth === 0 ? testID : `${testID}-cards-${nth}`}
+            />
           );
         }
         const extra = turn.extras[block.index];
@@ -294,7 +266,7 @@ function Answer(props: {
               label={source.host}
               icon="external-link"
               accessibilityLabel={`Quelle ${source.host} öffnen`}
-              onPress={() => openExternalLink(source.url)}
+              onPress={() => openLink(source.url)}
             />
           ))}
         </View>
