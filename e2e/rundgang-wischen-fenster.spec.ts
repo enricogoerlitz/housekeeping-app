@@ -1,6 +1,21 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Page } from '@playwright/test';
 
-import { contentReady, expect, open, settle, test, tid, unique } from './helpers';
+import {
+  accessToken,
+  contentReady,
+  createTestHousehold,
+  deleteTestHousehold,
+  expect,
+  open,
+  openInHousehold,
+  rpc,
+  settle,
+  test,
+  tid,
+  unique,
+} from './helpers';
 import { seedIds } from './seed-ids';
 
 // Code review 03.12. (release December), section 3: tabs inside a window change with a swipe
@@ -27,8 +42,8 @@ async function standing(page: Page, id: string): Promise<void> {
     .toBe(true);
 }
 
-/** A sideways finger move by `dx` across the middle of the element `id`. */
-async function swipe(page: Page, id: string, dx: number): Promise<void> {
+/** A finger move by `dx` sideways (or `dy` down) from the upper middle of the element `id`. */
+async function swipe(page: Page, id: string, dx: number, dy = 0): Promise<void> {
   await standing(page, id);
   const box = await tid(page, id).boundingBox();
   const x = 200;
@@ -38,7 +53,7 @@ async function swipe(page: Page, id: string, dx: number): Promise<void> {
   for (const step of [0.1, 0.3, 0.6, 1]) {
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: [{ x: x + dx * step, y }],
+      touchPoints: [{ x: x + dx * step, y: y + dy * step }],
     });
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -93,4 +108,43 @@ test('"Einplanen": a swipe on the week shows the next one and back', async ({ pa
   await swipe(page, 'plan-recipe-day', 160);
   await expect(week).not.toHaveText(next ?? '');
   await expect(week).toHaveText(first ?? '');
+});
+
+test.describe('the video of the cooking mode', () => {
+  let household: { id: string; name: string };
+  test.beforeEach(async ({ page }) => {
+    const name = `Video ${unique()}`;
+    household = { id: await createTestHousehold(name), name };
+    await openInHousehold(page, household);
+  });
+  test.afterEach(() => deleteTestHousehold(household.id));
+
+  // The full-screen viewer of photos (`PhotoViewer`): pulled down, it goes like a photo does.
+  test('plays in the full-screen viewer, which a pull down closes', async ({
+    page,
+    allowConsoleError,
+  }) => {
+    // The video file itself does not exist: its download answers 400.
+    allowConsoleError(/^Failed to load resource: the server responded with a status of 400/);
+    const title = `Suppe ${unique()}`;
+    await page.goto('/rezepte');
+    await tid(page, 'recipe-new').click();
+    await tid(page, 'new-recipe-title').fill(title);
+    await tid(page, 'new-recipe-save').click();
+    await expect(tid(page, 'recipe-title')).toHaveText(title);
+    const recipeId = /\/rezept\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? '';
+    // A stored video, as fetch-video adds it; the file itself is not needed here.
+    const added = await rpc<boolean>(await accessToken('enrico'), 'add_recipe_video', {
+      p_household_id: household.id,
+      p_recipe_id: recipeId,
+      p_video: { path: `${household.id}/recipes/${recipeId}/${randomUUID()}.mp4` },
+    });
+    expect(added).toBe(true);
+    await page.goto(`/rezept/${recipeId}/kochen`);
+    await tid(page, 'cook-video').click();
+    await expect(tid(page, 'recipe-video-player')).toBeVisible();
+    await swipe(page, 'recipe-video-player', 0, 300);
+    await expect(tid(page, 'recipe-video-player')).toHaveCount(0);
+    await expect(tid(page, 'cooking-screen')).toBeVisible();
+  });
 });

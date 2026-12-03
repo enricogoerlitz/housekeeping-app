@@ -32,16 +32,10 @@ import { useBlobUri } from '@/features/shell/use-blob-uri';
 
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
 import { ExtraPhotoPage, ExtraPhotoTile } from './recipe-extra-photo';
-import { VideoPage, VideoTile } from './recipe-video';
+import { GALLERY_LABELS, VideoPage, VideoTile } from './recipe-video';
 
 /** The frame of the page's photo; the videos' posters stand in the same one (spec 0046). */
 const PHOTO_ASPECT = 4 / 3;
-
-const GALLERY_LABELS = {
-  previous: 'Vorheriges',
-  next: 'Nächstes',
-  position: (page: number, count: number) => `${page} von ${count}`,
-};
 
 type ImageSource = number | { uri: string };
 
