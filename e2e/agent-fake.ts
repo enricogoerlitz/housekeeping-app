@@ -13,6 +13,9 @@ interface FakeWindow extends Window {
     chats: Record<string, AgentMessage[]>;
     /** Answers of `status`, in order; then "nothing runs". */
     answering: boolean[];
+    /** While set, `load` waits for it. */
+    held?: Promise<void>;
+    release?: () => void;
   };
 }
 
@@ -31,6 +34,7 @@ export async function fakeAgent(page: Page): Promise<void> {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
       fake.calls.push(body);
       if (body.action === 'load') {
+        await fake.held;
         // Newest 20 first, like the function (spec 0069, REQ-028); the cursor is a message's id.
         const all = fake.chats[String(body.chatId)] ?? [];
         const { before } = (body.page ?? {}) as { before?: string };
@@ -98,6 +102,24 @@ export async function storeChat(
     },
     { id: chatId, value: [...messages] },
   );
+}
+
+/** The answers of `load` wait until `releaseLoads`, so a test can measure before they come. */
+export async function holdLoads(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const fake = (window as unknown as FakeWindow).agentFake;
+    fake.held = new Promise((resolve) => {
+      fake.release = resolve;
+    });
+  });
+}
+
+export async function releaseLoads(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const fake = (window as unknown as FakeWindow).agentFake;
+    fake.release?.();
+    fake.held = undefined;
+  });
 }
 
 /** The next answers of `status`. */

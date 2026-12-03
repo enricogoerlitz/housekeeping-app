@@ -9,8 +9,10 @@ import {
   callsOf,
   endStream,
   fakeAgent,
+  holdLoads,
   message,
   pushEvents,
+  releaseLoads,
   setAnswering,
   storeChat,
 } from './agent-fake';
@@ -516,6 +518,7 @@ for (const viewport of [undefined, DESKTOP]) {
 
       // Up in steps, as a finger does, until the older ones are asked for.
       const top = page.getByText('Frage 16', { exact: true });
+      await holdLoads(page);
       await tid(page, 'agent-messages').hover();
       await expect(async () => {
         await page.mouse.wheel(0, -400);
@@ -523,7 +526,15 @@ for (const viewport of [undefined, DESKTOP]) {
       }).toPass();
       expect((await callsOf(page, 'load'))[1]).toMatchObject({ page: { before: 'msg_u16' } });
       const at = async () => Math.round((await top.boundingBox())?.y ?? -1);
-      const before = await at();
+      // The last turn of the wheel may still be on its way: measured once the chat stands still.
+      let before = await at();
+      await expect(async () => {
+        const seen = before;
+        await page.waitForTimeout(200);
+        before = await at();
+        expect(before).toBe(seen);
+      }).toPass();
+      await releaseLoads(page);
       await expect(turns).toHaveCount(20);
       expect(Math.abs((await at()) - before)).toBeLessThanOrEqual(2);
 
