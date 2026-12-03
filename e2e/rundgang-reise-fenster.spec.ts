@@ -66,9 +66,7 @@ test('AC-011 / AC-013 (0022): changing the note shows "Speichern", the window st
   await tid(page, 'trip-note').fill('Mallorca mit Oma');
   await expect(tid(page, 'trip-save')).toBeVisible();
   await tid(page, 'trip-window-close').click();
-  await expect(tid(page, 'trip-discard-dialog')).toContainText(
-    'Änderungen an der Reise verwerfen?',
-  );
+  await expect(tid(page, 'trip-discard-dialog')).toContainText('Änderungen verwerfen?');
   await tid(page, 'trip-discard-dialog-cancel').click();
   await tid(page, 'trip-save').click();
   await expect(toastMessage(page)).toHaveText('Reise geändert');
