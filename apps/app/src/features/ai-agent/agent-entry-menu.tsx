@@ -36,6 +36,8 @@ export function EntryMenu(props: {
   item: HouseholdEntry;
   /** The card has the website as a button of its own. */
   websiteShown?: boolean;
+  /** The card has Google Maps as a button of its own: no "Route" beside it (review 03.12.). */
+  mapsShown?: boolean;
   /** A row of the list: the bookmark of an activity stands here. */
   inRow?: boolean;
   testID: string;
@@ -56,7 +58,8 @@ export function EntryMenu(props: {
       hint: online.hint,
     },
   ];
-  if (place && showsRoute(place)) options.push({ value: 'route', label: 'Route' });
+  if (place && showsRoute(place) && !props.mapsShown)
+    options.push({ value: 'route', label: 'Route' });
   if (website && !props.websiteShown) options.push({ value: 'website', label: 'Webseite' });
   if (props.inRow && item.kind === 'activity')
     options.push({

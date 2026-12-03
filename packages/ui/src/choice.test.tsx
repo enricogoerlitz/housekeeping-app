@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
+import { ThemeProvider } from './theme-context';
 
 const TABS = [
   { value: 'a', label: 'Alle' },
@@ -384,6 +385,23 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(items[1] as HTMLElement);
     expect(onChange).toHaveBeenCalledWith('delete');
+  });
+
+  it('spec 0075, AC-064: in "Wolke" the ⋯ sits on the same soft bubble as the other icon buttons', () => {
+    render(
+      <ThemeProvider themeId="wolke" mode="light">
+        <Menu
+          trigger="icon"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Chat"
+          options={[{ value: 'copy', label: 'Kopieren' }]}
+          onChange={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Mehr zum Chat' });
+    expect(trigger.style.borderTopLeftRadius).toBe('48% 55%');
+    expect(trigger.style.backgroundColor).toBe('rgb(248, 220, 227)');
   });
 
   it('spec 0069, AC-071: the icon of a card in the chat is 44 pt to tap', () => {

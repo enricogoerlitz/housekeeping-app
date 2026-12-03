@@ -17,7 +17,7 @@ import { type IconName } from './icons';
 import { menuKey } from './menu-keys';
 import { useHover } from './pointer';
 import { Icon, Text } from './primitives';
-import { ToneContext, useAreaColors, useTheme } from './theme-context';
+import { ToneContext, bubbleCorners, useAreaColors, useTheme } from './theme-context';
 import { chipRowStyle } from './chip-layout';
 import { ariaRef } from './hint';
 
@@ -434,6 +434,9 @@ export function Menu<T extends string>(props: MenuProps<T>) {
         style={(state) => {
           const { pressed, hovered, focused: hasFocus } = state as PressState;
           if (iconOnly) {
+            // Review 03.12.: in "Wolke" on the soft bubble of every icon button (spec 0058, REQ-004).
+            const bubble = bubbleCorners(theme);
+            const active = hover(hovered) || isOpen;
             return [
               {
                 width: iconSize,
@@ -441,9 +444,16 @@ export function Menu<T extends string>(props: MenuProps<T>) {
                 borderRadius: iconSize / 2,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: hover(hovered) || isOpen ? c.surfaceSunken : 'transparent',
+                backgroundColor: bubble
+                  ? active
+                    ? c.border
+                    : c.surfaceSunken
+                  : active
+                    ? c.surfaceSunken
+                    : 'transparent',
                 opacity: pressed ? 0.6 : 1,
               },
+              bubble ?? {},
               keyboardFocusRing(theme, hasFocus),
             ];
           }

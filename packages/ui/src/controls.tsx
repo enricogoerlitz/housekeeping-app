@@ -193,6 +193,8 @@ export interface IconButtonProps {
    * accent ring that breathes, for something running (dictation), never mistaken for "Senden".
    */
   variant?: 'plain' | 'soft' | 'filled' | 'live';
+  /** The symbol filled, e.g. the square of "Antwort anhalten" (review 03.12.). */
+  iconFilled?: boolean;
   size?: number;
   disabled?: boolean;
   color?: ColorToken;
@@ -298,7 +300,14 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
       ? { backgroundColor: theme.colors.border }
       : {},
   ];
-  const glyph = <Icon name={props.icon} size={Math.round(size * 0.52)} color={iconColor} />;
+  const glyph = (
+    <Icon
+      name={props.icon}
+      size={Math.round(size * (props.iconFilled ? 0.4 : 0.52))}
+      color={iconColor}
+      filled={props.iconFilled}
+    />
+  );
   const icon = (
     <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
       {variant === 'live' ? <Breathing>{glyph}</Breathing> : glyph}

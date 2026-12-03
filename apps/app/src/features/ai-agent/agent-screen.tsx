@@ -78,6 +78,7 @@ import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
 import { SearchIndexLine } from './search-index';
+import { ToBottomButton } from './to-bottom-button';
 import { useAgentChat } from './use-agent-chat';
 import { useChatSearches } from './use-chat-searches';
 
@@ -323,12 +324,23 @@ function AgentPage(props: { chatId: Id | undefined }) {
     onSend: submit,
   });
 
+  // Review 03.12.: a hint goes to the agent, a search without it: one excludes the other, the newer
+  // choice wins.
+  const chooseBadges = (next: AgentBadgeSlug[]) => {
+    setBadges(next);
+    if (next.length > 0) setSearchCommand(undefined);
+  };
+  const chooseSearch = (slug: AgentSearchSlug | undefined) => {
+    setSearchCommand(slug);
+    if (slug) setBadges([]);
+  };
+
   // AC-005: the badge and the cursor behind it in one tap, so iOS opens the keyboard too. A "/re"
   // typed meanwhile goes as in the slash menu (AC-006, click-through of step A).
   const pickBadge = (slug: AgentBadgeSlug) =>
     focusAfterChange(
       () => {
-        setBadges(addBadge(badges, slug));
+        chooseBadges(addBadge(badges, slug));
         setText((current) => withoutSlash(current, current.length).text);
       },
       () => input.current,
@@ -588,31 +600,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
           opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
       >
-        {/* REQ-015: back to the end of the chat, floating over its bottom edge; at the right, clear of
-            the buttons of the cards under it ("Absenden", AC-077). */}
-        {turns.length > 0 && !chatScroll.atBottom ? (
-          <View
-            pointerEvents="box-none"
-            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'flex-end' }}
-          >
-            <View
-              style={{
-                borderRadius: 22,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surfaceRaised,
-                boxShadow: theme.colors.shadowRaised,
-              }}
-            >
-              <IconButton
-                icon="arrow-down"
-                label="Nach unten"
-                onPress={() => chatScroll.toBottom()}
-                testID="agent-to-bottom"
-              />
-            </View>
-          </View>
-        ) : null}
+        <ToBottomButton
+          shown={turns.length > 0 && !chatScroll.atBottom}
+          onPress={() => chatScroll.toBottom()}
+        />
         {hasHints ? (
           <View
             style={{
@@ -636,7 +627,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             {editing !== undefined ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
-                  Nachricht bearbeiten – was danach kam, ersetzt die neue Antwort
+                  Nachricht bearbeiten – die Antworten danach werden ersetzt
                 </Text>
                 <Button
                   label="Abbrechen"
@@ -686,9 +677,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
             if (attachError) setAttachError(undefined);
           }}
           badges={badges}
-          onBadges={setBadges}
+          onBadges={chooseBadges}
           search={searchCommand}
-          onSearch={setSearchCommand}
+          onSearch={chooseSearch}
           attachments={attachments}
           onRemoveAttachment={(key) =>
             setAttachments((current) => current.filter((entry) => entry.key !== key))
@@ -713,10 +704,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
           inputRef={input}
           trailing={
             chat.busy ? (
+              // Review 03.12.: ■ like the chat apps, quiet: stopping is no main action.
               <IconButton
-                icon="x"
+                icon="square"
+                iconFilled
                 label="Antwort anhalten"
-                variant="filled"
+                variant="soft"
                 onPress={chat.stop}
                 testID="agent-stop"
               />

@@ -66,6 +66,18 @@ export function toastEdge(input: {
 }
 
 /**
+ * What stays free while the keyboard is open (review 03.12.): the field with the cursor, grown to the
+ * top of a bar kept clear (`useToastAvoid`) that holds it, e.g. "Nachricht bearbeiten" above the
+ * agent's field.
+ */
+export function keptFree(field: Band | undefined, avoided: readonly Band[]): Band | undefined {
+  if (!field) return undefined;
+  const around = avoided.filter((band) => band.top <= field.top && band.bottom >= field.bottom);
+  if (around.length === 0) return field;
+  return { top: Math.min(...around.map((band) => band.top)), bottom: field.bottom };
+}
+
+/**
  * How far above the bottom edge the toast stands while the keyboard is open (spec 0032, REQ-002):
  * 12 above the keyboard, unless the field with the cursor is there (an input bar right above the
  * keyboard such as "Was fehlt?"); then 8 above that field, if it fits below the top edge

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { keyboardToastBottom, toastBottom, toastEdge } from './toast-place';
+import { keptFree, keyboardToastBottom, toastBottom, toastEdge } from './toast-place';
 
 // A phone 844 high; the toast 48 high stands 95 above the bottom edge (tab bar and gap).
 const base = { bottom: 95, windowHeight: 844, toastHeight: 48, gap: 12 };
@@ -106,5 +106,27 @@ describe('keyboardToastBottom: the toast with the keyboard open (iPhone click-th
 
   it('no room above the field: on the keyboard as before', () => {
     expect(keyboardToastBottom({ ...open, field: { top: 30, bottom: 380 } })).toBe(342);
+  });
+});
+
+describe('keptFree: the field with the bar it stands in (spec 0075, AC-058)', () => {
+  it('the agent field with "Nachricht bearbeiten" above it: the whole bar stays free', () => {
+    const field = { top: 324, bottom: 374 };
+    expect(keptFree(field, [{ top: 260, bottom: 380 }])).toEqual({ top: 260, bottom: 374 });
+    expect(
+      keyboardToastBottom({
+        windowHeight: 714,
+        inset: 330,
+        toastHeight: 48,
+        field: keptFree(field, [{ top: 260, bottom: 380 }]),
+      }),
+    ).toBe(714 - 252);
+  });
+
+  it('a bar elsewhere, or none, leaves the field as it is', () => {
+    const field = { top: 324, bottom: 374 };
+    expect(keptFree(field, [{ top: 100, bottom: 150 }])).toEqual(field);
+    expect(keptFree(field, [])).toEqual(field);
+    expect(keptFree(undefined, [{ top: 260, bottom: 380 }])).toBeUndefined();
   });
 });

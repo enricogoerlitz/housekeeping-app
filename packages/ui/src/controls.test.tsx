@@ -253,6 +253,19 @@ describe('IconButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('spec 0075, AC-053: "Antwort anhalten" is a filled square on a quiet bubble, not the accent', () => {
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="square" iconFilled label="Antwort anhalten" variant="soft" />
+      </ThemeProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Antwort anhalten' });
+    const glyph = button.querySelector('svg');
+    expect(glyph?.getAttribute('fill')).not.toBe('none');
+    expect(glyph?.getAttribute('fill')).toBe(glyph?.getAttribute('stroke'));
+    expect(button.style.backgroundColor).not.toBe('');
+  });
+
   it('spec 0058, AC-008: in "Wolke" an icon button sits on a soft bubble', () => {
     render(
       <ThemeProvider themeId="wolke" mode="light">

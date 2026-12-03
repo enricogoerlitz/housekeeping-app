@@ -58,7 +58,7 @@ import {
   SheetSubmitContext,
   focusQuietly,
 } from './sheet-focus';
-import { keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
+import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
 import { useTitleFit } from './use-title-fit';
 import { createToastStore } from './toast-state';
 import { TopLayer } from './top-layer';
@@ -948,7 +948,7 @@ export function ToastHost() {
               : document.documentElement.clientHeight || height,
           inset: keyboard.inset,
           toastHeight: TOAST_MIN_HEIGHT,
-          field: focusedField() ?? measured.focused,
+          field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
         }),
       }
     : toastEdge({

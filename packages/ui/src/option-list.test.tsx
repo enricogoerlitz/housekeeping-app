@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OptionList } from './option-list';
+import { ThemeProvider } from './theme-context';
+import { getTheme, themeFamilies } from './themes';
 
 const OPTIONS = ['2', '4', '6'];
 
@@ -79,4 +81,50 @@ describe('OptionList (spec 0069, REQ-027)', () => {
     for (const radio of screen.getAllByRole('radio'))
       expect(parseInt(getComputedStyle(radio).minHeight, 10)).toBeGreaterThanOrEqual(44);
   });
+});
+
+describe('OptionList: the marks say what can be chosen (spec 0075, AC-062)', () => {
+  /** A colour as the browser writes it back into a style. */
+  const css = (color: string) => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = color;
+    return probe.style.backgroundColor;
+  };
+  const mark = (row: HTMLElement) => row.firstElementChild as HTMLElement;
+
+  for (const family of themeFamilies) {
+    for (const mode of ['light', 'dark'] as const) {
+      it(`${family.id} ${mode}: several answers are square checkboxes, one a round radio, both in the accent`, () => {
+        const accent = css(getTheme(family.id, mode).colors.accent);
+        const { unmount } = render(
+          <ThemeProvider themeId={family.id} mode={mode}>
+            <OptionList
+              label="Ernährung?"
+              options={['vegetarisch', 'vegan']}
+              multiple
+              value={['vegetarisch']}
+              onChange={vi.fn()}
+            />
+            <OptionList
+              label="Wie viele?"
+              options={['2', '4']}
+              multiple={false}
+              value={['4']}
+              onChange={vi.fn()}
+            />
+          </ThemeProvider>,
+        );
+        const box = mark(screen.getByRole('checkbox', { name: 'vegetarisch' }));
+        expect(parseFloat(box.style.borderTopLeftRadius)).toBeLessThanOrEqual(6);
+        expect(box.style.backgroundColor).toBe(accent);
+        const empty = mark(screen.getByRole('checkbox', { name: 'vegan' }));
+        expect(parseFloat(empty.style.borderTopLeftRadius)).toBeLessThanOrEqual(6);
+        const radio = mark(screen.getByRole('radio', { name: '4' }));
+        expect(radio.style.borderTopLeftRadius).toBe('13px');
+        expect(radio.style.borderTopColor).toBe(accent);
+        expect((radio.firstElementChild as HTMLElement).style.backgroundColor).toBe(accent);
+        unmount();
+      });
+    }
+  }
 });

@@ -90,6 +90,19 @@ export function matchBadges(query: string, chosen: readonly AgentBadgeSlug[]): A
   );
 }
 
+/**
+ * Review 03.12.: the row of the slash menu marked at first (Enter takes it): the first whose name
+ * begins with the slash word; "/rest" means "restaurant-suche", not "Ausgehen" found by its
+ * "Restaurants". Without one the first row.
+ */
+export function slashChoice(labels: readonly string[], query: string): number {
+  const wanted = fold(query.trim());
+  return Math.max(
+    0,
+    labels.findIndex((label) => fold(label).startsWith(wanted)),
+  );
+}
+
 /** The text without the slash word; the cursor stands where it was (AC-006). */
 export function takeSlash(text: string, slash: SlashQuery): { text: string; cursor: number } {
   const head = text.slice(0, slash.start);

@@ -6,6 +6,7 @@ import {
   matchBadges,
   matchSearches,
   messageLinks,
+  slashChoice,
   slashQuery,
   takeSearchCommand,
   takeSlash,
@@ -119,14 +120,15 @@ export function AgentInput(props: AgentInputProps) {
   const groups: { title: string; rows: SlashRow[] }[] = slash
     ? [
         {
-          title: 'Hinweis an den Agent',
+          // Review 03.12.: what a row does, said in the group's name.
+          title: 'Thema für den Agent',
           rows: matchBadges(slash.query, props.badges).map((badge) => ({
             ...badge,
             choose: taking(() => props.onBadges(addBadge(props.badges, badge.slug))),
           })),
         },
         {
-          title: 'Suchen ohne Agent',
+          title: 'Nur suchen, ohne Agent',
           rows: (features.aiRecipes ? matchSearches(slash.query) : []).map((entry) => ({
             ...entry,
             choose: taking(() => props.onSearch(entry.slug)),
@@ -138,7 +140,14 @@ export function AgentInput(props: AgentInputProps) {
   const menu = slash !== undefined && matches.length > 0 && props.editable;
   // REQ-009: the row the arrow keys stand on; another search word starts at the first again.
   const [marked, setMarked] = useState({ query: '', at: 0 });
-  const at = slash && marked.query === slash.query ? Math.min(marked.at, matches.length - 1) : 0;
+  const at = !slash
+    ? 0
+    : marked.query === slash.query
+      ? Math.min(marked.at, matches.length - 1)
+      : slashChoice(
+          matches.map((row) => row.label),
+          slash.query,
+        );
   const markedRow = useRef<HostInstance | null>(null);
   useEffect(() => {
     const row = markedRow.current as unknown as Partial<HTMLElement> | null;

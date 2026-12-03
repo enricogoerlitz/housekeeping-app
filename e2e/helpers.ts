@@ -974,6 +974,14 @@ export function deleteAiChatRow(id: string): void {
   sql(`delete from public.ai_chats where id = ${literal(id)};`);
 }
 
+/**
+ * Forgets the log of deleted chats of a test's own household (their conversations never were in
+ * Foundry), so `deleteTestHousehold` may delete it: `delete_household` waits for that log.
+ */
+export function forgetAiChatDeletions(householdId: string): void {
+  sql(`delete from private.ai_chat_deletions where household_id = ${literal(householdId)};`);
+}
+
 /** Deletes an account as postgres (profile and memberships go with it). */
 export function deleteAccount(id: string): void {
   sql(`delete from auth.users where id = ${literal(id)};`);

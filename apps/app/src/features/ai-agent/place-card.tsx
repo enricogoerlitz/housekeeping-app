@@ -26,11 +26,10 @@ import {
   toast,
   useTheme,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
-import { RouteSheet } from '@/features/restaurants/route-sheet';
 import { errorMessage } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -43,7 +42,7 @@ import { useAgentOpen } from './agent-open';
 // Spec 0066, REQ-006/REQ-007: one place the agent found in the web — the Google photo (never
 // stored), name, stars · price · kind, the open status, why it fits, "Speichern" through the app's
 // own write path. Spec 0069, REQ-014 and REQ-024: website and Google Maps when known, "Speichern und
-// einplanen" and "Route"; once saved it is a household entry with everything that can do.
+// einplanen"; once saved it is a household entry with everything that can do.
 
 /** The card's Google photo as it was loaded for this chat (agent-place-cards.tsx). */
 export interface CardPhoto {
@@ -124,6 +123,8 @@ function PlaceActions(props: {
   card: AgentCard;
   saved: HouseholdEntry | undefined;
   inRow?: boolean;
+  /** Heart and "Auswahl" of a saved place, after the gap: nothing before them moves. */
+  toggles?: ReactNode;
   testID: string;
 }) {
   const { card, saved, testID } = props;
@@ -132,10 +133,17 @@ function PlaceActions(props: {
   const openEntry = useAgentOpen();
   const save = useSavePlace(card);
   const [planning, setPlanning] = useState<Id | undefined>();
-  const [route, setRoute] = useState(false);
+  // Review 03.12.: "Öffnen" keeps the room of "Speichern", so the buttons beside it stay put.
+  const [slot, setSlot] = useState(0);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <View>
+      <View
+        style={{ minWidth: slot, alignItems: 'flex-start' }}
+        onLayout={(event) => {
+          const width = event.nativeEvent.layout.width;
+          setSlot((current) => Math.max(current, width));
+        }}
+      >
         {saved ? (
           <Button
             label="Öffnen"
@@ -159,6 +167,7 @@ function PlaceActions(props: {
         )}
       </View>
       <View style={{ flex: 1 }} />
+      {props.toggles}
       {mapsUrl ? (
         <IconButton
           icon="map-pin"
@@ -181,11 +190,13 @@ function PlaceActions(props: {
         <EntryMenu
           item={saved}
           websiteShown={websiteUrl !== undefined}
+          mapsShown={mapsUrl !== undefined}
           inRow={props.inRow}
           testID={`${testID}-more`}
         />
       ) : (
-        <Menu<'plan' | 'route'>
+        // Review 03.12.: no "Route" here, the map button beside it already leads there.
+        <Menu<'plan'>
           trigger="icon"
           icon="ellipsis"
           iconSize={44}
@@ -198,9 +209,8 @@ function PlaceActions(props: {
               disabled: online.disabled,
               hint: online.hint,
             },
-            ...(mapsUrl ? [{ value: 'route' as const, label: 'Route' }] : []),
           ]}
-          onChange={(action) => (action === 'plan' ? save(setPlanning) : setRoute(true))}
+          onChange={() => save(setPlanning)}
           testID={`${testID}-more`}
         />
       )}
@@ -211,7 +221,6 @@ function PlaceActions(props: {
           onClose={() => setPlanning(undefined)}
         />
       ) : null}
-      {route ? <RouteSheet restaurant={card} visible onClose={() => setRoute(false)} /> : null}
     </View>
   );
 }
@@ -313,7 +322,11 @@ export function PlaceCard(props: { card: AgentCard; photo: CardPhoto; testID: st
   );
 }
 
-/** The same place as a row of the list; `narrow`: the buttons stand under the text. */
+/**
+ * The same place as a row of the list; `narrow`: the buttons stand under the text. Review 03.12.:
+ * saving changes nothing in the line of the text: the heart has its room beside it already, on a
+ * phone it joins the buttons below; there the open status has a line of its own.
+ */
 export function PlaceRow(props: {
   card: AgentCard;
   photo: CardPhoto;
@@ -324,7 +337,18 @@ export function PlaceRow(props: {
   const theme = useTheme();
   const me = useCurrentMember();
   const saved = useSavedEntry(card);
-  const actions = <PlaceActions card={card} saved={saved} inRow testID={testID} />;
+  const toggles = saved ? (
+    <EntryToggles item={saved} isFavorite={saved.entry.favoriteOf.includes(me.id)} inRow />
+  ) : null;
+  const actions = (
+    <PlaceActions
+      card={card}
+      saved={saved}
+      inRow
+      toggles={narrow ? toggles : undefined}
+      testID={testID}
+    />
+  );
   return (
     <View testID={testID} style={{ padding: 8, paddingRight: 4, gap: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -344,16 +368,23 @@ export function PlaceRow(props: {
             </Text>
             {card.step ? <Badge label={card.step} tone="accent" /> : null}
           </Row>
-          <PlaceMeta card={card} testID={testID} openStatus />
+          <PlaceMeta card={card} testID={testID} openStatus={!narrow} />
+          {narrow && card.openStatus ? (
+            <Text variant="small" color="accent" numberOfLines={1} testID={`${testID}-open`}>
+              {card.openStatus}
+            </Text>
+          ) : null}
           {card.why ? (
             <Text variant="small" numberOfLines={2}>
               {card.why}
             </Text>
           ) : null}
         </View>
-        {saved ? (
-          <EntryToggles item={saved} isFavorite={saved.entry.favoriteOf.includes(me.id)} inRow />
-        ) : null}
+        {narrow ? null : (
+          <View style={{ minWidth: 44, alignItems: 'flex-end' }} testID={`${testID}-toggles`}>
+            {toggles}
+          </View>
+        )}
         {narrow ? null : actions}
       </View>
       {narrow ? <View style={{ paddingLeft: ROW_PHOTO + 12 }}>{actions}</View> : null}
