@@ -1,6 +1,6 @@
 import { parseAmount } from './amounts';
 import { defaultShoppingRuleFor, missingArticlesLabel, type CatalogHit } from './article-catalog';
-import { groupProblem } from './ingredient-groups';
+import { groupPath, groupProblem, isInGroup } from './ingredient-groups';
 import type { DraftArticle, IngredientDraft } from './ingredient-drafts';
 import { cuisineFacets, spellingFacets } from './recipe-list';
 import { matchSearchOrCreate, type SearchOrCreateResult } from './search-or-create';
@@ -654,7 +654,7 @@ function ingredientFromRow(
   const prepNote = collapse(row.prepNote);
   if (prepNote !== '') ingredient.prepNote = prepNote;
   if (row.variantId !== undefined) ingredient.variantId = row.variantId;
-  const group = row.group.trim();
+  const group = groupPath(row.group);
   if (group !== '') ingredient.group = group;
   return ingredient;
 }
@@ -1226,9 +1226,20 @@ export function renameVariant(draft: IngredientsDraft, id: Id, name: string): In
 }
 
 /**
- * Renames a group of ingredients in one part (spec 0074, AC-010): every row of `variantId`'s part
- * (undefined = for all variants; a row of a variant that is gone counts there) whose group is
- * `from`, written either way. An emptied name dissolves the group.
+ * The rows of a group and its subgroups in one part: `variantId`'s (undefined = for all variants;
+ * a row of a variant that is gone counts there).
+ */
+function inGroupOf(draft: IngredientsDraft, variantId: Id | undefined, group: string) {
+  const known = new Set(draft.variants.map((variant) => variant.id));
+  return (row: IngredientRow) =>
+    (row.variantId !== undefined && known.has(row.variantId) ? row.variantId : undefined) ===
+      variantId && isInGroup(row.group, group);
+}
+
+/**
+ * Renames a group of ingredients in one part (spec 0074, AC-010) and takes its subgroups along
+ * (spec 0077, AC-006); `from` and `to` are whole paths. The name of another group joins the two
+ * (AC-008), an emptied one dissolves the group.
  */
 export function renameIngredientGroup(
   draft: IngredientsDraft,
@@ -1236,19 +1247,68 @@ export function renameIngredientGroup(
   from: string,
   to: string,
 ): IngredientsDraft {
-  const known = new Set(draft.variants.map((variant) => variant.id));
-  const partOf = (row: IngredientRow) =>
-    row.variantId !== undefined && known.has(row.variantId) ? row.variantId : undefined;
-  const key = (group: string) => group.trim().toLocaleLowerCase('de');
-  const name = to.trim();
+  const inGroup = inGroupOf(draft, variantId, from);
+  const levels = groupPath(from).split('/').length;
   return {
     ...draft,
     rows: draft.rows.map((row) =>
-      partOf(row) === variantId && key(row.group) !== '' && key(row.group) === key(from)
-        ? { ...row, group: name }
+      inGroup(row)
+        ? {
+            ...row,
+            group: groupPath([to, ...groupPath(row.group).split('/').slice(levels)].join('/')),
+          }
         : row,
     ),
   };
+}
+
+/** Why the group cannot take the name `to`: a subgroup would get too deep or too long (AC-002). */
+export function renameGroupProblem(
+  draft: IngredientsDraft,
+  variantId: Id | undefined,
+  from: string,
+  to: string,
+): string | undefined {
+  const own = groupProblem(to);
+  if (own) return own;
+  const renamed = renameIngredientGroup(draft, variantId, from, to);
+  const below = renamed.rows
+    .filter((row, index) => row !== draft.rows[index])
+    .map((row) => groupProblem(row.group))
+    .find(Boolean);
+  return below && `Mit den Untergruppen: ${below}`;
+}
+
+/** "Gruppe löschen" (spec 0077, AC-007): the group with the ingredients of all its levels. */
+export function removeIngredientGroup(
+  draft: IngredientsDraft,
+  variantId: Id | undefined,
+  group: string,
+): IngredientsDraft {
+  const inGroup = inGroupOf(draft, variantId, group);
+  return { ...draft, rows: draft.rows.filter((row) => !inGroup(row)) };
+}
+
+/**
+ * "Rückgängig" of "Gruppe löschen": the rows `after` lacks go back behind the row they stood
+ * behind in `before`; everything changed since stays.
+ */
+export function restoreIngredientRows(
+  draft: IngredientsDraft,
+  before: IngredientsDraft,
+  after: IngredientsDraft,
+): IngredientsDraft {
+  const left = new Set(after.rows.map((row) => row.key));
+  const rows = [...draft.rows];
+  before.rows.forEach((row, index) => {
+    if (left.has(row.key) || rows.some((known) => known.key === row.key)) return;
+    const behind = before.rows
+      .slice(0, index)
+      .reverse()
+      .find((known) => rows.some((entry) => entry.key === known.key));
+    rows.splice(rows.findIndex((entry) => entry.key === behind?.key) + 1, 0, row);
+  });
+  return { ...draft, rows };
 }
 
 /** "Als Standard". */

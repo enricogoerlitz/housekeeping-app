@@ -606,6 +606,7 @@ const RECIPE_FIELDS = {
   rating: 'Bewertung',
   favorite_of: 'Favorit von',
   ingredients: 'Zutaten',
+  ingredient_groups: 'Gruppen der Zutaten',
   has_photo: 'Foto',
   unfinished: 'unfertig',
   description: 'Beschreibung',
@@ -638,6 +639,30 @@ const photoLabel = (args: Args) => booleanLabel(args.has_photo, 'mit Foto', 'ohn
 
 const kindMatches = (row: ToolRow, args: Args) =>
   args.kind === 'all' || (args.kind === 'collection') === (row.kind === 'collection');
+
+/**
+ * Spec 0077, AC-010: "Beilage/Kartoffelsalat: Kartoffeln, Essig" – each group as its whole path, as
+ * core groupPath and groupKey read it.
+ */
+function ingredientGroups(
+  ingredients: readonly ToolRow[],
+  names: ReadonlyMap<string, string>,
+): string[] {
+  const groups = new Map<string, { path: string; names: string[] }>();
+  for (const entry of ingredients) {
+    const path = (str(entry.group) ?? '')
+      .split('/')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join('/');
+    const name = names.get(String(entry.articleId));
+    if (!path || !name) continue;
+    const key = path.toLocaleLowerCase('de');
+    const group = groups.get(key) ?? { path, names: [] };
+    groups.set(key, { ...group, names: [...group.names, name] });
+  }
+  return [...groups.values()].map((group) => `${group.path}: ${group.names.join(', ')}`);
+}
 
 const listRecipes: ListTool = {
   label: 'Liest eure Rezepte',
@@ -731,6 +756,7 @@ const listRecipes: ListTool = {
                 .filter(Boolean),
             ),
           ],
+          ingredient_groups: ingredientGroups(ingredients, names),
           has_photo: Boolean(str(row.photo) ?? str(row.photo_path)),
           unfinished:
             row.kind === 'recipe' && ingredients.length === 0 && list(row.steps).length === 0,

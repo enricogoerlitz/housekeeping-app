@@ -154,7 +154,19 @@ angezeigt wird der Artikelname. In der Oberfläche heißt sie einfach „Zutat�
   Entscheidung 8); `articleId` ist Pflicht, einen eigenen Namen hat die Zutat nicht (Spec 0007,
   E2). Der Trigger `recipes_check_ingredients` lehnt Zutaten ohne Artikel des eigenen Haushalts ab
 - **Nicht verwenden:** Ingredient (allein), Zutatenzeile
-- **Siehe auch:** [Hinweis](#hinweis), [Zusatz](#zusatz)
+- **Siehe auch:** [Hinweis](#hinweis), [Zusatz](#zusatz), [Untergruppe](#untergruppe)
+
+### Untergruppe
+
+Eine Gruppe von Zutaten innerhalb einer anderen, z. B. „Waffeln“ in „Desserts“. Der ganze Name ist ein
+Pfad: „/“ trennt höchstens drei Ebenen („Desserts/Joghurt/Frozen“), zusammen höchstens 60 Zeichen
+(Spec 0077). Eine Gruppe gibt es nur, solange eine Zutat darin steht.
+
+- **Im Code:** `RecipeIngredient.group` hält den Pfad; `groupPath`, `groupIngredients` und
+  `IngredientGroup.subgroups` in `packages/core/src/ingredient-groups.ts`; Anzeige `FoldGroup`
+- **Nicht verwenden:** Kategorie, Abschnitt, Teilrezept
+- **Abgrenzung:** Eine [Variante](#variante) ist eine andere Fassung des Gerichts, eine
+  [Sammlung](#sammlung) verweist auf eigene Rezepte; Schritte haben keine Gruppen.
 
 ### Hinweis
 
