@@ -484,6 +484,9 @@ mit dem alten `agent-screen.tsx` 7 rot, danach alle grün).
   sie mit der ersten Seite zurück, die Nachricht vor dem Verweis trägt `continuedIn`. 2026.11.7 und der kommende Release
   fragen nicht danach und sehen einen Chat ohne die Karte (Test).
 - Ändern geht bis zur ersten Nachricht (`edit_handover`); Herkunft und „Angelegt“ ändert nur die App.
+- Bricht ein Ändern zwischen Anhängen und Löschen ab, stehen zwei Übergaben im Chat: Laden, die nächste Übergabe und das
+  Modell nehmen nur die neueste, das nächste Ändern und die erste Nachricht (ein Chat ohne Antwort) löschen die älteren.
+  Rezeptentwürfe zählen wie seit Aufgabe 8: ein Entwurf je Aufruf, `refine` mit Titel ersetzt genau diesen.
 - AC-040: 40 Anhänge zählen als langer Chat, auf Gerät und Server.
 - Echter Lauf (`tmp/handover/real.ts`, 3 Läufe, `gpt-6.1-terra`) mit Enricos `PROMPT.md`, 58 angelegten Rezepten, einer
   Anweisung „ab jetzt ohne beilage“ in Runde 4 und Trüffelöl nur in einer Antwort: der Prompt kommt als ein Stück im

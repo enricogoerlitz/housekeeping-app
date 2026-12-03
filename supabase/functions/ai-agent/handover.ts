@@ -12,6 +12,7 @@ import {
   handoverItem,
   handoverOf,
   handoverTranscript,
+  newestHandover,
   personTexts,
   proposedEntries,
   quotedInstructions,
@@ -107,7 +108,7 @@ export async function writeHandover(
   const texts = personTexts(items);
   // Nothing was said yet: there is nothing to hand over.
   if (!items.some(isPersonMessage)) throw new HttpError('invalid_request');
-  const entries = handoverEntries(proposedEntries(items), household, handoverOf(items[0]));
+  const entries = handoverEntries(proposedEntries(items), household, newestHandover(items));
   const made = await callFoundry(deps, {
     name: 'chat_handover',
     schema: HandoverModelSchema,
@@ -151,13 +152,28 @@ export async function changeHandover(
   texts: HandoverTexts,
 ): Promise<AgentHandover> {
   const items = await foundry.items(conversation, 'asc', 1);
-  const current = items.map(handoverOf).find(Boolean);
+  const current = newestHandover(items);
   if (!current || items.some(isPersonMessage)) throw new HttpError('invalid_request');
   const handover = AgentHandoverSchema.parse({ ...current, ...texts });
   await foundry.appendItems(conversation, [handoverItem(handover)]);
+  // Every one read before, also one an earlier edit left behind.
+  await deleteHandovers(foundry, conversation, items);
+  return handover;
+}
+
+async function deleteHandovers(foundry: Foundry, conversation: string, items: readonly unknown[]) {
   for (const item of items) {
     const { id } = item as { id?: unknown };
     if (handoverOf(item) && typeof id === 'string') await foundry.deleteItem(conversation, id);
   }
-  return handover;
+}
+
+/**
+ * Before the first message of a continued chat: handovers an edit left behind go, so the agent
+ * reads only the newest.
+ */
+export async function dropOlderHandovers(foundry: Foundry, conversation: string): Promise<void> {
+  const items = await foundry.items(conversation, 'asc', 1);
+  const handovers = items.filter((item) => handoverOf(item) !== undefined);
+  if (handovers.length > 1) await deleteHandovers(foundry, conversation, handovers.slice(0, -1));
 }

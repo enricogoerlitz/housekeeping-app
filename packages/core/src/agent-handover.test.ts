@@ -8,6 +8,7 @@ import {
   handoverItem,
   handoverOf,
   handoverTranscript,
+  newestHandover,
   nextChatTitle,
   personTexts,
   proposedEntries,
@@ -225,6 +226,20 @@ describe('what the person wrote', () => {
     expect(entries[3]).toEqual({ nr: 2, von: 'person', text: 'ab jetzt ohne Beilage' });
     expect(JSON.stringify(entries)).not.toContain('sources');
   });
+  it('two handovers left by a broken edit: only the newer one counts, its instructions once', () => {
+    const newer = { ...handover, task: 'Neuer Stand', instructions: ['nur noch vegan'] };
+    const items = [handoverItem(handover), handoverItem(newer), asked('Mit Reis')];
+    expect(newestHandover(items)).toEqual(newer);
+    expect(newestHandover([asked('x')])).toBeUndefined();
+    expect(personTexts(items)).toEqual([
+      { nr: 1, text: 'nur noch vegan' },
+      { nr: 2, text: 'Mit Reis' },
+    ]);
+    const entries = handoverTranscript(items);
+    expect(entries.filter((entry) => entry.von === 'app')).toHaveLength(1);
+    expect(entries[0]?.text).toContain('Neuer Stand');
+    expect(entries.filter((entry) => entry.nr !== undefined)).toHaveLength(2);
+  });
   it('the transcript of a continuation begins with what the last handover said', () => {
     const entries = handoverTranscript([handoverItem(handover), asked('Mit Reis')]);
     expect(entries.map((entry) => [entry.nr, entry.von])).toEqual([
@@ -274,6 +289,35 @@ describe('what was created and what is open (AC-036)', () => {
       { kind: 'recipe', name: 'Curry rot (Henssler)' },
       { kind: 'restaurant', name: 'Nobelhart' },
       { kind: 'activity', name: 'Zoo' },
+    ]);
+  });
+  it('spec 0075, REQ-017: a draft changed by its title replaces that one, ten drafts of one answer all count', () => {
+    const changed = call(
+      'draft_recipe',
+      'g',
+      { wish: 'mit Reis', refine: 'Lasagne (Henssler)' },
+      { shown: true, draft: { title: 'Lasagne mit Reis (Henssler)' }, sources: [] },
+    );
+    const ten = Array.from({ length: 10 }, (_, n) =>
+      drafted(`t${n}`, `Gericht ${n} (Henssler)`),
+    ).flat();
+    const several = call(
+      'draft_recipe',
+      'h',
+      {},
+      { drafts: [{ draft: { title: 'Erstes' } }, { draft: { title: 'Zweites' } }] },
+    );
+    expect(
+      proposedEntries([...items, ...changed, ...ten, ...several]).map(({ name }) => name),
+    ).toEqual([
+      'Curry (Henssler)',
+      'Curry rot (Henssler)',
+      'Nobelhart',
+      'Zoo',
+      'Lasagne mit Reis (Henssler)',
+      ...Array.from({ length: 10 }, (_, n) => `Gericht ${n} (Henssler)`),
+      'Erstes',
+      'Zweites',
     ]);
   });
   it('AC-036: names and ids are the household’s; the rest is open', () => {

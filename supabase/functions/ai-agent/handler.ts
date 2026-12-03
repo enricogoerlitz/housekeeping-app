@@ -9,7 +9,7 @@
 import {
   continuedItem,
   handoverItem,
-  handoverOf,
+  newestHandover,
   nextChatTitle,
 } from '../_shared/agent-handover.gen.ts';
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
@@ -71,7 +71,7 @@ import {
   runPhotosTool,
   type CardContext,
 } from './proposals.ts';
-import { changeHandover, writeHandover } from './handover.ts';
+import { changeHandover, dropOlderHandovers, writeHandover } from './handover.ts';
 import { runSearchTool, SEARCH_TOOLS } from './search.ts';
 import { runReadPageTool, searchedUrls } from './read-page.ts';
 import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
@@ -457,7 +457,7 @@ async function loadPage(
   const photos = read.reduce((sum, message) => sum + (message.attachments ?? 0), 0);
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
   const long = before === undefined && (next !== undefined || longChat(read.length, chars, photos));
-  const handover = shows.handover ? shown.map(handoverOf).filter(Boolean).at(-1) : undefined;
+  const handover = shows.handover ? newestHandover(shown) : undefined;
   return {
     messages: messagesFromItems(shown, { ...messageOptions(shows), ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
@@ -709,6 +709,8 @@ async function prepareTurn(
           input.regenerate,
         );
       await closeOpenCalls(foundry, chat.conversation_id);
+      // Spec 0075, REQ-018: only a chat without an answer may hold a handover being edited.
+      if (chat.response_ids.length === 0) await dropOlderHandovers(foundry, chat.conversation_id);
     } catch (error) {
       await endAnswer(client, chat.id, token);
       throw error;

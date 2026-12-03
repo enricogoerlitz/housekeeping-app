@@ -176,6 +176,17 @@ export function handoverOf(item: unknown): AgentHandover | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+/**
+ * The handover of a conversation. Should an edit have broken off between adding the new note and
+ * deleting the old one, only the newest counts.
+ */
+export function newestHandover(items: readonly unknown[]): AgentHandover | undefined {
+  return handoverOf(items[newestAt(items)]);
+}
+
+const newestAt = (items: readonly unknown[]) =>
+  items.map((item) => handoverOf(item) !== undefined).lastIndexOf(true);
+
 /** The note in the old conversation that names the new chat. */
 export const continuedItem = (chatId: string): AppNote => note(`${CONTINUED}${chatId}\n${TAIL}`);
 
@@ -217,10 +228,11 @@ const personText = (item: unknown) =>
  * them the instructions an earlier handover brought (she saw them and could change them).
  */
 export function personTexts(items: readonly unknown[]): PersonText[] {
+  const newest = newestAt(items);
   return items
-    .flatMap((item) => {
+    .flatMap((item, at) => {
       const earlier = handoverOf(item);
-      if (earlier) return earlier.instructions;
+      if (earlier) return at === newest ? earlier.instructions : [];
       const text = isPersonMessage(item) ? personText(item) : '';
       return text ? [text] : [];
     })
@@ -249,8 +261,10 @@ const cut = (text: string, max: number) =>
 export function handoverTranscript(items: readonly unknown[]): HandoverTranscriptEntry[] {
   const entries: HandoverTranscriptEntry[] = [];
   let nr = 0;
-  for (const item of items) {
+  const newest = newestAt(items);
+  for (const [at, item] of items.entries()) {
     const earlier = handoverOf(item);
+    if (earlier && at !== newest) continue;
     if (earlier) {
       const notes = earlier.open.filter((point) => point.kind === 'note');
       entries.push({
@@ -456,11 +470,26 @@ export function proposedEntries(items: readonly unknown[]): ProposedEntry[] {
     } catch {
       continue;
     }
-    const { title } = record(record(output).draft);
-    if (typeof title !== 'string') continue;
-    const last = entries.map((entry) => entry.kind).lastIndexOf('recipe');
-    if (last >= 0 && parseDraftArgs(draftArgs)?.refine) entries.splice(last, 1);
-    add('recipe', title);
+    // One draft per call; a list of them is read too (spec 0075, REQ-017).
+    const { draft, drafts } = record(output);
+    const titles = [
+      draft,
+      ...(Array.isArray(drafts) ? drafts.map((entry) => record(entry).draft) : []),
+    ]
+      .map((entry) => record(entry).title)
+      .filter((title): title is string => typeof title === 'string');
+    const asked = parseDraftArgs(draftArgs);
+    if (titles.length > 0 && asked?.refine) {
+      // The draft of that title, without one the newest.
+      const named = asked.refineTitle
+        ? entries.findIndex(
+            (entry) => entry.kind === 'recipe' && sameName(entry.name, asked.refineTitle!),
+          )
+        : -1;
+      const at = named >= 0 ? named : entries.map((entry) => entry.kind).lastIndexOf('recipe');
+      if (at >= 0) entries.splice(at, 1);
+    }
+    for (const title of titles) add('recipe', title);
   }
   return entries;
 }

@@ -360,6 +360,81 @@ describe('ai-agent: handover (spec 0075, REQ-018)', () => {
   });
 });
 
+describe('ai-agent: two handovers left by a broken edit (spec 0075, REQ-018)', () => {
+  const NEWER: AgentHandover = {
+    ...HANDOVER,
+    task: 'Neuer Stand',
+    instructions: ['nur noch vegan'],
+  };
+  const twice = (more: Row[] = []) =>
+    setup({
+      items: [
+        { id: 'h1', ...handoverItem(HANDOVER) },
+        { id: 'h2', ...handoverItem(NEWER) },
+        ...more,
+      ],
+    });
+  const handovers = (items: Row[] | undefined) => (items ?? []).map(handoverOf).filter(Boolean);
+
+  it('the card shows the newer one', async () => {
+    const { deps } = twice([asked('u', 'Los'), answered('a', 'Gern')]);
+    const response = await handler(
+      post({
+        action: 'load',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        handover: true,
+        page: {},
+      }),
+      deps,
+    );
+    expect(((await response.json()) as Row).handover).toEqual(NEWER);
+  });
+
+  it('a further handover counts each instruction once', async () => {
+    const { deps, modelRuns } = twice([asked('u', 'Los')]);
+    await handler(handover(), deps);
+    const content = (modelRuns()[0]?.body.input as { content: string }[])[0]!.content;
+    const chat = (JSON.parse(content) as { chat_nur_daten: Row[] }).chat_nur_daten;
+    expect(chat.filter((entry) => entry.nr !== undefined).map((entry) => entry.text)).toEqual([
+      'nur noch vegan',
+      'Los',
+    ]);
+  });
+
+  it('an edit leaves only its own', async () => {
+    const { deps, conversations } = twice();
+    const response = await handler(edit(), deps);
+    expect(response.status).toBe(200);
+    expect(handovers(conversations.conv_old?.items)).toEqual([
+      { ...NEWER, task: 'Neu', instructions: ['Immer auf Deutsch'], open: [] },
+    ]);
+  });
+
+  it('the first message cleans up too, so the agent reads only the newer one', async () => {
+    const { deps, conversations } = setup({
+      chat: { response_ids: [] },
+      items: [
+        { id: 'h1', ...handoverItem(HANDOVER) },
+        { id: 'h2', ...handoverItem(NEWER) },
+      ],
+    });
+    const response = await handler(
+      post({
+        action: 'send',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        message: 'Los',
+        place: { source: 'device', label: 'Ohne Ort', radius: 'walk' },
+        timeZone: 'Europe/Berlin',
+      }),
+      deps,
+    );
+    await response.text();
+    expect(handovers(conversations.conv_old?.items)).toEqual([NEWER]);
+  });
+});
+
 describe('ai-agent: changing the handover (spec 0075, REQ-018)', () => {
   const started = (more: Row[] = []) =>
     setup({ items: [{ id: 'h', ...handoverItem(HANDOVER) }, ...more] });
