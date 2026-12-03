@@ -74,6 +74,59 @@ for (const viewport of [undefined, { width: 1440, height: 900 }]) {
   });
 }
 
+const MARKDOWN = `## Wochenplan
+
+Das ist **fett**, *kursiv*, ~~alt~~ und \`a < b\`.
+
+24. Dezember: Linsen-Dal
+    - mit Reis
+      - und Koriander
+26. Dezember: Ofengemüse
+
+> Tipp: *kalt* stellen
+
+---
+
+\`\`\`
+let a = b + 1;
+\`\`\`
+
+### Einkauf
+
+- [ ] Milch
+- [x] Brot`;
+
+test('AC-046: headings, lists, marks, code, quote and rule show without a Markdown sign; 24. and 26. keep their numbers', async ({
+  page,
+}) => {
+  await answer(page, MARKDOWN);
+  const text = tid(page, 'agent-turn-1-text');
+  await expect(text.getByRole('heading', { name: 'Wochenplan' })).toBeVisible();
+  await expect(text.getByRole('heading', { name: 'Einkauf' })).toBeVisible();
+  const shown = (await text.textContent()) ?? '';
+  expect(shown).not.toMatch(/#|\*|~~|`|^>|---|\[[ x]\]/m);
+  for (const marker of ['24.', '26.'])
+    await expect(text.getByText(marker, { exact: true })).toBeVisible();
+  await expect(text.getByText('25.', { exact: true })).toHaveCount(0);
+  await expect(text.getByText('und Koriander', { exact: true })).toBeVisible();
+  // Bold is the theme's strong face: its own family, or a weight in the themes without one.
+  const face = (word: string) =>
+    text.getByText(word, { exact: true }).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return `${style.fontFamily} ${style.fontWeight}`;
+    });
+  expect(await face('fett')).not.toBe(await face('kursiv'));
+  await expect(text.getByText('kursiv', { exact: true })).toHaveCSS('font-style', 'italic');
+  await expect(text.getByText('alt', { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
+  await expect(text.locator('[data-testid$="-code"]')).toContainText('let a = b + 1;');
+  await expect(text.locator('[data-testid$="-rule"]')).toHaveCount(1);
+  expect(shown).toContain('☐ Milch');
+  expect(shown).toContain('☑ Brot');
+});
+
 test('AC-047: on the phone a table scrolls sideways inside itself, never the page; numbers align', async ({
   page,
 }) => {
@@ -138,6 +191,30 @@ test('AC-049: HTML stays text and a foreign picture is only a link', async ({ pa
   await expect(text.locator('img')).toHaveCount(0);
   await expect(text.getByRole('link', { name: 'Foto' })).toBeVisible();
   expect(requests.filter((url) => url.includes('boese.example'))).toEqual([]);
+});
+
+test('AC-049: only https is a link; a huge broken answer shows and the app goes on', async ({
+  page,
+}) => {
+  await answer(
+    page,
+    '[sicher](https://gut.example/) [alt](http://alt.example/) [code](javascript:alert(1))',
+  );
+  const text = tid(page, 'agent-turn-1-text');
+  await expect(text.getByRole('link')).toHaveCount(1);
+  await expect(text.getByRole('link', { name: 'sicher' })).toBeVisible();
+
+  await tid(page, 'agent-input').fill('Noch einmal');
+  await tid(page, 'agent-send').click();
+  await pushEvents(page, 1, [
+    { type: 'text', delta: '**a '.repeat(4_000) },
+    { type: 'text', delta: `${'> '.repeat(2_000)}|x|\n${'|-'.repeat(2_000)}` },
+    { type: 'done' },
+  ]);
+  await endStream(page, 1);
+  await expect(tid(page, 'agent-turn-3-copy')).toBeVisible();
+  await tid(page, 'agent-input').fill('Geht noch');
+  await expect(tid(page, 'agent-input')).toHaveValue('Geht noch');
 });
 
 test('AC-050: a larger text size of the browser enlarges question and answer', async ({ page }) => {
