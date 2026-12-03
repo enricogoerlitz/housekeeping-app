@@ -136,6 +136,9 @@ test.describe('the highlight stays with the origin (REQ-003)', () => {
     );
     await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-selected', 'true');
     await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, 'back-label')).toHaveText('Kalender');
+    await tid(page, 'back').click();
+    await expect(tid(page, 'calendar-screen')).toBeVisible();
     // Spec 0070: activities live in "Erleben" now, no longer under "Verwalten".
     await open(page, `/erleben?ansicht=aktivitaeten&aktivitaet=${seedIds['act-bouldern']}`);
     await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'true');

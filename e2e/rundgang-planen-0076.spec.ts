@@ -162,6 +162,52 @@ test('AC-016, AC-017, AC-020: a recipe from the web with two variants: planned, 
   await expect(toastMessage(page)).toHaveText('3 Artikel auf der Liste');
 });
 
+test('AC-023: "Rezeptzutaten übernehmen" counts each variant of a chosen recipe', async ({
+  page,
+}) => {
+  await start(page);
+  await page.goto('/?fenster=rezeptzutaten');
+  const sheet = tid(page, 'pantry-check-sheet');
+  await sheet.getByRole('button', { name: /^Lasagne/ }).click();
+
+  // The default variant with the recipe's portions is preset, in step 1 already.
+  const chosen = tid(page, 'pick-without-day');
+  const counter = (part: 'value' | 'plus' | 'minus') =>
+    chosen.locator(`[data-testid*="-variant-"][data-testid$="-${part}"]`);
+  await expect(counter('value')).toHaveText(['2', '0']);
+  await expect(counter('value').nth(1)).toBeInViewport();
+  await expect(chosen).toContainText('Fleisch');
+  await expect(chosen).toContainText('Vegetarisch');
+  await counter('plus').nth(1).click();
+  await counter('plus').nth(1).click();
+  await expect(counter('value')).toHaveText(['2', '2']);
+  await expect(chosen).toContainText('4 Portionen');
+
+  await tid(page, 'pc-next').click();
+  await expect(sheet).toContainText('Was brauchst du wirklich?');
+  await expect(sheet.getByText('Lasagneplatten Test', { exact: true })).toHaveCount(1);
+  await expect(sheet).toContainText('400 g');
+  await expect(sheet).toContainText('300 g');
+  await expect(sheet).toContainText('250 g');
+
+  // Back in step 1 the counters are as left; with "Fleisch" at 0 only the vegetarian one remains.
+  await tid(page, 'pc-back').click();
+  await counter('minus').nth(0).click();
+  await counter('minus').nth(0).click();
+  await expect(counter('value')).toHaveText(['0', '2']);
+  await tid(page, 'pc-next').click();
+  await expect(sheet).toContainText('Linsenhack Test');
+  await expect(sheet).not.toContainText('Rinderhack Test');
+
+  // No portion at all is no dish; deselected, the recipe shows no counters.
+  await tid(page, 'pc-back').click();
+  await counter('minus').nth(1).click();
+  await counter('minus').nth(1).click();
+  await expect(tid(page, 'pc-next')).toBeDisabled();
+  await chosen.getByRole('checkbox', { name: /^Lasagne/ }).click();
+  await expect(counter('value')).toHaveCount(0);
+});
+
 test('AC-018, AC-019: the "Auswahl" in the calendar; a tap plans and takes it out, "Rückgängig" brings it back', async ({
   page,
 }) => {
