@@ -203,7 +203,7 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [x] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
 - [x] 6. Anhänge (AC-025–AC-028)
 - [x] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
-- [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
+- [x] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
 
 ## Nachtrag 03.12.2026 (Enrico, freigegeben): Im neuen Chat weitermachen
@@ -394,7 +394,7 @@ rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-age
 - AC-027: „Noch eins“ steht am Handy nach einem einzelnen Foto. iOS öffnet die Kamera nicht von selbst; die Kamera selbst
   gibt es im Simulator nicht.
 - AC-028: PDF mit Symbol und Name; nach dem Neuladen steht nur „2 Anhänge“, weil Foundry die Dateien nicht zurückgibt.
-- OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8).
+- ~~OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht~~ – erledigt mit Aufgabe 8.
 
 **Aufgabe 7 (03.12.2026).** Tests: `rundgang-agent-desktop-0075.spec.ts` (3, alle vorher rot), `split-handle.test.tsx` (5).
 
@@ -435,6 +435,36 @@ dunkel; dazu `rundgang-agent-handy-0075.spec.ts` (5) und Unit-Tests, alle zuerst
   der Seite und beim Abmelden.
 - Gezogene Links lädt der Server nicht mehr: nur Adressen mit Bildendung und ein gezogenes Bild selbst. Alles andere wird Text,
   auch ein Bild, das in einem Link steckt (ändert Spec 0069 REQ-013).
+
+**Aufgabe 8 (03.12.2026).** `draft_recipe` nimmt die Nummern seiner Fotos (`photos`, ab 1; je Rezept höchstens 4, ein Foto
+für mehrere Rezepte), `refine` den Titel des Entwurfs, `check_existing` („nicht prüfen“), `dish_photos` und `image` (Bild nur
+auf Wunsch: 0 aus der Beschreibung, sonst das Foto als Vorlage, nur eins aus `dish_photos`). Zehn Aufrufe laufen in einer
+Runde gleichzeitig (Grenze je Runde 10, je Antwort 20), der elfte bekommt `too_many_calls` und der Agent bietet an
+weiterzumachen. Die Vorgaben der Sitzung schreibt der Agent in jeden Wunsch; der Entwurf setzt sie vor seine eigenen Regeln
+(Zusatz im Titel, Schlagwort wörtlich, Beilagen als Gruppen). Im Chat hat jeder Entwurf sein eigenes Bild; ein im Chat
+genommenes Foto gilt nur, wenn die Antwort einen Entwurf hat. Ältere Apps bekommen den Entwurf ohne Bildwunsch.
+Tests: `agent-proposals.test.ts` (3, rot gezeigt), `handler.test.ts` (5, rot gezeigt), `rundgang-agent-bearbeiten-0069.spec.ts`
+(Bild nur beim Entwurf mit Wunsch, aus dem geschickten Foto).
+
+- AC-031, mit dem Henssler-Prompt und den zehn Fotos IMG_8715, 8717–8725 (echter Agent, Entwürfe über `gpt-6.1-terra`):
+  zehn Entwürfe in 39,5 s (erster Text 4,6 s, längster Entwurf 23 s), je Aufruf genau sein Foto. Je Rezept: Zusatz
+  „(Henssler)“ 10/10, Schlagwort „Henssler“ 10/10, Beilage 10/10 (z. B. Schnitzel mit Kartoffel- und Gurkensalat, Rouladen
+  mit Rotkohl und Salzkartoffeln, je als Gruppe), vegetarische Variante 10/10 (Zürcher Geschnetzeltes als vier Varianten
+  Kalb/Pilze × Rösti/Reis; seitdem sagt der Entwurf „Beilagen sind Gruppen, nie Varianten“). Mengen: 99 Zutaten der Bücher
+  verglichen, keine fehlt, keine falsch (die zwei Abweichungen des Vergleichs sind gleich: „2 Kalbsschnitzel à 150 g“ = 300 g,
+  6 Zwiebeln auf drei Zeilen verteilt). Portionen wie im Buch; die Zeit ist oft länger als im Buch (Beilagen dazu).
+  Kosten: Agent 0,02 $, zehn Entwürfe 0,25 $.
+- AC-032: zwei Hälften einer Seite (Wildgulasch) und ein YumYum-Foto mit zwei Rezepten → drei Entwürfe aus Foto [1, 2], [3],
+  [3]. Ohne den Satz „Foto 1 und 2 gehören zusammen“ ebenso, nur legte der Agent das Wildgulasch nicht an, weil es „Gulasch“
+  schon gibt, und fragte (gewollt). YumYum, sechs Fotos mit sieben Rezepten: sieben Entwürfe mit „(YamYam)“; „die
+  Pekingsuppe bitte für 2“ ändert genau diesen Entwurf.
+- AC-033: „mit Bild nach der Vorlage“ und ein Gerichtfoto → Bild aus dem Foto, beim Anlegen Titelbild (am Handy-Viewport gegen
+  die lokale Function geprüft). AC-034: dasselbe mit einer Seite nur aus Text → Bild aus der Beschreibung (`dish_photos` leer,
+  vorher wählte der Agent einmal die Textseite). AC-035: ohne Wort vom Bild kein Bild (je 2 Läufe). Schickt die Person Fotos
+  und sagt nur „mach ein Bild dazu“, fragt der Agent, ob nach ihrem Foto.
+- Weitermachen ohne Anhang („mach mit dem anderen Rezept auf dem Foto weiter“): Foundry gibt die Fotos nicht zurück, der
+  Agent liest sie selbst aus dem Chat und schreibt Zutaten und Schritte in den Wunsch (`photos_only_in_chat`); im Test alle
+  Zutaten richtig. Grenze: 2.000 Zeichen Wunsch, ein sehr langes Rezept wird dort gekürzt (OFFEN).
 
 **Aufgabe 9, Übergabe (03.12.2026).** Rot zuerst: `agent-handover.test.ts` (26, Modul fehlte), `handover.test.ts` der
 Function (14), `agent-handover.backend.test.ts` (5), `rundgang-agent-uebergabe-0075.spec.ts` (8 Fälle, Handy und Desktop;

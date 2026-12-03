@@ -15,7 +15,13 @@ import {
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import { createRefusalFilter, isPersonMessage, pageHost } from '../_shared/agent-shield.gen.ts';
 import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
-import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
+import {
+  agentCallKey,
+  agentStepKey,
+  storedToolStep,
+  toolLabel,
+  type ToolEntity,
+} from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
   AGENT_PAGE_MESSAGES,
@@ -29,6 +35,7 @@ import {
   createSseParser,
   enrichmentFromHits,
   functionOutput,
+  legacyExtra,
   longChat,
   mergeCards,
   messagesFromItems,
@@ -49,9 +56,11 @@ import { HttpError } from '../_shared/errors.ts';
 import { handleRequest } from '../_shared/http.ts';
 import { requireMember } from '../_shared/membership.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
+import { cardNote, forgetNudge, missesCard } from './card-nudge.ts';
 import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
   CARD_TOOLS,
+  draftTitled,
   lastDraft,
   personMessages,
   runCardTool,
@@ -92,12 +101,22 @@ const STARTED_LABEL: Record<string, string> = {
 const CARD_ONLY = new Set([
   'show_suggestions',
   'propose_actions',
+  'propose_changes',
   'make_image',
   'show_entities',
   'change_recipe',
   'fill_week',
   SURVEY_TOOL,
 ]);
+/** Reads whose entries show as cards (card-nudge.ts). */
+const ENTRY_READS = new Set([
+  'list_recipes',
+  'list_restaurants',
+  'list_activities',
+  'search_household',
+]);
+/** Cards the model tries again when nothing was shown. */
+const RETRIED = new Set(['propose_changes', 'show_entities']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
@@ -393,12 +412,17 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-type Shows = Pick<Extract<AgentRequest, { action: 'load' }>, 'blocks' | 'surveys' | 'handover'>;
+type Shows = Pick<
+  Extract<AgentRequest, { action: 'load' }>,
+  'blocks' | 'surveys' | 'full' | 'handover'
+>;
 
 /** What the app that asks can show. */
 const messageOptions = (shows: Shows) => ({
   toolStep: (...call: Parameters<typeof storedToolStep>) =>
     storedSearchStep(...call) ?? storedToolStep(...call),
+  stepKey: agentStepKey,
+  ...(shows.full ? { full: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -719,9 +743,34 @@ async function streamTurn(
   input: AgentSendRequest,
   prepared: PreparedTurn,
   signal: AbortSignal,
-  emit: (event: AgentStreamEvent) => void,
+  send: (event: AgentStreamEvent) => void,
 ): Promise<AgentStreamEvent> {
   const { chat } = prepared;
+  // What the answer shows so far; while nudged (card-nudge.ts) the model's text is not for her.
+  const shown = {
+    text: '',
+    cards: false,
+    places: false,
+    entries: false,
+    proposal: false,
+    nudged: false,
+  };
+  // The text of a further run begins a new paragraph, as it does when the chat is loaded.
+  let newRun = false;
+  const emit = (event: AgentStreamEvent) => {
+    if (event.type === 'text') {
+      if (shown.nudged) return;
+      if (newRun && shown.text) event = { ...event, delta: `\n\n${event.delta}` };
+      newRun = false;
+      shown.text += event.delta;
+    }
+    if (event.type === 'extra') {
+      shown.cards = true;
+      shown.proposal ||= event.extra.kind !== 'entities' && event.extra.kind !== 'images';
+    }
+    if (event.type === 'cards') shown.places = true;
+    send(event);
+  };
   if (prepared.created) emit({ type: 'chat', chatId: chat.id, title: prepared.created.title });
   const web: AgentStep = {
     id: 'web',
@@ -767,14 +816,18 @@ async function streamTurn(
   let lastResponse: string | undefined;
   // One step row per tool call (REQ-008), numbered in the order the model starts them.
   const stepOf = new Map<string, string>();
+  let steps = 0;
   const stepFor = (callId: string) => {
     let id = stepOf.get(callId);
     if (!id) {
-      id = `t${stepOf.size + 1}`;
+      steps += 1;
+      id = `t${steps}`;
       stepOf.set(callId, id);
     }
     return id;
   };
+  // Spec 0069, AC-012: another page of the same query goes on in the same row.
+  const rowOf = new Map<string, string>();
   let callsRun = 0;
   // Preview 28.11.: a household read of this answer, by tool and arguments, is made once.
   const reads = new Map<string, { stepId: string; output: Promise<string> }>();
@@ -782,18 +835,28 @@ async function streamTurn(
     UNCACHED.has(name) ? undefined : agentCallKey(name, args);
   const cardContext: CardContext = {
     message: input.message,
-    emit: (extra) => emit({ type: 'extra', extra }),
+    emit: (extra) => {
+      const shown = input.full ? extra : legacyExtra(extra);
+      if (shown) emit({ type: 'extra', extra: shown });
+      return shown !== undefined;
+    },
     made: { image: false, images: false },
   };
-  let draftOfAnswer: RecipeDraftReply | undefined;
-  const previousDraft = async () =>
-    draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
+  // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
+  const lastMatches = new Map<string, readonly ToolEntity[]>();
+  /** Newest first. */
+  const draftsOfAnswer: RecipeDraftReply[] = [];
+  const previousDraft = async (title?: string) => {
+    const made = draftTitled(draftsOfAnswer, title) ?? (title ? undefined : draftsOfAnswer[0]);
+    return made ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1), title);
+  };
   let shieldRetries = 0;
   // Spec 0069, REQ-016: what read_page may read, and the pages whose text went into the last run.
   const searched = new Set<string>();
   let pagesAsked = 0;
   const readPages = new Map<string, string>();
   for (let roundNo = 0; roundNo < MAX_TOOL_ROUNDS; roundNo += 1) {
+    newRun = true;
     const round = await streamRound({
       foundry,
       conversation: chat.conversation_id,
@@ -809,6 +872,10 @@ async function streamTurn(
           stepOf.set(callId, earlier.stepId);
           return;
         }
+        const query = UNCACHED.has(name) ? undefined : agentStepKey(name, args);
+        const row = query === undefined ? undefined : rowOf.get(query);
+        if (row) stepOf.set(callId, row);
+        else if (query !== undefined) rowOf.set(query, stepFor(callId));
         emit({
           type: 'step',
           step: {
@@ -860,6 +927,16 @@ async function streamTurn(
     // UI tools close at once without a model run; household tools answer and the model runs on.
     const outputs: unknown[] = [];
     const dataCalls: FunctionCall[] = [];
+    const entityCalls: FunctionCall[] = [];
+    const again: unknown[] = [];
+    // Spec 0069, REQ-006: a card that came to nothing goes back to the model, or the person would
+    // read "Hier zum Übernehmen" without a card.
+    const answered = (call: FunctionCall, output: string) =>
+      (RETRIED.has(call.name) && !output.includes('"shown":true') ? again : outputs).push({
+        type: 'function_call_output',
+        call_id: call.callId,
+        output,
+      });
     for (const call of round.calls) {
       if (call.name === 'show_suggestions') {
         const parsed = parseSuggestionsArgs(call.args);
@@ -893,11 +970,8 @@ async function streamTurn(
           output: await runChangeTool(client, chat.household_id, call, cardContext.emit),
         });
       } else if (call.name === 'show_entities') {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: await runEntitiesTool(client, chat.household_id, call, cardContext.emit),
-        });
+        // After the lists of the same round: `all_from` may name one of them.
+        entityCalls.push(call);
       } else if (call.name === SURVEY_TOOL) {
         outputs.push({
           type: 'function_call_output',
@@ -905,11 +979,7 @@ async function streamTurn(
           output: runSurveyTool(call, emit, input.surveys === true),
         });
       } else if (CARD_TOOLS.has(call.name)) {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: runCardTool(call, cardContext),
-        });
+        answered(call, runCardTool(call, cardContext));
       } else {
         dataCalls.push(call);
       }
@@ -927,7 +997,9 @@ async function streamTurn(
       return { key, repeat: false, index: fresh - 1 };
     });
     callsRun += Math.min(allowed, fresh);
+    shown.entries ||= dataCalls.some(({ name }) => ENTRY_READS.has(name));
     readPages.clear();
+    const found: ({ name: string; matches: readonly ToolEntity[] } | undefined)[] = [];
     const dataOutputs = await Promise.all(
       dataCalls.map(async (call, at) => {
         const { key, repeat, index } = plan[at]!;
@@ -991,7 +1063,7 @@ async function streamTurn(
             },
             stepFor(call.callId),
           );
-          if (drafted.reply) draftOfAnswer = drafted.reply;
+          if (drafted.reply) draftsOfAnswer.unshift(drafted.reply);
           emit({ type: 'step', step: drafted.step });
           return {
             type: 'function_call_output',
@@ -1005,7 +1077,7 @@ async function streamTurn(
           base,
           stepId: stepFor(call.callId),
         };
-        const running = SEARCH_TOOLS.has(call.name)
+        const running: ReturnType<typeof runHouseholdTool> = SEARCH_TOOLS.has(call.name)
           ? runSearchTool(deps, call, context)
           : runHouseholdTool(call, context);
         if (key !== undefined)
@@ -1014,21 +1086,52 @@ async function streamTurn(
             output: running.then((result) => result.output),
           });
         const result = await running;
+        if (result.matches) found[at] = { name: call.name, matches: result.matches };
         emit({ type: 'step', step: result.step });
         return { type: 'function_call_output', call_id: call.callId, output: result.output };
       }),
     );
+    // In the order of the calls, not of their reads: `all_from` means the last one.
+    for (const entry of found) if (entry) lastMatches.set(entry.name, entry.matches);
+    for (const call of entityCalls)
+      answered(
+        call,
+        await runEntitiesTool(client, chat.household_id, call, cardContext.emit, (source) =>
+          lastMatches.get(source),
+        ),
+      );
+    const nextItems = [...dataOutputs, ...again];
     // Stopped while the tools ran: the chat is free, the next message may be in it already (and
     // closes the open calls).
     signal.throwIfAborted();
     if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
-    if (dataOutputs.length === 0) break;
+    if (nextItems.length === 0) {
+      if (shown.nudged && round.calls.length === 0)
+        await forgetNudge(foundry, chat.conversation_id);
+      const web = round.web || searched.size > 0;
+      if (
+        shown.nudged ||
+        roundNo === MAX_TOOL_ROUNDS - 1 ||
+        !missesCard({
+          text: shown.text,
+          web,
+          entries: shown.entries,
+          shownPlaces: shown.places,
+          shownCards: shown.cards,
+          shownProposal: shown.proposal,
+        })
+      )
+        break;
+      shown.nudged = true;
+      items = [cardNote()];
+      continue;
+    }
     if (roundNo === MAX_TOOL_ROUNDS - 1) {
       // No run left: the outputs still go into the conversation, so the next message is taken.
-      await foundry.appendItems(chat.conversation_id, dataOutputs);
+      await foundry.appendItems(chat.conversation_id, nextItems);
       break;
     }
-    items = dataOutputs;
+    items = nextItems;
   }
   web.status = 'done';
   if (web.details.length > 0 || web.count || web.detail) emit({ type: 'step', step: { ...web } });

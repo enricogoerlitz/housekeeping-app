@@ -8,6 +8,7 @@ import {
   runTool,
   toolReads,
   type ToolData,
+  type ToolEntity,
   type ToolRead,
   type ToolRow,
   type ToolStep,
@@ -16,7 +17,7 @@ import type { UserClient } from '../_shared/deps.ts';
 
 /** PostgREST answers at most this many rows (max_rows); larger tables come in pages. */
 const PAGE = 1000;
-const MAX_PAGES = 5;
+const MAX_PAGES = 20;
 
 /** The household's day, members and meal slots: read once per answer, for every tool call. */
 export interface ToolBase {
@@ -128,7 +129,7 @@ export async function readRows(
 export async function runHouseholdTool(
   call: { name: string; args: string },
   context: { client: UserClient; householdId: string; base: ToolBase; stepId: string },
-): Promise<{ output: string; step: ToolStep }> {
+): Promise<{ output: string; step: ToolStep; matches?: ToolEntity[] }> {
   const parsed = parseToolCall(call.name, call.args);
   const empty: ToolData = {
     rows: {},

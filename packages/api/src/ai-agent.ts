@@ -132,6 +132,7 @@ export async function sendAgentMessage(
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
             ...(input.editBase ? { editBase: input.editBase } : {}),
             ...(input.regenerate ? { regenerate: true as const } : {}),
+            full: true,
           },
           signal,
         );

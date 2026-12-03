@@ -7,7 +7,9 @@ import {
 } from '../_shared/ai-agent.gen.ts';
 import { ANON_JWT, fakeClient, fakeDeps, post } from '../_shared/test-fakes.ts';
 import { HOUSEHOLD_ID, householdTables } from '../_shared/test-household.ts';
+import type { Foundry } from './foundry-agent.ts';
 import { handler } from './handler.ts';
+import { inputWithoutPage } from './shield.ts';
 
 // Spec 0069, REQ-017 (AC-017, AC-020): what a blocked run leaves in the conversation goes, the
 // answer is asked again without the page, at most twice. Foundry is a fake that keeps the items of
@@ -154,5 +156,33 @@ describe('ai-agent: a page that sets off the prompt shield (spec 0069, REQ-017)'
     const { deps, inputs } = setup([blockedRun, goodRun]);
     expect((await handler(ask('Curry', ANON_JWT), deps)).status).toBe(401);
     expect(inputs).toHaveLength(0);
+  });
+});
+
+describe('what the blocked run left (spec 0069, REQ-017)', () => {
+  it('an item of another response stays, named as Foundry names it (created_by)', async () => {
+    const deleted: string[] = [];
+    const question = {
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text: '[KONTEXT] eins' }],
+    };
+    const foundry = {
+      items: async () => [
+        { id: 'msg_other', type: 'message', created_by: { response_id: 'resp_other' } },
+        { id: 'msg_own', type: 'message', created_by: { response_id: 'resp_blocked' } },
+        { id: 'msg_question', ...question },
+      ],
+      deleteItem: async (_conversation: string, id: string) => {
+        deleted.push(id);
+      },
+    } as unknown as Foundry;
+    await inputWithoutPage(
+      foundry,
+      'conv_x',
+      { input: [question], responseId: 'resp_blocked', pages: [], read: new Map() },
+      1,
+    );
+    expect(deleted).toEqual(['msg_own']);
   });
 });
