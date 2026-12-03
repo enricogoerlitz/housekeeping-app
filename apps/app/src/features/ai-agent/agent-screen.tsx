@@ -13,6 +13,7 @@ import {
 import {
   Button,
   ComposerBar,
+  READING_WIDTH,
   focusAfterChange,
   glassStyle,
   IconButton,
@@ -58,7 +59,7 @@ import {
 } from './agent-attachments';
 import { clearDraftPhoto } from './agent-draft-photo';
 import { AgentInput } from './agent-input';
-import { AgentOpenHost } from './agent-open';
+import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview } from './attachment-preview';
@@ -71,10 +72,13 @@ import { useAgentChat } from './use-agent-chat';
 // badge "Ausgehen"). Online only: offline it shows "Verlauf" from the cache and the input is off.
 
 const OFFLINE_AGENT_HINT = 'Offline – für den Agent brauchst du Netz';
-/** One reading column on wide screens: text, cards and the input line up. */
-const CHAT_WIDTH = 920;
-/** Spec 0069 (Enrico 01.12., Gemini): the floating field stays narrower than the chat on wide screens. */
-const COMPOSER_WIDTH = 680;
+/**
+ * Spec 0075, decision 11: header, messages, cards and the input stand in one column as wide as a
+ * line of an answer, so all of them share both edges; a carousel or a table scrolls inside it.
+ */
+const CHAT_WIDTH = READING_WIDTH + 2 * WIDE_GUTTER;
+/** Below this the header's two named buttons no longer fit beside the title. */
+const NARROW_CHAT = 560;
 /**
  * Spec 0069, REQ-003 (Enrico 01.12.): no place chip, no device location; the person names the place
  * in her message. The request still carries a place (2026.11.7's contract), one without
@@ -122,6 +126,10 @@ export function AgentScreen() {
     chat.title ??
     (first ? chatTitle(first) : undefined);
 
+  const [opened, setOpened] = useState<OpenTarget | undefined>();
+  // Beside an entry the chat can be as narrow as a phone; its header then uses the phone's icons.
+  const [chatWidth, setChatWidth] = useState(0);
+  const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
   const [text, setText] = useState('');
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
   // here, else what her last message of the chat went with.
@@ -311,6 +319,8 @@ export function AgentScreen() {
   const newChat = () => {
     chat.reset();
     clearInput();
+    // Spec 0075, AC-029: what was opened belongs to the old chat.
+    setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
@@ -348,7 +358,7 @@ export function AgentScreen() {
         />
       ) : null}
       {chat.chatId || turns.length > 0 ? (
-        isPhone ? (
+        narrow ? (
           <IconButton
             icon="message-square-plus"
             label="Neuer Chat"
@@ -366,7 +376,7 @@ export function AgentScreen() {
           />
         )
       ) : null}
-      {isPhone ? (
+      {narrow ? (
         <IconButton
           icon="history"
           label="Verlauf"
@@ -451,11 +461,12 @@ export function AgentScreen() {
     <ComposerBar testID="agent-composer" dense floating>
       <View
         ref={field}
+        testID="agent-composer-field"
         pointerEvents="box-none"
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
-          maxWidth: Math.min(COMPOSER_WIDTH, CHAT_WIDTH - 2 * WIDE_GUTTER),
+          maxWidth: READING_WIDTH,
           alignSelf: 'center',
           // Spec 0069 (Gemini): on wide screens the field floats with room below it.
           // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
@@ -620,7 +631,7 @@ export function AgentScreen() {
   );
 
   return (
-    <AgentOpenHost>
+    <AgentOpenHost opened={opened} onOpened={setOpened} onChatWidth={setChatWidth}>
       <Screen
         testID="agent-screen"
         tone="essen"
