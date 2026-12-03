@@ -567,15 +567,40 @@ function calendarHousehold(): ToolData {
 }
 
 describe('calendar', () => {
+  it('spec 0079, audit 6: the calendar names only stars that count', () => {
+    const stars = (changes: ToolRow, date = '2026-11-20') => {
+      const household = calendarHousehold();
+      household.rows.meal_plan_entries = (household.rows.meal_plan_entries ?? [])
+        .filter((row) => row.id === id('m', 1))
+        .map((row) => ({ ...row, ...changes, date }));
+      household.rows.activity_series = [];
+      household.rows.visit_ratings = [
+        { entry_id: id('m', 1), member_id: NADJA, stars: 4.5 },
+        { entry_id: id('m', 1), member_id: ENRICO, stars: 3 },
+      ];
+      const result = run('calendar', { from: date, to: date, fields: ['ratings'] }, household);
+      return result.json.items;
+    };
+    expect(stars({})).toEqual([{ ratings: ['Enrico 3', 'Nadja 4.5'] }]);
+    expect(stars({ eater_ids: [] })).toEqual([{ ratings: ['Enrico 3', 'Nadja 4.5'] }]);
+    expect(stars({ eater_ids: [NADJA] })).toEqual([{ ratings: ['Nadja 4.5'] }]);
+    expect(stars({ not_done: true })).toEqual([{ ratings: [] }]);
+    expect(stars({ kind: 'text', text: 'Curry', recipe_id: null })).toEqual([{ ratings: [] }]);
+    expect(stars({}, '2026-12-24')).toEqual([{ ratings: [] }]);
+  });
+
   it('spec 0079: the field "ratings" has the stars of each person for that time', () => {
     const household = calendarHousehold();
+    household.rows.meal_plan_entries = (household.rows.meal_plan_entries ?? []).map((row) =>
+      row.id === id('m', 1) ? { ...row, date: '2026-11-20' } : row,
+    );
     household.rows.visit_ratings = [
       { entry_id: id('m', 1), member_id: NADJA, stars: 4.5 },
       { entry_id: id('m', 1), member_id: ENRICO, stars: 3 },
     ];
     const result = run(
       'calendar',
-      { from: '2026-11-28', to: '2026-11-28', fields: ['title', 'ratings'] },
+      { from: '2026-11-20', to: '2026-11-20', fields: ['title', 'ratings'] },
       household,
     );
     expect(result.json.items).toContainEqual({

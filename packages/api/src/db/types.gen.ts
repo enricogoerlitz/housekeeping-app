@@ -2348,7 +2348,14 @@ export type Database = {
         }[];
       };
       rate_occurrence: {
-        Args: { p_entry_id: string; p_household_id: string; p_ops: Json; p_stars: number };
+        Args: {
+          p_entry_id: string;
+          p_household_id: string;
+          p_kind: string;
+          p_ops: Json;
+          p_stars: number;
+          p_target_id: string;
+        };
         Returns: undefined;
       };
       record_ai_chat_turn: {
@@ -2423,7 +2430,10 @@ export type Database = {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
       };
-      set_visit_rating: { Args: { entry_id: string; stars: number }; Returns: undefined };
+      set_visit_rating: {
+        Args: { entry_id: string; kind: string; stars: number; target_id: string };
+        Returns: undefined;
+      };
       sync_pull: { Args: { p_request: Json }; Returns: Json };
       update_profile: {
         Args: { color: string; diet_preference: string; dislikes: string[]; name: string };

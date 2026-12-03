@@ -62,7 +62,7 @@ insert into lint_private_functions_for_authenticated values
   ('private.set_restaurant_rating(uuid,numeric)'),
   ('private.set_activity_favorite(uuid,boolean)'),
   ('private.set_activity_rating(uuid,numeric)'),
-  ('private.set_visit_rating(uuid,numeric)'), -- spec 0079: the only way to rate a visit, for auth.uid()
+  ('private.set_visit_rating(uuid,numeric,text,uuid)'), -- spec 0079: the only way to rate a visit, for auth.uid()
   ('private.media_household_id(text)'), -- used by the storage.objects policies (spec 0004)
   ('private.video_household_id(text)'), -- the same for household-videos (spec 0043)
   ('private.set_feedback_vote(uuid,boolean)'),

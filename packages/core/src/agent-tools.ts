@@ -226,22 +226,27 @@ function namesOf(ids: readonly string[], data: ToolData): string[] {
   });
 }
 
+const RATED_KINDS = ['recipe', 'restaurant', 'activity'] as const;
+type RatedKind = (typeof RATED_KINDS)[number];
+
+/** core countedVisitRatings (spec 0079): stars of done visits by who was there, with their target. */
+function countedVisitRatings(data: ToolData, kind: RatedKind): ToolRow[] {
+  const entries = new Map(doneEntries(data, kind).map((row) => [String(row.id), row]));
+  return (data.rows.visit_ratings ?? []).flatMap((row): ToolRow[] => {
+    const entry = entries.get(String(row.entry_id));
+    const eaters = strings(entry?.eater_ids);
+    const there = eaters.length === 0 || eaters.includes(String(row.member_id));
+    return entry && there ? [{ ...row, target: entry[`${kind}_id`] }] : [];
+  });
+}
+
 /**
  * core averageRatings (spec 0079): all ratings at the item and of its done visits by who was there,
  * each counting the same; a rating taken over from a counting visit counts with that visit.
  */
-function averageStars(
-  data: ToolData,
-  kind: 'recipe' | 'restaurant' | 'activity',
-): (id: string) => number | null {
+function averageStars(data: ToolData, kind: RatedKind): (id: string) => number | null {
   const key = `${kind}_id`;
-  const entries = new Map(doneEntries(data, kind).map((row) => [String(row.id), row]));
-  const visits = (data.rows.visit_ratings ?? []).flatMap((row): ToolRow[] => {
-    const entry = entries.get(String(row.entry_id));
-    const eaters = strings(entry?.eater_ids);
-    const there = eaters.length === 0 || eaters.includes(String(row.member_id));
-    return entry && there ? [{ ...row, target: entry[key] }] : [];
-  });
+  const visits = countedVisitRatings(data, kind);
   const counted = new Set(visits.map((row) => `${row.entry_id}:${row.member_id}`));
   const atItem = (data.rows[`${kind}_ratings`] ?? []).flatMap((row): ToolRow[] =>
     counted.has(`${row.from_entry_id}:${row.member_id}`) ? [] : [{ ...row, target: row[key] }],
@@ -1168,9 +1173,10 @@ const calendar: ListTool = {
     const to = String(args.to);
     const title = (table: ToolTable, key: string, value: unknown) =>
       str((data.rows[table] ?? []).find((row) => row.id === value)?.[key]);
-    // "Nadja 4.5": the stars of one time (spec 0079).
+    // "Nadja 4.5": the stars of one time that count, as in the average (spec 0079).
+    const counted = RATED_KINDS.flatMap((kind) => countedVisitRatings(data, kind));
     const starsPerPerson = (entryId: unknown) =>
-      (data.rows.visit_ratings ?? [])
+      counted
         .filter((row) => row.entry_id === entryId)
         .flatMap((row) =>
           namesOf([String(row.member_id)], data).map((name) => `${name} ${num(row.stars)}`),

@@ -610,6 +610,8 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   `set_visit_rating` geschrieben (`apply_changes` kennt sie nicht). Im Gerät stehen die Sterne in
   `MealPlanEntry.ratings`; `from_entry_id` der drei Bewertungstabellen steht in `ratedFrom`. Den Durchschnitt rechnet das
   Gerät selbst (`core.averageRatings`), offline genauso. Cache-Version 28.
+- **Ziel mitgeben:** `set_visit_rating` und `rate_occurrence` bekommen Art und ID des Ziels, das das Gerät zeigt; steht der
+  Eintrag inzwischen für etwas anderes, antworten sie `visit_changed`. Gesperrt wird erst das Ziel, dann der Eintrag.
 - **Serientermin bewerten:** `rate_occurrence` ruft `apply_changes` (neuer Eintrag, Ausnahme der Serie) und
   `set_visit_rating` in einer Transaktion auf.
 - **Löschen und „Rückgängig“:** Ein Trigger auf `meal_plan_entries` legt die Sterne eines gelöschten oder zu Freitext

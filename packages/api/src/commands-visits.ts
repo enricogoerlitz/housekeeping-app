@@ -16,9 +16,14 @@ import { adoptOccurrence } from './commands-activity-series';
 import { updatePlanEntry } from './commands-plan';
 import { INVALID_STARS } from './commands-restaurants';
 import { commit, getData, getState, nowISO, snapshot, updateData } from './store';
-import type { ChangeOp } from './transport';
+import { TransportError, type ChangeOp } from './transport';
 
 const NOT_THERE = 'Das kannst du nicht bewerten.';
+const VISIT_CHANGED =
+  'Der Eintrag wurde zwischendurch geändert – bitte schau noch einmal und bewerte dann';
+
+const rejectedMessage = (error: unknown) =>
+  error instanceof TransportError && error.code === 'visit_changed' ? VISIT_CHANGED : undefined;
 
 /** The tables "Übernehmen" of a Termin writes; the rest of the change is set_visit_rating's. */
 const ADOPT_TABLES = new Set(['meal_plan_entries', 'activity_series_exceptions']);
@@ -66,6 +71,7 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
     if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
     if (!canRateVisit(entry, me, today)) throw new Error(NOT_THERE);
   }
+  const target = { kind: entry.kind, id: ratedTargetId(entry) ?? null };
   if (entry.series) {
     if (stars === null) return;
     const { seriesId, on } = entry.series;
@@ -78,7 +84,9 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
             sendable(ops.filter((op) => ADOPT_TABLES.has(op.table))) as ChangeOp[],
             result,
             stars,
+            target,
           ),
+        rejectedMessage,
       },
       () => {
         const id = adoptOccurrence(seriesId, on);
@@ -93,8 +101,9 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
   commit(
     {
       path: 'rpc',
-      send: (transport) => transport.setVisitRating(entry.id, stars),
-      inverse: (transport) => transport.setVisitRating(entry.id, previous),
+      send: (transport) => transport.setVisitRating(entry.id, stars, target),
+      inverse: (transport) => transport.setVisitRating(entry.id, previous, target),
+      rejectedMessage,
     },
     () => applyVisitRating(entry.id, stars),
   );

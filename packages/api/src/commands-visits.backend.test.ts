@@ -4,6 +4,7 @@
 import { averageRatings, seriesPlanEntries, type MealPlanEntry } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
+import { onWriteRejected } from './backend';
 import { H, TODAY, withBackend } from './backend-test-helpers';
 import { createActivitySeries } from './commands-activity-series';
 import { addPlanEntry, removePlanEntry } from './commands-plan';
@@ -58,7 +59,9 @@ describe('spec 0079: rating one visit', () => {
     expect(entryOf(id).ratings).toEqual({ [ENRICO]: 4 });
     expect(enzo().ratings).toEqual({ [ENRICO]: 4 });
     await fx.settle(nadja);
-    expect(fx.calls).toEqual([{ fn: 'setVisitRating', args: [id, 4] }]);
+    expect(fx.calls).toEqual([
+      { fn: 'setVisitRating', args: [id, 4, { kind: 'restaurant', id: 'rest-enzo' }] },
+    ]);
     const seen = fx.nadjaData(nadja);
     expect(seen.planEntries.find((entry) => entry.id === id)?.ratings).toEqual({ [ENRICO]: 4 });
     expect(seen.restaurants.find((place) => place.id === 'rest-enzo')).toMatchObject({
@@ -109,6 +112,26 @@ describe('spec 0079: rating one visit', () => {
     await fx.settle();
     expect(fx.calls).toEqual([]);
     expect(entryOf(id).ratings).toBeUndefined();
+  });
+
+  it('audit 4: the entry stands for another restaurant by now: refused with a clear hint', async () => {
+    const id = await visited();
+    const shown = entryOf(id);
+    const rejected: string[] = [];
+    const stop = onWriteRejected((message) => rejected.push(message));
+    fx.server.insertRows(H, {
+      meal_plan_entries: [
+        { ...fx.server.row(H, 'meal_plan_entries', id), id, restaurant_id: 'rest-pho' },
+      ],
+    });
+    rateVisit(shown, 4);
+    await fx.settle();
+    stop();
+    expect(rejected).toEqual([
+      'Der Eintrag wurde zwischendurch geändert – bitte schau noch einmal und bewerte dann',
+    ]);
+    expect(fx.server.rows(H, 'visit_ratings')).toEqual([]);
+    expect(enzo().ratings).toEqual({});
   });
 
   it('AC-010, AC-011: deleting the entry keeps "Du 4"; "Rückgängig" brings the stars back', async () => {

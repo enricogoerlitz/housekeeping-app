@@ -91,6 +91,7 @@ import {
   type PackResult,
   type RawPullResult,
   type Transport,
+  type VisitTarget,
 } from './transport';
 
 type RpcName =
@@ -2440,7 +2441,12 @@ export function createFakeServer(): FakeServer {
   }
 
   /** private.set_visit_rating: the caller's stars, and the first rating taken over (REQ-002). */
-  function setVisitRating(userId: string, entryId: string, stars: number | null): void {
+  function setVisitRating(
+    userId: string,
+    entryId: string,
+    stars: number | null,
+    expected: VisitTarget,
+  ): void {
     const householdId = locate(userId, 'meal_plan_entries', entryId);
     if (!householdId) throw new TransportError('permanent', 'entry_not_found', 500);
     const row = rating(stars);
@@ -2448,6 +2454,10 @@ export function createFakeServer(): FakeServer {
     transaction(householdId, (before) => {
       const entry = before.meal_plan_entries?.[entryId];
       const target = visitTargetOf(entry);
+      if (entry?.kind !== expected.kind || (target && entry[target.column] !== expected.id)) {
+        throw new TransportError('permanent', 'visit_changed', 400);
+      }
+      keptVisits.delete(`${householdId}:${entryId}`);
       const visit = { entry_id: entryId, member_id: userId };
       const visitId = compositeId('visit_ratings', visit);
       if (!entry || !row) {
@@ -3943,12 +3953,12 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
-      setVisitRating: (entryId, stars) =>
-        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars)),
-      rateOccurrence: (householdId, ops, entryId, stars) =>
+      setVisitRating: (entryId, stars, target) =>
+        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars, target)),
+      rateOccurrence: (householdId, ops, entryId, stars, target) =>
         run(userId, 'rate_occurrence', () => {
           applyChanges(userId, householdId, ops);
-          setVisitRating(userId, entryId, stars);
+          setVisitRating(userId, entryId, stars, target);
         }),
       clearSelection: (householdId) =>
         run(userId, 'clear_selection', () => {

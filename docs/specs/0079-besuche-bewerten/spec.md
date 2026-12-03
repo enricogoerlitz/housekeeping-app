@@ -103,20 +103,27 @@ Beim Bauen entschieden, bitte prüfen (je `OFFEN`):
 Neu: `visit_ratings` (`household_id`, `entry_id`, `member_id`, `stars` 0,5–5, Zeitstempel), Fremdschlüssel auf
 `meal_plan_entries` mit `on delete cascade`, Schreiben nur über `set_visit_rating` für `auth.uid()`. Dazu Sync, RLS,
 Löschprotokoll, Cache-Version, Agent-Werkzeuge. `from_entry_id` je Bewertungstabelle (`on delete set null`).
-Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
+Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute. Mit den Agent-Werkzeugen gehen Sterne je Person mit
+Namen an Foundry (Kalender, Feld `ratings`, nur gezählte; Listen nur der Durchschnitt), wenn jemand den AI Agent danach
+fragt.
 
 ## Risiken
 
-| Risiko                                                                              | Gegenmaßnahme                                                                                                                                                | Test               |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Bewerten für andere oder in fremdem Haushalt                                        | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon  |
-| Bewerten, ohne dabei gewesen zu sein                                                | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig     |
-| Besuch gelöscht, Rückgängig verliert Sterne                                         | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration |
-| Zwei Geräte bewerten zugleich                                                       | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration        |
-| Rückgängig schiebt fremde Sterne unter                                              | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP              |
-| 2026.11.7 kennt die neue Tabelle nicht: ihr Abgleich bricht bei Zeilen ohne `id` ab | `visit_ratings.id` (erzeugt, „Eintrag:Person“)                                                                                                               | pgTAP              |
-| Haushalt löschen scheitert am neuen Trigger                                         | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP              |
-| Gelöschter Besuch, anderes Mal noch offen                                           | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                  |
+| Risiko                                                                                   | Gegenmaßnahme                                                                                                                                                | Test                                                 |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Bewerten für andere oder in fremdem Haushalt                                             | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon                                    |
+| Bewerten, ohne dabei gewesen zu sein                                                     | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig                                       |
+| Besuch gelöscht, Rückgängig verliert Sterne                                              | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration                                   |
+| Zwei Geräte bewerten zugleich                                                            | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration                                          |
+| Rückgängig schiebt fremde Sterne unter                                                   | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP                                                |
+| 2026.11.7 kennt die neue Tabelle nicht: ihr Abgleich bricht bei Zeilen ohne `id` ab      | `visit_ratings.id` (erzeugt, „Eintrag:Person“)                                                                                                               | pgTAP                                                |
+| Haushalt löschen scheitert am neuen Trigger                                              | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP                                                |
+| Rückgängig bindet eine inzwischen von Hand gesetzte Bewertung an den Besuch (REQ-004)    | nur binden, wenn seit dem Löschen unverändert oder im selben Wiederherstellen eingefügt                                                                      | pgTAP                                                |
+| Zurückgenommene Sterne kommen später wieder                                              | Bewerten und Zurücknehmen verwerfen den alten Schnappschuss des Eintrags                                                                                     | pgTAP                                                |
+| Sterne landen auf einem anderen Ziel, weil der Eintrag geändert wurde                    | `set_visit_rating` und `rate_occurrence` bekommen Art und Ziel mit; sonst `visit_changed`, die App sagt es                                                   | pgTAP, API-Test                                      |
+| Bewerten und Löschen eines Rezepts warten aufeinander                                    | erst das Ziel, dann den Eintrag sperren, wie `delete_*`; Eintrag danach neu prüfen                                                                           | zwei Sitzungen vorher/nachher, pgTAP (Funktionstext) |
+| Dabei sein und Datum sind keine harte Grenze: Mitglieder dürfen beides am Eintrag ändern | angenommen: Man setzt nur eigene Sterne, und sie zählen nur, solange man laut Eintrag dabei war und der Tag vorbei ist                                       | pgTAP, Core                                          |
+| Gelöschter Besuch, anderes Mal noch offen                                                | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                                                    |
 
 ## Umsetzung
 
@@ -137,6 +144,7 @@ Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
   AC-009, AC-011, offline. AC-010 nur ohne Oberfläche geprüft, siehe Offene Fragen. Bilder Desktop und Handybreite, hell
   und dunkel angesehen. Nicht am iPhone geprüft.
 - **Alte App:** `withCompositeIds` aus v2026.11.7 nimmt die Zeilen mit `id` und bricht ohne `id` ab (Probe).
-- **Sicherheitsprüfung** (Selbstprüfung der Checkliste über den Diff: Zugriff, Eingaben, Datenschutz, Abhängigkeiten): keine
-  Befunde. Hinweis: Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
+- **Sicherheitsprüfung:** eigene Prüfung ohne Befund; danach unabhängige Prüfung von PR 238 (nichts über „niedrig“). Ihre
+  Befunde sind in `20261203160000_visit_ratings_audit.sql` und `agent-tools.ts` behoben, je Test zuerst rot gezeigt. Hinweis:
+  Sterne gelöschter Einträge liegen bis zu einer Stunde in `private.deletions`, wie bei Rezepten.
 - **Nicht in dieser Spec:** Die Karten im AI Agent (`agent-entities.tsx`) rechnen noch den alten Durchschnitt.

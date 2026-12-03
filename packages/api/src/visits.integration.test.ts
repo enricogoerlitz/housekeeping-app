@@ -87,10 +87,11 @@ describe.skipIf(!enabled)('spec 0079: rating visits in the local stack', () => {
       });
       await settle();
 
+      const visitOf = { entry_id: entryId, kind: 'restaurant', target_id: placeId };
       const answers = await Promise.all([
-        enrico.client.rpc('set_visit_rating', { entry_id: entryId, stars: 2 }),
-        second.client.rpc('set_visit_rating', { entry_id: entryId, stars: 4 }),
-        nadja.client.rpc('set_visit_rating', { entry_id: entryId, stars: 5 }),
+        enrico.client.rpc('set_visit_rating', { ...visitOf, stars: 2 }),
+        second.client.rpc('set_visit_rating', { ...visitOf, stars: 4 }),
+        nadja.client.rpc('set_visit_rating', { ...visitOf, stars: 5 }),
       ]);
       expect(answers.map((answer) => answer.error)).toEqual([null, null, null]);
       await settle();
