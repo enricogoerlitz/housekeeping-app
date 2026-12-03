@@ -3,6 +3,8 @@
 // SupabaseTransport (transport-supabase.ts) and an in-memory server for tests (transport-fake.ts).
 import {
   type AgentLoadReply,
+  type SearchIndexReply,
+  type SearchIndexRequest,
   type AppView,
   type AgentSendRequest,
   type AiImageReply,
@@ -626,6 +628,8 @@ export interface Transport {
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
+  /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
+  searchIndex(request: SearchIndexRequest): Promise<SearchIndexReply>;
   /** The preview of a place card (`web-search`, spec 0049): cuisine or kind, description. */
   placePreview(request: Extract<WebSearchRequest, { mode: 'place' }>): Promise<PlacePreviewReply>;
   /**
@@ -744,6 +748,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
+    searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),
     agentSend: guard(inner.agentSend.bind(inner)),
     agentLoad: guard(inner.agentLoad.bind(inner)),

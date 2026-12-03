@@ -12,6 +12,8 @@ import { authConfig } from '@/lib/auth-config';
 import { clearPageDraftBackups } from '@/lib/page-draft-backup';
 import { useSettings } from '@/lib/settings';
 
+import { clearSearchIndex } from '@/features/ai-agent/search-index';
+
 import { LoginScreen } from './login-screen';
 import { NoHouseholdScreen } from './no-household-screen';
 
@@ -25,6 +27,7 @@ function clearDeviceStores(): void {
   forgetAllUnsavedRecipes();
   closeConfirm();
   closeKnownEntries();
+  clearSearchIndex();
 }
 
 /**

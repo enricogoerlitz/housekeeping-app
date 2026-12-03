@@ -17,6 +17,7 @@ import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSearchIndexAtStart } from '@/features/ai-agent/search-index';
 import { AppSidebar } from '@/features/shell/app-sidebar';
 import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
@@ -43,6 +44,7 @@ const KEY_OF_SECTION = Object.fromEntries(
 const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
 export default function TabsLayout() {
+  useSearchIndexAtStart();
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   // On phones in the browser the pages outside the tab bar slide like a page in an area's stack

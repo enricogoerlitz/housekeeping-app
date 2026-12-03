@@ -41,6 +41,8 @@ import {
   RECIPE_LIMITS,
   sseData,
   type AgentLoadReply,
+  type SearchIndexReply,
+  type SearchIndexRequest,
   type AgentSendRequest,
   type AgentStreamEvent,
   type AiImageReply,
@@ -157,6 +159,7 @@ type RpcName =
   | 'ai-image'
   | 'web-search'
   | 'ai-agent'
+  | 'search-embeddings'
   | 'storage_upload'
   | 'storage_download'
   | 'storage_remove'
@@ -171,6 +174,8 @@ export interface FakeAi {
   image?: (request: AiImageRequest) => AiImageReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
   webSearch?: (request: Extract<WebSearchRequest, { mode: 'search' }>) => WebSearchReply;
+  /** Spec 0078; everything current by default. */
+  searchIndex?: (request: SearchIndexRequest) => SearchIndexReply;
   placePreview?: (request: Extract<WebSearchRequest, { mode: 'place' }>) => PlacePreviewReply;
   /**
    * Spec 0066: the events of one answer of the KI-Agent. A `chat` event creates the chat's row as
@@ -4028,6 +4033,23 @@ export function createFakeServer(): FakeServer {
             throw new TransportError('permanent', 'forbidden', 403);
           if (!ai.image) throw aiUnavailable();
           return ai.image(request);
+        }),
+      searchIndex: (request) =>
+        run(userId, 'search-embeddings', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          return (
+            ai.searchIndex?.(request) ?? {
+              total: 0,
+              current: 0,
+              open: 0,
+              running: 0,
+              failed: 0,
+              lastError: null,
+              embedded: 0,
+            }
+          );
         }),
       webSearch: (request) =>
         run(userId, 'web-search', () => {

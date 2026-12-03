@@ -1030,6 +1030,150 @@ definition:
               - null
             description: welche Spalte, vollständig ohne Seiten
     - type: function
+      name: search_household
+      description: 'Sucht in Rezepten, Sammlungen, Restaurants und Aktivitäten des Haushalts nach
+        Bedeutung und Wörtern zugleich: findet „Lasagne“ zu „Gemüselasagne“, versteht „was Frisches“
+        oder „aktiv und draußen“ und verzeiht Tippfehler. Je Treffer: ID, Titel, Kerndaten, Sterne je
+        Person, Favorit von, zuletzt am (null = nie), wie oft. Für vollständige Listen und Zählungen die
+        list_-Werkzeuge nehmen.'
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - query
+          - kinds
+          - sort
+          - limit
+          - not_since
+          - favorite
+          - course
+          - diet
+          - max_minutes
+          - cuisine
+          - max_price_level
+          - remembered
+        properties:
+          query:
+            type:
+              - string
+              - 'null'
+            description:
+              'Wonach gesucht wird, in deutschen Worten. Stimmungen und Umstände in Beispiele
+              übersetzen: „was bei Regen“ = „Museum, Kino, Schwimmbad, drinnen“'
+          kinds:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - recipe
+                - collection
+                - restaurant
+                - activity
+            description: Arten; null = alle. collection = Sammlung von Rezepten
+          sort:
+            type:
+              - string
+              - 'null'
+            enum:
+              - relevance
+              - longest_ago
+              - best_rated
+              - most_often
+              - null
+            description:
+              'Reihenfolge der passenden Treffer: relevance (Standard), longest_ago = am längsten her
+              oder nie zuerst, best_rated, most_often'
+          limit:
+            type:
+              - integer
+              - 'null'
+            description: Treffer (Standard 10)
+            minimum: 1
+            maximum: 30
+          not_since:
+            type:
+              - string
+              - 'null'
+            description: zuletzt gekocht, besucht oder gemacht vor diesem Tag oder nie (JJJJ-MM-TT)
+          favorite:
+            type:
+              - boolean
+              - 'null'
+            description: Favorit von mindestens einem Mitglied
+          course:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - breakfast
+                - main
+                - side
+                - dessert
+                - snack
+                - drink
+            description: 'nur Rezepte: Gang, einer davon'
+          diet:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - vegan
+                - vegetarian
+                - fish
+                - meat
+                - unknown
+            description: 'nur Rezepte: Ernährung, eine davon; vegetarisch = vegan und vegetarian'
+          max_minutes:
+            type:
+              - integer
+              - 'null'
+            description: 'nur Rezepte: höchstens so viele Minuten'
+            minimum: 1
+            maximum: 10000
+          cuisine:
+            type:
+              - string
+              - 'null'
+            description: 'nur Rezepte und Restaurants: genau diese Küche, z. B. Indisch'
+          max_price_level:
+            type:
+              - integer
+              - 'null'
+            description: 'nur Restaurants: Preisniveau höchstens (1 günstig … 4 teuer)'
+            minimum: 1
+            maximum: 4
+          remembered:
+            type:
+              - boolean
+              - 'null'
+            description: 'nur Aktivitäten: gemerkt („Merken“)'
+    - type: function
+      name: get_details
+      description:
+        'Liest zu bis zu 10 IDs alles: Zutaten mit Gruppen und Mengen, Schritte, Varianten,
+        Notizen, Links; bei Sammlungen die Gerichte.'
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - ids
+        properties:
+          ids:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+            description: IDs von Rezepten, Sammlungen, Restaurants oder Aktivitäten, 1 bis 10
+    - type: function
       name: propose_actions
       description: 'Schlägt Änderungen vor (Liste, Aufgaben, Kalender, Restaurants, Aktivitäten,
         Merken, Portionen, Dauerposten, Rezepte ausarbeiten, Löschen), auch als Durchgang beim

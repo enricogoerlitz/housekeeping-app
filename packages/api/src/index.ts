@@ -28,6 +28,12 @@ export * from './assistant';
 export * from './ai';
 export * from './ai-agent';
 export * from './agent-actions';
+export {
+  loadSearchIndex,
+  resetSearchIndex,
+  updateSearchIndex,
+  useSearchIndex,
+} from './search-index';
 export { photoSource, useRecipeImage } from './photos';
 export {
   loadPhoto,
