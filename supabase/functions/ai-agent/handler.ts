@@ -675,6 +675,7 @@ async function streamTurn(
                 now: deps.now(),
                 timeZone: input.timeZone,
                 badges: input.badges,
+                searches: input.searches,
                 householdTimeZone: base.timeZone,
               }),
             },

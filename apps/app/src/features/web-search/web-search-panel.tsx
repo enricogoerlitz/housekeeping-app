@@ -372,7 +372,13 @@ function PhotoChoice(props: { search: WebSearch; testID: string }) {
   );
 }
 
-function Preview(props: { search: WebSearch; rows?: RecipeRows; testID: string }) {
+export function WebSearchPreview(props: {
+  search: WebSearch;
+  rows?: RecipeRows;
+  /** false: the window around it closes back to the hits (the AI Agent; spec 0069, REQ-005). */
+  withBack?: boolean;
+  testID: string;
+}) {
   const { search, testID } = props;
   const preview = search.preview;
   if (!preview) return null;
@@ -432,14 +438,16 @@ function Preview(props: { search: WebSearch; rows?: RecipeRows; testID: string }
           onPress={() => openLink(card.url)}
           testID={`${id}-source`}
         />
-        <Button
-          label="Zurück zu den Ergebnissen"
-          icon="arrow-left"
-          variant="ghost"
-          size="sm"
-          onPress={search.back}
-          testID={`${id}-back`}
-        />
+        {props.withBack === false ? null : (
+          <Button
+            label="Zurück zu den Ergebnissen"
+            icon="arrow-left"
+            variant="ghost"
+            size="sm"
+            onPress={search.back}
+            testID={`${id}-back`}
+          />
+        )}
       </Row>
     </View>
   );
@@ -467,11 +475,14 @@ export function WebSearchPanel(props: {
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
   /** false: the window's own field above searches (spec 0062, REQ-004); only cards and preview. */
   withField?: boolean;
+  /** false: the hits stay while a window of its own shows the preview (spec 0069, REQ-005). */
+  withPreview?: boolean;
   testID: string;
 }) {
   const { search, testID } = props;
   const online = useOnlineOnly();
-  if (search.preview) return <Preview search={search} rows={props.recipeRows} testID={testID} />;
+  if (search.preview && props.withPreview !== false)
+    return <WebSearchPreview search={search} rows={props.recipeRows} testID={testID} />;
   const status = searchStatusLine(search.kind);
   const withField = props.withField !== false;
   return (

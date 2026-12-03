@@ -14,14 +14,15 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
 } from './agent-proposals';
+import { AgentSearchNotesSchema, searchNoteLines } from './agent-search';
 import { RecipeDraftReplySchema } from './ai-contract';
 
 // Spec 0066 "KI-Agent" (step 1): the contract between the app and the edge function `ai-agent`,
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and two other copies (agent-proposals.ts,
-// ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
+// agent-search.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -226,6 +227,8 @@ export function contextBlock(input: {
   badges?: readonly AgentBadgeSlug[];
   /** Spec 0067, AC-025: the household's zone (`households.timezone`) for "heute", "morgen". */
   householdTimeZone?: string;
+  /** Spec 0069, REQ-005: what the person searched without the agent since her last message. */
+  searches?: z.infer<typeof AgentSearchNotesSchema>;
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -262,6 +265,7 @@ export function contextBlock(input: {
           `Hinweise der Person: ${input.badges.map((badge) => AGENT_BADGE_LABELS[badge]).join(', ')} (nur Hinweise – passt die Frage nicht dazu, folge der Frage)`,
         ]
       : []),
+    ...searchNoteLines(input.searches ?? []),
     '[/KONTEXT]',
   ].join('\n');
 }
@@ -352,6 +356,8 @@ export const AgentSendRequestSchema = z
       .refine((badges) => new Set(badges).size === badges.length)
       .default([]),
     attachments: z.array(AgentAttachmentSchema).max(AGENT_LIMITS.attachments).default([]),
+    /** Spec 0069, REQ-005: the notes of the searches without the agent. */
+    searches: AgentSearchNotesSchema.default([]),
     /**
      * Preview feedback 28.11. (like ChatGPT): the person edited her n-th message of this chat
      * (0 = the first); it and everything after it go before this one is sent.
