@@ -18,6 +18,8 @@ const type: Record<TextVariant, TextVariantStyle> = {
   body: { fontWeight: '400', fontSize: 16, lineHeight: 21 },
   reading: { fontWeight: '400', fontSize: 20, lineHeight: 31 },
   readingLarge: { fontWeight: '400', fontSize: 26, lineHeight: 40 },
+  answer: { fontWeight: '400', fontSize: 17, lineHeight: 27 },
+  answerStrong: { fontWeight: '600', fontSize: 17, lineHeight: 27 },
   bodyStrong: { fontWeight: '600', fontSize: 16, lineHeight: 21 },
   small: { fontWeight: '400', fontSize: 13.5, lineHeight: 18 },
   smallStrong: { fontWeight: '600', fontSize: 13.5, lineHeight: 18 },

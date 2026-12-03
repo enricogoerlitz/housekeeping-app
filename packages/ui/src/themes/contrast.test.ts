@@ -38,6 +38,8 @@ const TEXT_PAIRS: [fg: Role, bg: Role][] = [
   ['text', 'surface'],
   ['textMuted', 'bg'],
   ['textMuted', 'surface'],
+  // Spec 0075: the head of a table and code in an answer of the agent.
+  ['text', 'surfaceSunken'],
   ['onAccent', 'accent'],
   ['warnText', 'warnBg'],
   ['onSuccess', 'success'],

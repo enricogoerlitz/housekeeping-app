@@ -1,7 +1,7 @@
 // Design system of the app. Screens use only what is exported here.
 export * from './themes';
 export { useThemeFonts } from './fonts';
-export { ThemeProvider, useTheme, useBreakpoint, space } from './theme-context';
+export { ThemeProvider, useTheme, useBreakpoint, space, READING_WIDTH } from './theme-context';
 export { icons, type IconName } from './icons';
 export { Text, Icon, Surface, Row, Stack } from './primitives';
 export {
@@ -108,6 +108,8 @@ export { Disclosure } from './disclosure';
 export { FoldGroup } from './fold-group';
 export { ProgressSteps } from './progress-steps';
 export { ScrollRow } from './scroll-row';
+export { CODE_TEXT, CodeBlock, TextTable } from './text-table';
+export { useTextZoom } from './text-zoom';
 export { expandableA11y } from './expandable';
 export { PhotoCollage } from './display';
 export { SelectRow } from './lists';

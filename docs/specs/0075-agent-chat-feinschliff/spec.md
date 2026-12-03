@@ -264,6 +264,37 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
 - [x] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
 - [ ] 11. Rückbau-Migration nach dem Release
 
+## Nachtrag 03.12.2026 (Enrico): Lesbare Antworten
+
+**REQ-020 — Lesbare Antworten.** Von Enrico am 03.12.2026 gewünscht: Die Antwort des Agents war „etwas klein und sehr eng“,
+Tabellen standen als Rohtext da. Antworten und eigene Nachrichten werden größer und luftiger, und Markdown wird so gezeigt,
+wie ein Modell es üblicherweise schreibt. Den Text zerlegt ein fertiger Parser (Enrico, 03.12.; `marked`, ADR-0021), die
+Darstellung bleibt unsere. Nur online, wie die Nachrichten selbst.
+
+- AC-045: Angenommen eine Antwort mit mehreren Absätzen · Wenn Enrico sie liest · Dann ist sie 17 pt auf 27 pt gesetzt, die
+  eigene Nachricht ebenso, Absätze stehen 16 pt auseinander, und am Desktop ist eine Zeile höchstens 680 px breit
+- AC-046: Angenommen eine Antwort mit Überschriften, nummerierten und verschachtelten Listen, fett, kursiv,
+  durchgestrichen, Code, Zitat und Trennlinie · Wenn sie da ist · Dann ist nirgends ein Markdown-Zeichen zu sehen und
+  „24.“, „26.“ behalten ihre Zahlen
+- AC-047: Angenommen eine Tabelle, die am Handy nicht in die Breite passt · Wenn Enrico sie wischt · Dann scrollt nur die
+  Tabelle, der Kopf hebt sich ab und Zahlen stehen rechtsbündig untereinander
+- AC-048: Angenommen die Antwort wird noch geschrieben · Wenn Fett, ein Link oder eine Tabelle halb da ist · Dann stehen nie
+  rohe `**`, `|` oder `](` im Text
+- AC-049: Angenommen eine Antwort mit HTML, einem fremden Bild, kaputtem oder riesigem Markdown · Wenn sie da ist · Dann
+  bleibt HTML Text, kein Bild wird geladen (nur verlinkt), nur `https` ist ein Link, und die App hängt nicht
+- AC-050: Angenommen am Gerät ist größere Schrift eingestellt · Wenn Enrico den Chat öffnet · Dann sind Antwort und eigene
+  Nachricht im selben Maß größer, höchstens doppelt, ohne dass die Seite seitlich scrollt
+- AC-051: Angenommen eine Antwort mit Tabelle · Wenn Enrico „Kopieren“ tippt · Dann liegt ihr Markdown in der Zwischenablage
+
+10. `OFFEN` (Wahl des Agents): 17/27 pt auch am Desktop. ChatGPT, Gemini und Claude setzen dort grob 16 px auf 24 bis 28 px
+    (Erfahrungswerte, nicht nachgemessen).
+11. `OFFEN`: Am Desktop steht der Antworttext links in der 848 px breiten Chatspalte, das Eingabefeld ist 680 px breit und
+    mittig. Bündig wären beide mit einer Chatspalte von 680 px; dann hätten Karten und Tabellen weniger Platz.
+12. `OFFEN`: Die Systemschriftgröße wirkt im Web nur auf den Text im Chat, der Rest der App bleibt bei seinen Pixeln.
+13. `OFFEN`: Nicht dabei sind Formeln, Fußnoten, Syntaxfarben im Code und ein eigener Kopierknopf an Code oder Tabelle.
+
+- [x] 12. Lesbare Antworten (AC-045–AC-051), samt Anweisung für Tabellen und Überschriften in `household-agent.md`
+
 ## Nachweis
 
 **Aufgaben 1 und 2 (03.12.2026).** Tests: `rundgang-agent-haenger-0075.spec.ts` (15, alle vorher rot),
@@ -330,3 +361,14 @@ KI-Suche ohne Haushalt erlaubt), jetzt 450 grün.
 - OFFEN: Im neuen Chat rückt die eigene Nachricht nach dem Ende der Antwort noch etwa 3 pt nach oben (auch ohne Last).
 - Spec 0069 AC-037: Der Test las die Stelle, bevor der letzte Dreh am Mausrad angekommen war (Abweichung immer genau 400 px;
   2 von 16 Läufen auf develop rot, 6 von 16 hier). Er hält die Antwort jetzt fest, bis der Chat steht: je 24 von 24 grün.
+
+**Aufgabe 12 (03.12.2026).** Rot zuerst: `answer-blocks.test.ts` (17) und die neuen Tests in `packages/ui` (6), beide weil
+das Modul fehlte, beim Bauen dann drei echte Fehlschläge; `rundgang-agent-antworttext-0075.spec.ts` (7) grün. Gemessen im
+Dev-Server, neun Themes, hell und dunkel, 1440 × 900 und 390 × 844: vorher 16/22 px (Klar 16/21), alle Abstände 8 px, Zeile
+848 px (96 bis 113 Zeichen); jetzt 17/27 px, Absatz 16, über Überschriften 24, Zeile 680 px (76 bis 86 Zeichen). Kontrast
+unverändert 8,4:1 (Wolke hell) bis 21:1, neu geprüft ist `text` auf `surfaceSunken`. Web-Build: 1.732 auf 1.752 KB (gzip).
+
+- AC-048: Ein Test schneidet eine Antwort mit allem nach jedem Zeichen ab und sucht rohe Zeichen.
+- AC-050: im Browser mit 24 px Grundschrift geprüft; iOS (Dynamic Type) und Android nur als Rechnung im Unit-Test. `OFFEN`:
+  am Gerät prüfen.
+- Die Anweisung ist nur im Repo geändert; kein Agent wurde bereitgestellt.
