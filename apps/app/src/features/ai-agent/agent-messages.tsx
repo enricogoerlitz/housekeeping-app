@@ -38,10 +38,10 @@ import { PlaceCard, PlaceCardSkeleton } from './place-card';
 /** Spec 0069, AC-021: a long link breaks inside its line instead of widening the chat. */
 const BREAK_ANYWHERE = { overflowWrap: 'anywhere', wordBreak: 'break-word' } as object;
 
-/** Spec 0067: what went with the message besides its text, e.g. "Rezepte · 1 Anhang". */
+/** Spec 0067: what went with the message besides its text, e.g. "/Rezepte · 1 Anhang". */
 function sentWith(turn: ChatTurn): string | undefined {
   const parts = [
-    ...(turn.badges ?? []).map(badgeLabel),
+    ...(turn.badges ?? []).map((slug) => `/${badgeLabel(slug)}`),
     ...(turn.attachments
       ? [turn.attachments === 1 ? '1 Anhang' : `${turn.attachments} Anhänge`]
       : []),
@@ -49,13 +49,20 @@ function sentWith(turn: ChatTurn): string | undefined {
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
+/**
+ * Spec 0075, REQ-011: the buttons under a message are small — a 16 pt symbol, far enough apart
+ * that their 44 pt to tap lie side by side.
+ */
+const MESSAGE_BUTTON = { size: 30, touchFrame: true, variant: 'plain' } as const;
+const MESSAGE_BUTTONS = { flexDirection: 'row', gap: 14, marginHorizontal: -7 } as const;
+
 /** Spec 0069, REQ-007: "Kopieren" of a whole message, its cards as a list of names. */
 function CopyButton(props: { turn: ChatTurn; testID: string }) {
   return (
     <IconButton
       icon="copy"
       label="Kopieren"
-      variant="plain"
+      {...MESSAGE_BUTTON}
       onPress={() => {
         void copyText(turnText(props.turn)).then((done) =>
           toast.show({ message: done ? 'Kopiert' : 'Kopieren hat nicht geklappt.' }),
@@ -116,13 +123,13 @@ function UserBubble(props: {
         <View testID={props.testID} />
       )}
       {props.turn.text ? (
-        <View style={{ flexDirection: 'row' }}>
+        <View style={MESSAGE_BUTTONS}>
           <CopyButton turn={props.turn} testID={`${props.testID}-copy`} />
           {props.showEdit && props.onEdit ? (
             <IconButton
               icon="pencil"
               label="Nachricht bearbeiten"
-              variant="plain"
+              {...MESSAGE_BUTTON}
               onPress={props.onEdit}
               testID={`${props.testID}-edit`}
             />
@@ -323,7 +330,7 @@ function Answer(props: {
         </Text>
       ) : null}
       {(turn.status === 'done' || turn.status === 'stopped') && turnText(turn) ? (
-        <View style={{ flexDirection: 'row', marginLeft: -10, marginTop: -6 }}>
+        <View style={MESSAGE_BUTTONS}>
           <CopyButton turn={turn} testID={`${testID}-copy`} />
         </View>
       ) : null}

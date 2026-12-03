@@ -15,6 +15,7 @@ export {
   TextField,
   keyboardFocusRing,
   type TextFieldProps,
+  useKeepFieldFocus,
 } from './controls';
 export { CreateButton } from './create-button';
 export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
@@ -60,7 +61,8 @@ export { pickImageFile } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
-export { useDragDismissKeyboard } from './use-drag-dismiss';
+export { useChatKeyboard } from './chat-keyboard';
+export { glassStyle } from './field-grow';
 export { focusAfterChange, openKeyboardNow } from './keyboard-proxy';
 export { TabSwipeContent } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';

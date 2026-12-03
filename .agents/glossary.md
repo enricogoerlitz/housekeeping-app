@@ -1358,8 +1358,9 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
 ### Badge (Agent)
 
 Ein Hinweis an den Agenten in der Eingabe: „Rezepte“, „Ausgehen“, „Planen“, „Einkaufen“,
-„Haushalt“. Gesetzt über die Startseite „Ich kann“ oder das Slash-Menü („/re“), als Chip mit ✕ im
-Feld, kein Freitext; die Rücktaste direkt dahinter löscht ihn ganz. Mehrere je Nachricht. Keine
+„Haushalt“. Gesetzt über die drei Vorschläge der Startseite oder das Slash-Menü („/re“), als Chip
+„/Rezepte“ mit ✕ im Feld, kein Freitext; die Rücktaste direkt dahinter löscht ihn ganz. Er bleibt für
+den Chat gewählt, bis man ihn entfernt (Spec 0075, REQ-008). Mehrere je Nachricht. Keine
 Sperre: Passt die Frage nicht dazu, folgt der Agent der Frage (Spec 0067).
 
 - **Im Code:** `AgentBadgeSlug`, `AGENT_BADGES`, `badges` im Sendeauftrag

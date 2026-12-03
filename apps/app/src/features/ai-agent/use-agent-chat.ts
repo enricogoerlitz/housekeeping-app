@@ -108,6 +108,7 @@ function loadedTurn(message: AgentMessage): ChatTurn {
     loaded: true,
     ...(message.id ? { itemId: message.id } : {}),
     ...(message.attachments ? { attachments: message.attachments } : {}),
+    ...(message.badges ? { badges: message.badges } : {}),
   };
 }
 

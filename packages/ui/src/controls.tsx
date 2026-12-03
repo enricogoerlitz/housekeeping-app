@@ -47,7 +47,7 @@ import {
   type StarPointerEvent,
   type StarStep,
 } from './star-value';
-import { COMPOSER, composerLayout, growHeight, GROW_PADDING } from './field-grow';
+import { COMPOSER, composerLayout, glassStyle, growHeight, GROW_PADDING } from './field-grow';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
 import { SheetFocusContext, SheetSubmitContext } from './sheet-focus';
@@ -218,15 +218,20 @@ const TOUCH_TARGET = 44;
  */
 const IconButtonSizeContext = createContext<number | undefined>(undefined);
 
-const preventFocusMove = (event: Event) => event.preventDefault();
+const preventFocusMove = (event: Event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement))
+    event.preventDefault();
+};
 
 /**
  * A tap on a button inside a field must not take the cursor out of it: on the iPhone that would
  * close the keyboard and move the whole page twice (composer polish 28.11., like the chat apps
  * whose keyboard stays after "Senden"). A prevented pointer- or mousedown keeps the focus where it
- * is; the click still comes. Keyboard use is untouched.
+ * is; the click still comes. Keyboard use is untouched. On a container it counts for everything
+ * in it but its text fields (spec 0075, REQ-005: chips and the slash menu of the agent's input).
  */
-function useKeepFieldFocus(active: boolean) {
+export function useKeepFieldFocus(active: boolean) {
   const node = useRef<HostInstance | null>(null);
   useEffect(() => {
     const element = node.current as unknown;
@@ -1203,7 +1208,7 @@ export function TextField(props: TextFieldProps) {
                   ? c.border
                   : 'transparent',
           // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
-          ...(composer ? { boxShadow: c.shadowRaised } : {}),
+          ...(composer ? { boxShadow: c.shadowRaised, ...glassStyle(c.surface) } : {}),
         }}
       >
         {hasTop ? <View style={{ paddingHorizontal: 10, paddingBottom: 2 }}>{top}</View> : null}

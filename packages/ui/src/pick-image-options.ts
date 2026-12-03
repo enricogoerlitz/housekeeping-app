@@ -4,4 +4,6 @@ export interface PickImageOptions {
   camera?: boolean;
   /** The file types offered (default `image/*`); spec 0067: photos and PDF for the agent. */
   accept?: string;
+  /** The picker closed, with a file or without (spec 0075, AC-010: the cursor goes back). */
+  onClose?: () => void;
 }

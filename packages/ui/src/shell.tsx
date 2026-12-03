@@ -142,6 +142,11 @@ export interface ScreenProps {
   /** Fixed content below the scroll area, e.g. a ComposerBar. */
   footer?: ReactNode;
   /**
+   * Spec 0075, REQ-010: the footer floats over the page, which scrolls under it down to the bottom
+   * edge and keeps as much room at its end.
+   */
+  footerFloats?: boolean;
+  /**
    * A DockedPanel: from 1100 px it stands right of the scroll area, below header and tabs; on
    * phones and tablets it lies over the lower part of the screen area, above the tab bar.
    */
@@ -162,7 +167,8 @@ export interface ScreenProps {
   clearFab?: boolean;
   /**
    * Phones: the header stays the narrow bar, as if scrolled — the agent while typing, so the chat
-   * keeps its room above the keyboard (spec 0067, UI review 27.11.).
+   * keeps its room above the keyboard (spec 0067, UI review 27.11.), and in a chat: the big header
+   * came back over the message just sent (spec 0075, AC-014).
    */
   compactHeader?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -204,6 +210,7 @@ export function Screen(props: ScreenProps) {
   );
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
   const [asideInset, setAsideInset] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
   // Once it swiped, the page keeps its swipe area, switched off while there is no swipe: taking
   // the wrapper away (the edit mode turns the swipe off) mounted the whole page anew, and its
   // photo stood empty for a few frames (spec 0056, AC-038).
@@ -311,15 +318,21 @@ export function Screen(props: ScreenProps) {
   const top = overlay ? Math.min(narrow, chrome.expanded ?? narrow) : 0;
   // Spec 0030, REQ-007: under a tab swipe the scroll area pans only vertically (iOS).
   const touch = tabSwipeTouchAction(props.tabSwipe !== undefined, Platform.OS);
-  const inset = overlay ? (chrome.expanded ?? 0) + toolbarHeight - top : 0;
-  const measured = !overlay || chrome.expanded !== undefined;
+  // A page opened with the narrow bar (`compactHeader`, a chat) has no big header to keep room for.
+  const headerHeight = chrome.expanded ?? (props.compactHeader ? chrome.narrow : undefined);
+  const inset = overlay ? (headerHeight ?? 0) + toolbarHeight - top : 0;
+  const measured = !overlay || headerHeight !== undefined;
   const content = (
     <View
       style={[
         inner,
         {
           paddingTop: 8,
-          paddingBottom: Math.max((props.clearFab ?? true) ? 96 : 24, asideInset + 24),
+          paddingBottom: Math.max(
+            (props.clearFab ?? true) ? 96 : 24,
+            asideInset + 24,
+            footerHeight + 12,
+          ),
         },
         touch,
         props.style,
@@ -404,6 +417,18 @@ export function Screen(props: ScreenProps) {
     <AsideInsetContext.Provider value={setAsideInset}>{props.aside}</AsideInsetContext.Provider>
   ) : null;
 
+  const footer = props.footerFloats ? (
+    <View
+      pointerEvents="box-none"
+      onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+    >
+      {props.footer}
+    </View>
+  ) : (
+    props.footer
+  );
+
   if (!overlay) {
     return (
       <AreaToneContext.Provider value={props.tone}>
@@ -425,7 +450,7 @@ export function Screen(props: ScreenProps) {
           ) : (
             body
           )}
-          {props.footer}
+          {footer}
         </View>
       </AreaToneContext.Provider>
     );
@@ -468,7 +493,7 @@ export function Screen(props: ScreenProps) {
           </View>
           {aside}
         </View>
-        {props.footer}
+        {footer}
       </View>
     </AreaToneContext.Provider>
   );
@@ -482,6 +507,8 @@ export interface ScreenHeaderProps {
   above?: ReactNode;
   /** Small line below the title. */
   subtitle?: string;
+  /** Phones: the narrow bar keeps the subtitle too, in one line (the title of a chat). */
+  subtitleStays?: boolean;
   /** Content on the right: avatar, buttons, chips. They stay in the narrow bar. */
   right?: ReactNode;
   /** Shows a back arrow on the left. */
@@ -559,11 +586,12 @@ export function ScreenHeader(props: ScreenHeaderProps) {
         >
           {props.title}
         </Text>
-        {props.subtitle && !collapsed ? (
+        {props.subtitle && (!collapsed || props.subtitleStays) ? (
           <Text
-            variant="small"
+            variant={collapsed ? 'caption' : 'small'}
             color="muted"
-            style={{ marginTop: 4 }}
+            numberOfLines={collapsed ? 1 : undefined}
+            style={{ marginTop: collapsed ? 0 : 4 }}
             testID={props.testID ? `${props.testID}-subtitle` : undefined}
           >
             {props.subtitle}
@@ -1090,6 +1118,7 @@ export function ComposerBar(props: {
   return (
     <View
       testID={props.testID}
+      pointerEvents={props.floating ? 'box-none' : 'auto'}
       style={{
         backgroundColor: props.floating ? 'transparent' : theme.colors.barBg,
         ...(props.floating ? {} : { borderTopWidth: 1, borderTopColor: theme.colors.border }),
@@ -1100,6 +1129,7 @@ export function ComposerBar(props: {
       }}
     >
       <View
+        pointerEvents={props.floating ? 'box-none' : 'auto'}
         style={{
           width: '100%',
           maxWidth: CONTENT_MAX_WIDTH,

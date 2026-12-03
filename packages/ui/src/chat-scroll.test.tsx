@@ -14,7 +14,7 @@ function setup(onNearStart?: () => void) {
     return (
       <View testID="area" style={{ overflowY: 'auto' } as object}>
         <View testID="question" />
-        <View ref={anchor} />
+        <View ref={anchor} testID="anchor" />
       </View>
     );
   }
@@ -50,12 +50,39 @@ describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
     expect(area.scrollTop).toBe(900 + 400 - 100 - 12);
   });
 
-  it('REQ-015: "Nach unten" goes to the end; the area height is known for the room under a short answer', () => {
-    const { area, result } = setup();
+  it('spec 0075, AC-014: the keyboard closing after it pins the question again; a finger ends that', () => {
+    const { area, result, screen } = setup();
+    const question = screen.getByTestId('question');
+    question.getBoundingClientRect = () => ({ top: 400, bottom: 440 }) as DOMRect;
+    act(() => result.current?.pin(question));
+    const resize = (height: number) =>
+      act(() => {
+        Object.defineProperty(area, 'clientHeight', { configurable: true, value: height });
+        area.dispatchEvent(new Event('scroll'));
+      });
+    area.scrollTop = 500;
+    resize(800);
+    expect(area.scrollTop).toBe(500 + 400 - 100 - 12);
+    const touch = new Event('touchstart');
+    Object.assign(touch, { touches: [{}] });
+    act(() => {
+      area.dispatchEvent(touch);
+    });
+    area.scrollTop = 700;
+    resize(600);
+    expect(area.scrollTop).toBe(700);
+  });
+
+  it('REQ-015: "Nach unten" goes to the end; the room under a short answer leaves what comes after it', () => {
+    const { area, result, screen } = setup();
     act(() => result.current?.toBottom(false));
     expect(area.scrollTop).toBe(2000 - 600);
     act(() => area.dispatchEvent(new Event('scroll')));
-    expect(result.current?.viewport).toBe(600);
+    // The anchor, the field's room and the gap to the header stand outside the exchange.
+    (screen.getByTestId('anchor') as HTMLElement).getBoundingClientRect = () =>
+      ({ top: 610, bottom: 611 }) as DOMRect;
+    act(() => area.dispatchEvent(new Event('scroll')));
+    expect(result.current?.room).toBe(600 - 90 - 12);
   });
 
   it('spec 0069, AC-037: near the beginning it asks for older messages, only on the way up', () => {
