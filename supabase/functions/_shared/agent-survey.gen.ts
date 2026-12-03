@@ -196,6 +196,23 @@ export function surveyAnswersOf(
 }
 
 /**
+ * Review 03.12.: the person's bubble shows her answers in one short line, "4 · vegetarisch, ohne
+ * Nüsse" (questions left open drop out); the message to the agent keeps its fixed form. Undefined
+ * when the message is no answer to the survey.
+ */
+export function surveyAnswerSummary(
+  survey: AgentSurvey,
+  message: string | undefined,
+): string | undefined {
+  const answers = surveyAnswersOf(survey, message);
+  if (!answers) return undefined;
+  const parts = answers
+    .map((answer) => [...answer.selected, ...(answer.text ? [answer.text] : [])].join(', '))
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : NO_ANSWER;
+}
+
+/**
  * Security check G3: what of a message the person wrote herself. Of an answer to `survey` (its fixed
  * form) the questions and the chosen options are the model's words and go ("Was darf weg?" reads as
  * a wish to delete); her own text stays. Anything else is all hers.

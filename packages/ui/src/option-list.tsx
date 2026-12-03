@@ -1,9 +1,9 @@
 import { useRef } from 'react';
 import { Platform, Pressable, View, type HostInstance } from 'react-native';
 
-import { CheckboxMark, keyboardFocusRing } from './controls';
+import { keyboardFocusRing } from './controls';
 import { useHover } from './pointer';
-import { Text } from './primitives';
+import { Icon, Text } from './primitives';
 import { useTheme } from './theme-context';
 
 type PressState = { pressed: boolean; hovered?: boolean; focused?: boolean };
@@ -36,6 +36,30 @@ function RadioMark(props: { checked: boolean }) {
           }}
         />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Review 03.12.: a square with slightly rounded corners in every theme, so it never reads as a radio
+ * (the list's round check of "Markthalle" or "Wolke" did); filled in the accent like the radio.
+ */
+function BoxMark(props: { checked: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        width: MARK,
+        height: MARK,
+        borderRadius: Math.min(theme.shape.radius.check, 6),
+        borderWidth: theme.shape.checkBorderWidth,
+        borderColor: props.checked ? theme.colors.accent : theme.colors.checkLine,
+        backgroundColor: props.checked ? theme.colors.accent : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {props.checked ? <Icon name="check" size={16} color="onAccent" /> : null}
     </View>
   );
 }
@@ -138,7 +162,7 @@ export function OptionList(props: OptionListProps) {
               ];
             }}
           >
-            {multiple ? <CheckboxMark checked={checked} /> : <RadioMark checked={checked} />}
+            {multiple ? <BoxMark checked={checked} /> : <RadioMark checked={checked} />}
             <Text style={{ flex: 1 }}>{option}</Text>
           </Pressable>
         );

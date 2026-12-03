@@ -4,6 +4,7 @@ import {
   answeredSurvey,
   ownSurveyText,
   parseSurveyArgs,
+  surveyAnswerSummary,
   surveyAnswerText,
   surveyAnswersOf,
   surveyText,
@@ -123,6 +124,22 @@ describe('the answers as a message', () => {
     expect(surveyAnswersOf(survey, 'Wie viele?\n- 4')).toBeUndefined();
     expect(surveyAnswersOf(survey, 'Wie viele?\n- 4\nErnährung?\n- Fleisch')).toBeUndefined();
     expect(surveyAnswersOf(survey, undefined)).toBeUndefined();
+  });
+
+  it('spec 0075, AC-062: the bubble shows the answers in one short line, the message stays', () => {
+    const message = surveyAnswerText(survey, answers);
+    expect(surveyAnswerSummary(survey, message)).toBe('4 · vegetarisch, ohne Nüsse');
+    const open = surveyAnswerText(survey, [
+      { selected: ['2'], text: 'Oma kommt' },
+      { selected: [], text: '' },
+    ]);
+    expect(surveyAnswerSummary(survey, open)).toBe('2, Oma kommt');
+    const none = surveyAnswerText(survey, [
+      { selected: [], text: '' },
+      { selected: [], text: '' },
+    ]);
+    expect(surveyAnswerSummary(survey, none)).toBe('keine Angabe');
+    expect(surveyAnswerSummary(survey, 'Vier, alle vegetarisch')).toBeUndefined();
   });
 
   it('AC-074: free text is cut', () => {

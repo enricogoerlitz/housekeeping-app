@@ -92,6 +92,8 @@ export function AgentResults(props: {
           <ScrollRow
             gap={10}
             contentStyle={{ alignItems: 'stretch', paddingRight: isPhone ? theme.shape.gutter : 0 }}
+            // Review 03.12.: with a mouse the card cut at the edge gets an arrow.
+            arrows={{ previous: 'Vorige Karten', next: 'Weitere Karten' }}
             testID={props.rowTestID ?? `${props.testID}-row`}
           >
             {items.map((item) => (

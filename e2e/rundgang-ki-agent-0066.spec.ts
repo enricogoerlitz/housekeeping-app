@@ -287,7 +287,7 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
   });
   await openAgentForOutings(page);
   await tid(page, 'agent-history-open').click();
-  await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Recherchen');
+  await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Chats');
   await page.keyboard.press('Escape');
 
   const chatId = insertAiChat({
@@ -309,7 +309,8 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
   );
 
   await tid(page, 'agent-history-open').click();
-  await tid(page, `agent-history-${chatId}-delete`).click();
+  await tid(page, `agent-history-${chatId}-more`).click();
+  await tid(page, `agent-history-${chatId}-more-delete`).click();
   await tid(page, 'agent-history-confirm-confirm').click();
   await expect.poll(() => deleted).toEqual([chatId]);
   await expect(tid(page, `agent-history-${chatId}`)).toHaveCount(0);

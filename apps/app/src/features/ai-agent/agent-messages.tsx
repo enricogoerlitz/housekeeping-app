@@ -1,5 +1,11 @@
 import { AI_INTERRUPTED_MESSAGE } from '@housekeeping/api';
-import { badgeLabel, stepLine, type AgentBlock, type AgentExtra } from '@housekeeping/core';
+import {
+  badgeLabel,
+  stepLine,
+  surveyAnswerSummary,
+  type AgentBlock,
+  type AgentExtra,
+} from '@housekeeping/core';
 import {
   Button,
   Chip,
@@ -54,7 +60,18 @@ function sentWith(turn: ChatTurn): string | undefined {
  * that their 44 pt to tap lie side by side.
  */
 const MESSAGE_BUTTON = { size: 30, touchFrame: true, variant: 'plain' } as const;
-const MESSAGE_BUTTONS = { flexDirection: 'row', gap: 14, marginHorizontal: -7 } as const;
+/**
+ * The symbols line up with the text's edge; a theme with bubbles under its icons ("Wolke") keeps
+ * the bubbles inside the column instead (review 03.12.).
+ */
+function MessageButtons(props: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: 14, marginHorizontal: theme.shape.bubble ? 0 : -7 }}>
+      {props.children}
+    </View>
+  );
+}
 
 /** Spec 0069, REQ-007: "Kopieren" of a whole message, its cards as a list of names. */
 function CopyButton(props: { turn: ChatTurn; testID: string }) {
@@ -64,8 +81,13 @@ function CopyButton(props: { turn: ChatTurn; testID: string }) {
       label="Kopieren"
       {...MESSAGE_BUTTON}
       onPress={() => {
+        // Review 03.12.: a short confirmation, not five seconds over the field.
         void copyText(turnText(props.turn)).then((done) =>
-          toast.show({ message: done ? 'Kopiert' : 'Kopieren hat nicht geklappt.' }),
+          toast.show(
+            done
+              ? { message: 'Kopiert', duration: 1500 }
+              : { message: 'Kopieren hat nicht geklappt.' },
+          ),
         );
       }}
       testID={props.testID}
@@ -122,6 +144,8 @@ function UserBubble(props: {
   onEdit?: () => void;
   /** ✎ under the newest message of the person (Gemini's way); every one edits on a long press. */
   showEdit: boolean;
+  /** Review 03.12.: the answers to a survey in one short line instead of the message's form. */
+  shown?: string;
   testID: string;
 }) {
   // With local copies the files show themselves; only a loaded chat says "1 Anhang".
@@ -143,12 +167,12 @@ function UserBubble(props: {
         </Text>
       ) : null}
       {props.turn.text ? (
-        <Bubble text={props.turn.text} testID={props.testID} />
+        <Bubble text={props.shown ?? props.turn.text} testID={props.testID} />
       ) : (
         <View testID={props.testID} />
       )}
       {props.turn.text ? (
-        <View style={MESSAGE_BUTTONS}>
+        <MessageButtons>
           <CopyButton turn={props.turn} testID={`${props.testID}-copy`} />
           {props.showEdit && props.onEdit ? (
             <IconButton
@@ -159,7 +183,7 @@ function UserBubble(props: {
               testID={`${props.testID}-edit`}
             />
           ) : null}
-        </View>
+        </MessageButtons>
       ) : null}
     </View>
   );
@@ -255,6 +279,8 @@ function Answer(props: {
   // AC-024: another person's answer runs in this chat; this one starts after it.
   const queued = turn.status === 'waiting';
   const ended = turn.status === 'done' || turn.status === 'stopped' || turn.status === 'error';
+  const surveyOpen =
+    props.survey.message === undefined && turn.extras.some((extra) => extra.kind === 'survey');
   return (
     <View testID={testID} style={{ gap: 12 }}>
       {/* Decision 22: from three steps on one row "4 Schritte", opened by a tap. */}
@@ -362,7 +388,7 @@ function Answer(props: {
         </Text>
       ) : null}
       {ended ? (
-        <View style={MESSAGE_BUTTONS}>
+        <MessageButtons>
           {turn.status !== 'error' && turnText(turn) ? (
             <CopyButton turn={turn} testID={`${testID}-copy`} />
           ) : null}
@@ -376,9 +402,10 @@ function Answer(props: {
               testID={`${testID}-again`}
             />
           ) : null}
-        </View>
+        </MessageButtons>
       ) : null}
-      {turn.status === 'done' && turn.followUps.length > 0 ? (
+      {/* Review 03.12.: an open survey is the question of this answer; follow-ups wait for it. */}
+      {turn.status === 'done' && turn.followUps.length > 0 && !surveyOpen ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
           testID={`${testID}-follow-ups`}
@@ -395,6 +422,15 @@ function Answer(props: {
       ) : null}
     </View>
   );
+}
+
+/** The answers in one line, when the message answers a survey of the answer before it. */
+function surveyReplyLine(before: ChatTurn | undefined, text: string): string | undefined {
+  for (const extra of before?.extras ?? []) {
+    const line = extra.kind === 'survey' ? surveyAnswerSummary(extra.survey, text) : undefined;
+    if (line) return line;
+  }
+  return undefined;
 }
 
 function lastUserIndex(turns: readonly ChatTurn[]): number {
@@ -484,6 +520,7 @@ export function AgentMessages(props: {
         onOpenAttachment={props.onOpenAttachment}
         onEdit={props.onEdit ? () => props.onEdit?.(index) : undefined}
         showEdit={index === lastUser}
+        shown={surveyReplyLine(props.turns[index - 1], turn.text)}
         testID={`agent-turn-${index}`}
       />
     ) : (

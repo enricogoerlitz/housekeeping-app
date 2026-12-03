@@ -52,9 +52,17 @@ export async function fakeAgent(page: Page): Promise<void> {
         const start = Math.max(0, end - 20);
         const cursor = start > 0 ? all[start]?.id : undefined;
         const handover = start === 0 ? fake.handovers[String(body.chatId)] : undefined;
+        // The newest page says whether the whole chat is long, as the function does (`longChat`):
+        // 30 messages, 150,000 characters or 40 photos.
+        const long =
+          !before &&
+          (all.length >= 30 ||
+            all.reduce((sum, entry) => sum + entry.text.length, 0) >= 150_000 ||
+            all.reduce((sum, entry) => sum + (entry.attachments ?? 0), 0) >= 40);
         return json({
           messages: all.slice(start, end),
           ...(cursor ? { before: cursor } : {}),
+          ...(long ? { long: true } : {}),
           ...(handover ? { handover } : {}),
         });
       }

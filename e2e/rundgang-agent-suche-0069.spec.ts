@@ -167,7 +167,7 @@ test('AC-008: a restaurant found in the chat fills its form, "Gibt es das schon?
   const input = tid(page, 'agent-input');
   for (const round of [0, 1]) {
     await input.pressSequentially('/rest');
-    await expect(page.getByRole('group', { name: 'Suchen ohne Agent' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Nur suchen, ohne Agent' })).toBeVisible();
     await tid(page, 'agent-slash-restaurant-suche').click();
     await input.pressSequentially('Crackers Mitte');
     await tid(page, 'agent-send').click();

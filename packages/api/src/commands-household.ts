@@ -7,7 +7,7 @@ import {
   type ProfileDraft,
 } from '@housekeeping/core';
 
-import { householdCall, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
+import { householdCall, isNetworkOffline, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
 import { isVideoPath } from './recipe-video';
 import { starterPayload } from './starter/payload';
 import {
@@ -262,7 +262,21 @@ export async function deleteHousehold(householdId: Id): Promise<void> {
       await onlineCall((transport) => transport.removeVideos(batch));
     }
     // Spec 0066, REQ-010: the KI-Agent chats in Foundry; delete_household refuses while one is left.
-    await onlineCall((transport) => transport.agentDelete(householdId));
+    await onlineCall((transport) => transport.agentDelete(householdId)).catch((error: unknown) => {
+      // The steps before reached the server, so an online device failing here means the agent
+      // function did not answer: asking for the network would send the person looking for it.
+      if (
+        error instanceof TransportError &&
+        error.code !== 'chat_busy' &&
+        error.code !== 'forbidden' &&
+        !isNetworkOffline()
+      ) {
+        throw new Error(
+          `${notDone} AI Agent gerade nicht erreichbar – später noch einmal löschen.`,
+        );
+      }
+      throw error;
+    });
     await householdCall((transport) => transport.deleteHousehold(householdId));
   } catch (error) {
     if (!(error instanceof TransportError)) throw error;

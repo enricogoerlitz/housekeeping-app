@@ -7,6 +7,7 @@ import {
   backspaceRemovesBadge,
   matchBadges,
   messageLinks,
+  slashChoice,
   slashQuery,
   takeSlash,
   withoutLink,
@@ -53,6 +54,15 @@ describe('slash menu (REQ-004)', () => {
 
   it('leaves out badges that are already set', () => {
     expect(matchBadges('re', ['rezepte']).map((badge) => badge.slug)).toEqual(['ausgehen']);
+  });
+
+  it('spec 0075, AC-065: Enter takes the first command whose name begins so, not one found by another word', () => {
+    // "/rest": "Ausgehen" (by "Restaurants") stands first, "restaurant-suche" is meant.
+    expect(slashChoice(['Ausgehen', 'restaurant-suche'], 'rest')).toBe(1);
+    expect(slashChoice(['Rezepte', 'Ausgehen', 'rezept-suche'], 're')).toBe(0);
+    expect(slashChoice(['Ausgehen'], 'akti')).toBe(0);
+    expect(slashChoice(['aktivität-suche'], 'aktivit')).toBe(0);
+    expect(slashChoice(['Rezepte', 'Ausgehen'], '')).toBe(0);
   });
 
   it('AC-006: choosing replaces "/re" with nothing and puts the cursor there', () => {

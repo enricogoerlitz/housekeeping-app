@@ -295,6 +295,62 @@ Darstellung bleibt unsere. Nur online, wie die Nachrichten selbst.
 
 - [x] 12. Lesbare Antworten (AC-045–AC-051), samt Anweisung für Tabellen und Überschriften in `household-agent.md`
 
+## Nachtrag 03.12.2026: Verhaltens-Review des Chats
+
+Der Durchklick vom 03.12. (Screenshots `tmp/release-dez/review-verhalten/`) fand im Chat Beschriftungen, die nicht zum
+Zustand passen, Knöpfe, die springen oder Inhalt verdecken, und doppelte Wege. Bleibt wie es ist (Enricos Wunsch): die
+Reihenfolge im Kopf (AC-019) und die Namen „AI First“/„AI Second“.
+
+**REQ-021 — Verhalten nach dem Review.** Online wie der Chat selbst; offline gilt nur AC-063.
+
+- AC-052: Angenommen Enrico löscht einen Haushalt, das Gerät ist online, die Function `ai-agent` antwortet nicht · Wenn
+  das Löschen scheitert · Dann steht „… ist noch da. AI Agent gerade nicht erreichbar – später noch einmal löschen.“ statt
+  „Bitte mit Netz noch einmal löschen.“ (Reihenfolge des Löschens unverändert)
+- AC-053: Angenommen der Agent antwortet · Wenn Enrico auf das Feld sieht · Dann steht dort ■ „Antwort anhalten“ auf
+  ruhigem Grund, nicht im Akzent
+- AC-054: Angenommen „/Ausgehen“ ist gewählt · Wenn Enrico „/restaurant-suche“ wählt · Dann ersetzt die Suche den Hinweis;
+  ein danach gewählter Hinweis ersetzt die Suche
+- AC-055: Angenommen eine Antwort mit offener Umfrage und Folgefragen · Wenn sie da ist · Dann fehlen die Folgefragen, bis
+  die Umfrage beantwortet ist
+- AC-056: Angenommen der Verlauf · Wenn Enrico eine Zeile ansieht · Dann gibt es keinen Mülleimer, gelöscht wird über
+  Wischen und ⋯; die Texte sagen „Chats“ und „AI Agent“
+- AC-057: Angenommen eine Ortskarte mit Google-Maps-Knopf · Wenn Enrico ihr ⋯ öffnet · Dann steht dort keine „Route“
+- AC-058: Angenommen Enrico bearbeitet eine Nachricht · Wenn die Leiste erscheint · Dann steht „Nachricht bearbeiten – die
+  Antworten danach werden ersetzt“; „Kopiert“ steht 1,5 s und mit Tastatur über der ganzen Leiste, nicht auf ihr
+- AC-059: Angenommen „Nach unten“ ist zu sehen · Wenn darunter ein Bedienelement des Chats liegt (Umschalter Karten/Liste,
+  Knöpfe einer Karte) · Dann tritt der Knopf beiseite, bis der Chat weiterrollt; bei der Umfrage steht er wie bisher rechts
+  (AC-077 aus Spec 0069)
+- AC-060: Angenommen eine Ortszeile in der Liste · Wenn Enrico „Speichern“ tippt · Dann bleiben Name, Karten-Knopf und
+  Webseite an ihrem Platz; am Handy steht die Öffnungszeit in einer eigenen Zeile
+- AC-061: Angenommen Karten im Chat am Desktop, die dritte ist angeschnitten · Wenn die Maus darüber ist · Dann gibt es
+  Pfeile „Weitere Karten“/„Vorige Karten“
+- AC-062: Angenommen eine Umfrage · Wenn Enrico sie ausfüllt · Dann sind Mehrfachantworten in jedem Theme eckige
+  Kästchen, Einzelantworten runde Knöpfe, beide im Akzent; seine Blase zeigt „4 · vegetarisch, ohne Nüsse“, an den Agent
+  geht die feste Form
+- AC-063: Angenommen der Agent und kein Netz · Wenn Enrico die Seite ansieht · Dann gibt es nur den Hinweis über dem Feld,
+  der Kopf rutscht nicht
+- AC-064: Angenommen das Theme „Wolke“ · Wenn Enrico den Kopf und eine Antwort ansieht · Dann sitzt auch ⋯ auf einer
+  Blase und Kopieren/⟳ bleiben in der Spalte
+- AC-065: Angenommen „/rest“ · Wenn das Menü aufgeht · Dann ist „/restaurant-suche“ markiert (Enter nimmt sie), „/Ausgehen“
+  steht darüber unter „Thema für den Agent“, die Suchen unter „Nur suchen, ohne Agent“
+- AC-066: Angenommen ein Chat mit 36 Nachrichten, 20 davon geladen · Wenn Enrico ihn öffnet · Dann steht „Langer Chat“
+
+**Entscheidungen**
+
+14. Der Agent-Hinweis zum Haushalt-Löschen gilt, wenn das Gerät online ist und der Schritt `ai-agent` scheitert (die
+    Schritte davor erreichten den Server); `chat_busy` behält seinen Text.
+15. Das ■ ist `soft` (ruhiger Grund): Anhalten ist keine Hauptaktion (DESIGN, Akzent).
+16. Suche und Hinweis schließen sich aus, die neuere Wahl gilt; der Hinweis ist danach für diesen Chat leer.
+17. `OFFEN` (Wahl des Agents): Gruppennamen „Thema für den Agent“ und „Nur suchen, ohne Agent“; „/rest“ findet „Ausgehen“
+    weiter über „Restaurants“, markiert ist aber der Befehl, dessen Name so beginnt.
+18. „Nach unten“ bleibt rechts (AC-077 aus Spec 0069) und blendet in 150 ms aus, solange ein Bedienelement des Chats unter
+    ihm liegt (nur Web; die App ist eine PWA).
+19. Auf der Seite des Agents fehlt das Offline-Band oben ganz, auch am Desktop: der Hinweis über dem Feld sagt es.
+20. Der Hinweis „Kopiert“ bleibt 1,5 s. Mit offener Tastatur bleibt auch eine Leiste frei, die das Feld mit `useToastAvoid`
+    umschließt (`keptFree`); bewegen tut sich ein stehender Hinweis weiter nicht (Spec 0033, AC-025).
+
+- [x] 13. Verhaltens-Review (AC-052–AC-066)
+
 ## Nachweis
 
 **Aufgaben 1 und 2 (03.12.2026).** Tests: `rundgang-agent-haenger-0075.spec.ts` (15, alle vorher rot),
@@ -494,3 +550,18 @@ mit dem alten `agent-screen.tsx` 7 rot, danach alle grün).
   rund 2.200 Eingabe- und 700 Ausgabe-Token.
 - `household-agent.md`: eine Ausnahme für die Anweisungen der Übergabe (sonst gilt [KONTEXT] nie als Anweisung). **OFFEN:**
   AC-038 mit dem echten Agent und zehn neuen Fotos ist nicht geprüft (keine Bereitstellung in diesem Paket).
+
+**Aufgabe 13, Verhaltens-Review (03.12.2026).** Rot zuerst: `rundgang-agent-verhalten-1203.spec.ts` gegen den alten Stand
+20 von 21 rot (AC-060 prüfte da noch die Namensbreite und lief grün, jetzt die Spalte des Textes); Vitest rot:
+`commands-account.backend.test.ts` (AC-052), `agent-survey.test.ts` (AC-062), `agent-badges.test.ts` (AC-065),
+`option-list.test.tsx` (9 Themes × hell und dunkel), `controls.test.tsx` (AC-053), `choice.test.tsx` (AC-064),
+`scroll-row.test.tsx` (AC-061), `toast-place.test.ts` (AC-058). Danach alle grün, ebenso die betroffenen Agent-Rundgänge
+einzeln (Umfrage, Suche, Karten, Hänger, Scroll, Übergabe, Bearbeiten, Eingabe 0069/0075, Handy, Desktop).
+
+- AC-066: Die App zählte schon das `long` der Function; der Review-Stub (`e2e/agent-fake.ts`) schickte es nicht. Er
+  rechnet jetzt wie `longChat` über den ganzen Chat.
+- AC-059: Ein Bedienelement unter „Nach unten“ ist eines unter 200 px Breite (Knopf, Umschalter); Zeilen wie die Antworten
+  einer Umfrage zählen nicht, sonst verschwände der Knopf über jeder Umfrage.
+- `e2e/helpers.ts`: `forgetAiChatDeletions`, denn `delete_household` wartet auf das Protokoll gelöschter Chats.
+- Gefunden, nicht geändert: `ScrollRow` ruft beim Einblenden eines Chips `scrollTo({ left })`; auf dem Web ist das die
+  Methode der ScrollView, die `x` erwartet, und rollt an den Anfang (iN-08). Die Pfeile nutzen `x`.
