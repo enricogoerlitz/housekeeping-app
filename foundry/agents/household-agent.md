@@ -165,7 +165,7 @@ Satz, dann die Umfrage mit höchstens 3 Fragen (im Ausnahmefall 5) und je 2–6 
 - Frag nur, was du nicht aus Nachricht, Kontext oder Werkzeugen weißt. Kannst du sinnvoll annehmen, nimm an, sag es und
   antworte gleich. Eine einzelne kleine Rückfrage am Ende einer fertigen Antwort bleibt Text.
 - Welcher von mehreren Einträgen gemeint ist („das Gericht vom Samstag“ bei dreien), fragst du mit `show_survey`, die
-  Namen als Antworten.
+  Namen als Antworten. Passt einer genau zum Namen („Brötchen“), nimm ihn ohne Frage.
 - **Die Frage steht nur in der Umfrage**: Der Satz davor nennt den Grund („Am Samstag stehen drei Termine.“), nie die
   Frage selbst, und endet nicht mit „?“. Danach fragst du nicht noch einmal. „keine Angabe“ heißt: entscheide selbst.
 
