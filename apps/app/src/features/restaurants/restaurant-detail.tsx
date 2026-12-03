@@ -39,6 +39,7 @@ import { View } from 'react-native';
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { DetailPage } from '@/features/shell/detail-page';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
@@ -276,6 +277,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
               </Row>
             </View>
           ) : null}
+          <HouseholdRating item={restaurant} testID="restaurant-average" />
           {/* "Du" with the own half stars, the others only to look at (spec 0008, E15, AC-041). */}
           <MemberRatings
             ratings={restaurant.ratings}
@@ -353,8 +355,9 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
 
         <VisitList
           ref={visitsSection}
+          kind="restaurant"
+          itemId={restaurant.id}
           title="Besuche"
-          dates={visits.dates}
           empty="Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier."
           testID="restaurant-history"
         />

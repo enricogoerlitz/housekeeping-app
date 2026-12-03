@@ -113,7 +113,8 @@ test('0002 AC-001 (spec 0070, AC-001: "Erleben" replaces "Essen"): "Erleben" sho
   const enzo = tid(page, ENZO);
   await expect(enzo).toContainText('Trattoria Da Enzo');
   await expect(enzo).toContainText('Italienisch · €€ · Köln');
-  await expect(tid(page, `${ENZO}-stars`)).toHaveAttribute('aria-label', '5 von 5 Sternen');
+  // Spec 0079, REQ-003: the household average (Enrico 5, Nadja 4).
+  await expect(tid(page, `${ENZO}-stars`)).toHaveText('4,5');
 });
 
 test('0002 AC-002: the household "Test" shows the empty state with link, manual and the share hint', async ({
@@ -256,7 +257,7 @@ test('0002 AC-010: 5 stars, favourite and a note show in the list and on the det
   // proven on "Brooklyn Burger Bar" (4 stars, no heart, no note).
   await open(page, '/rezepte?ansicht=restaurants');
   await expect(tid(page, `${BURGER}-favorite`)).toHaveAttribute('aria-pressed', 'false');
-  await expect(tid(page, `${BURGER}-stars`)).toHaveAttribute('aria-label', '4 von 5 Sternen');
+  await expect(tid(page, `${BURGER}-stars`)).toHaveText('4,0');
   await tid(page, BURGER).click();
   await tid(page, 'restaurant-stars-5').click();
   await tid(page, 'restaurant-favorite').click();
@@ -267,7 +268,7 @@ test('0002 AC-010: 5 stars, favourite and a note show in the list and on the det
   await expect(tid(page, 'restaurant-notes-text')).toHaveText('Trüffelpasta!');
   await backToList(page);
   await expect(tid(page, `${BURGER}-favorite`)).toHaveAttribute('aria-pressed', 'true');
-  await expect(tid(page, `${BURGER}-stars`)).toHaveAttribute('aria-label', '5 von 5 Sternen');
+  await expect(tid(page, `${BURGER}-stars`)).toHaveText('5,0');
   await tid(page, BURGER).click();
   await expect(tid(page, 'restaurant-notes-text')).toHaveText('Trüffelpasta!');
 });

@@ -194,7 +194,7 @@ test('AC-034, AC-035: "Löschen" asks first, then names the entry that goes, wit
 const BURGER = seedIds['rest-burger'];
 const EISLAUFEN_TODAY = seedIds['plan-eislaufen-1'];
 
-test('AC-024: Bouldern "Zuletzt … · 3-mal" jumps to "Verlauf", a day opens its week', async ({
+test('AC-024: Bouldern "Zuletzt … · 3-mal" jumps to "Besuche", a day opens its week', async ({
   page,
 }) => {
   await open(page, `/aktivitaet/${BOULDERN}`);

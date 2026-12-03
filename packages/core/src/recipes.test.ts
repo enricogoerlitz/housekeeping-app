@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   articlesToReview,
-  averageRating,
   courseLabel,
   filterRecipes,
   ingredientLine,
@@ -26,6 +25,7 @@ import {
 } from './test-fixtures';
 import type { RecipeBook } from './collections';
 import type { Recipe, RecipeIngredient } from './types';
+import { averageRatings } from './visit-ratings';
 
 const recipes = [mangoCurry, bolognese, halloumiPfanne];
 const titles = (list: Recipe[]): string[] => list.map((recipe) => recipe.title);
@@ -206,11 +206,9 @@ describe('sortRecipes', () => {
   });
 
   it('sorts by average rating (unrated last), by count and by title', () => {
-    expect(titles(sortRecipes([c, a, b], 'rating'))).toEqual([
-      'Bratkartoffeln',
-      'Apfelkuchen',
-      'Couscous',
-    ]);
+    expect(
+      titles(sortRecipes([c, a, b], 'rating', averageRatings([a, b, c], [], '2026-12-01'))),
+    ).toEqual(['Bratkartoffeln', 'Apfelkuchen', 'Couscous']);
     expect(titles(sortRecipes([a, c, b], 'count'))).toEqual([
       'Bratkartoffeln',
       'Apfelkuchen',
@@ -232,11 +230,6 @@ describe('sortRecipes', () => {
 });
 
 describe('recipe helpers', () => {
-  it('averages the members’ ratings, undefined when unrated', () => {
-    expect(averageRating({ ...mangoCurry, ratings: { a: 5, b: 4 } })).toBe(4.5);
-    expect(averageRating(mangoCurry)).toBeUndefined();
-  });
-
   it('returns shared steps plus those of the chosen variants', () => {
     expect(stepsForVariants(mangoCurry, ['v-tofu']).map((step) => step.id)).toEqual([
       's-1',

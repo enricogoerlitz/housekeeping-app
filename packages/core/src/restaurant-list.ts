@@ -9,9 +9,10 @@ import {
 import { priceLabel, restaurantVisits } from './restaurants';
 import { fuzzyIncludes } from './text';
 import type { Id, ISODate, MealPlanEntry, Restaurant } from './types';
+import type { RatingAverages } from './visit-ratings';
 
 // The list on "Essen → Restaurants" (spec 0008, REQ-005): the same filter row as for recipes,
-// with Küche, Preisniveau and the own rating, and the sorts "Zuletzt besucht", "Bewertung", "A–Z"
+// with Küche, Preisniveau and the household average (spec 0079), and the sorts "Zuletzt besucht", "Bewertung", "A–Z"
 // and "Zufall". Cuisines come from cuisineFacets.
 
 export type PriceLevel = NonNullable<Restaurant['priceLevel']>;
@@ -27,7 +28,7 @@ export interface RestaurantListFilter {
   priceLevels: PriceLevel[];
   /** Tag keys (tagKey); all of them must fit (spec 0037, REQ-006). */
   tags: string[];
-  /** The own rating from this value on. */
+  /** The household average from this value on (spec 0079, REQ-003). */
   minRating?: MinRating;
   /** Only what is in the household's "Auswahl" (spec 0070, AC-033). */
   selection: boolean;
@@ -135,6 +136,7 @@ export function applyRestaurantListFilter(
   filter: RestaurantListFilter,
   me: Id,
   selectedIds: ReadonlySet<Id> = new Set(),
+  averages: RatingAverages = new Map(),
 ): Restaurant[] {
   const cuisines = new Set(filter.cuisines);
   const { minRating } = filter;
@@ -149,7 +151,7 @@ export function applyRestaurantListFilter(
       return false;
     }
     if (!hasAllTags(restaurant.tags, filter.tags)) return false;
-    if (minRating !== undefined && (restaurant.ratings[me] ?? 0) < minRating) return false;
+    if (minRating !== undefined && (averages.get(restaurant.id) ?? 0) < minRating) return false;
     return true;
   });
 }
@@ -168,7 +170,8 @@ export const RESTAURANT_SORTS: readonly { value: RestaurantListSort; label: stri
 export const DEFAULT_RESTAURANT_SORT: RestaurantListSort = 'title';
 
 export interface RestaurantSortContext {
-  me: Id;
+  /** The household average per restaurant (averageRatings). */
+  averages: RatingAverages;
   /** The meal plan; a visit is a restaurant entry up to today (Glossar „Besuch“). */
   entries: readonly MealPlanEntry[];
   today: ISODate;
@@ -179,8 +182,8 @@ export interface RestaurantSortContext {
 const byName = (a: Restaurant, b: Restaurant): number => a.name.localeCompare(b.name, 'de');
 
 /**
- * "Zuletzt besucht": last visit first, never visited last (AC-017); "Bewertung": the own rating,
- * best first, unrated last; ties A to Z. "Zufall" follows the stored order, new ones at the end.
+ * "Zuletzt besucht": last visit first, never visited last (AC-017); "Bewertung": the household
+ * average (spec 0079, Entscheidung 4), best first, unrated last; ties A to Z. "Zufall" follows the stored order, new ones at the end.
  */
 export function sortRestaurantList(
   restaurants: readonly Restaurant[],
@@ -202,7 +205,7 @@ export function sortRestaurantList(
   );
   const compare: Record<Exclude<RestaurantListSort, 'random'>, typeof byName> = {
     lastVisit: (a, b) => (lastVisit.get(b.id) ?? '').localeCompare(lastVisit.get(a.id) ?? ''),
-    rating: (a, b) => (b.ratings[context.me] ?? 0) - (a.ratings[context.me] ?? 0),
+    rating: (a, b) => (context.averages.get(b.id) ?? 0) - (context.averages.get(a.id) ?? 0),
     new: (a, b) => b.createdAt.localeCompare(a.createdAt),
     title: () => 0,
   };

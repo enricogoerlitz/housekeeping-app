@@ -29,6 +29,7 @@ export * from './chores';
 export * from './chore-schedule';
 export * from './chore-form';
 export * from './ratings';
+export * from './visit-ratings';
 export * from './chore-history';
 export * from './overview';
 export * from './recap';

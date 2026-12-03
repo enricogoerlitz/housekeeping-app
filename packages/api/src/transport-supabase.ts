@@ -425,6 +425,14 @@ export function createSupabaseTransport(
         p_recipe_id: recipeId,
         p_path: path,
       }),
+    setVisitRating: (entryId, stars) => nothing('set_visit_rating', { entry_id: entryId, stars }),
+    rateOccurrence: (householdId, ops, entryId, stars) =>
+      nothing('rate_occurrence', {
+        p_household_id: householdId,
+        p_ops: ops,
+        p_entry_id: entryId,
+        p_stars: stars,
+      }),
     clearSelection: (householdId) =>
       parsed(z.number().int().min(0), 'clear_selection', { p_household_id: householdId }),
     addRecipePhoto: (householdId, recipeId, path) =>

@@ -1,15 +1,47 @@
-import { useToday } from '@housekeeping/api';
-import { daysBetween, formatLongDate, type ISODate } from '@housekeeping/core';
-import { Icon, List, ListRow, Row, Section, Text, useTheme } from '@housekeeping/ui';
+import {
+  rateVisit,
+  useCollectionRecipes,
+  useCurrentMember,
+  useMembers,
+  usePlanEntries,
+  useRecipesById,
+  useToday,
+} from '@housekeeping/api';
+import {
+  canRateVisit,
+  countedVisitRatings,
+  daysBetween,
+  formatLongDate,
+  memberRatingRows,
+  ratedTargetId,
+  visitHistory,
+  type Id,
+  type ISODate,
+  type MealPlanEntry,
+  type RatableKind,
+} from '@housekeeping/core';
+import {
+  Icon,
+  IconButton,
+  List,
+  ListRow,
+  Row,
+  Section,
+  Stars,
+  Text,
+  useTheme,
+} from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import type { ComponentRef, Ref, RefObject } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { daysAgoLabel } from '@/features/activities/labels';
 
-// "Besuche" of a restaurant and "Verlauf" of an activity (spec 0024, REQ-007): the line "Zuletzt:
-// vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day there opens the calendar in its
-// week.
+import { useOnlineOnly } from './offline';
+
+// "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
+// 0079, REQ-005): the line "Zuletzt: vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day
+// there opens the calendar in its week.
 
 export type SectionRef = RefObject<ComponentRef<typeof View> | null>;
 
@@ -61,42 +93,115 @@ export function VisitsLine(props: { label: string; onPress?: () => void; testID:
   );
 }
 
-/** The days up to today, newest first; a row opens the calendar in the week of that day. */
+/**
+ * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
+ * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
+ * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
+ * those stars are the collection's.
+ */
 export function VisitList({
   ref,
   ...props
 }: {
   ref?: Ref<ComponentRef<typeof View>>;
+  kind: RatableKind;
+  itemId: Id;
   title: string;
-  dates: readonly ISODate[];
   empty: string;
   testID: string;
 }) {
   const router = useRouter();
   const today = useToday();
+  const entries = usePlanEntries();
+  const collectionRecipes = useCollectionRecipes();
+  const recipesById = useRecipesById();
+  const visits = visitHistory(props.kind, props.itemId, entries, collectionRecipes, today);
   return (
     <View ref={ref}>
       <Section title={props.title} testID={props.testID}>
-        {props.dates.length === 0 ? (
+        {visits.length === 0 ? (
           <Text color="muted" testID={`${props.testID}-empty`}>
             {props.empty}
           </Text>
         ) : (
           <List>
-            {props.dates.map((date, index) => (
-              <ListRow
-                key={`${date}-${index}`}
-                testID={`${props.testID}-${index}`}
-                leading={<Icon name="calendar-days" size={20} color="muted" />}
-                title={formatLongDate(date)}
-                subtitle={daysAgoLabel(daysBetween(date, today))}
-                trailing={<Icon name="chevron-right" size={18} color="muted" />}
-                onPress={() => router.navigate({ pathname: '/kalender', params: { tag: date } })}
-              />
-            ))}
+            {visits.map((entry, index) => {
+              const date = entry.date ?? today;
+              const testID = `${props.testID}-${index}`;
+              const own = ratedTargetId(entry) === props.itemId;
+              const collection = own ? undefined : recipesById[entry.recipeId ?? '']?.title;
+              return (
+                <View key={entry.id}>
+                  <ListRow
+                    testID={testID}
+                    leading={<Icon name="calendar-days" size={20} color="muted" />}
+                    title={formatLongDate(date)}
+                    subtitle={[
+                      daysAgoLabel(daysBetween(date, today)),
+                      collection ? `mit „${collection}“` : undefined,
+                      entry.note,
+                      entry.notes,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    trailing={<Icon name="chevron-right" size={18} color="muted" />}
+                    onPress={() =>
+                      router.navigate({ pathname: '/kalender', params: { tag: date } })
+                    }
+                  />
+                  {own ? <VisitStars entry={entry} today={today} testID={testID} /> : null}
+                </View>
+              );
+            })}
           </List>
         )}
       </Section>
     </View>
+  );
+}
+
+/** Everyone's stars of one time: "Du" to set, the others' only when they rated. */
+function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: string }) {
+  const { entry, testID } = props;
+  const me = useCurrentMember();
+  const members = useMembers();
+  const online = useOnlineOnly();
+  const counted = Object.fromEntries(countedVisitRatings(entry, props.today));
+  const rows = memberRatingRows(counted, members, me.id).filter((row) =>
+    row.editable ? canRateVisit(entry, me.id, props.today) : row.stars !== undefined,
+  );
+  if (rows.length === 0) return null;
+  const day = formatLongDate(entry.date ?? props.today);
+  return (
+    <Row gap={20} wrap style={{ paddingLeft: 46, paddingRight: 14, paddingBottom: 10 }}>
+      {rows.map((row) => (
+        <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
+          <Text variant="small" color="muted">
+            {row.label}
+          </Text>
+          <Stars
+            value={row.stars ?? 0}
+            onChange={row.editable ? (stars) => rateVisit(entry, stars) : undefined}
+            label={row.editable ? `Deine Bewertung am ${day}` : undefined}
+            disabled={row.editable && online.disabled}
+            hint={row.editable ? online.hint : undefined}
+            size={row.editable ? 24 : 16}
+            testID={row.editable ? `${testID}-stars` : `${testID}-member-${row.memberId}`}
+          />
+          {row.editable && row.stars !== undefined ? (
+            <IconButton
+              icon="x"
+              label={`Bewertung vom ${day} löschen`}
+              size={32}
+              touchFrame
+              disabled={online.disabled}
+              hint={online.hint}
+              onPress={() => rateVisit(entry, null)}
+              testID={`${testID}-clear`}
+            />
+          ) : null}
+        </Row>
+      ))}
+    </Row>
   );
 }

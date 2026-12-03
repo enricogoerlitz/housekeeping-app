@@ -162,6 +162,8 @@ export interface Recipe {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   notes?: string;
   lastCookedOn?: ISODate;
   cookedCount: number;
@@ -255,6 +257,8 @@ export interface MealPlanEntry {
    * stored as a plan entry; `on` is the day the rule gives it (before any "verschieben").
    */
   series?: { seriesId: Id; on: ISODate };
+  /** "Besuchsbewertung" (spec 0079): stars 0.5–5 per member for this time. */
+  ratings?: Record<Id, number>;
 }
 
 // ---------- Restaurants ----------
@@ -285,6 +289,8 @@ export interface Restaurant {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   createdAt: string;
 }
 
@@ -309,6 +315,8 @@ export interface Activity {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   createdBy?: Id;
   createdAt: string;
   /** "Art" (spec 0041, REQ-001); undefined = none, also after the kind was deleted. */

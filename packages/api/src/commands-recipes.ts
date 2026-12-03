@@ -5,6 +5,7 @@ import {
   findArticleByName,
   ingredientRowOf,
   isHalfStar,
+  ratedByHand,
   newEntryTitleProblem,
   newRecipe,
   parseIngredientBlock,
@@ -555,6 +556,8 @@ export function rateRecipe(recipeId: Id, stars: number): void {
         ...current,
         ratings: { ...current.ratings, [me]: value },
         ratedAt: { ...current.ratedAt, [me]: nowISO() },
+        // Spec 0079, REQ-004: set by hand, it stands for itself from now on.
+        ratedFrom: ratedByHand(current.ratedFrom, me),
       })),
   );
 }

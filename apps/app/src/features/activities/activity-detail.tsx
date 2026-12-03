@@ -39,6 +39,7 @@ import { RouteSheet } from '@/features/restaurants/route-sheet';
 import { DetailPage } from '@/features/shell/detail-page';
 import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
@@ -279,6 +280,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             onPress={visitsLabel ? jumpToHistory : undefined}
             testID="activity-visits"
           />
+          <HouseholdRating item={activity} testID="activity-average" />
           {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
               restaurant (spec 0031, AC-086). */}
           <MemberRatings
@@ -328,8 +330,9 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
 
         <VisitList
           ref={historySection}
-          title="Verlauf"
-          dates={visits.dates}
+          kind="activity"
+          itemId={activity.id}
+          title="Besuche"
           empty="Noch nicht gemacht. Vergangene Tage aus dem Plan stehen dann hier."
           testID="activity-history"
         />

@@ -1,9 +1,8 @@
+import { useRatingAverages } from '@housekeeping/api';
 import {
-  averageRating,
   collectionDiet,
   collectionRecipeCountLabel,
   deriveRecipeDiet,
-  formatAverage,
   recipeFitsPreference,
   tileCourseLabel,
   type Article,
@@ -11,8 +10,10 @@ import {
   type Id,
   type Recipe,
 } from '@housekeeping/core';
-import { Badge, Icon, Row, Text } from '@housekeeping/ui';
+import { Badge, Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
+
+import { AverageRating } from '@/features/shell/household-rating';
 
 /**
  * Short diet hint for a recipe card: the default variant's diet when it is plant-based,
@@ -48,7 +49,7 @@ function collectionDietHint(
 }
 
 /**
- * The line under a recipe title: minutes, diet hint, average rating ("★ 4,8", AC-040). A
+ * The line under a recipe title: minutes, diet hint, average rating ("★ 4,8", AC-040; spec 0079). A
  * collection shows the number of its recipes instead of minutes ("2 Rezepte", none at 0;
  * spec 0009, AC-018, AC-024). With `course` the tile leads with the course as a neutral badge
  * (spec 0038, AC-007); the list entry and the AI hits leave it out.
@@ -90,7 +91,7 @@ export function RecipeCardMeta(props: {
     ? collectionDietHint(recipe, contents, props.articlesById)
     : dietHint(recipe, props.articlesById);
   const count = collection ? collectionRecipeCountLabel(contents.length) : '';
-  const rating = averageRating(recipe);
+  const rating = useRatingAverages().get(recipe.id);
   const course = props.course ? tileCourseLabel(recipe) : undefined;
   const facts = [
     recipe.cuisine?.trim(),
@@ -110,14 +111,7 @@ export function RecipeCardMeta(props: {
           <Row gap={8} wrap>
             {course ? <Badge label={course} testID={`recipe-card-course-${recipe.id}`} /> : null}
             {collection && hint ? <Badge label={hint} icon="leaf" tone="success" /> : null}
-            {rating !== undefined ? (
-              <Row gap={3}>
-                <Icon name="star" size={13} color="star" filled />
-                <Text variant="caption" color="muted">
-                  {formatAverage(rating)}
-                </Text>
-              </Row>
-            ) : null}
+            <AverageRating average={rating} />
           </Row>
         ) : null}
       </View>
@@ -137,14 +131,7 @@ export function RecipeCardMeta(props: {
         </Text>
       ) : null}
       {hint ? <Badge label={hint} icon="leaf" tone="success" /> : null}
-      {rating !== undefined ? (
-        <Row gap={3}>
-          <Icon name="star" size={13} color="star" filled />
-          <Text variant="caption" color="muted">
-            {formatAverage(rating)}
-          </Text>
-        </Row>
-      ) : null}
+      <AverageRating average={rating} />
     </Row>
   );
 }

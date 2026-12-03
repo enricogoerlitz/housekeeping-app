@@ -7,6 +7,7 @@ import {
   useRecipes,
   useToday,
   useSelectionItems,
+  useRatingAverages,
 } from '@housekeeping/api';
 import {
   activeFilterChips,
@@ -220,6 +221,7 @@ function ErlebenView() {
     () => withCookingHistory(stored, cookingHistory(entries, book.collectionRecipes, today)),
     [stored, entries, book.collectionRecipes, today],
   );
+  const averages = useRatingAverages();
   const shuffle = list.shuffleFor(recipes.map((recipe) => recipe.id));
   const cuisines = useMemo(() => cuisineFacets(recipes), [recipes]);
   const tags = useMemo(() => tagFacets(recipes), [recipes]);
@@ -237,8 +239,9 @@ function ErlebenView() {
       today,
       ...book,
       selectedIds,
+      averages,
     });
-    return orderRecipeResults(filtered, searchText, sort, shuffle);
+    return orderRecipeResults(filtered, searchText, sort, shuffle, averages);
   }, [
     searchText,
     recipes,
@@ -251,6 +254,7 @@ function ErlebenView() {
     shuffle,
     book,
     selectedIds,
+    averages,
   ]);
 
   // With the switch on, a typed query is searched after a short pause; off, nothing is sent.

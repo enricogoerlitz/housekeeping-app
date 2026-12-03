@@ -1,17 +1,16 @@
 import {
+  markVisitNotDone,
   OfflineError,
-  rateActivity,
-  rateRecipe,
-  rateRestaurant,
-  updatePlanEntry,
+  rateVisit,
   useActivitiesById,
   useCurrentMember,
-  usePlanEntries,
   useRecipesById,
   useRestaurantsById,
 } from '@housekeeping/api';
 import {
+  addDays,
   notDoneMessage,
+  RECAP_DAYS,
   recapDayLabel,
   recapEarlierLabel,
   recapItems,
@@ -39,6 +38,7 @@ import Animated from 'react-native-reanimated';
 
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
+import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 /** Big enough that each half of a star is a comfortable target (AC-017). */
@@ -47,16 +47,9 @@ const FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
 
 const rowId = (item: RecapItem) => item.entry.id;
 
-function rate(item: RecapItem, stars: number): void {
-  // A collection is rated like a recipe (spec 0009, AC-030).
-  if (item.kind === 'recipe' || item.kind === 'collection') rateRecipe(item.targetId, stars);
-  else if (item.kind === 'restaurant') rateRestaurant(item.targetId, stars);
-  else rateActivity(item.targetId, stars);
-}
-
 /**
- * "Wie war's?" (spec 0011, REQ-003), only while today is shown: what the signed-in member has not
- * rated from the last three days, in half stars. A stack in one card (spec 0057, REQ-001): one
+ * "Wie war's?" (spec 0011, REQ-003), only while today is shown: every entry of the last three
+ * days the signed-in member has not rated, in half stars for that time (spec 0079). A stack in one card (spec 0057, REQ-001): one
  * entry at a time, "2 von 5" with ‹ › to leaf through; a rated entry leaves after its window and
  * the next one moves to its place. Each tap on the stars holds the row in the check
  * window (`set`); 2 s after the last tap every row is saved once with its final value and leaves
@@ -66,7 +59,11 @@ function rate(item: RecapItem, stars: number): void {
  */
 export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const me = useCurrentMember();
-  const entries = usePlanEntries();
+  // A Termin of a series is asked too; rating it makes it a plan entry (spec 0079, Entscheidung 5).
+  const entries = usePlanEntriesWithSeries(
+    addDays(props.today, -RECAP_DAYS),
+    addDays(props.today, -1),
+  );
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();
@@ -100,7 +97,7 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
         const stars = values[id];
         if (!item || stars === undefined) continue;
         try {
-          rate(item, stars);
+          rateVisit(item.entry, stars);
         } catch (error) {
           toast.show({
             message: error instanceof OfflineError ? (online.hint ?? FAILED) : FAILED,
@@ -146,8 +143,9 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const notDone = (target: RecapItem) => {
     touch(target);
     setValues((current) => withoutKey(current, rowId(target)));
+    let undo: () => void;
     try {
-      updatePlanEntry(target.entry.id, { notDone: true });
+      undo = markVisitNotDone(target.entry);
     } catch (error) {
       toast.show({
         message: error instanceof OfflineError ? (online.hint ?? FAILED) : FAILED,
@@ -157,7 +155,7 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     toast.show({
       message: notDoneMessage(target.title),
       actionLabel: 'Rückgängig',
-      onAction: undoAction(() => updatePlanEntry(target.entry.id, { notDone: false })),
+      onAction: undoAction(undo),
     });
   };
   const count = ids.length;

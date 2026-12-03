@@ -2,32 +2,35 @@ import { addDays, weekdayLong } from './dates';
 import { entriesForDay } from './meal-plan';
 import { formatStars, ratedOnOrAfter } from './ratings';
 import type { Activity, Id, ISODate, MealPlanEntry, Recipe, Restaurant } from './types';
+import { canRateVisit, lastOwnRating } from './visit-ratings';
 
-// "Wie war's?" (spec 0011, REQ-003): what a member has not rated yet from the last three days.
+// "Wie war's?" (spec 0011, REQ-003; per entry since spec 0079): the times of the last three days a
+// member has not rated yet.
 
 /** How many days before today "Wie war's?" looks back: yesterday, the day before, and one more. */
 export const RECAP_DAYS = 3;
 
 export interface RecapItem {
-  /** The youngest plan entry of the target; "Nicht gemacht" marks this one. */
+  /** The plan entry the stars are for; "Nicht gemacht" marks this one. */
   entry: MealPlanEntry;
   kind: 'recipe' | 'collection' | 'restaurant' | 'activity';
-  /** The recipe (also a collection), restaurant or activity that gets the rating. */
+  /** The recipe (also a collection), restaurant or activity that was planned. */
   targetId: Id;
   title: string;
-  /** The member's earlier rating; the stars start empty and show it faded (spec 0020, AC-040). */
+  /** "Letztes Mal": the stars start empty and show it faded (spec 0020, AC-040; spec 0079). */
   stars?: number;
 }
 
-type Rated = Pick<Recipe, 'ratings' | 'ratedAt'>;
+type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedAt' | 'ratedFrom'>;
 
 /**
  * The rows of "Wie war's?" for one member (AC-015, AC-016, AC-020, AC-021): recipes, restaurants
  * and activities planned from today − 3 to yesterday, without free text, leftovers and entries
  * marked "nicht gekocht"/"nicht gemacht", only where the member stood under "Wer isst mit?"
- * (empty = everyone, Offene Frage 8). Each target appears once, on its youngest day; it is left
- * out once the member rated it on that day or later (Offene Frage 1 A). Youngest day first,
- * within a day in the order of the day (Tageszeit, then kind).
+ * (empty = everyone, Offene Frage 8). Every entry is asked by itself, also the same dish twice
+ * (spec 0079, AC-002); it is left out once the member rated it, or rated the recipe, restaurant or
+ * activity itself by hand on that day or later (Offene Frage 1 A; so rates the app before spec
+ * 0079). Youngest day first, within a day in the order of the day (Tageszeit, then kind).
  */
 export function recapItems(input: {
   entries: MealPlanEntry[];
@@ -39,7 +42,6 @@ export function recapItems(input: {
   slotOrder: Id[];
 }): RecapItem[] {
   const { memberId } = input;
-  const seen = new Set<string>();
   const items: RecapItem[] = [];
 
   const target = (
@@ -72,20 +74,19 @@ export function recapItems(input: {
   for (let back = 1; back <= RECAP_DAYS; back++) {
     const date = addDays(input.today, -back);
     for (const entry of entriesForDay(input.entries, date, input.slotOrder)) {
-      if (entry.notDone) continue;
-      if (entry.eaterIds.length > 0 && !entry.eaterIds.includes(memberId)) continue;
+      if (!canRateVisit(entry, memberId, input.today)) continue;
+      if (entry.ratings?.[memberId] !== undefined) continue;
       const found = target(entry);
       if (found === undefined) continue;
-      const key = `${found.kind}:${found.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (ratedOnOrAfter(found.rated.ratedAt?.[memberId], date)) continue;
+      const { rated } = found;
+      const byHand = rated.ratedFrom?.[memberId] === undefined;
+      if (byHand && ratedOnOrAfter(rated.ratedAt?.[memberId], date)) continue;
       items.push({
         entry,
         kind: found.kind,
         targetId: found.id,
         title: found.title,
-        stars: found.rated.ratings[memberId],
+        stars: lastOwnRating(rated, entry, input.entries, memberId, input.today),
       });
     }
   }

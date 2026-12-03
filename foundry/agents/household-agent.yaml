@@ -593,6 +593,7 @@ definition:
                 - guests
                 - people
                 - not_done
+                - ratings
                 - series
             description: Felder der Antwort; nur anfragen, was gebraucht wird
     - type: function

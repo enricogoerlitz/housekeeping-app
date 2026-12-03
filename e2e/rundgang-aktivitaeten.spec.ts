@@ -281,7 +281,7 @@ test('AC-005: the household "Test" shows "Noch keine Aktivitäten" with "Aktivit
 
 // ---------- REQ-006: what was done ----------
 
-test('AC-016: Bouldern shows "Zuletzt: vor 12 Tagen · 3-mal" and the three past days in "Verlauf"', async ({
+test('AC-016: Bouldern shows "Zuletzt: vor 12 Tagen · 3-mal" and the three past days in "Besuche"', async ({
   page,
 }) => {
   await open(page, '/aktivitaeten');
@@ -675,10 +675,7 @@ test('AC-020: Nadja rates Bouldern 4 stars and favours it; Enrico sees her ratin
   await tid(nadja.page, 'activity-favorite').click();
   await expect(tid(nadja.page, 'activity-favorite')).toHaveAttribute('aria-pressed', 'true');
   await nadja.page.goto('/aktivitaeten');
-  await expect(tid(nadja.page, `activity-${BOULDERN}-stars`)).toHaveAttribute(
-    'aria-label',
-    '4 von 5 Sternen',
-  );
+  await expect(tid(nadja.page, `activity-${BOULDERN}-stars`)).toHaveText('4,0');
   await expect(tid(nadja.page, `activity-${BOULDERN}-favorite`)).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -689,7 +686,8 @@ test('AC-020: Nadja rates Bouldern 4 stars and favours it; Enrico sees her ratin
   await open(page, '/aktivitaeten');
   await expect(tid(page, `activity-${BOULDERN}`)).toBeVisible();
   await expect(tid(page, `activity-${BOULDERN}-favorite`)).toHaveAttribute('aria-pressed', 'false');
-  await expect(tid(page, `activity-${BOULDERN}-stars`)).toHaveCount(0);
+  // Spec 0079, REQ-003: the list shows the household average, also without a rating of his own.
+  await expect(tid(page, `activity-${BOULDERN}-stars`)).toHaveText('4,0', SYNC);
   await tid(page, `activity-${BOULDERN}`).click();
   // Spec 0031, AC-086: the ratings as on a recipe, "Du" once and Nadja's stars to look at.
   const ratings = tid(page, 'activity-stars-all');

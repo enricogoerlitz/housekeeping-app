@@ -81,6 +81,19 @@ bringt sie zurück. Wurde die erste Bewertung am Eintrag daraus übernommen, ble
 3. Jede Bewertung zählt gleich, egal von wem und wie oft jemand bewertet (freigegeben mit dem Konzept).
 4. Sortierung „Bewertung“ in Restaurants und Aktivitäten nutzt künftig den Durchschnitt statt der eigenen Sterne.
 5. Ein Serientermin ohne eigenen Eintrag wird beim Bewerten zu einem echten Kalendereintrag, wie bei „Übernehmen“.
+   „Wie war's?“ fragt deshalb auch nach Serienterminen; „Nicht gemacht“ macht daraus einen Eintrag, der nicht war.
+
+## Offene Fragen
+
+Beim Bauen entschieden, bitte prüfen (je `OFFEN`):
+
+- Solange die Bewertung am Eintrag aus einem Besuch übernommen ist, folgt sie ihm: Ändert man den Besuch, ändert sie sich
+  mit; löscht man dort die eigenen Sterne, geht sie mit. Nur beim Löschen des Kalendereintrags bleibt sie (REQ-006).
+- „Gekocht“ listet auch die Male, an denen das Rezept in einer geplanten Sammlung stand („mit „Grillabend““), wie „Zuletzt
+  gekocht“ sie zählt; Sterne gibt es dort keine, sie gehören der Sammlung.
+- An Aktivitäten heißt der Abschnitt jetzt „Besuche“ statt „Verlauf“ (Wortlaut REQ-005).
+- Vergangene Serientermine stehen erst in „Besuche“, wenn sie bewertet oder übernommen wurden (wie bisher).
+- „Wann ist heute?“ beim Bewerten prüft der Server nach der Zeitzone des Haushalts.
 
 ## Daten
 
@@ -91,12 +104,15 @@ Personenbezogen: Sterne je Person, sichtbar für den Haushalt wie heute.
 
 ## Risiken
 
-| Risiko                                       | Gegenmaßnahme                                        | Test               |
-| -------------------------------------------- | ---------------------------------------------------- | ------------------ |
-| Bewerten für andere oder in fremdem Haushalt | RPC schreibt nur `auth.uid()`, RLS lesend            | pgTAP fremd, anon  |
-| Bewerten, ohne dabei gewesen zu sein         | RPC prüft `eater_ids`, Datum nicht in der Zukunft    | pgTAP ungültig     |
-| Besuch gelöscht, Rückgängig verliert Sterne  | Wiederherstellen schreibt sie zurück                 | AC-010 Integration |
-| Zwei Geräte bewerten zugleich                | ein Wert je Person und Mal, zuletzt geschrieben gilt | Integration        |
+| Risiko                                       | Gegenmaßnahme                                                                                                                                                | Test               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Bewerten für andere oder in fremdem Haushalt | RPC schreibt nur `auth.uid()`, RLS lesend                                                                                                                    | pgTAP fremd, anon  |
+| Bewerten, ohne dabei gewesen zu sein         | RPC prüft `eater_ids`, Datum nicht in der Zukunft                                                                                                            | pgTAP ungültig     |
+| Besuch gelöscht, Rückgängig verliert Sterne  | Wiederherstellen schreibt sie zurück                                                                                                                         | AC-010 Integration |
+| Zwei Geräte bewerten zugleich                | ein Wert je Person und Mal, zuletzt geschrieben gilt                                                                                                         | Integration        |
+| Rückgängig schiebt fremde Sterne unter       | Server merkt sie sich selbst, nur für die löschende Person, gleiches Ziel, 1 Stunde                                                                          | pgTAP              |
+| Haushalt löschen scheitert am neuen Trigger  | Trigger schreibt nichts, wenn der Haushalt schon weg ist                                                                                                     | pgTAP              |
+| Gelöschter Besuch, anderes Mal noch offen    | bleibt: die zurückgebliebene Bewertung gilt als frisch von Hand, „Wie war's?“ fragt für die letzten drei Tage nicht mehr danach; im Verlauf weiter bewertbar | –                  |
 
 ## Umsetzung
 
