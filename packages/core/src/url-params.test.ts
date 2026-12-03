@@ -390,6 +390,32 @@ describe('kochen (spec 0057, AC-015)', () => {
   });
 });
 
+describe('uebersicht (spec 0076, REQ-001)', () => {
+  it.each([
+    'neu',
+    'neu-rezept',
+    'neu-restaurant',
+    'neu-aktivitaet',
+    'neu-eintrag',
+    'rezeptzutaten',
+    'aus-kalender',
+    'neu-dauerposten',
+    'neu-reise',
+    'neu-reisetasche',
+    'neu-artikel',
+  ])('AC-002: the window "%s" of "Neu" stands in the address', (fenster) => {
+    expect(readPageParams('uebersicht', { fenster })).toEqual({ values: { fenster }, invalid: [] });
+  });
+  it('AC-002: "Listeneintrag" opens the list with the cursor in its field', () => {
+    expect(readPageParams('liste', { fenster: 'neu-posten' }).values).toEqual({
+      fenster: 'neu-posten',
+    });
+  });
+  it('AC-002: an unknown window is dropped', () => {
+    expect(readPageParams('uebersicht', { fenster: 'quatsch' }).invalid).toEqual(['fenster']);
+  });
+});
+
 describe('sectionOfOrigin', () => {
   it('AC-018: an unknown origin gives the own section', () => {
     expect(sectionOfOrigin('quatsch', 'essen')).toBe('essen');

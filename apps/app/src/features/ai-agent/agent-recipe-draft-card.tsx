@@ -4,9 +4,10 @@ import { Badge, Button, Icon, Photo, Surface, Text, useTheme } from '@housekeepi
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { draftPhoto, handOverNewRecipe } from '@/features/recipes/ai-draft';
+import { draftPhoto, handOverNewRecipe, rememberAskedTitle } from '@/features/recipes/ai-draft';
 import { toastUnreadLinks, useDraftInput } from '@/features/recipes/ai-fill';
 import { useOpenRecipe } from '@/features/recipes/navigation';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 
 import { useDraftPhoto } from './agent-draft-photo';
 import { AgentEntities } from './agent-entities';
@@ -70,11 +71,21 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
     const photo =
       chatPhoto?.photo ?? (await draftPhoto(reply, { generatePhoto: false })).photo ?? undefined;
     handOverNewRecipe(recipe, handed, photo);
+    rememberAskedTitle(recipe.id, recipe.title);
     handedRecipes.set(reply, recipe.id);
     setOpening(false);
     openRecipe(recipe.id);
     toastUnreadLinks(reply.sources);
   };
+
+  // Spec 0076, REQ-008: asked before the draft opens, not again on its "Speichern".
+  const checkUnlessKnown = () =>
+    createUnlessKnown({
+      kind: 'recipe',
+      name: input.title ?? draft.title,
+      onCreate: () => void check(),
+      onOpen: (id) => openEntry({ kind: 'recipe', id }),
+    });
 
   return (
     <Surface testID={testID} style={{ gap: 10 }}>
@@ -154,7 +165,7 @@ export function AgentRecipeDraftCard(props: { reply: RecipeDraftReply; testID: s
             icon="pencil"
             size="sm"
             disabled={opening}
-            onPress={() => void check()}
+            onPress={checkUnlessKnown}
             testID={`${testID}-check`}
           />
         )}

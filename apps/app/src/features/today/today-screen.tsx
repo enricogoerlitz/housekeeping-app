@@ -15,7 +15,7 @@ import {
   shiftOverview,
   type ISODate,
 } from '@housekeeping/core';
-import { Screen, ScreenHeader, tabSwipe, Text, useBreakpoint } from '@housekeeping/ui';
+import { Row, Screen, ScreenHeader, tabSwipe, Text, useBreakpoint } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -29,6 +29,7 @@ import { PagePreview, usePageParams } from '@/lib/url-state';
 import { TripWindowHost } from '@/features/trips/trip-window';
 
 import { DayStrip } from './day-strip';
+import { NewButton, NewWindows } from './today-new';
 import { TodayChores } from './today-chores';
 import { OverviewNav } from './today-header';
 import { TodayMeals } from './today-meals';
@@ -58,9 +59,11 @@ export function TodayScreen() {
   // A tap on the Tagesüberblick opens `/?haushalt=…` (spec 0013, Decision 12, AC-037): an own
   // household other than the active one becomes active; the parameter then leaves.
   useHandedHousehold(address.params.haushalt, address.replace);
-  const { isPhone, bp } = useBreakpoint();
+  const { isPhone, bp, width } = useBreakpoint();
   // Two columns and the nav beside the title only from 1100 px (spec 0031, REQ-032).
   const twoColumns = bp === 'desktop';
+  // Below this width the long title breaks beside the range and "Neu" (spec 0076, REQ-001).
+  const shortTitle = isPhone || (twoColumns && width < 1280);
   // The time of day only picks the greeting; the date itself comes from useToday().
   // Spec 0031, AC-050: the greeting follows the household's clock, not the device's.
   const clock = useHouseholdClock();
@@ -109,8 +112,9 @@ export function TodayScreen() {
   const header = (
     <ScreenHeader
       testID="today-header"
+      titleOneLine
       // One line: the short form on phones (spec 0057, REQ-005).
-      title={overviewTitle(shown, today, isPhone ? 'short' : 'long')}
+      title={overviewTitle(shown, today, shortTitle ? 'short' : 'long')}
       // On phones the active household above the title, with more than one (REQ-007, AC-019).
       above={
         isPhone && Object.keys(households).length > 1 ? (
@@ -119,7 +123,19 @@ export function TodayScreen() {
       }
       // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008).
       subtitle={overviewSubline(shown, today, `${greeting(hour)}, ${me.name}`)}
-      right={isPhone ? <StartPageActions /> : twoColumns ? nav : undefined}
+      right={
+        isPhone ? (
+          <>
+            <NewButton />
+            <StartPageActions />
+          </>
+        ) : twoColumns ? (
+          <>
+            {nav}
+            <NewButton />
+          </>
+        ) : undefined
+      }
     />
   );
 
@@ -144,9 +160,12 @@ export function TodayScreen() {
       onAdd={() => addTo(shown)}
     />
   );
-  const addSheet = adding ? (
-    <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} />
-  ) : null;
+  const addSheet = (
+    <>
+      {adding ? <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} /> : null}
+      <NewWindows shown={shown} />
+    </>
+  );
   // "Wie war's?" only while today is shown (AC-022).
   const recap = isToday ? <TodayRecap today={today} slotOrder={slotOrder} /> : null;
   const chores = <TodayChores shown={shown} today={today} title={sections.chores} />;
@@ -184,7 +203,13 @@ export function TodayScreen() {
         }
       >
         {offlineHint}
-        {isPhone ? null : nav}
+        {isPhone ? null : (
+          // In the row below: beside the long title it would break into two lines.
+          <Row gap={16}>
+            <View style={{ flex: 1 }}>{nav}</View>
+            <NewButton />
+          </Row>
+        )}
         {isPhone ? null : dayStrip}
         {prep}
         <TodayTrips shown={shown} />

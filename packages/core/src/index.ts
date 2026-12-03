@@ -37,6 +37,7 @@ export * from './maps-link';
 export * from './image-source';
 export * from './place-input';
 export * from './share-link';
+export * from './similar-entries';
 export * from './plan-entry-photo';
 export * from './activities';
 export * from './activity-kinds';

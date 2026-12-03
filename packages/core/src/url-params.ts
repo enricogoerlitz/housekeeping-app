@@ -131,7 +131,23 @@ const CALENDAR_VIEW_SLUGS = {
 export const PAGE_PARAMS = {
   uebersicht: {
     tag: one(Day),
-    fenster: one(oneOf(['neu-eintrag', 'erledigt'])),
+    // The menu "Neu" on phones and its windows (spec 0076, REQ-001).
+    fenster: one(
+      oneOf([
+        'neu-eintrag',
+        'erledigt',
+        'neu',
+        'neu-rezept',
+        'neu-restaurant',
+        'neu-aktivitaet',
+        'rezeptzutaten',
+        'aus-kalender',
+        'neu-dauerposten',
+        'neu-reise',
+        'neu-reisetasche',
+        'neu-artikel',
+      ]),
+    ),
     reise: one(Uuid),
     haushalt: Haushalt,
   },
@@ -236,7 +252,8 @@ export const PAGE_PARAMS = {
   },
   liste: {
     posten: one(Uuid),
-    fenster: one(oneOf(['vorratscheck', 'aus-kalender'])),
+    // "neu-posten": "Neu → Listeneintrag" of the Übersicht, the cursor in "Was fehlt?" (spec 0076).
+    fenster: one(oneOf(['vorratscheck', 'aus-kalender', 'neu-posten'])),
     tag: one(Day),
   },
   einkaufen: {},

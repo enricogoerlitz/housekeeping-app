@@ -39,7 +39,7 @@ import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
 import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from './theme-context';
 import type { Tone } from './themes';
-import { useTitleFit } from './use-title-fit';
+import { useShrinkingTitle, useTitleFit } from './use-title-fit';
 import { bottomEdge, largeTitleUnder } from './large-title';
 
 export const TAB_BAR_HEIGHT = 62;
@@ -496,6 +496,8 @@ export interface ScreenHeaderProps {
    * start.
    */
   titleOnScroll?: boolean;
+  /** Phones: the title keeps one line and shrinks beside many buttons (spec 0057, REQ-005). */
+  titleOneLine?: boolean;
   testID?: string;
 }
 
@@ -506,6 +508,11 @@ export interface ScreenHeaderProps {
 export function ScreenHeader(props: ScreenHeaderProps) {
   const { isPhone } = useBreakpoint();
   const { collapsed, titleUnder } = useContext(ScreenChromeContext);
+  const theme = useTheme();
+  const oneLine = props.titleOneLine === true && isPhone && !collapsed;
+  const { ref: titleRef, onRoom } = useShrinkingTitle(
+    oneLine ? theme.type.title.fontSize : undefined,
+  );
   if (props.titleOnScroll) {
     return (
       <TitleBar
@@ -531,7 +538,7 @@ export function ScreenHeader(props: ScreenHeaderProps) {
           <IconButton icon="arrow-left" label="Zurück" onPress={props.onBack} testID="back" />
         </View>
       ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flex: 1, minWidth: 0 }} onLayout={oneLine ? onRoom : undefined}>
         {props.onBack && props.backLabel && !collapsed ? (
           <BackLink label={props.backLabel} onPress={props.onBack} />
         ) : null}
@@ -542,9 +549,12 @@ export function ScreenHeader(props: ScreenHeaderProps) {
           </Text>
         ) : null}
         <Text
+          // Its own node per form: the size set on it must not stay in the narrow bar.
+          key={oneLine ? 'one-line' : 'title'}
+          ref={titleRef}
           variant={collapsed ? 'cardTitle' : isPhone ? 'title' : 'display'}
           heading
-          numberOfLines={collapsed ? 1 : undefined}
+          numberOfLines={collapsed || oneLine ? 1 : undefined}
           testID={props.testID ?? 'screen-title'}
         >
           {props.title}

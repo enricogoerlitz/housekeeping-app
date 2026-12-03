@@ -42,6 +42,7 @@ import { BackHandler, Platform } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { OFFLINE_EDIT_HINT, undoAction } from '@/features/shell/offline';
 import {
   readPageDraftBackup,
@@ -50,11 +51,13 @@ import {
 } from '@/lib/page-draft-backup';
 
 import {
+  askedTitle,
   dismissPhotoSuggestions,
   forgetUnsavedRecipe,
   peekAiDraftPhoto,
   takeAiDraft,
 } from '../ai-draft';
+import { useOpenRecipe } from '../navigation';
 import { takeHandedOverRows } from './ingredient-handover';
 
 // The edit mode of the recipe and collection page (spec 0037, REQ-001): the pen at the top opens
@@ -176,6 +179,7 @@ export function usePageEditor(
 ): PageEditor {
   const recipeId = recipe.id;
   const unsaved = options.unsaved === true;
+  const openRecipe = useOpenRecipe();
   // Empty for a recipe; "Enthält" of a collection.
   const contents = useCollectionContents(recipeId);
   const [state, dispatch] = useReducer(pageEditorReducer, {});
@@ -259,6 +263,33 @@ export function usePageEditor(
     [state.draft, changed, close, unsaved, recipeId],
   );
 
+  /** Spec 0040, AC-001: only now the recipe comes into being, with every section in one step. */
+  const create = (draft: PageDraft) => {
+    let created: ReturnType<typeof createRecipeFromPage>;
+    try {
+      created = createRecipeFromPage(draft);
+    } catch (error) {
+      dispatch({
+        type: 'failed',
+        error:
+          error instanceof OfflineError ? OFFLINE_EDIT_HINT : errorMessage(error, FAILED_MESSAGE),
+      });
+      return;
+    }
+    const pendingPhoto = photo.current;
+    forgetUnsavedRecipe(recipeId);
+    if (pendingPhoto) void setRecipePhoto(recipeId, pendingPhoto).catch(() => {});
+    close();
+    if (created.open.length > 0) {
+      const next = pageDraft(latest.current.recipe, latest.current.contents);
+      dispatch({
+        type: 'open',
+        draft: withSection(next, addIngredientRows(next.ingredients, created.open)),
+      });
+    }
+    toast.show({ message: 'Gespeichert' });
+  };
+
   const save = () => {
     const draft = state.draft;
     if (!draft || state.saving) return;
@@ -285,30 +316,17 @@ export function usePageEditor(
       return;
     }
     if (unsaved) {
-      // Spec 0040, AC-001: only now the recipe comes into being, with every section in one step.
-      let created: ReturnType<typeof createRecipeFromPage>;
-      try {
-        created = createRecipeFromPage(draft);
-      } catch (error) {
-        dispatch({
-          type: 'failed',
-          error:
-            error instanceof OfflineError ? OFFLINE_EDIT_HINT : errorMessage(error, FAILED_MESSAGE),
+      const title = draft.head.title;
+      // Spec 0076, REQ-008; not again for the title already asked when it was taken over.
+      if (askedTitle(recipeId) === title) create(draft);
+      else
+        createUnlessKnown({
+          kind: 'recipe',
+          name: title,
+          onCreate: () => create(draft),
+          // The draft stays underneath: "Zurück" returns to it.
+          onOpen: (id) => openRecipe(id),
         });
-        return;
-      }
-      const pendingPhoto = photo.current;
-      forgetUnsavedRecipe(recipeId);
-      if (pendingPhoto) void setRecipePhoto(recipeId, pendingPhoto).catch(() => {});
-      close();
-      if (created.open.length > 0) {
-        const next = pageDraft(latest.current.recipe, latest.current.contents);
-        dispatch({
-          type: 'open',
-          draft: withSection(next, addIngredientRows(next.ingredients, created.open)),
-        });
-      }
-      toast.show({ message: 'Gespeichert' });
       return;
     }
     let result: ReturnType<typeof saveRecipePage>;

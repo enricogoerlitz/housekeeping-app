@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -17,7 +17,7 @@ import { type IconName } from './icons';
 import { menuKey } from './menu-keys';
 import { useHover } from './pointer';
 import { Icon, Text } from './primitives';
-import { useAreaColors, useTheme } from './theme-context';
+import { ToneContext, useAreaColors, useTheme } from './theme-context';
 import { chipRowStyle } from './chip-layout';
 import { ariaRef } from './hint';
 
@@ -290,6 +290,8 @@ export interface MenuOption<T extends string> extends ChoiceOption<T> {
   disabled?: boolean;
   /** Second line under the label; says why an entry is disabled. */
   hint?: string;
+  /** The heading above the first entry of this group, e.g. "Erleben". */
+  group?: string;
 }
 
 export interface MenuProps<T extends string> {
@@ -300,9 +302,11 @@ export interface MenuProps<T extends string> {
   icon?: IconName;
   /**
    * button = text with ▾ (a choice such as the sort order); icon = only the icon, for a list of
-   * actions such as ⋯ (spec 0010).
+   * actions such as ⋯ (spec 0010); create = filled like CreateButton, for "Neu ▾" (spec 0076).
    */
-  trigger?: 'button' | 'icon';
+  trigger?: 'button' | 'icon' | 'create';
+  /** One line above the entries, e.g. why all of them are greyed out. */
+  hint?: string;
   options: MenuOption<T>[];
   /** The current choice; it carries a check mark. Without it the entries are actions. */
   value?: T;
@@ -313,6 +317,8 @@ export interface MenuProps<T extends string> {
 
 const MENU_ITEM_HEIGHT = 46;
 const MENU_MIN_WIDTH = 200;
+const MENU_GROUP_HEIGHT = 32;
+const MENU_HINT_HEIGHT = 48;
 const itemRole = (choice: boolean): object =>
   Platform.OS === 'web'
     ? { role: choice ? 'menuitemradio' : 'menuitem' }
@@ -329,7 +335,12 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   const window = useWindowDimensions();
   const trigger = useRef<HostInstance>(null);
   const items = useRef(new Map<T, HostInstance>());
+  const area = useAreaColors();
   const iconOnly = props.trigger === 'icon';
+  const create = props.trigger === 'create';
+  const startsGroup = (index: number) =>
+    props.options[index]?.group !== undefined &&
+    props.options[index]?.group !== props.options[index - 1]?.group;
   const isChoice = props.value !== undefined;
   const hover = useHover();
   const panel = useAnchoredPanel(trigger);
@@ -384,10 +395,12 @@ export function Menu<T extends string>(props: MenuProps<T>) {
     if (option && !option.disabled) choose(option.value);
   };
 
-  const width = Math.max(anchor?.width ?? 0, iconOnly ? 260 : MENU_MIN_WIDTH);
+  const width = Math.max(anchor?.width ?? 0, iconOnly || create ? 260 : MENU_MIN_WIDTH);
   const height =
     props.options.length * MENU_ITEM_HEIGHT +
     props.options.filter((option) => option.hint).length * 18 +
+    props.options.filter((_, index) => startsGroup(index)).length * MENU_GROUP_HEIGHT +
+    (props.hint ? MENU_HINT_HEIGHT : 0) +
     12;
   const below = (anchor?.y ?? 0) + (anchor?.height ?? 0) + 6;
   const top =
@@ -420,6 +433,22 @@ export function Menu<T extends string>(props: MenuProps<T>) {
               keyboardFocusRing(theme, hasFocus),
             ];
           }
+          if (create) {
+            return [
+              {
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 36,
+                paddingHorizontal: 14,
+                borderRadius: theme.shape.radius.button,
+                backgroundColor: area?.fill ?? c.accent,
+                alignSelf: 'flex-start',
+                opacity: pressed ? 0.75 : hover(hovered) ? 0.9 : 1,
+              },
+              keyboardFocusRing(theme, hasFocus),
+            ];
+          }
           return [
             {
               flexDirection: 'row',
@@ -440,6 +469,13 @@ export function Menu<T extends string>(props: MenuProps<T>) {
       >
         {iconOnly ? (
           <Icon name={props.icon ?? 'ellipsis'} size={21} color="muted" />
+        ) : create ? (
+          <ToneContext.Provider value={area ? { fg: area.onFill } : undefined}>
+            <Text variant="smallStrong" color={area ? 'text' : 'onAccent'}>
+              {props.label}
+            </Text>
+            <Icon name="chevron-down" size={16} color={area ? 'text' : 'onAccent'} />
+          </ToneContext.Provider>
         ) : (
           <>
             {props.icon ? <Icon name={props.icon} size={16} /> : null}
@@ -473,9 +509,16 @@ export function Menu<T extends string>(props: MenuProps<T>) {
           }}
           {...({ onKeyDown, onKeyUp } as object)}
         >
+          {props.hint ? (
+            <View style={{ paddingHorizontal: 14, paddingVertical: 6 }}>
+              <Text variant="small" color="warn">
+                {props.hint}
+              </Text>
+            </View>
+          ) : null}
           {props.options.map((option, index) => {
             const selected = option.value === props.value;
-            return (
+            const item = (
               <Pressable
                 key={option.value}
                 ref={(node) => {
@@ -530,6 +573,24 @@ export function Menu<T extends string>(props: MenuProps<T>) {
                   ) : null}
                 </View>
               </Pressable>
+            );
+            if (!startsGroup(index)) return item;
+            return (
+              <Fragment key={option.value}>
+                <View
+                  style={{
+                    height: MENU_GROUP_HEIGHT,
+                    justifyContent: 'flex-end',
+                    paddingHorizontal: 14,
+                    paddingBottom: 4,
+                  }}
+                >
+                  <Text variant="caption" color="muted">
+                    {option.group}
+                  </Text>
+                </View>
+                {item}
+              </Fragment>
             );
           })}
         </View>

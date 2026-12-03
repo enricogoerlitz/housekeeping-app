@@ -36,6 +36,7 @@ import {
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PlaceField } from '@/features/shell/place-field';
 import {
@@ -64,10 +65,10 @@ const message = (error: unknown) => errorMessage(error, FAILED_MESSAGE);
  * State of the activity form (create and edit). The fields render with `ActivityFormFields`; the
  * save button lives with whoever shows the form (its own sheet or the plan's add sheet).
  */
-export function useActivityForm(activity?: Activity) {
+export function useActivityForm(activity?: Activity, initialName = '') {
   const activities = useActivities();
   const kindsById = useActivityKindsById();
-  const [name, setNameValue] = useState(activity?.name ?? '');
+  const [name, setNameValue] = useState(activity?.name ?? initialName);
   const [nameError, setNameError] = useState<string | undefined>();
   const [description, setDescription] = useState(activity?.description ?? '');
   const [link, setLink] = useState(activity?.mapsUrl ?? '');
@@ -433,19 +434,38 @@ export function ActivityFormFields(props: {
 export function ActivityFormSheet(props: {
   /** Edit this activity; without it the sheet creates one. */
   activity?: Activity;
+  /** "Im Web suchen" of an empty search: the name, searched at once (spec 0076, REQ-007). */
+  webSearch?: string;
   onClose: () => void;
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
   onOpenExisting: (activityId: Id) => void;
 }) {
   const online = useOnlineOnly();
-  const form = useActivityForm(props.activity);
+  const form = useActivityForm(props.activity, props.webSearch);
   const editing = props.activity;
 
   const save = async () => {
     if (online.disabled) return;
     const values = await form.submit();
     if (!values) return;
+    if (editing) {
+      store(values);
+      return;
+    }
+    // Spec 0076, REQ-008.
+    createUnlessKnown({
+      kind: 'activity',
+      name: values.draft.name,
+      websiteUrl: values.draft.websiteUrl,
+      onCreate: () => store(values),
+      onOpen: (id) => {
+        props.onClose();
+        props.onOpenExisting(id);
+      },
+    });
+  };
+  const store = (values: ActivityFormValues) => {
     let id: Id;
     try {
       if (editing) {
@@ -471,10 +491,11 @@ export function ActivityFormSheet(props: {
       return;
     }
     props.onClose();
+    // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
+    // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
+    toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
     props.onSaved?.(id);
     savePhotoChoice(id, values.photo);
-    // Review 0004, N-09: the toast says what happened, like the window's "Anlegen".
-    toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
   };
 
   // Spec 0049: a new one is filled at once, an existing one shows its changes first.
@@ -485,6 +506,7 @@ export function ActivityFormSheet(props: {
     hasPhoto: editing?.photoPath !== undefined,
     onApply: form.applyWeb,
     onLink: form.changeLink,
+    searchNow: props.webSearch !== undefined,
     testID: 'activity-web',
   });
   return (
@@ -519,7 +541,7 @@ export function ActivityFormSheet(props: {
           form={form}
           // Only a new one starts typing; an existing one opens calm, without the keyboard coming
           // up while the window slides in (Nachklick 27.11., Ruckeln).
-          autoFocus={!editing}
+          autoFocus={!editing && props.webSearch === undefined}
           {...(editing ? {} : { nameAction: web.nameButton, onNameSearch: web.searchName })}
           onOpenExisting={(existing) => {
             props.onClose();

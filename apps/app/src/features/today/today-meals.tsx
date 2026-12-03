@@ -24,7 +24,6 @@ import {
   Icon,
   Row,
   Section,
-  Sheet,
   Surface,
   Text,
   keyboardFocusRing,
@@ -47,6 +46,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { plannedTitle } from './planned-title';
 import { useOpenCalendarAt } from './today-header';
+import { TodayNoteSheet } from './today-note-sheet';
 
 export interface TodayMealsProps {
   shown: ISODate;
@@ -360,36 +360,21 @@ function PlannedCard(props: {
           ) : null}
         </View>
       ) : null}
-      {note ? (
-        // Enrico 01.12.: the whole Notiz in a window, on the phone and on the desktop alike.
-        <Sheet
-          visible={noteOpen}
-          onClose={() => setNoteOpen(false)}
-          title="Notiz"
-          size="s"
-          footer={
-            props.onEntry ? (
-              <Button
-                label="Eintrag öffnen"
-                variant="secondary"
-                icon="calendar-days"
-                onPress={() => {
+      {note && noteOpen ? (
+        <TodayNoteSheet
+          entryId={props.entry.id}
+          title={props.title}
+          note={note}
+          onEntry={
+            props.onEntry
+              ? () => {
                   setNoteOpen(false);
                   props.onEntry?.();
-                }}
-                testID="today-note-sheet-entry"
-              />
-            ) : undefined
+                }
+              : undefined
           }
-          testID="today-note-sheet"
-        >
-          <Text variant="caption" color="muted" numberOfLines={1}>
-            {props.title}
-          </Text>
-          <Text selectable testID="today-note-sheet-text">
-            {note}
-          </Text>
-        </Sheet>
+          onClose={() => setNoteOpen(false)}
+        />
       ) : null}
     </View>
   );

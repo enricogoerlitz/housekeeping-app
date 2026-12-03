@@ -23,7 +23,14 @@ import {
   toast,
   useTheme,
 } from '@housekeeping/ui';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -217,6 +224,8 @@ export function usePlaceWebFill(props: {
   onApply: (web: WebPlace) => void;
   /** A map link pasted into the search field goes to the form's link. */
   onLink: (link: string) => void;
+  /** Searches `name` as the form opens ("Im Web suchen" of an empty search; spec 0076). */
+  searchNow?: boolean;
   testID: string;
 }): {
   link: ReactNode;
@@ -231,9 +240,6 @@ export function usePlaceWebFill(props: {
   const [review, setReview] = useState<Review>();
   const search = useWebSearch(props.kind);
   const { suggestions, suggest, chosen, choose } = usePhotoSuggestions();
-  if (!features.aiRecipes)
-    return { link: null, nameButton: null, searchName: undefined, windows: null };
-  const { testID } = props;
   // Without a name there is nothing to search for yet: the field takes the cursor and the
   // keyboard comes with the tap (I-20; spec 0033, REQ-006). With one, the link fills the field.
   const openWindow = () => {
@@ -255,6 +261,17 @@ export function usePlaceWebFill(props: {
     setTyping(false);
     setOpen(true);
   };
+
+  const searchOnOpen = useEffectEvent(searchName);
+  const searchNow = props.searchNow === true && features.aiRecipes;
+  useEffect(() => {
+    if (!searchNow) return;
+    const start = setTimeout(() => searchOnOpen(), 0);
+    return () => clearTimeout(start);
+  }, [searchNow]);
+  if (!features.aiRecipes)
+    return { link: null, nameButton: null, searchName: undefined, windows: null };
+  const { testID } = props;
 
   const take = (taken: WebTake) => {
     const after = placeValuesFromResult(props.kind, taken.card, taken.place ?? {});

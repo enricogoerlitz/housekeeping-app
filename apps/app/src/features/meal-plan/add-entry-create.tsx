@@ -3,6 +3,9 @@ import {
   createAndPlanRecipe,
   createAndPlanRestaurant,
   defaultEaterIds,
+  useActivitiesById,
+  useRecipesById,
+  useRestaurantsById,
   type PlanSlotInput,
 } from '@housekeeping/api';
 import {
@@ -30,6 +33,7 @@ import {
   useRestaurantForm,
 } from '@/features/restaurants/restaurant-form';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 
 import { ZusatzField } from './add-entry-details';
 
@@ -40,15 +44,19 @@ type Online = { disabled: boolean; hint: string | undefined };
 
 /**
  * The forms of "Neu" and their saving. `onCreated` closes the window with "„Paella“ angelegt und
- * eingeplant".
+ * eingeplant". What may exist already is asked first (spec 0076, REQ-008) and chosen instead.
  */
 export function useAddEntryCreate(options: {
   state: AddEntryState;
   dispatch: Dispatch<AddEntryAction>;
   online: Online;
   onCreated: (title: string, planned: ISODate | null) => void;
+  onChoose: (choice: AddEntryChoice) => void;
 }) {
-  const { state, dispatch, online, onCreated } = options;
+  const { state, dispatch, online, onCreated, onChoose } = options;
+  const recipesById = useRecipesById();
+  const restaurantsById = useRestaurantsById();
+  const activitiesById = useActivitiesById();
   const restaurantForm = useRestaurantForm();
   const activityForm = useActivityForm();
   const date = addEntryDate(state);
@@ -68,13 +76,29 @@ export function useAddEntryCreate(options: {
       dispatch({ type: 'newTitleFailed', error: 'Titel fehlt' });
       return;
     }
-    try {
-      createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot());
-    } catch (caught) {
-      dispatch({ type: 'newTitleFailed', error: errorMessage(caught, FAILED_MESSAGE) });
+    const create = () => {
+      try {
+        createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot());
+      } catch (caught) {
+        dispatch({ type: 'newTitleFailed', error: errorMessage(caught, FAILED_MESSAGE) });
+        return;
+      }
+      onCreated(title, date);
+    };
+    if (kind === 'collection') {
+      create();
       return;
     }
-    onCreated(title, date);
+    createUnlessKnown({
+      kind,
+      name: title,
+      onCreate: create,
+      onOpen: (id) => {
+        const recipe = recipesById[id];
+        if (recipe) onChoose({ kind: 'recipe', recipe });
+      },
+      openLabel: 'Auswählen',
+    });
   };
 
   const saveNewRestaurant = async () => {
@@ -82,30 +106,59 @@ export function useAddEntryCreate(options: {
     // A short link is resolved first, so creating and planning stay one change.
     const draft = await restaurantForm.submit();
     if (!draft) return;
-    try {
-      const { restaurantId } = createAndPlanRestaurant(draft, planSlot());
-      // Spec 0024, REQ-001: the same fields as "Restaurant hinzufügen", the photo included.
-      saveRestaurantPhoto(restaurantId, restaurantForm.photo);
-    } catch (caught) {
-      restaurantForm.fail(caught);
-      return;
-    }
-    onCreated(draft.name.trim(), date);
+    const create = () => {
+      try {
+        const { restaurantId } = createAndPlanRestaurant(draft, planSlot());
+        // Spec 0024, REQ-001: the same fields as "Restaurant hinzufügen", the photo included.
+        saveRestaurantPhoto(restaurantId, restaurantForm.photo);
+      } catch (caught) {
+        restaurantForm.fail(caught);
+        return;
+      }
+      onCreated(draft.name.trim(), date);
+    };
+    createUnlessKnown({
+      kind: 'restaurant',
+      name: draft.name,
+      websiteUrl: draft.websiteUrl,
+      onCreate: create,
+      onOpen: (id) => {
+        const restaurant = restaurantsById[id];
+        if (restaurant) onChoose({ kind: 'restaurant', restaurant });
+      },
+      openLabel: 'Auswählen',
+    });
   };
 
   const saveNewActivity = async () => {
     if (online.disabled) return;
     const values = await activityForm.submit();
     if (!values) return;
-    let created: Id;
-    try {
-      created = createAndPlanActivity(values.draft, { ...planSlot(), note: state.note }).activityId;
-    } catch (caught) {
-      activityForm.fail(caught);
-      return;
-    }
-    savePhotoChoice(created, values.photo);
-    onCreated(values.draft.name, date);
+    const create = () => {
+      let created: Id;
+      try {
+        created = createAndPlanActivity(values.draft, {
+          ...planSlot(),
+          note: state.note,
+        }).activityId;
+      } catch (caught) {
+        activityForm.fail(caught);
+        return;
+      }
+      savePhotoChoice(created, values.photo);
+      onCreated(values.draft.name, date);
+    };
+    createUnlessKnown({
+      kind: 'activity',
+      name: values.draft.name,
+      websiteUrl: values.draft.websiteUrl,
+      onCreate: create,
+      onOpen: (id) => {
+        const activity = activitiesById[id];
+        if (activity) onChoose({ kind: 'activity', activity });
+      },
+      openLabel: 'Auswählen',
+    });
   };
 
   /** "Neu": what was searched for is usually the name of the new thing. */

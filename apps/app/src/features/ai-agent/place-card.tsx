@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { errorMessage } from '@/features/shell/error-message';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useAgentOpen } from './agent-open';
@@ -116,6 +117,15 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
       }),
     );
   };
+  // Spec 0076, REQ-008: also from the agent.
+  const saveUnlessKnown = () =>
+    createUnlessKnown({
+      kind: card.kind,
+      name: card.name,
+      websiteUrl: card.websiteUrl,
+      onCreate: save,
+      onOpen: (id) => openEntry({ kind: card.kind, id }),
+    });
   const openSaved = () => {
     if (!saved) return;
     openEntry(saved);
@@ -199,7 +209,7 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
                 full
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={save}
+                onPress={saveUnlessKnown}
                 accessibilityLabel={`${card.name} als ${card.kind === 'restaurant' ? 'Restaurant' : 'Aktivität'} speichern`}
                 testID={`${testID}-save`}
               />

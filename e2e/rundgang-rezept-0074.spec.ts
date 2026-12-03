@@ -67,6 +67,8 @@ test('AC-011: „Rezept importieren“ on an empty recipe fills the draft; it sa
   await tid(page, 'recipe-new').click();
   await tid(page, 'new-recipe-title').fill('Shakshuka');
   await tid(page, 'new-recipe-save').click();
+  // Spec 0076, REQ-008: the demo data has one of that name.
+  await tid(page, 'known-entries-create').click();
   await expect(tid(page, 'recipe-title')).toHaveText('Shakshuka');
 
   // Also in ⋯ of the page (decision 3).

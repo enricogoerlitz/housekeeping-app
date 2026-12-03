@@ -106,6 +106,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     state,
     dispatch,
     online,
+    onChoose: choose,
     onCreated: (title: string, planned: ISODate | null) => {
       props.onClose();
       toast.show({

@@ -135,6 +135,8 @@ test.describe('REQ-001 – REQ-005: the window "Neu"', () => {
     expect(queries).toEqual(['Spaghetti Bolognese']);
     await tid(page, 'new-recipe-web-card-0').click();
     await tid(page, 'new-recipe-web-take').click();
+    // Spec 0076, REQ-008: the demo data has one of that name.
+    await tid(page, 'known-entries-create').click();
     await expect(tid(page, 'recipe-edit-save')).toBeVisible();
     await expect(tid(page, 'recipe-head-title')).toHaveValue('Spaghetti Bolognese');
   });
@@ -149,7 +151,7 @@ test.describe('REQ-001 – REQ-005: the window "Neu"', () => {
   });
 
   test('AC-008: "Anlegen" saves the title at once and opens the recipe', async ({ page }) => {
-    const title = `Linsen-Dal ${unique()}`;
+    const title = `Wunschgericht ${unique()}`;
     await newRecipeWindow(page);
     await tid(page, 'new-recipe-title').fill(title);
     await tid(page, 'new-recipe-save').click();
@@ -328,7 +330,7 @@ test.describe('REQ-007 – REQ-010: ✨ "Mit KI ändern"', () => {
   test('AC-020, Nachklick 27.11. N-02/N-03: a recipe with only a title has ✨ "Mit KI ausarbeiten" like its card, no "Kochen", no "Auf die Liste"', async ({
     page,
   }) => {
-    const title = `Linsen-Dal ${unique()}`;
+    const title = `Wunschgericht ${unique()}`;
     const queries: string[] = [];
     await page.route('**/functions/v1/web-search', async (route) => {
       queries.push(String((route.request().postDataJSON() as { query?: string }).query));

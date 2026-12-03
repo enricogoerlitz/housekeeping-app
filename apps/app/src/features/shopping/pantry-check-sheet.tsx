@@ -172,6 +172,11 @@ export interface PantryCheckSheetProps {
    * (spec 0009, AC-025): opens the pantry check for these recipes and skips step 1.
    */
   recipes?: PantryRecipe[];
+  /**
+   * "Neu → Rezeptzutaten übernehmen" of the Übersicht (spec 0076): opens with "Rezept wählen",
+   * nothing from the calendar preselected.
+   */
+  fromRecipes?: boolean;
   onClose: () => void;
 }
 
@@ -198,10 +203,11 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
 
   const pickerInput = (start: ISODate) => ({ entries, ...book, items, today, start, slotOrder });
 
-  const [step, setStep] = useState<Step>(direct ? 'check' : 'pick');
+  const [step, setStep] = useState<Step>(direct ? 'check' : props.fromRecipes ? 'search' : 'pick');
   const [start, setStart] = useState<ISODate>(firstStart);
   const [selected, setSelected] = useState<Set<Id>>(
-    () => new Set(direct ? [] : listPickerPreselection(pickerInput(firstStart))),
+    () =>
+      new Set(direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart))),
   );
   const [chosen, setChosen] = useState<ChosenRecipe[]>([]);
   // Spec 0060, REQ-005: chosen Dauerposten with the day they were shown for; none preselected.

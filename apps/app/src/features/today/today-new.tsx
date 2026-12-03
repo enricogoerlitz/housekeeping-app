@@ -1,0 +1,267 @@
+import { useHousehold, useToday } from '@housekeeping/api';
+import {
+  addPresetSlot,
+  weekDates,
+  type Id,
+  type ISODate,
+  type PageParams,
+} from '@housekeeping/core';
+import {
+  GroupLabel,
+  Icon,
+  IconButton,
+  List,
+  ListRow,
+  Menu,
+  openKeyboardNow,
+  Sheet,
+  Text,
+  toast,
+  useBreakpoint,
+  type IconName,
+} from '@housekeeping/ui';
+import { useRouter, type Href } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { ActivityFormSheet } from '@/features/activities/activity-form';
+import { useOpenActivity } from '@/features/activities/navigation';
+import { NewArticleSheet } from '@/features/articles/new-article-sheet';
+import { AddEntrySheet } from '@/features/meal-plan/add-entry-sheet';
+import { BagNameSheet } from '@/features/packing/packing-bag-sheets';
+import { unsavedRecipe } from '@/features/recipes/ai-draft';
+import { useOpenRecipe } from '@/features/recipes/navigation';
+import { NewRecipeSheet } from '@/features/recipes/new-recipe-sheet';
+import { RecurringSheet } from '@/features/recurring/recurring-screen';
+import { AddRestaurantSheet } from '@/features/restaurants/add-restaurant-sheet';
+import { useOpenRestaurant } from '@/features/restaurants/navigation';
+import { useOnlineOnly } from '@/features/shell/offline';
+import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
+import { TripSheet } from '@/features/trips/trip-sheet';
+import { afterWindowClosed, usePageParams } from '@/lib/url-state';
+
+type NewWindow = Exclude<NonNullable<PageParams<'uebersicht'>['fenster']>, 'erledigt' | 'neu'>;
+/** "Listeneintrag" has no window: the list's own field is where an item is typed. */
+type NewItem = NewWindow | 'neu-posten';
+
+interface NewOption {
+  value: NewItem;
+  label: string;
+  icon: IconName;
+  /** Its window starts with a text field: on the iPhone the keyboard comes with the tap. */
+  typing?: boolean;
+}
+
+const GROUPS: { title: string; options: NewOption[] }[] = [
+  {
+    title: 'Erleben',
+    options: [
+      { value: 'neu-rezept', label: 'Rezept', icon: 'chef-hat', typing: true },
+      { value: 'neu-restaurant', label: 'Restaurant', icon: 'utensils', typing: true },
+      { value: 'neu-aktivitaet', label: 'Aktivität', icon: 'mountain', typing: true },
+      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus' },
+    ],
+  },
+  {
+    title: 'Liste',
+    options: [
+      { value: 'neu-posten', label: 'Listeneintrag', icon: 'shopping-basket', typing: true },
+      { value: 'rezeptzutaten', label: 'Rezeptzutaten übernehmen', icon: 'book-open' },
+      { value: 'aus-kalender', label: 'Aus Kalender', icon: 'calendar-days' },
+      { value: 'neu-dauerposten', label: 'Dauerposten', icon: 'repeat', typing: true },
+    ],
+  },
+  {
+    title: 'Verwalten',
+    options: [
+      // "Urlaub oder Reise" once spec 0080 is built.
+      { value: 'neu-reise', label: 'Reise', icon: 'calendar-off' },
+      { value: 'neu-reisetasche', label: 'Reisetasche', icon: 'luggage', typing: true },
+      { value: 'neu-artikel', label: 'Artikel', icon: 'package', typing: true },
+    ],
+  },
+];
+
+/**
+ * "Neu" of the Übersicht (spec 0076, REQ-001): on phones "+" left of the bell with a window from
+ * below, wider "Neu ▾" with a menu. Every entry opens the window of its own area over the
+ * Übersicht (`NewWindows`); offline the entries are greyed out.
+ */
+export function NewButton() {
+  const { isPhone } = useBreakpoint();
+  const online = useOnlineOnly();
+  const address = usePageParams('uebersicht');
+  const router = useRouter();
+  const open = (item: NewItem, typing = false) => {
+    if (online.disabled) return;
+    if (typing) openKeyboardNow();
+    if (item === 'neu-posten') {
+      if (isPhone) address.close({ fenster: undefined });
+      afterWindowClosed(() =>
+        router.navigate({ pathname: '/liste', params: { fenster: 'neu-posten' } }),
+      );
+    } else if (isPhone) {
+      // In place of the menu: closing the window returns to the Übersicht, not to the menu.
+      address.replace({ fenster: item });
+    } else {
+      address.open({ fenster: item });
+    }
+  };
+
+  if (!isPhone) {
+    return (
+      <Menu<NewItem>
+        trigger="create"
+        label="Neu"
+        accessibilityLabel="Neu anlegen"
+        hint={online.hint}
+        options={GROUPS.flatMap((group) =>
+          group.options.map((option) => ({
+            value: option.value,
+            label: option.label,
+            group: group.title,
+            disabled: online.disabled,
+          })),
+        )}
+        onChange={(item) => open(item)}
+        testID="today-new"
+      />
+    );
+  }
+  return (
+    <>
+      {/* The "+" stands in the gaps beside it, so the date keeps its one line (spec 0057, REQ-005). */}
+      <View style={{ marginLeft: -12, marginRight: -8 }}>
+        <IconButton
+          icon="plus"
+          label="Neu anlegen"
+          onPress={() => address.open({ fenster: 'neu' })}
+          testID="today-new"
+        />
+      </View>
+      {address.params.fenster === 'neu' ? (
+        <Sheet
+          visible
+          size="m"
+          title="Neu"
+          onClose={() => address.close({ fenster: undefined })}
+          testID="today-new-menu"
+        >
+          {online.hint ? (
+            <Text variant="small" color="warn">
+              {online.hint}
+            </Text>
+          ) : null}
+          {GROUPS.map((group) => (
+            <View key={group.title}>
+              <GroupLabel>{group.title}</GroupLabel>
+              <List>
+                {group.options.map((option) => (
+                  <ListRow
+                    key={option.value}
+                    title={option.label}
+                    leading={<Icon name={option.icon} size={20} color="muted" />}
+                    disabled={online.disabled}
+                    onPress={() => open(option.value, option.typing)}
+                    testID={`today-new-${option.value}`}
+                  />
+                ))}
+              </List>
+            </View>
+          ))}
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+/** The window "Neu" opened, over the Übersicht; it stands in the address (`/?fenster=neu-rezept`). */
+export function NewWindows(props: { shown: ISODate }) {
+  const address = usePageParams('uebersicht');
+  const { fenster } = address.params;
+  const today = useToday();
+  const household = useHousehold();
+  const router = useRouter();
+  const openRecipe = useOpenRecipe();
+  const openRestaurant = useOpenRestaurant();
+  const openActivity = useOpenActivity();
+  // "Für Cola gibt es schon einen Dauerposten · Öffnen": that one in the same window.
+  const [recurringId, setRecurringId] = useState<Id>();
+  const close = () => {
+    setRecurringId(undefined);
+    address.close({ fenster: undefined });
+  };
+  const created = (message: string, open: () => void) =>
+    toast.show({ message, actionLabel: 'Öffnen', onAction: open });
+  const leaveTo = (href: Href) => {
+    close();
+    afterWindowClosed(() => router.navigate(href));
+  };
+
+  if (fenster === 'neu-rezept')
+    return (
+      <NewRecipeSheet
+        visible
+        onClose={close}
+        onCreated={(id) => {
+          // A draft of the AI or the web is not saved yet: its page is where that happens.
+          if (unsavedRecipe(id)) afterWindowClosed(() => openRecipe(id));
+          else created('Rezept angelegt', () => openRecipe(id));
+        }}
+        onOpenExisting={(id) => afterWindowClosed(() => openRecipe(id))}
+      />
+    );
+  if (fenster === 'neu-restaurant')
+    return (
+      <AddRestaurantSheet
+        focus="name"
+        onClose={close}
+        onCreated={(id) => created('Restaurant angelegt', () => openRestaurant(id))}
+        onOpenExisting={(id) => afterWindowClosed(() => openRestaurant(id))}
+      />
+    );
+  if (fenster === 'neu-aktivitaet')
+    return (
+      <ActivityFormSheet
+        onClose={close}
+        onSaved={(id) => created('Aktivität angelegt', () => openActivity(id))}
+        onOpenExisting={(id) => afterWindowClosed(() => openActivity(id))}
+      />
+    );
+  if (fenster === 'neu-eintrag') {
+    const slotId = addPresetSlot(household.mealSlots);
+    return slotId ? (
+      <AddEntrySheet target={{ date: props.shown, slotId, slotChosen: false }} onClose={close} />
+    ) : null;
+  }
+  if (fenster === 'rezeptzutaten') return <PantryCheckSheet fromRecipes onClose={close} />;
+  if (fenster === 'aus-kalender')
+    return <PantryCheckSheet weekDates={weekDates(today)} onClose={close} />;
+  if (fenster === 'neu-dauerposten')
+    return (
+      <RecurringSheet
+        key={recurringId ?? 'new'}
+        recurringId={recurringId}
+        onClose={close}
+        onOpen={setRecurringId}
+      />
+    );
+  if (fenster === 'neu-reise') return <TripSheet onClose={close} />;
+  if (fenster === 'neu-reisetasche') {
+    // An empty bag is for filling: it opens, as after "+" on "Reisetaschen".
+    const openBag = (id: Id) =>
+      leaveTo({ pathname: '/reisetaschen', params: { tasche: id, von: 'uebersicht' } });
+    return <BagNameSheet onSaved={openBag} onOpenExisting={openBag} onClose={close} />;
+  }
+  if (fenster === 'neu-artikel')
+    return (
+      <NewArticleSheet
+        onClose={close}
+        // As after "+" on "Artikel": the article opens for area and diet.
+        onOpen={(id) =>
+          leaveTo({ pathname: '/artikel', params: { artikel: id, von: 'uebersicht' } })
+        }
+      />
+    );
+  return null;
+}

@@ -25,6 +25,13 @@ export function titleOnOwnLine(input: {
   return input.title > room - ROUNDING_SLACK;
 }
 
+/** A title that must keep one line: its size, shrunk to the room, never below two thirds. */
+export function fittedFontSize(input: { size: number; room: number; text: number }): number {
+  const { size, room, text } = input;
+  if (room <= 0 || text <= 0 || text <= room) return size;
+  return Math.max(Math.round((size * 2) / 3), Math.floor((size * room) / text));
+}
+
 /**
  * The natural width of a title node: its text's own width where it can be measured, else its
  * `scrollWidth`. On its own line the title's box is as wide as the row, so `scrollWidth` alone

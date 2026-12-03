@@ -18,6 +18,9 @@ import {
   type AiFillTab,
   type Id,
   type LinePicks,
+  type PageDraftInput,
+  type Recipe,
+  type RecipeDraftReply,
   type RecipeKind,
 } from '@housekeeping/core';
 import {
@@ -38,11 +41,12 @@ import {
   type SheetAction,
   type TabSwipe,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, View } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { PhotoWindow } from '@/features/shell/photo-window';
 import { revokeLater } from '@/features/shell/revoke-later';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -56,7 +60,13 @@ import { features } from '@/lib/features';
 import { CAN_PICK_PHOTO } from '@/lib/pick-photo';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
-import { draftPhoto, handOverNewRecipe, offerInputPhotos, startPhotoSuggestions } from './ai-draft';
+import {
+  draftPhoto,
+  handOverNewRecipe,
+  offerInputPhotos,
+  rememberAskedTitle,
+  startPhotoSuggestions,
+} from './ai-draft';
 import { AiFillFields, toastUnreadLinks, useAiFill, useAiFillTabs, useDraftInput } from './ai-fill';
 import { IngredientLinesField } from './ingredient-lines-field';
 import { NewRecipeFields } from './recipe-form';
@@ -66,9 +76,13 @@ export interface NewRecipeSheetProps {
   visible: boolean;
   /** "Sammlung" preselected (spec 0009, AC-001); "+" opens it for a recipe (spec 0054). */
   kind?: RecipeKind;
+  /** "Im Web suchen" of an empty search (spec 0076, REQ-007): the title, searched at once. */
+  webSearch?: string;
   onClose: () => void;
   /** Called with the new recipe's or collection's id after it was saved. */
   onCreated: (recipeId: Id) => void;
+  /** "Öffnen" of one that exists already; `onCreated` without it. */
+  onOpenExisting?: (recipeId: Id) => void;
 }
 
 /** What the window has opened besides the tabs (spec 0037, REQ-002). */
@@ -165,6 +179,17 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     search.search(title.trim().slice(0, WEB_SEARCH_LIMITS.query));
   };
 
+  const startWebSearch = useEffectEvent((text: string) => {
+    setTitle(text);
+    search.search(text);
+  });
+  const webSearch = props.visible ? props.webSearch : undefined;
+  useEffect(() => {
+    if (!webSearch) return;
+    const start = setTimeout(() => startWebSearch(webSearch), 0);
+    return () => clearTimeout(start);
+  }, [webSearch]);
+
   // REQ-004 (AC-001 of spec 0040): the draft opens on the recipe page in the edit mode; the
   // recipe exists only there until "Speichern". A typed title, pasted ingredients and a chosen
   // photo go along.
@@ -213,6 +238,11 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       toastUnreadLinks(reply.sources);
     });
   };
+  /** "Öffnen" in "Gibt es das schon?" (spec 0076, REQ-008). */
+  const openExisting = (recipeId: Id) => {
+    close();
+    (props.onOpenExisting ?? props.onCreated)(recipeId);
+  };
   // Spec 0049, AC-014: the recipe found on the web opens like an AI draft, with the page's photo
   // and the page as its link; nothing is saved before "Speichern".
   const takeFromWeb = (taken: WebTake) => {
@@ -226,6 +256,20 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       servings: reply.draft.servings,
       createdAt: new Date().toISOString(),
     });
+    createUnlessKnown({
+      kind: 'recipe',
+      name: recipe.title,
+      onCreate: () => openTaken(taken, reply, recipe, input),
+      onOpen: openExisting,
+    });
+  };
+  const openTaken = (
+    taken: WebTake,
+    reply: RecipeDraftReply,
+    recipe: Recipe,
+    input: PageDraftInput,
+  ) => {
+    rememberAskedTitle(recipe.id, recipe.title);
     // REQ-010 (spec 0049): the photo chosen in the preview — the page's, three made by the AI
     // (with the wish or the title), or none (a photo chosen here stays then).
     const pagePhoto = taken.photoChoice === 'source' ? taken.photo : photo;
@@ -251,6 +295,11 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       if (kind === 'recipe') tabs.choose('web');
       return;
     }
+    // Spec 0076, REQ-008; collections may share a name with a recipe.
+    if (kind === 'collection') create();
+    else createUnlessKnown({ kind, name: title, onCreate: create, onOpen: openExisting });
+  };
+  const create = () => {
     let recipeId: Id;
     try {
       if (kind === 'collection') {
@@ -329,7 +378,8 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       onSubmitEditing={collection || !features.aiRecipes ? save : searchTitle}
       returnKeyType={collection || !features.aiRecipes ? 'done' : 'search'}
       submitsWindow={collection || !features.aiRecipes}
-      autoFocus
+      // The hits are what one looks at then; no keyboard over them.
+      autoFocus={!props.webSearch}
       error={error}
       inputRef={collection ? undefined : tabs.webField}
       right={

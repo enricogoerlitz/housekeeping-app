@@ -375,4 +375,32 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     await openMenu(trigger);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('more-copy')));
   });
+
+  it('AC-002 (spec 0076): a long menu of actions stands in named groups, its hint once above', async () => {
+    const onChange = vi.fn();
+    render(
+      <Menu
+        trigger="create"
+        label="Neu"
+        accessibilityLabel="Neu anlegen"
+        hint="Offline"
+        options={[
+          { value: 'recipe', label: 'Rezept', group: 'Erleben' },
+          { value: 'restaurant', label: 'Restaurant', group: 'Erleben' },
+          { value: 'trip', label: 'Reise', group: 'Verwalten', disabled: true },
+        ]}
+        onChange={onChange}
+        testID="new"
+      />,
+    );
+    const menu = await openMenu(screen.getByRole('button', { name: 'Neu anlegen' }));
+    expect(within(menu).getAllByText('Erleben')).toHaveLength(1);
+    expect(within(menu).getAllByText('Verwalten')).toHaveLength(1);
+    expect(within(menu).getAllByText('Offline')).toHaveLength(1);
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('new-trip'));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('new-restaurant'));
+    expect(onChange).toHaveBeenCalledWith('restaurant');
+  });
 });

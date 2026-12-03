@@ -152,8 +152,8 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
 - [x] 1. `ReorderList` (AC-021, AC-022)
 - [x] 2. Hover, Zeilengröße, Linie (AC-005, AC-006, AC-009)
 - [x] 3. Kachel rechts öffnen (AC-007, AC-008)
-- [ ] 4. „Neu“ auf der Übersicht, Notiz bearbeiten (AC-001–AC-004)
-- [ ] 5. Leere Suche → Websuche, „Gibt es das schon?“, Foto-Fenster prüfen (AC-010–AC-015)
+- [x] 4. „Neu“ auf der Übersicht, Notiz bearbeiten (AC-001–AC-004)
+- [x] 5. Leere Suche → Websuche, „Gibt es das schon?“, Foto-Fenster prüfen (AC-010–AC-015)
 - [ ] 6. Neue Artikel im Rezept, Varianten auf die Liste (AC-016, AC-017)
 - [ ] 7. Kalender: Auswahl, Websuche (AC-018–AC-020)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
@@ -164,6 +164,15 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
   rechts öffnet. Auf dem Tablet steht links eine Kachel je Reihe, am Desktop zwei.
 - OFFEN (REQ-004): Die Zeilen sind 120 px hoch statt 104: so passt ein Rezept mit zwei Zeilen Details hinein und alle
   drei Listen sind gleich hoch.
+- OFFEN: Der Punkt unter „Verwalten“ heißt „Reise“, bis Spec 0080 gebaut ist, dann „Urlaub oder Reise“ (`today-new.tsx`).
+- OFFEN: „Listeneintrag“ hat kein Fenster. Er öffnet die Liste mit dem Cursor in „Was fehlt?“ (kein neues Anlege-Fenster,
+  siehe Nicht-Ziele).
+- OFFEN: Nach dem Anlegen führen Reisetasche und Artikel direkt auf ihre Seite, wie in ihrem Bereich: eine leere Tasche
+  und ein Artikel ohne Bereich sind noch nicht fertig.
+- OFFEN: Bei Rezepten fragt „Gibt es das schon?“ beim „Anlegen“, beim „Übernehmen“ aus der Websuche und bei „Prüfen und
+  anlegen“ des AI Agent; bei KI-Entwürfen erst beim „Speichern“ (vorher steht kein Titel fest). Sammlungen prüft es nicht.
+  Beim Einplanen im Kalender heißt der Knopf „Auswählen“ statt „Öffnen“.
+- OFFEN: Dieselbe Website heißt dieselbe Domain; bei Instagram, Facebook, Google und ähnlichen dieselbe Seite.
 
 ## Nachweis
 
@@ -172,3 +181,14 @@ Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
 AC-005 – AC-009, AC-021, AC-022) lokal grün. Im Dev-Server gezogen: Bereiche, Laufreihenfolge, Reisetasche, Zutaten,
 Schritte, Sammlung mit Maus („Frisch“, „Klar“) und mit Touch (390×844), Abweichung höchstens 0,5 px. Desktop hell und
 dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
+
+**Aufgaben 4 und 5 (03.12.):**
+
+- Aufgabe 4: `url-params.test.ts`, `choice.test.tsx` (Menü mit Gruppen) und `title-fit.test.ts`, alle zuerst rot;
+  `rundgang-neu-websuche-0076.spec.ts` (AC-001 – AC-003) und `rundgang-uebersicht-eintrag-0074.spec.ts` (AC-004) grün auf
+  phone und desktop. Am Handy schrumpft das Datum, statt neben „+“, Glocke, ⊞ und Profil umzubrechen (360, 390, 412 px
+  gemessen); am Desktop unter 1280 px steht die Kurzform.
+- Aufgabe 5: `similar-entries.test.ts` (Entscheidung 1, rot gezeigt); `rundgang-neu-websuche-0076.spec.ts` (AC-010 –
+  AC-015, auch Karte des AI Agent) grün auf phone und desktop. AC-015: das Foto-Fenster öffnet aus Liste
+  (`rundgang-foto-dialog-0074`), Kalender und Übersicht; die Karte des Agent legt ohne Formular an. Am iPhone offen.
+- Geprüft Desktop 1440, Tablet 820 und Handy 390 (hasTouch), hell und dunkel.
