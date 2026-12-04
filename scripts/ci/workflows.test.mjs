@@ -359,13 +359,10 @@ describe('infra/github rulesets (Task 10, decision 28)', () => {
     }
   });
 
-  test('AC-020 (spec 0031): tags v* cannot be created, moved or deleted; only GitHub Actions creates them', () => {
+  test('AC-020 (spec 0031, creation dropped 04.12.2026): tags v* cannot be moved or deleted, no bypass', () => {
     const types = rulesets.tags.rules.map((r) => r.type).sort();
-    assert.deepEqual(types, ['creation', 'deletion', 'non_fast_forward', 'update']);
-    // The release job creates the tag with GITHUB_TOKEN, the token of the GitHub Actions app.
-    assert.deepEqual(rulesets.tags.bypass_actors, [
-      { actor_id: GITHUB_ACTIONS_APP_ID, actor_type: 'Integration', bypass_mode: 'always' },
-    ]);
+    assert.deepEqual(types, ['deletion', 'non_fast_forward', 'update']);
+    assert.deepEqual(rulesets.tags.bypass_actors, []);
   });
 });
 
