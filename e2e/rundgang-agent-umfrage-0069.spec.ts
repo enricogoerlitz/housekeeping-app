@@ -127,6 +127,34 @@ test('AC-032, AC-033: filled in and sent, the agent answers; after a reload the 
   expect((await callsOf(page, 'load'))[0]).toMatchObject({ surveys: true });
 });
 
+test('spec 0075, AC-062: editing the answers shows the short line; unchanged it sends the fixed form', async ({
+  page,
+}) => {
+  await ask(page);
+  await fill(page);
+  await tid(page, `${CARD}-send`).click();
+  await pushEvents(page, 1, [{ type: 'text', delta: 'Dann passt Linsen-Dal.' }, { type: 'done' }]);
+  await endStream(page, 1);
+  await expect(tid(page, 'agent-turn-3-text')).toHaveText('Dann passt Linsen-Dal.');
+  const SHORT = '4, vielleicht kommt noch wer · vegetarisch, ohne Nüsse';
+  await expect(tid(page, 'agent-turn-2')).toHaveText(SHORT);
+
+  await tid(page, 'agent-turn-2-edit').click();
+  await expect(tid(page, 'agent-input')).toHaveValue(SHORT);
+  await tid(page, 'agent-send').click();
+  await expect.poll(async () => (await callsOf(page, 'send'))[2]?.message).toBe(ANSWERS);
+  await pushEvents(page, 2, [{ type: 'text', delta: 'Linsen-Dal für vier.' }, { type: 'done' }]);
+  await endStream(page, 2);
+  await expectAnswered(page);
+
+  // Changed, it is her own message.
+  await tid(page, 'agent-turn-2-edit').click();
+  await tid(page, 'agent-input').fill('6 · vegetarisch');
+  await tid(page, 'agent-send').click();
+  await expect.poll(async () => (await callsOf(page, 'send'))[3]?.message).toBe('6 · vegetarisch');
+  await expect(tid(page, `${CARD}-elsewhere`)).toHaveText('In deiner Nachricht beantwortet');
+});
+
 test('AC-033: a message typed instead takes the place of the answers', async ({ page }) => {
   await ask(page);
   await tid(page, 'agent-input').fill('Such du was aus');

@@ -212,6 +212,15 @@ export function surveyAnswerSummary(
 }
 
 /**
+ * "Bearbeiten" of an answer to the survey starts from the short line of its bubble (spec 0075,
+ * AC-062). Sent unchanged it stays the fixed form; changed, it is the person's own message.
+ */
+export function surveyEditedMessage(survey: AgentSurvey, message: string, edited: string): string {
+  const line = surveyAnswerSummary(survey, message);
+  return line !== undefined && edited.trim() === line ? message : edited;
+}
+
+/**
  * Security check G3: what of a message the person wrote herself. Of an answer to `survey` (its fixed
  * form) the questions and the chosen options are the model's words and go ("Was darf weg?" reads as
  * a wish to delete); her own text stays. Anything else is all hers.

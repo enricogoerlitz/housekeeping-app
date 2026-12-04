@@ -7,6 +7,7 @@ import {
   surveyAnswerSummary,
   surveyAnswerText,
   surveyAnswersOf,
+  surveyEditedMessage,
   surveyText,
   SURVEY_LIMITS,
   type AgentSurvey,
@@ -140,6 +141,15 @@ describe('the answers as a message', () => {
     ]);
     expect(surveyAnswerSummary(survey, none)).toBe('keine Angabe');
     expect(surveyAnswerSummary(survey, 'Vier, alle vegetarisch')).toBeUndefined();
+  });
+
+  it('spec 0075, AC-062: an answer edited unchanged stays the fixed form, changed it is her own message', () => {
+    const message = surveyAnswerText(survey, answers);
+    expect(surveyEditedMessage(survey, message, '4 · vegetarisch, ohne Nüsse ')).toBe(message);
+    expect(surveyEditedMessage(survey, message, '6 · vegetarisch, ohne Nüsse')).toBe(
+      '6 · vegetarisch, ohne Nüsse',
+    );
+    expect(surveyEditedMessage(survey, 'Vier, alle vegetarisch', 'Vier')).toBe('Vier');
   });
 
   it('AC-074: free text is cut', () => {

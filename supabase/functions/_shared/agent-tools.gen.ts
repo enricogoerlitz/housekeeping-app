@@ -991,7 +991,12 @@ const listRecipes: ListTool = {
   labels: (args) => [
     ...textLabel(args.article, 'Zutat').map((label) => ({ ...label, short: label.long })),
     ...(typeof args.article === 'string' && typeof args.amount_not_in === 'string'
-      ? [{ short: `nicht in ${args.amount_not_in}`, long: `nicht in ${args.amount_not_in}` }]
+      ? [
+          {
+            short: `Menge nicht in ${args.amount_not_in}`,
+            long: `Menge nicht in ${args.amount_not_in}`,
+          },
+        ]
       : []),
     ...(args.kind === 'collection' || args.kind === 'all'
       ? [
