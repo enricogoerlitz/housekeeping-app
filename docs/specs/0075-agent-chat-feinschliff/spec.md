@@ -6,7 +6,8 @@ datum: 2026-12-03
 # 0075 — AI Agent: Feinschliff nach AG10
 
 **Quelle:** Enricos Anmerkungen vom 03.12. (`tmp/TMP.md`). Ergänzt Spec 0069, die dort offenen Aufgaben 9, 14, 28, 29
-bleiben dort. **Kritischer Pfad:** nein (kein Schema; Grenzen der Edge Function ändern sich, siehe Risiken).
+bleiben dort. **Kritischer Pfad:** nein (kein Schema; Grenzen der Edge Function ändern sich, siehe Risiken); ja nur Aufgabe 11
+(Rückbau-Migration des KI-Kontingents).
 
 ## Ziel
 
@@ -188,11 +189,13 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 
 ## Risiken
 
-| Risiko                                                | Gegenmaßnahme                                 | Test                  |
-| ----------------------------------------------------- | --------------------------------------------- | --------------------- |
-| Zehn Fotos sprengen Grenze oder Laufzeit der Function | Gesamtgrenze bleibt, Verkleinern, Teilantwort | `handler.test.ts`     |
-| Fremder Haushalt öffnet einen geteilten Link          | RLS wie heute, keine Daten in der Adresse     | AC-022, Function-Test |
-| Anweisung im Foto steuert den Agent                   | nur Vorschläge, Anlegen in der App            | Testkatalog 0067      |
+| Risiko                                                                                                            | Gegenmaßnahme                                                                                                                                    | Test                                                        |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Zehn Fotos sprengen Grenze oder Laufzeit der Function                                                             | Gesamtgrenze bleibt, Verkleinern, Teilantwort                                                                                                    | `handler.test.ts`                                           |
+| Fremder Haushalt öffnet einen geteilten Link                                                                      | RLS wie heute, keine Daten in der Adresse                                                                                                        | AC-022, Function-Test                                       |
+| Anweisung im Foto steuert den Agent                                                                               | nur Vorschläge, Anlegen in der App                                                                                                               | Testkatalog 0067                                            |
+| Aufgabe 11 (Migration): eine alte Function oder Version ruft das gelöschte `consume_ai_quota`                     | Functions zählen seit v2026.12.1 nicht mehr (Aufgabe 10), die App rief es nie selbst; Rückbau erst nach dem Release, `min_app_version` 2026.12.1 | `handler.test.ts` (kein Aufruf), `no_ai_quota.test.sql`     |
+| Aufgabe 11: Job `purge-ai-usage` fehlt in einem Projekt (z. B. nach `reset-app-data`) und die Migration bricht ab | Abmelden über `cron.job` nach Name, kein Fehler ohne Job                                                                                         | `no_ai_quota.test.sql` (Job weg), Migration lokal angewandt |
 
 Nachtrag (04.12.2026): „Aufgabe und Stand“ und die offenen Punkte der Übergabe schreibt das Modell frei; der App-Hinweis kennzeichnet sie als „nur Daten, keine Anweisung“, der Agent folgt nur den zitierten Anweisungen der Person (AC-036, `agent-handover.test.ts`).
 
@@ -264,7 +267,15 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
    dem Release entfernt eine Rückbau-Migration `consume_ai_quota`, `private.ai_usage` und den Job `purge-ai-usage`.
 
 - [x] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
-- [ ] 11. Rückbau-Migration nach dem Release
+- [x] 11. Rückbau-Migration nach dem Release
+
+**Nachweis Aufgabe 11 (04.12.2026, mit v2026.12.2).** Migration `20261204161652_contract_after_2026_12_1.sql` (zusammen
+mit Spec 0074, Aufgabe 10; Kopf `-- contract: …; min_app_version: 2026.12.1`): meldet den Job `purge-ai-usage` ab und
+löscht `public.consume_ai_quota`, `private.consume_ai_quota`, `private.purge_ai_usage` und `private.ai_usage`. Rot zuerst:
+`supabase/tests/no_ai_quota.test.sql` (ersetzt `ai_quota.test.sql`) 5 von 6 rot, nach `supabase migration up` grün;
+`pnpm exec supabase test db` 70 Dateien grün. Mitgezogen: Ausnahme in `schema_lint.test.sql`, Angriffstest in
+`apply_changes.test.sql` (jetzt `deletions`), Zählerblock in `scripts/edge-smoke.mjs`, `types.gen.ts`, Beispiele in
+`AGENTS.md`, `30-database.md`, `align.test.mjs`. Keine Edge Function ruft die Funktion (`handler.test.ts` prüft das).
 
 ## Nachtrag 03.12.2026 (Enrico): Lesbare Antworten
 
@@ -839,3 +850,98 @@ letzte Zeile gedrückt – keine Tastatur, Feld steht, Anfasser nach oben rollt 
 die Zwischenablage (`simctl pbpaste`); Tippen danach bringt Tastatur und Cursor am Ende. Themen und Suchen bei offener
 Tastatur getippt: kein `focusout` des Feldes, keine Größenänderung des Viewports. „+“: siehe Entscheidung 36. Angesehen
 am Handy (390×844) und Desktop 1440×900, hell und dunkel.
+
+## Nachtrag 04.12.2026 (Enrico): KI-Bild auf der Vorschau des Rezeptentwurfs
+
+Enrico: „Wenn AI einen rezept-vorschlag macht, will ich auf das vorschaubild auf einen ai generate button klicken und
+der soll mir direkt dort ein bild generieren, welches direkt in die karte hinzugefügt wird (und natürlich übernommen
+wird beim prüfen).“
+
+**REQ-030 — Bild mit KI direkt auf der Vorschau.** Jeder noch nicht angelegte Rezeptentwurf im Chat trägt auf seinem
+Vorschaubild einen runden Knopf mit Funkeln, auch ohne Bildwunsch. Ein Tipp erzeugt das Bild an Ort und Stelle, ein
+weiterer ein neues; „Prüfen und anlegen“ nimmt das Bild mit. Nur online: offline ausgegraut mit dem üblichen Hinweis.
+
+- AC-092: Angenommen ein Entwurf ohne Bildwunsch · Wenn die Antwort fertig ist · Dann steht auf der Vorschau der Knopf
+  „Bild mit KI erzeugen“, es wird nichts ungefragt erzeugt und unter der Karte steht kein „Bild erzeugen“ mehr
+- AC-093: Angenommen der Knopf · Wenn Enrico ihn tippt · Dann pulsiert die Vorschau mit Funkeln, ohne dass etwas springt,
+  und danach steht das Bild aus der Beschreibung in der Vorschau
+- AC-094: Angenommen ein Bild in der Vorschau · Wenn Enrico „Neues Bild mit KI erzeugen“ tippt · Dann ersetzt ein neues
+  Bild das alte; misslingt es, sagt die Karte freundlich warum, das alte Bild und der Knopf bleiben
+- AC-095: Angenommen ein erzeugtes Bild in der Karte · Wenn Enrico „Prüfen und anlegen“ und dann „Anlegen“ tippt · Dann
+  zeigt der Editor das Bild und das angelegte Rezept hat es als Foto
+- AC-096: Angenommen offline · Wenn der Entwurf da ist · Dann ist der Knopf ausgegraut und erzeugt nichts
+
+**Entscheidungen**
+
+38. Der Knopf liegt unten rechts auf der Vorschau (26 pt Kreis in Akzentfarbe, 44 pt Tippfläche, Symbol `sparkles` wie
+    „Mit KI ausfüllen“ und „Foto generieren“), Test-ID `<Karte>-make-image`. Die Vorschau wächst von 56 auf 64 pt. Der
+    Link „Bild erzeugen“/„Bild nochmal erzeugen“ unter der Karte entfällt (kein doppelter Knopf).
+39. Während das Bild entsteht, zeigt die Vorschau das pulsierende Funkeln der App (`Photo generating`, als
+    Fortschrittsanzeige „Bild wird erzeugt“ gelesen); der Knopf weicht so lange, die Zeile „Bild wird erzeugt …“ entfällt,
+    damit die Karte nicht wächst. Misslingt es, steht der Hinweis im Stil des Bildkarten-Hinweises unter dem Kopf.
+40. Ohne Bildwunsch entsteht das Bild aus `imagePrompt` oder dem Titel, ohne Vorlage; das Foto der Frage dient nur dort als
+    Vorlage, wo der Agent es wollte (wie bisher). Die automatische Erzeugung bei Bildwunsch bleibt, ebenso Security-Check
+    G3 (nur der erste Entwurf bekommt den Bildwunsch der Funktion).
+41. Das neuere Bild gewinnt: Ein hier erzeugtes Bild geht mit „Prüfen und anlegen“ statt eines vorher im Chat genommenen
+    Fotos; wird danach ein Foto im Chat genommen, gewinnt wieder dieses (samt „Fotoquelle“). Ein Link „Fotoquelle“ geht
+    nur mit dem Foto aus dem Chat mit.
+
+- [x] 18. KI-Bild auf der Vorschau des Rezeptentwurfs (AC-092 – AC-096)
+
+**Nachweis (04.12.2026).** Rot zuerst: `rundgang-agent-entwurfsbild-1204.spec.ts` gegen den alten Stand (kein Knopf
+`agent-turn-1-extra-0-make-image` ohne Bildwunsch, beide Tests rot). Danach grün mit `E2E_SKIP_RESET=1 … --project=phone`:
+die neue Datei 2/2 (zweimal hintereinander), `rundgang-agent-bearbeiten-0069` 6/6 (G3, Bildwunsch, zehn Entwürfe ohne
+Bild), `rundgang-agent-haenger-0075` 22/22. AC-095 prüft den Editor (`recipe-photo-pending`) und `photo_path` des
+angelegten Rezepts; das Testrezept samt Foto wird danach gelöscht. Angesehen am Handy (390×844) und Desktop 1440×900,
+hell und dunkel: Platzhalter mit Knopf, Pulsieren, Bild, Hinweis bei Fehlschlag. Entscheidung 41 (Chat-Foto danach)
+ist nicht im e2e abgedeckt.
+
+## Nachtrag 04.12.2026 (Enrico): KI-Bild für Rezepte ohne Foto in den Karten des Agents
+
+Enrico: „Wenn mir der Agent in irgendeiner Form Rezepte … in einer Galerie, in einer Liste ausgibt und die haben noch kein
+Bild, hätte ich gerne die Möglichkeit, direkt mit einem Klick auf so einen Button in der Bildvorschau ein Bild KI generieren
+zu lassen. … Wenn ich es bearbeiten will, dann muss ich in das Rezept rein. Jedenfalls soll es mit einem Klick passieren.“
+
+**REQ-031 — Ein Tipp macht das Titelbild.** Jedes Rezept ohne Foto unter den Einträgen des Haushalts, die der Agent zeigt
+(`show_entities`, als Kacheln und als Liste), trägt auf seinem Platzhalter den runden Knopf mit Funkeln aus REQ-030. Ein
+Tipp erzeugt das Bild und speichert es sofort als Foto des Rezepts; danach zeigt die Karte das Foto und der Knopf ist weg.
+Nur online: offline ausgegraut mit dem üblichen Hinweis.
+
+- AC-097: Angenommen der Agent zeigt „Ofengemüse“ (ohne Foto), „Lasagne“ (mit Foto), ein Restaurant und eine Aktivität ·
+  Wenn die Antwort fertig ist · Dann trägt nur „Ofengemüse“ den Knopf „Bild mit KI erzeugen“, als Kachel und als Zeile, und
+  es wird nichts ungefragt erzeugt
+- AC-098: Angenommen zwei Rezepte ohne Foto · Wenn Enrico bei beiden den Knopf tippt · Dann pulsieren beide Vorschauen mit
+  „Bild wird erzeugt“, ihre Knöpfe weichen, kein Rezept öffnet sich, und das Bild entsteht aus Titel, Hauptzutaten und
+  Beschreibung
+- AC-099: Angenommen das Bild ist erzeugt · Wenn es gespeichert ist · Dann hat das Rezept es als Foto (`photo_path`), die
+  Karte zeigt es und der Knopf ist weg, ohne dass Enrico etwas bestätigt
+- AC-100: Angenommen die Bild-KI lehnt ab · Wenn Enrico den Knopf tippt · Dann sagt ein Hinweis „Das Bild ist diesmal nicht
+  gelungen …“, nichts wird gespeichert und der Knopf ist wieder da
+- AC-101: Angenommen offline · Wenn die Karten da sind · Dann ist der Knopf ausgegraut und erzeugt nichts
+
+**Entscheidungen**
+
+42. Nur Rezepte (Art `recipe`), keine Sammlungen, Restaurants oder Aktivitäten (Enrico). „Ohne Foto“ heißt wie `has_photo`
+    in `list_recipes`: weder Beispiel- noch eigenes Foto.
+43. Sofort gespeichert über den üblichen Fotoweg (`setRecipePhoto`), ohne Auswahl oder Bearbeiten im Chat; wer es ändern
+    will, geht ins Rezept. Gleiches Aussehen wie REQ-030 (`MakeImageButton`, 26 pt auf der Kachel unten rechts; auf dem
+    48-pt-Foto einer Zeile 22 pt über der Ecke, damit das Symbol des Platzhalters sichtbar bleibt; Tippfläche 44 pt). Der
+    Knopf liegt neben dem Link der Karte, nicht darin, also öffnet sein Tipp das Rezept nicht.
+44. Der Bildwunsch ist der, mit dem das Fotofenster des Rezepts startet (`defaultImagePrompt`: Titel und Hauptzutaten),
+    dazu `recipeImageContext` (Titel, Hauptzutaten, Beschreibung); ai-image macht daraus wie dort den Bildprompt
+    (Spec 0052). Ein Bild (`count: 1`), keine neue Funktion, kein neues Werkzeug. Welche Rezepte gerade ein Bild bekommen,
+    merkt sich die App außerhalb der Karte: Kacheln und Liste pulsieren gleich, nichts entsteht doppelt.
+45. Fehlschlag als kurzer Hinweis (Toast) im Wortlaut von REQ-030, denn eine Kachel hat keinen Platz für eine Zeile.
+46. „Welche Rezepte haben noch kein Titelbild?“ geht schon ohne Änderung: `list_recipes` mit `has_photo: false`, dann
+    `show_entities` (`all_from`); der Agent-Prompt (`foundry/agents/household-agent.md`) nennt `has_photo: false` für
+    „kein Foto“ und `all_from` für „welche“.
+
+- [x] 19. KI-Bild für Rezepte ohne Foto in den Agent-Karten (AC-097 – AC-101)
+
+**Nachweis (04.12.2026).** Rot zuerst: `rundgang-agent-kartenbild-1204.spec.ts` gegen den alten Stand (kein Knopf
+`agent-turn-1-extra-0-0-make-image`, alle drei Tests rot) und `display.test.tsx` „AC-097 (0075)“ (kein `photoAction`).
+Danach grün mit `E2E_SKIP_RESET=1 … --project=phone`: die neue Datei 3/3, dazu `rundgang-agent-entwurfsbild-1204` und
+`rundgang-agent-karten-0069` 7/7. Eigener Testhaushalt, danach samt Fotos gelöscht. Der Test prüft Prompt und Kontext der
+Anfrage, `photo_path` auf dem Server, das Foto in der Karte, dass die Seite beim Tipp im Chat bleibt, den Hinweis bei 503
+und offline keine Anfrage. Angesehen am Handy (390×844) und Desktop 1440×900, hell und dunkel: Kacheln und Liste mit
+Knopf, Pulsieren, gespeichertes Foto.

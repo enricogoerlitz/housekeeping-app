@@ -299,6 +299,7 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
       iPhone-Abnahme durch Enrico in der Vorschau (offen)
 - [x] 11. Nachtrag 04.12.2026: schnell hintereinander wischen (AC-028, AC-029), Entscheidung 17
 - [x] 12. Nachtrag 04.12.2026: Kalender und Tagesleiste wischen mit Nachbar (AC-030–AC-034)
+- [x] 13. Nachtrag 04.12.2026: gewischter Tag beginnt oben (AC-035, AC-036), Entscheidung 23
 
 ## Nachweis
 
@@ -469,3 +470,46 @@ Nachweis:
 - Ziehen eines Eintrags (Lasagne halten, seitlich ziehen, abbrechen): Ziehen läuft, kein Blättern, kein Nachbar, vorher
   wie nachher. Desktop 1440 × 900 (Übersicht, Woche, Monat, Jahr) und Handy in Ruhe: Bildschirmfotos vorher und nachher
   pixelgleich.
+
+## Nachtrag (04.12.2026): gewischter Tag beginnt oben
+
+Enrico am Handy: „Auf der Übersichtspage: Wenn ich nach unten scrolle auf dem Handy und dann den nächsten Tag rein
+swipe, dann springt der nach unten und es wird alles ein bisschen hässlich. Ich will es so haben: wenn ich nach unten
+gescrollt habe, dann swipe ich nach rechts, kriege ja schon die Preview, und will dann ganz oben sein, ohne dass
+irgendwas springt.“ Ursache: Der Nachbar neben dem Inhalt (REQ-007) ist von seinem Anfang an gezeichnet, die Seite
+selbst ist aber dieselbe Scroll-Fläche wie vorher und behielt nach dem Wechsel ihre Scroll-Lage (auf den kürzeren Tag
+begrenzt) – der neue Tag stand plötzlich weiter unten, die Kopfleiste blieb schmal.
+
+**REQ-015 — Gewischter Tag beginnt oben.** Ein per Wisch erreichter Tag (ebenso ein Tab einer Seite mit
+`tabSwipe`) steht ab dem ersten Bild ganz oben, genau dort, wo er beim Wischen neben dem Inhalt stand; Kopf und
+Werkzeugleiste stehen wie oben. Tippen auf ‹ ›, „Heute“, die Tagesleiste oder einen Tab ändert die Scroll-Lage nicht
+(wie bisher). Desktop unverändert (dort kein Wischen). Offline: offline vollständig.
+
+- AC-035: Angenommen Handy, Übersicht „heute“ nach unten gescrollt · Wenn ich halb nach links wische und loslasse ·
+  Dann stand der morgige Tag beim Wischen von oben daneben, und danach steht die Seite in jedem Bild ganz oben, der
+  Tag an derselben Stelle wie daneben
+- AC-036: Angenommen Handy, Übersicht „morgen“ nach unten gescrollt · Wenn ich zurück nach rechts wische · Dann
+  steht „heute“ ebenso ganz oben, ohne Sprung
+
+Entscheidungen:
+
+23. Zurückwischen beginnt ebenfalls oben: Der Nachbar ist immer von oben gezeichnet, eine gemerkte Scroll-Lage je Tag
+    würde beim Loslassen springen. Umgesetzt im gemeinsamen Baustein: `TabSwipeArea` meldet einen per Wisch
+    erreichten Tab (`onArrive`, im Layout-Effekt vor dem Zeichnen), `Screen` rollt seine Scroll-Fläche dann ohne
+    Animation an den Anfang und setzt Kopf und Werkzeugleiste sofort auf „oben“. Gilt damit für alle Seiten, deren
+    Tabs per Wisch in derselben Scroll-Fläche wechseln; Seiten, die für den neuen Tab neu aufbauen (Erleben,
+    Haushalt „Alle“), standen schon oben. Das Blättern im Kalender-Raster (eigene innere Fläche, Entscheidung 20)
+    und die Tagesleiste behalten ihre Scroll-Lage; der Kalender rollt nach einem Ansichtswechsel weiter selbst zu
+    „heute“.
+
+Nachweis:
+
+- Tests rot gezeigt, dann grün: e2e `rundgang-uebersicht-wischen-oben-0034.spec.ts` am Handy (390 × 844, Touch) gegen
+  den Dev-Server (`E2E_SKIP_RESET=1`), prüft je Bild die Scroll-Lage des neuen Tages – vorher rot (AC-035: 116 px,
+  AC-036: 172 px), nachher grün, der Tag steht ±1 px dort, wo er neben dem Inhalt stand; `tab-swipe-area.test.tsx`
+  (`onArrive` nur nach einem Wisch, nicht nach einem Tipp) vorher rot, nachher grün. Grün geblieben:
+  `rundgang-wischen-0034`, `rundgang-tagesleiste-wischen-0034`, `rundgang-kalender-wischen-0034`.
+- iPhone-Simulator (iPhone 18 Pro, hell und dunkel, Video Bild für Bild in `tmp/overview-swipe/`): vorher stand
+  „Samstag“ nach dem Wisch weiter unten („Zu tun am Samstag“, Einkauf); nachher bleibt „Geplant am Samstag“ beim
+  Loslassen an seiner Stelle, die Seite steht oben, der große Kopf mit Tagesleiste erscheint in der freien Fläche
+  darüber. Zurück nach „heute“ ebenso. Desktop 1440 × 900 hell und dunkel: Übersicht unverändert.

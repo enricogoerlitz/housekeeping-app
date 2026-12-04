@@ -83,7 +83,7 @@ describe('alignSql', () => {
   test('AC-056: never patches our own schemas (public, private): a gap there stays an error', () => {
     const { sql } = alignSql(copyTargets(DATA), existing);
     assert.doesNotMatch(sql, /"public"|"private"/);
-    const own = alignSql([{ schema: 'private', table: 'ai_usage', columns: ['id'] }], existing);
+    const own = alignSql([{ schema: 'private', table: 'deletions', columns: ['id'] }], existing);
     assert.equal(own.sql, '');
   });
 

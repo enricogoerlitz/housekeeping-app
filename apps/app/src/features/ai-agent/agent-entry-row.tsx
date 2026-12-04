@@ -11,10 +11,12 @@ import { restaurantMeta } from '@/features/restaurants/labels';
 import { RestaurantToggles } from '@/features/restaurants/restaurant-entry';
 import { RESTAURANT_ICON } from '@/features/restaurants/restaurant-form';
 import { AverageRating } from '@/features/shell/household-rating';
-import { ListEntry } from '@/features/shell/list-view';
+import { FLAT_ROW_PADDING, ListEntry } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
 
 import { EntryMenu, entryName, type HouseholdEntry } from './agent-entry-menu';
+import { IMAGE_GENERATING, MakeImageButton } from './make-image-button';
+import { useRecipeImageMaker } from './use-recipe-image';
 
 // Spec 0069, REQ-024: one household entry as a row of the calm list in the chat — small photo, name
 // and one line, then the toggles of the app's lists and ⋯, in the same columns for every kind.
@@ -28,7 +30,7 @@ const PAGE: Record<HouseholdEntry['kind'], string> = {
   activity: 'aktivitaet',
 };
 
-function RecipeContent(props: { recipe: Recipe; titleLines: number }) {
+function RecipeContent(props: { recipe: Recipe; titleLines: number; generating: boolean }) {
   const theme = useTheme();
   const articlesById = useArticlesById();
   const { recipe } = props;
@@ -39,7 +41,12 @@ function RecipeContent(props: { recipe: Recipe; titleLines: number }) {
       {media.images ? (
         <PhotoCollage {...frame} sources={media.images} />
       ) : (
-        <Photo {...frame} source={media.image} placeholderIcon={media.placeholderIcon} />
+        <Photo
+          {...frame}
+          source={media.image}
+          placeholderIcon={media.placeholderIcon}
+          generating={props.generating ? IMAGE_GENERATING : undefined}
+        />
       )}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text variant="rowTitle" numberOfLines={props.titleLines}>
@@ -144,6 +151,8 @@ export function AgentEntryRow(props: {
   const name = entryName(item);
   const titleLines = narrow ? 2 : 1;
   const collection = item.kind === 'recipe' && item.entry.kind === 'collection';
+  // Spec 0075, REQ-031: a recipe without a photo makes its AI image with one tap.
+  const image = useRecipeImageMaker(item.kind === 'recipe' ? item.entry : undefined);
   return (
     <View
       style={{
@@ -163,7 +172,11 @@ export function AgentEntryRow(props: {
           testID={testID}
         >
           {item.kind === 'recipe' ? (
-            <RecipeContent recipe={item.entry} titleLines={titleLines} />
+            <RecipeContent
+              recipe={item.entry}
+              titleLines={titleLines}
+              generating={!!image?.making}
+            />
           ) : item.kind === 'restaurant' ? (
             <RestaurantContent restaurant={item.entry} titleLines={titleLines} />
           ) : (
@@ -173,6 +186,27 @@ export function AgentEntryRow(props: {
       </View>
       <EntryToggles item={item} isFavorite={props.isFavorite} inRow />
       <EntryMenu item={item} inRow testID={`${testID}-more`} />
+      {image && !image.making ? (
+        // Over the photo's corner, but beside the row's link: a button in a link is invalid.
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: FLAT_ROW_PADDING,
+            top: 0,
+            bottom: 0,
+            width: ROW_PHOTO,
+            justifyContent: 'center',
+          }}
+        >
+          <View pointerEvents="box-none" style={{ height: ROW_PHOTO }}>
+            {/* Over the corner, so the small placeholder keeps its symbol. */}
+            <View style={{ position: 'absolute', right: -5, bottom: -5 }}>
+              <MakeImageButton size={22} onPress={image.make} testID={`${testID}-make-image`} />
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -15,6 +15,8 @@ import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
 import { AgentEntryRow } from './agent-entry-row';
 import { useAgentOpen, useOpenedBeside } from './agent-open';
 import { AgentResults, type AgentResult } from './agent-results';
+import { IMAGE_GENERATING, MakeImageButton } from './make-image-button';
+import { useRecipeImageMaker } from './use-recipe-image';
 
 // Preview feedback 28.11.: the household's own entries the agent shows (show_entities), from the
 // app's own data; an entry gone meanwhile is left out. Spec 0069, REQ-024: they are the tiles of the
@@ -33,6 +35,8 @@ function EntryTile(props: {
   const { item } = props;
   const articlesById = useArticlesById();
   const average = useRatingAverages().get(item.entry.id);
+  // Spec 0075, REQ-031: a recipe without a photo makes its AI image with one tap.
+  const image = useRecipeImageMaker(item.kind === 'recipe' ? item.entry : undefined);
   const shared = {
     selected: props.selected,
     action: <EntryMenu item={item} testID={`${props.testID}-more`} />,
@@ -46,6 +50,12 @@ function EntryTile(props: {
           recipe={item.entry}
           articlesById={articlesById}
           onOpen={props.onOpen}
+          generating={image?.making ? IMAGE_GENERATING : undefined}
+          photoAction={
+            image && !image.making ? (
+              <MakeImageButton onPress={image.make} testID={`${props.testID}-make-image`} />
+            ) : undefined
+          }
         />
       ) : item.kind === 'restaurant' ? (
         <RestaurantTile {...place} restaurant={item.entry} />

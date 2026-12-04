@@ -138,7 +138,9 @@ bypass_actor (P-09). Die e2e-App-Version kommt aus einer Konstante weit über je
 („2099.12.1“), und `rundgang-version` leitet OWN/NEWER daraus ab (P-10). Offline: –
 
 - AC-020: Angenommen jemand pusht von Hand einen Tag `v2026.12.9` · Dann lehnt GitHub ihn ab ·
-  Und `release.yml` legt seinen Tag weiter an (vorher in einem Fork geprüft).
+  Und `release.yml` legt seinen Tag weiter an (vorher in einem Fork geprüft). _Verworfen am
+  04.12.2026 (Enrico: „brauchen wir nicht“): Tags `v*` bleiben nur gegen Verschieben und Löschen
+  geschützt._
 - AC-021: Angenommen eine Migration hebt `min_app_version` auf „2027.6.1“ · Dann bleiben alle
   e2e-Tests außer `rundgang-version` ohne Sperrbildschirm.
 
@@ -652,9 +654,11 @@ Weil `add-entry-sheet.tsx` mehrere Gruppen berührt, gehören alle Änderungen d
 - [x] 3. `checks.yml` auf `push` nach `develop` (AC-011).
 - [x] 4. Lint: Paketgrenzen, `--max-warnings=0`, `ban-ts-comment`, Pflicht-Begründung (AC-047,
       AC-048).
-- [ ] 5. Tag-Ruleset `creation`, e2e-App-Version als Konstante (AC-020, AC-021). Im Repository
-      fertig (`ruleset-tags.json`, `workflows.test.mjs`, „2099.12.1“, Nachtrag ADR-0015). OFFEN:
-      Probe in einem Test-Repository und `gh api -X PUT` auf GitHub (Runbook in `betrieb.md`).
+- [x] 5. e2e-App-Version als Konstante (AC-021): „2099.12.1“, Nachtrag ADR-0015. Das Verbot,
+      Tags `v*` von Hand anzulegen (`creation` mit Ausnahme für GitHub Actions, AC-020), ist am
+      04.12.2026 verworfen (Enrico: „brauchen wir nicht“). Die Probe scheiterte vorher an GitHub
+      (Rulesets in privaten Repositorys nur mit Pro). `ruleset-tags.json` entspricht dem Live-Stand
+      (27820499): `deletion`, `update`, `non_fast_forward`, ohne Ausnahme.
 
 **B — e2e-Suite**
 

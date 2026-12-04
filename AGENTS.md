@@ -53,7 +53,7 @@ Use `expo install` for anything native so versions match the Expo SDK.
    grants, a pgTAP isolation test, server-set `updated_at` and a delete trigger — always together.
    Use the `db-change` skill. Reviewed exceptions live in the `private` schema with RLS and no
    grants, are never synced and are reached only through `security definer` functions:
-   server-owned data such as `ai_usage`, `deletions` and `search_embeddings` (ADR-0022).
+   server-owned data such as `deletions` and `search_embeddings` (ADR-0022).
 6. **Never read `.env` or secret files.** The Supabase `service_role` key never enters the app.
    Cloud changes go through migrations and the pipeline by default (`10-security.md`).
 7. **Smallest change that fully solves the task.** No speculative abstractions, no unused options.

@@ -325,6 +325,30 @@ describe('MediaCard', () => {
     );
   });
 
+  it('AC-097 (0075): the photo button stands on the photo beside the card, the photo can pulse', () => {
+    const open = vi.fn();
+    const make = vi.fn();
+    const { rerender } = render(
+      <MediaCard
+        title="Dal"
+        layout="photoTop"
+        photoAspectRatio={4 / 3}
+        onPress={open}
+        photoAction={<IconButton icon="sparkles" label="Bild mit KI erzeugen" onPress={make} />}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Bild mit KI erzeugen' });
+    expect(button.parentElement?.closest('[role="button"]')).toBeNull();
+    fireEvent.click(button);
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    rerender(
+      <MediaCard title="Dal" layout="photoTop" onPress={open} generating="Bild wird erzeugt" />,
+    );
+    expect(screen.getByRole('progressbar', { name: 'Bild wird erzeugt' })).toBeTruthy();
+  });
+
   it('AC-007 (0076): the card open beside the tiles is marked', () => {
     const card = (selected: boolean) => (
       <MediaCard title="Pizza" layout="photoTop" onPress={vi.fn()} selected={selected} />
