@@ -237,3 +237,38 @@ test('AC-051: "Kopieren" gives the Markdown of the answer, its table included', 
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(`Der **Plan**:\n\n${TABLE}`);
 });
+
+// Nachtrag 04.12.2026, REQ-025: underline, a part that folds and footnotes.
+const EXTRAS = `Das ist <u>wichtig</u>, <b>das</b> nicht. Linsen haben Eiweiß[^1].
+
+<details>
+<summary>Das **Geheimrezept**</summary>
+
+Viel **Butter**.
+
+</details>
+
+Ende.
+
+[^1]: Etwa 9 g je 100 g.`;
+
+test('AC-081 – AC-083: underline, a folding part and footnotes show without a sign of Markdown', async ({
+  page,
+}) => {
+  await answer(page, EXTRAS);
+  const text = tid(page, 'agent-turn-1-text');
+  await expect(text.getByText('wichtig', { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  );
+  await expect(text).toContainText('<b>das</b> nicht');
+  const head = text.getByRole('button', { name: 'Das Geheimrezept' });
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(text.getByText('Viel')).toHaveCount(0);
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await expect(text.getByText('Butter', { exact: true })).toBeVisible();
+  await expect(text.getByText('¹', { exact: true })).toBeVisible();
+  await expect(text.locator('[data-testid$="-notes"]')).toContainText('1.Etwa 9 g je 100 g.');
+  expect((await text.textContent()) ?? '').not.toMatch(/<\/?u>|<\/?details|<\/?summary|\[\^/);
+});

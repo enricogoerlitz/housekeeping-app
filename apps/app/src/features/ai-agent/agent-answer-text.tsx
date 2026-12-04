@@ -6,6 +6,7 @@ import {
   READING_WIDTH,
   space,
   Text,
+  TextDetails,
   TextTable,
   useTextZoom,
   useTheme,
@@ -45,8 +46,18 @@ function Spans(props: {
     const style: TextStyle[] = [];
     if (span.bold) style.push(props.strong);
     if (span.italic) style.push({ fontStyle: 'italic' });
-    if (span.strike) style.push({ textDecorationLine: 'line-through' });
+    if (span.strike || span.underline)
+      style.push({
+        textDecorationLine:
+          span.strike && span.underline
+            ? 'underline line-through'
+            : span.strike
+              ? 'line-through'
+              : 'underline',
+      });
     if (span.code) style.push(CODE_TEXT, { backgroundColor: theme.colors.surfaceSunken });
+    // REQ-025: a footnote's number, quieter than the text it stands in.
+    if (span.note) style.push({ color: theme.colors.textMuted });
     const url = span.url;
     if (url)
       return (
@@ -90,7 +101,9 @@ const headingVariant = (level: number): TextVariant =>
 function roomAbove(block: AnswerBlock, before: AnswerBlock | undefined, tight: boolean): number {
   if (!before) return 0;
   if (before.kind === 'heading') return block.kind === 'table' ? space.m : space.s;
-  if (block.kind === 'heading') return space.xxl;
+  if (block.kind === 'heading' || block.kind === 'notes') return space.xxl;
+  // The head of a folding part has its own room (44 pt to tap).
+  if (block.kind === 'details' || before.kind === 'details') return space.xs;
   return tight ? space.s : space.l;
 }
 
@@ -187,6 +200,55 @@ export function AnswerText(props: { text: string; streaming: boolean; testID: st
             rows={block.rows.map((row) => row.map((cell) => spansOf(cell, 'bodyStrong')))}
             testID={`${id}-table`}
           />
+        );
+      case 'details':
+        return (
+          <TextDetails
+            summary={
+              <Text variant="answerStrong" style={BREAK_ANYWHERE}>
+                {spansOf(block.summary, 'answerStrong')}
+              </Text>
+            }
+            label={block.summary.map((span) => span.text).join('')}
+            expandedLabel="aufgeklappt"
+            collapsedLabel="zugeklappt"
+            testID={`${id}-details`}
+          >
+            {renderAll(block.blocks, id, true)}
+          </TextDetails>
+        );
+      case 'notes':
+        return (
+          <View
+            testID={`${id}-notes`}
+            style={{
+              gap: space.xs,
+              paddingTop: space.m,
+              borderTopWidth: 1,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            {block.notes.map((note) => (
+              <View key={note.number} style={{ flexDirection: 'row', gap: space.s }}>
+                <Text
+                  variant="small"
+                  color="muted"
+                  align="right"
+                  style={{ minWidth: space.l, fontVariant: ['tabular-nums'] }}
+                >
+                  {`${note.number}.`}
+                </Text>
+                <Text
+                  variant="small"
+                  color="muted"
+                  selectable
+                  style={[{ flex: 1 }, BREAK_ANYWHERE]}
+                >
+                  {spansOf(note.spans, 'smallStrong')}
+                </Text>
+              </View>
+            ))}
+          </View>
         );
     }
   };

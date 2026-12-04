@@ -14,12 +14,27 @@ const columnsOf = (row: string) =>
     .replace(/\\\|/g, '')
     .split('|').length;
 
-/** "[Chefkoch](https://…" at the end: its label until the address is complete. */
+/** Spec 0075, REQ-025: the tags that are read, half written at the end ("<", "</u", "<det"). */
+const TAG_START = /<\/?([a-z]*)$/;
+const READ_TAGS = ['u', 'details', 'summary'];
+
+function withoutTagStart(text: string): string {
+  const tag = TAG_START.exec(text);
+  return tag && READ_TAGS.some((name) => name.startsWith(tag[1] ?? ''))
+    ? text.slice(0, tag.index)
+    : text;
+}
+
+/**
+ * "[Chefkoch](https://…" at the end: its label until the address is complete. A footnote's "[^1"
+ * or "[^1]" waits until it is clear whether a link or a note follows.
+ */
 function openLinkAsText(text: string): string {
   const start = text.lastIndexOf('[');
   if (start < 0) return text;
   const link = /^\[([^\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(text.slice(start));
   if (!link) return text;
+  if (link[1]?.startsWith('^')) return text.slice(0, start);
   const image = text[start - 1] === '!';
   return text.slice(0, image ? start - 1 : start) + (link[1] ?? '');
 }
@@ -99,7 +114,9 @@ export function closeOpenEnd(text: string): string {
     (lines[start - 1] ?? '').trim() !== ''
   )
     start -= 1;
-  const end = closeMarks(openLinkAsText(lines.slice(start).join('\n'))).split('\n');
+  const end = closeMarks(openLinkAsText(withoutTagStart(lines.slice(start).join('\n')))).split(
+    '\n',
+  );
   if (ONLY_A_MARK.test(end.at(-1) ?? '')) end.pop();
   return [...lines.slice(0, start), ...end].join('\n');
 }

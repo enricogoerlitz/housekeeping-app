@@ -31,6 +31,10 @@ function shown(blocks: readonly AnswerBlock[]): string {
           return [block.head, ...block.rows]
             .map((row) => row.map((cell) => spanText(cell)).join('\t'))
             .join('\n');
+        case 'details':
+          return `▸ ${spanText(block.summary)}\n${shown(block.blocks)}`;
+        case 'notes':
+          return block.notes.map((note) => `${note.number}. ${spanText(note.spans)}`).join('\n');
       }
     })
     .join('\n');
@@ -387,5 +391,181 @@ describe('malformed and huge answers (spec 0075, AC-049)', () => {
     const blocks = answerBlocks(text);
     expect(depth(blocks)).toBeLessThanOrEqual(6);
     expect(shown(blocks)).toContain('e29');
+  });
+});
+
+describe('underline, foldable parts and footnotes (spec 0075, REQ-025)', () => {
+  const u = (text: string): AnswerSpan => ({ text, underline: true });
+  const note = (number: number, text: string): AnswerSpan => ({ text, note: number });
+
+  it('AC-081: exactly <u>…</u> underlines, with marks inside; other tags stay text', () => {
+    expect(answerBlocks('Das ist <u>wichtig</u>.')).toEqual([
+      p(t('Das ist '), u('wichtig'), t('.')),
+    ]);
+    expect(answerBlocks('<u>**fett** und *kursiv*</u> und **<u>beides</u>**')).toEqual([
+      p(
+        { text: 'fett', bold: true, underline: true },
+        u(' und '),
+        { text: 'kursiv', italic: true, underline: true },
+        t(' und '),
+        { text: 'beides', bold: true, underline: true },
+      ),
+    ]);
+    expect(answerBlocks('| a |\n|---|\n| <u>x</u> |')).toMatchObject([{ rows: [[[u('x')]]] }]);
+    for (const text of [
+      '<u>offen',
+      'zu</u> nur',
+      '<U>gross</U>',
+      '<u class="x">a</u>',
+      '<ins>a</ins> <b>b</b> <span>c</span>',
+    ])
+      expect(answerBlocks(text), text).toEqual([p(t(text))]);
+  });
+
+  it('AC-081: inside code nothing is parsed', () => {
+    expect(
+      answerBlocks('`<u>a</u> [^1]`\n\n```\n<u>b</u>\n<details>\n[^1]: c\n```\n\n[^1]: d'),
+    ).toEqual([
+      p({ text: '<u>a</u> [^1]', code: true }),
+      { kind: 'code', text: '<u>b</u>\n<details>\n[^1]: c' },
+      { kind: 'notes', notes: [{ number: 1, spans: [t('d')] }] },
+    ]);
+  });
+
+  it('AC-082: <details> with <summary> is a foldable part whose content is Markdown', () => {
+    expect(
+      answerBlocks(
+        'Vorher\n\n<details>\n<summary>Das **Geheimrezept**</summary>\n\nViel **Butter**.\n\n- 250 g\n\n</details>\n\nNachher',
+      ),
+    ).toEqual([
+      p(t('Vorher')),
+      {
+        kind: 'details',
+        summary: [t('Das '), b('Geheimrezept')],
+        blocks: [
+          p(t('Viel '), b('Butter'), t('.')),
+          { kind: 'list', items: [{ blocks: [p(t('250 g'))] }] },
+        ],
+      },
+      p(t('Nachher')),
+    ]);
+    // Without blank lines, the summary on the same line, text right after the end.
+    expect(answerBlocks('<details><summary>T</summary>\nInhalt\n</details>\nweiter')).toEqual([
+      { kind: 'details', summary: [t('T')], blocks: [p(t('Inhalt'))] },
+      p(t('weiter')),
+    ]);
+    // Nested, without a summary, and inside a list.
+    expect(
+      answerBlocks(
+        '<details>\n<summary>A</summary>\n\n<details>\n<summary>B</summary>\n\ninnen\n\n</details>\n\n</details>',
+      ),
+    ).toEqual([
+      {
+        kind: 'details',
+        summary: [t('A')],
+        blocks: [{ kind: 'details', summary: [t('B')], blocks: [p(t('innen'))] }],
+      },
+    ]);
+    expect(answerBlocks('<details>\n\nnur Text\n\n</details>')).toEqual([
+      { kind: 'details', summary: [t('Details')], blocks: [p(t('nur Text'))] },
+    ]);
+    expect(
+      answerBlocks('- Punkt\n\n  <details>\n  <summary>S</summary>\n\n  innen\n\n  </details>'),
+    ).toEqual([
+      {
+        kind: 'list',
+        items: [
+          {
+            blocks: [
+              p(t('Punkt')),
+              { kind: 'details', summary: [t('S')], blocks: [p(t('innen'))] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('AC-082: an unclosed or broken <details> stays text and never throws', () => {
+    expect(shown(answerBlocks('<details>\n<summary>S</summary>\n\nInhalt'))).toBe(
+      '<details>\n<summary>S</summary>\nInhalt',
+    );
+    expect(shown(answerBlocks('</details>\n\nText'))).toBe('</details>\nText');
+    for (const text of [
+      '<details>',
+      '<details></details>',
+      '<details><summary></details>',
+      '<details>\n'.repeat(2000),
+      '<details><summary>a</summary>b</details>\n'.repeat(500),
+      `${'<details>\n\n'.repeat(50)}x${'\n\n</details>'.repeat(50)}`,
+    ])
+      for (const streaming of [false, true])
+        expect(Array.isArray(answerBlocks(text, streaming)), text.slice(0, 30)).toBe(true);
+  });
+
+  it('AC-083: footnotes are small numbers, their texts a numbered list at the end', () => {
+    expect(
+      answerBlocks(
+        'Linsen haben Eiweiß[^b] und Eisen[^a], **viel**[^b].\n\n[^a]: Etwa *3 mg*.\n[^b]: Quelle: [DGE](https://www.dge.de)\n  mit Folgezeile\n\nEnde[^x].',
+      ),
+    ).toEqual([
+      p(
+        t('Linsen haben Eiweiß'),
+        note(1, '¹'),
+        t(' und Eisen'),
+        note(2, '²'),
+        t(', '),
+        b('viel'),
+        note(1, '¹'),
+        t('.'),
+      ),
+      p(t('Ende[^x].')),
+      {
+        kind: 'notes',
+        notes: [
+          {
+            number: 1,
+            spans: [
+              t('Quelle: '),
+              { text: 'DGE', url: 'https://www.dge.de' },
+              t(' mit Folgezeile'),
+            ],
+          },
+          { number: 2, spans: [t('Etwa '), { text: '3 mg', italic: true }, t('.')] },
+        ],
+      },
+    ]);
+    // A one-word or address definition is no link definition, and a note never a link.
+    expect(answerBlocks('A[^1] B[^2]\n\n[^1]: Quelle\n[^2]: https://a.de/x')).toEqual([
+      p(t('A'), note(1, '¹'), t(' B'), note(2, '²')),
+      {
+        kind: 'notes',
+        notes: [
+          { number: 1, spans: [t('Quelle')] },
+          { number: 2, spans: [{ text: 'a.de/x', url: 'https://a.de/x' }] },
+        ],
+      },
+    ]);
+    expect(shown(answerBlocks('Zwölf[^12].\n\n[^12]: zwölf'))).toBe('Zwölf¹.\n1. zwölf');
+  });
+
+  it('AC-083: unknown references stay text, a definition nobody refers to is still listed', () => {
+    expect(answerBlocks('Nur [^1] hier und [^ ] da')).toEqual([p(t('Nur [^1] hier und [^ ] da'))]);
+    expect(answerBlocks('Text\n\n[^n]: Notiz')).toEqual([
+      p(t('Text')),
+      { kind: 'notes', notes: [{ number: 1, spans: [t('Notiz')] }] },
+    ]);
+  });
+
+  it('AC-084: while the answer is written, no <u>, <details> or [^ shows raw', () => {
+    const answer =
+      'Das ist <u>wichtig</u> und gut[^1].\n\n<details>\n<summary>Mehr **dazu**</summary>\n\nInhalt <u>hier</u>.\n\n</details>\n\nEnde.\n\n[^1]: Quelle.';
+    for (let end = 1; end <= answer.length; end += 1) {
+      const text = shown(answerBlocks(answer.slice(0, end), true));
+      expect(text, JSON.stringify(answer.slice(0, end).slice(-40))).not.toMatch(
+        /<\/?u|<\/?(?:d|s)\w*|\[\^|\*/,
+      );
+    }
+    expect(answerBlocks(answer, true)).toEqual(answerBlocks(answer));
   });
 });
