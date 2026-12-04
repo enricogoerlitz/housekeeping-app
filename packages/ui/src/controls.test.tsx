@@ -704,6 +704,35 @@ describe('TextField', () => {
     expect(screen.queryByTestId('amount-error')).toBeNull();
   });
 
+  it('spec 0075, AC-070, AC-071: `listening` rings the field in its own colour, else no ring', () => {
+    const { rerender } = render(
+      <>
+        <TextField
+          accessibilityLabel="Nachricht"
+          value=""
+          listening
+          composer
+          grow
+          multiline
+          testID="live"
+        />
+        <TextField accessibilityLabel="Notiz" value="" composer grow multiline testID="calm" />
+      </>,
+    );
+    const frame = (id: string) => screen.getByTestId(id).parentElement as HTMLElement;
+    const listening = getTheme(DEFAULT_THEME_ID, 'light').colors.listening;
+    const probe = document.createElement('div');
+    probe.style.color = listening;
+    expect(frame('live').style.borderTopColor).toBe(probe.style.color);
+    expect(frame('live').style.boxShadow).toContain(probe.style.color);
+    expect(frame('calm').style.borderTopColor).not.toBe(probe.style.color);
+    expect(frame('calm').style.boxShadow).not.toContain(probe.style.color);
+    rerender(
+      <TextField accessibilityLabel="Nachricht" value="" composer grow multiline testID="live" />,
+    );
+    expect(frame('live').style.borderTopColor).not.toBe(probe.style.color);
+  });
+
   it('without a label: accessibilityLabel, else the placeholder names it', () => {
     render(
       <>
