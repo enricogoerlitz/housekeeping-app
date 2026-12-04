@@ -73,7 +73,6 @@ test.describe('on a touch phone', () => {
     const input = tid(page, 'agent-input');
     const chooser = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').tap();
-    await tid(page, 'agent-attach-files').tap();
     await (
       await chooser
     ).setFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -101,7 +100,6 @@ test.describe('on a touch phone', () => {
     await input.tap();
     const chooser = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').tap();
-    await tid(page, 'agent-attach-files').tap();
     // iOS takes the cursor for its picker.
     await input.evaluate((node) => (node as HTMLElement).blur());
     await (

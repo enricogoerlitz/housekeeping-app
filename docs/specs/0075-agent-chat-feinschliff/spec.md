@@ -783,13 +783,11 @@ Reichweite des Daumens; alle Befehle bietet weiter „/“. Ersetzt die Vorschl�
 - AC-089: Angenommen die Knöpfe passen (ohne Auswahlmodus, oder am Desktop) · Dann bleibt die Webseite ein eigener Knopf
   und fehlt im ⋯
 
-**REQ-029 — „+“ am Handy behält die Tastatur.** Enrico: „+“ getippt, das Menü kommt, etwa eine Sekunde später geht die
+**REQ-029 — „+“ am Handy behält die Tastatur (abgelöst, Entscheidung 37).** Enrico: „+“ getippt, das Menü kommt, etwa eine Sekunde später geht die
 Tastatur, noch bevor er etwas wählt. Am Handy öffnet „+“ zuerst ein kleines Menü der App über dem Feld; Cursor und
 Tastatur bleiben, bis er wählt. Am Desktop öffnet „+“ wie bisher gleich den Dateidialog. Offline wie bisher.
 
-- AC-091: Angenommen der Cursor steht im Feld (Handy) · Wenn Enrico „+“ tippt · Dann steht über dem Feld ein Menü
-  „Foto aufnehmen“, „Foto oder Datei wählen“, Cursor und Tastatur bleiben; „Foto aufnehmen“ öffnet gleich die Kamera
-  (ohne das Menü von iOS), „Foto oder Datei wählen“ das Menü von iOS; ein Tipp daneben schließt es
+- ~~AC-091: Angenommen der Cursor steht im Feld (Handy) · Wenn Enrico „+“ tippt · Dann steht über dem Feld ein Menü „Foto aufnehmen“, „Foto oder Datei wählen“, Cursor und Tastatur bleiben; „Foto aufnehmen“ öffnet gleich die Kamera (ohne das Menü von iOS), „Foto oder Datei wählen“ das Menü von iOS; ein Tipp daneben schließt es~~ abgelöst (Enrico 04.12.2026, Entscheidung 37)
 
 **Entscheidungen**
 
@@ -821,6 +819,11 @@ Tastatur bleiben, bis er wählt. Am Desktop öffnet „+“ wie bisher gleich de
     stehen, solange es offen war. Nach „Foto aufnehmen“ und Abbrechen der Kamera kamen Cursor und Tastatur wieder;
     nach „Foto oder Datei wählen“ geht sie mit dem Menü von iOS, wie gewählt (danach Cursor im Feld, Tastatur erst nach
     einem Tippen, wie AC-010). „Noch eins“ öffnet weiter direkt die Kamera.
+
+37. Abgelöst, Enrico 04.12.2026: Das Menü der App zu „+“ (AC-091, Entscheidung 36) ist wieder weg. Er nimmt fast nie
+    ein Foto auf, sondern wählt aus der Galerie, und die öffnet ohnehin das Menü von iOS; das eigene Menü brachte nur
+    einen Tipp mehr. „+“ öffnet wieder direkt den Dateidialog. Dass die Tastatur am iPhone mit dem Menü von iOS geht,
+    ist angenommen (Entscheidung 24); ein Menü der App hilft nicht, weil die Galerie das Menü von iOS braucht.
 
 - [x] 17. Kopieren im Feld, Suchen am Start, Knöpfe der Ortskarte, „+“ (AC-085 – AC-091)
 
