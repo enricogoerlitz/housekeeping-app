@@ -321,14 +321,20 @@ export function recomputeEntryContributions(input: {
  * open items, so `additions` also brings back the kept ones (new ids, same Herkunft and amount).
  * An entry only on checked items has nothing to replace: its contributions reopen the item.
  * Without `entryIds` nothing is replaced and the additions are plain list additions.
+ * `swappedFrom` are the recipes' articles swapped for another in the pantry check (spec 0025,
+ * AC-064): they count as taken over, so the entries' contributions leave them.
  */
 export function replacePlannedOnList(input: {
   items: readonly ShoppingItem[];
   additions: readonly { articleId: Id; contributions: readonly ShoppingContribution[] }[];
+  swappedFrom?: readonly Id[];
   newId: () => Id;
   now: string;
 }): { items: ShoppingItem[]; entryIds: Id[]; additions: EntryAddition[] } {
-  const takenOver = new Set(input.additions.map((addition) => addition.articleId));
+  const takenOver = new Set([
+    ...input.additions.map((addition) => addition.articleId),
+    ...(input.swappedFrom ?? []),
+  ]);
   const planned = new Set(
     input.additions.flatMap((addition) =>
       addition.contributions.flatMap((c) =>

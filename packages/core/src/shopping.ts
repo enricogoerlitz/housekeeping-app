@@ -127,6 +127,37 @@ function formatSum(qty: number, unit: string): string {
     : formatAmount(qty, unit);
 }
 
+/**
+ * "Zutat tauschen" in the pantry check (spec 0025, REQ-016): the contributions now buy `article`
+ * instead. Amount, unit and Herkunft stay (articles have no unit of their own, so any amount
+ * fits); the recipe's Zusatz goes, because it describes the old article ("Violife").
+ */
+export function swapPlannedArticle(
+  contributions: readonly PlannedContribution[],
+  article: Pick<Article, 'id' | 'name' | 'isPantry'>,
+): PlannedContribution[] {
+  return contributions.map(({ note: _note, ...contribution }) => ({
+    ...contribution,
+    articleId: article.id,
+    name: article.name,
+    isPantry: article.isPantry,
+  }));
+}
+
+/**
+ * One addition per article, in the order the articles first appear: two pantry-check rows that
+ * end on the same article after a swap become one item (spec 0025, AC-062).
+ */
+export function mergeByArticle<C>(
+  rows: readonly { articleId: Id; contributions: readonly C[] }[],
+): { articleId: Id; contributions: C[] }[] {
+  const merged = new Map<Id, C[]>();
+  for (const row of rows) {
+    merged.set(row.articleId, [...(merged.get(row.articleId) ?? []), ...row.contributions]);
+  }
+  return [...merged].map(([articleId, contributions]) => ({ articleId, contributions }));
+}
+
 /** The Herkunft of one contribution: the stored recipe label, "von Hand" or "regelmäßig". */
 export function originLabel(source: ContributionSource): string {
   if (source.kind === 'manual') return 'von Hand';

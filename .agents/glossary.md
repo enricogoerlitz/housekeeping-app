@@ -588,9 +588,12 @@ Der Schritt vor dem Übernehmen auf die Einkaufsliste („Was brauchst du wirkli
 werden gezeigt; Ausgewähltes ist normaler Text mit Haken, Abgewähltes („haben wir“) blass und
 durchgestrichen; Vorrat-Posten sind ausgeklappt, aber abgewählt (Spec 0025, E11; früher eingeklappt). Was abgewählt ist, kommt nicht auf
 die Liste. Von der Seite eines Rezepts oder einer Sammlung startet er direkt, sonst nach dem
-Schritt „Was soll auf die Liste?“ (Spec 0006, Spec 0009).
+Schritt „Was soll auf die Liste?“ (Spec 0006, Spec 0009). Eine Zeile lässt sich **tauschen**
+(⇄): ein anderer Artikel ersetzt die Zutat nur für dieses Übernehmen, mit Menge und Herkunft; das
+Rezept bleibt (Spec 0025, REQ-016).
 
-- **Im Code:** `PantryCheck`
+- **Im Code:** `PantryCheck`; Tauschen `withPantrySwap`, `swapPlannedArticle`
+- **Nicht verwenden:** „ersetzen“ für das Tauschen (klingt nach Rezept ändern)
 
 ### Starter-Katalog
 
