@@ -490,7 +490,7 @@ export function EntrySheet(props: {
       }
     >
       <Stack gap={20}>
-        {photo ? <EntryPhoto photo={photo} name={title} /> : null}
+        {photo ? <EntryPhoto photo={photo} name={title} activity={activity} /> : null}
         {props.moveFirst ? moveSection : null}
         {online.hint ? (
           <Text variant="small" color="warn">

@@ -132,6 +132,28 @@ describe('Photo', () => {
     expect(loop).toHaveBeenCalled();
   });
 
+  it('spec 0082 AC-002: a photo shown for the first time fades in softly', async () => {
+    vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+    render(<Photo testID="photo" source={{ uri: 'https://example.org/zoo-fade.jpg' }} alt="Zoo" />);
+    await act(async () => undefined);
+    expect(screen.getByLabelText('Zoo').closest('[data-transition]')).toHaveProperty(
+      'dataset.transition',
+      '120',
+    );
+  });
+
+  it('spec 0082 AC-002: with reduced motion the photo appears without a fade', async () => {
+    vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    render(
+      <Photo testID="photo" source={{ uri: 'https://example.org/zoo-still.jpg' }} alt="Zoo" />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByLabelText('Zoo').closest('[data-transition]')).toHaveProperty(
+      'dataset.transition',
+      '0',
+    );
+  });
+
   it('without alt the picture is decorative', () => {
     render(<Photo testID="photo" source={PHOTO} />);
     expect(screen.queryByLabelText(/./)).toBeNull();

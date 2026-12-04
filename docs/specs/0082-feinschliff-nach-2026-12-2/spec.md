@@ -69,7 +69,8 @@ Entfällt: nur Darstellung und Navigation.
 
 ## Umsetzung
 
-- [ ] 1. Kalendereintrag: Bildplatz fest, weiches Einblenden (AC-001, AC-002)
+- [x] 1. Kalendereintrag: Bildplatz fest, weiches Einblenden (AC-001, AC-002)
+      Nachweis: `EntryPhoto` zeigt solange den atmenden Rahmen des Rezepts (`Photo loadingLabel`), offline ohne Foto das Symbol (ersetzt 0047 AC-017); Blende 120 ms, bei „Bewegung reduzieren“ keine; ui `display.test.tsx` AC-002 und e2e `rundgang-kalender-titelbild-0082` AC-001 zuerst rot, jetzt grün; Playwright 1440×900 und 390×844, hell/dunkel, gedrosselt: Rahmen und Inhalt stehen still.
 - [ ] 2. Übersicht: Text beim Wischen ohne Blitzen (AC-003)
 - [ ] 3. Übersicht: Serientermin über das Symbol öffnen (AC-004, AC-005)
 - [ ] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
