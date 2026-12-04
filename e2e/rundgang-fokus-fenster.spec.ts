@@ -142,7 +142,8 @@ test.describe('on an iPhone', () => {
   }) => {
     await open(page, `/rezept/${LASAGNE}`);
     await contentReady(page);
-    await tid(page, 'recipe-read-add-ingredient-Béchamel').click();
+    // One "+ Zutat" below the list; its window asks for the group (review 03.12., finding 20).
+    await tid(page, 'recipe-read-add-ingredient').click();
     await tid(page, 'ingredient-article-search-input').fill('Oregano');
     await page.keyboard.press('Enter');
     await expect(tid(page, 'ingredient-article-chosen')).toBeVisible();
