@@ -70,17 +70,62 @@ function entryId(): unknown {
   return (window.history.state as { id?: unknown } | null)?.id;
 }
 
+/** The Navigation API's part used here (Chromium; Safari since 26.2). */
+interface NavigationKeys {
+  currentEntry: { key: string } | null;
+  addEventListener(
+    type: 'navigate',
+    listener: (event: Event & { navigationType: string; destination: { key: string } }) => void,
+  ): void;
+}
+const navigationApi = (): NavigationKeys | undefined =>
+  (window as unknown as { navigation?: NavigationKeys }).navigation;
+/** The browser's key of the current history entry; the router's id is shared by a window's copy. */
+function entryKey(): string | undefined {
+  return navigationApi()?.currentEntry?.key;
+}
+
+// Spec 0075, AC-078 (Enrico on the iPhone): a closed window's entry stays in the history ahead of
+// the page; in the chat, the swipe from the right edge of the installed app (Forward) opened
+// "Verlauf" again. There, Forward to such an entry changes nothing: it is cancelled where the
+// browser lets it be, else the page goes back at once, and neither step reaches the router.
+// Elsewhere Back and Forward reopen a window as before (spec 0029, AC-004).
+const NO_FORWARD_INTO_WINDOWS: ReadonlySet<PageKey> = new Set(['ki-agent']);
+const closedWindows = new Set<string>();
+let bouncing = false;
+
 // The router does not know a history entry that only differs in a window's parameters (it would
 // remount the page to restore it). The window entry is a copy of the page's own entry; going back
 // to that copy is caught here first, before the router's own listener, and only closes the window.
 if (isWeb) {
+  navigationApi()?.addEventListener('navigate', (event) => {
+    if (
+      event.navigationType === 'traverse' &&
+      event.cancelable &&
+      closedWindows.has(event.destination.key)
+    )
+      event.preventDefault();
+  });
   window.addEventListener(
     'popstate',
     (event) => {
+      if (bouncing) {
+        bouncing = false;
+        event.stopImmediatePropagation();
+        return;
+      }
+      const key = entryKey();
+      if (key !== undefined && closedWindows.has(key)) {
+        event.stopImmediatePropagation();
+        bouncing = true;
+        window.history.back();
+        return;
+      }
       const top = windowClosedByBack(windows, entryId(), location());
       closingWindow = false;
       if (top) {
         windows.pop();
+        if (top.key !== undefined) closedWindows.add(top.key);
         event.stopImmediatePropagation();
         top.close();
       }
@@ -96,11 +141,16 @@ export function afterWindowClosed(apply: () => void): void {
   else apply();
 }
 
-function openWindowEntry(apply: () => void, close: () => void): void {
+function openWindowEntry(apply: () => void, close: () => void, page: PageKey): void {
   if (!isWeb) return apply();
   const base = location();
   window.history.pushState(window.history.state, '', base);
-  windows.push({ entryId: entryId(), base, close });
+  windows.push({
+    entryId: entryId(),
+    base,
+    close,
+    key: NO_FORWARD_INTO_WINDOWS.has(page) ? entryKey() : undefined,
+  });
   apply();
 }
 
@@ -202,6 +252,7 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       openWindowEntry(
         () => replace(patch),
         () => replace(before),
+        page,
       );
     },
     [page, replace, values],

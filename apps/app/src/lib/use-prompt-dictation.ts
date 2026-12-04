@@ -1,6 +1,10 @@
 import {
+  editWhileDictating,
   insertAtCursor,
+  liveSegment,
+  liveWords,
   promptSendStep,
+  type LiveSegment,
   type DictationOutcome,
   type PromptSendEvent,
   type PromptSendPhase,
@@ -21,12 +25,19 @@ type Finished = Promise<{ text: string; outcome: DictationOutcome } | undefined>
 
 export interface PromptDictation {
   status: DictationStatus;
-  /** Listening or finishing: the field shows `shown` and is read-only (spec 0040, decision 6). */
+  /**
+   * Listening or finishing: the field shows `shown`. It stays editable; its changes go through
+   * `edit` (spec 0068, Nachtrag 04.12.2026, REQ-004).
+   */
   hearing: boolean;
   /** Dictation runs or a send waits for it: send stays usable without text (spec 0068, REQ-003). */
   pending: boolean;
   /** The field's text with the live words at the insert point. */
   shown: string;
+  /** Where the live words stand in `shown`, so the field keeps the person's cursor. */
+  segment: LiveSegment;
+  /** The person edited the field during this dictation: it no longer scrolls to its end. */
+  edited: boolean;
   /** Calm German message under the field (refused microphone, nothing heard). */
   error: string | undefined;
   /** The microphone: the first tap listens, the second puts the words into the field. */
@@ -37,6 +48,11 @@ export interface PromptDictation {
   select(selection: Selection): void;
   /** The person typed: the message goes. */
   typed(): void;
+  /**
+   * The person changed the field while it showed `shown`: returns her text without the live
+   * words, for the owner's `onChangeText` (AC-019 – AC-021).
+   */
+  edit(text: string): string;
   /** The field went away (tab change, window closed): listening stops, nothing is sent (AC-008). */
   cancel(): void;
 }
@@ -62,8 +78,13 @@ export function usePromptDictation(options: {
     status.current = dictation.status;
   });
   const selection = useRef<Selection | undefined>(undefined);
-  // Where the live words show: the caret at the moment listening started.
-  const [anchor, setAnchor] = useState<Selection | undefined>(undefined);
+  // Where the live words show: the caret at the moment listening started, moved by her edits; and
+  // the part of the transcript an edit of the live words took into her text.
+  const [live, setLive] = useState<{ anchor?: Selection; taken: string; edited: boolean }>({
+    taken: '',
+    edited: false,
+  });
+  const taken = useRef('');
   const phase = useRef<PromptSendPhase>('ready');
   const finishing = useRef<Finished | undefined>(undefined);
   const [queued, setQueued] = useState(0);
@@ -94,7 +115,7 @@ export function usePromptDictation(options: {
       if (finishing.current === run) finishing.current = undefined;
       if (!mounted.current || round.current !== mine) return undefined;
       const { value, onChangeText } = latest.current;
-      const next = insertAtCursor(value, selection.current, result.text);
+      const next = insertAtCursor(value, selection.current, liveWords(result.text, taken.current));
       selection.current = { start: next.cursor, end: next.cursor };
       if (next.text !== value) onChangeText(next.text);
       return { text: next.text, outcome: result.outcome };
@@ -157,16 +178,19 @@ export function usePromptDictation(options: {
 
   const listening = dictation.status === 'listening';
   const hearing = listening || dictation.status === 'stopping';
-  const shown =
-    hearing && dictation.transcript
-      ? insertAtCursor(options.value, anchor, dictation.transcript).text
-      : options.value;
+  const segment = liveSegment(
+    options.value,
+    live.anchor,
+    hearing ? liveWords(dictation.transcript, live.taken) : '',
+  );
 
   return {
     status: dictation.status,
     hearing,
     pending: dictation.status !== 'idle' || waiting,
-    shown,
+    shown: hearing ? segment.text : options.value,
+    segment,
+    edited: live.edited,
     error: dictation.error ?? notice,
     toggle: () => {
       if (listening) {
@@ -175,7 +199,8 @@ export function usePromptDictation(options: {
       }
       if (dictation.status !== 'idle') return;
       setNotice(undefined);
-      setAnchor(selection.current);
+      taken.current = '';
+      setLive({ anchor: selection.current, taken: '', edited: false });
       dictation.start();
     },
     send,
@@ -187,6 +212,23 @@ export function usePromptDictation(options: {
     typed: () => {
       setNotice(undefined);
       if (dictation.error) dictation.dismissError();
+    },
+    edit: (text) => {
+      if (!hearing) return text;
+      const next = editWhileDictating(
+        {
+          value: options.value,
+          anchor: live.anchor,
+          heard: dictation.transcript,
+          taken: live.taken,
+        },
+        text,
+      );
+      const at = { start: next.anchor, end: next.anchor };
+      selection.current = at;
+      taken.current = next.taken;
+      setLive({ anchor: at, taken: next.taken, edited: true });
+      return next.value;
     },
     cancel,
   };

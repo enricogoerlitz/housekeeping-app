@@ -730,12 +730,16 @@ export async function routeUrl(page: Page, button: string): Promise<string> {
  * Spec 0068: with `finalOnStop` the words of `transcript` stay interim while listening, and the
  * final phrase `finalOnStop` comes only after the stop — the last words still on their way;
  * `null` never sends it (the 1.5 s wait runs out). An empty `transcript` hears nothing.
+ *
+ * Spec 0068, Nachtrag 04.12.2026: `hear` sends further interim words of the same phrase while
+ * listening, e.g. after the person typed into the field.
  */
 export async function fakeSpeech(
   page: Page,
   transcript: string,
   options: { finalOnStop?: string | null } = {},
-): Promise<void> {
+): Promise<{ hear: (words: string) => void }> {
+  let hearing: ((words: string) => void) | undefined;
   await page.context().grantPermissions(['microphone']);
   await page.routeWebSocket(/\.stt\.speech\.microsoft\.com\//, (ws) => {
     let requestId = '';
@@ -754,6 +758,7 @@ export async function fakeSpeech(
         Duration: duration,
       });
     const idOf = (headers: string) => /X-RequestId:\s*([0-9a-f]+)/i.exec(headers)?.[1];
+    hearing = (words) => send('speech.hypothesis', { Text: words, Offset: 0, Duration: duration });
     ws.onMessage((message) => {
       if (typeof message === 'string') {
         requestId = idOf(message) ?? requestId;
@@ -779,6 +784,12 @@ export async function fakeSpeech(
       }
     });
   });
+  return {
+    hear: (words) => {
+      if (!hearing) throw new Error('fakeSpeech: the microphone is not connected yet');
+      hearing(words);
+    },
+  };
 }
 
 // ---------- Supabase API (REST) ----------

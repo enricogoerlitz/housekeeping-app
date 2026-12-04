@@ -314,11 +314,12 @@ export const PAGE_PARAMS = {
   // Spec 0060: "Dauerposten" under "Verwalten", also from the list's ⋯.
   dauerposten: { von: Von },
   // Spec 0066: the KI-Agent, from "Restaurants" (von=essen) or "Aktivitäten"; the chat shown and
-  // the windows "Verlauf" and "In der Nähe von".
+  // the windows "Verlauf", "In der Nähe von" and, from its floating button, the "Auswahl" (spec
+  // 0075, AC-079).
   'ki-agent': {
     von: Von,
     chat: one(Uuid),
-    fenster: one(oneOf(['verlauf', 'ort'])),
+    fenster: one(oneOf(['verlauf', 'ort', 'auswahl'])),
     // Spec 0067: ✨ of "Restaurants" and "Aktivitäten" opens a new chat with the badge "Ausgehen";
     // `aus=aktivitaeten` names the page "Zurück" leads to.
     badge: one(oneOf(['rezepte', 'ausgehen', 'planen', 'einkaufen', 'haushalt'])),
