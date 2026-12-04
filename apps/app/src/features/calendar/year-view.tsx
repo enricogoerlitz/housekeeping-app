@@ -28,6 +28,7 @@ import {
   useHover,
   useTheme,
   withAlpha,
+  type TabSwipe,
 } from '@housekeeping/ui';
 import type { ReactNode } from 'react';
 import { Pressable, View, type GestureResponderEvent, type HostInstance } from 'react-native';
@@ -35,7 +36,7 @@ import { Pressable, View, type GestureResponderEvent, type HostInstance } from '
 import { HATCH_ALPHA, StripeBadges, stripeA11y, stripeLine } from './calendar-parts';
 import { dayLabel, stripeWho, type CalendarData } from './calendar-data';
 import {
-  CalendarSwipe,
+  PeriodSwipe,
   PALE_OPACITY,
   RangeMark,
   TripSource,
@@ -61,10 +62,10 @@ export interface YearViewProps {
   onOpenMonth: (monthStart: ISODate) => void;
   onOpenStripe: (stripe: TripStripe) => void;
   /**
-   * Phones: a sideways swipe over the months pages the year; under them it is left to the view
-   * tabs (spec 0034, REQ-006).
+   * Phones: a sideways swipe over the months pages the year, with the neighbouring year beside
+   * them (spec 0034, REQ-013); under them it is left to the view tabs (REQ-006).
    */
-  gridSwipe: { enabled: boolean; onSwipe: (step: 1 | -1) => void };
+  gridSwipe: TabSwipe | undefined;
   /** Under the grid, before the year's trips: the strip "Vorgemerkt" (spec 0016, REQ-003). */
   belowGrid?: ReactNode;
   /** Desktop: the grid's room in px down to "Vorgemerkt" (spec 0021, REQ-001); else natural. */
@@ -77,6 +78,8 @@ export interface YearViewProps {
   /** Phones and tablets: the month put under the tabs whenever `scrollRequest` changes (REQ-004). */
   scrollMonth: ISODate;
   scrollRequest: number;
+  /** A year reached by swiping stays at the page's scroll position (spec 0034, REQ-013). */
+  keepScroll: boolean;
 }
 
 const ROW_GAP = 14;
@@ -121,11 +124,12 @@ export function YearView(props: YearViewProps) {
     period: year,
     target: startOfMonth(props.scrollMonth),
     first: months[0] ?? props.scrollMonth,
+    keep: props.keepScroll,
   });
 
   return (
     <View testID="year-view">
-      <CalendarSwipe {...props.gridSwipe}>
+      <PeriodSwipe swipe={props.gridSwipe}>
         <View style={{ gap: ROW_GAP }}>
           {rows.map((row) => (
             <View key={row[0]} style={{ flexDirection: 'row', gap: 10, minHeight: rowHeight }}>
@@ -151,7 +155,7 @@ export function YearView(props: YearViewProps) {
             </View>
           ))}
         </View>
-      </CalendarSwipe>
+      </PeriodSwipe>
       {props.belowGrid}
       <View style={{ marginTop: 24 }}>
         <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">

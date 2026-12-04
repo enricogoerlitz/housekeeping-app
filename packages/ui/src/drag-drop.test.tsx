@@ -23,6 +23,7 @@ import {
 } from './drag-drop';
 import type { Rect } from './drop-targets';
 import { Text } from './primitives';
+import { TabPreviewContext } from './tab-preview';
 
 // measureInWindow of react-native-web reads getBoundingClientRect after a timeout: each test
 // lays its views out here by test id.
@@ -261,6 +262,28 @@ describe('DragProvider with web drag sources and drop targets (spec 0016)', () =
     moveTo(550, 120);
     fireEvent.pointerUp(window, { ...mouse, clientX: 550, clientY: 120 });
     expect(onCancel).toHaveBeenCalledWith('a', null);
+  });
+
+  it('spec 0034, REQ-013: a target in the picture of a neighbour beside a swipe never replaces the page’s own', () => {
+    const onDrop = vi.fn();
+    const neighbour = (shown: boolean) => (
+      <Area onDrop={onDrop}>
+        <Source id="a" />
+        <Target id="fri" />
+        {shown ? (
+          <TabPreviewContext.Provider value={{ top: 0, inset: 0 }}>
+            <Target id="fri" />
+          </TabPreviewContext.Provider>
+        ) : null}
+      </Area>
+    );
+    const { rerender } = render(neighbour(true));
+    // The neighbour leaves again (a swipe that sprang back): the page's own target still counts.
+    rerender(neighbour(false));
+    mouseLift();
+    moveTo(550, 120);
+    fireEvent.pointerUp(window, { ...mouse, clientX: 550, clientY: 120 });
+    expect(onDrop).toHaveBeenCalledWith('fri', 'a');
   });
 
   it('Escape cancels a lifted drag before anything else hears it', () => {

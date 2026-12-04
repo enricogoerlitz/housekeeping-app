@@ -424,6 +424,23 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(neighbour()?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {
+    const onStep = vi.fn();
+    const preview = vi.fn(() => <Text>Dezember</Text>);
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: 'November', onStep, preview }} gutter={16}>
+        <Text>November</Text>
+      </TabSwipeArea>,
+    );
+    hold(screen.getByText('November'), HALF);
+    let moving: HTMLElement | null = screen.getByText('November');
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    expect(moving?.style.paddingLeft).toBe('16px');
+    expect(moving?.parentElement?.style.marginLeft).toBe('-16px');
+    expect(neighbour()?.style.paddingLeft).toBe('16px');
+    expect(screen.getByText('Dezember')).toBeTruthy();
+  });
+
   it('AC-015: the neighbour is drawn only once a swipe takes the finger', () => {
     const { preview, content } = renderPreview();
     fireEvent.click(content);

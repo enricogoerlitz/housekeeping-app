@@ -8,6 +8,7 @@ import {
 import {
   addPresetSlot,
   entriesForDay,
+  overviewSection,
   overviewSections,
   overviewSubline,
   overviewSwipeDays,
@@ -20,11 +21,14 @@ import {
   Row,
   Screen,
   ScreenHeader,
+  TabSwipeArea,
   tabSwipe,
+  tabSwipeTouchAction,
   useBreakpoint,
+  useTheme,
 } from '@housekeeping/ui';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { HouseholdLine } from '@/features/household/household-line';
 import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sheet';
@@ -66,6 +70,7 @@ export function TodayScreen() {
   // household other than the active one becomes active; the parameter then leaves.
   useHandedHousehold(address.params.haushalt, address.replace);
   const { isPhone, bp, width } = useBreakpoint();
+  const theme = useTheme();
   // Two columns and the nav beside the title only from 1100 px (spec 0031, REQ-032).
   const twoColumns = bp === 'desktop';
   // Below this width the long title breaks beside the range and "Neu" (spec 0076, REQ-001).
@@ -139,15 +144,36 @@ export function TodayScreen() {
     />
   );
 
-  const dayStrip = (
+  const strip = (day: ISODate) => (
     <DayStrip
-      shown={shown}
+      shown={day}
       today={today}
       slotOrder={slotOrder}
       tiles={twoColumns}
       onSelect={show}
       onAdd={addTo}
     />
+  );
+  // Phones: a swipe on the Tagesleiste moves seven days like ‹ ›, the chosen day with it, with
+  // the neighbouring seven days beside the strip while the finger moves it (spec 0034, REQ-014).
+  // The strip stands above the day's own swipe, so neither takes the other's finger.
+  const dayStrip = isPhone ? (
+    <View testID="today-week-swipe" style={tabSwipeTouchAction(true, Platform.OS)}>
+      <TabSwipeArea
+        gutter={theme.shape.gutter}
+        swipe={{
+          index: 1,
+          count: 3,
+          key: overviewSection(shown, today).from,
+          onStep: (steps) => show(shiftOverview(shown, steps)),
+          preview: (steps) => strip(shiftOverview(shown, steps)),
+        }}
+      >
+        {strip(shown)}
+      </TabSwipeArea>
+    </View>
+  ) : (
+    strip(shown)
   );
   const prep = <TodayPrep shown={shown} today={today} />;
   const meals = (
