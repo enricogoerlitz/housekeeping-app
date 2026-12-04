@@ -520,6 +520,22 @@ describe('ScreenHeader', () => {
     expect(screen.getByRole('button', { name: 'Neu' })).toBeTruthy();
   });
 
+  it('spec 0020, AC-008, AC-009: with titleOneLine the subtitle keeps one line on phones too, so nothing below moves', () => {
+    render(
+      <ScreenHeader
+        title="Fr., 4. Dez."
+        titleOneLine
+        subtitle="Guten Morgen, Enrico (Test)"
+        right={<Button label="Neu" onPress={() => undefined} />}
+        testID="head"
+      />,
+    );
+    const subtitle = screen.getByTestId('head-subtitle');
+    // react-native-web's numberOfLines={1}: no wrapping, cut with "…".
+    expect(subtitle.className).toContain('r-whiteSpace');
+    expect(subtitle.className).toContain('r-textOverflow');
+  });
+
   it('"Zurück" goes back', () => {
     const onBack = vi.fn();
     render(<ScreenHeader title="Rezept" onBack={onBack} testID="title" />);
