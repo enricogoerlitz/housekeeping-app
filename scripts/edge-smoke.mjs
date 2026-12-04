@@ -223,17 +223,6 @@ try {
     foreignSearch.status === 403,
     foreignSearch.detail,
   );
-
-  // Spec 0075, AC-042: a counter of earlier versions beyond its limit changes nothing.
-  psql(
-    `insert into private.ai_usage (profile_id, day, requests, speech_tokens)
-     select id, (now() at time zone 'Europe/Berlin')::date, 200, 20 from public.profiles
-     where email = '${email}'
-     on conflict (profile_id, day) do update set requests = 200, speech_tokens = 20;`,
-    false,
-  );
-  const more = await call('speech-token', jwt, bodies['speech-token']);
-  check('speech-token: no daily limit → 200', more.status === 200, more.detail);
 } catch (error) {
   failures += 1;
   console.log(`FAIL ${error instanceof Error ? error.message : 'unexpected error'}`);

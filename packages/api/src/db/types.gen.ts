@@ -2316,7 +2316,6 @@ export type Database = {
       clear_checked_items: { Args: { p_household_id: string }; Returns: Json };
       clear_selection: { Args: { p_household_id: string }; Returns: number };
       clear_shopping_list: { Args: { p_household_id: string }; Returns: Json };
-      consume_ai_quota: { Args: { amount: number; kind: string }; Returns: boolean };
       create_ai_chat: {
         Args: { conversation_id: string; household_id: string; place_label: string; title: string };
         Returns: string;

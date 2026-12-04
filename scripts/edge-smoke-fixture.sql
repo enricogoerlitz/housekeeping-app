@@ -9,7 +9,7 @@
 begin;
 
 -- Remove what an earlier run left behind: the smoke households (cascades to their rows), then the
--- account (cascades to profile, memberships and ai_usage).
+-- account (cascades to profile and memberships).
 delete from public.households h
 where exists (
   select 1 from public.household_members m

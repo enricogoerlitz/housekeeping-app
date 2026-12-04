@@ -385,8 +385,8 @@ select throws_ok(
   '22023', 'invalid_change', 'T5 attack: deleted_records is not writable');
 select throws_ok(
   tests.apply_sql('home_a', jsonb_build_array(jsonb_build_object(
-    'kind', 'insert', 'table', 'ai_usage', 'row', jsonb_build_object('requests', 0)))),
-  '22023', 'invalid_change', 'T5 attack: ai_usage is not writable');
+    'kind', 'insert', 'table', 'deletions', 'row', jsonb_build_object('kind', 'recipe')))),
+  '22023', 'invalid_change', 'T5 attack: deletions (server-owned, private) is not writable');
 select throws_ok(
   tests.apply_sql('home_a', jsonb_build_array(jsonb_build_object(
     'kind', 'insert', 'table', 'recipe_ratings',
