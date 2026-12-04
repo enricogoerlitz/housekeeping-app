@@ -39,7 +39,7 @@ function RecipeContent(props: { recipe: Recipe; titleLines: number }) {
       {media.images ? (
         <PhotoCollage {...frame} sources={media.images} />
       ) : (
-        <Photo {...frame} source={media.image} />
+        <Photo {...frame} source={media.image} placeholderIcon={media.placeholderIcon} />
       )}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text variant="rowTitle" numberOfLines={props.titleLines}>

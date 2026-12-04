@@ -14,6 +14,7 @@ import {
   type Recipe,
 } from '@housekeeping/core';
 import {
+  KIND_ICONS,
   MediaGallery,
   Photo,
   PhotoCollage,
@@ -79,7 +80,7 @@ export function RecipeCover(props: CoverProps) {
 function PlainCover(props: CoverProps) {
   const { recipe, size, ...frame } = props;
   const image = useRecipeImage(recipe, size);
-  return <Photo {...frame} source={image} />;
+  return <Photo placeholderIcon={KIND_ICONS.recipe} {...frame} source={image} />;
 }
 
 function CollectionCover(props: CoverProps) {

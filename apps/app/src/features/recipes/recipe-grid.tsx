@@ -51,7 +51,7 @@ export function useCardMedia(recipe: Recipe) {
         contents,
         badge: { ...COLLECTION_BADGE, testID: `recipe-card-badge-${recipe.id}` },
       }
-    : { image, contents };
+    : { image, contents, placeholderIcon: KIND_ICONS.recipe };
 }
 
 const GAP = 12;
@@ -228,7 +228,7 @@ export function RecipeRow(props: {
       {media.images ? (
         <PhotoCollage {...frame} sources={media.images} />
       ) : (
-        <Photo {...frame} source={media.image} />
+        <Photo {...frame} source={media.image} placeholderIcon={media.placeholderIcon} />
       )}
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Text variant="rowTitle" numberOfLines={titleLines}>
