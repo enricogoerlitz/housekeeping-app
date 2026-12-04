@@ -241,6 +241,13 @@ describe('fillWeek (REQ-014)', () => {
     expect(result.empty).toBe('An diesen Tagen ist kein Abendessen frei');
   });
 
+  it('spec 0069, AC-085: an obvious synonym of a Tageszeit fills that one', () => {
+    const wish = (slot: string) =>
+      fillWeek(input(), [], { from: '2026-11-30', to: '2026-12-01', slot }).slotId;
+    expect(wish('Mittag')).toBe('slot-noon');
+    expect(wish('Abendbrot')).toBe(EVENING);
+  });
+
   it('fillWeekLabel: "5 Abende einplanen", "1 Abend einplanen"', () => {
     expect(fillWeekLabel(5)).toBe('5 Abende einplanen');
     expect(fillWeekLabel(1)).toBe('1 Abend einplanen');

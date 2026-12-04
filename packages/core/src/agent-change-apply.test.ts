@@ -170,6 +170,15 @@ describe('spec 0069 REQ-006: a change of any field in the household’s data', (
     );
   });
 
+  it('spec 0069, AC-085: a calendar slot by an obvious synonym; an unknown one fails', () => {
+    expect(resolve('calendar', 'visit', [['slot', 'Abend']]).command).toMatchObject({
+      patch: { slotId: 'abend' },
+    });
+    expect(resolve('calendar', 'visit', [['slot', 'Nachtwache']]).problem).toBe(
+      'Die Tageszeit „Nachtwache“ gibt es nicht',
+    );
+  });
+
   it('0080: a Reise becomes an Urlaub; a new one needs its days and people', () => {
     expect(resolve('trip', 'trip', [['kind', 'Urlaub']])).toMatchObject({
       title: 'Hamburg · Do 10.12.',

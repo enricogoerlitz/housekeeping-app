@@ -239,6 +239,8 @@ export function contextBlock(input: {
   householdTimeZone?: string;
   /** Spec 0069, REQ-005: what the person searched without the agent since her last message. */
   searches?: z.infer<typeof AgentSearchNotesSchema>;
+  /** Spec 0069, AC-087: the household's Tageszeiten in their order, the only names `slot` takes. */
+  mealSlots?: readonly string[];
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -269,6 +271,11 @@ export function contextBlock(input: {
     `Lokale Zeit: ${time.text} (${time.zone})`,
     ...(input.householdTimeZone !== undefined
       ? [householdDayLine(input.now, input.householdTimeZone)]
+      : []),
+    ...(input.mealSlots && input.mealSlots.length > 0
+      ? [
+          `Tageszeiten des Haushalts: ${input.mealSlots.map(contextText).join(', ')} (für slot genau diese Namen)`,
+        ]
       : []),
     ...(input.badges && input.badges.length > 0
       ? [

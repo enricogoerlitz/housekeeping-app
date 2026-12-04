@@ -8,6 +8,7 @@ import {
 import {
   applyLabel,
   DESTRUCTIVE_HINT,
+  editPlanAction,
   isDeleteKind,
   namedEntity,
   preselected,
@@ -33,6 +34,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
+import { AgentPlanEditSheet, type PlanEdit } from './agent-plan-edit-sheet';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the
 // household's data and a check mark; "n übernehmen" runs the ticked ones one by one through the
@@ -42,6 +44,8 @@ import { useAgentOpen } from './agent-open';
 // of a chat from "Verlauf" only shows what was proposed. Security check G3: only rows on screen
 // start ticked, so "n übernehmen" never counts a row nobody saw; "Alle zeigen" ticks the rows it
 // brings in. A change that empties a field or points a link elsewhere is never ticked at first.
+// Spec 0069, AC-088: a plan line has "Ändern" (day and Tageszeit); the edited line is the agent's
+// action with the new values and runs through the same resolve and recheck as any other.
 
 type EntryState =
   | { phase: 'open'; selected: boolean; note?: string }
@@ -123,10 +127,18 @@ export function AgentProposalCard(props: {
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
+  const [edits, setEdits] = useState<Record<number, PlanEdit>>({});
+  const [editing, setEditing] = useState<number | undefined>();
 
-  const entries: ResolvedEntry[] = proposal.actions.map((action) =>
+  /** The agent's action, or the person's edit of a plan line. */
+  const actionAt = (index: number): AgentAction => {
+    const action = proposal.actions[index]!;
+    const edit = edits[index];
+    return edit ? editPlanAction(action, edit) : action;
+  };
+  const entries: ResolvedEntry[] = proposal.actions.map((action, index) =>
     data
-      ? resolveAction(action, data)
+      ? resolveAction(actionAt(index), data)
       : { title: action.name, detail: '', destructive: false, seen: '' },
   );
   const setState = (index: number, next: EntryState) =>
@@ -137,7 +149,7 @@ export function AgentProposalCard(props: {
     setStates((current) =>
       current.map((state, index) =>
         index >= FIRST_ROWS && state.phase === 'open' && !state.note
-          ? { ...state, selected: preselected(proposal.actions[index]!, entries[index]!, true) }
+          ? { ...state, selected: preselected(actionAt(index), entries[index]!, true) }
           : state,
       ),
     );
@@ -169,7 +181,7 @@ export function AgentProposalCard(props: {
   const run = async (indexes: readonly number[]): Promise<number> => {
     let applied = 0;
     for (const index of indexes) {
-      const entry = resolveAction(proposal.actions[index]!, agentProposalData());
+      const entry = resolveAction(actionAt(index), agentProposalData());
       if (!entry.command) {
         setState(index, { phase: 'failed', reason: entry.problem ?? 'Geht nicht mehr' });
         continue;
@@ -212,7 +224,7 @@ export function AgentProposalCard(props: {
     const ready: number[] = [];
     const nextSeen = [...seen];
     for (const index of chosen) {
-      const check = recheckAction(proposal.actions[index]!, seen[index] ?? '', now);
+      const check = recheckAction(actionAt(index), seen[index] ?? '', now);
       nextSeen[index] = check.entry.seen;
       const place = check.result === 'ok' ? newPlaceOf(check.entry.command) : undefined;
       // Spec 0076, REQ-008: one that may exist already is only created after "Trotzdem anlegen".
@@ -231,6 +243,33 @@ export function AgentProposalCard(props: {
     if (applied > 0) setRestore((current) => current ?? undo);
     setBusy(false);
   };
+
+  const finishEdit = (index: number, edit: PlanEdit) => {
+    const entry = resolveAction(
+      editPlanAction(proposal.actions[index]!, edit),
+      agentProposalData(),
+    );
+    setEdits((current) => ({ ...current, [index]: edit }));
+    // What the moved line meets now is what "changed meanwhile" is measured against.
+    setSeen((current) => current.map((value, at) => (at === index ? entry.seen : value)));
+    setState(index, { phase: 'open', selected: !entry.problem });
+    setEditing(undefined);
+  };
+  const editable = (index: number) =>
+    !props.loaded && proposal.actions[index]?.kind === 'plan' && states[index]?.phase === 'open';
+  const editButton = (index: number, title: string) => (
+    <Button
+      label="Ändern"
+      variant="link"
+      quiet
+      size="sm"
+      disabled={busy}
+      accessibilityLabel={`${title} ändern`}
+      onPress={() => setEditing(index)}
+      testID={`${testID}-entry-${index}-edit`}
+    />
+  );
+  const edited = editing === undefined ? undefined : actionAt(editing);
 
   const undoAll = () => {
     if (!restore) return;
@@ -349,6 +388,7 @@ export function AgentProposalCard(props: {
                     </Text>
                   ) : null}
                 </View>
+                {editable(index) ? editButton(index, entry.title) : null}
               </View>
             );
           }
@@ -388,7 +428,7 @@ export function AgentProposalCard(props: {
               </View>
             );
           }
-          return (
+          const row = (
             <SelectRow
               key={index}
               title={entry.title}
@@ -399,6 +439,13 @@ export function AgentProposalCard(props: {
               onToggle={() => setState(index, { phase: 'open', selected: !state.selected })}
               testID={rowId}
             />
+          );
+          if (!editable(index)) return row;
+          return (
+            <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+              {editButton(index, entry.title)}
+            </View>
           );
         })}
       </View>
@@ -467,6 +514,17 @@ export function AgentProposalCard(props: {
             testID={`${testID}-more`}
           />
         </View>
+      ) : null}
+      {edited && editing !== undefined && data ? (
+        <AgentPlanEditSheet
+          title={entries[editing]?.title ?? edited.name}
+          date={edited.date ?? null}
+          slot={edited.slot}
+          slots={data.mealSlots}
+          today={data.today}
+          onDone={(edit) => finishEdit(editing, edit)}
+          onClose={() => setEditing(undefined)}
+        />
       ) : null}
       {cards.length > 0 ? (
         <AgentEntities

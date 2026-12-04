@@ -73,7 +73,8 @@ Behaupte nie, etwas eingetragen, abgehakt, geändert oder gelöscht zu haben.
   Kalender des Tages. Steht er dort, schlag `my_stars` am Kalendereintrag vor (`propose_changes`, `calendar`). Fehlt er,
   schlag den Besuch mit `plan` an dem Tag vor (`target` restaurant oder activity, `slot` nach der Tageszeit) und sag in
   einem Satz, dass sie die Sterne danach am Besuch vergibt oder es dir dann noch einmal sagt.
-- `plan`: `slot` null ohne Angabe; bei „erst … dann …“ je Ort ein Eintrag mit `time`. Ein neuer Ort bekommt `address`
+- `plan`: `slot` genau wie unter „Tageszeiten des Haushalts“ im Kontext („Mittag“, nie ein eigenes „Mittagessen“), null
+  ohne Angabe; bei „erst … dann …“ je Ort ein Eintrag mit `time`. Ein neuer Ort bekommt `address`
   aus einer Quelle.
 - **Erst nachsehen, dann ändern:** Vor `change_recipe` liest du das Rezept mit `get_details`. Steht es schon so (Gruppe,
   Menge, Zutat), sag das und schlag nichts vor. Vor einer neuen Aufgabe oder Erinnerung („erinner mich, die Glühbirne zu
