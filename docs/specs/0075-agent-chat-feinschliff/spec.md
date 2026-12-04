@@ -839,3 +839,48 @@ letzte Zeile gedrückt – keine Tastatur, Feld steht, Anfasser nach oben rollt 
 die Zwischenablage (`simctl pbpaste`); Tippen danach bringt Tastatur und Cursor am Ende. Themen und Suchen bei offener
 Tastatur getippt: kein `focusout` des Feldes, keine Größenänderung des Viewports. „+“: siehe Entscheidung 36. Angesehen
 am Handy (390×844) und Desktop 1440×900, hell und dunkel.
+
+## Nachtrag 04.12.2026 (Enrico): KI-Bild auf der Vorschau des Rezeptentwurfs
+
+Enrico: „Wenn AI einen rezept-vorschlag macht, will ich auf das vorschaubild auf einen ai generate button klicken und
+der soll mir direkt dort ein bild generieren, welches direkt in die karte hinzugefügt wird (und natürlich übernommen
+wird beim prüfen).“
+
+**REQ-030 — Bild mit KI direkt auf der Vorschau.** Jeder noch nicht angelegte Rezeptentwurf im Chat trägt auf seinem
+Vorschaubild einen runden Knopf mit Funkeln, auch ohne Bildwunsch. Ein Tipp erzeugt das Bild an Ort und Stelle, ein
+weiterer ein neues; „Prüfen und anlegen“ nimmt das Bild mit. Nur online: offline ausgegraut mit dem üblichen Hinweis.
+
+- AC-092: Angenommen ein Entwurf ohne Bildwunsch · Wenn die Antwort fertig ist · Dann steht auf der Vorschau der Knopf
+  „Bild mit KI erzeugen“, es wird nichts ungefragt erzeugt und unter der Karte steht kein „Bild erzeugen“ mehr
+- AC-093: Angenommen der Knopf · Wenn Enrico ihn tippt · Dann pulsiert die Vorschau mit Funkeln, ohne dass etwas springt,
+  und danach steht das Bild aus der Beschreibung in der Vorschau
+- AC-094: Angenommen ein Bild in der Vorschau · Wenn Enrico „Neues Bild mit KI erzeugen“ tippt · Dann ersetzt ein neues
+  Bild das alte; misslingt es, sagt die Karte freundlich warum, das alte Bild und der Knopf bleiben
+- AC-095: Angenommen ein erzeugtes Bild in der Karte · Wenn Enrico „Prüfen und anlegen“ und dann „Anlegen“ tippt · Dann
+  zeigt der Editor das Bild und das angelegte Rezept hat es als Foto
+- AC-096: Angenommen offline · Wenn der Entwurf da ist · Dann ist der Knopf ausgegraut und erzeugt nichts
+
+**Entscheidungen**
+
+38. Der Knopf liegt unten rechts auf der Vorschau (26 pt Kreis in Akzentfarbe, 44 pt Tippfläche, Symbol `sparkles` wie
+    „Mit KI ausfüllen“ und „Foto generieren“), Test-ID `<Karte>-make-image`. Die Vorschau wächst von 56 auf 64 pt. Der
+    Link „Bild erzeugen“/„Bild nochmal erzeugen“ unter der Karte entfällt (kein doppelter Knopf).
+39. Während das Bild entsteht, zeigt die Vorschau das pulsierende Funkeln der App (`Photo generating`, als
+    Fortschrittsanzeige „Bild wird erzeugt“ gelesen); der Knopf weicht so lange, die Zeile „Bild wird erzeugt …“ entfällt,
+    damit die Karte nicht wächst. Misslingt es, steht der Hinweis im Stil des Bildkarten-Hinweises unter dem Kopf.
+40. Ohne Bildwunsch entsteht das Bild aus `imagePrompt` oder dem Titel, ohne Vorlage; das Foto der Frage dient nur dort als
+    Vorlage, wo der Agent es wollte (wie bisher). Die automatische Erzeugung bei Bildwunsch bleibt, ebenso Security-Check
+    G3 (nur der erste Entwurf bekommt den Bildwunsch der Funktion).
+41. Das neuere Bild gewinnt: Ein hier erzeugtes Bild geht mit „Prüfen und anlegen“ statt eines vorher im Chat genommenen
+    Fotos; wird danach ein Foto im Chat genommen, gewinnt wieder dieses (samt „Fotoquelle“). Ein Link „Fotoquelle“ geht
+    nur mit dem Foto aus dem Chat mit.
+
+- [x] 18. KI-Bild auf der Vorschau des Rezeptentwurfs (AC-092 – AC-096)
+
+**Nachweis (04.12.2026).** Rot zuerst: `rundgang-agent-entwurfsbild-1204.spec.ts` gegen den alten Stand (kein Knopf
+`agent-turn-1-extra-0-make-image` ohne Bildwunsch, beide Tests rot). Danach grün mit `E2E_SKIP_RESET=1 … --project=phone`:
+die neue Datei 2/2 (zweimal hintereinander), `rundgang-agent-bearbeiten-0069` 6/6 (G3, Bildwunsch, zehn Entwürfe ohne
+Bild), `rundgang-agent-haenger-0075` 22/22. AC-095 prüft den Editor (`recipe-photo-pending`) und `photo_path` des
+angelegten Rezepts; das Testrezept samt Foto wird danach gelöscht. Angesehen am Handy (390×844) und Desktop 1440×900,
+hell und dunkel: Platzhalter mit Knopf, Pulsieren, Bild, Hinweis bei Fehlschlag. Entscheidung 41 (Chat-Foto danach)
+ist nicht im e2e abgedeckt.
