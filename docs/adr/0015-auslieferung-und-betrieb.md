@@ -267,3 +267,9 @@ und ein solcher Tag hätte die nächste App-Version bestimmt. Das Tag-Ruleset ve
 das Anlegen (`creation`). Die einzige Ausnahme in einem Ruleset ist die GitHub-Actions-App
 (`integration_id` 15368) für die Tags: Mit ihrem `GITHUB_TOKEN` legt der Job „Tag und
 GitHub-Veröffentlichung“ in `release.yml` den Tag an. `develop` und `main` bleiben ohne Umgehung.
+
+## Nachtrag 2026-12-04 — Kein Verbot, Tags anzulegen
+
+Der Nachtrag vom 2026-11-23 wurde nie live gesetzt und ist verworfen (Enrico, 04.12.2026: „brauchen
+wir nicht“). Das Tag-Ruleset schützt Tags `v*` nur gegen Verschieben und Löschen, ohne Ausnahme;
+`creation` fehlt. Wer Schreibrecht hat, ist der Besitzer selbst und die Veröffentlichung.
