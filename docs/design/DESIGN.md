@@ -252,7 +252,7 @@ Eine Handlung sieht überall gleich aus und steht an derselben Stelle.
 - Übergänge 150–250 ms, nur für Zustandswechsel (Abhaken, Öffnen eines Sheets, Einblenden).
 - Abgehakte Posten bleiben im Einkaufsmodus kurz durchgestrichen stehen, dann rutschen sie weg.
 - Keine Einblende-Choreografie beim Laden; `reduce motion` des Systems wird beachtet.
-- Ein Feld am unteren Rand (Eingabe des Agents) fährt mit der iPhone-Tastatur hoch und hinunter (`useKeyboardGlide`, 250 ms), statt vorauszuspringen; mit `reduce motion` steht es sofort an seinem Platz.
+- Ein Feld am unteren Rand (Eingabe des Agents, „Was fehlt?“ und „+ Posten hinzufügen“, schwebender Fuß `footerFloats`) fährt mit der iPhone-Tastatur hoch und hinunter (`useKeyboardGlide`, 250 ms), statt vorauszuspringen; mit `reduce motion` steht es sofort an seinem Platz.
 
 ## 8. Do und Don't
 
