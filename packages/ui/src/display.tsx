@@ -523,6 +523,13 @@ export interface MediaCardProps {
    * `corner`, e.g. "Rechts öffnen" (spec 0076, REQ-005).
    */
   action?: ReactNode;
+  /**
+   * A small button over the bottom right of the photo on top, beside the press area like `corner`,
+   * e.g. "Bild mit KI erzeugen" on a recipe without a photo (spec 0075, REQ-031).
+   */
+  photoAction?: ReactNode;
+  /** The photo is being generated: it pulses like `Photo` `generating`, read with this label. */
+  generating?: string;
   /** The card shown in the column next to the tiles, marked like a row of the list. */
   selected?: boolean;
   /** The page it opens: on the web the card is a real link (new tab with Cmd, spec 0074). */
@@ -543,8 +550,14 @@ export function MediaCard(props: MediaCardProps) {
     props.images ? (
       <PhotoCollage {...size} sources={props.images} placeholderIcon={props.placeholderIcon} />
     ) : (
-      <Photo {...size} source={props.image} placeholderIcon={props.placeholderIcon} />
+      <Photo
+        {...size}
+        source={props.image}
+        placeholderIcon={props.placeholderIcon}
+        generating={props.generating}
+      />
     );
+  const photoHeight = props.photoAspectRatio ? undefined : large ? 190 : 122;
   const badge = props.badge ? (
     <Badge
       label={props.badge.label}
@@ -631,7 +644,7 @@ export function MediaCard(props: MediaCardProps) {
           >
             <View>
               {cover({
-                height: props.photoAspectRatio ? undefined : large ? 190 : 122,
+                height: photoHeight,
                 aspectRatio: props.photoAspectRatio,
                 radius: 0,
               })}
@@ -648,6 +661,22 @@ export function MediaCard(props: MediaCardProps) {
         ) : null}
         {props.action ? (
           <View style={{ position: 'absolute', bottom: 4, right: 4 }}>{props.action}</View>
+        ) : null}
+        {props.photoAction ? (
+          // The photo's frame laid over the card, so the button meets its corner at any width.
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: photoHeight,
+              aspectRatio: props.photoAspectRatio,
+            }}
+          >
+            <View style={{ position: 'absolute', bottom: 6, right: 6 }}>{props.photoAction}</View>
+          </View>
         ) : null}
       </View>
     );

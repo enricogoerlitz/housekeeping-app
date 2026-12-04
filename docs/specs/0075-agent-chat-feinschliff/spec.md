@@ -895,3 +895,53 @@ Bild), `rundgang-agent-haenger-0075` 22/22. AC-095 prüft den Editor (`recipe-ph
 angelegten Rezepts; das Testrezept samt Foto wird danach gelöscht. Angesehen am Handy (390×844) und Desktop 1440×900,
 hell und dunkel: Platzhalter mit Knopf, Pulsieren, Bild, Hinweis bei Fehlschlag. Entscheidung 41 (Chat-Foto danach)
 ist nicht im e2e abgedeckt.
+
+## Nachtrag 04.12.2026 (Enrico): KI-Bild für Rezepte ohne Foto in den Karten des Agents
+
+Enrico: „Wenn mir der Agent in irgendeiner Form Rezepte … in einer Galerie, in einer Liste ausgibt und die haben noch kein
+Bild, hätte ich gerne die Möglichkeit, direkt mit einem Klick auf so einen Button in der Bildvorschau ein Bild KI generieren
+zu lassen. … Wenn ich es bearbeiten will, dann muss ich in das Rezept rein. Jedenfalls soll es mit einem Klick passieren.“
+
+**REQ-031 — Ein Tipp macht das Titelbild.** Jedes Rezept ohne Foto unter den Einträgen des Haushalts, die der Agent zeigt
+(`show_entities`, als Kacheln und als Liste), trägt auf seinem Platzhalter den runden Knopf mit Funkeln aus REQ-030. Ein
+Tipp erzeugt das Bild und speichert es sofort als Foto des Rezepts; danach zeigt die Karte das Foto und der Knopf ist weg.
+Nur online: offline ausgegraut mit dem üblichen Hinweis.
+
+- AC-097: Angenommen der Agent zeigt „Ofengemüse“ (ohne Foto), „Lasagne“ (mit Foto), ein Restaurant und eine Aktivität ·
+  Wenn die Antwort fertig ist · Dann trägt nur „Ofengemüse“ den Knopf „Bild mit KI erzeugen“, als Kachel und als Zeile, und
+  es wird nichts ungefragt erzeugt
+- AC-098: Angenommen zwei Rezepte ohne Foto · Wenn Enrico bei beiden den Knopf tippt · Dann pulsieren beide Vorschauen mit
+  „Bild wird erzeugt“, ihre Knöpfe weichen, kein Rezept öffnet sich, und das Bild entsteht aus Titel, Hauptzutaten und
+  Beschreibung
+- AC-099: Angenommen das Bild ist erzeugt · Wenn es gespeichert ist · Dann hat das Rezept es als Foto (`photo_path`), die
+  Karte zeigt es und der Knopf ist weg, ohne dass Enrico etwas bestätigt
+- AC-100: Angenommen die Bild-KI lehnt ab · Wenn Enrico den Knopf tippt · Dann sagt ein Hinweis „Das Bild ist diesmal nicht
+  gelungen …“, nichts wird gespeichert und der Knopf ist wieder da
+- AC-101: Angenommen offline · Wenn die Karten da sind · Dann ist der Knopf ausgegraut und erzeugt nichts
+
+**Entscheidungen**
+
+42. Nur Rezepte (Art `recipe`), keine Sammlungen, Restaurants oder Aktivitäten (Enrico). „Ohne Foto“ heißt wie `has_photo`
+    in `list_recipes`: weder Beispiel- noch eigenes Foto.
+43. Sofort gespeichert über den üblichen Fotoweg (`setRecipePhoto`), ohne Auswahl oder Bearbeiten im Chat; wer es ändern
+    will, geht ins Rezept. Gleiches Aussehen wie REQ-030 (`MakeImageButton`, 26 pt auf der Kachel unten rechts; auf dem
+    48-pt-Foto einer Zeile 22 pt über der Ecke, damit das Symbol des Platzhalters sichtbar bleibt; Tippfläche 44 pt). Der
+    Knopf liegt neben dem Link der Karte, nicht darin, also öffnet sein Tipp das Rezept nicht.
+44. Der Bildwunsch ist der, mit dem das Fotofenster des Rezepts startet (`defaultImagePrompt`: Titel und Hauptzutaten),
+    dazu `recipeImageContext` (Titel, Hauptzutaten, Beschreibung); ai-image macht daraus wie dort den Bildprompt
+    (Spec 0052). Ein Bild (`count: 1`), keine neue Funktion, kein neues Werkzeug. Welche Rezepte gerade ein Bild bekommen,
+    merkt sich die App außerhalb der Karte: Kacheln und Liste pulsieren gleich, nichts entsteht doppelt.
+45. Fehlschlag als kurzer Hinweis (Toast) im Wortlaut von REQ-030, denn eine Kachel hat keinen Platz für eine Zeile.
+46. „Welche Rezepte haben noch kein Titelbild?“ geht schon ohne Änderung: `list_recipes` mit `has_photo: false`, dann
+    `show_entities` (`all_from`); der Agent-Prompt (`foundry/agents/household-agent.md`) nennt `has_photo: false` für
+    „kein Foto“ und `all_from` für „welche“.
+
+- [x] 19. KI-Bild für Rezepte ohne Foto in den Agent-Karten (AC-097 – AC-101)
+
+**Nachweis (04.12.2026).** Rot zuerst: `rundgang-agent-kartenbild-1204.spec.ts` gegen den alten Stand (kein Knopf
+`agent-turn-1-extra-0-0-make-image`, alle drei Tests rot) und `display.test.tsx` „AC-097 (0075)“ (kein `photoAction`).
+Danach grün mit `E2E_SKIP_RESET=1 … --project=phone`: die neue Datei 3/3, dazu `rundgang-agent-entwurfsbild-1204` und
+`rundgang-agent-karten-0069` 7/7. Eigener Testhaushalt, danach samt Fotos gelöscht. Der Test prüft Prompt und Kontext der
+Anfrage, `photo_path` auf dem Server, das Foto in der Karte, dass die Seite beim Tipp im Chat bleibt, den Hinweis bei 503
+und offline keine Anfrage. Angesehen am Handy (390×844) und Desktop 1440×900, hell und dunkel: Kacheln und Liste mit
+Knopf, Pulsieren, gespeichertes Foto.
