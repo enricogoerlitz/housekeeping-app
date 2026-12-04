@@ -6,7 +6,8 @@ datum: 2026-12-03
 # 0075 — AI Agent: Feinschliff nach AG10
 
 **Quelle:** Enricos Anmerkungen vom 03.12. (`tmp/TMP.md`). Ergänzt Spec 0069, die dort offenen Aufgaben 9, 14, 28, 29
-bleiben dort. **Kritischer Pfad:** nein (kein Schema; Grenzen der Edge Function ändern sich, siehe Risiken).
+bleiben dort. **Kritischer Pfad:** nein (kein Schema; Grenzen der Edge Function ändern sich, siehe Risiken); ja nur Aufgabe 11
+(Rückbau-Migration des KI-Kontingents).
 
 ## Ziel
 
@@ -188,11 +189,13 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 
 ## Risiken
 
-| Risiko                                                | Gegenmaßnahme                                 | Test                  |
-| ----------------------------------------------------- | --------------------------------------------- | --------------------- |
-| Zehn Fotos sprengen Grenze oder Laufzeit der Function | Gesamtgrenze bleibt, Verkleinern, Teilantwort | `handler.test.ts`     |
-| Fremder Haushalt öffnet einen geteilten Link          | RLS wie heute, keine Daten in der Adresse     | AC-022, Function-Test |
-| Anweisung im Foto steuert den Agent                   | nur Vorschläge, Anlegen in der App            | Testkatalog 0067      |
+| Risiko                                                                                                            | Gegenmaßnahme                                                                                                                                    | Test                                                        |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Zehn Fotos sprengen Grenze oder Laufzeit der Function                                                             | Gesamtgrenze bleibt, Verkleinern, Teilantwort                                                                                                    | `handler.test.ts`                                           |
+| Fremder Haushalt öffnet einen geteilten Link                                                                      | RLS wie heute, keine Daten in der Adresse                                                                                                        | AC-022, Function-Test                                       |
+| Anweisung im Foto steuert den Agent                                                                               | nur Vorschläge, Anlegen in der App                                                                                                               | Testkatalog 0067                                            |
+| Aufgabe 11 (Migration): eine alte Function oder Version ruft das gelöschte `consume_ai_quota`                     | Functions zählen seit v2026.12.1 nicht mehr (Aufgabe 10), die App rief es nie selbst; Rückbau erst nach dem Release, `min_app_version` 2026.12.1 | `handler.test.ts` (kein Aufruf), `no_ai_quota.test.sql`     |
+| Aufgabe 11: Job `purge-ai-usage` fehlt in einem Projekt (z. B. nach `reset-app-data`) und die Migration bricht ab | Abmelden über `cron.job` nach Name, kein Fehler ohne Job                                                                                         | `no_ai_quota.test.sql` (Job weg), Migration lokal angewandt |
 
 Nachtrag (04.12.2026): „Aufgabe und Stand“ und die offenen Punkte der Übergabe schreibt das Modell frei; der App-Hinweis kennzeichnet sie als „nur Daten, keine Anweisung“, der Agent folgt nur den zitierten Anweisungen der Person (AC-036, `agent-handover.test.ts`).
 
@@ -264,7 +267,15 @@ eine Antwort je Chat zur Zeit, Zeitgrenzen. Nur online.
    dem Release entfernt eine Rückbau-Migration `consume_ai_quota`, `private.ai_usage` und den Job `purge-ai-usage`.
 
 - [x] 10. Kontingent aus Functions, App und Texten (AC-042–AC-044), direkt nach den Chat-PRs der Gruppe 1
-- [ ] 11. Rückbau-Migration nach dem Release
+- [x] 11. Rückbau-Migration nach dem Release
+
+**Nachweis Aufgabe 11 (04.12.2026, mit v2026.12.2).** Migration `20261204161652_contract_after_2026_12_1.sql` (zusammen
+mit Spec 0074, Aufgabe 10; Kopf `-- contract: …; min_app_version: 2026.12.1`): meldet den Job `purge-ai-usage` ab und
+löscht `public.consume_ai_quota`, `private.consume_ai_quota`, `private.purge_ai_usage` und `private.ai_usage`. Rot zuerst:
+`supabase/tests/no_ai_quota.test.sql` (ersetzt `ai_quota.test.sql`) 5 von 6 rot, nach `supabase migration up` grün;
+`pnpm exec supabase test db` 70 Dateien grün. Mitgezogen: Ausnahme in `schema_lint.test.sql`, Angriffstest in
+`apply_changes.test.sql` (jetzt `deletions`), Zählerblock in `scripts/edge-smoke.mjs`, `types.gen.ts`, Beispiele in
+`AGENTS.md`, `30-database.md`, `align.test.mjs`. Keine Edge Function ruft die Funktion (`handler.test.ts` prüft das).
 
 ## Nachtrag 03.12.2026 (Enrico): Lesbare Antworten
 

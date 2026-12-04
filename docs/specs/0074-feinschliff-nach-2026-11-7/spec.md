@@ -155,11 +155,13 @@ Vorlage“ an die Bild-Funktion, wird nicht gespeichert. Entfällt: neue Tabelle
 
 ## Risiken
 
-| Risiko                                   | Gegenmaßnahme                                         | Test                                |
-| ---------------------------------------- | ----------------------------------------------------- | ----------------------------------- |
-| Ungültige Regel gelangt in die Datenbank | `is_series_rule` prüft ordinal/weekday streng         | pgTAP: ordinal 5, weekday 8 → 23514 |
-| Alte App kennt die neue Regel nicht      | `min_app_version`, Parser ignoriert unbekannte Formen | core: unbekannte Form ohne Absturz  |
-| Fremder Haushalt legt Serie an           | unverändert RLS/`apply_changes`                       | pgTAP vorhanden                     |
+| Risiko                                                                  | Gegenmaßnahme                                                                                                           | Test                                   |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Ungültige Regel gelangt in die Datenbank                                | `is_series_rule` prüft ordinal/weekday streng                                                                           | pgTAP: ordinal 5, weekday 8 → 23514    |
+| Alte App kennt die neue Regel nicht                                     | `min_app_version`, Parser ignoriert unbekannte Formen                                                                   | core: unbekannte Form ohne Absturz     |
+| Fremder Haushalt legt Serie an                                          | unverändert RLS/`apply_changes`                                                                                         | pgTAP vorhanden                        |
+| Aufgabe 10: Mindestversion über der veröffentlichten sperrt alle Geräte | erst nach v2026.12.1, genau 2026.12.1; CI prüft Kopf und Wert, die Pipeline bricht über der letzten Veröffentlichung ab | `app_version.test.sql`                 |
+| Aufgabe 10: Geräte mit 2026.11.7 können nicht mehr schreiben            | gewollt (Entscheidung 1); Lesen und Sync laufen weiter, die PWA lädt beim nächsten Start 2026.12.x                      | `rundgang-version.spec.ts` (vorhanden) |
 
 Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgesetzt: die Migration verschärft zuerst
 `recurring_items_rule_valid`, dann die Regel; pgTAP prüft zusätzlich ordinal 1.0, -0 und 1e400.
@@ -177,7 +179,7 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
 - [x] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
 - [x] 11. Nachtrag 01.12. (Enrico): Notiz-Symbol öffnet auf Handy und Desktop ein Fenster statt der Blase (AC-004)
 - [x] 12. Nachtrag 04.12. (Enrico): Reihe beginnt je Tag vorne, „Eintrag“ nur mit Platz (AC-015, AC-016)
-- [ ] 10. Nach dem Release mit Aufgabe 9: Rückbau-Migration `min_app_version` auf diese Version (Entscheidung 1)
+- [x] 10. Nach dem Release mit Aufgabe 9: Rückbau-Migration `min_app_version` auf diese Version (Entscheidung 1)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
 
@@ -221,3 +223,9 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
   (`onLayout`), die Kartenbreite folgt aus den drei Anordnungen. Geprüft Handy 390 px und Desktop 1440 px, hell und
   dunkel: Handy 1 Karte „Eintrag“ + Notiz + Route, 2 und 4 Karten nur Symbol; Desktop 3 Spalten (209 pt) mit „Eintrag“,
   eine Karte mit Notiz und Route nur Symbole.
+- Aufgabe 10 (04.12., mit v2026.12.2): Migration `20261204161652_contract_after_2026_12_1.sql` (zusammen mit Spec 0075,
+  Aufgabe 11) setzt `public.min_app_version()` auf `2026.12.1`, die veröffentlichte Version mit Aufgabe 9. Entscheidung 1
+  nennt außer der Mindestversion nichts, das wegfällt: das Überspringen unbekannter Regeln (`toActivitySeries`,
+  `safeParse`) bleibt als Schutz (Risiken), es ist kein Übergangscode. `app_version.test.sql` rot (2026.11.2 statt
+  2026.12.1), nach `supabase migration up` grün; die doppelte Prüfung des Werts in `notice_acknowledgements.test.sql`
+  ist entfallen. `pnpm exec supabase test db` 70 Dateien grün.
