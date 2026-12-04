@@ -172,6 +172,9 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'add-entry-sheet-close').click();
   // The other kinds' "Neu anlegen" forms in the same sheet.
   await tid(page, `add-${TODAY}`).click();
+  // On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18); the tab
+  // "Rezepte" offers "als Rezept anlegen" at once.
+  await tid(page, 'add-entry-tab-recipes').click();
   await tid(page, 'add-entry-new-recipe').click();
   await expect(tid(page, 'new-recipe-title')).toBeVisible();
   await tid(page, 'add-entry-new-back').click();
@@ -199,10 +202,11 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'trip-sheet')).toBeVisible();
   await tid(page, 'trip-from').click();
   await expect(tid(page, 'range-picker')).toBeVisible();
-  // Its Reisetaschen (spec 0012, AC-011, AC-012): a chosen bag counts into the button.
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern');
+  // Its Reisetaschen (spec 0012, AC-011, AC-012): a chosen bag counts into the button; a new trip
+  // is "eingetragen" (review 03.12., finding 14).
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen');
   await tid(page, `trip-bag-${seedIds['bag-strand']}`).click();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern · 12 Packstücke');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen · 12 Packstücke');
   await tid(page, 'trip-bag-new').click();
   await expect(tid(page, 'trip-bag-new-name')).toBeVisible();
   await tid(page, 'trip-sheet-close').click();

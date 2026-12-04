@@ -789,6 +789,9 @@ test('AC-022: a new recipe and a new restaurant from a map link, created on Sund
 
   // A short link, resolved by the (stubbed) edge function before saving.
   await tid(page, `add-${SUNDAY}`).click();
+  // On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18); a place
+  // from a link has no name to type, so its tab offers "als Restaurant anlegen".
+  await tid(page, 'add-entry-tab-restaurants').click();
   await tid(page, 'add-entry-new-restaurant').click();
   await tid(page, 'restaurant-link').fill(`https://maps.app.goo.gl/${unique()}`);
   await expect(tid(page, 'restaurant-link-short')).toBeVisible();
