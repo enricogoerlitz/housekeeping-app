@@ -305,6 +305,32 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     expect(onStep).toHaveBeenLastCalledWith(-1);
   });
 
+  it('AC-035/AC-036 (spec 0034): a tab reached by a swipe is announced once, one changed otherwise not', () => {
+    const onStep = vi.fn();
+    const onArrive = vi.fn();
+    const { rerender } = render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: 'a', onStep }} onArrive={onArrive}>
+        <Button label="Inhalt" onPress={() => undefined} />
+      </TabSwipeArea>,
+    );
+    drag(screen.getByRole('button', { name: 'Inhalt' }), LEFT);
+    expect(onStep).toHaveBeenCalledWith(1);
+    expect(onArrive).not.toHaveBeenCalled();
+    rerender(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: 'b', onStep }} onArrive={onArrive}>
+        <Text>Neuer Tag</Text>
+      </TabSwipeArea>,
+    );
+    expect(onArrive).toHaveBeenCalledTimes(1);
+    // A tap on ‹ › or the Tagesleiste changes the tab without a swipe: the page stays put.
+    rerender(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: 'c', onStep }} onArrive={onArrive}>
+        <Text>Getippter Tag</Text>
+      </TabSwipeArea>,
+    );
+    expect(onArrive).toHaveBeenCalledTimes(1);
+  });
+
   it('with reduced motion the new tab only fades in', () => {
     reducedMotion.value = true;
     const { onStep, content, rerender } = renderArea();
