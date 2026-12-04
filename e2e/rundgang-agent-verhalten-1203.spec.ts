@@ -197,6 +197,11 @@ for (const [where, use] of [
         'aria-selected',
         'true',
       );
+      // Final walk-through 04.12.: Return takes the marked command on the phone too, where Return
+      // otherwise makes a new line (spec 0069, AC-022).
+      await page.keyboard.press('Enter');
+      await expect(tid(page, 'agent-search-command')).toBeVisible();
+      await expect(tid(page, 'agent-input')).toHaveValue('');
     });
 
     test('AC-056: "Verlauf" says "Chats", deletes through ⋯, no bin in the row', async ({
