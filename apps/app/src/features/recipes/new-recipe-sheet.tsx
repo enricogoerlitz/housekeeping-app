@@ -164,6 +164,14 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     setError(undefined);
     setKind(next);
   };
+  // Walk-through 04.12.: "Sammlung" shows a new "Titel"; it takes the cursor within the tap, so
+  // the keyboard stays on the iPhone (`autoFocus` came after the tap).
+  const collectionTitle = useRef<unknown>(null);
+  const openCollection = () =>
+    focusAfterChange(
+      () => chooseKind('collection'),
+      () => collectionTitle.current,
+    );
 
   // REQ-003: Return and the magnifier search the title; the keyboard goes for the cards.
   const searchTitle = () => {
@@ -397,7 +405,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
           label="Sammlung"
           icon="layers"
           variant="link"
-          onPress={() => chooseKind('collection')}
+          onPress={openCollection}
           testID="new-recipe-open-collection"
         />
       )}
@@ -455,6 +463,9 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
                 error={error}
                 onSubmit={save}
                 autoFocus
+                inputRef={(input) => {
+                  collectionTitle.current = input;
+                }}
               />
             </>
           ) : tab === 'web' ? (
