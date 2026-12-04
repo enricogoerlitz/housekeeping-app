@@ -201,3 +201,6 @@ der Liste auf `/erleben`, markiert war „Erleben“, und „‹ Kalender“ feh
 neben der Liste mit `von` den Herkunftsbereich, und „‹ Kalender“ und ✕ führen zurück; ohne geöffneten Eintrag hebt „Erleben“
 weiter sich selbst hervor (REQ-003). `von` gehört nicht mehr zur gemerkten Startseite. AC-018 heißt seit Spec 0070 „Erleben“
 statt „Aktivitäten“. Nachweis: core `place.test.ts` (zuerst rot), `rundgang-uebersicht-0057.spec.ts` auf phone und desktop.
+
+**Nachtrag (04.12.2026):** Hinter „Verwalten“ und dem Agent blitzte beim Hereingleiten am Handy die Liste auf; behoben
+in Spec 0034, Nachtrag 04.12.2026 (AC-027). Die Navigation selbst (Adressen, Zurück, Hervorhebung) bleibt unverändert.

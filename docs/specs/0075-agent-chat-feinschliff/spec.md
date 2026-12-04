@@ -576,3 +576,8 @@ einzeln (Umfrage, Suche, Karten, Hänger, Scroll, Übergabe, Bearbeiten, Eingabe
   (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
 - Schrittzeile der Massenänderung: „Zutat „Spinat“ · Menge nicht in g · 1 von 25“ statt „… · nicht in g · …“
   (`agent-tools.test.ts`, zuerst rot; Gen-Dateien neu erzeugt).
+
+## Nachtrag 04.12.2026: Agent gleitet ohne Liste dahinter
+
+Beim Öffnen des Agents (aus „Verwalten“ oder als Tab in „AI First“) blitzte am Handy dahinter die Liste auf. Ursache
+und Lösung lagen im Seitenwechsel der Tabs, nicht im Agent: Spec 0034, Nachtrag 04.12.2026 (AC-027).

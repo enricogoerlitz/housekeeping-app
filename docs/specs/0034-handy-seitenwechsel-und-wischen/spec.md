@@ -321,3 +321,33 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
   Diff: keine Befunde (geprüft: Adress-Parameter der Vorschau stammen aus den schon geprüften
   Werten, `PagePreview` schreibt keine Adresse, aus der Vorschau geht keine Anfrage hinaus –
   KI-Suche aus –, keine neue Abhängigkeit, kein Speicher, kein HTML).
+
+## Nachtrag (04.12.2026): keine fremde Seite hinter einer gleitenden Seite
+
+Enrico am iPhone (installierte App): Wählt man „AI Agent“ oder „Verwalten“, gleitet die Seite herein, aber dahinter
+blitzt kurz die Einkaufsliste auf. Ursache (im Browser Bild für Bild gemessen, `tmp/navigation-aufblitzen/`): Der
+Tab-Navigator lässt auf dem Web jeden schon einmal geöffneten Tab ausgelegt stehen (react-native-screens blendet
+inaktive Seiten nur unter iOS und Android aus), alle auf derselben Ebene unter der aktiven Seite. Solange keine Seite
+gleitet, deckt die aktive alles zu. Während „Verwalten“ oder der Agent hereingleitet (REQ-003, Entscheidung 13), stand
+im noch freien Teil nicht die verlassene Seite, sondern der in der Reihenfolge späteste geöffnete Tab, meist „Liste“.
+Ebenso beim ✕ des Agents, während „Verwalten“ hereingleitet.
+
+- AC-027: Angenommen Handy, „Liste“ war schon offen, ich bin auf „Übersicht“ · Wenn ich „⊞“ (Verwalten), dort „AI
+  Agent“ oder in „AI First“ den Tab „AI Agent“ tippe · Dann gleitet die Seite über die „Übersicht“, und die Liste ist
+  in keinem Bild zu sehen.
+
+Lösung an der Wurzel, ohne Umbau der Routen: Ein Tab der Tab-Leiste (`forStill` in `stack-transition.ts`) wird nur
+gezeichnet, solange er am Wechsel beteiligt ist; ein unbeteiligter Tab steht genau bei ±1 seines Fortschritts und ist
+dann durchsichtig (`opacity` 0). Er bleibt ausgelegt (Scroll-Lage, Bilder) und wird nicht neu gezeichnet. Tabs der
+Tab-Leiste untereinander wechseln weiter sofort; am Desktop ändert sich nichts (keine Übergänge).
+
+Bekannt, unverändert (siehe OFFEN unter Entscheidung 13): Beim Zurück („‹ Übersicht“, ✕ des Agents) liegt die neue
+Seite sofort oben; beim ✕ des Agents verschwindet der Agent sofort, und bis „Verwalten“ von links da ist, steht die
+leere Fläche der App statt der Liste.
+
+Nachweis: e2e `rundgang-seite-gleitet-1204.spec.ts` (drei Fälle, zählt je Bild, ob die Liste sichtbar gezeichnet
+ist) zuerst rot (Liste in 35–36 Bildern je Übergang), dann grün; dazu grün am Handy `rundgang-verwalten`,
+`rundgang-shell`, `rundgang-handy`, `rundgang-wischen-0034`, `rundgang-agent-handy-0075`, AC-034 aus
+`rundgang-agent-rahmen-0069`, am Desktop `rundgang-shell`. Einzelbilder (CDP-Screencast, 390 × 844 mit Touch, hell
+und dunkel; 1440 × 900) vorher und nachher in `tmp/navigation-aufblitzen/`. Nur am iPhone prüfbar: dasselbe in
+Safari der installierten App.
