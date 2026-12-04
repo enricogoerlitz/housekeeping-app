@@ -73,7 +73,8 @@ Entfällt: nur Darstellung und Navigation.
       Nachweis: `EntryPhoto` zeigt solange den atmenden Rahmen des Rezepts (`Photo loadingLabel`), offline ohne Foto das Symbol (ersetzt 0047 AC-017); Blende 120 ms, bei „Bewegung reduzieren“ keine; ui `display.test.tsx` AC-002 und e2e `rundgang-kalender-titelbild-0082` AC-001 zuerst rot, jetzt grün; Playwright 1440×900 und 390×844, hell/dunkel, gedrosselt: Rahmen und Inhalt stehen still.
 - [ ] 2. Übersicht: Text beim Wischen ohne Blitzen (AC-003)
 - [ ] 3. Übersicht: Serientermin über das Symbol öffnen (AC-004, AC-005)
-- [ ] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
+- [x] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
+      Nachweis: Ursache: der Agent ist ein Tab außerhalb der Leiste und glitt nach Tab-Reihenfolge von rechts; nach jedem Zurück (App-„Zurück“, Browser-/Android-Zurück) kommt die gezeigte Seite jetzt von links (`stack-transition.ts`); `stack-options.test.mjs` AC-006/AC-007 und e2e `rundgang-agent-zurueck-0082` (Bild für Bild: vorher 387 → 0 px, nachher −387 → 0 px, Verlauf an derselben Stelle) zuerst rot, dann grün; dazu grün `rundgang-seite-gleitet-1204`, `-verwalten`, `-agent-handy-0075`, `-wischen-0034`, `-shell`; Bilder 390 × 844 und 1440 × 900, hell und dunkel, in `tmp/0082-chat-zurueck/`.
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis

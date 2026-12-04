@@ -24,6 +24,7 @@ const INSTANT: TransitionSpec = { animation: 'timing', config: { duration: 0 } }
 
 let edgeSwipe = EDGE_SWIPE_START;
 let skipUntil = 0;
+let backUntil = 0;
 const SKIP_MS = 600;
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -60,6 +61,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     'popstate',
     () => {
       edgeSwipe = nextEdgeSwipe(edgeSwipe, { type: 'popstate' });
+      // The browser's Back, Android's back gesture and the app's own "Zurück" through the history.
+      backStackTransition();
     },
     true,
   );
@@ -68,6 +71,14 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 /** The next page change within a moment does not slide: the caller animates it itself. */
 export function skipStackTransition(): void {
   skipUntil = Date.now() + SKIP_MS;
+}
+
+/**
+ * The next page change within a moment goes back (spec 0082, REQ-004): a page outside the tab bar
+ * shown by it comes in from the left, whatever its place in the tab order.
+ */
+export function backStackTransition(): void {
+  backUntil = Date.now() + SKIP_MS;
 }
 
 function instant(): boolean {
@@ -106,6 +117,19 @@ const forPage: TabInterpolator = ({ current }) => ({
     ],
   },
 });
+/** The same page shown by a way back: in from the left from either side (spec 0082, REQ-004). */
+const forPageBack: TabInterpolator = ({ current }) => ({
+  sceneStyle: {
+    transform: [
+      {
+        translateX: current.progress.interpolate({
+          inputRange: [-1, 0, 1],
+          outputRange: ['-100%', '0%', '-100%'],
+        }),
+      },
+    ],
+  },
+});
 /**
  * A tab of the tab bar stays still: it is shown at once, and a page slides in over it. On the web
  * the tab navigator keeps every tab opened before laid out (react-native-screens hides inactive
@@ -124,8 +148,12 @@ const forStill: TabInterpolator = ({ current }) => ({
   },
 });
 
-/** The options of a tab on a phone on the web: `page` for one outside the tab bar. */
-export function phoneTabOptions(reducedMotion: boolean, page: boolean): TabOptions {
+/**
+ * The options of a tab on a phone on the web: `page` for one outside the tab bar, `shown` for the
+ * tab the navigation shows now. Back from a recipe opened in the chat, the agent, later in the
+ * tab order, came in from the right (Enrico 04.12.).
+ */
+export function phoneTabOptions(reducedMotion: boolean, page: boolean, shown = false): TabOptions {
   const spec = decidedLate(reducedMotion ? FADE : SLIDE);
   return {
     transitionSpec: spec as TabOptions['transitionSpec'],
@@ -133,7 +161,9 @@ export function phoneTabOptions(reducedMotion: boolean, page: boolean): TabOptio
       ? forStill
       : reducedMotion
         ? SceneStyleInterpolators.forFade
-        : forPage,
+        : shown && Date.now() < backUntil
+          ? forPageBack
+          : forPage,
   };
 }
 

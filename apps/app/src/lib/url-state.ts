@@ -38,6 +38,7 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
+import { backStackTransition } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -370,6 +371,8 @@ export function useOriginBack(
   const plan = originBackPlan({ von, own, opener, place, home });
   const { historyBack, href } = plan;
   const back = useCallback(() => {
+    // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
+    backStackTransition();
     if (!historyBack) router.navigate(href as never);
     else if (isWeb) window.history.back();
     else router.back();
