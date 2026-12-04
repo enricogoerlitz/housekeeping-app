@@ -60,16 +60,51 @@ schreibt).
 - AC-007: Angenommen ich öffne „Prüfen und anlegen“ und breche ab · Wenn ich „Zurück“ tippe · Dann gleitet der Chat ebenfalls von links herein
 - AC-009: Angenommen ich habe aus dem Chat einen Rezeptentwurf mit „Prüfen und anlegen“ gespeichert · Wenn ich vom linken Rand zurückwische · Dann ist der Chat sofort bedienbar und zeigt das angelegte Rezept, wie nach „‹ Agent“
 
+### Rezept
+
+**REQ-005 — Ein-Klick-KI-Bild am Rezept.** Was im KI-Chat geht (Spec 0075, REQ-031), geht auch auf der
+Rezeptseite selbst, in der Ansicht und beim Bearbeiten: Hat das Rezept kein Titelbild und zeigt den
+Platzhalter, trägt der Platzhalter unten rechts den runden Knopf mit Funkeln „Bild mit KI erzeugen“.
+Ein Tipp erzeugt das Bild aus Titel, Hauptzutaten und Beschreibung wie im Chat; die Vorschau
+pulsiert solange mit „Bild wird erzeugt“. Quelle: Enrico 04.12. Offline: nur online (ausgegraut mit
+dem üblichen Hinweis).
+
+- AC-010: Angenommen das Rezept „Ofengemüse“ hat kein Foto · Wenn ich es öffne und auf dem Platzhalter „Bild mit KI erzeugen“ tippe · Dann pulsiert die Vorschau mit „Bild wird erzeugt“, das Bild entsteht aus Titel, Hauptzutaten und Beschreibung, wird ohne Rückfrage das Foto des Rezepts und der Knopf ist weg
+- AC-011: Angenommen ich bearbeite ein gespeichertes Rezept ohne Foto · Wenn ich auf dem Platzhalter den Knopf tippe · Dann wird das Bild sein Foto wie bei „Foto ändern“ und ich bleibe im Bearbeiten mit meinen Änderungen
+- AC-012: Angenommen ich lege einen Entwurf ohne Bild mit „Prüfen und anlegen“ an · Wenn ich auf dem Platzhalter den Knopf tippe · Dann zeigt der Entwurf das Bild als gewähltes Foto Und erst „Speichern“ legt es mit dem Rezept ab
+- AC-013: Angenommen ein Rezept mit eigenem Foto oder eine Sammlung · Wenn ich die Seite öffne, auch beim Bearbeiten · Dann gibt es keinen Knopf „Bild mit KI erzeugen“
+- AC-014: Angenommen offline · Wenn ich ein Rezept ohne Foto öffne · Dann ist der Knopf ausgegraut und erzeugt nichts
+- AC-015: Angenommen die Bild-KI lehnt ab · Wenn ich den Knopf tippe · Dann sagt ein Hinweis „Das Bild ist diesmal nicht gelungen …“, nichts wird gespeichert und der Knopf ist wieder da
+
 ## Entscheidungen
 
 1. Eine Spec für die vier Punkte, weil jeder klein ist; die Aufteilung beim Einkaufen braucht ein
    Datenmodell und bekommt eine eigene Spec.
+2. REQ-005 nimmt Knopf und Ablauf aus dem Chat unverändert (`MakeImageButton`, `useRecipeImageMaker`,
+   gleicher Bildwunsch `defaultImagePrompt` mit `recipeImageContext`, ai-image, `preparePhoto`,
+   `setRecipePhoto`); beide ziehen aus dem Agent-Ordner nach `features/recipes`, keine Kopie. Was
+   gerade ein Bild bekommt, merkt sich die App weiter außerhalb der Karte: Chat und Rezeptseite
+   pulsieren gleich, nichts entsteht doppelt.
+3. Bearbeiten folgt dem Fotoweg des Editors (`useRecipePhoto`): Ein gespeichertes Rezept nimmt ein
+   neues Foto auch im Bearbeiten sofort (wie „Foto ändern“), also auch das KI-Bild; nur ein Rezept,
+   das es erst als Entwurf gibt (Spec 0071, REQ-006), behält es als gewähltes Foto bis „Speichern“.
+4. „Kein Titelbild“ heißt wie im Chat (Spec 0075, Entscheidung 42): weder eigenes noch Beispielfoto,
+   und nur Art „Rezept“; eine Sammlung zeigt ihre Collage oder den Stapel und bekommt keinen Knopf.
+   Der Knopf steht nur, wo der Platzhalter steht: Hat ein Rezept ohne Foto Videos oder weitere
+   Fotos, beginnt seine Galerie damit und zeigt keinen Platzhalter, also keinen Knopf.
+5. Der Bildwunsch kommt aus dem gespeicherten Rezept, wie beim Fotofenster („Foto ändern“), auch
+   wenn im Bearbeiten Titel oder Zutaten noch ungespeichert geändert sind.
+6. Ein Fehlschlag der Bild-KI ist der Hinweis (Toast) aus dem Chat; solange das Bild entsteht, sind
+   „Foto ändern“ und „Weiteres Foto“ ausgegraut, damit kein gewähltes Foto überschrieben wird.
 
 ## Offene Fragen
 
 - OFFEN (AC-008, „Text oder Symbol“): Der Tipp auf den Text einer Karte öffnet wie bei jedem Eintrag
   die Aktivität (Spec 0074, REQ-002); den Termin selbst öffnet das Symbol. Gebaut so, ohne den Text
   umzuleiten.
+- OFFEN (REQ-005, „nur ohne Titelbild“): Ein Rezept ohne Titelbild, aber mit Video oder weiterem Foto
+  zeigt keinen Platzhalter, seine Galerie beginnt damit; dort gibt es keinen Knopf (Entscheidung 4),
+  das KI-Bild geht weiter über „Foto hinzufügen“ → „KI“. Gebaut so.
 
 ## Daten
 
@@ -87,6 +122,8 @@ Entfällt: nur Darstellung und Navigation.
       Nachweis: Ursache: der Agent ist ein Tab außerhalb der Leiste und glitt nach Tab-Reihenfolge von rechts; nach jedem Zurück (App-„Zurück“, Browser-/Android-Zurück) kommt die gezeigte Seite jetzt von links (`stack-transition.ts`); `stack-options.test.mjs` AC-006/AC-007 und e2e `rundgang-agent-zurueck-0082` (Bild für Bild: vorher 387 → 0 px, nachher −387 → 0 px, Verlauf an derselben Stelle) zuerst rot, dann grün; dazu grün `rundgang-seite-gleitet-1204`, `-verwalten`, `-agent-handy-0075`, `-wischen-0034`, `-shell`; Bilder 390 × 844 und 1440 × 900, hell und dunkel, in `tmp/0082-chat-zurueck/`.
 - [x] 5. KI-Chat: Zurückwischen vom Rand wie „‹ Agent“ (AC-009)
       Nachweis: Ursache gemessen (WebKit-Log „Swipe Snapshot Removal“ im iPhone-Simulator, WKWebView mit WebKits Wisch-Testschnittstelle): iOS nimmt sein Bild des Chats (Entwurf noch ungespeichert) erst weg, wenn der Render-Baum halb so groß ist wie beim Öffnen des Rezepts – das Bild zählte den Editor mit, der Chat allein blieb darunter, also hielt WebKit es bis zum 3-s-Watchdog (3002 ms); jetzt bleibt beim Randwischen die Größe der verlassenen Seite unsichtbar bis zum ersten Bild (`holdRenderTree`), das Bild geht nach 515 ms; ui `render-tree-hold.test.tsx` und e2e `rundgang-agent-zurueck-0082` AC-009 zuerst rot (263 statt ≥ 1504 Elemente), dann grün, AC-006/AC-007 weiter grün.
+- [x] 6. Rezept: Ein-Klick-KI-Bild auf dem Platzhalter in Ansicht und Bearbeiten (AC-010 – AC-015)
+      Nachweis: Knopf und Ablauf aus dem Chat nach `features/recipes` verschoben und auf den Platzhalter von `RecipePhoto` gelegt (Entwurf: `keepMadeImage` → `choosePhoto`); e2e `rundgang-rezept-kibild-0082` AC-010 – AC-015 zuerst rot (Knopf fehlt), jetzt 6/6 grün, `rundgang-agent-kartenbild-1204` und `-entwurfsbild-1204` weiter grün; Playwright 390 × 844 (Touch) und 1440 × 900, hell und dunkel, Bilder in `tmp/0082-rezept-kibild/`.
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis

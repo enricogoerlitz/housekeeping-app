@@ -377,6 +377,7 @@ function RecipeDetailBody(props: {
                 onShare={share}
                 corner={selectionCorner}
                 pending={editor.chosenPhoto}
+                keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
                 style={{ flex: 1 }}
               />
               {head}
@@ -398,6 +399,7 @@ function RecipeDetailBody(props: {
                 onShare={share}
                 corner={selectionCorner}
                 pending={editor.chosenPhoto}
+                keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
               />
             </View>
             {head}

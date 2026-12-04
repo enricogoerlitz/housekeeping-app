@@ -31,12 +31,16 @@ import { PHOTO_CORNER, PhotoActionRow } from '@/features/shell/own-photo';
 import { PhotoWindow } from '@/features/shell/photo-window';
 import { useBlobUri } from '@/features/shell/use-blob-uri';
 
+import { IMAGE_GENERATING, MakeImageButton } from './make-image-button';
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
 import { ExtraPhotoPage, ExtraPhotoTile } from './recipe-extra-photo';
 import { GALLERY_LABELS, VideoPage, VideoTile } from './recipe-video';
+import { useRecipeImageMaker } from './use-recipe-image';
 
 /** The frame of the page's photo; the videos' posters stand in the same one (spec 0046). */
 const PHOTO_ASPECT = 4 / 3;
+/** The AI image button on the placeholder, inset like `PHOTO_CORNER`. */
+const PHOTO_BOTTOM_CORNER = { position: 'absolute', bottom: 8, right: 8 } as const;
 
 type ImageSource = number | { uri: string };
 
@@ -96,7 +100,8 @@ function CollectionCover(props: CoverProps) {
  * The recipe's videos follow the photo in a gallery (spec 0046, REQ-003); without a photo it
  * starts with the first video; a video plays only on the whole screen (REQ-004). On the whole
  * screen photo and videos swipe like the gallery (spec 0056, REQ-003). Without photo and video the
- * placeholder stands on every width (spec 0070, AC-046; replaces spec 0056, REQ-005).
+ * placeholder stands on every width (spec 0070, AC-046; replaces spec 0056, REQ-005). A recipe
+ * without a photo makes its AI image with one tap on the placeholder (spec 0082, REQ-005).
  */
 export function RecipePhoto(props: {
   recipe: Recipe;
@@ -108,12 +113,15 @@ export function RecipePhoto(props: {
   pending?: Blob;
   /** Over the photo's top right corner, e.g. "Auswahl" (spec 0070, AC-036). */
   corner?: ReactNode;
+  /** Where an AI image goes on a recipe that is only a draft (spec 0082, REQ-005). */
+  keepMadeImage?: (photo: Blob) => void;
 }) {
   const online = useOnlineOnly();
   const articlesById = useArticlesById();
   const image = useRecipeImage(props.recipe);
   const covers = useCoverSources(props.recipe);
   const pendingUri = useBlobUri(props.pending);
+  const maker = useRecipeImageMaker(props.recipe, { keep: props.keepMadeImage });
   const sources = pendingUri
     ? [{ uri: pendingUri }]
     : props.recipe.kind === 'collection'
@@ -154,13 +162,22 @@ export function RecipePhoto(props: {
       alt={props.recipe.title}
       loading={ownPending && ownPhoto.loading}
       loadingLabel="Foto wird geladen"
+      generating={maker?.making ? IMAGE_GENERATING : undefined}
       testID="recipe-photo"
     />
   );
-  // A placeholder only shows; a photo opens the viewer.
+  // A placeholder only shows, with the AI image button while it has no photo; a photo opens the
+  // viewer.
   const photo =
     sources.length === 0 ? (
-      <View key="photo">{cover}</View>
+      <View key="photo">
+        {cover}
+        {maker && !maker.making ? (
+          <View style={PHOTO_BOTTOM_CORNER}>
+            <MakeImageButton onPress={maker.make} testID="recipe-make-image" />
+          </View>
+        ) : null}
+      </View>
     ) : (
       <Pressable
         key="photo"
@@ -239,7 +256,8 @@ export function RecipePhoto(props: {
       <PhotoActionRow
         // A sample photo shows too: "Foto ändern"; only an own one can be removed (in the window).
         hasPhoto={sources.length > 0 || ownPending}
-        disabled={online.disabled || props.photo.busy !== undefined}
+        // Nothing replaces the photo while its AI image is made (spec 0082, REQ-005).
+        disabled={online.disabled || props.photo.busy !== undefined || maker?.making === true}
         hint={online.hint}
         onChange={props.photo.change}
         onAdd={props.photo.add}

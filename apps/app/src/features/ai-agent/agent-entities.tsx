@@ -15,8 +15,8 @@ import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
 import { AgentEntryRow } from './agent-entry-row';
 import { useAgentOpen, useOpenedBeside } from './agent-open';
 import { AgentResults, type AgentResult } from './agent-results';
-import { IMAGE_GENERATING, MakeImageButton } from './make-image-button';
-import { useRecipeImageMaker } from './use-recipe-image';
+import { IMAGE_GENERATING, MakeImageButton } from '@/features/recipes/make-image-button';
+import { useRecipeImageMaker } from '@/features/recipes/use-recipe-image';
 
 // Preview feedback 28.11.: the household's own entries the agent shows (show_entities), from the
 // app's own data; an entry gone meanwhile is left out. Spec 0069, REQ-024: they are the tiles of the

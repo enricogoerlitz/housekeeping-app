@@ -3,7 +3,8 @@ import { IconButton } from '@housekeeping/ui';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 // Spec 0075, REQ-030 and REQ-031: the round sparkle on a preview that makes its image with AI —
-// on a recipe draft and on a recipe without a photo among the agent's cards. Online only.
+// on a recipe draft and on a recipe without a photo among the agent's cards; spec 0082, REQ-005:
+// on the placeholder of the recipe page. Online only.
 
 /** Like the image card's hint (agent-image-cards): the function does not say why it failed. */
 export const IMAGE_FAILED =
