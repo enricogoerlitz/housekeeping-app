@@ -6,6 +6,7 @@ import {
   listPickerDayLabel,
   listPickerEntryLabel,
   searchRecipes,
+  servingsLabel,
   sortRecipes,
   variantRows,
   type Id,
@@ -33,7 +34,7 @@ import {
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { PortionFields, portionsText } from '@/features/meal-plan/plan-fields';
+import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 /** A recipe chosen with "Rezept wählen …": no day, the recipe's own portions (Offene Frage 4h). */
@@ -205,6 +206,11 @@ export function ListPickerStep(props: {
   recurring: RecurringPickerRow[];
   selectedRecurring: ReadonlySet<Id>;
   onToggleRecurring: (row: RecurringPickerRow) => void;
+  /**
+   * "Neu → Rezeptzutaten übernehmen" (review 03.12., finding 16): only the chosen recipes, no
+   * days of the calendar, which would show a planned one a second time.
+   */
+  onlyChosen?: boolean;
 }) {
   const book = useRecipeBook();
   const online = useOnlineOnly();
@@ -219,12 +225,15 @@ export function ListPickerStep(props: {
       testID={`pick-entry-${row.entry.id}`}
     />
   );
-  const { page } = props;
+  const page: ListPickerPage = props.onlyChosen
+    ? { ...props.page, groups: [], parked: [] }
+    : props.page;
+  const recurring = props.onlyChosen ? [] : props.recurring;
   const nothing =
     page.groups.length === 0 &&
     page.parked.length === 0 &&
     props.chosen.length === 0 &&
-    props.recurring.length === 0;
+    recurring.length === 0;
   return (
     <View>
       {nothing ? (
@@ -235,7 +244,7 @@ export function ListPickerStep(props: {
           testID="pick-empty"
         />
       ) : null}
-      {page.groups.length === 0 && !nothing ? (
+      {page.groups.length === 0 && !nothing && !props.onlyChosen ? (
         <Text color="muted" testID="pick-week-empty" style={{ marginTop: 8 }}>
           In diesen sieben Tagen ist kein Rezept geplant.
         </Text>
@@ -261,11 +270,11 @@ export function ListPickerStep(props: {
           })}
         </View>
       ))}
-      {props.recurring.length > 0 ? (
+      {recurring.length > 0 ? (
         <View testID="pick-recurring">
           <GroupLabel>Regelmäßig</GroupLabel>
           <List>
-            {props.recurring.map((row) => (
+            {recurring.map((row) => (
               <RecurringSelectRow
                 key={row.item.id}
                 row={row}
@@ -287,7 +296,9 @@ export function ListPickerStep(props: {
                   recipe={recipe}
                   // Selected, the counters below say the portions.
                   subtitle={
-                    split && selected ? undefined : portionsText(split?.portions ?? recipe.servings)
+                    split && selected
+                      ? undefined
+                      : servingsLabel(split?.portions ?? recipe.servings)
                   }
                   selected={selected}
                   onToggle={() => props.onToggleChosen(recipe.id)}

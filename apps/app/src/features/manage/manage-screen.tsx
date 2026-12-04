@@ -9,30 +9,37 @@ import {
   SwitchRow,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import type { Origin } from '@housekeeping/core';
 import { View } from 'react-native';
 
 import { authConfig } from '@/lib/auth-config';
 
 import { features } from '@/lib/features';
+import { useOpenerBack, useOriginBack } from '@/lib/url-state';
 
 import { manageGroups, SHOWROOM_ENTRY, type ManageEntry } from './manage-entries';
 import { useOpenManageEntry } from './navigation';
+
+/** The tabs with ⊞ in the header of their first page. */
+const TABS = new Set<Origin>(['uebersicht', 'essen', 'kalender', 'liste', 'haushalt']);
 
 /**
  * "Verwalten" on phones, behind ⊞ in the header of every tab's first page (spec 0005, AC-054):
  * the same entries and blocks as the sidebar on wider screens.
  */
 export function ManageScreen() {
-  const router = useRouter();
   const { isWide } = useBreakpoint();
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // Named like its sub pages ("‹ Erleben"), back to the tab it was opened from; from anywhere
+  // else (a page under it loaded directly) to the Übersicht (final walk-through 04.12.).
+  const opened = useOpenerBack('uebersicht');
+  const home = useOriginBack(undefined, 'uebersicht');
+  const back = TABS.has(opened.section) ? opened : home;
   const groups = manageGroups(useAppView(), features.aiAgent);
   return (
     <Screen
       testID="manage-screen"
       clearFab={false}
-      header={<ScreenHeader title="Verwalten" onBack={back} />}
+      header={<ScreenHeader title="Verwalten" onBack={back.back} backLabel={back.label} />}
     >
       <View style={isWide ? { flexDirection: 'row', gap: 32, flexWrap: 'wrap' } : undefined}>
         {groups.map((group) => (

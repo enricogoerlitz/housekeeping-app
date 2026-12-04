@@ -24,6 +24,7 @@ import {
   Button,
   Chip,
   ChoiceChips,
+  focusAfterChange,
   List,
   ListRow,
   Row,
@@ -185,7 +186,7 @@ export function IngredientSheet(props: {
     ? undefined
     : chosen.kind === 'new'
       ? props.savesAtOnce
-        ? 'Wird mit „Übernehmen“ neu angelegt'
+        ? 'Wird mit „Anlegen“ neu angelegt'
         : 'Wird mit „Speichern“ neu angelegt'
       : [chosen.hit.kind === 'starter' ? STARTER_DETAIL : undefined, search.areaOf(chosen.hit)]
           .filter(Boolean)
@@ -204,12 +205,13 @@ export function IngredientSheet(props: {
     <Sheet
       visible
       size="m"
-      title={row ? 'Zutat bearbeiten' : 'Neue Zutat'}
+      title={row ? 'Zutat bearbeiten' : 'Zutat anlegen'}
       onClose={() => discardFirst(dirty, props.onClose)}
       testID="ingredient-sheet"
       actions={{
         primary: {
-          label: 'Übernehmen',
+          // "Übernehmen" is for proposals of the AI only (review 03.12., finding 14).
+          label: row ? 'Speichern' : 'Anlegen',
           icon: 'check',
           disabled: !!prepError || !!groupError,
           onPress: apply,
@@ -232,11 +234,17 @@ export function IngredientSheet(props: {
                     label="Ändern"
                     variant="link"
                     size="sm"
-                    onPress={() => {
-                      setQuery(chosenName);
-                      setChosen(undefined);
-                      requestAnimationFrame(() => articleInput.current?.focus());
-                    }}
+                    // The search takes the cursor within the tap: a focus a frame later moved the
+                    // window up for a keyboard that never came (code review 03.12.).
+                    onPress={() =>
+                      focusAfterChange(
+                        () => {
+                          setQuery(chosenName);
+                          setChosen(undefined);
+                        },
+                        () => articleInput.current,
+                      )
+                    }
                     testID="ingredient-article-change"
                   />
                 }

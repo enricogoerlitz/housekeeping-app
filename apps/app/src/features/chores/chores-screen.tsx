@@ -28,6 +28,7 @@ import {
   ViewTabs,
   tabSwipe,
   toast,
+  focusPageHeading,
   useBreakpoint,
   openKeyboardNow,
 } from '@housekeeping/ui';
@@ -544,6 +545,8 @@ function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
           onPress={() => {
             template.create();
             toast.show({ message: 'Aufgabe angelegt' });
+            // The template goes with the empty state: the page title keeps the focus (review 03.12.).
+            setTimeout(focusPageHeading, 0);
           }}
           testID={`chores-template-${index}`}
         />

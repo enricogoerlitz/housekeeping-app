@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseMapsLink } from './maps-link';
+import { isMapsLink, parseMapsLink } from './maps-link';
 
 describe('parseMapsLink', () => {
   it('AC-003: reads name and coordinates from a Google /maps/place/…/@lat,lng link', () => {
@@ -129,5 +129,16 @@ describe('parseMapsLink', () => {
       name: 'Trattoria Da Enzo',
       url: 'https://maps.apple.com/?q=Trattoria+Da+Enzo&ll=50.9271,6.958',
     });
+  });
+});
+
+describe('security check G3 (finding 4): only a whole map address opens the map app', () => {
+  it('the address must start with http(s) and be the map link itself', () => {
+    expect(isMapsLink('https://www.google.com/maps?cid=42')).toBe(true);
+    expect(isMapsLink(' https://maps.apple.com/?q=Enzo ')).toBe(true);
+    expect(isMapsLink('javascript:alert(1)//https://www.google.com/maps?cid=42')).toBe(false);
+    expect(isMapsLink('https://evil.example/?u=https://www.google.com/maps?cid=42')).toBe(false);
+    expect(isMapsLink('Schau mal https://www.google.com/maps?cid=42')).toBe(false);
+    expect(isMapsLink('https://rezepte.example/curry')).toBe(false);
   });
 });

@@ -15,7 +15,6 @@ import {
   Menu,
   openKeyboardNow,
   Sheet,
-  Text,
   toast,
   useBreakpoint,
   type IconName,
@@ -59,7 +58,7 @@ const GROUPS: { title: string; options: NewOption[] }[] = [
       { value: 'neu-rezept', label: 'Rezept', icon: 'chef-hat', typing: true },
       { value: 'neu-restaurant', label: 'Restaurant', icon: 'utensils', typing: true },
       { value: 'neu-aktivitaet', label: 'Aktivität', icon: 'mountain', typing: true },
-      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus' },
+      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus', typing: true },
     ],
   },
   {
@@ -118,13 +117,14 @@ export function NewButton() {
         trigger="create"
         label="Neu"
         accessibilityLabel="Neu anlegen"
+        // Offline the button itself is greyed out and says why (review 03.12., finding 13).
+        disabled={online.disabled}
         hint={online.hint}
         options={GROUPS.flatMap((group) =>
           group.options.map((option) => ({
             value: option.value,
             label: option.label,
             group: group.title,
-            disabled: online.disabled,
           })),
         )}
         onChange={(item) => open(item)}
@@ -139,6 +139,8 @@ export function NewButton() {
         <IconButton
           icon="plus"
           label="Neu anlegen"
+          disabled={online.disabled}
+          hint={online.hint}
           onPress={() => address.open({ fenster: 'neu' })}
           testID="today-new"
         />
@@ -151,11 +153,6 @@ export function NewButton() {
           onClose={() => address.close({ fenster: undefined })}
           testID="today-new-menu"
         >
-          {online.hint ? (
-            <Text variant="small" color="warn">
-              {online.hint}
-            </Text>
-          ) : null}
           {GROUPS.map((group) => (
             <View key={group.title}>
               <GroupLabel>{group.title}</GroupLabel>
@@ -207,10 +204,13 @@ export function NewWindows(props: { shown: ISODate }) {
       <NewRecipeSheet
         visible
         onClose={close}
-        onCreated={(id) => {
+        onCreated={(id, kind) => {
           // A draft of the AI or the web is not saved yet: its page is where that happens.
           if (unsavedRecipe(id)) afterWindowClosed(() => openRecipe(id));
-          else created('Rezept angelegt', () => openRecipe(id));
+          else
+            created(kind === 'collection' ? 'Sammlung angelegt' : 'Rezept angelegt', () =>
+              openRecipe(id),
+            );
         }}
         onOpenExisting={(id) => afterWindowClosed(() => openRecipe(id))}
       />

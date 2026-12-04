@@ -71,6 +71,16 @@ describe('spec 0079: rating one visit', () => {
     expect(averageOfEnzo()).toBe(4);
   });
 
+  it('review 03.12., finding 17: "Rückgängig" in the hint removes the stars of that visit again', async () => {
+    const id = await visited();
+    const undo = rateVisit(entryOf(id), 4);
+    await fx.settle();
+    undo();
+    await fx.settle();
+    expect(entryOf(id).ratings?.[ENRICO]).toBeUndefined();
+    expect(enzo().ratings[ENRICO]).toBeUndefined();
+  });
+
   it('AC-004, AC-006: with "Du 5" the visit only adds its 3 stars: 4,0', async () => {
     const id = await visited();
     rateRestaurant('rest-enzo', 5);

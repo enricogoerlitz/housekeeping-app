@@ -13,6 +13,7 @@ import { List, ListRow, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
+import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { variantSplit } from '@/features/shopping/list-picker';
 
 import { newRowKey } from './ingredient-handover';
@@ -102,9 +103,10 @@ export function CopyIngredientsSheet(props: {
   }
 
   return (
+    // Searching and choosing: the large window, so its height stays while the hits change.
     <Sheet
       visible
-      size="m"
+      size="l"
       title="Aus Rezept übernehmen"
       onClose={props.onClose}
       testID="copy-ingredients-sheet"
@@ -138,7 +140,7 @@ export function CopyIngredientsSheet(props: {
               <ListRow
                 key={recipe.id}
                 title={recipe.title}
-                subtitle={`${recipe.ingredients.length} Zutaten · ${servingsLabel(recipe.servings)}`}
+                subtitle={`${ingredientCountLabel(recipe.ingredients.length)} · ${servingsLabel(recipe.servings)}`}
                 onPress={() => choose(recipe)}
                 testID={`copy-ingredients-hit-${recipe.id}`}
               />

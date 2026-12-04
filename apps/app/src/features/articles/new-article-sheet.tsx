@@ -47,7 +47,7 @@ export function NewArticleSheet(props: {
     <Sheet
       visible
       size="m"
-      title="Neuer Artikel"
+      title="Artikel anlegen"
       onClose={props.onClose}
       testID="new-article-sheet"
     >

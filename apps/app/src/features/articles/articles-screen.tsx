@@ -38,9 +38,10 @@ import {
   useBreakpoint,
   FieldClearButton,
   openKeyboardNow,
+  ScrollRow,
 } from '@housekeeping/ui';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useMissingObject } from '@/lib/addressed';
@@ -199,13 +200,7 @@ export function ArticlesScreen() {
         }
         testID="articles-search"
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
-        style={{ flexGrow: 0 }}
-      >
+      <ScrollRow>
         <Menu
           label={sortLabel}
           accessibilityLabel={`Sortierung: ${sortLabel}`}
@@ -246,7 +241,7 @@ export function ArticlesScreen() {
             testID={`articles-filter-${key}`}
           />
         ))}
-      </ScrollView>
+      </ScrollRow>
     </Stack>
   );
 

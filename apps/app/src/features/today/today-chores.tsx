@@ -1,6 +1,7 @@
 import { useChoreEvents, useChores, useMembersById } from '@housekeeping/api';
 import {
   choreDueLabel,
+  choreDueState,
   choreMemberIds,
   choreReasons,
   choreTurnLabel,
@@ -148,7 +149,9 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
             const checked = check.isChecked(chore);
             const flexible = chore.recurrence.type === 'flexible';
             const progress = flexibleProgress(chore, props.today);
-            const reasons = choreReasons(chore, props.today, away).map((reason) => reason.text);
+            // Each line says the new day itself (review 03.12., findings 4 and 22).
+            const reasons = choreReasons(chore, props.today, away).map((reason) => reason.line);
+            const overdue = choreDueState(chore, props.today, away) === 'overdue';
             const assignees = choreMemberIds(chore, props.today, away).flatMap((id) =>
               members.filter((member) => member.id === id),
             );
@@ -174,7 +177,9 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                         <Text variant="small" color="muted">
                           {[
                             recurrenceLabel(chore.recurrence),
-                            choreDueLabel(chore, props.today, away),
+                            reasons.length > 0 && !overdue
+                              ? undefined
+                              : choreDueLabel(chore, props.today, away),
                           ]
                             .filter(Boolean)
                             .join(' · ')}

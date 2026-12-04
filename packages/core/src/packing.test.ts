@@ -296,10 +296,10 @@ describe('Packliste: creating', () => {
     });
     expect(plan.items.find((item) => item.name === 'Sonnenbrille')?.quantity).toBeUndefined();
     expect(plan.items.filter((item) => item.listBagId === 'new-14')).toHaveLength(9);
-    expect(saveLabel(plan.items.length)).toBe('Speichern · 21 Packstücke');
+    expect(saveLabel(plan.items.length)).toBe('Eintragen · 21 Packstücke');
   });
 
-  it('AC-012: without a chosen bag there is no packing list and the button says "Speichern"', () => {
+  it('AC-012: without a chosen bag there is no packing list and the button says "Eintragen" (review 03.12., finding 14)', () => {
     const plan = planPackingList({
       trip: mallorca,
       bagIds: [],
@@ -308,8 +308,8 @@ describe('Packliste: creating', () => {
       newId: idGenerator(),
     });
     expect(plan).toEqual({ listBags: [], items: [] });
-    expect(saveLabel(0)).toBe('Speichern');
-    expect(saveLabel(1)).toBe('Speichern · 1 Packstück');
+    expect(saveLabel(0)).toBe('Eintragen');
+    expect(saveLabel(1)).toBe('Eintragen · 1 Packstück');
   });
 
   it('AC-009: one trip of Enrico and Vera gets one list with every chosen bag, also one "für" Nadja', () => {

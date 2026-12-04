@@ -1,3 +1,4 @@
+import { isMapsLink, parseMapsLink } from './maps-link';
 import { visitsOf, type Visits } from './meal-plan';
 import { normalizeText } from './text';
 import type { Activity, GeoPoint, ISODate, MealPlanEntry, Restaurant } from './types';
@@ -69,6 +70,22 @@ export function routeOpening(
   // The same destination as the website link: coordinates, else the encoded name and address.
   const destination = url.slice(url.indexOf('destination=') + 'destination='.length);
   return { kind: 'app-scheme', url: `comgooglemaps://?daddr=${destination}`, fallback: url };
+}
+
+/**
+ * The opening for a stored or found map link, the place itself and no route (spec 0069, REQ-014):
+ * like `routeOpening` only the map app opens in the installed iPhone app. `comgooglemapsurl:` takes
+ * a Google Maps address as it is. Anything that is no map link opens in a new tab.
+ */
+export function mapsOpening(url: string, environment: { installedIosApp: boolean }): RouteOpening {
+  const provider =
+    environment.installedIosApp && isMapsLink(url) ? parseMapsLink(url)?.provider : undefined;
+  const address = url.trim().replace(/^https?:\/\//i, '');
+  if (provider === 'google')
+    return { kind: 'app-scheme', url: `comgooglemapsurl://${address}`, fallback: url };
+  if (provider === 'apple')
+    return { kind: 'app-scheme', url: `maps://${address.replace(/^[^/?#]+\/?/, '')}` };
+  return { kind: 'new-tab', url };
 }
 
 /**

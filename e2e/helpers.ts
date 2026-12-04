@@ -532,7 +532,7 @@ export async function setNetwork(context: BrowserContext, online: boolean): Prom
 // ---------- Edge function stubs (no Foundry in the normal run) ----------
 
 /** The request body the app sent to an edge function. */
-function requestBody(route: Route): Record<string, unknown> {
+export function requestBody(route: Route): Record<string, unknown> {
   const body: unknown = route.request().postDataJSON();
   return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
 }
@@ -544,7 +544,7 @@ const CORS = {
 };
 
 /** Answers an edge function call with a reply that must match the core contract. */
-async function fulfilFunction(route: Route, status: number, body: unknown): Promise<void> {
+export async function fulfilFunction(route: Route, status: number, body: unknown): Promise<void> {
   if (route.request().method() === 'OPTIONS') {
     await route.fulfill({ status: 204, headers: CORS });
     return;
@@ -659,6 +659,18 @@ async function stubEdgeFunctions(context: BrowserContext): Promise<void> {
   );
   await context.route('**/functions/v1/fetch-video*', (route) =>
     fulfilError(route, 'video_unavailable'),
+  );
+  // Spec 0078: every start and every opened agent asks; here everything is current.
+  await context.route('**/functions/v1/search-embeddings', (route) =>
+    fulfilFunction(route, 200, {
+      total: 1,
+      current: 1,
+      open: 0,
+      running: 0,
+      failed: 0,
+      lastError: null,
+      embedded: 0,
+    }),
   );
   // The paid services (images, drafts, web search) never run from a walk-through: a test that
   // needs one answers it with its own `page.route`, which goes first. Anything else gets "KI nicht
@@ -960,6 +972,14 @@ values (${literal(id)}, ${literal(input.householdId)}, ${literal(`conv_e2e${id.r
 /** Deletes a chat reference as postgres, as ai-agent's delete would (with its tombstone). */
 export function deleteAiChatRow(id: string): void {
   sql(`delete from public.ai_chats where id = ${literal(id)};`);
+}
+
+/**
+ * Forgets the log of deleted chats of a test's own household (their conversations never were in
+ * Foundry), so `deleteTestHousehold` may delete it: `delete_household` waits for that log.
+ */
+export function forgetAiChatDeletions(householdId: string): void {
+  sql(`delete from private.ai_chat_deletions where household_id = ${literal(householdId)};`);
 }
 
 /** Deletes an account as postgres (profile and memberships go with it). */

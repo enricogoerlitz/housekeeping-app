@@ -37,6 +37,7 @@ import {
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
+import { Fragment } from 'react';
 import { View } from 'react-native';
 
 import { stripeWho } from '@/features/calendar/calendar-data';
@@ -75,6 +76,16 @@ export function TripsScreen() {
   const stripes = tripStripes(trips, members);
   const period = parseTripPeriod(address.params.zeitraum);
   const sections = tripListSections(stripes, today, period);
+  // Without anything to come, "Kommend" says so in its place: after "Aktuell", before the past.
+  const nothingUpcomingAt =
+    period === undefined && !sections.some((section) => section.key === 'upcoming')
+      ? sections.filter((section) => section.key === 'current').length
+      : -1;
+  const noUpcoming = (
+    <Section title="Kommend" testID="trips-upcoming">
+      <Text color="muted">Nichts geplant.</Text>
+    </Section>
+  );
   const periodOptions = tripPeriodOptions(stripes);
   const choosePeriod = (value: string) =>
     address.replace({ zeitraum: value === ALL_PERIODS ? undefined : value });
@@ -193,27 +204,23 @@ export function TripsScreen() {
               />
             </EmptyState>
           ) : null}
-          {period === undefined && !sections.some((section) => section.key === 'upcoming') ? (
-            <Section title="Kommend" testID="trips-upcoming">
-              <Text color="muted">Nichts geplant.</Text>
-            </Section>
-          ) : null}
-          {sections.map((section) => (
-            <Section
-              key={section.key}
-              title={section.title}
-              testID={section.key === 'upcoming' ? 'trips-upcoming' : 'trips-past'}
-            >
-              {section.months.map((month) => (
-                <View key={month.key} testID={`trips-month-${month.key}`}>
-                  <GroupLabel>{month.title}</GroupLabel>
-                  <List testID={section.key === 'upcoming' ? `trips-list-${month.key}` : undefined}>
-                    {month.stripes.map(row)}
-                  </List>
-                </View>
-              ))}
-            </Section>
+          {sections.map((section, index) => (
+            <Fragment key={section.key}>
+              {/* "Kommend" stands after "Aktuell", also with nothing planned (finding 45). */}
+              {index === nothingUpcomingAt ? noUpcoming : null}
+              <Section title={section.title} testID={`trips-${section.key}`}>
+                {section.months.map((month) => (
+                  <View key={month.key} testID={`trips-month-${month.key}`}>
+                    <GroupLabel>{month.title}</GroupLabel>
+                    <List testID={section.key === 'past' ? undefined : `trips-list-${month.key}`}>
+                      {month.stripes.map(row)}
+                    </List>
+                  </View>
+                ))}
+              </Section>
+            </Fragment>
           ))}
+          {nothingUpcomingAt === sections.length ? noUpcoming : null}
         </>
       )}
       {creating ? <TripSheet onClose={() => address.close({ fenster: undefined })} /> : null}

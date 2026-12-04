@@ -25,20 +25,83 @@ const copies = [
     source: 'packages/core/src/agent-proposals.ts',
     target: 'supabase/functions/_shared/agent-proposals.gen.ts',
     allowedImports: ['zod'],
+    siblings: {
+      './agent-changes': './agent-changes.gen.ts',
+      './agent-rhythm': './agent-rhythm.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/agent-survey.ts',
+    target: 'supabase/functions/_shared/agent-survey.gen.ts',
+    allowedImports: ['zod'],
+  },
+  {
+    source: 'packages/core/src/agent-search.ts',
+    target: 'supabase/functions/_shared/agent-search.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './ai-contract': './contract.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/agent-shield.ts',
+    target: 'supabase/functions/_shared/agent-shield.gen.ts',
+    allowedImports: [],
+  },
+  {
+    source: 'packages/core/src/text.ts',
+    target: 'supabase/functions/_shared/text.gen.ts',
+    allowedImports: [],
+  },
+  {
+    source: 'packages/core/src/agent-handover.ts',
+    target: 'supabase/functions/_shared/agent-handover.gen.ts',
+    allowedImports: ['zod'],
+    siblings: {
+      './agent-proposals': './agent-proposals.gen.ts',
+      './agent-shield': './agent-shield.gen.ts',
+      './agent-survey': './agent-survey.gen.ts',
+      './text': './text.gen.ts',
+    },
   },
   {
     source: 'packages/core/src/ai-agent.ts',
     target: 'supabase/functions/_shared/ai-agent.gen.ts',
     allowedImports: ['zod'],
-    // Spec 0067: the agent's contract uses two other copies; Deno imports them by their file.
+    // Spec 0067: the agent's contract uses other copies; Deno imports them by their file.
     siblings: {
+      './agent-handover': './agent-handover.gen.ts',
       './agent-proposals': './agent-proposals.gen.ts',
+      './agent-search': './agent-search.gen.ts',
+      './agent-shield': './agent-shield.gen.ts',
+      './agent-survey': './agent-survey.gen.ts',
       './ai-contract': './contract.gen.ts',
     },
   },
   {
+    source: 'packages/core/src/agent-rhythm.ts',
+    target: 'supabase/functions/_shared/agent-rhythm.gen.ts',
+    allowedImports: [],
+  },
+  {
+    source: 'packages/core/src/agent-changes.ts',
+    target: 'supabase/functions/_shared/agent-changes.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
+  },
+  {
     source: 'packages/core/src/agent-tools.ts',
     target: 'supabase/functions/_shared/agent-tools.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/agent-household-search.ts',
+    target: 'supabase/functions/_shared/agent-household-search.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './agent-tools': './agent-tools.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/search-index.ts',
+    target: 'supabase/functions/_shared/search-index.gen.ts',
     allowedImports: ['zod'],
   },
   {

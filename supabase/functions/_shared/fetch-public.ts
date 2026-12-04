@@ -25,6 +25,8 @@ export type PublicFetchFailure =
 export class PublicFetchError extends Error {
   /** The checked address the failure happened at (after redirects), if one was reached. */
   url?: string;
+  /** The HTTP status of an `http_status` failure. */
+  status?: number;
 
   constructor(readonly reason: PublicFetchFailure) {
     super(reason);
@@ -333,7 +335,9 @@ export async function fetchPublic(
       }
       if (response.status < 200 || response.status > 299) {
         void response.body?.cancel().catch(() => undefined);
-        throw fail('http_status');
+        const error = fail('http_status');
+        error.status = response.status;
+        throw error;
       }
       const contentType = mediaType(response.headers.get('content-type'));
       if (!accepted(contentType, options.contentTypes)) {

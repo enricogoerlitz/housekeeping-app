@@ -10,6 +10,7 @@ import {
   createSseParser,
   type AgentLoadReply,
   type AgentPlace,
+  type AgentSearchNote,
   type AgentStreamEvent,
   type Id,
 } from '@housekeeping/core';
@@ -97,6 +98,8 @@ export async function sendAgentMessage(
     badges?: readonly AgentBadgeSlug[];
     /** Spec 0067: photos (JPEG) and PDF files, prepared by the app. */
     attachments?: readonly AgentAttachment[];
+    /** Spec 0069, REQ-005: the notes of the searches without the agent. */
+    searches?: readonly AgentSearchNote[];
     /** Preview feedback 28.11.: the person's n-th message is edited; it and the rest go. */
     editFrom?: number;
     /** Spec 0069, REQ-028: `editFrom` counts from this message of hers. */
@@ -124,9 +127,12 @@ export async function sendAgentMessage(
             timeZone: deviceTimeZone(),
             badges: [...(input.badges ?? [])],
             attachments: [...(input.attachments ?? [])],
+            searches: [...(input.searches ?? [])],
+            surveys: true,
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
             ...(input.editBase ? { editBase: input.editBase } : {}),
             ...(input.regenerate ? { regenerate: true as const } : {}),
+            full: true,
           },
           signal,
         );

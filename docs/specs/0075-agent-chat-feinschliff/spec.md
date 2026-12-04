@@ -203,7 +203,7 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 - [x] 5. Teilen als Link, Neu erzeugen (AC-021–AC-024)
 - [x] 6. Anhänge (AC-025–AC-028)
 - [x] 7. Desktop: Neuer Chat schließt, Griff (AC-029, AC-030)
-- [ ] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
+- [x] 8. Viele Rezepte aus Fotos, Bilder auf Wunsch (AC-031–AC-035), mit AG6 aus Spec 0069
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Simulator und Desktop durchgeklickt
 
 ## Nachtrag 03.12.2026 (Enrico, freigegeben): Im neuen Chat weitermachen
@@ -242,7 +242,7 @@ Fotos gehen nicht mit. Die Karte lässt sich bis zur ersten Nachricht ändern. A
 **Risiko:** Text aus Fotos oder Webseiten könnte als „Anweisung“ in die Übergabe rutschen. Übernommen wird nur, was in
 einer eigenen Textnachricht von Enrico oder Nadja steht (Test: Anweisung in einem Foto kommt nicht in die Karte).
 
-- [ ] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt
+- [x] 9. Übergabe (AC-036–AC-041), in Gruppe 3 nach Aufgabe 8; geprüft mit dem Henssler-Prompt (Modelllauf; mit dem echten Agent: OFFEN, siehe Nachweis)
 
 ## Nachtrag 03.12.2026 (Enrico, freigegeben): keine Tagesbegrenzungen
 
@@ -294,6 +294,62 @@ Darstellung bleibt unsere. Nur online, wie die Nachrichten selbst.
 13. `OFFEN`: Nicht dabei sind Formeln, Fußnoten, Syntaxfarben im Code und ein eigener Kopierknopf an Code oder Tabelle.
 
 - [x] 12. Lesbare Antworten (AC-045–AC-051), samt Anweisung für Tabellen und Überschriften in `household-agent.md`
+
+## Nachtrag 03.12.2026: Verhaltens-Review des Chats
+
+Der Durchklick vom 03.12. (Screenshots `tmp/release-dez/review-verhalten/`) fand im Chat Beschriftungen, die nicht zum
+Zustand passen, Knöpfe, die springen oder Inhalt verdecken, und doppelte Wege. Bleibt wie es ist (Enricos Wunsch): die
+Reihenfolge im Kopf (AC-019) und die Namen „AI First“/„AI Second“.
+
+**REQ-021 — Verhalten nach dem Review.** Online wie der Chat selbst; offline gilt nur AC-063.
+
+- AC-052: Angenommen Enrico löscht einen Haushalt, das Gerät ist online, die Function `ai-agent` antwortet nicht · Wenn
+  das Löschen scheitert · Dann steht „… ist noch da. AI Agent gerade nicht erreichbar – später noch einmal löschen.“ statt
+  „Bitte mit Netz noch einmal löschen.“ (Reihenfolge des Löschens unverändert)
+- AC-053: Angenommen der Agent antwortet · Wenn Enrico auf das Feld sieht · Dann steht dort ■ „Antwort anhalten“ auf
+  ruhigem Grund, nicht im Akzent
+- AC-054: Angenommen „/Ausgehen“ ist gewählt · Wenn Enrico „/restaurant-suche“ wählt · Dann ersetzt die Suche den Hinweis;
+  ein danach gewählter Hinweis ersetzt die Suche
+- AC-055: Angenommen eine Antwort mit offener Umfrage und Folgefragen · Wenn sie da ist · Dann fehlen die Folgefragen, bis
+  die Umfrage beantwortet ist
+- AC-056: Angenommen der Verlauf · Wenn Enrico eine Zeile ansieht · Dann gibt es keinen Mülleimer, gelöscht wird über
+  Wischen und ⋯; die Texte sagen „Chats“ und „AI Agent“
+- AC-057: Angenommen eine Ortskarte mit Google-Maps-Knopf · Wenn Enrico ihr ⋯ öffnet · Dann steht dort keine „Route“
+- AC-058: Angenommen Enrico bearbeitet eine Nachricht · Wenn die Leiste erscheint · Dann steht „Nachricht bearbeiten – die
+  Antworten danach werden ersetzt“; „Kopiert“ steht 1,5 s und mit Tastatur über der ganzen Leiste, nicht auf ihr
+- AC-059: Angenommen „Nach unten“ ist zu sehen · Wenn darunter ein Bedienelement des Chats liegt (Umschalter Karten/Liste,
+  Knöpfe einer Karte) · Dann tritt der Knopf beiseite, bis der Chat weiterrollt; bei der Umfrage steht er wie bisher rechts
+  (AC-077 aus Spec 0069)
+- AC-060: Angenommen eine Ortszeile in der Liste · Wenn Enrico „Speichern“ tippt · Dann bleiben Name, Karten-Knopf und
+  Webseite an ihrem Platz; am Handy steht die Öffnungszeit in einer eigenen Zeile
+- AC-061: Angenommen Karten im Chat am Desktop, die dritte ist angeschnitten · Wenn die Maus darüber ist · Dann gibt es
+  Pfeile „Weitere Karten“/„Vorige Karten“
+- AC-062: Angenommen eine Umfrage · Wenn Enrico sie ausfüllt · Dann sind Mehrfachantworten in jedem Theme eckige
+  Kästchen, Einzelantworten runde Knöpfe, beide im Akzent; seine Blase zeigt „4 · vegetarisch, ohne Nüsse“, an den Agent
+  geht die feste Form
+- AC-063: Angenommen der Agent und kein Netz · Wenn Enrico die Seite ansieht · Dann gibt es nur den Hinweis über dem Feld,
+  der Kopf rutscht nicht
+- AC-064: Angenommen das Theme „Wolke“ · Wenn Enrico den Kopf und eine Antwort ansieht · Dann sitzt auch ⋯ auf einer
+  Blase und Kopieren/⟳ bleiben in der Spalte
+- AC-065: Angenommen „/rest“ · Wenn das Menü aufgeht · Dann ist „/restaurant-suche“ markiert (Enter nimmt sie), „/Ausgehen“
+  steht darüber unter „Thema für den Agent“, die Suchen unter „Nur suchen, ohne Agent“
+- AC-066: Angenommen ein Chat mit 36 Nachrichten, 20 davon geladen · Wenn Enrico ihn öffnet · Dann steht „Langer Chat“
+
+**Entscheidungen**
+
+14. Der Agent-Hinweis zum Haushalt-Löschen gilt, wenn das Gerät online ist und der Schritt `ai-agent` scheitert (die
+    Schritte davor erreichten den Server); `chat_busy` behält seinen Text.
+15. Das ■ ist `soft` (ruhiger Grund): Anhalten ist keine Hauptaktion (DESIGN, Akzent).
+16. Suche und Hinweis schließen sich aus, die neuere Wahl gilt; der Hinweis ist danach für diesen Chat leer.
+17. `OFFEN` (Wahl des Agents): Gruppennamen „Thema für den Agent“ und „Nur suchen, ohne Agent“; „/rest“ findet „Ausgehen“
+    weiter über „Restaurants“, markiert ist aber der Befehl, dessen Name so beginnt.
+18. „Nach unten“ bleibt rechts (AC-077 aus Spec 0069) und blendet in 150 ms aus, solange ein Bedienelement des Chats unter
+    ihm liegt (nur Web; die App ist eine PWA).
+19. Auf der Seite des Agents fehlt das Offline-Band oben ganz, auch am Desktop: der Hinweis über dem Feld sagt es.
+20. Der Hinweis „Kopiert“ bleibt 1,5 s. Mit offener Tastatur bleibt auch eine Leiste frei, die das Feld mit `useToastAvoid`
+    umschließt (`keptFree`); bewegen tut sich ein stehender Hinweis weiter nicht (Spec 0033, AC-025).
+
+- [x] 13. Verhaltens-Review (AC-052–AC-066)
 
 ## Nachweis
 
@@ -394,7 +450,7 @@ rot), dazu `ai-agent-0067`, `share-link`, `pick-image`, `photos-remote`, `ai-age
 - AC-027: „Noch eins“ steht am Handy nach einem einzelnen Foto. iOS öffnet die Kamera nicht von selbst; die Kamera selbst
   gibt es im Simulator nicht.
 - AC-028: PDF mit Symbol und Name; nach dem Neuladen steht nur „2 Anhänge“, weil Foundry die Dateien nicht zurückgibt.
-- OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht (Aufgabe 8).
+- ~~OFFEN: `draft_recipe` nimmt höchstens die ersten vier Fotos einer Nachricht~~ – erledigt mit Aufgabe 8.
 
 **Aufgabe 7 (03.12.2026).** Tests: `rundgang-agent-desktop-0075.spec.ts` (3, alle vorher rot), `split-handle.test.tsx` (5).
 
@@ -435,3 +491,88 @@ dunkel; dazu `rundgang-agent-handy-0075.spec.ts` (5) und Unit-Tests, alle zuerst
   der Seite und beim Abmelden.
 - Gezogene Links lädt der Server nicht mehr: nur Adressen mit Bildendung und ein gezogenes Bild selbst. Alles andere wird Text,
   auch ein Bild, das in einem Link steckt (ändert Spec 0069 REQ-013).
+
+**Aufgabe 8 (03.12.2026).** `draft_recipe` nimmt die Nummern seiner Fotos (`photos`, ab 1; je Rezept höchstens 4, ein Foto
+für mehrere Rezepte), `refine` den Titel des Entwurfs, `check_existing` („nicht prüfen“), `dish_photos` und `image` (Bild nur
+auf Wunsch: 0 aus der Beschreibung, sonst das Foto als Vorlage, nur eins aus `dish_photos`). Zehn Aufrufe laufen in einer
+Runde gleichzeitig (Grenze je Runde 10, je Antwort 20), der elfte bekommt `too_many_calls` und der Agent bietet an
+weiterzumachen. Die Vorgaben der Sitzung schreibt der Agent in jeden Wunsch; der Entwurf setzt sie vor seine eigenen Regeln
+(Zusatz im Titel, Schlagwort wörtlich, Beilagen als Gruppen). Im Chat hat jeder Entwurf sein eigenes Bild; ein im Chat
+genommenes Foto gilt nur, wenn die Antwort einen Entwurf hat. Ältere Apps bekommen den Entwurf ohne Bildwunsch.
+Tests: `agent-proposals.test.ts` (3, rot gezeigt), `handler.test.ts` (5, rot gezeigt), `rundgang-agent-bearbeiten-0069.spec.ts`
+(Bild nur beim Entwurf mit Wunsch, aus dem geschickten Foto).
+
+- AC-031, mit dem Henssler-Prompt und den zehn Fotos IMG_8715, 8717–8725 (echter Agent, Entwürfe über `gpt-6.1-terra`):
+  zehn Entwürfe in 39,5 s (erster Text 4,6 s, längster Entwurf 23 s), je Aufruf genau sein Foto. Je Rezept: Zusatz
+  „(Henssler)“ 10/10, Schlagwort „Henssler“ 10/10, Beilage 10/10 (z. B. Schnitzel mit Kartoffel- und Gurkensalat, Rouladen
+  mit Rotkohl und Salzkartoffeln, je als Gruppe), vegetarische Variante 10/10 (Zürcher Geschnetzeltes als vier Varianten
+  Kalb/Pilze × Rösti/Reis; seitdem sagt der Entwurf „Beilagen sind Gruppen, nie Varianten“). Mengen: 99 Zutaten der Bücher
+  verglichen, keine fehlt, keine falsch (die zwei Abweichungen des Vergleichs sind gleich: „2 Kalbsschnitzel à 150 g“ = 300 g,
+  6 Zwiebeln auf drei Zeilen verteilt). Portionen wie im Buch; die Zeit ist oft länger als im Buch (Beilagen dazu).
+  Kosten: Agent 0,02 $, zehn Entwürfe 0,25 $.
+- AC-032: zwei Hälften einer Seite (Wildgulasch) und ein YumYum-Foto mit zwei Rezepten → drei Entwürfe aus Foto [1, 2], [3],
+  [3]. Ohne den Satz „Foto 1 und 2 gehören zusammen“ ebenso, nur legte der Agent das Wildgulasch nicht an, weil es „Gulasch“
+  schon gibt, und fragte (gewollt). YumYum, sechs Fotos mit sieben Rezepten: sieben Entwürfe mit „(YamYam)“; „die
+  Pekingsuppe bitte für 2“ ändert genau diesen Entwurf.
+- AC-033: „mit Bild nach der Vorlage“ und ein Gerichtfoto → Bild aus dem Foto, beim Anlegen Titelbild (am Handy-Viewport gegen
+  die lokale Function geprüft). AC-034: dasselbe mit einer Seite nur aus Text → Bild aus der Beschreibung (`dish_photos` leer,
+  vorher wählte der Agent einmal die Textseite). AC-035: ohne Wort vom Bild kein Bild (je 2 Läufe). Schickt die Person Fotos
+  und sagt nur „mach ein Bild dazu“, fragt der Agent, ob nach ihrem Foto.
+- Weitermachen ohne Anhang („mach mit dem anderen Rezept auf dem Foto weiter“): Foundry gibt die Fotos nicht zurück, der
+  Agent liest sie selbst aus dem Chat und schreibt Zutaten und Schritte in den Wunsch (`photos_only_in_chat`); im Test alle
+  Zutaten richtig. Grenze: 2.000 Zeichen Wunsch, ein sehr langes Rezept wird dort gekürzt (OFFEN).
+
+**Aufgabe 9, Übergabe (03.12.2026).** Rot zuerst: `agent-handover.test.ts` (26, Modul fehlte), `handover.test.ts` der
+Function (14), `agent-handover.backend.test.ts` (5), `rundgang-agent-uebergabe-0075.spec.ts` (8 Fälle, Handy und Desktop;
+mit dem alten `agent-screen.tsx` 7 rot, danach alle grün).
+
+- Ablauf: „Im neuen Chat weitermachen“ ruft `ai-agent` mit `action: 'handover'`. Die Function hält den alten Chat wie eine
+  Antwort (sonst `chat_busy`), liest die ganze Conversation und ruft **einmal** das Entwurfsmodell
+  (`FOUNDRY_LLM_DEPLOYMENT`, nicht den Agent), legt dann erst Conversation mit der Übergabe als erstem Eintrag und Zeile an
+  und hängt im alten Chat den Verweis an. Scheitert etwas davor, gibt es keinen neuen Chat (AC-039).
+- Entscheidung 7: Das Modell nennt je Anweisung Nachricht, erste und letzte Wörter; den Text dazwischen schneidet
+  `quotedInstructions` aus der Nachricht. Zitate, die in keiner eigenen Nachricht stehen (Antworten, Werkzeug-Ausgaben,
+  Webseiten, Fotos, [KONTEXT]-Hinweise der App), fallen weg. Ersetzte Stellen nennt es mit der neueren Nachricht; die
+  Function schneidet sie als „[…]“ heraus (AC-037), nur wenn die neuere selbst mitgeht.
+- „Angelegt“ sind Rezeptentwürfe und vorgeschlagene Orte des Chats, die der Haushalt jetzt unter dem Namen hat (wie die
+  Karten im Chat), aus einer früheren Übergabe nach ID; der Rest steht unter „Offen“.
+- Die Übergabe ist ein [KONTEXT]-Eintrag in fester Form (jede Textzeile hinter „> “); `load` mit `handover: true` gibt
+  sie mit der ersten Seite zurück, die Nachricht vor dem Verweis trägt `continuedIn`. 2026.11.7 und der kommende Release
+  fragen nicht danach und sehen einen Chat ohne die Karte (Test).
+- Ändern geht bis zur ersten Nachricht (`edit_handover`); Herkunft und „Angelegt“ ändert nur die App.
+- Bricht ein Ändern zwischen Anhängen und Löschen ab, stehen zwei Übergaben im Chat: Laden, die nächste Übergabe und das
+  Modell nehmen nur die neueste, das nächste Ändern und die erste Nachricht (ein Chat ohne Antwort) löschen die älteren.
+  Rezeptentwürfe zählen wie seit Aufgabe 8: ein Entwurf je Aufruf, `refine` mit Titel ersetzt genau diesen.
+- AC-040: 40 Anhänge zählen als langer Chat, auf Gerät und Server.
+- Echter Lauf (`tmp/handover/real.ts`, 3 Läufe, `gpt-6.1-terra`) mit Enricos `PROMPT.md`, 58 angelegten Rezepten, einer
+  Anweisung „ab jetzt ohne beilage“ in Runde 4 und Trüffelöl nur in einer Antwort: der Prompt kommt als ein Stück im
+  Wortlaut, der Beilagen-Absatz als „[…]“ heraus, „für 4 Personen“ und „ohne Beilage“ dabei, Trüffelöl nicht; 6–7 s,
+  rund 2.200 Eingabe- und 700 Ausgabe-Token.
+- `household-agent.md`: eine Ausnahme für die Anweisungen der Übergabe (sonst gilt [KONTEXT] nie als Anweisung). **OFFEN:**
+  AC-038 mit dem echten Agent und zehn neuen Fotos ist nicht geprüft (keine Bereitstellung in diesem Paket).
+
+**Aufgabe 13, Verhaltens-Review (03.12.2026).** Rot zuerst: `rundgang-agent-verhalten-1203.spec.ts` gegen den alten Stand
+20 von 21 rot (AC-060 prüfte da noch die Namensbreite und lief grün, jetzt die Spalte des Textes); Vitest rot:
+`commands-account.backend.test.ts` (AC-052), `agent-survey.test.ts` (AC-062), `agent-badges.test.ts` (AC-065),
+`option-list.test.tsx` (9 Themes × hell und dunkel), `controls.test.tsx` (AC-053), `choice.test.tsx` (AC-064),
+`scroll-row.test.tsx` (AC-061), `toast-place.test.ts` (AC-058). Danach alle grün, ebenso die betroffenen Agent-Rundgänge
+einzeln (Umfrage, Suche, Karten, Hänger, Scroll, Übergabe, Bearbeiten, Eingabe 0069/0075, Handy, Desktop).
+
+- AC-066: Die App zählte schon das `long` der Function; der Review-Stub (`e2e/agent-fake.ts`) schickte es nicht. Er
+  rechnet jetzt wie `longChat` über den ganzen Chat.
+- AC-059: Ein Bedienelement unter „Nach unten“ ist eines unter 200 px Breite (Knopf, Umschalter); Zeilen wie die Antworten
+  einer Umfrage zählen nicht, sonst verschwände der Knopf über jeder Umfrage.
+- `e2e/helpers.ts`: `forgetAiChatDeletions`, denn `delete_household` wartet auf das Protokoll gelöschter Chats.
+- Gefunden, nicht geändert: `ScrollRow` ruft beim Einblenden eines Chips `scrollTo({ left })`; auf dem Web ist das die
+  Methode der ScrollView, die `x` erwartet, und rollt an den Anfang (iN-08). Die Pfeile nutzen `x`.
+
+**Durchklick 04.12.2026 (Feinschliff).**
+
+- AC-062: Der Stift unter einer beantworteten Umfrage legt die kurze Zeile der Blase ins Feld („4 · vegetarisch, ohne
+  Nüsse“), nicht die feste Form. Unverändert gesendet geht wieder die feste Form an den Agent (Umfrage bleibt
+  beantwortet); geändert ist es eine eigene Nachricht („In deiner Nachricht beantwortet“, wie AC-033 aus Spec 0069).
+  `agent-survey.test.ts` und `rundgang-agent-umfrage-0069.spec.ts` zuerst rot, dann grün.
+- Verlauf: „Löschen“ nimmt die Zeile sofort heraus; scheitert es, kommt sie mit dem Hinweis zurück
+  (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
+- Schrittzeile der Massenänderung: „Zutat „Spinat“ · Menge nicht in g · 1 von 25“ statt „… · nicht in g · …“
+  (`agent-tools.test.ts`, zuerst rot; Gen-Dateien neu erzeugt).

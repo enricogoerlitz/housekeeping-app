@@ -15,7 +15,14 @@ import {
   shiftOverview,
   type ISODate,
 } from '@housekeeping/core';
-import { Row, Screen, ScreenHeader, tabSwipe, Text, useBreakpoint } from '@housekeeping/ui';
+import {
+  openKeyboardNow,
+  Row,
+  Screen,
+  ScreenHeader,
+  tabSwipe,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -23,7 +30,6 @@ import { HouseholdLine } from '@/features/household/household-line';
 import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sheet';
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { StartPageActions } from '@/features/shell/profile-button';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { useHandedHousehold } from '@/lib/addressed';
 import { PagePreview, usePageParams } from '@/lib/url-state';
 import { TripWindowHost } from '@/features/trips/trip-window';
@@ -72,16 +78,8 @@ export function TodayScreen() {
   const me = useCurrentMember();
   const household = useHousehold();
   const households = useHouseholdsMap();
-  const online = useOnlineOnly();
   // "+" and "Hinzufügen" of an empty day (spec 0020, REQ-005); one shown day, so not in the address.
   const [adding, setAdding] = useState<AddTarget | undefined>();
-  // Once for the whole page, not per section (spec 0019, REQ-010, AC-029); the disabled buttons
-  // keep it as their hint.
-  const offlineHint = online.hint ? (
-    <Text variant="small" color="warn" testID="today-offline-hint">
-      {online.hint}
-    </Text>
-  ) : null;
   // No day = today, so the page follows the date when the day changes while the app runs.
   const shown = address.params.tag ?? today;
   // Spec 0041: the Termine of the series on the shown day too.
@@ -96,6 +94,8 @@ export function TodayScreen() {
   // The day as a whole: no Tageszeit in the title, "Abend" (else the last) in step 2 (AC-020).
   const presetSlot = addPresetSlot(slots);
   const addTo = (date: ISODate) => {
+    // The search field takes the cursor, with the keyboard of this tap (review 03.12., 18).
+    openKeyboardNow();
     show(date);
     if (presetSlot) setAdding({ date, slotId: presetSlot, slotChosen: false });
   };
@@ -202,7 +202,6 @@ export function TodayScreen() {
             : undefined
         }
       >
-        {offlineHint}
         {isPhone ? null : (
           // In the row below: beside the long title it would break into two lines.
           <Row gap={16}>
@@ -227,7 +226,6 @@ export function TodayScreen() {
 
   return (
     <Screen testID="today-screen" header={header}>
-      {offlineHint}
       <View style={{ flexDirection: 'row', gap: 48, alignItems: 'flex-start' }}>
         <View style={{ flex: 1.6, minWidth: 0 }}>
           {dayStrip}

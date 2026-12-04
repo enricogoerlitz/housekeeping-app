@@ -102,8 +102,9 @@ Prüfen. Offline: nur online (KI).
 auf der Rezeptseite „+ Zutat“; es fügt die Zutat direkt hinzu (wie im Bearbeiten-Modus, mit Rückgängig). Offline:
 offline lesend.
 
-- AC-012: Angenommen „Lasagne“ mit Gruppe „Soße“ · Wenn Enrico darunter „+ Zutat“ → „Oregano“ wählt · Dann steht
-  Oregano in „Soße“, ohne dass der Bearbeiten-Modus geöffnet war
+- AC-012: Angenommen „Lasagne“ mit Gruppe „Soße“ · Wenn Enrico unter der Liste „+ Zutat“ → „Oregano“ wählt und im
+  Fenster die Gruppe „Soße“ · Dann steht Oregano in „Soße“, ohne dass der Bearbeiten-Modus geöffnet war (geändert: Review
+  03.12., Fund 20: ein „+ Zutat“ statt einem je Gruppe)
 
 ### Fotos
 

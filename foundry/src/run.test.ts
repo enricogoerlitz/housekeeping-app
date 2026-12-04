@@ -3,9 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 import {
   AGENT_PROPOSAL_TOOLS,
+  AGENT_SEARCH_TOOLS,
   AGENT_TOOL_NAMES,
   agentProposalParameters,
+  agentSearchParameters,
   agentToolParameters,
+  SURVEY_PARAMETERS,
+  SURVEY_TOOL,
 } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
@@ -175,7 +179,9 @@ describe('agent files', () => {
       'web_search',
       'show_suggestions',
       ...AGENT_TOOL_NAMES,
+      ...AGENT_SEARCH_TOOLS,
       ...AGENT_PROPOSAL_TOOLS,
+      SURVEY_TOOL,
     ]);
     expect(tools.every((tool) => tool.type === 'web_search' || tool.strict === true)).toBe(true);
   });
@@ -190,6 +196,16 @@ describe('agent files', () => {
     }
   });
 
+  it('spec 0078: the YAML carries exactly the search tools of core (agent-household-search.ts)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agents');
+    const tools = loadAgents(dir)[0]?.definition.tools as { name?: string; parameters?: unknown }[];
+    for (const name of AGENT_SEARCH_TOOLS) {
+      expect(tools.find((tool) => tool.name === name)?.parameters, name).toEqual(
+        agentSearchParameters(name),
+      );
+    }
+  });
+
   it('spec 0067, step B: the YAML carries exactly the proposal tools of core (agent-proposals.ts)', () => {
     const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agents');
     const tools = loadAgents(dir)[0]?.definition.tools as { name?: string; parameters?: unknown }[];
@@ -198,6 +214,12 @@ describe('agent files', () => {
         agentProposalParameters(name),
       );
     }
+  });
+
+  it('spec 0069, AC-032: the YAML carries exactly the survey tool of core (agent-survey.ts)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agents');
+    const tools = loadAgents(dir)[0]?.definition.tools as { name?: string; parameters?: unknown }[];
+    expect(tools.find((tool) => tool.name === SURVEY_TOOL)?.parameters).toEqual(SURVEY_PARAMETERS);
   });
 
   it('refuses an unknown key, a bad name and missing instructions', () => {

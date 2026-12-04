@@ -19,6 +19,18 @@ export function scrollFade(row: { offset: number; content: number; view: number 
   };
 }
 
+/**
+ * Where an arrow of the row scrolls to (review 03.12.): most of a frame on or back, so the item cut
+ * at the edge stands whole afterwards; never past either end.
+ */
+export function pageOffset(
+  row: { offset: number; content: number; view: number },
+  direction: 1 | -1,
+): number {
+  const next = row.offset + direction * Math.round(row.view * 0.8);
+  return Math.max(0, Math.min(next, row.content - row.view));
+}
+
 /** The CSS mask for those edges; undefined when nothing fades. */
 export function scrollFadeMask(fade: ScrollFade): string | undefined {
   if (!fade.start && !fade.end) return undefined;

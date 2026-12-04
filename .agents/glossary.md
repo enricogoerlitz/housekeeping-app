@@ -1355,6 +1355,15 @@ gespeichert, bevor die Person „Speichern“ tippt.
 - **Nicht verwenden:** Google-Suche, Internetsuche, KI-Suche (das ist die Suche in den eigenen
   Rezepten, Spec 0003)
 
+### Einbettung
+
+Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des AI Agent festhält (Spec 0078,
+ADR-0022). Reine Ableitung aus dem Text des Eintrags; veraltet, sobald sich der Text ändert, dann wird sie „nachgezogen“.
+In der App heißt das „in der Suche“ oder „wird vorbereitet“.
+
+- **Im Code:** `private.search_embeddings`, `search-embeddings` (Edge Function), `catchUpEmbeddings`, `SearchIndexReply`
+- **Nicht verwenden:** Index, Embedding (in der Oberfläche)
+
 ### KI-Agent
 
 Die eigene Seite „Agent“ (Spec 0066; seit Spec 0067 der Housekeeping-Agent): Nachricht, Badges,
@@ -1367,6 +1376,14 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
 - **Im Code:** `AgentScreen`, `ai-agent` (Edge Function), `household-agent` (Foundry),
   `agent-tools.ts` (Werkzeuge), `features.aiAgent`
 - **Nicht verwenden:** KI-Chat (Name des PoC), Assistent (das ist Spec 0003), Chatbot
+
+### Slash-Suche
+
+Suche im Web aus dem AI Agent ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
+`/aktivität-suche`. Der Agent erfährt davon nur durch eine Notiz im Kontext der nächsten Nachricht.
+
+- **Im Code:** `AGENT_SEARCHES`, `AgentSearchNote`, `useChatSearches`
+- **Nicht verwenden:** Agent-Suche, Badge (für die Suche)
 
 ### Badge (Agent)
 
@@ -1384,8 +1401,10 @@ Sperre: Passt die Frage nicht dazu, folgt der Agent der Frage (Spec 0067).
 Die Karte eines Vorschlags des Agenten (Spec 0067, REQ-009): je Eintrag eine Zeile aus den Daten des
 Haushalts mit Häkchen, darunter „n übernehmen“ und danach „Rückgängig“. Jeder Eintrag läuft über
 einen Befehl der App; Löschen hat einen eigenen Knopf mit Rückfrage. Der Agent selbst schreibt nie.
+Seit Spec 0069 (REQ-006) ändert ein Eintrag beliebige Felder oder legt mit Feldern neu an; eine lange Karte zeigt
+die ersten zwölf Zeilen und „Alle n zeigen“.
 
-- **Im Code:** `propose_actions`, `AgentProposal`, `AgentAction`, `resolveAction`,
+- **Im Code:** `propose_actions`, `propose_changes`, `CHANGE_FIELDS`, `resolveChange`, `AgentProposal`, `AgentAction`, `resolveAction`,
   `runAgentCommand`, `AgentProposalCard`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
 
@@ -1408,16 +1427,45 @@ Inhalt liegt nur in Foundry; bei uns steht nur der Verweis. Im „Verlauf“ der
   `deleteAgentChat`
 - **Nicht verwenden:** Konversation (außer für die Foundry-Conversation), Recherche (allein), Thread
 
+### Übergabe (Agent)
+
+Was ein langer Recherche-Chat dem neuen Chat mitgibt, in dem er weitergeht („im neuen Chat
+weitermachen“): Aufgabe und Stand, die festen Anweisungen der Person in ihrem Wortlaut, was angelegt
+ist (aus der App) und was offen ist. Steht als einklappbare Karte oben im neuen Chat und lässt sich bis
+zur ersten Nachricht ändern (Spec 0075, REQ-018).
+
+- **Im Code:** `AgentHandover`, `continueInNewChat`, `HandoverCard`, `action: 'handover'`
+- **Nicht verwenden:** Zusammenfassung (das ist nur „Aufgabe und Stand“), Kontext, Verdichten
+
+### App-Hinweis (Agent)
+
+Eine Nachricht der App an den KI-Agent, nicht der Person: die Übergabe, „geht im neuen Chat weiter“,
+die Bitte um eine fehlende Karte, eine vom Schutzfilter zurückgehaltene Seite. Steht in
+`[APP-HINWEIS] … [/APP-HINWEIS]`; nur ihr folgt der Agent. Der `[KONTEXT]`-Block informiert nur. Beide
+Marken werden aus Seiten und Werkzeug-Ergebnissen entfernt (Security-Check Gruppe 3).
+
+- **Im Code:** `APP_NOTE`, `isAppText`, `dataOnly`, `dataOnlyOutput`
+- **Nicht verwenden:** Kontext (das ist der `[KONTEXT]`-Block), Systemnachricht
+
 ### Vorschlagskarte
 
 Ein Ort, den der KI-Agent vorschlägt, als Karte im Karussell unter der Antwort: Foto, Name, Sterne,
-Preis, Art, Öffnungsstatus, warum er passt, „Google Maps“ und „Speichern“. Sterne, Foto und
+Preis, Art, Öffnungsstatus, warum er passt, Google Maps, Webseite und „Speichern“; gespeichert mit
+Herz und ⋯ eines eigenen Eintrags, auch als Zeile einer Liste (Spec 0069). Sterne, Foto und
 Maps-Link kommen aus der Google-Suche (Serper), nie vom Agent. „Speichern“ legt ein Restaurant oder
 eine Aktivität an.
 
 - **Im Code:** `AgentCard`, `PlaceCard`, `show_suggestions` (Funktion des Agents),
   `enrichmentFromHits`
 - **Nicht verwenden:** Treffer (das ist die Websuche), Ergebniskarte
+
+### Umfrage (Agent)
+
+Rückfragen des Agents zum Antippen: höchstens 5 Fragen mit einer oder mehreren Antworten und eigener Angabe. „Absenden“
+schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0069, REQ-027).
+
+- **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
+- **Nicht verwenden:** Formular, Fragebogen, Quiz
 
 ### Bezugspunkt (KI-Agent)
 

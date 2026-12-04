@@ -285,7 +285,7 @@ function LinkSheet(props: {
     <Sheet
       visible
       size="s"
-      title="Link"
+      title={props.index === undefined ? 'Link anlegen' : 'Link bearbeiten'}
       onClose={() =>
         discardFirst(
           url.trim() !== (current?.url ?? '').trim() ||
@@ -296,7 +296,8 @@ function LinkSheet(props: {
       testID="recipe-link-sheet"
       actions={{
         primary: {
-          label: 'Übernehmen',
+          // "Übernehmen" is for proposals of the AI only (review 03.12., finding 14).
+          label: props.index === undefined ? 'Anlegen' : 'Speichern',
           icon: 'check',
           onPress: apply,
           testID: 'recipe-link-sheet-apply',

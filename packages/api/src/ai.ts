@@ -55,8 +55,11 @@ const MESSAGES: Record<AiErrorReason, string> = {
 
 /** A failed AI call; `message` is the German text for the person. */
 export class AiError extends Error {
-  constructor(readonly reason: AiErrorReason) {
-    super(MESSAGES[reason]);
+  constructor(
+    readonly reason: AiErrorReason,
+    message = MESSAGES[reason],
+  ) {
+    super(message);
     this.name = 'AiError';
   }
 }

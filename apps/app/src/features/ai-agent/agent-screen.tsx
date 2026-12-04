@@ -7,6 +7,7 @@ import {
 import {
   addBadge,
   AGENT_LIMITS,
+  agentSearchOf,
   chatTitle,
   imageAddress,
   imageLink,
@@ -14,6 +15,7 @@ import {
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
+  type AgentSearchSlug,
   type Id,
 } from '@housekeeping/core';
 import {
@@ -66,14 +68,20 @@ import {
   type PickedAttachment,
 } from './agent-attachments';
 import { clearDraftPhoto } from './agent-draft-photo';
+import { ContinuedLink, ContinueHint, HandoverCard, useHandover } from './agent-handover';
 import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
+import { AgentSearchResult } from './agent-search-result';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
+import { surveyReplyLine, surveyReplySent } from './survey-reply';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
+import { SearchIndexLine } from './search-index';
+import { ToBottomButton } from './to-bottom-button';
 import { useAgentChat } from './use-agent-chat';
+import { useChatSearches } from './use-chat-searches';
 
 // Spec 0066 "KI-Agent" (ADR-0018), since spec 0067 the one household agent: its own page — a tab
 // in "KI zuerst", otherwise from ⊞ → "Agent" or ✨ of "Restaurants" and "Aktivitäten" (with the
@@ -167,12 +175,23 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // here, else what her last message of the chat went with.
   const [chosen, setBadges] = useState<AgentBadgeSlug[] | undefined>();
   const badges = chosen ?? chat.turns.findLast((turn) => turn.role === 'user')?.badges ?? [];
+  // Spec 0075, REQ-018: "im neuen Chat weitermachen" takes the command and what stands in the field.
+  const handing = useHandover(chat.chatId, (made) => {
+    setBadges(badges);
+    setOpened(undefined);
+    address.replace({ chat: made });
+  });
+  /** No message goes: the agent answers, or the handover is being written. */
+  const occupied = chat.busy || handing.running;
   const [chatOfBadges, setChatOfBadges] = useState(chat.chatId);
   if (chatOfBadges !== chat.chatId) {
     setChatOfBadges(chat.chatId);
     // Not when the new chat only gets its id.
-    if (chatOfBadges !== undefined) setBadges(undefined);
+    if (chatOfBadges !== undefined && chat.chatId !== handing.made) setBadges(undefined);
   }
+  // Spec 0069, REQ-005: the text goes to the app's web search, not to the agent.
+  const searches = useChatSearches(chat);
+  const [searchCommand, setSearchCommand] = useState<AgentSearchSlug | undefined>();
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   // Preview feedback 28.11.: the turn of the person's message being edited (ChatGPT's way).
   const [editing, setEditing] = useState<number | undefined>();
@@ -228,11 +247,21 @@ function AgentPage(props: { chatId: Id | undefined }) {
     // After the room below the question is laid out.
     requestAnimationFrame(() => pin(exchange.current));
   }, [lastTurn, question, pin, toBottom]);
+  const newestSearch = searches.entries[searches.entries.length - 1];
+  const searchIsLast =
+    newestSearch !== undefined && newestSearch.after === turns[turns.length - 1]?.key;
+  const newestSearchId = newestSearch?.id;
+  useEffect(() => {
+    if (newestSearchId) requestAnimationFrame(() => pin(exchange.current));
+  }, [newestSearchId, pin]);
   // The keyboard opening, or the field growing over the chat (spec 0075, REQ-010), keeps the end in
   // view when the chat stood there (UI review 27.11.).
   const [fieldHeight, setFieldHeight] = useState(0);
+  // Spec 0069, AC-076: with the cursor in a survey the page shows that field (`reveal`), not its end,
+  // and the field below the chat makes room for it without changing its size.
+  const [inSurvey, setInSurvey] = useState(false);
   const keepEnd = useEffectEvent(() => {
-    if (atBottom) toBottom(false);
+    if (atBottom && !inSurvey) toBottom(false);
   });
   useEffect(() => {
     if (keyboard.open) keepEnd();
@@ -259,30 +288,65 @@ function AgentPage(props: { chatId: Id | undefined }) {
 
   const send = (message: string) => {
     const trimmed = message.trim();
-    if ((!trimmed && attachments.length === 0) || chat.busy || preparing) return;
+    if ((!trimmed && attachments.length === 0) || occupied || preparing) return;
     if (online.disabled || trimmed.length > AGENT_LIMITS.message) return;
     const extras = {
       badges,
       attachments: attachments.map((entry) => entry.attachment),
       previews: attachments.map(previewOf),
+      searches: searches.notes(editing !== undefined || lastTurn?.status !== 'done'),
       ...(editing !== undefined ? { editTurn: editing } : {}),
     };
-    chat.send(trimmed, NO_PLACE, extras);
+    const edited = editing !== undefined ? turns[editing] : undefined;
+    const sent =
+      editing !== undefined && edited
+        ? surveyReplySent(turns[editing - 1], edited.text, trimmed)
+        : trimmed;
+    chat.send(sent, NO_PLACE, extras);
     clearInput();
+  };
+  // REQ-027: the answers of a survey; what stands in the field meanwhile stays there.
+  const answerSurvey = (message: string) => {
+    chat.send(message, NO_PLACE, { badges });
+    // The button is gone with the survey: the cursor goes where the next message is written.
+    if (finePointer) input.current?.focus();
+  };
+  /** The composer's text: to the agent, or with a search command to the web search (AC-008). */
+  const submit = () => {
+    if (!searchCommand) {
+      send(text);
+      return;
+    }
+    if (!text.trim() || occupied || online.disabled) return;
+    searches.start(searchCommand, text);
+    setSearchCommand(undefined);
+    setText('');
+    if (!finePointer) input.current?.blur();
   };
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
     value: text,
     onChangeText: setText,
-    onSend: () => send(text),
+    onSend: submit,
   });
+
+  // Review 03.12.: a hint goes to the agent, a search without it: one excludes the other, the newer
+  // choice wins.
+  const chooseBadges = (next: AgentBadgeSlug[]) => {
+    setBadges(next);
+    if (next.length > 0) setSearchCommand(undefined);
+  };
+  const chooseSearch = (slug: AgentSearchSlug | undefined) => {
+    setSearchCommand(slug);
+    if (slug) setBadges([]);
+  };
 
   // AC-005: the badge and the cursor behind it in one tap, so iOS opens the keyboard too. A "/re"
   // typed meanwhile goes as in the slash menu (AC-006, click-through of step A).
   const pickBadge = (slug: AgentBadgeSlug) =>
     focusAfterChange(
       () => {
-        setBadges(addBadge(badges, slug));
+        chooseBadges(addBadge(badges, slug));
         setText((current) => withoutSlash(current, current.length).text);
       },
       () => input.current,
@@ -369,12 +433,19 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const newChat = () => {
     chat.reset();
     clearInput();
+    searches.clear();
+    setSearchCommand(undefined);
     // Spec 0075, AC-029: what was opened belongs to the old chat.
     setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  const openChat = (chatId: Id) => {
+    address.replace({ chat: chatId });
+    if (chatId !== chat.chatId) setBadges(undefined);
+  };
+  const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
   // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -407,7 +478,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
           testID="agent-more"
         />
       ) : null}
-      {chat.chatId || turns.length > 0 ? (
+      {inChat ? (
         narrow ? (
           <IconButton
             icon="message-square-plus"
@@ -448,21 +519,23 @@ function AgentPage(props: { chatId: Id | undefined }) {
       ) : null}
     </View>
   );
-  const inChat = chat.chatId !== undefined || turns.length > 0;
   const header = (
-    <ScreenHeader
-      title="AI Agent"
-      subtitle={
-        inChat
-          ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
-          : undefined
-      }
-      subtitleStays
-      backLabel={showBack && !isPhone ? origin.label : undefined}
-      onBack={showBack && !isPhone ? origin.back : undefined}
-      right={right}
-      testID="agent-title"
-    />
+    <>
+      <ScreenHeader
+        title="AI Agent"
+        subtitle={
+          inChat
+            ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
+            : undefined
+        }
+        subtitleStays
+        backLabel={showBack && !isPhone ? origin.label : undefined}
+        onBack={showBack && !isPhone ? origin.back : undefined}
+        right={right}
+        testID="agent-title"
+      />
+      <SearchIndexLine />
+    </>
   );
 
   // Long-press on a message of the person, or ✎ under the last one: back into the input; sending
@@ -473,7 +546,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
     focusAfterChange(
       () => {
         setEditing(index);
-        setText(turn.text);
+        // Spec 0075, AC-062: an answer to a survey as its bubble shows it.
+        setText(surveyReplyLine(turns[index - 1], turn.text) ?? turn.text);
         setBadges(turn.badges ?? []);
         setAttachments([]);
       },
@@ -496,12 +570,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
     longChat(
       turns.length,
       turns.reduce((sum, turn) => sum + turn.text.length, 0),
+      turns.reduce((sum, turn) => sum + (turn.attachments ?? 0), 0),
     );
   // Preview feedback 28.11.: typing goes on while the agent answers; sending waits for its end
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
   const editable = !disabled && !atLimit;
   const tooLong = text.trim().length > AGENT_LIMITS.message;
-  const ready = (text.trim() !== '' || attachments.length > 0 || dictation.pending) && !tooLong;
+  const ready =
+    (text.trim() !== '' || (attachments.length > 0 && !searchCommand) || dictation.pending) &&
+    !tooLong;
   // The chat runs under the floating field (REQ-010): its hints stand on glass of their own.
   const hasHints =
     disabled ||
@@ -516,7 +593,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
       <View
         ref={field}
         testID="agent-composer-field"
-        pointerEvents="box-none"
+        pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
@@ -527,32 +604,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
           // corners of the installed app (the safe area and its gap, `useBottomInset`).
           paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
           gap: 8,
+          opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
       >
-        {/* REQ-015: back to the end of the chat, floating over its bottom edge. */}
-        {turns.length > 0 && !chatScroll.atBottom ? (
-          <View
-            pointerEvents="box-none"
-            style={{ position: 'absolute', top: -60, left: 0, right: 0, alignItems: 'center' }}
-          >
-            <View
-              style={{
-                borderRadius: 22,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surfaceRaised,
-                boxShadow: theme.colors.shadowRaised,
-              }}
-            >
-              <IconButton
-                icon="arrow-down"
-                label="Nach unten"
-                onPress={() => chatScroll.toBottom()}
-                testID="agent-to-bottom"
-              />
-            </View>
-          </View>
-        ) : null}
+        <ToBottomButton
+          shown={turns.length > 0 && !chatScroll.atBottom}
+          onPress={() => chatScroll.toBottom()}
+        />
         {hasHints ? (
           <View
             style={{
@@ -568,30 +626,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
                 {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
               </Text>
             ) : null}
-            {atLimit ? (
-              <Text variant="small" color="muted" testID="agent-limit-hint">
-                Dieser Chat ist lang geworden – starte einen neuen.
-              </Text>
-            ) : long && !disabled ? (
+            {(atLimit || long) && !disabled ? (
               // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
               // costs less.
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
-                  Langer Chat – ein neuer antwortet schneller und günstiger.
-                </Text>
-                <Button
-                  label="Neuer Chat"
-                  variant="link"
-                  size="sm"
-                  onPress={newChat}
-                  testID="agent-long-new"
-                />
-              </View>
+              <ContinueHint full={atLimit} handing={handing} answering={chat.busy} />
             ) : null}
             {editing !== undefined ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
-                  Nachricht bearbeiten – was danach kam, ersetzt die neue Antwort
+                  Nachricht bearbeiten – die Antworten danach werden ersetzt
                 </Text>
                 <Button
                   label="Abbrechen"
@@ -641,7 +684,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
             if (attachError) setAttachError(undefined);
           }}
           badges={badges}
-          onBadges={setBadges}
+          onBadges={chooseBadges}
+          search={searchCommand}
+          onSearch={chooseSearch}
           attachments={attachments}
           onRemoveAttachment={(key) =>
             setAttachments((current) => current.filter((entry) => entry.key !== key))
@@ -655,24 +700,32 @@ function AgentPage(props: { chatId: Id | undefined }) {
           preparing={preparing}
           dictation={dictation}
           editable={editable}
-          placeholder={inChat ? 'Nachfragen …' : 'Nachricht'}
+          placeholder={
+            searchCommand
+              ? agentSearchOf(searchCommand).placeholder
+              : inChat
+                ? 'Nachfragen …'
+                : 'Nachricht'
+          }
           onSubmit={dictation.send}
           inputRef={input}
           trailing={
             chat.busy ? (
+              // Review 03.12.: ■ like the chat apps, quiet: stopping is no main action.
               <IconButton
-                icon="x"
+                icon="square"
+                iconFilled
                 label="Antwort anhalten"
-                variant="filled"
+                variant="soft"
                 onPress={chat.stop}
                 testID="agent-stop"
               />
             ) : (
               <IconButton
-                icon="send"
-                label="Senden"
+                icon={searchCommand ? 'search' : 'send'}
+                label={searchCommand ? 'Suchen' : 'Senden'}
                 variant="filled"
-                disabled={disabled || preparing || atLimit || !ready}
+                disabled={disabled || preparing || atLimit || handing.running || !ready}
                 hint={disabled ? OFFLINE_AGENT_HINT : undefined}
                 onPress={dictation.send}
                 testID="agent-send"
@@ -731,19 +784,60 @@ function AgentPage(props: { chatId: Id | undefined }) {
               )}
             </View>
           ) : null}
+          {chat.handover ? (
+            <HandoverCard
+              key={chat.chatId}
+              chat={chat}
+              handover={chat.handover}
+              onOpenChat={openChat}
+            />
+          ) : null}
           <AgentMessages
             turns={turns}
             onExchange={(node) => {
               exchange.current = node;
             }}
             // AC-030: a short answer leaves room under it, so its question can stand at the top.
-            roomBelow={live ? chatScroll.room : 0}
+            roomBelow={live || searchIsLast ? chatScroll.room : 0}
+            inserts={[
+              ...turns.flatMap((turn, index) =>
+                turn.continuedIn
+                  ? [
+                      {
+                        key: `continued-${turn.key}`,
+                        after: turn.key,
+                        node: (
+                          <ContinuedLink
+                            chatId={turn.continuedIn}
+                            onOpen={openChat}
+                            testID={`agent-continued-${index}`}
+                          />
+                        ),
+                      },
+                    ]
+                  : [],
+              ),
+              ...searches.entries.map((search, index) => ({
+                key: search.id,
+                after: search.after,
+                node: (
+                  <AgentSearchResult
+                    search={search}
+                    onFound={searches.onFound}
+                    onTaken={searches.onTaken}
+                    testID={`agent-search-${index}`}
+                  />
+                ),
+              })),
+            ]}
             onFollowUp={send}
-            followUpsEnabled={!disabled && !chat.busy && !atLimit}
+            followUpsEnabled={!disabled && !occupied && !atLimit}
+            onAnswer={answerSurvey}
+            onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
-            onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
+            onEdit={!disabled && !occupied && !atLimit ? startEdit : undefined}
             onRetry={
-              !disabled && !chat.busy && !atLimit
+              !disabled && !occupied && !atLimit
                 ? (index) => chat.retry(index, NO_PLACE)
                 : undefined
             }
@@ -756,8 +850,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             activeChatId={chat.chatId}
             onOpen={(chatId) => {
               address.close({ fenster: undefined });
-              address.replace({ chat: chatId });
-              if (chatId !== chat.chatId) setBadges(undefined);
+              openChat(chatId);
             }}
             onDeleted={(chatId) => {
               if (chatId === chat.chatId) newChat();

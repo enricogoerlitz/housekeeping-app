@@ -2,7 +2,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   AgentDeleteReplySchema,
+  AgentHandoverEditReplySchema,
+  AgentHandoverReplySchema,
   AgentLoadReplySchema,
+  SearchIndexReplySchema,
   AgentStatusReplySchema,
   AgentStopReplySchema,
   AiImageReplySchema,
@@ -153,6 +156,8 @@ const AI_IMAGE_TIMEOUT_MS = 55_000;
  * (6 s); a place preview reads the website (6 s) and gives the model 30 s.
  */
 const WEB_SEARCH_TIMEOUT_MS = 30_000;
+/** One pass of `search-embeddings` gives Foundry 25 s (spec 0078). */
+const SEARCH_INDEX_TIMEOUT_MS = 40_000;
 const PLACE_PREVIEW_TIMEOUT_MS = 45_000;
 /**
  * Spec 0043, AC-001: the server reads the page (10 s), loads the video (60 s) and uploads it; the
@@ -167,6 +172,8 @@ const FETCH_VIDEO_TIMEOUT_MS = 90_000;
 const AGENT_START_TIMEOUT_MS = 30_000;
 const AGENT_LOAD_TIMEOUT_MS = 30_000;
 const AGENT_DELETE_TIMEOUT_MS = 90_000;
+/** Spec 0075, REQ-018: one model run over the whole chat, up to 90 s. */
+const AGENT_HANDOVER_TIMEOUT_MS = 120_000;
 const VIDEO_DOWNLOAD_TIMEOUT_MS = 120_000;
 
 export function createSupabaseTransport(
@@ -524,6 +531,8 @@ export function createSupabaseTransport(
       invokeParsed(AiImageReplySchema, 'ai-image', request, AI_IMAGE_TIMEOUT_MS),
     webSearch: (request) =>
       invokeParsed(WebSearchReplySchema, 'web-search', request, WEB_SEARCH_TIMEOUT_MS),
+    searchIndex: (request) =>
+      invokeParsed(SearchIndexReplySchema, 'search-embeddings', request, SEARCH_INDEX_TIMEOUT_MS),
     placePreview: (request) =>
       invokeParsed(PlacePreviewReplySchema, 'web-search', request, PLACE_PREVIEW_TIMEOUT_MS),
     // Spec 0066 (decision 12): supabase-js hands a text/event-stream answer over as the Response.
@@ -536,7 +545,16 @@ export function createSupabaseTransport(
       invokeParsed(
         AgentLoadReplySchema,
         'ai-agent',
-        { action: 'load', householdId, chatId, blocks: true, page: before ? { before } : {} },
+        {
+          action: 'load',
+          householdId,
+          chatId,
+          blocks: true,
+          handover: true,
+          page: before ? { before } : {},
+          full: true,
+          surveys: true,
+        },
         AGENT_LOAD_TIMEOUT_MS,
       ),
     agentDelete: async (householdId, chatId) =>
@@ -566,6 +584,24 @@ export function createSupabaseTransport(
           AGENT_LOAD_TIMEOUT_MS,
         )
       ).stopped,
+    agentHandover: async (householdId, chatId) =>
+      (
+        await invokeParsed(
+          AgentHandoverReplySchema,
+          'ai-agent',
+          { action: 'handover', householdId, chatId },
+          AGENT_HANDOVER_TIMEOUT_MS,
+        )
+      ).chatId,
+    agentHandoverEdit: async (householdId, chatId, texts) =>
+      (
+        await invokeParsed(
+          AgentHandoverEditReplySchema,
+          'ai-agent',
+          { action: 'edit_handover', householdId, chatId, ...texts },
+          AGENT_LOAD_TIMEOUT_MS,
+        )
+      ).handover,
     fetchVideo: (request) =>
       invokeParsed(FetchVideoReplySchema, 'fetch-video', request, FETCH_VIDEO_TIMEOUT_MS),
     uploadMedia: async (path, photo) => {

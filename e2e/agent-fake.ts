@@ -1,4 +1,4 @@
-import type { AgentMessage, AgentStreamEvent } from '@housekeeping/core';
+import type { AgentHandover, AgentMessage, AgentStreamEvent } from '@housekeeping/core';
 import type { Page } from '@playwright/test';
 
 // Spec 0075: the edge function ai-agent inside the page, with a stream the test writes piece by
@@ -11,6 +11,9 @@ interface FakeWindow extends Window {
     streams: ReadableStreamDefaultController<Uint8Array>[];
     /** The messages `load` answers per chat; unknown chats are empty. */
     chats: Record<string, AgentMessage[]>;
+    /** Spec 0075, REQ-018: the handover each chat begins with, and the chats `handover` makes. */
+    handovers: Record<string, AgentHandover>;
+    next: string[];
     /** Answers of `status`, in order; then "nothing runs". */
     answering: boolean[];
     /** While set, `load` waits for it. */
@@ -23,7 +26,14 @@ interface FakeWindow extends Window {
 export async function fakeAgent(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const own = window as unknown as FakeWindow;
-    const fake: FakeWindow['agentFake'] = { calls: [], streams: [], chats: {}, answering: [] };
+    const fake: FakeWindow['agentFake'] = {
+      calls: [],
+      streams: [],
+      chats: {},
+      handovers: {},
+      next: [],
+      answering: [],
+    };
     own.agentFake = fake;
     const real = window.fetch.bind(window);
     const json = (value: unknown) =>
@@ -41,7 +51,33 @@ export async function fakeAgent(page: Page): Promise<void> {
         const end = before ? all.findIndex((entry) => entry.id === before) : all.length;
         const start = Math.max(0, end - 20);
         const cursor = start > 0 ? all[start]?.id : undefined;
-        return json({ messages: all.slice(start, end), ...(cursor ? { before: cursor } : {}) });
+        const handover = start === 0 ? fake.handovers[String(body.chatId)] : undefined;
+        // The newest page says whether the whole chat is long, as the function does (`longChat`):
+        // 30 messages, 150,000 characters or 40 photos.
+        const long =
+          !before &&
+          (all.length >= 30 ||
+            all.reduce((sum, entry) => sum + entry.text.length, 0) >= 150_000 ||
+            all.reduce((sum, entry) => sum + (entry.attachments ?? 0), 0) >= 40);
+        return json({
+          messages: all.slice(start, end),
+          ...(cursor ? { before: cursor } : {}),
+          ...(long ? { long: true } : {}),
+          ...(handover ? { handover } : {}),
+        });
+      }
+      if (body.action === 'handover') {
+        await fake.held;
+        const chatId = fake.next.shift();
+        return chatId
+          ? json({ chatId })
+          : new Response('{"error":"ai_unavailable"}', { status: 503 });
+      }
+      if (body.action === 'edit_handover') {
+        const id = String(body.chatId);
+        const { task, instructions, open } = body as unknown as AgentHandover;
+        fake.handovers[id] = { ...fake.handovers[id]!, task, instructions, open };
+        return json({ handover: fake.handovers[id] });
       }
       if (body.action === 'status') return json({ answering: fake.answering.shift() ?? false });
       if (body.action === 'stop') return json({ stopped: true });
@@ -104,7 +140,23 @@ export async function storeChat(
   );
 }
 
-/** The answers of `load` wait until `releaseLoads`, so a test can measure before they come. */
+/** Spec 0075, REQ-018: the next `handover` makes this chat; without one it fails. */
+export async function storeHandover(
+  page: Page,
+  chatId: string,
+  handover: AgentHandover,
+): Promise<void> {
+  await page.evaluate(
+    ({ id, value }) => {
+      const fake = (window as unknown as FakeWindow).agentFake;
+      fake.handovers[id] = value;
+      fake.next.push(id);
+    },
+    { id: chatId, value: handover },
+  );
+}
+
+/** The answers of `load` and `handover` wait until `releaseLoads`, so a test can measure before they come. */
 export async function holdLoads(page: Page): Promise<void> {
   await page.evaluate(() => {
     const fake = (window as unknown as FakeWindow).agentFake;

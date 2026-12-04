@@ -69,7 +69,7 @@ export function BagNameSheet(props: {
     <Sheet
       visible
       size="s"
-      title={renaming ? 'Reisetasche umbenennen' : 'Neue Reisetasche'}
+      title={renaming ? 'Reisetasche umbenennen' : 'Reisetasche anlegen'}
       onClose={props.onClose}
       testID={testID}
       actions={{

@@ -219,6 +219,15 @@ export function TodayMeals(props: TodayMealsProps) {
             </View>
           ))}
         </View>
+      ) : props.entries.length <= 2 ? (
+        // One or two fill the width, so a title is not cut (review 03.12., finding 38).
+        <View testID="today-meals-row" style={{ flexDirection: 'row', gap: 12 }}>
+          {props.entries.map((entry) => (
+            <View key={entry.id} style={{ flex: 1, minWidth: 0 }}>
+              {card(entry)}
+            </View>
+          ))}
+        </View>
       ) : (
         // The row bleeds to the screen edge, so a cut card reads as "there is more" (D7).
         <ScrollView
@@ -347,6 +356,7 @@ function PlannedCard(props: {
           <CircleButton
             icon="calendar-days"
             label="Eintrag öffnen"
+            text="Eintrag"
             onPress={props.onEntry}
             testID={`today-entry-${props.entry.id}`}
           />
@@ -396,13 +406,15 @@ function RouteButton(props: { entryId: string; onPress: () => void }) {
   );
 }
 
-/** A round symbol on the card's photo, 34 pt on the surface, 44 pt to tap. */
+/**
+ * A round symbol on the card's photo, 34 pt on the surface, 44 pt to tap; with `text` a pill that
+ * names it ("Eintrag", review 03.12., finding 38).
+ */
 function CircleButton(props: {
   icon: IconName;
   label: string;
+  text?: string;
   onPress: () => void;
-  /** With a mouse: resting on it (the Notiz shows, spec 0074, AC-004). */
-  onHover?: (hovered: boolean) => void;
   testID: string;
 }) {
   const theme = useTheme();
@@ -412,11 +424,10 @@ function CircleButton(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      onHoverIn={props.onHover ? () => props.onHover?.(true) : undefined}
-      onHoverOut={props.onHover ? () => props.onHover?.(false) : undefined}
       style={(state) => ({
-        width: 44,
+        minWidth: 44,
         height: 44,
+        paddingHorizontal: props.text ? 5 : 0,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: state.pressed ? 0.6 : 1,
@@ -424,15 +435,19 @@ function CircleButton(props: {
     >
       <View
         style={{
-          width: 34,
+          minWidth: 34,
           height: 34,
           borderRadius: 17,
+          flexDirection: 'row',
+          gap: 6,
+          paddingHorizontal: props.text ? 10 : 0,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.colors.surface,
         }}
       >
         <Icon name={props.icon} size={18} color="text" />
+        {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
       </View>
     </Pressable>
   );

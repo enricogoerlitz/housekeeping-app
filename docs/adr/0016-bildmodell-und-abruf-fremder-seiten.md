@@ -151,6 +151,11 @@ gesetztes `MEDIA_SWEEP_SECRET` (Function-Secret) und die Vault-Einträge `media_
 `media_sweep_secret` räumt niemand auf (Warnung `media_sweep_not_configured`). Kein Kontingent
 für `fetch-image`: ein Mitglied könnte den Server viele Bilder laden lassen.
 
+**Nachtrag (Security-Check Gruppe 3, 03.12.2026):** Seit `read_page` (Spec 0069) ruft der Agent
+auch Treffer der Websuche ab; für das Rebinding muss ein Angreifer also kein Mitglied mehr sein, eine
+gefundene Seite auf eigener Domain mit kurzer TTL genügt. Es bleibt beim blinden Test, ob intern
+Port 443 mit TLS antwortet; die Begründung oben gilt damit nur noch eingeschränkt.
+
 **Folgearbeiten:** Geheimnis und Vault-Einträge setzt Enrico (Liste „Enricos Todos“); Spec 0040
 ergänzt den Bild-Client und nutzt `fetchPublic` für Rezeptseiten.
 

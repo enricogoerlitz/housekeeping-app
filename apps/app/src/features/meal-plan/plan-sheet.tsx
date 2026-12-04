@@ -22,7 +22,17 @@ import {
   type PlanEntryVariant,
   type Recipe,
 } from '@housekeeping/core';
-import { Chip, ChoiceChips, IconButton, Row, Sheet, Stack, Text, toast } from '@housekeeping/ui';
+import {
+  Chip,
+  ChoiceChips,
+  IconButton,
+  Row,
+  Sheet,
+  Stack,
+  SwipeArea,
+  Text,
+  toast,
+} from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -221,33 +231,45 @@ export function PlanSheet(props: {
           {props.title}
         </Text>
         <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <IconButton
-              icon="chevron-left"
-              label="Woche davor"
-              onPress={() => page(-1)}
-              testID="plan-recipe-week-prev"
+          {/* A swipe on the week pages like ‹ › (code review 03.12.; spec 0016, REQ-006). */}
+          <SwipeArea onSwipe={page} style={{ gap: 10 }} testID="plan-recipe-week-swipe">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <IconButton
+                icon="chevron-left"
+                label="Woche davor"
+                onPress={() => page(-1)}
+                testID="plan-recipe-week-prev"
+              />
+              <Text
+                variant="bodyStrong"
+                align="center"
+                style={{ flex: 1 }}
+                testID="plan-recipe-week"
+              >
+                {week.label}
+              </Text>
+              <IconButton
+                icon="chevron-right"
+                label="Woche danach"
+                onPress={() => page(1)}
+                testID="plan-recipe-week-next"
+              />
+            </View>
+            <ChoiceChips
+              label="Tag"
+              options={days.map((day) => ({
+                value: day.date,
+                label: day.label,
+                detail: day.detail,
+              }))}
+              // No day is chosen while "Ohne Tag vormerken" is on.
+              value={choice.date ?? ''}
+              onChange={toDay}
+              // Spec 0030, REQ-005: seven equal chips, so paging the week never shifts them.
+              fill
+              testID="plan-recipe-day"
             />
-            <Text variant="bodyStrong" align="center" style={{ flex: 1 }} testID="plan-recipe-week">
-              {week.label}
-            </Text>
-            <IconButton
-              icon="chevron-right"
-              label="Woche danach"
-              onPress={() => page(1)}
-              testID="plan-recipe-week-next"
-            />
-          </View>
-          <ChoiceChips
-            label="Tag"
-            options={days.map((day) => ({ value: day.date, label: day.label, detail: day.detail }))}
-            // No day is chosen while "Ohne Tag vormerken" is on.
-            value={choice.date ?? ''}
-            onChange={toDay}
-            // Spec 0030, REQ-005: seven equal chips, so paging the week never shifts them.
-            fill
-            testID="plan-recipe-day"
-          />
+          </SwipeArea>
           <Row gap={8} wrap>
             <Chip
               label="Ohne Tag vormerken"

@@ -6,16 +6,24 @@ import {
   sendAgentMessage,
   stopAgentAnswer,
 } from '@housekeeping/api';
-import { appendStreamBlock, legacyBlocks, storedAnswer } from '@housekeeping/core';
+import {
+  appendStreamBlock,
+  shieldText,
+  hasPastedText,
+  legacyBlocks,
+  storedAnswer,
+} from '@housekeeping/core';
 import type {
   AgentAttachment,
   AgentBadgeSlug,
   AgentBlock,
   AgentCard,
   AgentExtra,
+  AgentHandover,
   AgentLoadReply,
   AgentMessage,
   AgentPlace,
+  AgentSearchNote,
   AgentSource,
   AgentStep,
   AgentStreamEvent,
@@ -56,6 +64,8 @@ export interface ChatTurn {
   /** Spec 0067: the badges and the number of photos and files of a message of the person. */
   badges?: AgentBadgeSlug[];
   attachments?: number;
+  /** Spec 0075, REQ-018: after it the chat was handed over to that one. */
+  continuedIn?: Id;
   /** Preview feedback 28.11.: the local copies of this message's files, while the page is open. */
   previews?: AttachmentPreview[];
 }
@@ -65,6 +75,8 @@ export interface SendExtras {
   badges?: readonly AgentBadgeSlug[];
   attachments?: readonly AgentAttachment[];
   previews?: readonly AttachmentPreview[];
+  /** Spec 0069, REQ-005: what she searched without the agent since. */
+  searches?: readonly AgentSearchNote[];
   /**
    * Preview feedback 28.11. (like ChatGPT): the turn of the person's message she edited; it and
    * everything after it are replaced by this message.
@@ -111,6 +123,7 @@ function loadedTurn(message: AgentMessage): ChatTurn {
     ...(message.id ? { itemId: message.id } : {}),
     ...(message.attachments ? { attachments: message.attachments } : {}),
     ...(message.badges ? { badges: message.badges } : {}),
+    ...(message.continuedIn ? { continuedIn: message.continuedIn } : {}),
   };
 }
 
@@ -267,6 +280,9 @@ export interface AgentChat {
   olderLoaded: number;
   /** Decision 8: the chat as stored counts as long, also what is not shown. */
   long: boolean;
+  /** Spec 0075, REQ-018: what an older chat handed over to this one. */
+  handover?: AgentHandover;
+  setHandover: (handover: AgentHandover) => void;
   /** ⟳ and "Nochmal senden" (spec 0075, REQ-013): the question of this answer once more. */
   retry: (answerIndex: number, place: AgentPlace) => void;
   /** "Neuer Chat": an empty page. */
@@ -291,10 +307,15 @@ interface ChatState {
   /** The cursor of the messages before the first one shown (spec 0069, REQ-028). */
   before?: string;
   long?: boolean;
+  handover?: AgentHandover;
 }
 
 /** What a reply of `load` says about the rest of the chat. */
-const restOf = (reply: AgentLoadReply) => ({ before: reply.before, long: reply.long === true });
+const restOf = (reply: AgentLoadReply) => ({
+  before: reply.before,
+  long: reply.long === true,
+  handover: reply.handover,
+});
 
 /** The chat is free for the next message once this is done; without network the answer runs on. */
 const stopOnServer = (run: Run): Promise<void> =>
@@ -458,6 +479,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
             place,
             badges: extras.badges,
             attachments: extras.attachments,
+            searches: extras.searches,
             regenerate: kept !== undefined,
           },
           (event) => {
@@ -544,7 +566,11 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
           ...current,
           status:
             error instanceof AiError && error.reason === 'interrupted' ? 'interrupted' : 'error',
-          error: aiErrorMessage(error),
+          // Spec 0069, AC-017: the hint speaks of pasted text only where there was some.
+          error:
+            error instanceof AiError && error.reason === 'blocked'
+              ? shieldText(hasPastedText(question.text, question.attachments ?? 0))
+              : aiErrorMessage(error),
           // Review D: Azure's canned English refusal never stays; the hint says it in German.
           ...(error instanceof AiError && error.reason === 'blocked'
             ? { text: '', blocks: [] }
@@ -573,6 +599,7 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
                 ? {
                     ...current,
                     before: reply.before,
+                    handover: reply.handover,
                     turns: [...reply.messages.map(loadedTurn), ...current.turns],
                   }
                 : current,
@@ -640,6 +667,8 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
     wholeChat,
     olderLoaded: older.loaded,
     long: state.long === true,
+    handover: state.handover,
+    setHandover: (handover) => setState((current) => ({ ...current, handover })),
     retry,
     reset,
   };

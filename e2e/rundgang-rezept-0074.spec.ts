@@ -14,15 +14,18 @@ const LASAGNE = seedIds['rec-lasagne'];
 only('phone');
 freshSeed();
 
-test('AC-012: "+ Zutat" under „Béchamel“ adds Oregano into it, without the edit mode', async ({
+test('AC-012: "+ Zutat" below the list, group „Béchamel“ in its window, adds Oregano into it, without the edit mode', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
   await contentReady(page);
-  await tid(page, 'recipe-read-add-ingredient-Béchamel').click();
+  // Review 03.12., finding 20: one "+ Zutat" below the list; its window asks for the group.
+  await expect(page.locator('[data-testid^="recipe-read-add-ingredient-"]')).toHaveCount(0);
+  await tid(page, 'recipe-read-add-ingredient').click();
   await tid(page, 'ingredient-article-search-input').fill('Oregano');
   await page.keyboard.press('Enter');
   await tid(page, 'ingredient-amount').fill('1 TL');
+  await tid(page, 'ingredient-group').fill('Béchamel');
   await tid(page, 'ingredient-save').click();
   await expect(tid(page, 'ingredient-sheet')).toBeHidden();
   await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
@@ -72,9 +75,10 @@ test('AC-011: „Rezept importieren“ on an empty recipe fills the draft; it sa
   await tid(page, 'known-entries-create').click();
   await expect(tid(page, 'recipe-title')).toHaveText('Shakshuka');
 
-  // Also in ⋯ of the page (decision 3).
+  // Not again in ⋯ while the empty section offers it (review 03.12., finding 19).
   await tid(page, 'recipe-more').click();
-  await expect(page.getByRole('menuitem', { name: 'Rezept importieren' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Löschen' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Rezept importieren' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await tid(page, 'recipe-import-empty').click();
   await expect(tid(page, 'recipe-ai-fill')).toBeVisible();

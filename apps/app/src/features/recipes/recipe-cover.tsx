@@ -22,25 +22,20 @@ import {
   ViewerPhoto,
   type PhotoProps,
 } from '@housekeeping/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PHOTO_CORNER, PhotoActionRow } from '@/features/shell/own-photo';
 import { PhotoWindow } from '@/features/shell/photo-window';
+import { useBlobUri } from '@/features/shell/use-blob-uri';
 
 import { RecipePhotoStatus, type RecipePhotoState } from './recipe-actions';
 import { ExtraPhotoPage, ExtraPhotoTile } from './recipe-extra-photo';
-import { VideoPage, VideoTile } from './recipe-video';
+import { GALLERY_LABELS, VideoPage, VideoTile } from './recipe-video';
 
 /** The frame of the page's photo; the videos' posters stand in the same one (spec 0046). */
 const PHOTO_ASPECT = 4 / 3;
-
-const GALLERY_LABELS = {
-  previous: 'Vorheriges',
-  next: 'Nächstes',
-  position: (page: number, count: number) => `${page} von ${count}`,
-};
 
 type ImageSource = number | { uri: string };
 
@@ -91,18 +86,6 @@ function CollectionCover(props: CoverProps) {
   const { recipe, size, ...frame } = props;
   const sources = useCoverSources(recipe, size);
   return <PhotoCollage {...frame} sources={sources} />;
-}
-
-/** A blob: URL for `blob` while it is shown. */
-function useBlobUri(blob: Blob | undefined): string | undefined {
-  const uri = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
-  useEffect(
-    () => () => {
-      if (uri) URL.revokeObjectURL(uri);
-    },
-    [uri],
-  );
-  return uri;
 }
 
 /**

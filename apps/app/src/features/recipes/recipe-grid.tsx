@@ -19,7 +19,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { CornerToggle } from '@/features/shell/corner-toggle';
+import { FavoriteToggle } from '@/features/shell/corner-toggle';
 import {
   ListEntry,
   OpenBesideButton,
@@ -27,7 +27,6 @@ import {
   useRowTitleLines,
   type BesideProps,
 } from '@/features/shell/list-view';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 
 import { useCoverSources } from './recipe-cover';
@@ -40,7 +39,7 @@ export const COLLECTION_BADGE = { label: 'Sammlung', icon: KIND_ICONS.collection
  * What a card shows of a recipe or a collection: a collection gets its cover (own photo, collage
  * or stack placeholder, E14), the Kennzeichen "Sammlung" and its contents for the meta line.
  */
-function useCardMedia(recipe: Recipe) {
+export function useCardMedia(recipe: Recipe) {
   const collection = recipe.kind === 'collection';
   const contents = useCollectionContents(collection ? recipe.id : undefined);
   // Cards and rows show the preview (spec 0071, REQ-001).
@@ -138,13 +137,14 @@ export function RecipeTile(
       size={isPhone || props.selected !== undefined ? 'm' : 'l'}
       corner={<RecipeToggles recipe={recipe} overlay />}
       action={
-        props.onOpenBeside ? (
+        props.action ??
+        (props.onOpenBeside ? (
           <OpenBesideButton
             name={recipe.title}
             onPress={props.onOpenBeside}
             testID={`recipe-card-${recipe.id}-beside`}
           />
-        ) : undefined
+        ) : undefined)
       }
       selected={props.selected}
       meta={
@@ -246,19 +246,14 @@ export function RecipeRow(props: {
  * Heart (my favourite) and "Auswahl" at the top right of a recipe tile or row, as on restaurants
  * and activities (spec 0074, AC-008): a tap toggles without opening the recipe.
  */
-function RecipeToggles(props: { recipe: Recipe; overlay?: boolean }) {
-  const online = useOnlineOnly();
+export function RecipeToggles(props: { recipe: Recipe; overlay?: boolean }) {
   const me = useCurrentMember();
   const { recipe } = props;
   const favorite = recipe.favoriteOf.includes(me.id);
   return (
     <Row gap={0}>
-      <CornerToggle
-        icon="heart"
-        label={favorite ? 'Favorit' : 'Als Favorit markieren'}
+      <FavoriteToggle
         active={favorite}
-        disabled={online.disabled}
-        hint={online.hint}
         overlay={props.overlay}
         onPress={() => toggleFavorite(recipe.id)}
         testID={`recipe-card-${recipe.id}-favorite`}

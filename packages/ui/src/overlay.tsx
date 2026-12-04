@@ -58,7 +58,8 @@ import {
   SheetSubmitContext,
   focusQuietly,
 } from './sheet-focus';
-import { keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
+import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
+import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
 import { useTitleFit } from './use-title-fit';
 import { createToastStore } from './toast-state';
 import { TopLayer } from './top-layer';
@@ -101,6 +102,11 @@ export interface SheetAction {
   hint?: string;
   icon?: IconName;
   testID?: string;
+  /**
+   * The primary deletes ("Endgültig löschen"): never in the accent (DESIGN.md, "Akzent"), and the
+   * window has "Abbrechen" instead of ✕ beside it (review 03.12., finding 41).
+   */
+  destructive?: boolean;
 }
 
 // Spec 0029, REQ-001: the scrim fades in place, only the sheet travels; 250 ms in, 200 ms out.
@@ -268,6 +274,22 @@ export function Sheet(props: SheetProps) {
     };
   }, [mounted, isPhone]);
 
+  // Review 03.12., findings 2/3: the control that opened the window gets the focus back once the
+  // window has gone (closed, or removed with its page state).
+  trackOpeners();
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (props.visible) opener.current = openerOfWindow();
+  }, [props.visible]);
+  const wasMounted = useRef(mounted);
+  useEffect(() => {
+    const gone = wasMounted.current && !mounted;
+    wasMounted.current = mounted;
+    if (!gone) return undefined;
+    const back = setTimeout(() => returnFocus(opener.current), 0);
+    return () => clearTimeout(back);
+  }, [mounted]);
+
   // Spec 0044, REQ-003: closed with the cursor in one of its fields, the keyboard goes along with
   // the window instead of after it has gone.
   const wasVisible = useRef(props.visible);
@@ -368,6 +390,9 @@ export function Sheet(props: SheetProps) {
         active.blur();
       }
       fadeOutCopy(layer.current, { slide: open.current.slide, ms: CLOSE_MS });
+      // Removed with its page state (the address closed it): the focus back all the same.
+      const from = opener.current;
+      setTimeout(() => returnFocus(from), 0);
     },
     [],
   );
@@ -525,12 +550,14 @@ export function Sheet(props: SheetProps) {
                         >
                           {props.title}
                         </Text>
-                        <IconButton
-                          icon="x"
-                          label="Schließen"
-                          onPress={props.onClose}
-                          testID={props.testID ? `${props.testID}-close` : undefined}
-                        />
+                        {props.actions?.primary?.destructive && props.actions.cancel ? null : (
+                          <IconButton
+                            icon="x"
+                            label="Schließen"
+                            onPress={props.onClose}
+                            testID={props.testID ? `${props.testID}-close` : undefined}
+                          />
+                        )}
                       </View>
                     )}
                   </View>
@@ -573,7 +600,9 @@ export function Sheet(props: SheetProps) {
                       }}
                     >
                       {props.footer}
-                      {props.actions ? <SheetActionsFooter actions={props.actions} /> : null}
+                      {props.actions ? (
+                        <SheetActionsFooter actions={props.actions} onClose={props.onClose} />
+                      ) : null}
                     </View>
                   ) : null}
                 </Animated.View>
@@ -696,6 +725,7 @@ function HeaderAction(props: { action: SheetAction }) {
       <Button
         label={action.label}
         variant="link"
+        quiet={action.destructive}
         size="sm"
         disabled={action.disabled}
         hint={action.hint}
@@ -706,9 +736,17 @@ function HeaderAction(props: { action: SheetAction }) {
   );
 }
 
-/** The actions at the bottom of a window on wider screens, as before (spec 0032, AC-009). */
-function SheetActionsFooter(props: { actions: SheetActions }) {
-  const { primary, cancel } = props.actions;
+/**
+ * The actions at the bottom of a window on wider screens, as before (spec 0032, AC-009). Without
+ * its own `cancel` a window that confirms has "Abbrechen" beside the main action, closing like ✕,
+ * as in the phone's head (DESIGN.md, "Fensterkopf"; review 03.12., finding 42).
+ */
+function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void }) {
+  const { primary } = props.actions;
+  const cancel =
+    props.actions.cancel === undefined && primary
+      ? { label: 'Abbrechen', onPress: props.onClose }
+      : props.actions.cancel;
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
       {cancel ? (
@@ -729,6 +767,7 @@ function SheetActionsFooter(props: { actions: SheetActions }) {
           <Button
             label={primary.label}
             icon={primary.icon}
+            variant={primary.destructive ? 'ghost' : 'primary'}
             full
             disabled={primary.disabled}
             hint={primary.hint}
@@ -948,7 +987,7 @@ export function ToastHost() {
               : document.documentElement.clientHeight || height,
           inset: keyboard.inset,
           toastHeight: TOAST_MIN_HEIGHT,
-          field: focusedField() ?? measured.focused,
+          field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
         }),
       }
     : toastEdge({

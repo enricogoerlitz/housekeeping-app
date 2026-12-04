@@ -31,7 +31,8 @@ oder Reise, Reisetasche, Artikel. Jeder Punkt öffnet das vorhandene Fenster üb
   Hinweis führt hin; Abbrechen lässt ihn auf der Übersicht
 - AC-002: Angenommen Übersicht · Wenn Enrico nacheinander jeden der elf Punkte wählt · Dann öffnet jeweils das Fenster,
   das auch der Bereich selbst zeigt
-- AC-003: Angenommen offline · Wenn Enrico „Neu“ öffnet · Dann sind die Punkte gesperrt, mit dem üblichen Hinweis
+- AC-003: Angenommen offline · Dann ist „Neu“ selbst ausgegraut, mit dem üblichen Hinweis, und öffnet nichts (geändert:
+  Review 03.12., Fund 13; vorher waren die Punkte im Menü gesperrt)
 
 **REQ-002 — Notiz gleich bearbeiten.** Das Notiz-Fenster der Übersicht (Spec 0074 REQ-002) bekommt „Bearbeiten“: Text
 ändern, „Speichern“, ohne das Eintragsfenster. Offline lesend.
@@ -147,6 +148,24 @@ scrollt die Liste mit. Gilt überall, wo `ReorderList` steht. Offline lesend.
    Als Annahme genannt, Enrico hat nicht widersprochen (03.12.).
 3. Reine Linienfrage in REQ-006: auch Werkzeugleisten unter dem Kopf verlieren ihre Linie.
 
+4. Review 03.12. (Verhalten außerhalb des AI-Chats), entschieden ohne Rückfrage (Enrico unterwegs):
+   - Fokus: Ein Fenster gibt den Fokus beim Schließen dem Knopf zurück, der es geöffnet hat; ist der weg (Vorlage im
+     leeren Zustand), bekommt ihn der Seitentitel (`Sheet`, `return-focus.ts`).
+   - Untergruppen der Zutaten (Fund 20): ein „+ Zutat“ unter der Liste, das Fenster fragt die Gruppe (Feld „Gruppe“ mit
+     den Gruppen des Rezepts als Vorschlag). Warum: ein Knopf statt einem je Gruppe, und das Fenster konnte das schon;
+     „nur im Bearbeiten“ hätte den schnellen Weg ohne Bearbeiten (Spec 0074, REQ-010) genommen.
+   - Wörter beim Anlegen (Fund 14): Fenster „X anlegen“ (Kalendereintrag und Reise „eintragen“), Hauptknopf „Anlegen“
+     bzw. „Eintragen“ für Neues, „Speichern“ nur beim Ändern, „Übernehmen“ nur für Vorschläge von KI und Websuche;
+     Hinweis „X angelegt · Öffnen“, wo das Neue eine Seite hat und man nicht schon dort ist.
+   - Reisen (Fund 22): Jede Tatsache an einer Stelle: „Alle sind unterwegs bis …“ in der Reisezeile der Übersicht, „Aufgaben
+     warten bis …“ in „Zu tun“, die Zeile der Aufgabe nennt ihren Tag und woher er kommt („Fr 4.12. · verschoben von Do
+     3.12. (Reise)“; ist nur eine Person weg: „(Enrico auf Reise)“). Das Fenster der Aufgabe behält den ganzen Satz mit
+     „Zur Reise ›“.
+   - Filterzeile (Fund 36): Unter Desktop-Breite steht die Ansicht-Umschaltung neben der Suche, die Chips haben die
+     ganze Zeile und laufen am Rand aus.
+   - „Aktuell“ (Fund 45): Was heute läuft, auch eine Reise von einem Tag, steht in „Urlaub & Reisen“ unter „Aktuell“ vor
+     „Kommend“.
+
 ## Daten
 
 Nur vorhandene Wege. Entfällt: Schema-Änderung, neue personenbezogene Daten.
@@ -243,3 +262,25 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
 - Zweite Runde (03.12.): Am Handy stehen in sortierbaren Listen keine zwei Pfeile mehr (DESIGN.md, „Ordnen am Handy“). In
   der Woche am Desktop hat ein Name bis zu vier Zeilen, unter 100 px Spaltenbreite in kleinerer Schrift; ein einzelnes zu
   langes Wort bleibt mit „…“ gekürzt (Spec 0057, REQ-004). „Entfernen“ im Kalender nennt die Sterne, die mitgehen.
+
+**Review Verhalten außerhalb des AI-Chats (03.12., Entscheidung 4):**
+
+- Rot zuerst: `return-focus.test.tsx`, `overlay.test.tsx` (Fokus, Löschen ohne Akzent, „Abbrechen“ ab Tablet),
+  `choice.test.tsx` (Menü ausgegraut, Tabs laufen aus, Tippfläche), `controls.test.tsx` (Herz, Tippflächen),
+  `filter-bar.test.tsx`, `chore-reasons.test.ts`, `chore-schedule.test.ts`, `trip-list.test.ts`, `packing.test.ts`,
+  `commands-visits.backend.test.ts` („Rückgängig“ nach „Wie war's?“); im Browser `rundgang-planen-0076.spec.ts`
+  (AC-023 und Fund 18) zuerst rot. Danach `pnpm check` grün.
+- e2e gegen den Dev-Server (eigene Haushalte): `rundgang-neu-websuche-0076`, `rundgang-planen-0076`,
+  `rundgang-urlaub-reise-0080`, `rundgang-besuche-0079`, `rundgang-iphone-funde` (Handy) grün; Dateien mit frischem Seed
+  (`rundgang-rezept-0074`, `rundgang-haushalt`, `rundgang-reisetaschen`, `rundgang-restaurants-aktivitaeten-0024`,
+  `rundgang-anlegen-0062`) sind angepasst und laufen in der CI.
+- Angesehen Desktop 1440, Tablet 820, Handy 390 und 360 (hasTouch), hell; Bilder unter
+  `tmp/release-dez/review-verhalten/fixed/`. Am iPhone offen.
+
+**Durchklick 04.12.2026 (Feinschliff):**
+
+- „Verwalten“ nennt wie seine Unterseiten, wohin „Zurück“ führt („‹ Erleben“, ohne Herkunft „‹ Übersicht“), statt nur
+  „←“ (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
+- Nicht geändert, weil so festgelegt: „Kalendereintrag“ steht im „Neu“-Menü unter „Erleben“ (REQ-001). Rezepte ohne Foto
+  zeigen in Übersicht und Kalender die Kochmütze, Restaurants das Besteck (Spec 0020, REQ-004, AC-018; Spec 0010, D19);
+  DESIGN.md nennt für Rezepte das Besteck. **OFFEN:** Entscheidung, ob Rezepte überall die Kochmütze bekommen.

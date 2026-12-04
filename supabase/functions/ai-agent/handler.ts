@@ -6,7 +6,27 @@
 // as the caller, for the chat's household only. Step B: the agent proposes (proposals.ts) and
 // never writes; a card's website is Google's once household tools ran (no model-made links).
 // Step C: one answer per chat at a time (a lease, AC-024), the environment in the conversation's metadata and the private log of chats deleted directly.
-import { agentCallKey, storedToolStep, toolLabel } from '../_shared/agent-tools.gen.ts';
+import {
+  continuedItem,
+  handoverItem,
+  newestHandover,
+  nextChatTitle,
+} from '../_shared/agent-handover.gen.ts';
+import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
+import {
+  createRefusalFilter,
+  dataOnlyOutput,
+  isPersonMessage,
+  pageHost,
+} from '../_shared/agent-shield.gen.ts';
+import { SURVEY_TOOL } from '../_shared/agent-survey.gen.ts';
+import {
+  agentCallKey,
+  agentStepKey,
+  storedToolStep,
+  toolLabel,
+  type ToolEntity,
+} from '../_shared/agent-tools.gen.ts';
 import {
   AGENT_LIMITS,
   AGENT_PAGE_MESSAGES,
@@ -20,6 +40,7 @@ import {
   createSseParser,
   enrichmentFromHits,
   functionOutput,
+  legacyExtra,
   longChat,
   mergeCards,
   messagesFromItems,
@@ -40,10 +61,14 @@ import { HttpError } from '../_shared/errors.ts';
 import { handleRequest } from '../_shared/http.ts';
 import { requireMember } from '../_shared/membership.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
+import { cardNote, forgetNudge, missesCard } from './card-nudge.ts';
+import { failedOutput } from './tool-error.ts';
 import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
   CARD_TOOLS,
+  draftTitled,
   lastDraft,
+  ownMessage,
   personMessages,
   runCardTool,
   runChangeTool,
@@ -53,6 +78,11 @@ import {
   runPhotosTool,
   type CardContext,
 } from './proposals.ts';
+import { changeHandover, dropOlderHandovers, writeHandover } from './handover.ts';
+import { runSearchTool, SEARCH_TOOLS } from './search.ts';
+import { runReadPageTool, searchedUrls } from './read-page.ts';
+import { inputWithoutPage, SHIELD_RETRIES } from './shield.ts';
+import { runSurveyTool } from './survey.ts';
 import { loadToolBase, runHouseholdTool, type ToolBase } from './tools.ts';
 
 /** The whole answer, all rounds included (decision 13). */
@@ -72,30 +102,43 @@ const STARTED_LABEL: Record<string, string> = {
   draft_recipe: 'Schreibt einen Rezeptentwurf',
   show_images: 'Sucht Bilder',
   look_at_photos: 'Sieht sich Fotos an',
+  read_page: 'Liest eine Seite',
 };
 /** The tools that show as their card, not as a step row (REQ-008). */
 const CARD_ONLY = new Set([
   'show_suggestions',
   'propose_actions',
+  'propose_changes',
   'make_image',
   'show_entities',
   'change_recipe',
   'fill_week',
+  SURVEY_TOOL,
 ]);
+/** Reads whose entries show as cards (card-nudge.ts). */
+const ENTRY_READS = new Set([
+  'list_recipes',
+  'list_restaurants',
+  'list_activities',
+  'search_household',
+]);
+/** Cards the model tries again when nothing was shown. */
+const RETRIED = new Set(['propose_changes', 'show_entities']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
-const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos']);
+const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
 interface ChatRow {
   id: string;
   household_id: string;
   conversation_id: string;
   response_ids: string[];
+  title: string;
 }
 
 async function loadChat(client: UserClient, householdId: string, chatId: string): Promise<ChatRow> {
   const { data, error } = await client
     .from('ai_chats')
-    .select('id, household_id, conversation_id, response_ids')
+    .select('id, household_id, conversation_id, response_ids, title')
     .eq('id', chatId)
     .eq('household_id', householdId)
     .limit(1);
@@ -364,9 +407,7 @@ async function truncateFrom(
     type?: unknown;
     role?: unknown;
   }[];
-  const asked = all.flatMap((item, index) =>
-    item.type === 'message' && item.role === 'user' ? [index] : [],
-  );
+  const asked = all.flatMap((item, index) => (isPersonMessage(item) ? [index] : []));
   const first = base === undefined ? 0 : asked.findIndex((index) => all[index]?.id === base);
   if (first < 0) throw new HttpError('invalid_request');
   if (!keep && first + editFrom === asked.length) return;
@@ -378,9 +419,20 @@ async function truncateFrom(
 
 // ---------- Loading ----------
 
-const messageOptions = (blocks: boolean) => ({
-  toolStep: storedToolStep,
-  ...(blocks ? { blocks: true } : {}),
+type Shows = Pick<
+  Extract<AgentRequest, { action: 'load' }>,
+  'blocks' | 'surveys' | 'full' | 'handover'
+>;
+
+/** What the app that asks can show. */
+const messageOptions = (shows: Shows) => ({
+  toolStep: (...call: Parameters<typeof storedToolStep>) =>
+    storedSearchStep(...call) ?? storedToolStep(...call),
+  stepKey: agentStepKey,
+  ...(shows.full ? { full: true } : {}),
+  ...(shows.blocks ? { blocks: true } : {}),
+  ...(shows.surveys ? { surveys: true } : {}),
+  ...(shows.handover ? { handover: true } : {}),
 });
 
 /**
@@ -391,7 +443,7 @@ async function loadPage(
   foundry: Foundry,
   conversation: string,
   before: string | undefined,
-  blocks: boolean,
+  shows: Shows,
 ): Promise<AgentLoadReply> {
   if (before !== undefined && !(await foundry.hasItem(conversation, before)))
     throw new HttpError('invalid_request');
@@ -408,13 +460,16 @@ async function loadPage(
   const shown = start === undefined ? items : items.slice(start);
   const cursor = record(shown[0]).id;
   const more = next !== undefined || (start ?? 0) > 0;
-  const read = before === undefined ? messagesFromItems(items) : [];
+  const read = before === undefined ? messagesFromItems(items, { ids: true }) : [];
+  const photos = read.reduce((sum, message) => sum + (message.attachments ?? 0), 0);
   const chars = read.reduce((sum, message) => sum + message.text.length, 0);
-  const long = before === undefined && (next !== undefined || longChat(read.length, chars));
+  const long = before === undefined && (next !== undefined || longChat(read.length, chars, photos));
+  const handover = shows.handover ? newestHandover(shown) : undefined;
   return {
-    messages: messagesFromItems(shown, { ...messageOptions(blocks), ids: true }),
+    messages: messagesFromItems(shown, { ...messageOptions(shows), ids: true }),
     ...(more && typeof cursor === 'string' ? { before: cursor } : {}),
     ...(long ? { long: true } : {}),
+    ...(handover ? { handover } : {}),
   };
 }
 
@@ -455,6 +510,11 @@ interface Round {
   failed: boolean;
   /** Review D: Azure's content filter refused the message (prompt shield). */
   blocked?: boolean;
+  /** Spec 0069, REQ-017: content from the web reached the run, and the pages it opened. */
+  web: boolean;
+  pages: string[];
+  /** REQ-016: what its web search returned. */
+  searched: string[];
   /** Spec 0075, AC-043: Azure had too many requests. */
   overloaded?: boolean;
 }
@@ -481,15 +541,17 @@ async function streamRound(input: {
    */
   onToolStarted: (callId: string, name: string, args: string) => void;
 }): Promise<Round> {
-  const round: Round = { calls: [], failed: false };
+  const round: Round = { calls: [], failed: false, web: false, pages: [], searched: [] };
   const response = await input.foundry.respond(input.conversation, input.items, input.signal);
   const parser = createSseParser();
   const filter = createCitationFilter();
+  const refusal = createRefusalFilter();
   const decoder = new TextDecoder();
   const reader = response.body!.getReader();
-  const text = (delta: string) => {
+  const write = (delta: string) => {
     if (delta) input.emit({ type: 'text', delta });
   };
+  const text = (delta: string) => write(refusal.push(delta));
   const handle = async (raw: unknown) => {
     const event = record(raw);
     const item = record(event.item);
@@ -513,6 +575,9 @@ async function streamRound(input: {
       case 'response.output_item.done':
         if (item.type === 'web_search_call') {
           const action = record(item.action);
+          round.web = true;
+          round.searched.push(...searchedUrls(item));
+          if (typeof action.url === 'string') round.pages.push(action.url);
           const queries = [...(typeof action.query === 'string' ? [action.query] : [])].map(
             (query) => query.slice(0, 200),
           );
@@ -522,6 +587,7 @@ async function streamRound(input: {
           input.emit({ type: 'step', step: { ...input.web } });
         } else if (item.type === 'message') {
           text(filter.flush());
+          round.searched.push(...searchedUrls(item));
         } else if (item.type === 'function_call') {
           if (typeof item.call_id === 'string' && typeof item.name === 'string') {
             const args = typeof item.arguments === 'string' ? item.arguments : '';
@@ -565,7 +631,54 @@ async function streamRound(input: {
     for (const event of parser.push(decoder.decode(value, { stream: true }))) await handle(event);
   }
   text(filter.flush());
+  write(refusal.flush(round.blocked === true));
   return round;
+}
+
+/** A new conversation and its row, or neither. */
+async function createChat(
+  foundry: Foundry,
+  client: UserClient,
+  input: { householdId: string; title: string; placeLabel: string; first?: unknown },
+): Promise<{ id: string; conversation: string }> {
+  const conversation = await foundry.createConversation({
+    household_id: input.householdId,
+    app: 'housekeeping',
+    ...(foundry.env ? { env: foundry.env } : {}),
+  });
+  try {
+    if (input.first) await foundry.appendItems(conversation, [input.first]);
+    const id = await rpc(client, 'create_ai_chat', {
+      household_id: input.householdId,
+      conversation_id: conversation,
+      title: input.title,
+      place_label: input.placeLabel,
+    });
+    if (typeof id !== 'string') throw new HttpError('internal');
+    return { id, conversation };
+  } catch (error) {
+    // Without its row nobody could ever delete the conversation: it goes again (best effort).
+    await foundry.deleteConversation(conversation).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Work on a chat of the household that no answer may run beside (spec 0075, REQ-018). */
+async function withChat<T>(
+  foundry: Foundry,
+  client: UserClient,
+  input: { householdId: string; chatId: string },
+  work: (chat: ChatRow) => Promise<T>,
+): Promise<T> {
+  const chat = await loadChat(client, input.householdId, input.chatId);
+  const token = crypto.randomUUID();
+  await beginAnswer(client, chat.id, token);
+  try {
+    if ((await verifyConversation(foundry, chat)) === 'gone') throw new HttpError('forbidden');
+    return await work(chat);
+  } finally {
+    await endAnswer(client, chat.id, token);
+  }
 }
 
 interface PreparedTurn {
@@ -603,36 +716,30 @@ async function prepareTurn(
           input.regenerate,
         );
       await closeOpenCalls(foundry, chat.conversation_id);
+      // Spec 0075, REQ-018: only a chat without an answer may hold a handover being edited.
+      if (chat.response_ids.length === 0) await dropOlderHandovers(foundry, chat.conversation_id);
     } catch (error) {
       await endAnswer(client, chat.id, token);
       throw error;
     }
     return { chat, token };
   }
-  const conversation = await foundry.createConversation({
-    household_id: input.householdId,
-    app: 'housekeeping',
-    ...(foundry.env ? { env: foundry.env } : {}),
-  });
   const title = chatTitle(input.message);
-  // Without its row nobody could ever delete the conversation: it goes again (best effort).
-  const id = await rpc(client, 'create_ai_chat', {
-    household_id: input.householdId,
-    conversation_id: conversation,
+  const { id, conversation } = await createChat(foundry, client, {
+    householdId: input.householdId,
     title,
-    place_label: input.place.label,
-  }).catch(async (error: unknown) => {
-    await foundry.deleteConversation(conversation).catch(() => undefined);
-    throw error;
+    placeLabel: input.place.label,
   });
-  if (typeof id !== 'string') {
-    await foundry.deleteConversation(conversation).catch(() => undefined);
-    throw new HttpError('internal');
-  }
   // Another member may open the new chat from "Verlauf" while its first answer runs.
   await beginAnswer(client, id, token);
   return {
-    chat: { id, household_id: input.householdId, conversation_id: conversation, response_ids: [] },
+    chat: {
+      id,
+      household_id: input.householdId,
+      conversation_id: conversation,
+      response_ids: [],
+      title,
+    },
     created: { title },
     token,
   };
@@ -645,9 +752,36 @@ async function streamTurn(
   input: AgentSendRequest,
   prepared: PreparedTurn,
   signal: AbortSignal,
-  emit: (event: AgentStreamEvent) => void,
+  send: (event: AgentStreamEvent) => void,
 ): Promise<AgentStreamEvent> {
   const { chat } = prepared;
+  // What the answer shows so far; while nudged (card-nudge.ts) the model's text is not for her.
+  const shown = {
+    text: '',
+    cards: false,
+    places: false,
+    entries: false,
+    proposal: false,
+    nudged: false,
+    /** A tool failed and the model said so (answer quality 03.12.): its offer is no lost card. */
+    failed: false,
+  };
+  // The text of a further run begins a new paragraph, as it does when the chat is loaded.
+  let newRun = false;
+  const emit = (event: AgentStreamEvent) => {
+    if (event.type === 'text') {
+      if (shown.nudged) return;
+      if (newRun && shown.text) event = { ...event, delta: `\n\n${event.delta}` };
+      newRun = false;
+      shown.text += event.delta;
+    }
+    if (event.type === 'extra') {
+      shown.cards = true;
+      shown.proposal ||= event.extra.kind !== 'entities' && event.extra.kind !== 'images';
+    }
+    if (event.type === 'cards') shown.places = true;
+    send(event);
+  };
   if (prepared.created) emit({ type: 'chat', chatId: chat.id, title: prepared.created.title });
   const web: AgentStep = {
     id: 'web',
@@ -660,6 +794,9 @@ async function streamTurn(
   const sources = new Map<string, ReturnType<typeof sourcesOf>[number]>();
   // The household's zone, members and slots, once per answer (AC-025).
   const base: ToolBase = await loadToolBase(client, chat.household_id, deps.now());
+  // Security check G3: options of the agent's survey she ticked are not her words.
+  const own = await ownMessage(input.message, () => foundry.items(chat.conversation_id, 'desc', 1));
+  const personal = own === input.message ? input : { ...input, message: own };
   // The kept message is asked again without new input (measured: Foundry answers it, files too).
   let items: unknown[] = input.regenerate
     ? []
@@ -675,6 +812,7 @@ async function streamTurn(
                 now: deps.now(),
                 timeZone: input.timeZone,
                 badges: input.badges,
+                searches: input.searches,
                 householdTimeZone: base.timeZone,
               }),
             },
@@ -692,28 +830,47 @@ async function streamTurn(
   let lastResponse: string | undefined;
   // One step row per tool call (REQ-008), numbered in the order the model starts them.
   const stepOf = new Map<string, string>();
+  let steps = 0;
   const stepFor = (callId: string) => {
     let id = stepOf.get(callId);
     if (!id) {
-      id = `t${stepOf.size + 1}`;
+      steps += 1;
+      id = `t${steps}`;
       stepOf.set(callId, id);
     }
     return id;
   };
+  // Spec 0069, AC-012: another page of the same query goes on in the same row.
+  const rowOf = new Map<string, string>();
   let callsRun = 0;
   // Preview 28.11.: a household read of this answer, by tool and arguments, is made once.
   const reads = new Map<string, { stepId: string; output: Promise<string> }>();
   const readKey = (name: string, args: string) =>
     UNCACHED.has(name) ? undefined : agentCallKey(name, args);
   const cardContext: CardContext = {
-    message: input.message,
-    emit: (extra) => emit({ type: 'extra', extra }),
-    made: { image: false, images: false },
+    message: own,
+    emit: (extra) => {
+      const shown = input.full ? extra : legacyExtra(extra);
+      if (shown) emit({ type: 'extra', extra: shown });
+      return shown !== undefined;
+    },
+    made: { image: false, images: false, draftImage: false },
   };
-  let draftOfAnswer: RecipeDraftReply | undefined;
-  const previousDraft = async () =>
-    draftOfAnswer ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1));
+  // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
+  const lastMatches = new Map<string, readonly ToolEntity[]>();
+  /** Newest first. */
+  const draftsOfAnswer: RecipeDraftReply[] = [];
+  const previousDraft = async (title?: string) => {
+    const made = draftTitled(draftsOfAnswer, title) ?? (title ? undefined : draftsOfAnswer[0]);
+    return made ?? lastDraft(await foundry.items(chat.conversation_id, 'desc', 1), title);
+  };
+  let shieldRetries = 0;
+  // Spec 0069, REQ-016: what read_page may read, and the pages whose text went into the last run.
+  const searched = new Set<string>();
+  let pagesAsked = 0;
+  const readPages = new Map<string, string>();
   for (let roundNo = 0; roundNo < MAX_TOOL_ROUNDS; roundNo += 1) {
+    newRun = true;
     const round = await streamRound({
       foundry,
       conversation: chat.conversation_id,
@@ -729,12 +886,16 @@ async function streamTurn(
           stepOf.set(callId, earlier.stepId);
           return;
         }
+        const query = UNCACHED.has(name) ? undefined : agentStepKey(name, args);
+        const row = query === undefined ? undefined : rowOf.get(query);
+        if (row) stepOf.set(callId, row);
+        else if (query !== undefined) rowOf.set(query, stepFor(callId));
         emit({
           type: 'step',
           step: {
             id: stepFor(callId),
             kind: 'tool',
-            label: STARTED_LABEL[name] ?? toolLabel(name),
+            label: STARTED_LABEL[name] ?? searchToolLabel(name) ?? toolLabel(name),
             details: [],
             status: 'running',
           },
@@ -754,6 +915,24 @@ async function streamTurn(
       },
     });
     if (round.failed) throw new HttpError(round.overloaded ? 'ai_overloaded' : 'ai_unavailable');
+    for (const url of round.searched) searched.add(url);
+    if (round.blocked && (round.web || readPages.size > 0) && shieldRetries < SHIELD_RETRIES) {
+      // Spec 0069, AC-020: without the page, not counted as a round of tools.
+      shieldRetries += 1;
+      roundNo -= 1;
+      const { responseId } = round;
+      const pages = [...round.pages, ...readPages.values()];
+      items = await inputWithoutPage(
+        foundry,
+        chat.conversation_id,
+        { input: items, responseId, pages, read: readPages },
+        shieldRetries,
+      );
+      readPages.clear();
+      const hosts = [...new Set(pages.map(pageHost).filter(Boolean))];
+      if (hosts.length > 0) web.detail = `${hosts.slice(0, 2).join(', ')} nicht lesbar`;
+      continue;
+    }
     if (round.blocked) {
       // The person reads one German hint instead of Azure's canned refusal (AGENT_BLOCKED_TEXT).
       return { type: 'error', error: 'blocked' };
@@ -762,6 +941,21 @@ async function streamTurn(
     // UI tools close at once without a model run; household tools answer and the model runs on.
     const outputs: unknown[] = [];
     const dataCalls: FunctionCall[] = [];
+    const entityCalls: FunctionCall[] = [];
+    const again: unknown[] = [];
+    // Spec 0069, REQ-006: a card that came to nothing goes back to the model, or the person would
+    // read "Hier zum Übernehmen" without a card.
+    // Answer quality 03.12. (G04): so does a card tool that failed; she reads why in a sentence.
+    const answered = (call: FunctionCall, output: string, ok = !failedOutput(output)) => {
+      if (!ok) shown.failed = true;
+      return (
+        (RETRIED.has(call.name) && !output.includes('"shown":true')) || !ok ? again : outputs
+      ).push({
+        type: 'function_call_output',
+        call_id: call.callId,
+        output,
+      });
+    };
     for (const call of round.calls) {
       if (call.name === 'show_suggestions') {
         const parsed = parseSuggestionsArgs(call.args);
@@ -775,37 +969,26 @@ async function streamTurn(
             followUps: parsed.followUps,
           });
         }
-        outputs.push({
+        // Answer quality 03.12. (W03, AC-031): the model writes on after the cards – the next group
+        // of another kind, or the question she wanted at the end – and that text stands after them.
+        again.push({
           type: 'function_call_output',
           call_id: call.callId,
           output: functionOutput(enrichments),
         });
       } else if (call.name === 'show_images') {
-        const shown = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
-        emit({ type: 'step', step: shown.step });
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: shown.output,
-        });
+        const found = await runImagesTool(deps, call, cardContext, stepFor(call.callId));
+        emit({ type: 'step', step: found.step });
+        answered(call, found.output, found.shown);
       } else if (call.name === 'change_recipe') {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: await runChangeTool(client, chat.household_id, call, cardContext.emit),
-        });
+        answered(call, await runChangeTool(client, chat.household_id, call, cardContext.emit));
       } else if (call.name === 'show_entities') {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: await runEntitiesTool(client, chat.household_id, call, cardContext.emit),
-        });
+        // After the lists of the same round: `all_from` may name one of them.
+        entityCalls.push(call);
+      } else if (call.name === SURVEY_TOOL) {
+        answered(call, runSurveyTool(call, emit, input.surveys === true));
       } else if (CARD_TOOLS.has(call.name)) {
-        outputs.push({
-          type: 'function_call_output',
-          call_id: call.callId,
-          output: runCardTool(call, cardContext),
-        });
+        answered(call, runCardTool(call, cardContext));
       } else {
         dataCalls.push(call);
       }
@@ -823,6 +1006,9 @@ async function streamTurn(
       return { key, repeat: false, index: fresh - 1 };
     });
     callsRun += Math.min(allowed, fresh);
+    shown.entries ||= dataCalls.some(({ name }) => ENTRY_READS.has(name));
+    readPages.clear();
+    const found: ({ name: string; matches: readonly ToolEntity[] } | undefined)[] = [];
     const dataOutputs = await Promise.all(
       dataCalls.map(async (call, at) => {
         const { key, repeat, index } = plan[at]!;
@@ -841,7 +1027,7 @@ async function streamTurn(
             step: {
               id: stepFor(call.callId),
               kind: 'tool',
-              label: toolLabel(call.name),
+              label: searchToolLabel(call.name) ?? toolLabel(call.name),
               detail: 'übersprungen (zu viele Abfragen)',
               details: [],
               status: 'done',
@@ -853,6 +1039,20 @@ async function streamTurn(
             output: '{"error":"too_many_calls"}',
           };
         }
+        if (call.name === 'read_page') {
+          const before = pagesAsked;
+          pagesAsked += 1;
+          const read = await runReadPageTool(
+            deps,
+            personal,
+            call,
+            { before, searched, items: () => foundry.items(chat.conversation_id, 'desc', 1) },
+            stepFor(call.callId),
+          );
+          if (read.url) readPages.set(call.callId, read.url);
+          emit({ type: 'step', step: read.step });
+          return { type: 'function_call_output', call_id: call.callId, output: read.output };
+        }
         if (call.name === 'look_at_photos') {
           const looked = await runPhotosTool(client, chat.household_id, call, stepFor(call.callId));
           emit({ type: 'step', step: looked.step });
@@ -862,17 +1062,18 @@ async function streamTurn(
           const drafted = await runDraftTool(
             deps,
             client,
-            input,
+            personal,
             call,
             {
               emit: cardContext.emit,
               previous: previousDraft,
               earlierMessages: async () =>
                 personMessages(await foundry.items(chat.conversation_id, 'desc', 1)),
+              made: cardContext.made,
             },
             stepFor(call.callId),
           );
-          if (drafted.reply) draftOfAnswer = drafted.reply;
+          if (drafted.reply) draftsOfAnswer.unshift(drafted.reply);
           emit({ type: 'step', step: drafted.step });
           return {
             type: 'function_call_output',
@@ -880,36 +1081,73 @@ async function streamTurn(
             output: drafted.output,
           };
         }
-        const running = runHouseholdTool(call, {
+        const context = {
           client,
           householdId: chat.household_id,
           base,
           stepId: stepFor(call.callId),
-        });
+        };
+        const running: ReturnType<typeof runHouseholdTool> = SEARCH_TOOLS.has(call.name)
+          ? runSearchTool(deps, call, context)
+          : runHouseholdTool(call, context);
         if (key !== undefined)
           reads.set(key, {
             stepId: stepFor(call.callId),
             output: running.then((result) => result.output),
           });
         const result = await running;
+        if (result.matches) found[at] = { name: call.name, matches: result.matches };
         emit({ type: 'step', step: result.step });
         return { type: 'function_call_output', call_id: call.callId, output: result.output };
       }),
     );
+    // In the order of the calls, not of their reads: `all_from` means the last one.
+    for (const entry of found) if (entry) lastMatches.set(entry.name, entry.matches);
+    for (const call of entityCalls)
+      answered(
+        call,
+        await runEntitiesTool(client, chat.household_id, call, cardContext.emit, (source) =>
+          lastMatches.get(source),
+        ),
+      );
+    // Security check G3 (finding 5): no data the model reads carries a marker of the app.
+    const nextItems = [...dataOutputs, ...again].map(dataOnlyOutput);
     // Stopped while the tools ran: the chat is free, the next message may be in it already (and
     // closes the open calls).
     signal.throwIfAborted();
-    if (outputs.length > 0) await foundry.appendItems(chat.conversation_id, outputs);
-    if (dataOutputs.length === 0) break;
+    if (outputs.length > 0)
+      await foundry.appendItems(chat.conversation_id, outputs.map(dataOnlyOutput));
+    if (nextItems.length === 0) {
+      if (shown.nudged && round.calls.length === 0)
+        await forgetNudge(foundry, chat.conversation_id);
+      const web = round.web || searched.size > 0;
+      if (
+        shown.nudged ||
+        shown.failed ||
+        roundNo === MAX_TOOL_ROUNDS - 1 ||
+        !missesCard({
+          text: shown.text,
+          web,
+          entries: shown.entries,
+          shownPlaces: shown.places,
+          shownCards: shown.cards,
+          shownProposal: shown.proposal,
+        })
+      )
+        break;
+      shown.nudged = true;
+      items = [cardNote()];
+      continue;
+    }
     if (roundNo === MAX_TOOL_ROUNDS - 1) {
       // No run left: the outputs still go into the conversation, so the next message is taken.
-      await foundry.appendItems(chat.conversation_id, dataOutputs);
+      await foundry.appendItems(chat.conversation_id, nextItems);
       break;
     }
-    items = dataOutputs;
+    items = nextItems;
   }
   web.status = 'done';
-  if (web.details.length > 0 || web.count) emit({ type: 'step', step: { ...web } });
+  if (web.details.length > 0 || web.count || web.detail) emit({ type: 'step', step: { ...web } });
   if (sources.size > 0) emit({ type: 'sources', sources: [...sources.values()] });
   if (lastResponse) {
     await rpc(client, 'record_ai_chat_turn', {
@@ -1027,17 +1265,39 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
-      const blocks = input.blocks === true;
       if (input.page)
         return AgentLoadReplySchema.parse(
-          await loadPage(foundry, chat.conversation_id, input.page.before, blocks),
+          await loadPage(foundry, chat.conversation_id, input.page.before, input),
         );
       // Spec 0069, REQ-012: the newest items (up to 2,000), so a long chat shows its end and
       // every tool call of it; the reply keeps the newest 200 messages (2026.11.7).
       const items = (await foundry.items(chat.conversation_id, 'desc', LOAD_PAGES)).reverse();
       return AgentLoadReplySchema.parse({
-        messages: messagesFromItems(items, messageOptions(blocks)).slice(-200),
+        messages: messagesFromItems(items, messageOptions(input)).slice(-200),
       });
+    }
+    case 'handover':
+      return withChat(foundry, client, input, async (chat) => {
+        const handover = await writeHandover(deps, foundry, client, chat);
+        // The app has gone: she is still in the old chat and starts again (AC-039).
+        if (request.signal?.aborted) throw new HttpError('ai_unavailable');
+        const { id } = await createChat(foundry, client, {
+          householdId: chat.household_id,
+          title: nextChatTitle(chat.title),
+          placeLabel: 'Ohne Ort',
+          first: handoverItem(handover),
+        });
+        // Only the link back would be missing.
+        await foundry
+          .appendItems(chat.conversation_id, [continuedItem(id)])
+          .catch(() => console.error('ai_agent_handover_unlinked'));
+        return { chatId: id };
+      });
+    case 'edit_handover': {
+      const { task, instructions, open } = input;
+      return withChat(foundry, client, input, async (chat) => ({
+        handover: await changeHandover(foundry, chat.conversation_id, { task, instructions, open }),
+      }));
     }
     case 'delete': {
       const cleaned = await deleteChat(foundry, client, input.householdId, input.chatId);

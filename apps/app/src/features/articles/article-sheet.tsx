@@ -21,6 +21,7 @@ import {
   Button,
   ChoiceChips,
   Chip,
+  focusAfterChange,
   Icon,
   IconButton,
   List,
@@ -38,8 +39,8 @@ import {
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
-import { Fragment, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Fragment, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -76,7 +77,11 @@ function FieldLabel(props: { children: string }) {
 }
 
 /** "Zusammenführen mit …": the other articles of the household; the article itself never shows. */
-function MergeStep(props: { article: Article; onPick: (targetId: Id) => void }) {
+function MergeStep(props: {
+  article: Article;
+  onPick: (targetId: Id) => void;
+  inputRef: Ref<ComponentRef<typeof TextInput>>;
+}) {
   const articles = useArticles();
   const areas = useAreas();
   const [query, setQuery] = useState('');
@@ -94,7 +99,7 @@ function MergeStep(props: { article: Article; onPick: (targetId: Id) => void }) 
         label="Artikel suchen"
         placeholder="Artikel suchen …"
         clearLabel="Suche leeren"
-        autoFocus
+        inputRef={props.inputRef}
         hits={hits.map((match) => ({
           key: match.item.id,
           title: match.item.name,
@@ -146,6 +151,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const recurring = recurringItems.find((item) => item.articleId === props.articleId);
 
   const [step, setStep] = useState<Step>('main');
+  const mergeField = useRef<ComponentRef<typeof TextInput>>(null);
   // Every opening of "Regelmäßig kaufen" starts from what is stored (useRecurringForm `session`).
   const [recurringSession, setRecurringSession] = useState(0);
   const recurringForm = useRecurringForm({
@@ -301,6 +307,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
       body: (
         <MergeStep
           article={article}
+          inputRef={mergeField}
           onPick={(targetId) => {
             setStep('main');
             props.onMerge(targetId);
@@ -552,7 +559,13 @@ export function useArticleEditor(props: ArticleEditorProps): {
             variant="secondary"
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => setStep('merge')}
+            // The search takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+            onPress={() =>
+              focusAfterChange(
+                () => setStep('merge'),
+                () => mergeField.current,
+              )
+            }
             testID="article-merge"
           />
           <Button

@@ -18,9 +18,6 @@ import {
   type AiFillTab,
   type Id,
   type LinePicks,
-  type PageDraftInput,
-  type Recipe,
-  type RecipeDraftReply,
   type RecipeKind,
 } from '@housekeeping/core';
 import {
@@ -60,17 +57,12 @@ import { features } from '@/lib/features';
 import { CAN_PICK_PHOTO } from '@/lib/pick-photo';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
-import {
-  draftPhoto,
-  handOverNewRecipe,
-  offerInputPhotos,
-  rememberAskedTitle,
-  startPhotoSuggestions,
-} from './ai-draft';
+import { draftPhoto, handOverNewRecipe, offerInputPhotos, startPhotoSuggestions } from './ai-draft';
 import { AiFillFields, toastUnreadLinks, useAiFill, useAiFillTabs, useDraftInput } from './ai-fill';
 import { IngredientLinesField } from './ingredient-lines-field';
 import { NewRecipeFields } from './recipe-form';
 import { handOverIngredientRows, rowsFromText } from './sections/ingredient-handover';
+import { useTakeWebRecipe } from './take-web-recipe';
 
 export interface NewRecipeSheetProps {
   visible: boolean;
@@ -80,7 +72,8 @@ export interface NewRecipeSheetProps {
   webSearch?: string;
   onClose: () => void;
   /** Called with the new recipe's or collection's id after it was saved. */
-  onCreated: (recipeId: Id) => void;
+  /** `kind` says what "Anlegen" made, for its hint (review 03.12., finding 14). */
+  onCreated: (recipeId: Id, kind?: 'recipe' | 'collection') => void;
   /** "Öffnen" of one that exists already; `onCreated` without it. */
   onOpenExisting?: (recipeId: Id) => void;
 }
@@ -171,6 +164,14 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     setError(undefined);
     setKind(next);
   };
+  // Walk-through 04.12.: "Sammlung" shows a new "Titel"; it takes the cursor within the tap, so
+  // the keyboard stays on the iPhone (`autoFocus` came after the tap).
+  const collectionTitle = useRef<unknown>(null);
+  const openCollection = () =>
+    focusAfterChange(
+      () => chooseKind('collection'),
+      () => collectionTitle.current,
+    );
 
   // REQ-003: Return and the magnifier search the title; the keyboard goes for the cards.
   const searchTitle = () => {
@@ -243,47 +244,16 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     close();
     (props.onOpenExisting ?? props.onCreated)(recipeId);
   };
-  // Spec 0049, AC-014: the recipe found on the web opens like an AI draft, with the page's photo
-  // and the page as its link; nothing is saved before "Speichern".
-  const takeFromWeb = (taken: WebTake) => {
-    const reply = taken.recipe;
-    if (!reply) return;
-    const input = draftInput(reply);
-    const recipe = newRecipe({
-      id: crypto.randomUUID(),
-      kind: 'recipe',
-      title: input.title ?? reply.draft.title,
-      servings: reply.draft.servings,
-      createdAt: new Date().toISOString(),
+  const takeWebRecipe = useTakeWebRecipe();
+  const takeFromWeb = (taken: WebTake) =>
+    takeWebRecipe(taken, {
+      photo,
+      onTaken: (recipeId) => {
+        close();
+        props.onCreated(recipeId);
+      },
+      onOpenExisting: openExisting,
     });
-    createUnlessKnown({
-      kind: 'recipe',
-      name: recipe.title,
-      onCreate: () => openTaken(taken, reply, recipe, input),
-      onOpen: openExisting,
-    });
-  };
-  const openTaken = (
-    taken: WebTake,
-    reply: RecipeDraftReply,
-    recipe: Recipe,
-    input: PageDraftInput,
-  ) => {
-    rememberAskedTitle(recipe.id, recipe.title);
-    // REQ-010 (spec 0049): the photo chosen in the preview — the page's, three made by the AI
-    // (with the wish or the title), or none (a photo chosen here stays then).
-    const pagePhoto = taken.photoChoice === 'source' ? taken.photo : photo;
-    handOverNewRecipe(recipe, input, taken.photoChoice === 'ai' ? undefined : pagePhoto);
-    if (taken.photoChoice === 'ai') {
-      startPhotoSuggestions(recipe.id, {
-        // Spec 0052: the raw wish (or the title) with what the photo is for.
-        prompt: taken.imageWish ?? recipe.title,
-        context: draftImageContext(reply.draft),
-      });
-    }
-    close();
-    props.onCreated(recipe.id);
-  };
   // REQ-003: "Anlegen" saves at once; a collection with its chosen recipes (spec 0037, AC-009).
   // Without a title the field says why, on "Websuche" where it stands.
   const save = () => {
@@ -325,7 +295,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       );
     }
     close();
-    props.onCreated(recipeId);
+    props.onCreated(recipeId, kind);
   };
 
   const collection = kind === 'collection';
@@ -435,7 +405,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
           label="Sammlung"
           icon="layers"
           variant="link"
-          onPress={() => chooseKind('collection')}
+          onPress={openCollection}
           testID="new-recipe-open-collection"
         />
       )}
@@ -446,7 +416,8 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     <Sheet
       visible={props.visible}
       onClose={dismiss}
-      title="Neu"
+      // One rule for creating (review 03.12., finding 14): "X anlegen" · "Anlegen".
+      title={collection ? 'Sammlung anlegen' : 'Rezept anlegen'}
       testID="new-recipe-sheet"
       // Nachklick 27.11., N-06: one size whatever the tab shows, so nothing jumps.
       size="l"
@@ -492,6 +463,9 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
                 error={error}
                 onSubmit={save}
                 autoFocus
+                inputRef={(input) => {
+                  collectionTitle.current = input;
+                }}
               />
             </>
           ) : tab === 'web' ? (

@@ -528,7 +528,10 @@ export interface ScreenHeaderProps {
    * start.
    */
   titleOnScroll?: boolean;
-  /** Phones: the title keeps one line and shrinks beside many buttons (spec 0057, REQ-005). */
+  /**
+   * Phones: the title keeps one line and shrinks beside many buttons (spec 0057, REQ-005); the
+   * subtitle keeps one line too.
+   */
   titleOneLine?: boolean;
   testID?: string;
 }
@@ -595,7 +598,9 @@ export function ScreenHeader(props: ScreenHeaderProps) {
           <Text
             variant={collapsed ? 'caption' : 'small'}
             color="muted"
-            numberOfLines={collapsed ? 1 : undefined}
+            // With titleOneLine the subtitle keeps one line too: beside many buttons a long
+            // greeting wrapped and moved everything below (spec 0020, AC-009).
+            numberOfLines={collapsed || oneLine ? 1 : undefined}
             style={{ marginTop: collapsed ? 0 : 4 }}
             testID={props.testID ? `${props.testID}-subtitle` : undefined}
           >

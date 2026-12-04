@@ -51,7 +51,6 @@ import {
   type ISODate,
   type TimeOfDay,
   lostStarsText,
-  type MealPlanEntry,
 } from '@housekeeping/core';
 import {
   Button,
@@ -73,6 +72,7 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { useOpenActivity } from '@/features/activities/navigation';
+import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
@@ -81,20 +81,11 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { RepeatFields } from '@/features/activities/series-fields';
 
 import { EntryPhoto } from './entry-photo';
-import { entryTitle } from './labels';
+import { ENTRY_EXAMPLES, entryTitle } from './labels';
 import { EaterPicker, PortionFields, usePortions } from './plan-fields';
 import { ReminderBlock, useReminderForm } from './reminder-block';
 import { entryReminderLabels, ReminderBell } from './reminder-bell';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-
-/** The example in "Zusatz", fitting the kind of entry (review 0003, browser click-through). */
-const NOTE_EXAMPLE: Record<MealPlanEntry['kind'], string> = {
-  recipe: 'z. B. doppelte Menge',
-  leftovers: 'z. B. mit Salat',
-  text: 'z. B. mit Salat',
-  restaurant: 'z. B. Tisch draußen',
-  activity: 'z. B. Hohenschönhausen',
-};
 
 function Label(props: { children: string }) {
   return (
@@ -107,8 +98,6 @@ function Label(props: { children: string }) {
 /** The names of the fields in "Nicht gespeichert: Was gibt es?" (REQ-009). */
 const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz', notes: 'Notiz' } as const;
 type TypedField = keyof typeof FIELD_NAMES;
-
-const zutaten = (count: number) => (count === 1 ? '1 Zutat' : `${count} Zutaten`);
 
 /**
  * The window of one entry in the plan (spec 0021): everything chosen when planning can be changed
@@ -387,7 +376,7 @@ export function EntrySheet(props: {
     toast.show({
       message:
         taken > 0
-          ? `${title} entfernt · ${zutaten(taken)} von der Liste genommen`
+          ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
           : `„${title}“ entfernt`,
     });
   };
@@ -603,7 +592,7 @@ export function EntrySheet(props: {
           value={note}
           onChangeText={(value) => setField('note', value)}
           maxLength={NOTE_MAX_LENGTH}
-          placeholder={NOTE_EXAMPLE[entry.kind]}
+          placeholder={ENTRY_EXAMPLES[entry.kind].zusatz}
           editable={!online.disabled}
           error={errors.note}
           hint="Steht im Kalender in Klammern hinter dem Namen."
@@ -621,7 +610,7 @@ export function EntrySheet(props: {
           grow
           growLines={40}
           followEnd
-          placeholder="z. B. Schuhe leihen"
+          placeholder={ENTRY_EXAMPLES[entry.kind].notiz}
           editable={!online.disabled}
           error={errors.notes}
           hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."
@@ -776,7 +765,7 @@ export function EntrySheet(props: {
         >
           <Text testID="entry-remove-message">
             {[
-              `Für ${share.label} stehen ${zutaten(share.articles)} auf der Einkaufsliste.`,
+              `Für ${share.label} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
               lostStarsText(entry),
             ]
               .filter(Boolean)

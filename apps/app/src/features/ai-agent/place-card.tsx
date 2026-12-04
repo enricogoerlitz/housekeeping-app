@@ -1,10 +1,10 @@
 import {
   createActivity,
   createRestaurant,
-  loadPhotoFromAddress,
   savePhotoFromAddress,
   useActivities,
   useActivityKinds,
+  useCurrentMember,
   useRestaurants,
 } from '@housekeeping/api';
 import {
@@ -12,56 +12,42 @@ import {
   restaurantDraftOfCard,
   savedPlaceOf,
   type AgentCard,
+  type Id,
 } from '@housekeeping/core';
 import {
   Badge,
   Button,
   Icon,
-  openExternalLink,
+  IconButton,
+  Menu,
   Photo,
+  Row,
   Text,
   toast,
-  useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
-import { useEffect, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { errorMessage } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { openLink } from '@/lib/open-link';
 
+import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
+import { EntryToggles, ROW_PHOTO } from './agent-entry-row';
 import { useAgentOpen } from './agent-open';
 
-// Spec 0066, REQ-006/REQ-007: one suggestion as a card of the carousel (Antwort A): the Google
-// photo through fetch-image (never stored), name, stars · price · kind, the open status, why it
-// fits, "Google Maps" and "Speichern" through the app's own write path.
+// Spec 0066, REQ-006/REQ-007: one place the agent found in the web — the Google photo (never
+// stored), name, stars · price · kind, the open status, why it fits, "Speichern" through the app's
+// own write path. Spec 0069, REQ-014 and REQ-024: website and Google Maps when known, "Speichern und
+// einplanen"; once saved it is a household entry with everything that can do.
 
-const CARD_WIDTH_PHONE = 272;
-const CARD_WIDTH_WIDE = 300;
-
-function useCardPhoto(url: string | undefined): { uri?: string; loading: boolean } {
-  const [photo, setPhoto] = useState<{ uri?: string; loading: boolean }>({ loading: !!url });
-  useEffect(() => {
-    if (!url) return;
-    let live = true;
-    let uri: string | undefined;
-    loadPhotoFromAddress(url).then(
-      (blob) => {
-        if (!live) return;
-        uri = URL.createObjectURL(blob);
-        setPhoto({ uri, loading: false });
-      },
-      () => {
-        if (live) setPhoto({ loading: false });
-      },
-    );
-    return () => {
-      live = false;
-      if (uri) URL.revokeObjectURL(uri);
-    };
-  }, [url]);
-  return photo;
+/** The card's Google photo as it was loaded for this chat (agent-place-cards.tsx). */
+export interface CardPhoto {
+  uri?: string;
+  loading: boolean;
 }
 
 /** "4,5 · €€€ · Gourmet" (the stars only from Google, decision 6). */
@@ -78,21 +64,24 @@ function metaLine(card: AgentCard): string {
     .join(' · ');
 }
 
-export function PlaceCard(props: { card: AgentCard; testID: string }) {
-  const { card, testID } = props;
-  const theme = useTheme();
-  const { isPhone } = useBreakpoint();
-  const online = useOnlineOnly();
+/** The entry this card was saved as, with the household's own data. */
+function useSavedEntry(card: AgentCard): HouseholdEntry | undefined {
   const restaurants = useRestaurants();
   const activities = useActivities();
+  const saved = savedPlaceOf(card, restaurants, activities);
+  if (saved?.kind === 'restaurant') {
+    const entry = restaurants.find((row) => row.id === saved.id);
+    return entry && { kind: 'restaurant', entry };
+  }
+  const entry = saved && activities.find((row) => row.id === saved.id);
+  return entry && { kind: 'activity', entry };
+}
+
+/** "Speichern": asks "Gibt es das schon?" first (spec 0076, REQ-008); the photo follows. */
+function useSavePlace(card: AgentCard): (onSaved?: (id: Id) => void) => void {
   const kinds = useActivityKinds();
   const openEntry = useAgentOpen();
-  const photo = useCardPhoto(card.imageUrl);
-  const saved = savedPlaceOf(card, restaurants, activities);
-
-  // Preview 28.11.: the card's Google photo comes along through the usual photo path; when it
-  // cannot be loaded the entry is saved without one and the notice says so calmly.
-  const save = () => {
+  const save = (onSaved?: (id: Id) => void) => {
     let id: string;
     try {
       id =
@@ -103,11 +92,13 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
       toast.show({ message: errorMessage(error) });
       return;
     }
+    onSaved?.(id);
     const imageUrl = card.imageUrl;
     if (!imageUrl) {
       toast.show({ message: `${card.name} ist gespeichert`, duration: 2500 });
       return;
     }
+    // Preview 28.11.: through the usual photo path; without it the notice says so calmly.
     void savePhotoFromAddress({ kind: card.kind, id }, imageUrl).then((withPhoto) =>
       toast.show({
         message: withPhoto
@@ -117,26 +108,183 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
       }),
     );
   };
-  // Spec 0076, REQ-008: also from the agent.
-  const saveUnlessKnown = () =>
+  return (onSaved) =>
     createUnlessKnown({
       kind: card.kind,
       name: card.name,
       websiteUrl: card.websiteUrl,
-      onCreate: save,
+      onCreate: () => save(onSaved),
       onOpen: (id) => openEntry({ kind: card.kind, id }),
     });
-  const openSaved = () => {
-    if (!saved) return;
-    openEntry(saved);
-  };
-  const meta = metaLine(card);
+}
 
+/** The card's one button with a word, then the quiet ones: Google Maps, website, ⋯. */
+function PlaceActions(props: {
+  card: AgentCard;
+  saved: HouseholdEntry | undefined;
+  inRow?: boolean;
+  /** Heart and "Auswahl" of a saved place, after the gap: nothing before them moves. */
+  toggles?: ReactNode;
+  testID: string;
+}) {
+  const { card, saved, testID } = props;
+  const { mapsUrl, websiteUrl } = card;
+  const online = useOnlineOnly();
+  const openEntry = useAgentOpen();
+  const save = useSavePlace(card);
+  const [planning, setPlanning] = useState<Id | undefined>();
+  // Review 03.12.: "Öffnen" keeps the room of "Speichern", so the buttons beside it stay put.
+  const [slot, setSlot] = useState(0);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View
+        style={{ minWidth: slot, alignItems: 'flex-start' }}
+        onLayout={(event) => {
+          const width = event.nativeEvent.layout.width;
+          setSlot((current) => Math.max(current, width));
+        }}
+      >
+        {saved ? (
+          <Button
+            label="Öffnen"
+            variant="secondary"
+            size="sm"
+            onPress={() => openEntry({ kind: card.kind, id: saved.entry.id })}
+            accessibilityLabel={`${card.name} öffnen`}
+            testID={`${testID}-saved`}
+          />
+        ) : (
+          <Button
+            label="Speichern"
+            variant="secondary"
+            size="sm"
+            disabled={online.disabled}
+            hint={online.hint}
+            onPress={() => save()}
+            accessibilityLabel={`${card.name} als ${card.kind === 'restaurant' ? 'Restaurant' : 'Aktivität'} speichern`}
+            testID={`${testID}-save`}
+          />
+        )}
+      </View>
+      <View style={{ flex: 1 }} />
+      {props.toggles}
+      {mapsUrl ? (
+        <IconButton
+          icon="map-pin"
+          size={44}
+          label={`${card.name} in Google Maps`}
+          onPress={() => openLink(mapsUrl)}
+          testID={`${testID}-maps`}
+        />
+      ) : null}
+      {websiteUrl ? (
+        <IconButton
+          icon="external-link"
+          size={44}
+          label={`Webseite von ${card.name}`}
+          onPress={() => openLink(websiteUrl)}
+          testID={`${testID}-website`}
+        />
+      ) : null}
+      {saved ? (
+        <EntryMenu
+          item={saved}
+          websiteShown={websiteUrl !== undefined}
+          mapsShown={mapsUrl !== undefined}
+          inRow={props.inRow}
+          testID={`${testID}-more`}
+        />
+      ) : (
+        // Review 03.12.: no "Route" here, the map button beside it already leads there.
+        <Menu<'plan'>
+          trigger="icon"
+          icon="ellipsis"
+          iconSize={44}
+          label="Mehr"
+          accessibilityLabel={`Mehr zu ${card.name}`}
+          options={[
+            {
+              value: 'plan',
+              label: 'Speichern und einplanen',
+              disabled: online.disabled,
+              hint: online.hint,
+            },
+          ]}
+          onChange={() => save(setPlanning)}
+          testID={`${testID}-more`}
+        />
+      )}
+      {planning ? (
+        <PlanPlaceSheet
+          kind={card.kind}
+          place={{ id: planning, name: card.name }}
+          onClose={() => setPlanning(undefined)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** "★ 4,5 · €€€ · Gourmet", in a row followed by the open status. */
+function PlaceMeta(props: { card: AgentCard; testID: string; openStatus?: boolean }) {
+  const { card } = props;
+  const meta = metaLine(card);
+  const status = props.openStatus ? card.openStatus : undefined;
+  if (!meta && !status) return null;
+  return (
+    <Row gap={8}>
+      {meta ? (
+        <Row gap={4} style={{ flexShrink: 1 }}>
+          {card.rating !== undefined ? <Icon name="star" size={14} color="star" filled /> : null}
+          <Text
+            variant="small"
+            color="muted"
+            numberOfLines={1}
+            style={{ flexShrink: 1 }}
+            testID={`${props.testID}-meta`}
+          >
+            {meta}
+          </Text>
+        </Row>
+      ) : null}
+      {status ? (
+        <Text variant="small" color="accent" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {status}
+        </Text>
+      ) : null}
+    </Row>
+  );
+}
+
+function PlacePhoto(props: {
+  card: AgentCard;
+  photo: CardPhoto;
+  size: { width: number; height: number; radius: number } | { aspectRatio: number; radius: number };
+  testID: string;
+}) {
+  const { card, photo } = props;
+  return (
+    <Photo
+      {...props.size}
+      source={photo.uri ? { uri: photo.uri } : undefined}
+      loading={photo.loading}
+      placeholderIcon={card.kind === 'restaurant' ? 'utensils' : 'mountain'}
+      alt={photo.uri ? `Foto von ${card.name} aus Google Maps` : undefined}
+      testID={`${props.testID}-photo`}
+    />
+  );
+}
+
+export function PlaceCard(props: { card: AgentCard; photo: CardPhoto; testID: string }) {
+  const { card, testID } = props;
+  const theme = useTheme();
+  const me = useCurrentMember();
+  const saved = useSavedEntry(card);
   return (
     <View
       testID={testID}
       style={{
-        width: isPhone ? CARD_WIDTH_PHONE : CARD_WIDTH_WIDE,
+        flex: 1,
         borderRadius: theme.shape.radius.card,
         backgroundColor: theme.colors.surface,
         borderWidth: theme.shape.cardBorder ? 1 : 0,
@@ -144,28 +292,18 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
         overflow: 'hidden',
       }}
     >
-      <Photo
-        source={photo.uri ? { uri: photo.uri } : undefined}
-        loading={photo.loading}
-        placeholderIcon={card.kind === 'restaurant' ? 'utensils' : 'mountain'}
-        aspectRatio={16 / 9}
-        radius={0}
-        alt={photo.uri ? `Foto von ${card.name} aus Google Maps` : undefined}
-        testID={`${testID}-photo`}
-      />
-      <View style={{ padding: 12, gap: 4, flexGrow: 1 }}>
+      <PlacePhoto {...props} size={{ aspectRatio: 16 / 9, radius: 0 }} />
+      {saved ? (
+        <View style={{ position: 'absolute', top: 4, right: 4 }}>
+          <EntryToggles item={saved} isFavorite={saved.entry.favoriteOf.includes(me.id)} overlay />
+        </View>
+      ) : null}
+      <View style={{ padding: 12, paddingBottom: 6, gap: 4, flexGrow: 1 }}>
         {card.step ? <Badge label={card.step} tone="accent" /> : null}
         <Text variant="cardTitle" numberOfLines={2} testID={`${testID}-name`}>
           {card.name}
         </Text>
-        {meta ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            {card.rating !== undefined ? <Icon name="star" size={14} color="star" /> : null}
-            <Text variant="small" color="muted" numberOfLines={1} testID={`${testID}-meta`}>
-              {meta}
-            </Text>
-          </View>
-        ) : null}
+        <PlaceMeta card={card} testID={testID} />
         {card.openStatus ? (
           <Text variant="small" color="accent" numberOfLines={1}>
             {card.openStatus}
@@ -176,64 +314,80 @@ export function PlaceCard(props: { card: AgentCard; testID: string }) {
             {card.why}
           </Text>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8, marginTop: 'auto' }}>
-          {card.mapsUrl ? (
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Google Maps"
-                variant="secondary"
-                size="sm"
-                full
-                onPress={() => openExternalLink(card.mapsUrl!)}
-                testID={`${testID}-maps`}
-              />
-            </View>
-          ) : null}
-          <View style={{ flex: 1 }}>
-            {saved ? (
-              <Button
-                label="Öffnen"
-                icon="arrow-right"
-                variant="secondary"
-                size="sm"
-                full
-                onPress={openSaved}
-                accessibilityLabel={`${card.name} öffnen`}
-                testID={`${testID}-saved`}
-              />
-            ) : (
-              <Button
-                label="Speichern"
-                variant="secondary"
-                size="sm"
-                full
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={saveUnlessKnown}
-                accessibilityLabel={`${card.name} als ${card.kind === 'restaurant' ? 'Restaurant' : 'Aktivität'} speichern`}
-                testID={`${testID}-save`}
-              />
-            )}
-          </View>
+        <View style={{ paddingTop: 4, marginTop: 'auto', marginRight: -8 }}>
+          <PlaceActions card={card} saved={saved} testID={testID} />
         </View>
       </View>
     </View>
   );
 }
 
-/** The two quiet placeholders while the agent builds its cards (REQ-005). */
-export function PlaceCardSkeleton(props: { testID?: string }) {
+/**
+ * The same place as a row of the list; `narrow`: the buttons stand under the text. Review 03.12.:
+ * saving changes nothing in the line of the text: the heart has its room beside it already, on a
+ * phone it joins the buttons below; there the open status has a line of its own.
+ */
+export function PlaceRow(props: {
+  card: AgentCard;
+  photo: CardPhoto;
+  narrow: boolean;
+  testID: string;
+}) {
+  const { card, narrow, testID } = props;
   const theme = useTheme();
-  const { isPhone } = useBreakpoint();
-  return (
-    <View
-      testID={props.testID}
-      style={{
-        width: isPhone ? CARD_WIDTH_PHONE : CARD_WIDTH_WIDE,
-        height: 280,
-        borderRadius: theme.shape.radius.card,
-        backgroundColor: theme.colors.surfaceSunken,
-      }}
+  const me = useCurrentMember();
+  const saved = useSavedEntry(card);
+  const toggles = saved ? (
+    <EntryToggles item={saved} isFavorite={saved.entry.favoriteOf.includes(me.id)} inRow />
+  ) : null;
+  const actions = (
+    <PlaceActions
+      card={card}
+      saved={saved}
+      inRow
+      toggles={narrow ? toggles : undefined}
+      testID={testID}
     />
+  );
+  return (
+    <View testID={testID} style={{ padding: 8, paddingRight: 4, gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <PlacePhoto
+          {...props}
+          size={{ width: ROW_PHOTO, height: ROW_PHOTO, radius: theme.shape.radius.photo }}
+        />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Row gap={8} align="flex-start">
+            <Text
+              variant="rowTitle"
+              numberOfLines={2}
+              style={{ flexShrink: 1 }}
+              testID={`${testID}-name`}
+            >
+              {card.name}
+            </Text>
+            {card.step ? <Badge label={card.step} tone="accent" /> : null}
+          </Row>
+          <PlaceMeta card={card} testID={testID} openStatus={!narrow} />
+          {narrow && card.openStatus ? (
+            <Text variant="small" color="accent" numberOfLines={1} testID={`${testID}-open`}>
+              {card.openStatus}
+            </Text>
+          ) : null}
+          {card.why ? (
+            <Text variant="small" numberOfLines={2}>
+              {card.why}
+            </Text>
+          ) : null}
+        </View>
+        {narrow ? null : (
+          <View style={{ minWidth: 44, alignItems: 'flex-end' }} testID={`${testID}-toggles`}>
+            {toggles}
+          </View>
+        )}
+        {narrow ? null : actions}
+      </View>
+      {narrow ? <View style={{ paddingLeft: ROW_PHOTO + 12 }}>{actions}</View> : null}
+    </View>
   );
 }

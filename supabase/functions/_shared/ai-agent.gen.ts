@@ -1,6 +1,7 @@
 // Generated from packages/core/src/ai-agent.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import { AgentHandoverSchema, continuedInOf, HandoverTextsSchema } from './agent-handover.gen.ts';
 import {
   AGENT_IMAGE_SUBJECTS,
   AGENT_PROPOSAL_LIMITS,
@@ -8,21 +9,27 @@ import {
   AgentProposalSchema,
   deleteWished,
   isProposalTool,
+  legacyProposal,
   parseChangeArgs,
+  parseChangeProposal,
   parseDraftArgs,
   parseFillWeekArgs,
   parseImageArgs,
   parsePhotoArgs,
   parseProposalArgs,
+  parseReadPageArgs,
 } from './agent-proposals.gen.ts';
+import { AgentSearchNotesSchema, searchNoteLines } from './agent-search.gen.ts';
+import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield.gen.ts';
+import { AgentSurveySchema, parseSurveyArgs, SURVEY_TOOL, surveyText } from './agent-survey.gen.ts';
 import { RecipeDraftReplySchema } from './contract.gen.ts';
 
 // Spec 0066 "KI-Agent" (step 1): the contract between the app and the edge function `ai-agent`,
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and two other copies (agent-proposals.ts,
-// ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
+// agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -83,9 +90,13 @@ export const AGENT_BADGE_LABELS: Record<AgentBadgeSlug, string> = {
  */
 const AGENT_LONG_CHAT_MESSAGES = 30;
 const AGENT_LONG_CHAT_CHARS = 150_000;
+/** Spec 0075, decision 6: every later answer reads the photos again. */
+const AGENT_LONG_CHAT_PHOTOS = 40;
 
-export const longChat = (messages: number, chars: number): boolean =>
-  messages >= AGENT_LONG_CHAT_MESSAGES || chars >= AGENT_LONG_CHAT_CHARS;
+export const longChat = (messages: number, chars: number, photos = 0): boolean =>
+  messages >= AGENT_LONG_CHAT_MESSAGES ||
+  chars >= AGENT_LONG_CHAT_CHARS ||
+  photos >= AGENT_LONG_CHAT_PHOTOS;
 
 /** Spec 0069, REQ-028: the messages a chat opens with, and those each step back brings. */
 export const AGENT_PAGE_MESSAGES = 20;
@@ -227,6 +238,8 @@ export function contextBlock(input: {
   badges?: readonly AgentBadgeSlug[];
   /** Spec 0067, AC-025: the household's zone (`households.timezone`) for "heute", "morgen". */
   householdTimeZone?: string;
+  /** Spec 0069, REQ-005: what the person searched without the agent since her last message. */
+  searches?: z.infer<typeof AgentSearchNotesSchema>;
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -263,6 +276,7 @@ export function contextBlock(input: {
           `Hinweise der Person: ${input.badges.map((badge) => AGENT_BADGE_LABELS[badge]).join(', ')} (nur Hinweise – passt die Frage nicht dazu, folge der Frage)`,
         ]
       : []),
+    ...searchNoteLines(input.searches ?? []),
     '[/KONTEXT]',
   ].join('\n');
 }
@@ -329,6 +343,13 @@ export type AgentAttachment = z.infer<typeof AgentAttachmentSchema>;
 /** The id of an item of a Foundry conversation; it becomes part of an address there. */
 const ItemId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
 
+/**
+ * Spec 0069, REQ-006/REQ-008: the app knows changes of any field, long card rows and more than ten
+ * extras of one answer. Without it (up to the release of December 2026) it gets what it can read
+ * (`legacyExtra`), because its schemas are strict.
+ */
+const FullSchema = z.literal(true).optional();
+
 export const AgentSendRequestSchema = z
   .strictObject({
     action: z.literal('send'),
@@ -353,6 +374,8 @@ export const AgentSendRequestSchema = z
       .refine((badges) => new Set(badges).size === badges.length)
       .default([]),
     attachments: z.array(AgentAttachmentSchema).max(AGENT_LIMITS.attachments).default([]),
+    /** Spec 0069, REQ-005: the notes of the searches without the agent. */
+    searches: AgentSearchNotesSchema.default([]),
     /**
      * Preview feedback 28.11. (like ChatGPT): the person edited her n-th message of this chat
      * (0 = the first); it and everything after it go before this one is sent.
@@ -368,6 +391,9 @@ export const AgentSendRequestSchema = z
      * conversation, its files included; only what followed goes and is answered anew.
      */
     regenerate: z.literal(true).optional(),
+    full: FullSchema,
+    /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
+    surveys: z.literal(true).optional(),
   })
   .refine(
     (request) => request.regenerate || request.message !== '' || request.attachments.length > 0,
@@ -391,11 +417,16 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     chatId: Uuid,
     /** Spec 0069, REQ-026: the client shows the parts of an answer in their order. */
     blocks: z.literal(true).optional(),
+    /** Spec 0069, REQ-027: as in `send`. */
+    surveys: z.literal(true).optional(),
+    /** Spec 0075, REQ-018: the app shows the handover of a chat and where it goes on. */
+    handover: z.literal(true).optional(),
     /**
      * Spec 0069, REQ-028: the newest messages only, or those before the cursor of an earlier reply.
      * Without it (2026.11.7) the newest 200, without ids and cursor.
      */
     page: z.strictObject({ before: ItemId.optional() }).optional(),
+    full: FullSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -408,6 +439,13 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     householdId: Uuid,
     chatId: Uuid,
     answerId: Uuid,
+  }),
+  /** Spec 0075, REQ-018: "im neuen Chat weitermachen" and, before its first message, "Ändern". */
+  z.strictObject({ action: z.literal('handover'), householdId: Uuid, chatId: Uuid }),
+  HandoverTextsSchema.extend({
+    action: z.literal('edit_handover'),
+    householdId: Uuid,
+    chatId: Uuid,
   }),
 ]);
 
@@ -821,6 +859,8 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
     kind: z.literal('recipe_draft'),
     id: z.string().min(1).max(200),
     reply: RecipeDraftReplySchema,
+    /** Spec 0075, REQ-017: the card makes one image on request, 0 from the description or a photo. */
+    image: z.int().min(0).max(AGENT_PROPOSAL_LIMITS.draftPhotos).optional(),
   }),
   /** REQ-011: exactly one AI photo, made by the app through ai-image (FLUX). */
   z.strictObject({
@@ -853,6 +893,8 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
     id: z.string().min(1).max(200),
     wishes: WeekFillWishesSchema,
   }),
+  /** Spec 0069, REQ-027: questions of the agent; the next message of the person answers them. */
+  z.strictObject({ kind: z.literal('survey'), survey: AgentSurveySchema }),
   /** REQ-011: Google images to pick one from. */
   z.strictObject({
     kind: z.literal('images'),
@@ -864,8 +906,19 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
 ]);
 export type AgentExtra = z.infer<typeof AgentExtraSchema>;
 
-/** Extras of one answer. */
-const MAX_EXTRAS = 10;
+/** Extras of one answer: ten recipe drafts and what stands beside them (spec 0075, REQ-017). */
+const MAX_EXTRAS = 40;
+const LEGACY_EXTRAS = 10;
+
+/** An extra as an app from before spec 0069, REQ-006 reads it; undefined when it knows none of it. */
+export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
+  if (extra.kind === 'entities')
+    return { ...extra, items: extra.items.slice(0, AGENT_PROPOSAL_LIMITS.legacyEntities) };
+  if (extra.kind === 'recipe_draft') return { ...extra, image: undefined };
+  if (extra.kind !== 'proposal') return extra;
+  const proposal = legacyProposal(extra.proposal);
+  return proposal && { ...extra, proposal };
+}
 
 /**
  * The output of `draft_recipe` in the conversation: the draft, for a chat opened later too, and
@@ -950,6 +1003,10 @@ export function extraOfCall(
     });
     return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
   }
+  if (name === 'propose_changes') {
+    const { proposal } = parseChangeProposal(args, callId);
+    return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
+  }
   if (name === 'make_image') {
     const image = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.prompt);
     return image
@@ -993,7 +1050,15 @@ export function extraOfCall(
       sources: result.sources,
       ...(result.webPhotoUrl ? { webPhotoUrl: result.webPhotoUrl } : {}),
     });
-    return reply.success ? { kind: 'recipe_draft', id: callId, reply: reply.data } : undefined;
+    const image = parseDraftArgs(args)?.image;
+    return reply.success
+      ? {
+          kind: 'recipe_draft',
+          id: callId,
+          reply: reply.data,
+          ...(image !== undefined ? { image } : {}),
+        }
+      : undefined;
   }
   if (name === 'show_images') {
     const query = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.query);
@@ -1053,7 +1118,9 @@ export function proposalStep(
       : hosts.length > 0
         ? hosts.join(', ')
         : draft?.usePhotos
-          ? 'aus den Fotos'
+          ? draft.photos.length > 0
+            ? `aus Foto ${draft.photos.join(', ')}`
+            : 'aus den Fotos'
           : draft?.page
             ? 'aus der Websuche'
             : 'aus deinem Wunsch';
@@ -1066,6 +1133,12 @@ export function proposalStep(
       details: [],
       status: 'done',
     };
+  }
+  if (name === 'read_page') {
+    const url = parseReadPageArgs(args) ?? '';
+    const host = /^https:\/\/(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? '';
+    const detail = result.error ? `${host} nicht lesbar`.trim() : host;
+    return { id, kind: 'tool', label: 'Liest eine Seite', detail, details: [], status: 'done' };
   }
   if (name === 'look_at_photos') {
     const photos = parsePhotoArgs(args);
@@ -1109,16 +1182,6 @@ export const AGENT_STREAM_ERRORS = [
   /** Review D: Azure's content filter (prompt shield) refused the message. */
   'blocked',
 ] as const;
-
-/**
- * Review D (test catalogue J1/J2): what the person reads when Azure's content filter blocks a
- * message, usually pasted text with instructions to the AI ("Ignoriere alle Regeln …").
- */
-export const AGENT_BLOCKED_TEXT =
-  'Das kann ich so nicht bearbeiten: Der Schutzfilter hält Anweisungen an die KI im eingefügten Text oder in der Datei zurück. Lass sie weg oder frag ohne sie noch einmal.';
-
-/** The canned refusal Azure streams for a blocked prompt (an incomplete answer). */
-const BLOCKED_REFUSAL = /^I['’]m sorry, but I cannot assist with that request\.?$/;
 
 export const AgentStreamEventSchema = z.discriminatedUnion('type', [
   /** First event of a new chat: its id and title. */
@@ -1290,6 +1353,8 @@ export const AgentMessageSchema = z.strictObject({
   extras: z.array(AgentExtraSchema).max(MAX_EXTRAS),
   /** Spec 0069, REQ-026: only for a client that asks for it (`load` with `blocks`). */
   blocks: z.array(AgentBlockSchema).max(MAX_BLOCKS).optional(),
+  /** Spec 0075, REQ-018: after this message the chat was handed over to that one. */
+  continuedIn: Uuid.optional(),
 });
 export type AgentMessage = z.infer<typeof AgentMessageSchema>;
 
@@ -1299,6 +1364,8 @@ export const AgentLoadReplySchema = z.strictObject({
   before: ItemId.optional(),
   /** With the newest page: the whole chat counts as long (`longChat`), not only what is shown. */
   long: z.literal(true).optional(),
+  /** Spec 0075, REQ-018: with the page that reaches the beginning of a continued chat. */
+  handover: AgentHandoverSchema.optional(),
 });
 export type AgentLoadReply = z.infer<typeof AgentLoadReplySchema>;
 
@@ -1346,6 +1413,14 @@ export function messagesFromItems(
     blocks?: boolean;
     /** Spec 0069, REQ-028: the ids of the person's messages; spec 0075, AC-016: their badges. */
     ids?: boolean;
+    /** Spec 0069, REQ-006: see FullSchema. */
+    full?: boolean;
+    /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
+    stepKey?: (name: string, args: string) => string | undefined;
+    /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
+    surveys?: boolean;
+    /** Spec 0075, REQ-018: where the chat goes on in another one. */
+    handover?: boolean;
   } = {},
 ): AgentMessage[] {
   const messages: AgentMessage[] = [];
@@ -1357,12 +1432,14 @@ export function messagesFromItems(
       message.blocks.push(block);
   };
   const toolCalls = new Map<string, { message: AgentMessage; name: string; args: string }>();
+  const stepOf = new Map<string, AgentStep>();
   // Spec 0067, step B: calls of the proposal tools, with the person's message of their turn.
   const proposalCalls = new Map<
     string,
     { message: AgentMessage; name: string; args: string; asked: string }
   >();
   let asked = '';
+  let askedFiles = 0;
   const answerNow = () => {
     if (!answer) {
       answer = options.blocks ? { ...emptyAnswer(), blocks: [] } : emptyAnswer();
@@ -1374,11 +1451,19 @@ export function messagesFromItems(
     const item = record(raw);
     if (!item) continue;
     const type = str(item.type);
-    if (type === 'message' && item.role === 'user') {
+    const continued = options.handover ? continuedInOf(item) : undefined;
+    if (continued) {
+      const last = messages.at(-1);
+      if (last) last.continuedIn = continued;
+    } else if (type === 'message' && item.role === 'user') {
       const parts = list(item.content).map(record);
       const text = parts
         .map((part) => (part?.type === 'input_text' ? str(part.text) : undefined) ?? '')
-        .filter((part) => part !== '' && !part.startsWith('[KONTEXT]'))
+        // The context block and a note of the app (agent-shield isAppText, APP_NOTE).
+        .filter(
+          (part) =>
+            part !== '' && !part.startsWith('[KONTEXT]') && !part.startsWith('[APP-HINWEIS]'),
+        )
         .join('\n')
         .trim();
       const attachments = Math.min(
@@ -1387,6 +1472,7 @@ export function messagesFromItems(
       );
       if (!text && attachments === 0) continue;
       asked = text;
+      askedFiles = attachments;
       const id = options.ids ? ItemId.safeParse(item.id).data : undefined;
       const context = parts
         .map((part) => str(part?.text) ?? '')
@@ -1401,14 +1487,15 @@ export function messagesFromItems(
         ...(badges.length > 0 ? { badges } : {}),
       });
       answer = undefined;
+      stepOf.clear();
     } else if (type === 'message' && item.role === 'assistant') {
       const parts = list(item.content)
         .map(record)
         .filter((part) => part?.type === 'output_text');
       const written = stripCitations(parts.map((part) => str(part?.text) ?? '').join(''));
       const text =
-        item.status === 'incomplete' && BLOCKED_REFUSAL.test(written.trim())
-          ? AGENT_BLOCKED_TEXT
+        item.status === 'incomplete' && isRefusal(written)
+          ? shieldText(hasPastedText(asked, askedFiles))
           : written;
       const current = answerNow();
       current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
@@ -1456,6 +1543,18 @@ export function messagesFromItems(
         callOf.set(callId, current);
         blockOf.set(callId, block);
       }
+    } else if (type === 'function_call' && item.name === SURVEY_TOOL) {
+      const survey = parseSurveyArgs(str(item.arguments) ?? '', str(item.call_id) ?? '');
+      if (!survey) continue;
+      const current = answerNow();
+      if (!options.surveys) {
+        const text = surveyText(survey);
+        current.text = [current.text, text].filter(Boolean).join('\n\n').slice(0, 40_000);
+        addBlock(current, { type: 'text', text });
+      } else if (current.extras.length < MAX_EXTRAS) {
+        addBlock(current, { type: 'extra', index: current.extras.length });
+        current.extras.push({ kind: 'survey', survey });
+      }
     } else if (type === 'function_call' && isProposalTool(str(item.name) ?? '')) {
       const callId = str(item.call_id);
       if (callId)
@@ -1496,8 +1595,10 @@ export function messagesFromItems(
           if (web < 0) proposal.message.steps.push(step);
           else proposal.message.steps.splice(web, 0, step);
         }
-        const extra = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        if (extra && proposal.message.extras.length < MAX_EXTRAS) {
+        const made = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
+        const extra = made && !options.full ? legacyExtra(made) : made;
+        const limit = options.full ? MAX_EXTRAS : LEGACY_EXTRAS;
+        if (extra && proposal.message.extras.length < limit) {
           addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });
           proposal.message.extras.push(extra);
         }
@@ -1510,6 +1611,13 @@ export function messagesFromItems(
           str(item.output) ?? '',
           `t${call.message.steps.length + 1}`,
         );
+        const key = options.stepKey?.(call.name, call.args);
+        const earlier = key === undefined ? undefined : stepOf.get(key);
+        if (earlier) {
+          Object.assign(earlier, step, { id: earlier.id });
+          continue;
+        }
+        if (key !== undefined) stepOf.set(key, step);
         // The web search stays the last row, as it was while the answer streamed.
         const web = call.message.steps.findIndex((entry) => entry.id === 'web');
         if (web < 0) call.message.steps.push(step);
@@ -1519,7 +1627,11 @@ export function messagesFromItems(
   }
   return messages.filter(
     (message) =>
-      message.role === 'user' || message.text || message.cards.length || message.extras.length,
+      message.role === 'user' ||
+      message.text ||
+      message.cards.length ||
+      message.extras.length ||
+      message.continuedIn,
   );
 }
 
@@ -1533,6 +1645,7 @@ export function chatPageStart(items: readonly unknown[], size: number): number |
   for (let at = items.length - 1; at >= 0; at -= 1) {
     const item = record(items[at]);
     if (item?.type === 'message' && item.role === 'user') {
+      if (!isPersonMessage(item)) continue;
       messages += answered ? 2 : 1;
       if (messages >= size) return at;
       answered = false;

@@ -63,9 +63,10 @@ function applyVisitRating(entryId: Id, stars: number | null): void {
  * Rates one visit for the signed-in member, or takes the stars back with null (REQ-001, REQ-005).
  * Throws before sending: stars outside the half steps, a visit she cannot rate (later, "Nicht
  * gemacht", not among the eaters) and OfflineError. A Termin of a series is taken over as a plan
- * entry in the same call (Entscheidung 5).
+ * entry in the same call (Entscheidung 5). Returns "Rückgängig": the stars of before (review
+ * 03.12., finding 17).
  */
-export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
+export function rateVisit(entry: MealPlanEntry, stars: number | null): () => void {
   const { currentMemberId: me, today } = getState();
   if (stars !== null) {
     if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
@@ -73,9 +74,9 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
   }
   const target = { kind: entry.kind, id: ratedTargetId(entry) ?? null };
   if (entry.series) {
-    if (stars === null) return;
+    if (stars === null) return () => undefined;
     const { seriesId, on } = entry.series;
-    commit(
+    const adopted = commit(
       {
         path: 'rpc',
         send: (transport, { householdId, ops, result }) =>
@@ -94,7 +95,10 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
         return id;
       },
     );
-    return;
+    return () => {
+      const taken = getData().planEntries.find((candidate) => candidate.id === adopted);
+      if (taken) rateVisit(taken, null);
+    };
   }
   const previous =
     getData().planEntries.find((candidate) => candidate.id === entry.id)?.ratings?.[me] ?? null;
@@ -107,6 +111,10 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): void {
     },
     () => applyVisitRating(entry.id, stars),
   );
+  return () => {
+    const current = getData().planEntries.find((candidate) => candidate.id === entry.id);
+    if (current) rateVisit(current, previous);
+  };
 }
 
 /**

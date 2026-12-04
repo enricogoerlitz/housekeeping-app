@@ -1,4 +1,5 @@
-import type { AgentAction } from './agent-proposals';
+import { resolveChange, type ChangeCommand } from './agent-change-apply';
+import { isDeleteKind, type AgentAction } from './agent-proposals';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, relativeDayLabel, weekdayShort, weekdayLong } from './dates';
@@ -6,6 +7,8 @@ import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
   Activity,
+  ActivityKind,
+  Area,
   Article,
   Chore,
   Id,
@@ -17,6 +20,7 @@ import type {
   RecurringRule,
   Restaurant,
   ShoppingItem,
+  Trip,
 } from './types';
 
 // Spec 0067, REQ-009: what a proposed change of the agent means in the household's own data. The
@@ -39,6 +43,11 @@ export interface ProposalData {
   activities: readonly Activity[];
   planEntries: readonly MealPlanEntry[];
   recurringItems: readonly RecurringItem[];
+  /** Spec 0069, REQ-006: what the values of a change are looked up in. */
+  members: readonly { id: Id; name: string }[];
+  areas: readonly Area[];
+  activityKinds: readonly ActivityKind[];
+  trips: readonly Trip[];
 }
 
 export type PlanTarget =
@@ -73,7 +82,9 @@ export type AgentCommand =
   | { type: 'addRecurring'; text: string; rule: RecurringRule }
   | { type: 'removeItem'; itemId: Id }
   | { type: 'removePlanEntry'; entryId: Id }
-  | { type: 'deleteRecurring'; recurringId: Id };
+  | { type: 'deleteRecurring'; recurringId: Id }
+  /** Spec 0069, REQ-006: any field of an entry, or a new one with its fields. */
+  | ChangeCommand;
 
 export interface ResolvedEntry {
   /** What it is about, from the household's data: "2 Milch", "Bad putzen", "Mango-Curry". */
@@ -239,6 +250,9 @@ const weekdayDate = (weekday: number): ISODate =>
 /** The entry in the household's terms, with its command, or the reason it cannot run. */
 export function resolveAction(action: AgentAction, data: ProposalData): ResolvedEntry {
   switch (action.kind) {
+    case 'change_entry':
+    case 'create_entry':
+      return resolveChange(action, data);
     case 'add_to_list': {
       if (!parseSmartInput(action.name)) return failed(action.name, 'Auf die Liste', 'Leer');
       return {
@@ -479,6 +493,16 @@ export const isWorkOut = (
 export function applyLabel(count: number): string {
   return `${count} übernehmen`;
 }
+
+/**
+ * Security check G3, finding 1: ticked from the start is only a row on screen that neither
+ * deletes nor empties or redirects anything; "Alle zeigen" ticks the rows it brings in.
+ */
+export const preselected = (action: AgentAction, entry: ResolvedEntry, onScreen: boolean) =>
+  onScreen && !isDeleteKind(action.kind) && !entry.destructive;
+
+/** The line at a row that empties a field or changes a link to another address. */
+export const DESTRUCTIVE_HINT = 'Leert ein Feld oder ändert einen Link – prüf es';
 
 /** The hint at an entry that changed meanwhile (REQ-009). */
 export const STALE_HINT = 'Inzwischen geändert – prüf es und wähl es neu';

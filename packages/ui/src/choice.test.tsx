@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
+import { ThemeProvider } from './theme-context';
 
 const TABS = [
   { value: 'a', label: 'Alle' },
@@ -60,6 +61,14 @@ describe('ViewTabs (spec 0005, D1)', () => {
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
   });
 
+  it('review 03.12., finding 43: a short tab ("Alle") reaches out sideways for the finger', () => {
+    render(<ViewTabs options={[...TABS]} value="a" onChange={() => undefined} label="Ansicht" />);
+    const tab = screen.getAllByRole('tab')[0] as HTMLElement;
+    const area = tab.querySelector('[data-hit-area]') as HTMLElement | null;
+    expect(area?.style.left).toBe('-8px');
+    expect(area?.style.right).toBe('-8px');
+  });
+
   it('a tap on a tab chooses it', () => {
     const onChange = vi.fn();
     render(
@@ -83,6 +92,31 @@ describe('ViewTabs (spec 0005, D1)', () => {
     fireEvent.keyDown(list, { key: 'Home' });
     fireEvent.keyDown(list, { key: 'Enter' });
     expect(onChange.mock.calls).toEqual([['b'], ['c'], ['c'], ['a']]);
+  });
+
+  it('review 03.12., finding 18: tabs that do not fit fade out at the edge where more follow', () => {
+    vi.useFakeTimers();
+    const options = [...TABS, { value: 'd', label: 'Archiv' } as const];
+    render(
+      <ViewTabs
+        options={options}
+        value="a"
+        onChange={() => undefined}
+        label="Ansicht"
+        testID="v"
+      />,
+    );
+    const list = screen.getByRole('tablist');
+    const content = list.parentElement as HTMLElement;
+    const scroller = content.parentElement as HTMLElement;
+    setBox(scroller, { width: 200 });
+    setBox(content, { width: 380 });
+    layoutAll();
+    const style = scroller.getAttribute('style') ?? '';
+    expect(style).toContain(
+      'mask-image: linear-gradient(to right, transparent 0px, rgb(0, 0, 0) 0px',
+    );
+    expect(style).toContain('transparent 100%');
   });
 
   it('AC-024: a chosen tab that is cut off scrolls into view, a visible one does not', () => {
@@ -216,6 +250,31 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     const menu = await openMenu(trigger);
     const rating = within(menu).getByRole('menuitemradio', { name: 'Bewertung' });
     expect(rating.getAttribute('aria-description')).toBe('Noch keine Bewertungen');
+  });
+
+  it('review 03.12., finding 13: disabled, the button itself is greyed out, says why and opens nothing', async () => {
+    render(
+      <Menu
+        trigger="create"
+        label="Neu"
+        accessibilityLabel="Neu anlegen"
+        disabled
+        hint="Offline – zum Bearbeiten brauchst du Netz"
+        options={SORT}
+        onChange={() => undefined}
+        testID="neu"
+      />,
+    );
+    const trigger = screen.getByTestId('neu');
+    expect(trigger.getAttribute('aria-disabled')).toBe('true');
+    expect(trigger.getAttribute('aria-description')).toBe(
+      'Offline – zum Bearbeiten brauchst du Netz',
+    );
+    fireEvent.click(trigger);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('the trigger is a button that says it opens a closed menu', () => {
@@ -384,6 +443,40 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(items[1] as HTMLElement);
     expect(onChange).toHaveBeenCalledWith('delete');
+  });
+
+  it('spec 0075, AC-064: in "Wolke" the ⋯ sits on the same soft bubble as the other icon buttons', () => {
+    render(
+      <ThemeProvider themeId="wolke" mode="light">
+        <Menu
+          trigger="icon"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Chat"
+          options={[{ value: 'copy', label: 'Kopieren' }]}
+          onChange={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Mehr zum Chat' });
+    expect(trigger.style.borderTopLeftRadius).toBe('48% 55%');
+    expect(trigger.style.backgroundColor).toBe('rgb(248, 220, 227)');
+  });
+
+  it('spec 0069, AC-071: the icon of a card in the chat is 44 pt to tap', () => {
+    render(
+      <Menu
+        trigger="icon"
+        iconSize={44}
+        label="Mehr"
+        accessibilityLabel="Mehr zu Lasagne"
+        options={[{ value: 'plan', label: 'Einplanen' }]}
+        onChange={vi.fn()}
+      />,
+    );
+    const { width, height } = getComputedStyle(
+      screen.getByRole('button', { name: 'Mehr zu Lasagne' }),
+    );
+    expect([width, height]).toEqual(['44px', '44px']);
   });
 
   it('without a value the first entry gets the keyboard focus', async () => {

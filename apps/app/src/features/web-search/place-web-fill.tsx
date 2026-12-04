@@ -226,6 +226,8 @@ export function usePlaceWebFill(props: {
   onLink: (link: string) => void;
   /** Searches `name` as the form opens ("Im Web suchen" of an empty search; spec 0076). */
   searchNow?: boolean;
+  /** A hit chosen in the AI Agent (spec 0069, REQ-005): taken as the form opens. */
+  taken?: WebTake;
   testID: string;
 }): {
   link: ReactNode;
@@ -269,10 +271,6 @@ export function usePlaceWebFill(props: {
     const start = setTimeout(() => searchOnOpen(), 0);
     return () => clearTimeout(start);
   }, [searchNow]);
-  if (!features.aiRecipes)
-    return { link: null, nameButton: null, searchName: undefined, windows: null };
-  const { testID } = props;
-
   const take = (taken: WebTake) => {
     const after = placeValuesFromResult(props.kind, taken.card, taken.place ?? {});
     const location = taken.card.location;
@@ -327,6 +325,17 @@ export function usePlaceWebFill(props: {
       ...(photo ? { photo } : {}),
     });
   };
+
+  const takeOnOpen = useEffectEvent(take);
+  const chosenBefore = features.aiRecipes ? props.taken : undefined;
+  useEffect(() => {
+    if (!chosenBefore) return;
+    const start = setTimeout(() => takeOnOpen(chosenBefore), 0);
+    return () => clearTimeout(start);
+  }, [chosenBefore]);
+  if (!features.aiRecipes)
+    return { link: null, nameButton: null, searchName: undefined, windows: null };
+  const { testID } = props;
 
   const link = (
     <View style={{ alignItems: 'flex-start' }}>

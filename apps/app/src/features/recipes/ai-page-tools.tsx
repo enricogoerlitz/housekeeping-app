@@ -78,7 +78,8 @@ export function AiChangeButton(props: {
 }) {
   const online = useOnlineOnly();
   const { bp, isPhone } = useBreakpoint();
-  if (!offersAi(props.recipe)) return null;
+  // An unfinished recipe has "Mit KI ausarbeiten" on its card only (review 03.12., finding 19).
+  if (!offersAi(props.recipe) || isUnfinishedRecipe(props.recipe)) return null;
   const symbolOnly = isPhone || (props.beside === true && bp !== 'desktop');
   const workOut = isUnfinishedRecipe(props.recipe);
   const label = workOut ? 'Mit KI ausarbeiten' : 'Mit KI ändern';

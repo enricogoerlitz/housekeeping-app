@@ -47,6 +47,11 @@ const FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
 
 const rowId = (item: RecapItem) => item.entry.id;
 
+/** "★ 4 für Pizzeria Mario", "★ 4,5 für …". */
+function ratedMessage(stars: number, title: string): string {
+  return `★ ${String(stars).replace('.', ',')} für ${title}`;
+}
+
 /**
  * "Wie war's?" (spec 0011, REQ-003), only while today is shown: every entry of the last three
  * days the signed-in member has not rated, in half stars for that time (spec 0079). A stack in one card (spec 0057, REQ-001): one
@@ -97,7 +102,13 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
         const stars = values[id];
         if (!item || stars === undefined) continue;
         try {
-          rateVisit(item.entry, stars);
+          const undo = rateVisit(item.entry, stars);
+          // The card leaves after its window: the hint says what was saved (review 03.12., 17).
+          toast.show({
+            message: ratedMessage(stars, item.title),
+            actionLabel: 'Rückgängig',
+            onAction: undoAction(undo),
+          });
         } catch (error) {
           toast.show({
             message: error instanceof OfflineError ? (online.hint ?? FAILED) : FAILED,

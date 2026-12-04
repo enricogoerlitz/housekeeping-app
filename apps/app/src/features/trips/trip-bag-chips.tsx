@@ -6,9 +6,9 @@ import {
   usePackingListBags,
 } from '@housekeeping/api';
 import { bagChipOrder, validateBagName, type Id } from '@housekeeping/core';
-import { Chip, IconButton, Text, TextField } from '@housekeeping/ui';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { Chip, focusAfterChange, IconButton, Text, TextField } from '@housekeeping/ui';
+import { useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { messageOf } from '@/features/packing/packing-labels';
 
@@ -28,6 +28,7 @@ export function TripBagChips(props: {
   const trips = useTrips();
   const membersById = useMembersById();
   const [naming, setNaming] = useState(false);
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
 
@@ -83,10 +84,16 @@ export function TripBagChips(props: {
           label="Neue"
           icon="plus"
           selected={naming}
-          onPress={() => {
-            setNaming(!naming);
-            setError(undefined);
-          }}
+          // The name takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+          onPress={() =>
+            focusAfterChange(
+              () => {
+                setNaming(!naming);
+                setError(undefined);
+              },
+              () => (naming ? null : nameField.current),
+            )
+          }
           disabled={props.disabled}
           accessibilityLabel="Neue Reisetasche"
           testID="trip-bag-new"
@@ -102,7 +109,7 @@ export function TripBagChips(props: {
             setError(undefined);
           }}
           error={error}
-          autoFocus
+          inputRef={nameField}
           returnKeyType="done"
           onSubmitEditing={create}
           editable={!props.disabled}

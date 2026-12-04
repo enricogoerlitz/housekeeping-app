@@ -17,6 +17,7 @@ import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSearchIndexAtStart } from '@/features/ai-agent/search-index';
 import { AppSidebar } from '@/features/shell/app-sidebar';
 import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
@@ -43,6 +44,7 @@ const KEY_OF_SECTION = Object.fromEntries(
 const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
 export default function TabsLayout() {
+  useSearchIndexAtStart();
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   // On phones in the browser the pages outside the tab bar slide like a page in an area's stack
@@ -52,7 +54,9 @@ export default function TabsLayout() {
   const tab = slide ? phoneTabOptions(reducedMotion, false) : undefined;
   const page = slide ? phoneTabOptions(reducedMotion, true) : undefined;
   // No network: not the version lock, which disables editing too but has its own hint.
-  const offline = useSyncState().status === 'offline';
+  // Review 03.12.: the agent says it above its own field; a second note on top moved its header.
+  const onAgent = (useSegments() as string[]).includes('ki-agent');
+  const offline = useSyncState().status === 'offline' && !onAgent;
   const insets = useSafeAreaInsets();
   const showInstallHint = useInstallHintVisible();
   const showUpdate = useUpdateBannerVisible();

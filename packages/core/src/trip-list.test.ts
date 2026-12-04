@@ -41,7 +41,17 @@ describe('"Reisen" by month (spec 0030, REQ-003)', () => {
     ]);
   });
 
-  it('AC-007: past months newest first, a running trip is upcoming', () => {
+  it('review 03.12., finding 45: a trip of one day today stands under "Aktuell", first', () => {
+    const heute = trip('heute', [enrico.id], today, today, 'Heute');
+    expect(
+      titles(tripListSections(tripStripes([heute, mallorca], members), today, undefined)),
+    ).toEqual([
+      { title: 'Aktuell', months: [['November 2026', 'Heute']] },
+      { title: 'Kommend', months: [['Dezember 2026', 'Mallorca']] },
+    ]);
+  });
+
+  it('AC-007: past months newest first, a running trip is current (review 03.12., finding 45)', () => {
     const running = trip('jetzt', [enrico.id], '2026-11-20', '2026-11-25', 'Jetzt');
     const old = trip('alt', [enrico.id], '2026-03-01', '2026-03-02', 'Alt');
     const sections = tripListSections(
@@ -50,7 +60,7 @@ describe('"Reisen" by month (spec 0030, REQ-003)', () => {
       undefined,
     );
     expect(titles(sections)).toEqual([
-      { title: 'Kommend', months: [['November 2026', 'Jetzt']] },
+      { title: 'Aktuell', months: [['November 2026', 'Jetzt']] },
       {
         title: 'Vergangen',
         months: [

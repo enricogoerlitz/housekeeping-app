@@ -249,12 +249,13 @@ function StepSheet(props: {
     <Sheet
       visible
       size="s"
-      title={props.step ? 'Schritt' : 'Neuer Schritt'}
+      title={props.step ? 'Schritt bearbeiten' : 'Schritt anlegen'}
       onClose={() => discardFirst(dirty, props.onClose)}
       testID="recipe-step-sheet"
       actions={{
         primary: {
-          label: 'Übernehmen',
+          // "Übernehmen" is for proposals of the AI only (review 03.12., finding 14).
+          label: props.step ? 'Speichern' : 'Anlegen',
           icon: 'check',
           onPress: apply,
           testID: 'recipe-step-sheet-apply',

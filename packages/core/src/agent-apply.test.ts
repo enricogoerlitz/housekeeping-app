@@ -73,6 +73,10 @@ const data = (patch: Partial<ProposalData> = {}): ProposalData => ({
   activities: [bouldern],
   planEntries: [],
   recurringItems: [],
+  members: [{ id: 'm-enrico', name: 'Enrico' }],
+  areas: [],
+  activityKinds: [],
+  trips: [],
   ...patch,
 });
 

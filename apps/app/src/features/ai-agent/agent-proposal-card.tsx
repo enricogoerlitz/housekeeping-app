@@ -7,11 +7,14 @@ import {
 } from '@housekeeping/api';
 import {
   applyLabel,
+  DESTRUCTIVE_HINT,
   isDeleteKind,
   namedEntity,
+  preselected,
   recheckAction,
   resolveAction,
   STALE_HINT,
+  type AgentAction,
   type AgentCommand,
   type AgentEntityRef,
   type AgentProposal,
@@ -27,6 +30,7 @@ import { errorMessage } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 
@@ -35,7 +39,9 @@ import { useAgentOpen } from './agent-open';
 // app's own commands, each with its own result (AC-018, AC-019); before that the data is read
 // again and an entry changed meanwhile is unticked with a hint. "Rückgängig" takes back what was
 // applied. A delete is never ticked with the others: it has its own button and asks first. A card
-// of a chat from "Verlauf" only shows what was proposed.
+// of a chat from "Verlauf" only shows what was proposed. Security check G3: only rows on screen
+// start ticked, so "n übernehmen" never counts a row nobody saw; "Alle zeigen" ticks the rows it
+// brings in. A change that empties a field or points a link elsewhere is never ticked at first.
 
 type EntryState =
   | { phase: 'open'; selected: boolean; note?: string }
@@ -43,15 +49,29 @@ type EntryState =
   | { phase: 'done' }
   | { phase: 'failed'; reason: string }
   | { phase: 'undone' }
+  /** "Rückgängig" never deletes a new place or article (packages/api changes.ts). */
+  | { phase: 'kept' }
   /** REQ-013: handed to "Mit KI ausarbeiten" (spec 0061). */
   | { phase: 'opened' };
 
-const RESULT: Record<'done' | 'undone' | 'running' | 'opened', string> = {
+const RESULT: Record<'done' | 'undone' | 'kept' | 'running' | 'opened', string> = {
   done: 'Übernommen',
   undone: 'Zurückgenommen',
+  kept: 'Bleibt angelegt – löschen geht beim Eintrag selbst',
   running: 'Wird übernommen …',
   opened: 'Zum Ausarbeiten geöffnet',
 };
+
+/** Spec 0069, AC-028: a long card shows these first; the rest counts and applies all the same. */
+const FIRST_ROWS = 12;
+
+const staysAfterUndo = (action: AgentAction) =>
+  action.kind === 'create_restaurant' ||
+  action.kind === 'create_activity' ||
+  (action.kind === 'create_entry' &&
+    (action.entity === 'restaurant' ||
+      action.entity === 'activity' ||
+      action.entity === 'article'));
 
 /** "3 ausarbeiten". */
 const workOutLabel = (count: number) => `${count} ausarbeiten`;
@@ -62,6 +82,10 @@ function newPlaceOf(
 ): { kind: 'restaurant' | 'activity'; name: string } | undefined {
   if (command?.type === 'createRestaurant') return { kind: 'restaurant', name: command.name };
   if (command?.type === 'createActivity') return { kind: 'activity', name: command.name };
+  if (command?.type === 'change')
+    return (command.entity === 'restaurant' || command.entity === 'activity') && !command.id
+      ? { kind: command.entity, name: command.patch.name ?? '' }
+      : undefined;
   if (command?.type !== 'plan') return undefined;
   const { target } = command;
   if (target.kind === 'newRestaurant') return { kind: 'restaurant', name: target.name };
@@ -87,8 +111,13 @@ export function AgentProposalCard(props: {
     const now = data;
     return proposal.actions.map((action) => (now ? resolveAction(action, now).seen : ''));
   });
+  const [all, setAll] = useState(proposal.actions.length <= FIRST_ROWS + 2);
   const [states, setStates] = useState<EntryState[]>(() =>
-    proposal.actions.map((action) => ({ phase: 'open', selected: !isDeleteKind(action.kind) })),
+    proposal.actions.map((action, index) => ({
+      phase: 'open',
+      selected:
+        !!data && preselected(action, resolveAction(action, data), all || index < FIRST_ROWS),
+    })),
   );
   const [restore, setRestore] = useState<(() => void) | undefined>();
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
@@ -102,6 +131,17 @@ export function AgentProposalCard(props: {
   );
   const setState = (index: number, next: EntryState) =>
     setStates((current) => current.map((state, at) => (at === index ? next : state)));
+
+  const showAll = () => {
+    setAll(true);
+    setStates((current) =>
+      current.map((state, index) =>
+        index >= FIRST_ROWS && state.phase === 'open' && !state.note
+          ? { ...state, selected: preselected(proposal.actions[index]!, entries[index]!, true) }
+          : state,
+      ),
+    );
+  };
 
   const ticked = states.flatMap((state, index) =>
     state.phase === 'open' && state.selected && !entries[index]?.problem ? [index] : [],
@@ -197,7 +237,11 @@ export function AgentProposalCard(props: {
     try {
       restore();
       setStates((current) =>
-        current.map((state) => (state.phase === 'done' ? { phase: 'undone' } : state)),
+        current.map((state, index) =>
+          state.phase !== 'done'
+            ? state
+            : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
+        ),
       );
       setRestore(undefined);
       setMade([]);
@@ -222,7 +266,6 @@ export function AgentProposalCard(props: {
     });
   };
 
-  const anyDone = states.some((state) => state.phase === 'done');
   // A chat from "Verlauf": the entries of the proposal the household has now.
   const shown: AgentEntityRef[] = props.loaded
     ? proposal.actions.flatMap((action) => {
@@ -235,6 +278,8 @@ export function AgentProposalCard(props: {
     (ref, index) => shown.findIndex((other) => other.id === ref.id) === index,
   );
   const openRows = states.some((state) => state.phase === 'open');
+  const decline = useDecline(proposal.title ?? 'Vorschlag', testID);
+  if (decline.line) return decline.line;
 
   return (
     <Surface testID={testID} style={{ gap: 6 }}>
@@ -250,7 +295,7 @@ export function AgentProposalCard(props: {
         </Text>
       ) : null}
       <View>
-        {proposal.actions.map((action, index) => {
+        {proposal.actions.slice(0, all ? undefined : FIRST_ROWS).map((action, index) => {
           const entry = entries[index]!;
           const state = states[index]!;
           const rowId = `${testID}-entry-${index}`;
@@ -348,7 +393,7 @@ export function AgentProposalCard(props: {
               key={index}
               title={entry.title}
               subtitle={entry.detail}
-              hint={state.note}
+              hint={state.note ?? (entry.destructive ? DESTRUCTIVE_HINT : undefined)}
               selected={state.selected}
               disabled={busy}
               onToggle={() => setState(index, { phase: 'open', selected: !state.selected })}
@@ -357,7 +402,18 @@ export function AgentProposalCard(props: {
           );
         })}
       </View>
-      {!props.loaded && (openRows || anyDone) && (ticked.length > 0 || restore) ? (
+      {all ? null : (
+        <View style={{ flexDirection: 'row' }}>
+          <Button
+            label={`Alle ${proposal.actions.length} zeigen`}
+            variant="link"
+            size="sm"
+            onPress={showAll}
+            testID={`${testID}-all`}
+          />
+        </View>
+      )}
+      {!props.loaded && (openRows || restore) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           {openRows && chosen.length > 0 ? (
             <Button
@@ -393,7 +449,9 @@ export function AgentProposalCard(props: {
               onPress={undoAll}
               testID={`${testID}-undo`}
             />
-          ) : null}
+          ) : busy ? null : (
+            decline.button
+          )}
         </View>
       ) : null}
       {proposal.more && !props.loaded && props.onMore ? (

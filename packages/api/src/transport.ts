@@ -2,7 +2,11 @@
 // (docs/architecture/sync.md). JSON keys are the database's snake_case. Two implementations:
 // SupabaseTransport (transport-supabase.ts) and an in-memory server for tests (transport-fake.ts).
 import {
+  type AgentHandover,
   type AgentLoadReply,
+  type HandoverTexts,
+  type SearchIndexReply,
+  type SearchIndexRequest,
   type AppView,
   type AgentSendRequest,
   type AiImageReply,
@@ -626,6 +630,8 @@ export interface Transport {
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
+  /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
+  searchIndex(request: SearchIndexRequest): Promise<SearchIndexReply>;
   /** The preview of a place card (`web-search`, spec 0049): cuisine or kind, description. */
   placePreview(request: Extract<WebSearchRequest, { mode: 'place' }>): Promise<PlacePreviewReply>;
   /**
@@ -648,6 +654,14 @@ export interface Transport {
   agentStatus(householdId: string, chatId: string): Promise<boolean>;
   /** Spec 0069, REQ-019: ends the answer sent with `answerId`; false when it was over already. */
   agentStop(householdId: string, chatId: string, answerId: string): Promise<boolean>;
+  /** Spec 0075, REQ-018: the new chat that goes on with this one, its handover written. */
+  agentHandover(householdId: string, chatId: string): Promise<string>;
+  /** "Ändern" of a chat's handover, until its first message. */
+  agentHandoverEdit(
+    householdId: string,
+    chatId: string,
+    texts: HandoverTexts,
+  ): Promise<AgentHandover>;
   // Photo storage: the private bucket household-media, path <household>/<activities|recipes>/<id>/<file>
   /** Stores a JPEG under a new name (never overwrites). */
   uploadMedia(path: string, photo: Blob): Promise<void>;
@@ -744,12 +758,15 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
+    searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),
     agentSend: guard(inner.agentSend.bind(inner)),
     agentLoad: guard(inner.agentLoad.bind(inner)),
     agentDelete: guard(inner.agentDelete.bind(inner)),
     agentStatus: guard(inner.agentStatus.bind(inner)),
     agentStop: guard(inner.agentStop.bind(inner)),
+    agentHandover: guard(inner.agentHandover.bind(inner)),
+    agentHandoverEdit: guard(inner.agentHandoverEdit.bind(inner)),
     uploadMedia: guard(inner.uploadMedia.bind(inner)),
     downloadMedia: guard(inner.downloadMedia.bind(inner)),
     removeMedia: guard(inner.removeMedia.bind(inner)),

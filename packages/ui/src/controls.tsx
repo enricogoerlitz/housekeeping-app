@@ -34,6 +34,7 @@ import Animated, {
 
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
+import { HitArea } from './hit-area';
 import { icons, type IconName } from './icons';
 import { useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
@@ -193,6 +194,8 @@ export interface IconButtonProps {
    * accent ring that breathes, for something running (dictation), never mistaken for "Senden".
    */
   variant?: 'plain' | 'soft' | 'filled' | 'live';
+  /** The symbol filled, e.g. the square of "Antwort anhalten" (review 03.12.). */
+  iconFilled?: boolean;
   size?: number;
   disabled?: boolean;
   color?: ColorToken;
@@ -201,6 +204,11 @@ export interface IconButtonProps {
   testID?: string;
   /** E.g. to give the focus back to the button. */
   ref?: Ref<HostInstance>;
+  /**
+   * A button that switches something on and off ("Favorit"): flat like the buttons beside it
+   * while off; on, its icon is filled and it stands on the soft circle (review 03.12., finding 33).
+   */
+  toggled?: boolean;
   /**
    * A button smaller than 44 pt keeps a 44 × 44 tap area on the web too, where react-native-web
    * ignores hitSlop: the press area is a transparent frame around the visible circle, and its
@@ -215,7 +223,7 @@ const TOUCH_TARGET = 44;
 /**
  * The size of the icon buttons inside a field: the composer's are 34 pt circles with a 44 pt tap
  * area (spec 0067, composer polish), so its "+", microphone and "Senden" match without each owner
- * knowing the measure. They also leave the cursor in the field (`keepFieldFocus`).
+ * knowing the measure. They also leave the cursor in the field (`useKeepFieldFocus`).
  */
 const IconButtonSizeContext = createContext<number | undefined>(undefined);
 
@@ -252,7 +260,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
   const hover = useHover();
   const area = useAreaColors();
   const fieldSize = useContext(IconButtonSizeContext);
-  const variant = props.variant ?? 'plain';
+  const variant = props.variant ?? (props.toggled ? 'soft' : 'plain');
   const size = props.size ?? fieldSize ?? 40;
   const inArea = variant === 'filled' && area !== undefined;
   const iconColor: ColorToken =
@@ -298,7 +306,14 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
       ? { backgroundColor: theme.colors.border }
       : {},
   ];
-  const glyph = <Icon name={props.icon} size={Math.round(size * 0.52)} color={iconColor} />;
+  const glyph = (
+    <Icon
+      name={props.icon}
+      size={Math.round(size * (props.iconFilled ? 0.4 : 0.52))}
+      color={iconColor}
+      filled={props.iconFilled === true || props.toggled === true}
+    />
+  );
   const icon = (
     <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
       {variant === 'live' ? <Breathing>{glyph}</Breathing> : glyph}
@@ -308,7 +323,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     <Pressable
       ref={mergeRefs(ref, hintRef, keepRef)}
       testID={props.testID}
-      aria-pressed={variant === 'live' ? true : undefined}
+      aria-pressed={variant === 'live' ? true : props.toggled}
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
@@ -430,6 +445,7 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
         </View>
       )}
       {props.removable ? <ChipIcon name="x" selected={!!props.selected} toneFg={tone?.fg} /> : null}
+      {props.onPress ? <HitArea y={props.size === 'sm' ? 7 : 4} /> : null}
     </>
   );
   const base: ViewStyle = {
@@ -600,6 +616,7 @@ export function Checkbox(props: CheckboxProps) {
       }}
     >
       {props.checked ? <Icon name="check" size={16} color="onSuccess" /> : null}
+      <HitArea x={9} y={9} />
     </Pressable>
   );
 }
