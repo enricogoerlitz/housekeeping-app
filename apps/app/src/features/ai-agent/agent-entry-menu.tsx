@@ -36,6 +36,8 @@ export function EntryMenu(props: {
   item: HouseholdEntry;
   /** The card has the website as a button of its own. */
   websiteShown?: boolean;
+  /** The website the card knows, which ⋯ offers when its button found no room (spec 0075, AC-088). */
+  website?: string;
   /** The card has Google Maps as a button of its own: no "Route" beside it (review 03.12.). */
   mapsShown?: boolean;
   /** A row of the list: the bookmark of an activity stands here. */
@@ -49,7 +51,9 @@ export function EntryMenu(props: {
   const [window, setWindow] = useState<'plan' | 'route' | undefined>();
   const close = () => setWindow(undefined);
   const place = item.kind === 'recipe' ? undefined : item.entry;
-  const website = place?.websiteUrl && isWebUrl(place.websiteUrl) ? place.websiteUrl : undefined;
+  const website =
+    props.website ??
+    (place?.websiteUrl && isWebUrl(place.websiteUrl) ? place.websiteUrl : undefined);
   const options: MenuOption<Action>[] = [
     {
       value: 'plan',

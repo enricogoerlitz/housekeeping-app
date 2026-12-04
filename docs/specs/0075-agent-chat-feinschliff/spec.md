@@ -738,3 +738,99 @@ Tasks), `node scripts/with-env.mjs pnpm build:web` grün, `rundgang-agent-antwor
 (`E2E_SKIP_RESET=1 pnpm e2e … --project=phone`). Angesehen am Dev-Server mit gefälschter Antwort am Handy (390×844)
 und Desktop (1440×900), hell und dunkel, zu- und aufgeklappt: kein rohes Zeichen, Code bleibt roh, `[^9]` bleibt Text.
 Messung siehe Entscheidung 28. Am iPhone (installierte App) prüft Enrico das Aufklappen und die Hochzahlen.
+
+## Nachtrag (04.12.2026): Kopieren im Feld, Suchen am Start, Knöpfe der Ortskarte
+
+Enrico am iPhone (installierte App): „Wenn ich auf dem Handy mehrere Zeilen in der AI-Chat-Textbox geschrieben habe,
+kann ich nicht alle Zeilen kopieren, nur ca. 2,5, wenn ich unten anfange.“ – „Es werden /Rezepte, /Einplanen, /Einkauf
+vorgeschlagen […] tatsächlich würde ich eher /rezept-suche, /restaurant-suche, /aktivitäten-suche mit einem Klick
+brauchen! Und auf dem Handy vielleicht eher unten nah bei der Textbox.“ – „Wenn ich im Auswahlmodus bin und ein
+Restaurant gespeichert habe, gehen die 3 Punkte bissl rechts raus. […] Vielleicht, wenn es überläuft, die Webseite mit
+ins Drei-Punkte-Menü übernehmen? Aber nur dann!“
+
+Ursache des Kopierens (im Simulator nachgestellt, installierte App): Hat das Feld keinen Cursor, öffnet ein langes
+Drücken die Tastatur. Das Feld fährt mit ihr hoch, unter dem liegenden Finger weg, und iOS zieht die Auswahl bis dorthin,
+wo der Finger jetzt im Text steht: von „fünf“ bis „sieben“, zweieinhalb Zeilen. Mit Cursor im Feld reichten Ziehen und
+„Alles auswählen“ schon bis zur ersten Zeile.
+
+**REQ-026 — Alles im Feld lässt sich auswählen.** Offline wie online.
+
+- AC-085: Angenommen elf Zeilen im Feld, das keinen Cursor hat · Wenn Enrico lange auf die unterste Zeile drückt und
+  den Anfasser nach oben zieht · Dann kommt keine Tastatur, das Feld bleibt stehen, rollt mit und die Auswahl reicht bis
+  zur ersten Zeile; „Kopieren“ kopiert alles Gewählte; ein Tippen danach bringt Cursor und Tastatur
+
+**REQ-027 — Die Suchen mit einem Tipp.** Der neue Chat zeigt neben der Begrüßung oben die Themen „Ausgehen“ und
+„Rezepte“ (wie bisher, ohne „Planen“ und „Einkaufen“) und zusätzlich die drei Suchen direkt über dem Feld, in der
+Reichweite des Daumens; alle Befehle bietet weiter „/“. Ersetzt die Vorschläge von AC-020. Online wie die Suche
+(offline ausgegraut wie das Feld).
+
+- AC-086: Angenommen ein neuer Chat · Wenn er öffnet · Dann stehen oben „Ausgehen“, „Rezepte“ und direkt über dem
+  Feld „/restaurant-suche“, „/aktivität-suche“, „/rezept-suche“ in dieser Reihenfolge in einer Reihe (Handy: seitlich
+  rollbar, wo sie nicht passen)
+- AC-087: Angenommen der neue Chat · Wenn Enrico „/restaurant-suche“ tippt · Dann steht die Suche im Feld wie aus dem
+  „/“-Menü, der Cursor dahinter, Platzhalter „Welches Restaurant?“; die Reihe ist weg, bis er die Suche wieder entfernt
+
+- AC-090: Angenommen der Cursor steht im Feld, die Tastatur ist offen · Wenn Enrico „Ausgehen“ oder
+  „/restaurant-suche“ tippt · Dann bleiben Cursor und Tastatur, ohne kurz zu verschwinden; ohne Cursor öffnet derselbe
+  Tipp die Tastatur und sie bleibt offen
+
+**REQ-028 — ⋯ bleibt in der Karte.** Offline lesend wie bisher.
+
+- AC-088: Angenommen ein gespeichertes Restaurant im Chat, Liste, Auswahlmodus, Handy · Wenn die Knöpfe nicht in die
+  Zeile passen · Dann steht „Webseite“ im ⋯ statt als eigener Knopf, ⋯ bleibt in der Karte und 44 pt groß
+- AC-089: Angenommen die Knöpfe passen (ohne Auswahlmodus, oder am Desktop) · Dann bleibt die Webseite ein eigener Knopf
+  und fehlt im ⋯
+
+**REQ-029 — „+“ am Handy behält die Tastatur.** Enrico: „+“ getippt, das Menü kommt, etwa eine Sekunde später geht die
+Tastatur, noch bevor er etwas wählt. Am Handy öffnet „+“ zuerst ein kleines Menü der App über dem Feld; Cursor und
+Tastatur bleiben, bis er wählt. Am Desktop öffnet „+“ wie bisher gleich den Dateidialog. Offline wie bisher.
+
+- AC-091: Angenommen der Cursor steht im Feld (Handy) · Wenn Enrico „+“ tippt · Dann steht über dem Feld ein Menü
+  „Foto aufnehmen“, „Foto oder Datei wählen“, Cursor und Tastatur bleiben; „Foto aufnehmen“ öffnet gleich die Kamera
+  (ohne das Menü von iOS), „Foto oder Datei wählen“ das Menü von iOS; ein Tipp daneben schließt es
+
+**Entscheidungen**
+
+31. Das Feld ist ab der Berührung schreibgeschützt (`readOnly`), solange es keinen Cursor hat, und nur am iPhone/iPad
+    (`useTapFocusInPlace` mit `holdStill`, nur der Agent). So wählt iOS aus, ohne die Tastatur zu öffnen. Ein kurzes
+    Tippen (unter 450 ms, kaum bewegt) gibt das Feld frei und setzt den Cursor wie bisher ans Ende; eine Berührung
+    anderswo und das Verlassen geben es ebenfalls frei, damit Chips und das „/“-Menü den Cursor mit Tastatur setzen.
+    Ein Feld, das `editable={false}` hat, bleibt gesperrt. Android ist nicht betroffen geprüft (`OFFEN`: Nadja).
+32. Die Suchen stehen über dem Feld, auch am Desktop (gleicher Ort, eine Reihe). Sie verschwinden, sobald eine Suche,
+    ein Thema oder eine Datei im Feld steht, damit nichts doppelt steht. Reihenfolge (Enrico): Restaurant, Aktivität,
+    Rezept – Rezepte zuletzt, die lässt er meist den Agent schreiben; das „/“-Menü behält seine Reihenfolge. Symbole
+    wie in der App: Besteck, Berg, Kochmütze. Kein vierter Vorschlag: am Handy passen schon die drei nicht ganz in eine
+    Zeile.
+33. Oben stehen die Themen, die das „/“-Menü hat: Enrico wünschte „Rezept, Restaurant, Aktivität“; ein Thema
+    „Restaurant“ oder „Aktivität“ gibt es nicht, beide deckt „Ausgehen“ („Restaurants und Aktivitäten suchen, auch im
+    Web“). Also „Ausgehen“ (Stecknadel) vor „Rezepte“ (Kochmütze), in der Reihenfolge der Suchen darunter. `OFFEN`: Soll
+    es eigene Themen „Restaurant“ und „Aktivität“ geben, ändert das die Hinweise an den Agent (eigene Spec).
+34. Ob die Knöpfe passen, misst die Karte (Breite der Zeile gegen „Öffnen“, Herz und Auswahl und je 44 pt für Karte,
+    Webseite und ⋯), keine feste Bildschirmbreite.
+
+35. Ursache des Flackerns (Simulator, Safari, Tastatur offen): Ein Tipp in den Chat schickt die Tastatur weg
+    (AC-013); die Themen oben stehen im Chat, also ging sie und kam für das Feld wieder. Vorschläge, die ins Feld
+    schreiben, tragen `KEEPS_KEYBOARD`; ihre Knöpfe nehmen dem Feld den Cursor nicht (`useKeepFieldFocus`), und hat
+    das Feld ihn schon, setzt der Tipp nur den Befehl (kein verstecktes Hilfsfeld dazwischen).
+36. „+“ (Nachprüfung im Simulator, installierte App, Stand develop): Die Tastatur geht nicht beim Tippen auf „+“,
+    sondern 1,3 s nachdem das Menü von iOS für `<input type=file>` steht; das Feld behält dabei den Fokus, die App nimmt
+    ihn nicht (bestätigt Entscheidung 24). Das Menü der App ist kein Fenster (kein Modal, keine Fokusfalle), sondern
+    steht wie das „/“-Menü im Eingabebereich, dessen Knöpfe den Fokus nicht nehmen: Die Tastatur blieb im Simulator
+    stehen, solange es offen war. Nach „Foto aufnehmen“ und Abbrechen der Kamera kamen Cursor und Tastatur wieder;
+    nach „Foto oder Datei wählen“ geht sie mit dem Menü von iOS, wie gewählt (danach Cursor im Feld, Tastatur erst nach
+    einem Tippen, wie AC-010). „Noch eins“ öffnet weiter direkt die Kamera.
+
+- [x] 17. Kopieren im Feld, Suchen am Start, Knöpfe der Ortskarte, „+“ (AC-085 – AC-091)
+
+**Nachweis (04.12.2026).** Rot zuerst: `controls.test.tsx` (AC-085, Feld nicht schreibgeschützt), `chat-keyboard.test.tsx`
+(AC-090, Tipp auf Vorschlag schickte die Tastatur weg), `rundgang-agent-start-karten-1204.spec.ts` gegen den alten Stand
+(AC-086/087: keine Suchen; AC-088: ⋯ endete bei 382 px statt ≤ 369,5 px; AC-090: zwei `blur`; AC-091: kein Menü).
+Danach grün: die neue Datei 9/9 (dreimal hintereinander), betroffene Dateien einzeln mit `E2E_SKIP_RESET=1 … --project=phone`:
+`rundgang-agent-eingabe-0075` 10/10, `-haenger-0075` 22/22, `-karten-0069` 5/5, `-eingabe-0069` 3/3, `-suche-0069` 6/6,
+`-handy-0075` 6/6, `-wischen-auswahl-diktat-1204` 5/5, `-desktop-0075` 3/3, `-tastatur-mikro-1204` 3/3, `-teilen-0075`
+9/9, `-bearbeiten-0069` 6/6, `-anhaenge-0069` 3/3. `rundgang-housekeeping-agent-0067` ruft `freshSeed()` und lief nicht
+(unverändert, Desktop-Zeiger). iPhone-Simulator (installierte App und Safari): elf Zeilen, Tastatur zu, lang auf die
+letzte Zeile gedrückt – keine Tastatur, Feld steht, Anfasser nach oben rollt bis „eins“, „Kopieren“ legte alle Zeilen in
+die Zwischenablage (`simctl pbpaste`); Tippen danach bringt Tastatur und Cursor am Ende. Themen und Suchen bei offener
+Tastatur getippt: kein `focusout` des Feldes, keine Größenänderung des Viewports. „+“: siehe Entscheidung 36. Angesehen
+am Handy (390×844) und Desktop 1440×900, hell und dunkel.

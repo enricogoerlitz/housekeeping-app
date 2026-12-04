@@ -73,6 +73,7 @@ test.describe('on a touch phone', () => {
     const input = tid(page, 'agent-input');
     const chooser = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').tap();
+    await tid(page, 'agent-attach-files').tap();
     await (
       await chooser
     ).setFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -100,6 +101,7 @@ test.describe('on a touch phone', () => {
     await input.tap();
     const chooser = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').tap();
+    await tid(page, 'agent-attach-files').tap();
     // iOS takes the cursor for its picker.
     await input.evaluate((node) => (node as HTMLElement).blur());
     await (
@@ -108,11 +110,13 @@ test.describe('on a touch phone', () => {
     await expect(input).toBeFocused();
   });
 
-  test('AC-020: a new chat shows one line and at most three suggestions', async ({ page }) => {
+  test('AC-020, AC-086: a new chat shows one line, two topics and the three searches', async ({
+    page,
+  }) => {
     await openAgent(page);
     await expect(tid(page, 'agent-greeting')).toBeVisible();
-    await expect(page.locator('[data-testid^="agent-ability-"]')).toHaveCount(3);
-    await expect(tid(page, 'agent-start')).toHaveText(/^Hi Enrico, .*\?RezeptePlanenEinkaufen$/);
+    await expect(tid(page, 'agent-start')).toHaveText(/^Hi Enrico, .*\?AusgehenRezepte$/);
+    await expect(page.locator('[data-testid^="agent-start-search-"]')).toHaveCount(3);
   });
 
   test('AC-019, REQ-011: ⋯ · Neuer Chat · Verlauf · ✕; small buttons keep 44 pt to tap', async ({

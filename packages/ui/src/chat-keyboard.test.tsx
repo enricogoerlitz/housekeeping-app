@@ -3,7 +3,7 @@ import { createRef } from 'react';
 import { TextInput, View, type HostInstance } from 'react-native';
 import { describe, expect, it } from 'vitest';
 
-import { useChatKeyboard } from './chat-keyboard';
+import { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 
 // Spec 0075, REQ-006: in the chat only a tap or a drag down across the field sends the keyboard
 // away; scrolling keeps it.
@@ -18,6 +18,9 @@ function setup(open = true) {
         <View testID="area" style={{ overflowY: 'auto' } as object}>
           <View testID="text" />
           <TextInput testID="answer" />
+          <View {...KEEPS_KEYBOARD}>
+            <View testID="topic" />
+          </View>
           <View ref={anchor} />
         </View>
         <View ref={field} testID="field">
@@ -64,6 +67,13 @@ describe('useChatKeyboard (spec 0075)', () => {
     const { input, touch } = setup();
     touch('touchstart', 100, 100, 'answer');
     touch('touchend', 100, 100, 'answer');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('AC-090: a tap on a suggestion that writes into the field keeps the keyboard, no down and up', () => {
+    const { input, touch } = setup();
+    touch('touchstart', 100, 100, 'topic');
+    touch('touchend', 100, 100, 'topic');
     expect(document.activeElement).toBe(input);
   });
 

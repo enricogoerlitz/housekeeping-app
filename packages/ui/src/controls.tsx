@@ -1042,6 +1042,9 @@ function installedOnAppleTouch(): boolean {
 /** A finger that moved this far is scrolling, not tapping. */
 const TAP_SLOP = 10;
 
+/** A finger resting longer is iOS's long press that selects text, not a tap. */
+const LONG_PRESS_MS = 450;
+
 /**
  * The composer at the bottom of the screen (composer polish 28.11.): a tap into it on iPhone made
  * Safari scroll the whole page down to the field and slide it back over 0.2 s, although the app
@@ -1053,40 +1056,85 @@ const TAP_SLOP = 10;
  * Spec 0073: the same for a field of a window in the installed app. iOS scrolled the page by 338 pt
  * there while the window rode up onto the keyboard, and the app setting it back threw the window
  * down to the middle of the screen for a tenth of a second ("Notiz" in "Reise eintragen").
+ *
+ * Spec 0075, AC-085 (`holdStill`, the composer): a long press into the field without the cursor
+ * selects text. iOS opened the keyboard for it, the field rode up under the resting finger and the
+ * selection grew to wherever the finger now was, about two and a half lines (Enrico 04.12.). From
+ * the touch on such a field is read-only until a tap: iOS selects and copies without a keyboard,
+ * nothing moves, and the selection's handles scroll the field to every line.
  */
-function useTapFocusInPlace(field: { current: unknown }, active: boolean) {
+function useTapFocusInPlace(
+  field: { current: unknown },
+  active: boolean,
+  holdStill: boolean,
+  writable: boolean,
+) {
   useEffect(() => {
     const node = field.current;
     if (!active || !onAppleTouch()) return;
     if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) return;
     // The common base type: it knows the touch events.
     const target: HTMLElement = node;
-    let start: { x: number; y: number } | undefined;
+    let start: { x: number; y: number; at: number } | undefined;
+    /** Read-only for a long press, not for `editable`. */
+    let resting = false;
+    const lock = (readOnly: boolean) => node.toggleAttribute('readonly', readOnly);
+    const settle = () => {
+      if (!resting) return;
+      resting = false;
+      lock(!writable);
+    };
+    // A field resting when it lost `editable` was set writable again by the cleanup.
+    if (!writable) lock(true);
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
       start =
-        touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined;
+        touch && event.touches.length === 1
+          ? { x: touch.clientX, y: touch.clientY, at: Date.now() }
+          : undefined;
+      if (!holdStill || resting || document.activeElement === node) return;
+      if (node.readOnly || node.disabled) return;
+      lock(true);
+      resting = true;
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
       const from = start;
       start = undefined;
-      if (!from || !touch || document.activeElement === node || node.disabled || node.readOnly)
-        return;
+      if (!from || !touch || node.disabled || (node.readOnly && !resting)) return;
+      if (document.activeElement === node && !resting) return;
       if (Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > TAP_SLOP) return;
+      // The long press selected: the selection stays, without a keyboard.
+      if (resting && Date.now() - from.at > LONG_PRESS_MS) return;
       event.preventDefault();
+      settle();
+      // iOS gave the read-only field its focus with the selection: only a new one brings the
+      // keyboard.
+      if (document.activeElement === node) node.blur();
       node.focus({ preventScroll: true });
       const end = node.value.length;
       // Some kinds of input (e-mail, number) have no selection to set and throw.
       if (node.selectionStart !== null) node.setSelectionRange(end, end);
+      // With `preventScroll` the field does not scroll to its cursor by itself.
+      node.scrollTop = node.scrollHeight;
+    };
+    // A chip or menu row puts the cursor in the field with a focus of its own: it must find the
+    // field writable, or iOS gives it the cursor without the keyboard.
+    const onTouchElsewhere = (event: TouchEvent) => {
+      if (event.target !== node) settle();
     };
     target.addEventListener('touchstart', onStart, { passive: true });
     target.addEventListener('touchend', onEnd, { passive: false });
+    target.addEventListener('blur', settle);
+    document.addEventListener('touchstart', onTouchElsewhere, { capture: true, passive: true });
     return () => {
       target.removeEventListener('touchstart', onStart);
       target.removeEventListener('touchend', onEnd);
+      target.removeEventListener('blur', settle);
+      document.removeEventListener('touchstart', onTouchElsewhere, { capture: true });
+      settle();
     };
-  }, [field, active]);
+  }, [field, active, holdStill, writable]);
 }
 
 export function TextField(props: TextFieldProps) {
@@ -1158,7 +1206,12 @@ export function TextField(props: TextFieldProps) {
   });
   const words = autofill.disguise && onAppleTouch() ? disguiseContactWords : unchanged;
   const inWindow = claimFocus !== undefined;
-  useTapFocusInPlace(own, composer === true || (inWindow && installedOnAppleTouch()));
+  useTapFocusInPlace(
+    own,
+    composer === true || (inWindow && installedOnAppleTouch()),
+    composer === true,
+    input.editable !== false,
+  );
   useLayoutEffect(() => {
     const node = own.current as unknown;
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;

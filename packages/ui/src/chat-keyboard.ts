@@ -27,6 +27,16 @@ function useNoPageBounce() {
   }, []);
 }
 
+/**
+ * Put on a suggestion in the chat whose tap writes into the field and puts the cursor there
+ * (spec 0075, AC-090): the tap keeps the keyboard. Sent away first, iOS let it go down and come
+ * up again for the field (Enrico 04.12.).
+ */
+export const KEEPS_KEYBOARD = { dataSet: { keepsKeyboard: 'true' } } as object;
+
+const keepsKeyboard = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[data-keeps-keyboard]') !== null;
+
 const pointOf = (event: TouchEvent) => {
   const touch = event.changedTouches[0] ?? event.touches[0];
   return touch ? { x: touch.clientX, y: touch.clientY } : undefined;
@@ -77,7 +87,9 @@ export function useChatKeyboard(input: {
       start = undefined;
       // A field in the chat (a survey's own answer) takes the keyboard over: no down and up again.
       const toField =
-        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement ||
+        keepsKeyboard(event.target);
       if (tapped && !toField) dismissing();
     };
     const onCancel = () => {

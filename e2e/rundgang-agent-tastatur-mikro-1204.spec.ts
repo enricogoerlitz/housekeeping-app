@@ -57,6 +57,7 @@ test('AC-067: "+" with the cursor in the field keeps it there while the picker i
   const blurred = await blurs(input);
   const chooser = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').tap();
+  await tid(page, 'agent-attach-files').tap();
   const picker = await chooser;
   await expect(input).toBeFocused();
   await picker.setFiles(PDF);
@@ -70,6 +71,7 @@ test('AC-068: "+" without the cursor in the field never puts it there', async ({
   await expect(input).not.toBeFocused();
   const chooser = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').tap();
+  await tid(page, 'agent-attach-files').tap();
   const picker = await chooser;
   await expect(input).not.toBeFocused();
   await picker.setFiles(PDF);
@@ -78,6 +80,7 @@ test('AC-068: "+" without the cursor in the field never puts it there', async ({
   // A second file: the field stays without the cursor.
   const again = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').tap();
+  await tid(page, 'agent-attach-files').tap();
   await (await again).setFiles({ ...PDF, name: 'b.pdf' });
   await expect(
     page.locator('[data-testid^="agent-attachment-"][data-testid$="-remove"]'),
