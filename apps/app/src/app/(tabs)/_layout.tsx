@@ -40,6 +40,9 @@ const KEY_OF_SECTION = Object.fromEntries(
   Object.entries(SECTION_OF_KEY).map(([key, section]) => [section, key]),
 ) as Partial<Record<Origin, string>>;
 
+/** The tabs of the tab bar; the others are pages that slide in over them on phones. */
+const BAR_TABS = new Set(['index', '(essen)', 'kalender', '(liste)', 'haushalt']);
+
 /** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
 const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
@@ -51,11 +54,12 @@ export default function TabsLayout() {
   // (spec 0034, REQ-003); the tabs themselves switch at once.
   const reducedMotion = useReducedMotion();
   const slide = Platform.OS === 'web' && isPhone;
-  const tab = slide ? phoneTabOptions(reducedMotion, false) : undefined;
-  const page = slide ? phoneTabOptions(reducedMotion, true) : undefined;
+  const segments = useSegments() as string[];
+  // The tab shown now: after a way back it comes in from the left (spec 0082, REQ-004).
+  const shownTab = segments[1];
   // No network: not the version lock, which disables editing too but has its own hint.
   // Review 03.12.: the agent says it above its own field; a second note on top moved its header.
-  const onAgent = (useSegments() as string[]).includes('ki-agent');
+  const onAgent = segments.includes('ki-agent');
   const offline = useSyncState().status === 'offline' && !onAgent;
   const insets = useSafeAreaInsets();
   const showInstallHint = useInstallHintVisible();
@@ -100,12 +104,14 @@ export default function TabsLayout() {
           // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
           // from (spec 0005, AC-054).
           backBehavior="history"
-          screenOptions={{
+          screenOptions={({ route }) => ({
             headerShown: false,
             tabBarPosition: isPhone ? 'bottom' : 'left',
             sceneStyle: { backgroundColor: theme.colors.bg },
-            ...tab,
-          }}
+            ...(slide
+              ? phoneTabOptions(reducedMotion, !BAR_TABS.has(route.name), route.name === shownTab)
+              : undefined),
+          })}
         >
           <Tabs.Screen name="index" options={{ title: 'Übersicht' }} />
           <Tabs.Screen name="(essen)" options={{ title: 'Erleben' }} />
@@ -113,16 +119,16 @@ export default function TabsLayout() {
           <Tabs.Screen name="(liste)" options={{ title: 'Liste' }} />
           <Tabs.Screen name="haushalt" options={{ title: 'Haushalt' }} />
           {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
-          <Tabs.Screen name="verwalten" options={{ title: 'Verwalten', ...page }} />
-          <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen', ...page }} />
-          <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen', ...page }} />
-          <Tabs.Screen name="(artikel)" options={{ title: 'Artikel', ...page }} />
-          <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche', ...page }} />
-          <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten', ...page }} />
-          <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent', ...page }} />
-          <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder', ...page }} />
-          <Tabs.Screen name="feedback" options={{ title: 'Feedback', ...page }} />
-          <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen', ...page }} />
+          <Tabs.Screen name="verwalten" options={{ title: 'Verwalten' }} />
+          <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen' }} />
+          <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen' }} />
+          <Tabs.Screen name="(artikel)" options={{ title: 'Artikel' }} />
+          <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche' }} />
+          <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten' }} />
+          <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent' }} />
+          <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder' }} />
+          <Tabs.Screen name="feedback" options={{ title: 'Feedback' }} />
+          <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
         </Tabs>
       </SafeAreaInsetsContext.Provider>
     </View>

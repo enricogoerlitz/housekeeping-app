@@ -1,4 +1,12 @@
-import { useContext, useState, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   Platform,
   Text as RNText,
@@ -112,11 +120,20 @@ export function Text({ ref, ...props }: TextProps) {
   const variant = theme.type[props.variant ?? 'body'];
   const hang = props.hangingHyphens ? hyphenHang(variant.fontSize ?? 16) : 0;
   const fit = useWholeWords(props.wholeWords === true, props.children, hang + 1);
+  const fitNode = fit?.node;
+  const setRef = useCallback(
+    (instance: HostInstance | null) => {
+      fitNode?.(instance);
+      if (typeof ref === 'function') ref(instance);
+      else if (ref) ref.current = instance;
+    },
+    [fitNode, ref],
+  );
   // The line keeps its width; the padding is the hyphen's room, the overflow clip leaves it seen.
   const hanging = fit && !fit.cut && hang > 0 ? { paddingRight: hang, marginRight: -hang } : null;
   return (
     <RNText
-      ref={ref}
+      ref={setRef}
       testID={props.testID}
       numberOfLines={fit?.cut ? 1 : props.numberOfLines}
       selectable={props.selectable}
@@ -182,16 +199,36 @@ function useWholeWords(
   enabled: boolean,
   children: ReactNode,
   slack: number,
-): { cut: boolean; onLayout: (event: LayoutChangeEvent) => void } | undefined {
+):
+  | {
+      cut: boolean;
+      onLayout: (event: LayoutChangeEvent) => void;
+      node: (instance: HostInstance | null) => void;
+    }
+  | undefined {
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
   const [cutAt, setCutAt] = useState<{ text: string; width?: number } | undefined>(() => {
     const width = enabled ? cutTitles.get(text) : undefined;
     return width === undefined ? undefined : { text, width };
   });
-  if (!enabled || Platform.OS !== 'web') return undefined;
+  const element = useRef<unknown>(null);
+  const [node] = useState(() => (instance: HostInstance | null) => {
+    element.current = instance;
+  });
+  const active = enabled && Platform.OS === 'web';
   const cut = cutAt !== undefined && cutAt.text === text;
+  // Spec 0082, AC-003: a title that mounts (the neighbouring day beside a swipe, the day it
+  // brings) or gets a new text is measured before the browser paints it; the layout event comes
+  // a frame or two later, so it would show two lines first and then one with "…".
+  useLayoutEffect(() => {
+    if (!active || cut) return;
+    if (wordOverflows(element.current as { scrollWidth?: number; clientWidth?: number }, slack))
+      setCutAt({ text });
+  }, [active, cut, text, slack]);
+  if (!active) return undefined;
   return {
     cut,
+    node,
     onLayout: (event) => {
       const width = event.nativeEvent.layout.width;
       if (cut) {

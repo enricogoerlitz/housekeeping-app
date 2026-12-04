@@ -20,9 +20,9 @@ import { errorMessage } from '@/features/shell/error-message';
 import { IMAGE_FAILED } from './make-image-button';
 
 // Spec 0075, REQ-031: a recipe without a photo among the agent's cards gets its AI image with one
-// tap, saved at once as its photo. The prompt is the one the recipe's photo window starts with
-// (title and main ingredients) and its context (title, ingredients, description), which ai-image
-// turns into the image prompt. The recipes being made are kept here, not in a card, so a card that
+// tap, saved at once as its photo; spec 0082, REQ-005: on the placeholder of the recipe page too.
+// The prompt is the one the recipe's photo window starts with (title and main ingredients) and its
+// context (title, ingredients, description), which ai-image turns into the image prompt. The recipes being made are kept here, not in a card, so a card that
 // mounts again (gallery ↔ list) still pulses and nothing is made twice.
 
 const making = new Set<Id>();
@@ -52,7 +52,11 @@ async function generate(recipe: Recipe, articlesById: Record<Id, Article>): Prom
   return preparePhoto(image);
 }
 
-async function makeImage(recipe: Recipe, articlesById: Record<Id, Article>): Promise<void> {
+async function makeImage(
+  recipe: Recipe,
+  articlesById: Record<Id, Article>,
+  keep: ((photo: Blob) => void) | undefined,
+): Promise<void> {
   if (making.has(recipe.id)) return;
   setMaking(recipe.id, true);
   try {
@@ -61,6 +65,10 @@ async function makeImage(recipe: Recipe, articlesById: Record<Id, Article>): Pro
       photo = await generate(recipe, articlesById);
     } catch {
       toast.show({ message: IMAGE_FAILED });
+      return;
+    }
+    if (keep) {
+      keep(photo);
       return;
     }
     try {
@@ -79,9 +87,16 @@ async function makeImage(recipe: Recipe, articlesById: Record<Id, Article>): Pro
  */
 export function useRecipeImageMaker(
   recipe: Recipe | undefined,
+  options: {
+    /**
+     * Spec 0082, REQ-005: a recipe that exists only as a draft keeps the image for "Speichern"
+     * like a chosen photo (spec 0071, REQ-006) instead of saving it now.
+     */
+    keep?: (photo: Blob) => void;
+  } = {},
 ): { making: boolean; make: () => void } | undefined {
   const articlesById = useArticlesById();
   const busy = useSyncExternalStore(subscribe, () => (recipe ? making.has(recipe.id) : false));
   if (!recipe || recipe.kind !== 'recipe' || recipe.photo || recipe.photoPath) return undefined;
-  return { making: busy, make: () => void makeImage(recipe, articlesById) };
+  return { making: busy, make: () => void makeImage(recipe, articlesById, options.keep) };
 }

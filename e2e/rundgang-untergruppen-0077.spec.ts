@@ -99,8 +99,15 @@ test('REQ-003: „Untergruppe hinzufügen“ asks for the name, then for the fir
   await groupAction(page, 'Béchamel', 'subgroup');
   await tid(page, 'recipe-subgroup-sheet-input').fill('Kräuter');
   await tid(page, 'recipe-subgroup-sheet-apply').click();
-  await tid(page, 'ingredient-article-search-input').fill('Oregano');
-  await page.keyboard.press('Enter');
+  const search = tid(page, 'ingredient-article-search-input');
+  await search.fill('Oregano');
+  // Enter takes the first hit: wait for it and for the cursor in the field, as a person does.
+  await expect(
+    page.locator('[data-testid^="ingredient-article-search-hit-"]', { hasText: 'Oregano' }),
+  ).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.press('Enter');
+  await expect(tid(page, 'ingredient-article-chosen')).toContainText('Oregano');
   await expect(tid(page, 'ingredient-group')).toHaveValue('Béchamel/Kräuter');
   await tid(page, 'ingredient-save').click();
   await expect(tid(page, 'recipe-group-Béchamel/Kräuter')).toContainText('Oregano');

@@ -237,7 +237,8 @@ export function Photo(props: PhotoProps) {
 
 /**
  * A photo filling its frame. It fades in only the first time this session (spec 0070, AC-041), so
- * a list that mounts again after a tab swipe shows its photos at once instead of flashing.
+ * a list that mounts again after a tab swipe shows its photos at once instead of flashing; never
+ * with reduced motion (spec 0082, AC-002).
  */
 function ListImage(props: {
   source: ImageSource | number;
@@ -245,6 +246,8 @@ function ListImage(props: {
   accessible: boolean;
 }) {
   const [fade] = useState(() => photoFadeMs(props.source));
+  // People who asked for less motion get the photo without the fade (spec 0082, AC-002).
+  const reduceMotion = useReduceMotion();
   const uri = typeof props.source === 'number' ? undefined : props.source.uri;
   // On the web expo-image hides a new image until its load event, a blank frame even for a photo
   // the browser has; the image of react-native-web shows a known one in the first frame.
@@ -266,7 +269,7 @@ function ListImage(props: {
       accessibilityLabel={props.accessibilityLabel}
       accessible={props.accessible}
       style={{ width: '100%', height: '100%' }}
-      transition={fade}
+      transition={reduceMotion ? 0 : fade}
       onLoad={() => {
         markPhotoShown(props.source);
         // Lets react-native-web know it, for the first frame above.
