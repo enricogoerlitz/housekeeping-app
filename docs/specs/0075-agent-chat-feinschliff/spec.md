@@ -565,3 +565,14 @@ einzeln (Umfrage, Suche, Karten, Hänger, Scroll, Übergabe, Bearbeiten, Eingabe
 - `e2e/helpers.ts`: `forgetAiChatDeletions`, denn `delete_household` wartet auf das Protokoll gelöschter Chats.
 - Gefunden, nicht geändert: `ScrollRow` ruft beim Einblenden eines Chips `scrollTo({ left })`; auf dem Web ist das die
   Methode der ScrollView, die `x` erwartet, und rollt an den Anfang (iN-08). Die Pfeile nutzen `x`.
+
+**Durchklick 04.12.2026 (Feinschliff).**
+
+- AC-062: Der Stift unter einer beantworteten Umfrage legt die kurze Zeile der Blase ins Feld („4 · vegetarisch, ohne
+  Nüsse“), nicht die feste Form. Unverändert gesendet geht wieder die feste Form an den Agent (Umfrage bleibt
+  beantwortet); geändert ist es eine eigene Nachricht („In deiner Nachricht beantwortet“, wie AC-033 aus Spec 0069).
+  `agent-survey.test.ts` und `rundgang-agent-umfrage-0069.spec.ts` zuerst rot, dann grün.
+- Verlauf: „Löschen“ nimmt die Zeile sofort heraus; scheitert es, kommt sie mit dem Hinweis zurück
+  (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
+- Schrittzeile der Massenänderung: „Zutat „Spinat“ · Menge nicht in g · 1 von 25“ statt „… · nicht in g · …“
+  (`agent-tools.test.ts`, zuerst rot; Gen-Dateien neu erzeugt).

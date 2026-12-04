@@ -276,3 +276,11 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
   `rundgang-anlegen-0062`) sind angepasst und laufen in der CI.
 - Angesehen Desktop 1440, Tablet 820, Handy 390 und 360 (hasTouch), hell; Bilder unter
   `tmp/release-dez/review-verhalten/fixed/`. Am iPhone offen.
+
+**Durchklick 04.12.2026 (Feinschliff):**
+
+- „Verwalten“ nennt wie seine Unterseiten, wohin „Zurück“ führt („‹ Erleben“, ohne Herkunft „‹ Übersicht“), statt nur
+  „←“ (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
+- Nicht geändert, weil so festgelegt: „Kalendereintrag“ steht im „Neu“-Menü unter „Erleben“ (REQ-001). Rezepte ohne Foto
+  zeigen in Übersicht und Kalender die Kochmütze, Restaurants das Besteck (Spec 0020, REQ-004, AC-018; Spec 0010, D19);
+  DESIGN.md nennt für Rezepte das Besteck. **OFFEN:** Entscheidung, ob Rezepte überall die Kochmütze bekommen.

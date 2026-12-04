@@ -1090,7 +1090,7 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
     );
     expect(open.json).toMatchObject({ total: 40, recipes_with_article: 60 });
     expect(open.output).not.toContain('200 g');
-    expect(open.step.detail).toContain('Zutat „Spinat“ · nicht in g');
+    expect(open.step.detail).toContain('Zutat „Spinat“ · Menge nicht in g');
   });
 
   it('an unknown article finds nothing and names similar ones', () => {

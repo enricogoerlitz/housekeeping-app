@@ -75,6 +75,7 @@ import { AgentMessages } from './agent-messages';
 import { AgentSearchResult } from './agent-search-result';
 import { AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
+import { surveyReplyLine, surveyReplySent } from './survey-reply';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
 import { SearchIndexLine } from './search-index';
@@ -296,7 +297,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
       searches: searches.notes(editing !== undefined || lastTurn?.status !== 'done'),
       ...(editing !== undefined ? { editTurn: editing } : {}),
     };
-    chat.send(trimmed, NO_PLACE, extras);
+    const edited = editing !== undefined ? turns[editing] : undefined;
+    const sent =
+      editing !== undefined && edited
+        ? surveyReplySent(turns[editing - 1], edited.text, trimmed)
+        : trimmed;
+    chat.send(sent, NO_PLACE, extras);
     clearInput();
   };
   // REQ-027: the answers of a survey; what stands in the field meanwhile stays there.
@@ -540,7 +546,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
     focusAfterChange(
       () => {
         setEditing(index);
-        setText(turn.text);
+        // Spec 0075, AC-062: an answer to a survey as its bubble shows it.
+        setText(surveyReplyLine(turns[index - 1], turn.text) ?? turn.text);
         setBadges(turn.badges ?? []);
         setAttachments([]);
       },

@@ -47,16 +47,28 @@ export function HistorySheet(props: {
     }
     props.onOpen(chat.id);
   };
+  // Final walk-through 04.12.: the row goes at once, like every other delete; it comes back with
+  // the hint when the server refuses. After success the synced list no longer has it.
+  const [removing, setRemoving] = useState<ReadonlySet<Id>>(() => new Set());
+  const shown = chats.filter((chat) => !removing.has(chat.id));
   const remove = (chat: AiChat) => {
+    setRemoving((current) => new Set(current).add(chat.id));
     deleteAgentChat(chat.id).then(
       () => props.onDeleted(chat.id),
-      (error: unknown) => toast.show({ message: errorMessage(error) }),
+      (error: unknown) => {
+        setRemoving((current) => {
+          const next = new Set(current);
+          next.delete(chat.id);
+          return next;
+        });
+        toast.show({ message: errorMessage(error) });
+      },
     );
   };
 
   return (
     <Sheet visible size="l" title="Verlauf" onClose={props.onClose} testID="agent-history">
-      {chats.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState
           icon="history"
           title="Noch keine Chats"
@@ -66,7 +78,7 @@ export function HistorySheet(props: {
       ) : (
         <Stack gap={12}>
           <List>
-            {chats.map((chat) => (
+            {shown.map((chat) => (
               <SwipeToRemove
                 key={chat.id}
                 label="Löschen"

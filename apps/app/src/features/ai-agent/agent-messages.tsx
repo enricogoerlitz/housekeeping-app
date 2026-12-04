@@ -1,11 +1,5 @@
 import { AI_INTERRUPTED_MESSAGE } from '@housekeeping/api';
-import {
-  badgeLabel,
-  stepLine,
-  surveyAnswerSummary,
-  type AgentBlock,
-  type AgentExtra,
-} from '@housekeeping/core';
+import { badgeLabel, stepLine, type AgentBlock, type AgentExtra } from '@housekeeping/core';
 import {
   Button,
   Chip,
@@ -36,6 +30,7 @@ import { AgentSurveyCard, type SurveyReply } from './agent-survey-card';
 import type { AttachmentPreview } from './agent-attachments';
 import { SentAttachments } from './attachment-preview';
 import { turnText } from './chat-export';
+import { surveyReplyLine } from './survey-reply';
 import type { ChatTurn } from './use-agent-chat';
 
 // Spec 0066, REQ-005/REQ-006: the turns of a chat. The person's message is a bubble on the right;
@@ -422,15 +417,6 @@ function Answer(props: {
       ) : null}
     </View>
   );
-}
-
-/** The answers in one line, when the message answers a survey of the answer before it. */
-function surveyReplyLine(before: ChatTurn | undefined, text: string): string | undefined {
-  for (const extra of before?.extras ?? []) {
-    const line = extra.kind === 'survey' ? surveyAnswerSummary(extra.survey, text) : undefined;
-    if (line) return line;
-  }
-  return undefined;
 }
 
 function lastUserIndex(turns: readonly ChatTurn[]): number {
