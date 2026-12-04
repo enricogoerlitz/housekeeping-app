@@ -19,6 +19,7 @@ import {
   leftoverCandidates,
   leftoversDayLabel,
   olderLeftoverCandidates,
+  parkedEntries,
   planCandidates,
   priceLabel,
   restaurantMatches,
@@ -56,6 +57,7 @@ import { View } from 'react-native';
 import { activityPlaceLine } from '@/features/activities/labels';
 import { RecipeDescription } from '@/features/recipes/recipe-meta';
 
+import { AddEntryParked } from './add-entry-parked';
 import { AddEntrySelection } from './add-entry-selection';
 import { SlotSuggestionsBlock } from './plan-suggestions';
 
@@ -193,6 +195,8 @@ export function AddEntrySearch(props: {
   onPlanSuggestion: (suggestion: PlanSuggestion) => void;
   /** Spec 0076, REQ-012: a tap under "Aus der Auswahl" plans at once. */
   onPlanPick: (choice: AddEntryChoice) => void;
+  /** Spec 0076, REQ-015: a tap under "Vorgemerkt" moves that entry onto the day. */
+  onMoveParked: (entry: MealPlanEntry) => void;
   planHint?: string;
 }) {
   const { state, slots, offline, onChoose, onCreate, onTab } = props;
@@ -212,6 +216,9 @@ export function AddEntrySearch(props: {
   // Spec 0063, REQ-005: the Planvorschläge of the day's Tageszeit while nothing is typed.
   const suggestDate = state.target.date;
   const suggestSlot = state.target.slotId;
+  // Spec 0076, REQ-015: "Vorgemerkt" in "Alle" of a day; the suggestions then leave those out.
+  const parkedShown =
+    !trimmed && tab === 'all' && suggestDate !== null && parkedEntries(entries).length > 0;
   const suggestTarget = useMemo(
     () =>
       suggestDate === null
@@ -223,6 +230,7 @@ export function AddEntrySearch(props: {
     suggestTarget && !trimmed && (tab === 'all' || tab === 'recipes') ? (
       <SlotSuggestionsBlock
         target={suggestTarget}
+        withoutParked={parkedShown}
         planDisabled={offline}
         planHint={props.planHint}
         onOpen={(suggestion) =>
@@ -349,6 +357,7 @@ export function AddEntrySearch(props: {
       {trimmed ? null : (
         <AddEntrySelection tab={tab} disabled={offline} onPlan={props.onPlanPick} />
       )}
+      {parkedShown ? <AddEntryParked disabled={offline} onMove={props.onMoveParked} /> : null}
       {suggestions}
       {tab === 'all' && leftovers.length > 0 ? (
         <>

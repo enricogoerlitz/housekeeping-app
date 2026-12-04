@@ -19,6 +19,7 @@ import {
   defaultRepeat,
   initialAddEntryState,
   offersReminder,
+  parkedMoveTarget,
   repeatRule,
   seriesPlanButtonLabel,
   seriesRuleLabel,
@@ -30,12 +31,14 @@ import {
   type EntryReminder,
   type Id,
   type ISODate,
+  type MealPlanEntry,
   type PlanSuggestion,
   type SelectionItem,
 } from '@housekeeping/core';
 import { Sheet, Text, toast, type SheetAction } from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
 
+import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
 import { useTakeFromSelection } from '@/features/selection/use-take-from-selection';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -120,6 +123,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
   };
   // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
   const takeFromSelection = useTakeFromSelection();
+  const moveEntry = useMoveEntry();
 
   const create = useAddEntryCreate({
     state,
@@ -246,6 +250,14 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     });
   };
 
+  // Spec 0076, REQ-015: moved like dragging it from "Vorgemerkt" onto the day, with the same hint
+  // and "Rückgängig"; a refusal of the leftovers rule keeps the window open with its reason.
+  const moveParked = (entry: MealPlanEntry) => {
+    const target = parkedMoveTarget(props.target);
+    if (online.disabled || !target) return;
+    if (moveEntry(entry, target) === 'moved') props.onClose();
+  };
+
   let actions: { primary: SheetAction } | undefined;
   if (creating) {
     const primary = addEntryCreateAction(state, create, online);
@@ -324,6 +336,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
           onPlanSuggestion={planSuggestion}
           onPlanPick={planPick}
+          onMoveParked={moveParked}
           planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
         />
       )}

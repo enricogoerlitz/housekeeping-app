@@ -410,6 +410,16 @@ describe('slotSuggestions — reasons (REQ-002)', () => {
     expect(result.suggestions[0]?.plannedLaterEntryId).toBe('e-later');
   });
 
+  it('spec 0076 AC-054: without the vorgemerkt ones while "Vorgemerkt" stands above them', () => {
+    const recipes = pool();
+    const entries = [entry({ id: 'e-later', date: null, recipeId: 'r7' })];
+    const result = slotSuggestions(input({ recipes, entries }), thursdayEvening, {
+      withoutParked: true,
+    });
+    expect(ids(result.suggestions)).not.toContain('r7');
+    expect(result.suggestions).toHaveLength(3);
+  });
+
   it('AC-019: a vorgemerkt collection can be suggested for an evening, never for breakfast', () => {
     const party = makeRecipe({
       id: 'party',

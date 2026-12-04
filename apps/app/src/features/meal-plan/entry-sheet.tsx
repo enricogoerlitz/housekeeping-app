@@ -6,6 +6,7 @@ import {
   saveEntry,
   updatePlanEntry,
   useActivitiesById,
+  useCurrentMember,
   useHousehold,
   useMembers,
   usePlanEntries,
@@ -51,6 +52,8 @@ import {
   type ISODate,
   type TimeOfDay,
   lostStarsText,
+  canRateVisit,
+  countedVisitRatings,
 } from '@housekeeping/core';
 import {
   Button,
@@ -78,6 +81,7 @@ import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { VisitStars } from '@/features/shell/visits';
 import { RepeatFields } from '@/features/activities/series-fields';
 
 import { EntryPhoto } from './entry-photo';
@@ -122,6 +126,7 @@ export function EntrySheet(props: {
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();
   const members = useMembers();
+  const me = useCurrentMember();
   const household = useHousehold();
   const items = useShoppingItems();
   const online = useOnlineOnly();
@@ -215,6 +220,9 @@ export function EntrySheet(props: {
     : restaurant && showsRoute(restaurant)
       ? restaurant
       : undefined;
+
+  // Spec 0079, REQ-007: the stars of this time, as in "Wie war's?" and "Besuche".
+  const rated = canRateVisit(entry, me.id, today) || countedVisitRatings(entry, today).length > 0;
 
   // Spec 0017, AC-007: not for "vorgemerkt" and not for a day that has passed (household's date).
   const remindable = offersReminder(entry.date, today);
@@ -528,6 +536,12 @@ export function EntrySheet(props: {
               />
             ) : null}
           </Row>
+        ) : null}
+        {rated ? (
+          <View testID="entry-visit">
+            <Label>Wie war’s?</Label>
+            <VisitStars entry={entry} today={today} testID="entry-visit" />
+          </View>
         ) : null}
         {entry.kind === 'text' ? (
           <TextField

@@ -156,3 +156,41 @@ fragt.
 - **Nachgezogen (03.12.2026):** Die Karten im AI Agent (`agent-entities.tsx`) zeigen den Durchschnitt der Listen; im Simulator
   angesehen. „Wie war's?“ mit der Maus: Rutscht der nächste Eintrag unter den ruhenden Zeiger, bleiben seine Sterne leer, bis
   sich die Maus bewegt (`controls.test.tsx`, zuerst rot; Chromium und WebKit).
+
+## Nachtrag (04.12.2026): Bewerten im Kalender
+
+**Quelle:** Enrico, 04.12.: „Wenn ich in ‚Wie war's' bewerte, würde ich es im Kalender auch sehen an dem Eintrag, bzw.
+kann es dort auch ändern.“
+
+**REQ-007 — Sterne am Kalendereintrag.** Die Zeile eines Males zeigt in Woche, Tages-Fenster und Handy-Liste den
+Durchschnitt seiner Besuchsbewertungen („★ 4,5“, wie REQ-003 auf eine Nachkommastelle); der Monat hat dafür keinen Platz.
+Das Fenster des Eintrags zeigt unter „Wie war’s?“ dieselben Sterne wie „Besuche“ (Du zum Setzen, die anderen, wenn sie
+bewertet haben) mit demselben Befehl wie „Wie war's?“. Ein vergangener Serientermin wird in seinem Fenster bewertet und
+dabei ein Eintrag (Entscheidung 5). Lesen offline, Schreiben nur online.
+
+- AC-012: Angenommen Enrico gab gestern „Mario“ in „Wie war's?“ 4 Sterne · Wenn er den Kalender öffnet · Dann steht an
+  dem Eintrag „★ 4,0“; ein unbewertetes, späteres oder „Nicht gemacht“-Mal hat keine Sterne
+- AC-013: Angenommen AC-012 · Wenn er den Eintrag öffnet und 3 Sterne gibt · Dann zeigen Fenster, Zeile und „Besuche“ des
+  Restaurants 3; mit ✕ sind sie wieder weg
+- AC-014: Angenommen „Mario“ steht morgen im Kalender · Wenn Enrico den Eintrag öffnet · Dann gibt es dort kein „Wie war’s?“
+- AC-015: Angenommen „Tierpark“ als Serientermin vorgestern · Wenn Enrico ihn in seinem Fenster mit 5 bewertet · Dann
+  schließt das Fenster mit „★ 5 für Tierpark“ und „Rückgängig“, im Kalender steht ein Eintrag mit „★ 5,0“
+
+**Entscheidungen (04.12.):**
+
+- Die Daten verknüpfen die Sterne schon mit dem Kalendereintrag (`visit_ratings.entry_id`); keine Migration.
+- Wie „Wie war's?“ für Rezepte, Restaurants und Aktivitäten (Entscheidung 1), nicht nur für Besuche außer Haus.
+- Die Zeile zeigt den Durchschnitt aller, die bewertet haben, nicht nur die eigenen Sterne (REQ-003: überall der
+  Durchschnitt). Das Fenster zeigt jede Person einzeln.
+- Kein zweites Bedienelement: das Fenster nutzt `VisitStars` aus „Besuche“, also auch dessen ✕ zum Löschen.
+
+**Umsetzung:**
+
+- [x] Core `visitAverage`, `visitRatedMessage` (zuerst rot)
+- [x] Zeile (`EntryLine`), Eintragsfenster, Fenster des Serientermins
+- [x] e2e `rundgang-kalender-bewerten-0079.spec.ts` (Handy und Desktop)
+
+**Nachweis (04.12.):** `visit-ratings.test.ts` (AC-012, AC-015) und `rundgang-kalender-bewerten-0079.spec.ts` zuerst rot
+(Sterne fehlten), dann grün auf phone und desktop; `rundgang-besuche-0079.spec.ts` weiter grün. `pnpm check` grün.
+Angesehen Desktop 1440 und Handy 390 (hasTouch), hell und dunkel. Keine neue Datenfreigabe: es schreibt nur der
+bestehende Befehl `set_visit_rating`/`rate_occurrence`. Am iPhone offen.
