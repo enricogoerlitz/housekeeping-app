@@ -16,17 +16,14 @@ import {
 } from '@housekeeping/core';
 import {
   Chip,
-  Icon,
   IconButton,
   pickImageFiles,
   ScrollRow,
   Surface,
   Text,
   useKeepFieldFocus,
-  useFinePointer,
   useKeyboard,
   useTheme,
-  type IconName,
 } from '@housekeeping/ui';
 import {
   useEffect,
@@ -103,13 +100,6 @@ interface SlashRow {
   line: string;
   choose: () => void;
 }
-/** "+" on a phone: the camera directly, or iOS's choice of photos and files. */
-const ATTACH_CHOICES: readonly { key: string; label: string; icon: IconName; camera: boolean }[] = [
-  { key: 'camera', label: 'Foto aufnehmen', icon: 'camera', camera: true },
-  { key: 'files', label: 'Foto oder Datei wählen', icon: 'image', camera: false },
-];
-const ATTACH_MENU_WIDTH = 240;
-
 /** The page's header above the menu and the gaps around it; the field below is measured. */
 const AROUND_MENU = 80;
 
@@ -172,32 +162,6 @@ export function AgentInput(props: AgentInputProps) {
     (keyboard.open ? keyboard.visibleHeight : height) - insets.top - AROUND_MENU - fieldHeight;
   // REQ-005: nothing in here takes the cursor out of the field, ✕ and the menu's rows included.
   const keepFocus = useKeepFieldFocus(true);
-
-  // Enrico 04.12.: on a phone "+" opens a small menu of the app first. iOS's own menu of the file
-  // input takes the keyboard about 1.3 s after it opens (spec 0075, decision 24); ours keeps the
-  // cursor and the keyboard until a choice is made.
-  const finePointer = useFinePointer();
-  const [attachMenu, setAttachMenu] = useState(false);
-  const attachBox = useRef<HostInstance | null>(null);
-  useEffect(() => {
-    if (!attachMenu || typeof document === 'undefined') return;
-    const outside = (event: Event) => {
-      const box = attachBox.current as unknown;
-      const target = event.target;
-      if (box instanceof Node && target instanceof Node && box.contains(target)) return;
-      if (target instanceof Element && target.closest('[data-testid="agent-attach"]')) return;
-      setAttachMenu(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAttachMenu(false);
-    };
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside, true);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [attachMenu]);
 
   const pickFiles = (camera: boolean) => {
     const typing = props.inputRef.current?.isFocused() === true;
@@ -361,47 +325,6 @@ export function AgentInput(props: AgentInputProps) {
           </ScrollView>
         </Surface>
       ) : null}
-      {attachMenu && !menu ? (
-        <Surface
-          padding={0}
-          style={{
-            position: 'absolute',
-            bottom: '100%',
-            left: 0,
-            marginBottom: 6,
-            minWidth: ATTACH_MENU_WIDTH,
-            overflow: 'hidden',
-            boxShadow: theme.colors.shadowRaised,
-          }}
-        >
-          <View ref={attachBox} role="menu" style={{ padding: 4 }} testID="agent-attach-menu">
-            {ATTACH_CHOICES.map((choice) => (
-              <Pressable
-                key={choice.key}
-                role="menuitem"
-                accessibilityLabel={choice.label}
-                onPress={() => {
-                  setAttachMenu(false);
-                  pickFiles(choice.camera);
-                }}
-                testID={`agent-attach-${choice.key}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  minHeight: 44,
-                  paddingHorizontal: 10,
-                  borderRadius: theme.shape.radius.control,
-                  backgroundColor: pressed ? theme.colors.surfaceSunken : 'transparent',
-                })}
-              >
-                <Icon name={choice.icon} size={20} color="muted" />
-                <Text variant="body">{choice.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Surface>
-      ) : null}
       <DictationField
         accessibilityLabel="Nachricht an den Agent"
         placeholder={props.placeholder}
@@ -456,7 +379,7 @@ export function AgentInput(props: AgentInputProps) {
             label="Foto oder Datei anhängen"
             variant="plain"
             disabled={!props.editable || props.preparing}
-            onPress={() => (finePointer ? pickFiles(false) : setAttachMenu((open) => !open))}
+            onPress={() => pickFiles(false)}
             testID="agent-attach"
           />
         }

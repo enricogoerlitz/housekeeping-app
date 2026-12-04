@@ -49,9 +49,6 @@ async function choose(page: Page, names: string[], button = 'agent-attach') {
   const buffer = await readFile(PHOTO);
   const waiting = page.waitForEvent('filechooser');
   await tid(page, button).click();
-  // On a touch phone "+" opens the app's small menu first (spec 0075, AC-091).
-  const touch = await page.evaluate(() => !matchMedia('(pointer: fine)').matches);
-  if (button === 'agent-attach' && touch) await tid(page, 'agent-attach-files').click();
   const chooser = await waiting;
   await chooser.setFiles(
     names.map((name) =>

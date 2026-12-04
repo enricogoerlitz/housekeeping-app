@@ -152,49 +152,6 @@ test.describe('REQ-027: the keyboard stays', () => {
   });
 });
 
-test.describe('REQ-029: "+" on the phone keeps the keyboard', () => {
-  test.use(PHONE);
-
-  test('AC-091: "+" opens a small menu of the app; the cursor stays until a choice', async ({
-    page,
-  }) => {
-    await openAgent(page);
-    const input = tid(page, 'agent-input');
-    await input.tap();
-    await tid(page, 'agent-attach').tap();
-    await expect(tid(page, 'agent-attach-menu')).toBeVisible();
-    await expect(input).toBeFocused();
-    await expect(tid(page, 'agent-attach-camera')).toHaveText('Foto aufnehmen');
-    await expect(tid(page, 'agent-attach-files')).toHaveText('Foto oder Datei wählen');
-    // A tap beside it closes it (in the chat it sends the keyboard away, AC-013).
-    await tid(page, 'agent-greeting').tap();
-    await expect(tid(page, 'agent-attach-menu')).toHaveCount(0);
-    await input.tap();
-    const blurs = await input.evaluateHandle((node) => {
-      const seen = { count: 0 };
-      node.addEventListener('blur', () => (seen.count += 1));
-      return seen;
-    });
-    // "Foto aufnehmen" opens the camera directly, without iOS's menu.
-    await tid(page, 'agent-attach').tap();
-    const chooser = page.waitForEvent('filechooser');
-    await tid(page, 'agent-attach-camera').tap();
-    const picker = await chooser;
-    expect(
-      await picker.element().evaluate((node) => (node as HTMLInputElement).getAttribute('capture')),
-    ).toBe('environment');
-    await picker.setFiles({
-      name: 'a.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4'),
-    });
-    await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
-    await expect(tid(page, 'agent-attach-menu')).toHaveCount(0);
-    await expect(input).toBeFocused();
-    expect(await blurs.evaluate((seen) => seen.count)).toBe(0);
-  });
-});
-
 const card: AgentCard = {
   index: 0,
   kind: 'restaurant',
