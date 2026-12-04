@@ -254,12 +254,12 @@ Eine Handlung sieht überall gleich aus und steht an derselben Stelle.
 
 ## 8. Do und Don't
 
-| Do                                                                                            | Don't                                                        |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Bausteine aus `@housekeeping/ui`, Farben über Rollen                                          | Hex-Werte, eigene Schatten, eigene Schriften im Feature-Code |
-| Ein Akzent je Bildschirm für die Hauptaktion                                                  | Mehrere farbige Knöpfe nebeneinander                         |
-| Offline orange und ruhig, Aktionen ausgegraut mit Begründung                                  | Rot, Fehlerdialoge, verschwundene Knöpfe                     |
-| Leerer Zustand mit echtem ersten Schritt                                                      | „Keine Daten“ ohne Ausweg, Einführungstouren                 |
-| Rückgängig im Hinweis                                                                         | Bestätigungsdialoge vor jedem Löschen                        |
-| Symbole aus `icons` (eine Linienstärke je Theme)                                              | Emojis als Symbole                                           |
-| Fotos bei Rezepten; Platzhalter mit Besteck-Symbol, bei Sammlungen Collage oder Stapel-Symbol | Verpixelte oder fremd gehostete Bilder                       |
+| Do                                                                                                                     | Don't                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Bausteine aus `@housekeeping/ui`, Farben über Rollen                                                                   | Hex-Werte, eigene Schatten, eigene Schriften im Feature-Code |
+| Ein Akzent je Bildschirm für die Hauptaktion                                                                           | Mehrere farbige Knöpfe nebeneinander                         |
+| Offline orange und ruhig, Aktionen ausgegraut mit Begründung                                                           | Rot, Fehlerdialoge, verschwundene Knöpfe                     |
+| Leerer Zustand mit echtem ersten Schritt                                                                               | „Keine Daten“ ohne Ausweg, Einführungstouren                 |
+| Rückgängig im Hinweis                                                                                                  | Bestätigungsdialoge vor jedem Löschen                        |
+| Symbole aus `icons` (eine Linienstärke je Theme)                                                                       | Emojis als Symbole                                           |
+| Fotos bei Rezepten; Platzhalter mit Kochmütze (Besteck nur bei Restaurants), bei Sammlungen Collage oder Stapel-Symbol | Verpixelte oder fremd gehostete Bilder                       |
