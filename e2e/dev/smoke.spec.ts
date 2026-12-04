@@ -138,8 +138,8 @@ test('dev smoke: every screen renders without a React warning or error', async (
   // in the message (no window) and on phones ✕ closes the focus view (AC-034).
   await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  await tid(page, 'agent-ability-planen').click();
-  await expect(tid(page, 'agent-badge-planen')).toBeVisible();
+  await tid(page, 'agent-ability-rezepte').click();
+  await expect(tid(page, 'agent-badge-rezepte')).toBeVisible();
   await tid(page, 'agent-history-open').click();
   await expect(tid(page, 'agent-history')).toBeVisible();
   await tid(page, 'agent-history-close').click();

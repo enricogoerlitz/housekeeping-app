@@ -103,7 +103,9 @@ test('AC-020 / AC-022: "+" plans at once for everyone with "Rückgängig"; undo 
   await expect(entriesOf(page, LATER_WEEK)).toHaveCount(before);
 });
 
-test('AC-019 / AC-021: a vorgemerkt dish comes first and "+" moves it to the day', async ({
+// Since spec 0076 (REQ-015, AC-054–AC-056) a vorgemerkt dish stands in its own section
+// "Vorgemerkt" above the suggestions, which leave it out; a tap moves it to the day (AC-021).
+test('AC-019 / AC-021: a vorgemerkt dish stands under "Vorgemerkt" and a tap moves it to the day', async ({
   page,
 }) => {
   // A dish that fits that evening: the last of the three shown. Which one it is follows from the
@@ -129,10 +131,12 @@ test('AC-019 / AC-021: a vorgemerkt dish comes first and "+" moves it to the day
 
   await showPlanWeek(page, LATER_WEEK);
   await tid(page, `add-${LATER_WEEK}`).click();
-  const first = suggestionRows(page).first();
-  await expect(first).toHaveAttribute('data-testid', rowId);
-  await expect(first).toContainText('Vorgemerkt');
-  await tid(page, `plan-suggestion-add-${recipeId}`).click();
+  const parked = page
+    .locator('[data-testid="add-entry-parked"]:visible [data-testid^="add-entry-parked-"]')
+    .filter({ hasText: title });
+  await expect(parked).toHaveCount(1);
+  await expect(tid(page, rowId)).toHaveCount(0);
+  await parked.click();
   await expect(entriesOf(page, LATER_WEEK).filter({ hasText: title })).toHaveCount(1);
   await expect(tid(page, 'planned-later').getByText(title)).toHaveCount(0);
 });
