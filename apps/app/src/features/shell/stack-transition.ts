@@ -1,4 +1,9 @@
-import { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from '@housekeeping/ui';
+import {
+  EDGE_SWIPE_START,
+  holdRenderTree,
+  nextEdgeSwipe,
+  systemSwipeNavigation,
+} from '@housekeeping/ui';
 import { CardStyleInterpolators, type StackNavigationOptions } from 'expo-router/js-stack';
 import { SceneStyleInterpolators, type BottomTabNavigationOptions } from 'expo-router/tabs';
 import { Easing, Platform } from 'react-native';
@@ -63,6 +68,9 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
       edgeSwipe = nextEdgeSwipe(edgeSwipe, { type: 'popstate' });
       // The browser's Back, Android's back gesture and the app's own "Zurück" through the history.
       backStackTransition();
+      // Before the router takes the page away: iOS's picture of the swipe goes with the first
+      // drawing, not 3 s later (spec 0082, AC-009).
+      if (systemSwipeNavigation(edgeSwipe)) holdRenderTree(document);
     },
     true,
   );

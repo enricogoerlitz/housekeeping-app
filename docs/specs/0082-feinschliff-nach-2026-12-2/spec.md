@@ -58,6 +58,7 @@ schreibt).
 
 - AC-006: Angenommen ich habe aus dem Chat einen Rezeptentwurf mit „Prüfen und anlegen“ gespeichert · Wenn ich „Zurück“ tippe · Dann gleitet der Chat von links herein mit dem Verlauf an der alten Stelle
 - AC-007: Angenommen ich öffne „Prüfen und anlegen“ und breche ab · Wenn ich „Zurück“ tippe · Dann gleitet der Chat ebenfalls von links herein
+- AC-009: Angenommen ich habe aus dem Chat einen Rezeptentwurf mit „Prüfen und anlegen“ gespeichert · Wenn ich vom linken Rand zurückwische · Dann ist der Chat sofort bedienbar und zeigt das angelegte Rezept, wie nach „‹ Agent“
 
 ## Entscheidungen
 
@@ -84,6 +85,8 @@ Entfällt: nur Darstellung und Navigation.
       Nachweis: Das Symbol öffnete das Eintragsfenster, das einen Serientermin nicht findet und nichts zeigt; jetzt öffnet es das Terminfenster wie im Kalender, Bewerten dort und in „Wie war's?“ geht. e2e Handy + Desktop (rot → grün), iPhone-Simulator hell/dunkel.
 - [x] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
       Nachweis: Ursache: der Agent ist ein Tab außerhalb der Leiste und glitt nach Tab-Reihenfolge von rechts; nach jedem Zurück (App-„Zurück“, Browser-/Android-Zurück) kommt die gezeigte Seite jetzt von links (`stack-transition.ts`); `stack-options.test.mjs` AC-006/AC-007 und e2e `rundgang-agent-zurueck-0082` (Bild für Bild: vorher 387 → 0 px, nachher −387 → 0 px, Verlauf an derselben Stelle) zuerst rot, dann grün; dazu grün `rundgang-seite-gleitet-1204`, `-verwalten`, `-agent-handy-0075`, `-wischen-0034`, `-shell`; Bilder 390 × 844 und 1440 × 900, hell und dunkel, in `tmp/0082-chat-zurueck/`.
+- [x] 5. KI-Chat: Zurückwischen vom Rand wie „‹ Agent“ (AC-009)
+      Nachweis: Ursache gemessen (WebKit-Log „Swipe Snapshot Removal“ im iPhone-Simulator, WKWebView mit WebKits Wisch-Testschnittstelle): iOS nimmt sein Bild des Chats (Entwurf noch ungespeichert) erst weg, wenn der Render-Baum halb so groß ist wie beim Öffnen des Rezepts – das Bild zählte den Editor mit, der Chat allein blieb darunter, also hielt WebKit es bis zum 3-s-Watchdog (3002 ms); jetzt bleibt beim Randwischen die Größe der verlassenen Seite unsichtbar bis zum ersten Bild (`holdRenderTree`), das Bild geht nach 515 ms; ui `render-tree-hold.test.tsx` und e2e `rundgang-agent-zurueck-0082` AC-009 zuerst rot (263 statt ≥ 1504 Elemente), dann grün, AC-006/AC-007 weiter grün.
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis

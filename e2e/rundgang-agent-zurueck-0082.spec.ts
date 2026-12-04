@@ -196,6 +196,69 @@ test.describe('on a touch phone', () => {
     cameFromLeft(await backToChat(page, 'back', true));
     await expect(tid(page, `${CARD}-check`)).toBeVisible();
   });
+
+  // Safari's own edge swipe shows its picture of the chat taken when the recipe opened, and keeps
+  // it until the page's render tree has half the size it had then; that picture counted the editor
+  // too. Without the editor the chat alone stayed below, and the old picture (draft not yet saved)
+  // stood for 3 s until WebKit's watchdog (simulator, WebKit log "Swipe Snapshot Removal").
+  test('AC-009: swiped back from the left edge, the chat is live at once like after "‹ Agent"', async ({
+    page,
+  }) => {
+    const title = `Ofenkarotten ${unique()}`;
+    try {
+      await answerWithDraft(page, title);
+      const before = await scrollToCard(page);
+      await tid(page, `${CARD}-check`).click();
+      await expect(tid(page, 'recipe-head-title')).toHaveValue(title);
+      await tid(page, 'recipe-edit-save').click();
+      await expect(tid(page, 'recipe-title')).toHaveText(title);
+      await page.waitForTimeout(400);
+      const recipePage = await page.evaluate(() => document.body.getElementsByTagName('*').length);
+
+      await watchChat(page);
+      await page.evaluate(() => {
+        const state = window as unknown as { __firstFrame: { elements: number; open: boolean } };
+        window.addEventListener('popstate', () =>
+          requestAnimationFrame(() => {
+            state.__firstFrame = {
+              elements: document.body.getElementsByTagName('*').length,
+              open: !!document.querySelector('[data-testid="agent-turn-1-extra-0-open"]'),
+            };
+          }),
+        );
+      });
+      // What Safari lets the page see of its edge swipe: a touch at the left edge that moves and is
+      // taken over (cancelled), then the history goes back.
+      const cdp = await page.context().newCDPSession(page);
+      const at = (x: number) => [{ x, y: 420 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(3) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(60) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      await page.evaluate(() => window.history.back());
+      await expect(tid(page, `${CARD}-open`)).toBeVisible();
+      await page.waitForTimeout(600);
+      const lefts = await stopFrames(page);
+
+      // iOS animated the way back: no slide of our own (spec 0034, AC-007).
+      expect(lefts.filter((left) => left !== 0)).toEqual([]);
+      const first = await page.evaluate(
+        () =>
+          (window as unknown as { __firstFrame: { elements: number; open: boolean } }).__firstFrame,
+      );
+      // The first picture after the way back shows the saved recipe and still holds as much as the
+      // page left, so WebKit takes its old picture away with it.
+      expect(first.open).toBe(true);
+      expect(first.elements).toBeGreaterThanOrEqual(recipePage);
+      // Then only the chat is left, at its old place, and it takes a tap at once.
+      await expect(page.locator('[data-render-tree-hold]')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/ki-agent/);
+      expect(Math.abs((await chatScroll(page)) - before)).toBeLessThan(4);
+      await tid(page, 'agent-input').click();
+      await expect(tid(page, 'agent-input')).toBeFocused();
+    } finally {
+      await deleteRecipe(title);
+    }
+  });
 });
 
 test.describe('on a desktop', () => {

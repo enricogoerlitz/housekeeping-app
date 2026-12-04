@@ -50,6 +50,7 @@ export { WithBadge } from './count-badge';
 export { useWakeLock } from './use-wake-lock';
 export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
+export { holdRenderTree } from './render-tree-hold';
 export {
   Sheet,
   toast,
