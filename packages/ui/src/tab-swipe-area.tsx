@@ -98,6 +98,11 @@ export function TabSwipeArea(props: {
    * comes in from there, and content and neighbour keep this margin inside.
    */
   gutter?: number;
+  /**
+   * A swipe brought the new tab: called before it is painted (spec 0034, REQ-015). A tap on a
+   * tab changes it without this call.
+   */
+  onArrive?: () => void;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -220,6 +225,8 @@ export function TabSwipeArea(props: {
   }>(() => ({ ahead: 0 }));
   const springBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(springBack.current), []);
+  // A swipe reported a new tab that has not shown yet.
+  const swiped = useRef(false);
   const [report] = useState(() => (steps: number) => {
     const before = shownNow.current;
     const direction = steps < 0 ? -1 : 1;
@@ -231,12 +238,14 @@ export function TabSwipeArea(props: {
       chrome: latest.current.chrome,
     };
     Object.assign(glide, { carrying: undefined, held: undefined, waiting: direction, ahead: 0 });
+    swiped.current = true;
     latest.current.swipe.onStep(steps);
     // The tab did not change after all (e.g. the address was not taken): bring the content back.
     clearTimeout(springBack.current);
     springBack.current = setTimeout(() => {
       if (shownNow.current !== before) return;
       arriving = undefined;
+      swiped.current = false;
       Object.assign(glide, { carrying: undefined, held: undefined, waiting: undefined, ahead: 0 });
       offset.set(
         withSpring(0, SETTLE, (finished) => {
@@ -428,6 +437,10 @@ export function TabSwipeArea(props: {
   const arrive = useEffectEvent(() => {
     const pending = arriving;
     arriving = undefined;
+    if (swiped.current) {
+      swiped.current = false;
+      props.onArrive?.();
+    }
     if (responder.arrived()) return;
     if (!pending || Date.now() - pending.at > ARRIVE_WITHIN_MS || pending.previewed) {
       offset.set(0);

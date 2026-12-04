@@ -291,6 +291,18 @@ export function Screen(props: ScreenProps) {
     },
     props.scroll !== false && !preview,
   );
+  // Spec 0034, REQ-015: a tab reached by a swipe starts at its top, where its neighbour was drawn
+  // beside the content; before it is painted, so no frame shows the old scroll position. Header
+  // and toolbar stand as at the top at once instead of a frame later with the scroll event.
+  const arriveAtTop = () => {
+    const view = scrollView.current;
+    if (!view) return;
+    view.scrollTo({ y: 0, animated: false });
+    scrollY.set(0);
+    toolbarShift.set(0);
+    isCollapsed.set(false);
+    setCollapsed(false);
+  };
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
       onPageScroll(event.contentOffset.y);
@@ -397,6 +409,7 @@ export function Screen(props: ScreenProps) {
       swipe={props.tabSwipe ?? NO_SWIPE}
       disabled={!props.tabSwipe}
       frame={{ top, inset }}
+      onArrive={arriveAtTop}
       chrome={
         chrome.expanded === undefined
           ? undefined
