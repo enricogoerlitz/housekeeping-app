@@ -1,5 +1,6 @@
 import { portionsFor, changeEaters, type PortionContext, type PortionState } from './entry-edit';
-import { withNote } from './meal-plan';
+import { orderSlotEntries, withNote } from './meal-plan';
+import type { DropTarget } from './plan-move';
 import type {
   Activity,
   Course,
@@ -244,6 +245,23 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
 /** The day the window plans on: none while "Ohne Tag vormerken" is on. */
 export function addEntryDate(state: AddEntryState): ISODate | null {
   return state.later ? null : state.day;
+}
+
+/** The entries without a day, as "Vorgemerkt" in the calendar lists them (spec 0016, REQ-003). */
+export function parkedEntries(entries: readonly MealPlanEntry[]): MealPlanEntry[] {
+  return orderSlotEntries(entries.filter((entry) => entry.date === null));
+}
+
+/**
+ * Where a tap under "Vorgemerkt" in "Hinzufügen" moves the entry (spec 0076, REQ-015): like dragging
+ * it onto the window's Tageszeit, or onto the day when the window is for the whole day, so it keeps
+ * its own. Nothing while the window itself plans "Vormerken".
+ */
+export function parkedMoveTarget(target: AddEntryTarget): DropTarget | undefined {
+  if (target.date === null) return undefined;
+  return target.slotChosen === false
+    ? { kind: 'day', date: target.date }
+    : { kind: 'slot', date: target.date, slotId: target.slotId };
 }
 
 /** What "Einplanen" adds to the plan, in the shape of addPlanEntry's input. */

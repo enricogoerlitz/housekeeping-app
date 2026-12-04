@@ -1,3 +1,4 @@
+import { formatStars } from './ratings';
 import type { CollectionRecipe, Id, ISODate, MealPlanEntry } from './types';
 
 // Spec 0079 "Besuchsbewertung": stars per member for one plan entry, beside the rating at the
@@ -49,6 +50,18 @@ export function countedVisitRatings(entry: MealPlanEntry, today: ISODate): [Id, 
   return Object.entries(entry.ratings ?? {}).filter(([memberId]) =>
     canRateVisit(entry, memberId, today),
   );
+}
+
+/** The household average of one visit (spec 0079, REQ-007): the stars that count, else none. */
+export function visitAverage(entry: MealPlanEntry, today: ISODate): number | undefined {
+  const stars = countedVisitRatings(entry, today).map(([, value]) => value);
+  if (stars.length === 0) return undefined;
+  return stars.reduce((sum, value) => sum + value, 0) / stars.length;
+}
+
+/** The hint after rating one visit: "★ 4 für Pizzeria Mario", "★ 4,5 für …" (review 03.12., 17). */
+export function visitRatedMessage(stars: number, title: string): string {
+  return `★ ${formatStars(stars)} für ${title}`;
 }
 
 /**

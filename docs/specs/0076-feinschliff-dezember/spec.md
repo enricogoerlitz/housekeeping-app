@@ -284,3 +284,42 @@ dunkel angesehen, Handy-Viewport hell. Das iPhone ist noch offen.
 - Nicht geändert, weil so festgelegt: „Kalendereintrag“ steht im „Neu“-Menü unter „Erleben“ (REQ-001). Rezepte ohne Foto
   zeigen in Übersicht und Kalender die Kochmütze, Restaurants das Besteck (Spec 0020, REQ-004, AC-018; Spec 0010, D19);
   DESIGN.md nennt für Rezepte das Besteck. **OFFEN:** Entscheidung, ob Rezepte überall die Kochmütze bekommen.
+
+## Nachtrag (04.12.2026): Vorgemerktes beim Hinzufügen
+
+**Quelle:** Enrico, 04.12.: „Ich hätte gerne darunter, bzw. wenn es keine Auswahl gibt, dann oben, die vorgemerkten Sachen
+aus dem Kalender zum schnellen Hinzufügen.“
+
+**REQ-015 — „Vorgemerkt“ in „Hinzufügen“.** Unter „Alle“ steht unter „Aus der Auswahl“ (ohne Auswahl zuoberst) der
+Abschnitt „Vorgemerkt“ mit den Einträgen ohne Tag, in der Reihenfolge des Kalenders und im Aussehen von „Aus der Auswahl“.
+Ein Tipp legt den Eintrag auf den Tag des Fensters, wie Ziehen aus „Vorgemerkt“ (Spec 0016, REQ-003): mit dessen Hinweis
+„Tierpark → Fr 11.12., Abend“ und „Rückgängig“. Gilt in Kalender und Übersicht. Lesen offline, Verschieben nur online.
+
+- AC-054: Angenommen „Tierpark“ ist vorgemerkt und „Luigi“ liegt auf der Auswahl · Wenn Enrico am Freitag „Hinzufügen“
+  öffnet · Dann steht „Vorgemerkt“ unter „Aus der Auswahl“, und ein Tipp legt „Tierpark“ auf Freitag; er ist nicht mehr
+  vorgemerkt, es gibt keinen zweiten Eintrag
+- AC-055: Angenommen nichts ist vorgemerkt, oder Enrico sucht, ist in einem anderen Reiter oder trägt selbst „Vormerken“
+  ein · Dann fehlt der Abschnitt
+- AC-056: Angenommen offline · Dann sind die Zeilen ausgegraut
+
+**Entscheidungen (04.12.):**
+
+- Verschieben, nicht kopieren: Vorgemerktes ist ein Eintrag ohne Tag, und jeder Weg im Kalender gibt ihm einen Tag
+  (Ziehen, „Anderes Datum …“, Spec 0063 AC-021 beim Vorschlag). Hinweis, „Rückgängig“ und die Reste-Regel kommen von
+  `useMoveEntry`; lehnt die Regel ab, bleibt das Fenster mit ihrem Grund offen.
+- Fenster für eine Tageszeit (Desktop-Raster): Tag und diese Tageszeit. Fenster für den ganzen Tag (Handy): der Eintrag
+  behält seine Tageszeit, wie beim Ziehen auf einen Tag im Monat.
+- Nur unter „Alle“, wie gewünscht; „Aus der Auswahl“ filtert dagegen nach Reitern.
+- Solange „Vorgemerkt“ darüber steht, lassen die Vorschläge darunter vorgemerkte Gerichte weg (sonst stünde dasselbe
+  zweimal mit „+“); unter „Rezepte“ bleiben sie wie in Spec 0063.
+
+**Umsetzung:**
+
+- [x] Core `parkedEntries`, `parkedMoveTarget`, `slotSuggestions(…, { withoutParked })` (zuerst rot)
+- [x] `AddEntryParked` in „Hinzufügen“
+- [x] e2e `rundgang-vorgemerkt-hinzufuegen-0076.spec.ts` (Handy und Desktop)
+
+**Nachweis (04.12.):** `add-entry.test.ts` (AC-054, AC-055), `plan-suggestions.test.ts` (AC-054) und
+`rundgang-vorgemerkt-hinzufuegen-0076.spec.ts` zuerst rot (Abschnitt fehlte), dann grün auf phone und desktop;
+`rundgang-planen-0076.spec.ts` (Auswahl, Vorschläge) weiter grün. `pnpm check` grün. Angesehen Desktop 1440 und Handy
+390 (hasTouch), hell und dunkel. Am iPhone offen.

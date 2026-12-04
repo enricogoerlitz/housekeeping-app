@@ -142,6 +142,8 @@ export function SuggestionRow(props: {
  */
 export function SlotSuggestionsBlock(props: {
   target: Evening;
+  /** Without the "vorgemerkt" dishes: "Vorgemerkt" stands above (spec 0076, REQ-015). */
+  withoutParked?: boolean;
   /** Greyed out "+" with its hint (offline, old version). */
   planDisabled: boolean;
   planHint?: string;
@@ -152,8 +154,9 @@ export function SlotSuggestionsBlock(props: {
   const [round, setRound] = useState(0);
   const [shown, setShown] = useState<Id[]>([]);
   const result = useMemo(
-    () => slotSuggestions(input, props.target, { round, shown }),
-    [input, props.target, round, shown],
+    () =>
+      slotSuggestions(input, props.target, { round, shown, withoutParked: props.withoutParked }),
+    [input, props.target, round, shown, props.withoutParked],
   );
   if (result.suggestions.length === 0) return null;
   const others = () => {

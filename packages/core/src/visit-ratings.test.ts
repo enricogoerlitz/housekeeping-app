@@ -9,6 +9,8 @@ import {
   canRateVisit,
   ratingCount,
   lostStarsText,
+  visitAverage,
+  visitRatedMessage,
   visitHistory,
   withVisitRating,
 } from './visit-ratings';
@@ -284,5 +286,40 @@ describe('removing a rated entry asks with the stars (spec 0079, REQ-006)', () =
     expect(lostStarsText(entry({ [me]: 4, [her]: 5 }))).toBe(
       'Die Sterne von 2 Personen für dieses Mal gehen mit verloren.',
     );
+  });
+});
+
+describe('spec 0079 REQ-007: the stars of one visit in the calendar', () => {
+  it('AC-012: the entry shows the average of everyone who rated this time', () => {
+    const both = visit({ id: 'v1', date: '2026-12-02', ratings: { [me]: 4, [her]: 5 } });
+    expect(visitAverage(both, today)).toBe(4.5);
+    expect(visitAverage(visit({ id: 'v2', date: today, ratings: { [me]: 4 } }), today)).toBe(4);
+  });
+
+  it('AC-012: nothing unrated, later, "Nicht gemacht" or from someone who was not there', () => {
+    expect(visitAverage(visit({ id: 'v1', date: '2026-12-02' }), today)).toBeUndefined();
+    expect(
+      visitAverage(visit({ id: 'v2', date: '2026-12-04', ratings: { [me]: 4 } }), today),
+    ).toBeUndefined();
+    expect(
+      visitAverage(
+        visit({ id: 'v3', date: '2026-12-02', notDone: true, ratings: { [me]: 4 } }),
+        today,
+      ),
+    ).toBeUndefined();
+    const onlyHer = visit({
+      id: 'v4',
+      date: '2026-12-02',
+      eaterIds: [her],
+      ratings: { [me]: 1, [her]: 5 },
+    });
+    expect(visitAverage(onlyHer, today)).toBe(5);
+  });
+});
+
+describe('spec 0079 REQ-007: the hint after rating a Termin in its window', () => {
+  it('AC-015: names the stars and the place, half stars with a comma', () => {
+    expect(visitRatedMessage(4, 'Mario')).toBe('★ 4 für Mario');
+    expect(visitRatedMessage(4.5, 'Tierpark')).toBe('★ 4,5 für Tierpark');
   });
 });

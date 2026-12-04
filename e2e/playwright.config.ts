@@ -61,7 +61,7 @@ export default defineConfig({
       // "Zutat tauschen" in the pantry check (spec 0025, REQ-016).
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],

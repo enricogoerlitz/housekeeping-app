@@ -12,6 +12,8 @@ import {
   type Id,
   type MealPlanEntry,
   type Member,
+  formatAverage,
+  visitAverage,
 } from '@housekeeping/core';
 import {
   ariaRef,
@@ -33,6 +35,7 @@ import { Pressable, View, type ViewStyle } from 'react-native';
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { entryReminderLabels, ReminderBell } from '@/features/meal-plan/reminder-bell';
+import { AverageRating } from '@/features/shell/household-rating';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
 import { stripeWho, type CalendarData } from './calendar-data';
@@ -205,6 +208,9 @@ export function EntryLine(props: {
     <Icon name={activityIcon} size={props.compact ? 13 : 15} color="muted" />
   ) : undefined;
   const people = props.compact ? '' : data.peopleOf(entry);
+  // Spec 0079, REQ-007: the stars of this time, where the line has room for them.
+  const stars = visitAverage(entry, data.today);
+  const shownStars = props.compact ? undefined : stars;
   const reminder = props.withReminder
     ? entryReminderLabels(entry, title, data.household.timeZone)
     : undefined;
@@ -235,16 +241,19 @@ export function EntryLine(props: {
         size={size}
         leading={leading}
         detail={
-          reminder || people || (series && !props.compact) ? (
+          reminder || people || shownStars !== undefined || (series && !props.compact) ? (
             <View>
-              {people || series ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {people || series || shownStars !== undefined ? (
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}
+                >
                   {series ? <Icon name="repeat" size={12} color="muted" /> : null}
                   {people ? (
                     <Text variant="caption" color="muted" testID={`entry-people-${entry.id}`}>
                       {people}
                     </Text>
                   ) : null}
+                  <AverageRating average={shownStars} testID={`entry-stars-${entry.id}`} />
                 </View>
               ) : null}
               {reminder ? (
@@ -254,7 +263,13 @@ export function EntryLine(props: {
           ) : undefined
         }
         onPress={guardPress(() => props.onPress(entry))}
-        accessibilityLabel={withPeople(spoken, data.peopleOf(entry), series, entry.notes)}
+        accessibilityLabel={withPeople(
+          spoken,
+          data.peopleOf(entry),
+          series,
+          entry.notes,
+          stars === undefined ? undefined : formatAverage(stars),
+        )}
         accessibilityAction={{
           label: 'Verschieben',
           onAction: () => (series ? props.onPress(entry) : openMove(entry)),
@@ -268,12 +283,21 @@ export function EntryLine(props: {
   );
 }
 
-/** "Bouldern · 18:00, mit Enrico + 2, Serie, Notiz: Schuhe leihen" for screen readers. */
-function withPeople(label: string, people: string, series: boolean, notes?: string): string {
+/**
+ * "Bouldern · 18:00, mit Enrico + 2, Serie, 4,5 Sterne, Notiz: Schuhe leihen" for screen readers.
+ */
+function withPeople(
+  label: string,
+  people: string,
+  series: boolean,
+  notes?: string,
+  stars?: string,
+): string {
   return [
     label,
     people ? `mit ${people}` : undefined,
     series ? 'Serie' : undefined,
+    stars ? `${stars} Sterne` : undefined,
     notes ? `Notiz: ${notes}` : undefined,
   ]
     .filter(Boolean)

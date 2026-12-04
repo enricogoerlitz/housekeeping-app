@@ -33,7 +33,7 @@ import {
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import type { ComponentRef, Ref, RefObject } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { daysAgoLabel } from '@/features/activities/labels';
 
@@ -111,11 +111,14 @@ export function VisitList({
   testID: string;
 }) {
   const router = useRouter();
+  const theme = useTheme();
   const today = useToday();
   const entries = usePlanEntries();
   const collectionRecipes = useCollectionRecipes();
   const recipesById = useRecipesById();
   const visits = visitHistory(props.kind, props.itemId, entries, collectionRecipes, today);
+  // Under the row's text: its icon and gap, plus the side padding a ListRow has.
+  const side = theme.shape.list === 'hairline' ? 0 : 14;
   return (
     <View ref={ref}>
       <Section title={props.title} testID={props.testID}>
@@ -149,7 +152,18 @@ export function VisitList({
                       router.navigate({ pathname: '/kalender', params: { tag: date } })
                     }
                   />
-                  {own ? <VisitStars entry={entry} today={today} testID={testID} /> : null}
+                  {own ? (
+                    <VisitStars
+                      entry={entry}
+                      today={today}
+                      testID={testID}
+                      style={{
+                        paddingLeft: side + 32,
+                        paddingRight: side,
+                        paddingBottom: 10,
+                      }}
+                    />
+                  ) : null}
                 </View>
               );
             })}
@@ -160,10 +174,19 @@ export function VisitList({
   );
 }
 
-/** Everyone's stars of one time: "Du" to set, the others' only when they rated. */
-function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: string }) {
+/**
+ * Everyone's stars of one time: "Du" to set, the others' only when they rated. The same stars in
+ * "Besuche" and in the windows of the calendar (spec 0079, REQ-007); `onRated` hears each own
+ * rating with its "Rückgängig".
+ */
+export function VisitStars(props: {
+  entry: MealPlanEntry;
+  today: ISODate;
+  testID: string;
+  style?: StyleProp<ViewStyle>;
+  onRated?: (stars: number | null, undo: () => void) => void;
+}) {
   const { entry, testID } = props;
-  const theme = useTheme();
   const me = useCurrentMember();
   const members = useMembers();
   const online = useOnlineOnly();
@@ -173,14 +196,12 @@ function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: strin
   );
   if (rows.length === 0) return null;
   const day = formatLongDate(entry.date ?? props.today);
-  // Under the row's text: its icon and gap, plus the side padding a ListRow has.
-  const side = theme.shape.list === 'hairline' ? 0 : 14;
+  const rate = (stars: number | null) => {
+    const undo = rateVisit(entry, stars);
+    props.onRated?.(stars, undo);
+  };
   return (
-    <Row
-      gap={20}
-      wrap
-      style={{ paddingLeft: side + 32, paddingRight: side, paddingBottom: 10, rowGap: 0 }}
-    >
+    <Row gap={20} wrap style={[{ rowGap: 0 }, props.style]}>
       {rows.map((row) => (
         <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
           <Text variant="small" color="muted">
@@ -188,7 +209,7 @@ function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: strin
           </Text>
           <Stars
             value={row.stars ?? 0}
-            onChange={row.editable ? (stars) => rateVisit(entry, stars) : undefined}
+            onChange={row.editable ? rate : undefined}
             label={row.editable ? `Deine Bewertung am ${day}` : undefined}
             disabled={row.editable && online.disabled}
             hint={row.editable ? online.hint : undefined}
@@ -203,7 +224,7 @@ function VisitStars(props: { entry: MealPlanEntry; today: ISODate; testID: strin
               touchFrame
               disabled={online.disabled}
               hint={online.hint}
-              onPress={() => rateVisit(entry, null)}
+              onPress={() => rate(null)}
               testID={`${testID}-clear`}
             />
           ) : null}

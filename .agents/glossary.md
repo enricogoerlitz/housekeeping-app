@@ -221,6 +221,16 @@ Die Zuordnung von Rezepten oder Freitext zu Tagen und Mahlzeiten.
 - **Abgrenzung:** Der _Kalender_ ist der Tab, der den Wochenplan in Woche, Monat und Jahr zeigt;
   „Wochenplan“ bleibt das Wort für das, was in einer Woche geplant ist (Spec 0010).
 
+### Vorgemerkt
+
+Ein Eintrag im Wochenplan ohne Tag: geplant, aber noch nicht wann. Er steht im Kalender unter
+„Vorgemerkt“ und bekommt seinen Tag durch Ziehen, „Anderes Datum …“, einen Vorschlag oder einen Tipp
+unter „Vorgemerkt“ in „Hinzufügen“ (Spec 0016, 0063, 0076); er wird dabei verschoben, nie kopiert.
+
+- **Im Code:** `MealPlanEntry.date === null`, Ziel `{ kind: 'parked' }`, `parkedEntries`,
+  `plannedLaterEntryId`
+- **Nicht verwenden:** Merkliste, Später, Entwurf
+
 ### Erleben
 
 Der zweite Tab, bis 30.11.2026 „Essen“: Rezepte, Restaurants und Aktivitäten (vorher unter
