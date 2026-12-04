@@ -7,6 +7,8 @@ import type { Activity, Id, MealPlanEntry, Recipe, Restaurant } from './types';
 import {
   averageRatings,
   canRateVisit,
+  isPastVisit,
+  notThereHint,
   ratingCount,
   lostStarsText,
   visitAverage,
@@ -321,5 +323,50 @@ describe('spec 0079 REQ-007: the hint after rating a Termin in its window', () =
   it('AC-015: names the stars and the place, half stars with a comma', () => {
     expect(visitRatedMessage(4, 'Mario')).toBe('★ 4 für Mario');
     expect(visitRatedMessage(4.5, 'Tierpark')).toBe('★ 4,5 für Tierpark');
+  });
+});
+
+describe('spec 0079 REQ-008: the calendar shows "Wie war’s?" at every past time', () => {
+  it('AC-017: recipes, restaurants and activities up to today, also when she was not there', () => {
+    const notThere = { eaterIds: [her] };
+    expect(isPastVisit(visit({ id: 'v1', date: '2026-12-02', ...notThere }), today)).toBe(true);
+    expect(
+      isPastVisit(visit({ id: 'v2', date: today, kind: 'recipe', recipeId: 'pizza' }), today),
+    ).toBe(true);
+    expect(
+      isPastVisit(
+        visit({ id: 'v3', date: today, kind: 'activity', activityId: 'bouldern' }),
+        today,
+      ),
+    ).toBe(true);
+    expect(canRateVisit(visit({ id: 'v1', date: '2026-12-02', ...notThere }), me, today)).toBe(
+      false,
+    );
+  });
+
+  it('AC-017: not later, without a day, "Nicht gemacht", leftovers or free text', () => {
+    expect(isPastVisit(visit({ id: 'v1', date: '2026-12-04' }), today)).toBe(false);
+    expect(isPastVisit(visit({ id: 'v2', date: null }), today)).toBe(false);
+    expect(isPastVisit(visit({ id: 'v3', date: today, notDone: true }), today)).toBe(false);
+    expect(
+      isPastVisit(
+        visit({ id: 'v4', date: today, kind: 'leftovers', restaurantId: undefined }),
+        today,
+      ),
+    ).toBe(false);
+    expect(
+      isPastVisit(visit({ id: 'v5', date: today, kind: 'text', restaurantId: undefined }), today),
+    ).toBe(false);
+  });
+
+  it('AC-017: the hint names why she cannot rate', () => {
+    expect(notThereHint(visit({ id: 'v1', date: today, eaterIds: [her] }))).toBe(
+      'Bewerten kann, wer dabei war – trag dich unter „Wer isst mit?“ ein.',
+    );
+    expect(
+      notThereHint(
+        visit({ id: 'v2', date: today, kind: 'activity', activityId: 'b', eaterIds: [her] }),
+      ),
+    ).toBe('Bewerten kann, wer dabei war – trag dich unter „Wer ist dabei?“ ein.');
   });
 });

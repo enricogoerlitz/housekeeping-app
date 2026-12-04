@@ -194,3 +194,34 @@ dabei ein Eintrag (Entscheidung 5). Lesen offline, Schreiben nur online.
 (Sterne fehlten), dann grün auf phone und desktop; `rundgang-besuche-0079.spec.ts` weiter grün. `pnpm check` grün.
 Angesehen Desktop 1440 und Handy 390 (hasTouch), hell und dunkel. Keine neue Datenfreigabe: es schreibt nur der
 bestehende Befehl `set_visit_rating`/`rate_occurrence`. Am iPhone offen.
+
+## Nachtrag (04.12.2026, Vorschau): „Wie war’s?“ an jedem vergangenen Mal
+
+**Quelle:** Enrico in der Vorschau von PR 290: Sterne und „Wie war’s?“ nur an Restaurants, nicht an Rezepten und
+Aktivitäten.
+
+**Ursache:** Keine Art war ausgeschlossen; nachgestellt mit Rezept, Restaurant und Aktivität geht alles gleich
+(AC-016). In der Vorschau ist Enrico ein eingeladenes, neues Mitglied von „Enrico & Nadja“; die Beispieldaten führen in
+„Wer isst mit?“/„Wer ist dabei?“ die Beispiel-Mitglieder, nicht ihn. Nach AC-009 darf er dort nicht bewerten, und der
+Abschnitt fiel ganz weg, ohne zu sagen warum. Wo er es sah, hatte er selbst eingeplant und war dabei.
+
+**REQ-008 — Jedes vergangene Mal zeigt „Wie war’s?“.** An Rezept, Restaurant und Aktivität bis heute, nicht bei „Nicht
+gemacht“, steht der Abschnitt immer, im Eintrag wie am Serientermin: mit den Sternen der anderen und, wer nicht dabei
+war, dem Grund statt eigener Sterne. Die Regel, wer bewerten darf, bleibt (AC-009).
+
+- AC-016: Angenommen gestern „Linsensuppe“ und „Tierpark“, Enrico war dabei · Wenn er sie im Kalender öffnet und 4 und 5
+  gibt · Dann stehen an den Zeilen „★ 4,0“ und „★ 5,0“
+- AC-017: Angenommen nur Nadja war dabei · Wenn Enrico den Eintrag öffnet · Dann steht unter „Wie war’s?“ „Bewerten
+  kann, wer dabei war – trag dich unter „Wer isst mit?“ ein.“ (bei Aktivitäten „Wer ist dabei?“), ohne eigene Sterne
+
+**Vorschau (entschieden 04.12., Koordination):** `scripts/preview-invites.mjs` trägt die Eingeladenen in „Wer isst
+mit?“/„Wer ist dabei?“ der Beispiel-Einträge und -Serien von „Enrico & Nadja“ ein, wie die Beispiel-Mitglieder: ein
+Trigger der Vorschau-Datenbank für alle, die danach beitreten, und sofort für alle, die schon Mitglied sind. Eine leere
+Liste („alle“) bleibt leer, niemand steht doppelt, ein zweiter Lauf ersetzt den Trigger. Nur in der Vorschau
+(`preview.yml`), keine Migration, nichts in Produktion.
+
+**Nachweis (04.12.):** `visit-ratings.test.ts` (AC-017) und `rundgang-kalender-bewerten-0079.spec.ts` (AC-017) zuerst rot
+(Abschnitt fehlte), dann grün auf phone und desktop; AC-016 war schon auf develop grün. `rundgang-besuche-0079.spec.ts`
+grün, `pnpm check` grün. Vorschau: `preview-invites.test.mjs` zuerst rot (3), dann grün; das SQL lokal in einer
+Transaktion mit `rollback` ausgeführt: ein später beitretendes Mitglied steht danach in allen 34 Beispiel-Einträgen mit
+Essern (9 Aktivitäten, 16 Rezepte, 8 Restaurants, 1 Reste), ein zweiter Lauf ändert nichts.

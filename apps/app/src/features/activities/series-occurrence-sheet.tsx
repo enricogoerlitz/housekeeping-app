@@ -24,6 +24,8 @@ import {
   planEntryCalendarEvent,
   calendarSlotIndex,
   canRateVisit,
+  isPastVisit,
+  notThereHint,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
@@ -263,12 +265,17 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
               </Row>
             ) : null}
           </Stack>
-          {termin && canRateVisit(termin, me.id, today) ? (
+          {termin && isPastVisit(termin, today) ? (
             <View testID="occurrence-visit">
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
                 Wie war’s?
               </Text>
               <VisitStars entry={termin} today={today} testID="occurrence-visit" onRated={rated} />
+              {canRateVisit(termin, me.id, today) ? null : (
+                <Text variant="small" color="muted" testID="occurrence-visit-hint">
+                  {notThereHint(termin)}
+                </Text>
+              )}
             </View>
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
