@@ -110,6 +110,10 @@ export function RecipeTile(
     recipe: Recipe;
     articlesById: Record<Id, Article>;
     onOpen: (recipeId: Id) => void;
+    /** A button on the photo, e.g. the agent's "Bild mit KI erzeugen" (spec 0075, REQ-031). */
+    photoAction?: ReactNode;
+    /** The photo is being generated; read with this label. */
+    generating?: string;
   },
 ) {
   const { recipe } = props;
@@ -136,6 +140,8 @@ export function RecipeTile(
       photoAspectRatio={4 / 3}
       size={isPhone || props.selected !== undefined ? 'm' : 'l'}
       corner={<RecipeToggles recipe={recipe} overlay />}
+      photoAction={props.photoAction}
+      generating={props.generating}
       action={
         props.action ??
         (props.onOpenBeside ? (

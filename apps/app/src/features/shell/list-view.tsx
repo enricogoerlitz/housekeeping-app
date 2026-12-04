@@ -99,6 +99,9 @@ export function useRowTitleLines(): number {
  * page (spec 0074), its surface sinks under the mouse like a tile's (spec 0076, REQ-003), and
  * `selected` marks the entry shown beside the list.
  */
+/** The padding of a `flat` ListEntry, e.g. to lay a button over its photo from outside. */
+export const FLAT_ROW_PADDING = 8;
+
 export function ListEntry(props: {
   label: string;
   href: string;
@@ -131,7 +134,7 @@ export function ListEntry(props: {
     >
       {(state) => (
         <Surface
-          padding={props.flat ? 8 : 12}
+          padding={props.flat ? FLAT_ROW_PADDING : 12}
           style={[
             {
               flexGrow: 1,

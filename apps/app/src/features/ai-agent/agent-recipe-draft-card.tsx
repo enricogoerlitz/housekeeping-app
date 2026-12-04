@@ -5,7 +5,7 @@ import {
   type AgentExtra,
   type RecipeDraftReply,
 } from '@housekeeping/core';
-import { Badge, Button, Icon, IconButton, Photo, Surface, Text, useTheme } from '@housekeeping/ui';
+import { Badge, Button, Icon, Photo, Surface, Text, useTheme } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -13,12 +13,12 @@ import { draftPhoto, handOverNewRecipe, rememberAskedTitle } from '@/features/re
 import { toastUnreadLinks, useDraftInput } from '@/features/recipes/ai-fill';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { createUnlessKnown } from '@/features/shell/known-entries';
-import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDraftPhoto } from './agent-draft-photo';
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
+import { IMAGE_FAILED, IMAGE_GENERATING, MakeImageButton } from './make-image-button';
 import { useDraftImage } from './use-draft-image';
 
 // Spec 0067, REQ-010: a recipe draft of the agent in the chat — title, portions, time and the
@@ -31,10 +31,6 @@ import { useDraftImage } from './use-draft-image';
 
 const MAX_SHOWN = 12;
 const PREVIEW = 64;
-
-/** Like the image card's hint (agent-image-cards): the function does not say why it failed. */
-const IMAGE_FAILED =
-  'Das Bild ist diesmal nicht gelungen – manche Motive lehnt die Bild-KI ab. Versuch es neu.';
 
 /** The recipe each draft became with "Prüfen und anlegen", while the page is open. */
 const handedRecipes = new WeakMap<RecipeDraftReply, string>();
@@ -63,7 +59,6 @@ export function AgentRecipeDraftCard(props: {
     photos: props.photos,
     onTap: props.imageOnTap,
   });
-  const online = useOnlineOnly();
   // REQ-030: the newer of the image made here and the photo taken in the chat is the draft's.
   const [newest, setNewest] = useState({ taken, made: image.made, madeWins: !!image.made });
   if (newest.taken !== taken || newest.made !== image.made)
@@ -134,7 +129,7 @@ export function AgentRecipeDraftCard(props: {
         <View testID={`${testID}-preview`} style={{ width: PREVIEW, height: PREVIEW }}>
           {image.status === 'loading' ? (
             <Photo
-              generating="Bild wird erzeugt"
+              generating={IMAGE_GENERATING}
               width={PREVIEW}
               height={PREVIEW}
               radius={theme.shape.radius.control}
@@ -165,14 +160,8 @@ export function AgentRecipeDraftCard(props: {
           {/* The pulsing sparkle stands for the button while the image is made. */}
           {!saved && image.status !== 'loading' ? (
             <View style={{ position: 'absolute', right: 4, bottom: 4 }}>
-              <IconButton
-                icon="sparkles"
-                label={chatPhoto ? 'Neues Bild mit KI erzeugen' : 'Bild mit KI erzeugen'}
-                variant="filled"
-                size={26}
-                touchFrame
-                disabled={online.disabled}
-                hint={online.hint}
+              <MakeImageButton
+                label={chatPhoto ? 'Neues Bild mit KI erzeugen' : undefined}
                 onPress={image.make}
                 testID={`${testID}-make-image`}
               />
