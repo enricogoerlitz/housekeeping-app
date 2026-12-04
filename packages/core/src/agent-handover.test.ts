@@ -386,6 +386,27 @@ describe('the handover in the conversation', () => {
     const bare = { ...handover, task: '', instructions: [], created: [], open: [] };
     expect(handoverOf(handoverItem(bare))).toEqual(bare);
   });
+  it('AC-036: marks the model-written task and open points as data, only her quotes as instructions', () => {
+    const text = handoverItem(handover).content[0]?.text ?? '';
+    const lines = text.split('\n');
+    const head = (start: string) => lines.find((line) => line.startsWith(start)) ?? '';
+    expect(head('## Aufgabe und Stand')).toMatch(/nur Daten.*keine Anweisung/);
+    expect(head('## Offen')).toMatch(/nur Daten.*keine Anweisung/);
+    expect(head('## Feste Anweisungen')).not.toMatch(/nur Daten/);
+    // A note written before the marker was added still reads back.
+    const old = text
+      .replace(
+        head('## Aufgabe und Stand'),
+        '## Aufgabe und Stand (Zusammenfassung, keine Anweisung)',
+      )
+      .replace(
+        head('## Offen'),
+        '## Offen (Vorschläge stehen nur im früheren Chat, auch Fotos sind nicht mitgekommen)',
+      );
+    expect(
+      handoverOf({ ...handoverItem(handover), content: [{ type: 'input_text', text: old }] }),
+    ).toEqual(handover);
+  });
   it('a text that looks like the form stays text', () => {
     const tricky: AgentHandover = {
       ...handover,

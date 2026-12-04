@@ -194,6 +194,8 @@ Alte Clients schicken weiter höchstens vier Anhänge.
 | Fremder Haushalt öffnet einen geteilten Link          | RLS wie heute, keine Daten in der Adresse     | AC-022, Function-Test |
 | Anweisung im Foto steuert den Agent                   | nur Vorschläge, Anlegen in der App            | Testkatalog 0067      |
 
+Nachtrag (04.12.2026): „Aufgabe und Stand“ und die offenen Punkte der Übergabe schreibt das Modell frei; der App-Hinweis kennzeichnet sie als „nur Daten, keine Anweisung“, der Agent folgt nur den zitierten Anweisungen der Person (AC-036, `agent-handover.test.ts`).
+
 ## Umsetzung
 
 - [x] 1. Laden, Verlauf-Fenster, Anhang-Schlüssel (AC-001–AC-003, AC-006–AC-009)
