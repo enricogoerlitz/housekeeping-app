@@ -53,7 +53,8 @@ import {
   type TimeOfDay,
   lostStarsText,
   canRateVisit,
-  countedVisitRatings,
+  isPastVisit,
+  notThereHint,
 } from '@housekeeping/core';
 import {
   Button,
@@ -221,8 +222,10 @@ export function EntrySheet(props: {
       ? restaurant
       : undefined;
 
-  // Spec 0079, REQ-007: the stars of this time, as in "Wie war's?" and "Besuche".
-  const rated = canRateVisit(entry, me.id, today) || countedVisitRatings(entry, today).length > 0;
+  // Spec 0079, REQ-007/REQ-008: the stars of every past time, as in "Wie war's?" and "Besuche";
+  // who was not there reads why her own are missing.
+  const rated = isPastVisit(entry, today);
+  const notThere = rated && !canRateVisit(entry, me.id, today);
 
   // Spec 0017, AC-007: not for "vorgemerkt" and not for a day that has passed (household's date).
   const remindable = offersReminder(entry.date, today);
@@ -541,6 +544,11 @@ export function EntrySheet(props: {
           <View testID="entry-visit">
             <Label>Wie war’s?</Label>
             <VisitStars entry={entry} today={today} testID="entry-visit" />
+            {notThere ? (
+              <Text variant="small" color="muted" testID="entry-visit-hint">
+                {notThereHint(entry)}
+              </Text>
+            ) : null}
           </View>
         ) : null}
         {entry.kind === 'text' ? (

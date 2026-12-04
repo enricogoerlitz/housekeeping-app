@@ -37,6 +37,20 @@ function wasThere(entry: MealPlanEntry, memberId: Id): boolean {
   return entry.eaterIds.length === 0 || entry.eaterIds.includes(memberId);
 }
 
+/**
+ * A time of a recipe, restaurant or activity that happened (spec 0079, REQ-008): up to today and
+ * not "Nicht gemacht". The calendar shows "Wie war’s?" there, whoever looks at it.
+ */
+export function isPastVisit(entry: MealPlanEntry, today: ISODate): boolean {
+  return ratedTargetId(entry) !== undefined && wasDone(entry, today);
+}
+
+/** Why the own stars are missing at a past time (REQ-008): she is not among who was there. */
+export function notThereHint(entry: MealPlanEntry): string {
+  const field = entry.kind === 'activity' ? 'Wer ist dabei?' : 'Wer isst mit?';
+  return `Bewerten kann, wer dabei war – trag dich unter „${field}“ ein.`;
+}
+
 /** Whether the member may rate this visit (AC-009): done, up to today, and she was there. */
 export function canRateVisit(entry: MealPlanEntry, memberId: Id, today: ISODate): boolean {
   return ratedTargetId(entry) !== undefined && wasDone(entry, today) && wasThere(entry, memberId);
