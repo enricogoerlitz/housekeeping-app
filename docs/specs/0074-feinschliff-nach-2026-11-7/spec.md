@@ -45,6 +45,16 @@ Rhythmus …); hat er eine Notiz, öffnet ein Notiz-Symbol sie in einem Fenster 
   berührt · Dann öffnet sich ein Fenster „Notiz“ mit der ganzen Notiz und „Eintrag öffnen“ (Nachtrag 01.12.: auf Handy
   und Desktop als Fenster statt Blase); der Eintrags-Knopf öffnet das Eintragsfenster, das Bild/der Titel weiter das Rezept
 
+Nachtrag (04.12.2026, Enrico nach der Vorschau): Die Reihe unter „Heute geplant“/„Geplant am …“ beginnt an jedem Tag
+vorne, ohne zurückzuscrollen. Der Eintrags-Knopf trägt „Eintrag“ neben dem Kalendersymbol nur, wo die Karte Platz hat –
+gemessen an der Breite der Karte, nicht am Gerät: ab 200 pt und solange Notiz-Symbol und „Route“ daneben frei bleiben,
+für alle Karten des Tages gleich; sonst nur das Symbol (Name „Eintrag öffnen“, 44 pt zum Tippen).
+
+- AC-015: Angenommen heute und morgen je vier Einträge, Enrico hat die Reihe am Handy bis zum Ende gescrollt · Wenn er
+  zum nächsten Tag wischt · Dann steht die Reihe sofort am Anfang, ohne Animation zurück
+- AC-016: Angenommen am Handy vier Einträge am Tag · Dann zeigen die Karten nur das Kalendersymbol; bei zwei Einträgen
+  ebenso · Und bei einem Eintrag (ganze Breite) und am Desktop mit 1440 px steht „Eintrag“ daneben
+
 **REQ-003 — Notizen mit Einrückungen.** Eingefügter Text mit Tabulatoren, Windows-Zeilenenden oder iOS-Zeilentrennern
 (z. B. aus Apple Notizen) wird gespeichert statt mit „Ohne Steuerzeichen“ abgelehnt: Tab wird zu vier Leerzeichen,
 `\r\n`/`\r`/U+2028/U+2029 zu Zeilenumbrüchen. Gilt für alle mehrzeiligen Freitexte (Notiz am Eintrag, Rezept-Notizen,
@@ -166,6 +176,7 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
 - [x] 8. Foto-Dialog überall, Lücken suchen (AC-013); KI-Vorlage hochladen (AC-014)
 - [x] 9. Rhythmus „n-ter Wochentag“ mit Migration, pgTAP, `min_app_version` (AC-001 – AC-003)
 - [x] 11. Nachtrag 01.12. (Enrico): Notiz-Symbol öffnet auf Handy und Desktop ein Fenster statt der Blase (AC-004)
+- [x] 12. Nachtrag 04.12. (Enrico): Reihe beginnt je Tag vorne, „Eintrag“ nur mit Platz (AC-015, AC-016)
 - [ ] 10. Nach dem Release mit Aufgabe 9: Rückbau-Migration `min_app_version` auf diese Version (Entscheidung 1)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`; Playwright Desktop
       und Handy, iPhone-Simulator; e2e und Security-Check vor dem Release
@@ -204,3 +215,9 @@ Security-Check (01.12., Diff von Aufgabe 9): keine Befunde. Zwei Hinweise umgese
   phone und desktop). Das Notiz-Symbol öffnet das Fenster „Notiz“ (klein, Titel des Eintrags, ganze Notiz auswählbar,
   „Eintrag öffnen“); die Blase und das Darüberfahren sind entfallen. Der Test nimmt die erste Karte des Tages, gleich
   welcher Art.
+- Aufgabe 12 (04.12.): `rundgang-uebersicht-eintrag-0074.spec.ts` in einem eigenen Haushalt (AC-015 rot: nach dem
+  Wischen `scrollLeft` 310 statt 0; AC-016 rot: „Eintrag“ auf der 156-pt-Karte), danach grün auf phone und desktop
+  (AC-015 nur phone). Die Reihe ist je Tag neu (`key`), steht also ohne Animation vorne; die Breite misst der Abschnitt
+  (`onLayout`), die Kartenbreite folgt aus den drei Anordnungen. Geprüft Handy 390 px und Desktop 1440 px, hell und
+  dunkel: Handy 1 Karte „Eintrag“ + Notiz + Route, 2 und 4 Karten nur Symbol; Desktop 3 Spalten (209 pt) mit „Eintrag“,
+  eine Karte mit Notiz und Route nur Symbole.
