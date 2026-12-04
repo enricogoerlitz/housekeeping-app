@@ -222,7 +222,7 @@ Abschnitt „Daten“ jeder Spec):
 - [x] 7. Mit Enrico: Zeitpunkt, letzte Sicherung, Produktion zurücksetzen, Bootstrap (AC-013, AC-014)
 - [x] 8. `min_app_version`, Release-PR, Veröffentlichung (AC-016, AC-017) – Mindestversion bleibt
       2026.11.1 (Entscheidung 8)
-- [ ] 9. Wiederherstellungstest auf der neuen Basis (AC-018)
+- [x] 9. Wiederherstellungstest auf der neuen Basis (AC-018)
       _Nachtrag (Spec 0031, 23.11.2026):_ Schritt 3 ist Spec 0031 (Ultracode-Code-Review). Schritt 4
       legt zusätzlich `supabase/migrations-base.json` an (`replaces: "v2026.11.1"`, `first` = erste
       Version der neuen Basis). Damit lassen der Check „Migrationen“, der Supabase-Wächter und
@@ -237,6 +237,12 @@ Abschnitt „Daten“ jeder Spec):
       -Tabellen in der Wegwerf-Datenbank als `text` (als `supabase_admin`). `public` und `private`
       werden nie angepasst. Lokal nachgestellt: ohne Abgleich derselbe Fehler, mit Abgleich
       vollständig und gleiche Zahlen. Offen: grüner Lauf auf `main` nach der nächsten Veröffentlichung.
+      _Nachweis 04.12.2026 (nach v2026.12.1):_ `restore-test.yml` 47373750133 auf `main` grün mit
+      der Nachtsicherung `daily/2026-12-04` (Prüfsumme stimmt, Abgleich der zwei Plattform-Spalten
+      griff): 75 Tabellen, 4723 Zeilen, 0 Fotos (werktags ohne Fotos, Spec 0072). Mit Fotos zuletzt
+      der Lauf 46579163241 am 01.12.: 75 Tabellen, 4473 Zeilen, 1528 Fotos. Die Sicherung vor
+      v2026.12.1 liegt unter `release/v2026.12.1/47333526732-1` (Job „Sicherung“ in `release.yml`
+      47333526732 grün, Archiv 286 MB und `manifest.json`).
 
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`,
       `pnpm e2e`, `pnpm e2e:dev` grün
