@@ -69,6 +69,13 @@ const SCHEMAS = {
       max: MAX_LIMIT,
       description: `Treffer (Standard ${DEFAULT_LIMIT})`,
     },
+    offset: {
+      type: 'integer',
+      min: 0,
+      max: MAX_HITS,
+      description:
+        'ab Treffer (0 = Anfang); die nächste Seite: dieselbe query, dieselben Filter, offset = next_offset',
+    },
     not_since: {
       type: 'date',
       description: 'zuletzt gekocht, besucht oder gemacht vor diesem Tag oder nie',
@@ -363,10 +370,14 @@ const SORT_LABEL: Record<string, string> = {
   most_often: 'häufigste zuerst',
 };
 
+/**
+ * REQ-006: a later page counts what it brought of all ("10 weitere von 25"), so two searches with
+ * the same question read apart; the first page reads as before.
+ */
 function searchStep(
   args: SearchArgs,
   stepId: string,
-  found: { total: number; semantic: boolean },
+  found: { total: number; semantic: boolean; offset: number; shown: number },
 ): ToolStep {
   const kinds = searchKinds(args);
   const own = (source: SearchSource, keys: string[]) =>
@@ -389,9 +400,13 @@ function searchStep(
       found.semantic ? 'Nach Bedeutung und Wörtern gesucht' : 'Nur nach Wörtern gesucht',
       ...(filters.length > 0 ? [`Filter: ${filters.join(', ')}`] : []),
       ...(SORT_LABEL[String(args.sort)] ? [`Sortiert: ${SORT_LABEL[String(args.sort)]}`] : []),
+      ...(found.shown > 0 && (found.offset > 0 || found.shown < found.total)
+        ? [`Treffer ${found.offset + 1}–${found.offset + found.shown} von ${found.total}`]
+        : []),
     ],
-    count: found.total,
-    countLabel: 'Treffer',
+    ...(found.offset > 0
+      ? { count: found.shown, countLabel: `weitere von ${found.total}` }
+      : { count: found.total, countLabel: 'Treffer' }),
     status: 'done',
   };
 }
@@ -409,12 +424,15 @@ export function searchOutput(
     .filter((hit) => kinds.includes(hit.kind) && matches(hit, args));
   const found = hits.length > 0 ? ranked(hits, args, similarity) : [];
   const semantic = similarity !== undefined;
+  // REQ-006: the same question ranks the same, so the next offset brings the next hits.
+  const offset = num(args.offset) ?? 0;
   const page = sorted(found, args.sort)
-    .slice(0, num(args.limit) ?? DEFAULT_LIMIT)
+    .slice(offset, offset + (num(args.limit) ?? DEFAULT_LIMIT))
     .map((hit) => hit.output);
+  const fit = fitted({ total: found.length, semantic, offset }, page);
   return {
-    output: fitted({ total: found.length, semantic }, page).text,
-    step: searchStep(args, stepId, { total: found.length, semantic }),
+    output: fit.text,
+    step: searchStep(args, stepId, { total: found.length, semantic, offset, shown: fit.shown }),
   };
 }
 
@@ -579,5 +597,7 @@ export function storedSearchStep(
   return searchStep(call.args, stepId, {
     total: num(output.total) ?? 0,
     semantic: output.semantic !== false,
+    offset: num(output.offset) ?? 0,
+    shown: list(output.items).length,
   });
 }

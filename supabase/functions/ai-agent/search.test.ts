@@ -126,6 +126,27 @@ describe('search_household', () => {
     }
   });
 
+  it('AC-016: the next page of the same question, of this household only', async () => {
+    const client = database();
+    const query = 'Lasagne oder Gurkensalat';
+    const first = await call('search_household', { query, limit: 1 }, client);
+    expect(await first.json()).toMatchObject({
+      total: 2,
+      offset: 0,
+      next_offset: 1,
+      items: [{ title: 'Lasagne' }],
+    });
+    const next = await call('search_household', { query, limit: 1, offset: 1 }, client);
+    expect(await next.json()).toMatchObject({
+      total: 2,
+      offset: 1,
+      next_offset: null,
+      items: [{ title: 'Gurkensalat' }],
+    });
+    expect((await next.running).step).toMatchObject({ count: 1, countLabel: 'weitere von 2' });
+    expect(client.rpcCalls.every((entry) => entry.args.p_household_id === HOUSEHOLD_ID)).toBe(true);
+  });
+
   it('never shows another household, refuses invented arguments', async () => {
     const { json } = await call('search_household', { query: 'Fremd' }, database());
     expect(JSON.stringify(await json())).not.toContain('Fremd');

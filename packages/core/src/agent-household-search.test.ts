@@ -15,6 +15,7 @@ import {
   type SearchData,
 } from './agent-household-search';
 import type { ToolRow } from './agent-tools';
+import { stepLine } from './ai-agent';
 
 // Spec 0078, REQ-001/REQ-002: the ranking and the output of `search_household` and `get_details`.
 // The edge function brings the rows (the person's RLS) and the similarities of the database.
@@ -341,5 +342,95 @@ describe('the tools', () => {
     expect(storedSearchStep('list_recipes', '{}', '{}', 't1')).toBeUndefined();
     expect(searchToolLabel('search_household')).toBe('Sucht in euren Daten');
     expect(searchToolLabel('list_recipes')).toBeUndefined();
+  });
+});
+
+describe('search_household pages (REQ-006, Nachtrag 04.12.2026)', () => {
+  // 25 activities near the question, one far away: the nearest first, a page of ten.
+  const many: SearchData = {
+    activity: {
+      ...base,
+      rows: {
+        activities: [
+          ...Array.from({ length: 25 }, (_, index) => ({
+            id: id(300 + index),
+            name: `Ausflug ${String(index + 1).padStart(2, '0')}`,
+          })),
+          { id: id(399), name: 'Sauna' },
+        ],
+      },
+    },
+  };
+  const near = new Map([
+    ...Array.from({ length: 25 }, (_, index) => [id(300 + index), 0.6 - index / 1000] as const),
+    [id(399), 0.1] as const,
+  ]);
+  const page = (input: Record<string, unknown>) => {
+    const result = searchOutput(args(input), many, near, 't1');
+    const json = JSON.parse(result.output) as {
+      items: { id: string }[];
+      total: number;
+      offset: number;
+      next_offset: number | null;
+    };
+    return { ...result, json, ids: json.items.map((item) => item.id) };
+  };
+  const range = (from: number, count: number) =>
+    Array.from({ length: count }, (_, index) => id(from + index));
+
+  it('AC-016: the same question with the next offset brings the next ten, none twice', () => {
+    const first = page({ query: 'Ausflug', kinds: ['activity'] });
+    const second = page({ query: 'Ausflug', kinds: ['activity'], offset: first.json.next_offset });
+    const third = page({ query: 'Ausflug', kinds: ['activity'], offset: second.json.next_offset });
+    expect(first.json).toMatchObject({ total: 25, offset: 0, next_offset: 10 });
+    expect(second.json).toMatchObject({ total: 25, offset: 10, next_offset: 20 });
+    expect(third.json).toMatchObject({ total: 25, offset: 20, next_offset: null });
+    expect(first.ids).toEqual(range(300, 10));
+    expect(second.ids).toEqual(range(310, 10));
+    expect(third.ids).toEqual(range(320, 5));
+    expect([...first.ids, ...second.ids, ...third.ids]).not.toContain(id(399));
+  });
+
+  it('AC-016: a page keeps the limit of the call', () => {
+    const second = page({ query: 'Ausflug', kinds: ['activity'], limit: 5, offset: 5 });
+    expect(second.ids).toEqual(range(305, 5));
+    expect(second.json.next_offset).toBe(10);
+  });
+
+  it('AC-017: the step says which hits a page brought; the first page reads as before', () => {
+    const first = page({ query: 'Ausflug', kinds: ['activity'] });
+    const second = page({ query: 'Ausflug', kinds: ['activity'], offset: 10 });
+    expect(stepLine(first.step)).toBe(
+      'Sucht in euren Daten · „Ausflug“ · Aktivitäten · 25 Treffer',
+    );
+    expect(first.step.details).toContain('Treffer 1–10 von 25');
+    expect(stepLine(second.step)).toBe(
+      'Sucht in euren Daten · „Ausflug“ · Aktivitäten · 10 weitere von 25',
+    );
+    expect(second.step.details).toContain('Treffer 11–20 von 25');
+    const stored = storedSearchStep(
+      'search_household',
+      JSON.stringify({ query: 'Ausflug', kinds: ['activity'], offset: 10 }),
+      second.output,
+      't1',
+    );
+    expect(stored).toEqual(second.step);
+    // Everything on one page: no range, as before.
+    expect(
+      search({ query: 'Lasagne', kinds: ['recipe'] }, { [LASAGNE]: 0.6 }).step.details,
+    ).toEqual(['Nach Bedeutung und Wörtern gesucht']);
+  });
+
+  it('AC-018: past the end comes nothing and no next page; a bad offset is refused or clamped', () => {
+    const past = page({ query: 'Ausflug', kinds: ['activity'], offset: 40 });
+    expect(past.ids).toEqual([]);
+    expect(past.json).toMatchObject({ total: 25, offset: 40, next_offset: null });
+    expect(stepLine(past.step)).toBe(
+      'Sucht in euren Daten · „Ausflug“ · Aktivitäten · 0 weitere von 25',
+    );
+    expect(args({ query: 'x', offset: 100_000 })).toMatchObject({ offset: 60 });
+    expect(args({ query: 'x', offset: -3 })).toMatchObject({ offset: 0 });
+    for (const bad of ['{"query":"x","offset":"10"}', '{"query":"x","offset":1.5}'])
+      expect(parseSearchCall('search_household', bad), bad).toMatchObject({ ok: false });
   });
 });
