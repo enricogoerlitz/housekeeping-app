@@ -359,6 +359,8 @@ export function ShoppingModeScreen() {
       tone="liste"
       header={header}
       footer={footer}
+      // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
+      footerFloats
       maxWidth={SHOPPING_MAX_WIDTH}
       clearFab={false}
     >

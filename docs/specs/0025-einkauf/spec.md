@@ -290,6 +290,18 @@ Quelle: S-03. Offline: vollständig.
 - AC-044 (Rand): Angenommen „Limetten“ im Wagen · Wenn Haken raus · Dann wieder offen, „2/16“; nach
   Neuladen bleibt die Zählung, nach Verlassen und Öffnen beginnt sie neu.
 
+**Nachtrag (04.12.2026), Enrico am iPhone:** „In der Einkaufsview, wenn man noch einen Posten
+hinzufügen will, springt die Input-Box beim Öffnen der Tastatur.“
+
+**REQ-017 — Das Eingabefeld fährt mit der Tastatur.** „+ Posten hinzufügen“ in „Einkaufen“ und „Was
+fehlt?“ auf „Liste“ schweben unten wie das Feld des Agents und fahren mit der iPhone-Tastatur hoch
+und hinunter, wie Spec 0075, REQ-022 (AC-069): `useKeyboardGlide` des schwebenden Fußes. Offline wie
+online.
+
+- AC-066: Angenommen iPhone, „Einkaufen“ oder „Liste“ · Wenn Enrico ins Feld tippt · Dann bleibt das
+  Feld unten, bis die Tastatur sich bewegt, und fährt mit ihr hoch; geht die Tastatur, fährt es mit
+  ihr hinunter; die Seite darüber bewegt sich nicht; mit „Bewegung reduzieren“ steht es sofort da
+
 ### Artikel und Märkte
 
 **REQ-014 — Artikel aufräumen.** Auf „Bereiche“ öffnet jede Bereichszeile „Artikel“ mit diesem
@@ -447,6 +459,8 @@ not null default false` (gesetzt von `set_shopping_item_checked(…, p_on_list)`
 - [x] 11. Nachtrag 04.12.2026: „Zutat tauschen“ im Vorratscheck (REQ-016, AC-060–AC-065) — core
       `swapPlannedArticle`, `mergeByArticle`, `replacePlannedOnList` mit `swappedFrom`; api
       `withPantrySwap`; App ⇄ je Zeile, Schritt „Zutat tauschen“ mit der Artikelwahl der Dauerposten
+- [x] 12. Nachtrag 04.12.2026: Eingabefeld fährt mit der Tastatur (REQ-017, AC-066) — `footerFloats`
+      auf „Liste“ und „Einkaufen“
 
 ## Nachweis
 
@@ -477,3 +491,22 @@ Nachtrag 04.12.2026 („Zutat tauschen“, Branch `feat/was-fehlt-zutat-tauschen
   und grün: `rundgang-planen-0076.spec.ts`, `rundgang-backend-sync.spec.ts` (AC-020 Vorratscheck).
 - Sichtprüfung Handy 390 px und Desktop 1440 px, hell und dunkel (Screenshots unter `tmp/`).
 - `pnpm format && pnpm check` grün, `node scripts/with-env.mjs pnpm build:web` grün.
+
+Nachtrag 04.12.2026 (Eingabefeld und Tastatur, Branch `fix/einkauf-eingabe-tastatur`):
+
+- Ursache: Beide Felder standen als fester Fuß unter der Seite. Beim Tippen nimmt die App die Höhe
+  der kommenden Tastatur sofort (Spec 0044), der Fuß sprang also hoch, die Tastatur kam 300–460 ms
+  später (iPhone 18 Pro, Safari, Video Bild für Bild).
+- Entscheidung: der schwebende Fuß wie beim Agent (`footerFloats`, Spec 0075 REQ-010/REQ-022), kein
+  neuer Baustein. Verworfen: `useKeyboardGlide` am festen Fuß. Das Feld glitt zwar, aber Safari
+  scrollte dabei die ganze Seite um 330 px und die App setzte sie zurück (Messskript: `scrollY`
+  330 → 0), sichtbar als Absacken der Seite in „Einkaufen“. Mit dem schwebenden Fuß kein Scrollen.
+- Test rot zuerst: `rundgang-einkauf-tastatur-1204.spec.ts` (AC-066, beide Felder „docked“), danach
+  grün; betroffen und grün: `rundgang-handy`, `rundgang-ui-0031`, `rundgang-shell`,
+  `rundgang-fokus-fenster`, `rundgang-listen-0076`.
+- iPhone-Simulator, „Einkaufen“: das Feld steht unten (Oberkante 656 px), bis WebKit die Tastatur
+  meldet (~110 ms), und fährt in 250 ms auf 326 px, `scrollY` bleibt 0 (zwei Messungen). Bleibt:
+  beim ersten Tippen nach dem Laden schob Safari die Seite kurz, auch ohne diese Änderung (OFFEN,
+  am iPhone prüfen).
+- Sichtprüfung Handy 390 px und Desktop 1440 px, hell und dunkel: Fuß sieht aus wie vorher, die
+  letzten Posten stehen über ihm.

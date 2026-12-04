@@ -601,6 +601,8 @@ export function ListScreen() {
       tone="liste"
       clearFab={false}
       header={header}
+      // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
+      footerFloats
       footer={
         <View ref={composer}>
           <SmartComposer
