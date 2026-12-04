@@ -67,3 +67,29 @@ test('AC-004: the page below stays laid out under the open one', () => {
   assert.equal(phoneStackOptions(false).detachPreviousScreen, false);
   assert.equal(phoneStackOptions(true).detachPreviousScreen, false);
 });
+
+// Spec 0082, REQ-004: a page outside the tab bar (the agent, "Verwalten" …) slides by its place
+// in the tab order. Back from a recipe opened in the chat ("Prüfen und anlegen") the agent, later
+// in that order, came in from the right; after a way back the page shown comes in from the left.
+/** Where a page tab's interpolator puts the page at progress -1, 0 and 1. */
+function slideRange(options) {
+  const progress = { interpolate: (config) => config };
+  const { sceneStyle } = options.sceneStyleInterpolator({ current: { progress } });
+  const { inputRange, outputRange } = sceneStyle.transform[0].translateX;
+  assert.deepEqual(inputRange, [-1, 0, 1]);
+  return outputRange;
+}
+
+test('AC-006, AC-007: after a way back the page shown comes in from the left', () => {
+  const { phoneTabOptions, backStackTransition } = loadStackTransition();
+  backStackTransition();
+  assert.deepEqual(slideRange(phoneTabOptions(false, true, true)), ['-100%', '0%', '-100%']);
+  // The page left behind slides by the order as before; reduced motion only fades.
+  assert.deepEqual(slideRange(phoneTabOptions(false, true, false)), ['-100%', '0%', '100%']);
+  assert.equal(phoneTabOptions(true, true, true).sceneStyleInterpolator, 'fade');
+});
+
+test('AC-006: opening a page still slides it by the tab order', () => {
+  const { phoneTabOptions } = loadStackTransition();
+  assert.deepEqual(slideRange(phoneTabOptions(false, true, true)), ['-100%', '0%', '100%']);
+});

@@ -72,7 +72,8 @@ Entfällt: nur Darstellung und Navigation.
 - [ ] 1. Kalendereintrag: Bildplatz fest, weiches Einblenden (AC-001, AC-002)
 - [ ] 2. Übersicht: Text beim Wischen ohne Blitzen (AC-003)
 - [ ] 3. Übersicht: Serientermin über das Symbol öffnen (AC-004, AC-005)
-- [ ] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
+- [x] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
+      Nachweis: Ursache: der Agent ist ein Tab außerhalb der Leiste und glitt nach Tab-Reihenfolge von rechts; nach jedem Zurück (App-„Zurück“, Browser-/Android-Zurück) kommt die gezeigte Seite jetzt von links (`stack-transition.ts`); `stack-options.test.mjs` AC-006/AC-007 und e2e `rundgang-agent-zurueck-0082` (Bild für Bild: vorher 387 → 0 px, nachher −387 → 0 px, Verlauf an derselben Stelle) zuerst rot, dann grün; dazu grün `rundgang-seite-gleitet-1204`, `-verwalten`, `-agent-handy-0075`, `-wischen-0034`, `-shell`; Bilder 390 × 844 und 1440 × 900, hell und dunkel, in `tmp/0082-chat-zurueck/`.
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
