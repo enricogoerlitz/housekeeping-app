@@ -15,6 +15,7 @@ import {
   parseProposalArgs,
   personLinks,
   parseReadPageArgs,
+  slotRefusal,
 } from './agent-proposals';
 import { proposalStep } from './ai-agent';
 
@@ -526,5 +527,58 @@ describe('spec 0075 REQ-017: draft_recipe names its photos and its image', () =>
       usePhotos: true,
       photos: [],
     });
+  });
+});
+
+describe('the Tageszeit of a card (spec 0069, REQ-030)', () => {
+  const slots = [
+    { name: 'Abend', sort: 2 },
+    { name: 'Vormittag', sort: 0 },
+    { name: 'Mittag', sort: 1 },
+  ];
+
+  it('AC-086: an unknown Tageszeit refuses the card and names the valid ones in order', () => {
+    expect(
+      slotRefusal(
+        [
+          { kind: 'plan', slot: 'Mittagspause' },
+          { kind: 'plan', slot: 'Mittagspause' },
+          { kind: 'plan', slot: 'Brunch' },
+          { kind: 'add_to_list' },
+        ],
+        slots,
+      ),
+    ).toEqual({
+      error: 'unknown_slot',
+      unknown: ['Mittagspause', 'Brunch'],
+      slots: ['Vormittag', 'Mittag', 'Abend'],
+      hint: 'Diese Tageszeiten gibt es nicht. Schick die Karte noch einmal, mit slot genau so wie in „slots“ (oder null).',
+    });
+  });
+
+  it('AC-086: known names, obvious synonyms, null and other kinds pass', () => {
+    expect(
+      slotRefusal(
+        [
+          { kind: 'plan', slot: 'Mittag' },
+          { kind: 'plan', slot: 'Mittagessen' },
+          { kind: 'plan' },
+          { kind: 'remove_plan_entry', slot: 'Brunch' },
+        ],
+        slots,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('AC-086: a household without Tageszeiten refuses nothing (the app says why)', () => {
+    expect(slotRefusal([{ kind: 'plan', slot: 'Mittag' }], [])).toBeUndefined();
+  });
+
+  it('AC-087: the tool descriptions say "exactly as in the context", not "Abendessen"', () => {
+    for (const tool of ['propose_actions', 'fill_week'] as const) {
+      const json = JSON.stringify(agentProposalParameters(tool));
+      expect(json).not.toContain('Abendessen');
+      expect(json).toContain('Tageszeit genau wie im Kontext');
+    }
   });
 });

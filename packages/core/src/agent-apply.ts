@@ -2,7 +2,8 @@ import { resolveChange, type ChangeCommand } from './agent-change-apply';
 import { isDeleteKind, type AgentAction } from './agent-proposals';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
-import { formatShortDate, relativeDayLabel, weekdayShort, weekdayLong } from './dates';
+import { formatShortDate, weekdayShort, weekdayLong } from './dates';
+import { matchMealSlot } from './meal-slot-match';
 import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
@@ -114,12 +115,21 @@ function byIdOrName<T extends { id: Id }>(
   return rows.find((row) => same(name(row), action.name));
 }
 
-function dayText(date: ISODate | null | undefined, today: ISODate): string {
-  if (!date) return 'vorgemerkt';
-  const relative = relativeDayLabel(date, today);
-  return relative === 'heute' || relative === 'morgen'
-    ? relative
-    : `${weekdayShort(date)} ${formatShortDate(date)}`;
+// Spec 0069, AC-089: every line of a card the same way ("Sa 5.12."), never "morgen" beside "So 6.12.".
+function dayText(date: ISODate | null | undefined): string {
+  return date ? `${weekdayShort(date)} ${formatShortDate(date)}` : 'vorgemerkt';
+}
+
+/**
+ * Spec 0069, AC-088: a plan line the person moved in the card to another day (null = vorgemerkt)
+ * or Tageszeit. It stays a proposal of the agent and resolves through `resolveAction` as before.
+ */
+export function editPlanAction(
+  action: AgentAction,
+  edit: { date: ISODate | null; slot: string },
+): AgentAction {
+  const { date: _date, ...rest } = action;
+  return { ...rest, ...(edit.date ? { date: edit.date } : {}), slot: edit.slot };
 }
 
 function slotOf(
@@ -128,7 +138,8 @@ function slotOf(
   time: string | undefined,
 ): MealSlot | undefined {
   const slots = [...data.mealSlots].sort((a, b) => a.sort - b.sort);
-  if (name) return slots.find((slot) => same(slot.name, name));
+  // Spec 0069, AC-085: "Mittagessen" means the household's "Mittag" when nothing else could.
+  if (name) return matchMealSlot(slots, name);
   const last = slots.length - 1;
   // Without a Tageszeit the time decides (the household's slots have no hours): the morning
   // before 11, the middle of the day before 17, then the evening; without both the evening.
@@ -144,7 +155,7 @@ function failed(title: string, detail: string, problem: string, destructive = fa
 }
 
 function resolvePlan(action: AgentAction, data: ProposalData): ResolvedEntry {
-  const day = dayText(action.date, data.today);
+  const day = dayText(action.date);
   const slot = slotOf(data, action.slot, action.time);
   const where = slot ? `${day} · ${slot.name}` : day;
   if (!slot) return failed(action.name, where, 'Diese Tageszeit gibt es nicht');
@@ -429,7 +440,7 @@ export function resolveAction(action: AgentAction, data: ProposalData): Resolved
           candidate.date === action.date &&
           same(entryTitle(candidate, data), action.name),
       );
-      const detail = `${dayText(action.date, data.today)} · aus dem Kalender nehmen`;
+      const detail = `${dayText(action.date)} · aus dem Kalender nehmen`;
       if (!entry) return failed(action.name, detail, 'Steht nicht im Kalender', true);
       return {
         title: entryTitle(entry, data),

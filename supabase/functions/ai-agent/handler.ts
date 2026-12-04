@@ -814,6 +814,9 @@ async function streamTurn(
                 badges: input.badges,
                 searches: input.searches,
                 householdTimeZone: base.timeZone,
+                mealSlots: [...base.mealSlots]
+                  .sort((a, b) => a.sort - b.sort)
+                  .map((slot) => slot.name),
               }),
             },
             ...(input.message ? [{ type: 'input_text', text: input.message }] : []),
@@ -855,6 +858,7 @@ async function streamTurn(
       return shown !== undefined;
     },
     made: { image: false, images: false, draftImage: false },
+    slots: base.mealSlots,
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
   const lastMatches = new Map<string, readonly ToolEntity[]>();

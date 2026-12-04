@@ -94,6 +94,21 @@ describe('context block of the household agent', () => {
     expect(afterMidnight).toContain('Heute im Haushalt: Samstag, 2026-11-28 (Europe/Berlin)');
   });
 
+  it('spec 0069, AC-087: the household’s Tageszeiten in their order, for `slot` exactly so', () => {
+    const block = contextBlock({
+      place: here,
+      now: NOW,
+      timeZone: 'Europe/Berlin',
+      mealSlots: ['Vormittag', 'Mittag', 'Abend'],
+    });
+    expect(block).toContain(
+      'Tageszeiten des Haushalts: Vormittag, Mittag, Abend (für slot genau diese Namen)',
+    );
+    expect(contextBlock({ place: here, now: NOW, timeZone: 'Europe/Berlin' })).not.toContain(
+      'Tageszeiten',
+    );
+  });
+
   it('an unknown household zone falls back to Europe/Berlin', () => {
     const block = contextBlock({
       place: here,

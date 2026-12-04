@@ -370,6 +370,43 @@ Geschärft beim Bau (REQ-027):
 - Die Antworten sind eine gewöhnliche Nachricht in fester Form („Wie viele?“, darunter „- 4“). Daraus liest die App sie
   nach dem Neuladen zurück; gespeichert wird sonst nichts, und der Agent liest sie ohne Sonderfall.
 
+## Nachtrag 04.12.2026 (Enrico, Vorschau): Tageszeit beim Planen
+
+Fund: Die Karte „Drei Mittagsmenüs planen“ zeigte neun Gerichte, jede Zeile mit „Diese Tageszeit gibt es nicht“, nur
+„Ablehnen“ blieb. Ursache: Die Tageszeiten der Haushalte heißen „Vormittag“, „Mittag“, „Abend“; der Agent kannte sie nicht
+(nicht im Kontext, in keinem Werkzeug), die Werkzeugbeschreibung nannte als Beispiel „Abendessen“, und so schickte er
+„Mittagessen“. Die App vergleicht den Namen genau, und eine Zeile mit Problem ließ sich nicht ändern. Nummern ab REQ-030 und
+AC-085, damit sie nicht mit den parallelen Paketen zusammenstoßen.
+
+**REQ-030 — Tageszeit sicher treffen, sonst selbst korrigieren.** Drei Schichten: Der Agent kennt die Namen, die Function
+lehnt einen unbekannten Namen ab, die App versteht eindeutige Synonyme. Was trotzdem nicht passt, ändert die Person in der
+Karte selbst.
+
+- AC-085: Angenommen die Tageszeiten „Vormittag, Mittag, Abend“ · Wenn ein Vorschlag „Mittagessen“, „Abendbrot“ oder
+  „Frühstück“ nennt · Dann gilt „Mittag“, „Abend“ bzw. „Vormittag“. Passen zwei Tageszeiten (z. B. „Frühstück“ und
+  „Vormittag“ für „morgens“) oder keine, gilt keine. Gleiches für `fill_week` und eine Kalender-Änderung (`slot`).
+- AC-086: Angenommen der Agent plant mit einer Tageszeit, die es auch so nicht gibt · Dann erscheint keine Karte; der Agent
+  bekommt den Fehler mit den gültigen Namen und schickt die Karte in derselben Antwort neu (`propose_actions`, `fill_week`).
+- AC-087: Jede Nachricht nennt im `[KONTEXT]` die Tageszeiten des Haushalts in ihrer Reihenfolge; Instruktion und
+  Werkzeugbeschreibung sagen: `slot` genau so, nie ein eigener Name.
+- AC-088: Angenommen eine Karte mit Planungszeilen · Wenn Enrico bei einer Zeile „Ändern“ tippt · Dann wählt er im Fenster
+  Tag (Woche mit ‹ ›, „Ohne Tag vormerken“) und Tageszeit, „Fertig“ oben; die Zeile zeigt das Neue, ist angehakt und
+  „n übernehmen“ plant sie über denselben geprüften Weg. Eine Zeile mit „Diese Tageszeit gibt es nicht“ bietet „Ändern“ statt
+  einer Sackgasse.
+- AC-089: Der Tag einer Planungs- oder Löschzeile steht immer als „Sa 5.12.“, nie „morgen“ neben „So 6.12.“.
+- Offline: „Ändern“ geht (nur lokal in der Karte), „Übernehmen“ ist gesperrt wie bisher.
+
+Entscheidungen (selbst getroffen, Enrico unterwegs):
+
+- Kein Enum im Werkzeug-Schema: Die Tageszeiten sind je Haushalt verschieden, die Schemas in der YAML aber fest. Strukturiert
+  wird es durch Kontext + Ablehnung mit den gültigen Namen; die Function prüft mit derselben Core-Funktion wie die App.
+- Ablehnung der ganzen Karte statt Weglassen der falschen Zeilen: Sonst sähe Enrico eine halbe Karte, und der Agent plant
+  ohnehin neu. Ohne bekannte Tageszeiten (Haushalt ohne welche) lehnt die Function nichts ab; die App zeigt dann den Grund.
+- Synonyme nur in festen Gruppen (Vormittag/Frühstück/morgens, Mittag/Mittagessen/Lunch, Nachmittag, Abend/Abendessen/
+  Abendbrot/Dinner), kein Präfix- oder Ähnlichkeitsvergleich: vorhersagbar, testbar, keine Überraschung bei eigenen Namen.
+- „Ändern“ an jeder offenen Planungszeile, nicht nur an falschen: Auch ein richtiger Name kann der falsche Tag sein. Das
+  Fenster hat nur Tag und Tageszeit; Gericht, Mitesser und Portionen bleiben beim Eintrag selbst (Kalender).
+
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
 Muster, die ChatGPT, Gemini und Claude (Web und App, Stand Ende 2026) gemeinsam haben, und was wir übernehmen:
@@ -665,3 +702,16 @@ db:reset` lädt den Owner ein), damit die e2e-Zahlen von „Enrico & Nadja“ un
   Antwort steht in `created_by.response_id`. `shield.ts` las das falsche Feld (behoben, Test rot gezeigt). Nachgestellter
   Filter nach einer gelesenen Seite gegen das echte Foundry: Einträge des Laufs gelöscht, Antwort ohne die Seite, danach
   Neuladen, Bearbeiten der letzten Nachricht und Blättern ohne Fehler.
+- Nachtrag 04.12.2026, Tageszeit beim Planen (REQ-030): Rot zuerst gezeigt – Core 11 Fälle (`meal-slot-match.test.ts` fehlte,
+  `agent-apply`, `agent-proposals`, `ai-agent-0067`, `week-fill`, `agent-change-apply`), Function 3 Fälle
+  (`handler.test.ts`, „Tageszeiten“), e2e `rundgang-agent-planen-tageszeit-1204.spec.ts` (kein „Ändern“). Danach grün:
+  Core- und Function-Tests, `foundry` (YAML = Core-Schema), e2e Handy mit `rundgang-agent-karten-0069`, `pnpm check`.
+  Gesehen am Handy-Viewport und Desktop 1440×900, hell und dunkel (Karte, Fenster „Eintrag ändern“, korrigierte Zeile).
+  - [x] AC-085 `matchMealSlot` (Core) in Planungszeile, `fill_week`, Kalender-Änderung
+  - [x] AC-086 `slotRefusal`: Karte nicht gezeigt, Fehler mit gültigen Namen, zweiter Modelllauf
+  - [x] AC-087 `[KONTEXT]` „Tageszeiten des Haushalts“, Instruktion und Werkzeugbeschreibung (YAML wird mit der Vorschau
+        ausgerollt)
+  - [x] AC-088 „Ändern“ an jeder offenen Planungszeile, Fenster mit Tag und Tageszeit
+  - [x] AC-089 Tag immer „Sa 5.12.“
+  - Nicht gemacht: Lauf gegen das echte Modell – die lokale Edge-Runtime läuft aus dem Haupt-Checkout und der Agent wird erst mit
+    der Vorschau ausgerollt. Die Ablehnung wirkt unabhängig von der Instruktion.

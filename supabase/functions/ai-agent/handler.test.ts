@@ -2708,6 +2708,91 @@ describe('ai-agent: a variant from the chat (spec 0067, step C)', () => {
   });
 });
 
+describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
+  it('AC-087: the context of every message names the Tageszeiten in their order', async () => {
+    const { deps, state } = setup({ state: { stream: () => sse(turnEvents(false)) } });
+    await events(await handler(send({ chatId: CHAT_ID, message: 'Plan mir Mittag' }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content;
+    expect(JSON.stringify(content)).toContain(
+      'Tageszeiten des Haushalts: Mittag, Abend (für slot genau diese Namen)',
+    );
+  });
+
+  it('AC-086: a card with an unknown Tageszeit is not shown; the model hears the valid names and runs again', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'propose_actions',
+            callId: 'call_p',
+            args: {
+              title: 'Drei Mittagsmenüs planen',
+              more: null,
+              actions: [
+                {
+                  ...blank,
+                  kind: 'plan',
+                  target: 'text',
+                  name: 'Suppe',
+                  date: '2026-12-05',
+                  slot: 'Mittagspause',
+                },
+                {
+                  ...blank,
+                  kind: 'plan',
+                  target: 'text',
+                  name: 'Salat',
+                  date: '2026-12-06',
+                  slot: 'Mittagessen',
+                },
+              ],
+            },
+          },
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, message: 'Plan drei Mittagessen' }), deps),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(2);
+    const [refused] = outputsOf(state, 1);
+    expect(JSON.parse(refused!.output!)).toMatchObject({
+      error: 'unknown_slot',
+      unknown: ['Mittagspause'],
+      slots: ['Mittag', 'Abend'],
+    });
+  });
+
+  it('AC-086: fill_week with an unknown Tageszeit is refused the same way', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'fill_week',
+            callId: 'call_w',
+            args: {
+              from: '2026-11-30',
+              to: '2026-12-06',
+              slot: 'Frühstück',
+              vegetarian: null,
+              quick_days: [],
+              guest_days: [],
+              skip_days: [],
+            },
+          },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      error: 'unknown_slot',
+      unknown: ['Frühstück'],
+    });
+  });
+});
+
 describe('ai-agent: fill the week and bulk passes (spec 0067, REQ-013, REQ-014)', () => {
   it('REQ-014: fill_week becomes a card with the checked wishes; the dishes are the app’s', async () => {
     const { deps, state } = setup({

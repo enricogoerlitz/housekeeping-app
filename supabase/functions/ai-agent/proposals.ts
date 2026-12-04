@@ -16,6 +16,7 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   personLinks,
+  slotRefusal,
   type AgentEntityRef,
   type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
@@ -131,6 +132,8 @@ export interface CardContext {
    * tap (security check G3).
    */
   made: { image: boolean; images: boolean; draftImage: boolean };
+  /** Spec 0069, AC-086: the household's Tageszeiten a plan line must name. */
+  slots: readonly { name: string; sort: number }[];
 }
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -148,6 +151,8 @@ export function runCardTool(
       id: call.callId,
       deletesAllowed: deleteWished(context.message),
     });
+    const refusal = slotRefusal(proposal.actions, context.slots);
+    if (refusal) return json(refusal);
     if (proposal.actions.length > 0) context.emit({ kind: 'proposal', proposal });
     return json({
       shown: proposal.actions.length > 0,
@@ -178,6 +183,8 @@ export function runCardTool(
     // REQ-014: the dishes, free evenings and trips are the app's (core week-fill.ts).
     const wishes = parseFillWeekArgs(call.args);
     if (!wishes) return json({ error: 'invalid_arguments' });
+    const refusal = slotRefusal([{ kind: 'plan', slot: wishes.slot }], context.slots);
+    if (refusal) return json(refusal);
     context.emit({ kind: 'week_fill', id: call.callId, wishes });
     return weekFillOutput();
   }

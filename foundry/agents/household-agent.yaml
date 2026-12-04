@@ -1383,7 +1383,9 @@ definition:
                   type:
                     - string
                     - 'null'
-                  description: Tageszeit des Haushalts, z. B. Abendessen
+                  description:
+                    Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach
+                    Uhrzeit, sonst die letzte
                 time:
                   type:
                     - string
@@ -1757,7 +1759,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Tageszeit des Haushalts; null = die letzte (Abendessen)
+            description: Tageszeit genau wie im Kontext; null = die letzte (meist Abend)
           vegetarian:
             type:
               - integer

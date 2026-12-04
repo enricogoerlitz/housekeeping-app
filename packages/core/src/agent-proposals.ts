@@ -9,6 +9,7 @@ import {
   type RefusedChange,
 } from './agent-changes';
 import { parseRhythm } from './agent-rhythm';
+import { matchMealSlot } from './meal-slot-match';
 
 // Spec 0067 "Housekeeping-Agent", step B (REQ-009 – REQ-012): the tools through which the agent
 // proposes instead of writing. `propose_actions` lists changes the app shows as a collect card and
@@ -140,7 +141,7 @@ export const AgentActionSchema = z.strictObject({
    */
   name: text(200),
   date: z.string().refine(isIsoDate).optional(),
-  /** The household's Tageszeit by name ("Abendessen"). */
+  /** The household's Tageszeit by name ("Abend"); `matchMealSlot` finds it. */
   slot: text(60).optional(),
   time: z
     .string()
@@ -200,7 +201,10 @@ const ACTION_JSON = {
         'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten; bei plan mit target text der Text',
     },
     date: nullable('string', 'Tag JJJJ-MM-TT (plan, remove_plan_entry); null = vorgemerkt'),
-    slot: nullable('string', 'Tageszeit des Haushalts, z. B. Abendessen'),
+    slot: nullable(
+      'string',
+      'Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach Uhrzeit, sonst die letzte',
+    ),
     time: nullable('string', 'Uhrzeit HH:MM, nur bei Restaurant und Aktivität'),
     address: nullable('string', 'Adresse eines neuen Orts, nur aus einer Quelle'),
     note: nullable('string', 'Zusatz, kurz'),
@@ -249,7 +253,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         type: 'string',
         description: `letzter Tag JJJJ-MM-TT, höchstens ${AGENT_PROPOSAL_LIMITS.weekDays} Tage`,
       },
-      slot: nullable('string', 'Tageszeit des Haushalts; null = die letzte (Abendessen)'),
+      slot: nullable('string', 'Tageszeit genau wie im Kontext; null = die letzte (meist Abend)'),
       vegetarian: nullable('integer', 'mindestens so viele vegetarische Gerichte', {
         minimum: 0,
         maximum: AGENT_PROPOSAL_LIMITS.weekDays,
@@ -486,6 +490,34 @@ const NEEDS: Partial<Record<AgentActionKind, (action: AgentAction) => boolean>> 
  * The arguments of `propose_actions`: each entry checked on its own (one that fails drops out), at
  * most 20, deletes only with `deletesAllowed` (deleteWished of the person's message, AC-020).
  */
+/**
+ * Spec 0069, AC-086: plan lines with a Tageszeit the household does not have (not even as an
+ * obvious synonym) refuse the whole card; the model hears the valid names and sends it again.
+ * Without known Tageszeiten nothing is refused: the app shows the reason in the line.
+ */
+export function slotRefusal(
+  actions: readonly Pick<AgentAction, 'kind' | 'slot'>[],
+  slots: readonly { name: string; sort: number }[],
+): { error: 'unknown_slot'; unknown: string[]; slots: string[]; hint: string } | undefined {
+  if (slots.length === 0) return undefined;
+  const unknown = [
+    ...new Set(
+      actions.flatMap((action) =>
+        action.kind === 'plan' && action.slot && !matchMealSlot(slots, action.slot)
+          ? [action.slot]
+          : [],
+      ),
+    ),
+  ];
+  if (unknown.length === 0) return undefined;
+  return {
+    error: 'unknown_slot',
+    unknown,
+    slots: [...slots].sort((a, b) => a.sort - b.sort).map((slot) => slot.name),
+    hint: 'Diese Tageszeiten gibt es nicht. Schick die Karte noch einmal, mit slot genau so wie in „slots“ (oder null).',
+  };
+}
+
 export function parseProposalArgs(
   raw: string,
   options: { id: string; deletesAllowed: boolean },

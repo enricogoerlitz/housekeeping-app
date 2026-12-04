@@ -13,6 +13,7 @@ import { parseRhythm, rhythmText } from './agent-rhythm';
 import { formatAmount, parseSmartInput, type ItemAmount } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, weekdayShort } from './dates';
+import { matchMealSlot } from './meal-slot-match';
 import { normalizeText } from './text';
 import type {
   Article,
@@ -421,7 +422,9 @@ const calendarTable = (data: ProposalData): Table<MealPlanEntry, EntryChange> =>
   slot: slot(
     (row) => data.mealSlots.find((entry) => entry.id === row.slotId)?.name ?? '',
     (patch, value) => {
-      patch.slotId = named(data.mealSlots, (row) => row.name, value, 'Die Tageszeit').id;
+      const slotRow = matchMealSlot(data.mealSlots, value);
+      if (!slotRow) throw new Problem(`Die Tageszeit „${value}“ gibt es nicht`);
+      patch.slotId = slotRow.id;
     },
   ),
   starts_at: slot(

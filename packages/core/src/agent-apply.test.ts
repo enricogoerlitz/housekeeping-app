@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyLabel,
+  editPlanAction,
   imageTarget,
   isWorkOut,
   namedEntity,
@@ -171,7 +172,7 @@ describe('agent proposals in the household’s data (spec 0067, REQ-009)', () =>
       }),
       data(),
     );
-    expect(entry.detail).toBe('morgen · Abendessen · 19:30 Uhr · neu gemerkt');
+    expect(entry.detail).toBe('Sa 28.11. · Abendessen · 19:30 Uhr · neu gemerkt');
     expect(entry.command).toMatchObject({
       target: { kind: 'newRestaurant', name: 'Lokal Neu', address: 'Hauptstr. 1, Berlin' },
       startsAt: '19:30',
@@ -385,5 +386,63 @@ describe('bulk editing (spec 0067, REQ-013)', () => {
     );
     expect(isWorkOut({ type: 'workOut', recipeId: 'r-dal' })).toBe(true);
     expect(isWorkOut({ type: 'addToList', text: 'Milch' })).toBe(false);
+  });
+});
+
+describe('the Tageszeit of a plan line (spec 0069, REQ-030)', () => {
+  const plan = (slot: string, date = '2026-12-02') =>
+    act({ kind: 'plan', target: 'recipe', name: 'Mango-Curry', date, slot });
+
+  it('AC-085: an obvious synonym of the household’s slot plans into it', () => {
+    const entry = resolveAction(plan('Mittag'), data());
+    expect(entry.problem).toBeUndefined();
+    expect(entry.detail).toBe('Mi 2.12. · Mittagessen');
+    expect(entry.command).toMatchObject({ type: 'plan', slotId: 'slot-mittag' });
+    expect(resolveAction(plan('Abendbrot'), data()).command).toMatchObject({
+      slotId: 'slot-abend',
+    });
+  });
+
+  it('AC-088: a line edited in the card resolves through the same path', () => {
+    const broken = plan('Brunch');
+    expect(resolveAction(broken, data()).problem).toBe('Diese Tageszeit gibt es nicht');
+    const fixed = editPlanAction(broken, { date: '2026-12-03', slot: 'Abendessen' });
+    expect(fixed).toMatchObject({ kind: 'plan', name: 'Mango-Curry', date: '2026-12-03' });
+    const entry = resolveAction(fixed, data());
+    expect(entry.problem).toBeUndefined();
+    expect(entry.detail).toBe('Do 3.12. · Abendessen');
+    expect(entry.command).toEqual({
+      type: 'plan',
+      date: '2026-12-03',
+      slotId: 'slot-abend',
+      target: { kind: 'recipe', recipeId: mangoCurry.id },
+    });
+    // "Ohne Tag vormerken": no day, and the time of a visit stays.
+    const later = editPlanAction(
+      act({ kind: 'plan', target: 'restaurant', name: 'Trattoria Da Enzo', time: '19:00' }),
+      { date: null, slot: 'Mittagessen' },
+    );
+    expect(later.date).toBeUndefined();
+    expect(resolveAction(later, data())).toMatchObject({
+      detail: 'vorgemerkt · Mittagessen · 19:00 Uhr',
+      command: { date: null, slotId: 'slot-mittag', startsAt: '19:00' },
+    });
+  });
+
+  it('AC-089: the day reads the same in every line, also tomorrow and today', () => {
+    const lines = ['2026-11-27', '2026-11-28', '2026-11-29'].map(
+      (date) => resolveAction(plan('Abendessen', date), data()).detail,
+    );
+    expect(lines).toEqual([
+      'Fr 27.11. · Abendessen',
+      'Sa 28.11. · Abendessen',
+      'So 29.11. · Abendessen',
+    ]);
+    expect(
+      resolveAction(
+        act({ kind: 'remove_plan_entry', name: mangoCurry.title, date: '2026-11-28' }),
+        data({ planEntries: [{ ...curryWednesday, date: '2026-11-28' }] }),
+      ).detail,
+    ).toBe('Sa 28.11. · aus dem Kalender nehmen');
   });
 });
