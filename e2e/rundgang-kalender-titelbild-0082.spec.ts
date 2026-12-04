@@ -7,6 +7,7 @@ import {
   deleteTestHousehold,
   expect,
   openInHousehold,
+  settle,
   rpc,
   supabaseFetch,
   test,
@@ -103,23 +104,32 @@ test('AC-001: the title image stands in its final size at once; nothing below it
 
   const frame = tid(page, 'entry-photo');
   await expect(frame.getByRole('progressbar', { name: 'Foto wird geladen' })).toBeVisible();
-  // Measured against the frame and rounded: on the phone the sheet may still be sliding up.
-  const layout = async () => {
-    const box = await frame.boundingBox();
-    const below = await tid(page, 'entry-open-activity').boundingBox();
-    if (!box || !below) throw new Error('frame or button missing');
-    return { width: box.width, height: box.height, gap: below.y - box.y };
-  };
-  const before = await layout();
-  expect(before.height ?? 0).toBeGreaterThan(100);
+  // Frame and button in one go, so both come from the same frame of the page.
+  const layout = () =>
+    frame.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const below = node
+        .closest('[data-testid="entry-sheet"]')
+        ?.querySelector('[data-testid="entry-open-activity"]')
+        ?.getBoundingClientRect();
+      if (!below) throw new Error('"Aktivität öffnen" missing');
+      return { top: box.top, width: box.width, height: box.height, gap: below.top - box.top };
+    });
+  // On the phone the sheet slides up first: measure once it stands still.
+  let before = await layout();
+  await expect(async () => {
+    await settle(page);
+    const now = await layout();
+    const was = before;
+    before = now;
+    expect(now).toEqual(was);
+  }).toPass();
+  expect(before.height).toBeGreaterThan(100);
 
   release();
   await expect(frame.locator('img').first()).toHaveAttribute('src', /^blob:/, {
     timeout: 30_000,
   });
   await expect(frame.getByRole('progressbar')).toHaveCount(0);
-  const after = await layout();
-  expect(after.width).toBeCloseTo(before.width, 0);
-  expect(after.height).toBeCloseTo(before.height, 0);
-  expect(Math.abs(after.gap - before.gap)).toBeLessThanOrEqual(1);
+  expect(await layout()).toEqual(before);
 });
