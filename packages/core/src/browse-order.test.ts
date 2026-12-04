@@ -18,6 +18,12 @@ describe('swiping through the entries of the list I came from (spec 0034, REQ-00
     expect(browsePosition(ORDER, 'bircher')).toEqual({ index: 2, count: 3 });
   });
 
+  it('AC-029: quick swipes open the entry several steps away in one go, nothing past the ends', () => {
+    expect(browseNeighbour(ORDER, 'apfelkuchen', 2)).toBe('bircher');
+    expect(browseNeighbour(ORDER, 'bircher', -2)).toBe('apfelkuchen');
+    expect(browseNeighbour(ORDER, 'arayes', 2)).toBeUndefined();
+  });
+
   it('AC-019: without a list, or an entry not in it (e.g. from the calendar), there is no swipe', () => {
     expect(browsePosition(undefined, 'arayes')).toBeUndefined();
     expect(browsePosition(ORDER, 'pizza')).toBeUndefined();

@@ -118,13 +118,22 @@ export interface TabSwipe {
    * window of three days around the shown one (spec 0071, REQ-010); a new key is the new tab.
    */
   key?: string | number;
-  /** Same as a tap on the neighbouring tab. */
-  onStep: (step: -1 | 1) => void;
+  /**
+   * Same as a tap on the neighbouring tab; more than one tab away after quick swipes on a page
+   * that `replaces` itself.
+   */
+  onStep: (step: number) => void;
   /**
    * The neighbour tab `step` away, drawn beside the content while the finger moves it (spec 0034,
    * REQ-007); undefined past the ends. Without it the new tab slides in after the swipe.
    */
-  preview?: (step: -1 | 1) => ReactNode;
+  preview?: (step: number) => ReactNode;
+  /**
+   * A step opens another page in place of this one (an entry's own address, spec 0034, REQ-008):
+   * a finger that comes down while the content glides on keeps this page until it lifts, as the
+   * new page would take the touch from under it (Nachtrag 04.12.2026).
+   */
+  replaces?: boolean;
 }
 
 /**
@@ -158,7 +167,7 @@ export function tabSwipe<T>(
 export function neighbourTab<T>(
   options: readonly { value: T }[],
   value: T,
-  step: -1 | 1,
+  step: number,
 ): T | undefined {
   const index = options.findIndex((option) => option.value === value);
   if (index < 0) return undefined;

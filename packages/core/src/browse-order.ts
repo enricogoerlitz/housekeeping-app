@@ -24,7 +24,7 @@ export function browsePosition(
 export function browseNeighbour(
   order: readonly Id[] | undefined,
   id: Id,
-  step: -1 | 1,
+  step: number,
 ): Id | undefined {
   const position = browsePosition(order, id);
   if (!position) return undefined;

@@ -120,6 +120,18 @@ Quelle: E-16. Offline: offline vollständig.
 - AC-019: Angenommen das Rezept wurde aus dem Kalender geöffnet · Wenn ich wische · Dann passiert
   nichts
 
+**Nachtrag (04.12.2026) — REQ-012: Schnell hintereinander wischen.** Ein Wisch = eine Seite, die
+sich festsetzt; der nächste Wisch zählt sofort, auch während die Seite noch hineingleitet. Keine
+Galerie, die mit einem Wisch durch mehrere Seiten läuft. Gilt für jede Wisch-Fläche (Tage der
+Übersicht, Tabs, Einträge einer Liste, Kochmodus, Woche in „Einplanen“). Quelle: Enricos Test am
+iPhone (04.12.: „kommt man auf der Seite an, dann ist sie kurz gefroren und ich kann nicht sofort
+weiterwischen“). Offline: offline vollständig.
+
+- AC-028: Angenommen Handy, Übersicht „heute“ · Wenn ich sechsmal schnell hintereinander nach links
+  wische · Dann steht der sechste Tag nach heute da
+- AC-029: Angenommen ein Rezept, aus der Liste „Erleben“ geöffnet · Wenn ich viermal schnell
+  hintereinander nach links wische · Dann ist das vierte Rezept danach offen
+
 ### Gerät
 
 **REQ-009 — Hochformat.** Auf dem Handy bleibt die App im Hochformat, soweit das System es zulässt.
@@ -249,6 +261,23 @@ Netz).
     jetzt `screen.orientation` (ältere iOS: `window.orientation`), ob es ein Handy ist, die kurze
     Seite des Bildschirms (< 500); ohne diese Angaben gilt die alte Regel.
 
+17. REQ-012 (Nachtrag 04.12.2026), gemessen: zehn schnelle Wische (Playwright 390 × 844 mit Touch,
+    Produktions-Build, CPU vierfach gedrosselt) kamen in der Übersicht 5 Tage weit, im Rezept
+    4 Rezepte. Ursachen in `TabSwipeArea`: (a) Die Seite meldete den Wechsel erst, wenn sie fertig
+    hineingeglitten war (~300 ms); ein Finger in dieser Zeit traf nicht die Wisch-Fläche, sondern
+    den hineingleitenden Nachbarn, der keine Berührung annimmt, darunter lag nur der äußere
+    Rahmen — der Wisch ging verloren. (b) Wo der Wechsel eine neue Seite einsetzt (Rezept,
+    Restaurant, Aktivität, Sammlung: eigene Adresse; die Ansichten von „Erleben“: eigener
+    `Screen`), verschwindet mit der alten Seite auch die Berührung des Fingers. Umsetzung: Die
+    Berührung fängt der feste äußere Rahmen der Fläche; ein Finger während des Gleitens zählt die
+    Seite sofort und schiebt den Inhalt von dort weiter, wo er steht (kein Sprung); kommt die neue
+    Seite erst nach dem Loslassen, entscheidet sie diesen Wisch. Seiten, die eine andere ersetzt
+    (`TabSwipe.replaces`, gesetzt von `browseSwipe` und „Erleben“), wischen schnell hintereinander
+    an den daneben gezeichneten Nachbarn entlang (der übernächste wird schon beim Gleiten
+    gezeichnet) und öffnen die erreichte Seite in einem Schritt, sobald der Inhalt ohne Finger
+    stillsteht (`onStep(n)`, `browseNeighbour`/`neighbourTab` mit Schrittweite). Die Wisch-Flächen
+    ohne Gleiten (`SwipeArea`: Kochmodus, Woche) hatten den Fehler nicht (5 von 5).
+
 ## Daten
 
 Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Speicher der Sitzung).
@@ -267,6 +296,7 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
 - [x] 10. Jahresansicht: „Vorgemerkt“ und „Reisen“ wechseln die Ansicht (AC-025, AC-026)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün (26.11.); `/ui-verify`;
       iPhone-Abnahme durch Enrico in der Vorschau (offen)
+- [x] 11. Nachtrag 04.12.2026: schnell hintereinander wischen (AC-028, AC-029), Entscheidung 17
 
 ## Nachweis
 
@@ -321,6 +351,22 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
   Diff: keine Befunde (geprüft: Adress-Parameter der Vorschau stammen aus den schon geprüften
   Werten, `PagePreview` schreibt keine Adresse, aus der Vorschau geht keine Anfrage hinaus –
   KI-Suche aus –, keine neue Abhängigkeit, kein Speicher, kein HTML).
+- Nachtrag 04.12.2026 (REQ-012): Tests rot gezeigt, dann grün – `tab-swipe-area.test.tsx` (AC-028:
+  Finger während des Gleitens zählt die Seite sofort, neue Seite steht ohne Sprung unter dem
+  Finger; Finger neben dem gleitenden Inhalt wischt; Loslassen vor der neuen Seite wird danach
+  entschieden; AC-029: ersetzte Seite behält den Finger und öffnet die erreichte Seite in einem
+  Schritt), `browse-order.test.ts` und `tab-swipe.test.ts` (Schrittweite > 1); e2e
+  `rundgang-wischen-schnell-0034.spec.ts` (AC-028 vorher rot: 6 Wische → 2 Tage; AC-029 vorher
+  rot: 4 Wische → 2 Rezepte) gegen den Produktions-Build (Port 8814, `E2E_SKIP_RESET`), dazu
+  `rundgang-wischen-0034`, `rundgang-wischen-fenster`, `rundgang-handy`, `rundgang-ki-fenster-0055`
+  grün (38/38). Messung (`tmp/wischen-fluessig/probe.mjs`, 10 Wische, je ~180 ms Bewegung und
+  60 ms Pause, CPU vierfach gedrosselt): Übersicht vorher 5 Tage, nachher 10; Rezept vorher
+  4 Rezepte mit 4 langen Aufgaben (~60 ms je Seitenwechsel, 236 ms), nachher 10 Rezepte mit einer
+  (52 ms, der eine Seitenwechsel am Ende); ungedrosselt ebenso. „Erleben“ 2 Wische: vorher
+  „Restaurants“, nachher „Aktivitäten“. Kochmodus 5/5 unverändert. iPhone-17e-Simulator (Safari,
+  idb, 10 Wische mit 120 ms Bewegung und 80 ms Pause): Übersicht von Fr., 4. bis Mo., 14. Dez.,
+  Rezept 8/8 (Lasagne → Spaghetti Bolognese), „Erleben“ 2/2; im Video gleitet der Nachbar ohne
+  leere Fläche nach. `pnpm format && pnpm check` grün.
 
 ## Nachtrag (04.12.2026): keine fremde Seite hinter einer gleitenden Seite
 

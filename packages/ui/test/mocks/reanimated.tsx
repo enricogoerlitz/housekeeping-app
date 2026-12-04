@@ -65,15 +65,30 @@ export function useAnimatedScrollHandler(
 }
 
 type Done = ((finished?: boolean) => void) | undefined;
+/**
+ * With `heldAnimations.on` an animation still jumps to its end but reports it only on
+ * `finishAnimations()`, or as not finished on `cancelAnimation`: a test can act while one runs.
+ */
+export const heldAnimations: { on: boolean; pending: Done[] } = { on: false, pending: [] };
+function ended(done: Done): void {
+  if (heldAnimations.on) heldAnimations.pending.push(done);
+  else done?.(true);
+}
+/** Reports every held animation as finished. */
+export function finishAnimations(): void {
+  for (const done of heldAnimations.pending.splice(0)) done?.(true);
+}
 export function withTiming<T>(value: T, _config?: unknown, done?: Done): T {
-  done?.(true);
+  ended(done);
   return value;
 }
 export function withSpring<T>(value: T, _config?: unknown, done?: Done): T {
-  done?.(true);
+  ended(done);
   return value;
 }
-export function cancelAnimation(): void {}
+export function cancelAnimation(): void {
+  for (const done of heldAnimations.pending.splice(0)) done?.(false);
+}
 /** A repeat ends where its animation ends: the mock jumps there. */
 export function withRepeat<T>(value: T): T {
   return value;
