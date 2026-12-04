@@ -11,6 +11,7 @@ import {
   useShoppingItems,
   useToday,
   withPantryAmount,
+  withPantrySwap,
   type PantryCheckRow,
   type PantryRecipe,
 } from '@housekeeping/api';
@@ -50,6 +51,7 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
+import { ArticleChoice } from '@/features/recurring/recurring-form';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import {
@@ -77,8 +79,9 @@ function rowNote(row: PantryCheckRow): string | undefined {
   return notes.length > 0 ? notes.join(', ') : undefined;
 }
 
+/** A swapped row keeps the key of the recipe's article, so its selection stays (REQ-016). */
 function rowKey(row: PantryCheckRow): string {
-  return row.articleId;
+  return row.swappedFrom?.articleId ?? row.articleId;
 }
 
 /**
@@ -95,7 +98,7 @@ function RowAmount(props: {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(row.amount);
   const [error, setError] = useState<string | undefined>();
-  const testID = `pc-row-${row.articleId}`;
+  const testID = `pc-row-${rowKey(row)}`;
 
   if (row.count !== undefined) {
     const count = row.count;
@@ -194,7 +197,7 @@ export interface PantryCheckSheetProps {
   onClose: () => void;
 }
 
-type Step = 'pick' | 'search' | 'check';
+type Step = 'pick' | 'search' | 'check' | 'swap';
 
 /**
  * "Auf die Einkaufsliste" in one large window with two steps: "Was soll auf die Liste?" and the
@@ -235,11 +238,19 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   // the portions it was opened with; the amounts follow at once.
   const single = props.recipes?.length === 1 ? props.recipes[0] : undefined;
   const [people, setPeople] = useState(single?.portions ?? 1);
+  // "Zutat tauschen" (spec 0025, REQ-016): the row being swapped, by its key.
+  const [swapping, setSwapping] = useState<string | undefined>();
+  // Other portions or variants keep what was swapped.
+  const keepSwaps = (found: PantryCheckRow[]) =>
+    found.map((row) => {
+      const before = rows.find((candidate) => rowKey(candidate) === row.articleId);
+      return before?.swappedFrom ? withPantrySwap(row, before.articleId) : row;
+    });
   const changePeople = (value: number) => {
     if (!single) return;
     const next = Math.max(1, value);
     setPeople(next);
-    setRows(pantryCheckRows([], [pantryRecipeFor(single, next)]));
+    setRows(keepSwaps(pantryCheckRows([], [pantryRecipeFor(single, next)])));
   };
   const [kept, setKept] = useState<Set<string>>(() => defaultKept(rows));
   // Spec 0076, REQ-011: a recipe with variants has a counter per variant instead, like
@@ -256,7 +267,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
       next.portions > 0 ? pantryCheckRows([], [splitPantryRecipe(single.recipeId, next)]) : [];
     // What was deselected stays so; what another variant adds starts like in a new window.
     const known = new Set(rows.map(rowKey));
-    setRows(found);
+    setRows(keepSwaps(found));
     setKept(
       new Set(
         found
@@ -345,6 +356,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     setKept(nextKept);
   };
 
+  const swapTo = (articleId: Id) => {
+    setRows((current) =>
+      current.map((row) => (rowKey(row) === swapping ? withPantrySwap(row, articleId) : row)),
+    );
+    setStep('check');
+  };
+
   const apply = () => {
     const restore = snapshot();
     const count = addPlannedToList(rows.filter((row) => kept.has(rowKey(row))));
@@ -380,6 +398,45 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         }
       >
         <RecipeSearch onChoose={chooseRecipe} />
+      </Sheet>
+    );
+  }
+
+  const swapped = rows.find((row) => rowKey(row) === swapping);
+  if (step === 'swap' && swapped) {
+    const original = swapped.swappedFrom;
+    return (
+      <Sheet
+        visible
+        onClose={props.onClose}
+        title="Zutat tauschen"
+        testID="pantry-check-sheet"
+        size="l"
+        actions={{
+          cancel: {
+            label: 'Zurück',
+            icon: 'chevron-left',
+            onPress: () => setStep('check'),
+            testID: 'pc-swap-back',
+          },
+        }}
+      >
+        <Text variant="small" color="muted" style={{ marginBottom: 12 }} testID="pc-swap-what">
+          {`„${swapped.name}“ für ${swapped.sources.join(' · ')}. Gilt nur für diesen Einkauf, das Rezept bleibt.`}
+        </Text>
+        {original ? (
+          <View style={{ marginBottom: 12 }}>
+            <List>
+              <ListRow
+                title={`Wie im Rezept: ${original.name}`}
+                leading={<Icon name="undo" size={20} color="muted" />}
+                onPress={() => swapTo(original.articleId)}
+                testID="pc-swap-original"
+              />
+            </List>
+          </View>
+        ) : null}
+        <ArticleChoice onChosen={swapTo} disabled={online.disabled} testID="pc-swap-article" />
       </Sheet>
     );
   }
@@ -446,10 +503,12 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const needed = rows.filter((row) => !row.isPantry);
   const pantry = rows.filter((row) => row.isPantry);
   const renderRow = (row: PantryCheckRow) => {
-    const isKept = kept.has(rowKey(row));
+    const key = rowKey(row);
+    const isKept = kept.has(key);
+    const instead = row.swappedFrom ? `statt ${row.swappedFrom.name}` : '';
     return (
       <ListRow
-        key={rowKey(row)}
+        key={key}
         title={row.name}
         note={rowNote(row)}
         // Selected reads as normal text with a tick; deselected ("haben wir") is faded and struck
@@ -457,6 +516,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         strike={!isKept}
         // A pack ("1×") says what the recipes need, so "Für N Personen" shows (spec 0037, AC-020).
         subtitle={[
+          instead,
           row.recipeAmount
             ? `${row.recipeAmount} für ${row.sources.join(' · ')}`
             : row.sources.join(' · '),
@@ -469,22 +529,35 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         onPress={() => toggleRow(row)}
         leading={<CheckboxMark checked={isKept} />}
         controls={
-          <RowAmount
-            row={row}
-            kept={isKept}
-            onChange={(changed) =>
-              setRows((current) =>
-                current.map((candidate) =>
-                  rowKey(candidate) === rowKey(changed) ? changed : candidate,
-                ),
-              )
-            }
-          />
+          // One small swap per row (spec 0025, REQ-016); the amount stays at the edge.
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <IconButton
+              icon="arrow-left-right"
+              size={44}
+              label={`${row.name} tauschen`}
+              onPress={() => {
+                setSwapping(key);
+                setStep('swap');
+              }}
+              testID={`pc-row-${key}-swap`}
+            />
+            <RowAmount
+              row={row}
+              kept={isKept}
+              onChange={(changed) =>
+                setRows((current) =>
+                  current.map((candidate) =>
+                    rowKey(candidate) === rowKey(changed) ? changed : candidate,
+                  ),
+                )
+              }
+            />
+          </View>
         }
-        accessibilityLabel={`${row.name}${row.amount ? ` ${row.amount}` : ''}, ${
-          isKept ? 'kommt auf die Liste' : 'haben wir'
-        }`}
-        testID={`pc-row-${row.articleId}`}
+        accessibilityLabel={`${row.name}${instead ? ` ${instead}` : ''}${
+          row.amount ? ` ${row.amount}` : ''
+        }, ${isKept ? 'kommt auf die Liste' : 'haben wir'}`}
+        testID={`pc-row-${key}`}
       />
     );
   };
