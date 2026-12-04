@@ -16,16 +16,23 @@ import {
 
 let household: { id: string; name: string };
 test.beforeEach(async ({ page }) => {
+  made = 0;
   const name = `Zutaten ${unique()}`;
   household = { id: await createTestHousehold(name), name };
   await openInHousehold(page, household);
 });
 test.afterEach(() => deleteTestHousehold(household.id));
 
+let made = 0;
+
 async function newRecipe(page: Page, title: string, ingredients?: string): Promise<void> {
   await page.goto('/rezepte');
+  // The list is there once the recipes of the household have come from the cache; a title typed
+  // before that can go with the screen's first render.
+  await expect(tid(page, made === 0 ? 'recipes-empty' : 'recipe-count')).toBeVisible();
   await tid(page, 'recipe-new').click();
   await tid(page, 'new-recipe-title').fill(title);
+  await expect(tid(page, 'new-recipe-title')).toHaveValue(title);
   if (ingredients) {
     await tid(page, 'new-recipe-open-ingredients').click();
     await tid(page, 'new-recipe-ingredients').fill(ingredients);
@@ -33,6 +40,7 @@ async function newRecipe(page: Page, title: string, ingredients?: string): Promi
   }
   await tid(page, 'new-recipe-save').click();
   await expect(tid(page, 'recipe-title')).toHaveText(title);
+  made += 1;
 }
 
 test('a recipe with one ingredient reads "1 Zutat"; the window keeps its height while searching', async ({
