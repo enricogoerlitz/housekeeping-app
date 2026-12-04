@@ -691,3 +691,50 @@ Spec 0029, AC-004), `rundgang-bedienung` 25/25, `rundgang-agent-haenger-0075` 22
 Handy und 900 px über „Nach unten“ und dem Feld, Desktop unten rechts neben dem Chat. Das Wischen vom Rand selbst ließ
 sich im Simulator nicht auslösen (synthetische Berührungen starten die Geste von iOS nicht); Safari dort hat die
 Navigation API (Version 27.2). Am iPhone prüft Enrico.
+
+## Nachtrag (04.12.2026): Unterstreichen, Aufklappen, Fußnoten
+
+Enrico ließ sich vom Agent ein Markdown-Tutorial schreiben: „Unterstreichen scheint nicht zu gehen → wäre nices
+Feature“, „details / aufklappbare Bereiche (absolut nice to have, nicht Pflicht wenn großer Aufwand)“, „Fußnoten (auch
+keine Pflicht)“ und „ER-Diagramm geht nicht, brauchen wir aber definitiv nicht!!! … Es soll sehr performant sein,
+deswegen die drei Punkte nur einbauen, wenn's keinen Overhead erzeugt!“ Entscheidung 13 gilt für Fußnoten nicht mehr.
+
+**REQ-025 — Unterstreichen, Aufklappen, Fußnoten.** `answerBlocks` erkennt drei weitere Zeichen des Modells; kein HTML
+erreicht je die Seite, alles andere HTML bleibt Text (AC-049). Keine neue Abhängigkeit, keine Diagramme. Nur online, wie
+die Nachrichten.
+
+- AC-081: Angenommen eine Antwort mit `Das ist <u>wichtig</u>` · Wenn sie da ist · Dann ist „wichtig“ unterstrichen
+  (auch fett, in Tabellen, Überschriften), `<U>`, `<u class=…>`, `<b>` und ein `<u>` ohne Ende bleiben Text, und in Code
+  wird nichts davon gelesen
+- AC-082: Angenommen `<details><summary>Das Geheimrezept</summary> … </details>` · Wenn die Antwort da ist · Dann steht
+  „Das Geheimrezept“ als Knopf mit Pfeil, zugeklappt (`aria-expanded="false"`); ein Tipp zeigt den Inhalt als Markdown,
+  ein zweiter klappt ihn zu; ohne `</details>` bleibt alles Text, nichts stürzt ab
+- AC-083: Angenommen `Eiweiß[^1]` und `[^1]: Etwa 9 g je 100 g.` · Wenn die Antwort da ist · Dann steht hinter
+  „Eiweiß“ ein kleines „¹“ und am Ende der Antwort, abgesetzt durch eine Linie, „1. Etwa 9 g je 100 g.“; `[^9]` ohne Text
+  bleibt „[^9]“
+- AC-084: Angenommen die Antwort wird noch geschrieben · Wenn `<u>`, `<details>`, `<summary>` oder `[^1]` halb da ist ·
+  Dann steht keins davon roh im Text, und die fertige Antwort sieht aus wie die geschriebene am Ende
+
+**Entscheidungen**
+
+28. Kein Plugin von `marked`: `<u>` und `</u>` kommen dort schon als eigene Zeichen, `<details>` als HTML-Block. Wir
+    lesen nur diese, mit genau dieser Schreibweise. Nur Antworten mit den Zeichen tun mehr; die Fußnoten werden nur
+    durchgezählt, wenn die Antwort eine Fußnote hat. Gemessen (`tmp/agent-markdown/bench.ts`, 5,2 KB Tutorial, Median
+    von 7 × 1.500 Läufen, develop gegen Branch): ohne die drei Zeichen 225–239 µs gegen 229–236 µs, also gleich; mit
+    ihnen 259–272 µs gegen 287–294 µs, das Mehr ist der wirklich gezeigte Inhalt (aufklappbarer Teil, Fußnoten).
+29. Fußnoten zählen in der Reihenfolge, in der der Text sie zuerst nennt, wie auf GitHub; die Ziffer ist eine
+    Unicode-Hochzahl („¹“) in der leisen Textfarbe, ohne Sprung zur Fußnote. Eine Fußnote, die der Text nie nennt, steht
+    trotzdem in der Liste (geht nicht verloren). Während des Schreibens gilt jede `[^…]` als Fußnote, ihr Text kommt erst
+    am Ende.
+30. Der aufklappbare Teil ist ein eigener Baustein `TextDetails` in `packages/ui` (wie `Disclosure`, aber mit freiem
+    Kopf aus Text-Spans). Ohne `<summary>` heißt er „Details“ wie im Browser. Er beginnt zugeklappt, auch beim erneuten
+    Laden des Chats.
+
+- [x] 16. Unterstreichen, Aufklappen, Fußnoten (AC-081 – AC-084), samt einer Zeile in `household-agent.md`
+
+**Nachweis (04.12.2026).** Rot zuerst: `answer-blocks.test.ts` 6 von 7 neuen Fällen rot (AC-081 – AC-084; „kaputtes
+`<details>` bleibt Text“ war schon grün), `text-details.test.tsx` rot (Baustein fehlte). Danach `pnpm check` grün (20
+Tasks), `node scripts/with-env.mjs pnpm build:web` grün, `rundgang-agent-antworttext-0075` mit dem neuen Fall 10/10
+(`E2E_SKIP_RESET=1 pnpm e2e … --project=phone`). Angesehen am Dev-Server mit gefälschter Antwort am Handy (390×844)
+und Desktop (1440×900), hell und dunkel, zu- und aufgeklappt: kein rohes Zeichen, Code bleibt roh, `[^9]` bleibt Text.
+Messung siehe Entscheidung 28. Am iPhone (installierte App) prüft Enrico das Aufklappen und die Hochzahlen.
