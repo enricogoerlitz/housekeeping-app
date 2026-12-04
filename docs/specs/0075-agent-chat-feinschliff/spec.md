@@ -731,3 +731,10 @@ die Nachrichten.
     Laden des Chats.
 
 - [x] 16. Unterstreichen, Aufklappen, Fußnoten (AC-081 – AC-084), samt einer Zeile in `household-agent.md`
+
+**Nachweis (04.12.2026).** Rot zuerst: `answer-blocks.test.ts` 6 von 7 neuen Fällen rot (AC-081 – AC-084; „kaputtes
+`<details>` bleibt Text“ war schon grün), `text-details.test.tsx` rot (Baustein fehlte). Danach `pnpm check` grün (20
+Tasks), `node scripts/with-env.mjs pnpm build:web` grün, `rundgang-agent-antworttext-0075` mit dem neuen Fall 10/10
+(`E2E_SKIP_RESET=1 pnpm e2e … --project=phone`). Angesehen am Dev-Server mit gefälschter Antwort am Handy (390×844)
+und Desktop (1440×900), hell und dunkel, zu- und aufgeklappt: kein rohes Zeichen, Code bleibt roh, `[^9]` bleibt Text.
+Messung siehe Entscheidung 28. Am iPhone (installierte App) prüft Enrico das Aufklappen und die Hochzahlen.
