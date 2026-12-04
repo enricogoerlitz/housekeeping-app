@@ -106,8 +106,23 @@ const forPage: TabInterpolator = ({ current }) => ({
     ],
   },
 });
-/** A tab of the tab bar stays still: it is shown at once, and a page slides in over it. */
-const forStill: TabInterpolator = () => ({ sceneStyle: {} });
+/**
+ * A tab of the tab bar stays still: it is shown at once, and a page slides in over it. On the web
+ * the tab navigator keeps every tab opened before laid out (react-native-screens hides inactive
+ * screens only on iOS and Android), all below the focused one at the same level; while a page
+ * slid in, the one latest in the tab order showed through instead of the tab left behind ("Liste"
+ * under "Verwalten" and the agent, Enrico 04.12.). A tab outside the change rests at exactly ±1,
+ * the tab left behind and the one opened move in between: only those two are drawn.
+ */
+const forStill: TabInterpolator = ({ current }) => ({
+  sceneStyle: {
+    opacity: current.progress.interpolate({
+      inputRange: [-1, -0.9999, 0.9999, 1],
+      outputRange: [0, 1, 1, 0],
+      extrapolate: 'clamp',
+    }),
+  },
+});
 
 /** The options of a tab on a phone on the web: `page` for one outside the tab bar. */
 export function phoneTabOptions(reducedMotion: boolean, page: boolean): TabOptions {
