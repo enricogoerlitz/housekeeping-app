@@ -256,3 +256,41 @@ Pizzen mit Rucola und etwas dazu folgen.
 - Echter Lauf lokal: 313 Einträge in zwei Durchgängen (1,9 s und 0,7 s), 25.408 Token; „Enrico & Nadja“ 33 von 33.
   Gesamtkosten der Entwicklung rund 30.000 Token, **0,4 Cent**.
 - Textbau und Hash für 313 Einträge: 4 ms.
+
+## Nachtrag (04.12.2026): Weiterblättern in der Suche
+
+**Quelle:** Enricos Frage vom 04.12.: Der Agent soll sich zu derselben Frage die nächsten zehn Treffer holen können, damit er
+bei Kombinationen mehr Auswahl hat.
+
+**REQ-006 — Weiterblättern.** `search_household` nimmt `offset` (0 bis 60, Standard 0). Dieselbe `query` mit denselben
+Filtern und `offset = next_offset` bringt die nächsten Treffer derselben Rangfolge; die Antwort nennt `total`, `offset` und
+`next_offset` (`null`, wenn nichts mehr kommt), wie die `list_`-Werkzeuge. `limit` bleibt höchstens 30 je Aufruf; die
+Rangfolge hat wie bisher höchstens 60 Treffer. Die Datenbank ändert sich nicht: `search_by_meaning` liefert schon alle
+Ähnlichkeiten des Haushalts (höchstens 5.000), Rangfolge und Seite entstehen in `agent-household-search.ts`. Die Anweisung
+sagt: Reichen die Treffer nicht, die nächste Seite derselben Suche holen statt vager neu zu suchen. Offline: wie REQ-001
+(der Agent ist nur online).
+
+- AC-016: Angenommen 25 passende Aktivitäten · Wenn der Agent „Ausflug“ sucht und dann mit `offset: 10` und `offset: 20`
+  weiterblättert · Dann kommen 10, 10 und 5 Treffer, keiner doppelt, `next_offset` 10, 20 und `null`
+- AC-017: Angenommen dieselbe Suche · Wenn die zweite Seite kommt · Dann steht im Verlauf „Sucht in euren Daten · „Ausflug“ ·
+  Aktivitäten · 10 weitere von 25“ und im geöffneten Schritt „Treffer 11–20 von 25“; die erste Seite zeigt wie bisher
+  „25 Treffer“ (mit „Treffer 1–10 von 25“), ein gespeicherter Chat zeigt dasselbe
+- AC-018: Angenommen `offset: 40` bei 25 Treffern, `offset` als Text, Bruch, negativ oder über 60 · Wenn der Agent sucht ·
+  Dann kommt eine leere Seite mit `next_offset: null`, Text und Bruch werden abgelehnt, negativ gilt als 0, über 60 als 60
+
+**Risiken**
+
+| Risiko                                    | Gegenmaßnahme                                                                                                                                                                                | Test                    |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Seite zeigt fremden Haushalt              | unverändert: Haushalt aus dem Chat, nie vom Modell; Zeilen und RPC als Person                                                                                                                | `search.test.ts` AC-016 |
+| Schleife durch Weiterblättern             | höchstens 5 Werkzeugrunden je Antwort (`MAX_TOOL_ROUNDS`), `offset` höchstens 60                                                                                                             | AC-018                  |
+| Rangfolge verschiebt sich zwischen Seiten | Ähnlichkeit auf 4 Stellen gerundet, Gleichstand nach Name; bettet das Nachziehen zwischen zwei Seiten neu ein, kann ein Treffer doppelt kommen oder fehlen. Hingenommen: der Agent sieht IDs | —                       |
+
+Keine Tagesgrenze, keine neue Migration, keine neue Funktion.
+
+- [x] 6. `offset` in Werkzeug, YAML und Anweisung; Schritt zählt Seiten (AC-016–AC-018)
+
+**Nachweis (04.12.2026):** AC-016–AC-018 in `agent-household-search.test.ts` (4 Tests, zuerst rot: 4 von 18 fehlgeschlagen),
+AC-016 durch die Edge Function in `ai-agent/search.test.ts` (zuerst rot gegen den alten Kern); YAML-Abgleich
+`foundry/src/run.test.ts` grün; `pnpm format && pnpm check` und `pnpm build:web` grün. Mit dem echten Modell erst nach dem
+Ausrollen des Agents (Pipeline) prüfbar.

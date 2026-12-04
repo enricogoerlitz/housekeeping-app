@@ -1162,8 +1162,8 @@ definition:
       description: 'Sucht in Rezepten, Sammlungen, Restaurants und Aktivitäten des Haushalts nach
         Bedeutung und Wörtern zugleich: findet „Lasagne“ zu „Gemüselasagne“, versteht „was Frisches“
         oder „aktiv und draußen“ und verzeiht Tippfehler. Je Treffer: ID, Titel, Kerndaten, Sterne
-        je Person, Favorit von, zuletzt am (null = nie), wie oft. Für vollständige Listen und
-        Zählungen die list_-Werkzeuge nehmen.'
+        je Person, Favorit von, zuletzt am (null = nie), wie oft. Seitenweise: next_offset zeigt
+        die nächste Seite. Für vollständige Listen und Zählungen die list_-Werkzeuge nehmen.'
       strict: true
       parameters:
         type: object
@@ -1173,6 +1173,7 @@ definition:
           - kinds
           - sort
           - limit
+          - offset
           - not_since
           - favorite
           - course
@@ -1221,6 +1222,15 @@ definition:
             description: Treffer (Standard 10)
             minimum: 1
             maximum: 30
+          offset:
+            type:
+              - integer
+              - 'null'
+            description:
+              'ab Treffer (0 = Anfang); die nächste Seite: dieselbe query, dieselben Filter, offset =
+              next_offset'
+            minimum: 0
+            maximum: 60
           not_since:
             type:
               - string
