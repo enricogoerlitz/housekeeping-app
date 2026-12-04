@@ -9,7 +9,7 @@ import {
 } from '@housekeeping/core';
 import {
   DragBadge,
-  SwipeArea,
+  TabSwipeArea,
   Text,
   space,
   toast,
@@ -19,11 +19,14 @@ import {
   useLiftedSource,
   useTheme,
   type DragSourceBinding,
+  type TabSwipe,
 } from '@housekeeping/ui';
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
+
+import { PeriodPreviewContext } from './calendar-scroll';
 
 // Dragging in the calendar (spec 0016, REQ-001 to REQ-004 and REQ-007): the targets and sources
 // the three views share. The session itself is the DragProvider of packages/ui around the
@@ -151,43 +154,30 @@ export function SlotTarget(props: {
   );
 }
 
-/** A lifted drag ends this long before a swipe may page again, so its release never pages. */
-const SWIPE_AFTER_DRAG_MS = 400;
-
 /**
- * The calendar body on phones (spec 0021, REQ-019): a sideways swipe pages like the arrows, left
- * to the next period, right to the previous one. While an entry or a trip hangs on the finger it
- * never pages (AC-048); a drag still begins only after holding (spec 0016), and a move sideways
- * before that is a swipe. Paging has no animation, so reduced motion needs nothing else.
+ * The calendar's grid on phones (spec 0021, REQ-019): a sideways swipe pages like the arrows, left
+ * to the next period, right to the previous one. The grid follows the finger with the neighbouring
+ * period beside it, and quick swipes each move one period (spec 0034, REQ-013), the same swipe as
+ * the view tabs around it. Full width, so the neighbour comes in from the screen's edge. While an
+ * entry or a trip hangs on the finger it never pages (AC-048); a drag still begins only after
+ * holding (spec 0016), and a move sideways before that is a swipe. Without `swipe` (wider
+ * screens) the grid keeps its own touch handling.
  */
-export function CalendarSwipe(props: {
-  enabled: boolean;
-  onSwipe: (step: 1 | -1) => void;
-  children?: ReactNode;
-}) {
-  const kind = useDraggedKind();
-  const lastDrag = useRef(0);
-  useEffect(() => {
-    if (kind !== null)
-      return () => {
-        lastDrag.current = Date.now();
-      };
-    return undefined;
-  }, [kind]);
-  // Wider screens keep their touch handling (and horizontal panning) untouched.
-  if (!props.enabled) return <>{props.children}</>;
+export function PeriodSwipe(props: { swipe: TabSwipe | undefined; children?: ReactNode }) {
+  const gutter = useTheme().shape.gutter;
+  if (!props.swipe) return <>{props.children}</>;
   return (
-    <SwipeArea
-      enabled={kind === null}
-      onSwipe={(step) => {
-        if (kind !== null || Date.now() - lastDrag.current < SWIPE_AFTER_DRAG_MS) return;
-        props.onSwipe(step);
-      }}
-      testID="calendar-swipe"
-    >
-      {props.children}
-    </SwipeArea>
+    <View testID="calendar-swipe">
+      <TabSwipeArea swipe={props.swipe} gutter={gutter}>
+        {props.children}
+      </TabSwipeArea>
+    </View>
   );
+}
+
+/** The neighbouring period beside the grid: it never scrolls the page it stands in. */
+export function PeriodPreview(props: { children?: ReactNode }) {
+  return <PeriodPreviewContext.Provider value>{props.children}</PeriodPreviewContext.Provider>;
 }
 
 /** "Vorgemerkt" as one target: the entry loses its day and keeps its Tageszeit (AC-013). */

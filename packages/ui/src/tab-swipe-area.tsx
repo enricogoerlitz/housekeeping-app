@@ -92,6 +92,12 @@ export function TabSwipeArea(props: {
   chrome?: ScreenChrome;
   /** Switched off for a while (the recipe page in its edit mode): the content stays mounted. */
   disabled?: boolean;
+  /**
+   * The page's side margin around an area inside the page (the calendar's grid, the overview's
+   * Tagesleiste; spec 0034, REQ-013): the area reaches to the screen's edges, so the neighbour
+   * comes in from there, and content and neighbour keep this margin inside.
+   */
+  gutter?: number;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -449,6 +455,7 @@ export function TabSwipeArea(props: {
     transform: [{ translateX: offset.get() }],
   }));
   const frame = props.frame ?? NO_FRAME;
+  const gutter = props.gutter ?? 0;
   const pane = (step: number, node: ReactNode) => {
     if (node === undefined) return null;
     return (
@@ -464,6 +471,7 @@ export function TabSwipeArea(props: {
           bottom: 0,
           left: step * paneWidth,
           width: paneWidth,
+          paddingHorizontal: gutter,
         }}
       >
         <TabPreviewContext.Provider value={frame}>{node}</TabPreviewContext.Provider>
@@ -475,14 +483,17 @@ export function TabSwipeArea(props: {
     // While a neighbour stands beside the content, nothing past the area's edges shows. The
     // finger is caught by this area, which stays: a swipe right after the one before lands where
     // the content was, on the neighbour gliding in, which takes no touch (Nachtrag 04.12.2026).
-    <View {...responder.handlers} style={{ flex: 1, overflow: showing ? 'hidden' : undefined }}>
+    <View
+      {...responder.handlers}
+      style={{ flex: 1, overflow: showing ? 'hidden' : undefined, marginHorizontal: -gutter }}
+    >
       <Animated.View
         onLayout={(event) => {
           const measured = Math.round(event.nativeEvent.layout.width) || screenWidth;
           width.set(measured);
           setPaneWidth(measured);
         }}
-        style={[{ flex: 1 }, style]}
+        style={[{ flex: 1, paddingHorizontal: gutter }, style]}
       >
         {props.children}
         {Object.entries(panes).map(([step, node]) => pane(Number(step), node))}

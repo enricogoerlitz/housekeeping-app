@@ -20,7 +20,8 @@ beim Einkaufen an, und ein Rezeptlink öffnet sich ohne leere Seite.
 
 - Kein Nachladen per Herunterziehen (Pull-to-Refresh): Änderungen kommen über den Sync von selbst
   (Enrico, Review 0003).
-- Keine neuen Wisch-Schwellen für bestehende Gesten; Zeitraum-Wischen im Kalender bleibt, wie es ist.
+- Keine neuen Wisch-Schwellen für bestehende Gesten; Zeitraum-Wischen im Kalender bleibt, wie es ist
+  (überholt durch den Nachtrag vom 04.12.2026 „Kalender und Tagesleiste wischen mit Nachbar“, REQ-013).
 - Keine Animationen am Desktop außer den bestehenden.
 
 ## Schon erledigt
@@ -297,6 +298,7 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün (26.11.); `/ui-verify`;
       iPhone-Abnahme durch Enrico in der Vorschau (offen)
 - [x] 11. Nachtrag 04.12.2026: schnell hintereinander wischen (AC-028, AC-029), Entscheidung 17
+- [x] 12. Nachtrag 04.12.2026: Kalender und Tagesleiste wischen mit Nachbar (AC-030–AC-034)
 
 ## Nachweis
 
@@ -397,3 +399,73 @@ ist) zuerst rot (Liste in 35–36 Bildern je Übergang), dann grün; dazu grün 
 `rundgang-agent-rahmen-0069`, am Desktop `rundgang-shell`. Einzelbilder (CDP-Screencast, 390 × 844 mit Touch, hell
 und dunkel; 1440 × 900) vorher und nachher in `tmp/navigation-aufblitzen/`. Nur am iPhone prüfbar: dasselbe in
 Safari der installierten App.
+
+## Nachtrag (04.12.2026): Kalender und Tagesleiste wischen mit Nachbar
+
+Enrico: „Wir können ja auch auf dem Handy im Kalender (Woche, Monat, Jahr) in die nächste Woche/Monat/Jahr wischen →
+können wir auch hier einführen, dass man beim Wischen die nächste/letzte Woche/Monat/Jahr schon sieht? Also dasselbe
+Verhalten wie beim Wischen in Rezepten, in der Übersicht auf den nächsten Tag und so. Ist einfach schöner! Auch hier
+schnell wischen können!“ Dazu (Koordinator, 04.12.): die Tagesleiste der Übersicht wischt ebenso wochenweise.
+
+**REQ-013 — Kalender: Zeitraum wischen mit Nachbar.** Im Raster von Woche, Monat und Jahr (im Jahr nur die zwölf
+Monate, REQ-006) folgt das Raster dem Finger, daneben steht schon die nächste bzw. vorige Woche, der Monat oder das
+Jahr; Loslassen über der Schwelle setzt den neuen Zeitraum fest, darunter federt es zurück. Ein Wisch = ein Zeitraum,
+schnell hintereinander zählt jeder Wisch (REQ-012). Ein gehaltener Eintrag oder eine gezogene Reise (Spec 0016)
+blättert nie, senkrechtes Scrollen bleibt Scrollen. Desktop unverändert (dort kein Wischen). Offline: offline
+vollständig.
+
+- AC-030: Angenommen Handy, Kalender „Woche“ (ebenso „Monat“, „Jahr“) · Wenn ich im Raster sechsmal schnell
+  hintereinander nach links wische · Dann steht die sechste Woche (der sechste Monat, das sechste Jahr) danach da, und
+  die Ansicht bleibt
+- AC-031: Angenommen Handy, Kalender „Monat Dezember“ · Wenn ich im Raster halb nach links wische und halte · Dann
+  steht rechts daneben schon der Januar, und beim Loslassen ist „Januar“ da, die Ansicht bleibt „Monat“
+- AC-032: Angenommen Handy, Kalender „Woche“ · Wenn ich im Raster nach oben wische · Dann scrollt die Seite, die Woche
+  bleibt und kein Nachbar erscheint
+
+**REQ-014 — Übersicht: Tagesleiste wischen mit Nachbar.** Auf dem Handy wechselt Wischen auf der Tagesleiste die
+sieben Tage wie ‹ ›; daneben stehen beim Wischen schon die nächsten bzw. vorigen sieben Tage. Ein Wisch = sieben Tage,
+schnell hintereinander zählt jeder. Der Tag darunter wischt weiter tageweise (REQ-005); keine der beiden Flächen
+nimmt der anderen den Finger. Offline: offline vollständig.
+
+- AC-033: Angenommen Handy, Übersicht „heute“ · Wenn ich auf der Tagesleiste sechsmal schnell nach links wische ·
+  Dann ist der Tag sechs Wochen nach heute gewählt
+- AC-034: Angenommen dasselbe · Wenn ich auf der Tagesleiste halb nach links wische und halte · Dann stehen rechts
+  daneben die nächsten sieben Tage, der Tag darunter zeigt keinen Nachbarn; beim Loslassen ist der Tag eine Woche
+  später gewählt
+
+Entscheidungen:
+
+18. Ein Wisch-Baustein, kein zweiter: Das Raster liegt in einer eigenen `TabSwipeArea` (jetzt aus `packages/ui`
+    exportiert) innerhalb der Wisch-Fläche der Ansichten; die innere nimmt den Finger zuerst (wie vorher
+    `CalendarSwipe`). Ihre drei „Tabs“ sind voriger, gezeigter und nächster Zeitraum (`tabSwipe`, Schlüssel = Beginn
+    des Zeitraums, wie die Tage der Übersicht); der Nachbar ist dasselbe Raster für den Nachbar-Zeitraum, ohne
+    gewählten Tag. `CalendarSwipe` (Blättern ohne Bewegung, 400 ms Sperre nach einem Ziehen) entfällt; ein Ziehen
+    sperrt das Wischen über den `DragContext` wie bei den Ansichten.
+19. Volle Breite: Eine Wisch-Fläche innerhalb der Seite (`TabSwipeArea`, neue Angabe `gutter`) reicht bis an die
+    Bildschirmränder, Inhalt und Nachbar behalten innen den Seitenrand; sonst würde das Raster 16 pt vor dem Rand
+    abgeschnitten.
+20. Scroll-Lage: Ein per Wisch erreichter Zeitraum bleibt in der Scroll-Lage stehen, in der er neben dem Raster stand
+    (Woche und Jahr rollten bisher beim Blättern an den Anfang; sonst spränge die Seite nach dem Festsetzen). ‹ ›,
+    „Heute“ und der Wechsel der Ansicht rollen wie bisher (Spec 0021, REQ-004). Der Nachbar rollt nie
+    (`PeriodPreviewContext`).
+21. Ablageziele im Bild eines Nachbarn melden sich nicht an (`useDropTarget`): im Monat teilen sich Nachbar und Raster
+    die Randwoche, ihr Ziel hätte das der Seite ersetzt und beim Verschwinden mitgenommen.
+22. Tagesleiste: Ein Wisch verschiebt den gewählten Tag um sieben Tage wie ‹ › (gleicher Wochentag); die Leiste zeigt
+    dann den Abschnitt dieses Tages und der Tag darunter folgt. Der Schlüssel der Fläche ist der Beginn des
+    Abschnitts, ein Tageswisch darunter innerhalb des Abschnitts bewegt die Leiste also nicht.
+
+Nachweis:
+
+- Tests rot gezeigt, dann grün: e2e `rundgang-kalender-wischen-0034.spec.ts` (AC-030 vorher rot: Woche 6 Wische →
+  Ansicht „Jahr“, Monat 5 von 6, Jahr 3 von 6; AC-031 vorher rot: kein Nachbar; AC-032 vorher wie nachher grün) und
+  `rundgang-tagesleiste-wischen-0034.spec.ts` (AC-033, AC-034 vorher rot: kein Wischen), beide am Handy gegen den
+  Produktions-Build (`E2E_SKIP_RESET=1`); `tab-swipe-area.test.tsx` (`gutter`), `drag-drop.test.tsx` (Ziel im
+  Nachbarn).
+- Messung (`tmp/kalender-wischen/probe.mjs`, Produktions-Build, Playwright 390 × 844 mit Touch, CPU vierfach
+  gedrosselt, 10 Wische je ~100 ms Bewegung und 60 ms Pause): Woche vorher 10, nachher 10; Monat 10 → 10; Jahr
+  8 → 10; Tagesleiste 0 → 10 Wochen. Ohne Pause zwischen den Wischen: Woche 6 → 10, Monat 8 → 10, Jahr 5 → 10,
+  Tagesleiste 0 → 10. Lange Aufgaben (gedrosselt) Jahr vorher 16 (2,3 s, längste 217 ms), nachher 21 (3,1 s, längste
+  250 ms): zwei Jahresraster gleichzeitig; Woche 5 → 9 (0,3 → 0,7 s).
+- Ziehen eines Eintrags (Lasagne halten, seitlich ziehen, abbrechen): Ziehen läuft, kein Blättern, kein Nachbar, vorher
+  wie nachher. Desktop 1440 × 900 (Übersicht, Woche, Monat, Jahr) und Handy in Ruhe: Bildschirmfotos vorher und nachher
+  pixelgleich.

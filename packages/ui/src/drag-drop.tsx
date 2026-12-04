@@ -36,6 +36,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { DragContext, measureNode, useDragController } from './drag-context';
+import { useTabPreview } from './tab-preview';
 import {
   badgeTop,
   createDragController,
@@ -563,7 +564,9 @@ export interface DropTargetState {
 
 /**
  * Registers a View as a drop target under `id` (a grid: its days via `grid.cellId`). It is
- * measured only when an entry lifts, after a page turned and after scrolling along.
+ * measured only when an entry lifts, after a page turned and after scrolling along. In the picture
+ * of a neighbour beside a swipe (spec 0034, REQ-013) it is none: that picture takes no touch, and
+ * the same day there would replace the page's own target and take it along when it leaves.
  */
 export function useDropTarget(
   id: string,
@@ -575,7 +578,8 @@ export function useDropTarget(
   useLayoutEffect(() => {
     grid.current = options.grid;
   });
-  const disabled = options.disabled === true;
+  const preview = useTabPreview();
+  const disabled = options.disabled === true || preview;
   useLayoutEffect(() => {
     if (disabled) return undefined;
     return controller.register(id, {

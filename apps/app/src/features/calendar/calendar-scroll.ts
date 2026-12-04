@@ -1,5 +1,5 @@
 import { useTabPreview } from '@housekeeping/ui';
-import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef } from 'react';
 import { Platform, type HostInstance } from 'react-native';
 
 // Phones and scrolling tablets open week and year at today (spec 0021, REQ-004): the page scrolls
@@ -35,10 +35,18 @@ function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boole
 }
 
 /**
+ * Set around the neighbouring week, month or year drawn beside the grid during a swipe (spec 0034,
+ * REQ-013). It stands in the page's own scroller, so it never scrolls.
+ */
+export const PeriodPreviewContext = createContext(false);
+
+/**
  * Nodes by key and a scroll to `target` on mount and whenever `request` or `period` changes: the
  * first key means the start of the page. `request` changes on a change of view, paging and
  * „Heute“; the address may follow a moment later, so the shown `period` counts too. Choosing a
- * day changes neither, so the year stays where it is while the day window opens.
+ * day changes neither, so the year stays where it is while the day window opens. `keep`: a
+ * period reached by swiping stays at the page's scroll position, where it stood beside the grid
+ * (spec 0034, REQ-013).
  */
 export function useScrollTo<K>(options: {
   enabled: boolean;
@@ -46,11 +54,13 @@ export function useScrollTo<K>(options: {
   period: string;
   target: K;
   first: K;
+  keep: boolean;
 }): (key: K, node: HostInstance | null) => void {
   const nodes = useRef(new Map<K, HostInstance>());
   const preview = useTabPreview();
+  const beside = useContext(PeriodPreviewContext);
   const scroll = useEffectEvent(() => {
-    if (!options.enabled) return;
+    if (!options.enabled || options.keep || beside) return;
     scrollPageTo(nodes.current.get(options.target), options.target === options.first, preview);
   });
   useEffect(() => {
