@@ -88,6 +88,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0079](0079-besuche-bewerten/spec.md)                       | Jeden Besuch bewerten                                                  | freigegeben |
 | [0080](0080-urlaub-und-reise/spec.md)                       | Urlaub und Reise                                                       | freigegeben |
 | [0081](0081-jahresrueckblick/spec.md)                       | Jahresrückblick                                                        | entwurf     |
+| [0082](0082-feinschliff-nach-2026-12-2/spec.md)             | Feinschliff nach 2026.12.2: Übersicht, Kalender, KI-Chat               | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
