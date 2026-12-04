@@ -214,10 +214,14 @@ war, dem Grund statt eigener Sterne. Die Regel, wer bewerten darf, bleibt (AC-00
 - AC-017: Angenommen nur Nadja war dabei · Wenn Enrico den Eintrag öffnet · Dann steht unter „Wie war’s?“ „Bewerten
   kann, wer dabei war – trag dich unter „Wer isst mit?“ ein.“ (bei Aktivitäten „Wer ist dabei?“), ohne eigene Sterne
 
-**OFFEN:** Damit Enrico in der Vorschau auch die Beispieldaten bewerten kann, müsste `scripts/preview-invites.mjs` die
-Eingeladenen in „Wer isst mit?“ der Beispiel-Einträge eintragen (Pipeline, nicht in diesem Nachtrag). Bis dahin: sich im
-Eintrag unter „Wer isst mit?“ eintragen, „Fertig“, dann bewerten.
+**Vorschau (entschieden 04.12., Koordination):** `scripts/preview-invites.mjs` trägt die Eingeladenen in „Wer isst
+mit?“/„Wer ist dabei?“ der Beispiel-Einträge und -Serien von „Enrico & Nadja“ ein, wie die Beispiel-Mitglieder: ein
+Trigger der Vorschau-Datenbank für alle, die danach beitreten, und sofort für alle, die schon Mitglied sind. Eine leere
+Liste („alle“) bleibt leer, niemand steht doppelt, ein zweiter Lauf ersetzt den Trigger. Nur in der Vorschau
+(`preview.yml`), keine Migration, nichts in Produktion.
 
 **Nachweis (04.12.):** `visit-ratings.test.ts` (AC-017) und `rundgang-kalender-bewerten-0079.spec.ts` (AC-017) zuerst rot
 (Abschnitt fehlte), dann grün auf phone und desktop; AC-016 war schon auf develop grün. `rundgang-besuche-0079.spec.ts`
-grün, `pnpm check` grün.
+grün, `pnpm check` grün. Vorschau: `preview-invites.test.mjs` zuerst rot (3), dann grün; das SQL lokal in einer
+Transaktion mit `rollback` ausgeführt: ein später beitretendes Mitglied steht danach in allen 34 Beispiel-Einträgen mit
+Essern (9 Aktivitäten, 16 Rezepte, 8 Restaurants, 1 Reste), ein zweiter Lauf ändert nichts.
