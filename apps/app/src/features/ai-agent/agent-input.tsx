@@ -348,6 +348,15 @@ export function AgentInput(props: AgentInputProps) {
             setMarked({ query: slash.query, at: next });
             return;
           }
+          // AC-065: Return takes the marked command; on the phone Return otherwise makes a new
+          // line (AC-022 of spec 0069), which left "/rest" and a line break in the field.
+          const typed = event.nativeEvent as { shiftKey?: boolean; isComposing?: boolean };
+          const chosen = matches[at];
+          if (menu && chosen && key === 'Enter' && !typed.shiftKey && !typed.isComposing) {
+            event.preventDefault();
+            chosen.choose();
+            return;
+          }
           if (key !== 'Backspace') return;
           // The search stands last, right before the text.
           if (props.search && selection.start === 0 && selection.end === 0) {
