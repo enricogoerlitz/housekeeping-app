@@ -307,21 +307,26 @@ function ErlebenView() {
     </View>
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
-  // the content, as it was left (spec 0034, REQ-007).
-  const swipe = tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
-    <PagePreview
-      page="rezepte"
-      params={{
-        ...params,
-        ...viewParams(next),
-        fenster: undefined,
-        link: undefined,
-        name: undefined,
-      }}
-    >
-      <RecipesScreen />
-    </PagePreview>
-  ));
+  // the content, as it was left (spec 0034, REQ-007). Each view is a page of its own, so quick
+  // swipes move along the views beside it and the view changes once it stands still (spec 0034,
+  // Nachtrag 04.12.2026).
+  const swipe = {
+    replaces: true,
+    ...tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
+      <PagePreview
+        page="rezepte"
+        params={{
+          ...params,
+          ...viewParams(next),
+          fenster: undefined,
+          link: undefined,
+          name: undefined,
+        }}
+      >
+        <RecipesScreen />
+      </PagePreview>
+    )),
+  };
 
   const wordSearch = useFilterWordSearch({
     query,
