@@ -35,6 +35,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
+import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
@@ -309,7 +310,16 @@ export function TodayMeals(props: TodayMealsProps) {
       {routeFor ? (
         <RouteSheet restaurant={routeFor} visible onClose={() => setRouteFor(undefined)} />
       ) : null}
-      {entryFor ? (
+      {entryFor?.series ? (
+        // Spec 0082, REQ-003: a Termin of a series is no plan entry; it opens its own window, as
+        // in the calendar (spec 0041), where it is also rated (spec 0079, AC-015).
+        <SeriesOccurrenceSheet
+          key={entryFor.id}
+          seriesId={entryFor.series.seriesId}
+          on={entryFor.series.on}
+          onClose={() => setEntryFor(undefined)}
+        />
+      ) : entryFor ? (
         <EntrySheet
           key={entryFor.id}
           entryId={entryFor.id}

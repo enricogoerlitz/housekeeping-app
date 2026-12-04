@@ -129,6 +129,45 @@ describe('Text', () => {
     vi.useRealTimers();
   });
 
+  it('spec 0082 AC-003: a title with a word too wide starts cut in its first frame, before any layout event', () => {
+    // The neighbouring day drawn beside the swipe and the day it brings mount anew: their title
+    // must not show two lines for a frame and then one with "…".
+    const proto = HTMLElement.prototype;
+    const wide = (element: HTMLElement) => element.dataset.testid === 'fresh';
+    Object.defineProperty(proto, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return wide(this) ? 180 : 0;
+      },
+    });
+    Object.defineProperty(proto, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return wide(this) ? 130 : 0;
+      },
+    });
+    try {
+      render(
+        <Text variant="cardTitle" numberOfLines={2} wholeWords testID="fresh">
+          Sport (Schwimmhalle Friedrichshain-Kreuzberg Langbahn)
+        </Text>,
+      );
+      expect(oneLine(screen.getByTestId('fresh'))).toBe(true);
+    } finally {
+      Reflect.deleteProperty(proto, 'scrollWidth');
+      Reflect.deleteProperty(proto, 'clientWidth');
+    }
+  });
+
+  it('spec 0082 AC-003: a title whose words fit keeps its two lines from the first frame', () => {
+    render(
+      <Text variant="cardTitle" numberOfLines={2} wholeWords testID="fits">
+        Sport (Fitnessstudio Prenzlauer Berg)
+      </Text>,
+    );
+    expect(oneLine(screen.getByTestId('fits'))).toBe(false);
+  });
+
   it('N-18 (review 0004): with hangingHyphens "Kichererbsen-" keeps its hyphen, which may stand past the line', () => {
     vi.useFakeTimers();
     render(
