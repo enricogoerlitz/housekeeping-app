@@ -151,7 +151,11 @@ test.describe('Nachtrag 04.12.: the row and the entry button', () => {
     await openInHousehold(page, household);
     const button = (id: string) => tid(page, `today-entry-${id}`);
     const first = ids.today[0] ?? '';
+    // 44 pt to tap, with or without the word.
+    const tappable = async (id: string) =>
+      expect((await button(id).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await expect(button(first)).toHaveAccessibleName('Eintrag öffnen');
+    await tappable(first);
     if (isPhone(page)) {
       // Four cards of 156 pt in a row: the symbol alone.
       await expect(button(first)).not.toContainText('Eintrag');
@@ -159,6 +163,7 @@ test.describe('Nachtrag 04.12.: the row and the entry button', () => {
       // One card over the whole width: room for the word.
       await expect(button(ids.single)).toContainText('Eintrag');
       await expect(button(ids.single)).toHaveAccessibleName('Eintrag öffnen');
+      await tappable(ids.single);
       // Two cards side by side (~170 pt each): the symbol alone again.
       await page.goto(`/?tag=${day(3)}`);
       await expect(button(ids.pair[0] ?? '')).toBeVisible();
@@ -167,8 +172,5 @@ test.describe('Nachtrag 04.12.: the row and the entry button', () => {
       // Three columns beside the right column at 1440 px.
       await expect(button(first)).toContainText('Eintrag');
     }
-    // 44 pt to tap either way.
-    const box = await button(isPhone(page) ? ids.single : first).boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 });
