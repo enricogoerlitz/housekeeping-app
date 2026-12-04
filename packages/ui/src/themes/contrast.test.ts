@@ -224,3 +224,22 @@ describe('switch track (spec 0031, REQ-035)', () => {
     expect(contrast(colors.switchOff, colors.surface)).toBeGreaterThanOrEqual(3);
   });
 });
+
+// Spec 0075, Nachtrag 04.12.2026 (REQ-022): the ring of a field whose dictation really listens is a
+// UI boundary (WCAG 1.4.11): 3:1 against page, card and a theme's sky, in every theme and mode.
+describe('listening ring (spec 0075, REQ-022)', () => {
+  const skies = (name: string) => {
+    const [id, mode] = name.split(' ') as [string, ColorMode];
+    return getTheme(id, mode).backdrop?.match(/#[0-9A-Fa-f]{6}\b/g) ?? [];
+  };
+  it.each(cases)(
+    'AC-071: $name: listening reaches 3:1 on page, card and sky',
+    ({ name, colors }) => {
+      const listening = (colors as Partial<ThemeColors>).listening;
+      expect(listening, `${name} has no listening colour`).toBeDefined();
+      for (const ground of [colors.bg, colors.surface, ...skies(name)]) {
+        expect(contrast(listening ?? '#000000', ground), ground).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+});

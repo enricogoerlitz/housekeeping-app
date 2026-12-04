@@ -41,6 +41,11 @@ export interface ThemeColors {
   /** Offline and "needs attention" hints: orange, never red. */
   warnBg: string;
   warnText: string;
+  /**
+   * The ring of a field whose dictation really listens (spec 0075, REQ-022): amber, apart from the
+   * accent of the focus; 3:1 against page, card and sky (WCAG 1.4.11).
+   */
+  listening: string;
   /** The Änderungsansicht (spec 0049): the subtle yellow behind a new or changed field or row. */
   changedBg: string;
   /** The Änderungsansicht: an old value or a removed row, struck through; always with a word. */

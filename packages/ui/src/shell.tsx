@@ -30,6 +30,7 @@ import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
+import { useKeyboardGlide } from './keyboard-glide';
 import { useHover } from './pointer';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
@@ -211,6 +212,8 @@ export function Screen(props: ScreenProps) {
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
   const [asideInset, setAsideInset] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
+  // Nachtrag 04.12. (spec 0075): the floating field rises and sinks with the keyboard.
+  const glide = useKeyboardGlide();
   // Once it swiped, the page keeps its swipe area, switched off while there is no swipe: taking
   // the wrapper away (the edit mode turns the swipe off) mounted the whole page anew, and its
   // photo stood empty for a few frames (spec 0056, AC-038).
@@ -419,6 +422,7 @@ export function Screen(props: ScreenProps) {
 
   const footer = props.footerFloats ? (
     <View
+      ref={glide}
       pointerEvents="box-none"
       onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
       style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}

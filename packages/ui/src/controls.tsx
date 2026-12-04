@@ -972,6 +972,11 @@ export interface TextFieldProps extends Pick<
    * the whole row (D-05, review 0004).
    */
   invalid?: boolean;
+  /**
+   * Its dictation really listens (spec 0075, REQ-022): the field wears a ring in `listening`, so
+   * one sees when to speak; not while the microphone is still starting.
+   */
+  listening?: boolean;
   hint?: string;
   /** Content inside the field on the right, e.g. icon buttons. */
   right?: ReactNode;
@@ -1106,6 +1111,7 @@ export function TextField(props: TextFieldProps) {
     label,
     error,
     invalid,
+    listening,
     hint,
     right,
     left,
@@ -1260,13 +1266,23 @@ export function TextField(props: TextFieldProps) {
           borderColor:
             error || invalid
               ? c.warnText
-              : focused
-                ? c.accent
-                : theme.shape.cardBorder && !composer
-                  ? c.border
-                  : 'transparent',
+              : listening
+                ? c.listening
+                : focused
+                  ? c.accent
+                  : theme.shape.cardBorder && !composer
+                    ? c.border
+                    : 'transparent',
           // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
           ...(composer ? { boxShadow: c.shadowRaised, ...glassStyle(c.surface) } : {}),
+          // REQ-022: the ring is the border and as much again outside it, so nothing moves.
+          ...(listening && !error && !invalid
+            ? {
+                boxShadow: [`0px 0px 0px ${BORDER}px ${c.listening}`]
+                  .concat(composer ? [c.shadowRaised] : [])
+                  .join(', '),
+              }
+            : {}),
         }}
       >
         {hasTop ? <View style={{ paddingHorizontal: 10, paddingBottom: 2 }}>{top}</View> : null}

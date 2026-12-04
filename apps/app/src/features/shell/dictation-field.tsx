@@ -55,6 +55,9 @@ export function DictationField(
       <TextField
         {...field}
         value={hearing ? dictation.shown : value}
+        // Spec 0075, REQ-022: the ring only once the recogniser has started (microphone open,
+        // connection up), not at the tap: then speaking is heard.
+        listening={listening}
         editable={hearing ? false : field.editable}
         followEnd={hearing}
         placeholder={hearing && !value ? 'Ich höre zu …' : field.placeholder}

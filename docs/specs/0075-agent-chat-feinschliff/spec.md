@@ -351,6 +351,43 @@ Reihenfolge im Kopf (AC-019) und die Namen „AI First“/„AI Second“.
 
 - [x] 13. Verhaltens-Review (AC-052–AC-066)
 
+## Nachtrag 04.12.2026 (Enrico): Tastatur und Mikrofon
+
+Enrico am iPhone (installierte App): „+“ schließt die Tastatur und das Foto-Menü steht dann mitten im Bild; das Feld
+springt beim Antippen nach oben und die Tastatur kommt erst danach; man sieht nicht, wann das Mikrofon wirklich zuhört.
+Klarstellung zu „+“: hat das Feld den Cursor, behält es ihn; hat es ihn nicht, bekommt es ihn auch nicht.
+
+**REQ-022 — Tastatur und Mikrofon.** Offline wie bisher (Mikrofon nur online).
+
+- AC-067: Angenommen der Cursor steht im Feld · Wenn Enrico „+“ tippt und eine Datei wählt · Dann bleibt der Cursor im
+  Feld, die App nimmt ihn zu keinem Zeitpunkt heraus
+- AC-068: Angenommen das Feld hat keinen Cursor · Wenn Enrico „+“ tippt und wählt · Dann bekommt das Feld keinen Cursor
+  und keine Tastatur
+- AC-069: Angenommen iPhone · Wenn Enrico ins Feld tippt · Dann bleibt das Feld unten, bis die Tastatur sich bewegt, und
+  fährt mit ihr hoch (250 ms); geht die Tastatur, fährt es mit ihr hinunter; mit „Bewegung reduzieren“ steht es sofort da
+- AC-070: Angenommen Enrico tippt aufs Mikrofon · Wenn das Mikrofon noch startet · Dann hat das Feld keinen Rahmen in
+  `listening`
+- AC-071: Angenommen die Spracherkennung ist gestartet (Mikrofon offen, Verbindung steht) · Dann trägt das Feld einen
+  Rahmen in `listening` (Bernstein, ≥ 3:1 auf Seite, Karte und Himmel in allen Themes); endet das Diktat, ist er weg
+
+**Entscheidungen**
+
+21. „Zuhören“ heißt: `startContinuousRecognitionAsync` hat zurückgemeldet. Das SDK tut das, nachdem das Mikrofon
+    angeschlossen und die Verbindung offen ist (direkt nach `sessionStarted`); das ist der Status `listening`. Der Rahmen
+    ist der 1,5-px-Rand plus ein Schatten-Ring gleicher Breite, damit nichts verrutscht; er gilt in jedem Diktatfeld.
+22. `listening` ist ein eigenes Token: hell `#B05C00`, dunkel `#FFB547` in allen Themes. Gelb erreicht auf hellem Grund
+    keine 3:1; der Akzent wäre vom Fokus nicht zu unterscheiden.
+23. Das Feld wartet, bis WebKit die Tastatur meldet (Beginn ihrer Bewegung), und gleitet dann; die Seite bekommt ihre
+    Höhe weiter sofort beim Tippen (`expectKeyboard`), sonst schiebt Safari die ganze Seite hoch. Während es wartet,
+    schneiden die Eltern es nicht ab (`overflow` kurz sichtbar).
+24. `OFFEN` (Grenze von iOS): Die Tastatur bei offenem „+“-Menü offen zu halten, geht in Safari und der installierten App
+    nicht. Das Menü ist ein natives iOS-Menü; sobald es steht, nimmt iOS der Seite den Tastatur-Fokus (der Cursor bleibt im
+    Feld). Geprüft im Simulator: ein erneutes `focus()` im `blur` hält sie nicht; erst die Tastatur schließen und dann das
+    Menü öffnen stellt es trotzdem an die Stelle des Fingers; nur Bilder statt Bilder und PDF zeigt dasselbe Menü. Ein
+    eigenes Menü der App hilft nicht, weil „Fotomediathek“ danach wieder das iOS-Menü öffnet.
+
+- [x] 14. Tastatur und Mikrofon (AC-067–AC-071)
+
 ## Nachweis
 
 **Aufgaben 1 und 2 (03.12.2026).** Tests: `rundgang-agent-haenger-0075.spec.ts` (15, alle vorher rot),
@@ -576,6 +613,24 @@ einzeln (Umfrage, Suche, Karten, Hänger, Scroll, Übergabe, Bearbeiten, Eingabe
   (`rundgang-durchklick-1204.spec.ts`, zuerst rot).
 - Schrittzeile der Massenänderung: „Zutat „Spinat“ · Menge nicht in g · 1 von 25“ statt „… · nicht in g · …“
   (`agent-tools.test.ts`, zuerst rot; Gen-Dateien neu erzeugt).
+
+**Nachtrag 04.12.2026, Tastatur und Mikrofon.** Rot zuerst: `contrast.test.ts` (18 Fälle AC-071, Token fehlte),
+`controls.test.tsx` (AC-070/071, `listening` fehlte), `keyboard-glide.test.tsx` (5, Modul fehlte),
+`rundgang-agent-tastatur-mikro-1204.spec.ts` (AC-070/071 rot: Rand `rgba(0, 0, 0, 0)` statt `rgb(176, 92, 0)`). AC-067
+und AC-068 waren von Anfang an grün: die App nahm den Cursor nie, er geht in iOS verloren (siehe Entscheidung 24). Danach
+alle grün, ebenso einzeln: Eingabe 0075/0069, Handy 0075, Scroll 0069, Senden während Diktat 0068, Diktat-CSP 0003.
+
+- iPhone-Simulator (iPhone 18 Pro, iOS 27.2, Safari, Messskript für `visualViewport`, Fokus und Lage des Felds je Bild):
+  vorher sprang das Feld beim Tippen sofort auf seinen Platz (`--app-height` 384 px), die Tastatur kam 130–300 ms später.
+  Jetzt steht es unten (Versatz 316 px), bis WebKit die Tastatur meldet, und fährt in 250 ms mit ihr hoch (636 → 320 px,
+  Bild für Bild über der Tastatur); Safari schiebt die Seite dabei nicht (`scrollY` und `offsetTop` 0). Schließen: das
+  Feld fährt mit der Tastatur hinunter, ohne unter ihr zu verschwinden.
+- „+“ mit offener Tastatur: das iOS-Menü steht über „+“, die Tastatur bleibt zunächst offen; 1,3–1,4 s später kommt ein
+  `blur` von iOS (das aktive Element bleibt das Feld), die Tastatur geht, das Feld fährt hinunter, das Menü bleibt an der
+  Stelle des Fingers. Nach „Abbrechen“ steht der Cursor wieder im Feld, die Tastatur öffnet erst ein Tippen (wie AC-010).
+  „+“ ohne Cursor: Menü über dem Feld, nach dem Schließen weder Cursor noch Tastatur.
+- Rahmen: Handy und Desktop 1440×900, hell und dunkel (`fakeSpeech`, Token verzögert): beim Starten kein Rahmen, beim
+  Zuhören Bernstein/Gelb rund ums Feld.
 
 ## Nachtrag 04.12.2026: Agent gleitet ohne Liste dahinter
 

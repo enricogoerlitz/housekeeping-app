@@ -45,25 +45,26 @@ Reihenfolge wird beim Öffnen festgelegt, damit keine Karte unter dem Finger weg
 
 Rollen statt Farbnamen. Alle Paare erfüllen WCAG AA (Text ≥ 4,5:1), geprüft per Unit-Test.
 
-| Rolle                                                 | Verwendung                                                                                                     |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `bg`                                                  | Seitenhintergrund                                                                                              |
-| `surface`                                             | Karten, Listen, Sheets                                                                                         |
-| `surfaceSunken`                                       | Eingabefelder (Klar), Platzhalter, Hover                                                                       |
-| `surfaceRaised` / `shadowRaised`                      | Was beim Ziehen schwebt; im Dunkeln heller als `surface`, mit Lichtkante                                       |
-| `border`                                              | Haarlinien, Kartenränder                                                                                       |
-| `text` / `textMuted`                                  | Haupttext / Nebeninformationen                                                                                 |
-| `accent` / `onAccent`                                 | Hauptaktionen, aktiver Tab, Links                                                                              |
-| `accentSoft`                                          | aktiver Eintrag in der Seitenleiste (in allen Themes)                                                          |
-| `success` / `onSuccess`                               | abgehakt, erledigt, Fortschritt                                                                                |
-| `switchOff`                                           | Spur eines Schalters „aus“; ≥ 3:1 gegen Seite und Karte, ohne Schatten (Spec 0031, REQ-035)                    |
-| `star`, `due`                                         | Bewertungen; Fälligkeitsbalken und Vorlauf-Hinweis                                                             |
-| `warnBg` / `warnText`                                 | Offline, „Passt nicht für …“, Fehlermeldungen an Feldern                                                       |
-| `barBg`                                               | Tab-Leiste, Seitenleiste, Eingabeleiste                                                                        |
-| `fabBg` / `fabText`                                   | Assistent-Knopf (in „Frisch“ Tinte)                                                                            |
-| `badge` / `onBadge`                                   | Roter Kreis mit Zahl an der Glocke (`WithBadge`, Spec 0051); sonst nirgends                                    |
-| `tones.{essen,plan,liste,haushalt,ki}`                | Bereichsfarben; nur „Frisch“ nutzt sie, siehe unten                                                            |
-| `kinds.{recipe,collection,restaurant,activity,chore}` | Arten im Kalender (Spec 0010, D19): nur als 3-px-Kante oder Punkt, nie als Fläche; ≥ 3:1 gegen Seite und Karte |
+| Rolle                                                 | Verwendung                                                                                                                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bg`                                                  | Seitenhintergrund                                                                                                                                                                    |
+| `surface`                                             | Karten, Listen, Sheets                                                                                                                                                               |
+| `surfaceSunken`                                       | Eingabefelder (Klar), Platzhalter, Hover                                                                                                                                             |
+| `surfaceRaised` / `shadowRaised`                      | Was beim Ziehen schwebt; im Dunkeln heller als `surface`, mit Lichtkante                                                                                                             |
+| `border`                                              | Haarlinien, Kartenränder                                                                                                                                                             |
+| `text` / `textMuted`                                  | Haupttext / Nebeninformationen                                                                                                                                                       |
+| `accent` / `onAccent`                                 | Hauptaktionen, aktiver Tab, Links                                                                                                                                                    |
+| `accentSoft`                                          | aktiver Eintrag in der Seitenleiste (in allen Themes)                                                                                                                                |
+| `success` / `onSuccess`                               | abgehakt, erledigt, Fortschritt                                                                                                                                                      |
+| `switchOff`                                           | Spur eines Schalters „aus“; ≥ 3:1 gegen Seite und Karte, ohne Schatten (Spec 0031, REQ-035)                                                                                          |
+| `star`, `due`                                         | Bewertungen; Fälligkeitsbalken und Vorlauf-Hinweis                                                                                                                                   |
+| `warnBg` / `warnText`                                 | Offline, „Passt nicht für …“, Fehlermeldungen an Feldern                                                                                                                             |
+| `listening`                                           | Rahmen eines Felds, dessen Diktat wirklich zuhört (Bernstein, nicht der Akzent); ≥ 3:1 gegen Seite, Karte und Himmel; nur solange es zuhört, nicht beim Starten (Spec 0075, REQ-022) |
+| `barBg`                                               | Tab-Leiste, Seitenleiste, Eingabeleiste                                                                                                                                              |
+| `fabBg` / `fabText`                                   | Assistent-Knopf (in „Frisch“ Tinte)                                                                                                                                                  |
+| `badge` / `onBadge`                                   | Roter Kreis mit Zahl an der Glocke (`WithBadge`, Spec 0051); sonst nirgends                                                                                                          |
+| `tones.{essen,plan,liste,haushalt,ki}`                | Bereichsfarben; nur „Frisch“ nutzt sie, siehe unten                                                                                                                                  |
+| `kinds.{recipe,collection,restaurant,activity,chore}` | Arten im Kalender (Spec 0010, D19): nur als 3-px-Kante oder Punkt, nie als Fläche; ≥ 3:1 gegen Seite und Karte                                                                       |
 
 | Theme       | Hell: Hintergrund · Akzent                   | Dunkel: Hintergrund · Akzent   |
 | ----------- | -------------------------------------------- | ------------------------------ |
@@ -251,6 +252,7 @@ Eine Handlung sieht überall gleich aus und steht an derselben Stelle.
 - Übergänge 150–250 ms, nur für Zustandswechsel (Abhaken, Öffnen eines Sheets, Einblenden).
 - Abgehakte Posten bleiben im Einkaufsmodus kurz durchgestrichen stehen, dann rutschen sie weg.
 - Keine Einblende-Choreografie beim Laden; `reduce motion` des Systems wird beachtet.
+- Ein Feld am unteren Rand (Eingabe des Agents) fährt mit der iPhone-Tastatur hoch und hinunter (`useKeyboardGlide`, 250 ms), statt vorauszuspringen; mit `reduce motion` steht es sofort an seinem Platz.
 
 ## 8. Do und Don't
 
