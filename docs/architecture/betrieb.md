@@ -79,7 +79,8 @@ gh api -X PUT "repos/$R/rulesets/<id>" --input infra/github/ruleset-develop.json
 Bevor `ruleset-tags.json` mit `creation` und der Ausnahme für GitHub Actions ersetzt wird (Spec
 0031, AC-020), wird es in einem Test-Repository geprüft: Ein von Hand gepushter Tag `v2026.12.9`
 wird abgelehnt, und ein Workflow mit `contents: write` legt mit `gh release create` seinen Tag
-trotzdem an. Erst dann `gh api -X PUT` auf das Tag-Ruleset dieses Repositorys.
+trotzdem an. Erst dann `gh api -X PUT` auf das Tag-Ruleset dieses Repositorys. Das Test-Repository
+muss öffentlich sein: In privaten Repositorys verlangen Rulesets GitHub Pro (HTTP 403, 04.12.2026).
 
 ## Alltag
 

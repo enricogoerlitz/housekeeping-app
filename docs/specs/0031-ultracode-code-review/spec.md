@@ -655,6 +655,11 @@ Weil `add-entry-sheet.tsx` mehrere Gruppen berührt, gehören alle Änderungen d
 - [ ] 5. Tag-Ruleset `creation`, e2e-App-Version als Konstante (AC-020, AC-021). Im Repository
       fertig (`ruleset-tags.json`, `workflows.test.mjs`, „2099.12.1“, Nachtrag ADR-0015). OFFEN:
       Probe in einem Test-Repository und `gh api -X PUT` auf GitHub (Runbook in `betrieb.md`).
+      _Stand 04.12.2026:_ Probe gescheitert, bevor sie etwas prüfen konnte: Im privaten
+      Test-Repository lehnt GitHub jedes Ruleset ab („Upgrade to GitHub Pro or make this repository
+      public“, HTTP 403). Das live Tag-Ruleset (27820499) blieb deshalb unverändert (ohne `creation`,
+      ohne Ausnahme). OFFEN: Probe in einem öffentlichen Test-Repository (Freigabe Enrico), dann
+      `gh api -X PUT`.
 
 **B — e2e-Suite**
 
