@@ -1,14 +1,22 @@
-import { ThemeProvider, ToastHost, getTheme, useTheme, useThemeFonts } from '@housekeeping/ui';
+import {
+  ThemeProvider,
+  ToastHost,
+  getTheme,
+  installMarginWheel,
+  useTheme,
+  useThemeFonts,
+} from '@housekeeping/ui';
 import { Stack } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AssistantSheet } from '@/features/assistant/assistant-sheet';
 import { AuthGate } from '@/features/auth/auth-gate';
 import { ReturnAfterSignIn } from '@/features/auth/return-path';
 import { ConfirmHost } from '@/features/shell/confirm-dialog';
+import { KnownEntriesHost } from '@/features/shell/known-entries';
 import { PortraitHint } from '@/features/shell/portrait-hint';
 import { AssistantProvider } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -16,6 +24,8 @@ import { SettingsProvider, useSettings } from '@/lib/settings';
 import { PlaceTracker } from '@/lib/url-state';
 
 export default function RootLayout() {
+  // Spec 0074, AC-006: the wheel beside a page's column scrolls the page (web).
+  useEffect(() => (Platform.OS === 'web' ? installMarginWheel() : undefined), []);
   return (
     <SafeAreaProvider>
       <SettingsProvider>
@@ -31,6 +41,7 @@ export default function RootLayout() {
           </AuthGate>
           {/* "… löschen?" before every delete, over every window (spec 0036, REQ-012). */}
           <ConfirmHost />
+          <KnownEntriesHost />
           <ToastHost />
           <PortraitHint />
         </Themed>
@@ -76,6 +87,28 @@ function paintBrowserChrome(color: string, mode: 'light' | 'dark') {
   });
 }
 
+const HOME_SCREEN_APP =
+  Platform.OS === 'web' &&
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(display-mode: standalone)').matches === true;
+
+/**
+ * The home-screen app: iOS 26 and later blurs and fades the page below the status bar (its scroll
+ * edge effect), so every header looked washed out, unless something fixed in one colour stands at
+ * the very top: then it carries that colour up and leaves the page sharp. Measured: 5 pt are
+ * enough, 4 are not; a header's content starts at 8. Keyed by the colour: iOS reads it only when the
+ * strip appears.
+ */
+const TOP_EDGE = {
+  position: 'fixed',
+  top: 0,
+  left: 0,
+  right: 0,
+  height: 6,
+  zIndex: 1,
+  pointerEvents: 'none',
+} as unknown as ViewStyle;
+
 function Screens() {
   const theme = useTheme();
   return (
@@ -83,6 +116,13 @@ function Screens() {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}
       />
+      {HOME_SCREEN_APP ? (
+        <View
+          key={theme.colors.bg}
+          aria-hidden
+          style={[TOP_EDGE, { backgroundColor: theme.colors.bg }]}
+        />
+      ) : null}
     </View>
   );
 }

@@ -17,6 +17,7 @@ import {
   keyboardFocusRing,
   keyboardFocused,
 } from './controls';
+import { SheetFocusContext } from './sheet-focus';
 import { ThemeProvider } from './theme-context';
 import { DEFAULT_THEME_ID, getTheme } from './themes';
 import { pointer } from '../test/setup';
@@ -46,7 +47,25 @@ describe('Button (AC-029)', () => {
   });
 });
 
+/** The invisible area a small control reaches out with: 44 pt at least (review 03.12., 43). */
+function hitArea(control: HTMLElement): { width: number; height: number } {
+  const area = control.querySelector('[data-hit-area]') as HTMLElement | null;
+  const out = (side: string) => -parseFloat(area?.style.getPropertyValue(side) || '0');
+  const own = (name: 'width' | 'height', fallback: number) =>
+    parseFloat(control.style.getPropertyValue(name)) || fallback;
+  return {
+    width: own('width', 0) + out('left') + out('right'),
+    height: own('height', 0) + out('top') + out('bottom'),
+  };
+}
+
 describe('Checkbox (AC-029)', () => {
+  it('review 03.12., finding 43: a 26 pt box reaches 44 pt with the finger', () => {
+    render(<Checkbox label="Bad putzen erledigt" checked={false} onChange={() => undefined} />);
+    const box = screen.getByRole('checkbox', { name: 'Bad putzen erledigt' });
+    expect(hitArea(box)).toEqual({ width: 44, height: 44 });
+  });
+
   it('is a checkbox with its name and state, and toggles', () => {
     const onChange = vi.fn();
     render(<Checkbox label="Milch" checked={false} onChange={onChange} />);
@@ -252,6 +271,19 @@ describe('IconButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('spec 0075, AC-053: "Antwort anhalten" is a filled square on a quiet bubble, not the accent', () => {
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="square" iconFilled label="Antwort anhalten" variant="soft" />
+      </ThemeProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Antwort anhalten' });
+    const glyph = button.querySelector('svg');
+    expect(glyph?.getAttribute('fill')).not.toBe('none');
+    expect(glyph?.getAttribute('fill')).toBe(glyph?.getAttribute('stroke'));
+    expect(button.style.backgroundColor).not.toBe('');
+  });
+
   it('spec 0058, AC-008: in "Wolke" an icon button sits on a soft bubble', () => {
     render(
       <ThemeProvider themeId="wolke" mode="light">
@@ -275,6 +307,24 @@ describe('IconButton', () => {
     expect(button.style.backgroundColor).toBe('');
   });
 
+  it('review 03.12., finding 33: a toggle ("Favorit") is flat like its neighbours while off, pressed and filled while on', () => {
+    const { rerender } = render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="heart" label="Favorit" toggled={false} />
+      </ThemeProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Favorit' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.style.backgroundColor).toBe('');
+    rerender(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <IconButton icon="heart" label="Favorit" toggled />
+      </ThemeProvider>,
+    );
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.style.backgroundColor).not.toBe('');
+  });
+
   it('plain: a fine pointer hovering shades it', () => {
     pointer.fine = true;
     render(<IconButton icon="x" label="Schließen" />);
@@ -286,6 +336,13 @@ describe('IconButton', () => {
 });
 
 describe('Chip', () => {
+  it('review 03.12., finding 43: a 36 pt chip reaches 44 pt high with the finger, looking the same', () => {
+    render(<Chip label="Favoriten" onPress={() => undefined} />);
+    const chip = screen.getByRole('button', { name: 'Favoriten' });
+    expect(chip.style.minHeight).toBe('36px');
+    expect(36 + hitArea(chip).height).toBe(44);
+  });
+
   it('without onPress it is a static label, no button', () => {
     render(<Chip label="Vegan" tone="essen" icon="leaf" />);
     expect(screen.getByText('Vegan')).toBeTruthy();
@@ -538,10 +595,27 @@ describe('Stars (spec 0011, REQ-004)', () => {
     render(<Stars value={2} onChange={() => undefined} testID="stars" />);
     const slider = screen.getByRole('slider');
     expect(filledStars(slider)).toBe(2);
-    fireEvent.pointerEnter(screen.getByTestId('stars-4'));
+    const star = screen.getByTestId('stars-4');
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 71, clientY: 10 });
     expect(filledStars(slider)).toBe(4);
     fireEvent.pointerLeave(slider);
     expect(filledStars(slider)).toBe(2);
+  });
+
+  it('spec 0079: stars that slide under a resting mouse stay as they are until it moves', () => {
+    const onChange = vi.fn();
+    render(<Stars value={0} onChange={onChange} testID="stars" />);
+    const slider = screen.getByRole('slider');
+    const star = screen.getByTestId('stars-4');
+    // What the browser sends for the new place of the page, without any movement.
+    fireEvent.pointerEnter(slider, { clientX: 70, clientY: 10 });
+    fireEvent.pointerEnter(star, { clientX: 70, clientY: 10 });
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 10 });
+    expect(filledStars(slider)).toBe(0);
+    fireEvent.pointerMove(star, { clientX: 70, clientY: 11 });
+    expect(filledStars(slider)).toBe(4);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('disabled: shows the value, says so, and does not react', () => {
@@ -630,6 +704,35 @@ describe('TextField', () => {
     expect(screen.queryByTestId('amount-error')).toBeNull();
   });
 
+  it('spec 0075, AC-070, AC-071: `listening` rings the field in its own colour, else no ring', () => {
+    const { rerender } = render(
+      <>
+        <TextField
+          accessibilityLabel="Nachricht"
+          value=""
+          listening
+          composer
+          grow
+          multiline
+          testID="live"
+        />
+        <TextField accessibilityLabel="Notiz" value="" composer grow multiline testID="calm" />
+      </>,
+    );
+    const frame = (id: string) => screen.getByTestId(id).parentElement as HTMLElement;
+    const listening = getTheme(DEFAULT_THEME_ID, 'light').colors.listening;
+    const probe = document.createElement('div');
+    probe.style.color = listening;
+    expect(frame('live').style.borderTopColor).toBe(probe.style.color);
+    expect(frame('live').style.boxShadow).toContain(probe.style.color);
+    expect(frame('calm').style.borderTopColor).not.toBe(probe.style.color);
+    expect(frame('calm').style.boxShadow).not.toContain(probe.style.color);
+    rerender(
+      <TextField accessibilityLabel="Nachricht" value="" composer grow multiline testID="live" />,
+    );
+    expect(frame('live').style.borderTopColor).not.toBe(probe.style.color);
+  });
+
   it('without a label: accessibilityLabel, else the placeholder names it', () => {
     render(
       <>
@@ -639,6 +742,51 @@ describe('TextField', () => {
     );
     expect(screen.getByRole('textbox', { name: 'Suche' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Notiz' })).toBeTruthy();
+  });
+
+  describe('multiline: the corner pulls it taller (spec 0074, AC-009)', () => {
+    const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    afterEach(() => {
+      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+    });
+
+    function Notes() {
+      const [value, setValue] = useState('');
+      return (
+        <TextField
+          accessibilityLabel="KI-Prompt"
+          value={value}
+          onChangeText={setValue}
+          multiline
+          testID="prompt"
+        />
+      );
+    }
+
+    it('AC-009: can be pulled taller without a limit', () => {
+      render(<Notes />);
+      const input = screen.getByTestId('prompt');
+      expect(input.style.resize).toBe('vertical');
+      expect(input.style.maxHeight).toBe('');
+    });
+
+    it('AC-009: grows with its text so all of it stays in view', () => {
+      render(<Notes />);
+      const input = screen.getByTestId('prompt');
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get: () => 240,
+      });
+      fireEvent.change(input, { target: { value: 'eins\nzwei\ndrei\nvier\nfünf\nsechs' } });
+      expect(input.style.minHeight).toBe('240px');
+    });
+
+    it('AC-009: the agent composer keeps its own size', () => {
+      render(
+        <TextField accessibilityLabel="Nachricht" multiline grow composer round testID="chat" />,
+      );
+      expect(screen.getByTestId('chat').style.resize).not.toBe('vertical');
+    });
   });
 
   describe('grow: the composer field (spec 0062, decision 14)', () => {
@@ -816,6 +964,98 @@ describe('TextField', () => {
       expect(fireEvent.touchEnd(input, { changedTouches: [finger(100, 700)] })).toBe(true);
     });
 
+    it('spec 0075, AC-085: a long press into the composer without the cursor selects without the keyboard; a tap then types', () => {
+      vi.useFakeTimers();
+      asIPhone();
+      render(
+        <TextField
+          accessibilityLabel="Nachricht"
+          value={'eins\nzwei\ndrei\nvier\nfünf\nsechs\nsieben\nacht'}
+          onChangeText={() => undefined}
+          multiline
+          grow
+          composer
+          testID="chat"
+        />,
+      );
+      const input = screen.getByTestId('chat') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 100, clientY: 800, pageX: 100, pageY: 800 };
+      const touches = [{ ...point, target: input }];
+      // The finger rests: iOS selects a word. Without the cursor the field opens no keyboard, so
+      // nothing moves under the finger while the selection grows (Enrico 04.12.).
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(input.readOnly).toBe(true);
+      vi.advanceTimersByTime(700);
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      expect(input.readOnly).toBe(true);
+      // iOS gave the read-only field the selection and its focus; a tap brings the keyboard.
+      input.focus();
+      const focus = vi.spyOn(input, 'focus');
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      vi.advanceTimersByTime(120);
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(false);
+      expect(input.readOnly).toBe(false);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(document.activeElement).toBe(input);
+      // Leaving the field leaves it writable for the app's own focus (a chip, the slash menu).
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      input.blur();
+      expect(input.readOnly).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it('spec 0075, AC-085: a field that cannot be edited stays read-only after a tap', () => {
+      asIPhone();
+      render(
+        <TextField
+          accessibilityLabel="Nachricht"
+          value="Milch"
+          onChangeText={() => undefined}
+          editable={false}
+          multiline
+          grow
+          composer
+          testID="chat"
+        />,
+      );
+      const input = screen.getByTestId('chat') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 9, clientY: 9, pageX: 9, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      expect(input.readOnly).toBe(true);
+    });
+
+    it('spec 0073: in the installed app a tapped field of a window takes the cursor in place, elsewhere Safari does it', () => {
+      asIPhone();
+      const tap = (id: string) => {
+        const input = screen.getByTestId(id);
+        const point = { identifier: 0, force: 1, clientX: 9, clientY: 9, pageX: 9, pageY: 9 };
+        const touches = [{ ...point, target: input }];
+        fireEvent.touchStart(input, { touches, changedTouches: touches });
+        return fireEvent.touchEnd(input, { changedTouches: touches });
+      };
+      const field = (id: string) => (
+        <TextField label={id} value="Mallorca" onChangeText={() => undefined} testID={id} />
+      );
+      const inWindow = (id: string) => (
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          {field(id)}
+        </SheetFocusContext.Provider>
+      );
+      const safari = render(inWindow('safari'));
+      expect(tap('safari')).toBe(true);
+      safari.unmount();
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      render(inWindow('note'));
+      expect(tap('note')).toBe(false);
+      expect(document.activeElement).toBe(screen.getByTestId('note'));
+      expect((screen.getByTestId('note') as HTMLInputElement).selectionStart).toBe(8);
+      render(field('page'));
+      expect(tap('page')).toBe(true);
+      Reflect.deleteProperty(navigator, 'standalone');
+    });
+
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {
       asIPhone();
       render(
@@ -928,7 +1168,8 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(input.getAttribute('autocomplete')).toBe('off');
     expect(input.getAttribute('autocorrect')).toBe('on');
     expect(input.getAttribute('spellcheck')).toBe('true');
-    expect(input.getAttribute('enterkeyhint')).toBe('send');
+    // Spec 0069, AC-022 (replaces composer polish 28.11.): on a phone the key says Return.
+    expect(input.getAttribute('enterkeyhint')).not.toBe('send');
     // No name a browser or a password manager could read as a form field it knows.
     expect(input.hasAttribute('name')).toBe(false);
     expect(input.getAttribute('data-form-type')).toBe('other');
@@ -961,6 +1202,16 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(screen.getByTestId('send').style.width).toBe('44px');
   });
 
+  it('spec 0069 (Gemini, review 0003 image 10): one line of text in a taller, floating field', () => {
+    render(<Composer />);
+    const input = screen.getByTestId('agent');
+    expect(input.getAttribute('rows')).toBe('1');
+    const frame = input.parentElement?.parentElement as HTMLElement;
+    expect(frame.style.minHeight).toBe('56px');
+    expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(frame.style.borderTopColor);
+    expect(frame.style.boxShadow).not.toBe('');
+  });
+
   it('has the same inset on both ends and 8 pt between the controls', () => {
     render(<Composer />);
     const row = screen.getByTestId('agent').parentElement as HTMLElement;
@@ -979,7 +1230,30 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(fireEvent.pointerDown(screen.getByTestId('close'))).toBe(true);
   });
 
+  it('spec 0069, AC-022: on a phone Return is a new line; only the button sends', () => {
+    pointer.fine = false;
+    const onSubmit = vi.fn();
+    render(
+      <TextField
+        accessibilityLabel="Nachricht"
+        value="Milch"
+        onChangeText={() => undefined}
+        multiline
+        grow
+        composer
+        returnKeyType="send"
+        onSubmitEditing={onSubmit}
+        testID="chat"
+      />,
+    );
+    const input = screen.getByTestId('chat');
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(input.getAttribute('enterkeyhint')).not.toBe('send');
+  });
+
   it('Enter sends and the cursor stays; Shift+Enter is a new line', () => {
+    pointer.fine = true;
     const onSubmit = vi.fn();
     render(
       <TextField

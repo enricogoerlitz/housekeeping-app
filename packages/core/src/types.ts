@@ -162,6 +162,8 @@ export interface Recipe {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   notes?: string;
   lastCookedOn?: ISODate;
   cookedCount: number;
@@ -255,6 +257,8 @@ export interface MealPlanEntry {
    * stored as a plan entry; `on` is the day the rule gives it (before any "verschieben").
    */
   series?: { seriesId: Id; on: ISODate };
+  /** "Besuchsbewertung" (spec 0079): stars 0.5–5 per member for this time. */
+  ratings?: Record<Id, number>;
 }
 
 // ---------- Restaurants ----------
@@ -285,6 +289,8 @@ export interface Restaurant {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   createdAt: string;
 }
 
@@ -309,6 +315,8 @@ export interface Activity {
   ratings: Record<Id, number>;
   /** When each member last set their rating (timestamp; read-only, set by the server). */
   ratedAt?: Record<Id, string>;
+  /** Per member the visit (plan entry) the rating was taken over from (spec 0079); missing = by hand. */
+  ratedFrom?: Record<Id, Id>;
   createdBy?: Id;
   createdAt: string;
   /** "Art" (spec 0041, REQ-001); undefined = none, also after the kind was deleted. */
@@ -333,7 +341,16 @@ export interface ActivityKind {
 export type SeriesRule =
   | Extract<Recurrence, { type: 'weekly' }>
   | Extract<Recurrence, { type: 'monthly' }>
+  | MonthlyWeekdayRule
   | { type: 'yearly' };
+
+/** "monatlich am ersten Freitag", "… am letzten Dienstag" (spec 0074, REQ-001); -1 = the last. */
+export interface MonthlyWeekdayRule {
+  type: 'monthlyWeekday';
+  ordinal: 1 | 2 | 3 | 4 | -1;
+  /** 1 = Monday … 7 = Sunday. */
+  weekday: number;
+}
 
 /**
  * "Serie" (spec 0041, REQ-003): an activity planned with a rhythm; since spec 0071 (REQ-007) also a
@@ -412,7 +429,7 @@ export interface ShoppingItem {
 }
 
 /** The rhythm of a Dauerposten (spec 0060, Decision 4): the series rules without "jährlich". */
-export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' }>;
+export type RecurringRule = Exclude<SeriesRule, { type: 'yearly' } | { type: 'monthlyWeekday' }>;
 
 /** "Dauerposten" (spec 0060): an article that comes onto the list by itself on its days. */
 /** "Auswahl" (spec 0070, REQ-002): a recipe, restaurant or activity picked for planning. */
@@ -481,6 +498,15 @@ export interface Chore {
    * the bell; undefined = none.
    */
   noticeDaysBefore?: number;
+  /** Moved by hand (spec 0080, REQ-003); read-only, the database sets it. */
+  postponed?: ChorePostponed;
+}
+
+/** The first day a chore was moved from, who moved it last (undefined: has left) and when. */
+export interface ChorePostponed {
+  from: ISODate;
+  by?: Id;
+  at: string;
 }
 
 export interface ChoreEvent {
@@ -504,6 +530,7 @@ export interface ChoreEventPrevious {
   nextDueOn?: ISODate;
   lastDoneOn?: ISODate;
   nextAssigneeId?: Id;
+  postponed?: ChorePostponed;
 }
 
 /** One person of a trip (a row of trip_members). */
@@ -512,7 +539,12 @@ export interface TripMember {
   memberId: Id;
 }
 
-/** "Reise" (spec 0022): period, note and at least one person of the household. */
+/** "Reise" (away) or "Urlaub" (off, but at home) (spec 0080, REQ-001). */
+export type TripKind = 'trip' | 'holiday';
+
+/**
+ * An entry of "Urlaub & Reisen" (spec 0022): period, note and at least one person of the household.
+ */
 export interface Trip {
   id: Id;
   from: ISODate;
@@ -521,6 +553,8 @@ export interface Trip {
   members: TripMember[];
   /** "Entwurf" (spec 0030, REQ-004): shown everywhere, but nobody on it is away yet. */
   draft?: boolean;
+  /** Undefined = "Reise", the default. Only a Reise makes people away (core `tripsAway`). */
+  kind?: TripKind;
 }
 
 // ---------- KI-Agent (spec 0066) ----------
@@ -623,8 +657,20 @@ export interface PackingItem {
 export const TimeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/);
 export type TimeOfDay = z.infer<typeof TimeOfDaySchema>;
 
-/** Spec 0067, REQ-001: "Normal" or "KI zuerst" (the agent in the middle of the tab bar). */
-export type AppView = 'normal' | 'ai_first';
+/**
+ * Spec 0067, REQ-001 and spec 0069, REQ-004/REQ-010: the person's tab bar. "normal" is "Standard",
+ * "ai_first" is "AI First 1" (agent in the middle, Haushalt under ⊞), "ai_first_2" (agent in the
+ * middle, Liste under ⊞), "ai_second_1" / "ai_second_2" (agent at the right end, without Haushalt /
+ * Liste).
+ */
+export const APP_VIEWS = [
+  'normal',
+  'ai_first',
+  'ai_first_2',
+  'ai_second_1',
+  'ai_second_2',
+] as const;
+export type AppView = (typeof APP_VIEWS)[number];
 
 /**
  * The own row of `notification_settings` in one household (one per member, created by the

@@ -2,7 +2,6 @@ import { createStore, fullAreaOrder, useHousehold, useStores } from '@housekeepi
 import { storeAreaSummary, type Id } from '@housekeeping/core';
 import {
   Badge,
-  Button,
   CreateButton,
   EmptyState,
   Icon,
@@ -68,21 +67,9 @@ function StoresList(props: {
         <EmptyState
           icon="store"
           title="Noch keine Märkte"
-          text="Ohne Markt ist die Liste nach Bereichen sortiert. Mit einem Markt stehen die Bereiche in seinem Laufweg."
+          text={`Ohne Markt ist die Liste nach Bereichen sortiert. Mit einem Markt stehen die Bereiche in seinem Laufweg.${isPhone ? ' Mit „+“ oben legst du einen Markt an.' : ''}`}
           testID="stores-empty"
-        >
-          <Button
-            label="Markt anlegen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => {
-              openKeyboardNow();
-              setCreating(true);
-            }}
-            testID="stores-empty-new"
-          />
-        </EmptyState>
+        />
       ) : (
         <List>
           {stores.map((store) => (
@@ -108,7 +95,7 @@ function StoresList(props: {
       )}
       {creating ? (
         <NameSheet
-          title="Neuer Markt"
+          title="Markt anlegen"
           label="Name"
           placeholder="z. B. Aldi Nord"
           submitLabel="Anlegen"
@@ -286,7 +273,7 @@ export function StoresScreen() {
           placeholder={{
             icon: 'store',
             title: 'Noch kein Markt',
-            text: 'Leg links einen Markt an. Dann ordnest du hier seinen Laufweg.',
+            text: 'Leg oben einen Markt an. Dann ordnest du hier seinen Laufweg.',
           }}
           testID="stores-split"
         />

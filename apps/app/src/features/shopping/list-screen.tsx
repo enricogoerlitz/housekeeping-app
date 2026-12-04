@@ -48,8 +48,8 @@ import {
   expandableA11y,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View, type HostInstance } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, Pressable, View, type HostInstance, type TextInput } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -185,6 +185,9 @@ interface Dictation {
 
 type MoreAction = 'clear-done' | 'clear-list' | 'recurring';
 
+/** A menu's fade-out (react-native-web's Modal: 250 ms) and the focus it hands back are over. */
+const MENU_GONE_MS = 400;
+
 export function ListScreen() {
   const items = useShoppingItems();
   const articlesById = useArticlesById();
@@ -208,6 +211,18 @@ export function ListScreen() {
   const pantryCheck = params.fenster === 'vorratscheck' && focused;
   const setPantryCheck = (open: boolean) =>
     open ? address.open({ fenster: 'vorratscheck' }) : address.close({ fenster: undefined });
+  // "Neu → Listeneintrag" of the Übersicht (spec 0076): the cursor waits in "Was fehlt?".
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const newItem = params.fenster === 'neu-posten' && focused;
+  const replace = address.replace;
+  useEffect(() => {
+    if (!newItem) return;
+    field.current?.focus();
+    // Wider screens: the menu "Neu" fades out over this page and pulls the cursor back until it is
+    // gone. Not bound to this effect, whose run ends with the next line.
+    if (!isPhone) setTimeout(() => field.current?.focus(), MENU_GONE_MS);
+    replace({ fenster: undefined });
+  }, [newItem, isPhone, replace]);
   const [showDone, setShowDone] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [showDishes, setShowDishes] = useState(false);
@@ -426,23 +441,26 @@ export function ListScreen() {
       {shopper ? (
         <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
       ) : null}
-      <Row gap={10} wrap>
-        <Button
-          label="Einkaufen"
-          icon="shopping-basket"
-          disabled={open.length === 0}
-          testID="start-shopping"
-          onPress={() => router.push('/einkaufen')}
-        />
-        <Button
-          label="+ Aus Kalender …"
-          variant="secondary"
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="list-from-plan"
-          onPress={() => setPantryCheck(true)}
-        />
-        {isPhone ? <View style={{ marginLeft: 'auto' }}>{more}</View> : null}
+      {/* Spec 0069, AC-015: "⋯" stays in the row; only on very narrow phones the buttons stack. */}
+      <Row gap={6} align="flex-start">
+        <Row gap={8} wrap style={{ flex: 1 }}>
+          <Button
+            label="Einkaufen"
+            icon="shopping-basket"
+            disabled={open.length === 0}
+            testID="start-shopping"
+            onPress={() => router.push('/einkaufen')}
+          />
+          <Button
+            label="+ Aus Kalender …"
+            variant="secondary"
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="list-from-plan"
+            onPress={() => setPantryCheck(true)}
+          />
+        </Row>
+        {isPhone ? <View style={{ marginTop: 5, marginRight: -8 }}>{more}</View> : null}
       </Row>
     </Stack>
   );
@@ -583,9 +601,12 @@ export function ListScreen() {
       tone="liste"
       clearFab={false}
       header={header}
+      // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
+      footerFloats
       footer={
         <View ref={composer}>
           <SmartComposer
+            inputRef={field}
             onDictate={features.ai ? dictate : undefined}
             dictating={speech.status === 'listening'}
             dictateDisabled={

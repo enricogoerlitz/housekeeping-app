@@ -388,6 +388,45 @@ export async function switchHousehold(page: Page, householdId: string): Promise<
   await leaveManaged(page);
 }
 
+/**
+ * Signs in and makes `household` the active one for good: the device stores the choice a moment
+ * later, and a page load before that is in the old household again — the test would then write
+ * into the shared demo data.
+ */
+export async function openInHousehold(
+  page: Page,
+  household: { id: string; name: string },
+): Promise<void> {
+  await login(page);
+  const active = page.locator(`:text-is("${household.name}")${ACTIVE}`).first();
+  await expect(async () => {
+    await page.goto(`/?haushalt=${household.id}`);
+    await expect(active).toBeVisible();
+    await contentReady(page);
+    await page.goto('/');
+    await expect(active).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+}
+
+/** Deletes a household `createTestHousehold` made, its photos first. */
+export async function deleteTestHousehold(id: string): Promise<void> {
+  const token = await accessToken('enrico');
+  const photos = await rpc<string[]>(token, 'begin_household_deletion', { household_id: id });
+  if (photos.length > 0) {
+    await supabaseFetch('/storage/v1/object/household-media', {
+      method: 'DELETE',
+      token,
+      body: { prefixes: photos },
+    });
+  }
+  const response = await supabaseFetch('/rest/v1/rpc/delete_household', {
+    method: 'POST',
+    token,
+    body: { household_id: id },
+  });
+  if (!response.ok) throw new Error(`delete_household failed: ${response.status}`);
+}
+
 /** On the calendar (showing the current week): moves to the Monday–Sunday week of `date`. */
 export async function showPlanWeek(page: Page, date: ISODate): Promise<void> {
   await expect(tid(page, `day-${TODAY}`)).toBeVisible();
@@ -493,7 +532,7 @@ export async function setNetwork(context: BrowserContext, online: boolean): Prom
 // ---------- Edge function stubs (no Foundry in the normal run) ----------
 
 /** The request body the app sent to an edge function. */
-function requestBody(route: Route): Record<string, unknown> {
+export function requestBody(route: Route): Record<string, unknown> {
   const body: unknown = route.request().postDataJSON();
   return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
 }
@@ -505,7 +544,7 @@ const CORS = {
 };
 
 /** Answers an edge function call with a reply that must match the core contract. */
-async function fulfilFunction(route: Route, status: number, body: unknown): Promise<void> {
+export async function fulfilFunction(route: Route, status: number, body: unknown): Promise<void> {
   if (route.request().method() === 'OPTIONS') {
     await route.fulfill({ status: 204, headers: CORS });
     return;
@@ -526,7 +565,7 @@ export async function fulfilError(route: Route, code: ErrorCode): Promise<void> 
     video_too_large: 422,
     video_exists: 409,
     payload_too_large: 413,
-    quota_exceeded: 429,
+    ai_overloaded: 429,
     ai_unavailable: 503,
     search_unavailable: 503,
     chat_too_long: 409,
@@ -621,6 +660,18 @@ async function stubEdgeFunctions(context: BrowserContext): Promise<void> {
   await context.route('**/functions/v1/fetch-video*', (route) =>
     fulfilError(route, 'video_unavailable'),
   );
+  // Spec 0078: every start and every opened agent asks; here everything is current.
+  await context.route('**/functions/v1/search-embeddings', (route) =>
+    fulfilFunction(route, 200, {
+      total: 1,
+      current: 1,
+      open: 0,
+      running: 0,
+      failed: 0,
+      lastError: null,
+      embedded: 0,
+    }),
+  );
   // The paid services (images, drafts, web search) never run from a walk-through: a test that
   // needs one answers it with its own `page.route`, which goes first. Anything else gets "KI nicht
   // erreichbar" (and its console error fails the test unless the test expects it).
@@ -679,12 +730,16 @@ export async function routeUrl(page: Page, button: string): Promise<string> {
  * Spec 0068: with `finalOnStop` the words of `transcript` stay interim while listening, and the
  * final phrase `finalOnStop` comes only after the stop — the last words still on their way;
  * `null` never sends it (the 1.5 s wait runs out). An empty `transcript` hears nothing.
+ *
+ * Spec 0068, Nachtrag 04.12.2026: `hear` sends further interim words of the same phrase while
+ * listening, e.g. after the person typed into the field.
  */
 export async function fakeSpeech(
   page: Page,
   transcript: string,
   options: { finalOnStop?: string | null } = {},
-): Promise<void> {
+): Promise<{ hear: (words: string) => void }> {
+  let hearing: ((words: string) => void) | undefined;
   await page.context().grantPermissions(['microphone']);
   await page.routeWebSocket(/\.stt\.speech\.microsoft\.com\//, (ws) => {
     let requestId = '';
@@ -703,6 +758,7 @@ export async function fakeSpeech(
         Duration: duration,
       });
     const idOf = (headers: string) => /X-RequestId:\s*([0-9a-f]+)/i.exec(headers)?.[1];
+    hearing = (words) => send('speech.hypothesis', { Text: words, Offset: 0, Duration: duration });
     ws.onMessage((message) => {
       if (typeof message === 'string') {
         requestId = idOf(message) ?? requestId;
@@ -728,6 +784,12 @@ export async function fakeSpeech(
       }
     });
   });
+  return {
+    hear: (words) => {
+      if (!hearing) throw new Error('fakeSpeech: the microphone is not connected yet');
+      hearing(words);
+    },
+  };
 }
 
 // ---------- Supabase API (REST) ----------
@@ -921,6 +983,14 @@ values (${literal(id)}, ${literal(input.householdId)}, ${literal(`conv_e2e${id.r
 /** Deletes a chat reference as postgres, as ai-agent's delete would (with its tombstone). */
 export function deleteAiChatRow(id: string): void {
   sql(`delete from public.ai_chats where id = ${literal(id)};`);
+}
+
+/**
+ * Forgets the log of deleted chats of a test's own household (their conversations never were in
+ * Foundry), so `deleteTestHousehold` may delete it: `delete_household` waits for that log.
+ */
+export function forgetAiChatDeletions(householdId: string): void {
+  sql(`delete from private.ai_chat_deletions where household_id = ${literal(householdId)};`);
 }
 
 /** Deletes an account as postgres (profile and memberships go with it). */

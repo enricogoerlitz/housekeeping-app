@@ -1,71 +1,151 @@
-import { useAiChats, useAppView } from '@housekeeping/api';
+import {
+  loadPhotoFromAddress,
+  useActiveHouseholdId,
+  useAiChats,
+  useAppView,
+} from '@housekeeping/api';
 import {
   addBadge,
   AGENT_LIMITS,
+  agentSearchOf,
+  chatTitle,
+  imageAddress,
+  imageLink,
   longChat,
-  placeChipLabel,
-  placeToSend,
-  rememberPlace,
   withoutSlash,
   type AgentBadgeSlug,
   type AgentPlace,
+  type AgentSearchSlug,
+  type Id,
 } from '@housekeeping/core';
 import {
   Button,
   ComposerBar,
+  READING_WIDTH,
   focusAfterChange,
+  glassStyle,
   IconButton,
   LoadingLines,
-  revealInScrollParent,
+  Menu,
+  useChatScroll,
+  useDropAndPaste,
+  useFinePointer,
+  useTheme,
+  useToastAvoid,
   Screen,
   ScreenHeader,
   Text,
+  toast,
   useBottomInset,
   useBreakpoint,
-  useDragDismissKeyboard,
+  useChatKeyboard,
   useKeyboard,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
+import { useRouter } from 'expo-router';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
+import { FAB_RIGHT_WIDE, FAB_SIZE, SelectionFab } from '@/features/selection/selection-fab';
+import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useAddressedId } from '@/lib/addressed';
+import { copyText } from '@/lib/clipboard';
+import { features } from '@/lib/features';
+import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
-import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { useOriginBack, usePageParams, usePressSection } from '@/lib/url-state';
 
 import {
-  ATTACHMENT_TOO_LARGE,
+  ATTACHMENTS_TOO_LARGE,
   prepareAttachment,
   previewOf,
   type PickedAttachment,
 } from './agent-attachments';
 import { clearDraftPhoto } from './agent-draft-photo';
+import { ContinuedLink, ContinueHint, HandoverCard, useHandover } from './agent-handover';
 import { AgentInput } from './agent-input';
-import { AgentOpenHost } from './agent-open';
+import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
-import { AgentStart } from './agent-start';
-import { useAttachmentPreview } from './attachment-preview';
-import {
-  deviceLocation,
-  deviceLocationIfAllowed,
-  NO_LOCATION_HINT,
-  readRecentPlaces,
-  writeRecentPlaces,
-} from './device-place';
+import { AgentSearchResult } from './agent-search-result';
+import { AgentSearchStart, AgentStart } from './agent-start';
+import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
+import { surveyReplyLine, surveyReplySent } from './survey-reply';
+import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
-import { PlaceSheet } from './place-sheet';
+import { SearchIndexLine } from './search-index';
+import { ToBottomButton } from './to-bottom-button';
 import { useAgentChat } from './use-agent-chat';
+import { useChatSearches } from './use-chat-searches';
 
 // Spec 0066 "KI-Agent" (ADR-0018), since spec 0067 the one household agent: its own page — a tab
 // in "KI zuerst", otherwise from ⊞ → "Agent" or ✨ of "Restaurants" and "Aktivitäten" (with the
 // badge "Ausgehen"). Online only: offline it shows "Verlauf" from the cache and the input is off.
 
 const OFFLINE_AGENT_HINT = 'Offline – für den Agent brauchst du Netz';
-/** One reading column on wide screens: text, cards and the input line up. */
-const CHAT_WIDTH = 920;
-const DEVICE_PLACE: AgentPlace = { source: 'device', label: 'Aktueller Standort', radius: 'walk' };
+/**
+ * Spec 0075, decision 11: header, messages, cards and the input stand in one column as wide as a
+ * line of an answer, so all of them share both edges; a carousel or a table scrolls inside it.
+ */
+const CHAT_WIDTH = READING_WIDTH + 2 * WIDE_GUTTER;
+/** Below this the header's two named buttons no longer fit beside the title. */
+const NARROW_CHAT = 560;
+/**
+ * Spec 0069, REQ-003 (Enrico 01.12.): no place chip, no device location; the person names the place
+ * in her message. The request still carries a place (2026.11.7's contract), one without
+ * coordinates, which the context reads as "none sent".
+ */
+const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'walk' };
+/**
+ * Spec 0075, AC-079: the "Auswahl" stands above the floating field and above the place of "Nach
+ * unten" (60 px over the field, `ToBottomButton`), so it never covers send, microphone or that
+ * button and does not move when that one comes and goes. The bar keeps 8 px below the field.
+ */
+const ABOVE_FIELD = 8 + 60 + 12;
 
+/**
+ * Where the "Auswahl" stands in the chat: at its usual place while the chat's column leaves room
+ * beside it (wide screens), otherwise above the field. `chatWidth` is 0 on phones.
+ */
+function selectionFabBottom(chatWidth: number, fieldHeight: number): number | undefined {
+  const besideField = (chatWidth - READING_WIDTH) / 2;
+  return besideField >= FAB_RIGHT_WIDE + FAB_SIZE + 12 ? undefined : fieldHeight + ABOVE_FIELD;
+}
+
+const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
+
+/**
+ * Spec 0075, AC-021: a link to a chat of another own household switches to that one, like the links
+ * to entries. Each household has its own page of the agent; a person who changes the household
+ * herself leaves its chat, and the old address must not send her back.
+ */
 export function AgentScreen() {
+  const { params, replace } = usePageParams('ki-agent');
+  const chats = useAiChats();
+  const household = useActiveHouseholdId();
+  const [before, setBefore] = useState(household);
+  const [left, setLeft] = useState<Id | undefined>();
+  if (before !== household) {
+    setBefore(household);
+    setLeft(chats.some((entry) => entry.id === params.chat) ? undefined : params.chat);
+  }
+  const leaving = left !== undefined && left === params.chat;
+  useEffect(() => {
+    if (leaving) replace({ chat: undefined });
+  }, [leaving, replace]);
+  const chatId = leaving ? undefined : params.chat;
+  const switching = useAddressedId('aiChats', chatId) === 'switching';
+  return <AgentPage key={household} chatId={switching ? undefined : chatId} />;
+}
+
+function AgentPage(props: { chatId: Id | undefined }) {
   const address = usePageParams('ki-agent');
   const { params } = address;
   const view = useAppView();
@@ -76,29 +156,72 @@ export function AgentScreen() {
       ? { label: 'Erleben', href: '/erleben?ansicht=aktivitaeten' }
       : undefined,
   );
-  // In "KI zuerst" the agent is a tab of its own: no "Zurück" unless a page sent it here.
-  const showBack = view !== 'ai_first' || params.von !== undefined || params.aus !== undefined;
+  // Where the agent is a tab of its own: no "Zurück" unless a page sent it here.
+  const sentHere = params.von !== undefined || params.aus !== undefined;
+  const showBack = !agentInBar(view) || sentHere;
+  const pressSection = usePressSection();
   const { isPhone } = useBreakpoint();
+  // Spec 0069, REQ-001 (AC-034, AC-002): on phones a focus view without the tab bar; ✕ leads back
+  // where it came from, opened from the tab bar to the page shown last (Enrico 01.12.), without one
+  // to the overview.
+  const router = useRouter();
+  const close = showBack
+    ? origin.back
+    : () => (router.canGoBack() ? router.back() : pressSection('uebersicht'));
+  const theme = useTheme();
+  const finePointer = useFinePointer();
   const keyboard = useKeyboard();
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
   const chats = useAiChats();
-  const chat = useAgentChat(params.chat, (chatId) => address.replace({ chat: chatId }));
-  const title = chats.find((entry) => entry.id === chat.chatId)?.title ?? chat.title;
+  const chat = useAgentChat(props.chatId, (chatId) => address.replace({ chat: chatId }));
+  // Until the server names a new chat, the title it will give it: else the header grows a line
+  // later and moves the message just sent.
+  const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;
+  const title =
+    chats.find((entry) => entry.id === chat.chatId)?.title ??
+    chat.title ??
+    (first ? chatTitle(first) : undefined);
 
+  const [opened, setOpened] = useState<OpenTarget | undefined>();
+  // Beside an entry the chat can be as narrow as a phone; its header then uses the phone's icons.
+  const [chatWidth, setChatWidth] = useState(0);
+  const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
   const [text, setText] = useState('');
-  const [badges, setBadges] = useState<AgentBadgeSlug[]>([]);
+  // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
+  // here, else what her last message of the chat went with.
+  const [chosen, setBadges] = useState<AgentBadgeSlug[] | undefined>();
+  const badges = chosen ?? chat.turns.findLast((turn) => turn.role === 'user')?.badges ?? [];
+  // Spec 0075, REQ-018: "im neuen Chat weitermachen" takes the command and what stands in the field.
+  const handing = useHandover(chat.chatId, (made) => {
+    setBadges(badges);
+    setOpened(undefined);
+    address.replace({ chat: made });
+  });
+  /** No message goes: the agent answers, or the handover is being written. */
+  const occupied = chat.busy || handing.running;
+  const [chatOfBadges, setChatOfBadges] = useState(chat.chatId);
+  if (chatOfBadges !== chat.chatId) {
+    setChatOfBadges(chat.chatId);
+    // Not when the new chat only gets its id.
+    if (chatOfBadges !== undefined && chat.chatId !== handing.made) setBadges(undefined);
+  }
+  // Spec 0069, REQ-005: the text goes to the app's web search, not to the agent.
+  const searches = useChatSearches(chat);
+  const [searchCommand, setSearchCommand] = useState<AgentSearchSlug | undefined>();
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   // Preview feedback 28.11.: the turn of the person's message being edited (ChatGPT's way).
   const [editing, setEditing] = useState<number | undefined>();
-  const [preparing, setPreparing] = useState(false);
+  // Files still being prepared: "Senden" waits for all of them (spec 0075, AC-009).
+  const [preparingCount, setPreparingCount] = useState(0);
+  const preparing = preparingCount > 0;
+  const [oneMore, setOneMore] = useState(false);
   const [attachError, setAttachError] = useState<string | undefined>();
-  const [place, setPlace] = useState<AgentPlace>(DEVICE_PLACE);
-  const [recent, setRecent] = useState<AgentPlace[]>(readRecentPlaces);
-  const [placeHint, setPlaceHint] = useState<string | undefined>();
-  const [locating, setLocating] = useState(false);
   const end = useRef<HostInstance>(null);
+  const field = useRef<HostInstance>(null);
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  // The field floats without a bar of its own: a note stands above it.
+  useToastAvoid(field);
 
   // ✨ of "Restaurants" and "Aktivitäten" hand over "Ausgehen" (spec 0067, ADR-0020): set once
   // (adjusted in render), then the address forgets it.
@@ -115,119 +238,287 @@ export function AgentScreen() {
 
   const turns = chat.turns;
   const lastTurn = turns[turns.length - 1];
-  // The newest message and its answer stay in view while it streams, and when the keyboard opens
-  // (UI review 27.11.): the chat's end stands right above the input, the header narrows.
+  // Spec 0069, AC-030 (like ChatGPT and Gemini): after sending, the question goes to the top and
+  // the answer grows below it; the view does not follow line by line. A chat from "Verlauf" opens
+  // at its end. "Nach unten" shows when the end is out of view (REQ-015).
+  const chatScroll = useChatScroll(end, chat.loadOlder);
+  const exchange = useRef<HostInstance>(null);
+  const pinned = useRef<string | undefined>(undefined);
+  const question = turns[turns.length - 2];
+  const live = lastTurn !== undefined && lastTurn.loaded !== true;
+  const { pin, isPinned, toBottom, atBottom, keepPlace } = chatScroll;
+  // Spec 0069, AC-037: older messages came in above, what is in view stays.
+  const { olderLoaded } = chat;
+  useLayoutEffect(() => {
+    if (olderLoaded > 0) keepPlace();
+  }, [olderLoaded, keepPlace]);
   useEffect(() => {
-    revealInScrollParent(end.current, { align: 'nearest' });
-  }, [
-    turns.length,
-    lastTurn?.text.length,
-    lastTurn?.cards.length,
-    lastTurn?.steps.length,
-    lastTurn?.extras.length,
-    keyboard.open,
-  ]);
+    if (!lastTurn) return;
+    if (lastTurn.loaded) {
+      toBottom(false);
+      return;
+    }
+    if (question?.role !== 'user' || lastTurn.role !== 'assistant') return;
+    if (pinned.current === question.key) return;
+    pinned.current = question.key;
+    // After the room below the question is laid out.
+    requestAnimationFrame(() => pin(exchange.current));
+  }, [lastTurn, question, pin, toBottom]);
+  const newestSearch = searches.entries[searches.entries.length - 1];
+  const searchIsLast =
+    newestSearch !== undefined && newestSearch.after === turns[turns.length - 1]?.key;
+  const newestSearchId = newestSearch?.id;
+  useEffect(() => {
+    if (newestSearchId) requestAnimationFrame(() => pin(exchange.current));
+  }, [newestSearchId, pin]);
+  // The keyboard opening, or the field growing over the chat (spec 0075, REQ-010), keeps the end in
+  // view when the chat stood there (UI review 27.11.).
+  const [fieldHeight, setFieldHeight] = useState(0);
+  // Spec 0069, AC-076: with the cursor in a survey the page shows that field (`reveal`), not its end,
+  // and the field below the chat makes room for it without changing its size.
+  const [inSurvey, setInSurvey] = useState(false);
+  const keepEnd = useEffectEvent(() => {
+    if (atBottom && !inSurvey) toBottom(false);
+  });
+  useEffect(() => {
+    if (keyboard.open) keepEnd();
+  }, [keyboard.open]);
+  // Sending takes photos out of the field: that must not undo the pinned question (AC-014).
+  const fieldChanged = useEffectEvent(() => {
+    if (!isPinned()) keepEnd();
+  });
+  useLayoutEffect(() => {
+    if (fieldHeight > 0) fieldChanged();
+  }, [fieldHeight]);
   // A photo taken for a draft lives only while the page is open.
   useEffect(() => clearDraftPhoto, []);
 
-  const choosePlace = (next: AgentPlace) => {
-    setPlace(next);
-    setPlaceHint(undefined);
-    const remembered = rememberPlace(recent, next);
-    setRecent(remembered);
-    writeRecentPlaces(remembered);
-    address.close({ fenster: undefined });
-  };
-
   const clearInput = () => {
+    // Spec 0069, REQ-023: on a phone sending puts the keyboard away; with a mouse the cursor stays.
+    if (!finePointer) input.current?.blur();
     setText('');
-    setBadges([]);
     setAttachments([]);
+    setOneMore(false);
     setAttachError(undefined);
     setEditing(undefined);
   };
 
   const send = (message: string) => {
     const trimmed = message.trim();
-    if ((!trimmed && attachments.length === 0) || chat.busy || locating || preparing) return;
-    if (online.disabled) return;
+    if ((!trimmed && attachments.length === 0) || occupied || preparing) return;
+    if (online.disabled || trimmed.length > AGENT_LIMITS.message) return;
     const extras = {
       badges,
       attachments: attachments.map((entry) => entry.attachment),
       previews: attachments.map(previewOf),
+      searches: searches.notes(editing !== undefined || lastTurn?.status !== 'done'),
       ...(editing !== undefined ? { editTurn: editing } : {}),
     };
-    if (place.source !== 'device') {
-      chat.send(trimmed, place, extras);
-      clearInput();
+    const edited = editing !== undefined ? turns[editing] : undefined;
+    const sent =
+      editing !== undefined && edited
+        ? surveyReplySent(turns[editing - 1], edited.text, trimmed)
+        : trimmed;
+    chat.send(sent, NO_PLACE, extras);
+    clearInput();
+  };
+  // REQ-027: the answers of a survey; what stands in the field meanwhile stays there.
+  const answerSurvey = (message: string) => {
+    chat.send(message, NO_PLACE, { badges });
+    // The button is gone with the survey: the cursor goes where the next message is written.
+    if (finePointer) input.current?.focus();
+  };
+  /** The composer's text: to the agent, or with a search command to the web search (AC-008). */
+  const submit = () => {
+    if (!searchCommand) {
+      send(text);
       return;
     }
-    setLocating(true);
-    // Preview 28.11. (changes spec 0066 REQ-003): the location never blocks sending. "Ausgehen"
-    // asks the browser for it (at most 3 s, a fix of the last minutes counts); other questions
-    // take it only when the browser already allows it. Without one the message goes anyway, the
-    // place chip says so, and the place window opens only from the chip.
-    const outing = badges.includes('ausgehen');
-    void (outing ? deviceLocation() : deviceLocationIfAllowed()).then((location) => {
-      setLocating(false);
-      const sent = placeToSend(place, location, outing);
-      setPlaceHint(sent.hint ? NO_LOCATION_HINT : undefined);
-      chat.send(trimmed, sent.place, extras);
-      clearInput();
-    });
+    if (!text.trim() || occupied || online.disabled) return;
+    searches.start(searchCommand, text);
+    setSearchCommand(undefined);
+    setText('');
+    if (!finePointer) input.current?.blur();
   };
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
     value: text,
-    onChangeText: (value) => setText(value.slice(0, AGENT_LIMITS.message)),
-    onSend: () => send(text),
+    onChangeText: setText,
+    onSend: submit,
   });
 
+  // Review 03.12.: a hint goes to the agent, a search without it: one excludes the other, the newer
+  // choice wins.
+  const chooseBadges = (next: AgentBadgeSlug[]) => {
+    setBadges(next);
+    if (next.length > 0) setSearchCommand(undefined);
+  };
+  const chooseSearch = (slug: AgentSearchSlug | undefined) => {
+    setSearchCommand(slug);
+    if (slug) setBadges([]);
+  };
+
+  /**
+   * A suggestion's tap writes into the field. With the cursor there already it stays (AC-090): the
+   * hidden field of `focusAfterChange` would take it for a moment, and iOS let the keyboard go down
+   * and up again.
+   */
+  const intoField = (change: () => void) => {
+    if (input.current?.isFocused()) change();
+    else focusAfterChange(change, () => input.current);
+  };
   // AC-005: the badge and the cursor behind it in one tap, so iOS opens the keyboard too. A "/re"
   // typed meanwhile goes as in the slash menu (AC-006, click-through of step A).
   const pickBadge = (slug: AgentBadgeSlug) =>
-    focusAfterChange(
-      () => {
-        setBadges((current) => addBadge(current, slug));
-        setText((current) => withoutSlash(current, current.length).text);
-      },
-      () => input.current,
-    );
+    intoField(() => {
+      chooseBadges(addBadge(badges, slug));
+      setText((current) => withoutSlash(current, current.length).text);
+    });
+  // Spec 0075, AC-087: the search and the cursor behind it in one tap, so iOS opens the keyboard
+  // too. A "/re" typed meanwhile goes as in the slash menu (spec 0067, AC-006).
+  const pickSearch = (slug: AgentSearchSlug) =>
+    intoField(() => {
+      chooseSearch(slug);
+      setText((current) => withoutSlash(current, current.length).text);
+    });
 
-  const addFile = (file: File) => {
-    setAttachError(undefined);
-    if (attachments.length >= AGENT_LIMITS.attachments) return;
-    setPreparing(true);
-    prepareAttachment(file).then(
-      (picked) => {
-        setPreparing(false);
-        const total = [...attachments, picked].reduce(
-          (sum, entry) => sum + entry.attachment.dataUrl.length,
-          0,
-        );
-        if (total > AGENT_LIMITS.attachmentChars) setAttachError(ATTACHMENT_TOO_LARGE);
-        else
-          setAttachments((current) =>
-            current.length >= AGENT_LIMITS.attachments ? current : [...current, picked],
-          );
+  // Several files of one drop are prepared at once; each takes the newest list when it is ready.
+  const attachmentsNow = useRef(attachments);
+  useEffect(() => {
+    attachmentsNow.current = attachments;
+  }, [attachments]);
+  /** Files on their way into the list; they count for the limit too. */
+  const waitingFiles = useRef(0);
+  // One after the other: ten photos of 24 MP decoded at once are more than an iPhone has room for,
+  // and they keep the order of the pages.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const addFiles = (files: readonly File[]) => {
+    const room = AGENT_LIMITS.attachments - attachmentsNow.current.length - waitingFiles.current;
+    const taken = files.slice(0, Math.max(0, room));
+    const left = files.length - taken.length;
+    setAttachError(
+      left > 0
+        ? `Höchstens ${AGENT_LIMITS.attachments} Anhänge – ${left} nicht übernommen`
+        : undefined,
+    );
+    waitingFiles.current += taken.length;
+    setPreparingCount((count) => count + taken.length);
+    for (const file of taken) {
+      queue.current = queue.current.then(async () => {
+        try {
+          const picked = await prepareAttachment(file);
+          if (leftPage.current) return URL.revokeObjectURL(picked.previewUri);
+          // Read afterwards: one removed meanwhile stays gone (AC-008).
+          const next = [...attachmentsNow.current, picked];
+          const total = next.reduce((sum, entry) => sum + entry.attachment.dataUrl.length, 0);
+          if (total > AGENT_LIMITS.attachmentChars) {
+            URL.revokeObjectURL(picked.previewUri);
+            throw new Error(ATTACHMENTS_TOO_LARGE);
+          }
+          attachmentsNow.current = next;
+          setAttachments(next);
+        } catch (cause) {
+          setAttachError(cause instanceof Error ? cause.message : String(cause));
+        }
+        waitingFiles.current -= 1;
+        setPreparingCount((count) => count - 1);
+      });
+    }
+  };
+
+  // Spec 0069, REQ-013: an image address (pasted, or an image dragged out of a web page) goes as
+  // the image; the server loads it like the photo window does. Any other link stays text and is
+  // never loaded: a one-time link would be used up.
+  const addToText = (addition: string) =>
+    setText((current) => [current.trim(), addition].filter(Boolean).join(' '));
+  const takeImageLink = (address: string, from: 'drop' | 'image' | 'paste') => {
+    const url = from === 'image' ? imageAddress(address) : imageLink(address);
+    if (!url) {
+      // Not left to the browser, which would open the link instead of the chat.
+      if (from === 'paste' || !/^https?:\/\/\S+$/i.test(address)) return false;
+      addToText(address);
+      return true;
+    }
+    setPreparingCount((count) => count + 1);
+    loadPhotoFromAddress(url).then(
+      (image) => {
+        setPreparingCount((count) => count - 1);
+        addFiles([new File([image], 'Bild.jpg', { type: image.type || 'image/jpeg' })]);
       },
       (cause: unknown) => {
-        setPreparing(false);
-        setAttachError(cause instanceof Error ? cause.message : String(cause));
+        setPreparingCount((count) => count - 1);
+        // A dropped link that is no image is just a link: it goes into the text.
+        if (from !== 'paste') addToText(url);
+        else setAttachError(cause instanceof Error ? cause.message : String(cause));
       },
     );
+    return true;
   };
+  // Spec 0069, REQ-013: files dropped onto or pasted into the chat become attachments, like "+".
+  const dragging = useDropAndPaste(!online.disabled && params.fenster === undefined, {
+    onFiles: addFiles,
+    onText: takeImageLink,
+  });
 
   const newChat = () => {
     chat.reset();
     clearInput();
+    searches.clear();
+    setSearchCommand(undefined);
+    // Spec 0075, AC-029: what was opened belongs to the old chat.
+    setOpened(undefined);
+    setBadges(undefined);
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  const openChat = (chatId: Id) => {
+    address.replace({ chat: chatId });
+    if (chatId !== chat.chatId) setBadges(undefined);
+  };
+  const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
+  // Spec 0075, AC-086/AC-087: the searches right above the field of a new chat, until one of them
+  // or a topic stands in the field (nothing twice); with files the message goes to the agent.
+  const startSearches =
+    features.aiRecipes &&
+    !inChat &&
+    chat.load.status === 'idle' &&
+    searchCommand === undefined &&
+    badges.length === 0 &&
+    attachments.length === 0;
+  // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      {chat.chatId || turns.length > 0 ? (
-        isPhone ? (
+      {turns.length > 0 ? (
+        // Spec 0069, REQ-007 (AC-011): the whole chat as Markdown; spec 0075, REQ-012: its address.
+        <Menu<'markdown' | 'share'>
+          trigger="icon"
+          icon="ellipsis"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Chat"
+          options={[
+            { value: 'markdown', label: 'Als Markdown kopieren' },
+            ...(chat.chatId ? [{ value: 'share' as const, label: 'Teilen' }] : []),
+          ]}
+          onChange={(action) => {
+            if (action === 'share') {
+              // Within the tap: the browser asks for that.
+              if (chat.chatId) void shareTarget({ kind: 'chat', id: chat.chatId });
+              return;
+            }
+            // With older messages not shown yet the whole chat is loaded for it (REQ-028).
+            const markdown =
+              chat.older === 'none'
+                ? chatText(title, turns)
+                : chat.wholeChat().then((whole) => chatText(title, whole));
+            void copyText(markdown).then((done) =>
+              toast.show({ message: done ? 'Chat kopiert' : 'Kopieren hat nicht geklappt.' }),
+            );
+          }}
+          testID="agent-more"
+        />
+      ) : null}
+      {inChat ? (
+        narrow ? (
           <IconButton
             icon="message-square-plus"
             label="Neuer Chat"
@@ -245,7 +536,7 @@ export function AgentScreen() {
           />
         )
       ) : null}
-      {isPhone ? (
+      {narrow ? (
         <IconButton
           icon="history"
           label="Verlauf"
@@ -262,22 +553,28 @@ export function AgentScreen() {
           testID="agent-history-open"
         />
       )}
+      {isPhone ? (
+        <IconButton icon="x" label="Schließen" onPress={close} testID="agent-close" />
+      ) : null}
     </View>
   );
-  const inChat = chat.chatId !== undefined || turns.length > 0;
   const header = (
-    <ScreenHeader
-      title="AI Agent"
-      subtitle={
-        inChat
-          ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
-          : undefined
-      }
-      backLabel={showBack ? origin.label : undefined}
-      onBack={showBack ? origin.back : undefined}
-      right={right}
-      testID="agent-title"
-    />
+    <>
+      <ScreenHeader
+        title="AI Agent"
+        subtitle={
+          inChat
+            ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))
+            : undefined
+        }
+        subtitleStays
+        backLabel={showBack && !isPhone ? origin.label : undefined}
+        onBack={showBack && !isPhone ? origin.back : undefined}
+        right={right}
+        testID="agent-title"
+      />
+      <SearchIndexLine />
+    </>
   );
 
   // Long-press on a message of the person, or ✎ under the last one: back into the input; sending
@@ -288,7 +585,8 @@ export function AgentScreen() {
     focusAfterChange(
       () => {
         setEditing(index);
-        setText(turn.text);
+        // Spec 0075, AC-062: an answer to a survey as its bubble shows it.
+        setText(surveyReplyLine(turns[index - 1], turn.text) ?? turn.text);
         setBadges(turn.badges ?? []);
         setAttachments([]);
       },
@@ -296,115 +594,178 @@ export function AgentScreen() {
     );
   };
   const attachmentPreview = useAttachmentPreview();
-  const dragDismiss = useDragDismissKeyboard(keyboard.open);
+  const leftPage = useLocalCopies([
+    ...attachments.map((entry) => entry.previewUri),
+    ...turns.flatMap((turn) => turn.previews?.map((preview) => preview.uri) ?? []),
+  ]);
+  useChatKeyboard({ anchor: end, field, open: keyboard.open });
 
   const disabled = online.disabled;
   const atLimit =
     (chats.find((entry) => entry.id === chat.chatId)?.responseIds.length ?? 0) >=
     AGENT_LIMITS.turns;
+  const long =
+    chat.long ||
+    longChat(
+      turns.length,
+      turns.reduce((sum, turn) => sum + turn.text.length, 0),
+      turns.reduce((sum, turn) => sum + (turn.attachments ?? 0), 0),
+    );
   // Preview feedback 28.11.: typing goes on while the agent answers; sending waits for its end
   // (the button is "Antwort anhalten" until then), as in ChatGPT and Gemini.
   const editable = !disabled && !atLimit;
-  const ready = text.trim() !== '' || attachments.length > 0 || dictation.pending;
+  const tooLong = text.trim().length > AGENT_LIMITS.message;
+  const ready =
+    (text.trim() !== '' || (attachments.length > 0 && !searchCommand) || dictation.pending) &&
+    !tooLong;
+  // The chat runs under the floating field (REQ-010): its hints stand on glass of their own.
+  const hasHints =
+    disabled ||
+    atLimit ||
+    long ||
+    editing !== undefined ||
+    dragging ||
+    tooLong ||
+    attachError !== undefined;
   const composer = (
-    <ComposerBar testID="agent-composer" dense>
+    <ComposerBar testID="agent-composer" dense floating>
       <View
+        ref={field}
+        testID="agent-composer-field"
+        pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
+        onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
         style={{
           width: '100%',
-          maxWidth: CHAT_WIDTH - 2 * WIDE_GUTTER,
+          maxWidth: READING_WIDTH,
           alignSelf: 'center',
-          paddingBottom: keyboard.open ? 0 : Math.max(0, bottom - 8),
+          // Spec 0069 (Gemini): on wide screens the field floats with room below it.
+          // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
+          // corners of the installed app (the safe area and its gap, `useBottomInset`).
+          paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
           gap: 8,
+          opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
       >
-        {disabled ? (
-          <Text variant="small" color="warn" testID="agent-offline-hint">
-            {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
-          </Text>
-        ) : null}
-        {atLimit ? (
-          <Text variant="small" color="muted" testID="agent-limit-hint">
-            Dieser Chat ist lang geworden – starte einen neuen.
-          </Text>
-        ) : longChat(chat.turns.length) && !disabled ? (
-          // REQ-015: from about 30 messages a new chat answers faster and costs less.
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-long-hint">
-              Langer Chat – ein neuer antwortet schneller und günstiger.
-            </Text>
-            <Button
-              label="Neuer Chat"
-              variant="link"
-              size="sm"
-              onPress={newChat}
-              testID="agent-long-new"
-            />
+        <ToBottomButton
+          shown={turns.length > 0 && !chatScroll.atBottom}
+          onPress={() => chatScroll.toBottom()}
+        />
+        {hasHints ? (
+          <View
+            style={{
+              gap: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              borderRadius: theme.shape.radius.control,
+              ...glassStyle(theme.colors.surface),
+            }}
+          >
+            {disabled ? (
+              <Text variant="small" color="warn" testID="agent-offline-hint">
+                {online.hint?.startsWith('Offline') === false ? online.hint : OFFLINE_AGENT_HINT}
+              </Text>
+            ) : null}
+            {(atLimit || long) && !disabled ? (
+              // REQ-015, decision 8: a chat of many or long messages; a new one answers faster and
+              // costs less.
+              <ContinueHint full={atLimit} handing={handing} answering={chat.busy} />
+            ) : null}
+            {editing !== undefined ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
+                  Nachricht bearbeiten – die Antworten danach werden ersetzt
+                </Text>
+                <Button
+                  label="Abbrechen"
+                  variant="link"
+                  quiet
+                  size="sm"
+                  onPress={() => {
+                    clearInput();
+                    setBadges(undefined);
+                  }}
+                  testID="agent-edit-cancel"
+                />
+              </View>
+            ) : null}
+            {dragging ? (
+              <View
+                testID="agent-drop-hint"
+                style={{
+                  borderWidth: 2,
+                  borderStyle: 'dashed',
+                  borderColor: theme.colors.accent,
+                  borderRadius: theme.shape.radius.control,
+                  paddingVertical: 14,
+                  alignItems: 'center',
+                }}
+              >
+                <Text variant="smallStrong">Zum Anhängen loslassen – Fotos oder PDF</Text>
+              </View>
+            ) : null}
+            {tooLong ? (
+              <Text variant="small" color="warn" testID="agent-too-long">
+                {`Höchstens ${AGENT_LIMITS.message.toLocaleString('de-DE')} Zeichen`}
+              </Text>
+            ) : null}
+            {attachError ? (
+              <Text variant="small" color="warn" testID="agent-attach-error">
+                {attachError}
+              </Text>
+            ) : null}
           </View>
         ) : null}
-        {editing !== undefined ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text variant="small" color="muted" style={{ flex: 1 }} testID="agent-editing">
-              Nachricht bearbeiten – was danach kam, ersetzt die neue Antwort
-            </Text>
-            <Button
-              label="Abbrechen"
-              variant="link"
-              quiet
-              size="sm"
-              onPress={clearInput}
-              testID="agent-edit-cancel"
-            />
-          </View>
-        ) : null}
-        {attachError ? (
-          <Text variant="small" color="warn" testID="agent-attach-error">
-            {attachError}
-          </Text>
-        ) : null}
+        {startSearches ? <AgentSearchStart onPick={pickSearch} disabled={!editable} /> : null}
         <AgentInput
           text={text}
           onChangeText={(value) => {
-            setText(value.slice(0, AGENT_LIMITS.message));
+            // Spec 0069, AC-027: a longer text stays as pasted; the hint says so, sending waits.
+            setText(value);
             if (attachError) setAttachError(undefined);
           }}
           badges={badges}
-          onBadges={setBadges}
+          onBadges={chooseBadges}
+          search={searchCommand}
+          onSearch={chooseSearch}
           attachments={attachments}
           onRemoveAttachment={(key) =>
             setAttachments((current) => current.filter((entry) => entry.key !== key))
           }
           onPreview={attachmentPreview.open}
-          onPickFile={addFile}
+          onPickFiles={(files) => {
+            addFiles(files);
+            setOneMore(!finePointer && files.length === 1 && isPhoto(files[0]));
+          }}
+          oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
           preparing={preparing}
           dictation={dictation}
           editable={editable}
-          placeholder={inChat ? 'Nachfragen …' : 'Nachricht'}
+          placeholder={
+            searchCommand
+              ? agentSearchOf(searchCommand).placeholder
+              : inChat
+                ? 'Nachfragen …'
+                : 'Nachricht'
+          }
           onSubmit={dictation.send}
           inputRef={input}
-          place={
-            badges.includes('ausgehen') || place.source !== 'device' || placeHint
-              ? {
-                  label: placeHint && place.source === 'device' ? placeHint : placeChipLabel(place),
-                  accessibilityLabel: `In der Nähe von: ${placeChipLabel(place)}`,
-                  onPress: () => address.open({ fenster: 'ort' }),
-                }
-              : undefined
-          }
           trailing={
             chat.busy ? (
+              // Review 03.12.: ■ like the chat apps, quiet: stopping is no main action.
               <IconButton
-                icon="x"
+                icon="square"
+                iconFilled
                 label="Antwort anhalten"
-                variant="filled"
+                variant="soft"
                 onPress={chat.stop}
                 testID="agent-stop"
               />
             ) : (
               <IconButton
-                icon="send"
-                label="Senden"
+                icon={searchCommand ? 'search' : 'send'}
+                label={searchCommand ? 'Suchen' : 'Senden'}
                 variant="filled"
-                disabled={disabled || locating || preparing || atLimit || !ready}
+                disabled={disabled || preparing || atLimit || handing.running || !ready}
                 hint={disabled ? OFFLINE_AGENT_HINT : undefined}
                 onPress={dictation.send}
                 testID="agent-send"
@@ -417,18 +778,18 @@ export function AgentScreen() {
   );
 
   return (
-    <AgentOpenHost>
+    <AgentOpenHost opened={opened} onOpened={setOpened} onChatWidth={setChatWidth}>
       <Screen
         testID="agent-screen"
         tone="essen"
         header={header}
         footer={composer}
+        footerFloats
         clearFab={false}
-        compactHeader={keyboard.open}
+        compactHeader={keyboard.open || inChat}
         maxWidth={CHAT_WIDTH}
       >
-        {/* Preview feedback 28.11.: dragging the chat down to read sends the keyboard away. */}
-        <View {...dragDismiss}>
+        <View>
           {!inChat && chat.load.status === 'idle' ? (
             <AgentStart onPick={pickBadge} disabled={!editable} />
           ) : null}
@@ -440,34 +801,96 @@ export function AgentScreen() {
               {online.disabled ? 'Offline – den Chat lädst du mit Netz.' : chat.load.message}
             </Text>
           ) : null}
+          {chat.older !== 'none' ? (
+            // Spec 0069, REQ-028: scrolling up loads them too; the line keeps its height.
+            <View
+              style={{ height: 44, alignItems: 'center', justifyContent: 'center' }}
+              testID="agent-older"
+            >
+              {chat.older === 'loading' ? (
+                <Text variant="small" color="muted">
+                  Ältere Nachrichten werden geladen …
+                </Text>
+              ) : (
+                <Button
+                  label="Ältere Nachrichten laden"
+                  variant="link"
+                  size="sm"
+                  disabled={disabled}
+                  hint={disabled ? OFFLINE_AGENT_HINT : undefined}
+                  onPress={() => chat.loadOlder(chatScroll.whenStill)}
+                  testID="agent-older-load"
+                />
+              )}
+            </View>
+          ) : null}
+          {chat.handover ? (
+            <HandoverCard
+              key={chat.chatId}
+              chat={chat}
+              handover={chat.handover}
+              onOpenChat={openChat}
+            />
+          ) : null}
           <AgentMessages
             turns={turns}
+            onExchange={(node) => {
+              exchange.current = node;
+            }}
+            // AC-030: a short answer leaves room under it, so its question can stand at the top.
+            roomBelow={live || searchIsLast ? chatScroll.room : 0}
+            inserts={[
+              ...turns.flatMap((turn, index) =>
+                turn.continuedIn
+                  ? [
+                      {
+                        key: `continued-${turn.key}`,
+                        after: turn.key,
+                        node: (
+                          <ContinuedLink
+                            chatId={turn.continuedIn}
+                            onOpen={openChat}
+                            testID={`agent-continued-${index}`}
+                          />
+                        ),
+                      },
+                    ]
+                  : [],
+              ),
+              ...searches.entries.map((search, index) => ({
+                key: search.id,
+                after: search.after,
+                node: (
+                  <AgentSearchResult
+                    search={search}
+                    onFound={searches.onFound}
+                    onTaken={searches.onTaken}
+                    testID={`agent-search-${index}`}
+                  />
+                ),
+              })),
+            ]}
             onFollowUp={send}
-            followUpsEnabled={!disabled && !chat.busy && !atLimit}
+            followUpsEnabled={!disabled && !occupied && !atLimit}
+            onAnswer={answerSurvey}
+            onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
-            onEdit={!disabled && !chat.busy && !atLimit ? startEdit : undefined}
+            onEdit={!disabled && !occupied && !atLimit ? startEdit : undefined}
+            onRetry={
+              !disabled && !occupied && !atLimit
+                ? (index) => chat.retry(index, NO_PLACE)
+                : undefined
+            }
           />
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
         </View>
-        {params.fenster === 'ort' ? (
-          <PlaceSheet
-            place={place}
-            recent={recent}
-            hint={placeHint}
-            onChoose={choosePlace}
-            onClose={() => {
-              setPlaceHint(undefined);
-              address.close({ fenster: undefined });
-            }}
-          />
-        ) : null}
         {params.fenster === 'verlauf' ? (
           <HistorySheet
             activeChatId={chat.chatId}
             onOpen={(chatId) => {
               address.close({ fenster: undefined });
-              address.replace({ chat: chatId });
+              openChat(chatId);
             }}
             onDeleted={(chatId) => {
               if (chatId === chat.chatId) newChat();
@@ -476,6 +899,13 @@ export function AgentScreen() {
           />
         ) : null}
       </Screen>
+      {/* Until the field is measured it would stand on it. */}
+      {fieldHeight > 0 ? (
+        <SelectionFab
+          page="ki-agent"
+          bottom={selectionFabBottom(isPhone ? 0 : chatWidth, fieldHeight)}
+        />
+      ) : null}
     </AgentOpenHost>
   );
 }

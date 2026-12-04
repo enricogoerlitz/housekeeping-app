@@ -546,13 +546,15 @@ function offered(ctx: Context): Recipe[] {
 export function slotSuggestions(
   input: SuggestionInput,
   target: Evening,
-  options: { round?: number; shown?: readonly Id[] } = {},
+  /** `withoutParked`: "Vorgemerkt" stands above them in "Hinzufügen" (spec 0076, REQ-015). */
+  options: { round?: number; shown?: readonly Id[]; withoutParked?: boolean } = {},
 ): SlotSuggestions {
   if (target.date < input.today) return EMPTY_SLOT;
   const ctx = contextOf(input);
   const eaters = eatersOf(ctx, target.eaterIds);
   const seed = `${input.householdId}|${startOfWeek(target.date)}|${target.slotId}|${options.round ?? 0}`;
   const candidates = offered(ctx)
+    .filter((recipe) => !(options.withoutParked && ctx.later.has(recipe.id)))
     .filter((recipe) => fitsEvening(recipe, target, eaters, ctx))
     .map((recipe): Candidate => {
       const parts = partsOf(recipe, eaters, ctx, target.date);

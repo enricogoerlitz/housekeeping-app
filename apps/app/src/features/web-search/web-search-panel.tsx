@@ -18,6 +18,7 @@ import {
 import {
   Button,
   ChoiceChips,
+  focusAfterChange,
   LoadingLines,
   Notice,
   Photo,
@@ -25,10 +26,12 @@ import {
   Stack,
   SwitchRow,
   Text,
+  keyboardFocusRing,
+  useHover,
   useTheme,
   type SheetAction,
 } from '@housekeeping/ui';
-import type { ComponentRef, Ref } from 'react';
+import { useRef, type ComponentRef, type RefObject } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
 import { DictationField } from '@/features/shell/dictation-field';
@@ -134,6 +137,7 @@ function ResultCard(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  const hover = useHover();
   const { card } = props;
   return (
     <Pressable
@@ -141,16 +145,23 @@ function ResultCard(props: {
       accessibilityLabel={`${card.title}, ${card.source}`}
       onPress={props.onPress}
       testID={props.testID}
-      style={{
-        flexDirection: 'row',
-        gap: 12,
-        padding: 8,
-        borderRadius: theme.shape.radius.card,
-        backgroundColor: theme.colors.surface,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        minHeight: 44,
-      }}
+      style={(state) => [
+        {
+          flexDirection: 'row',
+          gap: 12,
+          padding: 8,
+          borderRadius: theme.shape.radius.card,
+          // Like the tiles under the mouse (spec 0076, REQ-003).
+          backgroundColor: hover((state as { hovered?: boolean }).hovered)
+            ? theme.colors.surfaceSunken
+            : theme.colors.surface,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          minHeight: 44,
+          opacity: state.pressed ? 0.75 : 1,
+        },
+        keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
+      ]}
     >
       <View style={{ width: THUMB }}>
         <CardImage photo={props.photo} size={THUMB} alt={card.title} />
@@ -362,7 +373,13 @@ function PhotoChoice(props: { search: WebSearch; testID: string }) {
   );
 }
 
-function Preview(props: { search: WebSearch; rows?: RecipeRows; testID: string }) {
+export function WebSearchPreview(props: {
+  search: WebSearch;
+  rows?: RecipeRows;
+  /** false: the window around it closes back to the hits (the AI Agent; spec 0069, REQ-005). */
+  withBack?: boolean;
+  testID: string;
+}) {
   const { search, testID } = props;
   const preview = search.preview;
   if (!preview) return null;
@@ -422,14 +439,16 @@ function Preview(props: { search: WebSearch; rows?: RecipeRows; testID: string }
           onPress={() => openLink(card.url)}
           testID={`${id}-source`}
         />
-        <Button
-          label="Zurück zu den Ergebnissen"
-          icon="arrow-left"
-          variant="ghost"
-          size="sm"
-          onPress={search.back}
-          testID={`${id}-back`}
-        />
+        {props.withBack === false ? null : (
+          <Button
+            label="Zurück zu den Ergebnissen"
+            icon="arrow-left"
+            variant="ghost"
+            size="sm"
+            onPress={search.back}
+            testID={`${id}-back`}
+          />
+        )}
       </Row>
     </View>
   );
@@ -454,21 +473,25 @@ export function WebSearchPanel(props: {
   /** The field takes the cursor when the window opens (nothing to search for yet). */
   autoFocus?: boolean;
   /** The search field, to give it the cursor on a tab change (spec 0055, REQ-001). */
-  inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   /** false: the window's own field above searches (spec 0062, REQ-004); only cards and preview. */
   withField?: boolean;
+  /** false: the hits stay while a window of its own shows the preview (spec 0069, REQ-005). */
+  withPreview?: boolean;
   testID: string;
 }) {
   const { search, testID } = props;
   const online = useOnlineOnly();
-  if (search.preview) return <Preview search={search} rows={props.recipeRows} testID={testID} />;
+  const ownField = useRef<ComponentRef<typeof TextInput>>(null);
+  const field = props.inputRef ?? ownField;
+  if (search.preview && props.withPreview !== false)
+    return <WebSearchPreview search={search} rows={props.recipeRows} testID={testID} />;
   const status = searchStatusLine(search.kind);
   const withField = props.withField !== false;
   return (
     <Stack gap={12}>
       {withField ? (
         <DictationField
-          key={search.focusRequest}
           label="Im Web suchen"
           placeholder={PLACEHOLDERS[search.kind]}
           value={search.query}
@@ -483,8 +506,8 @@ export function WebSearchPanel(props: {
           dictation={search.dictation}
           onSubmitEditing={search.dictation.send}
           returnKeyType="search"
-          autoFocus={props.autoFocus === true || search.focusRequest > 0}
-          inputRef={props.inputRef}
+          autoFocus={props.autoFocus === true}
+          inputRef={field}
           editable={!online.disabled && search.state.status !== 'searching'}
           maxLength={WEB_SEARCH_LIMITS.query}
           testID={`${testID}-query`}
@@ -525,7 +548,9 @@ export function WebSearchPanel(props: {
                   label="Nichts dabei? Suche ändern"
                   variant="link"
                   size="sm"
-                  onPress={search.edit}
+                  // The field keeps the query and takes the cursor within the tap (code
+                  // review 03.12.; spec 0055, REQ-001).
+                  onPress={() => focusAfterChange(search.edit, () => field.current)}
                   testID={`${testID}-edit`}
                 />
               </View>

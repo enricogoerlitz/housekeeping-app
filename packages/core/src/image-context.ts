@@ -48,12 +48,17 @@ export function draftImageContext(draft: { title: string; description?: string }
   return context('recipe', draft.title, { description: draft.description });
 }
 
-export function restaurantImageContext(restaurant: Restaurant): AiImageContext {
+export function restaurantImageContext(
+  restaurant: Pick<Restaurant, 'name' | 'cuisine'>,
+): AiImageContext {
   return context('restaurant', restaurant.name, { category: restaurant.cuisine });
 }
 
 /** `kindName`: the name of the activity's "Art", if it has one. */
-export function activityImageContext(activity: Activity, kindName?: string): AiImageContext {
+export function activityImageContext(
+  activity: Pick<Activity, 'name' | 'placeName' | 'description'>,
+  kindName?: string,
+): AiImageContext {
   return context('activity', activity.name, {
     category: kindName,
     place: activity.placeName,

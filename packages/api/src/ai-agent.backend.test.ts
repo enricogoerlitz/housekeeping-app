@@ -1,11 +1,18 @@
 // KI-Agent (spec 0066): sending streams the events of the active household's chat and brings the
 // new chat into the history (cache); loading and deleting go through ai-agent; offline nothing is
 // sent; "Haushalt endgültig löschen" deletes the chats first.
-import { AGENT_BLOCKED_TEXT, type AgentStreamEvent } from '@housekeeping/core';
-import { describe, expect, it } from 'vitest';
+import { AGENT_BLOCKED_TEXT, AGENT_SILENCE_MS, type AgentStreamEvent } from '@housekeeping/core';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AI_CHAT_TOO_LONG_MESSAGE, AiError } from './ai';
-import { deleteAgentChat, loadAgentChat, purgeAgentChats, sendAgentMessage } from './ai-agent';
+import {
+  deleteAgentChat,
+  loadAgentChat,
+  purgeAgentChats,
+  readEvents,
+  sendAgentMessage,
+  stopAgentAnswer,
+} from './ai-agent';
 import { H, withBackend } from './backend-test-helpers';
 import { createHousehold, deleteHousehold, switchHousehold } from './commands-household';
 import { getData, getState, OfflineError } from './store';
@@ -72,7 +79,7 @@ describe('sendAgentMessage', () => {
     fx.server.setAi({
       agent: () => [
         { type: 'text', delta: 'Moment' },
-        { type: 'error', error: 'quota_exceeded' },
+        { type: 'error', error: 'ai_overloaded' },
       ],
     });
     const seen: AgentStreamEvent[] = [];
@@ -82,7 +89,7 @@ describe('sendAgentMessage', () => {
       new AbortController().signal,
     ).catch((error: unknown) => error);
     expect(seen).toEqual([{ type: 'text', delta: 'Moment' }]);
-    expect((failed as AiError).reason).toBe('quota');
+    expect((failed as AiError).reason).toBe('overloaded');
   });
 
   it('review D: "blocked" (content filter) is AiError with the German hint, never the refusal', async () => {
@@ -119,6 +126,89 @@ describe('sendAgentMessage', () => {
   });
 });
 
+describe('a lost connection (spec 0069, REQ-019; spec 0075, REQ-002)', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const event = bytes(`data: ${JSON.stringify({ type: 'text', delta: 'Moment' })}\n\n`);
+
+  it('AC-024: a stream that ends without "done" is "interrupted"', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({ agent: () => answer.slice(0, 2) });
+    const failed = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((failed as AiError).reason).toBe('interrupted');
+    expect((failed as AiError).message).toBe('Antwort unterbrochen');
+  });
+
+  it('AC-024: a torn stream is "interrupted" after its events', async () => {
+    const seen: AgentStreamEvent[] = [];
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls === 1) controller.enqueue(event);
+        else controller.error(new TypeError('Load failed'));
+      },
+    });
+    const failed = await readEvents(
+      stream,
+      (next) => seen.push(next),
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect(seen).toEqual([{ type: 'text', delta: 'Moment' }]);
+    expect((failed as AiError).reason).toBe('interrupted');
+  });
+
+  it('AC-005: 60 s without a sign end the stream; a ping is a sign', async () => {
+    vi.useFakeTimers();
+    try {
+      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      let ended: unknown;
+      void readEvents(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller;
+          },
+        }),
+        () => undefined,
+        new AbortController().signal,
+      ).catch((error: unknown) => {
+        ended = error;
+      });
+      await vi.advanceTimersByTimeAsync(AGENT_SILENCE_MS - 10_000);
+      stream.enqueue(bytes(': ping\n\n'));
+      await vi.advanceTimersByTimeAsync(AGENT_SILENCE_MS - 10_000);
+      expect(ended).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((ended as AiError).reason).toBe('interrupted');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('REQ-019: "Antwort anhalten" names the answer; offline nothing is sent', async () => {
+    const engine = await fx.startEnrico();
+    const stopped: unknown[] = [];
+    fx.server.setAi({
+      agent: () => answer,
+      agentStop: (chatId, answerId) => {
+        stopped.push([chatId, answerId]);
+        return true;
+      },
+    });
+    await sendAgentMessage({ message: 'x', place }, () => undefined, new AbortController().signal);
+    await stopAgentAnswer(CHAT, 'eeeeeeee-0000-4000-8000-000000000001');
+    expect(stopped).toEqual([[CHAT, 'eeeeeeee-0000-4000-8000-000000000001']]);
+    engine.setSimulatedOffline(true);
+    await expect(
+      stopAgentAnswer(CHAT, 'eeeeeeee-0000-4000-8000-000000000001'),
+    ).rejects.toBeInstanceOf(OfflineError);
+    expect(stopped).toHaveLength(1);
+  });
+});
+
 describe('loading and deleting', () => {
   it('AC-025, AC-028: loads the messages, deletes the chat for every device', async () => {
     await fx.startEnrico();
@@ -137,19 +227,48 @@ describe('loading and deleting', () => {
       ],
     });
     await sendAgentMessage({ message: 'x', place }, () => undefined, new AbortController().signal);
-    await expect(loadAgentChat(CHAT)).resolves.toEqual([
-      {
-        role: 'user',
-        text: 'Hallo',
-        cards: [],
-        followUps: [],
-        sources: [],
-        steps: [],
-        extras: [],
-      },
-    ]);
+    await expect(loadAgentChat(CHAT)).resolves.toEqual({
+      messages: [
+        {
+          role: 'user',
+          text: 'Hallo',
+          cards: [],
+          followUps: [],
+          sources: [],
+          steps: [],
+          extras: [],
+        },
+      ],
+    });
     await deleteAgentChat(CHAT);
     expect(getData().aiChats).toEqual([]);
+  });
+
+  it('spec 0075, AC-022: a chat of a foreign household says "Chat nicht gefunden", nothing else', async () => {
+    await fx.startEnrico();
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'forbidden', 403));
+    const failed = await loadAgentChat(CHAT).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(AiError);
+    expect((failed as AiError).message).toBe('Chat nicht gefunden');
+  });
+
+  it('release security check: a chat whose answer still runs stays, and the person reads why', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({ agent: () => answer });
+    await sendAgentMessage({ message: 'x', place }, () => undefined, new AbortController().signal);
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'chat_busy', 409));
+    await expect(deleteAgentChat(CHAT)).rejects.toThrow(
+      'Der Agent antwortet in diesem Chat noch. Lösch ihn, wenn die Antwort fertig ist.',
+    );
+    expect(getData().aiChats).toHaveLength(1);
+    const wg = await createHousehold('WG Köln');
+    fx.server.failNext('ai-agent', new TransportError('permanent', 'chat_busy', 409));
+    await expect(deleteHousehold(wg)).rejects.toThrow(
+      'Löschen nicht abgeschlossen – „WG Köln“ ist noch da. Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.',
+    );
+    expect(getState().households[wg]).toBeDefined();
+    await deleteHousehold(wg);
+    expect(getState().households[wg]).toBeUndefined();
   });
 
   it('AC-031: deleting the household deletes its chats first', async () => {

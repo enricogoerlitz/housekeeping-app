@@ -79,7 +79,8 @@ Filtern nicht).
 
 - AC-007: Angenommen „Mallorca“ 12.–19.12.2026, „Hamburg“ 4.–6.1.2027 und „Berlin“ 1.–3.10.2026 ·
   Wenn ich „Reisen“ öffne · Dann steht „Kommend“ mit „Dezember 2026“ (Mallorca) und „Januar 2027“
-  (Hamburg) über „Vergangen“ mit „Oktober 2026“ (Berlin).
+  (Hamburg) über „Vergangen“ mit „Oktober 2026“ (Berlin). Was heute läuft, auch eine Reise von einem Tag, steht davor
+  unter „Aktuell“ (Review 03.12., Fund 45).
 - AC-008: Angenommen dieselben Reisen · Wenn ich „Zeitraum“ → „Dezember 2026“ wähle · Dann steht nur
   „Mallorca“ da und die Adresse ist `/reisen?zeitraum=2026-12` · Wenn ich „2026“ wähle · Dann stehen
   „Mallorca“ und „Berlin“ da.

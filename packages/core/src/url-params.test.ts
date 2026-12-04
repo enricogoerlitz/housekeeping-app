@@ -303,6 +303,10 @@ describe('the window "Auswahl" (spec 0070, AC-036)', () => {
       expect(readPageParams(page, { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
     }
   });
+
+  it('AC-079 (spec 0075): the chat of the agent opens it too', () => {
+    expect(readPageParams('ki-agent', { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+  });
 });
 
 describe('stored sort as the fallback (spec 0036, REQ-002)', () => {
@@ -386,6 +390,40 @@ describe('kochen (spec 0057, AC-015)', () => {
     expect(readPageParams('kochen', { id: LASAGNE, von: 'uebersicht' }).values).toEqual({
       id: LASAGNE,
       von: 'uebersicht',
+    });
+  });
+});
+
+describe('uebersicht (spec 0076, REQ-001)', () => {
+  it.each([
+    'neu',
+    'neu-rezept',
+    'neu-restaurant',
+    'neu-aktivitaet',
+    'neu-eintrag',
+    'rezeptzutaten',
+    'aus-kalender',
+    'neu-dauerposten',
+    'neu-reise',
+    'neu-reisetasche',
+    'neu-artikel',
+  ])('AC-002: the window "%s" of "Neu" stands in the address', (fenster) => {
+    expect(readPageParams('uebersicht', { fenster })).toEqual({ values: { fenster }, invalid: [] });
+  });
+  it('AC-002: "Listeneintrag" opens the list with the cursor in its field', () => {
+    expect(readPageParams('liste', { fenster: 'neu-posten' }).values).toEqual({
+      fenster: 'neu-posten',
+    });
+  });
+  it('AC-002: an unknown window is dropped', () => {
+    expect(readPageParams('uebersicht', { fenster: 'quatsch' }).invalid).toEqual(['fenster']);
+  });
+});
+
+describe('kalender (spec 0076, REQ-012)', () => {
+  it('AC-018: the window "Auswahl" stands in the address of the calendar', () => {
+    expect(readPageParams('kalender', { fenster: 'auswahl' }).values).toEqual({
+      fenster: 'auswahl',
     });
   });
 });

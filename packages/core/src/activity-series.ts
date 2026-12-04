@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { monthName } from './calendar';
 import { recurrenceLabel } from './chores';
-import { addDays, isoWeekday, parseISODate, startOfWeek, daysBetween } from './dates';
+import { addDays, isoWeekday, parseISODate, startOfWeek, daysBetween, weekdayHeads } from './dates';
 import type {
   ActivitySeries,
   ActivitySeriesException,
@@ -10,6 +10,7 @@ import type {
   Id,
   MealPlanEntry,
   Member,
+  MonthlyWeekdayRule,
   SeriesRule,
   TimeOfDay,
 } from './types';
@@ -31,6 +32,11 @@ export const SeriesRuleSchema: z.ZodType<SeriesRule> = z.union([
       .refine((days) => new Set(days).size === days.length),
   }),
   z.strictObject({ type: z.literal('monthly'), day: z.number().int().min(1).max(31) }),
+  z.strictObject({
+    type: z.literal('monthlyWeekday'),
+    ordinal: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(-1)]),
+    weekday: z.number().int().min(1).max(7),
+  }),
   z.strictObject({ type: z.literal('yearly') }),
 ]);
 
@@ -70,6 +76,11 @@ export function matchesRule(
     case 'monthly':
       return (
         day.getDate() === Math.min(rule.day, lastDayOfMonth(day.getFullYear(), day.getMonth()))
+      );
+    case 'monthlyWeekday':
+      return (
+        isoWeekday(date) === rule.weekday &&
+        monthWeekdayOptions(date).some((option) => option.ordinal === rule.ordinal)
       );
     case 'yearly': {
       const start = parseISODate(series.startsOn);
@@ -277,8 +288,43 @@ export function seriesDraftProblem(
   return undefined;
 }
 
-/** "wöchentlich Di", "alle 2 Wochen Mo, Do", "monatlich am 15.", "jährlich am 14. März". */
+type MonthWeekday = Omit<MonthlyWeekdayRule, 'type'>;
+
+/**
+ * Which "n-ter Wochentag" a day is (spec 0074, AC-003): the 4.12. is the first Friday; the 25.12.
+ * the fourth and the last; the 29.12. only the last (never "the fifth").
+ */
+export function monthWeekdayOptions(day: ISODate): MonthWeekday[] {
+  const date = parseISODate(day);
+  const weekday = isoWeekday(day);
+  const nth = Math.ceil(date.getDate() / 7);
+  const options: MonthWeekday[] = [];
+  if (nth <= 4) options.push({ ordinal: nth as 1 | 2 | 3 | 4, weekday });
+  if (date.getDate() + 7 > lastDayOfMonth(date.getFullYear(), date.getMonth())) {
+    options.push({ ordinal: -1, weekday });
+  }
+  return options;
+}
+
+const ORDINAL_WORDS: Record<MonthWeekday['ordinal'], string> = {
+  1: 'ersten',
+  2: 'zweiten',
+  3: 'dritten',
+  4: 'vierten',
+  [-1]: 'letzten',
+};
+
+/** "am ersten Freitag", "am letzten Dienstag". */
+export function monthWeekdayLabel(option: MonthWeekday): string {
+  return `am ${ORDINAL_WORDS[option.ordinal]} ${weekdayHeads(true)[option.weekday - 1] ?? ''}`;
+}
+
+/**
+ * "wöchentlich Di", "alle 2 Wochen Mo, Do", "monatlich am 15.", "monatlich am ersten Freitag",
+ * "jährlich am 14. März".
+ */
 export function seriesRuleLabel(rule: SeriesRule, startsOn: ISODate): string {
+  if (rule.type === 'monthlyWeekday') return `monatlich ${monthWeekdayLabel(rule)}`;
   if (rule.type !== 'yearly') return recurrenceLabel(rule);
   const start = parseISODate(startsOn);
   return `jährlich am ${start.getDate()}. ${monthName(start.getMonth())}`;
@@ -316,6 +362,8 @@ export interface RepeatDraft {
   weekdays: number[];
   /** "am Tag X". */
   monthDay: number;
+  /** "Monatlich" on a weekday instead of the day (spec 0074, REQ-001); undefined = "am Tag X". */
+  monthWeekday?: MonthWeekday;
   until?: ISODate;
 }
 
@@ -341,7 +389,9 @@ export function repeatRule(repeat: RepeatDraft): SeriesRule | undefined {
         weekdays: [...new Set(repeat.weekdays)].sort((a, b) => a - b),
       };
     case 'monthly':
-      return { type: 'monthly', day: repeat.monthDay };
+      return repeat.monthWeekday
+        ? { type: 'monthlyWeekday', ...repeat.monthWeekday }
+        : { type: 'monthly', day: repeat.monthDay };
     case 'yearly':
       return { type: 'yearly' };
   }

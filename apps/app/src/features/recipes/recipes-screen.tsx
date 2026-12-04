@@ -7,6 +7,7 @@ import {
   useRecipes,
   useToday,
   useSelectionItems,
+  useRatingAverages,
 } from '@housekeeping/api';
 import {
   activeFilterChips,
@@ -78,13 +79,14 @@ import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { SelectionModeButton } from '@/features/selection/selection-mode-button';
-import { ListViewSwitch, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
+import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
+import { SearchWebButton } from '@/features/web-search/search-web-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useSettings } from '@/lib/settings';
-import { PagePreview, usePageParams, type PageAddress } from '@/lib/url-state';
+import { afterWindowClosed, PagePreview, usePageParams, type PageAddress } from '@/lib/url-state';
 
 import { AiSearchPanel } from './ai-search-panel';
 import { useOpenRecipe } from './navigation';
@@ -131,8 +133,6 @@ function listParams(params: FoodParams): FoodParams {
 
 /** List entries in the grid without a recipe beside it: as wide as the restaurant cards. */
 const ROW_MIN_WIDTH = 320;
-/** The list column next to the recipe in the quick view (as for restaurants). */
-const LIST_COLUMN_WIDTH = 380;
 
 /** Closes the recipe beside the list, with what its page kept in the address (spec 0038). */
 const QUICK_VIEW_CLEARED: FoodParams = {
@@ -186,10 +186,10 @@ function ErlebenView() {
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
-  const { isWide } = useBreakpoint();
+  const { isPhone, isWide } = useBreakpoint();
   // "Kacheln" or "Liste", chosen on this device (spec 0038, REQ-001).
-  const listView = useListView('recipes');
-  const selectedId = listView.quick ? params.rezept : undefined;
+  const listView = useListView('recipes', params.rezept);
+  const { selectedId } = listView;
   // Phones show no quick view: the same address opens the recipe's page (AC-003).
   const addressed = params.rezept;
   const replace = address.replace;
@@ -207,8 +207,12 @@ function ErlebenView() {
   const openNew = (kind: RecipeKind) => {
     openKeyboardNow();
     setNewKind(kind);
+    setWebSearch(undefined);
     address.open({ fenster: 'neu' });
   };
+
+  // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
+  const [webSearch, setWebSearch] = useState<string>();
 
   const { query, filter, sort } = list;
   // "Zuletzt gekocht" and "Lange nicht gekocht" count what the calendar says was cooked, for a
@@ -217,6 +221,7 @@ function ErlebenView() {
     () => withCookingHistory(stored, cookingHistory(entries, book.collectionRecipes, today)),
     [stored, entries, book.collectionRecipes, today],
   );
+  const averages = useRatingAverages();
   const shuffle = list.shuffleFor(recipes.map((recipe) => recipe.id));
   const cuisines = useMemo(() => cuisineFacets(recipes), [recipes]);
   const tags = useMemo(() => tagFacets(recipes), [recipes]);
@@ -234,8 +239,9 @@ function ErlebenView() {
       today,
       ...book,
       selectedIds,
+      averages,
     });
-    return orderRecipeResults(filtered, searchText, sort, shuffle);
+    return orderRecipeResults(filtered, searchText, sort, shuffle, averages);
   }, [
     searchText,
     recipes,
@@ -248,6 +254,7 @@ function ErlebenView() {
     shuffle,
     book,
     selectedIds,
+    averages,
   ]);
 
   // With the switch on, a typed query is searched after a short pause; off, nothing is sent.
@@ -300,21 +307,26 @@ function ErlebenView() {
     </View>
   );
   // On phones a sideways swipe changes the view (spec 0029, REQ-003), with the other view beside
-  // the content, as it was left (spec 0034, REQ-007).
-  const swipe = tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
-    <PagePreview
-      page="rezepte"
-      params={{
-        ...params,
-        ...viewParams(next),
-        fenster: undefined,
-        link: undefined,
-        name: undefined,
-      }}
-    >
-      <RecipesScreen />
-    </PagePreview>
-  ));
+  // the content, as it was left (spec 0034, REQ-007). Each view is a page of its own, so quick
+  // swipes move along the views beside it and the view changes once it stands still (spec 0034,
+  // Nachtrag 04.12.2026).
+  const swipe = {
+    replaces: true,
+    ...tabSwipe(FOOD_VIEWS, view, changeView, (next) => (
+      <PagePreview
+        page="rezepte"
+        params={{
+          ...params,
+          ...viewParams(next),
+          fenster: undefined,
+          link: undefined,
+          name: undefined,
+        }}
+      >
+        <RecipesScreen />
+      </PagePreview>
+    )),
+  };
 
   const wordSearch = useFilterWordSearch({
     query,
@@ -355,13 +367,15 @@ function ErlebenView() {
     <NewRecipeSheet
       visible={newSheet.open}
       kind={newSheet.kind}
+      webSearch={webSearch}
       onClose={() => address.close({ fenster: undefined })}
-      onCreated={openRecipe}
+      // The window's own entry leaves the history first, or "Zurück" skips the list.
+      onCreated={(recipeId) => afterWindowClosed(() => openRecipe(recipeId))}
     />
   );
 
-  // Nothing created yet: no search and no filter row, only the first step (AC-018; spec 0023,
-  // REQ-011: no starter recipes any more).
+  // Nothing created yet: no search and no filter row, only other first steps (AC-018; spec 0023,
+  // REQ-011: no starter recipes any more); "Rezept anlegen" stands in the head (spec 0054).
   if (recipes.length === 0) {
     return (
       <Screen testID="recipes-screen" tone="essen" header={header} tabs={switcher} tabSwipe={swipe}>
@@ -369,17 +383,9 @@ function ErlebenView() {
         <EmptyState
           icon="book-open"
           title="Noch keine Rezepte"
-          text="Legt euer erstes Rezept an. Ein Titel reicht; Zutaten, Schritte und Links kommen später dazu."
+          text={`Legt euer erstes Rezept an. Ein Titel reicht; Zutaten, Schritte und Links kommen später dazu.${isPhone ? ' Mit „+“ oben legst du ein Rezept an.' : ''}`}
           testID="recipes-empty"
         >
-          <Button
-            label="Rezept anlegen"
-            icon="pencil"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => openNew('recipe')}
-            testID="empty-recipe-new"
-          />
           <Button
             label="Sammlung anlegen"
             icon="layers"
@@ -406,9 +412,10 @@ function ErlebenView() {
   const closeQuick = () => address.replace({ ...QUICK_VIEW_CLEARED, fenster: undefined });
   // A tile opens the recipe's page, which swipes through the list in this order (spec 0034,
   // REQ-008); an entry of the list on wide screens opens beside it (AC-001).
+  const openBeside = (recipeId: Id) =>
+    address.replace({ ...QUICK_VIEW_CLEARED, rezept: recipeId, fenster: undefined });
   const openFromList = (recipeId: Id) => {
-    if (listView.quick)
-      address.replace({ ...QUICK_VIEW_CLEARED, rezept: recipeId, fenster: undefined });
+    if (listView.quick) openBeside(recipeId);
     else
       openRecipe(
         recipeId,
@@ -567,6 +574,14 @@ function ErlebenView() {
       text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
       testID="recipes-no-results"
     >
+      <SearchWebButton
+        text={searchText}
+        onPress={(text) => {
+          setNewKind('recipe');
+          setWebSearch(text);
+          address.open({ fenster: 'neu' });
+        }}
+      />
       {filterCount > 0 ? (
         <Button
           label="Filter zurücksetzen"
@@ -580,18 +595,25 @@ function ErlebenView() {
 
   const tiles = listView.view === 'tiles';
   const split = selectedId !== undefined;
-  const layout = tiles ? 'tiles' : split ? 'column' : 'grid';
+  const layout = tiles ? (split ? 'tiles-column' : 'tiles') : split ? 'column' : 'grid';
   const recipeList = (
     <InfiniteList<Recipe>
       // A new round (filter, sort, mixing) starts at the top; its place is kept per round.
       // Tiles, the grid of entries and the narrow column keep separate places.
       key={`${layout}-${list.round}`}
-      restoreKey={tiles ? `recipes-${list.round}` : `recipes-${layout}-${list.round}`}
+      restoreKey={layout === 'tiles' ? `recipes-${list.round}` : `recipes-${layout}-${list.round}`}
+      revealKey={selectedId}
       data={aiVisible ? [] : results}
       keyExtractor={(recipe) => recipe.id}
       renderItem={(recipe) =>
         tiles ? (
-          <RecipeTile recipe={recipe} articlesById={articlesById} onOpen={openFromList} />
+          <RecipeTile
+            recipe={recipe}
+            articlesById={articlesById}
+            selected={split ? recipe.id === selectedId : undefined}
+            onOpenBeside={listView.tileOpensBeside ? () => openBeside(recipe.id) : undefined}
+            onOpen={openFromList}
+          />
         ) : (
           // The grid spaces its rows itself; the plain column needs the gap per entry.
           <View style={split ? { marginBottom: 12 } : { flexGrow: 1 }}>
@@ -604,8 +626,7 @@ function ErlebenView() {
           </View>
         )
       }
-      minColumnWidth={tiles ? TILE_MIN_WIDTH : split ? undefined : ROW_MIN_WIDTH}
-      minColumns={tiles ? 2 : undefined}
+      {...(tiles ? listView.tileGrid : { minColumnWidth: split ? undefined : ROW_MIN_WIDTH })}
       ListHeaderComponent={
         <View style={{ gap: 6, marginBottom: 12 }}>
           {offlineHint}
@@ -668,7 +689,7 @@ function ErlebenView() {
             />
           }
           placeholder={{ icon: 'book-open', title: 'Wähl ein Rezept aus' }}
-          listWidth={LIST_COLUMN_WIDTH}
+          listWidth={listView.columnWidth}
           testID="recipes-split"
         />
       ) : (

@@ -32,6 +32,8 @@ export interface HandedOverDraft {
 
 const unsaved = new Map<Id, Recipe>();
 const drafts = new Map<Id, HandedOverDraft>();
+/** The title "Gibt es das schon?" was answered for, so "Speichern" does not ask it again. */
+const askedTitles = new Map<Id, string>();
 
 /** "Neu → Mit KI ausfüllen": the recipe as a draft only, opened in the edit mode with `input`. */
 export function handOverNewRecipe(recipe: Recipe, input: PageDraftInput, photo?: Blob): void {
@@ -44,10 +46,28 @@ export function unsavedRecipe(recipeId: Id): Recipe | undefined {
   return unsaved.get(recipeId);
 }
 
+/** Spec 0076, REQ-008: the question was asked (or had nothing to ask) for this title. */
+export function rememberAskedTitle(recipeId: Id, title: string): void {
+  askedTitles.set(recipeId, title);
+}
+
+export function askedTitle(recipeId: Id): string | undefined {
+  return askedTitles.get(recipeId);
+}
+
 /** After "Speichern" or "Verwerfen". */
 export function forgetUnsavedRecipe(recipeId: Id): void {
+  askedTitles.delete(recipeId);
   unsaved.delete(recipeId);
   drafts.delete(recipeId);
+}
+
+/** Sign-out: nothing of a recipe that was never saved stays in memory, its photos included. */
+export function forgetAllUnsavedRecipes(): void {
+  askedTitles.clear();
+  unsaved.clear();
+  drafts.clear();
+  for (const recipeId of [...suggestions.keys()]) dismissPhotoSuggestions(recipeId);
 }
 
 /** The photo handed over with the draft, without taking it (the page shows it from the start). */

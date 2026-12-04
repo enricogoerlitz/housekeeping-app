@@ -35,6 +35,10 @@ export const NEVER_SENT_COLUMNS = [
   'photos',
   // Spec 0060: the day a Dauerposten last came onto the list is the server's (Decision 7).
   'last_added_on',
+  // Spec 0080, REQ-003: who moved a chore by hand is the database's.
+  'postponed_from',
+  'postponed_by',
+  'postponed_at',
 ] as const;
 
 const NEVER_SENT = new Set<string>(NEVER_SENT_COLUMNS);

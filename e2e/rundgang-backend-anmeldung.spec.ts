@@ -223,7 +223,13 @@ test('AC-005: without sign-in the API returns no rows and the edge functions ans
       `${table}: ${response.status}`,
     ).toBe(true);
   }
-  for (const name of ['ai-assistant', 'ai-search', 'speech-token', 'resolve-maps-link']) {
+  for (const name of [
+    'ai-assistant',
+    'ai-search',
+    'speech-token',
+    'resolve-maps-link',
+    'search-embeddings',
+  ]) {
     const response = await supabaseFetch(`/functions/v1/${name}`, { method: 'POST', body: {} });
     expect(response.status, name).toBe(401);
   }

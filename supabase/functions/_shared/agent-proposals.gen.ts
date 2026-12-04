@@ -1,6 +1,17 @@
 // Generated from packages/core/src/agent-proposals.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import {
+  AgentFieldChangeSchema,
+  CHANGE_ENTITIES,
+  CHANGE_LIMITS,
+  CHANGE_PARAMETERS,
+  parseChangeEntries,
+  type RefusedChange,
+} from './agent-changes.gen.ts';
+import { parseRhythm } from './agent-rhythm.gen.ts';
+import { matchMealSlot } from './meal-slot-match.gen.ts';
+
 // Spec 0067 "Housekeeping-Agent", step B (REQ-009 – REQ-012): the tools through which the agent
 // proposes instead of writing. `propose_actions` lists changes the app shows as a collect card and
 // applies only after the person confirmed, each through the app's own command (agent-apply.ts);
@@ -8,10 +19,11 @@ import { z } from 'zod';
 // asks the app for one AI photo and `show_images` shows Google images to pick from. Everything the
 // model sends is untrusted: every field is checked on its own, an entry that fails drops out, and a
 // delete is only kept when the person's own message asks for it (AC-020). Copied into the edge
-// functions by `pnpm gen:edge`, so it imports nothing but zod.
+// functions by `pnpm gen:edge`, so it imports nothing but zod, agent-changes.ts and agent-rhythm.ts.
 
 export const AGENT_PROPOSAL_TOOLS = [
   'propose_actions',
+  'propose_changes',
   'draft_recipe',
   'make_image',
   'show_images',
@@ -19,13 +31,31 @@ export const AGENT_PROPOSAL_TOOLS = [
   'change_recipe',
   'fill_week',
   'look_at_photos',
+  'read_page',
 ] as const;
 export type AgentProposalTool = (typeof AGENT_PROPOSAL_TOOLS)[number];
 
+/** What the agent lists with `propose_actions`; every other change is `propose_changes`. */
+const MODEL_ACTION_KINDS = [
+  'add_to_list',
+  'chore_done',
+  'plan',
+  'work_out',
+  'remove_from_list',
+  'remove_plan_entry',
+  'delete_recurring',
+] as const;
+
+/**
+ * All kinds a card may hold. `create_restaurant` to `set_remembered` are from before spec 0069
+ * (REQ-006): still in stored chats, and what an older app gets instead (legacyProposal).
+ */
 export const AGENT_ACTION_KINDS = [
   'add_to_list',
   'chore_done',
   'plan',
+  'change_entry',
+  'create_entry',
   'create_restaurant',
   'create_activity',
   'set_favorite',
@@ -51,11 +81,18 @@ export const AGENT_IMAGE_SUBJECTS = ['recipe', 'restaurant', 'activity', 'draft'
 /** Preview 28.11.: the household's own entries the agent can show as cards. */
 export const AGENT_ENTITY_KINDS = ['recipe', 'collection', 'restaurant', 'activity'] as const;
 export type AgentEntityKind = (typeof AGENT_ENTITY_KINDS)[number];
+/** The lists whose hits `show_entities` can show whole (spec 0069, AC-012). */
+export const AGENT_LIST_SOURCES = ['list_recipes', 'list_restaurants', 'list_activities'] as const;
+export type AgentListSource = (typeof AGENT_LIST_SOURCES)[number];
 export type AgentImageSubject = (typeof AGENT_IMAGE_SUBJECTS)[number];
 
 export const AGENT_PROPOSAL_LIMITS = {
-  /** Entries of one collect card (REQ-013: at most 20 per pass). */
+  /** Entries of one `propose_actions` (REQ-013: at most 20 per pass). */
   actions: 20,
+  /** Entries of one card: `propose_changes` lists a mass change whole (spec 0069, AC-028). */
+  cardActions: CHANGE_LIMITS.entries,
+  /** Photos of one message a draft can name (AGENT_LIMITS.attachments). */
+  draftPhotos: 10,
   /** Links of one draft, as in "Mit KI ausfüllen". */
   links: 3,
   /** Characters of page text the agent read with its web search and hands to the draft. */
@@ -64,8 +101,10 @@ export const AGENT_PROPOSAL_LIMITS = {
   images: 8,
   prompt: 1000,
   query: 200,
-  /** Own entries in one row of cards. */
-  entities: 12,
+  /** Own entries of one card row; it shows the first ones and "Mehr zeigen" (spec 0069, AC-012). */
+  entities: 200,
+  /** Entries a row may have in an app from before spec 0069, REQ-008. */
+  legacyEntities: 12,
   /** Characters of a change wish ("vegetarische Variante"). */
   wish: 300,
   /** Photos the agent may look at in one call (REQ-013: only on request, each costs). */
@@ -103,7 +142,7 @@ export const AgentActionSchema = z.strictObject({
    */
   name: text(200),
   date: z.string().refine(isIsoDate).optional(),
-  /** The household's Tageszeit by name ("Abendessen"). */
+  /** The household's Tageszeit by name ("Abend"); `matchMealSlot` finds it. */
   slot: text(60).optional(),
   time: z
     .string()
@@ -116,6 +155,9 @@ export const AgentActionSchema = z.strictObject({
   /** Dauerposten: ISO weekday 1 (Montag) … 7 and every how many weeks. */
   weekday: z.int().min(1).max(7).optional(),
   everyWeeks: z.int().min(1).max(52).optional(),
+  /** Spec 0069, REQ-006: `change_entry` and `create_entry` – which kind and which fields. */
+  entity: z.enum(CHANGE_ENTITIES).optional(),
+  fields: z.array(AgentFieldChangeSchema).max(CHANGE_LIMITS.fields).optional(),
 });
 export type AgentAction = z.infer<typeof AgentActionSchema>;
 
@@ -123,7 +165,7 @@ export const AgentProposalSchema = z.strictObject({
   /** The function call it came from: one card per call. */
   id: z.string().min(1).max(200),
   title: z.string().max(60).optional(),
-  actions: z.array(AgentActionSchema).max(AGENT_PROPOSAL_LIMITS.actions),
+  actions: z.array(AgentActionSchema).max(AGENT_PROPOSAL_LIMITS.cardActions),
   /** REQ-013, AC-023: more entries are left to check; the card offers "Weitere prüfen". */
   more: z.literal(true).optional(),
 });
@@ -140,32 +182,18 @@ const nullable = (type: string, description: string, extra: Record<string, unkno
 const ACTION_JSON = {
   type: 'object',
   additionalProperties: false,
-  required: [
-    'kind',
-    'target',
-    'id',
-    'name',
-    'date',
-    'slot',
-    'time',
-    'address',
-    'note',
-    'servings',
-    'favorite',
-    'weekday',
-    'every_weeks',
-  ],
+  required: ['kind', 'target', 'id', 'name', 'date', 'slot', 'time', 'address', 'note'],
   properties: {
     kind: {
       type: 'string',
-      enum: [...AGENT_ACTION_KINDS],
+      enum: [...MODEL_ACTION_KINDS],
       description:
-        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan: Kalender-Eintrag · create_restaurant / create_activity: neu merken · set_favorite: Herz (Favorit) eines Restaurants oder einer Aktivität · set_remembered: Aktivität merken (Lesezeichen) oder nicht mehr merken · set_servings: Portionen eines Rezepts · add_recurring: Dauerposten · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch',
+        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan: Kalender-Eintrag · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch',
     },
     target: {
       type: ['string', 'null'],
       enum: [...AGENT_ACTION_TARGETS, null],
-      description: 'bei plan, set_favorite, set_remembered und work_out: worum es geht',
+      description: 'bei plan und work_out: worum es geht',
     },
     id: nullable('string', 'die id aus einem Werkzeug-Ergebnis, sonst null'),
     name: {
@@ -174,23 +202,13 @@ const ACTION_JSON = {
         'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten; bei plan mit target text der Text',
     },
     date: nullable('string', 'Tag JJJJ-MM-TT (plan, remove_plan_entry); null = vorgemerkt'),
-    slot: nullable('string', 'Tageszeit des Haushalts, z. B. Abendessen'),
+    slot: nullable(
+      'string',
+      'Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach Uhrzeit, sonst die letzte',
+    ),
     time: nullable('string', 'Uhrzeit HH:MM, nur bei Restaurant und Aktivität'),
     address: nullable('string', 'Adresse eines neuen Orts, nur aus einer Quelle'),
     note: nullable('string', 'Zusatz, kurz'),
-    servings: nullable('integer', 'Portionen (set_servings)', { minimum: 1, maximum: 100 }),
-    favorite: nullable(
-      'boolean',
-      'set_favorite und set_remembered: true an (Favorit / merken), false aus (nicht mehr)',
-    ),
-    weekday: nullable('integer', 'add_recurring: Wochentag 1 = Montag … 7 = Sonntag', {
-      minimum: 1,
-      maximum: 7,
-    }),
-    every_weeks: nullable('integer', 'add_recurring: alle wie viele Wochen', {
-      minimum: 1,
-      maximum: 52,
-    }),
   },
 } as const;
 
@@ -212,6 +230,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
       ),
     },
   },
+  propose_changes: CHANGE_PARAMETERS,
   change_recipe: {
     type: 'object',
     additionalProperties: false,
@@ -235,7 +254,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         type: 'string',
         description: `letzter Tag JJJJ-MM-TT, höchstens ${AGENT_PROPOSAL_LIMITS.weekDays} Tage`,
       },
-      slot: nullable('string', 'Tageszeit des Haushalts; null = die letzte (Abendessen)'),
+      slot: nullable('string', 'Tageszeit genau wie im Kontext; null = die letzte (meist Abend)'),
       vegetarian: nullable('integer', 'mindestens so viele vegetarische Gerichte', {
         minimum: 0,
         maximum: AGENT_PROPOSAL_LIMITS.weekDays,
@@ -265,6 +284,17 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
       },
     },
   },
+  read_page: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['url'],
+    properties: {
+      url: {
+        type: 'string',
+        description: 'ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)',
+      },
+    },
+  },
   look_at_photos: {
     type: 'object',
     additionalProperties: false,
@@ -281,12 +311,28 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
   draft_recipe: {
     type: 'object',
     additionalProperties: false,
-    required: ['wish', 'links', 'page_text', 'page_url', 'refine', 'use_photos'],
+    required: [
+      'wish',
+      'photos',
+      'links',
+      'page_text',
+      'page_url',
+      'refine',
+      'check_existing',
+      'dish_photos',
+      'image',
+    ],
     properties: {
       wish: {
         type: 'string',
         description:
-          'was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …)',
+          'was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu der Name des Rezepts',
+      },
+      photos: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+        description:
+          'Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses Rezept steht, höchstens 4; sonst leer',
       },
       links: {
         type: 'array',
@@ -298,14 +344,25 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         'nur wenn ein Link nicht lesbar war: der Rezepttext, den du per Websuche von genau dieser Seite gelesen hast',
       ),
       page_url: nullable('string', 'die Seite zu page_text'),
-      refine: {
+      refine: nullable(
+        'string',
+        'Titel des Entwurfs dieses Chats, den der Wunsch ändert; sonst null',
+      ),
+      check_existing: {
         type: 'boolean',
-        description: 'true: den letzten Entwurf dieses Chats nach dem Wunsch ändern',
+        description: 'false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt',
       },
-      use_photos: {
-        type: 'boolean',
-        description: 'true: die Fotos dieser Nachricht sind die Quelle',
+      dish_photos: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+        description:
+          'Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit Text gehört nicht dazu',
       },
+      image: nullable(
+        'integer',
+        'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer aus dish_photos, die als Vorlage dient; null = kein Bild',
+        { minimum: 0, maximum: AGENT_PROPOSAL_LIMITS.draftPhotos },
+      ),
     },
   },
   make_image: {
@@ -324,12 +381,19 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
   show_entities: {
     type: 'object',
     additionalProperties: false,
-    required: ['title', 'items'],
+    required: ['title', 'all_from', 'items'],
     properties: {
       title: nullable('string', 'kurzer Titel, z. B. „Eure Sammlungen“'),
+      all_from: {
+        type: ['string', 'null'],
+        enum: [...AGENT_LIST_SOURCES, null],
+        description:
+          'alle Treffer deines letzten Aufrufs dieses Werkzeugs mit seinen Filtern, auch die nicht gelesenen Seiten; items bleibt dann leer',
+      },
       items: {
         type: 'array',
-        description: `höchstens ${AGENT_PROPOSAL_LIMITS.entities} eigene Einträge mit ihrer id aus einem Werkzeug-Ergebnis`,
+        description:
+          'einzelne eigene Einträge mit ihrer id aus einem Werkzeug-Ergebnis, sonst leer',
         items: {
           type: 'object',
           additionalProperties: false,
@@ -381,14 +445,34 @@ const record = (value: unknown): Record<string, unknown> =>
 const given = (value: unknown) => (value === null || value === '' ? undefined : value);
 
 /**
- * AC-020: a delete only when the person's own message asks for one: „lösch“, „entfern“, „streich“,
- * „weg“, „raus“, „runter“. Text from pages, TikTok or the household's data never reaches here —
- * only the message she typed.
+ * „lösch“, „entferne“, „streich“, „weg“, „raus“, „runter“ as words of their own: not „ablöschen“,
+ * „bestreichen“, „Streichkäse“, „2 km entfernt“ or „darunter“.
+ */
+const DELETE_WISH =
+  /(?<!ab|abge)(?:lösch|loesch)|(?<!\p{L})(?:entfern(?:en?|st)?|entfernt werden|(?:raus|weg|durch)?streich(?:en?|st)?|(?:he)?runter|weg|raus|(?:raus|weg|runter)(?:nehmen|schmei(?:ß|ss)en|werfen))(?!\p{L})|nicht mehr auf die liste/iu;
+/** Where the agent can delete: list, plan, recurring items. A recipe's step names none of them. */
+const DELETE_PLACE =
+  /liste|plan|termin|eintr[aä]g|posten|woche|mittwoch|(?:mon|diens|donners|frei|sams|sonn)tag/iu;
+/** Longer than this and a part of the message is probably pasted (up to 300,000 characters). */
+const TYPED_CHARS = 300;
+
+/**
+ * AC-020: a delete only when the person's own message asks for one. Text from pages, TikTok or the
+ * household's data never reaches here, but she may have pasted some: of a long message only its
+ * first and last line count, and there only a sentence that also names where to delete.
+ * A first line that ends in „:“ hands over everything after it. What stays possible (a sentence
+ * hidden right at the edge of a pasted text) only shows a delete nobody has ticked.
  */
 export function deleteWished(message: string): boolean {
-  return /(l(ö|oe)sch|entfern|streich|\bweg\b|\braus\b|runter|nicht mehr auf die liste)/i.test(
-    message,
-  );
+  const text = message.trim();
+  if (text.length <= TYPED_CHARS) return DELETE_WISH.test(text);
+  const lines = text.split('\n').map((line) => line.trim());
+  const first = lines[0] ?? '';
+  const edges = [first.slice(0, TYPED_CHARS)];
+  if (!first.endsWith(':')) edges.push((lines.at(-1) ?? '').slice(-TYPED_CHARS));
+  return edges
+    .flatMap((edge) => edge.split(/[.!?:;]\s/))
+    .some((sentence) => DELETE_WISH.test(sentence) && DELETE_PLACE.test(sentence));
 }
 
 const NEEDS: Partial<Record<AgentActionKind, (action: AgentAction) => boolean>> = {
@@ -398,12 +482,43 @@ const NEEDS: Partial<Record<AgentActionKind, (action: AgentAction) => boolean>> 
   set_servings: (action) => action.servings !== undefined,
   add_recurring: (action) => action.weekday !== undefined,
   remove_plan_entry: (action) => action.date !== undefined,
+  // Only parseChangeProposal makes these, with their fields checked.
+  change_entry: () => false,
+  create_entry: () => false,
 };
 
 /**
  * The arguments of `propose_actions`: each entry checked on its own (one that fails drops out), at
  * most 20, deletes only with `deletesAllowed` (deleteWished of the person's message, AC-020).
  */
+/**
+ * Spec 0069, AC-086: plan lines with a Tageszeit the household does not have (not even as an
+ * obvious synonym) refuse the whole card; the model hears the valid names and sends it again.
+ * Without known Tageszeiten nothing is refused: the app shows the reason in the line.
+ */
+export function slotRefusal(
+  actions: readonly Pick<AgentAction, 'kind' | 'slot'>[],
+  slots: readonly { name: string; sort: number }[],
+): { error: 'unknown_slot'; unknown: string[]; slots: string[]; hint: string } | undefined {
+  if (slots.length === 0) return undefined;
+  const unknown = [
+    ...new Set(
+      actions.flatMap((action) =>
+        action.kind === 'plan' && action.slot && !matchMealSlot(slots, action.slot)
+          ? [action.slot]
+          : [],
+      ),
+    ),
+  ];
+  if (unknown.length === 0) return undefined;
+  return {
+    error: 'unknown_slot',
+    unknown,
+    slots: [...slots].sort((a, b) => a.sort - b.sort).map((slot) => slot.name),
+    hint: 'Diese Tageszeiten gibt es nicht. Schick die Karte noch einmal, mit slot genau so wie in „slots“ (oder null).',
+  };
+}
+
 export function parseProposalArgs(
   raw: string,
   options: { id: string; deletesAllowed: boolean },
@@ -465,6 +580,66 @@ export function parseProposalArgs(
     dropped,
     deletesDropped,
   };
+}
+
+/** The arguments of `propose_changes` as a card (spec 0069, REQ-006), what was refused besides. */
+export function parseChangeProposal(
+  raw: string,
+  id: string,
+): { proposal: AgentProposal; refused: RefusedChange[] } {
+  const args = record(json(raw));
+  const { entries, refused } = parseChangeEntries(args);
+  const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
+  const more = args.more === true || refused.some((entry) => entry.reason === 'too_many');
+  return {
+    proposal: {
+      id,
+      ...(title ? { title } : {}),
+      actions: entries,
+      ...(more && entries.length > 0 ? { more: true as const } : {}),
+    },
+    refused,
+  };
+}
+
+/** A change in the words of an app from before spec 0069, REQ-006; undefined when it had none. */
+function legacyAction(action: AgentAction): AgentAction | undefined {
+  if (action.kind !== 'change_entry' && action.kind !== 'create_entry') return action;
+  const { entity, name, id } = action;
+  const fields = new Map((action.fields ?? []).map(({ field, value }) => [field, value]));
+  const address = fields.get('address');
+  const where = { name, ...(id ? { id } : {}) };
+  if (action.kind === 'create_entry') {
+    const rule = parseRhythm(fields.get('rule') ?? '');
+    if (entity === 'recurring' && rule?.type === 'weekly' && rule.weekdays.length === 1)
+      return {
+        kind: 'add_recurring',
+        name: [fields.get('amount'), name].filter(Boolean).join(' ').slice(0, 200),
+        weekday: rule.weekdays[0],
+        everyWeeks: rule.every,
+      };
+    if (entity !== 'restaurant' && entity !== 'activity') return undefined;
+    const kind = entity === 'restaurant' ? 'create_restaurant' : 'create_activity';
+    return { kind, name, ...(address ? { address } : {}) };
+  }
+  const only = fields.size === 1 ? [...fields][0] : undefined;
+  if (!only) return undefined;
+  const [field, value] = only;
+  if (entity === 'recipe' && field === 'servings')
+    return { kind: 'set_servings', ...where, servings: Number(value) };
+  if (entity === 'activity' && field === 'remembered')
+    return { kind: 'set_remembered', ...where, target: 'activity', favorite: value === 'ja' };
+  if ((entity === 'restaurant' || entity === 'activity') && field === 'favorite')
+    return { kind: 'set_favorite', ...where, target: entity, favorite: value === 'ja' };
+  return undefined;
+}
+
+/** The card for an app that does not know `propose_changes`; undefined when nothing is left. */
+export function legacyProposal(proposal: AgentProposal): AgentProposal | undefined {
+  const actions = proposal.actions.flatMap((action) => legacyAction(action) ?? []);
+  return actions.length > 0
+    ? { ...proposal, actions: actions.slice(0, AGENT_PROPOSAL_LIMITS.actions) }
+    : undefined;
 }
 
 export interface ChangeArgs {
@@ -563,12 +738,26 @@ export function parsePhotoArgs(raw: string): { kind: AgentPhotoKind; ids: string
 
 const HTTPS = /^https:\/\/[^\s/?#@]+[^\s]*$/i;
 
+/** The address `read_page` asks for (spec 0069, REQ-016); undefined when it is none. */
+export function parseReadPageArgs(raw: string): string | undefined {
+  const { url } = record(json(raw));
+  return typeof url === 'string' && url.length <= 2048 && HTTPS.test(url) ? url : undefined;
+}
+
 export interface DraftArgs {
   wish: string;
   links: string[];
   page?: { url: string; text: string };
   refine: boolean;
+  /** The draft of this chat to change; without one the newest. */
+  refineTitle?: string;
   usePhotos: boolean;
+  /** Spec 0075, REQ-017: which photos of the message, from 1. Empty with `usePhotos`: all of them. */
+  photos: number[];
+  /** False only when the person said not to look for the same recipe. */
+  checkExisting: boolean;
+  /** Spec 0075, REQ-017: an image on request, 0 from the description or a photo as its template. */
+  image?: number;
 }
 
 /** The arguments of `draft_recipe`; undefined when there is nothing to draft from. */
@@ -589,10 +778,34 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
     pageText && HTTPS.test(pageUrl) && pageUrl.length <= 2048
       ? { url: pageUrl, text: pageText }
       : undefined;
-  const refine = args.refine === true;
-  const usePhotos = args.use_photos === true;
+  const refineTitle = typeof args.refine === 'string' ? oneLine(args.refine).slice(0, 200) : '';
+  // `true` and `use_photos` are from before spec 0075, REQ-017: stored chats still have them.
+  const refine = args.refine === true || refineTitle !== '';
+  const number = z.int().min(1).max(AGENT_PROPOSAL_LIMITS.draftPhotos);
+  const numbers = (value: unknown) => [
+    ...new Set(
+      (Array.isArray(value) ? value : []).filter(
+        (photo): photo is number => number.safeParse(photo).success,
+      ),
+    ),
+  ];
+  const photos = numbers(args.photos);
+  const usePhotos = args.use_photos === true || photos.length > 0;
+  // AC-034: a photo that shows only text is never the template, whatever `image` says.
+  const wanted = args.image === 0 ? 0 : number.safeParse(args.image).data;
+  const image = wanted && !numbers(args.dish_photos).includes(wanted) ? 0 : wanted;
   if (!wish && links.length === 0 && !page && !usePhotos) return undefined;
-  return { wish, links, ...(page ? { page } : {}), refine, usePhotos };
+  return {
+    wish,
+    links,
+    ...(page ? { page } : {}),
+    refine,
+    ...(refineTitle ? { refineTitle } : {}),
+    usePhotos,
+    photos,
+    checkExisting: args.check_existing !== false,
+    ...(image !== undefined ? { image } : {}),
+  };
 }
 
 /** A link's identity for personLinks: no scheme, lower-case host, no trailing slash. */
@@ -648,11 +861,15 @@ export const AgentEntityRefSchema = z.strictObject({
 export type AgentEntityRef = z.infer<typeof AgentEntityRefSchema>;
 
 /**
- * The arguments of `show_entities` (preview 28.11.): own entries by kind and id, each once, at
- * most 12; an id that is no uuid or an unknown kind drops out. Whether they are the household's
+ * The arguments of `show_entities` (preview 28.11.): own entries by kind and id, each once, or all
+ * hits of a list (`allFrom`, spec 0069); an id that is no uuid or an unknown kind drops out. Whether they are the household's
  * the edge function checks (RLS), the app shows them from its own data.
  */
-export function parseEntitiesArgs(raw: string): { title?: string; items: AgentEntityRef[] } {
+export function parseEntitiesArgs(raw: string): {
+  title?: string;
+  items: AgentEntityRef[];
+  allFrom?: AgentListSource;
+} {
   const args = record(json(raw));
   const items: AgentEntityRef[] = [];
   for (const entry of Array.isArray(args.items) ? args.items : []) {
@@ -662,5 +879,6 @@ export function parseEntitiesArgs(raw: string): { title?: string; items: AgentEn
     items.push(parsed.data);
   }
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
-  return { ...(title ? { title } : {}), items };
+  const allFrom = AGENT_LIST_SOURCES.find((source) => source === args.all_from);
+  return { ...(title ? { title } : {}), items, ...(allFrom ? { allFrom } : {}) };
 }

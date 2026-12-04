@@ -172,7 +172,7 @@ test('AC-004 (0022): Nadja deletes the open trip; the window says so and drops t
     p_household_id: HOUSEHOLD,
     p_ops: [{ kind: 'delete', table: 'trips', id: tripId }],
   });
-  await expect(tid(page, 'trip-not-found')).toContainText('Diese Reise gibt es nicht mehr');
+  await expect(tid(page, 'trip-not-found')).toContainText('Diesen Eintrag gibt es nicht mehr');
   await expect(tid(page, 'trip-save')).toHaveCount(0);
   await tid(page, 'trip-not-found-close').click();
   await expect(tid(page, 'trip-window')).toHaveCount(0);
@@ -187,7 +187,7 @@ test('AC-048 (0023): offline without recipes both buttons are greyed out with th
   await nav(page, 'rezepte');
   await expect(tid(page, 'recipes-empty')).toContainText('Noch keine Rezepte');
   await goOffline(page);
-  for (const id of ['empty-recipe-new', 'empty-collection-new']) {
+  for (const id of ['recipe-new', 'empty-collection-new']) {
     await expect(tid(page, id)).toBeDisabled();
     await expect(tid(page, id)).toHaveAccessibleDescription(OFFLINE_HINT);
   }

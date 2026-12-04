@@ -7,7 +7,7 @@ import {
   type ProfileDraft,
 } from '@housekeeping/core';
 
-import { householdCall, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
+import { householdCall, isNetworkOffline, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
 import { isVideoPath } from './recipe-video';
 import { starterPayload } from './starter/payload';
 import {
@@ -247,7 +247,7 @@ export function renameHousehold(input: string): 'saved' | 'kept' {
  */
 export async function deleteHousehold(householdId: Id): Promise<void> {
   const name = getState().households[householdId]?.household.name ?? '';
-  const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da. Bitte mit Netz noch einmal löschen.`;
+  const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da.`;
   try {
     const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
     // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
@@ -262,14 +262,32 @@ export async function deleteHousehold(householdId: Id): Promise<void> {
       await onlineCall((transport) => transport.removeVideos(batch));
     }
     // Spec 0066, REQ-010: the KI-Agent chats in Foundry; delete_household refuses while one is left.
-    await onlineCall((transport) => transport.agentDelete(householdId));
+    await onlineCall((transport) => transport.agentDelete(householdId)).catch((error: unknown) => {
+      // The steps before reached the server, so an online device failing here means the agent
+      // function did not answer: asking for the network would send the person looking for it.
+      if (
+        error instanceof TransportError &&
+        error.code !== 'chat_busy' &&
+        error.code !== 'forbidden' &&
+        !isNetworkOffline()
+      ) {
+        throw new Error(
+          `${notDone} AI Agent gerade nicht erreichbar – später noch einmal löschen.`,
+        );
+      }
+      throw error;
+    });
     await householdCall((transport) => transport.deleteHousehold(householdId));
   } catch (error) {
     if (!(error instanceof TransportError)) throw error;
     if (error.kind === 'permanent' && error.code === 'not_last_member') {
       throw new Error(NOT_LAST_MEMBER_MESSAGE);
     }
-    throw new Error(notDone);
+    throw new Error(
+      error.code === 'chat_busy'
+        ? `${notDone} Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.`
+        : `${notDone} Bitte mit Netz noch einmal löschen.`,
+    );
   }
 }
 

@@ -201,6 +201,7 @@ export type Database = {
         Row: {
           activity_id: string;
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           stars: number;
@@ -210,6 +211,7 @@ export type Database = {
         Insert: {
           activity_id: string;
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           stars: number;
@@ -218,6 +220,7 @@ export type Database = {
         Update: {
           activity_id?: string;
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           stars?: number;
@@ -229,6 +232,13 @@ export type Database = {
             columns: ['household_id', 'activity_id'];
             isOneToOne: false;
             referencedRelation: 'activities';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'activity_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
             referencedColumns: ['household_id', 'id'];
           },
           {
@@ -553,9 +563,13 @@ export type Database = {
           household_id: string;
           id: string;
           kind: string;
+          prev_chore_id: string | null;
           prev_last_done_on: string | null;
           prev_next_assignee_id: string | null;
           prev_next_due_on: string | null;
+          prev_postponed_at: string | null;
+          prev_postponed_by: string | null;
+          prev_postponed_from: string | null;
           prev_recorded: boolean;
           title: string;
           updated_at: string;
@@ -569,9 +583,13 @@ export type Database = {
           household_id: string;
           id?: string;
           kind: string;
+          prev_chore_id?: string | null;
           prev_last_done_on?: string | null;
           prev_next_assignee_id?: string | null;
           prev_next_due_on?: string | null;
+          prev_postponed_at?: string | null;
+          prev_postponed_by?: string | null;
+          prev_postponed_from?: string | null;
           prev_recorded?: boolean;
           title: string;
           updated_at?: string;
@@ -584,9 +602,13 @@ export type Database = {
           household_id?: string;
           id?: string;
           kind?: string;
+          prev_chore_id?: string | null;
           prev_last_done_on?: string | null;
           prev_next_assignee_id?: string | null;
           prev_next_due_on?: string | null;
+          prev_postponed_at?: string | null;
+          prev_postponed_by?: string | null;
+          prev_postponed_from?: string | null;
           prev_recorded?: boolean;
           title?: string;
           updated_at?: string;
@@ -620,6 +642,13 @@ export type Database = {
             referencedRelation: 'household_members';
             referencedColumns: ['household_id', 'profile_id'];
           },
+          {
+            foreignKeyName: 'chore_events_prev_postponed_by_fkey';
+            columns: ['household_id', 'prev_postponed_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
         ];
       };
       chores: {
@@ -635,6 +664,9 @@ export type Database = {
           next_assignee_id: string | null;
           next_due_on: string | null;
           notice_days_before: number | null;
+          postponed_at: string | null;
+          postponed_by: string | null;
+          postponed_from: string | null;
           recurrence: NonNullable<Json>;
           remind_at_due_time: boolean;
           room: string | null;
@@ -654,6 +686,9 @@ export type Database = {
           next_assignee_id?: string | null;
           next_due_on?: string | null;
           notice_days_before?: number | null;
+          postponed_at?: string | null;
+          postponed_by?: string | null;
+          postponed_from?: string | null;
           recurrence: NonNullable<Json>;
           remind_at_due_time?: boolean;
           room?: string | null;
@@ -672,6 +707,9 @@ export type Database = {
           next_assignee_id?: string | null;
           next_due_on?: string | null;
           notice_days_before?: number | null;
+          postponed_at?: string | null;
+          postponed_by?: string | null;
+          postponed_from?: string | null;
           recurrence?: NonNullable<Json>;
           remind_at_due_time?: boolean;
           room?: string | null;
@@ -689,6 +727,13 @@ export type Database = {
           {
             foreignKeyName: 'chores_next_assignee_fkey';
             columns: ['household_id', 'next_assignee_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'chores_postponed_by_fkey';
+            columns: ['household_id', 'postponed_by'];
             isOneToOne: false;
             referencedRelation: 'household_members';
             referencedColumns: ['household_id', 'profile_id'];
@@ -1512,6 +1557,7 @@ export type Database = {
       recipe_ratings: {
         Row: {
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           recipe_id: string;
@@ -1521,6 +1567,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           recipe_id: string;
@@ -1529,6 +1576,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           recipe_id?: string;
@@ -1536,6 +1584,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'recipe_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
           {
             foreignKeyName: 'recipe_ratings_household_id_fkey';
             columns: ['household_id'];
@@ -1763,6 +1818,7 @@ export type Database = {
       restaurant_ratings: {
         Row: {
           created_at: string;
+          from_entry_id: string | null;
           household_id: string;
           member_id: string;
           restaurant_id: string;
@@ -1772,6 +1828,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id: string;
           member_id: string;
           restaurant_id: string;
@@ -1780,6 +1837,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          from_entry_id?: string | null;
           household_id?: string;
           member_id?: string;
           restaurant_id?: string;
@@ -1787,6 +1845,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'restaurant_ratings_from_entry_fkey';
+            columns: ['household_id', 'from_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
           {
             foreignKeyName: 'restaurant_ratings_household_id_fkey';
             columns: ['household_id'];
@@ -2128,6 +2193,7 @@ export type Database = {
           from_on: string;
           household_id: string;
           id: string;
+          kind: string;
           note: string | null;
           to_on: string;
           updated_at: string;
@@ -2139,6 +2205,7 @@ export type Database = {
           from_on: string;
           household_id: string;
           id?: string;
+          kind?: string;
           note?: string | null;
           to_on: string;
           updated_at?: string;
@@ -2149,6 +2216,7 @@ export type Database = {
           from_on?: string;
           household_id?: string;
           id?: string;
+          kind?: string;
           note?: string | null;
           to_on?: string;
           updated_at?: string;
@@ -2160,6 +2228,59 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'households';
             referencedColumns: ['id'];
+          },
+        ];
+      };
+      visit_ratings: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          household_id: string;
+          id: string;
+          member_id: string;
+          stars: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          household_id: string;
+          id?: never;
+          member_id: string;
+          stars: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          household_id?: string;
+          id?: never;
+          member_id?: string;
+          stars?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'visit_ratings_entry_fkey';
+            columns: ['household_id', 'entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'visit_ratings_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'visit_ratings_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
           },
         ];
       };
@@ -2188,6 +2309,10 @@ export type Database = {
       assign_article_area: { Args: { p_area_id: string; p_article_id: string }; Returns: Json };
       begin_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: boolean };
       begin_household_deletion: { Args: { household_id: string }; Returns: string[] };
+      claim_search_embeddings: {
+        Args: { p_household_id: string; p_limit: number; p_model: string; p_retry: boolean };
+        Returns: Json;
+      };
       clear_checked_items: { Args: { p_household_id: string }; Returns: Json };
       clear_selection: { Args: { p_household_id: string }; Returns: number };
       clear_shopping_list: { Args: { p_household_id: string }; Returns: Json };
@@ -2226,6 +2351,17 @@ export type Database = {
           response_ids: string[];
         }[];
       };
+      rate_occurrence: {
+        Args: {
+          p_entry_id: string;
+          p_household_id: string;
+          p_kind: string;
+          p_ops: Json;
+          p_stars: number;
+          p_target_id: string;
+        };
+        Returns: undefined;
+      };
       record_ai_chat_turn: {
         Args: { chat_id: string; response_id: string; title: string };
         Returns: undefined;
@@ -2253,6 +2389,14 @@ export type Database = {
           p_recipe_id: string;
           p_seen_updated_at: string;
         };
+        Returns: Json;
+      };
+      search_by_meaning: {
+        Args: { p_household_id: string; p_model: string; p_query: string };
+        Returns: Json;
+      };
+      search_embeddings_status: {
+        Args: { p_household_id: string; p_model: string };
         Returns: Json;
       };
       set_activity_favorite: {
@@ -2297,6 +2441,14 @@ export type Database = {
       set_shopping_item_not_available: {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
+      };
+      set_visit_rating: {
+        Args: { entry_id: string; kind: string; stars: number; target_id: string };
+        Returns: undefined;
+      };
+      store_search_embeddings: {
+        Args: { p_household_id: string; p_items: Json; p_model: string };
+        Returns: number;
       };
       sync_pull: { Args: { p_request: Json }; Returns: Json };
       update_profile: {

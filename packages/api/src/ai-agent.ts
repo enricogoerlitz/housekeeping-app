@@ -3,12 +3,14 @@
 // the pull after it, so "Verlauf" shows it. Loading and deleting are online; the content of a
 // chat is never stored on the device.
 import {
+  AGENT_SILENCE_MS,
   type AgentAttachment,
   type AgentBadgeSlug,
   AgentStreamEventSchema,
   createSseParser,
-  type AgentMessage,
+  type AgentLoadReply,
   type AgentPlace,
+  type AgentSearchNote,
   type AgentStreamEvent,
   type Id,
 } from '@housekeeping/core';
@@ -16,9 +18,10 @@ import {
 import { AiError, aiCall, type AiErrorReason } from './ai';
 import { householdCall, onlineCall } from './backend';
 import { getState, OfflineError } from './store';
+import { TransportError } from './transport';
 
 const STREAM_REASON: Record<string, AiErrorReason> = {
-  quota_exceeded: 'quota',
+  ai_overloaded: 'overloaded',
   chat_too_long: 'chatTooLong',
   ai_unavailable: 'unavailable',
   blocked: 'blocked',
@@ -32,7 +35,15 @@ function deviceTimeZone(): string {
   }
 }
 
-async function readEvents(
+/** How often a silent stream is checked; a device back from sleep notices within this time. */
+const SILENCE_CHECK_MS = 5000;
+
+/**
+ * Reads the answer to its "done". Spec 0075, AC-005: a stream that is torn, ends without it or is
+ * silent for a minute (the function sends a ping every 15 s) is "interrupted"; by the clock, since
+ * a sleeping iPhone runs no timers.
+ */
+export async function readEvents(
   stream: ReadableStream<Uint8Array>,
   onEvent: (event: AgentStreamEvent) => void,
   signal: AbortSignal,
@@ -42,23 +53,31 @@ async function readEvents(
   const parser = createSseParser();
   const stop = () => void reader.cancel().catch(() => undefined);
   signal.addEventListener('abort', stop);
+  let heard = Date.now();
+  const silence = setInterval(() => {
+    if (Date.now() - heard > AGENT_SILENCE_MS) stop();
+  }, SILENCE_CHECK_MS);
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      if (done || signal.aborted) return;
+      if (signal.aborted) return;
+      if (done) throw new AiError('interrupted');
+      heard = Date.now();
       for (const raw of parser.push(decoder.decode(value, { stream: true }))) {
         const event = AgentStreamEventSchema.safeParse(raw);
         if (!event.success) continue;
         if (event.data.type === 'error')
           throw new AiError(STREAM_REASON[event.data.error] ?? 'failed');
         onEvent(event.data);
+        if (event.data.type === 'done') return;
       }
     }
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof AiError) throw error;
-    throw new AiError('unavailable');
+    throw new AiError('interrupted');
   } finally {
+    clearInterval(silence);
     signal.removeEventListener('abort', stop);
   }
 }
@@ -66,19 +85,27 @@ async function readEvents(
 /**
  * Sends a message of the active household (REQ-005): in `chatId` or a new chat. Events arrive as
  * they come; "Recherche anhalten" aborts `signal` and the promise settles quietly. Offline:
- * OfflineError before anything is sent; refusals are AiError (quota, chat too long).
+ * OfflineError before anything is sent; refusals are AiError (overloaded, chat too long).
  */
 export async function sendAgentMessage(
   input: {
     chatId?: Id;
+    /** Spec 0069, REQ-019: the app's id of this answer, for `stopAgentAnswer`. */
+    answerId?: Id;
     message: string;
     place: AgentPlace;
     /** Spec 0067: the badges of the message, as hints. */
     badges?: readonly AgentBadgeSlug[];
     /** Spec 0067: photos (JPEG) and PDF files, prepared by the app. */
     attachments?: readonly AgentAttachment[];
+    /** Spec 0069, REQ-005: the notes of the searches without the agent. */
+    searches?: readonly AgentSearchNote[];
     /** Preview feedback 28.11.: the person's n-th message is edited; it and the rest go. */
     editFrom?: number;
+    /** Spec 0069, REQ-028: `editFrom` counts from this message of hers. */
+    editBase?: string;
+    /** Spec 0075, REQ-013: that message stays, only its answer is made anew. */
+    regenerate?: boolean;
   },
   onEvent: (event: AgentStreamEvent) => void,
   signal: AbortSignal,
@@ -89,20 +116,33 @@ export async function sendAgentMessage(
     // the transport becomes the AI's message (aiCall).
     await aiCall(() =>
       householdCall(async (transport) => {
-        const stream = await transport.agentSend(
+        const sending = transport.agentSend(
           {
             action: 'send',
             householdId,
             ...(input.chatId ? { chatId: input.chatId } : {}),
+            ...(input.answerId ? { answerId: input.answerId } : {}),
             message: input.message.trim(),
             place: input.place,
             timeZone: deviceTimeZone(),
             badges: [...(input.badges ?? [])],
             attachments: [...(input.attachments ?? [])],
+            searches: [...(input.searches ?? [])],
+            surveys: true,
             ...(input.editFrom !== undefined ? { editFrom: input.editFrom } : {}),
+            ...(input.editBase ? { editBase: input.editBase } : {}),
+            ...(input.regenerate ? { regenerate: true as const } : {}),
+            full: true,
           },
           signal,
         );
+        // The message may have arrived all the same: the page looks in the chat first.
+        const stream = await sending.catch((error: unknown) => {
+          const lost =
+            error instanceof TransportError &&
+            (error.code === 'network' || error.code === 'timeout');
+          throw lost && input.chatId ? new AiError('interrupted') : error;
+        });
         await readEvents(stream, onEvent, signal);
       }),
     );
@@ -112,11 +152,19 @@ export async function sendAgentMessage(
   }
 }
 
-/** The messages of a chat (AC-025), loaded online from its Foundry conversation. */
-export async function loadAgentChat(chatId: Id): Promise<AgentMessage[]> {
+/**
+ * The newest messages of a chat (AC-025), loaded online from its Foundry conversation; with the
+ * cursor of an earlier reply those before it (spec 0069, REQ-028).
+ */
+export async function loadAgentChat(chatId: Id, before?: string): Promise<AgentLoadReply> {
   const householdId = getState().activeHouseholdId;
-  const reply = await aiCall((transport) => transport.agentLoad(householdId, chatId));
-  return reply.messages;
+  return aiCall((transport) =>
+    transport.agentLoad(householdId, chatId, before).catch((error: unknown) => {
+      if (error instanceof TransportError && error.code === 'forbidden')
+        throw new AiError('chatNotFound');
+      throw error;
+    }),
+  );
 }
 
 /**
@@ -128,7 +176,15 @@ export async function agentChatAnswering(chatId: Id): Promise<boolean> {
   return aiCall((transport) => transport.agentStatus(householdId, chatId));
 }
 
+/** "Antwort anhalten" (spec 0069, REQ-019): also after the connection went; the chat is free then. */
+export async function stopAgentAnswer(chatId: Id, answerId: Id): Promise<void> {
+  const householdId = getState().activeHouseholdId;
+  await aiCall((transport) => transport.agentStop(householdId, chatId, answerId));
+}
+
 const AGENT_DELETE_FAILED_MESSAGE = 'Löschen hat nicht geklappt – bitte noch einmal.';
+const AGENT_DELETE_BUSY_MESSAGE =
+  'Der Agent antwortet in diesem Chat noch. Lösch ihn, wenn die Antwort fertig ist.';
 
 /** AC-028, AC-029: the chat in Foundry and its row, for every device of the household. */
 export async function deleteAgentChat(chatId: Id): Promise<void> {
@@ -137,7 +193,8 @@ export async function deleteAgentChat(chatId: Id): Promise<void> {
     await householdCall((transport) => transport.agentDelete(householdId, chatId));
   } catch (error) {
     if (error instanceof OfflineError) throw error;
-    throw new Error(AGENT_DELETE_FAILED_MESSAGE);
+    const busy = error instanceof TransportError && error.code === 'chat_busy';
+    throw new Error(busy ? AGENT_DELETE_BUSY_MESSAGE : AGENT_DELETE_FAILED_MESSAGE);
   }
 }
 

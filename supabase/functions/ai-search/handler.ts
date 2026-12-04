@@ -7,6 +7,7 @@ import {
 import type { Deps, UserClient } from '../_shared/deps.ts';
 import { callFoundry } from '../_shared/foundry.ts';
 import { handleRequest } from '../_shared/http.ts';
+import { requireMember } from '../_shared/membership.ts';
 import type { z } from 'zod';
 
 const MAX_RESULTS = 8;
@@ -54,7 +55,9 @@ async function search(
 export function handler(request: Request, deps: Deps): Promise<Response> {
   return handleRequest(request, deps, {
     schema: AiSearchRequestSchema,
-    quota: 'request',
-    run: ({ input, client }) => search(deps, client, input),
+    run: async ({ input, client }) => {
+      await requireMember(client, input.householdId);
+      return search(deps, client, input);
+    },
   });
 }

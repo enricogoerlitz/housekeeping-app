@@ -5,7 +5,10 @@ import {
   contributionsFromEntry,
   groupItems,
   listProgress,
+  mergeByArticle,
   summarizeItem,
+  swapPlannedArticle,
+  type PlannedContribution,
 } from './shopping';
 import { articlesById, halloumiPfanne, mangoCurry } from './test-fixtures';
 import type {
@@ -487,5 +490,65 @@ describe('listProgress', () => {
       ]),
     ).toEqual({ done: 1, total: 3 });
     expect(listProgress([])).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe('swapping an ingredient in the pantry check (spec 0025, REQ-016)', () => {
+  const veganFeta: PlannedContribution = {
+    articleId: 'art-feta-vegan',
+    name: 'veganer Feta',
+    qty: 200,
+    unit: 'g',
+    isPantry: false,
+    note: 'Violife',
+    recipeId: 'rec-salat',
+    entryId: 'plan-1',
+    label: 'Salat (Mi)',
+  };
+  const feta = { id: 'art-feta', name: 'Feta', isPantry: true };
+
+  it('AC-060: takes the new article, keeps amount, unit and origin, drops the Zusatz', () => {
+    const [swapped, ...rest] = swapPlannedArticle([veganFeta], feta);
+    expect(rest).toEqual([]);
+    expect(swapped).toEqual({
+      articleId: 'art-feta',
+      name: 'Feta',
+      qty: 200,
+      unit: 'g',
+      isPantry: true,
+      recipeId: 'rec-salat',
+      entryId: 'plan-1',
+      label: 'Salat (Mi)',
+    });
+  });
+
+  it('AC-060: a count and the recipe amount beside it carry over unchanged', () => {
+    const pack: PlannedContribution = {
+      ...veganFeta,
+      qty: undefined,
+      unit: undefined,
+      count: 2,
+      recipeAmount: { qty: 200, unit: 'g' },
+    };
+    const [swapped] = swapPlannedArticle([pack], feta);
+    expect(swapped?.count).toBe(2);
+    expect(swapped?.recipeAmount).toEqual({ qty: 200, unit: 'g' });
+    expect(swapped?.articleId).toBe('art-feta');
+  });
+
+  it('AC-062: rows that end on the same article become one addition, in order', () => {
+    const merged = mergeByArticle([
+      { articleId: 'art-feta', contributions: ['salat'] },
+      { articleId: 'art-gurke', contributions: ['salat-gurke'] },
+      { articleId: 'art-feta', contributions: ['bowl'] },
+    ]);
+    expect(merged).toEqual([
+      { articleId: 'art-feta', contributions: ['salat', 'bowl'] },
+      { articleId: 'art-gurke', contributions: ['salat-gurke'] },
+    ]);
+  });
+
+  it('AC-062: no rows, no additions', () => {
+    expect(mergeByArticle([])).toEqual([]);
   });
 });

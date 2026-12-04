@@ -20,12 +20,13 @@ import {
   List,
   ListRow,
   Menu,
+  openKeyboardNow,
   ReorderList,
+  type ReorderListLabels,
   Sheet,
   Stack,
   Text,
   TextField,
-  type ReorderListLabels,
 } from '@housekeeping/ui';
 import { useEffect, useState } from 'react';
 
@@ -44,6 +45,7 @@ const ROW_LABELS: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
   open: (name) => `${name} bearbeiten`,
 };
@@ -83,7 +85,12 @@ export function ContentsSection(props: {
       label="Rezept hinzufügen"
       icon="plus"
       variant="link"
-      onPress={() => (draft ? setPicking(true) : editor.start({ kind: 'recipes' }))}
+      onPress={() => {
+        // The window starts with its search field (iPhone: the keyboard with the tap).
+        openKeyboardNow();
+        if (draft) setPicking(true);
+        else editor.start({ kind: 'recipes' });
+      }}
       disabled={online.disabled}
       hint={online.hint}
       testID="collection-add-recipes"
@@ -158,6 +165,11 @@ function ContentsFields(props: {
   const nameOf = (row: ContentsRow) => recipeOf.get(row.recipeId)?.title ?? 'Rezept';
   const move = (key: string, toIndex: number) =>
     set({ ...moveContent(draft, key, toIndex), section: 'contents' });
+  // "Portionen" has the cursor (iPhone: the keyboard with the tap).
+  const editRow = (id: Id) => {
+    openKeyboardNow();
+    setEditingRow(id);
+  };
   const shownRow = draft.rows.find((row) => row.id === editingRow);
   const removedProblem = editor.problem('removed');
 
@@ -173,8 +185,9 @@ function ContentsFields(props: {
               rowDetail(row, recipeOf.get(row.recipeId), collection),
           }))}
           onMove={move}
-          onPress={(key) => setEditingRow(key)}
+          onPress={editRow}
           labels={ROW_LABELS}
+          trailingMoves
           trailing={(item, index) => (
             <Menu<RowAction>
               trigger="icon"
@@ -182,7 +195,7 @@ function ContentsFields(props: {
               label="Mehr"
               accessibilityLabel={`Mehr zu ${item.name}`}
               onChange={(action) => {
-                if (action === 'edit') setEditingRow(item.key);
+                if (action === 'edit') editRow(item.key);
                 else if (action === 'remove') {
                   set({ ...removeContent(draft, item.key), section: 'contents' });
                 } else move(item.key, index + (action === 'up' ? -1 : 1));

@@ -19,6 +19,7 @@ import {
   leftoverCandidates,
   leftoversDayLabel,
   olderLeftoverCandidates,
+  parkedEntries,
   planCandidates,
   priceLabel,
   restaurantMatches,
@@ -48,7 +49,7 @@ import {
   Text,
   TextField,
   ViewTabs,
-  useFinePointer,
+  useBreakpoint,
 } from '@housekeeping/ui';
 import { useMemo } from 'react';
 import { View } from 'react-native';
@@ -56,6 +57,8 @@ import { View } from 'react-native';
 import { activityPlaceLine } from '@/features/activities/labels';
 import { RecipeDescription } from '@/features/recipes/recipe-meta';
 
+import { AddEntryParked } from './add-entry-parked';
+import { AddEntrySelection } from './add-entry-selection';
 import { SlotSuggestionsBlock } from './plan-suggestions';
 
 // Step one of "+ Hinzufügen" (spec 0010, REQ-007): the search "Was steht an?", the tabs, the
@@ -127,9 +130,8 @@ export function AddEntrySearchHeader(props: {
   onQuery: (query: string) => void;
   onTab: (tab: AddEntryTab) => void;
 }) {
-  // With a finger the list is what one taps first and no keyboard opens by itself: a cursor
-  // waiting in the field only showed a focus ring without a keyboard (I-18).
-  const finePointer = useFinePointer();
+  // The cursor waits in the field on every device; the tap that opened the window brought the
+  // keyboard on phones (review 03.12., finding 18; I-18 had no keyboard yet).
   return (
     <View style={{ gap: 6, paddingTop: 4 }}>
       <TextField
@@ -138,7 +140,7 @@ export function AddEntrySearchHeader(props: {
         placeholder="Was steht an?"
         accessibilityLabel="Was steht an?"
         round
-        autoFocus={finePointer}
+        autoFocus
         left={<Icon name="search" size={19} color="muted" />}
         testID="add-entry-search"
       />
@@ -191,10 +193,15 @@ export function AddEntrySearch(props: {
   onToggleOlder: () => void;
   /** Spec 0063, REQ-006: "+" of a Planvorschlag; greyed out with `planHint`. */
   onPlanSuggestion: (suggestion: PlanSuggestion) => void;
+  /** Spec 0076, REQ-012: a tap under "Aus der Auswahl" plans at once. */
+  onPlanPick: (choice: AddEntryChoice) => void;
+  /** Spec 0076, REQ-015: a tap under "Vorgemerkt" moves that entry onto the day. */
+  onMoveParked: (entry: MealPlanEntry) => void;
   planHint?: string;
 }) {
   const { state, slots, offline, onChoose, onCreate, onTab } = props;
   const { tab, query } = state;
+  const { isPhone } = useBreakpoint();
   const recipes = useRecipes();
   const recipesById = useRecipesById();
   const book = useRecipeBook();
@@ -209,6 +216,9 @@ export function AddEntrySearch(props: {
   // Spec 0063, REQ-005: the Planvorschläge of the day's Tageszeit while nothing is typed.
   const suggestDate = state.target.date;
   const suggestSlot = state.target.slotId;
+  // Spec 0076, REQ-015: "Vorgemerkt" in "Alle" of a day; the suggestions then leave those out.
+  const parkedShown =
+    !trimmed && tab === 'all' && suggestDate !== null && parkedEntries(entries).length > 0;
   const suggestTarget = useMemo(
     () =>
       suggestDate === null
@@ -220,6 +230,7 @@ export function AddEntrySearch(props: {
     suggestTarget && !trimmed && (tab === 'all' || tab === 'recipes') ? (
       <SlotSuggestionsBlock
         target={suggestTarget}
+        withoutParked={parkedShown}
         planDisabled={offline}
         planHint={props.planHint}
         onOpen={(suggestion) =>
@@ -343,6 +354,10 @@ export function AddEntrySearch(props: {
 
   return (
     <Stack gap={4}>
+      {trimmed ? null : (
+        <AddEntrySelection tab={tab} disabled={offline} onPlan={props.onPlanPick} />
+      )}
+      {parkedShown ? <AddEntryParked disabled={offline} onMove={props.onMoveParked} /> : null}
       {suggestions}
       {tab === 'all' && leftovers.length > 0 ? (
         <>
@@ -416,87 +431,92 @@ export function AddEntrySearch(props: {
         </Text>
       )}
 
-      <GroupLabel>Neu</GroupLabel>
-      <List testID="add-entry-new">
-        {(tab === 'all' || tab === 'recipes') && offerNew.recipe ? (
-          <NewRow
-            label={`+ ${quoted}als Rezept anlegen`}
-            disabled={offline}
-            onPress={() => onCreate('recipe')}
-            testID="add-entry-new-recipe"
-          />
-        ) : null}
-        {tab === 'collections' && offerNew.collection ? (
-          <NewRow
-            label={`+ ${quoted}als Sammlung anlegen`}
-            disabled={offline}
-            onPress={() => onCreate('collection')}
-            testID="add-entry-new-collection"
-          />
-        ) : null}
-        {tab === 'restaurants' && offerNew.restaurant ? (
-          <NewRow
-            label={`+ ${quoted}als Restaurant anlegen`}
-            disabled={offline}
-            onPress={() => onCreate('restaurant')}
-            testID="add-entry-new-restaurant"
-          />
-        ) : null}
-        {tab === 'activities' && offerNew.activity ? (
-          <NewRow
-            label={`+ ${quoted}als Aktivität anlegen`}
-            disabled={offline}
-            onPress={() => onCreate('activity')}
-            testID="add-entry-new-activity"
-          />
-        ) : null}
-        {tab === 'all' ? (
-          <ListRow
-            title={
-              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-                <Text>+ als </Text>
-                <Button
-                  label="Sammlung"
-                  variant="link"
-                  size="sm"
-                  disabled={offline}
-                  onPress={() => onCreate('collection')}
-                  testID="add-entry-new-collection"
-                />
-                <Text> · </Text>
-                <Button
-                  label="Restaurant"
-                  variant="link"
-                  size="sm"
-                  disabled={offline}
-                  onPress={() => onCreate('restaurant')}
-                  testID="add-entry-new-restaurant"
-                />
-                <Text> · </Text>
-                <Button
-                  label="Aktivität"
-                  variant="link"
-                  size="sm"
-                  disabled={offline}
-                  onPress={() => onCreate('activity')}
-                  testID="add-entry-new-activity"
-                />
-              </View>
-            }
-            accessibilityLabel="Als Sammlung, Restaurant oder Aktivität anlegen"
-            leading={<Icon name="plus" size={18} color="accent" />}
-            testID="add-entry-new-kind"
-          />
-        ) : null}
-        {tab === 'all' ? (
-          <NewRow
-            label={trimmed ? `+ ${quoted}als Freitext eintragen` : '+ Freitext eintragen'}
-            disabled={offline}
-            onPress={() => onChoose({ kind: 'text' })}
-            testID="add-entry-new-text"
-          />
-        ) : null}
-      </List>
+      {/* On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18). */}
+      {isPhone && !trimmed && tab === 'all' ? null : (
+        <>
+          <GroupLabel>Neu</GroupLabel>
+          <List testID="add-entry-new">
+            {(tab === 'all' || tab === 'recipes') && offerNew.recipe ? (
+              <NewRow
+                label={`${quoted}als Rezept anlegen`}
+                disabled={offline}
+                onPress={() => onCreate('recipe')}
+                testID="add-entry-new-recipe"
+              />
+            ) : null}
+            {tab === 'collections' && offerNew.collection ? (
+              <NewRow
+                label={`${quoted}als Sammlung anlegen`}
+                disabled={offline}
+                onPress={() => onCreate('collection')}
+                testID="add-entry-new-collection"
+              />
+            ) : null}
+            {tab === 'restaurants' && offerNew.restaurant ? (
+              <NewRow
+                label={`${quoted}als Restaurant anlegen`}
+                disabled={offline}
+                onPress={() => onCreate('restaurant')}
+                testID="add-entry-new-restaurant"
+              />
+            ) : null}
+            {tab === 'activities' && offerNew.activity ? (
+              <NewRow
+                label={`${quoted}als Aktivität anlegen`}
+                disabled={offline}
+                onPress={() => onCreate('activity')}
+                testID="add-entry-new-activity"
+              />
+            ) : null}
+            {tab === 'all' ? (
+              <ListRow
+                title={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Text>als </Text>
+                    <Button
+                      label="Sammlung"
+                      variant="link"
+                      size="sm"
+                      disabled={offline}
+                      onPress={() => onCreate('collection')}
+                      testID="add-entry-new-collection"
+                    />
+                    <Text> · </Text>
+                    <Button
+                      label="Restaurant"
+                      variant="link"
+                      size="sm"
+                      disabled={offline}
+                      onPress={() => onCreate('restaurant')}
+                      testID="add-entry-new-restaurant"
+                    />
+                    <Text> · </Text>
+                    <Button
+                      label="Aktivität"
+                      variant="link"
+                      size="sm"
+                      disabled={offline}
+                      onPress={() => onCreate('activity')}
+                      testID="add-entry-new-activity"
+                    />
+                  </View>
+                }
+                accessibilityLabel="Als Sammlung, Restaurant oder Aktivität anlegen"
+                leading={<Icon name="plus" size={18} color="accent" />}
+                testID="add-entry-new-kind"
+              />
+            ) : null}
+            {tab === 'all' ? (
+              <NewRow
+                label={trimmed ? `${quoted}als Freitext eintragen` : 'Freitext eintragen'}
+                disabled={offline}
+                onPress={() => onChoose({ kind: 'text' })}
+                testID="add-entry-new-text"
+              />
+            ) : null}
+          </List>
+        </>
+      )}
     </Stack>
   );
 }

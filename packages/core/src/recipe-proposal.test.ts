@@ -297,6 +297,60 @@ describe('recipeProposal: variants and groups (Nachklick 27.11., N-01)', () => {
   });
 });
 
+describe('recipeProposal: groups as paths (spec 0077)', () => {
+  const grouped = (groups: [string, string, string]) => ({
+    ingredients: [
+      { ...row('Hackfleisch', '500 g', 'art-hack'), group: groups[0] },
+      { ...row('Spaghetti', '', 'art-spaghetti'), group: groups[1] },
+      { ...row('Möhren', '2', 'art-moehren'), group: groups[2] },
+    ],
+  });
+  const shown = (proposal: ReturnType<typeof recipeProposal>) =>
+    proposal.groups
+      .find((group) => group.id === 'ingredients')
+      ?.rows.map((entry) => [entry.status, entry.label, entry.section, entry.hint]);
+
+  it('AC-010: ordering into „Hauptgericht“ and „Beilage/Kartoffelsalat“ only changes the groups', () => {
+    const before = pageDraft(bolognese, []);
+    const after = fillPageDraft(
+      before,
+      grouped(['Hauptgericht', 'Beilage/Kartoffelsalat', 'Hauptgericht']),
+      newId,
+      { replace: true, change: true },
+    );
+    const proposal = recipeProposal(before, after, { articleName });
+    expect(shown(proposal)).toEqual([
+      ['changed', '500 g Hackfleisch', 'Hauptgericht', 'jetzt unter „Hauptgericht“'],
+      ['changed', '2 Möhren', 'Hauptgericht', 'jetzt unter „Hauptgericht“'],
+      ['changed', 'Spaghetti', 'Beilage/Kartoffelsalat', 'jetzt unter „Beilage/Kartoffelsalat“'],
+    ]);
+    const saved = applyRecipeProposal(proposal, new Set()).ingredients.rows;
+    expect(saved.map((entry) => entry.ingredientId)).toEqual(
+      before.ingredients.rows.map((entry) => entry.ingredientId),
+    );
+    expect(saved.map((entry) => entry.group)).toEqual([
+      'Hauptgericht',
+      'Beilage/Kartoffelsalat',
+      'Hauptgericht',
+    ]);
+  });
+
+  it('REQ-001: another way to write the same path is no change', () => {
+    const before = fillPageDraft(
+      pageDraft(bolognese, []),
+      grouped(['Beilage / Salat', '', '']),
+      newId,
+      { replace: true, change: true },
+    );
+    const after = fillPageDraft(before, grouped(['Beilage/Salat', '', '']), newId, {
+      replace: true,
+      change: true,
+    });
+    const proposal = recipeProposal(before, after, { articleName });
+    expect(shown(proposal)?.map(([status]) => status)).toEqual(['same', 'same', 'same']);
+  });
+});
+
 describe('proposesPagePhoto (spec 0049, AC-047)', () => {
   it('AC-047: "Ergänzen" offers the page photo only to a recipe without one; "Ersetzen" always', () => {
     expect(proposesPagePhoto({ hasPhoto: false, replace: false })).toBe(true);

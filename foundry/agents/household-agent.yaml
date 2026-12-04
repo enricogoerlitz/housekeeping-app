@@ -13,7 +13,7 @@ metadata:
 instructions_file: household-agent.md
 definition:
   kind: prompt
-  model: gpt-5.6-luna
+  model: gpt-5.6-luna-hk
   reasoning:
     effort: low
   tools:
@@ -22,8 +22,9 @@ definition:
     - type: function
       name: show_suggestions
       description: >-
-        Zeigt vorgeschlagene Restaurants und Aktivitäten als antippbare Karten in der App an. Als
-        letzter Schritt aufrufen.
+        Zeigt neue Restaurants oder Aktivitäten als antippbare Karten in der App an. Ein Aufruf je
+        Art (erst Aktivitäten, dann Restaurants), davor höchstens zwei Sätze ohne Aufzählung der
+        Orte.
       strict: true
       parameters:
         type: object
@@ -115,17 +116,22 @@ definition:
         additionalProperties: false
         required:
           - query
+          - missing
           - sort
           - descending
           - limit
           - offset
           - fields
+          - ids
+          - article
+          - amount_not_in
           - course
           - diet
           - cuisine
           - tags
           - max_minutes
           - cooked_before
+          - cooked
           - favorite
           - unfinished
           - has_photo
@@ -136,6 +142,24 @@ definition:
               - string
               - 'null'
             description: Freitext-Suche
+          missing:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - course
+                - cuisine
+                - tags
+                - total_minutes
+                - description
+                - ingredients
+                - steps
+                - notes
+                - lead_time
+                - links
+            description: nur Einträge, bei denen alle diese Felder leer sind
           sort:
             type:
               - string
@@ -153,12 +177,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -188,10 +212,38 @@ definition:
                 - rating
                 - favorite_of
                 - ingredients
+                - ingredient_lines
+                - ingredient_groups
+                - steps
+                - variants
+                - notes
+                - lead_time
+                - links
                 - has_photo
                 - unfinished
                 - description
             description: Felder der Antwort; nur anfragen, was gebraucht wird
+          ids:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+            description: nur diese Einträge, z. B. die item_id des Kalenders
+          article:
+            type:
+              - string
+              - 'null'
+            description:
+              nur Rezepte, deren Zutaten diesen Artikel wirklich haben (Name oder Synonym des
+              Artikels, z. B. Spinat); article_lines nennt die Zeilen
+          amount_not_in:
+            type:
+              - string
+              - 'null'
+            description:
+              'mit article: nur Rezepte, in denen er nicht in dieser Einheit steht (z. B. g), auch
+              ohne Menge'
           course:
             type:
               - array
@@ -243,21 +295,26 @@ definition:
               - string
               - 'null'
             description: zuletzt gekocht vor diesem Tag oder nie (JJJJ-MM-TT)
+          cooked:
+            type:
+              - boolean
+              - 'null'
+            description: schon gekocht (bis heute); false = noch nie gekocht, total zählt sie; null = egal
           favorite:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           unfinished:
             type:
               - boolean
               - 'null'
-            description: 'unfertig: ohne Zutaten und ohne Schritte'
+            description: 'unfertig: ohne Zutaten und ohne Schritte; null = egal'
           has_photo:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
           kind:
             type:
               - string
@@ -279,11 +336,13 @@ definition:
         additionalProperties: false
         required:
           - query
+          - missing
           - sort
           - descending
           - limit
           - offset
           - fields
+          - ids
           - cuisine
           - tags
           - max_price_level
@@ -297,6 +356,21 @@ definition:
               - string
               - 'null'
             description: Freitext-Suche
+          missing:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - cuisine
+                - address
+                - price_level
+                - tags
+                - website
+                - maps_url
+                - notes
+            description: nur Einträge, bei denen alle diese Felder leer sind
           sort:
             type:
               - string
@@ -313,12 +387,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -350,6 +424,13 @@ definition:
                 - notes
                 - has_photo
             description: Felder der Antwort; nur anfragen, was gebraucht wird
+          ids:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+            description: nur diese Einträge, z. B. die item_id des Kalenders
           cuisine:
             type:
               - string
@@ -373,12 +454,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           visited:
             type:
               - boolean
               - 'null'
-            description: schon besucht (stand bis heute im Kalender)
+            description: schon besucht (stand bis heute im Kalender); null = egal
           visited_before:
             type:
               - string
@@ -388,7 +469,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
     - type: function
       name: list_activities
       description:
@@ -400,11 +481,13 @@ definition:
         additionalProperties: false
         required:
           - query
+          - missing
           - sort
           - descending
           - limit
           - offset
           - fields
+          - ids
           - kind
           - remembered
           - favorite
@@ -417,6 +500,20 @@ definition:
               - string
               - 'null'
             description: Freitext-Suche
+          missing:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - kind
+                - place_name
+                - address
+                - description
+                - website
+                - maps_url
+            description: nur Einträge, bei denen alle diese Felder leer sind
           sort:
             type:
               - string
@@ -433,12 +530,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -470,6 +567,13 @@ definition:
                 - maps_url
                 - has_photo
             description: Felder der Antwort; nur anfragen, was gebraucht wird
+          ids:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+            description: nur diese Einträge, z. B. die item_id des Kalenders
           kind:
             type:
               - string
@@ -479,17 +583,17 @@ definition:
             type:
               - boolean
               - 'null'
-            description: gemerkt („Merken“)
+            description: gemerkt („Merken“); null = egal
           favorite:
             type:
               - boolean
               - 'null'
-            description: Favorit von mindestens einem Mitglied
+            description: Favorit von mindestens einem Mitglied; null = egal
           visited:
             type:
               - boolean
               - 'null'
-            description: schon besucht (stand bis heute im Kalender)
+            description: schon besucht (stand bis heute im Kalender); null = egal
           visited_before:
             type:
               - string
@@ -499,13 +603,13 @@ definition:
             type:
               - boolean
               - 'null'
-            description: mit eigenem Foto (true) oder ohne (false)
+            description: mit eigenem Foto (true) oder ohne (false); null = egal
     - type: function
       name: calendar
       description:
         'Liest den Kalender eines Zeitraums (höchstens 62 Tage): Einträge je Tag und Tageszeit
-        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben
-        und Reisen.'
+        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben,
+        Urlaub und Reisen.'
       strict: true
       parameters:
         type: object
@@ -561,12 +665,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -583,16 +687,22 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - date
                 - weekday
                 - slot
                 - starts_at
                 - kind
                 - title
+                - item_id
                 - note
                 - guests
                 - people
+                - cook
+                - portions
+                - notes
                 - not_done
+                - ratings
                 - series
             description: Felder der Antwort; nur anfragen, was gebraucht wird
     - type: function
@@ -630,12 +740,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -652,6 +762,7 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - article
                 - area
                 - amount
@@ -662,7 +773,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: auch Abgehaktes (sonst nur Offenes)
+            description: auch Abgehaktes (sonst nur Offenes); null = egal
           area:
             type:
               - string
@@ -702,12 +813,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -724,6 +835,7 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - article
                 - amount
                 - rule
@@ -736,7 +848,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: pausiert
+            description: pausiert; null = egal
     - type: function
       name: list_chores
       description: 'Liest die Aufgaben im Haushalt: fällig am, wer dran ist, Rhythmus, zuletzt erledigt.'
@@ -776,12 +888,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -798,6 +910,7 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - title
                 - room
                 - next_due_on
@@ -806,6 +919,10 @@ definition:
                 - last_done_on
                 - effort
                 - due_time
+                - assignment
+                - active_months
+                - notice_days
+                - remind
                 - overdue
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           room:
@@ -827,10 +944,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: überfällig (fällig vor heute)
+            description: überfällig (fällig vor heute); null = egal
     - type: function
       name: list_trips
-      description: Liest die Reisen des Haushalts mit Zeitraum, Notiz und wer mitfährt.
+      description:
+        'Liest „Urlaub & Reisen“ des Haushalts mit Zeitraum, Art, Notiz und wer dabei ist. Art
+        „Reise“: wer dabei ist, ist weg; „Urlaub“: frei, aber zu Hause.'
       strict: true
       parameters:
         type: object
@@ -863,12 +982,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -885,18 +1004,20 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - from_on
                 - to_on
                 - note
                 - people
                 - draft
+                - kind
                 - days
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           upcoming:
             type:
               - boolean
               - 'null'
-            description: laufende und kommende
+            description: true laufende und kommende, false vergangene; gilt nicht mit from oder to; null = egal
           from:
             type:
               - string
@@ -916,6 +1037,7 @@ definition:
         additionalProperties: false
         required:
           - query
+          - missing
           - sort
           - descending
           - limit
@@ -930,6 +1052,15 @@ definition:
               - string
               - 'null'
             description: Freitext-Suche
+          missing:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - area
+            description: nur Einträge, bei denen alle diese Felder leer sind
           sort:
             type:
               - string
@@ -943,12 +1074,12 @@ definition:
             type:
               - boolean
               - 'null'
-            description: absteigend sortieren
+            description: absteigend sortieren; null = egal
           limit:
             type:
               - integer
               - 'null'
-            description: Einträge je Seite (Standard klein, bis 300 auf ausdrücklichen Wunsch)
+            description: Einträge je Seite (Standard klein; bei „alle“ gleich bis 300)
             minimum: 1
             maximum: 300
           offset:
@@ -965,11 +1096,13 @@ definition:
             items:
               type: string
               enum:
+                - id
                 - name
                 - area
                 - diet
                 - synonyms
                 - is_pantry
+                - shopping_rule
                 - needs_review
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           area:
@@ -995,7 +1128,7 @@ definition:
             type:
               - boolean
               - 'null'
-            description: Vorrat (hat man meist da)
+            description: Vorrat (hat man meist da); null = egal
     - type: function
       name: household_values
       description:
@@ -1025,11 +1158,165 @@ definition:
               - null
             description: welche Spalte, vollständig ohne Seiten
     - type: function
+      name: search_household
+      description: 'Sucht in Rezepten, Sammlungen, Restaurants und Aktivitäten des Haushalts nach
+        Bedeutung und Wörtern zugleich: findet „Lasagne“ zu „Gemüselasagne“, versteht „was Frisches“
+        oder „aktiv und draußen“ und verzeiht Tippfehler. Je Treffer: ID, Titel, Kerndaten, Sterne
+        je Person, Favorit von, zuletzt am (null = nie), wie oft. Seitenweise: next_offset zeigt
+        die nächste Seite. Für vollständige Listen und Zählungen die list_-Werkzeuge nehmen.'
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - query
+          - kinds
+          - sort
+          - limit
+          - offset
+          - not_since
+          - favorite
+          - course
+          - diet
+          - max_minutes
+          - cuisine
+          - max_price_level
+          - remembered
+        properties:
+          query:
+            type:
+              - string
+              - 'null'
+            description:
+              'Wonach gesucht wird, in deutschen Worten. Stimmungen und Umstände in Beispiele
+              übersetzen: „was bei Regen“ = „Museum, Kino, Schwimmbad, drinnen“'
+          kinds:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - recipe
+                - collection
+                - restaurant
+                - activity
+            description: Arten; null = alle. collection = Sammlung von Rezepten
+          sort:
+            type:
+              - string
+              - 'null'
+            enum:
+              - relevance
+              - longest_ago
+              - best_rated
+              - most_often
+              - null
+            description:
+              'Reihenfolge der passenden Treffer: relevance (Standard), longest_ago = am längsten her
+              oder nie zuerst, best_rated, most_often'
+          limit:
+            type:
+              - integer
+              - 'null'
+            description: Treffer (Standard 10)
+            minimum: 1
+            maximum: 30
+          offset:
+            type:
+              - integer
+              - 'null'
+            description:
+              'ab Treffer (0 = Anfang); die nächste Seite: dieselbe query, dieselben Filter, offset =
+              next_offset'
+            minimum: 0
+            maximum: 60
+          not_since:
+            type:
+              - string
+              - 'null'
+            description: zuletzt gekocht, besucht oder gemacht vor diesem Tag oder nie (JJJJ-MM-TT)
+          favorite:
+            type:
+              - boolean
+              - 'null'
+            description: Favorit von mindestens einem Mitglied; null = egal
+          course:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - breakfast
+                - main
+                - side
+                - dessert
+                - snack
+                - drink
+            description: 'nur Rezepte: Gang, einer davon'
+          diet:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+              enum:
+                - vegan
+                - vegetarian
+                - fish
+                - meat
+                - unknown
+            description: 'nur Rezepte: Ernährung, eine davon; vegetarisch = vegan und vegetarian'
+          max_minutes:
+            type:
+              - integer
+              - 'null'
+            description: 'nur Rezepte: höchstens so viele Minuten'
+            minimum: 1
+            maximum: 10000
+          cuisine:
+            type:
+              - string
+              - 'null'
+            description: 'nur Rezepte und Restaurants: genau diese Küche, z. B. Indisch'
+          max_price_level:
+            type:
+              - integer
+              - 'null'
+            description: 'nur Restaurants: Preisniveau höchstens (1 günstig … 4 teuer)'
+            minimum: 1
+            maximum: 4
+          remembered:
+            type:
+              - boolean
+              - 'null'
+            description: 'nur Aktivitäten: gemerkt („Merken“); null = egal'
+    - type: function
+      name: get_details
+      description:
+        'Liest zu bis zu 10 IDs alles: Zutaten mit Gruppen und Mengen, Schritte, Varianten,
+        Notizen, Links; bei Sammlungen die Gerichte.'
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - ids
+        properties:
+          ids:
+            type:
+              - array
+              - 'null'
+            items:
+              type: string
+            description: IDs von Rezepten, Sammlungen, Restaurants oder Aktivitäten, 1 bis 10
+    - type: function
       name: propose_actions
-      description: 'Schlägt Änderungen vor (Liste, Aufgaben, Kalender, Restaurants, Aktivitäten,
-        Merken, Portionen, Dauerposten, Rezepte ausarbeiten, Löschen), auch als Durchgang beim
-        Aufräumen. Ändert nichts: die App zeigt eine Karte, die Person übernimmt. Als letzter
-        Schritt nach deinem Text.'
+      description:
+        'Schlägt vor: auf die Liste, Aufgabe erledigt, Kalender-Eintrag, unfertiges Rezept
+        ausarbeiten, Löschen. Ändert nichts: die App zeigt eine Karte, die Person übernimmt. Als
+        letzter Schritt nach deinem Text.'
       strict: true
       parameters:
         type: object
@@ -1060,10 +1347,6 @@ definition:
                 - time
                 - address
                 - note
-                - servings
-                - favorite
-                - weekday
-                - every_weeks
               properties:
                 kind:
                   type: string
@@ -1071,24 +1354,15 @@ definition:
                     - add_to_list
                     - chore_done
                     - plan
-                    - create_restaurant
-                    - create_activity
-                    - set_favorite
-                    - set_servings
-                    - add_recurring
-                    - set_remembered
                     - work_out
                     - remove_from_list
                     - remove_plan_entry
                     - delete_recurring
                   description:
                     'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan:
-                    Kalender-Eintrag · create_restaurant / create_activity: neu merken ·
-                    set_favorite: Herz (Favorit) eines Restaurants oder einer Aktivität ·
-                    set_remembered: Aktivität merken (Lesezeichen) oder nicht mehr merken ·
-                    set_servings: Portionen eines Rezepts · add_recurring: Dauerposten · work_out:
-                    unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry /
-                    delete_recurring: löschen, nur auf ausdrücklichen Wunsch'
+                    Kalender-Eintrag · work_out: unfertiges Rezept mit KI ausarbeiten ·
+                    remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf
+                    ausdrücklichen Wunsch'
                 target:
                   type:
                     - string
@@ -1099,7 +1373,7 @@ definition:
                     - activity
                     - text
                     - null
-                  description: 'bei plan, set_favorite, set_remembered und work_out: worum es geht'
+                  description: 'bei plan und work_out: worum es geht'
                 id:
                   type:
                     - string
@@ -1119,7 +1393,9 @@ definition:
                   type:
                     - string
                     - 'null'
-                  description: Tageszeit des Haushalts, z. B. Abendessen
+                  description:
+                    Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach
+                    Uhrzeit, sonst die letzte
                 time:
                   type:
                     - string
@@ -1135,32 +1411,6 @@ definition:
                     - string
                     - 'null'
                   description: Zusatz, kurz
-                servings:
-                  type:
-                    - integer
-                    - 'null'
-                  description: Portionen (set_servings)
-                  minimum: 1
-                  maximum: 100
-                favorite:
-                  type:
-                    - boolean
-                    - 'null'
-                  description: 'set_favorite und set_remembered: true an (Favorit / merken), false aus (nicht mehr)'
-                weekday:
-                  type:
-                    - integer
-                    - 'null'
-                  description: 'add_recurring: Wochentag 1 = Montag … 7 = Sonntag'
-                  minimum: 1
-                  maximum: 7
-                every_weeks:
-                  type:
-                    - integer
-                    - 'null'
-                  description: 'add_recurring: alle wie viele Wochen'
-                  minimum: 1
-                  maximum: 52
           more:
             type:
               - boolean
@@ -1168,6 +1418,113 @@ definition:
             description:
               'Massenbearbeitung: true, wenn noch ungeprüfte Einträge übrig sind (die Karte zeigt
               „Weitere prüfen“)'
+    - type: function
+      name: propose_changes
+      description:
+        Schlägt Änderungen beliebiger Felder vorhandener Einträge oder neue Einträge vor (eine
+        Art je Aufruf). Die App zeigt sie als Karte zum Übernehmen; nichts wird geändert. Als
+        letzter Schritt aufrufen.
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - title
+          - mode
+          - entity
+          - entries
+          - more
+        properties:
+          title:
+            type:
+              - string
+              - 'null'
+            description: kurzer Titel der Karte, z. B. „Art der Aktivitäten“
+          mode:
+            type: string
+            enum:
+              - change
+              - create
+            description:
+              'change: vorhandene ändern · create: neu anlegen (nur restaurant, activity, article,
+              recurring, chore, trip)'
+          entity:
+            type: string
+            enum:
+              - recipe
+              - restaurant
+              - activity
+              - calendar
+              - article
+              - recurring
+              - chore
+              - trip
+            description:
+              'Felder je Art – recipe: title, description, servings (1–100), total_minutes (1–10000),
+              course (breakfast/main/side/dessert/snack/drink), cuisine, tags (alle, mit Komma),
+              add_tags (nur die neuen), notes, lead_time (z. B. „8 Std. vorher: Linsen einweichen“),
+              add_link, ingredient_amount („Spinat = 450 g“, je Zutat ein Feld; Artikelname wie in
+              den Daten), ingredient_group („Kartoffeln = Beilage/Kartoffelsalat“, leer nach = heißt
+              ohne Gruppe), favorite (ja/nein, Herz der Person), my_stars (0,5–5, nur die der
+              Person) · restaurant: name, cuisine, address, price_level (1–4), tags (alle, mit
+              Komma), website, maps_url, notes, favorite (ja/nein, Herz der Person), my_stars
+              (0,5–5, nur die der Person) · activity: name, kind (eine vorhandene (household_values
+              activity_kinds)), place_name (Name des Orts), address, description, website, maps_url,
+              icon (z. B. Museum, Berg, Kino; leer = das der Art), remembered (ja/nein), favorite
+              (ja/nein, Herz der Person), my_stars (0,5–5, nur die der Person) · calendar: date
+              (JJJJ-MM-TT), slot, starts_at (nur Restaurant/Aktivität), title (nur Freitext), note,
+              notes, guests (0–50), people (Namen, mit Komma), cook, portions (1–100), not_done
+              (ja/nein), my_stars (0,5–5 für diesen Besuch) · article: name, area (ein vorhandener),
+              diet (vegan/vegetarian/fish/meat/unknown/non_food), synonyms (alle, mit Komma),
+              is_pantry (ja/nein), shopping_rule (count Anzahl, recipeAmount Menge des Rezepts, skip
+              nie auf die Liste) · recurring: amount (z. B. „2“ oder „500 g“), rule (nur
+              wöchentlich, monatlich oder alle n Wochen), note, paused (ja/nein) · chore: title,
+              room, recurrence, assignment („Enrico“, „abwechselnd Enrico, Nadja“, „zusammen“, „egal
+              wer“), effort (1–3), next_due_on (JJJJ-MM-TT), due_time (HH:MM), remind (ja/nein),
+              notice_days (1–60), active_months (Monate 1–12, leer = ganzjährig) · trip: kind
+              (Reise/Urlaub), from_on (JJJJ-MM-TT), to_on (JJJJ-MM-TT), people (Namen, mit Komma),
+              note, draft (ja/nein). Rhythmus: „wöchentlich Mo, Do“, „alle 2 Wochen Sa“, „monatlich
+              am 15.“, „alle 3 Monate“, „alle 10 Tage“, „einmalig am JJJJ-MM-TT“ oder „bei Bedarf“.'
+          entries:
+            type: array
+            description: je Eintrag eine Zeile der Karte, höchstens 100
+            items:
+              type: object
+              additionalProperties: false
+              required:
+                - id
+                - name
+                - fields
+              properties:
+                id:
+                  type:
+                    - string
+                    - 'null'
+                  description: 'change: die id aus dem Werkzeug-Ergebnis; create: null'
+                name:
+                  type: string
+                  description: 'Titel oder Name (recurring: der Artikel; trip: wohin)'
+                fields:
+                  type: array
+                  description: nur was sich ändert
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - field
+                      - value
+                    properties:
+                      field:
+                        type: string
+                        description: Feld der Art
+                      value:
+                        type: string
+                        description: der neue Wert; leer = entfernen
+          more:
+            type:
+              - boolean
+              - 'null'
+            description: true, wenn noch ungeprüfte Einträge übrig sind
     - type: function
       name: draft_recipe
       description: 'Schreibt einen Rezeptentwurf (Text, Links, TikTok, YouTube, Fotos) mit dem
@@ -1179,15 +1536,30 @@ definition:
         additionalProperties: false
         required:
           - wish
+          - photos
           - links
           - page_text
           - page_url
           - refine
-          - use_photos
+          - check_existing
+          - dish_photos
+          - image
         properties:
           wish:
             type: string
-            description: was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …)
+            description:
+              was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und
+              allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu
+              der Name des Rezepts
+          photos:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+              maximum: 10
+            description:
+              Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses
+              Rezept steht, höchstens 4; sonst leer
           links:
             type: array
             items:
@@ -1206,11 +1578,31 @@ definition:
               - 'null'
             description: die Seite zu page_text
           refine:
+            type:
+              - string
+              - 'null'
+            description: Titel des Entwurfs dieses Chats, den der Wunsch ändert; sonst null
+          check_existing:
             type: boolean
-            description: 'true: den letzten Entwurf dieses Chats nach dem Wunsch ändern'
-          use_photos:
-            type: boolean
-            description: 'true: die Fotos dieser Nachricht sind die Quelle'
+            description: false, wenn die Person sagt, du sollst nicht prüfen, ob es das Rezept gibt
+          dish_photos:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+              maximum: 10
+            description:
+              Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit
+              Text gehört nicht dazu
+          image:
+            type:
+              - integer
+              - 'null'
+            description:
+              'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer
+              aus dish_photos, die als Vorlage dient; null = kein Bild'
+            minimum: 0
+            maximum: 10
     - type: function
       name: make_image
       description:
@@ -1281,6 +1673,7 @@ definition:
         additionalProperties: false
         required:
           - title
+          - all_from
           - items
         properties:
           title:
@@ -1288,9 +1681,21 @@ definition:
               - string
               - 'null'
             description: kurzer Titel, z. B. „Eure Sammlungen“
+          all_from:
+            type:
+              - string
+              - 'null'
+            enum:
+              - list_recipes
+              - list_restaurants
+              - list_activities
+              - null
+            description:
+              alle Treffer deines letzten Aufrufs dieses Werkzeugs mit seinen Filtern, auch die nicht
+              gelesenen Seiten; items bleibt dann leer
           items:
             type: array
-            description: höchstens 12 eigene Einträge mit ihrer id aus einem Werkzeug-Ergebnis
+            description: einzelne eigene Einträge mit ihrer id aus einem Werkzeug-Ergebnis, sonst leer
             items:
               type: object
               additionalProperties: false
@@ -1310,9 +1715,11 @@ definition:
                   description: die id aus dem Werkzeug-Ergebnis
     - type: function
       name: change_recipe
-      description: 'Schlägt eine Änderung eines vorhandenen Rezepts vor (z. B. eine vegetarische
-        Variante). Ändert nichts: die App zeigt eine Karte, die das Rezept mit „Mit KI ändern“
-        öffnet; dort prüft die Person die Änderung und übernimmt sie. Als letzter Schritt.'
+      description:
+        'Schlägt eine Änderung eines vorhandenen Rezepts vor (z. B. eine vegetarische Variante
+        oder Zutaten in Gruppen wie „Beilage/Kartoffelsalat“ ordnen). Ändert nichts: die App zeigt
+        eine Karte, die das Rezept mit „Mit KI ändern“ öffnet; dort prüft die Person die Änderung
+        und übernimmt sie. Als letzter Schritt.'
       strict: true
       parameters:
         type: object
@@ -1362,7 +1769,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Tageszeit des Haushalts; null = die letzte (Abendessen)
+            description: Tageszeit genau wie im Kontext; null = die letzte (meist Abend)
           vegetarian:
             type:
               - integer
@@ -1422,3 +1829,55 @@ definition:
             items:
               type: string
             description: höchstens 6 ids aus einem Werkzeug-Ergebnis
+    - type: function
+      name: read_page
+      description: >-
+        Liest den Text einer offenen Webseite oder eines Pinterest-Pins, wenn die Websuche dazu
+        nichts Brauchbares zeigt. Nur Links der Person und Treffer der Websuche, höchstens 4 je
+        Antwort.
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - url
+        properties:
+          url:
+            type: string
+            description: ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)
+    - type: function
+      name: show_survey
+      description: Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen. Nur wenn die
+        Antwort wirklich davon abhängt. Als letzter Schritt; die Antworten kommen als nächste
+        Nachricht.
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [title, questions]
+        properties:
+          title:
+            type: [string, 'null']
+            description: Kurzer Titel, z. B. „Abendessen am Freitag“
+          questions:
+            type: array
+            description: Höchstens 5 Fragen, so wenige wie möglich
+            items:
+              type: object
+              additionalProperties: false
+              required: [question, multiple, options, free_text]
+              properties:
+                question:
+                  type: string
+                  description: Kurze Frage, z. B. „Wie viele?“
+                multiple:
+                  type: boolean
+                  description: 'true: mehrere Antworten möglich'
+                options:
+                  type: array
+                  items:
+                    type: string
+                  description: Höchstens 8 kurze Antworten zur Auswahl; leer bei reinem Freitext
+                free_text:
+                  type: boolean
+                  description: 'true: zusätzlich eigene Angabe als Text'

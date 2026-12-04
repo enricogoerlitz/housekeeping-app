@@ -442,6 +442,49 @@ describe('"+ Aus Kalender" again replaces instead of adding (spec 0031, REQ-027)
     });
   });
 
+  it('spec 0025, AC-064: a swapped ingredient leaves its old article; the new one takes it', () => {
+    const list = [
+      item('i-hack', 'hack', [contribution('c-hack', { qty: 500, unit: 'g' })]),
+      item('i-platten', 'platten', [manual, contribution('c-platten', { count: 1 })]),
+    ];
+    const result = replacePlannedOnList({
+      items: list,
+      additions: [
+        { articleId: 'hack', contributions: [hack500()] },
+        { articleId: 'blaetterteig', contributions: [contribution(newId(), { count: 1 })] },
+      ],
+      swappedFrom: ['platten'],
+      newId,
+      now,
+    });
+    expect(result.entryIds).toEqual(['e1']);
+    // "von Hand" stays on the old article; the entry's contribution moved to the new one.
+    expect(
+      result.items.find((candidate) => candidate.articleId === 'platten')?.contributions,
+    ).toEqual([manual]);
+    expect(
+      result.items.find((candidate) => candidate.articleId === 'blaetterteig')?.contributions,
+    ).toEqual([fresh({ count: 1, source })]);
+    expect(result.additions.map((addition) => addition.articleId)).toEqual([
+      'hack',
+      'blaetterteig',
+    ]);
+  });
+
+  it('spec 0025, AC-064: an old article with only the entry on it leaves the list', () => {
+    const list = [item('i-platten', 'platten', [contribution('c-platten', { count: 1 })])];
+    const result = replacePlannedOnList({
+      items: list,
+      additions: [
+        { articleId: 'blaetterteig', contributions: [contribution(newId(), { count: 1 })] },
+      ],
+      swappedFrom: ['platten'],
+      newId,
+      now,
+    });
+    expect(result.items.map((candidate) => candidate.articleId)).toEqual(['blaetterteig']);
+  });
+
   it('AC-065: the Hackfleisch is checked → a new open item with 500 g, nothing to replace', () => {
     const list = [item('i-hack', 'hack', [contribution('c-hack', { qty: 500, unit: 'g' })], true)];
     const result = replacePlannedOnList({
@@ -529,10 +572,28 @@ describe('the typed fields of an entry (REQ-008)', () => {
     });
     expect(checkEntryNotes(' \n ')).toEqual({ ok: true, value: undefined });
     expect(checkEntryNotes('a\u202eb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
-    expect(checkEntryNotes('a\tb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    // Spec 0074, AC-005: a tab is kept as four spaces now.
+    expect(checkEntryNotes('a\tb')).toEqual({ ok: true, value: 'a    b' });
     expect(checkEntryNotes('x'.repeat(1001))).toEqual({
       ok: false,
       error: 'Höchstens 1000 Zeichen',
     });
+  });
+});
+
+describe('checkEntryNotes with pasted text (spec 0074, AC-005)', () => {
+  it('AC-005: tabs, Windows line ends and iOS line separators are kept as spaces and line breaks', () => {
+    const pasted =
+      'Hauptspeise\r\n* Sushi\r\n\t* 4x Sake Nigiri 12\u2028\t* 1x EBI 14\rNachspeise\u2029* Tiramisu';
+    expect(checkEntryNotes(pasted)).toEqual({
+      ok: true,
+      value:
+        'Hauptspeise\n* Sushi\n    * 4x Sake Nigiri 12\n    * 1x EBI 14\nNachspeise\n* Tiramisu',
+    });
+  });
+
+  it('AC-005: other control characters are still refused', () => {
+    expect(checkEntryNotes('Pizza\u0007')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    expect(checkEntryNotes('Pizza\u200b')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
   });
 });

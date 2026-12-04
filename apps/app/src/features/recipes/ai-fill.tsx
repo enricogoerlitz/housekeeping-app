@@ -673,13 +673,20 @@ export function AiFillSheet(props: {
   onDraft: (result: AiFillResult) => void;
   onClose: () => void;
   searchNow?: boolean;
+  /** "Rezept importieren" opens on „Prompt“ for a link or a text (spec 0074, REQ-009). */
+  initialTab?: AiFillTab;
 }) {
   // Nachklick 27.11., iN-05: a recipe with content gets one window from ✨ and from the pen:
   // "Mit KI ändern", "Prompt" first, the chips "Web" and "Bild". Only an empty one is filled.
   const changing = props.hasContent;
-  const [defaults] = useState(() =>
-    aiFillDefaults({ editing: true, hasContent: props.hasContent, hasPhoto: props.hasPhoto }),
-  );
+  const [defaults] = useState(() => {
+    const own = aiFillDefaults({
+      editing: true,
+      hasContent: props.hasContent,
+      hasPhoto: props.hasPhoto,
+    });
+    return props.initialTab ? { ...own, tab: props.initialTab } : own;
+  });
   const fill = useAiFill({ generatePhoto: defaults.generatePhoto });
   const online = useOnlineOnly();
   const search = useWebSearch('recipe', props.title);

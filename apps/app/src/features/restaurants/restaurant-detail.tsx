@@ -29,20 +29,22 @@ import {
   Section,
   Stack,
   Text,
-  useLargeTitle,
   openKeyboardNow,
+  stickyTopStyle,
+  useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
-import { DetailPage } from '@/features/shell/detail-page';
+import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
-import { DetailPhotoBlock } from '@/features/shell/own-photo';
+import { DETAIL_COLUMN, DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
 import { openLink } from '@/lib/open-link';
@@ -114,9 +116,9 @@ export function RestaurantDetail(props: RestaurantDetailProps) {
 }
 
 function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Restaurant }) {
+  const theme = useTheme();
   const { restaurant } = props;
   const online = useOnlineOnly();
-  const largeTitle = useLargeTitle();
   const me = useCurrentMember();
   const members = useMembers();
   const entries = usePlanEntries();
@@ -201,7 +203,10 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
     >
       <View testID="restaurant-detail">
         {props.onBack ? null : (
-          <Row justify="space-between" style={{ marginBottom: 8 }}>
+          <Row
+            justify="space-between"
+            style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+          >
             {props.onClose ? (
               <IconButton
                 icon="x"
@@ -232,6 +237,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
             <SelectionToggle
               kind="restaurant"
               itemId={restaurant.id}
+              name={restaurant.name}
               overlay
               testID="restaurant-selection"
             />
@@ -240,9 +246,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
         />
 
         <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <Text ref={largeTitle} variant="title" heading wholeWords testID="restaurant-title">
-            {restaurant.name}
-          </Text>
+          <DetailTitle testID="restaurant-title">{restaurant.name}</DetailTitle>
           {meta ? (
             <Text color="muted" testID="restaurant-meta">
               {meta}
@@ -262,11 +266,14 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
               </Text>
             </Row>
           ) : null}
-          <VisitsLine
-            label={visitsLabel(visits)}
-            onPress={visits.count > 0 ? jumpToVisits : undefined}
-            testID="restaurant-visits"
-          />
+          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+          {visits.count > 0 ? (
+            <VisitsLine
+              label={visitsLabel(visits)}
+              onPress={jumpToVisits}
+              testID="restaurant-visits"
+            />
+          ) : null}
           {restaurant.tags.length > 0 ? (
             <View testID="restaurant-tags-shown">
               <Row gap={6} wrap>
@@ -276,6 +283,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
               </Row>
             </View>
           ) : null}
+          <HouseholdRating item={restaurant} testID="restaurant-average" />
           {/* "Du" with the own half stars, the others only to look at (spec 0008, E15, AC-041). */}
           <MemberRatings
             ratings={restaurant.ratings}
@@ -322,39 +330,42 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
           </Row>
         </Stack>
 
-        <Section
-          title="Notiz"
-          testID="restaurant-notes-section"
-          // An existing note is edited with the pencil at the top; an empty one keeps its first
-          // step (spec 0054, REQ-005).
-          action={
-            restaurant.notes ? undefined : (
-              <Button
-                label="Notiz hinzufügen"
-                icon="pencil"
-                variant="link"
-                size="sm"
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={() => edit('notes')}
-                testID="restaurant-notes-edit"
-              />
-            )
-          }
-        >
-          <Text
-            selectable
-            color={restaurant.notes ? 'text' : 'muted'}
-            testID="restaurant-notes-text"
+        <View style={{ maxWidth: DETAIL_COLUMN }}>
+          <Section
+            title="Notiz"
+            testID="restaurant-notes-section"
+            // An existing note is edited with the pencil at the top; an empty one keeps its first
+            // step (spec 0054, REQ-005).
+            action={
+              restaurant.notes ? undefined : (
+                <Button
+                  label="Notiz hinzufügen"
+                  icon="pencil"
+                  variant="link"
+                  size="sm"
+                  disabled={online.disabled}
+                  hint={online.hint}
+                  onPress={() => edit('notes')}
+                  testID="restaurant-notes-edit"
+                />
+              )
+            }
           >
-            {restaurant.notes ?? 'Noch keine Notiz'}
-          </Text>
-        </Section>
+            <Text
+              selectable
+              color={restaurant.notes ? 'text' : 'muted'}
+              testID="restaurant-notes-text"
+            >
+              {restaurant.notes ?? 'Noch keine Notiz'}
+            </Text>
+          </Section>
+        </View>
 
         <VisitList
           ref={visitsSection}
+          kind="restaurant"
+          itemId={restaurant.id}
           title="Besuche"
-          dates={visits.dates}
           empty="Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier."
           testID="restaurant-history"
         />

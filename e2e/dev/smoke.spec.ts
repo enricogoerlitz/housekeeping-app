@@ -134,20 +134,19 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'restaurant-title')).toHaveText('Pho Saigon');
   await back(page);
   // "KI-Agent" (spec 0066) from its own entry under "Verwalten" (spec 0067; spec 0070 took the ✨
-  // out of "Restaurants"): the page, the window "In der Nähe von" and "Verlauf" once.
+  // out of "Restaurants"): the page, a command and "Verlauf" once. Since spec 0069 the place goes
+  // in the message (no window) and on phones ✕ closes the focus view (AC-034).
   await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  await tid(page, 'agent-ability-ausgehen').click();
-  await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
-  await tid(page, 'agent-place-chip').click();
-  await expect(tid(page, 'agent-place-sheet')).toBeVisible();
-  await tid(page, 'agent-place-done').click();
-  await expect(tid(page, 'agent-place-sheet')).toBeHidden();
+  await tid(page, 'agent-ability-rezepte').click();
+  await expect(tid(page, 'agent-badge-rezepte')).toBeVisible();
   await tid(page, 'agent-history-open').click();
   await expect(tid(page, 'agent-history')).toBeVisible();
   await tid(page, 'agent-history-close').click();
   await expect(tid(page, 'agent-history')).toBeHidden();
-  await leaveManaged(page);
+  await tid(page, 'agent-close').click();
+  await expect(tid(page, 'manage-screen')).toBeVisible();
+  await back(page);
 
   // Erleben → Aktivitäten (spec 0070, REQ-001; before under "Verwalten"): the page, one activity,
   // the add sheet's tabs and its "Neu anlegen" forms (spec 0010, REQ-007, REQ-008; spec 0024,
@@ -173,6 +172,9 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'add-entry-sheet-close').click();
   // The other kinds' "Neu anlegen" forms in the same sheet.
   await tid(page, `add-${TODAY}`).click();
+  // On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18); the tab
+  // "Rezepte" offers "als Rezept anlegen" at once.
+  await tid(page, 'add-entry-tab-recipes').click();
   await tid(page, 'add-entry-new-recipe').click();
   await expect(tid(page, 'new-recipe-title')).toBeVisible();
   await tid(page, 'add-entry-new-back').click();
@@ -200,10 +202,11 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'trip-sheet')).toBeVisible();
   await tid(page, 'trip-from').click();
   await expect(tid(page, 'range-picker')).toBeVisible();
-  // Its Reisetaschen (spec 0012, AC-011, AC-012): a chosen bag counts into the button.
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern');
+  // Its Reisetaschen (spec 0012, AC-011, AC-012): a chosen bag counts into the button; a new trip
+  // is "eingetragen" (review 03.12., finding 14).
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen');
   await tid(page, `trip-bag-${seedIds['bag-strand']}`).click();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern · 12 Packstücke');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen · 12 Packstücke');
   await tid(page, 'trip-bag-new').click();
   await expect(tid(page, 'trip-bag-new-name')).toBeVisible();
   await tid(page, 'trip-sheet-close').click();

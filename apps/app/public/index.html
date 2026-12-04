@@ -207,6 +207,16 @@
         height: max(100%, var(--hit, 24px));
         transform: translate(-50%, -50%);
       }
+      /* The halves of the rating stars only upwards and downwards, never over each other. */
+      [data-star]::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: max(100%, var(--hit, 24px));
+        transform: translateY(-50%);
+      }
       @media (pointer: coarse) {
         html {
           --hit: 44px;

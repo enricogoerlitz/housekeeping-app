@@ -30,6 +30,7 @@ import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
+import { useKeyboardGlide } from './keyboard-glide';
 import { useHover } from './pointer';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
@@ -39,7 +40,7 @@ import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
 import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from './theme-context';
 import type { Tone } from './themes';
-import { useTitleFit } from './use-title-fit';
+import { useShrinkingTitle, useTitleFit } from './use-title-fit';
 import { bottomEdge, largeTitleUnder } from './large-title';
 
 export const TAB_BAR_HEIGHT = 62;
@@ -142,6 +143,11 @@ export interface ScreenProps {
   /** Fixed content below the scroll area, e.g. a ComposerBar. */
   footer?: ReactNode;
   /**
+   * Spec 0075, REQ-010: the footer floats over the page, which scrolls under it down to the bottom
+   * edge and keeps as much room at its end.
+   */
+  footerFloats?: boolean;
+  /**
    * A DockedPanel: from 1100 px it stands right of the scroll area, below header and tabs; on
    * phones and tablets it lies over the lower part of the screen area, above the tab bar.
    */
@@ -162,7 +168,8 @@ export interface ScreenProps {
   clearFab?: boolean;
   /**
    * Phones: the header stays the narrow bar, as if scrolled — the agent while typing, so the chat
-   * keeps its room above the keyboard (spec 0067, UI review 27.11.).
+   * keeps its room above the keyboard (spec 0067, UI review 27.11.), and in a chat: the big header
+   * came back over the message just sent (spec 0075, AC-014).
    */
   compactHeader?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -172,7 +179,7 @@ export interface ScreenProps {
 /**
  * Page container: background, safe area, margins and content width (36 px next to the sidebar, at
  * most 1320 px, centred above). Header, tabs and toolbar stay at the top while the page scrolls;
- * a fine line under them appears once content scrolls underneath (spec 0005, REQ-002).
+ * they are opaque, without a line under them (spec 0076, REQ-006).
  */
 export function Screen(props: ScreenProps) {
   // Drawn beside another tab during a swipe: only the content, in that page's frame.
@@ -180,7 +187,6 @@ export function Screen(props: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isPhone, height } = useBreakpoint();
-  const c = theme.colors;
   const fill = pageFill(theme, height);
   const gutter = isPhone ? theme.shape.gutter : WIDE_GUTTER;
   const inner: ViewStyle = {
@@ -205,6 +211,9 @@ export function Screen(props: ScreenProps) {
   );
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
   const [asideInset, setAsideInset] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
+  // Nachtrag 04.12. (spec 0075): the floating field rises and sinks with the keyboard.
+  const glide = useKeyboardGlide();
   // Once it swiped, the page keeps its swipe area, switched off while there is no swipe: taking
   // the wrapper away (the edit mode turns the swipe off) mounted the whole page anew, and its
   // photo stood empty for a few frames (spec 0056, AC-038).
@@ -290,13 +299,6 @@ export function Screen(props: ScreenProps) {
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -toolbarShift.get() }],
   }));
-  // The line under the fixed part: under the toolbar while it shows, else under header and tabs.
-  const chromeLine = useAnimatedStyle(() => ({
-    opacity: scrollY.get() > 0 && toolbarShift.get() >= toolbarMax.get() ? 1 : 0,
-  }));
-  const toolbarLine = useAnimatedStyle(() => ({
-    opacity: scrollY.get() > 0 && toolbarShift.get() < toolbarMax.get() ? 1 : 0,
-  }));
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
     const now = event.nativeEvent.layout.height;
@@ -319,15 +321,21 @@ export function Screen(props: ScreenProps) {
   const top = overlay ? Math.min(narrow, chrome.expanded ?? narrow) : 0;
   // Spec 0030, REQ-007: under a tab swipe the scroll area pans only vertically (iOS).
   const touch = tabSwipeTouchAction(props.tabSwipe !== undefined, Platform.OS);
-  const inset = overlay ? (chrome.expanded ?? 0) + toolbarHeight - top : 0;
-  const measured = !overlay || chrome.expanded !== undefined;
+  // A page opened with the narrow bar (`compactHeader`, a chat) has no big header to keep room for.
+  const headerHeight = chrome.expanded ?? (props.compactHeader ? chrome.narrow : undefined);
+  const inset = overlay ? (headerHeight ?? 0) + toolbarHeight - top : 0;
+  const measured = !overlay || headerHeight !== undefined;
   const content = (
     <View
       style={[
         inner,
         {
           paddingTop: 8,
-          paddingBottom: Math.max((props.clearFab ?? true) ? 96 : 24, asideInset + 24),
+          paddingBottom: Math.max(
+            (props.clearFab ?? true) ? 96 : 24,
+            asideInset + 24,
+            footerHeight + 12,
+          ),
         },
         touch,
         props.style,
@@ -400,14 +408,6 @@ export function Screen(props: ScreenProps) {
   ) : (
     scrolling
   );
-  const line: ViewStyle = {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 1,
-    backgroundColor: c.border,
-  };
   const header = props.header ? (
     <ScreenChromeContext.Provider
       value={{ collapsed: overlay && collapsed, titleUnder: overlay ? titleUnder : undefined }}
@@ -420,6 +420,19 @@ export function Screen(props: ScreenProps) {
     <AsideInsetContext.Provider value={setAsideInset}>{props.aside}</AsideInsetContext.Provider>
   ) : null;
 
+  const footer = props.footerFloats ? (
+    <View
+      ref={glide}
+      pointerEvents="box-none"
+      onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+    >
+      {props.footer}
+    </View>
+  ) : (
+    props.footer
+  );
+
   if (!overlay) {
     return (
       <AreaToneContext.Provider value={props.tone}>
@@ -431,7 +444,6 @@ export function Screen(props: ScreenProps) {
               {props.toolbar ? (
                 <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
               ) : null}
-              <Animated.View pointerEvents="none" style={[line, chromeLine]} />
             </View>
           ) : null}
           {props.aside ? (
@@ -442,7 +454,7 @@ export function Screen(props: ScreenProps) {
           ) : (
             body
           )}
-          {props.footer}
+          {footer}
         </View>
       </AreaToneContext.Provider>
     );
@@ -470,7 +482,6 @@ export function Screen(props: ScreenProps) {
               ]}
             >
               <View style={inner}>{props.toolbar}</View>
-              <Animated.View pointerEvents="none" style={[line, toolbarLine]} />
             </Animated.View>
           ) : null}
           <View
@@ -483,11 +494,10 @@ export function Screen(props: ScreenProps) {
           >
             {header}
             {tabs}
-            <Animated.View pointerEvents="none" style={[line, chromeLine]} />
           </View>
           {aside}
         </View>
-        {props.footer}
+        {footer}
       </View>
     </AreaToneContext.Provider>
   );
@@ -501,8 +511,15 @@ export interface ScreenHeaderProps {
   above?: ReactNode;
   /** Small line below the title. */
   subtitle?: string;
+  /** Phones: the narrow bar keeps the subtitle too, in one line (the title of a chat). */
+  subtitleStays?: boolean;
   /** Content on the right: avatar, buttons, chips. They stay in the narrow bar. */
   right?: ReactNode;
+  /**
+   * With `titleOnScroll`: buttons left of `right` that give their room to the title on phones while
+   * it stands in the bar ("Bru…" beside four buttons), e.g. the heart and ✨ of a recipe.
+   */
+  rightAtTop?: ReactNode;
   /** Shows a back arrow on the left. */
   onBack?: () => void;
   /** Names where "Zurück" leads, e.g. "Kalender": shown as "‹ Kalender" above the title. */
@@ -515,6 +532,11 @@ export interface ScreenHeaderProps {
    * start.
    */
   titleOnScroll?: boolean;
+  /**
+   * Phones: the title keeps one line and shrinks beside many buttons (spec 0057, REQ-005); the
+   * subtitle keeps one line too.
+   */
+  titleOneLine?: boolean;
   testID?: string;
 }
 
@@ -525,6 +547,11 @@ export interface ScreenHeaderProps {
 export function ScreenHeader(props: ScreenHeaderProps) {
   const { isPhone } = useBreakpoint();
   const { collapsed, titleUnder } = useContext(ScreenChromeContext);
+  const theme = useTheme();
+  const oneLine = props.titleOneLine === true && isPhone && !collapsed;
+  const { ref: titleRef, onRoom } = useShrinkingTitle(
+    oneLine ? theme.type.title.fontSize : undefined,
+  );
   if (props.titleOnScroll) {
     return (
       <TitleBar
@@ -550,7 +577,7 @@ export function ScreenHeader(props: ScreenHeaderProps) {
           <IconButton icon="arrow-left" label="Zurück" onPress={props.onBack} testID="back" />
         </View>
       ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flex: 1, minWidth: 0 }} onLayout={oneLine ? onRoom : undefined}>
         {props.onBack && props.backLabel && !collapsed ? (
           <BackLink label={props.backLabel} onPress={props.onBack} />
         ) : null}
@@ -561,18 +588,24 @@ export function ScreenHeader(props: ScreenHeaderProps) {
           </Text>
         ) : null}
         <Text
+          // Its own node per form: the size set on it must not stay in the narrow bar.
+          key={oneLine ? 'one-line' : 'title'}
+          ref={titleRef}
           variant={collapsed ? 'cardTitle' : isPhone ? 'title' : 'display'}
           heading
-          numberOfLines={collapsed ? 1 : undefined}
+          numberOfLines={collapsed || oneLine ? 1 : undefined}
           testID={props.testID ?? 'screen-title'}
         >
           {props.title}
         </Text>
-        {props.subtitle && !collapsed ? (
+        {props.subtitle && (!collapsed || props.subtitleStays) ? (
           <Text
-            variant="small"
+            variant={collapsed ? 'caption' : 'small'}
             color="muted"
-            style={{ marginTop: 4 }}
+            // With titleOneLine the subtitle keeps one line too: beside many buttons a long
+            // greeting wrapped and moved everything below (spec 0020, AC-009).
+            numberOfLines={collapsed || oneLine ? 1 : undefined}
+            style={{ marginTop: collapsed ? 0 : 4 }}
             testID={props.testID ? `${props.testID}-subtitle` : undefined}
           >
             {props.subtitle}
@@ -664,8 +697,13 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
             (title ?? <View key="spacer" style={{ flex: 1 }} />)
           ))}
         <View onLayout={onAction(1)}>
-          {props.right ? (
+          {props.right || props.rightAtTop ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {props.rightAtTop && !(props.fade && props.showTitle) ? (
+                <View style={[AT_TOP_ROW, props.fade ? AT_TOP_OVER_TITLE : null]}>
+                  {props.rightAtTop}
+                </View>
+              ) : null}
               {props.right}
             </View>
           ) : null}
@@ -675,6 +713,10 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     </View>
   );
 }
+
+const AT_TOP_ROW: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 8 };
+/** Over the invisible title's end: the title keeps its width, so it never fades as "Bru…". */
+const AT_TOP_OVER_TITLE: ViewStyle = { position: 'absolute', right: '100%', marginRight: 8 };
 
 /** On the web: the bar's title fades, short and only in opacity (spec 0056, REQ-009). */
 const TITLE_FADE = (
@@ -1089,6 +1131,8 @@ export function ComposerBar(props: {
   children?: ReactNode;
   /** Spec 0067: the agent's slim bar, so the chat stays in view while typing. */
   dense?: boolean;
+  /** Spec 0069 (Gemini): no bar of its own; the field floats over the page. */
+  floating?: boolean;
   testID?: string;
 }) {
   const theme = useTheme();
@@ -1097,10 +1141,10 @@ export function ComposerBar(props: {
   return (
     <View
       testID={props.testID}
+      pointerEvents={props.floating ? 'box-none' : 'auto'}
       style={{
-        backgroundColor: theme.colors.barBg,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
+        backgroundColor: props.floating ? 'transparent' : theme.colors.barBg,
+        ...(props.floating ? {} : { borderTopWidth: 1, borderTopColor: theme.colors.border }),
         paddingHorizontal: isPhone ? theme.shape.gutter : WIDE_GUTTER,
         paddingTop: padding,
         paddingBottom: padding,
@@ -1108,6 +1152,7 @@ export function ComposerBar(props: {
       }}
     >
       <View
+        pointerEvents={props.floating ? 'box-none' : 'auto'}
         style={{
           width: '100%',
           maxWidth: CONTENT_MAX_WIDTH,

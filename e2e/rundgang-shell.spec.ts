@@ -164,7 +164,9 @@ test.describe('shell at phone width', () => {
       'recipe-assistant',
       'dictate',
       'list-assistant',
-      'settings-ai',
+      // Spec 0078: the section "KI" is there for the agent's search, its switches are not.
+      'setting-ai-search',
+      'setting-ai-assist',
       'nav-assistant',
     ];
     const noAi = async (where: string) => {
@@ -341,7 +343,9 @@ test.describe('shell at phone width', () => {
     await expect(empty).toContainText(
       'Legt euer erstes Rezept an. Ein Titel reicht; Zutaten, Schritte und Links kommen später dazu.',
     );
-    await expect(tid(page, 'empty-recipe-new')).toHaveText(/Rezept anlegen/);
+    // Spec 0054 (addendum 03.12.): "Rezept anlegen" stands once, in the head.
+    await expect(tid(page, 'recipe-new')).toHaveAccessibleName('Rezept anlegen');
+    await expect(empty.getByRole('button', { name: 'Rezept anlegen' })).toHaveCount(0);
     await expect(tid(page, 'empty-collection-new')).toHaveText(/Sammlung anlegen/);
     await expect(page.locator(`[data-testid="empty-starter"]${ACTIVE}`)).toHaveCount(0);
     // Spec 0008, AC-018: nothing to search or filter yet.

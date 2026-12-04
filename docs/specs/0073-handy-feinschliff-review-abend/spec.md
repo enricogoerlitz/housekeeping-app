@@ -92,8 +92,13 @@ Keine Änderung an Datenbank oder Gerätespeicher.
       eintragen“ den Cursor in „Notiz“, die Tastatur kam ungefragt unter dem sich öffnenden Fenster hoch, und das Fenster
       sprang mehrmals. Mit dem Finger bleibt der Cursor jetzt draußen (Maus: weiter in „Notiz“). Nachweis: e2e
       `rundgang-kalender-ziehen` AC-029 (Handy, zuerst rot), Handy-Tests der Datei grün; die Desktop-Tests AC-031,
-      AC-015, AC-028 schlagen auch auf develop fehl (vor dem Release, Enrico). OFFEN: Springen beim Antippen von „Notiz“
-      in der installierten App ließ sich im Simulator (Safari) nicht nachstellen – Enrico prüft in der Vorschau
+      AC-015, AC-028 schlugen am 30.11. auch auf develop fehl: Testfehler (am Monatsende zeigt der Monat den der
+      Wochenmitte, also schon Dezember), seit #205 behoben und am 03.12. einzeln grün. Springen beim Antippen von „Notiz“ in der
+      installierten App: am 03.12. im Simulator in der App vom Home-Bildschirm nachgestellt und behoben. iOS schob die Seite
+      um 338 pt hoch, während das Fenster auf die Tastatur fuhr; als die App das zurücksetzte, stand das Fenster für
+      0,1 s rund 270 pt zu tief (Videos, dazu Messung je Bild). Ein Feld in einem Fenster nimmt in der installierten App
+      den Cursor jetzt beim Tippen selbst, wie das Feld des Chats; er steht dann am Textende. Danach „Reise“ 3 von 3 und
+      „Urlaub“ 1 von 1 eine Bewegung nach oben. Test: `controls.test.tsx`, zuerst rot
 - [x] 3. Mikrofon – verworfen (REQ-003)
 - [x] 4. Kalender-Woche ohne Flackern (AC-008, AC-009) – Ursache: `wholeWords` kürzte einen Titel auf eine Zeile; der
       gekürzte Text nahm eine andere Breite ein, das hob die Kürzung wieder auf, und so fort (Breiten 1100–1400 px).

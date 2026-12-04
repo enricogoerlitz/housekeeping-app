@@ -16,20 +16,31 @@ import {
   type Recipe,
   type VariantChoice,
 } from '@housekeeping/core';
-import { Button, EmptyState, Row, Screen, Stack, useBreakpoint } from '@housekeeping/ui';
+import {
+  Button,
+  EmptyState,
+  openKeyboardNow,
+  Row,
+  Screen,
+  Stack,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { VisitList } from '@/features/shell/visits';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
 import { originFor, usePageParams } from '@/lib/url-state';
 import { useBrowseSwipe } from '@/lib/browse-order';
+import { features } from '@/lib/features';
 
 import { AddToCollectionSheet } from './add-to-collection-sheet';
 import { unsavedRecipe } from './ai-draft';
@@ -209,7 +220,13 @@ function RecipeDetailBody(props: {
   const share = () => void shareTarget({ kind: 'recipe', id: recipe.id });
   // Spec 0070, AC-036: "Auswahl" over the photo in the "Auswahlmodus"; a draft is no recipe yet.
   const selectionCorner = editing ? undefined : (
-    <SelectionToggle kind="recipe" itemId={recipe.id} overlay testID="recipe-selection" />
+    <SelectionToggle
+      kind="recipe"
+      itemId={recipe.id}
+      name={recipe.title}
+      overlay
+      testID="recipe-selection"
+    />
   );
 
   const actions = (
@@ -223,9 +240,7 @@ function RecipeDetailBody(props: {
     />
   );
 
-  const headerRight = editing ? (
-    <EditControls editor={editor} />
-  ) : (
+  const headerAtTop = editing ? undefined : (
     <>
       <FavoriteButton
         testID="recipe-favorite"
@@ -238,14 +253,31 @@ function RecipeDetailBody(props: {
       {/* Spec 0062, REQ-007: ✨ beside the pen. */}
       <AiChangeButton
         recipe={recipe}
+        beside={props.quick}
         onPress={() => setChanging(true)}
         onWorkOut={() => editor.start({ kind: 'ai' })}
       />
+    </>
+  );
+  const headerRight = editing ? (
+    <EditControls editor={editor} />
+  ) : (
+    <>
       <EditControls editor={editor} />
       <RecipeMoreMenu
         recipe={recipe}
         onDelete={remove}
         onAddToCollection={() => setAddingToCollection(true)}
+        // Without ingredients the empty section offers it already (review 03.12., finding 19).
+        {...(features.aiRecipes && recipe.kind === 'recipe' && recipe.ingredients.length > 0
+          ? {
+              onImport: () => {
+                // The window starts on "Prompt" with the cursor (iPhone: the keyboard).
+                openKeyboardNow();
+                editor.start({ kind: 'import' });
+              },
+            }
+          : {})}
       />
       {deleteDialog}
     </>
@@ -263,15 +295,18 @@ function RecipeDetailBody(props: {
         editor={editor}
       />
       {editing ? null : (
-        <MemberRatings
-          ratings={recipe.ratings}
-          members={members}
-          me={me.id}
-          onRate={(stars) => rateRecipe(recipe.id, stars)}
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="recipe-rating"
-        />
+        <Stack gap={10}>
+          <HouseholdRating item={recipe} testID="recipe-average" />
+          <MemberRatings
+            ratings={recipe.ratings}
+            members={members}
+            me={me.id}
+            onRate={(stars) => rateRecipe(recipe.id, stars)}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="recipe-rating"
+          />
+        </Stack>
       )}
     </Stack>
   );
@@ -292,6 +327,15 @@ function RecipeDetailBody(props: {
     <>
       <NotesSection recipe={recipe} editor={editor} />
       <LinksSection recipe={recipe} editor={editor} />
+      {editing ? null : (
+        <VisitList
+          kind="recipe"
+          itemId={recipe.id}
+          title="Gekocht"
+          empty="Noch kein Mal im Kalender. Vergangene Tage stehen dann hier."
+          testID="recipe-history"
+        />
+      )}
     </>
   );
 
@@ -305,6 +349,7 @@ function RecipeDetailBody(props: {
       backLabel={props.backLabel}
       onBack={back}
       right={headerRight}
+      rightAtTop={headerAtTop}
       swipe={swipe}
     >
       <View testID="recipe-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>

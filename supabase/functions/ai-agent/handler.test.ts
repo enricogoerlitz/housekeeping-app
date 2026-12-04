@@ -178,6 +178,12 @@ function foundry(state: FoundryState): typeof fetch {
       return json({ id: 'conv_new', metadata: body.metadata });
     }
     const item = /^\/conversations\/([^/]+)\/items\/([^/]+)$/.exec(path);
+    if (item && method === 'GET') {
+      const known = state.conversations[item[1]!]?.items.find(
+        (entry) => (entry as { id?: string }).id === item[2],
+      );
+      return known ? json(known) : json({ error: {} }, 404);
+    }
     if (item && method === 'DELETE') {
       const found = state.conversations[item[1]!];
       if (!found) return json({ error: {} }, 404);
@@ -188,7 +194,16 @@ function foundry(state: FoundryState): typeof fetch {
       const id = conv[1]!;
       const found = state.conversations[id];
       if (!found) return json({ error: { code: 'not_found' } }, 404);
-      if (conv[2] && method === 'GET') return json({ data: found.items, has_more: false });
+      if (conv[2] && method === 'GET') {
+        // Like Foundry: pages of `limit` after a cursor; one it does not know is ignored.
+        const query = new URL(url).searchParams;
+        const all = query.get('order') === 'desc' ? [...found.items].reverse() : found.items;
+        const idOf = (entry: unknown) => (entry as { id?: string } | undefined)?.id;
+        const from = all.findIndex((entry) => idOf(entry) === query.get('after')) + 1;
+        const data = all.slice(query.get('after') ? from : 0).slice(0, Number(query.get('limit')));
+        const more = data.length > 0 && all.at(-1) !== data.at(-1);
+        return json({ data, has_more: more, last_id: idOf(data.at(-1)) });
+      }
       if (conv[2] && method === 'POST') {
         found.items.push(...body.items);
         return json({ data: body.items });
@@ -214,7 +229,10 @@ function foundry(state: FoundryState): typeof fetch {
       });
     }
     if (path === '/responses' && method === 'POST') {
-      return state.stream ? state.stream() : sse(turnEvents());
+      if (state.stream) return state.stream();
+      // After the cards the model runs once more (answer quality 03.12.) and has nothing to add.
+      const first = state.calls.filter((call) => call.url.endsWith('/responses')).length === 1;
+      return sse(first ? turnEvents() : [{ type: 'response.completed', response: {} }]);
     }
     return new Response('unexpected', { status: 599 });
   };
@@ -287,7 +305,7 @@ describe('ai-agent: access', () => {
   });
 
   it('AC-034: a conversation whose metadata names another household is 403, nothing is sent', async () => {
-    const { deps, state, client } = setup({
+    const { deps, state } = setup({
       state: {
         conversations: {
           conv_old: { metadata: { household_id: FOREIGN_HOUSEHOLD }, items: [] },
@@ -296,7 +314,6 @@ describe('ai-agent: access', () => {
     });
     expect((await handler(send({ chatId: CHAT_ID }), deps)).status).toBe(403);
     expect(calls(state, 'POST', '/responses')).toEqual([]);
-    expect(client.rpcCalls.map((call) => call.fn)).not.toContain('consume_ai_quota');
   });
 
   it('AC-035 (spec 0067, step C: model runs, not answers): the 96th run is 409 chat_too_long', async () => {
@@ -307,16 +324,23 @@ describe('ai-agent: access', () => {
     expect(await response.json()).toEqual({ error: 'chat_too_long' });
   });
 
-  it('AC-036: an exhausted quota is 429 and costs nothing at Foundry', async () => {
-    const { deps, state } = setup({
-      rpc: (fn) =>
-        fn === 'consume_ai_quota'
-          ? { data: null, error: { message: 'quota_exceeded', code: 'P0001' } }
-          : { data: true, error: null },
-    });
-    const response = await handler(send(), deps);
-    expect(response.status).toBe(429);
+  it('spec 0075, AC-044: a person without a household is 403 for every action, Foundry is not asked', async () => {
+    const { deps, state, client } = setup({ tables: { household_members: [], ai_chats: [] } });
+    for (const action of ['send', 'load', 'delete', 'purge', 'status', 'stop']) {
+      const extra =
+        action === 'purge'
+          ? {}
+          : action === 'stop'
+            ? { chatId: CHAT_ID, answerId: NEW_CHAT_ID }
+            : { chatId: CHAT_ID };
+      const request =
+        action === 'send'
+          ? send({ chatId: CHAT_ID })
+          : post({ action, householdId: HOUSEHOLD_ID, ...extra });
+      expect([action, (await handler(request, deps)).status]).toEqual([action, 403]);
+    }
     expect(state.calls).toEqual([]);
+    expect(client.rpcCalls).toEqual([]);
   });
 
   it('a missing agent setting is 500 and names only the variable', async () => {
@@ -337,9 +361,9 @@ describe('ai-agent: access', () => {
     });
   });
 
-  it('a message over 2000 characters is 400', async () => {
+  it('spec 0069, AC-027: a message over 300,000 characters is 400', async () => {
     const { deps } = setup();
-    expect((await handler(send({ message: 'x'.repeat(2001) }), deps)).status).toBe(400);
+    expect((await handler(send({ message: 'x'.repeat(300_001) }), deps)).status).toBe(400);
   });
 });
 
@@ -396,16 +420,15 @@ describe('ai-agent: send', () => {
       metadata: { household_id: HOUSEHOLD_ID, app: 'housekeeping', env: 'local' },
     });
 
-    // AC-037: exactly one output per call_id, carrying the enrichment (decision 11).
-    const appended = calls(state, 'POST', '/conversations/conv_new/items');
-    expect(appended).toHaveLength(1);
-    expect(appended[0]?.body).toMatchObject({
-      items: [{ type: 'function_call_output', call_id: 'call_1' }],
-    });
-    expect(JSON.stringify(appended[0]?.body)).toContain('cid=123');
+    // AC-037: exactly one output per call_id, carrying the enrichment (decision 11); since the
+    // answer quality 03.12. it goes to the model, which may write on after the cards.
+    expect(calls(state, 'POST', '/conversations/conv_new/items')).toEqual([]);
+    expect(outputsOf(state, 1)).toEqual([
+      expect.objectContaining({ type: 'function_call_output', call_id: 'call_1' }),
+    ]);
+    expect(outputOf(state, 'call_1')).toContain('cid=123');
 
     expect(client.rpcCalls).toEqual([
-      { fn: 'consume_ai_quota', args: { kind: 'request', amount: 5 } },
       {
         fn: 'create_ai_chat',
         args: {
@@ -649,6 +672,201 @@ describe('ai-agent: load', () => {
     ]);
     expect(JSON.stringify(reply)).not.toContain('KONTEXT');
   });
+
+  it('spec 0069, AC-031: with `blocks` the parts of each answer in order; without, as before', async () => {
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Samstag?' }] },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Erst das:', annotations: [] }],
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Wann los?', annotations: [] }],
+      },
+    ];
+    const load = async (body: Record<string, unknown>) => {
+      const { deps } = setup({
+        state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+      });
+      const response = await handler(
+        post({ action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, ...body }),
+        deps,
+      );
+      expect(response.status).toBe(200);
+      return AgentLoadReplySchema.parse(await response.json());
+    };
+    const ordered = await load({ blocks: true });
+    expect(ordered.messages[1]?.blocks).toEqual([
+      { type: 'text', text: 'Erst das:' },
+      { type: 'text', text: 'Wann los?' },
+    ]);
+    const plain = await load({});
+    expect(plain.messages[1]?.blocks).toBeUndefined();
+  });
+});
+
+describe('ai-agent: load of a long chat (spec 0069, REQ-012)', () => {
+  it('REQ-012: the newest 200 messages, the last question included', async () => {
+    const items = Array.from({ length: 250 }, (_, index) => ({
+      id: `msg_${index}`,
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text: `Frage ${index + 1}` }],
+    }));
+    const { deps, state } = setup({
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+    const response = await handler(
+      post({ action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID }),
+      deps,
+    );
+    const reply = AgentLoadReplySchema.parse(await response.json());
+    expect(reply.messages).toHaveLength(200);
+    expect(reply.messages.at(-1)?.text).toBe('Frage 250');
+    expect(reply.messages[0]?.text).toBe('Frage 51');
+    expect(calls(state, 'GET', '/items')[0]?.url).toContain('order=desc');
+  });
+});
+
+describe('ai-agent: paging backwards (spec 0069, REQ-028)', () => {
+  const said = (index: number) => ({
+    id: `msg_u${index}`,
+    type: 'message',
+    role: 'user',
+    content: [{ type: 'input_text', text: `Frage ${index}` }],
+  });
+  const answered = (index: number) => ({
+    id: `msg_a${index}`,
+    type: 'message',
+    role: 'assistant',
+    content: [{ type: 'output_text', text: `Antwort ${index}`, annotations: [] }],
+  });
+  const chat = (exchanges: number) =>
+    Array.from({ length: exchanges }, (_, at) => [said(at + 1), answered(at + 1)]).flat();
+  const withItems = (items: unknown[], options: Parameters<typeof setup>[0] = {}) =>
+    setup({
+      ...options,
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+  const load = (page: unknown, over: Record<string, unknown> = {}, options = {}) =>
+    post(
+      { action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, blocks: true, page, ...over },
+      options,
+    );
+  const reply = async (response: Response) => {
+    expect(response.status).toBe(200);
+    return AgentLoadReplySchema.parse(await response.json());
+  };
+
+  it('AC-037: a chat of 50 messages opens with the newest 20, then the 20 before, then the rest', async () => {
+    const { deps } = withItems(chat(25));
+    const first = await reply(await handler(load({}), deps));
+    expect(first.messages).toHaveLength(20);
+    expect(first.messages[0]).toMatchObject({ text: 'Frage 16', id: 'msg_u16' });
+    expect(first.messages.at(-1)?.text).toBe('Antwort 25');
+    expect(first.before).toBe('msg_u16');
+    const second = await reply(await handler(load({ before: first.before }), deps));
+    expect(second.messages).toHaveLength(20);
+    expect(second.messages[0]?.text).toBe('Frage 6');
+    expect(second.messages.at(-1)?.text).toBe('Antwort 15');
+    const third = await reply(await handler(load({ before: second.before }), deps));
+    expect(third.messages).toHaveLength(10);
+    expect(third.messages[0]?.text).toBe('Frage 1');
+    expect(third.before).toBeUndefined();
+  });
+
+  it('AC-037: a page that spans several pages of Foundry (tool calls) is whole; exactly 20 have nothing before', async () => {
+    const toolCalls = (exchange: number) =>
+      Array.from({ length: 12 }, (_, at) => ({
+        id: `fc_${exchange}_${at}`,
+        type: 'function_call',
+        call_id: `c${exchange}_${at}`,
+        name: 'show_suggestions',
+        arguments: '{}',
+      }));
+    const long = withItems(
+      Array.from({ length: 11 }, (_, at) => [
+        said(at + 1),
+        ...toolCalls(at),
+        answered(at + 1),
+      ]).flat(),
+    );
+    const page = await reply(await handler(load({}), long.deps));
+    expect(page.messages[0]?.text).toBe('Frage 2');
+    expect(page.messages).toHaveLength(20);
+    expect(page.before).toBe('msg_u2');
+    const exact = withItems(chat(10));
+    expect((await reply(await handler(load({}), exact.deps))).before).toBeUndefined();
+    const empty = withItems([]);
+    expect(await reply(await handler(load({}), empty.deps))).toEqual({ messages: [] });
+  });
+
+  it('a client without paging (2026.11.7) gets what it knows: no ids, no cursor', async () => {
+    const { deps } = withItems(chat(25));
+    const plain = await reply(await handler(load(undefined), deps));
+    expect(plain.messages).toHaveLength(50);
+    expect(plain.before).toBeUndefined();
+    expect(plain.long).toBeUndefined();
+    expect(plain.messages.every((message) => message.id === undefined)).toBe(true);
+  });
+
+  it('decision 8: the newest page says when the whole chat is long, by messages or characters', async () => {
+    const long = async (items: unknown[], page: unknown = {}) =>
+      (await reply(await handler(load(page), withItems(items).deps))).long;
+    expect(await long(chat(14))).toBeUndefined();
+    expect(await long(chat(15))).toBe(true);
+    const wide = [...chat(14)];
+    wide[0] = { ...said(1), content: [{ type: 'input_text', text: 'x'.repeat(150_000) }] };
+    expect(await long(wide)).toBe(true);
+    // More than one page of Foundry's items was not even read.
+    expect(await long(chat(60))).toBe(true);
+  });
+
+  it('signed out 401, foreign household or chat 403, a malformed or unknown cursor 400', async () => {
+    const { deps, state } = withItems(chat(25));
+    const page = { before: 'msg_u16' };
+    expect((await handler(load(page, {}, { jwt: ANON_JWT }), deps)).status).toBe(401);
+    expect((await handler(load(page, { householdId: FOREIGN_HOUSEHOLD }), deps)).status).toBe(403);
+    expect((await handler(load({ before: '../conv_other' }), deps)).status).toBe(400);
+    expect(state.calls).toEqual([]);
+    // Foundry would ignore it and answer the newest messages again.
+    expect((await handler(load({ before: 'msg_gone' }), deps)).status).toBe(400);
+    const foreign = withItems(chat(25), { chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+    expect((await handler(load(page), foreign.deps)).status).toBe(403);
+    expect(foreign.state.calls).toEqual([]);
+  });
+
+  it('editing counts from a message of the page (`editBase`); one that is gone deletes nothing', async () => {
+    const left = async (edit: Record<string, unknown>) => {
+      const run = withItems(chat(25));
+      const response = await handler(send({ chatId: CHAT_ID, ...edit }), run.deps);
+      if (response.status === 200) await events(response);
+      return {
+        status: response.status,
+        ids: (run.state.conversations.conv_old?.items ?? []).map(
+          (item) => (item as { id?: string }).id,
+        ),
+        deleted: calls(run.state, 'DELETE', '/items/').length,
+      };
+    };
+    const itself = await left({ editBase: 'msg_u24', editFrom: 0 });
+    expect(itself.ids.slice(0, 46)).toEqual(chat(23).map((item) => item.id));
+    expect(itself.ids).not.toContain('msg_u24');
+    const next = await left({ editBase: 'msg_u24', editFrom: 1 });
+    expect(next.ids).toContain('msg_a24');
+    expect(next.ids).not.toContain('msg_u25');
+    // Right after the stored ones: a stopped message Foundry never kept (AC-018).
+    expect((await left({ editBase: 'msg_u25', editFrom: 1 })).deleted).toBe(0);
+    for (const bad of [
+      { editBase: 'msg_gone', editFrom: 0 },
+      { editBase: 'msg_u25', editFrom: 2 },
+      { editBase: 'msg_a25', editFrom: 0 },
+    ])
+      expect(await left(bad)).toMatchObject({ status: 400, deleted: 0 });
+  });
 });
 
 describe('ai-agent: delete', () => {
@@ -665,6 +883,7 @@ describe('ai-agent: delete', () => {
     ]);
     expect(calls(state, 'DELETE', '/conversations/conv_old')).toHaveLength(1);
     expect(client.rpcCalls).toEqual([
+      { fn: 'begin_ai_chat_answer', args: { chat_id: CHAT_ID, token: expect.any(String) } },
       { fn: 'delete_ai_chat', args: { chat_id: CHAT_ID } },
       // Spec 0067: then the log of chats deleted another way (empty here).
       { fn: 'pending_ai_chat_deletions', args: { household_id: HOUSEHOLD_ID } },
@@ -675,7 +894,8 @@ describe('ai-agent: delete', () => {
     const { deps, client } = setup({ state: { failDeleteConversation: true } });
     const response = await handler(del(), deps);
     expect(response.status).toBe(503);
-    expect(client.rpcCalls).toEqual([]);
+    // The chat is free again for the next try.
+    expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('AC-030: an answer of another conversation is not deleted', async () => {
@@ -698,13 +918,14 @@ describe('ai-agent: delete', () => {
     });
     expect((await handler(del(), deps)).status).toBe(403);
     expect(state.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
-    expect(client.rpcCalls).toEqual([]);
+    expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('a conversation already gone still deletes the answers and the row', async () => {
     const { deps, client } = setup({ state: { conversations: {} } });
     expect((await handler(del(), deps)).status).toBe(200);
     expect(client.rpcCalls.map((call) => call.fn)).toEqual([
+      'begin_ai_chat_answer',
       'delete_ai_chat',
       'pending_ai_chat_deletions',
     ]);
@@ -724,10 +945,43 @@ describe('ai-agent: delete', () => {
     const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
     expect(await response.json()).toEqual({ deleted: 2 });
     expect(client.rpcCalls.map((call) => call.fn)).toEqual([
+      'begin_ai_chat_answer',
       'delete_ai_chat',
+      'begin_ai_chat_answer',
       'delete_ai_chat',
       'pending_ai_chat_deletions',
     ]);
+  });
+
+  const purge = () => post({ action: 'purge', householdId: HOUSEHOLD_ID });
+
+  it('release security check: while an answer runs, delete and purge are 409 chat_busy and delete nothing', async () => {
+    for (const request of [del(), purge()]) {
+      const { deps, state, client } = setup({
+        rpc: (fn) => ({ data: fn !== 'begin_ai_chat_answer', error: null }),
+      });
+      const response = await handler(request, deps);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: 'chat_busy' });
+      expect(state.calls).toEqual([]);
+      expect(rpcNames(client)).toEqual(['begin_ai_chat_answer']);
+    }
+  });
+
+  it('release security check: an answer that ended just before the delete goes with the chat', async () => {
+    for (const request of [del(), purge()]) {
+      const row = chatRow({ response_ids: ['resp_a'] });
+      const { deps, state } = setup({
+        chats: [row],
+        rpc: (fn) => {
+          // Recorded after the row was first read and before the chat was free.
+          if (fn === 'begin_ai_chat_answer') row.response_ids = ['resp_a', 'resp_b'];
+          return { data: true, error: null };
+        },
+      });
+      expect((await handler(request, deps)).status).toBe(200);
+      expect(state.responses).toEqual({ resp_a: undefined, resp_b: undefined });
+    }
   });
 
   it('AC-031: a household without chats is purged without any Foundry setting (no agent configured)', async () => {
@@ -842,6 +1096,26 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(all.at(-1)).toEqual({ type: 'done' });
   });
 
+  it('spec 0078, AC-008: search_household answers the model, by words when Foundry does not embed', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'search_household', callId: 'call_s', args: { query: 'Mango-Curry' } },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const steps = all.flatMap((event) => (event.type === 'step' ? [event.step] : []));
+    expect(steps.map((step) => [step.label, step.status])).toEqual([
+      ['Sucht in euren Daten', 'running'],
+      ['Sucht in euren Daten', 'done'],
+    ]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      semantic: false,
+      items: [{ title: 'Mango-Curry' }],
+    });
+  });
+
   it('AC-014: the tools read only the chat household, as the caller, never a foreign row', async () => {
     const { deps, state, client } = setup({
       state: {
@@ -945,6 +1219,26 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(content[0]!.text).toContain('Heute im Haushalt: Samstag, 2026-11-28 (Europe/Berlin)');
   });
 
+  it('spec 0069, AC-009: the note of a search without the agent goes into the context block', async () => {
+    const { deps, state } = setup();
+    const searches = [
+      {
+        kind: 'recipe',
+        query: 'Lasagne',
+        found: [{ title: 'Klassische Lasagne', url: 'https://www.chefkoch.de/1' }],
+        created: [{ kind: 'recipe', id: CHAT_ID, name: 'Klassische Lasagne' }],
+      },
+    ];
+    await events(await handler(send({ chatId: CHAT_ID, searches }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content as {
+      text: string;
+    }[];
+    expect(content[0]!.text).toContain(`Rezept „Klassische Lasagne“ (id ${CHAT_ID})`);
+    expect(content[1]!.text).toBe('Romantisch in Mitte');
+    const four = Array.from({ length: 4 }, () => searches[0]);
+    expect((await handler(send({ chatId: CHAT_ID, searches: four }), deps)).status).toBe(400);
+  });
+
   it('REQ-005: photos go as input_image, a PDF as input_file; a body over the limit is 413', async () => {
     const { deps, state } = setup();
     const jpeg = `data:image/jpeg;base64,${'A'.repeat(64)}`;
@@ -1037,20 +1331,30 @@ const blank = {
 const extrasOf = (all: AgentStreamEvent[]) =>
   all.flatMap((event) => (event.type === 'extra' ? [event.extra] : []));
 
-/** Writes of the household: the function only records the turn and the quota (REQ-009). */
+/** Writes of the household: the function only records the turn (REQ-009). */
 const writes = (client: ReturnType<typeof setup>['client']) =>
   client.rpcCalls
     .map((call) => call.fn)
     .filter(
       (fn) =>
         ![
-          'consume_ai_quota',
           'record_ai_chat_turn',
           'is_household_member',
           'begin_ai_chat_answer',
           'end_ai_chat_answer',
         ].includes(fn),
     );
+
+/** A card tool's output: appended beside the runs, or – failed (answer quality 03.12.) – sent to the model. */
+const outputOf = (state: FoundryState, callId: string) =>
+  [
+    ...calls(state, 'POST', '/items').flatMap(
+      (call) => (call.body as { items?: Sent['input'] }).items ?? [],
+    ),
+    ...calls(state, 'POST', `${PROJECT}/openai/v1/responses`).flatMap(
+      (call) => (call.body as Sent).input ?? [],
+    ),
+  ].find((item) => item.call_id === callId)?.output ?? '';
 
 const appendedOutputs = (state: FoundryState) =>
   (
@@ -1140,9 +1444,64 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
       await handler(send({ chatId: CHAT_ID, message: 'Fass mir die Seite zusammen' }), deps),
     );
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputOf(state, 'call_p'))).toMatchObject({
       shown: false,
       deletes_refused: 2,
+    });
+  });
+
+  it('security check G3: an option of the agent’s survey she ticked is no wish to delete', async () => {
+    const asked = {
+      title: null,
+      questions: [
+        {
+          question: 'Was darf weg?',
+          multiple: false,
+          options: ['Den Termin am Mittwoch löschen', 'Nichts'],
+          free_text: true,
+        },
+      ],
+    };
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Aufräumen?' }] },
+      {
+        type: 'function_call',
+        name: 'show_survey',
+        call_id: 'call_s',
+        arguments: JSON.stringify(asked),
+      },
+      { type: 'function_call_output', call_id: 'call_s', output: '{"shown":true}' },
+    ];
+    const turn = (message: string) => {
+      const { deps, state } = setup({
+        state: {
+          conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } },
+          stream: toolTurn([
+            {
+              name: 'propose_actions',
+              callId: 'call_p',
+              args: {
+                title: null,
+                actions: [
+                  { ...blank, kind: 'remove_plan_entry', name: 'Mango-Curry', date: '2026-12-02' },
+                ],
+              },
+            },
+          ]),
+        },
+      });
+      return handler(send({ chatId: CHAT_ID, message }), deps).then(async (response) => {
+        await events(response);
+        return JSON.parse(outputOf(state, 'call_p')) as Record<string, unknown>;
+      });
+    };
+    expect(await turn('Was darf weg?\n- Den Termin am Mittwoch löschen')).toMatchObject({
+      shown: false,
+      deletes_refused: 1,
+    });
+    // What she typed into the survey is hers.
+    expect(await turn('Was darf weg?\n- Lösch den Termin am Mittwoch')).toMatchObject({
+      shown: true,
     });
   });
 
@@ -1400,7 +1759,7 @@ describe('ai-agent: images (spec 0067, REQ-011)', () => {
     });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([{ kind: 'image', id: 'call_i1', prompt: 'Dal', for: 'draft' }]);
-    expect(JSON.parse(appendedOutputs(state)[1]!.output)).toEqual({
+    expect(JSON.parse(outputOf(state, 'call_i2'))).toEqual({
       error: 'one_image_per_answer',
     });
     // The function calls no image model: the app asks ai-image for the photo.
@@ -1612,6 +1971,112 @@ describe('ai-agent: editing a sent message (spec 0067, preview feedback 28.11.)'
     expect(calls(state, 'POST', '/responses')).toEqual([]);
   });
 
+  it('spec 0069, AC-018: the stopped message never reached Foundry: editing it sends, nothing is deleted', async () => {
+    const { deps, state } = setup({
+      state: {
+        conversations: {
+          conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items: [said('m1', 'Erste')] },
+        },
+      },
+    });
+    const response = await handler(send({ chatId: CHAT_ID, editFrom: 1 }), deps);
+    expect(response.status).toBe(200);
+    await events(response);
+    expect(calls(state, 'DELETE', '/items/')).toEqual([]);
+    // The answer and, after its cards, one more run (answer quality 03.12.).
+    expect(calls(state, 'POST', '/responses')).toHaveLength(2);
+  });
+
+  describe('spec 0075, REQ-013: regenerating', () => {
+    const stored = () => ({
+      conversations: {
+        conv_old: {
+          metadata: { household_id: HOUSEHOLD_ID },
+          items: [
+            { id: 'msg_u1', type: 'message', role: 'user', content: [{ type: 'input_image' }] },
+            { id: 'msg_a1', type: 'message', role: 'assistant', content: [] },
+            { id: 'fc_1', type: 'function_call', name: 'list_recipes', call_id: 'c1' },
+            { id: 'fo_1', type: 'function_call_output', call_id: 'c1' },
+          ],
+        },
+      },
+      stream: () => sse(turnEvents(false)),
+    });
+    const again = (over: Record<string, unknown> = {}) =>
+      send({ chatId: CHAT_ID, message: '', editFrom: 0, regenerate: true, ...over });
+
+    it('AC-023: the answer goes, the question with its photo stays and is asked without new input', async () => {
+      const { deps, state } = setup({ state: stored() });
+      const all = await events(await handler(again({ editBase: 'msg_u1' }), deps));
+      expect(all.at(-1)).toEqual({ type: 'done' });
+      expect(calls(state, 'DELETE', '/items/').map((call) => call.url.split('/').at(-1))).toEqual([
+        'fo_1',
+        'fc_1',
+        'msg_a1',
+      ]);
+      const asked = calls(state, 'POST', `${PROJECT}/openai/v1/responses`)[0]?.body;
+      expect((asked as { input: unknown[] }).input).toEqual([]);
+    });
+
+    it('a question that is not there is 400; nothing is deleted or asked, the lease goes back', async () => {
+      const { deps, state, client } = setup({ state: stored() });
+      expect((await handler(again({ editFrom: 1 }), deps)).status).toBe(400);
+      expect(calls(state, 'DELETE', '/items/')).toEqual([]);
+      expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toEqual([]);
+      expect(rpcNames(client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
+    });
+
+    it('a foreign chat is 403, signed out 401, with files 400: Foundry is not asked', async () => {
+      const foreign = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+      expect((await handler(again(), foreign.deps)).status).toBe(403);
+      const { deps, state } = setup({ state: stored() });
+      expect((await handler(post({}, { jwt: ANON_JWT }), deps)).status).toBe(401);
+      const photo = { kind: 'image', dataUrl: 'data:image/jpeg;base64,AAAA' };
+      expect((await handler(again({ attachments: [photo] }), deps)).status).toBe(400);
+      expect([...foreign.state.calls, ...state.calls]).toEqual([]);
+    });
+
+    it('a draft from photos that are only in the chat says so instead of inventing one', async () => {
+      const { deps, state } = setup({
+        state: {
+          ...stored(),
+          stream: toolTurn([
+            {
+              name: 'draft_recipe',
+              callId: 'call_d',
+              args: draftArgs({ use_photos: true, links: [] }),
+            },
+          ]),
+        },
+      });
+      const all = await events(await handler(again(), deps));
+      expect(extrasOf(all)).toEqual([]);
+      expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+        error: 'photos_only_in_chat',
+      });
+    });
+  });
+
+  it('spec 0075, AC-025: ten photos go to the model, eleven and too many characters are 400', async () => {
+    const photos = (count: number, chars = 400) =>
+      Array.from({ length: count }, () => ({
+        kind: 'image',
+        dataUrl: `data:image/jpeg;base64,${'A'.repeat(chars)}`,
+      }));
+    const { deps, state } = setup();
+    await events(await handler(send({ attachments: photos(10) }), deps));
+    const body = calls(state, 'POST', `${PROJECT}/openai/v1/responses`)[0]?.body as {
+      input: { content: { type: string }[] }[];
+    };
+    expect(body.input[0]?.content.filter((part) => part.type === 'input_image')).toHaveLength(10);
+    const refused = setup();
+    expect((await handler(send({ attachments: photos(11) }), refused.deps)).status).toBe(400);
+    expect((await handler(send({ attachments: photos(10, 800_100) }), refused.deps)).status).toBe(
+      400,
+    );
+    expect(refused.state.calls).toEqual([]);
+  });
+
   it('a foreign chat cannot be edited: 403 before anything is deleted', async () => {
     const { deps, state } = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
     expect((await handler(send({ chatId: CHAT_ID, editFrom: 0 }), deps)).status).toBe(403);
@@ -1758,7 +2223,7 @@ const rpcNames = (client: ReturnType<typeof setup>['client']) =>
   client.rpcCalls.map((call) => call.fn);
 
 describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
-  it('AC-024: a send while another answer runs is 409 chat_busy; nothing reaches Foundry or the quota', async () => {
+  it('AC-024: a send while another answer runs is 409 chat_busy; nothing reaches Foundry', async () => {
     const { deps, state, client } = setup({
       rpc: (fn) =>
         fn === 'begin_ai_chat_answer' ? { data: false, error: null } : { data: true, error: null },
@@ -1785,23 +2250,10 @@ describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
   it('a new chat holds its lease from the start; a refusal before the stream gives it back', async () => {
     const { deps, client } = setup();
     await events(await handler(send(), deps));
-    expect(rpcNames(client).slice(0, 3)).toEqual([
-      'consume_ai_quota',
-      'create_ai_chat',
-      'begin_ai_chat_answer',
-    ]);
-    const refused = setup({
-      rpc: (fn) =>
-        fn === 'consume_ai_quota'
-          ? { data: null, error: { message: 'quota_exceeded', code: 'P0001' } }
-          : { data: true, error: null },
-    });
-    expect((await handler(send({ chatId: CHAT_ID }), refused.deps)).status).toBe(429);
-    expect(rpcNames(refused.client)).toEqual([
-      'begin_ai_chat_answer',
-      'consume_ai_quota',
-      'end_ai_chat_answer',
-    ]);
+    expect(rpcNames(client).slice(0, 2)).toEqual(['create_ai_chat', 'begin_ai_chat_answer']);
+    const refused = setup({ state: { conversations: {} } });
+    expect((await handler(send({ chatId: CHAT_ID }), refused.deps)).status).toBe(403);
+    expect(rpcNames(refused.client)).toEqual(['begin_ai_chat_answer', 'end_ai_chat_answer']);
   });
 
   it('AC-024: status says whether an answer runs; a foreign chat is 403, signed out 401', async () => {
@@ -1816,36 +2268,248 @@ describe('ai-agent: one answer per chat (spec 0067, AC-024)', () => {
   });
 });
 
-describe('ai-agent: quota per answer and tool run (spec 0067, REQ-015)', () => {
-  it('an answer costs 5, every further model run after tools 1 more', async () => {
-    const { deps, client } = setup({
-      state: { stream: toolTurn([{ name: 'list_recipes', callId: 'call_r', args: {} }]) },
+describe('ai-agent: the answer goes on without the app (spec 0069, REQ-019)', () => {
+  const ANSWER_ID = 'eeeeeeee-0000-4000-8000-000000000001';
+  const OTHER_ANSWER = 'eeeeeeee-0000-4000-8000-000000000002';
+
+  /** The lease of the chat as the database keeps it (private.ai_chat_answers). */
+  function leased(options: { first?: string } = {}) {
+    let holder: string | undefined = options.first;
+    let upstream: AbortSignal | undefined;
+    let model: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const setupResult = setup({
+      rpc: (fn, args) => {
+        if (fn === 'begin_ai_chat_answer') {
+          if (holder !== undefined) return { data: false, error: null };
+          holder = String(args.token);
+          return { data: true, error: null };
+        }
+        if (fn === 'end_ai_chat_answer') {
+          if (holder === args.token) holder = undefined;
+          return { data: null, error: null };
+        }
+        if (fn === 'ai_chat_answering') return { data: holder !== undefined, error: null };
+        return { data: true, error: null };
+      },
+      state: {
+        // The model writes when the test says so, and stops when its request is aborted.
+        stream: () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                model = controller;
+                upstream?.addEventListener('abort', () =>
+                  controller.error(new DOMException('aborted', 'AbortError')),
+                );
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      },
     });
-    await events(await handler(send({ chatId: CHAT_ID }), deps));
-    expect(
-      client.rpcCalls.filter((call) => call.fn === 'consume_ai_quota').map((call) => call.args),
-    ).toEqual([
-      { kind: 'request', amount: 5 },
-      { kind: 'request', amount: 1 },
-    ]);
+    const { deps } = setupResult;
+    const work: Promise<unknown>[] = [];
+    deps.background = (task) => {
+      work.push(task);
+    };
+    const fetch = deps.fetch;
+    deps.fetch = (input, init) => {
+      if (String(input).endsWith('/openai/v1/responses') && init?.method === 'POST') {
+        upstream = init.signal ?? undefined;
+        // Like the real fetch: a request aborted before is never sent.
+        if (upstream?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
+      }
+      return fetch(input, init);
+    };
+    return {
+      ...setupResult,
+      work,
+      holder: () => holder,
+      aborted: () => upstream?.aborted,
+      /** The model's whole answer, at once. */
+      finish: async (written = turnEvents(false)) => {
+        await vi.waitFor(() => expect(model).toBeDefined());
+        for (const event of written)
+          model?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+        model?.close();
+      },
+      started: () => vi.waitFor(() => expect(model).toBeDefined()),
+    };
+  }
+
+  const stop = (over: Record<string, unknown> = {}, options = {}) =>
+    post(
+      {
+        action: 'stop',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        answerId: ANSWER_ID,
+        ...over,
+      },
+      options,
+    );
+
+  it('AC-023: the app gone mid-answer, the answer is written to its end and the chat is free again', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    expect(run.holder()).toBe(ANSWER_ID);
+    await response.body?.cancel();
+    expect(run.aborted()).toBe(false);
+    await run.finish();
+    expect(run.work.length).toBeGreaterThan(0);
+    await Promise.all(run.work);
+    expect(rpcNames(run.client).filter((fn) => fn === 'record_ai_chat_turn')).toHaveLength(2);
+    expect(run.holder()).toBeUndefined();
   });
 
-  it('the quota running out mid-answer ends it with quota_exceeded; the tool outputs are kept', async () => {
-    let charged = 0;
-    const { deps, state } = setup({
-      rpc: (fn) => {
-        if (fn !== 'consume_ai_quota') return { data: true, error: null };
-        charged += 1;
-        return charged === 1
-          ? { data: true, error: null }
-          : { data: null, error: { message: 'quota_exceeded', code: 'P0001' } };
-      },
+  it('a client without an answerId (2026.11.7) still stops the answer by closing the request', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID }), run.deps);
+    await run.started();
+    await response.body?.cancel();
+    expect(run.aborted()).toBe(true);
+    await vi.waitFor(() => expect(run.holder()).toBeUndefined());
+  });
+
+  it('"stop" ends the answer of the app that left: the model run is aborted and the chat free when it replies', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    await response.body?.cancel();
+    const reply = await handler(stop(), run.deps);
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual({ stopped: true });
+    expect(run.aborted()).toBe(true);
+    expect(run.holder()).toBeUndefined();
+  });
+
+  it('release security check: "stop" ends the answer also while the function still sees the app', async () => {
+    const run = leased();
+    // Nobody cancels the response: to the function the connection looks open.
+    await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.started();
+    expect(await (await handler(stop(), run.deps)).json()).toEqual({ stopped: true });
+    expect(run.aborted()).toBe(true);
+    await Promise.all(run.work);
+    expect(run.holder()).toBeUndefined();
+  }, 10_000);
+
+  it('release security check: an answer stopped while a tool runs writes nothing into the freed chat', async () => {
+    const run = leased();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetch = run.deps.fetch;
+    let enriching = false;
+    run.deps.fetch = async (input, init) => {
+      if (String(input).startsWith('https://google.serper.dev/')) {
+        enriching = true;
+        await held;
+      }
+      return fetch(input, init);
+    };
+    await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.finish(turnEvents());
+    await vi.waitFor(() => expect(enriching).toBe(true));
+    expect(await (await handler(stop(), run.deps)).json()).toEqual({ stopped: true });
+    release();
+    await Promise.all(run.work);
+    expect(calls(run.state, 'POST', '/items')).toEqual([]);
+  }, 10_000);
+
+  it('release security check: a request closed while the answer was prepared ends it too (2026.11.7)', async () => {
+    const run = leased();
+    const closed = new AbortController();
+    const rpc = run.client.rpc;
+    run.client.rpc = (fn, args) => {
+      if (fn === 'begin_ai_chat_answer') closed.abort();
+      return rpc(fn, args);
+    };
+    await handler(new Request(send({ chatId: CHAT_ID }), { signal: closed.signal }), run.deps);
+    await vi.waitFor(() => expect(run.holder()).toBeUndefined());
+  });
+
+  it('"stop" of an answer that is over replies at once; one of another person stays', async () => {
+    const over = leased();
+    expect(await (await handler(stop(), over.deps)).json()).toEqual({ stopped: false });
+    const other = leased({ first: OTHER_ANSWER });
+    expect(await (await handler(stop(), other.deps)).json()).toEqual({ stopped: false });
+    expect(other.holder()).toBe(OTHER_ANSWER);
+  });
+
+  it('"stop": signed out 401, a foreign household or chat 403, an invalid id 400; the answer goes on', async () => {
+    const run = leased({ first: ANSWER_ID });
+    expect((await handler(stop({}, { jwt: ANON_JWT }), run.deps)).status).toBe(401);
+    expect((await handler(stop({ householdId: FOREIGN_HOUSEHOLD }), run.deps)).status).toBe(403);
+    expect((await handler(stop({ answerId: 'x' }), run.deps)).status).toBe(400);
+    expect((await handler(stop({ answerId: undefined }), run.deps)).status).toBe(400);
+    expect(run.holder()).toBe(ANSWER_ID);
+    const foreign = setup({ chats: [chatRow({ household_id: FOREIGN_HOUSEHOLD })] });
+    expect((await handler(stop(), foreign.deps)).status).toBe(403);
+    expect(rpcNames(foreign.client)).not.toContain('end_ai_chat_answer');
+  });
+
+  it('spec 0075, AC-004: the chat is free before the app hears "done", so the next message goes at once', async () => {
+    const run = leased();
+    const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+    await run.finish();
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('{"type":"done"}')) text += decoder.decode((await reader.read()).value);
+    expect(run.holder()).toBeUndefined();
+  });
+
+  it('spec 0075, AC-005: a quiet stream says every 15 s that it lives', async () => {
+    vi.useFakeTimers();
+    try {
+      const run = leased();
+      const response = await handler(send({ chatId: CHAT_ID, answerId: ANSWER_ID }), run.deps);
+      const reader = response.body!.getReader();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(': ping\n\n');
+      await reader.cancel();
+      await vi.advanceTimersByTimeAsync(120_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('ai-agent: no daily limit (spec 0075, REQ-019)', () => {
+  const ANSWER = 'eeeeeeee-0000-4000-8000-000000000009';
+  const busy = () => new Response('{"error":{"code":"429"}}', { status: 429 });
+  const busyStream = () =>
+    sse([
+      { type: 'response.created', response: { id: 'resp_new' } },
+      { type: 'response.failed', response: { error: { code: 'rate_limit_exceeded' } } },
+    ]);
+
+  it('AC-042: an answer with tools counts nothing and ends as ever, whatever the counter says', async () => {
+    const { deps, client } = setup({
+      rpc: (fn) => ({ data: fn !== 'consume_ai_quota', error: null }),
       state: { stream: toolTurn([{ name: 'list_recipes', callId: 'call_r', args: {} }]) },
     });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
-    expect(all.at(-1)).toEqual({ type: 'error', error: 'quota_exceeded' });
-    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(1);
-    expect(appendedOutputs(state).map((item) => item.call_id)).toEqual(['call_r']);
+    expect(all.at(-1)).toEqual({ type: 'done' });
+    expect(client.rpcCalls.map((call) => call.fn)).not.toContain('consume_ai_quota');
+  });
+
+  it.each([
+    ['refuses the request', busy],
+    ['fails in the stream', busyStream],
+  ])('AC-043: Azure %s with 429: the answer ends with ai_overloaded', async (_, stream) => {
+    const { deps } = setup({ state: { stream } });
+    const all = await events(await handler(send({ chatId: CHAT_ID, answerId: ANSWER }), deps));
+    expect(all.at(-1)).toEqual({ type: 'error', error: 'ai_overloaded' });
+  });
+
+  it('AC-043: 2026.11.7 (no answerId) does not know the code and hears ai_unavailable', async () => {
+    const { deps } = setup({ state: { stream: busy } });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(all.at(-1)).toEqual({ type: 'error', error: 'ai_unavailable' });
   });
 });
 
@@ -1926,6 +2590,29 @@ describe('ai-agent: the deletion log (spec 0067, decision 13)', () => {
     expect(calls(state, 'GET', '/responses/resp_a')).toHaveLength(1);
   });
 
+  it('release security check: an answer only the log names goes too, also of the chat just deleted', async () => {
+    for (const request of [del(), post({ action: 'purge', householdId: HOUSEHOLD_ID })]) {
+      const { deps, state, client } = withLog({
+        responses: {
+          resp_a: { conversation: 'conv_old' },
+          resp_b: { conversation: 'conv_old' },
+          resp_d: { conversation: 'conv_old' },
+        },
+      });
+      // resp_d came after the chat's answers were read and before its row went.
+      const late = { id: LOG_OWN, conversation_id: 'conv_old', response_ids: ['resp_a', 'resp_d'] };
+      const rpc = client.rpc;
+      client.rpc = (fn, args) =>
+        fn === 'pending_ai_chat_deletions'
+          ? Promise.resolve({ data: [late], error: null })
+          : rpc(fn, args);
+      expect((await handler(request, deps)).status).toBe(200);
+      expect(state.responses.resp_d).toBeUndefined();
+      expect(calls(state, 'GET', '/responses/resp_a')).toHaveLength(1);
+      expect(rpcNames(client)).toContain('forget_ai_chat_deletions');
+    }
+  });
+
   it('purge cleans the log too, so delete_household can run', async () => {
     const { deps, state, client } = withLog();
     await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
@@ -2003,20 +2690,105 @@ describe('ai-agent: a variant from the chat (spec 0067, step C)', () => {
     const { deps, state } = changeTurn({ id: FOREIGN_RECIPE, name: 'Pho', wish: 'vegan' });
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toEqual({ error: 'recipe_not_found' });
+    expect(JSON.parse(outputOf(state, 'call_v'))).toEqual({ error: 'recipe_not_found' });
   });
 
   it('an unfinished recipe is worked out instead; invalid arguments say so', async () => {
     const dal = changeTurn({ id: DAL, name: 'Linsen-Dal', wish: 'vegan' });
     const all = await events(await handler(send({ chatId: CHAT_ID }), dal.deps));
     expect(extrasOf(all)).toEqual([]);
-    expect(JSON.parse(appendedOutputs(dal.state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputOf(dal.state, 'call_v'))).toMatchObject({
       error: 'unfinished',
     });
     const broken = changeTurn({ id: LASAGNE, name: 'Lasagne', wish: '' });
     await events(await handler(send({ chatId: CHAT_ID }), broken.deps));
-    expect(JSON.parse(appendedOutputs(broken.state)[0]!.output)).toEqual({
+    expect(JSON.parse(outputOf(broken.state, 'call_v'))).toEqual({
       error: 'invalid_arguments',
+    });
+  });
+});
+
+describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
+  it('AC-087: the context of every message names the Tageszeiten in their order', async () => {
+    const { deps, state } = setup({ state: { stream: () => sse(turnEvents(false)) } });
+    await events(await handler(send({ chatId: CHAT_ID, message: 'Plan mir Mittag' }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content;
+    expect(JSON.stringify(content)).toContain(
+      'Tageszeiten des Haushalts: Mittag, Abend (für slot genau diese Namen)',
+    );
+  });
+
+  it('AC-086: a card with an unknown Tageszeit is not shown; the model hears the valid names and runs again', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'propose_actions',
+            callId: 'call_p',
+            args: {
+              title: 'Drei Mittagsmenüs planen',
+              more: null,
+              actions: [
+                {
+                  ...blank,
+                  kind: 'plan',
+                  target: 'text',
+                  name: 'Suppe',
+                  date: '2026-12-05',
+                  slot: 'Mittagspause',
+                },
+                {
+                  ...blank,
+                  kind: 'plan',
+                  target: 'text',
+                  name: 'Salat',
+                  date: '2026-12-06',
+                  slot: 'Mittagessen',
+                },
+              ],
+            },
+          },
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, message: 'Plan drei Mittagessen' }), deps),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(2);
+    const [refused] = outputsOf(state, 1);
+    expect(JSON.parse(refused!.output!)).toMatchObject({
+      error: 'unknown_slot',
+      unknown: ['Mittagspause'],
+      slots: ['Mittag', 'Abend'],
+    });
+  });
+
+  it('AC-086: fill_week with an unknown Tageszeit is refused the same way', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'fill_week',
+            callId: 'call_w',
+            args: {
+              from: '2026-11-30',
+              to: '2026-12-06',
+              slot: 'Frühstück',
+              vegetarian: null,
+              quick_days: [],
+              guest_days: [],
+              skip_days: [],
+            },
+          },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      error: 'unknown_slot',
+      unknown: ['Frühstück'],
     });
   });
 });
@@ -2144,11 +2916,6 @@ describe('ai-agent: photos only on request (spec 0067, REQ-013)', () => {
     expect(JSON.parse(output.output[0]!.text!)).toMatchObject({ count: 2, without_photo: 1 });
     expect(output.output[1]!.image_url).toMatch(/^data:image\/jpeg;base64,/);
     expect(loaded).toEqual([`${HOUSEHOLD_ID}/recipes/a.jpg`, `${HOUSEHOLD_ID}/recipes/b.jpg`]);
-    // 5 for the answer, 2 photos, 1 further run.
-    const charged = client.rpcCalls
-      .filter((call) => call.fn === 'consume_ai_quota')
-      .map((call) => call.args.amount);
-    expect(charged).toEqual([5, 2, 1]);
     const steps = all.flatMap((event) =>
       event.type === 'step' && event.step.status === 'done' ? [event.step] : [],
     );
@@ -2163,5 +2930,561 @@ describe('ai-agent: photos only on request (spec 0067, REQ-013)', () => {
     expect(output.output.map((part) => part.type)).toEqual(['input_text']);
     expect(JSON.parse(output.output[0]!.text!)).toMatchObject({ count: 0 });
     expect(all.at(-1)).toEqual({ type: 'done' });
+  });
+});
+
+describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, REQ-008)', () => {
+  const RECIPE = '6f1c0f5e-0000-4000-8000-0000000000f1';
+  const changeCall = (over: Record<string, unknown> = {}) => ({
+    name: 'propose_changes',
+    callId: 'call_c',
+    args: {
+      title: 'Portionen',
+      mode: 'change',
+      entity: 'recipe',
+      entries: [{ id: RECIPE, name: 'Lasagne', fields: [{ field: 'servings', value: '4' }] }],
+      more: null,
+      ...over,
+    },
+  });
+  const many = Array.from({ length: 17 }, (_, n) => ({
+    household_id: HOUSEHOLD_ID,
+    id: `6f1c0f5e-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
+    name: `Aktivität ${n}`,
+    kind_id: null,
+  }));
+  const proposals = (all: AgentStreamEvent[]) =>
+    extrasOf(all).flatMap((extra) => (extra.kind === 'proposal' ? [extra.proposal] : []));
+
+  it('AC-010: a change is a card and writes nothing; an unknown field is named', async () => {
+    const { deps, state, client } = setup({
+      state: {
+        stream: toolTurn([
+          changeCall({
+            entries: [
+              {
+                id: RECIPE,
+                name: 'Lasagne',
+                fields: [
+                  { field: 'cuisine', value: 'Italienisch' },
+                  { field: 'household_id', value: FOREIGN_HOUSEHOLD },
+                ],
+              },
+            ],
+          }),
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(proposals(all)).toEqual([
+      {
+        id: 'call_c',
+        title: 'Portionen',
+        actions: [
+          {
+            kind: 'change_entry',
+            entity: 'recipe',
+            id: RECIPE,
+            name: 'Lasagne',
+            fields: [{ field: 'cuisine', value: 'Italienisch' }],
+          },
+        ],
+      },
+    ]);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({
+      shown: true,
+      entries: 1,
+      refused: [{ name: 'Lasagne', field: 'household_id', reason: 'unknown_field' }],
+    });
+    expect(writes(client)).toEqual([]);
+  });
+
+  it('a change that comes to nothing goes back to the model instead of ending without a card', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([changeCall({ entries: [{ id: null, name: 'Lasagne', fields: [] }] })]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      refused: [{ name: 'Lasagne', reason: 'id_missing' }],
+    });
+  });
+
+  it('an app from before gets what it knows, or the model hears that it is too old', async () => {
+    const old = setup({ state: { stream: toolTurn([changeCall()]) } });
+    expect(proposals(await events(await handler(send({ chatId: CHAT_ID }), old.deps)))).toEqual([
+      {
+        id: 'call_c',
+        title: 'Portionen',
+        actions: [{ kind: 'set_servings', id: RECIPE, name: 'Lasagne', servings: 4 }],
+      },
+    ]);
+    const other = setup({
+      state: {
+        stream: toolTurn([
+          changeCall({
+            entries: [{ id: RECIPE, name: 'x', fields: [{ field: 'notes', value: 'y' }] }],
+          }),
+        ]),
+      },
+    });
+    expect(extrasOf(await events(await handler(send({ chatId: CHAT_ID }), other.deps)))).toEqual(
+      [],
+    );
+    expect(outputsOf(other.state, 1)[0]!.output).toContain('app_too_old');
+  });
+
+  it('AC-012: all 17 without Art as cards, one call and one step, also over two pages', async () => {
+    const page = (offset: number) => ({
+      name: 'list_activities',
+      callId: `call_l${offset}`,
+      args: { missing: ['kind'], limit: 10, offset },
+    });
+    const { deps, state } = setup({
+      tables: { activities: many, activity_kinds: [] },
+      state: {
+        stream: toolTurn([
+          page(0),
+          page(10),
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: 'Ohne Art', all_from: 'list_activities', items: [] },
+          },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const shown = extrasOf(all)[0];
+    expect(shown?.kind === 'entities' && shown.items).toHaveLength(17);
+    const rows = new Set(
+      all.flatMap((event) =>
+        event.type === 'step' && event.step.kind === 'tool' ? [event.step.id] : [],
+      ),
+    );
+    expect(rows.size).toBe(1);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({ shown: true });
+  });
+
+  it('AC-012: an older app gets its 12 cards', async () => {
+    const { deps } = setup({
+      tables: { activities: many, activity_kinds: [] },
+      state: {
+        stream: toolTurn([
+          { name: 'list_activities', callId: 'call_l', args: {} },
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: null, all_from: 'list_activities', items: [] },
+          },
+        ]),
+      },
+    });
+    const [shown] = extrasOf(await events(await handler(send({ chatId: CHAT_ID }), deps)));
+    expect(shown?.kind === 'entities' && shown.items).toHaveLength(12);
+  });
+
+  it('all_from without a list in this answer shows nothing and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'show_entities',
+            callId: 'call_e',
+            args: { title: null, all_from: 'list_recipes', items: [] },
+          },
+        ]),
+      },
+    });
+    expect(
+      extrasOf(await events(await handler(send({ chatId: CHAT_ID, full: true }), deps))),
+    ).toEqual([]);
+    expect(outputsOf(state, 1)[0]!.output).toContain('no_list');
+  });
+});
+
+describe('ai-agent: recipes from cookbook photos (spec 0075, REQ-017)', () => {
+  const photo = (letter: string) => `data:image/jpeg;base64,${letter.repeat(400)}`;
+  const attachments = ['A', 'B', 'C'].map((letter) => ({ kind: 'image', dataUrl: photo(letter) }));
+  const DRAFTS = { [DRAFT_MODEL]: () => foundryReply(dalDraft) };
+  const draftCall = (callId: string, over: Record<string, unknown>) => ({
+    name: 'draft_recipe',
+    callId,
+    args: draftArgs({ wish: callId, links: [], use_photos: false, ...over }),
+  });
+  /** The photos each draft call sent to the draft model, by the wish. */
+  const photosOf = (state: FoundryState) =>
+    Object.fromEntries(
+      calls(state, 'POST', DRAFT_MODEL).map((call) => {
+        const { content } = (
+          call.body as {
+            input: { content: { type: string; text?: string; image_url?: string }[] }[];
+          }
+        ).input[0]!;
+        const wish = content.flatMap(({ text }) =>
+          text?.startsWith('{"wunsch"') ? [text] : [],
+        )[0];
+        return [
+          (JSON.parse(wish!) as { wunsch: string }).wunsch,
+          content.flatMap(({ image_url: url }) => (url ? [url.at(-1)] : [])),
+        ];
+      }),
+    );
+
+  it('AC-031, AC-032: each draft gets exactly its photos, one photo may serve two drafts', async () => {
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([
+          draftCall('eins', { photos: [1, 2] }),
+          draftCall('zwei', { photos: [3] }),
+          draftCall('drei', { photos: [3] }),
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(photosOf(state)).toEqual({ eins: ['A', 'B'], zwei: ['C'], drei: ['C'] });
+    expect(extrasOf(all).filter((extra) => extra.kind === 'recipe_draft')).toHaveLength(3);
+  });
+
+  it('a photo number the message does not have makes no draft and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([draftCall('eins', { photos: [1, 9] })]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(calls(state, 'POST', DRAFT_MODEL)).toEqual([]);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      error: 'no_such_photo',
+      photos: 3,
+    });
+  });
+
+  it('ten drafts run in one answer, the eleventh is named as skipped', async () => {
+    const eleven = Array.from({ length: 11 }, (_, n) => draftCall(`r${n}`, { photos: [1] }));
+    const { deps, state } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn(eleven),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    expect(extrasOf(all).filter((extra) => extra.kind === 'recipe_draft')).toHaveLength(10);
+    expect(outputsOf(state, 1).map((item) => item.output)).toContain('{"error":"too_many_calls"}');
+  });
+
+  it('AC-033 to AC-035: the image wish goes with the draft, an older app gets none', async () => {
+    const turn = () => toolTurn([draftCall('eins', { photos: [2], image: 2, dish_photos: [2] })]);
+    const imageOf = async (body: object) => {
+      const { deps } = setup({
+        state: {
+          routes: DRAFTS,
+          stream: turn(),
+        },
+      });
+      const [extra] = extrasOf(
+        await events(await handler(send({ chatId: CHAT_ID, attachments, ...body }), deps)),
+      );
+      return extra?.kind === 'recipe_draft' ? extra.image : 'none';
+    };
+    expect(await imageOf({ full: true })).toBe(2);
+    expect(await imageOf({})).toBeUndefined();
+    const without = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([draftCall('eins', { photos: [2] })]),
+      },
+    });
+    const [extra] = extrasOf(
+      await events(await handler(send({ chatId: CHAT_ID, full: true, attachments }), without.deps)),
+    );
+    expect(extra).not.toHaveProperty('image');
+  });
+
+  it('security check G3: only the first draft of an answer brings its image wish, the rest on a tap', async () => {
+    const { deps } = setup({
+      state: {
+        routes: DRAFTS,
+        stream: toolTurn([
+          draftCall('eins', { photos: [1], image: 0 }),
+          draftCall('zwei', { photos: [2], image: 2, dish_photos: [2] }),
+          draftCall('drei', { photos: [3], image: 0 }),
+        ]),
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps),
+    );
+    const images = extrasOf(all).flatMap((extra) =>
+      extra.kind === 'recipe_draft' ? [extra.image ?? 'tap'] : [],
+    );
+    expect(images).toEqual([0, 'tap', 'tap']);
+  });
+
+  it('"nicht prüfen" looks for no recipe of that title', async () => {
+    const asked = async (check: boolean) => {
+      const { deps, client } = setup({
+        state: {
+          routes: DRAFTS,
+          stream: toolTurn([draftCall('eins', { photos: [1], check_existing: check })]),
+        },
+      });
+      await events(await handler(send({ chatId: CHAT_ID, full: true, attachments }), deps));
+      return client.selects.some(({ columns }) => columns === 'id,title,links');
+    };
+    expect(await asked(false)).toBe(false);
+    expect(await asked(true)).toBe(true);
+  });
+});
+
+describe('ai-agent: an announced card is fetched once (spec 0069)', () => {
+  const OWN = '6f1c0f5e-0000-4000-8000-0000000000e1';
+  const said = (id: string, text: string) =>
+    sse([
+      { type: 'response.created', response: { id } },
+      { type: 'response.output_text.delta', delta: text },
+      { type: 'response.output_item.done', item: { type: 'message' } },
+      { type: 'response.completed', response: { id } },
+    ]);
+  const run = async (second: () => Response) => {
+    let round = 0;
+    const { deps, state } = setup({
+      tables: {
+        recipes: [{ household_id: HOUSEHOLD_ID, id: OWN, kind: 'recipe', title: 'Dal' }],
+      },
+      state: {
+        stream: () => {
+          round += 1;
+          return round === 1 ? said('resp_n1', 'Ich zeige dir **Dal**.') : second();
+        },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const text = all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+    const runs = calls(state, 'POST', `${PROJECT}/openai/v1/responses`).length;
+    return { all, text, runs };
+  };
+
+  it('the model is asked once more and only its card shows', async () => {
+    const result = await run(
+      toolTurn([
+        {
+          name: 'show_entities',
+          callId: 'call_e',
+          args: { title: null, all_from: null, items: [{ kind: 'recipe', id: OWN }] },
+        },
+      ]),
+    );
+    expect(extrasOf(result.all)).toHaveLength(1);
+    expect(result.text).toBe('Ich zeige dir **Dal**.');
+    expect(result.runs).toBe(2);
+  });
+
+  it('without a call nothing more shows, and it is asked only once', async () => {
+    const result = await run(() => said('resp_n2', 'Ich zeige keine.'));
+    expect(result.text).toBe('Ich zeige dir **Dal**.');
+    expect(extrasOf(result.all)).toEqual([]);
+    expect(result.runs).toBe(2);
+  });
+});
+
+describe('ai-agent: a survey (spec 0069, REQ-027)', () => {
+  const survey = {
+    title: null,
+    questions: [{ question: 'Wie viele?', multiple: false, options: ['2', '4'], free_text: true }],
+  };
+  const asking = () => ({
+    stream: toolTurn([{ name: 'show_survey', callId: 'call_s', args: survey }]),
+  });
+
+  it('AC-032: shown as it is, closed without a second model run', async () => {
+    const { deps, state } = setup({ state: asking() });
+    const all = await events(await handler(send({ chatId: CHAT_ID, surveys: true }), deps));
+    expect(extrasOf(all)).toEqual([
+      {
+        kind: 'survey',
+        survey: {
+          id: 'call_s',
+          questions: [{ text: 'Wie viele?', multiple: false, options: ['2', '4'], freeText: true }],
+        },
+      },
+    ]);
+    expect(all.filter((event) => event.type === 'step')).toEqual([]);
+    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({ shown: true });
+    expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(1);
+  });
+
+  it('AC-075: an app that does not ask for surveys gets the questions as text', async () => {
+    const { deps } = setup({ state: asking() });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    const text = all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+    expect(text).toContain('**Wie viele?**\n- 2\n- 4\n- oder eigene Angabe');
+  });
+
+  it('AC-033, AC-075: a loaded chat has the survey only for an app that knows it', async () => {
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Abendessen?' }] },
+      {
+        type: 'function_call',
+        name: 'show_survey',
+        call_id: 'call_s',
+        arguments: JSON.stringify(survey),
+      },
+      { type: 'function_call_output', call_id: 'call_s', output: '{"shown":true}' },
+    ];
+    const load = async (body: Record<string, unknown>) => {
+      const { deps } = setup({
+        state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+      });
+      const request = { action: 'load', householdId: HOUSEHOLD_ID, chatId: CHAT_ID, ...body };
+      const response = await handler(post(request), deps);
+      return AgentLoadReplySchema.parse(await response.json()).messages[1];
+    };
+    const known = await load({ blocks: true, page: {}, surveys: true });
+    expect(known?.extras).toMatchObject([{ kind: 'survey', survey: { id: 'call_s' } }]);
+    const older = await load({ blocks: true, page: {} });
+    expect(older?.extras).toEqual([]);
+    expect(older?.text).toContain('**Wie viele?**');
+    expect((await load({}))?.text).toContain('**Wie viele?**');
+  });
+
+  it('invalid input: a survey without a question shows nothing and says so', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'show_survey', callId: 'call_s', args: { title: 'x', questions: [] } },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, surveys: true }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputOf(state, 'call_s'))).toEqual({ error: 'invalid_arguments' });
+  });
+});
+
+describe('ai-agent: answer quality 03.12. (tool errors, text around place cards)', () => {
+  const runs = (state: FoundryState) => calls(state, 'POST', `${PROJECT}/openai/v1/responses`);
+  const textOf = (all: AgentStreamEvent[]) =>
+    all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+
+  it('G04: a failing image search goes back to the model, whose sentence ends the answer', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'show_images',
+            callId: 'call_s',
+            args: { query: 'Shakshuka', for: null, name: null },
+          },
+        ]),
+        routes: { 'https://google.serper.dev/images': () => new Response('x', { status: 500 }) },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(runs(state)).toHaveLength(2);
+    expect(outputsOf(state, 1)).toEqual([
+      expect.objectContaining({ call_id: 'call_s', output: '{"error":"images_unavailable"}' }),
+    ]);
+    expect(textOf(all)).toBe('Am Samstag gibt es Mango-Curry.');
+    expect(all.at(-1)).toEqual({ type: 'done' });
+  });
+
+  it('G04: after a failed tool the sentence that offers another way is not nudged into a card', async () => {
+    let round = 0;
+    const { deps, state } = setup({
+      state: {
+        stream: () => {
+          round += 1;
+          if (round === 1)
+            return toolTurn([
+              {
+                name: 'show_images',
+                callId: 'call_s',
+                args: { query: 'x', for: null, name: null },
+              },
+            ])();
+          return sse([
+            { type: 'response.created', response: { id: 'resp_2' } },
+            { type: 'response.output_text.delta', delta: 'Ich zeige dir gern ein erzeugtes Foto.' },
+            { type: 'response.output_item.done', item: { type: 'message' } },
+            { type: 'response.completed', response: { id: 'resp_2' } },
+          ]);
+        },
+        routes: { 'https://google.serper.dev/images': () => new Response('x', { status: 500 }) },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(textOf(all)).toBe('Ich zeige dir gern ein erzeugtes Foto.');
+    expect(runs(state)).toHaveLength(2);
+  });
+
+  it('G04: an image search without hits is told to the model as well', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          { name: 'show_images', callId: 'call_s', args: { query: 'xyz', for: null, name: null } },
+        ]),
+        routes: {
+          'https://google.serper.dev/images': () =>
+            new Response(JSON.stringify({ images: [] }), { status: 200 }),
+        },
+      },
+    });
+    await events(await handler(send({ chatId: CHAT_ID }), deps));
+    expect(runs(state)).toHaveLength(2);
+  });
+
+  it('G04: a broken proposal (error) gets a text round; a shown card none', async () => {
+    const broken = setup({
+      state: {
+        stream: toolTurn([{ name: 'propose_actions', callId: 'call_p', args: { actions: 'x' } }]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), broken.deps));
+    expect(runs(broken.state)).toHaveLength(2);
+    expect(textOf(all)).toBe('Am Samstag gibt es Mango-Curry.');
+  });
+
+  it('W03, AC-031: after the place cards the model writes on; its text stands after them', async () => {
+    let round = 0;
+    const { deps, state } = setup({
+      state: {
+        stream: () => {
+          round += 1;
+          if (round === 1) return sse(turnEvents());
+          return sse([
+            { type: 'response.created', response: { id: 'resp_q' } },
+            { type: 'response.output_item.added', item: { type: 'message' } },
+            { type: 'response.output_text.delta', delta: 'Wann wollt ihr los?' },
+            { type: 'response.output_item.done', item: { type: 'message' } },
+            { type: 'response.completed', response: { id: 'resp_q' } },
+          ]);
+        },
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const order = all.flatMap((event) =>
+      event.type === 'text' ? ['text'] : event.type === 'cards' ? ['cards'] : [],
+    );
+    expect(order.filter((part, at) => part !== order[at - 1])).toEqual(['text', 'cards', 'text']);
+    expect(textOf(all)).toBe('Drei Häuser. Gute Wahl.\n\nWann wollt ihr los?');
+    // The enrichment goes to the model as the call's output, not appended beside the runs.
+    expect(outputsOf(state, 1)).toEqual([expect.objectContaining({ call_id: 'call_1' })]);
+    expect(outputsOf(state, 1)[0]?.output).toContain('cid=123');
+    expect(calls(state, 'POST', '/conversations/conv_old/items')).toHaveLength(0);
+    expect(runs(state)).toHaveLength(2);
   });
 });

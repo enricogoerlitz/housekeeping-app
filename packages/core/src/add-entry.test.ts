@@ -6,6 +6,8 @@ import {
   addEntryReducer,
   addEntryRequest,
   initialAddEntryState,
+  parkedEntries,
+  parkedMoveTarget,
   type AddEntryAction,
   type AddEntryState,
   type AddEntryTarget,
@@ -348,5 +350,43 @@ describe('addEntryRequest (spec 0031, REQ-023)', () => {
 
   it('nothing to send without a choice', () => {
     expect(addEntryRequest(start(), everyone)).toBeUndefined();
+  });
+});
+
+describe('spec 0076 REQ-015: "Vorgemerkt" in "Hinzufügen"', () => {
+  const parked = (id: string, kind: MealPlanEntry['kind'], sort: number): MealPlanEntry => ({
+    ...lasagne,
+    id,
+    kind,
+    date: null,
+    sort,
+  });
+
+  it('AC-054: lists the entries without a day in the order of the calendar\'s "Vorgemerkt"', () => {
+    const dish = parked('later-dish', 'recipe', 0);
+    const trip = { ...parked('later-trip', 'activity', 1), activityId: bouldern.id };
+    expect(parkedEntries([lasagne, dish, trip]).map((entry) => entry.id)).toEqual([
+      'later-trip',
+      'later-dish',
+    ]);
+  });
+
+  it('AC-054: a tap moves it to the day and Tageszeit of the window', () => {
+    expect(parkedMoveTarget({ date: DAY, slotId: SLOT_LUNCH })).toEqual({
+      kind: 'slot',
+      date: DAY,
+      slotId: SLOT_LUNCH,
+    });
+  });
+
+  it('AC-054: added to a whole day, it keeps its own Tageszeit like dragging onto a day', () => {
+    expect(parkedMoveTarget({ date: DAY, slotId: SLOT_DINNER, slotChosen: false })).toEqual({
+      kind: 'day',
+      date: DAY,
+    });
+  });
+
+  it('AC-055: nothing to offer while the window itself plans "Vormerken"', () => {
+    expect(parkedMoveTarget({ date: null, slotId: SLOT_DINNER })).toBeUndefined();
   });
 });

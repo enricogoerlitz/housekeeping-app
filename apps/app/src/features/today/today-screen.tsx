@@ -8,6 +8,7 @@ import {
 import {
   addPresetSlot,
   entriesForDay,
+  overviewSection,
   overviewSections,
   overviewSubline,
   overviewSwipeDays,
@@ -15,20 +16,30 @@ import {
   shiftOverview,
   type ISODate,
 } from '@housekeeping/core';
-import { Screen, ScreenHeader, tabSwipe, Text, useBreakpoint } from '@housekeeping/ui';
+import {
+  openKeyboardNow,
+  Row,
+  Screen,
+  ScreenHeader,
+  TabSwipeArea,
+  tabSwipe,
+  tabSwipeTouchAction,
+  useBreakpoint,
+  useTheme,
+} from '@housekeeping/ui';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { HouseholdLine } from '@/features/household/household-line';
 import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sheet';
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { StartPageActions } from '@/features/shell/profile-button';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { useHandedHousehold } from '@/lib/addressed';
 import { PagePreview, usePageParams } from '@/lib/url-state';
 import { TripWindowHost } from '@/features/trips/trip-window';
 
 import { DayStrip } from './day-strip';
+import { NewButton, NewWindows } from './today-new';
 import { TodayChores } from './today-chores';
 import { OverviewNav } from './today-header';
 import { TodayMeals } from './today-meals';
@@ -58,9 +69,12 @@ export function TodayScreen() {
   // A tap on the Tagesüberblick opens `/?haushalt=…` (spec 0013, Decision 12, AC-037): an own
   // household other than the active one becomes active; the parameter then leaves.
   useHandedHousehold(address.params.haushalt, address.replace);
-  const { isPhone, bp } = useBreakpoint();
+  const { isPhone, bp, width } = useBreakpoint();
+  const theme = useTheme();
   // Two columns and the nav beside the title only from 1100 px (spec 0031, REQ-032).
   const twoColumns = bp === 'desktop';
+  // Below this width the long title breaks beside the range and "Neu" (spec 0076, REQ-001).
+  const shortTitle = isPhone || (twoColumns && width < 1280);
   // The time of day only picks the greeting; the date itself comes from useToday().
   // Spec 0031, AC-050: the greeting follows the household's clock, not the device's.
   const clock = useHouseholdClock();
@@ -69,16 +83,8 @@ export function TodayScreen() {
   const me = useCurrentMember();
   const household = useHousehold();
   const households = useHouseholdsMap();
-  const online = useOnlineOnly();
   // "+" and "Hinzufügen" of an empty day (spec 0020, REQ-005); one shown day, so not in the address.
   const [adding, setAdding] = useState<AddTarget | undefined>();
-  // Once for the whole page, not per section (spec 0019, REQ-010, AC-029); the disabled buttons
-  // keep it as their hint.
-  const offlineHint = online.hint ? (
-    <Text variant="small" color="warn" testID="today-offline-hint">
-      {online.hint}
-    </Text>
-  ) : null;
   // No day = today, so the page follows the date when the day changes while the app runs.
   const shown = address.params.tag ?? today;
   // Spec 0041: the Termine of the series on the shown day too.
@@ -93,6 +99,8 @@ export function TodayScreen() {
   // The day as a whole: no Tageszeit in the title, "Abend" (else the last) in step 2 (AC-020).
   const presetSlot = addPresetSlot(slots);
   const addTo = (date: ISODate) => {
+    // The search field takes the cursor, with the keyboard of this tap (review 03.12., 18).
+    openKeyboardNow();
     show(date);
     if (presetSlot) setAdding({ date, slotId: presetSlot, slotChosen: false });
   };
@@ -109,8 +117,9 @@ export function TodayScreen() {
   const header = (
     <ScreenHeader
       testID="today-header"
+      titleOneLine
       // One line: the short form on phones (spec 0057, REQ-005).
-      title={overviewTitle(shown, today, isPhone ? 'short' : 'long')}
+      title={overviewTitle(shown, today, shortTitle ? 'short' : 'long')}
       // On phones the active household above the title, with more than one (REQ-007, AC-019).
       above={
         isPhone && Object.keys(households).length > 1 ? (
@@ -119,19 +128,52 @@ export function TodayScreen() {
       }
       // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008).
       subtitle={overviewSubline(shown, today, `${greeting(hour)}, ${me.name}`)}
-      right={isPhone ? <StartPageActions /> : twoColumns ? nav : undefined}
+      right={
+        isPhone ? (
+          <>
+            <NewButton />
+            <StartPageActions />
+          </>
+        ) : twoColumns ? (
+          <>
+            {nav}
+            <NewButton />
+          </>
+        ) : undefined
+      }
     />
   );
 
-  const dayStrip = (
+  const strip = (day: ISODate) => (
     <DayStrip
-      shown={shown}
+      shown={day}
       today={today}
       slotOrder={slotOrder}
       tiles={twoColumns}
       onSelect={show}
       onAdd={addTo}
     />
+  );
+  // Phones: a swipe on the Tagesleiste moves seven days like ‹ ›, the chosen day with it, with
+  // the neighbouring seven days beside the strip while the finger moves it (spec 0034, REQ-014).
+  // The strip stands above the day's own swipe, so neither takes the other's finger.
+  const dayStrip = isPhone ? (
+    <View testID="today-week-swipe" style={tabSwipeTouchAction(true, Platform.OS)}>
+      <TabSwipeArea
+        gutter={theme.shape.gutter}
+        swipe={{
+          index: 1,
+          count: 3,
+          key: overviewSection(shown, today).from,
+          onStep: (steps) => show(shiftOverview(shown, steps)),
+          preview: (steps) => strip(shiftOverview(shown, steps)),
+        }}
+      >
+        {strip(shown)}
+      </TabSwipeArea>
+    </View>
+  ) : (
+    strip(shown)
   );
   const prep = <TodayPrep shown={shown} today={today} />;
   const meals = (
@@ -144,9 +186,12 @@ export function TodayScreen() {
       onAdd={() => addTo(shown)}
     />
   );
-  const addSheet = adding ? (
-    <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} />
-  ) : null;
+  const addSheet = (
+    <>
+      {adding ? <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} /> : null}
+      <NewWindows shown={shown} />
+    </>
+  );
   // "Wie war's?" only while today is shown (AC-022).
   const recap = isToday ? <TodayRecap today={today} slotOrder={slotOrder} /> : null;
   const chores = <TodayChores shown={shown} today={today} title={sections.chores} />;
@@ -183,8 +228,13 @@ export function TodayScreen() {
             : undefined
         }
       >
-        {offlineHint}
-        {isPhone ? null : nav}
+        {isPhone ? null : (
+          // In the row below: beside the long title it would break into two lines.
+          <Row gap={16}>
+            <View style={{ flex: 1 }}>{nav}</View>
+            <NewButton />
+          </Row>
+        )}
         {isPhone ? null : dayStrip}
         {prep}
         <TodayTrips shown={shown} />
@@ -202,7 +252,6 @@ export function TodayScreen() {
 
   return (
     <Screen testID="today-screen" header={header}>
-      {offlineHint}
       <View style={{ flexDirection: 'row', gap: 48, alignItems: 'flex-start' }}>
         <View style={{ flex: 1.6, minWidth: 0 }}>
           {dayStrip}

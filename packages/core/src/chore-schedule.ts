@@ -66,6 +66,17 @@ export function canDoChoreOn(chore: Chore, day: ISODate, away: ChoreAway): boole
   }
 }
 
+/**
+ * The people a chore waits for when nobody can do it: the fixed person, the rotation, or for
+ * anyone and together the whole household.
+ */
+export function choreWaitsFor(chore: Chore, away: ChoreAway): Id[] {
+  const fixed = fixedPerson(chore);
+  if (fixed !== undefined) return [fixed];
+  if (chore.assignment.type === 'rotating') return rotationOf(chore, away);
+  return away.members.map((member) => member.id);
+}
+
 /** Every member is on a trip that day, whichever trips (REQ-013, AC-041). */
 export function householdAwayOn(day: ISODate, away: ChoreAway): boolean {
   return away.members.length > 0 && away.members.every((m) => isAway(m.id, day, away));
@@ -318,8 +329,21 @@ export function householdAwayNotice(
   today: ISODate,
   away: ChoreAway,
 ): string | undefined {
+  const wait = choresWaitNotice(day, today, away);
+  return wait === undefined ? undefined : `Ihr seid unterwegs – ${wait}`;
+}
+
+/**
+ * "Aufgaben warten bis Fr 11.12.": the overview, whose trip line says "unterwegs" already (review
+ * 03.12., finding 22).
+ */
+export function choresWaitNotice(
+  day: ISODate,
+  today: ISODate,
+  away: ChoreAway,
+): string | undefined {
   if (!householdAwayOn(day, away)) return undefined;
-  return `Ihr seid unterwegs – Aufgaben warten bis ${choreDayLabel(householdBackOn(day, away), today)}`;
+  return `Aufgaben warten bis ${choreDayLabel(householdBackOn(day, away), today)}`;
 }
 
 export type ChoreBucket =

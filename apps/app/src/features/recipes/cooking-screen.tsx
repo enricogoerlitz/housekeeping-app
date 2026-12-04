@@ -14,6 +14,7 @@ import {
   cookingKeyStep,
   cookingStepFromParam,
   defaultPlanChoice,
+  flatGroups,
   groupIngredients,
   ingredientLine,
   isTimerFinished,
@@ -39,14 +40,15 @@ import {
   Chip,
   EmptyState,
   expandableA11y,
-  Disclosure,
   Icon,
   List,
   ListRow,
   Menu,
+  READING_WIDTH,
   Row,
   Screen,
   Stack,
+  SwipeArea,
   Text,
   toast,
   useBreakpoint,
@@ -64,6 +66,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ringChime, unlockChime } from '@/lib/chime';
 import { usePageParams } from '@/lib/url-state';
 
+import { IngredientGroupTree } from './ingredient-group-tree';
 import { VideoPlayer } from './recipe-video';
 
 /**
@@ -159,26 +162,32 @@ function Cooking(props: {
   useTimerChime(timers, now);
   const cooked = useCookedToday(recipe, variant?.id, props.servings, props.onLeave);
 
+  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
   const stepPart = step ? (
-    <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>
-      <Text variant="smallStrong" color="accent" testID="cook-step-index">
-        Schritt {index + 1} von {steps.length}
-      </Text>
-      {/* The step is reading text in the font of the controls, no heading (AC-037). */}
-      <Text variant={twoColumns ? 'readingLarge' : 'reading'} selectable testID="cook-step-text">
-        {step.text}
-      </Text>
-      {step.timerMinutes ? (
-        <StepTimerControl
-          stepId={step.id}
-          stepNumber={index + 1}
-          minutes={step.timerMinutes}
-          timers={timers}
-          now={now}
-          onChange={setTimers}
-        />
-      ) : null}
-    </Stack>
+    <SwipeArea
+      onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
+      testID="cook-step-swipe"
+    >
+      <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>
+        <Text variant="smallStrong" color="accent" testID="cook-step-index">
+          Schritt {index + 1} von {steps.length}
+        </Text>
+        {/* The step is reading text in the font of the controls, no heading (AC-037). */}
+        <Text variant={twoColumns ? 'readingLarge' : 'reading'} selectable testID="cook-step-text">
+          {step.text}
+        </Text>
+        {step.timerMinutes ? (
+          <StepTimerControl
+            stepId={step.id}
+            stepNumber={index + 1}
+            minutes={step.timerMinutes}
+            timers={timers}
+            now={now}
+            onChange={setTimers}
+          />
+        ) : null}
+      </Stack>
+    </SwipeArea>
   ) : (
     <EmptyState
       icon="chef-hat"
@@ -371,16 +380,16 @@ function Cooking(props: {
 
 const NARROW_MAX_WIDTH = 860;
 const WIDE_MAX_WIDTH = 1200;
-/** About 60 characters a line in the reading text. */
-const READING_WIDTH = 680;
 const SIDE_WIDTH = 340;
 
 /**
- * The ingredients of the variant, scaled, without group first, then each group (REQ-004). Each
+ * The ingredients of the variant, scaled, without group first, then each group (REQ-004) with its
+ * subgroups, in the order of the reading page (spec 0077, REQ-002). Each
  * group folds and unfolds; all are open whenever the cooking mode opens (spec 0073, REQ-001).
  */
 function CookingIngredients(props: { ingredients: RecipeIngredient[] }) {
   const articlesById = useArticlesById();
+  const [folded, setFolded] = useState<string[]>([]);
   const rows = (items: RecipeIngredient[]) => (
     <List>
       {items.map((ingredient) => (
@@ -402,27 +411,23 @@ function CookingIngredients(props: { ingredients: RecipeIngredient[] }) {
     </List>
   );
   const parts = groupIngredients(props.ingredients);
-  const groups = parts.flatMap((part) => (part.group ? [part.group] : []));
+  const groups = flatGroups(parts).flatMap((part) => part.group ?? []);
   return (
-    <>
-      {parts.map((part) =>
-        part.group ? (
-          <Disclosure
-            key={part.group}
-            title={part.group}
-            count={part.items.length}
-            expandedLabel="aufgeklappt"
-            collapsedLabel="zugeklappt"
-            defaultExpanded
-            testID={`cook-group-${groups.indexOf(part.group)}`}
-          >
-            {rows(part.items)}
-          </Disclosure>
-        ) : (
-          <View key="">{rows(part.items)}</View>
-        ),
-      )}
-    </>
+    <IngredientGroupTree
+      groups={parts}
+      folding={{
+        isFolded: (group) => folded.includes(group),
+        toggle: (group) =>
+          setFolded((current) =>
+            current.includes(group)
+              ? current.filter((known) => known !== group)
+              : [...current, group],
+          ),
+      }}
+      testID={(group) => `cook-group-${groups.indexOf(group)}`}
+    >
+      {(part) => rows(part.items)}
+    </IngredientGroupTree>
   );
 }
 

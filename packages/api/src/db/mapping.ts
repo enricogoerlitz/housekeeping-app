@@ -39,10 +39,14 @@
 //   like every time) and `reminder_text` ⇄ `MealPlanEntry.reminder` (none = all three null).
 //   `households.timezone` is
 //   `Household.timeZone`, read only: the rows never write it back.
+// - Spec 0079: the stars of a plan entry (`visit_ratings`) fold into `MealPlanEntry.ratings`
+//   (none = undefined); `from_entry_id` of a rating row is `ratedFrom` of that member. Both are
+//   written only through their RPCs.
 // - Spec 0041: a symbol outside ACTIVITY_ICONS (the database refuses it) reads as none; a kind
 //   without a valid one as the default. A rule the database would refuse makes its series
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
 import {
+  APP_VIEWS,
   compareTimestamps,
   normalizeText,
   isActivityIcon,
@@ -55,6 +59,7 @@ import {
   type Area,
   type Article,
   type Chore,
+  type ChorePostponed,
   type ChoreEvent,
   type CollectionRecipe,
   type FeedbackEntry,
@@ -173,6 +178,7 @@ function ratingRows(
   entityId: string,
   ratings: Record<string, number>,
   ratedAt: Record<string, string> | undefined,
+  ratedFrom: Record<string, string> | undefined,
 ): Row[] {
   return Object.entries(ratings).map(([memberId, stars]) => {
     const at = ratedAt?.[memberId];
@@ -182,9 +188,24 @@ function ratingRows(
       [key]: entityId,
       member_id: memberId,
       stars,
+      ...(ratedFrom?.[memberId] ? { from_entry_id: ratedFrom[memberId] } : {}),
       ...(at ? { updated_at: at } : {}),
     };
   });
+}
+
+/** The stars per member of rating rows. */
+const starsOf = (ratings: Row[]): Record<string, number> =>
+  Object.fromEntries(ratings.map((rating) => [String(rating.member_id), Number(rating.stars)]));
+
+/** Spec 0079: the visit each rating was taken over from; undefined when all are set by hand. */
+function ratedFromOf(ratings: Row[]): Record<string, string> | undefined {
+  const entries = ratings.flatMap((rating) =>
+    typeof rating.from_entry_id === 'string'
+      ? [[String(rating.member_id), rating.from_entry_id]]
+      : [],
+  );
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
 /** ratedAt from `updated_at` of the rating rows; undefined without any. */
@@ -227,7 +248,14 @@ function recipeRows(householdId: string, recipe: Recipe): HouseholdRows {
       } satisfies Cached<'recipes'>,
     ],
     recipe_favorites: memberRows(householdId, 'recipe_id', recipe.id, recipe.favoriteOf),
-    recipe_ratings: ratingRows(householdId, 'recipe_id', recipe.id, recipe.ratings, recipe.ratedAt),
+    recipe_ratings: ratingRows(
+      householdId,
+      'recipe_id',
+      recipe.id,
+      recipe.ratings,
+      recipe.ratedAt,
+      recipe.ratedFrom,
+    ),
   }));
 }
 
@@ -263,6 +291,7 @@ function restaurantRows(householdId: string, restaurant: Restaurant): HouseholdR
       restaurant.id,
       restaurant.ratings,
       restaurant.ratedAt,
+      restaurant.ratedFrom,
     ),
   }));
 }
@@ -297,6 +326,7 @@ function activityRows(householdId: string, activity: Activity): HouseholdRows {
       activity.id,
       activity.ratings,
       activity.ratedAt,
+      activity.ratedFrom,
     ),
   }));
 }
@@ -391,7 +421,20 @@ const storeRow = (householdId: string, store: Store) =>
   }));
 
 const planRow = (householdId: string, entry: MealPlanEntry) =>
-  single('meal_plan_entries', householdId, entry, () => ({
+  rowsOf(householdId, entry, () => ({
+    meal_plan_entries: [planEntryRow(householdId, entry)],
+    visit_ratings: ratingRows(
+      householdId,
+      'entry_id',
+      entry.id,
+      entry.ratings ?? {},
+      undefined,
+      undefined,
+    ),
+  }));
+
+const planEntryRow = (householdId: string, entry: MealPlanEntry) =>
+  ({
     id: entry.id,
     household_id: householdId,
     date: entry.date,
@@ -415,7 +458,7 @@ const planRow = (householdId: string, entry: MealPlanEntry) =>
     reminder_day_offset: entry.reminder?.offsetDays ?? null,
     reminder_at: entry.reminder ? toDbTime(entry.reminder.at) : null,
     reminder_text: entry.reminder?.text ?? null,
-  }));
+  }) satisfies Row;
 
 const activityKindRow = (householdId: string, kind: ActivityKind) =>
   single('activity_kinds', householdId, kind, () => ({
@@ -522,13 +565,18 @@ const choreRow = (householdId: string, chore: Chore) =>
     due_time: chore.dueTime === undefined ? null : toDbTime(chore.dueTime),
     remind_at_due_time: chore.remindAtDueTime !== false,
     notice_days_before: chore.noticeDaysBefore ?? null,
+    // The database's (spec 0080, REQ-003): for the local view, never sent (NEVER_SENT_COLUMNS).
+    postponed_from: chore.postponed?.from ?? null,
+    postponed_by: chore.postponed?.by ?? null,
+    postponed_at: chore.postponed?.at ?? null,
   }));
 
 /** The row of one chore as an insert of `apply_changes` takes it (spec 0011: new chores, undo). */
 export function choreToRow(householdId: string, chore: Chore): Row {
   const row = choreRow(householdId, chore).chores?.[0];
   if (!row) throw new Error('chore row missing');
-  return row;
+  const { postponed_from: _from, postponed_by: _by, postponed_at: _at, ...sent } = row;
+  return sent;
 }
 
 const choreEventRow = (householdId: string, event: ChoreEvent) =>
@@ -553,6 +601,7 @@ function tripRows(householdId: string, trip: Trip): HouseholdRows {
         to_on: trip.to,
         note: trip.note ?? null,
         draft: trip.draft === true,
+        kind: trip.kind ?? 'trip',
       } satisfies Cached<'trips'>,
     ],
     trip_members: trip.members.map(
@@ -702,6 +751,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     activity_series: [],
     activity_series_exceptions: [],
     meal_plan_entries: [],
+    visit_ratings: [],
     shopping_items: [],
     shopping_contributions: [],
     // After articles (foreign key), spec 0060.
@@ -839,10 +889,9 @@ function toRecipe(row: Row, favorites: Row[], ratings: Row[]): Recipe {
     steps: (r.steps ?? []) as unknown as Recipe['steps'],
     leadTime: opt(r.lead_time) as Recipe['leadTime'],
     favoriteOf: favorites.map((favorite) => String(favorite.member_id)),
-    ratings: Object.fromEntries(
-      ratings.map((rating) => [String(rating.member_id), Number(rating.stars)]),
-    ),
+    ratings: starsOf(ratings),
     ratedAt: ratedAtOf(ratings),
+    ratedFrom: ratedFromOf(ratings),
     notes: opt(r.notes),
     lastCookedOn: opt(r.last_cooked_on),
     cookedCount: r.cooked_count ?? 0,
@@ -872,10 +921,9 @@ function toRestaurant(row: Row, favorites: Row[], ratings: Row[]): Restaurant {
     websiteUrl: opt(r.website_url),
     photoPath: opt(r.photo_path),
     favoriteOf: favorites.map((favorite) => String(favorite.member_id)),
-    ratings: Object.fromEntries(
-      ratings.map((rating) => [String(rating.member_id), Number(rating.stars)]),
-    ),
+    ratings: starsOf(ratings),
     ratedAt: ratedAtOf(ratings),
+    ratedFrom: ratedFromOf(ratings),
     createdAt: r.created_at ?? '',
   };
 }
@@ -896,10 +944,9 @@ function toActivity(row: Row, favorites: Row[], ratings: Row[]): Activity {
     mapsUrl: opt(r.maps_url),
     websiteUrl: opt(r.website_url),
     favoriteOf: favorites.map((favorite) => String(favorite.member_id)),
-    ratings: Object.fromEntries(
-      ratings.map((rating) => [String(rating.member_id), Number(rating.stars)]),
-    ),
+    ratings: starsOf(ratings),
     ratedAt: ratedAtOf(ratings),
+    ratedFrom: ratedFromOf(ratings),
     createdBy: opt(r.created_by),
     createdAt: r.created_at ?? '',
     kindId: opt(r.kind_id),
@@ -969,7 +1016,13 @@ function toSelectionItem(row: Row): SelectionItem | undefined {
 function toRecurringItem(row: Row): RecurringItem | undefined {
   const r = row as Cached<'recurring_items'>;
   const rule = SeriesRuleSchema.safeParse(r.rule);
-  if (!rule.success || rule.data.type === 'yearly' || !r.article_id || !r.starts_on)
+  if (
+    !rule.success ||
+    rule.data.type === 'yearly' ||
+    rule.data.type === 'monthlyWeekday' ||
+    !r.article_id ||
+    !r.starts_on
+  )
     return undefined;
   return {
     id: r.id,
@@ -1077,7 +1130,7 @@ function toStore(row: Row): Store {
   };
 }
 
-function toPlanEntry(row: Row): MealPlanEntry {
+function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
   const r = row as Cached<'meal_plan_entries'>;
   return {
     id: r.id,
@@ -1100,6 +1153,7 @@ function toPlanEntry(row: Row): MealPlanEntry {
     notDone: r.not_done ? true : undefined,
     startsAt: fromDbTime(r.starts_at),
     reminder: toReminder(r),
+    ratings: ratings.length === 0 ? undefined : starsOf(ratings),
   };
 }
 
@@ -1136,7 +1190,16 @@ function toChore(row: Row): Chore {
     // Undefined is on, the default (spec 0027, REQ-009).
     remindAtDueTime: r.remind_at_due_time === false ? false : undefined,
     noticeDaysBefore: opt(r.notice_days_before),
+    postponed: toPostponed(r.postponed_from, r.postponed_by, r.postponed_at),
   };
+}
+
+function toPostponed(
+  from: string | null | undefined,
+  by: string | null | undefined,
+  at: string | null | undefined,
+): ChorePostponed | undefined {
+  return from == null || at == null ? undefined : { from, by: opt(by), at };
 }
 
 function toChoreEvent(row: Row): ChoreEvent {
@@ -1154,6 +1217,7 @@ function toChoreEvent(row: Row): ChoreEvent {
           nextDueOn: opt(r.prev_next_due_on),
           lastDoneOn: opt(r.prev_last_done_on),
           nextAssigneeId: opt(r.prev_next_assignee_id),
+          postponed: toPostponed(r.prev_postponed_from, r.prev_postponed_by, r.prev_postponed_at),
         }
       : undefined,
   };
@@ -1168,6 +1232,8 @@ function toTrip(row: Row, members: Row[]): Trip {
     note: opt(r.note),
     members: members.map((member) => ({ id: member.id, memberId: String(member.member_id) })),
     ...(r.draft === true ? { draft: true } : {}),
+    // Undefined is a Reise, the default (spec 0080, REQ-001).
+    ...(r.kind === 'holiday' ? { kind: 'holiday' as const } : {}),
   };
 }
 
@@ -1239,7 +1305,7 @@ function toNotificationSettings(row: Row): NotificationSettings {
       ? r.acknowledged_notices.filter((key): key is string => typeof key === 'string')
       : [],
     // Spec 0067: anything but "KI zuerst" is the default "Normal".
-    appView: r.app_view === 'ai_first' ? 'ai_first' : 'normal',
+    appView: APP_VIEWS.find((view) => view === r.app_view) ?? 'normal',
   };
 }
 
@@ -1332,6 +1398,8 @@ export function rowsToHousehold(
     );
   });
 
+  const visitRatings = groupBy(rowsOfTable(tables, 'visit_ratings', 'created'), 'entry_id');
+
   const votes = groupBy(rowsOfTable(tables, 'feedback_votes', 'created'), 'feedback_id');
   const feedback = rowsOfTable(tables, 'feedback', 'newest').map((row) => {
     const rowVotes = votes.get(row.id) ?? [];
@@ -1391,7 +1459,10 @@ export function rowsToHousehold(
     ),
     planEntries: reuse(
       previous?.planEntries,
-      plain(tables, 'meal_plan_entries', 'created', toPlanEntry),
+      rowsOfTable(tables, 'meal_plan_entries', 'created').map((row) => {
+        const rowRatings = visitRatings.get(row.id) ?? [];
+        return cached(row, rowRatings, () => toPlanEntry(row, rowRatings));
+      }),
     ),
     items: reuse(previous?.items, items),
     recurringItems: reuse(

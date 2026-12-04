@@ -69,16 +69,16 @@ export interface WebSearch {
   edit: () => void;
   /** A closed window starts empty again. */
   reset: () => void;
-  /** Bumps when the field should take the focus again. */
-  focusRequest: number;
   busy: boolean;
   /** The field's dictation: „Suchen“ while dictating searches the last words too (spec 0068). */
   dictation: PromptDictation;
 }
 
-function searchMessage(error: unknown, kind: WebSearchKind, promptTab: string): string {
+function searchMessage(error: unknown, kind: WebSearchKind, promptTab: string | null): string {
   if (error instanceof OfflineError) return OFFLINE_EDIT_HINT;
-  return kind === 'recipe' ? `${UNAVAILABLE} oder nutze „${promptTab}“.` : `${UNAVAILABLE}.`;
+  return kind === 'recipe' && promptTab
+    ? `${UNAVAILABLE} oder nutze „${promptTab}“.`
+    : `${UNAVAILABLE}.`;
 }
 
 /** AC-008: where the household's restaurants and activities are. */
@@ -93,8 +93,8 @@ function useSearchCenter() {
 export function useWebSearch(
   kind: WebSearchKind,
   initialQuery = '',
-  /** The tab the hint names when the search fails: „KI-Rezept“ in „Neu“ (Nachklick 27.11., N-07). */
-  promptTab = 'Prompt',
+  /** The tab the hint names when the search fails: „KI-Rezept“ in „Neu“ (Nachklick 27.11., N-07); null without one. */
+  promptTab: string | null = 'Prompt',
 ): WebSearch {
   const near = useSearchCenter();
   const [query, setQuery] = useState(initialQuery);
@@ -103,7 +103,6 @@ export function useWebSearch(
   const [imageWish, setImageWish] = useState<string>();
   const [photoChoice, setPhotoChoice] = useState<WebPhotoChoice>('source');
   const [photos, setPhotos] = useState<Record<string, CardPhoto>>({});
-  const [focusRequest, setFocusRequest] = useState(0);
   const round = useRef(0);
   // A card's preview is read once per search: tapping it again after „Zurück zu den Ergebnissen“
   // shows it at once instead of asking the model again (KI-Testlauf 26.11.).
@@ -242,7 +241,6 @@ export function useWebSearch(
     edit: () => {
       setPreview(undefined);
       setState({ status: 'idle' });
-      setFocusRequest((count) => count + 1);
     },
     reset: () => {
       round.current += 1;
@@ -256,7 +254,6 @@ export function useWebSearch(
       setState({ status: 'idle' });
       setQuery('');
     },
-    focusRequest,
     busy: state.status === 'searching' || preview?.status === 'loading',
     dictation,
   };

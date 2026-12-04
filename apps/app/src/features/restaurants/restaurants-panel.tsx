@@ -1,10 +1,10 @@
 import {
-  toggleRestaurantFavorite,
   useCurrentMember,
   usePlanEntries,
   useRestaurants,
   useToday,
   useSelectionItems,
+  useRatingAverages,
 } from '@housekeeping/api';
 import {
   applyRestaurantListFilter,
@@ -44,45 +44,40 @@ import {
   InfiniteList,
   ListDetail,
   Menu,
-  Row,
   Screen,
   ScreenHeader,
-  Stars,
-  Surface,
   Text,
   TextField,
   useBreakpoint,
-  useTheme,
   type TabSwipe,
   openKeyboardNow,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { StartPageActions } from '@/features/shell/profile-button';
-import { SelectionToggle } from '@/features/shell/selection-toggle';
-import { CornerToggle } from '@/features/shell/corner-toggle';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { OwnPhoto } from '@/features/shell/own-photo';
-import { ListViewSwitch, PlaceTile, TILE_MIN_WIDTH, useListView } from '@/features/shell/list-view';
+import { ListViewSwitch, useListView } from '@/features/shell/list-view';
+import { SearchWebButton } from '@/features/web-search/search-web-button';
 
 import { AddRestaurantSheet, type AddRestaurantSheetProps } from './add-restaurant-sheet';
-import { lastVisitLabel, restaurantMeta } from './labels';
+import { lastVisitLabel } from './labels';
 import { RestaurantDetail } from './restaurant-detail';
+import { RestaurantCard, RestaurantTile } from './restaurant-entry';
 import { RestaurantFilterPanel } from './restaurant-filter-panel';
-import { RESTAURANT_ICON } from './restaurant-form';
 import { useRestaurantListState } from './restaurant-list-state';
 
 /** Restaurant cards in the grid: at least this wide (one column on phones, three at 1440 px). */
 const CARD_MIN_WIDTH = 320;
-/** The list column next to an open restaurant on wide screens ("Liste und Detail"). */
-const LIST_COLUMN_WIDTH = 380;
 
-type SheetRequest = Pick<AddRestaurantSheetProps, 'initialText' | 'initialName' | 'focus'>;
+type SheetRequest = Pick<
+  AddRestaurantSheetProps,
+  'initialText' | 'initialName' | 'focus' | 'searchNow'
+>;
 
 /** "↕ Zuletzt ▾": the short text for "Zuletzt besucht", else the menu text (T2, decision 6). */
 function sortShortLabel(sort: RestaurantListSort): string {
@@ -92,7 +87,7 @@ function sortShortLabel(sort: RestaurantListSort): string {
 
 /**
  * "Essen → Restaurants" (spec 0008, REQ-005): the same search and filter row as for recipes,
- * with Favoriten, Küche, Preisniveau and the own rating, the sort menu incl. "Zufall", and an
+ * with Favoriten, Küche, Preisniveau and the household average, the sort menu incl. "Zufall", and an
  * endless list; on wide screens list and detail side by side (spec 0002). Search, filters, sort
  * and the random order stay while the app runs (E14).
  */
@@ -101,7 +96,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const router = useRouter();
   const address = usePageParams('rezepte');
   const { params } = address;
-  const { isWide } = useBreakpoint();
+  const { isPhone, isWide } = useBreakpoint();
   const online = useOnlineOnly();
   const restaurants = useRestaurants();
   const entries = usePlanEntries();
@@ -109,15 +104,17 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const me = useCurrentMember();
   const list = useRestaurantListState();
   // "Kacheln" open the restaurant's page, "Liste" beside the list on wide screens (spec 0038).
-  const listView = useListView('restaurants');
+  const listView = useListView('restaurants', params.restaurant);
 
   // Where "Restaurant hinzufügen" puts the cursor: a new restaurant starts with its name; only
   // "Link einfügen" in the empty state starts with the link. The window stands in the address.
   const [focus, setFocus] = useState<SheetRequest['focus']>('name');
+  // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
+  const [webSearch, setWebSearch] = useState<string>();
 
   // On wide screens the chosen restaurant stands in the address and replaces the entry (spec 0019,
   // REQ-014, AC-043); on phones the same address opens its page, with the list underneath (AC-044).
-  const selectedId = listView.quick ? params.restaurant : undefined;
+  const { selectedId } = listView;
   // Opened from another section ("Öffnen" in the calendar): "‹ Kalender" and ✕ lead back there,
   // as for activities (spec 0035, REQ-002).
   const origin = useOriginBack(params.von, 'essen');
@@ -136,16 +133,20 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const shared = params.link !== undefined || params.name !== undefined;
   const sheetRequest: SheetRequest | undefined =
     params.fenster === 'neu-restaurant'
-      ? { initialText: params.link, initialName: params.name, focus: shared ? 'name' : focus }
+      ? webSearch !== undefined
+        ? { initialName: webSearch, searchNow: true }
+        : { initialText: params.link, initialName: params.name, focus: shared ? 'name' : focus }
       : undefined;
   const setSheet = (request: { focus: SheetRequest['focus'] }) => {
     openKeyboardNow();
     setFocus(request.focus);
+    setWebSearch(undefined);
     address.open({ fenster: 'neu-restaurant' });
   };
 
+  const openBeside = (restaurantId: Id) => address.replace({ restaurant: restaurantId });
   const open = (restaurantId: Id) => {
-    if (listView.quick) address.replace({ restaurant: restaurantId });
+    if (listView.quick) openBeside(restaurantId);
     else router.push({ pathname: '/restaurant/[id]', params: { id: restaurantId } });
   };
   // The window closes first (back one entry); the restaurant opens after that, not under it.
@@ -178,11 +179,23 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       ),
     [restaurants, entries, today],
   );
+  const averages = useRatingAverages();
   const results = useMemo(() => {
     const searched = restaurants.filter((restaurant) => restaurantMatches(searchText, restaurant));
-    const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds);
-    return sortRestaurantList(filtered, sort, { me: me.id, entries, today, shuffle });
-  }, [searchText, restaurants, filter, me.id, sort, entries, today, shuffle, selectedIds]);
+    const filtered = applyRestaurantListFilter(searched, filter, me.id, selectedIds, averages);
+    return sortRestaurantList(filtered, sort, { averages, entries, today, shuffle });
+  }, [
+    searchText,
+    restaurants,
+    filter,
+    me.id,
+    sort,
+    entries,
+    today,
+    shuffle,
+    selectedIds,
+    averages,
+  ]);
 
   // From the list: the restaurant's page swipes through it in this order (spec 0034, REQ-008).
   const openFromList = (restaurantId: Id) => {
@@ -229,7 +242,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     />
   ) : null;
 
-  // Nothing created yet: no search and no filter row, only the first step (AC-018).
+  // Nothing created yet: no search and no filter row (AC-018). By hand: the head's "Restaurant
+  // anlegen" (spec 0054); the middle keeps the link.
   if (restaurants.length === 0) {
     return (
       <Screen
@@ -243,25 +257,17 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
         <EmptyState
           icon="utensils"
           title="Noch keine Restaurants"
-          text="Tipp: In Google Maps oder Apple Karten bei einem Ort auf „Teilen“ tippen und den Link hier einfügen."
+          text={`Tipp: In Google Maps oder Apple Karten bei einem Ort auf „Teilen“ tippen und den Link hier einfügen.${isPhone ? ' Mit „+“ oben legst du ein Restaurant von Hand an.' : ''}`}
           testID="restaurants-empty"
         >
           <Button
             label="Link einfügen"
             icon="link"
+            variant="secondary"
             disabled={online.disabled}
             hint={online.hint}
             onPress={() => setSheet({ focus: 'link' })}
             testID="restaurant-empty-link"
-          />
-          <Button
-            label="Von Hand anlegen"
-            icon="pencil"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => setSheet({ focus: 'name' })}
-            testID="restaurant-empty-manual"
           />
         </EmptyState>
         {sheets}
@@ -380,6 +386,13 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
       testID="restaurants-no-results"
     >
+      <SearchWebButton
+        text={searchText}
+        onPress={(text) => {
+          setWebSearch(text);
+          address.open({ fenster: 'neu-restaurant' });
+        }}
+      />
       {filterCount > 0 ? (
         <Button
           label="Filter zurücksetzen"
@@ -393,22 +406,25 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
 
   const split = selectedId !== undefined;
   const tiles = listView.view === 'tiles';
-  const layout = tiles ? 'tiles' : split ? 'column' : 'grid';
+  const layout = tiles ? (split ? 'tiles-column' : 'tiles') : split ? 'column' : 'grid';
   const restaurantList = (
     <InfiniteList<Restaurant>
       // A new round (filter, sort, mixing) starts at the top; its place is kept per round. The
       // tiles, the grid and the narrow list column keep separate places.
       key={`${layout}-${list.round}`}
       restoreKey={`restaurants-${layout}-${list.round}`}
+      revealKey={selectedId}
       data={results}
       keyExtractor={(restaurant) => restaurant.id}
       renderItem={(restaurant) =>
         tiles ? (
           <RestaurantTile
             restaurant={restaurant}
-            myRating={restaurant.ratings[me.id] ?? 0}
+            average={averages.get(restaurant.id)}
             isFavorite={restaurant.favoriteOf.includes(me.id)}
             lastVisit={lastVisitLabel(visitsById.get(restaurant.id)?.daysSince)}
+            selected={split ? restaurant.id === selectedId : undefined}
+            onOpenBeside={listView.tileOpensBeside ? () => openBeside(restaurant.id) : undefined}
             onPress={() => openFromList(restaurant.id)}
           />
         ) : (
@@ -416,7 +432,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
           <View style={split ? { marginBottom: 12 } : { flexGrow: 1 }}>
             <RestaurantCard
               restaurant={restaurant}
-              myRating={restaurant.ratings[me.id] ?? 0}
+              average={averages.get(restaurant.id)}
               isFavorite={restaurant.favoriteOf.includes(me.id)}
               lastVisit={lastVisitLabel(visitsById.get(restaurant.id)?.daysSince)}
               selected={restaurant.id === selectedId}
@@ -425,8 +441,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
           </View>
         )
       }
-      minColumnWidth={tiles ? TILE_MIN_WIDTH : split ? undefined : CARD_MIN_WIDTH}
-      minColumns={tiles ? 2 : undefined}
+      {...(tiles ? listView.tileGrid : { minColumnWidth: split ? undefined : CARD_MIN_WIDTH })}
       ListHeaderComponent={
         <View style={{ gap: 6, marginBottom: 12 }}>
           {offlineHint}
@@ -475,7 +490,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             />
           }
           placeholder={{ icon: 'utensils', title: 'Wähl ein Restaurant aus' }}
-          listWidth={LIST_COLUMN_WIDTH}
+          listWidth={listView.columnWidth}
           testID="restaurants-split"
         />
       ) : (
@@ -483,167 +498,5 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       )}
       {sheets}
     </Screen>
-  );
-}
-
-type RestaurantEntryProps = {
-  restaurant: Restaurant;
-  myRating: number;
-  isFavorite: boolean;
-  lastVisit?: string;
-  onPress: () => void;
-};
-
-/** The heart at the top right of a card or tile: tap toggles without opening (spec 0041, AC-017). */
-function RestaurantHeart(props: { restaurantId: Id; isFavorite: boolean; overlay?: boolean }) {
-  const online = useOnlineOnly();
-  return (
-    <CornerToggle
-      icon="heart"
-      label={props.isFavorite ? 'Favorit' : 'Als Favorit markieren'}
-      active={props.isFavorite}
-      disabled={online.disabled}
-      hint={online.hint}
-      overlay={props.overlay}
-      onPress={() => toggleRestaurantFavorite(props.restaurantId)}
-      testID={`restaurant-${props.restaurantId}-favorite`}
-    />
-  );
-}
-
-/** Heart and "Auswahl" (spec 0070, REQ-002) at the top right of a row or tile. */
-function RestaurantToggles(props: { restaurantId: Id; isFavorite: boolean; overlay?: boolean }) {
-  return (
-    <Row gap={0}>
-      <RestaurantHeart {...props} />
-      <SelectionToggle
-        kind="restaurant"
-        itemId={props.restaurantId}
-        overlay={props.overlay}
-        testID={`restaurant-${props.restaurantId}-selection`}
-      />
-    </Row>
-  );
-}
-
-/** Own rating and last visit, below the name of a card or a tile. */
-function RestaurantSignals(props: RestaurantEntryProps) {
-  const id = props.restaurant.id;
-  if (!props.myRating && !props.lastVisit) return null;
-  return (
-    <Row gap={8} wrap>
-      {props.myRating ? (
-        <Stars value={props.myRating} size={13} testID={`restaurant-${id}-stars`} />
-      ) : null}
-      {props.lastVisit ? (
-        <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
-          {props.lastVisit}
-        </Text>
-      ) : null}
-    </Row>
-  );
-}
-
-/** "Kacheln" (spec 0038, REQ-001): the own photo big in 4:3, else the cutlery. */
-function RestaurantTile(props: RestaurantEntryProps) {
-  const { restaurant } = props;
-  const meta = restaurantMeta(restaurant);
-  return (
-    <PlaceTile
-      testID={`restaurant-${restaurant.id}`}
-      name={restaurant.name}
-      photoPath={restaurant.photoPath}
-      placeholderIcon={RESTAURANT_ICON}
-      meta={
-        <View style={{ gap: 4 }}>
-          {meta ? (
-            <Text variant="caption" color="muted" numberOfLines={1}>
-              {meta}
-            </Text>
-          ) : null}
-          <RestaurantSignals {...props} />
-        </View>
-      }
-      corner={
-        <RestaurantToggles restaurantId={restaurant.id} isFavorite={props.isFavorite} overlay />
-      }
-      onPress={props.onPress}
-    />
-  );
-}
-
-function RestaurantCard(props: {
-  restaurant: Restaurant;
-  myRating: number;
-  isFavorite: boolean;
-  lastVisit?: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  const { restaurant } = props;
-  const meta = restaurantMeta(restaurant);
-  const id = restaurant.id;
-  return (
-    <View style={{ flexGrow: 1 }}>
-      <Pressable
-        testID={`restaurant-${id}`}
-        accessibilityRole="button"
-        accessibilityLabel={restaurant.name}
-        aria-selected={props.selected}
-        onPress={props.onPress}
-        style={(state) => ({
-          opacity: state.pressed ? 0.75 : 1,
-          borderRadius: theme.shape.radius.card,
-          // Cards of one grid row share its height.
-          flexGrow: 1,
-        })}
-      >
-        <Surface
-          padding={12}
-          style={[
-            { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-            props.selected ? { borderWidth: 1.5, borderColor: theme.colors.accent } : null,
-          ]}
-        >
-          {/* The own photo, else the cutlery (spec 0024, REQ-004). */}
-          <OwnPhoto
-            photoPath={restaurant.photoPath}
-            name={restaurant.name}
-            placeholderIcon={RESTAURANT_ICON}
-            size="thumb"
-            width={48}
-            height={48}
-            testID={`restaurant-${id}`}
-          />
-          <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: 40 }}>
-            <Row gap={6}>
-              <Text variant="rowTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {restaurant.name}
-              </Text>
-            </Row>
-            {meta ? (
-              <Text variant="small" color="muted" numberOfLines={1}>
-                {meta}
-              </Text>
-            ) : null}
-            <Row gap={8} wrap>
-              {/* The own rating in half stars (spec 0008, REQ-011, AC-041). */}
-              {props.myRating ? (
-                <Stars value={props.myRating} size={13} testID={`restaurant-${id}-stars`} />
-              ) : null}
-              {props.lastVisit ? (
-                <Text variant="caption" color="muted" testID={`restaurant-${id}-last`}>
-                  {props.lastVisit}
-                </Text>
-              ) : null}
-            </Row>
-          </View>
-        </Surface>
-      </Pressable>
-      <View style={{ position: 'absolute', top: 4, right: 4 }}>
-        <RestaurantToggles restaurantId={id} isFavorite={props.isFavorite} />
-      </View>
-    </View>
   );
 }

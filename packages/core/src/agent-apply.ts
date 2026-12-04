@@ -1,11 +1,15 @@
-import type { AgentAction } from './agent-proposals';
+import { resolveChange, type ChangeCommand } from './agent-change-apply';
+import { isDeleteKind, type AgentAction } from './agent-proposals';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
-import { formatShortDate, relativeDayLabel, weekdayShort, weekdayLong } from './dates';
+import { formatShortDate, weekdayShort, weekdayLong } from './dates';
+import { matchMealSlot } from './meal-slot-match';
 import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
   Activity,
+  ActivityKind,
+  Area,
   Article,
   Chore,
   Id,
@@ -17,6 +21,7 @@ import type {
   RecurringRule,
   Restaurant,
   ShoppingItem,
+  Trip,
 } from './types';
 
 // Spec 0067, REQ-009: what a proposed change of the agent means in the household's own data. The
@@ -39,6 +44,11 @@ export interface ProposalData {
   activities: readonly Activity[];
   planEntries: readonly MealPlanEntry[];
   recurringItems: readonly RecurringItem[];
+  /** Spec 0069, REQ-006: what the values of a change are looked up in. */
+  members: readonly { id: Id; name: string }[];
+  areas: readonly Area[];
+  activityKinds: readonly ActivityKind[];
+  trips: readonly Trip[];
 }
 
 export type PlanTarget =
@@ -73,7 +83,9 @@ export type AgentCommand =
   | { type: 'addRecurring'; text: string; rule: RecurringRule }
   | { type: 'removeItem'; itemId: Id }
   | { type: 'removePlanEntry'; entryId: Id }
-  | { type: 'deleteRecurring'; recurringId: Id };
+  | { type: 'deleteRecurring'; recurringId: Id }
+  /** Spec 0069, REQ-006: any field of an entry, or a new one with its fields. */
+  | ChangeCommand;
 
 export interface ResolvedEntry {
   /** What it is about, from the household's data: "2 Milch", "Bad putzen", "Mango-Curry". */
@@ -103,12 +115,21 @@ function byIdOrName<T extends { id: Id }>(
   return rows.find((row) => same(name(row), action.name));
 }
 
-function dayText(date: ISODate | null | undefined, today: ISODate): string {
-  if (!date) return 'vorgemerkt';
-  const relative = relativeDayLabel(date, today);
-  return relative === 'heute' || relative === 'morgen'
-    ? relative
-    : `${weekdayShort(date)} ${formatShortDate(date)}`;
+// Spec 0069, AC-089: every line of a card the same way ("Sa 5.12."), never "morgen" beside "So 6.12.".
+function dayText(date: ISODate | null | undefined): string {
+  return date ? `${weekdayShort(date)} ${formatShortDate(date)}` : 'vorgemerkt';
+}
+
+/**
+ * Spec 0069, AC-088: a plan line the person moved in the card to another day (null = vorgemerkt)
+ * or Tageszeit. It stays a proposal of the agent and resolves through `resolveAction` as before.
+ */
+export function editPlanAction(
+  action: AgentAction,
+  edit: { date: ISODate | null; slot: string },
+): AgentAction {
+  const { date: _date, ...rest } = action;
+  return { ...rest, ...(edit.date ? { date: edit.date } : {}), slot: edit.slot };
 }
 
 function slotOf(
@@ -117,7 +138,8 @@ function slotOf(
   time: string | undefined,
 ): MealSlot | undefined {
   const slots = [...data.mealSlots].sort((a, b) => a.sort - b.sort);
-  if (name) return slots.find((slot) => same(slot.name, name));
+  // Spec 0069, AC-085: "Mittagessen" means the household's "Mittag" when nothing else could.
+  if (name) return matchMealSlot(slots, name);
   const last = slots.length - 1;
   // Without a Tageszeit the time decides (the household's slots have no hours): the morning
   // before 11, the middle of the day before 17, then the evening; without both the evening.
@@ -133,7 +155,7 @@ function failed(title: string, detail: string, problem: string, destructive = fa
 }
 
 function resolvePlan(action: AgentAction, data: ProposalData): ResolvedEntry {
-  const day = dayText(action.date, data.today);
+  const day = dayText(action.date);
   const slot = slotOf(data, action.slot, action.time);
   const where = slot ? `${day} · ${slot.name}` : day;
   if (!slot) return failed(action.name, where, 'Diese Tageszeit gibt es nicht');
@@ -239,6 +261,9 @@ const weekdayDate = (weekday: number): ISODate =>
 /** The entry in the household's terms, with its command, or the reason it cannot run. */
 export function resolveAction(action: AgentAction, data: ProposalData): ResolvedEntry {
   switch (action.kind) {
+    case 'change_entry':
+    case 'create_entry':
+      return resolveChange(action, data);
     case 'add_to_list': {
       if (!parseSmartInput(action.name)) return failed(action.name, 'Auf die Liste', 'Leer');
       return {
@@ -415,7 +440,7 @@ export function resolveAction(action: AgentAction, data: ProposalData): Resolved
           candidate.date === action.date &&
           same(entryTitle(candidate, data), action.name),
       );
-      const detail = `${dayText(action.date, data.today)} · aus dem Kalender nehmen`;
+      const detail = `${dayText(action.date)} · aus dem Kalender nehmen`;
       if (!entry) return failed(action.name, detail, 'Steht nicht im Kalender', true);
       return {
         title: entryTitle(entry, data),
@@ -480,6 +505,16 @@ export function applyLabel(count: number): string {
   return `${count} übernehmen`;
 }
 
+/**
+ * Security check G3, finding 1: ticked from the start is only a row on screen that neither
+ * deletes nor empties or redirects anything; "Alle zeigen" ticks the rows it brings in.
+ */
+export const preselected = (action: AgentAction, entry: ResolvedEntry, onScreen: boolean) =>
+  onScreen && !isDeleteKind(action.kind) && !entry.destructive;
+
+/** The line at a row that empties a field or changes a link to another address. */
+export const DESTRUCTIVE_HINT = 'Leert ein Feld oder ändert einen Link – prüf es';
+
 /** The hint at an entry that changed meanwhile (REQ-009). */
 export const STALE_HINT = 'Inzwischen geändert – prüf es und wähl es neu';
 
@@ -491,9 +526,13 @@ export function namedEntity(
   name: string,
   data: Pick<ProposalData, 'recipes' | 'restaurants' | 'activities'>,
 ): Exclude<ImageTarget, { kind: 'draft' }> | undefined {
-  for (const subject of ['recipe', 'restaurant', 'activity'] as const) {
-    const target = imageTarget(subject, name, data);
-    if (target && target.kind !== 'draft') return target;
+  const recipe = data.recipes.find((row) => same(row.title, name));
+  if (recipe) return { kind: 'recipe', id: recipe.id, title: recipe.title };
+  for (const kind of ['restaurant', 'activity'] as const) {
+    const rows: readonly { id: Id; name: string }[] =
+      kind === 'restaurant' ? data.restaurants : data.activities;
+    const row = rows.find((candidate) => same(candidate.name, name));
+    if (row) return { kind, id: row.id, title: row.name };
   }
   return undefined;
 }
@@ -505,6 +544,26 @@ export type ImageTarget =
   | { kind: 'restaurant'; id: Id; title: string }
   | { kind: 'activity'; id: Id; title: string };
 
+const wordsOf = (name: string) => normalizeText(name).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when one name is the other with words added at its end ("Botanischer Garten (Berlin)"). */
+function continues(a: string, b: string): boolean {
+  const [short, long] = [wordsOf(a), wordsOf(b)].sort((one, two) => one.length - two.length);
+  return !!short?.length && !!long && short.every((word, index) => long[index] === word);
+}
+
+/**
+ * By its name, else the only one whose name goes on or stops earlier (spec 0069, AC-013): the
+ * agent wrote "Botanischer Garten (Berlin)" for "Botanischer Garten", and "Als Foto nehmen" stayed
+ * locked. The card names the entry, so nobody saves to another one unseen.
+ */
+function byPhotoName<T>(rows: readonly T[], nameOf: (row: T) => string, name: string) {
+  const exact = rows.find((row) => same(nameOf(row), name));
+  if (exact) return exact;
+  const close = rows.filter((row) => continues(nameOf(row), name));
+  return close.length === 1 ? close[0] : undefined;
+}
+
 /** The entry an image is for, by its name in the household's data; undefined when unknown. */
 export function imageTarget(
   subject: 'recipe' | 'restaurant' | 'activity' | 'draft',
@@ -514,11 +573,11 @@ export function imageTarget(
   if (subject === 'draft') return { kind: 'draft' };
   if (!name) return undefined;
   if (subject === 'recipe') {
-    const recipe = data.recipes.find((row) => same(row.title, name));
+    const recipe = byPhotoName(data.recipes, (row) => row.title, name);
     return recipe ? { kind: 'recipe', id: recipe.id, title: recipe.title } : undefined;
   }
   const rows: readonly { id: Id; name: string }[] =
     subject === 'restaurant' ? data.restaurants : data.activities;
-  const row = rows.find((candidate) => same(candidate.name, name));
+  const row = byPhotoName(rows, (candidate) => candidate.name, name);
   return row ? { kind: subject, id: row.id, title: row.name } : undefined;
 }

@@ -2,7 +2,11 @@
 // (docs/architecture/sync.md). JSON keys are the database's snake_case. Two implementations:
 // SupabaseTransport (transport-supabase.ts) and an in-memory server for tests (transport-fake.ts).
 import {
+  type AgentHandover,
   type AgentLoadReply,
+  type HandoverTexts,
+  type SearchIndexReply,
+  type SearchIndexRequest,
   type AppView,
   type AgentSendRequest,
   type AiImageReply,
@@ -392,6 +396,12 @@ export const RawPullResultSchema = z.object({
 });
 export type RawPullResult = z.infer<typeof RawPullResultSchema>;
 
+/** The recipe, restaurant or activity a visit is rated for (spec 0079). */
+export interface VisitTarget {
+  kind: string;
+  id: string | null;
+}
+
 export interface Transport {
   // Generic write (ADR-0011)
   applyChanges(householdId: string, ops: readonly ChangeOp[]): Promise<ApplyChangesResult>;
@@ -537,6 +547,20 @@ export interface Transport {
   setRecipeCover(householdId: string, recipeId: string, path: string): Promise<boolean>;
   /** Spec 0070, AC-003: "Auswahl leeren"; the number of picks removed. */
   clearSelection(householdId: string): Promise<number>;
+  // Besuchsbewertung (spec 0079)
+  /**
+   * The caller's stars of one plan entry; null takes them back. `target` is what the device showed:
+   * `visit_changed` when the entry stands for something else by now.
+   */
+  setVisitRating(entryId: string, stars: number | null, target: VisitTarget): Promise<void>;
+  /** A Termin of a series becomes a plan entry (`ops` as for applyChanges) and is rated, in one step. */
+  rateOccurrence(
+    householdId: string,
+    ops: readonly ChangeOp[],
+    entryId: string,
+    stars: number,
+    target: VisitTarget,
+  ): Promise<void>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;
   setActivityFavorite(activityId: string, favorite: boolean): Promise<void>;
@@ -606,16 +630,21 @@ export interface Transport {
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
+  /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
+  searchIndex(request: SearchIndexRequest): Promise<SearchIndexReply>;
   /** The preview of a place card (`web-search`, spec 0049): cuisine or kind, description. */
   placePreview(request: Extract<WebSearchRequest, { mode: 'place' }>): Promise<PlacePreviewReply>;
   /**
    * KI-Agent (`ai-agent`, spec 0066): one answer as server-sent events of core
-   * `AgentStreamEvent`; `forbidden`, `chat_too_long` (409), `quota_exceeded` before it starts.
+   * `AgentStreamEvent`; `forbidden`, `chat_too_long` (409), `ai_overloaded` before it starts.
    * `signal` stops it ("Recherche anhalten").
    */
   agentSend(request: AgentSendRequest, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
-  /** The messages of a chat from its Foundry conversation (online only, ADR-0018). */
-  agentLoad(householdId: string, chatId: string): Promise<AgentLoadReply>;
+  /**
+   * The newest messages of a chat from its Foundry conversation (online only, ADR-0018), or those
+   * before the cursor of an earlier reply (spec 0069, REQ-028).
+   */
+  agentLoad(householdId: string, chatId: string, before?: string): Promise<AgentLoadReply>;
   /**
    * Deletes a chat in Foundry (conversation and answers) and its row; without `chatId` every
    * chat of the household (before "Haushalt endgültig löschen"). The number deleted.
@@ -623,6 +652,16 @@ export interface Transport {
   agentDelete(householdId: string, chatId?: string): Promise<number>;
   /** Spec 0067, AC-024: whether an answer runs in the chat (another person's send waits). */
   agentStatus(householdId: string, chatId: string): Promise<boolean>;
+  /** Spec 0069, REQ-019: ends the answer sent with `answerId`; false when it was over already. */
+  agentStop(householdId: string, chatId: string, answerId: string): Promise<boolean>;
+  /** Spec 0075, REQ-018: the new chat that goes on with this one, its handover written. */
+  agentHandover(householdId: string, chatId: string): Promise<string>;
+  /** "Ändern" of a chat's handover, until its first message. */
+  agentHandoverEdit(
+    householdId: string,
+    chatId: string,
+    texts: HandoverTexts,
+  ): Promise<AgentHandover>;
   // Photo storage: the private bucket household-media, path <household>/<activities|recipes>/<id>/<file>
   /** Stores a JPEG under a new name (never overwrites). */
   uploadMedia(path: string, photo: Blob): Promise<void>;
@@ -682,6 +721,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     removeRecipeVideo: guard(inner.removeRecipeVideo.bind(inner)),
     addRecipePhoto: guard(inner.addRecipePhoto.bind(inner)),
     clearSelection: guard(inner.clearSelection.bind(inner)),
+    setVisitRating: guard(inner.setVisitRating.bind(inner)),
+    rateOccurrence: guard(inner.rateOccurrence.bind(inner)),
     removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
     setRecipeCover: guard(inner.setRecipeCover.bind(inner)),
     deleteRestaurant: guard(inner.deleteRestaurant.bind(inner)),
@@ -717,11 +758,15 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
+    searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),
     agentSend: guard(inner.agentSend.bind(inner)),
     agentLoad: guard(inner.agentLoad.bind(inner)),
     agentDelete: guard(inner.agentDelete.bind(inner)),
     agentStatus: guard(inner.agentStatus.bind(inner)),
+    agentStop: guard(inner.agentStop.bind(inner)),
+    agentHandover: guard(inner.agentHandover.bind(inner)),
+    agentHandoverEdit: guard(inner.agentHandoverEdit.bind(inner)),
     uploadMedia: guard(inner.uploadMedia.bind(inner)),
     downloadMedia: guard(inner.downloadMedia.bind(inner)),
     removeMedia: guard(inner.removeMedia.bind(inner)),

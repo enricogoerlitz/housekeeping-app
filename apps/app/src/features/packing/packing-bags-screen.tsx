@@ -2,7 +2,6 @@ import { useMembersById, usePackingBagItems, usePackingBags } from '@housekeepin
 import { bagSummary, orderedBags, type Id } from '@housekeeping/core';
 import {
   Avatar,
-  Button,
   CreateButton,
   EmptyState,
   Icon,
@@ -34,7 +33,7 @@ import { BagNameSheet } from './packing-bag-sheets';
  * the person it is for. A bag opens as a page on phones and in the right column on wide screens.
  * "Reisetasche anlegen" stands in the page's header (spec 0054, REQ-001).
  */
-function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void; onCreate: () => void }) {
+function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void }) {
   const bags = orderedBags(usePackingBags());
   const items = usePackingBagItems();
   const membersById = useMembersById();
@@ -55,18 +54,9 @@ function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void; onCre
         <EmptyState
           icon="luggage"
           title="Noch keine Reisetaschen"
-          text="Pack einmal zusammen, was in eine Tasche gehört, z. B. „Strand“ oder „Kulturbeutel“. Beim Eintragen einer Reise wird daraus die Packliste."
+          text={`Pack einmal zusammen, was in eine Tasche gehört, z. B. „Strand“ oder „Kulturbeutel“. Beim Eintragen einer Reise wird daraus die Packliste.${isPhone ? ' Mit „+“ oben legst du eine Reisetasche an.' : ''}`}
           testID="bags-empty"
-        >
-          <Button
-            label="Reisetasche anlegen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={props.onCreate}
-            testID="bags-empty-new"
-          />
-        </EmptyState>
+        />
       ) : (
         <>
           <List>
@@ -165,25 +155,12 @@ export function PackingBagsScreen() {
       style={isPhone ? undefined : { flex: 1, paddingBottom: 0 }}
     >
       {isPhone ? (
-        <BagsList
-          onSelect={select}
-          onCreate={() => {
-            openKeyboardNow();
-            setCreating(true);
-          }}
-        />
+        <BagsList onSelect={select} />
       ) : (
         <ListDetail
           list={
             <ScrollColumn>
-              <BagsList
-                selectedId={selected?.id}
-                onSelect={select}
-                onCreate={() => {
-                  openKeyboardNow();
-                  setCreating(true);
-                }}
-              />
+              <BagsList selectedId={selected?.id} onSelect={select} />
             </ScrollColumn>
           }
           detail={
@@ -200,7 +177,7 @@ export function PackingBagsScreen() {
           placeholder={{
             icon: 'luggage',
             title: 'Noch keine Reisetasche',
-            text: 'Leg links eine Reisetasche an. Dann trägst du hier ihre Packstücke ein.',
+            text: 'Leg oben eine Reisetasche an. Dann trägst du hier ihre Packstücke ein.',
           }}
           testID="bags-split"
         />

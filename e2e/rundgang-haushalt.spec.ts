@@ -273,12 +273,12 @@ test.describe('Haushalt and Übersicht at phone width', () => {
 test.describe('Haushalt at desktop width', () => {
   only('desktop');
 
-  test('spec 0032, AC-009: on the desktop "Speichern" stays at the bottom and ✕ at the top', async ({
+  test('spec 0032, AC-009: on the desktop "Anlegen" (review 03.12., finding 14) stays at the bottom and ✕ at the top', async ({
     page,
   }) => {
     await open(page, '/haushalt?fenster=neu-aufgabe');
     const footer = tid(page, 'chore-new-sheet-footer');
-    await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
+    await expect(footer.getByRole('button', { name: 'Anlegen' })).toBeVisible();
     await expect(tid(page, 'chore-new-sheet-close')).toBeVisible();
     await expect(page.locator('[data-testid="chore-new-sheet-header"]')).toHaveCount(0);
     await tid(page, 'chore-new-sheet-close').click();

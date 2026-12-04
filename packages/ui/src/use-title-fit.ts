@@ -1,9 +1,28 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { HostInstance, LayoutChangeEvent } from 'react-native';
 
-import { domTextWidth, naturalTitleWidth, titleOnOwnLine } from './title-fit';
+import { domTextWidth, fittedFontSize, naturalTitleWidth, titleOnOwnLine } from './title-fit';
 
 type Handler = (event: LayoutChangeEvent) => void;
+
+/**
+ * A one-line title that shrinks to its column instead of being cut (web; elsewhere it keeps its
+ * size). Measured and set on the node before the paint, so nothing is seen to change.
+ */
+export function useShrinkingTitle(size: number | undefined): {
+  ref: RefObject<HostInstance | null>;
+  onRoom: Handler;
+} {
+  const ref = useRef<HostInstance>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const node = ref.current as unknown as { style?: { fontSize: string } } | null;
+    if (size === undefined || !node?.style) return;
+    node.style.fontSize = `${size}px`;
+    node.style.fontSize = `${fittedFontSize({ size, room, text: domTextWidth(node) })}px`;
+  });
+  return { ref, onRoom: (event) => setRoom(Math.floor(event.nativeEvent.layout.width)) };
+}
 
 /**
  * Measures a bar (its row, its actions and the title's natural width) and says whether the

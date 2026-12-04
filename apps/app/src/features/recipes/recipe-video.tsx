@@ -16,14 +16,13 @@ import {
   Icon,
   IconButton,
   Photo,
+  PhotoViewer,
   Text,
-  ThemeProvider,
   useTheme,
   ViewerPhoto,
 } from '@housekeeping/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
@@ -349,47 +348,33 @@ function VideoStage(props: { video: RecipeVideo; title: string; onEnd: () => voi
   );
 }
 
+/** The names of the full-screen gallery's arrows and its "2 von 3" (spec 0056, REQ-003). */
+export const GALLERY_LABELS = {
+  previous: 'Vorheriges',
+  next: 'Nächstes',
+  position: (page: number, count: number) => `${page} von ${count}`,
+};
+
 /**
- * The video on the whole screen over the cooking mode (spec 0046, AC-016): a dark layer over
- * everything with the video stage; ✕, Escape and the iPhone player's "Fertig" close it.
+ * The video on the whole screen over the cooking mode (spec 0046, AC-016) in the full-screen
+ * viewer of the photos: ✕, Escape, a pull down and the iPhone player's "Fertig" close it.
  */
 export function VideoPlayer(props: { video: RecipeVideo; title: string; onClose: () => void }) {
-  const { id } = useTheme();
-  const stage = getTheme(id, 'dark');
-  const insets = useSafeAreaInsets();
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      onRequestClose={props.onClose}
-      statusBarTranslucent
-    >
-      <ThemeProvider themeId={id} mode="dark">
-        <View
-          testID="recipe-video-player"
-          accessibilityViewIsModal
-          style={{
-            flex: 1,
-            backgroundColor: stage.colors.bg,
-            paddingTop: insets.top,
-            paddingBottom: insets.bottom,
-          }}
-        >
-          <VideoStage video={props.video} title={props.title} onEnd={props.onClose} />
-          <View style={{ position: 'absolute', top: insets.top + 8, right: insets.right + 8 }}>
-            <IconButton
-              icon="x"
-              label="Schließen"
-              variant="soft"
-              size={44}
-              onPress={props.onClose}
-              testID="recipe-video-player-close"
-            />
-          </View>
-        </View>
-      </ThemeProvider>
-    </Modal>
+    <PhotoViewer
+      sources={[]}
+      closeLabel="Schließen"
+      onClose={props.onClose}
+      pages={{
+        content: [
+          <View key="video" style={{ flex: 1 }}>
+            <VideoStage video={props.video} title={props.title} onEnd={props.onClose} />
+          </View>,
+        ],
+        labels: GALLERY_LABELS,
+      }}
+      testID="recipe-video-player"
+    />
   );
 }
 

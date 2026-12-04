@@ -131,14 +131,30 @@ const CALENDAR_VIEW_SLUGS = {
 export const PAGE_PARAMS = {
   uebersicht: {
     tag: one(Day),
-    fenster: one(oneOf(['neu-eintrag', 'erledigt'])),
+    // The menu "Neu" on phones and its windows (spec 0076, REQ-001).
+    fenster: one(
+      oneOf([
+        'neu-eintrag',
+        'erledigt',
+        'neu',
+        'neu-rezept',
+        'neu-restaurant',
+        'neu-aktivitaet',
+        'rezeptzutaten',
+        'aus-kalender',
+        'neu-dauerposten',
+        'neu-reise',
+        'neu-reisetasche',
+        'neu-artikel',
+      ]),
+    ),
     reise: one(Uuid),
     haushalt: Haushalt,
   },
   kalender: {
     ansicht: one(oneOf(values(CALENDAR_VIEW_SLUGS)), 'woche'),
     tag: one(Day),
-    fenster: one(oneOf(['tag', 'neu-eintrag', 'neu-reise', 'aus-kalender'])),
+    fenster: one(oneOf(['tag', 'neu-eintrag', 'neu-reise', 'aus-kalender', 'auswahl'])),
     eintrag: one(Uuid),
     /** A Termin of a series: the series and the day the rule gives it (spec 0041, REQ-003). */
     serie: one(Uuid),
@@ -236,7 +252,8 @@ export const PAGE_PARAMS = {
   },
   liste: {
     posten: one(Uuid),
-    fenster: one(oneOf(['vorratscheck', 'aus-kalender'])),
+    // "neu-posten": "Neu → Listeneintrag" of the Übersicht, the cursor in "Was fehlt?" (spec 0076).
+    fenster: one(oneOf(['vorratscheck', 'aus-kalender', 'neu-posten'])),
     tag: one(Day),
   },
   einkaufen: {},
@@ -297,11 +314,12 @@ export const PAGE_PARAMS = {
   // Spec 0060: "Dauerposten" under "Verwalten", also from the list's ⋯.
   dauerposten: { von: Von },
   // Spec 0066: the KI-Agent, from "Restaurants" (von=essen) or "Aktivitäten"; the chat shown and
-  // the windows "Verlauf" and "In der Nähe von".
+  // the windows "Verlauf", "In der Nähe von" and, from its floating button, the "Auswahl" (spec
+  // 0075, AC-079).
   'ki-agent': {
     von: Von,
     chat: one(Uuid),
-    fenster: one(oneOf(['verlauf', 'ort'])),
+    fenster: one(oneOf(['verlauf', 'ort', 'auswahl'])),
     // Spec 0067: ✨ of "Restaurants" and "Aktivitäten" opens a new chat with the badge "Ausgehen";
     // `aus=aktivitaeten` names the page "Zurück" leads to.
     badge: one(oneOf(['rezepte', 'ausgehen', 'planen', 'einkaufen', 'haushalt'])),
@@ -746,6 +764,8 @@ const OPENING_PARAMS = new Set<string>([
   'link',
   'name',
   'haushalt',
+  // Chosen again, a section is its own origin (spec 0057, AC-017).
+  'von',
 ]);
 
 /** The address of a start page as left, without what opens a window or a detail (AC-012, AC-013). */

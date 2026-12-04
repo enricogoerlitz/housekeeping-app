@@ -2,11 +2,26 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cutStillNeeded,
+  fittedFontSize,
   hyphenHang,
   naturalTitleWidth,
   titleOnOwnLine,
   wordOverflows,
 } from './title-fit';
+
+describe('fittedFontSize (spec 0076: the date beside "+", bell, ⊞ and avatar)', () => {
+  it('a title that fits keeps its size', () => {
+    expect(fittedFontSize({ size: 30, room: 180, text: 150 })).toBe(30);
+  });
+  it('a wider one shrinks to the room, in whole pixels down', () => {
+    expect(fittedFontSize({ size: 30, room: 150, text: 185 })).toBe(24);
+  });
+  it('never below two thirds; unmeasured it stays', () => {
+    expect(fittedFontSize({ size: 30, room: 40, text: 185 })).toBe(20);
+    expect(fittedFontSize({ size: 30, room: 0, text: 185 })).toBe(30);
+    expect(fittedFontSize({ size: 30, room: 150, text: 0 })).toBe(30);
+  });
+});
 
 describe('titleOnOwnLine (review 0003: "Einplan…" and "Q…" beside long actions on phones)', () => {
   it('a title that fits between the actions stays in their row', () => {

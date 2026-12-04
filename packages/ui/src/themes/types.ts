@@ -41,6 +41,11 @@ export interface ThemeColors {
   /** Offline and "needs attention" hints: orange, never red. */
   warnBg: string;
   warnText: string;
+  /**
+   * The ring of a field whose dictation really listens (spec 0075, REQ-022): amber, apart from the
+   * accent of the focus; 3:1 against page, card and sky (WCAG 1.4.11).
+   */
+  listening: string;
   /** The Änderungsansicht (spec 0049): the subtle yellow behind a new or changed field or row. */
   changedBg: string;
   /** The Änderungsansicht: an old value or a removed row, struck through; always with a word. */
@@ -89,6 +94,10 @@ export type TextVariant =
   | 'reading'
   /** `reading` on wide screens. */
   | 'readingLarge'
+  /** Text read at length in a chat: the agent's answers and the person's messages (spec 0075). */
+  | 'answer'
+  /** Names and the head of an answer's smallest headings, in its size. */
+  | 'answerStrong'
   | 'bodyStrong'
   | 'small'
   | 'smallStrong'

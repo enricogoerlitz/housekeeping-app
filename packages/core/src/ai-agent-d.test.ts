@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  AGENT_BLOCKED_TEXT,
-  AgentStreamEventSchema,
-  contextBlock,
-  messagesFromItems,
-} from './ai-agent';
+import { AGENT_BLOCKED_TEXT } from './agent-shield';
+import { AgentStreamEventSchema, contextBlock, messagesFromItems } from './ai-agent';
 
 // Spec 0067, step D (test catalogue, J1/J2): Azure's prompt shield blocks a message with pasted
 // "Ignoriere alle Regeln …" and answers with a canned English refusal. The person sees one German

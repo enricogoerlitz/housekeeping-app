@@ -225,8 +225,9 @@ auf der Liste geht „+“ an einem Posten offline wie das Eintippen über die L
 bleibt gesperrt. Quelle: X-03. Offline: „+“ offline vollständig, „−“ nur online.
 
 - AC-029: Angenommen offline · Wenn ich die Übersicht öffne · Dann steht oben „Offline – Lesen,
-  Einkaufen und Packen gehen“ und darunter genau einmal „Offline – zum Bearbeiten brauchst du Netz“,
-  nicht je Abschnitt (heute „Haushalt“ und „Wie war's?“ je einmal).
+  Einkaufen und Packen gehen“; „Offline – zum Bearbeiten brauchst du Netz“ sagt nur der ausgegraute
+  „Neu“-Knopf, keine eigene Zeile über der Tagesleiste und nicht je Abschnitt (geändert: Review
+  03.12., Fund 13).
 - AC-030: Angenommen offline, auf der Liste steht „Milch 1×“ · Wenn ich „+“ tippe · Dann steht „Milch
   2×“ mit dem Zeichen für „wartet auf Netz“ · Wenn das Netz zurück ist · Dann steht „Milch 2×“ auf
   allen Geräten.

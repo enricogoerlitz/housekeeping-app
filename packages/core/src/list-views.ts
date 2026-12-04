@@ -1,11 +1,12 @@
 /**
  * "Kacheln" or "Liste" per area, chosen on this device (spec 0038, REQ-001): tiles show big
  * photos and open the entry's own page; the list shows smaller entries, which open beside it in
- * the quick view on wide screens.
+ * the quick view on wide screens. From a tile's window button the tiles do so too (spec 0076).
  */
 export type ListView = 'tiles' | 'list';
 
-export type ListViewArea = 'recipes' | 'restaurants' | 'activities';
+/** `agent`: the result cards of its chat (spec 0069, REQ-024). */
+export type ListViewArea = 'recipes' | 'restaurants' | 'activities' | 'agent';
 
 /** The stored choice per area; an area without one shows its default. */
 export type ListViews = Partial<Record<ListViewArea, ListView>>;
@@ -15,6 +16,7 @@ const DEFAULT_LIST_VIEWS: Record<ListViewArea, ListView> = {
   recipes: 'tiles',
   restaurants: 'list',
   activities: 'list',
+  agent: 'tiles',
 };
 
 const AREAS = Object.keys(DEFAULT_LIST_VIEWS) as ListViewArea[];
@@ -37,7 +39,10 @@ export function listViewOf(views: ListViews, area: ListViewArea): ListView {
   return views[area] ?? DEFAULT_LIST_VIEWS[area];
 }
 
-/** Only the list opens beside itself, and only where there is room; phones open the page. */
-export function opensQuickView(view: ListView, isWide: boolean): boolean {
-  return view === 'list' && isWide;
+/**
+ * The list opens beside itself, the tiles only while something is open there (spec 0076, REQ-005),
+ * and both only where there is room; phones open the page.
+ */
+export function opensQuickView(view: ListView, isWide: boolean, openBeside: boolean): boolean {
+  return isWide && (view === 'list' || openBeside);
 }

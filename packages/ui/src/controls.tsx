@@ -17,6 +17,7 @@ import {
   View,
   type GestureResponderEvent,
   type HostInstance,
+  type PointerEvent,
   type StyleProp,
   type TextInputProps,
   type ViewProps,
@@ -33,6 +34,7 @@ import Animated, {
 
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
+import { HitArea } from './hit-area';
 import { icons, type IconName } from './icons';
 import { useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
@@ -47,7 +49,7 @@ import {
   type StarPointerEvent,
   type StarStep,
 } from './star-value';
-import { COMPOSER, composerLayout, growHeight, GROW_PADDING } from './field-grow';
+import { COMPOSER, composerLayout, glassStyle, growHeight, GROW_PADDING } from './field-grow';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
 import { SheetFocusContext, SheetSubmitContext } from './sheet-focus';
@@ -56,6 +58,9 @@ import { ToneContext, bubbleCorners, useAreaColors, useTheme } from './theme-con
 import type { Theme, Tone } from './themes';
 import { fillChipStyle } from './chip-layout';
 import { withAlpha } from './hatch';
+
+/** The starting height of a notes field. */
+const MULTILINE_HEIGHT = 96;
 
 /** On the web a click also focuses a focusable view; only keyboard focus gets the ring. */
 export function keyboardFocus(event: unknown): boolean {
@@ -189,6 +194,8 @@ export interface IconButtonProps {
    * accent ring that breathes, for something running (dictation), never mistaken for "Senden".
    */
   variant?: 'plain' | 'soft' | 'filled' | 'live';
+  /** The symbol filled, e.g. the square of "Antwort anhalten" (review 03.12.). */
+  iconFilled?: boolean;
   size?: number;
   disabled?: boolean;
   color?: ColorToken;
@@ -197,6 +204,11 @@ export interface IconButtonProps {
   testID?: string;
   /** E.g. to give the focus back to the button. */
   ref?: Ref<HostInstance>;
+  /**
+   * A button that switches something on and off ("Favorit"): flat like the buttons beside it
+   * while off; on, its icon is filled and it stands on the soft circle (review 03.12., finding 33).
+   */
+  toggled?: boolean;
   /**
    * A button smaller than 44 pt keeps a 44 × 44 tap area on the web too, where react-native-web
    * ignores hitSlop: the press area is a transparent frame around the visible circle, and its
@@ -211,19 +223,24 @@ const TOUCH_TARGET = 44;
 /**
  * The size of the icon buttons inside a field: the composer's are 34 pt circles with a 44 pt tap
  * area (spec 0067, composer polish), so its "+", microphone and "Senden" match without each owner
- * knowing the measure. They also leave the cursor in the field (`keepFieldFocus`).
+ * knowing the measure. They also leave the cursor in the field (`useKeepFieldFocus`).
  */
 const IconButtonSizeContext = createContext<number | undefined>(undefined);
 
-const preventFocusMove = (event: Event) => event.preventDefault();
+const preventFocusMove = (event: Event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement))
+    event.preventDefault();
+};
 
 /**
  * A tap on a button inside a field must not take the cursor out of it: on the iPhone that would
  * close the keyboard and move the whole page twice (composer polish 28.11., like the chat apps
  * whose keyboard stays after "Senden"). A prevented pointer- or mousedown keeps the focus where it
- * is; the click still comes. Keyboard use is untouched.
+ * is; the click still comes. Keyboard use is untouched. On a container it counts for everything
+ * in it but its text fields (spec 0075, REQ-005: chips and the slash menu of the agent's input).
  */
-function useKeepFieldFocus(active: boolean) {
+export function useKeepFieldFocus(active: boolean) {
   const node = useRef<HostInstance | null>(null);
   useEffect(() => {
     const element = node.current as unknown;
@@ -243,7 +260,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
   const hover = useHover();
   const area = useAreaColors();
   const fieldSize = useContext(IconButtonSizeContext);
-  const variant = props.variant ?? 'plain';
+  const variant = props.variant ?? (props.toggled ? 'soft' : 'plain');
   const size = props.size ?? fieldSize ?? 40;
   const inArea = variant === 'filled' && area !== undefined;
   const iconColor: ColorToken =
@@ -289,7 +306,14 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
       ? { backgroundColor: theme.colors.border }
       : {},
   ];
-  const glyph = <Icon name={props.icon} size={Math.round(size * 0.52)} color={iconColor} />;
+  const glyph = (
+    <Icon
+      name={props.icon}
+      size={Math.round(size * (props.iconFilled ? 0.4 : 0.52))}
+      color={iconColor}
+      filled={props.iconFilled === true || props.toggled === true}
+    />
+  );
   const icon = (
     <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
       {variant === 'live' ? <Breathing>{glyph}</Breathing> : glyph}
@@ -299,7 +323,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     <Pressable
       ref={mergeRefs(ref, hintRef, keepRef)}
       testID={props.testID}
-      aria-pressed={variant === 'live' ? true : undefined}
+      aria-pressed={variant === 'live' ? true : props.toggled}
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
@@ -421,6 +445,7 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
         </View>
       )}
       {props.removable ? <ChipIcon name="x" selected={!!props.selected} toneFg={tone?.fg} /> : null}
+      {props.onPress ? <HitArea y={props.size === 'sm' ? 7 : 4} /> : null}
     </>
   );
   const base: ViewStyle = {
@@ -591,6 +616,7 @@ export function Checkbox(props: CheckboxProps) {
       }}
     >
       {props.checked ? <Icon name="check" size={16} color="onSuccess" /> : null}
+      <HitArea x={9} y={9} />
     </Pressable>
   );
 }
@@ -723,6 +749,13 @@ export interface StarsProps {
 const STAR_GAP = 1;
 // Touch targets grow upwards and downwards only, so the halves of neighbouring stars never overlap.
 const STAR_HIT_SLOP = { top: 10, bottom: 10 };
+// On the web the app's styles grow them instead (`[data-star]` in index.html: 44 pt high for a
+// finger), and a finger moving sideways on them belongs to the stars, not to a row around them.
+const STAR_HALF = { dataSet: { star: true } } as object;
+const STAR_PAN = (Platform.OS === 'web' ? { touchAction: 'pan-y' } : null) as ViewStyle | null;
+
+/** `movementX/Y` exist on the web only. */
+type MousePlace = PointerEvent['nativeEvent'] & { movementX?: number; movementY?: number };
 
 /**
  * Rating stars in half steps (spec 0011, REQ-004). Mouse: hovering fills the stars in advance,
@@ -748,6 +781,16 @@ export function Stars(props: StarsProps) {
     pointerRef.current = next.state;
     setPointer(next.state);
     if (next.commit !== undefined) props.onChange?.(next.commit);
+  };
+  // Spec 0079: the browser also tells of entering when the page moves under a resting mouse (the next
+  // entry of "Wie war's?"), and Safari of a move that went nowhere. Only a real one previews.
+  const entered = useRef<{ x: number; y: number } | undefined>(undefined);
+  const onHover = (value: number, event: PointerEvent) => {
+    const { clientX, clientY, movementX, movementY } = event.nativeEvent as MousePlace;
+    const from = entered.current;
+    const moved = !!movementX || !!movementY || from?.x !== clientX || from.y !== clientY;
+    const { preview } = pointerRef.current;
+    if (preview !== value && (moved || preview !== undefined)) dispatch({ type: 'hover', value });
   };
   const step = (kind: StarStep) => {
     const next = stepStars(props.value, kind);
@@ -787,8 +830,9 @@ export function Stars(props: StarsProps) {
     },
     onResponderRelease: () => dispatch({ type: 'up' }),
     onResponderTerminate: () => dispatch({ type: 'cancel' }),
-    onPointerEnter: () => dispatch({ type: 'hover', value }),
+    onPointerMove: (event) => onHover(value, event),
     hitSlop: STAR_HIT_SLOP,
+    ...STAR_HALF,
   });
   const id = (suffix: string) => (props.testID ? `${props.testID}-${suffix}` : undefined);
 
@@ -816,11 +860,19 @@ export function Stars(props: StarsProps) {
       focusable={interactive}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
+      onPointerEnter={
+        interactive
+          ? (event) => {
+              const { clientX, clientY } = event.nativeEvent;
+              entered.current = { x: clientX, y: clientY };
+            }
+          : undefined
+      }
       onPointerLeave={interactive ? () => dispatch({ type: 'leave' }) : undefined}
       style={[
         { flexDirection: 'row', gap: STAR_GAP },
         props.disabled ? { opacity: 0.45 } : null,
-        interactive ? keyboardFocusRing(theme, focused) : null,
+        interactive ? [keyboardFocusRing(theme, focused), STAR_PAN] : null,
       ]}
       {...(interactive ? ({ onKeyDown } as object) : null)}
     >
@@ -920,6 +972,11 @@ export interface TextFieldProps extends Pick<
    * the whole row (D-05, review 0004).
    */
   invalid?: boolean;
+  /**
+   * Its dictation really listens (spec 0075, REQ-022): the field wears a ring in `listening`, so
+   * one sees when to speak; not while the microphone is still starting.
+   */
+  listening?: boolean;
   hint?: string;
   /** Content inside the field on the right, e.g. icon buttons. */
   right?: ReactNode;
@@ -977,8 +1034,16 @@ function onAppleTouch(): boolean {
   );
 }
 
+/** The app from the home screen of an iPhone or iPad (`standalone` is Safari's own property). */
+function installedOnAppleTouch(): boolean {
+  return onAppleTouch() && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /** A finger that moved this far is scrolling, not tapping. */
 const TAP_SLOP = 10;
+
+/** A finger resting longer is iOS's long press that selects text, not a tap. */
+const LONG_PRESS_MS = 450;
 
 /**
  * The composer at the bottom of the screen (composer polish 28.11.): a tap into it on iPhone made
@@ -987,36 +1052,89 @@ const TAP_SLOP = 10;
  * itself with `preventScroll` (inside the tap, so the keyboard opens): the page stays where it is
  * and only the keyboard moves. The cursor goes to the end of the text, as a chat app does; once
  * the field has it, taps place it natively.
+ *
+ * Spec 0073: the same for a field of a window in the installed app. iOS scrolled the page by 338 pt
+ * there while the window rode up onto the keyboard, and the app setting it back threw the window
+ * down to the middle of the screen for a tenth of a second ("Notiz" in "Reise eintragen").
+ *
+ * Spec 0075, AC-085 (`holdStill`, the composer): a long press into the field without the cursor
+ * selects text. iOS opened the keyboard for it, the field rode up under the resting finger and the
+ * selection grew to wherever the finger now was, about two and a half lines (Enrico 04.12.). From
+ * the touch on such a field is read-only until a tap: iOS selects and copies without a keyboard,
+ * nothing moves, and the selection's handles scroll the field to every line.
  */
-function useTapFocusInPlace(field: { current: unknown }, active: boolean) {
+function useTapFocusInPlace(
+  field: { current: unknown },
+  active: boolean,
+  holdStill: boolean,
+  writable: boolean,
+) {
   useEffect(() => {
     const node = field.current;
-    if (!active || !onAppleTouch() || !(node instanceof HTMLTextAreaElement)) return;
-    let start: { x: number; y: number } | undefined;
+    if (!active || !onAppleTouch()) return;
+    if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) return;
+    // The common base type: it knows the touch events.
+    const target: HTMLElement = node;
+    let start: { x: number; y: number; at: number } | undefined;
+    /** Read-only for a long press, not for `editable`. */
+    let resting = false;
+    const lock = (readOnly: boolean) => node.toggleAttribute('readonly', readOnly);
+    const settle = () => {
+      if (!resting) return;
+      resting = false;
+      lock(!writable);
+    };
+    // A field resting when it lost `editable` was set writable again by the cleanup.
+    if (!writable) lock(true);
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
       start =
-        touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined;
+        touch && event.touches.length === 1
+          ? { x: touch.clientX, y: touch.clientY, at: Date.now() }
+          : undefined;
+      if (!holdStill || resting || document.activeElement === node) return;
+      if (node.readOnly || node.disabled) return;
+      lock(true);
+      resting = true;
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
       const from = start;
       start = undefined;
-      if (!from || !touch || document.activeElement === node || node.disabled || node.readOnly)
-        return;
+      if (!from || !touch || node.disabled || (node.readOnly && !resting)) return;
+      if (document.activeElement === node && !resting) return;
       if (Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > TAP_SLOP) return;
+      // The long press selected: the selection stays, without a keyboard.
+      if (resting && Date.now() - from.at > LONG_PRESS_MS) return;
       event.preventDefault();
+      settle();
+      // iOS gave the read-only field its focus with the selection: only a new one brings the
+      // keyboard.
+      if (document.activeElement === node) node.blur();
       node.focus({ preventScroll: true });
       const end = node.value.length;
-      node.setSelectionRange(end, end);
+      // Some kinds of input (e-mail, number) have no selection to set and throw.
+      if (node.selectionStart !== null) node.setSelectionRange(end, end);
+      // With `preventScroll` the field does not scroll to its cursor by itself.
+      node.scrollTop = node.scrollHeight;
     };
-    node.addEventListener('touchstart', onStart, { passive: true });
-    node.addEventListener('touchend', onEnd, { passive: false });
+    // A chip or menu row puts the cursor in the field with a focus of its own: it must find the
+    // field writable, or iOS gives it the cursor without the keyboard.
+    const onTouchElsewhere = (event: TouchEvent) => {
+      if (event.target !== node) settle();
+    };
+    target.addEventListener('touchstart', onStart, { passive: true });
+    target.addEventListener('touchend', onEnd, { passive: false });
+    target.addEventListener('blur', settle);
+    document.addEventListener('touchstart', onTouchElsewhere, { capture: true, passive: true });
     return () => {
-      node.removeEventListener('touchstart', onStart);
-      node.removeEventListener('touchend', onEnd);
+      target.removeEventListener('touchstart', onStart);
+      target.removeEventListener('touchend', onEnd);
+      target.removeEventListener('blur', settle);
+      document.removeEventListener('touchstart', onTouchElsewhere, { capture: true });
+      settle();
     };
-  }, [field, active]);
+  }, [field, active, holdStill, writable]);
 }
 
 export function TextField(props: TextFieldProps) {
@@ -1041,6 +1159,7 @@ export function TextField(props: TextFieldProps) {
     label,
     error,
     invalid,
+    listening,
     hint,
     right,
     left,
@@ -1086,7 +1205,13 @@ export function TextField(props: TextFieldProps) {
     autoComplete: props.autoComplete,
   });
   const words = autofill.disguise && onAppleTouch() ? disguiseContactWords : unchanged;
-  useTapFocusInPlace(own, composer === true);
+  const inWindow = claimFocus !== undefined;
+  useTapFocusInPlace(
+    own,
+    composer === true || (inWindow && installedOnAppleTouch()),
+    composer === true,
+    input.editable !== false,
+  );
   useLayoutEffect(() => {
     const node = own.current as unknown;
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;
@@ -1112,6 +1237,8 @@ export function TextField(props: TextFieldProps) {
       keyCode?: number;
     };
     if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
+    // Spec 0069, AC-022: on a phone Return is a new line; the button sends.
+    if (!finePointer) return;
     if (!input.onSubmitEditing || event.isDefaultPrevented()) return;
     event.preventDefault();
     input.onSubmitEditing(event as unknown as Parameters<typeof input.onSubmitEditing>[0]);
@@ -1141,6 +1268,20 @@ export function TextField(props: TextFieldProps) {
   // switching would mount the input anew and take its focus (the first badge of the agent).
   const framed = top !== undefined;
   const hasTop = top !== null && top !== false && top !== undefined;
+  // Spec 0074, AC-009: on the web a notes field grows with its text and its corner pulls it
+  // taller without a limit; the agent's composer keeps the size spec 0069 gives it.
+  const pullable = props.multiline === true && !grow && !composer && Platform.OS === 'web';
+  const [textHeight, setTextHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (!pullable) return;
+    const node = own.current as unknown;
+    if (!(node instanceof HTMLElement)) return;
+    const before = node.style.minHeight;
+    node.style.minHeight = `${MULTILINE_HEIGHT}px`;
+    const height = node.scrollHeight;
+    node.style.minHeight = before;
+    setTextHeight(height > MULTILINE_HEIGHT ? height : undefined);
+  }, [pullable, props.value]);
   useLayoutEffect(() => {
     if (!grow || !followEnd || Platform.OS !== 'web') return;
     const node = own.current as unknown;
@@ -1167,17 +1308,34 @@ export function TextField(props: TextFieldProps) {
           paddingRight: framed ? 0 : layout ? layout.inset : right ? 5 : 14,
           paddingTop: hasTop ? 8 : !framed && layout ? layout.inset : 0,
           paddingBottom: !framed && layout ? layout.inset : 0,
-          borderRadius: round ? theme.shape.radius.input : theme.shape.radius.control,
-          backgroundColor: theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
+          borderRadius: composer
+            ? COMPOSER.height / 2
+            : round
+              ? theme.shape.radius.input
+              : theme.shape.radius.control,
+          backgroundColor:
+            composer || theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
           borderWidth: BORDER,
           borderColor:
             error || invalid
               ? c.warnText
-              : focused
-                ? c.accent
-                : theme.shape.cardBorder
-                  ? c.border
-                  : 'transparent',
+              : listening
+                ? c.listening
+                : focused
+                  ? c.accent
+                  : theme.shape.cardBorder && !composer
+                    ? c.border
+                    : 'transparent',
+          // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
+          ...(composer ? { boxShadow: c.shadowRaised, ...glassStyle(c.surface) } : {}),
+          // REQ-022: the ring is the border and as much again outside it, so nothing moves.
+          ...(listening && !error && !invalid
+            ? {
+                boxShadow: [`0px 0px 0px ${BORDER}px ${c.listening}`]
+                  .concat(composer ? [c.shadowRaised] : [])
+                  .join(', '),
+              }
+            : {}),
         }}
       >
         {hasTop ? <View style={{ paddingHorizontal: 10, paddingBottom: 2 }}>{top}</View> : null}
@@ -1228,6 +1386,7 @@ export function TextField(props: TextFieldProps) {
             onSubmitEditing={enterSaves ? () => submitWindow() : input.onSubmitEditing}
             // A window that stays open (a field is missing) keeps the cursor in the field.
             blurOnSubmit={enterSaves || composer ? false : input.blurOnSubmit}
+            {...(composer && !finePointer ? { returnKeyType: 'default' as const } : {})}
             {...(composer ? { onKeyPress: composerKeyPress } : {})}
             {...(grow
               ? {
@@ -1258,7 +1417,12 @@ export function TextField(props: TextFieldProps) {
                 flex: 1,
                 color: c.text,
                 paddingVertical: layout ? layout.textPadding : props.multiline ? GROW_PADDING : 0,
-                minHeight: grow ? undefined : props.multiline ? 96 : 46,
+                minHeight: grow
+                  ? undefined
+                  : props.multiline
+                    ? (textHeight ?? MULTILINE_HEIGHT)
+                    : 46,
+                ...(pullable ? { resize: 'vertical' } : {}),
                 height: grow ? grownHeight : undefined,
                 // The browser's own focus outline would double the border.
                 outlineStyle: 'none',

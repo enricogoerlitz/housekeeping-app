@@ -68,14 +68,23 @@ export interface RecurringForm {
   remove?: SheetAction;
 }
 
-/** The article of a new Dauerposten: "Suchen oder anlegen" like "+ Neu" on "Artikel". */
-function ArticleChoice(props: { onChosen: (articleId: Id) => void; disabled: boolean }) {
+/**
+ * The article of a new Dauerposten: "Suchen oder anlegen" like "+ Neu" on "Artikel". Also
+ * "Zutat tauschen" in the pantry check (spec 0025, REQ-016).
+ */
+export function ArticleChoice(props: {
+  onChosen: (articleId: Id) => void;
+  disabled: boolean;
+  /** Prefix of the test ids, "recurring-article" by default. */
+  testID?: string;
+}) {
   const articles = useArticles();
   const online = useOnlineOnly();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | undefined>();
   const result = searchArticleCatalog(query, articles, starterCatalogEntries);
   const name = query.trim();
+  const testID = props.testID ?? 'recurring-article';
   const attempt = (action: () => Id) => {
     try {
       props.onChosen(action());
@@ -111,10 +120,10 @@ function ArticleChoice(props: { onChosen: (articleId: Id) => void; disabled: boo
         }
         onCreate={() => attempt(() => createArticle({ name }))}
         createDisabledHint={online.hint}
-        testID="recurring-article-search"
+        testID={`${testID}-search`}
       />
       {error ? (
-        <Text variant="small" color="warn" testID="recurring-article-error">
+        <Text variant="small" color="warn" testID={`${testID}-error`}>
           {error}
         </Text>
       ) : null}
@@ -301,6 +310,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
           today={today}
           kinds={KINDS}
           withoutEnd
+          withoutMonthWeekday
           disabled={online.disabled}
         />
       </View>
@@ -326,7 +336,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   );
 
   return {
-    title: existing ? 'Dauerposten bearbeiten' : 'Neuer Dauerposten',
+    title: existing ? 'Dauerposten bearbeiten' : 'Dauerposten anlegen',
     body,
     save: {
       // N-10 (review 0004): a new one is created, an existing one changed.

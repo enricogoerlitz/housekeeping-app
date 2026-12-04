@@ -9,6 +9,8 @@ import { Button, TextField } from './controls';
 import { Text } from './primitives';
 import { Sheet, ToastHost, toast, useToastClearance } from './overlay';
 import { PageScrollContext, PageScrollControlContext, Screen } from './shell';
+import { ThemeProvider } from './theme-context';
+import { themeFamilies } from './themes';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
 function setWindow(width: number, height: number) {
@@ -99,6 +101,108 @@ describe('Sheet and the cursor (spec 0033, REQ-006)', () => {
       act(() => vi.runAllTimers());
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Sheet asking before it deletes (review 03.12., finding 41)', () => {
+  it('on wider screens: "Endgültig löschen" not in the accent, "Abbrechen" beside it and no ✕', () => {
+    setWindow(1440, 900);
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <Sheet
+          visible
+          onClose={() => undefined}
+          title="„Review“ endgültig löschen?"
+          size="m"
+          testID="sheet"
+          actions={{
+            cancel: { label: 'Abbrechen', onPress: () => undefined },
+            primary: { label: 'Endgültig löschen', destructive: true, onPress: () => undefined },
+          }}
+        >
+          <Text>Alles wird gelöscht.</Text>
+        </Sheet>
+      </ThemeProvider>,
+    );
+    expect(screen.queryByTestId('sheet-close')).toBeNull();
+    const confirm = screen.getByRole('button', { name: 'Endgültig löschen' });
+    expect(confirm.style.backgroundColor).not.toBe('rgb(180, 65, 31)');
+    expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeTruthy();
+  });
+});
+
+describe('Sheet heads on wider screens (review 03.12., finding 42)', () => {
+  it('a window with only its main action has "Abbrechen" beside it, which closes like ✕', () => {
+    setWindow(1440, 900);
+    const onClose = vi.fn();
+    render(
+      <Sheet
+        visible
+        onClose={onClose}
+        title="Restaurant anlegen"
+        size="m"
+        testID="sheet"
+        actions={{ primary: { label: 'Anlegen', onPress: () => undefined } }}
+      >
+        <Text>Name</Text>
+      </Sheet>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
+  function Page(props: { open: boolean; mounted?: boolean; opener?: boolean }) {
+    return (
+      <>
+        {props.opener === false ? null : (
+          <Button label="Neu" onPress={() => undefined} testID="opener" />
+        )}
+        <Text variant="title" heading testID="page-title">
+          Übersicht
+        </Text>
+        {props.mounted === false ? null : (
+          <Sheet visible={props.open} onClose={() => undefined} title="Aktivität anlegen" size="m">
+            <Button label="Anlegen" onPress={() => undefined} />
+          </Sheet>
+        )}
+      </>
+    );
+  }
+
+  it('closed with Escape or ✕: the button that opened it has the focus again', async () => {
+    const { rerender } = render(<Page open={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    expect(document.activeElement).not.toBe(screen.getByTestId('opener'));
+    act(() => rerender(<Page open={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('opener'));
+  });
+
+  it('removed with its page state while open (the address closed it): the opener again', async () => {
+    const { rerender } = render(<Page open={false} mounted={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    act(() => rerender(<Page open mounted={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('opener'));
+  });
+
+  it('its opener went with what it created (a template): the page title takes the focus', async () => {
+    const { rerender } = render(<Page open={false} />);
+    act(() => screen.getByTestId('opener').focus());
+    rerender(<Page open />);
+    act(() => rerender(<Page open={false} opener={false} />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('page-title'));
   });
 });
 
@@ -295,6 +399,33 @@ describe('Sheet actions (spec 0032, REQ-003)', () => {
     expect(screen.getByTestId('sheet-balance')).toBeTruthy();
   });
 
+  it('a step that only picks has "Zurück" in the header and nothing to confirm ("Rezept wählen")', () => {
+    for (const phone of [true, false]) {
+      setWindow(phone ? 390 : 1440, 900);
+      const { unmount } = render(
+        <Sheet
+          visible
+          onClose={close}
+          title="Rezept wählen"
+          size="l"
+          testID="sheet"
+          actions={{ cancel: { label: 'Zurück', onPress: cancel, testID: 'sheet-back' } }}
+        >
+          <Text>Inhalt</Text>
+        </Sheet>,
+      );
+      const bar = screen.getByTestId(phone ? 'sheet-header' : 'sheet-footer');
+      expect(
+        within(bar)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Zurück']);
+      fireEvent.click(screen.getByTestId('sheet-back'));
+      unmount();
+    }
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
   it('AC-008: offline "Speichern" is greyed out and says why', () => {
     setWindow(390, 844);
     render(sheet(false, true));
@@ -452,6 +583,25 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     const alert = screen.getByRole('alert');
     expect(container.contains(alert)).toBe(false);
     expect(alert.closest('body')).toBe(document.body);
+    act(() => toast.hide());
+  });
+
+  // The toast is an inverted surface: the accent on it is unreadable, in "Frisch" it is the ground
+  // itself. The action has the page's ground as its colour, like the message.
+  it.each(
+    themeFamilies.flatMap((family) =>
+      (['light', 'dark'] as const).map((mode) => [family.id, mode] as const),
+    ),
+  )('the action is as readable as the message (%s, %s)', (themeId, mode) => {
+    render(
+      <ThemeProvider themeId={themeId} mode={mode}>
+        <ToastHost />
+      </ThemeProvider>,
+    );
+    act(() => toast.show({ message: 'Gelöscht', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    expect(getComputedStyle(screen.getByText('Rückgängig')).color).toBe(
+      getComputedStyle(screen.getByText('Gelöscht')).color,
+    );
     act(() => toast.hide());
   });
 

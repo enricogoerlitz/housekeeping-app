@@ -1,7 +1,6 @@
-import { formatQty } from './amounts';
 import { formatStars } from './ratings';
 import { contentsInBook } from './collections';
-import { averageRating, courseLabel, filterRecipes, sortRecipes, type RecipeSort } from './recipes';
+import { courseLabel, filterRecipes, sortRecipes, type RecipeSort } from './recipes';
 import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
@@ -14,6 +13,7 @@ import type {
   Recipe,
   RecipeKind,
 } from './types';
+import type { RatingAverages } from './visit-ratings';
 
 // The list on "Essen → Rezepte" (spec 0008, REQ-001 to REQ-004): quick chips, the filter panel
 // with the household's cuisines, sorting with "Zufall", and the texts around the hits. The state
@@ -381,6 +381,8 @@ export interface RecipeListContext {
   collectionRecipes: readonly CollectionRecipe[];
   /** The recipes in the household's "Auswahl", for the filter "Auswahl" (spec 0070). */
   selectedIds?: ReadonlySet<Id>;
+  /** The household average per recipe, for "Bewertung" (spec 0079, averageRatings). */
+  averages?: RatingAverages;
 }
 
 /**
@@ -427,7 +429,8 @@ export function applyRecipeListFilter(
       if (!dishes.some((dish) => cuisines.has(cuisineKey(dish.cuisine ?? '')))) return false;
     }
     if (!hasAllTags(recipe.tags, filter.tags)) return false;
-    if (minRating !== undefined && (averageRating(recipe) ?? 0) < minRating) return false;
+    if (minRating !== undefined && (context.averages?.get(recipe.id) ?? 0) < minRating)
+      return false;
     return true;
   });
 }
@@ -498,9 +501,10 @@ export function sortRecipeList(
   recipes: readonly Recipe[],
   sort: RecipeListSort,
   shuffle: readonly Id[],
+  averages: RatingAverages = new Map(),
 ): Recipe[] {
   if (sort === 'random') return orderByShuffle(recipes, shuffle, (recipe) => recipe.title);
-  return sortRecipes([...recipes], sort);
+  return sortRecipes([...recipes], sort, averages);
 }
 
 /**
@@ -512,9 +516,10 @@ export function orderRecipeResults(
   query: string,
   sort: RecipeListSort,
   shuffle: readonly Id[],
+  averages: RatingAverages = new Map(),
 ): Recipe[] {
   if (query.trim() !== '' && sort !== 'random') return [...results];
-  return sortRecipeList(results, sort, shuffle);
+  return sortRecipeList(results, sort, shuffle, averages);
 }
 
 // ---------- Texts ----------
@@ -564,8 +569,8 @@ export function tileCourseLabel(recipe: Pick<Recipe, 'kind' | 'course'>): string
   return courseLabel(recipe.course);
 }
 
-/** The average on a tile: one decimal with a comma, rounded half up; "4,8" for 4.75 (AC-040). */
+/** The average: always one decimal with a comma, rounded half up; "4,8" for 4.75, "3,0" (AC-005). */
 export function formatAverage(value: number): string {
   // The small addend keeps averages like 4.45, stored as 4.4499…, from rounding down.
-  return formatQty(Math.round(value * 10 + 1e-9) / 10);
+  return (Math.round(value * 10 + 1e-9) / 10).toFixed(1).replace('.', ',');
 }

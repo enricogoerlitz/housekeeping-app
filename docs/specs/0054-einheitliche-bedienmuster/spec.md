@@ -37,7 +37,7 @@ Terrakotta (der Akzent) steht nur noch an der Hauptaktion, nicht an „Verlassen
 **REQ-001 — Ein Anlegen-Knopf je Seite.** Eine Seite, auf der man etwas anlegt, hat oben rechts in
 der Kopfzeile den Baustein `CreateButton`: am Handy ein „+“ ohne Kreis (Name „‹Ding› anlegen“), ab
 Tablet ein gefüllter kleiner Knopf „+ ‹Ding› anlegen“. Offline ist er ausgegraut mit dem Grund.
-Der leere Zustand behält seinen eigenen ersten Schritt. Gilt für Essen (beide Tabs), Haushalt,
+Auch auf der leeren Seite steht er nur dort (Nachtrag 03.12.). Gilt für Essen (beide Tabs), Haushalt,
 Artikel, Aktivitäten, Reisen („Reise eintragen“), Märkte & Bereiche (je Tab „Markt anlegen“ bzw.
 „Bereich anlegen“) und Reisetaschen. Quelle: Review 0004, Befund 5. Offline: offline lesend
 (Anlegen ist ein Schreiben).
@@ -214,6 +214,14 @@ bei den Bausteinen. Quelle: Auftrag. Offline: entfällt.
   bleiben die Vorlagen („Nehmt eine Vorlage oder legt eine eigene Aufgabe an.“). Eine Sammlung ohne
   etwas zu kaufen zeigt „Auf die Liste“ nicht (wie N-03 bei Rezepten); ändert hier die Ausnahme
   „leere Zustände behalten ihren eigenen ersten Schritt“.
+- **Nachtrag 03.12. (Durchklick Release Dezember):** Dasselbe gilt jetzt für jede leere Seite, auch
+  Rezepte, Restaurants, Aktivitäten, „Urlaub & Reisen“, Reisetaschen und Märkte: Die Hauptaktion
+  steht genau einmal, im Kopf (bei Aktivitäten fehlte sie dort). Die Mitte behält nur andere erste
+  Schritte („Link einfügen“, „Sammlung anlegen“, „Beschreiben ✨“, Vorlagen), nie gefüllt; „Von Hand
+  anlegen“ bei den Restaurants war dasselbe wie „+“ und entfällt. Am Handy nennt der Text das „+“.
+- **Nachtrag 03.12. (Kopfleiste am Handy):** Steht der kleine Titel in der Leiste (Rezept, Sammlung),
+  machen Herz und ✨ ihm Platz; beim Hochscrollen sind sie wieder da. Stift und ⋯ bleiben. Restaurant
+  und Aktivität haben das Problem nicht: ihr Titel bekommt eine eigene Zeile.
 
 ## Daten
 

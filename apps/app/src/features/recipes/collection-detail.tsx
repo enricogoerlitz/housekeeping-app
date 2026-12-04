@@ -17,8 +17,10 @@ import { View, type HostInstance } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { VisitList } from '@/features/shell/visits';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { useBrowseSwipe } from '@/lib/browse-order';
 
@@ -98,9 +100,7 @@ export function CollectionDetailBody(props: {
     />
   );
 
-  const headerRight = editing ? (
-    <EditControls editor={editor} />
-  ) : (
+  const headerAtTop = editing ? undefined : (
     <>
       <FavoriteButton
         testID="recipe-favorite"
@@ -110,6 +110,12 @@ export function CollectionDetailBody(props: {
         onPress={() => toggleFavorite(collection.id)}
       />
       {desktop ? actions : null}
+    </>
+  );
+  const headerRight = editing ? (
+    <EditControls editor={editor} />
+  ) : (
+    <>
       <EditControls editor={editor} />
       <RecipeMoreMenu recipe={collection} onDelete={remove} />
       {deleteDialog}
@@ -130,15 +136,18 @@ export function CollectionDetailBody(props: {
         }
       />
       {editing ? null : (
-        <MemberRatings
-          ratings={collection.ratings}
-          members={members}
-          me={me.id}
-          onRate={(stars) => rateRecipe(collection.id, stars)}
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="recipe-rating"
-        />
+        <Stack gap={10}>
+          <HouseholdRating item={collection} testID="recipe-average" />
+          <MemberRatings
+            ratings={collection.ratings}
+            members={members}
+            me={me.id}
+            onRate={(stars) => rateRecipe(collection.id, stars)}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="recipe-rating"
+          />
+        </Stack>
       )}
       {desktop || editing ? null : <View style={{ marginTop: 4 }}>{actions}</View>}
     </Stack>
@@ -173,6 +182,15 @@ export function CollectionDetailBody(props: {
     <>
       <NotesSection recipe={collection} editor={editor} />
       <LinksSection recipe={collection} editor={editor} />
+      {editing ? null : (
+        <VisitList
+          kind="recipe"
+          itemId={collection.id}
+          title="Gekocht"
+          empty="Noch kein Mal im Kalender. Vergangene Tage stehen dann hier."
+          testID="recipe-history"
+        />
+      )}
     </>
   );
 
@@ -183,6 +201,7 @@ export function CollectionDetailBody(props: {
       backLabel={props.backLabel}
       onBack={back}
       right={headerRight}
+      rightAtTop={headerAtTop}
       swipe={swipe}
     >
       <View testID="collection-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>

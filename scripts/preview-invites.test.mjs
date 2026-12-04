@@ -75,6 +75,46 @@ describe('AC-014, AC-015: the SQL', () => {
   });
 });
 
+describe('spec 0079, REQ-008: the invited are "dabei" at the sample entries', () => {
+  const sql = invitesSql(['enrico.person@gmail.com']);
+  const trigger = sql.slice(sql.indexOf('create or replace function private.preview_join'));
+
+  test('who joins "Enrico & Nadja" later is added to the eaters of its entries and series', () => {
+    assert.match(sql, /create or replace function private\.preview_join_sample_entries\(\)/);
+    assert.match(trigger, /security definer\s+set search_path = ''/);
+    assert.match(trigger, /where name = 'Enrico & Nadja'/);
+    assert.match(trigger, /update public\.meal_plan_entries/);
+    assert.match(trigger, /update public\.activity_series/);
+    assert.match(
+      sql,
+      /create trigger preview_join_sample_entries\s+after insert on public\.household_members/,
+    );
+    assert.match(
+      sql,
+      /revoke all on function private\.preview_join_sample_entries\(\) from public, anon, authenticated/,
+    );
+  });
+
+  test('idempotent: never twice, an empty list (everyone) stays empty, a second run replaces', () => {
+    assert.equal(sql.match(/not \(\$2 = any \(eater_ids\)\)/g)?.length, 2);
+    assert.equal(sql.match(/cardinality\(eater_ids\) > 0/g)?.length, 2);
+    assert.match(
+      sql,
+      /drop trigger if exists preview_join_sample_entries on public\.household_members/,
+    );
+  });
+
+  test('who already joined is added at once, found by the hex-encoded addresses only', () => {
+    assert.match(
+      sql,
+      /perform private\.preview_join_sample_entry_lists\(v_household, member\.profile_id\)/,
+    );
+    assert.match(sql, /from public\.household_members member/);
+    assert.match(sql, /lower\(account\.email\) = any \(v_emails\)/);
+    assert.ok(!sql.includes('@'));
+  });
+});
+
 describe('running the query', () => {
   const ref = 'abcdefghijklmnopqrst';
 

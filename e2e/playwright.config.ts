@@ -56,10 +56,12 @@ export default defineConfig({
       // overview and the calendar at desktop width (specs 0020, 0021) and the day window of the
       // calendar beside the grid and dragging with the mouse (spec 0016), the desktop half of the
       // operating patterns (spec 0054), the unfinished recipes beside the list (spec 0061) and the
-      // tooltip of a Notiz (spec 0071).
+      // tooltip of a Notiz (spec 0071), the lists and dragging of spec 0076, the overview and the
+      // navigation of spec 0057, the main paths of the December specs (0074, 0077, 0079, 0080) and
+      // "Zutat tauschen" in the pantry check (spec 0025, REQ-016).
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],

@@ -123,7 +123,6 @@ export function useCalendarData() {
         ),
         entryTime(entry),
       ),
-    slotName: (slotId: Id) => slots.find((slot) => slot.id === slotId)?.name ?? '',
     /** The stripe carries the bag icon: its trip has a packing list (spec 0012, AC-046). */
     hasPackingList: (stripe: TripStripe) => stripeHasPackingList(stripe, listBags),
     /** Names of the members away on that day, for the day's screen-reader text (spec 0016). */

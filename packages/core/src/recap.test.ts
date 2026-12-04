@@ -158,14 +158,13 @@ describe('REQ-003: "Wie war\'s?"', () => {
     expect(titles(recap(saturday, { recipes: [ratedByNadja] }))).toEqual(['Lasagne']);
   });
 
-  it('Offene Frage 8: the same recipe twice appears once, on the youngest day', () => {
+  it('spec 0079 AC-002: the same recipe twice is asked twice, the youngest day first', () => {
     const twice = [
       entry({ id: 'fr', date: '2026-11-20', recipeId: 'lasagne' }),
       entry({ id: 'sa', date: '2026-11-21', recipeId: 'lasagne' }),
     ];
     const items = recap(twice);
-    expect(items).toHaveLength(1);
-    expect(items[0]?.entry.id).toBe('sa');
+    expect(items.map((item) => item.entry.id)).toEqual(['sa', 'fr']);
   });
 
   it('AC-021: "Nicht gemacht" removes the entry from "Wie war\'s?"', () => {

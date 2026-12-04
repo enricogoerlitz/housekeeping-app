@@ -7,6 +7,7 @@ import {
   contentsInBook,
   contributionsFromEntry,
   findArticleByName,
+  mergeByArticle,
   normalizeText,
   parseItemAmount,
   parseSmartInput,
@@ -15,6 +16,7 @@ import {
   recurringSource,
   replacePlannedOnList,
   summarizeItem,
+  swapPlannedArticle,
   weekdayShort,
   type Article,
   type Id,
@@ -453,6 +455,8 @@ export interface PantryCheckRow {
   recipeAmount?: string;
   /** From a recipe chosen directly, `entryId` is empty: there is no plan entry. */
   contributions: PlannedContribution[];
+  /** "Zutat tauschen" (spec 0025, REQ-016): the row as the recipes brought it, before the swap. */
+  swappedFrom?: PantryCheckRow;
 }
 
 /** The amount shown on a pantry-check row and, for pure counts, the count. */
@@ -501,6 +505,32 @@ export function withPantryAmount(row: PantryCheckRow, amount: ItemAmount): Pantr
   });
   const { count: _old, recipeAmount: _need, ...rest } = row;
   return { ...rest, contributions, ...rowAmount({ articleId: row.articleId, contributions }) };
+}
+
+/**
+ * "Zutat tauschen" (spec 0025, REQ-016): the row buys `article` instead, with its amount and
+ * Herkunft, only for this pantry check; the recipe stays. The recipe's own article gives the row
+ * back as it was; an article that is gone changes nothing. Stays in its zone and its selection; "schon auf der Liste" follows the article.
+ */
+export function withPantrySwap(row: PantryCheckRow, articleId: Id): PantryCheckRow {
+  const original = row.swappedFrom ?? row;
+  if (articleId === original.articleId) return original;
+  const data = getData();
+  // An article deleted on another device meanwhile cannot be bought: the row stays.
+  const article = data.articles.find((candidate) => candidate.id === articleId);
+  if (!article) return row;
+  const contributions = swapPlannedArticle(row.contributions, article);
+  const open = data.items.find((item) => !item.checked && item.articleId === article.id);
+  const { count: _count, recipeAmount: _need, onList: _onList, swappedFrom: _from, ...rest } = row;
+  return {
+    ...rest,
+    articleId: article.id,
+    name: article.name,
+    contributions,
+    ...rowAmount({ articleId: article.id, contributions }),
+    ...(open ? { onList: summarizeItem(open).amount } : {}),
+    swappedFrom: original,
+  };
 }
 
 /**
@@ -687,26 +717,34 @@ function toContribution(planned: PlannedContribution, id: Id): ShoppingContribut
 export function addPlannedToList(rows: PantryCheckRow[]): number {
   const data = getData();
   const articles = indexById(data.articles);
-  const kept = rows.filter((row) => articles[row.articleId]);
-  if (kept.length === 0) return 0;
-  const additions = kept.map((row) => ({
-    articleId: row.articleId,
-    contributions: row.contributions.map((planned) => toContribution(planned, newId())),
-  }));
+  // Rows that end on the same article after a swap become one item (spec 0025, AC-062).
+  const additions = mergeByArticle(
+    rows
+      .filter((row) => articles[row.articleId])
+      .map((row) => ({
+        articleId: row.articleId,
+        contributions: row.contributions.map((planned) => toContribution(planned, newId())),
+      })),
+  );
+  if (additions.length === 0) return 0;
+  // A swapped ingredient taken over again leaves its old article (spec 0025, AC-064).
+  const swappedFrom = rows.flatMap((row) => (row.swappedFrom ? [row.swappedFrom.articleId] : []));
   const { entryIds } = replacePlannedOnList({
     items: data.items,
     additions,
+    swappedFrom,
     newId,
     now: nowISO(),
   });
   if (entryIds.length > 0) {
     return commitEntriesWithList(
       { entryIds, rejectedMessage: articleGone },
-      () => kept.length,
+      () => additions.length,
       (current) => {
         const { items, additions: sent } = replacePlannedOnList({
           items: current.items,
           additions,
+          swappedFrom,
           newId,
           now: nowISO(),
         });
@@ -715,14 +753,11 @@ export function addPlannedToList(rows: PantryCheckRow[]): number {
     ).value;
   }
   return putOnList(() => ({
-    result: kept.length,
-    entries: kept.map((row) => {
-      const article = articles[row.articleId];
-      if (!article) throw new Error(`Article ${row.articleId} missing`);
-      return addLocally(
-        article,
-        row.contributions.map((planned) => toContribution(planned, newId())),
-      ).entry;
+    result: additions.length,
+    entries: additions.map((addition) => {
+      const article = articles[addition.articleId];
+      if (!article) throw new Error(`Article ${addition.articleId} missing`);
+      return addLocally(article, addition.contributions).entry;
     }),
   }));
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -9,17 +9,20 @@ import {
   type HostInstance,
   type LayoutChangeEvent,
   type ScrollViewInstance,
+  type ViewStyle,
 } from 'react-native';
 
 import { ChipView, FOCUS_RING_ROOM, keyboardFocused, keyboardFocusRing } from './controls';
 import { expandableA11y } from './expandable';
+import { HitArea } from './hit-area';
 import { type IconName } from './icons';
 import { menuKey } from './menu-keys';
+import { scrollFade, scrollFadeMask } from './scroll-fade';
 import { useHover } from './pointer';
 import { Icon, Text } from './primitives';
-import { useAreaColors, useTheme } from './theme-context';
+import { ToneContext, bubbleCorners, useAreaColors, useTheme } from './theme-context';
 import { chipRowStyle } from './chip-layout';
-import { ariaRef } from './hint';
+import { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 
 // One pattern per task (spec 0005, D1): view tabs switch views, choice chips pick one value in a
 // form, a menu picks an order. They replace the segment bar.
@@ -41,7 +44,8 @@ function useEscapeCloses(
   hide: () => void,
   trigger: { current: HostInstance | null },
 ): void {
-  useEffect(() => {
+  // Before the paint: a key pressed as soon as the menu shows must not be missed.
+  useLayoutEffect(() => {
     if (!isOpen || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -91,6 +95,9 @@ export interface ViewTabsProps<T extends string> {
   testID?: string;
 }
 
+/** Below this window width (360 px phones) the tabs stand closer together. */
+const NARROW_PHONE = 380;
+
 /**
  * Switches between the views of one screen: text only, left-aligned, the active tab underlined in
  * the accent (or the area colour in "Frisch"). Scrolls sideways when the tabs do not fit and keeps
@@ -105,6 +112,10 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
   const layouts = useRef(new Map<T, { x: number; width: number }>());
   const viewport = useRef({ width: 0, x: 0 });
   const revealed = useRef<T | undefined>(undefined);
+  const narrow = useWindowDimensions().width < NARROW_PHONE;
+  // Tabs that do not fit fade out where more follow (review 03.12., finding 18), like ScrollRow.
+  const [row, setRow] = useState({ offset: 0, content: 0, view: 0 });
+  const mask = Platform.OS === 'web' ? scrollFadeMask(scrollFade(row)) : undefined;
 
   /** Scrolls the tab into view when it is cut off (AC-024). True once it could be measured. */
   const reveal = (value: T): boolean => {
@@ -154,21 +165,32 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
       showsHorizontalScrollIndicator={false}
       scrollEventThrottle={32}
       onLayout={(event: LayoutChangeEvent) => {
-        viewport.current.width = event.nativeEvent.layout.width;
+        const view = event.nativeEvent.layout.width;
+        viewport.current.width = view;
+        setRow((current) => (current.view === view ? current : { ...current, view }));
         if (reveal(props.value)) revealed.current = props.value;
       }}
+      onContentSizeChange={(content) =>
+        setRow((current) => (current.content === content ? current : { ...current, content }))
+      }
       onScroll={(event) => {
-        viewport.current.x = event.nativeEvent.contentOffset.x;
+        const offset = event.nativeEvent.contentOffset.x;
+        viewport.current.x = offset;
+        setRow((current) => (current.offset === offset ? current : { ...current, offset }));
       }}
       // Room for the focus ring of the first and the last tab (AC-005).
-      style={{ flexGrow: 0, margin: -FOCUS_RING_ROOM }}
+      style={[
+        { flexGrow: 0, margin: -FOCUS_RING_ROOM },
+        mask ? ({ maskImage: mask, WebkitMaskImage: mask } as unknown as ViewStyle) : null,
+      ]}
       contentContainerStyle={{ padding: FOCUS_RING_ROOM }}
     >
       <View
         testID={props.testID}
         accessibilityRole="tablist"
         accessibilityLabel={props.label}
-        style={{ flexDirection: 'row', gap: 24 }}
+        // On the narrowest phones three tabs and a button beside them still fit (review 03.12., 37).
+        style={{ flexDirection: 'row', gap: narrow ? 16 : 24 }}
         {...({ onKeyDown } as object)}
       >
         {props.options.map((option) => {
@@ -225,6 +247,8 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
                       }}
                     />
                   ) : null}
+                  {/* "Alle" is narrower than a finger (review 03.12., finding 43). */}
+                  <HitArea x={8} />
                 </>
               )}
             </Pressable>
@@ -290,6 +314,8 @@ export interface MenuOption<T extends string> extends ChoiceOption<T> {
   disabled?: boolean;
   /** Second line under the label; says why an entry is disabled. */
   hint?: string;
+  /** The heading above the first entry of this group, e.g. "Erleben". */
+  group?: string;
 }
 
 export interface MenuProps<T extends string> {
@@ -300,9 +326,20 @@ export interface MenuProps<T extends string> {
   icon?: IconName;
   /**
    * button = text with ▾ (a choice such as the sort order); icon = only the icon, for a list of
-   * actions such as ⋯ (spec 0010).
+   * actions such as ⋯ (spec 0010); create = filled like CreateButton, for "Neu ▾" (spec 0076).
    */
-  trigger?: 'button' | 'icon';
+  trigger?: 'button' | 'icon' | 'create';
+  /** Side of the icon's circle, 36 unless given: 44 where fingers have no room beside it. */
+  iconSize?: number;
+  /** In a row of buttons: as tall and as rounded as they are ("Später" beside "Erledigt"). */
+  tall?: boolean;
+  /** One line above the entries, e.g. why all of them are greyed out; with `disabled` the button's. */
+  hint?: string;
+  /**
+   * The button itself is greyed out and opens nothing (offline, review 03.12., finding 13); `hint`
+   * says why, as on any greyed-out button.
+   */
+  disabled?: boolean;
   options: MenuOption<T>[];
   /** The current choice; it carries a check mark. Without it the entries are actions. */
   value?: T;
@@ -313,6 +350,11 @@ export interface MenuProps<T extends string> {
 
 const MENU_ITEM_HEIGHT = 46;
 const MENU_MIN_WIDTH = 200;
+const MENU_WIDE = 260;
+/** Longer labels would break over two tight lines in the narrow menu. */
+const MENU_LONG_LABEL = 20;
+const MENU_GROUP_HEIGHT = 32;
+const MENU_HINT_HEIGHT = 48;
 const itemRole = (choice: boolean): object =>
   Platform.OS === 'web'
     ? { role: choice ? 'menuitemradio' : 'menuitem' }
@@ -329,10 +371,17 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   const window = useWindowDimensions();
   const trigger = useRef<HostInstance>(null);
   const items = useRef(new Map<T, HostInstance>());
+  const area = useAreaColors();
   const iconOnly = props.trigger === 'icon';
+  const iconSize = props.iconSize ?? 36;
+  const create = props.trigger === 'create';
+  const startsGroup = (index: number) =>
+    props.options[index]?.group !== undefined &&
+    props.options[index]?.group !== props.options[index - 1]?.group;
   const isChoice = props.value !== undefined;
   const hover = useHover();
   const panel = useAnchoredPanel(trigger);
+  const hintRef = useSoftDisabled(!!props.disabled, props.disabled ? props.hint : undefined);
   const { anchor, isOpen, open, hide } = panel;
   const close = () => {
     hide();
@@ -384,10 +433,17 @@ export function Menu<T extends string>(props: MenuProps<T>) {
     if (option && !option.disabled) choose(option.value);
   };
 
-  const width = Math.max(anchor?.width ?? 0, iconOnly ? 260 : MENU_MIN_WIDTH);
+  const width = Math.max(
+    anchor?.width ?? 0,
+    iconOnly || create || props.options.some((option) => option.label.length > MENU_LONG_LABEL)
+      ? MENU_WIDE
+      : MENU_MIN_WIDTH,
+  );
   const height =
     props.options.length * MENU_ITEM_HEIGHT +
     props.options.filter((option) => option.hint).length * 18 +
+    props.options.filter((_, index) => startsGroup(index)).length * MENU_GROUP_HEIGHT +
+    (props.hint ? MENU_HINT_HEIGHT : 0) +
     12;
   const below = (anchor?.y ?? 0) + (anchor?.height ?? 0) + 6;
   const top =
@@ -397,25 +453,54 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   return (
     <>
       <Pressable
-        ref={trigger}
+        ref={mergeRefs(trigger, hintRef)}
         testID={props.testID}
         accessibilityRole="button"
         {...expandableA11y(props.accessibilityLabel, isOpen, Platform.OS)}
         aria-haspopup="menu"
+        accessibilityHint={props.disabled ? props.hint : undefined}
+        accessibilityState={{ disabled: !!props.disabled }}
+        disabled={props.disabled}
         onPress={open}
         hitSlop={4}
         style={(state) => {
           const { pressed, hovered, focused: hasFocus } = state as PressState;
           if (iconOnly) {
+            // Review 03.12.: in "Wolke" on the soft bubble of every icon button (spec 0058, REQ-004).
+            const bubble = bubbleCorners(theme);
+            const active = hover(hovered) || isOpen;
             return [
               {
-                width: 36,
-                height: 36,
-                borderRadius: 18,
+                width: iconSize,
+                height: iconSize,
+                borderRadius: iconSize / 2,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: hover(hovered) || isOpen ? c.surfaceSunken : 'transparent',
-                opacity: pressed ? 0.6 : 1,
+                backgroundColor: bubble
+                  ? active
+                    ? c.border
+                    : c.surfaceSunken
+                  : active
+                    ? c.surfaceSunken
+                    : 'transparent',
+                opacity: props.disabled ? 0.45 : pressed ? 0.6 : 1,
+              },
+              bubble ?? {},
+              keyboardFocusRing(theme, hasFocus),
+            ];
+          }
+          if (create) {
+            return [
+              {
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 36,
+                paddingHorizontal: 14,
+                borderRadius: theme.shape.radius.button,
+                backgroundColor: area?.fill ?? c.accent,
+                alignSelf: 'flex-start',
+                opacity: props.disabled ? 0.45 : pressed ? 0.75 : hover(hovered) ? 0.9 : 1,
               },
               keyboardFocusRing(theme, hasFocus),
             ];
@@ -425,14 +510,14 @@ export function Menu<T extends string>(props: MenuProps<T>) {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 6,
-              minHeight: 36,
-              paddingHorizontal: 12,
-              borderRadius: theme.shape.radius.chip,
+              minHeight: props.tall ? 46 : 36,
+              paddingHorizontal: props.tall ? 16 : 12,
+              borderRadius: props.tall ? theme.shape.radius.button : theme.shape.radius.chip,
               backgroundColor: c.surface,
               borderWidth: 1,
               borderColor: c.border,
               alignSelf: 'flex-start',
-              opacity: pressed ? 0.7 : 1,
+              opacity: props.disabled ? 0.45 : pressed ? 0.7 : 1,
             },
             keyboardFocusRing(theme, hasFocus),
           ];
@@ -440,6 +525,13 @@ export function Menu<T extends string>(props: MenuProps<T>) {
       >
         {iconOnly ? (
           <Icon name={props.icon ?? 'ellipsis'} size={21} color="muted" />
+        ) : create ? (
+          <ToneContext.Provider value={area ? { fg: area.onFill } : undefined}>
+            <Text variant="smallStrong" color={area ? 'text' : 'onAccent'}>
+              {props.label}
+            </Text>
+            <Icon name="chevron-down" size={16} color={area ? 'text' : 'onAccent'} />
+          </ToneContext.Provider>
         ) : (
           <>
             {props.icon ? <Icon name={props.icon} size={16} /> : null}
@@ -473,9 +565,16 @@ export function Menu<T extends string>(props: MenuProps<T>) {
           }}
           {...({ onKeyDown, onKeyUp } as object)}
         >
+          {props.hint && !props.disabled ? (
+            <View style={{ paddingHorizontal: 14, paddingVertical: 6 }}>
+              <Text variant="small" color="warn">
+                {props.hint}
+              </Text>
+            </View>
+          ) : null}
           {props.options.map((option, index) => {
             const selected = option.value === props.value;
-            return (
+            const item = (
               <Pressable
                 key={option.value}
                 ref={(node) => {
@@ -530,6 +629,24 @@ export function Menu<T extends string>(props: MenuProps<T>) {
                   ) : null}
                 </View>
               </Pressable>
+            );
+            if (!startsGroup(index)) return item;
+            return (
+              <Fragment key={option.value}>
+                <View
+                  style={{
+                    height: MENU_GROUP_HEIGHT,
+                    justifyContent: 'flex-end',
+                    paddingHorizontal: 14,
+                    paddingBottom: 4,
+                  }}
+                >
+                  <Text variant="caption" color="muted">
+                    {option.group}
+                  </Text>
+                </View>
+                {item}
+              </Fragment>
             );
           })}
         </View>

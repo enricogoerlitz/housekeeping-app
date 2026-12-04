@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { parseListSorts, parseListViews, type ListSorts, type ListViews } from '@housekeeping/core';
+import {
+  parseFoldedGroups,
+  parseListSorts,
+  parseListViews,
+  type FoldedGroups,
+  type ListSorts,
+  type ListViews,
+} from '@housekeeping/core';
 import { DEFAULT_THEME_ID, isThemeId, type ColorMode, type ThemeId } from '@housekeeping/ui';
 import {
   createContext,
@@ -31,6 +38,10 @@ export interface LocalSettings {
   listViews: ListViews;
   /** "Auswahlmodus" of "Erleben": ⊕/✓ on tiles and pages until switched off (spec 0070, AC-036). */
   selectionMode: boolean;
+  /** Folded ingredient groups per recipe (spec 0077, REQ-002); emptied at sign-out. */
+  foldedGroups: FoldedGroups;
+  /** The entry beside the agent's chat, in px; undefined: the usual width (spec 0075, REQ-016). */
+  agentPanelWidth?: number;
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -43,6 +54,7 @@ const defaults: LocalSettings = {
   listSorts: {},
   listViews: {},
   selectionMode: false,
+  foldedGroups: {},
 };
 
 /**
@@ -69,6 +81,10 @@ function parseSettings(raw: string | null): LocalSettings {
       listSorts: parseListSorts(record.listSorts),
       listViews: parseListViews(record.listViews),
       selectionMode: record.selectionMode === true,
+      foldedGroups: parseFoldedGroups(record.foldedGroups),
+      ...(typeof record.agentPanelWidth === 'number' && Number.isFinite(record.agentPanelWidth)
+        ? { agentPanelWidth: record.agentPanelWidth }
+        : {}),
     };
   } catch {
     return defaults;

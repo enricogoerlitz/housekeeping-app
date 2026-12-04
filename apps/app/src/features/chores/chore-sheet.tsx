@@ -19,6 +19,7 @@ import {
   choreFieldsOf,
   choreNextDate,
   choreNoticeLabel,
+  choreReasons,
   postponedNotice,
   postponeOptions,
   seasonLabel,
@@ -26,6 +27,7 @@ import {
   type Chore,
   type ChoreDraftErrors,
   type ChoreEvent,
+  type Id,
   type ISODate,
   type PostponeOption,
 } from '@housekeeping/core';
@@ -44,6 +46,7 @@ import {
   toast,
   type SheetAction,
 } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -51,6 +54,7 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
+import { afterWindowClosed, originFor } from '@/lib/url-state';
 
 import { ChoreFormFields, useChoreDraft, useChoreTime } from './chore-form';
 import { choreFacts, dayWithDate, eventIcon, eventKindLabel } from './chore-labels';
@@ -116,6 +120,7 @@ function useChoreDetail(props: ChoreDetailProps): {
   actions?: SheetActions;
 } {
   const { chore } = props;
+  const router = useRouter();
   const members = useMembers();
   const away = useChoreAway();
   const [picking, setPicking] = useState(false);
@@ -133,6 +138,15 @@ function useChoreDetail(props: ChoreDetailProps): {
   );
   const recent = useMemo(() => recentEntries(events, chore), [events, chore]);
   const asNeeded = chore.recurrence.type === 'asNeeded';
+
+  // Spec 0080, REQ-003: from the reason to the trip; "Zurück" leads here again.
+  const openTrip = (tripId: Id) => {
+    const von = originFor('verwalten');
+    props.onClose();
+    afterWindowClosed(() =>
+      router.navigate({ pathname: '/reisen', params: { reise: tripId, ...(von ? { von } : {}) } }),
+    );
+  };
 
   const withUndo = (action: () => void, message: string) => {
     const restore = snapshot();
@@ -210,11 +224,14 @@ function useChoreDetail(props: ChoreDetailProps): {
   const lastDone = recent.find((event) => event.kind === 'done');
   const extra = [chore.room, seasonLabel(chore.activeMonths)].filter(Boolean).join(' · ');
   const next = choreNextDate(chore, today, away);
+  const reasons = choreReasons(chore, today, away);
+  // The trip's line below says why (review 03.12., finding 22).
+  const afterTrip = next?.afterTrip && !reasons.some((reason) => reason.key === 'trip');
   const nextText = asNeeded
     ? 'Ohne Termin – bei Bedarf'
     : next
       ? withTime(
-          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${next.afterTrip ? ' · nach der Reise' : ''}`,
+          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${afterTrip ? ' · nach der Reise' : ''}`,
           chore.dueTime,
         )
       : 'Noch kein Termin';
@@ -246,6 +263,26 @@ function useChoreDetail(props: ChoreDetailProps): {
           <Text variant="smallStrong" testID="chore-next">
             {nextText}
           </Text>
+          {reasons.map(({ key, text, tripId }) => (
+            <Row key={key} wrap gap={8} align="center">
+              <Text
+                variant="small"
+                color="muted"
+                style={{ flexShrink: 1 }}
+                testID={`chore-reason-${key}`}
+              >
+                {text}
+              </Text>
+              {tripId ? (
+                <Button
+                  label="Zur Reise ›"
+                  variant="link"
+                  onPress={() => openTrip(tripId)}
+                  testID={`chore-reason-${key}-trip`}
+                />
+              ) : null}
+            </Row>
+          ))}
           {notice ? (
             <Text variant="small" color="muted" testID="chore-notice-line">
               {notice}
@@ -294,6 +331,7 @@ function useChoreDetail(props: ChoreDetailProps): {
             <Menu<PostponeChoice>
               label="Später"
               icon="alarm-clock"
+              tall
               accessibilityLabel="Später: auf welchen Tag?"
               options={[
                 ...postponeChoices.map((option) => ({ value: option.key, label: option.label })),
@@ -331,7 +369,18 @@ function useChoreDetail(props: ChoreDetailProps): {
             testID="chore-postpone-calendar"
           />
         ) : null}
-        <Row wrap gap={8} justify="space-between">
+        {due ? (
+          <AddToCalendar
+            event={choreCalendarEvent({
+              chore,
+              due,
+              link: appLink({ screen: 'chore', choreId: chore.id }),
+            })}
+            testID="chore-calendar"
+          />
+        ) : null}
+        {/* Together at the end of the window, "Löschen" last (review 03.12., finding 40). */}
+        <Row wrap gap={20}>
           <Button
             label="Bearbeiten ›"
             variant="link"
@@ -369,16 +418,6 @@ function useChoreDetail(props: ChoreDetailProps): {
             testID="chore-delete"
           />
         </Row>
-        {due ? (
-          <AddToCalendar
-            event={choreCalendarEvent({
-              chore,
-              due,
-              link: appLink({ screen: 'chore', choreId: chore.id }),
-            })}
-            testID="chore-calendar"
-          />
-        ) : null}
       </Stack>
     ),
   };

@@ -139,3 +139,38 @@ nur das Mikrofon. Entfällt: nichts.
       AC-010 und AC-011 sind unverändertes Verhalten (Spec 0040, AC-009; Offline-Sperre); AC-013
       läuft über denselben Ablauf, ohne eigenen e2e-Test. Echte Sprache auf iPhone und Android prüft Enrico (der Simulator hat
       kein Mikrofon).
+
+## Nachtrag (04.12.2026): Tippen während des Diktats
+
+Enrico am iPhone (im AI Chat aufgefallen): „Während der Transkription kann ich den Text in Textboxen nicht bearbeiten.“
+Bisher war das Feld beim Zuhören nur lesbar (Spec 0040, Entscheidung 6; hier Entscheidung 8). Das gilt nicht mehr.
+
+**REQ-004 — Tippen während des Diktats.** In jedem Diktatfeld (`DictationField`, auch der ausgeblendete Assistent)
+kann ich während des Zuhörens tippen, löschen und Wörter korrigieren. Offline: unverändert (Mikrofon nur online).
+
+- AC-019: Angenommen das Diktat läuft und das Feld zeigt „Bitte Zwei Rezepte“ · Wenn ich vorne „Hallo, “ tippe · Dann
+  steht „Hallo, Bitte Zwei Rezepte“ im Feld, und meine Änderung bleibt, wenn weitere Wörter kommen und das Diktat endet
+- AC-020: Angenommen ich tippe vor den diktierten Wörtern · Wenn neue Wörter kommen · Dann erscheinen sie nur hinter den
+  bisher diktierten, und der Cursor bleibt, wo ich tippe (er springt nicht ans Ende)
+- AC-021: Angenommen das Feld zeigt diktiert „Zwei Rezepte“ · Wenn ich „Zwei“ zu „Drei“ korrigiere und weiter spreche ·
+  Dann steht am Ende „Drei Rezepte mit Linsen und Reis“: das korrigierte Wort bleibt, kein Wort kommt doppelt
+
+**Entscheidungen**
+
+9. Das Feld zeigt den eigenen Text mit den Live-Wörtern an der Einfügestelle (`liveSegment` in `core`). Eine Änderung
+   vor oder hinter den Live-Wörtern geht in den eigenen Text und verschiebt die Einfügestelle mit; eine Änderung an den
+   Live-Wörtern selbst übernimmt sie so, wie sie dann dastehen, und ab da sind nur die danach gehörten Wörter live
+   (`editWhileDictating`, `liveWords`). Was die Erkennung an einem übernommenen Wort noch ändert, kommt nicht noch einmal.
+10. Neue Wörter setzen den Wert des Felds, und der Browser stellt den Cursor dann ans Ende; `DictationField` stellt ihn
+    zurück (`keepCaret`): vor den Wörtern bleibt er, an ihrem Ende oder dahinter wandert er mit. Nach einer eigenen
+    Änderung scrollt das Feld nicht mehr ans Ende (`followEnd`).
+11. Entscheidung 8 gilt damit nicht mehr: Enter beim Zuhören sendet wie „Senden“ (schließt erst ab).
+
+- [x] 6. Tippen während des Diktats (AC-019 – AC-021)
+
+**Nachweis (04.12.2026).** Rot zuerst: `dictation-edit.test.ts` (Modul fehlte), e2e AC-019/AC-020 (Feld `readOnly`) und
+AC-021 („Zwei Rezepte“ statt „Drei Rezepte“) in `rundgang-agent-wischen-auswahl-diktat-1204.spec.ts`; `fakeSpeech` kann
+dafür weitere vorläufige Wörter schicken (`hear`). Danach `dictation-edit.test.ts` 16/16, die e2e-Datei 5/5, und einzeln
+grün: `senden-waehrend-diktat-0068` 7/7, `rundgang-agent-tastatur-mikro-1204` 3/3, `rundgang-diktat-csp-0003` 1/1.
+`pnpm format && pnpm check` grün, Web-Export gebaut. Echte Sprache prüft Enrico am iPhone (der Simulator hat kein
+Mikrofon).

@@ -20,7 +20,8 @@ beim Einkaufen an, und ein Rezeptlink öffnet sich ohne leere Seite.
 
 - Kein Nachladen per Herunterziehen (Pull-to-Refresh): Änderungen kommen über den Sync von selbst
   (Enrico, Review 0003).
-- Keine neuen Wisch-Schwellen für bestehende Gesten; Zeitraum-Wischen im Kalender bleibt, wie es ist.
+- Keine neuen Wisch-Schwellen für bestehende Gesten; Zeitraum-Wischen im Kalender bleibt, wie es ist
+  (überholt durch den Nachtrag vom 04.12.2026 „Kalender und Tagesleiste wischen mit Nachbar“, REQ-013).
 - Keine Animationen am Desktop außer den bestehenden.
 
 ## Schon erledigt
@@ -119,6 +120,18 @@ Quelle: E-16. Offline: offline vollständig.
   Seite zurück
 - AC-019: Angenommen das Rezept wurde aus dem Kalender geöffnet · Wenn ich wische · Dann passiert
   nichts
+
+**Nachtrag (04.12.2026) — REQ-012: Schnell hintereinander wischen.** Ein Wisch = eine Seite, die
+sich festsetzt; der nächste Wisch zählt sofort, auch während die Seite noch hineingleitet. Keine
+Galerie, die mit einem Wisch durch mehrere Seiten läuft. Gilt für jede Wisch-Fläche (Tage der
+Übersicht, Tabs, Einträge einer Liste, Kochmodus, Woche in „Einplanen“). Quelle: Enricos Test am
+iPhone (04.12.: „kommt man auf der Seite an, dann ist sie kurz gefroren und ich kann nicht sofort
+weiterwischen“). Offline: offline vollständig.
+
+- AC-028: Angenommen Handy, Übersicht „heute“ · Wenn ich sechsmal schnell hintereinander nach links
+  wische · Dann steht der sechste Tag nach heute da
+- AC-029: Angenommen ein Rezept, aus der Liste „Erleben“ geöffnet · Wenn ich viermal schnell
+  hintereinander nach links wische · Dann ist das vierte Rezept danach offen
 
 ### Gerät
 
@@ -249,6 +262,23 @@ Netz).
     jetzt `screen.orientation` (ältere iOS: `window.orientation`), ob es ein Handy ist, die kurze
     Seite des Bildschirms (< 500); ohne diese Angaben gilt die alte Regel.
 
+17. REQ-012 (Nachtrag 04.12.2026), gemessen: zehn schnelle Wische (Playwright 390 × 844 mit Touch,
+    Produktions-Build, CPU vierfach gedrosselt) kamen in der Übersicht 5 Tage weit, im Rezept
+    4 Rezepte. Ursachen in `TabSwipeArea`: (a) Die Seite meldete den Wechsel erst, wenn sie fertig
+    hineingeglitten war (~300 ms); ein Finger in dieser Zeit traf nicht die Wisch-Fläche, sondern
+    den hineingleitenden Nachbarn, der keine Berührung annimmt, darunter lag nur der äußere
+    Rahmen — der Wisch ging verloren. (b) Wo der Wechsel eine neue Seite einsetzt (Rezept,
+    Restaurant, Aktivität, Sammlung: eigene Adresse; die Ansichten von „Erleben“: eigener
+    `Screen`), verschwindet mit der alten Seite auch die Berührung des Fingers. Umsetzung: Die
+    Berührung fängt der feste äußere Rahmen der Fläche; ein Finger während des Gleitens zählt die
+    Seite sofort und schiebt den Inhalt von dort weiter, wo er steht (kein Sprung); kommt die neue
+    Seite erst nach dem Loslassen, entscheidet sie diesen Wisch. Seiten, die eine andere ersetzt
+    (`TabSwipe.replaces`, gesetzt von `browseSwipe` und „Erleben“), wischen schnell hintereinander
+    an den daneben gezeichneten Nachbarn entlang (der übernächste wird schon beim Gleiten
+    gezeichnet) und öffnen die erreichte Seite in einem Schritt, sobald der Inhalt ohne Finger
+    stillsteht (`onStep(n)`, `browseNeighbour`/`neighbourTab` mit Schrittweite). Die Wisch-Flächen
+    ohne Gleiten (`SwipeArea`: Kochmodus, Woche) hatten den Fehler nicht (5 von 5).
+
 ## Daten
 
 Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Speicher der Sitzung).
@@ -267,6 +297,8 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
 - [x] 10. Jahresansicht: „Vorgemerkt“ und „Reisen“ wechseln die Ansicht (AC-025, AC-026)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün (26.11.); `/ui-verify`;
       iPhone-Abnahme durch Enrico in der Vorschau (offen)
+- [x] 11. Nachtrag 04.12.2026: schnell hintereinander wischen (AC-028, AC-029), Entscheidung 17
+- [x] 12. Nachtrag 04.12.2026: Kalender und Tagesleiste wischen mit Nachbar (AC-030–AC-034)
 
 ## Nachweis
 
@@ -321,3 +353,119 @@ Entfällt: nur Oberfläche und lokale Reihenfolge der Liste (REQ-008, nur im Spe
   Diff: keine Befunde (geprüft: Adress-Parameter der Vorschau stammen aus den schon geprüften
   Werten, `PagePreview` schreibt keine Adresse, aus der Vorschau geht keine Anfrage hinaus –
   KI-Suche aus –, keine neue Abhängigkeit, kein Speicher, kein HTML).
+- Nachtrag 04.12.2026 (REQ-012): Tests rot gezeigt, dann grün – `tab-swipe-area.test.tsx` (AC-028:
+  Finger während des Gleitens zählt die Seite sofort, neue Seite steht ohne Sprung unter dem
+  Finger; Finger neben dem gleitenden Inhalt wischt; Loslassen vor der neuen Seite wird danach
+  entschieden; AC-029: ersetzte Seite behält den Finger und öffnet die erreichte Seite in einem
+  Schritt), `browse-order.test.ts` und `tab-swipe.test.ts` (Schrittweite > 1); e2e
+  `rundgang-wischen-schnell-0034.spec.ts` (AC-028 vorher rot: 6 Wische → 2 Tage; AC-029 vorher
+  rot: 4 Wische → 2 Rezepte) gegen den Produktions-Build (Port 8814, `E2E_SKIP_RESET`), dazu
+  `rundgang-wischen-0034`, `rundgang-wischen-fenster`, `rundgang-handy`, `rundgang-ki-fenster-0055`
+  grün (38/38). Messung (`tmp/wischen-fluessig/probe.mjs`, 10 Wische, je ~180 ms Bewegung und
+  60 ms Pause, CPU vierfach gedrosselt): Übersicht vorher 5 Tage, nachher 10; Rezept vorher
+  4 Rezepte mit 4 langen Aufgaben (~60 ms je Seitenwechsel, 236 ms), nachher 10 Rezepte mit einer
+  (52 ms, der eine Seitenwechsel am Ende); ungedrosselt ebenso. „Erleben“ 2 Wische: vorher
+  „Restaurants“, nachher „Aktivitäten“. Kochmodus 5/5 unverändert. iPhone-17e-Simulator (Safari,
+  idb, 10 Wische mit 120 ms Bewegung und 80 ms Pause): Übersicht von Fr., 4. bis Mo., 14. Dez.,
+  Rezept 8/8 (Lasagne → Spaghetti Bolognese), „Erleben“ 2/2; im Video gleitet der Nachbar ohne
+  leere Fläche nach. `pnpm format && pnpm check` grün.
+
+## Nachtrag (04.12.2026): keine fremde Seite hinter einer gleitenden Seite
+
+Enrico am iPhone (installierte App): Wählt man „AI Agent“ oder „Verwalten“, gleitet die Seite herein, aber dahinter
+blitzt kurz die Einkaufsliste auf. Ursache (im Browser Bild für Bild gemessen, `tmp/navigation-aufblitzen/`): Der
+Tab-Navigator lässt auf dem Web jeden schon einmal geöffneten Tab ausgelegt stehen (react-native-screens blendet
+inaktive Seiten nur unter iOS und Android aus), alle auf derselben Ebene unter der aktiven Seite. Solange keine Seite
+gleitet, deckt die aktive alles zu. Während „Verwalten“ oder der Agent hereingleitet (REQ-003, Entscheidung 13), stand
+im noch freien Teil nicht die verlassene Seite, sondern der in der Reihenfolge späteste geöffnete Tab, meist „Liste“.
+Ebenso beim ✕ des Agents, während „Verwalten“ hereingleitet.
+
+- AC-027: Angenommen Handy, „Liste“ war schon offen, ich bin auf „Übersicht“ · Wenn ich „⊞“ (Verwalten), dort „AI
+  Agent“ oder in „AI First“ den Tab „AI Agent“ tippe · Dann gleitet die Seite über die „Übersicht“, und die Liste ist
+  in keinem Bild zu sehen.
+
+Lösung an der Wurzel, ohne Umbau der Routen: Ein Tab der Tab-Leiste (`forStill` in `stack-transition.ts`) wird nur
+gezeichnet, solange er am Wechsel beteiligt ist; ein unbeteiligter Tab steht genau bei ±1 seines Fortschritts und ist
+dann durchsichtig (`opacity` 0). Er bleibt ausgelegt (Scroll-Lage, Bilder) und wird nicht neu gezeichnet. Tabs der
+Tab-Leiste untereinander wechseln weiter sofort; am Desktop ändert sich nichts (keine Übergänge).
+
+Bekannt, unverändert (siehe OFFEN unter Entscheidung 13): Beim Zurück („‹ Übersicht“, ✕ des Agents) liegt die neue
+Seite sofort oben; beim ✕ des Agents verschwindet der Agent sofort, und bis „Verwalten“ von links da ist, steht die
+leere Fläche der App statt der Liste.
+
+Nachweis: e2e `rundgang-seite-gleitet-1204.spec.ts` (drei Fälle, zählt je Bild, ob die Liste sichtbar gezeichnet
+ist) zuerst rot (Liste in 35–36 Bildern je Übergang), dann grün; dazu grün am Handy `rundgang-verwalten`,
+`rundgang-shell`, `rundgang-handy`, `rundgang-wischen-0034`, `rundgang-agent-handy-0075`, AC-034 aus
+`rundgang-agent-rahmen-0069`, am Desktop `rundgang-shell`. Einzelbilder (CDP-Screencast, 390 × 844 mit Touch, hell
+und dunkel; 1440 × 900) vorher und nachher in `tmp/navigation-aufblitzen/`. Nur am iPhone prüfbar: dasselbe in
+Safari der installierten App.
+
+## Nachtrag (04.12.2026): Kalender und Tagesleiste wischen mit Nachbar
+
+Enrico: „Wir können ja auch auf dem Handy im Kalender (Woche, Monat, Jahr) in die nächste Woche/Monat/Jahr wischen →
+können wir auch hier einführen, dass man beim Wischen die nächste/letzte Woche/Monat/Jahr schon sieht? Also dasselbe
+Verhalten wie beim Wischen in Rezepten, in der Übersicht auf den nächsten Tag und so. Ist einfach schöner! Auch hier
+schnell wischen können!“ Dazu (Koordinator, 04.12.): die Tagesleiste der Übersicht wischt ebenso wochenweise.
+
+**REQ-013 — Kalender: Zeitraum wischen mit Nachbar.** Im Raster von Woche, Monat und Jahr (im Jahr nur die zwölf
+Monate, REQ-006) folgt das Raster dem Finger, daneben steht schon die nächste bzw. vorige Woche, der Monat oder das
+Jahr; Loslassen über der Schwelle setzt den neuen Zeitraum fest, darunter federt es zurück. Ein Wisch = ein Zeitraum,
+schnell hintereinander zählt jeder Wisch (REQ-012). Ein gehaltener Eintrag oder eine gezogene Reise (Spec 0016)
+blättert nie, senkrechtes Scrollen bleibt Scrollen. Desktop unverändert (dort kein Wischen). Offline: offline
+vollständig.
+
+- AC-030: Angenommen Handy, Kalender „Woche“ (ebenso „Monat“, „Jahr“) · Wenn ich im Raster sechsmal schnell
+  hintereinander nach links wische · Dann steht die sechste Woche (der sechste Monat, das sechste Jahr) danach da, und
+  die Ansicht bleibt
+- AC-031: Angenommen Handy, Kalender „Monat Dezember“ · Wenn ich im Raster halb nach links wische und halte · Dann
+  steht rechts daneben schon der Januar, und beim Loslassen ist „Januar“ da, die Ansicht bleibt „Monat“
+- AC-032: Angenommen Handy, Kalender „Woche“ · Wenn ich im Raster nach oben wische · Dann scrollt die Seite, die Woche
+  bleibt und kein Nachbar erscheint
+
+**REQ-014 — Übersicht: Tagesleiste wischen mit Nachbar.** Auf dem Handy wechselt Wischen auf der Tagesleiste die
+sieben Tage wie ‹ ›; daneben stehen beim Wischen schon die nächsten bzw. vorigen sieben Tage. Ein Wisch = sieben Tage,
+schnell hintereinander zählt jeder. Der Tag darunter wischt weiter tageweise (REQ-005); keine der beiden Flächen
+nimmt der anderen den Finger. Offline: offline vollständig.
+
+- AC-033: Angenommen Handy, Übersicht „heute“ · Wenn ich auf der Tagesleiste sechsmal schnell nach links wische ·
+  Dann ist der Tag sechs Wochen nach heute gewählt
+- AC-034: Angenommen dasselbe · Wenn ich auf der Tagesleiste halb nach links wische und halte · Dann stehen rechts
+  daneben die nächsten sieben Tage, der Tag darunter zeigt keinen Nachbarn; beim Loslassen ist der Tag eine Woche
+  später gewählt
+
+Entscheidungen:
+
+18. Ein Wisch-Baustein, kein zweiter: Das Raster liegt in einer eigenen `TabSwipeArea` (jetzt aus `packages/ui`
+    exportiert) innerhalb der Wisch-Fläche der Ansichten; die innere nimmt den Finger zuerst (wie vorher
+    `CalendarSwipe`). Ihre drei „Tabs“ sind voriger, gezeigter und nächster Zeitraum (`tabSwipe`, Schlüssel = Beginn
+    des Zeitraums, wie die Tage der Übersicht); der Nachbar ist dasselbe Raster für den Nachbar-Zeitraum, ohne
+    gewählten Tag. `CalendarSwipe` (Blättern ohne Bewegung, 400 ms Sperre nach einem Ziehen) entfällt; ein Ziehen
+    sperrt das Wischen über den `DragContext` wie bei den Ansichten.
+19. Volle Breite: Eine Wisch-Fläche innerhalb der Seite (`TabSwipeArea`, neue Angabe `gutter`) reicht bis an die
+    Bildschirmränder, Inhalt und Nachbar behalten innen den Seitenrand; sonst würde das Raster 16 pt vor dem Rand
+    abgeschnitten.
+20. Scroll-Lage: Ein per Wisch erreichter Zeitraum bleibt in der Scroll-Lage stehen, in der er neben dem Raster stand
+    (Woche und Jahr rollten bisher beim Blättern an den Anfang; sonst spränge die Seite nach dem Festsetzen). ‹ ›,
+    „Heute“ und der Wechsel der Ansicht rollen wie bisher (Spec 0021, REQ-004). Der Nachbar rollt nie
+    (`PeriodPreviewContext`).
+21. Ablageziele im Bild eines Nachbarn melden sich nicht an (`useDropTarget`): im Monat teilen sich Nachbar und Raster
+    die Randwoche, ihr Ziel hätte das der Seite ersetzt und beim Verschwinden mitgenommen.
+22. Tagesleiste: Ein Wisch verschiebt den gewählten Tag um sieben Tage wie ‹ › (gleicher Wochentag); die Leiste zeigt
+    dann den Abschnitt dieses Tages und der Tag darunter folgt. Der Schlüssel der Fläche ist der Beginn des
+    Abschnitts, ein Tageswisch darunter innerhalb des Abschnitts bewegt die Leiste also nicht.
+
+Nachweis:
+
+- Tests rot gezeigt, dann grün: e2e `rundgang-kalender-wischen-0034.spec.ts` (AC-030 vorher rot: Woche 6 Wische →
+  Ansicht „Jahr“, Monat 5 von 6, Jahr 3 von 6; AC-031 vorher rot: kein Nachbar; AC-032 vorher wie nachher grün) und
+  `rundgang-tagesleiste-wischen-0034.spec.ts` (AC-033, AC-034 vorher rot: kein Wischen), beide am Handy gegen den
+  Produktions-Build (`E2E_SKIP_RESET=1`); `tab-swipe-area.test.tsx` (`gutter`), `drag-drop.test.tsx` (Ziel im
+  Nachbarn).
+- Messung (`tmp/kalender-wischen/probe.mjs`, Produktions-Build, Playwright 390 × 844 mit Touch, CPU vierfach
+  gedrosselt, 10 Wische je ~100 ms Bewegung und 60 ms Pause): Woche vorher 10, nachher 10; Monat 10 → 10; Jahr
+  8 → 10; Tagesleiste 0 → 10 Wochen. Ohne Pause zwischen den Wischen: Woche 6 → 10, Monat 8 → 10, Jahr 5 → 10,
+  Tagesleiste 0 → 10. Lange Aufgaben (gedrosselt) Jahr vorher 16 (2,3 s, längste 217 ms), nachher 21 (3,1 s, längste
+  250 ms): zwei Jahresraster gleichzeitig; Woche 5 → 9 (0,3 → 0,7 s).
+- Ziehen eines Eintrags (Lasagne halten, seitlich ziehen, abbrechen): Ziehen läuft, kein Blättern, kein Nachbar, vorher
+  wie nachher. Desktop 1440 × 900 (Übersicht, Woche, Monat, Jahr) und Handy in Ruhe: Bildschirmfotos vorher und nachher
+  pixelgleich.

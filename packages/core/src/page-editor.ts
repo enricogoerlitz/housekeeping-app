@@ -7,6 +7,7 @@ import {
 } from './collection-editor';
 import type { CollectionContent } from './collections';
 import { scaleAmount } from './amounts';
+import { copiedGroupPaths, variantLabel, asOneLevel } from './ingredient-groups';
 import {
   addIngredientRows,
   addMissingIngredientRows,
@@ -25,12 +26,13 @@ import {
   type SectionProblem,
   type StepsDraft,
 } from './recipe-editor';
-import { ingredientsForVariant } from './recipe-variants';
+import { defaultVariantId } from './recipe-variants';
 import { normalizeText } from './text';
 import type {
   Article,
   Course,
   Id,
+  PlanEntryVariant,
   Recipe,
   RecipeKind,
   RecipeLink,
@@ -409,29 +411,73 @@ export function fillPageDraft(
 // ---------- "Aus Rezept übernehmen" (REQ-003) ----------
 
 /**
- * The ingredients of `source` (base and default variant) as copies at the end of the draft, in a
- * group named like the recipe, scaled from its portions to `servings` of the page (AC-010,
- * AC-011). Copies: they never follow later changes of the source. Without ingredients the
- * problem „„Pizzateig“ hat keine Zutaten“ (AC-012).
+ * The ingredients of `source` as copies at the end of the draft, in a group named like the recipe
+ * with the source's groups below it (spec 0077, AC-009), scaled from its portions to `servings` of
+ * the page (AC-010, AC-011). Copies: they never follow later changes of the source and have no
+ * variant. Without ingredients the problem „„Pizzateig“ hat keine Zutaten“ (AC-012).
+ *
+ * `split`: the portions per variant of a source with variants (spec 0077, AC-011 to AC-014), else
+ * all are the default variant's. As on the shopping list the common ingredients come once for the
+ * sum, a variant's own for its portions. Several variants each get a subgroup; a single one other
+ * than the default stands in the group's name.
  */
 export function copyIngredientsFrom(
   draft: IngredientsDraft,
   source: Recipe,
   servings: number,
   newKey: () => string,
+  split?: readonly PlanEntryVariant[],
 ): { draft: IngredientsDraft } | { problem: string } {
-  const ingredients = ingredientsForVariant(source, undefined);
+  const defaultId = defaultVariantId(source);
+  const portionsOf = new Map<Id | undefined, number>(
+    (split ?? [{ variantId: defaultId, portions: servings }]).flatMap((row) =>
+      row.portions > 0 ? [[row.variantId, row.portions]] : [],
+    ),
+  );
+  const total = [...portionsOf.values()].reduce((sum, portions) => sum + portions, 0);
+  if (total === 0) return { problem: 'Wähle mindestens eine Portion' };
+  const chosen = source.variants.filter((variant) => portionsOf.has(variant.id));
+  const several = chosen.length > 1;
+  const single = several ? undefined : chosen[0];
+  const own = (variantId: Id) =>
+    source.ingredients.filter((ingredient) => ingredient.variantId === variantId);
+  const ingredients = several
+    ? [
+        ...source.ingredients.filter((ingredient) => ingredient.variantId === undefined),
+        ...chosen.flatMap((variant) => own(variant.id)),
+      ]
+    : source.ingredients.filter(
+        (ingredient) => ingredient.variantId === undefined || portionsOf.has(ingredient.variantId),
+      );
   if (ingredients.length === 0) return { problem: `„${source.title}“ hat keine Zutaten` };
-  const factor = servings / source.servings;
-  const rows = ingredients.map((ingredient): IngredientRow => ({
+  const subgroupOf = new Map(
+    chosen.map((variant) => [variant.id, asOneLevel(variantLabel(variant.name))]),
+  );
+  const groups = copiedGroupPaths(
+    source.title,
+    ingredients.map((ingredient) =>
+      several && ingredient.variantId !== undefined
+        ? `${subgroupOf.get(ingredient.variantId) ?? ''}/${ingredient.group ?? ''}`
+        : ingredient.group,
+    ),
+    single && single.id !== defaultId ? variantLabel(single.name) : undefined,
+  );
+  const rows = ingredients.map((ingredient, index): IngredientRow => ({
     key: newKey(),
-    amountText: ingredient.amount ? scaleAmount(ingredient.amount, factor).text : '',
+    amountText: ingredient.amount
+      ? scaleAmount(
+          ingredient.amount,
+          (ingredient.variantId === undefined
+            ? total
+            : (portionsOf.get(ingredient.variantId) ?? 0)) / source.servings,
+        ).text
+      : '',
     article: { kind: 'article', articleId: ingredient.articleId },
     shoppingRule: ingredient.shoppingRule,
     shoppingRuleChosen: false,
     shoppingNote: ingredient.shoppingNote ?? '',
     prepNote: ingredient.prepNote ?? '',
-    group: source.title,
+    group: groups[index] ?? '',
   }));
   return { draft: addIngredientRows(draft, rows) };
 }

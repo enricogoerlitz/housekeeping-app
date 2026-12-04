@@ -172,11 +172,12 @@ function AssistantDialog(props: { initialContext: AssistantContext; onClose: () 
         placeholder="Nachricht …"
         value={dictation.shown}
         onChangeText={(text) => {
-          setInput(text);
+          setInput(dictation.edit(text));
           dictation.typed();
         }}
         onSelectionChange={(event) => dictation.select(event.nativeEvent.selection)}
-        editable={!busy && dictation.status === 'idle'}
+        // Spec 0068, Nachtrag 04.12.2026: typing goes on while dictating.
+        editable={!busy}
         returnKeyType="send"
         blurOnSubmit={false}
         onSubmitEditing={dictation.send}

@@ -1,6 +1,6 @@
 import { assignArticleArea, createArea, useAreas } from '@housekeeping/api';
 import { matchSearchOrCreate, type Id } from '@housekeeping/core';
-import { Icon, List, ListRow, SearchOrCreate, Stack, Text } from '@housekeeping/ui';
+import { Icon, List, ListRow, SearchOrCreate, Stack, Text, useFinePointer } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -28,6 +28,9 @@ export function AreaPicker(props: {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | undefined>();
   const newAreaHint = useNewAreaHint();
+  // With a finger the list of areas is what one taps ("Wo liegt Ingwer?" in the store): a cursor
+  // waiting there let the window jump up for a keyboard that never came (like I-18).
+  const finePointer = useFinePointer();
   const result = matchSearchOrCreate(query, areas);
   const name = query.trim();
   const sorted = [...areas].sort((a, b) => a.sort - b.sort);
@@ -60,7 +63,7 @@ export function AreaPicker(props: {
         label="Bereich suchen"
         placeholder="Bereich suchen oder anlegen"
         clearLabel="Suche leeren"
-        autoFocus
+        autoFocus={finePointer}
         hits={result.matches.map((match) => ({ key: match.item.id, title: match.item.name }))}
         onSelect={pick}
         createOptions={result.canCreate ? [{ key: 'area', label: `„${name}“ neu anlegen` }] : []}

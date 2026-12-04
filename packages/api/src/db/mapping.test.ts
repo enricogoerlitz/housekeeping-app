@@ -896,6 +896,17 @@ describe('spec 0013: notification settings, times and reservation in the rows', 
     expect(view('chaos')).toBe('normal');
   });
 
+  it('spec 0069, AC-035: the five views come through, the old two stay', () => {
+    const view = (app_view: unknown) => {
+      const { tables, small } = withSettings([settingsRow({ id: 'ns-enrico', app_view })]);
+      return rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID, { memberId: ENRICO })
+        .notificationSettings?.appView;
+    };
+    expect(view('ai_first_2')).toBe('ai_first_2');
+    expect(view('ai_second_1')).toBe('ai_second_1');
+    expect(view('ai_second_2')).toBe('ai_second_2');
+  });
+
   it('AC-013: only the signed-in member’s row is her settings; without one there are none', () => {
     const { tables, small } = withSettings([
       settingsRow({

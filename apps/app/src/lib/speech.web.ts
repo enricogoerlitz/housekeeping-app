@@ -82,6 +82,8 @@ export async function startSpeech(handlers: SpeechHandlers): Promise<SpeechSessi
     handlers.onError(unreachable ? AI_UNAVAILABLE_MESSAGE : SPEECH_FAILED_MESSAGE);
   };
 
+  // Resolves once the microphone is attached and the service connected (the SDK's `sessionStarted`
+  // comes just before): from here words are heard, the field shows its ring (spec 0075, REQ-022).
   await new Promise<void>((resolve, reject) =>
     recognizer.startContinuousRecognitionAsync(resolve, () => {
       recognizer.close();

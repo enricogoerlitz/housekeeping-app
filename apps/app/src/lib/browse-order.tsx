@@ -40,6 +40,7 @@ export function browseSwipe(
   return {
     ...position,
     key: id,
+    replaces: true,
     preview: preview
       ? (step) => {
           const next = browseNeighbour(order, id, step);

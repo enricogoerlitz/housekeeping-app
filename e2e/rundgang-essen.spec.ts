@@ -156,13 +156,16 @@ test('AC-021 (0001) / AC-003 (0008) / AC-060 (0006): "Neu" → "Rezept" creates 
   await expect(tid(page, 'new-recipe-ai-tab-web')).toHaveAttribute('aria-selected', 'true');
   await tid(page, 'new-recipe-title').fill('Linsen-Dal');
   await tid(page, 'new-recipe-save').click();
+  // Spec 0076, REQ-008: the demo data has one of that name.
+  await tid(page, 'known-entries-create').click();
   await expect(tid(page, 'recipe-title')).toHaveText('Linsen-Dal');
   // Nachklick 27.11., N-03 (replaces AC-060 of spec 0006): without ingredients and steps
   // "Auf die Liste" and "Kochen" are not there.
   await expect(tid(page, 'recipe-to-list')).toHaveCount(0);
   await expect(tid(page, 'start-cooking')).toHaveCount(0);
   await back(page);
-  const cards = tidPrefix(page, 'recipe-card-').and(page.locator('[role="button"]'));
+  // A tile is a link (spec 0074, REQ-005); its heart is the button.
+  const cards = tidPrefix(page, 'recipe-card-').and(page.locator('a[href]'));
   await expect(cards.first()).toContainText('Linsen-Dal');
   // It is the new recipe, not the Linsen-Dal of the demo data.
   expect(await cards.first().getAttribute('data-testid')).not.toBe(card('rec-linsen-dal'));
@@ -333,9 +336,12 @@ test('AC-022 (0008): offline the recipe reads, scales and cooks; writing is grey
   await goOffline(page);
   await nav(page, 'rezepte');
   await tid(page, card('rec-lasagne')).click();
+  // At the top: scrolled to the portions, the bar shows the title in place of the heart (spec 0054,
+  // addendum 03.12.).
+  await expect(tid(page, 'recipe-favorite')).toHaveAttribute('aria-disabled', 'true');
   await tid(page, 'servings-plus').click();
   await expect(tid(page, 'servings-value')).toHaveText('5');
-  for (const id of ['recipe-plan', 'recipe-to-list', 'recipe-edit', 'recipe-favorite']) {
+  for (const id of ['recipe-plan', 'recipe-to-list', 'recipe-edit']) {
     await expect(tid(page, id), id).toHaveAttribute('aria-disabled', 'true');
   }
   await tid(page, 'start-cooking').click();
@@ -396,7 +402,7 @@ test('AC-001 / AC-007 / AC-008 (0009): a new collection, a new recipe while addi
   await back(page);
   await tid(page, 'recipe-search').fill('Raclette');
   await tidPrefix(page, 'recipe-card-')
-    .and(page.locator('[role="button"]'))
+    .and(page.locator('a[href]'))
     .filter({ hasText: 'Raclette-Abend' })
     .click();
   await expect(tid(page, `collection-content-${MANGO}`)).toContainText('Mango-Curry');

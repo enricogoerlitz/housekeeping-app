@@ -244,7 +244,7 @@ export function RecipePhotoStatus(props: { photo: RecipePhotoState }) {
   );
 }
 
-type MoreAction = 'selection' | 'collection' | 'delete';
+type MoreAction = 'selection' | 'import' | 'collection' | 'delete';
 
 /**
  * ⋯ of the recipe and collection page (AC-020): only what the page does not show (spec 0054,
@@ -256,10 +256,20 @@ export function RecipeMoreMenu(props: {
   onDelete: () => void;
   /** Offered for the kind "Rezept" only; a collection never goes into a collection (D15). */
   onAddToCollection?: () => void;
+  /** "Rezept importieren" (link or text) without the edit mode first (spec 0074, REQ-009). */
+  onImport?: () => void;
 }) {
   const online = useOnlineOnly();
   const selection = useSelectionMenuOption('recipe', props.recipe.id);
   const options: MenuOption<MoreAction>[] = selection.option ? [selection.option] : [];
+  if (props.onImport) {
+    options.push({
+      value: 'import',
+      label: 'Rezept importieren',
+      disabled: online.disabled,
+      hint: online.hint,
+    });
+  }
   if (props.recipe.kind === 'recipe' && props.onAddToCollection) {
     options.push({
       value: 'collection',
@@ -278,6 +288,7 @@ export function RecipeMoreMenu(props: {
       options={options}
       onChange={(action) => {
         if (action === 'selection') selection.run();
+        else if (action === 'import') props.onImport?.();
         else if (action === 'collection') props.onAddToCollection?.();
         else props.onDelete();
       }}

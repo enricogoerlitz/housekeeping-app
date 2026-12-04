@@ -2,9 +2,9 @@ import { deleteAgentChat, useAiChats, useMembersById, useToday } from '@housekee
 import { chatMetaLine, type AiChat, type Id } from '@housekeeping/core';
 import {
   EmptyState,
-  IconButton,
   List,
   ListRow,
+  Menu,
   Sheet,
   Stack,
   SwipeToRemove,
@@ -47,26 +47,38 @@ export function HistorySheet(props: {
     }
     props.onOpen(chat.id);
   };
+  // Final walk-through 04.12.: the row goes at once, like every other delete; it comes back with
+  // the hint when the server refuses. After success the synced list no longer has it.
+  const [removing, setRemoving] = useState<ReadonlySet<Id>>(() => new Set());
+  const shown = chats.filter((chat) => !removing.has(chat.id));
   const remove = (chat: AiChat) => {
+    setRemoving((current) => new Set(current).add(chat.id));
     deleteAgentChat(chat.id).then(
       () => props.onDeleted(chat.id),
-      (error: unknown) => toast.show({ message: errorMessage(error) }),
+      (error: unknown) => {
+        setRemoving((current) => {
+          const next = new Set(current);
+          next.delete(chat.id);
+          return next;
+        });
+        toast.show({ message: errorMessage(error) });
+      },
     );
   };
 
   return (
     <Sheet visible size="l" title="Verlauf" onClose={props.onClose} testID="agent-history">
-      {chats.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState
           icon="history"
-          title="Noch keine Recherchen"
-          text="Was ihr den KI-Agent fragt, steht hier – für alle im Haushalt."
+          title="Noch keine Chats"
+          text="Was ihr den AI Agent fragt, steht hier – für alle im Haushalt."
           testID="agent-history-empty"
         />
       ) : (
         <Stack gap={12}>
           <List>
-            {chats.map((chat) => (
+            {shown.map((chat) => (
               <SwipeToRemove
                 key={chat.id}
                 label="Löschen"
@@ -79,14 +91,24 @@ export function HistorySheet(props: {
                   subtitle={chatMetaLine(chat, names, today)}
                   selected={chat.id === props.activeChatId}
                   onPress={() => open(chat)}
+                  // Review 03.12. (DESIGN, Bedienmuster): no bin in the row; swiping and its ⋯ delete.
                   controls={
-                    <IconButton
-                      icon="trash"
-                      label={`„${chat.title}“ löschen`}
-                      disabled={online.disabled}
-                      hint={online.hint}
-                      onPress={() => setAsking(chat)}
-                      testID={`agent-history-${chat.id}-delete`}
+                    <Menu<'delete'>
+                      trigger="icon"
+                      icon="ellipsis"
+                      iconSize={44}
+                      label="Mehr"
+                      accessibilityLabel={`Mehr zu „${chat.title}“`}
+                      options={[
+                        {
+                          value: 'delete',
+                          label: 'Löschen',
+                          disabled: online.disabled,
+                          hint: online.hint,
+                        },
+                      ]}
+                      onChange={() => setAsking(chat)}
+                      testID={`agent-history-${chat.id}-more`}
                     />
                   }
                   testID={`agent-history-${chat.id}`}
@@ -95,7 +117,7 @@ export function HistorySheet(props: {
             ))}
           </List>
           <Text variant="small" color="muted">
-            Die Recherchen gehören dem Haushalt: alle sehen sie und können sie fortsetzen.
+            Die Chats gehören dem Haushalt: alle sehen sie und können sie fortsetzen.
           </Text>
         </Stack>
       )}

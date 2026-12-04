@@ -1,4 +1,5 @@
 import { Image, type ImageSource } from 'expo-image';
+import { linkPress } from './link-press';
 import { markPhotoShown, photoFadeMs } from './photo-fade';
 import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
@@ -517,8 +518,20 @@ export interface MediaCardProps {
    * kicker, or over the photo's bottom left corner when the photo is on top.
    */
   badge?: { label: string; icon?: IconName; tone?: BadgeProps['tone']; testID?: string };
+  /**
+   * A button at the bottom right of a card with the photo on top, beside its press area like
+   * `corner`, e.g. "Rechts öffnen" (spec 0076, REQ-005).
+   */
+  action?: ReactNode;
+  /** The card shown in the column next to the tiles, marked like a row of the list. */
+  selected?: boolean;
+  /** The page it opens: on the web the card is a real link (new tab with Cmd, spec 0074). */
+  href?: string;
   testID?: string;
 }
+
+/** Room for a MediaCard's `action`, less the card's padding. */
+const ACTION_ROOM: ViewStyle = { minHeight: 34, paddingRight: 36 };
 
 /** A card with a picture: recipe tiles, today's meals. */
 export function MediaCard(props: MediaCardProps) {
@@ -575,11 +588,15 @@ export function MediaCard(props: MediaCardProps) {
         <Text variant="caption" color="muted" numberOfLines={2} style={{ marginTop: 2 }}>
           {props.meta}
         </Text>
-      ) : props.meta ? (
-        <View style={{ marginTop: 3 }}>{props.meta}</View>
+      ) : props.meta || props.action ? (
+        // The button at the bottom right stands beside the details, never on the title.
+        <View style={[{ marginTop: 3 }, props.action ? ACTION_ROOM : null]}>{props.meta}</View>
       ) : null}
     </View>
   );
+  const selectedFrame = props.selected
+    ? { borderWidth: 1.5, borderColor: theme.colors.accent }
+    : null;
   // The corner (e.g. a "Route" button or a heart) is never placed inside the pressable card:
   // a button inside a button is invalid on the web and unreachable for screen readers.
   // With a mouse the card's surface sinks while the pointer is on it (spec 0019, AC-007).
@@ -589,7 +606,8 @@ export function MediaCard(props: MediaCardProps) {
         testID={props.testID}
         accessibilityRole="button"
         accessibilityLabel={props.badge ? `${props.title}, ${props.badge.label}` : props.title}
-        onPress={props.onPress}
+        aria-selected={props.selected}
+        {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
         style={(state) => [
           { flex: 1, opacity: state.pressed ? 0.75 : 1, borderRadius: theme.shape.radius.card },
           keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
@@ -606,7 +624,11 @@ export function MediaCard(props: MediaCardProps) {
     return (
       <View style={{ flex: 1 }}>
         {card((hovered) => (
-          <Surface padding={0} sunken={hovered} style={{ overflow: 'hidden', flex: 1 }}>
+          <Surface
+            padding={0}
+            sunken={hovered && !props.selected}
+            style={[{ overflow: 'hidden', flex: 1 }, selectedFrame]}
+          >
             <View>
               {cover({
                 height: props.photoAspectRatio ? undefined : large ? 190 : 122,
@@ -623,6 +645,9 @@ export function MediaCard(props: MediaCardProps) {
         ))}
         {props.corner ? (
           <View style={{ position: 'absolute', top: 8, right: 8 }}>{props.corner}</View>
+        ) : null}
+        {props.action ? (
+          <View style={{ position: 'absolute', bottom: 4, right: 4 }}>{props.action}</View>
         ) : null}
       </View>
     );
@@ -1075,6 +1100,9 @@ export const KIND_ICONS: Record<KindColor, IconName> = {
   chore: 'check',
 };
 
+/** A line narrower than this (a week column below about 1250 px) takes the smaller text. */
+const NARROW_LINE = 100;
+
 export interface KindLineProps {
   kind: KindColor;
   title: string;
@@ -1110,6 +1138,8 @@ export interface KindLineProps {
    * under the tooltip's text, also when nothing is cut off.
    */
   note?: string;
+  /** More to say on hover under the tooltip's text, also when nothing is cut off (spec 0080). */
+  hoverText?: string;
   testID?: string;
 }
 
@@ -1120,17 +1150,20 @@ export interface KindLineProps {
 export function KindLine(props: KindLineProps) {
   const hover = useHover();
   const theme = useTheme();
-  const tooltipText = props.note
-    ? `${props.tooltip ?? props.title}\nNotiz: ${props.note}`
-    : props.tooltip;
-  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, !!props.note);
+  const more = [props.hoverText, props.note ? `Notiz: ${props.note}` : undefined].filter(Boolean);
+  const tooltipText =
+    more.length > 0 ? [props.tooltip ?? props.title, ...more].join('\n') : props.tooltip;
+  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, more.length > 0);
   const compact = props.size === 'compact';
+  // Seven columns at 1100 px: the smaller text and symbol leave room for whole words.
+  const [width, setWidth] = useState(0);
+  const narrow = !compact && width > 0 && width < NARROW_LINE;
   const title = (
     <Text
       ref={onTarget}
-      variant={compact ? 'caption' : props.quiet ? 'small' : 'body'}
+      variant={compact || narrow ? 'caption' : props.quiet ? 'small' : 'body'}
       color={props.quiet || props.struck ? 'muted' : 'text'}
-      numberOfLines={compact ? 1 : 2}
+      numberOfLines={compact ? 1 : 4}
       // Narrow week columns: "Kichererbsen-|Eintopf", never "Kichererbsen|-Eintopf" (N-18).
       wholeWords={!compact}
       hangingHyphens
@@ -1146,12 +1179,13 @@ export function KindLine(props: KindLineProps) {
   );
   const body = (
     <View
+      onLayout={compact ? undefined : (event) => setWidth(event.nativeEvent.layout.width)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: compact ? 5 : 8,
+        gap: compact || narrow ? 5 : 8,
         minHeight: compact ? 22 : 36,
-        paddingLeft: compact ? 5 : 8,
+        paddingLeft: compact || narrow ? 5 : 8,
         paddingRight: 4,
         borderLeftWidth: 3,
         borderLeftColor: theme.colors.kinds[props.kind],
@@ -1164,7 +1198,7 @@ export function KindLine(props: KindLineProps) {
         </Text>
       ) : null}
       {props.leading ?? (
-        <Icon name={KIND_ICONS[props.kind]} size={compact ? 13 : 15} color="muted" />
+        <Icon name={KIND_ICONS[props.kind]} size={compact || narrow ? 13 : 15} color="muted" />
       )}
       {props.detail ? (
         <View style={{ flex: 1, minWidth: 0, paddingVertical: compact ? 1 : 3 }}>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  averageRating,
+  articlesToReview,
   courseLabel,
   filterRecipes,
   ingredientLine,
@@ -25,11 +25,38 @@ import {
 } from './test-fixtures';
 import type { RecipeBook } from './collections';
 import type { Recipe, RecipeIngredient } from './types';
+import { averageRatings } from './visit-ratings';
 
 const recipes = [mangoCurry, bolognese, halloumiPfanne];
 const titles = (list: Recipe[]): string[] => list.map((recipe) => recipe.title);
 const today = '2026-11-20';
 const noCollections: RecipeBook = { recipesById: {}, collectionRecipes: [] };
+
+describe('articlesToReview (spec 0076, REQ-010)', () => {
+  const ingredient = (id: string, articleId: string) => ({ id, articleId });
+  const articles = {
+    neu1: { id: 'neu1', needsReview: true },
+    neu2: { id: 'neu2', needsReview: true },
+    alt: { id: 'alt', needsReview: false },
+  };
+  it('AC-016: the new articles of a recipe once each, in the order of the ingredients', () => {
+    expect(
+      articlesToReview(
+        [
+          ingredient('1', 'neu2'),
+          ingredient('2', 'alt'),
+          ingredient('3', 'neu1'),
+          ingredient('4', 'neu2'),
+          ingredient('5', 'gone'),
+        ],
+        articles,
+      ),
+    ).toEqual(['neu2', 'neu1']);
+  });
+  it('AC-016: none when all are confirmed', () => {
+    expect(articlesToReview([ingredient('1', 'alt')], articles)).toEqual([]);
+  });
+});
 
 describe('searchRecipes', () => {
   it('AC-019: "halumi" finds Halloumi-Pfanne despite the typo', () => {
@@ -179,11 +206,9 @@ describe('sortRecipes', () => {
   });
 
   it('sorts by average rating (unrated last), by count and by title', () => {
-    expect(titles(sortRecipes([c, a, b], 'rating'))).toEqual([
-      'Bratkartoffeln',
-      'Apfelkuchen',
-      'Couscous',
-    ]);
+    expect(
+      titles(sortRecipes([c, a, b], 'rating', averageRatings([a, b, c], [], '2026-12-01'))),
+    ).toEqual(['Bratkartoffeln', 'Apfelkuchen', 'Couscous']);
     expect(titles(sortRecipes([a, c, b], 'count'))).toEqual([
       'Bratkartoffeln',
       'Apfelkuchen',
@@ -205,11 +230,6 @@ describe('sortRecipes', () => {
 });
 
 describe('recipe helpers', () => {
-  it('averages the members’ ratings, undefined when unrated', () => {
-    expect(averageRating({ ...mangoCurry, ratings: { a: 5, b: 4 } })).toBe(4.5);
-    expect(averageRating(mangoCurry)).toBeUndefined();
-  });
-
   it('returns shared steps plus those of the chosen variants', () => {
     expect(stepsForVariants(mangoCurry, ['v-tofu']).map((step) => step.id)).toEqual([
       's-1',

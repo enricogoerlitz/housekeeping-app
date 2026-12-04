@@ -128,7 +128,7 @@ vollständig.
 
 - AC-023: Wenn ich bei „Trattoria Da Enzo“ die Zeile wähle · Dann steht „Besuche“ im Bild mit genau „Dienstag, 3. November 2026“, nicht 28.11. · Wenn ich die Zeile wähle · Dann zeigt der Kalender „KW 45 · 2.–8. Nov“ mit „Trattoria Da Enzo“ am Dienstag.
 - AC-024: Wenn ich bei „Eislaufen“ „Zuletzt: vor 14 Tagen · 1-mal“ und dann „Sonntag, 8. November 2026“ wähle · Dann zeigt der Kalender „KW 45 · 2.–8. Nov“.
-- AC-025: Angenommen „Pho Saigon“ steht nur am 28.11. und am 1.11. als „Nicht gemacht“ · Dann steht „Noch kein Besuch im Plan“ ohne Knopf, der Abschnitt sagt „Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier.“
+- AC-025: Angenommen „Pho Saigon“ steht nur am 28.11. und am 1.11. als „Nicht gemacht“ · Dann steht oben keine Zeile zu Besuchen, nur der Abschnitt sagt „Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier.“ (geändert: Review 03.12., Fund 34; vorher stand oben zusätzlich „Noch kein Besuch im Plan“)
 
 ### Aufbau und Aktivitäten-Seite
 

@@ -3,6 +3,7 @@ import {
   choreDueState,
   choreMemberIds,
   choreNextDate,
+  choreReasons,
   choreTurnLabel,
   daysBetween,
   flexibleProgress,
@@ -68,6 +69,9 @@ export function ChoreRow(props: ChoreRowProps) {
         : props.detailed && asNeeded && chore.lastDoneOn
           ? `zuletzt ${dayWithDate(chore.lastDoneOn, today)}`
           : undefined;
+  // The row's line of a moved chore says its new day itself (review 03.12., findings 4 and 22).
+  const reasons = choreReasons(chore, today, away);
+  const shownDue = reasons.length > 0 && !overdue ? undefined : dueText;
   const memberIds = choreMemberIds(chore, today, away);
   const avatars = away.members.filter((member) => memberIds.includes(member.id));
   // Alternating: only who does it next, read as "dran: Nadja" (spec 0018, AC-016).
@@ -99,15 +103,25 @@ export function ChoreRow(props: ChoreRowProps) {
           <Text variant="small" color="muted">
             {meta}
           </Text>
-          {dueText ? (
+          {shownDue ? (
             <Text
               variant={overdue ? 'smallStrong' : 'small'}
               color={overdue ? 'warn' : 'muted'}
               testID={`chore-${chore.id}-due`}
             >
-              {dueText}
+              {shownDue}
             </Text>
           ) : null}
+          {reasons.map((reason) => (
+            <Text
+              key={reason.key}
+              variant="small"
+              color="muted"
+              testID={`chore-${chore.id}-reason-${reason.key}`}
+            >
+              {reason.line}
+            </Text>
+          ))}
           {flexible && !props.paused ? (
             <DueBar value={progress} label={flexibleBarLabel(progress)} />
           ) : null}

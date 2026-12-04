@@ -22,7 +22,10 @@ export interface RecurringInput {
 
 function checkRule(rule: RecurringRule): void {
   const parsed = SeriesRuleSchema.safeParse(rule);
-  if (!parsed.success || parsed.data.type === 'yearly') throw new Error('Rhythmus ungültig.');
+  // A Dauerposten has no yearly and no "n-ter Wochentag" rhythm (spec 0074, decision 1).
+  if (!parsed.success || parsed.data.type === 'yearly' || parsed.data.type === 'monthlyWeekday') {
+    throw new Error('Rhythmus ungültig.');
+  }
 }
 
 function checkOnePerArticle(articleId: Id, exceptId?: Id): void {

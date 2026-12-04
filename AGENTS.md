@@ -46,14 +46,14 @@ Use `expo install` for anything native so versions match the Expo SDK.
 3. **Tests first, red first.** Show the failing run before writing the implementation.
 4. **Read offline, write online.** The UI reads only from the local cache. Writes go to Supabase
    and are disabled offline — except the store-mode actions and packing (ADR-0008 addendum,
-   ADR-0013). Two reads are online-only: the version check (`/version.json`, `min_app_version`,
-   ADR-0015) and the messages of a KI-Agent chat (its list is cached, ADR-0018). Notices behind
+   ADR-0013). Online-only reads: the version check (`/version.json`, `min_app_version`, ADR-0015),
+   KI-Agent chat messages (list cached, ADR-0018), its search by meaning (ADR-0022). Notices behind
    the bell come from the cache (ADR-0017). See `docs/architecture/sync.md`.
 5. **Every table is tenant-scoped and synced.** `household_id`, Row Level Security, explicit
    grants, a pgTAP isolation test, server-set `updated_at` and a delete trigger — always together.
    Use the `db-change` skill. Reviewed exceptions live in the `private` schema with RLS and no
    grants, are never synced and are reached only through `security definer` functions:
-   server-owned logs such as the AI quota (`ai_usage`) and deletion snapshots (`deletions`).
+   server-owned data such as `ai_usage`, `deletions` and `search_embeddings` (ADR-0022).
 6. **Never read `.env` or secret files.** The Supabase `service_role` key never enters the app.
    Cloud changes go through migrations and the pipeline by default (`10-security.md`).
 7. **Smallest change that fully solves the task.** No speculative abstractions, no unused options.

@@ -307,3 +307,9 @@ Alle: Claude nach Enricos Regel „Empfehlung nehmen“, 22.11.2026.
       Dateien/2492 Tests grün (über den DB-Lock), `pnpm test:integration` 17 grün, e2e
       (`rundgang-uebersicht.spec.ts` neu) nur typgeprüft; `/security-check`: 0 kritisch/hoch, der
       mittlere Befund „ungültiger Vorlauf legt den Takt lahm“ ist behoben; `/ui-verify` in 0028
+- [x] Nachtrag (04.12.2026): Neben „+“, Glocke, ⊞ und Profil brach „Guten Morgen, Enrico (Test)“ am Handy in zwei Zeilen,
+      und Kopf und Tagesleiste rückten beim Blättern um 18 px (AC-009, e2e rot am Morgen). Die Unterzeile bleibt mit
+      `titleOneLine` einzeilig, notfalls mit „…“ (`shell.test.tsx` zuerst rot).
+- [x] Nachtrag (04.12.2026): Rezepte ohne Foto zeigen überall die Kochmütze wie hier auf Übersicht und Kalender, auch
+      unter Erleben, auf der Rezeptseite, in Vorschlägen und im AI Agent; das Besteck bleibt den Restaurants
+      (Entscheidung Enrico, `DESIGN.md` angepasst; `rundgang-rezept-platzhalter-1204.spec.ts` zuerst rot).

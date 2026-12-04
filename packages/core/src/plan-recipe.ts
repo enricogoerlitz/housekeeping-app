@@ -1,4 +1,4 @@
-import { formatPickerDate, weekRangeLabel } from './calendar';
+import { formatPickerDate, monthPickerStart, weekRangeLabel } from './calendar';
 import {
   addDays,
   daysBetween,
@@ -38,6 +38,14 @@ export function weekDays(weekStart: ISODate): { date: ISODate; label: string; de
 /** The week offset (planWeek) of the week that holds `date`: "Anderes Datum …" shows it (AC-054). */
 export function weekOffsetFor(today: ISODate, date: ISODate): number {
   return Math.round(daysBetween(startOfWeek(today), startOfWeek(date)) / 7);
+}
+
+/**
+ * The month "Anderes Datum …" opens with in "Einplanen" (spec 0016, REQ-005): the chosen day's. With
+ * "Ohne Tag vormerken" it is today's, or that of the week paged to.
+ */
+export function planPickerMonth(date: ISODate | null, today: ISODate, offset: number): ISODate {
+  return monthPickerStart(date, offset === 0 ? today : planWeek(today, offset).start);
 }
 
 /**
@@ -97,7 +105,7 @@ export function seriesPlanButtonLabel(rule: SeriesRule, startsOn: ISODate): stri
       ? rule.every === 1
         ? 'Wöchentlich'
         : `Alle ${rule.every} Wochen`
-      : rule.type === 'monthly'
+      : rule.type === 'monthly' || rule.type === 'monthlyWeekday'
         ? 'Monatlich'
         : 'Jährlich';
   return `${rhythm} ab ${weekdayShort(startsOn)} ${formatShortDate(startsOn)} einplanen`;

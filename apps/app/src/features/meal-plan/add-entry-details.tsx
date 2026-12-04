@@ -30,7 +30,7 @@ import { RepeatFields } from '@/features/activities/series-fields';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { KindIcon, recipeRole } from './add-entry-search';
-import { dayLabel } from './labels';
+import { dayLabel, ENTRY_EXAMPLES } from './labels';
 import { CookPicker, EaterPicker, FieldLabel, PortionFields } from './plan-fields';
 import { ReminderBlock, type ReminderForm } from './reminder-block';
 
@@ -102,7 +102,7 @@ export function ZusatzField(props: { state: AddEntryState; dispatch: Dispatch<Ad
       label="Zusatz"
       value={props.state.note}
       onChangeText={(note) => props.dispatch({ type: 'setNote', note })}
-      placeholder="z. B. Hohenschönhausen"
+      placeholder={ENTRY_EXAMPLES[props.state.choice?.kind ?? 'activity'].zusatz}
       maxLength={NOTE_MAX_LENGTH}
       error={props.state.noteError}
       hint="Steht im Kalender in Klammern hinter dem Namen."
@@ -118,7 +118,7 @@ function NotizField(props: { state: AddEntryState; dispatch: Dispatch<AddEntryAc
       label="Notiz"
       value={props.state.notes}
       onChangeText={(notes) => props.dispatch({ type: 'setNotes', notes })}
-      placeholder="z. B. Schuhe leihen"
+      placeholder={ENTRY_EXAMPLES[props.state.choice?.kind ?? 'activity'].notiz}
       maxLength={MAX_ENTRY_NOTES}
       multiline
       hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."

@@ -22,8 +22,8 @@ import { seedIds } from './seed-ids';
 
 // Spec 0003 — the real AI through edge functions (REQ-008) and short links (REQ-009). The edge
 // functions are stubbed with contract-shaped replies (helpers.ts, validated with the core zod
-// schemas), so the normal run never reaches Foundry; the quota and "no Foundry call" parts are
-// pinned by pgTAP (consume_ai_quota) and the edge function tests. One live test runs only with
+// schemas), so the normal run never reaches Foundry; the "no Foundry call" parts are pinned by the
+// edge function tests. One live test runs only with
 // E2E_LIVE_AI=1 (the local stack must have been started with the Foundry values loaded).
 
 only('phone');
@@ -84,17 +84,17 @@ test('AC-029: the AI does not answer; "Der Assistent ist gerade nicht erreichbar
   expect(await recipeServings(MANGO)).toBe(4);
 });
 
-test('AC-030: the quota is used up; "Für heute ist das KI-Kontingent aufgebraucht"', async ({
+test('0075 AC-043: too many requests at Azure; "gerade ausgelastet", no daily limit', async ({
   page,
   allowConsoleError,
 }) => {
   needsAi();
   allowConsoleError(/^Failed to load resource: the server responded with a status of 429/);
-  await page.route('**/functions/v1/ai-assistant', (route) => fulfilError(route, 'quota_exceeded'));
+  await page.route('**/functions/v1/ai-assistant', (route) => fulfilError(route, 'ai_overloaded'));
   await open(page, `/rezept/${MANGO}`);
   await askAssistant(page, VEGAN);
   await expect(tid(page, 'assistant-answer')).toHaveText(
-    'Für heute ist das KI-Kontingent aufgebraucht',
+    'Der KI-Dienst ist gerade ausgelastet – versuch es gleich noch einmal',
   );
   expect(await recipeServings(MANGO)).toBe(4);
 });
@@ -248,6 +248,7 @@ test('AC-032: a link that does not lead to Google Maps: "Das ist kein Karten-Lin
   await expect(tid(page, 'restaurant-link-error')).toHaveText('Das ist kein Karten-Link');
   await expect(tid(page, 'restaurant-sheet')).toBeVisible();
   await tid(page, 'restaurant-sheet-close').click();
+  await tid(page, 'confirm-discard-confirm').click();
   await expect(tid(page, 'restaurant-count')).toHaveText(count);
   await expect(tidPrefix(page, 'restaurant-').filter({ hasText: 'Umleitung' })).toHaveCount(0);
 });
@@ -264,5 +265,4 @@ test('live: the real assistant answers about Mango-Curry (E2E_LIVE_AI=1 only)', 
   await askAssistant(page, 'Wie viele Portionen hat das Rezept?');
   await expect(tid(page, 'assistant-answer')).toBeVisible({ timeout: 60_000 });
   await expect(tid(page, 'assistant-answer')).not.toContainText('nicht erreichbar');
-  await expect(tid(page, 'assistant-answer')).not.toContainText('Kontingent');
 });

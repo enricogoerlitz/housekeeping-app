@@ -21,6 +21,7 @@ import {
   Button,
   ChoiceChips,
   Chip,
+  focusAfterChange,
   Icon,
   IconButton,
   List,
@@ -38,8 +39,8 @@ import {
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Fragment, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -49,6 +50,8 @@ import { AreaPicker } from '@/features/stores/area-picker';
 
 import { DIET_OPTIONS, RULE_OPTIONS, type RuleChoice } from './labels';
 import { errorMessage } from '@/features/shell/error-message';
+
+const EDIT_TITLE = 'Artikel bearbeiten';
 
 const FAILED = 'Das hat nicht geklappt.';
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -74,7 +77,11 @@ function FieldLabel(props: { children: string }) {
 }
 
 /** "Zusammenführen mit …": the other articles of the household; the article itself never shows. */
-function MergeStep(props: { article: Article; onPick: (targetId: Id) => void }) {
+function MergeStep(props: {
+  article: Article;
+  onPick: (targetId: Id) => void;
+  inputRef: Ref<ComponentRef<typeof TextInput>>;
+}) {
   const articles = useArticles();
   const areas = useAreas();
   const [query, setQuery] = useState('');
@@ -92,7 +99,7 @@ function MergeStep(props: { article: Article; onPick: (targetId: Id) => void }) 
         label="Artikel suchen"
         placeholder="Artikel suchen …"
         clearLabel="Suche leeren"
-        autoFocus
+        inputRef={props.inputRef}
         hits={hits.map((match) => ({
           key: match.item.id,
           title: match.item.name,
@@ -144,6 +151,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const recurring = recurringItems.find((item) => item.articleId === props.articleId);
 
   const [step, setStep] = useState<Step>('main');
+  const mergeField = useRef<ComponentRef<typeof TextInput>>(null);
   // Every opening of "Regelmäßig kaufen" starts from what is stored (useRecurringForm `session`).
   const [recurringSession, setRecurringSession] = useState(0);
   const recurringForm = useRecurringForm({
@@ -159,8 +167,20 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // "Prüfen" in a recipe leads to the next article in the same window (spec 0076, REQ-010).
+  const [openedFor, setOpenedFor] = useState(props.articleId);
+  if (openedFor !== props.articleId) {
+    setOpenedFor(props.articleId);
+    setStep('main');
+    setRecurringSession((session) => session + 1);
+    setName(article?.name ?? '');
+    setShownName(article?.name ?? '');
+    setSynonym('');
+    setSynonymError(undefined);
+    setError(undefined);
+  }
 
-  if (!article) return { title: 'Artikel bearbeiten', body: null, footer: null };
+  if (!article) return { title: EDIT_TITLE, body: null, footer: null };
 
   const write = (action: () => void): boolean => {
     try {
@@ -287,6 +307,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
       body: (
         <MergeStep
           article={article}
+          inputRef={mergeField}
           onPick={(targetId) => {
             setStep('main');
             props.onMerge(targetId);
@@ -538,7 +559,13 @@ export function useArticleEditor(props: ArticleEditorProps): {
             variant="secondary"
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => setStep('merge')}
+            // The search takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+            onPress={() =>
+              focusAfterChange(
+                () => setStep('merge'),
+                () => mergeField.current,
+              )
+            }
             testID="article-merge"
           />
           <Button
@@ -567,7 +594,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     testID: 'article-done',
   };
   return {
-    title: 'Artikel bearbeiten',
+    title: EDIT_TITLE,
     body,
     footer: (
       <Row gap={10} style={{ justifyContent: 'flex-end' }}>
@@ -579,19 +606,26 @@ export function useArticleEditor(props: ArticleEditorProps): {
 }
 
 /** "Artikel bearbeiten" on phones: a medium window (AC-028). */
-export function ArticleSheet(props: ArticleEditorProps & { visible: boolean }) {
+export function ArticleSheet(
+  props: ArticleEditorProps & {
+    visible: boolean;
+    /** In place of "Artikel bearbeiten" while several are checked: "Artikel 1 von 3". */
+    title?: string;
+  },
+) {
   const editor = useArticleEditor(props);
   return (
     <Sheet
       visible={props.visible}
       size="m"
-      title={editor.title}
+      title={(editor.title === EDIT_TITLE && props.title) || editor.title}
       onClose={props.onClose}
       footer={editor.actions ? editor.windowFooter : editor.footer}
       actions={editor.actions}
       testID="article-sheet"
     >
-      {editor.body}
+      {/* Fresh fields for the next article: its switch does not slide over from the last one. */}
+      <Fragment key={props.articleId}>{editor.body}</Fragment>
     </Sheet>
   );
 }

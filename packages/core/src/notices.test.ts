@@ -256,6 +256,15 @@ describe('dueNotices — trips and order', () => {
     ).toEqual([]);
   });
 
+  it('REQ-002 (0080): a holiday keeps every notice', () => {
+    const trips = [{ ...trip('t-1', [enrico.id], today, '2026-11-22'), kind: 'holiday' as const }];
+    const notices = (away: NoticeInput['away']) =>
+      shown({ entries: [pizza, eisMorgen], chores: [muell], now: '20:00', away });
+    expect(notices({ members: [enrico, nadja], trips })).toEqual(
+      notices({ members: [enrico, nadja], trips: [] }),
+    );
+  });
+
   it('AC-012: away only tomorrow: the activity and the reminder of tomorrow are missing', () => {
     const trips = [trip('t-1', [enrico.id], tomorrow, '2026-11-22')];
     const away = { members: [enrico, nadja], trips };

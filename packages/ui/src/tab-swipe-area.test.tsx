@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { reducedMotion } from '../test/mocks/reanimated';
+import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { pointer } from '../test/setup';
-import { Button } from './controls';
+import { Button, Stars } from './controls';
 import { DragContext } from './drag-context';
 import type { DragController } from './drag-controller';
 import { Text } from './primitives';
@@ -196,6 +196,32 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
+  it('spec 0079: dragging along the stars rates and never changes the tab ("Wie war’s?")', () => {
+    const onStep = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, onStep }}>
+        <Stars value={0} onChange={onChange} label="Deine Bewertung" testID="stars" />
+      </TabSwipeArea>,
+    );
+    const star = screen.getByTestId('stars-1');
+    drag(star, RIGHT);
+    expect(onStep).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0]).toBeGreaterThan(1);
+  });
+
+  it('stars that cannot be changed (offline) leave the swipe alone', () => {
+    const onStep = vi.fn();
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, onStep }}>
+        <Stars value={3} onChange={() => undefined} disabled label="Deine Bewertung" />
+      </TabSwipeArea>,
+    );
+    drag(screen.getByRole('slider'), LEFT);
+    expect(onStep).toHaveBeenCalledWith(1);
+  });
+
   it('AC-013/AC-014 (spec 0034): a swipe area inside pages, the room around it changes the tab', () => {
     const onStep = vi.fn();
     const onPage = vi.fn();
@@ -353,7 +379,7 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
   // "Rezepte" with "Restaurants" to its right; the drag stays down until `release`.
   function renderPreview(index = 0, count = 2) {
     const onStep = vi.fn();
-    const preview = vi.fn((step: -1 | 1) => (
+    const preview = vi.fn((step: number) => (
       <Text>{step === 1 ? 'Restaurants-Liste' : 'Davor-Liste'}</Text>
     ));
     const view = render(
@@ -396,6 +422,23 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(preview).not.toHaveBeenCalledWith(-1);
     // A picture only: not read out and not touched.
     expect(neighbour()?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {
+    const onStep = vi.fn();
+    const preview = vi.fn(() => <Text>Dezember</Text>);
+    render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: 'November', onStep, preview }} gutter={16}>
+        <Text>November</Text>
+      </TabSwipeArea>,
+    );
+    hold(screen.getByText('November'), HALF);
+    let moving: HTMLElement | null = screen.getByText('November');
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    expect(moving?.style.paddingLeft).toBe('16px');
+    expect(moving?.parentElement?.style.marginLeft).toBe('-16px');
+    expect(neighbour()?.style.paddingLeft).toBe('16px');
+    expect(screen.getByText('Dezember')).toBeTruthy();
   });
 
   it('AC-015: the neighbour is drawn only once a swipe takes the finger', () => {
@@ -449,7 +492,7 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
   it('spec 0071, REQ-010: days around the shown one (same index): the new day shows, nothing springs back', () => {
     vi.useFakeTimers();
     const onStep = vi.fn();
-    const preview = vi.fn((step: -1 | 1) => <Text>{step === 1 ? 'Montag-Liste' : 'Samstag'}</Text>);
+    const preview = vi.fn((step: number) => <Text>{step === 1 ? 'Montag-Liste' : 'Samstag'}</Text>);
     const { rerender } = render(
       <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-11-29', onStep, preview }}>
         <Button label="Sonntag-Liste" onPress={() => undefined} />
@@ -478,6 +521,100 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(screen.queryByTestId('tab-swipe-preview-previous')).toBeNull();
     hold(screen.getByText('Montag-Seite'), HALF);
     expect(preview).toHaveBeenLastCalledWith(1);
+  });
+
+  describe('swiping quickly one after the other (spec 0034, Nachtrag 04.12.2026)', () => {
+    // The overview's days: always the middle of three, the key names the shown day.
+    function renderDays() {
+      const onStep = vi.fn();
+      const preview = vi.fn((step: number) => <Text>{step === 1 ? 'Danach' : 'Davor'}</Text>);
+      const days = (key: string) => (
+        <TabSwipeArea swipe={{ index: 1, count: 3, key, onStep, preview }}>
+          <Text>{key}</Text>
+        </TabSwipeArea>
+      );
+      const view = render(days('Tag 1'));
+      return { ...view, onStep, days };
+    }
+
+    it('AC-028: a new finger while the page still glides into place counts that page at once', () => {
+      heldAnimations.on = true;
+      const { onStep, rerender, days } = renderDays();
+      hold(screen.getByText('Tag 1'), HALF);
+      mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+      // Still gliding: not reported yet.
+      expect(onStep).not.toHaveBeenCalled();
+      hold(screen.getByText('Tag 1'), HALF);
+      expect(onStep).toHaveBeenCalledTimes(1);
+      expect(onStep).toHaveBeenCalledWith(1);
+      // The new day arrives under the finger where its preview stood, one width to the right of
+      // the old day, without a jump (the mock's styles follow on the next render).
+      rerender(days('Tag 1'));
+      const before = shift(screen.getByText('Tag 1'));
+      expect(before).toBeLessThan(-390);
+      rerender(days('Tag 2'));
+      rerender(days('Tag 2'));
+      expect(shift(screen.getByText('Tag 2'))).toBe(before + 390);
+      mouse(screen.getByText('Tag 2'), 'mouseup', 105, 300);
+      finishAnimations();
+      expect(onStep).toHaveBeenCalledTimes(2);
+      expect(onStep).toHaveBeenLastCalledWith(1);
+    });
+
+    it('AC-028: a finger beside the gliding content (on the neighbour, which takes no touch) swipes', () => {
+      heldAnimations.on = true;
+      const { onStep } = renderDays();
+      hold(screen.getByText('Tag 1'), HALF);
+      mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+      // The finger lands where the content stood: on the area that stays, not on what moves.
+      let moving: HTMLElement | null = screen.getByText('Tag 1');
+      while (moving && !moving.style.transform) moving = moving.parentElement;
+      const area = moving?.parentElement;
+      if (!area) throw new Error('no swipe area');
+      hold(area, HALF);
+      expect(onStep).toHaveBeenCalledTimes(1);
+    });
+
+    it('AC-029: on a page another one replaces, quick swipes move along its neighbours, then open the last', () => {
+      heldAnimations.on = true;
+      const onStep = vi.fn();
+      const preview = vi.fn((step: number) => <Text>{`Rezept ${step}`}</Text>);
+      render(
+        <TabSwipeArea swipe={{ index: 0, count: 5, key: 'A', replaces: true, onStep, preview }}>
+          <Text>Rezept A</Text>
+        </TabSwipeArea>,
+      );
+      hold(screen.getByText('Rezept A'), HALF);
+      mouse(screen.getByText('Rezept A'), 'mouseup', 105, 300);
+      // The one after is drawn while the first glides in.
+      expect(preview).toHaveBeenCalledWith(2);
+      hold(screen.getByText('Rezept A'), HALF);
+      // Opening the next page now would take it from under the finger.
+      expect(onStep).not.toHaveBeenCalled();
+      mouse(screen.getByText('Rezept A'), 'mouseup', 105, 300);
+      expect(onStep).not.toHaveBeenCalled();
+      // Standing still, with no finger on it: the second recipe after A opens.
+      finishAnimations();
+      expect(onStep).toHaveBeenCalledTimes(1);
+      expect(onStep).toHaveBeenCalledWith(2);
+    });
+
+    it('AC-028: a release before the new page shows is decided once it shows', () => {
+      heldAnimations.on = true;
+      const { onStep, rerender, days } = renderDays();
+      hold(screen.getByText('Tag 1'), HALF);
+      mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+      hold(screen.getByText('Tag 1'), HALF);
+      mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+      // The first page is reported, its day not drawn yet: the second swipe waits for it.
+      expect(onStep).toHaveBeenCalledTimes(1);
+      rerender(days('Tag 2'));
+      finishAnimations();
+      expect(onStep).toHaveBeenCalledTimes(2);
+      rerender(days('Tag 3'));
+      rerender(days('Tag 3'));
+      expect(shift(screen.getByText('Tag 3'))).toBe(0);
+    });
   });
 
   it('AC-015: with reduced motion nothing slides, so no neighbour is drawn', () => {

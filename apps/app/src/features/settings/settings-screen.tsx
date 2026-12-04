@@ -26,16 +26,16 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { SearchIndexSettings } from '@/features/ai-agent/search-index';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { ownAppVersion } from '@/lib/app-version';
 import { features } from '@/lib/features';
-import { usePageParams } from '@/lib/url-state';
+import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
 import { ProfileSheet } from './profile-sheet';
@@ -57,6 +57,9 @@ const SLUG_OF_SECTION = {
   ai: 'ki',
 } as const satisfies Record<SettingsSection, keyof typeof SECTION_OF_SLUG>;
 
+/** Spec 0078: the section is there for the agent's search too; the switches only with `ai`. */
+const hasAiSection = features.ai || features.aiAgent;
+
 const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: 'Profil',
   appearance: 'Darstellung',
@@ -70,7 +73,6 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
  * "Benachrichtigungen" is gone with Web Push; notices live behind the bell.
  */
 export function SettingsScreen() {
-  const router = useRouter();
   const { isPhone } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
@@ -78,21 +80,22 @@ export function SettingsScreen() {
   const setChosen = (next: SettingsSection) =>
     address.replace({ abschnitt: next === 'profile' ? undefined : SLUG_OF_SECTION[next] });
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const header = <ScreenHeader title="Einstellungen" onBack={back} />;
+  // Named like every other page, back where it was opened from (review 03.12., finding 44).
+  const back = useOpenerBack('verwalten');
+  const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
 
   if (isPhone) {
     return (
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut />
         <AppearanceSection />
-        {features.ai ? <AiSection /> : null}
+        {hasAiSection ? <AiSection /> : null}
         <VersionLine />
       </Screen>
     );
   }
 
-  const sections: SettingsSection[] = features.ai
+  const sections: SettingsSection[] = hasAiSection
     ? ['profile', 'appearance', 'ai']
     : ['profile', 'appearance'];
   return (
@@ -255,7 +258,13 @@ function SyncLine() {
   // The status reads in grey; only "Jetzt abgleichen" is the link (review 0003, B-13).
   return (
     <View
-      style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}
+      style={{
+        maxWidth: '100%',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: 6,
+      }}
       testID="sync-row"
     >
       <Text variant="small" color="muted" testID="sync-status">
@@ -300,16 +309,16 @@ function ViewChoice() {
         disabled={online.disabled}
         hint={online.hint}
         options={[
-          { value: 'normal', label: 'Normal' },
-          { value: 'ai_first', label: 'KI zuerst' },
+          { value: 'normal', label: 'Standard' },
+          { value: 'ai_first', label: 'AI First 1' },
+          { value: 'ai_first_2', label: 'AI First 2' },
+          { value: 'ai_second_1', label: 'AI Second 1' },
+          { value: 'ai_second_2', label: 'AI Second 2' },
         ]}
         testID="app-view"
       />
       <Text variant="small" color="muted" testID="app-view-hint">
-        {view === 'ai_first'
-          ? '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.'
-          : '„AI Agent“ erreichst du über ⊞ Verwalten und über ✨ auf den Seiten.'}{' '}
-        Gilt nur für dich.
+        {VIEW_HINTS[view]} Gilt nur für dich.
       </Text>
       {online.disabled && online.hint ? (
         <Text variant="small" color="warn" testID="app-view-offline">
@@ -319,6 +328,15 @@ function ViewChoice() {
     </Stack>
   );
 }
+
+// Spec 0069, REQ-004/REQ-010: what each view puts where.
+const VIEW_HINTS: Record<AppView, string> = {
+  normal: '„AI Agent“ erreichst du über ⊞ Verwalten.',
+  ai_first: '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_first_2: '„AI Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
+  ai_second_1: '„AI Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
+};
 
 function AppearanceSection() {
   const settings = useSettings();
@@ -347,29 +365,38 @@ function AppearanceSection() {
 }
 
 function AiSection() {
-  const settings = useSettings();
   return (
     <Section title="KI" testID="settings-ai">
       <Stack gap={4}>
-        <SwitchRow
-          label="KI-Suche in Rezepten"
-          description="Versteht Suchen wie „was Schnelles mit Tofu“."
-          value={settings.aiSearch}
-          onValueChange={(aiSearch) => settings.update({ aiSearch })}
-          testID="setting-ai-search"
-        />
-        <SwitchRow
-          label="KI-Hilfe beim Anlegen"
-          description="Schlägt beim Anlegen von Rezepten und Artikeln Werte vor."
-          value={settings.aiAssist}
-          onValueChange={(aiAssist) => settings.update({ aiAssist })}
-          testID="setting-ai-assist"
-        />
-        <Text variant="small" color="muted">
-          Wird nur auf diesem Gerät gespeichert. Die KI arbeitet nur, wenn du sie einschaltest oder
-          fragst.
-        </Text>
+        {features.aiAgent ? <SearchIndexSettings /> : null}
+        {features.ai ? <AiSwitches /> : null}
       </Stack>
     </Section>
+  );
+}
+
+function AiSwitches() {
+  const settings = useSettings();
+  return (
+    <>
+      <SwitchRow
+        label="KI-Suche in Rezepten"
+        description="Versteht Suchen wie „was Schnelles mit Tofu“."
+        value={settings.aiSearch}
+        onValueChange={(aiSearch) => settings.update({ aiSearch })}
+        testID="setting-ai-search"
+      />
+      <SwitchRow
+        label="KI-Hilfe beim Anlegen"
+        description="Schlägt beim Anlegen von Rezepten und Artikeln Werte vor."
+        value={settings.aiAssist}
+        onValueChange={(aiAssist) => settings.update({ aiAssist })}
+        testID="setting-ai-assist"
+      />
+      <Text variant="small" color="muted">
+        Wird nur auf diesem Gerät gespeichert. Die KI arbeitet nur, wenn du sie einschaltest oder
+        fragst.
+      </Text>
+    </>
   );
 }

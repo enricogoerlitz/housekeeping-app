@@ -269,19 +269,22 @@ test('AC-004: "Aktivitäten" lists Eislaufen and Bouldern with picture, name and
   await expect(tid(page, `activity-${BOULDERN}`)).toBeVisible({ timeout: 30_000 });
 });
 
-test('AC-005: the household "Test" shows "Noch keine Aktivitäten" with "Aktivität anlegen"', async ({
+test('AC-005: the household "Test" shows "Noch keine Aktivitäten"; "Aktivität anlegen" stands once, in the head', async ({
   page,
 }) => {
   await open(page, '/');
   await switchHousehold(page, seedIds['hh-test']);
   await openActivities(page);
   await expect(tid(page, 'activities-empty')).toContainText('Noch keine Aktivitäten');
-  await expect(tid(page, 'activity-add')).toHaveText('Aktivität anlegen');
+  // On phones the head has only "+", the text names it (spec 0054, addendum 03.12.).
+  await expect(tid(page, 'activities-empty')).toContainText('Mit „+“ oben');
+  await expect(tid(page, 'activity-add')).toHaveAccessibleName('Aktivität anlegen');
+  await expect(tid(page, 'activities-empty').getByRole('button')).toHaveCount(0);
 });
 
 // ---------- REQ-006: what was done ----------
 
-test('AC-016: Bouldern shows "Zuletzt: vor 12 Tagen · 3-mal" and the three past days in "Verlauf"', async ({
+test('AC-016: Bouldern shows "Zuletzt: vor 12 Tagen · 3-mal" and the three past days in "Besuche"', async ({
   page,
 }) => {
   await open(page, '/aktivitaeten');
@@ -317,6 +320,9 @@ test('AC-006: a Google Maps link fills in the place with coordinates; the name s
   await expect(tid(page, 'activity-name')).toHaveValue('');
   await tid(page, 'activity-name').fill(name);
   await tid(page, 'activity-save').click();
+  // Spec 0076, REQ-008: the household has an "Eislaufen" already.
+  await expect(tid(page, 'known-entries')).toContainText('Eislaufen');
+  await tid(page, 'known-entries-create').click();
 
   await expect(tid(page, 'activity-title')).toHaveText(name);
   await expect(tid(page, 'activity-place')).toContainText('Eisstadion Hohenschönhausen');
@@ -675,10 +681,7 @@ test('AC-020: Nadja rates Bouldern 4 stars and favours it; Enrico sees her ratin
   await tid(nadja.page, 'activity-favorite').click();
   await expect(tid(nadja.page, 'activity-favorite')).toHaveAttribute('aria-pressed', 'true');
   await nadja.page.goto('/aktivitaeten');
-  await expect(tid(nadja.page, `activity-${BOULDERN}-stars`)).toHaveAttribute(
-    'aria-label',
-    '4 von 5 Sternen',
-  );
+  await expect(tid(nadja.page, `activity-${BOULDERN}-stars`)).toHaveText('4,0');
   await expect(tid(nadja.page, `activity-${BOULDERN}-favorite`)).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -689,7 +692,8 @@ test('AC-020: Nadja rates Bouldern 4 stars and favours it; Enrico sees her ratin
   await open(page, '/aktivitaeten');
   await expect(tid(page, `activity-${BOULDERN}`)).toBeVisible();
   await expect(tid(page, `activity-${BOULDERN}-favorite`)).toHaveAttribute('aria-pressed', 'false');
-  await expect(tid(page, `activity-${BOULDERN}-stars`)).toHaveCount(0);
+  // Spec 0079, REQ-003: the list shows the household average, also without a rating of his own.
+  await expect(tid(page, `activity-${BOULDERN}-stars`)).toHaveText('4,0', SYNC);
   await tid(page, `activity-${BOULDERN}`).click();
   // Spec 0031, AC-086: the ratings as on a recipe, "Du" once and Nadja's stars to look at.
   const ratings = tid(page, 'activity-stars-all');
@@ -785,6 +789,9 @@ test('AC-022: a new recipe and a new restaurant from a map link, created on Sund
 
   // A short link, resolved by the (stubbed) edge function before saving.
   await tid(page, `add-${SUNDAY}`).click();
+  // On phones "Neu" of "Alle" comes with the first letter (review 03.12., finding 18); a place
+  // from a link has no name to type, so its tab offers "als Restaurant anlegen".
+  await tid(page, 'add-entry-tab-restaurants').click();
   await tid(page, 'add-entry-new-restaurant').click();
   await tid(page, 'restaurant-link').fill(`https://maps.app.goo.gl/${unique()}`);
   await expect(tid(page, 'restaurant-link-short')).toBeVisible();

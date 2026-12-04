@@ -9,7 +9,8 @@ import {
 import {
   packingProgress,
   parseTripPeriod,
-  stripeText,
+  stripeHasPackingList,
+  stripeLabel,
   tripDateTile,
   tripListSections,
   tripPeriodLabel,
@@ -33,8 +34,10 @@ import {
   Row,
   Section,
   Text,
+  useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
+import { Fragment } from 'react';
 import { View } from 'react-native';
 
 import { stripeWho } from '@/features/calendar/calendar-data';
@@ -49,7 +52,7 @@ import { TripWindowHost, useTripWindow } from './trip-window';
 const ALL_PERIODS = 'alle';
 
 /**
- * "Reisen" (spec 0010, AC-037; spec 0030, REQ-003), from "Verwalten":
+ * "Urlaub & Reisen" (spec 0010, AC-037; spec 0030, REQ-003; spec 0080), from "Verwalten":
  * "Kommend" earliest first, then "Vergangen" newest first, each under the months the trips start
  * in; the menu "Zeitraum" filters by year or month (`zeitraum` in the address). One row per trip
  * with a date tile in the stripe's colour, hatched for a draft. A tap opens the trip window over
@@ -63,6 +66,7 @@ export function TripsScreen() {
   const listBags = usePackingListBags();
   const items = usePackingItems();
   const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
   const tripWindow = useTripWindow('reisen');
   const address = usePageParams('reisen');
   // "‹ Verwalten", or the page it was opened from with `von` (spec 0031, REQ-036).
@@ -72,6 +76,16 @@ export function TripsScreen() {
   const stripes = tripStripes(trips, members);
   const period = parseTripPeriod(address.params.zeitraum);
   const sections = tripListSections(stripes, today, period);
+  // Without anything to come, "Kommend" says so in its place: after "Aktuell", before the past.
+  const nothingUpcomingAt =
+    period === undefined && !sections.some((section) => section.key === 'upcoming')
+      ? sections.filter((section) => section.key === 'current').length
+      : -1;
+  const noUpcoming = (
+    <Section title="Kommend" testID="trips-upcoming">
+      <Text color="muted">Nichts geplant.</Text>
+    </Section>
+  );
   const periodOptions = tripPeriodOptions(stripes);
   const choosePeriod = (value: string) =>
     address.replace({ zeitraum: value === ALL_PERIODS ? undefined : value });
@@ -82,21 +96,23 @@ export function TripsScreen() {
       listBags.filter((bag) => bag.tripId === stripe.tripId).map((bag) => bag.id),
     );
     const progress =
-      own.size > 0 ? packingProgress(items.filter((item) => own.has(item.listBagId))) : undefined;
+      own.size > 0 && stripeHasPackingList(stripe, listBags)
+        ? packingProgress(items.filter((item) => own.has(item.listBagId)))
+        : undefined;
     return (
       <ListRow
         key={stripe.key}
         testID={`trip-${stripe.tripId}`}
         title={
           <Row gap={8} align="center" wrap>
-            <Text variant="rowTitle">{stripeText(stripe)}</Text>
+            <Text variant="rowTitle">{stripeLabel(stripe)}</Text>
             {stripe.draft ? (
               <Badge label="Entwurf" icon="pencil" testID={`trip-${stripe.tripId}-draft`} />
             ) : null}
           </Row>
         }
         accessibilityLabel={[
-          stripeText(stripe),
+          stripeLabel(stripe),
           stripe.draft ? 'Entwurf' : undefined,
           tripRowDetail(stripe, who),
         ]
@@ -131,12 +147,12 @@ export function TripsScreen() {
       clearFab={false}
       header={
         <ScreenHeader
-          title="Reisen"
+          title="Urlaub & Reisen"
           backLabel={back.label}
           onBack={back.back}
           right={
             <CreateButton
-              label="Reise eintragen"
+              label="Eintragen"
               disabled={online.disabled}
               hint={online.hint}
               onPress={() => address.open({ fenster: 'neu-reise' })}
@@ -154,19 +170,10 @@ export function TripsScreen() {
       {stripes.length === 0 ? (
         <EmptyState
           icon="calendar-off"
-          title="Noch keine Reisen"
-          text="Tragt Urlaub oder Dienstreisen ein, auch im Kalender durch Ziehen über die Tage."
+          title="Noch nichts eingetragen"
+          text={`Tragt Reisen und Urlaub zu Hause ein, auch im Kalender durch Ziehen über die Tage.${isPhone ? ' Mit „+“ oben trägst du etwas ein.' : ''}`}
           testID="trips-empty"
-        >
-          <Button
-            label="Reise eintragen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={() => address.open({ fenster: 'neu-reise' })}
-            testID="trips-empty-new"
-          />
-        </EmptyState>
+        />
       ) : (
         <>
           <View style={{ alignItems: 'flex-start', marginBottom: 16 }}>
@@ -186,7 +193,7 @@ export function TripsScreen() {
           {sections.length === 0 ? (
             <EmptyState
               icon="calendar-off"
-              title="Keine Reisen in diesem Zeitraum."
+              title="Nichts in diesem Zeitraum."
               testID="trips-period-empty"
             >
               <Button
@@ -197,27 +204,23 @@ export function TripsScreen() {
               />
             </EmptyState>
           ) : null}
-          {period === undefined && !sections.some((section) => section.key === 'upcoming') ? (
-            <Section title="Kommend" testID="trips-upcoming">
-              <Text color="muted">Nichts geplant.</Text>
-            </Section>
-          ) : null}
-          {sections.map((section) => (
-            <Section
-              key={section.key}
-              title={section.title}
-              testID={section.key === 'upcoming' ? 'trips-upcoming' : 'trips-past'}
-            >
-              {section.months.map((month) => (
-                <View key={month.key} testID={`trips-month-${month.key}`}>
-                  <GroupLabel>{month.title}</GroupLabel>
-                  <List testID={section.key === 'upcoming' ? `trips-list-${month.key}` : undefined}>
-                    {month.stripes.map(row)}
-                  </List>
-                </View>
-              ))}
-            </Section>
+          {sections.map((section, index) => (
+            <Fragment key={section.key}>
+              {/* "Kommend" stands after "Aktuell", also with nothing planned (finding 45). */}
+              {index === nothingUpcomingAt ? noUpcoming : null}
+              <Section title={section.title} testID={`trips-${section.key}`}>
+                {section.months.map((month) => (
+                  <View key={month.key} testID={`trips-month-${month.key}`}>
+                    <GroupLabel>{month.title}</GroupLabel>
+                    <List testID={section.key === 'past' ? undefined : `trips-list-${month.key}`}>
+                      {month.stripes.map(row)}
+                    </List>
+                  </View>
+                ))}
+              </Section>
+            </Fragment>
           ))}
+          {nothingUpcomingAt === sections.length ? noUpcoming : null}
         </>
       )}
       {creating ? <TripSheet onClose={() => address.close({ fenster: undefined })} /> : null}

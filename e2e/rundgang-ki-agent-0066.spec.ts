@@ -2,7 +2,6 @@ import type { AgentLoadReply, AgentStreamEvent } from '@housekeeping/core';
 import type { Page, Route } from '@playwright/test';
 
 import {
-  back,
   deleteAiChatRow,
   expect,
   freshSeed,
@@ -83,7 +82,10 @@ const answer: AgentStreamEvent[] = [
 const sse = (events: AgentStreamEvent[]) =>
   events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 
-/** Answers ai-agent: `send` with `events`, `load` with `messages`, `delete` as the server would. */
+/**
+ * Answers ai-agent: `send` with `events`, `load` with `messages`, `status` with "no answer runs",
+ * `delete` as the server would.
+ */
 async function stubAgent(
   page: Page,
   options: { events?: AgentStreamEvent[]; sent?: unknown[]; onDelete?: (chatId: string) => void },
@@ -132,6 +134,9 @@ async function stubAgent(
           ],
         } satisfies AgentLoadReply,
       });
+    } else if (body.action === 'status') {
+      // Spec 0075: an opened chat asks whether its answer still runs.
+      await route.fulfill({ status: 200, headers: CORS, json: { answering: false } });
     } else {
       if (body.chatId) options.onDelete?.(body.chatId);
       await route.fulfill({
@@ -152,7 +157,8 @@ async function openAgentForOutings(page: Page): Promise<void> {
   await open(page, '/');
   await openManaged(page, 'agent');
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  await tid(page, 'agent-ability-ausgehen').click();
+  await tid(page, 'agent-input').pressSequentially('/aus');
+  await tid(page, 'agent-slash-ausgehen').click();
   await expect(tid(page, 'agent-badge-ausgehen')).toBeVisible();
 }
 
@@ -162,13 +168,15 @@ test('AC-001, AC-003, AC-004, AC-005: the agent opens with the empty page, back 
   await openAgentForOutings(page);
   // Spec 0067: the one household agent with its start page.
   await expect(tid(page, 'agent-title')).toHaveText('AI Agent');
-  await expect(tid(page, 'agent-abilities')).toBeVisible();
-  await expect(tid(page, 'agent-place-chip')).toContainText('Hier · Zu Fuß');
+  await expect(tid(page, 'agent-start')).toBeVisible();
+  // Spec 0069, REQ-003 (Enrico 01.12.): no place chip; the place goes in the message.
+  await expect(tid(page, 'agent-place-chip')).toHaveCount(0);
   await expect(page.locator('[data-testid^="agent-turn-"]')).toHaveCount(0);
   await expect(tid(page, 'agent-send')).toHaveAttribute('aria-disabled', 'true');
   await tid(page, 'agent-input').fill('   ');
   await expect(tid(page, 'agent-send')).toHaveAttribute('aria-disabled', 'true');
-  await back(page);
+  // Spec 0069, AC-034: a focus view on phones, ✕ leads back.
+  await tid(page, 'agent-close').click();
   await expect(tid(page, 'manage-screen')).toBeVisible();
 });
 
@@ -184,10 +192,7 @@ test('AC-002 (spec 0070 removes ✨ from both headers): "Rezepte", "Restaurants"
 
 test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sources; save and follow-up', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 52.510612, longitude: 13.459487 });
   const sent: unknown[] = [];
   await stubAgent(page, { sent });
   await openAgentForOutings(page);
@@ -215,13 +220,14 @@ test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sourc
   await page.mouse.wheel(0, -10_000);
   await expect(tid(page, 'agent-title-subtitle')).toContainText('Romantisch in Mitte');
 
-  // AC-007: the device location goes rounded to ≈ 100 m with the message; no instructions.
+  // Spec 0069, REQ-003 (replaces AC-007): no location goes with the message; the text names the place.
   expect(sent[0]).toMatchObject({
     action: 'send',
     householdId: seedIds['hh-demo'],
     message: 'Romantisch in Mitte',
-    place: { source: 'device', location: { lat: 52.511, lng: 13.459 }, radius: 'walk' },
+    place: { source: 'device', radius: 'walk' },
   });
+  expect((sent[0] as { place?: { location?: unknown } }).place?.location).toBeUndefined();
 
   // AC-021, AC-023: saved as a restaurant and as an activity through the normal write path.
   await tid(page, 'agent-turn-1-card-0-save').click();
@@ -240,44 +246,33 @@ test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sourc
   await expect(page.getByText('Crackers Mitte E2E').first()).toBeVisible();
 });
 
-test('AC-008, AC-009, AC-012: without location the message goes anyway, the place chip opens the window; a maps link pins the place', async ({
+test('spec 0069, AC-005: "Ausgehen" asks the browser for no location and shows no place chip; the message goes without one', async ({
   page,
-  context,
 }) => {
-  await context.clearPermissions();
+  await page.addInitScript(() => {
+    const calls = { count: 0 };
+    (window as unknown as { geoCalls: typeof calls }).geoCalls = calls;
+    const count = () => {
+      calls.count += 1;
+    };
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition: count, watchPosition: count, clearWatch: () => undefined },
+    });
+  });
   const sent: unknown[] = [];
   await stubAgent(page, { sent });
   await openAgentForOutings(page);
-  await tid(page, 'agent-input').fill('Pizza');
+  await expect(tid(page, 'agent-place-chip')).toHaveCount(0);
+  await tid(page, 'agent-input').fill('Italiener in der Nähe');
   await tid(page, 'agent-send').click();
-  // Spec 0067, decision 33 (changes AC-008): no location never blocks. The message goes without
-  // coordinates, the place chip says so and opens the place window only when tapped.
   await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ place: { source: 'device' } });
   expect((sent[0] as { place?: { location?: unknown } }).place?.location).toBeUndefined();
-  await expect(tid(page, 'agent-place-chip')).toHaveText('Standort nicht verfügbar');
-  await expect(tid(page, 'agent-place-sheet')).toHaveCount(0);
-  await tid(page, 'agent-place-chip').click();
-  await expect(tid(page, 'agent-place-hint')).toHaveText('Standort nicht verfügbar');
-  await tid(page, 'agent-place-radius-transit').click();
-  await tid(page, 'agent-place-text').fill(
-    'https://www.google.com/maps/place/Katz+Orange/@52.5313,13.3977,17z',
-  );
-  await tid(page, 'agent-place-take').click();
-  await expect(tid(page, 'agent-place-chip')).toHaveText('Katz Orange · Öffis');
-  await tid(page, 'agent-input').fill('Pizza');
-  await tid(page, 'agent-send').click();
-  await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1]).toMatchObject({
-    place: {
-      source: 'pinned',
-      label: 'Katz Orange',
-      radius: 'transit',
-      location: { lat: 52.5313, lng: 13.3977 },
-    },
-  });
-  // AC-013: the place is under "Zuletzt" next time.
-  await tid(page, 'agent-place-chip').click();
-  await expect(tid(page, 'agent-place-recent-0')).toContainText('Katz Orange');
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { geoCalls: { count: number } }).geoCalls.count,
+    ),
+  ).toBe(0);
 });
 
 test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the household’s chats', async ({
@@ -292,7 +287,7 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
   });
   await openAgentForOutings(page);
   await tid(page, 'agent-history-open').click();
-  await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Recherchen');
+  await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Chats');
   await page.keyboard.press('Escape');
 
   const chatId = insertAiChat({
@@ -314,7 +309,8 @@ test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the hou
   );
 
   await tid(page, 'agent-history-open').click();
-  await tid(page, `agent-history-${chatId}-delete`).click();
+  await tid(page, `agent-history-${chatId}-more`).click();
+  await tid(page, `agent-history-${chatId}-more-delete`).click();
   await tid(page, 'agent-history-confirm-confirm').click();
   await expect.poll(() => deleted).toEqual([chatId]);
   await expect(tid(page, `agent-history-${chatId}`)).toHaveCount(0);

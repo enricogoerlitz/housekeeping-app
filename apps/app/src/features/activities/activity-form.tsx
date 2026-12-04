@@ -13,6 +13,7 @@ import {
 } from '@housekeeping/api';
 import {
   activityIconOf,
+  activityImageContext,
   findDuplicateActivity,
   normalizeWebsite,
   type Activity,
@@ -33,8 +34,11 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import type { TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PlaceField } from '@/features/shell/place-field';
 import {
@@ -48,6 +52,7 @@ import { ActivityIconField, ActivityKindField } from './activity-kind-field';
 import { ACTIVITY_ICON } from './activity-photo';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { usePlaceWebFill, type WebPlace } from '@/features/web-search/place-web-fill';
+import type { WebTake } from '@/features/web-search/web-search-panel';
 
 /** activities_name_length. */
 const ACTIVITY_NAME_MAX_LENGTH = 120;
@@ -63,10 +68,10 @@ const message = (error: unknown) => errorMessage(error, FAILED_MESSAGE);
  * State of the activity form (create and edit). The fields render with `ActivityFormFields`; the
  * save button lives with whoever shows the form (its own sheet or the plan's add sheet).
  */
-export function useActivityForm(activity?: Activity) {
+export function useActivityForm(activity?: Activity, initialName = '') {
   const activities = useActivities();
   const kindsById = useActivityKindsById();
-  const [name, setNameValue] = useState(activity?.name ?? '');
+  const [name, setNameValue] = useState(activity?.name ?? initialName);
   const [nameError, setNameError] = useState<string | undefined>();
   const [description, setDescription] = useState(activity?.description ?? '');
   const [link, setLink] = useState(activity?.mapsUrl ?? '');
@@ -85,7 +90,7 @@ export function useActivityForm(activity?: Activity) {
   const [icon, setIcon] = useState<ActivityIcon | undefined>(activity?.icon);
   const [remembered, setRemembered] = useState(activity?.remembered ?? true);
   const photoChoice = usePhotoChoice(activity?.photoPath);
-  const { photo, preparing } = photoChoice;
+  const { photo } = photoChoice;
   const [saving, setSaving] = useState(false);
 
   const duplicate = findDuplicateActivity(
@@ -157,7 +162,7 @@ export function useActivityForm(activity?: Activity) {
       setWebsiteError(checkedWebsite.problem);
       return undefined;
     }
-    if (duplicate || saving || preparing) return undefined;
+    if (duplicate || saving) return undefined;
     let place: ActivityPlace = {
       placeName: placeName.trim() || undefined,
       address: address.trim() || undefined,
@@ -227,8 +232,23 @@ export function useActivityForm(activity?: Activity) {
     if (web.photo) photoChoice.takePhoto(web.photo);
   };
 
+  // Typed, chosen or taken over from the web: closing asks first (`discardFirst`).
+  const entered = JSON.stringify([
+    name,
+    description,
+    link,
+    placeName,
+    address,
+    website,
+    kindId,
+    icon,
+    remembered,
+  ]);
+  const [opened] = useState(entered);
+
   return {
     activity,
+    dirty: entered !== opened || photo.kind !== 'keep',
     webValues,
     applyWeb,
     name,
@@ -258,7 +278,6 @@ export function useActivityForm(activity?: Activity) {
     setRemembered,
     photoChoice,
     photo,
-    preparing,
     saving,
     duplicate,
     submit,
@@ -283,6 +302,8 @@ export function ActivityFormFields(props: {
   onOpenExisting: (activity: Activity) => void;
   openLabel?: string;
   autoFocus?: boolean;
+  /** For a tap that shows the form and puts the cursor into "Name" (`focusAfterChange`). */
+  nameRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Right in the field "Name": "Im Web suchen" of a new one (spec 0055, REQ-010). */
   nameAction?: ReactNode;
   /** Return in "Name" searches like the magnifier instead of saving (review 0004, N-04). */
@@ -310,6 +331,7 @@ export function ActivityFormFields(props: {
           placeholder="z. B. Eislaufen"
           maxLength={ACTIVITY_NAME_MAX_LENGTH}
           autoFocus={props.autoFocus}
+          inputRef={props.nameRef}
           error={form.nameError}
           right={props.nameAction}
           onSubmitEditing={props.onNameSearch}
@@ -360,6 +382,11 @@ export function ActivityFormFields(props: {
       <PhotoChoiceField
         state={form.photoChoice}
         placeholderIcon={form.icon ?? (form.kindId ? kindIcon : ACTIVITY_ICON)}
+        name={form.name.trim()}
+        aiContext={activityImageContext(
+          { name: form.name, placeName: form.placeName, description: form.description },
+          form.kindId ? kindsById[form.kindId]?.name : undefined,
+        )}
         testPrefix="activity"
       />
       {/* The place field of restaurants, activities and stores (spec 0042, REQ-001): the
@@ -428,19 +455,40 @@ export function ActivityFormFields(props: {
 export function ActivityFormSheet(props: {
   /** Edit this activity; without it the sheet creates one. */
   activity?: Activity;
+  /** "Im Web suchen" of an empty search: the name, searched at once (spec 0076, REQ-007). */
+  webSearch?: string;
+  /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
+  taken?: WebTake;
   onClose: () => void;
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
   onOpenExisting: (activityId: Id) => void;
 }) {
   const online = useOnlineOnly();
-  const form = useActivityForm(props.activity);
+  const form = useActivityForm(props.activity, props.webSearch);
   const editing = props.activity;
 
   const save = async () => {
     if (online.disabled) return;
     const values = await form.submit();
     if (!values) return;
+    if (editing) {
+      store(values);
+      return;
+    }
+    // Spec 0076, REQ-008.
+    createUnlessKnown({
+      kind: 'activity',
+      name: values.draft.name,
+      websiteUrl: values.draft.websiteUrl,
+      onCreate: () => store(values),
+      onOpen: (id) => {
+        props.onClose();
+        props.onOpenExisting(id);
+      },
+    });
+  };
+  const store = (values: ActivityFormValues) => {
     let id: Id;
     try {
       if (editing) {
@@ -466,10 +514,11 @@ export function ActivityFormSheet(props: {
       return;
     }
     props.onClose();
+    // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
+    // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
+    toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
     props.onSaved?.(id);
     savePhotoChoice(id, values.photo);
-    // Review 0004, N-09: the toast says what happened, like the window's "Anlegen".
-    toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
   };
 
   // Spec 0049: a new one is filled at once, an existing one shows its changes first.
@@ -480,12 +529,14 @@ export function ActivityFormSheet(props: {
     hasPhoto: editing?.photoPath !== undefined,
     onApply: form.applyWeb,
     onLink: form.changeLink,
+    searchNow: props.webSearch !== undefined,
+    taken: props.taken,
     testID: 'activity-web',
   });
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={() => discardFirst(form.dirty, props.onClose)}
       title={editing ? 'Aktivität bearbeiten' : 'Aktivität anlegen'}
       testID="activity-sheet"
       size="m"
@@ -494,7 +545,7 @@ export function ActivityFormSheet(props: {
           // Spec 0062, REQ-006: a new one is created with "Anlegen" in the window's head.
           label: editing ? 'Speichern' : 'Anlegen',
           icon: 'check',
-          disabled: online.disabled || !!form.duplicate || form.saving || form.preparing,
+          disabled: online.disabled || !!form.duplicate || form.saving,
           hint:
             online.hint ?? (form.duplicate ? `Gibt es schon: ${form.duplicate.name}` : undefined),
           onPress: () => void save(),
@@ -514,7 +565,7 @@ export function ActivityFormSheet(props: {
           form={form}
           // Only a new one starts typing; an existing one opens calm, without the keyboard coming
           // up while the window slides in (Nachklick 27.11., Ruckeln).
-          autoFocus={!editing}
+          autoFocus={!editing && props.webSearch === undefined && props.taken === undefined}
           {...(editing ? {} : { nameAction: web.nameButton, onNameSearch: web.searchName })}
           onOpenExisting={(existing) => {
             props.onClose();

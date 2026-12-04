@@ -5,13 +5,15 @@ import {
   entryCountRole,
   entryKindRole,
   lineTooltip,
-  stripeText,
+  stripeLabel,
   type TripStripe,
   householdItemTitle,
   type HouseholdRowItem,
   type Id,
   type MealPlanEntry,
   type Member,
+  formatAverage,
+  visitAverage,
 } from '@housekeeping/core';
 import {
   ariaRef,
@@ -33,6 +35,7 @@ import { Pressable, View, type ViewStyle } from 'react-native';
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { entryReminderLabels, ReminderBell } from '@/features/meal-plan/reminder-bell';
+import { AverageRating } from '@/features/shell/household-rating';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
 import { stripeWho, type CalendarData } from './calendar-data';
@@ -91,7 +94,7 @@ export function stripeA11y(
   hasPackingList = false,
 ): string {
   return [
-    `${stripeWho(stripe, membersById)} unterwegs`,
+    `${stripeWho(stripe, membersById)} ${stripe.kind === 'holiday' ? 'im Urlaub' : 'unterwegs'}`,
     stripe.draft ? 'Entwurf' : undefined,
     stripe.note,
     dateRangeLabel(stripe.from, stripe.to),
@@ -101,7 +104,7 @@ export function stripeA11y(
     .join(', ');
 }
 
-/** The name badges of a stripe; the whole household also gets the house. */
+/** The name badges of a stripe; the whole household also its symbol. */
 export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
   const { stripe } = props;
   const people = stripe.household
@@ -109,14 +112,14 @@ export function StripeBadges(props: { stripe: TripStripe; members: Member[] }) {
     : props.members.filter((member) => stripe.memberIds.includes(member.id));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      {stripe.household ? <Icon name="house" size={14} color="muted" /> : null}
+      {stripe.household ? <Icon name="users" size={14} color="muted" /> : null}
       <AvatarStack members={people} size="xs" />
     </View>
   );
 }
 
 /**
- * One trip as a stripe: badges, note and end ("(E) Urlaub Mallorca · bis Mo 4.1."), the bag
+ * One trip as a stripe: badges, kind, note and end ("(E) Reise · Mallorca · bis Mo 4.1."), the bag
  * icon when it has a packing list. A tap opens its trip (spec 0012, AC-016, AC-046).
  */
 export function TripStripeView(props: {
@@ -134,7 +137,7 @@ export function TripStripeView(props: {
   const { stripe, data } = props;
   const colors = useStripeColors(stripe, data.membersById);
   const draft = stripe.draft ? 'Entwurf · ' : '';
-  const text = `${draft}${stripeText(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
+  const text = `${draft}${stripeLabel(stripe)}${props.separator ?? ' '}${tripEndLabel(stripe.to)}`;
   const testID = props.testID ?? `trip-stripe-${stripe.tripId}`;
   const packing = data.hasPackingList(stripe);
   return (
@@ -142,8 +145,8 @@ export function TripStripeView(props: {
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={stripeA11y(stripe, data.membersById, packing)}
-      accessibilityHint="Seite der Reise öffnen"
-      ref={ariaRef({ 'aria-description': 'Seite der Reise öffnen' })}
+      accessibilityHint="Eintrag öffnen"
+      ref={ariaRef({ 'aria-description': 'Eintrag öffnen' })}
       onPress={() => props.onPress(stripe)}
       style={(state) => ({
         flexDirection: 'row',
@@ -188,8 +191,6 @@ export function EntryLine(props: {
   entry: MealPlanEntry;
   data: CalendarData;
   onPress: (entry: MealPlanEntry) => void;
-  /** The Tageszeit in front, in day lists ("Vormittag ▲ Strandtag"). */
-  withSlot?: boolean;
   compact?: boolean;
   /** The bell of the entry's reminder under the text (spec 0017): week and day panel only. */
   withReminder?: boolean;
@@ -207,6 +208,9 @@ export function EntryLine(props: {
     <Icon name={activityIcon} size={props.compact ? 13 : 15} color="muted" />
   ) : undefined;
   const people = props.compact ? '' : data.peopleOf(entry);
+  // Spec 0079, REQ-007: the stars of this time, where the line has room for them.
+  const stars = visitAverage(entry, data.today);
+  const shownStars = props.compact ? undefined : stars;
   const reminder = props.withReminder
     ? entryReminderLabels(entry, title, data.household.timeZone)
     : undefined;
@@ -234,20 +238,22 @@ export function EntryLine(props: {
       <KindLine
         kind={kind}
         title={title}
-        prefix={props.withSlot ? data.slotName(entry.slotId) : undefined}
         size={size}
         leading={leading}
         detail={
-          reminder || people || (series && !props.compact) ? (
+          reminder || people || shownStars !== undefined || (series && !props.compact) ? (
             <View>
-              {people || series ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {people || series || shownStars !== undefined ? (
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}
+                >
                   {series ? <Icon name="repeat" size={12} color="muted" /> : null}
                   {people ? (
                     <Text variant="caption" color="muted" testID={`entry-people-${entry.id}`}>
                       {people}
                     </Text>
                   ) : null}
+                  <AverageRating average={shownStars} testID={`entry-stars-${entry.id}`} />
                 </View>
               ) : null}
               {reminder ? (
@@ -258,10 +264,11 @@ export function EntryLine(props: {
         }
         onPress={guardPress(() => props.onPress(entry))}
         accessibilityLabel={withPeople(
-          props.withSlot ? `${data.slotName(entry.slotId)}: ${spoken}` : spoken,
+          spoken,
           data.peopleOf(entry),
           series,
           entry.notes,
+          stars === undefined ? undefined : formatAverage(stars),
         )}
         accessibilityAction={{
           label: 'Verschieben',
@@ -276,12 +283,21 @@ export function EntryLine(props: {
   );
 }
 
-/** "Bouldern · 18:00, mit Enrico + 2, Serie, Notiz: Schuhe leihen" for screen readers. */
-function withPeople(label: string, people: string, series: boolean, notes?: string): string {
+/**
+ * "Bouldern · 18:00, mit Enrico + 2, Serie, 4,5 Sterne, Notiz: Schuhe leihen" for screen readers.
+ */
+function withPeople(
+  label: string,
+  people: string,
+  series: boolean,
+  notes?: string,
+  stars?: string,
+): string {
   return [
     label,
     people ? `mit ${people}` : undefined,
     series ? 'Serie' : undefined,
+    stars ? `${stars} Sterne` : undefined,
     notes ? `Notiz: ${notes}` : undefined,
   ]
     .filter(Boolean)
@@ -377,6 +393,26 @@ export function HouseholdDay(props: {
         if (!item) return null;
         const checked = check.isChecked(chore);
         const people = <People ids={item.memberIds} data={props.data} />;
+        // Why it stands on this day (spec 0080, REQ-003): written out in the day window; the narrow
+        // columns show a symbol and say it on hover.
+        const reasons = item.reasons?.join('\n');
+        const narrow = props.compact || props.peopleBelow;
+        const detail = props.peopleBelow ? (
+          reasons ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {people}
+              <View testID={`chore-occ-${item.key}-moved`}>
+                <Icon name="alarm-clock" size={14} color="muted" />
+              </View>
+            </View>
+          ) : (
+            people
+          )
+        ) : reasons && !narrow ? (
+          <Text variant="caption" color="muted" testID={`chore-occ-${item.key}-reasons`}>
+            {reasons}
+          </Text>
+        ) : undefined;
         return (
           <RowTransition key={item.key}>
             <KindLine
@@ -396,10 +432,15 @@ export function HouseholdDay(props: {
                 />
               }
               trailing={props.peopleBelow ? undefined : people}
-              detail={props.peopleBelow ? people : undefined}
+              detail={detail}
               onPress={() => props.onOpenChore(chore.id)}
               tooltip={lineTooltip('chore', householdItemTitle(item))}
-              accessibilityLabel={`${householdItemTitle(item)}, Details`}
+              hoverText={reasons}
+              accessibilityLabel={[
+                householdItemTitle(item),
+                ...(item.reasons ?? []),
+                'Details',
+              ].join(', ')}
               testID={`chore-occ-${item.key}`}
             />
           </RowTransition>

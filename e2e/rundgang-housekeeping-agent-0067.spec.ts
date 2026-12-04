@@ -5,6 +5,7 @@ import {
   expect,
   freshSeed,
   goOffline,
+  isPhone,
   open,
   openManaged,
   openSettings,
@@ -84,7 +85,7 @@ async function chooseView(page: Page, view: 'normal' | 'ai_first'): Promise<void
 test('AC-004: in "Normal" ⊞ Verwalten → "Agent" opens the agent page', async ({ page }) => {
   await openAgent(page);
   await expect(tid(page, 'agent-title')).toHaveText('AI Agent');
-  await expect(tid(page, 'agent-greeting')).toContainText('ich bin euer Housekeeping-Agent');
+  await expect(tid(page, 'agent-greeting')).toContainText('was steht an?');
 });
 
 test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" first in ⊞', async ({
@@ -103,8 +104,9 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tid(page, 'tab-haushalt')).toHaveCount(0);
   await tid(page, 'tab-agent').click();
   await expect(tid(page, 'agent-screen')).toBeVisible();
-  // The agent is a tab: the bar stays, there is no "Zurück".
-  await expect(tid(page, 'tab-agent')).toHaveAttribute('aria-selected', 'true');
+  // The agent is a tab; on phones it opens as a focus view without the bar (spec 0069, AC-002).
+  if (isPhone(page)) await expect(tid(page, 'agent-close')).toBeVisible();
+  else await expect(tid(page, 'nav-agent')).toHaveAttribute('aria-selected', 'true');
   await open(page, '/verwalten');
   await expect(page.locator('[data-testid^="manage-entry-"]').first()).toHaveAttribute(
     'data-testid',
@@ -124,11 +126,7 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
 
 test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash menu go into the request', async ({
   page,
-  context,
 }) => {
-  // "Ausgehen" takes the device's location, as the research chat of spec 0066 did.
-  await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 52.510612, longitude: 13.459487 });
   const sent: Record<string, unknown>[] = [];
   await stubAgent(page, sent);
   await openAgent(page);
@@ -158,9 +156,10 @@ test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash m
     message: 'Vegetarische Rezepte, die wir lange nicht hatten',
     badges: ['rezepte', 'ausgehen'],
     attachments: [],
-    place: { source: 'device', location: { lat: 52.511, lng: 13.459 } },
+    // Spec 0069, REQ-003: no device location any more, also not with "Ausgehen".
+    place: { source: 'device' },
   });
-  await expect(tid(page, 'agent-turn-0-meta')).toHaveText('Rezepte · Ausgehen');
+  await expect(tid(page, 'agent-turn-0-meta')).toHaveText('/Rezepte · /Ausgehen');
   // AC-016: two tool calls are two step rows above the text.
   await expect(tid(page, 'agent-turn-1-steps-t1')).toContainText(
     'Liest eure Rezepte · vegan oder vegetarisch · 12 von 143',
@@ -173,13 +172,18 @@ test('AC-005, AC-006, AC-007, AC-008: badges from the start page and the slash m
     'Filter: Ernährung vegan oder vegetarisch',
   );
   await expect(tid(page, 'agent-turn-1-text')).toContainText('Mango-Curry');
-  await expect(tid(page, 'agent-badge-rezepte')).toHaveCount(0);
+  // Spec 0075, AC-015: they stay for the chat.
+  await expect(tid(page, 'agent-badge-rezepte')).toBeVisible();
 });
 
-test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async ({ page }) => {
+test('AC-009 (spec 0069, Enrico 01.12.: 7 lines): ten lines make the field 7 lines high, then it scrolls', async ({
+  page,
+}) => {
   await openAgent(page);
   const input = tid(page, 'agent-input');
-  await input.fill(['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben'].join('\n'));
+  await input.fill(
+    ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn'].join('\n'),
+  );
   const { height, lineHeight, padding, scrolls } = await input.evaluate((node) => {
     const style = getComputedStyle(node);
     return {
@@ -190,7 +194,7 @@ test('AC-009: seven lines make the field 4.5 lines high, then it scrolls', async
       scrolls: node.scrollHeight > node.clientHeight,
     };
   });
-  expect(height).toBeCloseTo(padding + lineHeight * 4.5, 0);
+  expect(height).toBeCloseTo(padding + lineHeight * 7, 0);
   expect(scrolls).toBe(true);
 });
 

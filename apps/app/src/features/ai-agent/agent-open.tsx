@@ -1,7 +1,8 @@
 import type { Id } from '@housekeeping/core';
-import { useBreakpoint, useTheme } from '@housekeeping/ui';
+import { clampPanel, SplitHandle, useBreakpoint, useTheme } from '@housekeeping/ui';
+import { useIsFocused } from 'expo-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActivityDetail, type ActivityWindow } from '@/features/activities/activity-detail';
@@ -10,6 +11,8 @@ import { RecipeDetail } from '@/features/recipes/recipe-detail';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { RestaurantDetail, type RestaurantWindow } from '@/features/restaurants/restaurant-detail';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
+import { useSettings } from '@/lib/settings';
+import { LocalPageParams } from '@/lib/url-state';
 
 // Spec 0067, decision 29 (preview 28.11.): the household's own entries opened from the chat stay
 // beside it — on the phone a window over the whole chat (closing it returns to the same place of
@@ -26,7 +29,12 @@ export interface OpenTarget {
   again?: number;
 }
 
-const OpenContext = createContext<((target: OpenTarget) => void) | undefined>(undefined);
+const OpenContext = createContext<
+  { open: (target: OpenTarget) => void; beside?: OpenTarget } | undefined
+>(undefined);
+
+/** The entry standing beside the chat, to mark its card; none on phones, where it covers the chat. */
+export const useOpenedBeside = (): OpenTarget | undefined => useContext(OpenContext)?.beside;
 
 /** Opens an entry: beside the chat on the agent page, otherwise its own page. */
 export function useAgentOpen(): (target: OpenTarget) => void {
@@ -35,15 +43,17 @@ export function useAgentOpen(): (target: OpenTarget) => void {
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
   return (target) => {
-    if (inChat) inChat(target);
+    if (inChat) inChat.open(target);
     else if (target.kind === 'restaurant') openRestaurant(target.id);
     else if (target.kind === 'activity') openActivity(target.id);
     else openRecipe(target.id);
   };
 }
 
-/** The width of the panel beside the chat on wide screens. */
+/** The panel beside the chat on wide screens until it is dragged, and after a double click. */
 const PANEL_WIDTH = 560;
+/** Spec 0075, REQ-016: the chat keeps 400 px, the entry 420 px. */
+const LIMITS = { minMain: 400, minPanel: 420 };
 
 function Detail(props: {
   target: OpenTarget;
@@ -81,27 +91,52 @@ function Detail(props: {
  * The chat with its entry viewer: `children` is the chat page; an opened entry shows as a window
  * (phone) or a panel beside it.
  */
-export function AgentOpenHost(props: { children: ReactNode }) {
+export function AgentOpenHost(props: {
+  children: ReactNode;
+  opened: OpenTarget | undefined;
+  onOpened: (target: OpenTarget | undefined) => void;
+  /** The width of the chat beside an entry (and without one). */
+  onChatWidth: (width: number) => void;
+}) {
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [opened, setOpened] = useState<OpenTarget | undefined>();
+  const { opened, onOpened: setOpened } = props;
+  const settings = useSettings();
+  const [total, setTotal] = useState(0);
+  const [dragged, setDragged] = useState<number | undefined>();
+  const panel = clampPanel(dragged ?? settings.agentPanelWidth ?? PANEL_WIDTH, total, LIMITS);
+  const keep = (width: number | undefined) => {
+    setDragged(undefined);
+    settings.update({
+      agentPanelWidth: width === undefined ? undefined : clampPanel(width, total, LIMITS),
+    });
+  };
+  // "Kochen" in the window leads to a page of its own: the window goes meanwhile and is back with
+  // the chat; it would lie over that page (spec 0075, AC-004).
+  const focused = useIsFocused();
   const close = () => setOpened(undefined);
   const detail = opened ? (
-    <Detail
+    // The details of a quick view have no scrolling of their own (spec 0069, AC-014).
+    <ScrollView
       key={`${opened.kind}-${opened.id}-${opened.again ?? 0}`}
-      target={opened}
-      onClose={close}
-      onOpen={setOpened}
-    />
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <LocalPageParams>
+        <Detail target={opened} onClose={close} onOpen={setOpened} />
+      </LocalPageParams>
+    </ScrollView>
   ) : null;
   return (
-    <OpenContext.Provider value={setOpened}>
+    <OpenContext.Provider value={{ open: setOpened, beside: isPhone ? undefined : opened }}>
       {isPhone ? (
         <>
           {props.children}
           <Modal
-            visible={opened !== undefined}
+            visible={opened !== undefined && focused}
             animationType="slide"
             onRequestClose={close}
             transparent={false}
@@ -120,16 +155,35 @@ export function AgentOpenHost(props: { children: ReactNode }) {
           </Modal>
         </>
       ) : (
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={{ flex: 1 }}>{props.children}</View>
+        <View
+          style={{ flex: 1, flexDirection: 'row' }}
+          onLayout={(event) => setTotal(event.nativeEvent.layout.width)}
+        >
+          <View
+            style={{ flex: 1, minWidth: 0 }}
+            onLayout={(event) => props.onChatWidth(event.nativeEvent.layout.width)}
+            testID="agent-chat-pane"
+          >
+            {props.children}
+          </View>
+          {detail ? (
+            <SplitHandle
+              width={panel}
+              min={LIMITS.minPanel}
+              max={clampPanel(Number.MAX_SAFE_INTEGER, total, LIMITS)}
+              label="Breite von Chat und Eintrag"
+              onChange={setDragged}
+              onDone={keep}
+              onReset={() => keep(undefined)}
+              testID="agent-split"
+            />
+          ) : null}
           {detail ? (
             <View
               testID="agent-open-panel"
               style={{
-                width: PANEL_WIDTH,
+                width: panel,
                 paddingHorizontal: 24,
-                borderLeftWidth: 1,
-                borderLeftColor: theme.colors.border,
                 backgroundColor: theme.colors.bg,
               }}
             >

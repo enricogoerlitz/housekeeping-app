@@ -23,6 +23,7 @@ import {
   List,
   ListRow,
   Menu,
+  openKeyboardNow,
   ReorderList,
   Screen,
   ScreenHeader,
@@ -260,7 +261,11 @@ export function StoreOrderPanel(props: { storeId: Id; onDeleted: () => void; sho
             variant="secondary"
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => setAddingArea(true)}
+            onPress={() => {
+              // The window starts with its search field (iPhone: the keyboard with the tap).
+              openKeyboardNow();
+              setAddingArea(true);
+            }}
             testID="store-add-area"
           />
         </View>

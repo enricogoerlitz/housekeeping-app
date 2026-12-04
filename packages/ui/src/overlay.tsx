@@ -33,7 +33,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { bottomInset } from './bottom-inset';
 
-import { Button, IconButton } from './controls';
+import { Button, IconButton, keyboardFocusRing } from './controls';
 import type { IconName } from './icons';
 import { Text } from './primitives';
 import { sheetFrame, type SheetSize } from './sheet-size';
@@ -58,7 +58,8 @@ import {
   SheetSubmitContext,
   focusQuietly,
 } from './sheet-focus';
-import { keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
+import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
+import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
 import { useTitleFit } from './use-title-fit';
 import { createToastStore } from './toast-state';
 import { TopLayer } from './top-layer';
@@ -81,6 +82,7 @@ export interface SheetProps {
    * The window's actions (spec 0032, REQ-003): on phones in the header ("Abbrechen" left, the
    * primary right; without `cancel`, "Abbrechen" closes like ✕), on wider screens at the bottom.
    * `cancel: null` for a window that keeps its changes on closing: no "Abbrechen" then.
+   * Without `primary` a step where a tap on a row goes on: only "Zurück".
    * `footer` then holds only what comes besides them; on phones it ends the content.
    */
   actions?: SheetActions;
@@ -88,7 +90,7 @@ export interface SheetProps {
 }
 
 export interface SheetActions {
-  primary: SheetAction;
+  primary?: SheetAction;
   cancel?: SheetAction | null;
 }
 
@@ -100,6 +102,11 @@ export interface SheetAction {
   hint?: string;
   icon?: IconName;
   testID?: string;
+  /**
+   * The primary deletes ("Endgültig löschen"): never in the accent (DESIGN.md, "Akzent"), and the
+   * window has "Abbrechen" instead of ✕ beside it (review 03.12., finding 41).
+   */
+  destructive?: boolean;
 }
 
 // Spec 0029, REQ-001: the scrim fades in place, only the sheet travels; 250 ms in, 200 ms out.
@@ -267,6 +274,22 @@ export function Sheet(props: SheetProps) {
     };
   }, [mounted, isPhone]);
 
+  // Review 03.12., findings 2/3: the control that opened the window gets the focus back once the
+  // window has gone (closed, or removed with its page state).
+  trackOpeners();
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (props.visible) opener.current = openerOfWindow();
+  }, [props.visible]);
+  const wasMounted = useRef(mounted);
+  useEffect(() => {
+    const gone = wasMounted.current && !mounted;
+    wasMounted.current = mounted;
+    if (!gone) return undefined;
+    const back = setTimeout(() => returnFocus(opener.current), 0);
+    return () => clearTimeout(back);
+  }, [mounted]);
+
   // Spec 0044, REQ-003: closed with the cursor in one of its fields, the keyboard goes along with
   // the window instead of after it has gone.
   const wasVisible = useRef(props.visible);
@@ -329,7 +352,12 @@ export function Sheet(props: SheetProps) {
           reclaim = undefined;
           return;
         }
-        focusQuietly(input);
+        // Only once whoever moves the focus is done: react-native-web's focus trap answers the
+        // menu's button by trying the elements of this window one after the other, and taken back
+        // in between it went on to the next one, the ✕, and left the focus there.
+        queueMicrotask(() => {
+          if (reclaim && !inLaterWindow(document.activeElement, box)) focusQuietly(input);
+        });
       };
       document.addEventListener('focusin', reclaim, true);
       settle = setTimeout(() => {
@@ -341,6 +369,7 @@ export function Sheet(props: SheetProps) {
       clearTimeout(opened);
       clearTimeout(settle);
       if (reclaim) document.removeEventListener('focusin', reclaim, true);
+      reclaim = undefined;
     };
   }, [props.visible, started]);
 
@@ -361,6 +390,9 @@ export function Sheet(props: SheetProps) {
         active.blur();
       }
       fadeOutCopy(layer.current, { slide: open.current.slide, ms: CLOSE_MS });
+      // Removed with its page state (the address closed it): the focus back all the same.
+      const from = opener.current;
+      setTimeout(() => returnFocus(from), 0);
     },
     [],
   );
@@ -518,12 +550,14 @@ export function Sheet(props: SheetProps) {
                         >
                           {props.title}
                         </Text>
-                        <IconButton
-                          icon="x"
-                          label="Schließen"
-                          onPress={props.onClose}
-                          testID={props.testID ? `${props.testID}-close` : undefined}
-                        />
+                        {props.actions?.primary?.destructive && props.actions.cancel ? null : (
+                          <IconButton
+                            icon="x"
+                            label="Schließen"
+                            onPress={props.onClose}
+                            testID={props.testID ? `${props.testID}-close` : undefined}
+                          />
+                        )}
                       </View>
                     )}
                   </View>
@@ -566,7 +600,9 @@ export function Sheet(props: SheetProps) {
                       }}
                     >
                       {props.footer}
-                      {props.actions ? <SheetActionsFooter actions={props.actions} /> : null}
+                      {props.actions ? (
+                        <SheetActionsFooter actions={props.actions} onClose={props.onClose} />
+                      ) : null}
                     </View>
                   ) : null}
                 </Animated.View>
@@ -607,6 +643,7 @@ function SheetActionsHeader(props: {
     onTitle,
     onAction,
   } = useTitleFit({ padding: 2 * HEADER_PADDING, gap: HEADER_GAP, actions: 2 });
+  const [cancelWidth, setCancelWidth] = useState(0);
   const [primaryWidth, setPrimaryWidth] = useState(0);
   const cancel =
     props.actions.cancel === null
@@ -643,7 +680,12 @@ function SheetActionsHeader(props: {
           paddingHorizontal: HEADER_PADDING,
         }}
       >
-        <View onLayout={onAction(0)}>
+        <View
+          onLayout={(event) => {
+            onAction(0)(event);
+            setCancelWidth(event.nativeEvent.layout.width);
+          }}
+        >
           {cancel ? (
             <HeaderAction action={cancel} />
           ) : (
@@ -659,7 +701,11 @@ function SheetActionsHeader(props: {
             setPrimaryWidth(event.nativeEvent.layout.width);
           }}
         >
-          <HeaderAction action={props.actions.primary} />
+          {props.actions.primary ? (
+            <HeaderAction action={props.actions.primary} />
+          ) : (
+            <View style={{ width: cancelWidth }} />
+          )}
         </View>
       </View>
       {titleBelow ? (
@@ -679,6 +725,7 @@ function HeaderAction(props: { action: SheetAction }) {
       <Button
         label={action.label}
         variant="link"
+        quiet={action.destructive}
         size="sm"
         disabled={action.disabled}
         hint={action.hint}
@@ -689,9 +736,17 @@ function HeaderAction(props: { action: SheetAction }) {
   );
 }
 
-/** The actions at the bottom of a window on wider screens, as before (spec 0032, AC-009). */
-function SheetActionsFooter(props: { actions: SheetActions }) {
-  const { primary, cancel } = props.actions;
+/**
+ * The actions at the bottom of a window on wider screens, as before (spec 0032, AC-009). Without
+ * its own `cancel` a window that confirms has "Abbrechen" beside the main action, closing like ✕,
+ * as in the phone's head (DESIGN.md, "Fensterkopf"; review 03.12., finding 42).
+ */
+function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void }) {
+  const { primary } = props.actions;
+  const cancel =
+    props.actions.cancel === undefined && primary
+      ? { label: 'Abbrechen', onPress: props.onClose }
+      : props.actions.cancel;
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
       {cancel ? (
@@ -707,17 +762,20 @@ function SheetActionsFooter(props: { actions: SheetActions }) {
           />
         </View>
       ) : null}
-      <View style={{ flex: 1 }}>
-        <Button
-          label={primary.label}
-          icon={primary.icon}
-          full
-          disabled={primary.disabled}
-          hint={primary.hint}
-          onPress={primary.onPress}
-          testID={primary.testID}
-        />
-      </View>
+      {primary ? (
+        <View style={{ flex: 1 }}>
+          <Button
+            label={primary.label}
+            icon={primary.icon}
+            variant={primary.destructive ? 'ghost' : 'primary'}
+            full
+            disabled={primary.disabled}
+            hint={primary.hint}
+            onPress={primary.onPress}
+            testID={primary.testID}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -843,6 +901,8 @@ function avoidedBands(): Band[] {
   for (const ref of avoided) {
     const node = ref.current;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) continue;
+    // The bar of a page that stays mounted behind the shown one ("Liste", a recipe) covers nothing.
+    if (node.closest('[inert]')) continue;
     const rect = node.getBoundingClientRect();
     if (rect.height > 0) bands.push({ top: rect.top, bottom: rect.bottom });
   }
@@ -927,7 +987,7 @@ export function ToastHost() {
               : document.documentElement.clientHeight || height,
           inset: keyboard.inset,
           toastHeight: TOAST_MIN_HEIGHT,
-          field: focusedField() ?? measured.focused,
+          field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
         }),
       }
     : toastEdge({
@@ -963,6 +1023,9 @@ export function ToastHost() {
           <View
             testID="toast"
             accessibilityRole="alert"
+            // Spec 0075, AC-004: only its button takes touches; a finger that starts scrolling on
+            // the message moves the page below, which else stood still for as long as it showed.
+            pointerEvents="box-none"
             onLayout={(event) => setToastWidth(event.nativeEvent.layout.width)}
             style={{
               flexDirection: 'row',
@@ -978,17 +1041,35 @@ export function ToastHost() {
               backgroundColor: c.text,
             }}
           >
-            <Text variant="small" style={{ flexShrink: 1 }} testID="toast-message">
+            <Text
+              variant="small"
+              style={{ flexShrink: 1, pointerEvents: 'none' }}
+              testID="toast-message"
+            >
               {state.message}
             </Text>
             {state.actionLabel ? (
-              <Button
-                label={state.actionLabel}
-                variant="link"
-                size="sm"
+              // Not a `Button`: its label ignores the toast's inverted colours, and the accent on
+              // them is unreadable (in "Frisch" invisible).
+              <Pressable
                 testID="toast-action"
+                accessibilityRole="button"
+                accessibilityLabel={state.actionLabel}
                 onPress={() => store.act(state.id)}
-              />
+                style={(press) => [
+                  {
+                    minHeight: 36,
+                    justifyContent: 'center',
+                    borderRadius: theme.shape.radius.button,
+                    opacity: press.pressed ? 0.75 : 1,
+                  },
+                  keyboardFocusRing(theme, (press as { focused?: boolean }).focused),
+                ]}
+              >
+                <Text variant="smallStrong" style={{ textDecorationLine: 'underline' }}>
+                  {state.actionLabel}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         </ToneContext.Provider>

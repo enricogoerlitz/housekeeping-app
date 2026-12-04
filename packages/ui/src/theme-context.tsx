@@ -88,3 +88,6 @@ export function useBreakpoint(): {
 
 /** Spacing scale in points. Use these instead of ad-hoc numbers. */
 export const space = { xxs: 2, xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
+
+/** The widest column of long text, about 60 to 80 characters a line (specs 0023, 0075). */
+export const READING_WIDTH = 680;

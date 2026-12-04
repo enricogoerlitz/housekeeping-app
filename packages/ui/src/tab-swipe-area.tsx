@@ -23,14 +23,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { DragContext } from './drag-context';
 import { useFinePointer } from './pointer';
-import { inSidewaysScroller } from './sideways-scroller';
+import { keepsSidewaysMove } from './sideways-scroller';
 import {
   claimsTabSwipe,
   scrollKeepsTabSwipe,
   tabSwipeTouchAction,
   tabSwipeOffset,
   tabSwipePreviewStep,
-  tabSwipeSettle,
   tabSwipeStep,
   type TabSwipe,
 } from './tab-swipe';
@@ -51,8 +50,9 @@ const TIMING = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const CARRY = { ...SETTLE, overshootClamping: true };
 const NO_FRAME: TabPreviewFrame = { top: 0, inset: 0 };
 
-type Side = 'prev' | 'next';
-const sideOf = (step: -1 | 1): Side => (step === 1 ? 'next' : 'prev');
+/** The test id of the neighbour `step` tabs away: "prev" and "next" right beside the content. */
+const paneName = (step: number): string =>
+  step === 1 ? 'next' : step === -1 ? 'prev' : String(step);
 
 // The content of the new tab may mount a fresh `Screen` (Essen swaps the whole page), so the
 // direction it arrives from survives a remount here. Taken only right after a swipe.
@@ -92,6 +92,12 @@ export function TabSwipeArea(props: {
   chrome?: ScreenChrome;
   /** Switched off for a while (the recipe page in its edit mode): the content stays mounted. */
   disabled?: boolean;
+  /**
+   * The page's side margin around an area inside the page (the calendar's grid, the overview's
+   * Tagesleiste; spec 0034, REQ-013): the area reaches to the screen's edges, so the neighbour
+   * comes in from there, and content and neighbour keep this margin inside.
+   */
+  gutter?: number;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -106,6 +112,7 @@ export function TabSwipeArea(props: {
   const width = useSharedValue(screenWidth);
   const index = useSharedValue(props.swipe.index);
   const count = useSharedValue(props.swipe.count);
+  const replaces = useSharedValue(props.swipe.replaces === true);
   const blocked = useSharedValue(false);
   // A held entry or a trip drawn with the finger (the calendar's drag) keeps the finger: its move
   // is no tab swipe, also once its drag source lets go of the swipe in the grid (AC-029, spec 0016).
@@ -125,25 +132,35 @@ export function TabSwipeArea(props: {
   // swiping: follows the finger · scrolling: the move is a scroll, nothing to do until release.
   const mode = useSharedValue<'idle' | 'pending' | 'swiping' | 'scrolling'>('idle');
 
-  // The neighbour tabs drawn beside the content during this swipe, and the latest way to draw them.
-  const [panes, setPanes] = useState<Partial<Record<Side, ReactNode>>>({});
+  // The neighbour tabs drawn beside the content during this swipe, by how many tabs away they are,
+  // and the latest way to draw them.
+  const [panes, setPanes] = useState<Record<number, ReactNode>>({});
   const [paneWidth, setPaneWidth] = useState(screenWidth);
   const [panesApi] = useState(() => {
-    const drawn = new Set<Side>();
+    const drawn = new Set<number>();
     let draw: TabSwipe['preview'];
     return {
       /** The latest way to draw a neighbour, from the screen's current render. */
       setDraw: (next: TabSwipe['preview']) => {
         draw = next;
       },
-      drawn: (step: -1 | 1) => drawn.has(sideOf(step)),
-      reveal: (step: -1 | 1) => {
-        const side = sideOf(step);
-        if (!draw || drawn.has(side)) return;
-        drawn.add(side);
+      drawn: (step: number) => drawn.has(step),
+      reveal: (step: number) => {
+        if (!draw || step === 0 || drawn.has(step)) return;
+        drawn.add(step);
         const pane = draw(step);
-        // Drawing a whole page takes a moment; the content follows the finger meanwhile.
-        startTransition(() => setPanes((current) => ({ ...current, [side]: pane })));
+        // Drawing a whole page takes a moment; the content follows the finger meanwhile. Tabs
+        // passed on the way (quick swipes on an entry's page) go again.
+        for (const other of drawn) if (Math.abs(other - step) > 2) drawn.delete(other);
+        startTransition(() =>
+          setPanes((current) => {
+            const kept: Record<number, ReactNode> = { [step]: pane };
+            for (const [key, node] of Object.entries(current)) {
+              if (drawn.has(Number(key))) kept[Number(key)] = node;
+            }
+            return kept;
+          }),
+        );
       },
       clear: () => {
         drawn.clear();
@@ -157,6 +174,7 @@ export function TabSwipeArea(props: {
     still.set(reduced);
     index.set(props.swipe.index);
     count.set(props.swipe.count);
+    replaces.set(props.swipe.replaces === true);
   }, [
     isPhone,
     fine,
@@ -164,10 +182,12 @@ export function TabSwipeArea(props: {
     props.disabled,
     props.swipe.index,
     props.swipe.count,
+    props.swipe.replaces,
     enabled,
     still,
     index,
     count,
+    replaces,
   ]);
 
   // A new tab arrives from the side the finger pushed towards; reduced motion only fades. The
@@ -177,30 +197,6 @@ export function TabSwipeArea(props: {
   useLayoutEffect(() => {
     shownNow.current = shown;
   });
-  const arrive = useEffectEvent(() => {
-    const pending = arriving;
-    arriving = undefined;
-    if (!pending || Date.now() - pending.at > ARRIVE_WITHIN_MS || pending.previewed) {
-      offset.set(0);
-      opacity.set(1);
-      // One frame later: until the content stands at 0 again the picture beside it still covers
-      // the room, so the change never shows an empty frame.
-      const frame = requestAnimationFrame(panesApi.clear);
-      return () => cancelAnimationFrame(frame);
-    }
-    if (reduced) {
-      offset.set(0);
-      opacity.set(0);
-      opacity.set(withTiming(1, { ...TIMING, duration: FADE_MS }));
-      return;
-    }
-    offset.set(pending.step * width.get() * ARRIVE_SHARE);
-    opacity.set(0);
-    offset.set(withTiming(0, { ...TIMING, duration: ARRIVE_MS }));
-    opacity.set(withTiming(1, { ...TIMING, duration: ARRIVE_MS }));
-  });
-  useLayoutEffect(() => arrive(), [shown]);
-
   // A finished swipe changes the tab like a tap on it: straight from the gesture's end, outside
   // React's render and effects, so the screen's `onStep` may render the new tab at once and move
   // the cursor into its field (`focusAfterChange` flushes synchronously; review 0004, I-01/I-02).
@@ -208,23 +204,40 @@ export function TabSwipeArea(props: {
   useLayoutEffect(() => {
     latest.current = { swipe: props.swipe, chrome: props.chrome };
   });
+  // Spec 0034, Nachtrag 04.12.2026: one swipe moves one tab, and the next swipe counts at once.
+  // A released swipe glides on to its tab (`carrying`) and is reported at the end, or as soon as
+  // a new finger takes the content meanwhile. From the report until the new tab shows
+  // (`waiting`) the content stays in the old tab's frame; a release in that time (`held`) is
+  // decided once the new tab is there. A page that another page replaces (`swipe.replaces`)
+  // would take the touch from under the finger: there the swipes move the content along the
+  // neighbours drawn beside it (`ahead` tabs), and the change is reported once it stands still
+  // with no finger on it.
+  const [glide] = useState<{
+    carrying?: -1 | 1;
+    waiting?: -1 | 1;
+    held?: { dx: number; vx: number };
+    ahead: number;
+  }>(() => ({ ahead: 0 }));
   const springBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(springBack.current), []);
-  const [report] = useState(() => (direction: -1 | 1) => {
+  const [report] = useState(() => (steps: number) => {
     const before = shownNow.current;
+    const direction = steps < 0 ? -1 : 1;
     // The content left towards the finger, so the new tab arrives from the other side.
     arriving = {
       step: direction,
       at: Date.now(),
-      previewed: panesApi.drawn(direction),
+      previewed: panesApi.drawn(steps),
       chrome: latest.current.chrome,
     };
-    latest.current.swipe.onStep(direction);
+    Object.assign(glide, { carrying: undefined, held: undefined, waiting: direction, ahead: 0 });
+    latest.current.swipe.onStep(steps);
     // The tab did not change after all (e.g. the address was not taken): bring the content back.
     clearTimeout(springBack.current);
     springBack.current = setTimeout(() => {
       if (shownNow.current !== before) return;
       arriving = undefined;
+      Object.assign(glide, { carrying: undefined, held: undefined, waiting: undefined, ahead: 0 });
       offset.set(
         withSpring(0, SETTLE, (finished) => {
           if (finished) scheduleOnRN(panesApi.clear);
@@ -235,23 +248,83 @@ export function TabSwipeArea(props: {
   });
 
   const [responder] = useState(() => {
+    // How far the content stands moved for the tab `ahead` of the shown one, and that tab's place.
+    const at = () => glide.ahead * width.get();
+    const position = () => ({ index: index.get() + glide.ahead, count: count.get() });
+    // The content stands still on the tab `ahead` with no finger on it: that tab is the new one.
+    const landed = () => {
+      const ahead = glide.ahead;
+      if (mode.get() === 'swiping') return;
+      if (ahead === 0) panesApi.clear();
+      else report(ahead);
+    };
     // Back to the tab; the neighbour beside it goes once the content stands still.
     const settle = (velocity = 0) =>
       offset.set(
-        withSpring(0, { ...SETTLE, velocity }, (finished) => {
-          if (finished) scheduleOnRN(panesApi.clear);
+        withSpring(-at(), { ...SETTLE, velocity }, (finished) => {
+          if (finished) scheduleOnRN(landed);
         }),
       );
+    // The finger takes the content where it stands, also mid-glide; the glide's tab counts now.
     const take = (dx: number) => {
-      mode.set('swiping');
-      base.set(dx);
+      const carrying = glide.carrying;
+      glide.carrying = undefined;
       cancelAnimation(offset);
       cancelAnimation(opacity);
+      if (carrying !== undefined) report(carrying);
+      mode.set('swiping');
+      base.set(dx - offset.get());
       opacity.set(1);
+    };
+    const glided = (direction: -1 | 1) => {
+      if (glide.carrying !== direction) return;
+      glide.carrying = undefined;
+      report(direction);
+    };
+    // `dx`: where the finger moved the content, `vx` the finger's speed (pt/ms).
+    const release = (dx: number, vx: number) => {
+      const areaWidth = width.get();
+      const direction = tabSwipeStep(dx + at(), vx, { ...position(), width: areaWidth });
+      // PanResponder measures in pt/ms, Reanimated in pt/s.
+      const velocity = vx * 1000;
+      if (direction === 0) {
+        settle(velocity);
+        return;
+      }
+      if (still.get()) {
+        report(direction);
+        return;
+      }
+      let target: number;
+      let done: () => void;
+      if (replaces.get()) {
+        glide.ahead += direction;
+        target = glide.ahead;
+        done = landed;
+        // The next one that way is drawn while this one glides in.
+        panesApi.reveal(target + direction);
+      } else {
+        glide.carrying = direction;
+        target = direction;
+        done = () => glided(direction);
+      }
+      if (panesApi.drawn(target)) {
+        offset.set(
+          withSpring(-target * areaWidth, { ...CARRY, velocity }, (finished) => {
+            if (finished) scheduleOnRN(done);
+          }),
+        );
+        return;
+      }
+      offset.set(
+        withTiming(-target * areaWidth, { ...TIMING, duration: LEAVE_MS }, (finished) => {
+          if (finished) scheduleOnRN(done);
+        }),
+      );
     };
     const pan = PanResponder.create({
       onStartShouldSetPanResponderCapture: (event) => {
-        blocked.set(inSidewaysScroller(event.nativeEvent.target));
+        blocked.set(keepsSidewaysMove(event.nativeEvent.target));
         start.set({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
         mode.set('idle');
         return false;
@@ -292,11 +365,11 @@ export function TabSwipeArea(props: {
           else if (!scrollKeepsTabSwipe(move, width.get())) mode.set('scrolling');
         }
         if (mode.get() !== 'swiping' || still.get()) return;
-        const position = { index: index.get(), count: count.get() };
-        const next = tabSwipeOffset(gesture.dx - base.get(), position);
-        offset.set(next);
-        const side = tabSwipePreviewStep(next, position);
-        if (side !== undefined) panesApi.reveal(side);
+        const here = position();
+        const next = tabSwipeOffset(gesture.dx - base.get() + at(), here);
+        offset.set(next - at());
+        const side = tabSwipePreviewStep(next, here);
+        if (side !== undefined) panesApi.reveal(glide.ahead + side);
       },
       onPanResponderRelease: (_event, gesture) => {
         if (mode.get() !== 'swiping') {
@@ -304,35 +377,12 @@ export function TabSwipeArea(props: {
           return;
         }
         mode.set('idle');
-        const areaWidth = width.get();
-        const direction = tabSwipeStep(gesture.dx - base.get(), gesture.vx, {
-          index: index.get(),
-          count: count.get(),
-          width: areaWidth,
-        });
-        // PanResponder measures in pt/ms, Reanimated in pt/s.
-        const velocity = gesture.vx * 1000;
-        if (direction === 0) {
-          settle(velocity);
+        const dx = gesture.dx - base.get();
+        if (glide.waiting !== undefined) {
+          glide.held = { dx, vx: gesture.vx };
           return;
         }
-        if (still.get()) {
-          report(direction);
-          return;
-        }
-        if (panesApi.drawn(direction)) {
-          offset.set(
-            withSpring(tabSwipeSettle(direction, areaWidth), { ...CARRY, velocity }, (finished) => {
-              if (finished) scheduleOnRN(report, direction);
-            }),
-          );
-          return;
-        }
-        offset.set(
-          withTiming(-direction * areaWidth, { ...TIMING, duration: LEAVE_MS }, (finished) => {
-            if (finished) scheduleOnRN(report, direction);
-          }),
-        );
+        release(dx, gesture.vx);
       },
       onPanResponderTerminate: () => {
         mode.set('idle');
@@ -350,20 +400,68 @@ export function TabSwipeArea(props: {
         return true;
       },
     };
-    return { ...pan.panHandlers, ...(Platform.OS === 'web' ? scrollClaim : {}) };
+    /**
+     * The reported tab shows while a finger moves the content or after one let go of it: the
+     * new tab stands where its neighbour stood, one width further along, and the finger goes on
+     * from there, or its release is decided now. False when nothing touched the content.
+     */
+    const arrived = (): boolean => {
+      const step = glide.waiting;
+      const held = glide.held;
+      glide.waiting = undefined;
+      glide.held = undefined;
+      if (step === undefined || (mode.get() !== 'swiping' && held === undefined)) return false;
+      const shift = still.get() ? 0 : step * width.get();
+      offset.set(offset.get() + shift);
+      base.set(base.get() - shift);
+      opacity.set(1);
+      panesApi.clear();
+      if (held && mode.get() !== 'swiping') release(held.dx + shift, held.vx);
+      return true;
+    };
+    return {
+      handlers: { ...pan.panHandlers, ...(Platform.OS === 'web' ? scrollClaim : {}) },
+      arrived,
+    };
   });
+
+  const arrive = useEffectEvent(() => {
+    const pending = arriving;
+    arriving = undefined;
+    if (responder.arrived()) return;
+    if (!pending || Date.now() - pending.at > ARRIVE_WITHIN_MS || pending.previewed) {
+      offset.set(0);
+      opacity.set(1);
+      // One frame later: until the content stands at 0 again the picture beside it still covers
+      // the room, so the change never shows an empty frame.
+      const frame = requestAnimationFrame(panesApi.clear);
+      return () => cancelAnimationFrame(frame);
+    }
+    if (reduced) {
+      offset.set(0);
+      opacity.set(0);
+      opacity.set(withTiming(1, { ...TIMING, duration: FADE_MS }));
+      return;
+    }
+    offset.set(pending.step * width.get() * ARRIVE_SHARE);
+    opacity.set(0);
+    offset.set(withTiming(0, { ...TIMING, duration: ARRIVE_MS }));
+    opacity.set(withTiming(1, { ...TIMING, duration: ARRIVE_MS }));
+  });
+  useLayoutEffect(() => arrive(), [shown]);
 
   const style = useAnimatedStyle(() => ({
     opacity: opacity.get(),
     transform: [{ translateX: offset.get() }],
   }));
   const frame = props.frame ?? NO_FRAME;
-  const pane = (side: Side) => {
-    const node = panes[side];
+  const gutter = props.gutter ?? 0;
+  const pane = (step: number, node: ReactNode) => {
     if (node === undefined) return null;
     return (
       <View
-        testID={`tab-swipe-preview-${side}`}
+        key={step}
+        testID={`tab-swipe-preview-${paneName(step)}`}
         pointerEvents="none"
         aria-hidden
         importantForAccessibility="no-hide-descendants"
@@ -371,30 +469,34 @@ export function TabSwipeArea(props: {
           position: 'absolute',
           top: 0,
           bottom: 0,
-          left: (side === 'next' ? 1 : -1) * paneWidth,
+          left: step * paneWidth,
           width: paneWidth,
+          paddingHorizontal: gutter,
         }}
       >
         <TabPreviewContext.Provider value={frame}>{node}</TabPreviewContext.Provider>
       </View>
     );
   };
-  const showing = panes.prev !== undefined || panes.next !== undefined;
+  const showing = Object.values(panes).some((node) => node !== undefined);
   return (
-    // While a neighbour stands beside the content, nothing past the area's edges shows.
-    <View style={{ flex: 1, overflow: showing ? 'hidden' : undefined }}>
+    // While a neighbour stands beside the content, nothing past the area's edges shows. The
+    // finger is caught by this area, which stays: a swipe right after the one before lands where
+    // the content was, on the neighbour gliding in, which takes no touch (Nachtrag 04.12.2026).
+    <View
+      {...responder.handlers}
+      style={{ flex: 1, overflow: showing ? 'hidden' : undefined, marginHorizontal: -gutter }}
+    >
       <Animated.View
-        {...responder}
         onLayout={(event) => {
           const measured = Math.round(event.nativeEvent.layout.width) || screenWidth;
           width.set(measured);
           setPaneWidth(measured);
         }}
-        style={[{ flex: 1 }, style]}
+        style={[{ flex: 1, paddingHorizontal: gutter }, style]}
       >
         {props.children}
-        {pane('prev')}
-        {pane('next')}
+        {Object.entries(panes).map(([step, node]) => pane(Number(step), node))}
       </Animated.View>
     </View>
   );

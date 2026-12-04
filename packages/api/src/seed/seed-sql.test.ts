@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BULK_HOUSEHOLD_ID } from './bulk';
 import { DEMO_HOUSEHOLD_ID, ENRICO, TEST_HOUSEHOLD_ID } from './demo';
 import { generateSeed, SEED_NAMESPACE, seedHouseholdId, seedId, uuidV5 } from './seed-sql';
 
@@ -31,11 +32,13 @@ describe('AC-033 (spec 0003): generated seed', async () => {
   const seed = await generateSeed('2026-11-20');
 
   // Spec 0053, AC-008: one generation per case; five in one case broke the 5 s limit in CI.
+  // A single generation also took over 5 s on a busy CI runner (03.12.), hence 30 s per case.
   it.each(['2026-11-16', '2026-11-22', '2027-01-31', '2027-02-28', '2027-06-01'])(
     'is the same SQL whatever day it is generated on (all dates relative to the seed run): %s',
     async (day) => {
       expect((await generateSeed(day)).sql).toBe(seed.sql);
     },
+    30_000,
   );
 
   it('writes no readable slug id and no fixed calendar date into the SQL', () => {
@@ -132,12 +135,46 @@ describe('spec 0014, AC-014: preview seed', async () => {
     expect(users?.[2]).toContain('"full_name":"Beispiel-Nadja"');
     // Same ids as the local seed: the households refer to the members by them.
     expect(users?.[2]).toContain(`'${await seedHouseholdId(ENRICO)}'`);
-    expect(preview.ids).toEqual(seed.ids);
+    expect(preview.ids[TEST_HOUSEHOLD_ID]).toEqual(seed.ids[TEST_HOUSEHOLD_ID]);
+    expect(preview.ids[DEMO_HOUSEHOLD_ID]).toMatchObject(seed.ids[DEMO_HOUSEHOLD_ID] ?? {});
   });
 
-  it('carries the same households as the local seed', () => {
-    const households = (sql: string) => sql.slice(sql.indexOf('-- Household "'));
-    expect(households(preview.sql)).toBe(households(seed.sql));
+  it('carries the households of the local seed, the invented data in "Enrico & Nadja"', () => {
+    const household = (sql: string, name: string) => {
+      const start = sql.indexOf(`-- Household "${name}"`);
+      const ends = ['-- Household "', 'set constraints all immediate']
+        .map((marker) => sql.indexOf(marker, start + 1))
+        .filter((index) => index !== -1);
+      return sql.slice(start, Math.min(...ends));
+    };
+    expect(household(preview.sql, 'Test')).toBe(household(seed.sql, 'Test'));
     expect(preview.sql).toContain("'Enrico & Nadja'");
+    expect(preview.sql).not.toContain('-- Household "Großhaushalt"');
+  });
+});
+
+describe('spec 0069, REQ-022: data sized like production', async () => {
+  const seed = await generateSeed('2026-12-01');
+  const preview = await generateSeed('2026-12-01', { accounts: 'preview' });
+  const count = (ids: Record<string, string> | undefined, prefix: string) =>
+    Object.keys(ids ?? {}).filter((slug) => slug.startsWith(prefix)).length;
+
+  it('REQ-022: the local seed has the third household "Großhaushalt" with hundreds of recipes', () => {
+    expect(seed.sql).toContain('-- Household "Großhaushalt"');
+    const bulk = seed.ids[BULK_HOUSEHOLD_ID];
+    expect(count(bulk, 'rec-bulk-')).toBeGreaterThanOrEqual(200);
+    expect(count(bulk, 'bulk-rest-')).toBe(40);
+    expect(count(bulk, 'bulk-act-')).toBe(40);
+    expect(count(bulk, 'bulk-plan-')).toBeGreaterThanOrEqual(100);
+  });
+
+  it('REQ-022: the demo household of the local seed stays as the e2e tests know it', () => {
+    expect(count(seed.ids[DEMO_HOUSEHOLD_ID], 'rec-bulk-')).toBe(0);
+  });
+
+  it('REQ-022: the preview gives "Enrico & Nadja" the same invented data', () => {
+    expect(count(preview.ids[DEMO_HOUSEHOLD_ID], 'rec-bulk-')).toBe(
+      count(seed.ids[BULK_HOUSEHOLD_ID], 'rec-bulk-'),
+    );
   });
 });

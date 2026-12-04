@@ -27,12 +27,13 @@ export function growHeight(input: {
 
 /**
  * The chat composer (`TextField composer`, spec 0067; Enrico 28.11.: the proportions of the
- * Gemini and ChatGPT apps): one rounded field 46 pt high at one line, "+" left and mic and send
- * right as 34 pt circles, 8 pt between them and the text, which is one step above body text.
+ * Gemini and ChatGPT apps): one rounded field at one line, "+" left and mic and send right as
+ * 34 pt circles, 8 pt between them and the text, which is one step above body text. Spec 0069
+ * (Enrico 01.12., Gemini, review 0003 image 10): one line of text, the field itself 56 pt high.
  */
 export const COMPOSER = {
   /** The whole field at one line, its border included. */
-  height: 46,
+  height: 56,
   /** "+", the microphone and "Senden". */
   button: 34,
   /** Between the controls and the text. */
@@ -41,6 +42,18 @@ export const COMPOSER = {
   fontStep: 1,
   lineStep: 2,
 } as const;
+
+/** Spec 0075, REQ-010: the field over the chat lets 10 % of it through (the alpha, as hex). */
+export const COMPOSER_GLASS = 'E6';
+
+/** A panel floating over the chat: its colour a little see-through, what is behind it blurred. */
+export function glassStyle(surface: string): object {
+  return {
+    backgroundColor: `${surface}${COMPOSER_GLASS}`,
+    backdropFilter: 'blur(16px)',
+    WebkitBackdropFilter: 'blur(16px)',
+  };
+}
 
 /**
  * The same inset around the buttons on every side, and the text padded so one line is exactly as

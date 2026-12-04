@@ -194,3 +194,13 @@ einzeilig; „Wie war's?“ unter „Zu tun“ und „Einkauf“ (Handy 177 px h
 Tipp auf „Übersicht“ bzw. „Essen“ scrollt von 464 px bzw. 1200 px auf 0; ein Eintrag aus der
 Übersicht hebt „Übersicht“ hervor (Handy und Desktop), „Übersicht“ führt von dort zurück zu `/`;
 eine Aktivität mit `von=kalender` markiert am Desktop nur „Kalender“, ohne `von` nur „Aktivitäten“.
+
+**Nachtrag (03.12.2026), AC-017 und AC-018:** Der e2e-Test lief nie (am Handy übersprungen, die Datei fehlte im
+Desktop-Projekt) und war dort rot, zu Recht: seit Spec 0070 öffnet eine Aktivität aus dem Kalender in der Listenansicht neben
+der Liste auf `/erleben`, markiert war „Erleben“, und „‹ Kalender“ fehlte. Jetzt markiert ein Restaurant oder eine Aktivität
+neben der Liste mit `von` den Herkunftsbereich, und „‹ Kalender“ und ✕ führen zurück; ohne geöffneten Eintrag hebt „Erleben“
+weiter sich selbst hervor (REQ-003). `von` gehört nicht mehr zur gemerkten Startseite. AC-018 heißt seit Spec 0070 „Erleben“
+statt „Aktivitäten“. Nachweis: core `place.test.ts` (zuerst rot), `rundgang-uebersicht-0057.spec.ts` auf phone und desktop.
+
+**Nachtrag (04.12.2026):** Hinter „Verwalten“ und dem Agent blitzte beim Hereingleiten am Handy die Liste auf; behoben
+in Spec 0034, Nachtrag 04.12.2026 (AC-027). Die Navigation selbst (Adressen, Zurück, Hervorhebung) bleibt unverändert.

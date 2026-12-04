@@ -13,6 +13,7 @@ import {
   sortActivities,
 } from './activities';
 import type { Activity, MealPlanEntry } from './types';
+import { averageRatings } from './visit-ratings';
 
 function activity(partial: Partial<Activity> & Pick<Activity, 'id' | 'name'>): Activity {
   return {
@@ -79,7 +80,12 @@ describe('activity search and sort (spec 0031, REQ-021)', () => {
     done('e2', 'act-eislaufen', '2026-11-10'),
     done('e3', 'act-kino', '2026-11-18'),
   ];
-  const context = { me, entries, today, shuffle: [] as string[] };
+  const context = {
+    averages: averageRatings([bouldern, eislaufen, kino, angeln], entries, today),
+    entries,
+    today,
+    shuffle: [] as string[],
+  };
   const names = (list: readonly Activity[]) => list.map((entry) => entry.name);
 
   it('AC-052: finds an activity by name, place, address or description', () => {
@@ -95,7 +101,7 @@ describe('activity search and sort (spec 0031, REQ-021)', () => {
     expect(names(sorted)).toEqual(['Bouldern', 'Kino', 'Eislaufen', 'Angeln']);
   });
 
-  it('AC-053: "Bewertung" puts the own best first, ties and unrated by name', () => {
+  it('spec 0079 Entscheidung 4: "Bewertung" puts the best average first, ties and unrated by name', () => {
     const sorted = sortActivities([kino, bouldern, angeln, eislaufen], 'rating', context);
     expect(names(sorted)).toEqual(['Eislaufen', 'Bouldern', 'Angeln', 'Kino']);
   });
@@ -152,7 +158,15 @@ describe('activity filters (spec 0070, AC-033, AC-034; REQ-009)', () => {
   const all = [kultur, sport, none];
   const ids = (list: readonly Activity[]) => list.map((entry) => entry.id);
   const run = (filter: Partial<ActivityListFilter>, selected: string[] = []) =>
-    ids(filterActivities(all, { ...EMPTY_ACTIVITY_LIST_FILTER, ...filter }, me, new Set(selected)));
+    ids(
+      filterActivities(
+        all,
+        { ...EMPTY_ACTIVITY_LIST_FILTER, ...filter },
+        me,
+        new Set(selected),
+        averageRatings(all, [], '2026-11-20'),
+      ),
+    );
   const kinds = [
     { id: 'kind-kultur', name: 'Kultur', icon: 'landmark' as const },
     { id: 'kind-sport', name: 'Sport', icon: 'dumbbell' as const },

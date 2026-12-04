@@ -44,6 +44,7 @@ import {
   tzatziki,
 } from './test-fixtures';
 import type { CollectionRecipe, Recipe, RecipeIngredient } from './types';
+import { averageRatings } from './visit-ratings';
 
 const meat: RecipeIngredient = { id: 'i-hack', articleId: 'art-hack', shoppingRule: 'count' };
 const cheese: RecipeIngredient = {
@@ -365,23 +366,31 @@ describe('recipe list: average rating (REQ-011)', () => {
     makeRecipe({ id: 'las', title: 'Lasagne', ratings: { [enrico.id]: 4.5, [nadja.id]: 5 } }),
   ];
 
+  const averages = averageRatings(recipes, [], context.today);
+
   it('AC-040: the tile shows the average with one decimal and a comma, rounded half up', () => {
     expect(formatAverage(4.75)).toBe('4,8');
     expect(formatAverage(4.25)).toBe('4,3');
     expect(formatAverage(4.5)).toBe('4,5');
-    expect(formatAverage(5)).toBe('5');
+    expect(formatAverage(5)).toBe('5,0');
     expect(formatAverage(3.333)).toBe('3,3');
   });
 
   it('AC-042: the rating filter counts the average from the threshold on', () => {
     const minimum = (minRating: 4 | 4.5) =>
-      titles(applyRecipeListFilter(recipes, { ...EMPTY_RECIPE_LIST_FILTER, minRating }, context));
+      titles(
+        applyRecipeListFilter(
+          recipes,
+          { ...EMPTY_RECIPE_LIST_FILTER, minRating },
+          { ...context, averages },
+        ),
+      );
     expect(minimum(4.5)).toEqual(['Lasagne']);
     expect(minimum(4)).toEqual(['Mango-Curry', 'Lasagne']);
   });
 
   it('AC-042: sorting by rating puts unrated recipes after all rated ones', () => {
-    expect(titles(sortRecipeList(recipes, 'rating', []))).toEqual([
+    expect(titles(sortRecipeList(recipes, 'rating', [], averages))).toEqual([
       'Lasagne',
       'Mango-Curry',
       'Shakshuka',

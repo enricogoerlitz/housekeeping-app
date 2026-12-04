@@ -97,3 +97,12 @@ export function parseMapsLink(input: string): MapsLink | null {
     url: href,
   };
 }
+
+/**
+ * Security check G3 (finding 4): whether the address is a map link and nothing else — opened as the
+ * map app, never text or another address that only contains one.
+ */
+export function isMapsLink(url: string): boolean {
+  const address = url.trim();
+  return /^https?:\/\//i.test(address) && parseMapsLink(address)?.url === address;
+}

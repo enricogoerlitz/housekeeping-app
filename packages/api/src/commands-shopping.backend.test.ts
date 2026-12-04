@@ -31,6 +31,7 @@ import {
   setItemChecked,
   setItemNote,
   setItemNotAvailable,
+  withPantrySwap,
   type PantryCheckRow,
 } from './commands-shopping';
 import {
@@ -1049,6 +1050,136 @@ describe('pantry check', () => {
   });
 });
 
+describe('pantry check: swapping an ingredient (spec 0025, REQ-016)', () => {
+  beforeEach(async () => {
+    await fx.startEnrico();
+  });
+
+  const curryRows = () => pantryCheckRows([], [{ recipeId: 'rec-mango-curry', portions: 4 }]);
+  const rowNamed = (rows: readonly PantryCheckRow[], name: string) => {
+    const row = rows.find((candidate) => candidate.name === name);
+    if (!row) throw new Error(`row ${name} missing`);
+    return row;
+  };
+  const article = (name: string) => {
+    const found = articleNamed(name);
+    if (!found) throw new Error(`article ${name} missing`);
+    return found;
+  };
+
+  it('AC-060: the row buys the new article with the same amount; the recipe stays', async () => {
+    const coconut = rowNamed(curryRows(), 'Kokosmilch');
+    const swapped = withPantrySwap(coconut, article('Milch').id);
+    expect(swapped).toMatchObject({
+      articleId: article('Milch').id,
+      name: 'Milch',
+      amount: coconut.amount,
+      sources: coconut.sources,
+      isPantry: coconut.isPantry,
+      swappedFrom: { articleId: coconut.articleId, name: 'Kokosmilch' },
+    });
+
+    clearShoppingList();
+    await fx.settle();
+    fx.clearCalls();
+    expect(addPlannedToList([swapped])).toBe(1);
+    await fx.settle();
+    const milk = openItem('Milch');
+    expect(milk && summarizeItem(milk).amount).toBe(coconut.amount);
+    expect(milk?.contributions.map((contribution) => contribution.source)).toEqual([
+      { kind: 'recipe', recipeId: 'rec-mango-curry', label: 'Mango-Curry' },
+    ]);
+    expect(openItem('Kokosmilch')).toBeUndefined();
+    expect(
+      recipe('rec-mango-curry').ingredients.some(
+        (ingredient) => ingredient.articleId === coconut.articleId,
+      ),
+    ).toBe(true);
+  });
+
+  it('AC-061: swapping back to the recipe’s article gives the row as it was', () => {
+    const coconut = rowNamed(curryRows(), 'Kokosmilch');
+    const swapped = withPantrySwap(
+      withPantrySwap(coconut, article('Milch').id),
+      article('Butter').id,
+    );
+    expect(swapped.swappedFrom).toEqual(coconut);
+    expect(withPantrySwap(swapped, article('Kokosmilch').id)).toEqual(coconut);
+    expect(withPantrySwap(coconut, 'art-weg')).toBe(coconut);
+  });
+
+  it('AC-060: the swapped row shows what of the new article is already on the list', () => {
+    clearShoppingList();
+    addShoppingItemFromText('2 Milch');
+    const swapped = withPantrySwap(rowNamed(curryRows(), 'Kokosmilch'), article('Milch').id);
+    expect(swapped.onList).toBe('2×');
+    expect(withPantrySwap(swapped, article('Kokosmilch').id).onList).toBeUndefined();
+  });
+
+  it('AC-062: two rows on the same article become one item with both origins', async () => {
+    const rows = curryRows();
+    const mango = rowNamed(rows, 'Mango');
+    const swapped = withPantrySwap(rowNamed(rows, 'Kokosmilch'), article('Mango').id);
+    clearShoppingList();
+    await fx.settle();
+    fx.clearCalls();
+    expect(addPlannedToList([mango, swapped])).toBe(1);
+    await fx.settle();
+    const sent = (fx.calls[0]?.args[1] ?? []) as { contributions: unknown[] }[];
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.contributions).toHaveLength(
+      mango.contributions.length + swapped.contributions.length,
+    );
+    expect(itemsOf().filter((item) => articleName(item.articleId) === 'Mango')).toHaveLength(1);
+  });
+
+  it('AC-065: another unit on the list: one item, both amounts side by side', async () => {
+    clearShoppingList();
+    addShoppingItemFromText('2 Milch');
+    await fx.settle();
+    const coconut = rowNamed(curryRows(), 'Kokosmilch');
+    expect(coconut.amount).toBe('400 ml');
+    addPlannedToList([withPantrySwap(coconut, article('Milch').id)]);
+    await fx.settle();
+    const milk = itemsOf().filter(
+      (item) => !item.checked && articleName(item.articleId) === 'Milch',
+    );
+    expect(milk).toHaveLength(1);
+    expect(milk[0] && summarizeItem(milk[0]).amount).toBe('2× · 400 ml');
+  });
+
+  it('AC-064: a plan entry taken over again with a swap leaves the old article', async () => {
+    const entry = getData().planEntries.find(
+      (candidate) =>
+        candidate.recipeId === 'rec-mango-curry' && candidate.date === addDays(TODAY, 2),
+    );
+    if (!entry) throw new Error('planned curry missing');
+    clearShoppingList();
+    await fx.settle();
+    const first = pantryCheckRows([entry.id]);
+    addPlannedToList([rowNamed(first, 'Kokosmilch'), rowNamed(first, 'Mango')]);
+    await fx.settle();
+    expect(openItem('Kokosmilch')).toBeDefined();
+
+    const again = pantryCheckRows([entry.id]);
+    fx.clearCalls();
+    addPlannedToList([
+      withPantrySwap(rowNamed(again, 'Kokosmilch'), article('Milch').id),
+      rowNamed(again, 'Mango'),
+    ]);
+    await fx.settle();
+    expect(fx.calls.map((call) => call.fn)).toEqual(['applyChanges']);
+    expect(openItem('Kokosmilch')).toBeUndefined();
+    expect(
+      fx.server.rows(H, 'shopping_items').map((row) => articleName(String(row.article_id))),
+    ).not.toContain('Kokosmilch');
+    expect(openItem('Milch')?.contributions.map((contribution) => contribution.source)).toEqual([
+      { kind: 'recipe', recipeId: 'rec-mango-curry', entryId: entry.id, label: 'Mango-Curry (So)' },
+    ]);
+    expect(openItem('Mango')?.contributions).toHaveLength(1);
+  });
+});
+
 describe("the household's shopping list: local effect (spec 0006, ADR-0012)", () => {
   beforeEach(async () => {
     await fx.startEnrico();
@@ -1213,6 +1344,28 @@ describe('Zusatz, entfernen, leeren (REQ-004, REQ-006)', () => {
 describe('pantry check for any recipe (REQ-010, for specs 0008/0009)', () => {
   beforeEach(async () => {
     await fx.startEnrico();
+  });
+
+  it('AC-017 (spec 0076): two variants share the common ingredients, one row per article', () => {
+    const curry = recipe('rec-mango-curry');
+    const ids = curry.variants.map((variant) => variant.id);
+    expect(ids).toHaveLength(2);
+    const rows = pantryCheckRows(
+      [],
+      [
+        {
+          recipeId: curry.id,
+          portions: 4,
+          variants: ids.map((variantId) => ({ variantId, portions: 2 })),
+        },
+      ],
+    );
+    const names = rows.map((row) => row.name);
+    expect(new Set(names).size).toBe(names.length);
+    const byName = Object.fromEntries(rows.map((row) => [row.name, row]));
+    expect(byName['Kokosmilch']).toMatchObject({ amount: '400 ml' });
+    expect(byName['Räuchertofu']).toMatchObject({ amount: '200 g' });
+    expect(byName['Hähnchenbrust']).toBeDefined();
   });
 
   it('AC-058: a recipe with its portions and variant, origin without a day', () => {

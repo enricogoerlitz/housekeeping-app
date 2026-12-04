@@ -191,6 +191,24 @@ describe('Haushalt löschen (REQ-005)', () => {
     expect(getState().households[wg]).toBeUndefined();
   });
 
+  it('spec 0075, AC-052: online but the agent function does not answer names the agent, not the network', async () => {
+    await fx.startEnrico();
+    const wg = await createHousehold('WG Köln');
+    for (const failure of [
+      new TransportError('transient', 'server', 503),
+      new TransportError('transient', 'network', 0),
+      new TransportError('transient', 'timeout', 0),
+    ]) {
+      fx.server.failNext('ai-agent', failure);
+      await expect(deleteHousehold(wg)).rejects.toThrow(
+        'Löschen nicht abgeschlossen – „WG Köln“ ist noch da. AI Agent gerade nicht erreichbar – später noch einmal löschen.',
+      );
+      expect(getState().households[wg]).toBeDefined();
+    }
+    await deleteHousehold(wg);
+    expect(getState().households[wg]).toBeUndefined();
+  });
+
   it('AC-024: offline nothing is sent', async () => {
     const engine = await fx.startEnrico();
     engine.setSimulatedOffline(true);

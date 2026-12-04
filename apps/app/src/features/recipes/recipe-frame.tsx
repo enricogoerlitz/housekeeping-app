@@ -1,6 +1,14 @@
-import { IconButton, Row, Screen, ScreenHeader, type TabSwipe } from '@housekeeping/ui';
+import {
+  IconButton,
+  Row,
+  Screen,
+  ScreenHeader,
+  stickyTopStyle,
+  useTheme,
+  type TabSwipe,
+} from '@housekeeping/ui';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 export interface RecipeFrameProps {
   /**
@@ -13,6 +21,8 @@ export interface RecipeFrameProps {
   onBack: () => void;
   backLabel: string;
   right?: ReactNode;
+  /** Left of `right`; on phones they make room for the small title of the bar. */
+  rightAtTop?: ReactNode;
   /** The page's swipe through the list it was opened from (spec 0034, REQ-008). */
   swipe?: TabSwipe;
   children?: ReactNode;
@@ -27,17 +37,27 @@ export const STACKED_PHOTO_MAX_WIDTH = 420;
 
 /** The page around a recipe or a collection, or the quick view beside the list. */
 export function RecipeFrame(props: RecipeFrameProps) {
+  const theme = useTheme();
   if (props.quick) {
     return (
       <View testID="recipe-screen">
-        <Row justify="space-between" style={{ marginBottom: 8 }}>
+        {/* ✕ and the actions stay in reach while the recipe scrolls (spec 0075, 0069 AC-014). */}
+        <Row
+          justify="space-between"
+          style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+        >
           <IconButton
             icon="x"
             label="Rezept schließen"
             onPress={props.onBack}
             testID="recipe-close"
           />
-          {props.right ? <Row gap={4}>{props.right}</Row> : null}
+          {props.right ? (
+            <Row gap={4}>
+              {props.rightAtTop}
+              {props.right}
+            </Row>
+          ) : null}
         </Row>
         {props.children}
       </View>
@@ -55,6 +75,7 @@ export function RecipeFrame(props: RecipeFrameProps) {
           backLabel={props.backLabel}
           onBack={props.onBack}
           right={props.right}
+          rightAtTop={props.rightAtTop}
           testID="recipe-bar-title"
         />
       }

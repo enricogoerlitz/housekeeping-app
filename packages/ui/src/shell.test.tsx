@@ -304,6 +304,26 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(toolbar.style.transform).toBe('translateY(-50px)');
   });
 
+  it.each([
+    ['phones', PHONE],
+    ['wider screens', DESKTOP],
+  ] as const)(
+    'AC-009 (0076): %s: no line under header and toolbar while scrolled',
+    (_name, size) => {
+      setWindow(size[0], size[1]);
+      const { container } = render(
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      scrollTo(scrollArea(screen.getByText('Inhalt')), 400);
+      const lines = [...container.querySelectorAll<HTMLElement>('div')].filter(
+        (node) => node.style.height === '1px',
+      );
+      expect(lines).toEqual([]);
+    },
+  );
+
   it('wider screens: the header never shrinks', () => {
     setWindow(...DESKTOP);
     render(
@@ -500,6 +520,22 @@ describe('ScreenHeader', () => {
     expect(screen.getByRole('button', { name: 'Neu' })).toBeTruthy();
   });
 
+  it('spec 0020, AC-008, AC-009: with titleOneLine the subtitle keeps one line on phones too, so nothing below moves', () => {
+    render(
+      <ScreenHeader
+        title="Fr., 4. Dez."
+        titleOneLine
+        subtitle="Guten Morgen, Enrico (Test)"
+        right={<Button label="Neu" onPress={() => undefined} />}
+        testID="head"
+      />,
+    );
+    const subtitle = screen.getByTestId('head-subtitle');
+    // react-native-web's numberOfLines={1}: no wrapping, cut with "…".
+    expect(subtitle.className).toContain('r-whiteSpace');
+    expect(subtitle.className).toContain('r-textOverflow');
+  });
+
   it('"Zurück" goes back', () => {
     const onBack = vi.fn();
     render(<ScreenHeader title="Rezept" onBack={onBack} testID="title" />);
@@ -647,6 +683,66 @@ describe('ScreenHeader', () => {
       } finally {
         rect.mockRestore();
       }
+    });
+
+    it('release December: on phones the title takes the room of the `rightAtTop` buttons, they are back above', () => {
+      let bigBottom = 300;
+      function Page() {
+        const largeTitle = useLargeTitle();
+        return (
+          <Text ref={largeTitle} testID="big">
+            Lasagne
+          </Text>
+        );
+      }
+      const rect = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          const bottom = this.getAttribute('data-testid') === 'big' ? bigBottom : 60;
+          return { top: bottom - 30, bottom, height: 30, width: 390 } as DOMRect;
+        });
+      const heart = () => screen.queryByRole('button', { name: 'Favorit' });
+      try {
+        render(
+          <Screen
+            header={
+              <ScreenHeader
+                title="Lasagne"
+                titleOnScroll
+                rightAtTop={<Button label="Favorit" onPress={() => undefined} />}
+                right={<Button label="Mehr" onPress={() => undefined} />}
+              />
+            }
+          >
+            <Page />
+          </Screen>,
+        );
+        const area = scrollArea(screen.getByTestId('big'));
+        expect(heart()).toBeTruthy();
+        bigBottom = 58;
+        scrollTo(area, 250);
+        expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
+        expect(heart()).toBeNull();
+        expect(screen.getByRole('button', { name: 'Mehr' })).toBeTruthy();
+        bigBottom = 120;
+        scrollTo(area, 180);
+        expect(heart()).toBeTruthy();
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
+    it('release December: wider screens show the `rightAtTop` buttons beside the title', () => {
+      setWindow(...DESKTOP);
+      render(
+        <ScreenHeader
+          title="Lasagne"
+          titleOnScroll
+          rightAtTop={<Button label="Favorit" onPress={() => undefined} />}
+        />,
+      );
+      expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Favorit' })).toBeTruthy();
     });
 
     it('AC-020: wider screens show the title from the start', () => {
@@ -888,6 +984,23 @@ describe('ComposerBar', () => {
     const padding = (id: string) => parseFloat(screen.getByTestId(id).style.paddingTop);
     expect(padding('dense')).toBe(8);
     expect(padding('normal')).toBe(10);
+  });
+
+  it('spec 0069 (Gemini, review 0003 image 10): floating — no bar colour, no line above', () => {
+    render(
+      <>
+        <ComposerBar testID="floating" dense floating>
+          <Text>Nachricht</Text>
+        </ComposerBar>
+        <ComposerBar testID="bar">
+          <Text>Artikel</Text>
+        </ComposerBar>
+      </>,
+    );
+    const floating = screen.getByTestId('floating').style;
+    expect(floating.borderTopWidth === '' || floating.borderTopWidth === '0px').toBe(true);
+    expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(floating.backgroundColor);
+    expect(screen.getByTestId('bar').style.borderTopWidth).toBe('1px');
   });
 
   it('wider screens too', () => {

@@ -55,7 +55,7 @@ export function NewChoreSheet(props: { visible: boolean; onClose: () => void }) 
       visible={props.visible}
       // A typed title asks before it goes (I-07, like "Neu").
       onClose={() => discardFirst(draft.title.trim() !== '', close)}
-      title="Neue Aufgabe"
+      title="Aufgabe anlegen"
       testID="chore-new-sheet"
       size="m"
       footer={
@@ -67,7 +67,7 @@ export function NewChoreSheet(props: { visible: boolean; onClose: () => void }) 
       }
       actions={{
         primary: {
-          label: 'Speichern',
+          label: 'Anlegen',
           icon: 'check',
           onPress: save,
           disabled: online.disabled,

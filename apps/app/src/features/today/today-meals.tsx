@@ -15,6 +15,7 @@ import {
   type ISODate,
   type MealPlanEntry,
   type Recipe,
+  weekDates,
 } from '@housekeeping/core';
 import {
   Avatar,
@@ -25,13 +26,17 @@ import {
   Section,
   Surface,
   Text,
+  keyboardFocusRing,
+  useHover,
   useTheme,
+  type IconName,
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { entryTime } from '@/features/meal-plan/labels';
@@ -41,6 +46,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { plannedTitle } from './planned-title';
 import { useOpenCalendarAt } from './today-header';
+import { TodayNoteSheet } from './today-note-sheet';
 
 export interface TodayMealsProps {
   shown: ISODate;
@@ -60,6 +66,40 @@ const PHONE_CARD_WIDTH = 156;
 const PHOTO_RATIO = 16 / 10;
 const GRID_COLUMNS = 3;
 const GRID_GAP = 14;
+const ROW_GAP = 12;
+/**
+ * "Eintrag" stands beside its symbol only on cards at least this wide (Nachtrag 04.12.): one card
+ * on a phone (~350 pt) and the grid's columns (from ~210 pt) are; two cards on a phone (~170 pt)
+ * and the row (156 pt) are not.
+ */
+const ENTRY_TEXT_MIN_CARD_WIDTH = 200;
+/** The pill "Eintrag" with its 44 pt tap area, at 4 pt from the edge. */
+const ENTRY_PILL_ROOM = 4 + 104;
+/** A round symbol beside it (Notiz) or in the other corner (Route), at 4 pt from the edge. */
+const SYMBOL_ROOM = 44;
+/** Air between the pill with its Notiz and "Route", so the two corners never touch. */
+const CORNER_AIR = 24;
+/** The section's last measured width: a newly drawn day knows it before its first layout. */
+let lastSectionWidth = 0;
+
+/** The width of each card for the section's width, as the three layouts below place them. */
+function cardWidth(sectionWidth: number, count: number, grid: boolean): number {
+  if (grid) return (sectionWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+  if (count <= 2) return (sectionWidth - ROW_GAP * (count - 1)) / count;
+  return PHONE_CARD_WIDTH;
+}
+
+/** True when every card of the day has room for "Eintrag" beside its other symbols. */
+function entryTextFits(width: number, symbols: { note: boolean; route: boolean }[]): boolean {
+  if (width < ENTRY_TEXT_MIN_CARD_WIDTH) return false;
+  return symbols.every(
+    (card) =>
+      ENTRY_PILL_ROOM +
+        (card.note ? SYMBOL_ROOM : 0) +
+        (card.route ? CORNER_AIR + SYMBOL_ROOM + 4 : 0) <=
+      width,
+  );
+}
 
 function gridRows(entries: MealPlanEntry[]): MealPlanEntry[][] {
   const rows: MealPlanEntry[][] = [];
@@ -97,18 +137,34 @@ export function TodayMeals(props: TodayMealsProps) {
   const online = useOnlineOnly();
   const planEntries = usePlanEntries();
   const [routeFor, setRouteFor] = useState<RouteTarget | undefined>();
+  const [entryFor, setEntryFor] = useState<MealPlanEntry | undefined>();
   const allLabel = plannedAllLabel(props.entries.length);
   const titleOf = (entry: MealPlanEntry) =>
     plannedTitle(entry, recipesById, planEntries, restaurantsById, activitiesById);
+  const placesOf = (entry: MealPlanEntry) => ({
+    restaurant:
+      entry.kind === 'restaurant' && entry.restaurantId
+        ? restaurantsById[entry.restaurantId]
+        : undefined,
+    activity:
+      entry.kind === 'activity' && entry.activityId ? activitiesById[entry.activityId] : undefined,
+  });
+  // Measured, not by device: the text shows where every card has room (Nachtrag 04.12.).
+  const [sectionWidth, setSectionWidth] = useState(lastSectionWidth);
+  const entryText =
+    sectionWidth > 0 &&
+    entryTextFits(
+      cardWidth(sectionWidth, props.entries.length, props.grid),
+      props.entries.map((entry) => {
+        const { restaurant, activity } = placesOf(entry);
+        const place = restaurant ?? activity;
+        return { note: Boolean(entry.notes), route: place ? showsRoute(place) : false };
+      }),
+    );
 
   const card = (entry: MealPlanEntry) => {
     const slotName = props.slotNames[entry.slotId] ?? '';
-    const restaurant =
-      entry.kind === 'restaurant' && entry.restaurantId
-        ? restaurantsById[entry.restaurantId]
-        : undefined;
-    const activity =
-      entry.kind === 'activity' && entry.activityId ? activitiesById[entry.activityId] : undefined;
+    const { restaurant, activity } = placesOf(entry);
     if (restaurant) {
       return (
         <PlannedCard
@@ -118,6 +174,8 @@ export function TodayMeals(props: TodayMealsProps) {
           title={titleOf(entry)}
           meta={restaurant.cuisine}
           onPress={() => openRestaurant(restaurant.id)}
+          onEntry={() => setEntryFor(entry)}
+          entryText={entryText}
           corner={
             // Only with a map link (spec 0036, AC-018).
             showsRoute(restaurant) ? (
@@ -135,6 +193,8 @@ export function TodayMeals(props: TodayMealsProps) {
           title={titleOf(entry)}
           slotName={slotName}
           onPress={activity ? () => openActivity(activity.id) : undefined}
+          onEntry={() => setEntryFor(entry)}
+          entryText={entryText}
           onRoute={
             activity && showsRoute(activity)
               ? () =>
@@ -157,6 +217,8 @@ export function TodayMeals(props: TodayMealsProps) {
         title={titleOf(entry)}
         slotName={slotName}
         onPress={recipe ? () => openRecipe(recipe.id) : undefined}
+        onEntry={() => setEntryFor(entry)}
+        entryText={entryText}
       />
     );
   };
@@ -177,56 +239,83 @@ export function TodayMeals(props: TodayMealsProps) {
         ) : undefined
       }
     >
-      {props.entries.length === 0 ? (
-        <View testID="today-meals-empty" style={{ gap: 4, alignItems: 'flex-start' }}>
-          <Text color="muted">Nichts geplant</Text>
-          <Button
-            label="Hinzufügen"
-            icon="plus"
-            variant="link"
-            size="sm"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={props.onAdd}
-            testID="today-add"
-          />
-        </View>
-      ) : props.grid ? (
-        <View style={{ gap: GRID_GAP }}>
-          {gridRows(props.entries).map((row) => (
-            <View key={row[0]?.id} style={{ flexDirection: 'row', gap: GRID_GAP }}>
-              {Array.from({ length: GRID_COLUMNS }, (_, index) => {
-                const entry = row[index];
-                // Empty places keep the columns of a shorter last row in line.
-                return entry ? (
-                  <View key={entry.id} style={{ flex: 1, minWidth: 0 }}>
-                    {card(entry)}
-                  </View>
-                ) : (
-                  <View key={`empty-${index}`} style={{ flex: 1 }} />
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      ) : (
-        // The row bleeds to the screen edge, so a cut card reads as "there is more" (D7).
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          testID="today-meals-row"
-          style={{ marginHorizontal: -theme.shape.gutter }}
-          contentContainerStyle={{ gap: 12, paddingHorizontal: theme.shape.gutter }}
-        >
-          {props.entries.map((entry) => (
-            <View key={entry.id} style={{ width: PHONE_CARD_WIDTH }}>
-              {card(entry)}
-            </View>
-          ))}
-        </ScrollView>
-      )}
+      <View
+        onLayout={(event) => {
+          lastSectionWidth = event.nativeEvent.layout.width;
+          setSectionWidth(lastSectionWidth);
+        }}
+      >
+        {props.entries.length === 0 ? (
+          <View testID="today-meals-empty" style={{ gap: 4, alignItems: 'flex-start' }}>
+            <Text color="muted">Nichts geplant</Text>
+            <Button
+              label="Hinzufügen"
+              icon="plus"
+              variant="link"
+              size="sm"
+              disabled={online.disabled}
+              hint={online.hint}
+              onPress={props.onAdd}
+              testID="today-add"
+            />
+          </View>
+        ) : props.grid ? (
+          <View style={{ gap: GRID_GAP }}>
+            {gridRows(props.entries).map((row) => (
+              <View key={row[0]?.id} style={{ flexDirection: 'row', gap: GRID_GAP }}>
+                {Array.from({ length: GRID_COLUMNS }, (_, index) => {
+                  const entry = row[index];
+                  // Empty places keep the columns of a shorter last row in line.
+                  return entry ? (
+                    <View key={entry.id} style={{ flex: 1, minWidth: 0 }}>
+                      {card(entry)}
+                    </View>
+                  ) : (
+                    <View key={`empty-${index}`} style={{ flex: 1 }} />
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        ) : props.entries.length <= 2 ? (
+          // One or two fill the width, so a title is not cut (review 03.12., finding 38).
+          <View testID="today-meals-row" style={{ flexDirection: 'row', gap: ROW_GAP }}>
+            {props.entries.map((entry) => (
+              <View key={entry.id} style={{ flex: 1, minWidth: 0 }}>
+                {card(entry)}
+              </View>
+            ))}
+          </View>
+        ) : (
+          // The row bleeds to the screen edge, so a cut card reads as "there is more" (D7). A new
+          // row per day: after a swipe it starts at its beginning, without scrolling back
+          // (Nachtrag 04.12.).
+          <ScrollView
+            key={props.shown}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            testID="today-meals-row"
+            style={{ marginHorizontal: -theme.shape.gutter }}
+            contentContainerStyle={{ gap: ROW_GAP, paddingHorizontal: theme.shape.gutter }}
+          >
+            {props.entries.map((entry) => (
+              <View key={entry.id} style={{ width: PHONE_CARD_WIDTH }}>
+                {card(entry)}
+              </View>
+            ))}
+          </ScrollView>
+        )}
+      </View>
       {routeFor ? (
         <RouteSheet restaurant={routeFor} visible onClose={() => setRouteFor(undefined)} />
+      ) : null}
+      {entryFor ? (
+        <EntrySheet
+          key={entryFor.id}
+          entryId={entryFor.id}
+          weekDates={weekDates(entryFor.date ?? props.shown)}
+          onClose={() => setEntryFor(undefined)}
+        />
       ) : null}
     </Section>
   );
@@ -245,12 +334,25 @@ function PlannedCard(props: {
   /** A planned collection: Kennzeichen "Sammlung". */
   collection?: boolean;
   onPress?: () => void;
+  /** Opens the calendar entry: guests, Notiz, Rhythmus (spec 0074, REQ-002). */
+  onEntry?: () => void;
+  /** "Eintrag" beside the symbol: the card has room for it. */
+  entryText?: boolean;
   corner?: ReactNode;
 }) {
   const theme = useTheme();
+  const hover = useHover();
   const badge = badgeFor(props.entry, props.collection === true);
-  const content = (
-    <Surface padding={0} style={{ overflow: 'hidden', flex: 1 }}>
+  const [noteOpen, setNoteOpen] = useState(false);
+  const note = props.entry.notes;
+  const content = (hovered: boolean) => (
+    <Surface
+      padding={0}
+      style={[
+        { overflow: 'hidden', flex: 1 },
+        hovered ? { backgroundColor: theme.colors.surfaceSunken } : null,
+      ]}
+    >
       <View>
         <EntryPicture entry={props.entry} aspectRatio={PHOTO_RATIO} radius={0} />
         {badge ? (
@@ -292,22 +394,61 @@ function PlannedCard(props: {
           accessibilityRole="button"
           accessibilityLabel={badge ? `${props.title}, ${badge.label}` : props.title}
           onPress={props.onPress}
-          style={(state) => ({
-            flex: 1,
-            opacity: state.pressed ? 0.75 : 1,
-            borderRadius: theme.shape.radius.card,
-          })}
+          style={(state) => [
+            {
+              flex: 1,
+              opacity: state.pressed ? 0.75 : 1,
+              borderRadius: theme.shape.radius.card,
+            },
+            keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
+          ]}
         >
-          {content}
+          {/* Like the tiles under the mouse (spec 0076, REQ-003). */}
+          {(state) => content(hover((state as { hovered?: boolean }).hovered))}
         </Pressable>
       ) : (
         <View testID={`today-meal-${props.entry.id}`} style={{ flex: 1 }}>
-          {content}
+          {content(false)}
         </View>
       )}
       {/* Never inside the pressable card: a button in a button is invalid on the web. */}
       {props.corner ? (
         <View style={{ position: 'absolute', top: 4, right: 4 }}>{props.corner}</View>
+      ) : null}
+      {props.onEntry ? (
+        <View style={{ position: 'absolute', top: 4, left: 4, flexDirection: 'row' }}>
+          <CircleButton
+            icon="calendar-days"
+            label="Eintrag öffnen"
+            text={props.entryText ? 'Eintrag' : undefined}
+            onPress={props.onEntry}
+            testID={`today-entry-${props.entry.id}`}
+          />
+          {note ? (
+            <CircleButton
+              icon="sticky-note"
+              label="Notiz anzeigen"
+              onPress={() => setNoteOpen(true)}
+              testID={`today-note-${props.entry.id}`}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {note && noteOpen ? (
+        <TodayNoteSheet
+          entryId={props.entry.id}
+          title={props.title}
+          note={note}
+          onEntry={
+            props.onEntry
+              ? () => {
+                  setNoteOpen(false);
+                  props.onEntry?.();
+                }
+              : undefined
+          }
+          onClose={() => setNoteOpen(false)}
+        />
       ) : null}
     </View>
   );
@@ -319,16 +460,38 @@ function PlannedCard(props: {
  * AC-017), 44 pt to tap.
  */
 function RouteButton(props: { entryId: string; onPress: () => void }) {
+  return (
+    <CircleButton
+      icon="map-pin"
+      label="Route"
+      onPress={props.onPress}
+      testID={`today-route-${props.entryId}`}
+    />
+  );
+}
+
+/**
+ * A round symbol on the card's photo, 34 pt on the surface, 44 pt to tap; with `text` a pill that
+ * names it ("Eintrag", review 03.12., finding 38).
+ */
+function CircleButton(props: {
+  icon: IconName;
+  label: string;
+  text?: string;
+  onPress: () => void;
+  testID: string;
+}) {
   const theme = useTheme();
   return (
     <Pressable
-      testID={`today-route-${props.entryId}`}
+      testID={props.testID}
       accessibilityRole="button"
-      accessibilityLabel="Route"
+      accessibilityLabel={props.label}
       onPress={props.onPress}
       style={(state) => ({
-        width: 44,
+        minWidth: 44,
         height: 44,
+        paddingHorizontal: props.text ? 5 : 0,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: state.pressed ? 0.6 : 1,
@@ -336,15 +499,19 @@ function RouteButton(props: { entryId: string; onPress: () => void }) {
     >
       <View
         style={{
-          width: 34,
+          minWidth: 34,
           height: 34,
           borderRadius: 17,
+          flexDirection: 'row',
+          gap: 6,
+          paddingHorizontal: props.text ? 10 : 0,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.colors.surface,
         }}
       >
-        <Icon name="map-pin" size={18} color="text" />
+        <Icon name={props.icon} size={18} color="text" />
+        {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
       </View>
     </Pressable>
   );
@@ -357,6 +524,9 @@ function ActivityCard(props: {
   title: string;
   slotName: string;
   onPress?: () => void;
+  onEntry?: () => void;
+  /** "Eintrag" beside the symbol: the card has room for it. */
+  entryText?: boolean;
   /** Only when the activity has a place. */
   onRoute?: () => void;
 }) {
@@ -368,6 +538,8 @@ function ActivityCard(props: {
       title={props.title}
       meta={activity?.placeName ?? activity?.address}
       onPress={props.onPress}
+      onEntry={props.onEntry}
+      entryText={props.entryText}
       corner={
         props.onRoute ? <RouteButton entryId={entry.id} onPress={props.onRoute} /> : undefined
       }
@@ -381,6 +553,9 @@ function MealCard(props: {
   title: string;
   slotName: string;
   onPress?: () => void;
+  onEntry?: () => void;
+  /** "Eintrag" beside the symbol: the card has room for it. */
+  entryText?: boolean;
 }) {
   const { entry, recipe } = props;
   const membersById = useMembersById();
@@ -417,6 +592,8 @@ function MealCard(props: {
       meta={meta}
       collection={collection}
       onPress={props.onPress}
+      onEntry={props.onEntry}
+      entryText={props.entryText}
     />
   );
 }

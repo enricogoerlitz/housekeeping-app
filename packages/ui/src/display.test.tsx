@@ -302,6 +302,42 @@ describe('MediaCard', () => {
     fireEvent.click(card);
     expect(open).toHaveBeenCalledTimes(1);
   });
+
+  it('AC-007 (0076): the window button stands beside the link, not in it, and does not press it', () => {
+    const open = vi.fn();
+    const beside = vi.fn();
+    render(
+      <MediaCard
+        title="Lasagne"
+        layout="photoTop"
+        href="/rezept/lasagne"
+        onPress={open}
+        action={<Button label="Rechts öffnen" onPress={beside} />}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Rechts öffnen' });
+    expect(button.closest('a')).toBeNull();
+    fireEvent.click(button);
+    expect(beside).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Lasagne' }).getAttribute('href')).toBe(
+      '/rezept/lasagne',
+    );
+  });
+
+  it('AC-007 (0076): the card open beside the tiles is marked', () => {
+    const card = (selected: boolean) => (
+      <MediaCard title="Pizza" layout="photoTop" onPress={vi.fn()} selected={selected} />
+    );
+    const { rerender } = render(card(true));
+    const node = screen.getByRole('button', { name: 'Pizza' });
+    const surface = node.firstElementChild as HTMLElement;
+    expect(node.getAttribute('aria-selected')).toBe('true');
+    expect(surface.style.borderTopWidth).toBe('1.5px');
+    rerender(card(false));
+    expect(node.getAttribute('aria-selected')).toBe('false');
+    expect(surface.style.borderTopWidth).not.toBe('1.5px');
+  });
 });
 
 describe('ProgressBar and DueBar', () => {
@@ -620,6 +656,19 @@ describe('KindLine (spec 0010, D19)', () => {
     expect(parseFloat(row.style.getPropertyValue('padding-right'))).toBeGreaterThan(0);
     // The month's one line stays as it is.
     expect(screen.getByText('Mango-Curry').style.getPropertyValue('padding-right')).toBe('');
+  });
+
+  it('a name of several words has up to four lines in a week column, one in the month', () => {
+    render(
+      <>
+        <KindLine kind="restaurant" title="Beef 64 House" />
+        <KindLine kind="restaurant" title="Peter Pane Mitte" size="compact" />
+      </>,
+    );
+    const lines = (text: string) =>
+      screen.getByText(text).style.getPropertyValue('-webkit-line-clamp');
+    expect(lines('Beef 64 House')).toBe('4');
+    expect(lines('Peter Pane Mitte')).toBe('');
   });
 
   it('spec 0057 AC-024: the title breaks between words, without automatic hyphenation', () => {

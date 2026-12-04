@@ -28,17 +28,19 @@ import {
   Row,
   Stack,
   Text,
-  useLargeTitle,
+  stickyTopStyle,
+  useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { RouteSheet } from '@/features/restaurants/route-sheet';
-import { DetailPage } from '@/features/shell/detail-page';
+import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
+import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
@@ -111,9 +113,9 @@ export function ActivityDetail(props: ActivityDetailProps) {
 }
 
 function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity }) {
+  const theme = useTheme();
   const { activity } = props;
   const online = useOnlineOnly();
-  const largeTitle = useLargeTitle();
   const kindsById = useActivityKindsById();
   const icon = useActivityIcon(activity);
   const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
@@ -206,7 +208,10 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
     >
       <View testID="activity-detail">
         {props.onBack ? null : (
-          <Row justify="space-between" style={{ marginBottom: 8 }}>
+          <Row
+            justify="space-between"
+            style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+          >
             {props.onClose ? (
               <IconButton
                 icon="x"
@@ -238,6 +243,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             <SelectionToggle
               kind="activity"
               itemId={activity.id}
+              name={activity.name}
               overlay
               testID="activity-selection"
             />
@@ -246,9 +252,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
         />
 
         <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <Text ref={largeTitle} variant="title" heading wholeWords testID="activity-title">
-            {activity.name}
-          </Text>
+          <DetailTitle testID="activity-title">{activity.name}</DetailTitle>
           {kind ? (
             <Row gap={6}>
               <Icon name={icon} size={16} color="muted" />
@@ -274,11 +278,11 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
               </Text>
             </Row>
           ) : null}
-          <VisitsLine
-            label={visitsLabel ?? 'Noch nicht gemacht'}
-            onPress={visitsLabel ? jumpToHistory : undefined}
-            testID="activity-visits"
-          />
+          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+          {visitsLabel ? (
+            <VisitsLine label={visitsLabel} onPress={jumpToHistory} testID="activity-visits" />
+          ) : null}
+          <HouseholdRating item={activity} testID="activity-average" />
           {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
               restaurant (spec 0031, AC-086). */}
           <MemberRatings
@@ -328,8 +332,9 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
 
         <VisitList
           ref={historySection}
-          title="Verlauf"
-          dates={visits.dates}
+          kind="activity"
+          itemId={activity.id}
+          title="Besuche"
           empty="Noch nicht gemacht. Vergangene Tage aus dem Plan stehen dann hier."
           testID="activity-history"
         />

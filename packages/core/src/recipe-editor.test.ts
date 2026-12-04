@@ -18,6 +18,10 @@ import {
   removeIngredient,
   removeStep,
   removeVariant,
+  removeIngredientGroup,
+  renameGroupProblem,
+  renameIngredientGroup,
+  restoreIngredientRows,
   renameVariant,
   rowArticleName,
   rowsFromIngredientDrafts,
@@ -686,6 +690,126 @@ describe('variants (REQ-008, E10)', () => {
     ]);
     expect(patch.recipe.ingredients).toBeUndefined();
     expect(patch.recipe.steps).toBeUndefined();
+  });
+
+  describe('renameIngredientGroup (spec 0074, AC-010)', () => {
+    // The first two rows for all variants, in "Soße" written two ways; the rest unchanged.
+    function grouped() {
+      const draft = sectionDraft(mangoCurry, 'ingredients');
+      return {
+        ...draft,
+        rows: draft.rows.map((row, index) =>
+          index < 2
+            ? { ...row, variantId: undefined, group: index === 0 ? 'Soße' : ' soße ' }
+            : row,
+        ),
+      };
+    }
+
+    it('AC-010: renames every row of the group in its part, written either way', () => {
+      const draft = grouped();
+      const next = renameIngredientGroup(draft, undefined, 'Soße', ' Tomatensoße ');
+      expect(next.rows.slice(0, 2).map((row) => row.group)).toEqual(['Tomatensoße', 'Tomatensoße']);
+      expect(next.rows.slice(2)).toEqual(draft.rows.slice(2));
+    });
+
+    it('AC-010: an emptied name dissolves the group; another part keeps its own group', () => {
+      const draft = grouped();
+      expect(renameIngredientGroup(draft, undefined, 'Soße', '  ').rows[0]?.group).toBe('');
+      expect(renameIngredientGroup(draft, 'v-tofu', 'Soße', 'X')).toEqual(draft);
+    });
+  });
+
+  describe('groups with subgroups in the edit mode (spec 0077)', () => {
+    function withGroups(...groups: string[]) {
+      const draft = sectionDraft(mangoCurry, 'ingredients');
+      const [first] = draft.rows;
+      if (!first) throw new Error('row expected');
+      return {
+        ...draft,
+        rows: groups.map((group, index) => ({
+          ...first,
+          key: `r${index}`,
+          variantId: undefined,
+          group,
+        })),
+      };
+    }
+    const groupsOf = (draft: { rows: { group: string }[] }) => draft.rows.map((row) => row.group);
+    const keysOf = (draft: { rows: { key: string }[] }) => draft.rows.map((row) => row.key);
+
+    it('AC-006: renaming a group takes its subgroups along', () => {
+      const draft = withGroups('Desserts/Waffeln', 'desserts / Kuchen', 'Dessertsoße');
+      expect(groupsOf(renameIngredientGroup(draft, undefined, 'Desserts', 'Nachtisch'))).toEqual([
+        'Nachtisch/Waffeln',
+        'Nachtisch/Kuchen',
+        'Dessertsoße',
+      ]);
+    });
+
+    it('AC-008: „Torte“ renamed to „Kuchen“ is one group with all ingredients', () => {
+      const draft = withGroups('Desserts/Kuchen', 'Desserts/Torte');
+      const next = renameIngredientGroup(draft, undefined, 'Desserts/Torte', 'Desserts/Kuchen');
+      expect(groupsOf(next)).toEqual(['Desserts/Kuchen', 'Desserts/Kuchen']);
+    });
+
+    it('AC-003: „Salz/Pfeffer“ renamed to „Salz & Pfeffer“ is one plain group', () => {
+      const draft = withGroups('Salz/Pfeffer');
+      expect(
+        groupsOf(renameIngredientGroup(draft, undefined, 'Salz/Pfeffer', 'Salz & Pfeffer')),
+      ).toEqual(['Salz & Pfeffer']);
+    });
+
+    it('AC-002: a new name that pushes a subgroup over the limits is refused', () => {
+      const draft = withGroups('Desserts/Joghurt/Frozen');
+      expect(renameGroupProblem(draft, undefined, 'Desserts', 'Menü/Desserts')).toBe(
+        'Mit den Untergruppen: Höchstens drei Ebenen, getrennt mit „/“',
+      );
+      expect(renameGroupProblem(draft, undefined, 'Desserts', 'x'.repeat(50))).toBe(
+        'Mit den Untergruppen: Höchstens 60 Zeichen',
+      );
+      expect(renameGroupProblem(draft, undefined, 'Desserts', 'a/b/c/d')).toBe(
+        'Höchstens drei Ebenen, getrennt mit „/“',
+      );
+      expect(renameGroupProblem(draft, undefined, 'Desserts', 'Nachtisch')).toBeUndefined();
+    });
+
+    it('AC-002: „Speichern“ with „a/b/c/d“ names the limit at the row', () => {
+      expect(problems(withGroups('a/b/c/d'))).toEqual(['Höchstens drei Ebenen, getrennt mit „/“']);
+    });
+
+    it('AC-001: the path is stored without the spaces around „/“', () => {
+      const patch = sectionPatch(mangoCurry, withGroups(' Desserts / Waffeln '), context());
+      expect(patch.recipe.ingredients?.[0]?.group).toBe('Desserts/Waffeln');
+    });
+
+    it('AC-007: deleting a group takes the rows of its subgroups, only in its part', () => {
+      const draft = withGroups('Desserts', 'Teig', 'desserts/Kuchen', 'Desserts/Eis');
+      const vegan = {
+        ...draft,
+        rows: draft.rows.map((row) => (row.key === 'r3' ? { ...row, variantId: 'v-tofu' } : row)),
+      };
+      expect(keysOf(removeIngredientGroup(vegan, undefined, 'Desserts'))).toEqual(['r1', 'r3']);
+      expect(keysOf(removeIngredientGroup(draft, undefined, 'Desserts'))).toEqual(['r1']);
+    });
+
+    it('AC-007: „Rückgängig“ puts the rows back at their place and keeps what changed meanwhile', () => {
+      const before = withGroups('Teig', 'Desserts', 'Desserts/Kuchen', 'Soße');
+      const after = removeIngredientGroup(before, undefined, 'Desserts');
+      expect(restoreIngredientRows(after, before, after)).toEqual(before);
+      const [teig, sosse] = after.rows;
+      if (!teig || !sosse) throw new Error('rows expected');
+      // "Teig" was removed and a row was added meanwhile: neither is touched.
+      const edited = { ...after, rows: [sosse, { ...teig, key: 'new' }] };
+      expect(keysOf(restoreIngredientRows(edited, before, after))).toEqual([
+        'r1',
+        'r2',
+        'r3',
+        'new',
+      ]);
+      // A second tap adds nothing twice.
+      expect(restoreIngredientRows(before, before, after)).toEqual(before);
+    });
   });
 
   it('the first variant of a recipe without variants is its default', () => {

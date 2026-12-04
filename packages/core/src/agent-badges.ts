@@ -31,7 +31,7 @@ export const AGENT_BADGES: readonly AgentBadge[] = [
   {
     slug: 'planen',
     label: AGENT_BADGE_LABELS.planen,
-    line: 'Kalender und Reisen im Blick: was ansteht, wo noch Platz ist',
+    line: 'Kalender, Urlaub und Reisen im Blick: was ansteht, wo noch Platz ist',
     keywords: ['Kalender', 'Woche', 'Wochenplan'],
   },
   {
@@ -64,10 +64,11 @@ export interface SlashQuery {
 
 export function slashQuery(text: string, cursor: number): SlashQuery | undefined {
   const before = text.slice(0, Math.max(0, Math.min(cursor, text.length)));
-  const match = /(^|\s)\/([\p{L}]{0,20})$/u.exec(before);
+  // With the hyphen of "/rezept-suche" (spec 0069, REQ-005).
+  const match = /(^|\s)\/([\p{L}-]{0,20})$/u.exec(before);
   if (!match) return undefined;
   // A word that goes on behind the cursor is not being typed.
-  if (/^[\p{L}]/u.test(text.slice(before.length))) return undefined;
+  if (/^[\p{L}-]/u.test(text.slice(before.length))) return undefined;
   const start = before.length - match[2]!.length - 1;
   return { start, end: before.length, query: match[2]! };
 }
@@ -86,6 +87,19 @@ export function matchBadges(query: string, chosen: readonly AgentBadgeSlug[]): A
           .split(/\s+/)
           .some((part) => part.startsWith(wanted)),
       ),
+  );
+}
+
+/**
+ * Review 03.12.: the row of the slash menu marked at first (Enter takes it): the first whose name
+ * begins with the slash word; "/rest" means "restaurant-suche", not "Ausgehen" found by its
+ * "Restaurants". Without one the first row.
+ */
+export function slashChoice(labels: readonly string[], query: string): number {
+  const wanted = fold(query.trim());
+  return Math.max(
+    0,
+    labels.findIndex((label) => fold(label).startsWith(wanted)),
   );
 }
 

@@ -2,8 +2,11 @@ import { createRestaurant, updateRestaurant } from '@housekeeping/api';
 import type { Id, Restaurant } from '@housekeeping/core';
 import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
+import type { WebTake } from '@/features/web-search/web-search-panel';
 
 import {
   RestaurantFormFields,
@@ -25,6 +28,10 @@ export interface AddRestaurantSheetProps {
   initialName?: string;
   /** Which field gets the keyboard first. */
   focus?: 'link' | 'name';
+  /** "Im Web suchen" of an empty search: searches `initialName` at once (spec 0076, REQ-007). */
+  searchNow?: boolean;
+  /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
+  taken?: WebTake;
 }
 
 /**
@@ -39,16 +46,30 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
     if (online.disabled) return;
     const draft = await form.submit();
     if (!draft) return;
-    try {
-      const id = createRestaurant(draft);
-      props.onClose();
-      props.onCreated(id);
-      saveRestaurantPhoto(id, form.photo);
-      // Review 0004, N-09: a new one is "angelegt", like the window and its button say.
-      toast.show({ message: 'Restaurant angelegt' });
-    } catch (caught) {
-      form.fail(caught);
-    }
+    const create = () => {
+      try {
+        const id = createRestaurant(draft);
+        props.onClose();
+        // Review 0004, N-09: a new one is "angelegt", like the window and its button say. Before
+        // onCreated: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
+        toast.show({ message: 'Restaurant angelegt' });
+        props.onCreated(id);
+        saveRestaurantPhoto(id, form.photo);
+      } catch (caught) {
+        form.fail(caught);
+      }
+    };
+    // Spec 0076, REQ-008.
+    createUnlessKnown({
+      kind: 'restaurant',
+      name: draft.name,
+      websiteUrl: draft.websiteUrl,
+      onCreate: create,
+      onOpen: (id) => {
+        props.onClose();
+        props.onOpenExisting(id);
+      },
+    });
   };
 
   return (
@@ -56,6 +77,8 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
       title="Restaurant anlegen"
       form={form}
       focus={props.focus}
+      searchNow={props.searchNow}
+      taken={props.taken}
       onSave={() => void save()}
       onClose={props.onClose}
       onOpenExisting={props.onOpenExisting}
@@ -66,8 +89,8 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
 /**
  * "Restaurant bearbeiten" (spec 0024, REQ-001): the form of "Restaurant anlegen", prefilled.
  * "Speichern" sends every field (a cleared one is cleared, an emptied map link takes the
- * coordinates with it) → "Restaurant gespeichert"; ✕ discards. "Notiz hinzufügen" opens it with
- * the keyboard in "Notiz" (REQ-002).
+ * coordinates with it) → "Restaurant gespeichert"; ✕ asks before it discards. "Notiz hinzufügen"
+ * opens it with the keyboard in "Notiz" (REQ-002).
  */
 export function EditRestaurantSheet(props: {
   restaurant: Restaurant;
@@ -121,6 +144,8 @@ function RestaurantFormSheet(props: {
   title: string;
   form: RestaurantForm;
   focus?: RestaurantFormFocus;
+  searchNow?: boolean;
+  taken?: WebTake;
   onSave: () => void;
   onClose: () => void;
   onOpenExisting: (restaurantId: Id) => void;
@@ -136,12 +161,14 @@ function RestaurantFormSheet(props: {
     hasPhoto: form.restaurant?.photoPath !== undefined,
     onApply: form.applyWeb,
     onLink: form.changeLink,
+    searchNow: props.searchNow,
+    taken: props.taken,
     testID: 'restaurant-web',
   });
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={() => discardFirst(form.dirty, props.onClose)}
       title={props.title}
       testID={props.testID ?? 'restaurant-sheet'}
       size="m"

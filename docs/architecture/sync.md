@@ -593,3 +593,28 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   sind deaktiviert. Es gibt keine Warteschlange für Nachrichten.
 - **Haushalt löschen:** Die App löscht zuerst alle Chats über `ai-agent` (`purge`);
   `delete_household` lehnt mit `ai_chats_remaining` ab, solange einer übrig ist.
+
+## Nachtrag Spec 0080 — Urlaub und Reise
+
+- `trips.kind` geht wie jede Spalte über `apply_changes`. `chores.postponed_from`, `postponed_by` und
+  `postponed_at` setzt nur die Datenbank (Trigger `chores_mark_postponed`, Domänenfunktionen); sie stehen in
+  `NEVER_SENT_COLUMNS`. Nach „Später“ kommt der Grund mit dem Abgleich, der jedem Schreiben folgt.
+- `chore_events.prev_postponed_*` und `prev_chore_id` sind der Stand davor für „Rückgängig“, auch einer
+  einmaligen Aufgabe, die mit „Erledigt“ verschwunden ist.
+- Cache-Form unverändert: Zeilen ohne die neuen Spalten sind eine Reise und nicht verschoben, und ein Gerät mit
+  2026.11.7 legt ganze Zeilen ab. Daher kein neuer `CACHE_VERSION`.
+
+## Nachtrag Spec 0079 — Besuchsbewertungen
+
+- `visit_ratings` (Schlüssel Haushalt, Eintrag, Person) wird wie die übrigen Bewertungstabellen gelesen und nur über
+  `set_visit_rating` geschrieben (`apply_changes` kennt sie nicht). Im Gerät stehen die Sterne in
+  `MealPlanEntry.ratings`; `from_entry_id` der drei Bewertungstabellen steht in `ratedFrom`. Den Durchschnitt rechnet das
+  Gerät selbst (`core.averageRatings`), offline genauso. Cache-Version 28.
+- **Ziel mitgeben:** `set_visit_rating` und `rate_occurrence` bekommen Art und ID des Ziels, das das Gerät zeigt; steht der
+  Eintrag inzwischen für etwas anderes, antworten sie `visit_changed`. Gesperrt wird erst das Ziel, dann der Eintrag.
+- **Serientermin bewerten:** `rate_occurrence` ruft `apply_changes` (neuer Eintrag, Ausnahme der Serie) und
+  `set_visit_rating` in einer Transaktion auf.
+- **Löschen und „Rückgängig“:** Ein Trigger auf `meal_plan_entries` legt die Sterne eines gelöschten oder zu Freitext
+  gewordenen Eintrags in `private.deletions` ab (`kind = 'visit'`); kommt derselbe Eintrag mit demselben Ziel von
+  derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
+  zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).

@@ -71,12 +71,16 @@ function offersAi(recipe: Recipe): boolean {
  */
 export function AiChangeButton(props: {
   recipe: Recipe;
+  /** Beside the list: the column on tablets has no room for the text. */
+  beside?: boolean;
   onPress: () => void;
   onWorkOut: () => void;
 }) {
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
-  if (!offersAi(props.recipe)) return null;
+  const { bp, isPhone } = useBreakpoint();
+  // An unfinished recipe has "Mit KI ausarbeiten" on its card only (review 03.12., finding 19).
+  if (!offersAi(props.recipe) || isUnfinishedRecipe(props.recipe)) return null;
+  const symbolOnly = isPhone || (props.beside === true && bp !== 'desktop');
   const workOut = isUnfinishedRecipe(props.recipe);
   const label = workOut ? 'Mit KI ausarbeiten' : 'Mit KI ändern';
   const testID = workOut ? 'recipe-ai-work-out' : 'recipe-ai-change-open';
@@ -88,7 +92,7 @@ export function AiChangeButton(props: {
     openKeyboardNow();
     props.onPress();
   };
-  return isPhone ? (
+  return symbolOnly ? (
     <IconButton
       icon="sparkles"
       size={44}
@@ -143,9 +147,10 @@ export function AiPageTools(props: {
   // Spec 0061, REQ-004: "Ausarbeiten" opens the edit mode with the window searching the title;
   // the intent stays until the window closes.
   const workOut = editor.intent?.kind === 'ai';
+  const importing = editor.intent?.kind === 'import';
   const closeFill = () => {
     setFilling(false);
-    if (workOut) editor.clearIntent();
+    if (workOut || importing) editor.clearIntent();
   };
   const editing = editor.draft !== undefined;
   const page = editor.page();
@@ -273,6 +278,7 @@ export function AiPageTools(props: {
       current={() => recipeDraftOf(editor.page(), articleName)}
       onClose={onClose}
       searchNow={entry === 'edit' && workOut}
+      {...(entry === 'edit' && importing ? { initialTab: 'prompt' as const } : {})}
       onDraft={(result) => propose(result, entry === 'page')}
     />
   );
@@ -341,7 +347,7 @@ export function AiPageTools(props: {
       ) : (
         panel
       )}
-      {(filling || workOut) && editing ? window('edit', closeFill) : null}
+      {(filling || workOut || importing) && editing ? window('edit', closeFill) : null}
       {props.changing && !editing ? window('page', props.onChangeClose) : null}
       {review ? (
         <RecipeReview

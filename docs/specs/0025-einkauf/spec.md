@@ -190,6 +190,40 @@ zwei Nachkommastellen.
 - AC-031 (Rand): Angenommen „Lasagne“ (4 Portionen) mit „75 g Reibekäse“ für 4 Portionen geplant ·
   Dann „Reibekäse 75 g“ (Faktor 1); für 8 Portionen „150 g“.
 
+Nachtrag (04.12.2026, Enrico): „Im ‚Was brauchst du wirklich'-Dialog hätte ich gerne an der Zutat
+die Möglichkeit, diese Zutat auszutauschen.“
+
+**REQ-016 — Zutat tauschen.** Jede Zeile im Vorratscheck trägt ein kleines Tausch-Symbol (⇄, 44 pt,
+Name „‹Artikel› tauschen“). Es zeigt im selben Fenster „Zutat tauschen“ mit „Suchen oder anlegen“
+wie beim Dauerposten (Artikel des Haushalts, Starter-Katalog, „„…“ neu anlegen“). Der gewählte
+Artikel ersetzt die Zutat nur für dieses Übernehmen: das Rezept bleibt unverändert, Menge und
+Einheit gehen mit (Artikel haben keine eigene Einheit), der Zusatz aus dem Rezept entfällt (er
+beschreibt den alten Artikel), die Herkunft bleibt das Rezept bzw. der Kalendereintrag. Die Zeile
+bleibt an ihrem Platz und in ihrer Auswahl, zeigt den neuen Namen und darunter „statt ‹alt›“.
+Zurück: im Tauschen-Fenster steht oben „Wie im Rezept: ‹alt›“. „Für N Personen“ und Varianten
+ändern behalten den Tausch. Landen zwei Zeilen beim selben Artikel, wird daraus ein Posten.
+Offline: Tauschen gegen einen vorhandenen Artikel geht (nur im Fenster), neu anlegen und
+übernehmen nur online.
+
+- AC-060: Angenommen „Salat“ mit „200 g veganer Feta“ (Zusatz „Violife“) · Wenn ⇄ an „veganer Feta“
+  und „Feta“ gewählt · Dann Zeile „Feta 200 g“ mit „statt veganer Feta · Salat“, weiter ausgewählt ·
+  Wenn übernehmen · Dann Liste „Feta 200 g“ ohne Zusatz, Herkunft „Salat“; das Rezept zeigt weiter
+  „veganer Feta“.
+- AC-061: Angenommen „veganer Feta“ gegen „Feta“ getauscht · Wenn ⇄ und „Wie im Rezept: veganer
+  Feta“ · Dann Zeile wieder „veganer Feta 200 g“ ohne „statt …“, Zusatz „Violife“ wieder da.
+- AC-062 (Rand): Angenommen „Salat“ braucht „veganer Feta“, „Bowl“ braucht „Feta“ · Wenn „veganer
+  Feta“ gegen „Feta“ getauscht und übernommen · Dann ein Posten „Feta“ mit beiden Herkünften.
+- AC-063: Wenn ⇄, „Hirtenkäse“ getippt (gibt es nicht) und „„Hirtenkäse“ neu anlegen“ · Dann ist
+  der Artikel angelegt und die Zeile heißt „Hirtenkäse“; offline ist „neu anlegen“ gesperrt mit
+  Hinweis.
+- AC-064 (Rand): Angenommen „Mango-Curry (So)“ steht schon mit „Kokosmilch 400 ml“ auf der Liste ·
+  Wenn „+ Aus Kalender“ erneut, „Kokosmilch“ gegen „Milch“ getauscht und übernommen · Dann steht
+  „Milch“ mit „Mango-Curry (So)“ auf der Liste und „Kokosmilch“ ist weg (ein Posten „von Hand“
+  daran bliebe).
+- AC-065 (Rand): Angenommen „Milch 2×“ von Hand auf der Liste · Wenn „Kokosmilch 400 ml“ gegen
+  „Milch“ getauscht · Dann zeigt die Zeile „schon auf der Liste: 2×“; übernehmen → ein Posten
+  „Milch 2× · 400 ml“ (verschiedene Einheiten stehen nebeneinander wie bisher).
+
 ### Eingabe, Suche, Bereiche
 
 **REQ-009 — Artikel finden.** Eine Suchregel in core für „Was fehlt?“, „Posten hinzufügen“,
@@ -255,6 +289,18 @@ Quelle: S-03. Offline: vollständig.
   „3 gekauft · 13 bleiben“.
 - AC-044 (Rand): Angenommen „Limetten“ im Wagen · Wenn Haken raus · Dann wieder offen, „2/16“; nach
   Neuladen bleibt die Zählung, nach Verlassen und Öffnen beginnt sie neu.
+
+**Nachtrag (04.12.2026), Enrico am iPhone:** „In der Einkaufsview, wenn man noch einen Posten
+hinzufügen will, springt die Input-Box beim Öffnen der Tastatur.“
+
+**REQ-017 — Das Eingabefeld fährt mit der Tastatur.** „+ Posten hinzufügen“ in „Einkaufen“ und „Was
+fehlt?“ auf „Liste“ schweben unten wie das Feld des Agents und fahren mit der iPhone-Tastatur hoch
+und hinunter, wie Spec 0075, REQ-022 (AC-069): `useKeyboardGlide` des schwebenden Fußes. Offline wie
+online.
+
+- AC-066: Angenommen iPhone, „Einkaufen“ oder „Liste“ · Wenn Enrico ins Feld tippt · Dann bleibt das
+  Feld unten, bis die Tastatur sich bewegt, und fährt mit ihr hoch; geht die Tastatur, fährt es mit
+  ihr hinunter; die Seite darüber bewegt sich nicht; mit „Bewegung reduzieren“ steht es sofort da
 
 ### Artikel und Märkte
 
@@ -410,6 +456,11 @@ not null default false` (gesetzt von `set_shopping_item_checked(…, p_on_list)`
 - [x] 10. Nachtrag zu ADR-0008: Laden-Aktionen auch auf der Liste, ein Posten je Artikel
       (Entscheidung 15)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] 11. Nachtrag 04.12.2026: „Zutat tauschen“ im Vorratscheck (REQ-016, AC-060–AC-065) — core
+      `swapPlannedArticle`, `mergeByArticle`, `replacePlannedOnList` mit `swappedFrom`; api
+      `withPantrySwap`; App ⇄ je Zeile, Schritt „Zutat tauschen“ mit der Artikelwahl der Dauerposten
+- [x] 12. Nachtrag 04.12.2026: Eingabefeld fährt mit der Tastatur (REQ-017, AC-066) — `footerFloats`
+      auf „Liste“ und „Einkaufen“
 
 ## Nachweis
 
@@ -424,3 +475,38 @@ Stand 22.11.2026, Branch `feat/0025-einkauf`:
   Rollenprüfung in `set_timestamps` auf den Eigentümer umgestellt, untere Grenze für
   `created_at` offen (wirkt nur im eigenen Haushalt).
 - Glossar (Entscheidung 13) bleibt für den Hauptlauf.
+
+Nachtrag 04.12.2026 („Zutat tauschen“, Branch `feat/was-fehlt-zutat-tauschen`):
+
+- Keine Datenbank- oder Sync-Änderung: Der Beitrag behält seine Herkunft (Rezept/Eintrag), der
+  Posten trägt den neuen Artikel; der alte Artikel wird nicht gespeichert, „statt …“ steht nur im
+  Fenster. Ein Kalendereintrag, der schon auf der Liste steht, verlässt beim erneuten Übernehmen den
+  alten Artikel (AC-064, `replace_entry_contributions` wie bisher).
+- Entscheidungen: Zusatz aus dem Rezept entfällt beim Tauschen; die Zeile bleibt in ihrer Zone
+  (auch wenn der neue Artikel „Vorrat“ ist), damit nichts springt; Tausch übersteht Personen- und
+  Variantenwechsel; neu anlegen nur online (bestehende Artikelwahl).
+- Tests rot gezeigt, dann grün: core `shopping.test.ts` (AC-060, AC-062), `entry-edit.test.ts`
+  (AC-064); api `commands-shopping.backend.test.ts` (AC-060–AC-062, AC-064, AC-065).
+- e2e `rundgang-zutat-tauschen-1204.spec.ts` (eigener Haushalt) auf Handy und Desktop grün; betroffen
+  und grün: `rundgang-planen-0076.spec.ts`, `rundgang-backend-sync.spec.ts` (AC-020 Vorratscheck).
+- Sichtprüfung Handy 390 px und Desktop 1440 px, hell und dunkel (Screenshots unter `tmp/`).
+- `pnpm format && pnpm check` grün, `node scripts/with-env.mjs pnpm build:web` grün.
+
+Nachtrag 04.12.2026 (Eingabefeld und Tastatur, Branch `fix/einkauf-eingabe-tastatur`):
+
+- Ursache: Beide Felder standen als fester Fuß unter der Seite. Beim Tippen nimmt die App die Höhe
+  der kommenden Tastatur sofort (Spec 0044), der Fuß sprang also hoch, die Tastatur kam 300–460 ms
+  später (iPhone 18 Pro, Safari, Video Bild für Bild).
+- Entscheidung: der schwebende Fuß wie beim Agent (`footerFloats`, Spec 0075 REQ-010/REQ-022), kein
+  neuer Baustein. Verworfen: `useKeyboardGlide` am festen Fuß. Das Feld glitt zwar, aber Safari
+  scrollte dabei die ganze Seite um 330 px und die App setzte sie zurück (Messskript: `scrollY`
+  330 → 0), sichtbar als Absacken der Seite in „Einkaufen“. Mit dem schwebenden Fuß kein Scrollen.
+- Test rot zuerst: `rundgang-einkauf-tastatur-1204.spec.ts` (AC-066, beide Felder „docked“), danach
+  grün; betroffen und grün: `rundgang-handy`, `rundgang-ui-0031`, `rundgang-shell`,
+  `rundgang-fokus-fenster`, `rundgang-listen-0076`.
+- iPhone-Simulator, „Einkaufen“: das Feld steht unten (Oberkante 656 px), bis WebKit die Tastatur
+  meldet (~110 ms), und fährt in 250 ms auf 326 px, `scrollY` bleibt 0 (zwei Messungen). Bleibt:
+  beim ersten Tippen nach dem Laden schob Safari die Seite kurz, auch ohne diese Änderung (OFFEN,
+  am iPhone prüfen).
+- Sichtprüfung Handy 390 px und Desktop 1440 px, hell und dunkel: Fuß sieht aus wie vorher, die
+  letzten Posten stehen über ihm.

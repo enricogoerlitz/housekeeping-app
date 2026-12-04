@@ -18,6 +18,8 @@ export interface PageMeta {
 }
 
 const MAX_TAG = 2000;
+/** A pin's description is longer than the tag of an image. */
+const MAX_META = 6000;
 const MAX_URL = 2048;
 const MAX_NAME = 200;
 // An attribute starts after whitespace and has a short name: a tag of letters without "=" cannot
@@ -163,6 +165,24 @@ function attributes(tag: string): { [name: string]: string } {
     if (name) found[name] = match[2] ?? match[3] ?? match[4] ?? '';
   }
   return found;
+}
+
+/** Every meta tag with a name or property and a content, the first of each (a Pinterest pin). */
+export function metaTags(html: string): Map<string, string> {
+  const lower = html.toLowerCase();
+  const tags = new Map<string, string>();
+  for (let at = lower.indexOf('<meta'); at !== -1; at = lower.indexOf('<meta', at)) {
+    const close = lower.indexOf('>', at);
+    if (close === -1) break;
+    const tag = html.slice(at, close);
+    at = close;
+    if (tag.length > MAX_META) continue;
+    const attrs = attributes(tag);
+    const name = (attrs.property ?? attrs.name)?.toLowerCase();
+    if (name && attrs.content !== undefined && !tags.has(name))
+      tags.set(name, decode(attrs.content));
+  }
+  return tags;
 }
 
 /** The og:image and the first Recipe of the page's JSON-LD. */

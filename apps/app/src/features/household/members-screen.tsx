@@ -4,6 +4,7 @@ import {
   IconButton,
   List,
   ListRow,
+  openKeyboardNow,
   Screen,
   ScreenHeader,
   Section,
@@ -74,7 +75,11 @@ export function MembersScreen() {
               variant="soft"
               disabled={online.disabled}
               hint={online.hint}
-              onPress={() => address.open({ fenster: 'umbenennen' })}
+              onPress={() => {
+                // "Name" has the cursor (iPhone: the keyboard with the tap).
+                openKeyboardNow();
+                address.open({ fenster: 'umbenennen' });
+              }}
               testID="household-rename"
             />
           }

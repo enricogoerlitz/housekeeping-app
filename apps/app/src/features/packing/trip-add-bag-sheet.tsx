@@ -10,6 +10,7 @@ import { addableBags, bagItemsOf, bagSummary, type Id } from '@housekeeping/core
 import {
   Avatar,
   Button,
+  focusAfterChange,
   Icon,
   List,
   ListRow,
@@ -20,9 +21,9 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 
-import { View } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -42,6 +43,7 @@ export function TripAddBagSheet(props: { tripId: Id; onClose: () => void }) {
   const membersById = useMembersById();
   const choices = addableBags(bags, listBags, props.tripId);
   const [creating, setCreating] = useState(false);
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
 
@@ -94,7 +96,7 @@ export function TripAddBagSheet(props: { tripId: Id; onClose: () => void }) {
             placeholder="z. B. Camping"
             error={error}
             editable={!online.disabled}
-            autoFocus
+            inputRef={nameField}
             returnKeyType="done"
             onSubmitEditing={create}
             testID="trip-add-bag-new-name"
@@ -117,7 +119,13 @@ export function TripAddBagSheet(props: { tripId: Id; onClose: () => void }) {
             variant="ghost"
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => setCreating(true)}
+            // The name takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+            onPress={() =>
+              focusAfterChange(
+                () => setCreating(true),
+                () => nameField.current,
+              )
+            }
             testID="trip-add-bag-new"
           />
         </View>

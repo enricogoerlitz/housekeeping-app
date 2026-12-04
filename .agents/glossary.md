@@ -154,7 +154,19 @@ angezeigt wird der Artikelname. In der Oberfläche heißt sie einfach „Zutat�
   Entscheidung 8); `articleId` ist Pflicht, einen eigenen Namen hat die Zutat nicht (Spec 0007,
   E2). Der Trigger `recipes_check_ingredients` lehnt Zutaten ohne Artikel des eigenen Haushalts ab
 - **Nicht verwenden:** Ingredient (allein), Zutatenzeile
-- **Siehe auch:** [Hinweis](#hinweis), [Zusatz](#zusatz)
+- **Siehe auch:** [Hinweis](#hinweis), [Zusatz](#zusatz), [Untergruppe](#untergruppe)
+
+### Untergruppe
+
+Eine Gruppe von Zutaten innerhalb einer anderen, z. B. „Waffeln“ in „Desserts“. Der ganze Name ist ein
+Pfad: „/“ trennt höchstens drei Ebenen („Desserts/Joghurt/Frozen“), zusammen höchstens 60 Zeichen
+(Spec 0077). Eine Gruppe gibt es nur, solange eine Zutat darin steht.
+
+- **Im Code:** `RecipeIngredient.group` hält den Pfad; `groupPath`, `groupIngredients` und
+  `IngredientGroup.subgroups` in `packages/core/src/ingredient-groups.ts`; Anzeige `FoldGroup`
+- **Nicht verwenden:** Kategorie, Abschnitt, Teilrezept
+- **Abgrenzung:** Eine [Variante](#variante) ist eine andere Fassung des Gerichts, eine
+  [Sammlung](#sammlung) verweist auf eigene Rezepte; Schritte haben keine Gruppen.
 
 ### Hinweis
 
@@ -208,6 +220,16 @@ Die Zuordnung von Rezepten oder Freitext zu Tagen und Mahlzeiten.
 - **Nicht verwenden:** Speiseplan, Menüplan
 - **Abgrenzung:** Der _Kalender_ ist der Tab, der den Wochenplan in Woche, Monat und Jahr zeigt;
   „Wochenplan“ bleibt das Wort für das, was in einer Woche geplant ist (Spec 0010).
+
+### Vorgemerkt
+
+Ein Eintrag im Wochenplan ohne Tag: geplant, aber noch nicht wann. Er steht im Kalender unter
+„Vorgemerkt“ und bekommt seinen Tag durch Ziehen, „Anderes Datum …“, einen Vorschlag oder einen Tipp
+unter „Vorgemerkt“ in „Hinzufügen“ (Spec 0016, 0063, 0076); er wird dabei verschoben, nie kopiert.
+
+- **Im Code:** `MealPlanEntry.date === null`, Ziel `{ kind: 'parked' }`, `parkedEntries`,
+  `plannedLaterEntryId`
+- **Nicht verwenden:** Merkliste, Später, Entwurf
 
 ### Erleben
 
@@ -345,14 +367,27 @@ statt eines Rezepts im Wochenplan stehen.
 
 ### Besuch
 
-Ein Restaurant, das an einem Tag bis heute im Wochenplan stand. Besuche werden nicht eigens
-gespeichert, sondern aus den Einträgen des Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3
-Besuche“).
+Ein Restaurant oder eine Aktivität, die an einem Tag bis heute im Wochenplan stand (bei Rezepten
+heißt die Liste „Gekocht“). Besuche werden nicht eigens gespeichert, sondern aus den Einträgen des
+Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3 Besuche“); gespeichert wird nur die
+[Besuchsbewertung](#besuchsbewertung).
 
-- **Im Code:** abgeleitet mit `restaurantVisits` aus `MealPlanEntry` mit `kind: 'restaurant'`
+- **Im Code:** abgeleitet mit `visitsOf`, `restaurantVisits` und `visitHistory` aus `MealPlanEntry`
 - **Nicht verwenden:** Termin, Check-in
 - **Abgrenzung:** Eine _Reservierung_ ist die Uhrzeit an einem Restaurant-Eintrag (Spec 0021), kein
   Besuch und kein Ersatz dafür.
+
+### Besuchsbewertung
+
+Die Sterne (0,5 bis 5) einer Person für genau ein Mal: einen Kalendereintrag mit Rezept, Restaurant
+oder Aktivität (Spec 0079). Daneben steht die _Bewertung am Eintrag_, also am Rezept, Restaurant oder
+an der Aktivität selbst; die erste Besuchsbewertung einer Person wird dort übernommen und zählt im
+Durchschnitt des Haushalts einmal.
+
+- **Im Code:** `MealPlanEntry.ratings`, Tabelle `visit_ratings`, `rateVisit`, `set_visit_rating`;
+  übernommen `ratedFrom` / `from_entry_id`; Durchschnitt `averageRatings`
+- **Nicht verwenden:** Rezension, Review, Terminbewertung
+- **Abgrenzung:** „Nicht gemacht“ ist keine Bewertung; die Sterne dieses Males zählen dann nicht.
 
 ### Reservierung
 
@@ -563,9 +598,12 @@ Der Schritt vor dem Übernehmen auf die Einkaufsliste („Was brauchst du wirkli
 werden gezeigt; Ausgewähltes ist normaler Text mit Haken, Abgewähltes („haben wir“) blass und
 durchgestrichen; Vorrat-Posten sind ausgeklappt, aber abgewählt (Spec 0025, E11; früher eingeklappt). Was abgewählt ist, kommt nicht auf
 die Liste. Von der Seite eines Rezepts oder einer Sammlung startet er direkt, sonst nach dem
-Schritt „Was soll auf die Liste?“ (Spec 0006, Spec 0009).
+Schritt „Was soll auf die Liste?“ (Spec 0006, Spec 0009). Eine Zeile lässt sich **tauschen**
+(⇄): ein anderer Artikel ersetzt die Zutat nur für dieses Übernehmen, mit Menge und Herkunft; das
+Rezept bleibt (Spec 0025, REQ-016).
 
-- **Im Code:** `PantryCheck`
+- **Im Code:** `PantryCheck`; Tauschen `withPantrySwap`, `swapPlannedArticle`
+- **Nicht verwenden:** „ersetzen“ für das Tauschen (klingt nach Rezept ändern)
 
 ### Starter-Katalog
 
@@ -710,10 +748,23 @@ am Tag selbst „heute, nach der Reise“. Fälligkeitstexte: „heute“, „f�
 seit n Tagen“ (ab 2); der Haushalt-Abschnitt dafür heißt „Noch offen“ (früher „Fällig seit“, Wort
 „überfällig“ entfällt) (Spec 0026, REQ-009, REQ-011).
 
-- **Im Code:** `choreDueOn` (`packages/core/src/chore-schedule.ts`), in SQL
-  `private.chore_count_day`; `chores.next_due_on` bleibt unverändert
+- **Im Code:** `choreDueOn` (`packages/core/src/chore-schedule.ts`); `chores.next_due_on` bleibt
+  unverändert. Die SQL-Kopie gibt es seit Spec 0051 nicht mehr.
 - **Nicht verwenden:** verschobener Termin (das ist „Später“), überfällig, Nachholtermin
 - **Abgrenzung:** „Später“ verschiebt von Hand; der Termin nach Reisen rechnet die App.
+- **Siehe auch:** [Grund des Verschiebens](#grund-des-verschiebens)
+
+### Grund des Verschiebens
+
+Was an einer Aufgabe steht, die nicht an ihrem eigenen Tag fällig ist (Spec 0080, REQ-003). Durch eine
+[Reise](#reise), berechnet wie der Termin selbst: „Verschoben von Fr 11.12.: Enrico ist auf Reise bis
+So 13.12.“, bei einer [Vertretung](#vertretung) „Nadja vertritt Enrico: auf Reise bis So 13.12.“. Von
+Hand, in der Datenbank gemerkt: „Verschoben von Fr 11.12. von Nadja am Mi 9.12.“ (erster Tag, letzte
+Person). Erledigen, Überspringen, ein neuer Rhythmus und der alte Tag nehmen ihn weg.
+
+- **Im Code:** `choreReasons` (`packages/core/src/chore-reasons.ts`); von Hand `Chore.postponed`, Spalten
+  `chores.postponed_from`, `postponed_by`, `postponed_at`, gesetzt nur vom Trigger `chores_mark_postponed`
+- **Nicht verwenden:** Änderungsverlauf (es ist nur das letzte Verschieben)
 
 ### Freier Tag
 
@@ -721,8 +772,7 @@ Ein Tag, an dem jemand Zuständiges zu Hause ist: bei fester Zuständigkeit die 
 beliebiges Mitglied, bei „Zu zweit“ beide. An nicht freien Tagen ist die Aufgabe nirgends fällig
 (Spec 0026, REQ-011).
 
-- **Im Code:** `canDoChoreOn`, `firstFreeDay` (`packages/core`), in SQL `private.chore_can_do_on`,
-  `private.chore_first_free_day`; liest `trips`/`trip_members`
+- **Im Code:** `canDoChoreOn`, `firstFreeDay` (`packages/core`); liest `trips`/`trip_members`
 - **Nicht verwenden:** Ruhetag, Anwesenheitstag
 - **Abgrenzung:** Der _Termin nach Reisen_ ist der erste freie Tag ab dem gespeicherten Termin.
 
@@ -762,13 +812,14 @@ und Woche, mit einer Trennzeile beim Jahreswechsel (Spec 0011, REQ-010). Ein Tip
 - **Im Code:** Ansicht `history` im Haushalt, `ChoreHistory` (App), Gliederung `historyGroups`
   (`packages/core`); Test-IDs `history-*`
 - **Nicht verwenden:** Historie, Log, Protokoll
-- **Abgrenzung:** An einer Aktivität heißt der Abschnitt mit den Tagen, an denen sie im Plan stand,
-  ebenfalls „Verlauf“ (Spec 0024); beim Restaurant heißt er „Besuche“. Der _Verlauf_ des
-  Haushaltsplans listet Erledigungen von Aufgaben, nicht Planeinträge.
+- **Abgrenzung:** An Restaurants und Aktivitäten heißt der Abschnitt mit den Tagen, an denen sie im
+  Plan standen, „Besuche“, am Rezept „Gekocht“ (Spec 0079). Der _Verlauf_ des Haushaltsplans listet
+  Erledigungen von Aufgaben, nicht Planeinträge.
 
 ### Reise
 
-Ein Zeitraum, in dem eine oder mehrere Personen unterwegs sind (Urlaub, Dienstreise, Besuch). Eine
+Ein Zeitraum, in dem eine oder mehrere Personen unterwegs sind (Ferienreise, Dienstreise, Besuch), eine
+der beiden Arten von „Urlaub & Reisen“ (die andere ist [Urlaub](#urlaub), Spec 0080). Eine
 Reise hat Von, Bis, eine optionale Notiz (Titel, ohne Notiz „unterwegs“) und mindestens eine Person;
 stehen alle Mitglieder darauf, heißt sie „Ganzer Haushalt“ (nur abgeleitet, nicht gespeichert).
 Wirkt nur auf Aufgaben ([Termin nach Reisen](#termin-nach-reisen), [Vertretung](#vertretung)) und
@@ -777,13 +828,26 @@ der Vergangenheit. Kann eine Packliste haben (Spec 0022). Hieß bis Spec 0022 �
 
 - **Im Code:** `Trip`, `trips` (eine Zeile je Reise) und `trip_members` (Person je Reise); vorher
   `Absence`/`absences` (Spec 0022 benennt um, bis dahin gilt der alte Code)
-- **In der Oberfläche:** „Reise“, „Reisen“, ohne Notiz „unterwegs“ (Spec 0016, REQ-008)
-- **Adressen:** die Seite „Reisen“ unter `/reisen`; die Reise selbst ist ein Fenster über der
+- **In der Oberfläche:** der Bereich „Urlaub & Reisen“, der Eintrag „Reise“, als Titel ohne Notiz
+  „unterwegs“ (Spec 0016, REQ-008)
+- **Adressen:** die Seite „Urlaub & Reisen“ unter `/reisen`; die Reise selbst ist ein Fenster über der
   aktuellen Seite, in der Adresse als `reise=<ID>` (Spec 0019, Spec 0022); `/kalender/reise/<id>`
   entfällt
-- **Nicht verwenden:** Abwesenheit (alter Name), Urlaub (ist nur ein Fall davon), Pause
-- **Siehe auch:** [Reise-Streifen](#reise-streifen), [Reise-Fenster](#reise-fenster),
+- **Nicht verwenden:** Abwesenheit (alter Name), Urlaub (die andere Art), Pause
+- **Siehe auch:** [Urlaub](#urlaub), [Reise-Streifen](#reise-streifen), [Reise-Fenster](#reise-fenster),
   [Packliste](#packliste), [Reise-Entwurf](#reise-entwurf)
+
+### Urlaub
+
+Ein Eintrag von „Urlaub & Reisen“ für freie Tage zu Hause (Spec 0080). Er steht im Kalender, wirkt aber
+auf nichts: Aufgaben, Vertretung, „Woche füllen“ und Mitteilungen bleiben, wie sie sind. Er zeigt keine
+Packliste; eine, die er als Reise hatte, bleibt gespeichert und kommt mit der Art „Reise“ wieder.
+
+- **Im Code:** `Trip.kind === 'holiday'`, Spalte `trips.kind` (`trip` | `holiday`, Vorgabe `trip`); wer weg
+  ist, entscheidet nur `tripsAway`/`isOnTrip`
+- **In der Oberfläche:** „Urlaub“, „frei, aber zu Hause“
+- **Nicht verwenden:** Urlaubskonto, Resturlaub, freier Tag (der ist bei Aufgaben vergeben)
+- **Abgrenzung:** Wer im Urlaub wegfährt, trägt eine _Reise_ ein; liegt sie im Urlaub, zählt sie.
 
 ### Reise-Entwurf
 
@@ -825,8 +889,8 @@ eine [Mitteilung](#mitteilung) an der Glocke (Spec 0051).
 
 ### Reise-Streifen
 
-Die Darstellung einer oder mehrerer Reisen im Kalender und auf der „Übersicht“: ein Streifen mit
-Notiz (ohne Notiz „unterwegs“), Ende („bis Mo 4.1.“) und Avataren. Reisen mit gleichem Von, Bis und
+Die Darstellung eines Eintrags von „Urlaub & Reisen“ im Kalender und auf der „Übersicht“: ein Streifen mit
+Art und Notiz („Reise · Mallorca“, „Urlaub“), Ende („bis Mo 4.1.“) und Avataren. Reisen mit gleichem Von, Bis und
 gleicher Notiz bilden einen Streifen. Eine Person: zart in ihrer Farbe; mehrere oder der ganze
 Haushalt: neutral (Spec 0010). Ein Tipp öffnet das [Reise-Fenster](#reise-fenster); mit Packliste
 trägt er ein Taschen-Symbol. Hieß „Abwesenheits-Streifen“.
@@ -978,12 +1042,6 @@ geht als ein Aufruf.
   `notAvailable`, `add`, `assignArea` und `pack` (Folge: `packBatch`), auf dem Gerät unter dem
   Schlüssel `queue`
 - **Nicht verwenden:** Abhak-Warteschlange (alter Name), Outbox
-
-### KI-Kontingent
-
-Die Höchstmenge an KI-Nutzung je Mitglied und Tag, die der Server durchsetzt.
-
-- **Im Code:** `ai_usage`, `consume_ai_quota` (Grenze je Art in der Funktion)
 
 ### Überlagerung
 
@@ -1292,6 +1350,14 @@ Annahme).
 - **Abgrenzung:** Der _interne Testkanal der Play Console_ ist ein anderer Weg (Spec 0015, Offene
   Frage 4 B).
 
+### Gibt es das schon?
+
+Die Frage vor dem Anlegen eines Rezepts, Restaurants oder einer Aktivität, deren Name oder Website einem vorhandenen
+Eintrag gleicht (Spec 0076, REQ-008): „Öffnen“, „Trotzdem anlegen“ oder „Abbrechen“. Nur ein Hinweis, kein Verbot.
+
+- **Im Code:** `similarEntries`, `createUnlessKnown`
+- **Nicht verwenden:** Duplikatprüfung, Dublette
+
 ### Websuche
 
 Das Suchen eines Rezepts, Restaurants oder einer Aktivität im Web aus „Mit KI ausfüllen“ bzw. „Im
@@ -1301,6 +1367,15 @@ gespeichert, bevor die Person „Speichern“ tippt.
 - **Im Code:** `webSearchAsync`, `web-search` (Edge Function), `WebResult`
 - **Nicht verwenden:** Google-Suche, Internetsuche, KI-Suche (das ist die Suche in den eigenen
   Rezepten, Spec 0003)
+
+### Einbettung
+
+Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des AI Agent festhält (Spec 0078,
+ADR-0022). Reine Ableitung aus dem Text des Eintrags; veraltet, sobald sich der Text ändert, dann wird sie „nachgezogen“.
+In der App heißt das „in der Suche“ oder „wird vorbereitet“.
+
+- **Im Code:** `private.search_embeddings`, `search-embeddings` (Edge Function), `catchUpEmbeddings`, `SearchIndexReply`
+- **Nicht verwenden:** Index, Embedding (in der Oberfläche)
 
 ### KI-Agent
 
@@ -1315,11 +1390,20 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
   `agent-tools.ts` (Werkzeuge), `features.aiAgent`
 - **Nicht verwenden:** KI-Chat (Name des PoC), Assistent (das ist Spec 0003), Chatbot
 
+### Slash-Suche
+
+Suche im Web aus dem AI Agent ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
+`/aktivität-suche`. Der Agent erfährt davon nur durch eine Notiz im Kontext der nächsten Nachricht.
+
+- **Im Code:** `AGENT_SEARCHES`, `AgentSearchNote`, `useChatSearches`
+- **Nicht verwenden:** Agent-Suche, Badge (für die Suche)
+
 ### Badge (Agent)
 
 Ein Hinweis an den Agenten in der Eingabe: „Rezepte“, „Ausgehen“, „Planen“, „Einkaufen“,
-„Haushalt“. Gesetzt über die Startseite „Ich kann“ oder das Slash-Menü („/re“), als Chip mit ✕ im
-Feld, kein Freitext; die Rücktaste direkt dahinter löscht ihn ganz. Mehrere je Nachricht. Keine
+„Haushalt“. Gesetzt über die drei Vorschläge der Startseite oder das Slash-Menü („/re“), als Chip
+„/Rezepte“ mit ✕ im Feld, kein Freitext; die Rücktaste direkt dahinter löscht ihn ganz. Er bleibt für
+den Chat gewählt, bis man ihn entfernt (Spec 0075, REQ-008). Mehrere je Nachricht. Keine
 Sperre: Passt die Frage nicht dazu, folgt der Agent der Frage (Spec 0067).
 
 - **Im Code:** `AgentBadgeSlug`, `AGENT_BADGES`, `badges` im Sendeauftrag
@@ -1330,8 +1414,10 @@ Sperre: Passt die Frage nicht dazu, folgt der Agent der Frage (Spec 0067).
 Die Karte eines Vorschlags des Agenten (Spec 0067, REQ-009): je Eintrag eine Zeile aus den Daten des
 Haushalts mit Häkchen, darunter „n übernehmen“ und danach „Rückgängig“. Jeder Eintrag läuft über
 einen Befehl der App; Löschen hat einen eigenen Knopf mit Rückfrage. Der Agent selbst schreibt nie.
+Seit Spec 0069 (REQ-006) ändert ein Eintrag beliebige Felder oder legt mit Feldern neu an; eine lange Karte zeigt
+die ersten zwölf Zeilen und „Alle n zeigen“.
 
-- **Im Code:** `propose_actions`, `AgentProposal`, `AgentAction`, `resolveAction`,
+- **Im Code:** `propose_actions`, `propose_changes`, `CHANGE_FIELDS`, `resolveChange`, `AgentProposal`, `AgentAction`, `resolveAction`,
   `runAgentCommand`, `AgentProposalCard`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
 
@@ -1354,16 +1440,45 @@ Inhalt liegt nur in Foundry; bei uns steht nur der Verweis. Im „Verlauf“ der
   `deleteAgentChat`
 - **Nicht verwenden:** Konversation (außer für die Foundry-Conversation), Recherche (allein), Thread
 
+### Übergabe (Agent)
+
+Was ein langer Recherche-Chat dem neuen Chat mitgibt, in dem er weitergeht („im neuen Chat
+weitermachen“): Aufgabe und Stand, die festen Anweisungen der Person in ihrem Wortlaut, was angelegt
+ist (aus der App) und was offen ist. Steht als einklappbare Karte oben im neuen Chat und lässt sich bis
+zur ersten Nachricht ändern (Spec 0075, REQ-018).
+
+- **Im Code:** `AgentHandover`, `continueInNewChat`, `HandoverCard`, `action: 'handover'`
+- **Nicht verwenden:** Zusammenfassung (das ist nur „Aufgabe und Stand“), Kontext, Verdichten
+
+### App-Hinweis (Agent)
+
+Eine Nachricht der App an den KI-Agent, nicht der Person: die Übergabe, „geht im neuen Chat weiter“,
+die Bitte um eine fehlende Karte, eine vom Schutzfilter zurückgehaltene Seite. Steht in
+`[APP-HINWEIS] … [/APP-HINWEIS]`; nur ihr folgt der Agent. Der `[KONTEXT]`-Block informiert nur. Beide
+Marken werden aus Seiten und Werkzeug-Ergebnissen entfernt (Security-Check Gruppe 3).
+
+- **Im Code:** `APP_NOTE`, `isAppText`, `dataOnly`, `dataOnlyOutput`
+- **Nicht verwenden:** Kontext (das ist der `[KONTEXT]`-Block), Systemnachricht
+
 ### Vorschlagskarte
 
 Ein Ort, den der KI-Agent vorschlägt, als Karte im Karussell unter der Antwort: Foto, Name, Sterne,
-Preis, Art, Öffnungsstatus, warum er passt, „Google Maps“ und „Speichern“. Sterne, Foto und
+Preis, Art, Öffnungsstatus, warum er passt, Google Maps, Webseite und „Speichern“; gespeichert mit
+Herz und ⋯ eines eigenen Eintrags, auch als Zeile einer Liste (Spec 0069). Sterne, Foto und
 Maps-Link kommen aus der Google-Suche (Serper), nie vom Agent. „Speichern“ legt ein Restaurant oder
 eine Aktivität an.
 
 - **Im Code:** `AgentCard`, `PlaceCard`, `show_suggestions` (Funktion des Agents),
   `enrichmentFromHits`
 - **Nicht verwenden:** Treffer (das ist die Websuche), Ergebniskarte
+
+### Umfrage (Agent)
+
+Rückfragen des Agents zum Antippen: höchstens 5 Fragen mit einer oder mehreren Antworten und eigener Angabe. „Absenden“
+schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0069, REQ-027).
+
+- **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
+- **Nicht verwenden:** Formular, Fragebogen, Quiz
 
 ### Bezugspunkt (KI-Agent)
 

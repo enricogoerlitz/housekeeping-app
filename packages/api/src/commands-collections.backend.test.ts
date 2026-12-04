@@ -3,7 +3,7 @@
 // limit 50). Seed: "Grillabend" for 6 with Nudelsalat (übernimmt) and Gemischter Salat (8 Port.),
 // planned next Saturday evening and the day before yesterday; "Sommerfest" is empty.
 import {
-  averageRating,
+  averageRatings,
   collectionContentLabel,
   collectionContents,
   contentsDraft,
@@ -485,7 +485,7 @@ describe('spec 0009: rating and favourite of a collection (REQ-009)', () => {
     ]);
     const grillabend = recipe(GRILLABEND);
     expect(grillabend?.ratings[NADJA]).toBe(4.5);
-    expect(grillabend && averageRating(grillabend)).toBe(4.5);
+    expect(grillabend && averageRatings([grillabend], [], TODAY).get(GRILLABEND)).toBe(4.5);
     expect(grillabend?.favoriteOf).toContain(NADJA);
     // The contained recipe is untouched: same ratings and favourites as before.
     expect(recipe(NUDELSALAT)?.ratings).toEqual(before?.ratings);

@@ -1,16 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SpeechTokenReplySchema } from '../_shared/contract.gen.ts';
 import { ANON_JWT, fakeClient, fakeDeps, post } from '../_shared/test-fakes.ts';
+import { ENRICO, HOUSEHOLD_ID } from '../_shared/test-household.ts';
 import { handler } from './handler.ts';
 
 const STS_URL = 'https://westeurope.api.cognitive.microsoft.com/sts/v1.0/issueToken';
 
-afterEach(() => vi.restoreAllMocks());
+/** Signed in and in a household (its rows under her RLS). */
+const member = () =>
+  fakeClient({
+    tables: { household_members: [{ household_id: HOUSEHOLD_ID, profile_id: ENRICO }] },
+  });
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('speech-token', () => {
   it('AC-028: exchanges the Foundry key for a short-lived token; the key is never in the reply', async () => {
     const deps = fakeDeps({
+      client: member(),
       fetch: async () => new Response('short-lived-token', { status: 200 }),
     });
     const response = await handler(post({}), deps);
@@ -31,16 +43,14 @@ describe('speech-token', () => {
     );
   });
 
-  it('passes the configured speech model on, and charges the speech quota', async () => {
+  it('passes the configured speech model on', async () => {
     const deps = fakeDeps({
+      client: member(),
       fetch: async () => new Response('t', { status: 200 }),
       env: { FOUNDRY_STT_MODEL: 'mai-transcribe-2-streaming' },
     });
     const response = await handler(post(undefined, { raw: '' }), deps);
     expect(await response.json()).toMatchObject({ model: 'mai-transcribe-2-streaming' });
-    expect(deps.client.rpcCalls).toEqual([
-      { fn: 'consume_ai_quota', args: { kind: 'speech', amount: 1 } },
-    ]);
   });
 
   it('AC-005: the anon key gets 401 and no token is issued', async () => {
@@ -50,24 +60,37 @@ describe('speech-token', () => {
     expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 
-  it('AC-030: an exhausted speech quota gives 429 without asking Azure', async () => {
-    const deps = fakeDeps({ client: fakeClient({ rpc: () => ({ data: false, error: null }) }) });
+  it('spec 0075, AC-044: a person without a household gets 403 and no token', async () => {
+    const deps = fakeDeps({ client: fakeClient({ tables: { household_members: [] } }) });
     const response = await handler(post({}), deps);
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(403);
     expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 
+  it('spec 0075, AC-043: Azure answering 429 is ai_overloaded', async () => {
+    vi.useFakeTimers();
+    const pending = handler(
+      post({}),
+      fakeDeps({ client: member(), fetch: async () => new Response('', { status: 429 }) }),
+    );
+    await vi.runAllTimersAsync();
+    const response = await pending;
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: 'ai_overloaded' });
+  });
+
   it('AC-029: Azure refusing the key gives 503 ai_unavailable', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const deps = fakeDeps({ fetch: async () => new Response('denied', { status: 401 }) });
+    const deps = fakeDeps({
+      client: member(),
+      fetch: async () => new Response('denied', { status: 401 }),
+    });
     const response = await handler(post({}), deps);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'ai_unavailable' });
   });
 
   it('rejects a region that could redirect the key to another host', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const deps = fakeDeps({ env: { FOUNDRY_SPEECH_REGION: 'evil.example/x?' } });
+    const deps = fakeDeps({ client: member(), env: { FOUNDRY_SPEECH_REGION: 'evil.example/x?' } });
     const response = await handler(post({}), deps);
     expect(response.status).toBe(500);
     expect(deps.fetchMock).not.toHaveBeenCalled();

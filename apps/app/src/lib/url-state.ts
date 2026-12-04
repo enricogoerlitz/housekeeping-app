@@ -70,17 +70,62 @@ function entryId(): unknown {
   return (window.history.state as { id?: unknown } | null)?.id;
 }
 
+/** The Navigation API's part used here (Chromium; Safari since 26.2). */
+interface NavigationKeys {
+  currentEntry: { key: string } | null;
+  addEventListener(
+    type: 'navigate',
+    listener: (event: Event & { navigationType: string; destination: { key: string } }) => void,
+  ): void;
+}
+const navigationApi = (): NavigationKeys | undefined =>
+  (window as unknown as { navigation?: NavigationKeys }).navigation;
+/** The browser's key of the current history entry; the router's id is shared by a window's copy. */
+function entryKey(): string | undefined {
+  return navigationApi()?.currentEntry?.key;
+}
+
+// Spec 0075, AC-078 (Enrico on the iPhone): a closed window's entry stays in the history ahead of
+// the page; in the chat, the swipe from the right edge of the installed app (Forward) opened
+// "Verlauf" again. There, Forward to such an entry changes nothing: it is cancelled where the
+// browser lets it be, else the page goes back at once, and neither step reaches the router.
+// Elsewhere Back and Forward reopen a window as before (spec 0029, AC-004).
+const NO_FORWARD_INTO_WINDOWS: ReadonlySet<PageKey> = new Set(['ki-agent']);
+const closedWindows = new Set<string>();
+let bouncing = false;
+
 // The router does not know a history entry that only differs in a window's parameters (it would
 // remount the page to restore it). The window entry is a copy of the page's own entry; going back
 // to that copy is caught here first, before the router's own listener, and only closes the window.
 if (isWeb) {
+  navigationApi()?.addEventListener('navigate', (event) => {
+    if (
+      event.navigationType === 'traverse' &&
+      event.cancelable &&
+      closedWindows.has(event.destination.key)
+    )
+      event.preventDefault();
+  });
   window.addEventListener(
     'popstate',
     (event) => {
+      if (bouncing) {
+        bouncing = false;
+        event.stopImmediatePropagation();
+        return;
+      }
+      const key = entryKey();
+      if (key !== undefined && closedWindows.has(key)) {
+        event.stopImmediatePropagation();
+        bouncing = true;
+        window.history.back();
+        return;
+      }
       const top = windowClosedByBack(windows, entryId(), location());
       closingWindow = false;
       if (top) {
         windows.pop();
+        if (top.key !== undefined) closedWindows.add(top.key);
         event.stopImmediatePropagation();
         top.close();
       }
@@ -96,11 +141,16 @@ export function afterWindowClosed(apply: () => void): void {
   else apply();
 }
 
-function openWindowEntry(apply: () => void, close: () => void): void {
+function openWindowEntry(apply: () => void, close: () => void, page: PageKey): void {
   if (!isWeb) return apply();
   const base = location();
   window.history.pushState(window.history.state, '', base);
-  windows.push({ entryId: entryId(), base, close });
+  windows.push({
+    entryId: entryId(),
+    base,
+    close,
+    key: NO_FORWARD_INTO_WINDOWS.has(page) ? entryKey() : undefined,
+  });
   apply();
 }
 
@@ -147,11 +197,28 @@ export function PagePreview<K extends PageKey>(props: {
   );
 }
 
+const LocalAddressContext = createContext<PageAddress<PageKey> | undefined>(undefined);
+
+/**
+ * An entry shown beside another page (spec 0075, REQ-003: a recipe beside the agent's chat) keeps
+ * its parameters and windows here instead of in the address: that belongs to the page, and each
+ * would clear away the other's windows as unknown values.
+ */
+export function LocalPageParams(props: { children: ReactNode }) {
+  const [params, setParams] = useState<PageParams<PageKey>>({});
+  const address = useMemo(() => {
+    const patch = (next: PageParams<PageKey>) => setParams((current) => ({ ...current, ...next }));
+    return { params, replace: patch, open: patch, close: patch };
+  }, [params]);
+  return createElement(LocalAddressContext.Provider, { value: address }, props.children);
+}
+
 const ignore = () => undefined;
 
 export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
   const preview = useContext(PreviewAddressContext);
   const previewing = preview?.page === page;
+  const local = useContext(LocalAddressContext) as unknown as PageAddress<K> | undefined;
   const raw = useLocalSearchParams<Raw>();
   // On the page's own route: router.setParams would set them on the focused route above it.
   const navigation = useNavigation();
@@ -173,9 +240,9 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
   // Invalid values and defaults leave the address (the route id stays, it is part of the path).
   const invalid = read.invalid.filter((name) => name !== 'id').join(',');
   useEffect(() => {
-    if (invalid && !previewing)
+    if (invalid && !previewing && !local)
       setParams(Object.fromEntries(invalid.split(',').map((name) => [name, undefined])));
-  }, [invalid, previewing, setParams]);
+  }, [invalid, previewing, local, setParams]);
 
   const values = read.values;
   const open = useCallback(
@@ -185,12 +252,16 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       openWindowEntry(
         () => replace(patch),
         () => replace(before),
+        page,
       );
     },
     [page, replace, values],
   );
   const close = useCallback(
     (patch: PageParams<K>) => {
+      // A second tap before the browser went back (a quick double tap on ✕ or beside the window)
+      // would go back once more, out of the page.
+      if (closingWindow) return;
       if (ownWindowOnTop()) {
         closingWindow = true;
         window.history.back();
@@ -206,7 +277,7 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       close: ignore,
     };
   }
-  return { params: values, replace, open, close };
+  return local ?? { params: values, replace, open, close };
 }
 
 // ---------- Where the person is: sections, origins, start pages ----------
@@ -304,6 +375,17 @@ export function useOriginBack(
     else router.back();
   }, [historyBack, href, router]);
   return { section: plan.section, label: plan.label, back };
+}
+
+/**
+ * Back to the section a page without its own section was opened from, named like on every other
+ * page ("‹ Übersicht"); "‹ Verwalten" when it was loaded directly (the settings, review 03.12.,
+ * finding 44).
+ */
+export function useOpenerBack(fallback: Origin): OriginBack {
+  const pathname = usePathname();
+  const [opener] = useState(() => openerOf(place, pathname));
+  return useOriginBack(opener?.section, fallback);
 }
 
 // ---------- Old addresses ----------

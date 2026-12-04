@@ -17,6 +17,7 @@
 // acknowledge_notices). Several transports
 // (users, devices) can share one server.
 import {
+  APP_VIEWS,
   acknowledgedAfter,
   addDays,
   compareTimestamps,
@@ -39,7 +40,11 @@ import {
   SeriesRuleSchema,
   RECIPE_LIMITS,
   sseData,
+  type AgentHandover,
   type AgentLoadReply,
+  type HandoverTexts,
+  type SearchIndexReply,
+  type SearchIndexRequest,
   type AgentSendRequest,
   type AgentStreamEvent,
   type AiImageReply,
@@ -90,6 +95,7 @@ import {
   type PackResult,
   type RawPullResult,
   type Transport,
+  type VisitTarget,
 } from './transport';
 
 type RpcName =
@@ -144,6 +150,8 @@ type RpcName =
   | 'remove_recipe_video'
   | 'add_recipe_photo'
   | 'clear_selection'
+  | 'set_visit_rating'
+  | 'rate_occurrence'
   | 'remove_recipe_photo'
   | 'set_recipe_cover'
   | 'ai-assistant'
@@ -153,6 +161,7 @@ type RpcName =
   | 'ai-image'
   | 'web-search'
   | 'ai-agent'
+  | 'search-embeddings'
   | 'storage_upload'
   | 'storage_download'
   | 'storage_remove'
@@ -167,6 +176,8 @@ export interface FakeAi {
   image?: (request: AiImageRequest) => AiImageReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
   webSearch?: (request: Extract<WebSearchRequest, { mode: 'search' }>) => WebSearchReply;
+  /** Spec 0078; everything current by default. */
+  searchIndex?: (request: SearchIndexRequest) => SearchIndexReply;
   placePreview?: (request: Extract<WebSearchRequest, { mode: 'place' }>) => PlacePreviewReply;
   /**
    * Spec 0066: the events of one answer of the KI-Agent. A `chat` event creates the chat's row as
@@ -177,6 +188,11 @@ export interface FakeAi {
   agentMessages?: (chatId: string) => AgentLoadReply['messages'];
   /** Spec 0067, AC-024: whether an answer runs in the chat; none by default. */
   agentAnswering?: (chatId: string) => boolean;
+  /** Spec 0069, REQ-019: "Antwort anhalten"; nothing ran by default. */
+  agentStop?: (chatId: string, answerId: string) => boolean;
+  /** Spec 0075, REQ-018: the new chat a handover makes, and the handover after "Ändern". */
+  agentHandover?: (chatId: string) => { chatId: string; title: string };
+  agentHandoverEdit?: (chatId: string, texts: HandoverTexts) => AgentHandover;
 }
 
 interface FailureRule {
@@ -290,6 +306,13 @@ const REFERENCES: {
     onDelete: 'restrict',
   },
   { table: 'meal_plan_entries', column: 'activity_id', target: 'activities', onDelete: 'restrict' },
+  // Spec 0079: the visit a rating was taken over from.
+  ...['recipe_ratings', 'restaurant_ratings', 'activity_ratings'].map((table) => ({
+    table,
+    column: 'from_entry_id',
+    target: 'meal_plan_entries',
+    onDelete: 'set null' as const,
+  })),
   // Spec 0041.
   { table: 'activities', column: 'kind_id', target: 'activity_kinds', onDelete: 'set null' },
   { table: 'activity_series', column: 'activity_id', target: 'activities', onDelete: 'cascade' },
@@ -368,6 +391,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
   const invalid = () => new TransportError('permanent', '23514', 400);
   if (table === 'trips') {
     if (String(row.to_on) < String(row.from_on)) throw invalid();
+    if (!['trip', 'holiday'].includes(String(row.kind ?? 'trip'))) throw invalid();
     if (typeof row.note === 'string' && Array.from(row.note).length > 500) throw invalid();
   } else if (table === 'trip_members') {
     const clash = Object.values(tables.trip_members ?? {}).some(
@@ -684,6 +708,24 @@ const isAsNeeded = (chore: Row) =>
   chore.recurrence !== null &&
   (chore.recurrence as { type?: unknown }).type === 'asNeeded';
 
+/** chores.postponed_* of a chore nobody moved by hand (spec 0080, REQ-003). */
+const NOT_POSTPONED = { postponed_from: null, postponed_by: null, postponed_at: null };
+
+/** chores_mark_postponed: a member's own change of the next date or the rhythm. */
+function markPostponed(old: Row, row: Row, userId: string, at: string): Row {
+  const rhythm = (chore: Row) => {
+    const { date: _date, ...rest } = (chore.recurrence ?? {}) as Record<string, unknown>;
+    return JSON.stringify(Object.entries(rest).sort());
+  };
+  const from = old.postponed_from ?? old.next_due_on ?? null;
+  const due = row.next_due_on ?? null;
+  if (from === null || due === null || due === from || rhythm(row) !== rhythm(old)) {
+    return { ...row, ...NOT_POSTPONED };
+  }
+  if (due === (old.next_due_on ?? null)) return row;
+  return { ...row, postponed_from: from, postponed_by: userId, postponed_at: at };
+}
+
 const COMPLETION_KEYS = new Set([
   'chore_id',
   'event_id',
@@ -968,7 +1010,7 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   // recurring_items_rule_valid, recurring_items_one_per_article (spec 0060).
   if (table === 'recurring_items') {
     const rule = SeriesRuleSchema.safeParse(row.rule);
-    if (!rule.success || rule.data.type === 'yearly') {
+    if (!rule.success || rule.data.type === 'yearly' || rule.data.type === 'monthlyWeekday') {
       throw new TransportError('permanent', '23514', 400);
     }
     const clash = Object.values(tables.recurring_items ?? {}).some(
@@ -1116,14 +1158,14 @@ export function createFakeServer(): FakeServer {
       const own = Object.values(tables.notification_settings ?? {}).find(
         (row) => row.member_id === profileId,
       );
-      if (own?.app_view === 'ai_first') return 'ai_first';
+      if (typeof own?.app_view === 'string' && own.app_view !== 'normal') return own.app_view;
     }
     return 'normal';
   }
 
-  /** private.set_app_view (spec 0067, REQ-001): every own row; `invalid_view`. */
+  /** private.set_app_view (spec 0067, REQ-001; spec 0069, AC-036): every own row; `invalid_view`. */
   function setAppView(userId: string, view: string): void {
-    if (view !== 'normal' && view !== 'ai_first') throw reject('invalid_view');
+    if (!APP_VIEWS.some((known) => known === view)) throw reject('invalid_view');
     for (const [householdId, tables] of data) {
       const own = Object.values(tables.notification_settings ?? {}).find(
         (row) => row.member_id === userId,
@@ -1861,6 +1903,10 @@ export function createFakeServer(): FakeServer {
     if (assignee !== null && !members.has(assignee)) throw foreignKey('chores_next_assignee_fkey');
     if (tables.chore_events?.[completion.event_id]) throw conflict('23505');
 
+    const once =
+      typeof chore.recurrence === 'object' &&
+      chore.recurrence !== null &&
+      (chore.recurrence as { type?: unknown }).type === 'once';
     let next = withRow(tables, 'chore_events', {
       id: completion.event_id,
       chore_id: chore.id,
@@ -1872,13 +1918,13 @@ export function createFakeServer(): FakeServer {
       prev_last_done_on: chore.last_done_on ?? null,
       prev_next_assignee_id: chore.next_assignee_id ?? null,
       prev_recorded: true,
+      prev_chore_id: completion.kind === 'done' && once ? chore.id : null,
+      prev_postponed_from: chore.postponed_from ?? null,
+      prev_postponed_by: chore.postponed_by ?? null,
+      prev_postponed_at: chore.postponed_at ?? null,
       // clock_timestamp() of chore_events_stamp_booking: two bookings in one call keep their order.
       created_at: now(),
     });
-    const once =
-      typeof chore.recurrence === 'object' &&
-      chore.recurrence !== null &&
-      (chore.recurrence as { type?: unknown }).type === 'once';
     if (completion.kind === 'done' && once) {
       next = withoutRows(next, 'chores', [chore.id]);
     } else if (completion.kind === 'done') {
@@ -1888,9 +1934,10 @@ export function createFakeServer(): FakeServer {
         last_done_on: last !== null && last > completion.done_on ? last : completion.done_on,
         next_due_on: nextDueOn,
         next_assignee_id: assignee,
+        ...NOT_POSTPONED,
       });
     } else {
-      next = withRow(next, 'chores', { ...chore, next_due_on: nextDueOn });
+      next = withRow(next, 'chores', { ...chore, next_due_on: nextDueOn, ...NOT_POSTPONED });
     }
     return [next, { event_id: completion.event_id }];
   }
@@ -1952,6 +1999,7 @@ export function createFakeServer(): FakeServer {
                 ? before
                 : value.done_on
               : (chore.last_done_on ?? null),
+          ...NOT_POSTPONED,
         });
         moved = true;
       }
@@ -1973,7 +2021,9 @@ export function createFakeServer(): FakeServer {
     if (!event) throw new TransportError('permanent', 'chore_event_not_found', 404);
     let next = tables;
     let restored = false;
-    const chore = typeof event.chore_id === 'string' ? tables.chores?.[event.chore_id] : undefined;
+    // A done one-off chore: "Rückgängig" has just inserted it again under its id (spec 0080).
+    const choreId = event.chore_id ?? event.prev_chore_id;
+    const chore = typeof choreId === 'string' ? tables.chores?.[choreId] : undefined;
     if (chore && event.prev_recorded === true) {
       const later = Object.values(tables.chore_events ?? {}).some(
         (row) => row.chore_id === chore.id && row.id !== event.id && bookedAfter(row, event),
@@ -1984,6 +2034,9 @@ export function createFakeServer(): FakeServer {
           next_due_on: isAsNeeded(chore) ? null : (event.prev_next_due_on ?? null),
           last_done_on: event.prev_last_done_on ?? null,
           next_assignee_id: event.prev_next_assignee_id ?? null,
+          postponed_from: event.prev_postponed_from ?? null,
+          postponed_by: event.prev_postponed_by ?? null,
+          postponed_at: event.prev_postponed_at ?? null,
         });
         restored = true;
       }
@@ -2114,8 +2167,10 @@ export function createFakeServer(): FakeServer {
                         reminder_text: null,
                       }
                     : op.table === 'chores'
-                      ? { due_time: null, remind_at_due_time: true }
-                      : {};
+                      ? { due_time: null, remind_at_due_time: true, ...NOT_POSTPONED }
+                      : op.table === 'trips'
+                        ? { kind: 'trip' }
+                        : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2131,6 +2186,9 @@ export function createFakeServer(): FakeServer {
           const inserted = tables[op.table]?.[op.row.id];
           if (op.table === 'meal_plan_entries' && inserted) {
             tables = withRow(tables, op.table, reminderTriggers(undefined, inserted, timeZone));
+          }
+          if (op.table === 'meal_plan_entries') {
+            tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
           }
           if (op.table === 'packing_items' && inserted) {
             tables = withRow(tables, op.table, {
@@ -2167,7 +2225,9 @@ export function createFakeServer(): FakeServer {
             op.table === 'packing_items' &&
             ('quantity' in op.changes || 'per_day_quantity' in op.changes)
               ? { ...merged, quantity: perDayQuantity(tables, merged) }
-              : merged;
+              : op.table === 'chores' && ('next_due_on' in op.changes || 'recurrence' in op.changes)
+                ? markPostponed(row, merged, userId, now())
+                : merged;
           tables = withRow(
             tables,
             op.table,
@@ -2196,6 +2256,8 @@ export function createFakeServer(): FakeServer {
           if (!Object.hasOwn(WRITABLE_COLUMNS, op.table) || NO_DELETE_TABLES.has(op.table)) {
             throw reject('invalid_change');
           }
+          if (op.table === 'meal_plan_entries')
+            keepVisitRatings(userId, householdId, tables, op.id);
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -2330,6 +2392,124 @@ export function createFakeServer(): FakeServer {
         : withoutRows(tables, table, [id]),
       undefined,
     ]);
+  }
+
+  // ---------- visit_ratings (spec 0079) ----------
+
+  const VISIT_TARGETS = [
+    { kind: 'recipe', column: 'recipe_id', ratings: 'recipe_ratings' },
+    { kind: 'restaurant', column: 'restaurant_id', ratings: 'restaurant_ratings' },
+    { kind: 'activity', column: 'activity_id', ratings: 'activity_ratings' },
+  ] as const;
+  const visitTargetOf = (entry: Row | undefined) =>
+    VISIT_TARGETS.find((target) => target.kind === entry?.kind);
+  const keptVisits = new Map<string, { by: string; target: string; visits: Row[]; taken: Row[] }>();
+
+  /** meal_plan_entries_keep_visit_ratings: only for deleted entries (a converted one keeps them). */
+  function keepVisitRatings(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    entryId: string,
+  ): void {
+    const entry = tables.meal_plan_entries?.[entryId];
+    const target = visitTargetOf(entry);
+    const visits = Object.values(tables.visit_ratings ?? {}).filter(
+      (row) => row.entry_id === entryId,
+    );
+    if (!entry || !target || visits.length === 0) return;
+    keptVisits.set(`${householdId}:${entryId}`, {
+      by: userId,
+      target: String(entry[target.column]),
+      visits,
+      taken: Object.values(tables[target.ratings] ?? {}).filter(
+        (row) => row.from_entry_id === entryId,
+      ),
+    });
+  }
+
+  /** meal_plan_entries_restore_visit_ratings. */
+  function restoreVisitRatings(
+    userId: string,
+    householdId: string,
+    before: TableRows,
+    entryId: string,
+  ): TableRows {
+    const kept = keptVisits.get(`${householdId}:${entryId}`);
+    const entry = before.meal_plan_entries?.[entryId];
+    const target = visitTargetOf(entry);
+    if (!kept || kept.by !== userId || !entry || !target) return before;
+    if (String(entry[target.column]) !== kept.target) return before;
+    keptVisits.delete(`${householdId}:${entryId}`);
+    let tables = withRows(before, 'visit_ratings', kept.visits.map(withoutTimestamps));
+    for (const taken of kept.taken) {
+      const now = tables[target.ratings]?.[taken.id];
+      if (!now || now.from_entry_id != null || now.stars !== taken.stars) continue;
+      tables = withRow(tables, target.ratings, { ...now, from_entry_id: entryId });
+    }
+    return tables;
+  }
+
+  /** private.set_visit_rating: the caller's stars, and the first rating taken over (REQ-002). */
+  function setVisitRating(
+    userId: string,
+    entryId: string,
+    stars: number | null,
+    expected: VisitTarget,
+  ): void {
+    const householdId = locate(userId, 'meal_plan_entries', entryId);
+    if (!householdId) throw new TransportError('permanent', 'entry_not_found', 500);
+    const row = rating(stars);
+    const today = new Date(Date.now()).toISOString().slice(0, 10);
+    transaction(householdId, (before) => {
+      const entry = before.meal_plan_entries?.[entryId];
+      const target = visitTargetOf(entry);
+      if (entry?.kind !== expected.kind || (target && entry[target.column] !== expected.id)) {
+        throw new TransportError('permanent', 'visit_changed', 400);
+      }
+      keptVisits.delete(`${householdId}:${entryId}`);
+      const visit = { entry_id: entryId, member_id: userId };
+      const visitId = compositeId('visit_ratings', visit);
+      if (!entry || !row) {
+        const taken = target
+          ? Object.values(before[target.ratings] ?? {}).filter(
+              (own) => own.from_entry_id === entryId && own.member_id === userId,
+            )
+          : [];
+        const without = withoutRows(before, 'visit_ratings', [visitId]);
+        return [
+          target
+            ? withoutRows(
+                without,
+                target.ratings,
+                taken.map((own) => own.id),
+              )
+            : without,
+          undefined,
+        ];
+      }
+      if (!target || entry.not_done === true || entry.date == null || String(entry.date) > today) {
+        throw reject('visit_not_ratable');
+      }
+      const eaters = Array.isArray(entry.eater_ids) ? entry.eater_ids : [];
+      if (eaters.length > 0 && !eaters.includes(userId)) {
+        throw new TransportError('permanent', 'not_there', 403);
+      }
+      const tables = withRow(before, 'visit_ratings', { id: visitId, ...visit, ...row });
+      const atItem = { [target.column]: entry[target.column], member_id: userId };
+      const itemId = compositeId(target.ratings, atItem);
+      const own = tables[target.ratings]?.[itemId];
+      if (own && own.from_entry_id !== entryId) return [tables, undefined];
+      return [
+        withRow(tables, target.ratings, {
+          id: itemId,
+          ...atItem,
+          ...row,
+          from_entry_id: entryId,
+        }),
+        undefined,
+      ];
+    });
   }
 
   /** 0.5 … 5 in half steps, checked unrounded (spec 0011, AC-026); null deletes. Always writes. */
@@ -3783,6 +3963,13 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
+      setVisitRating: (entryId, stars, target) =>
+        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars, target)),
+      rateOccurrence: (householdId, ops, entryId, stars, target) =>
+        run(userId, 'rate_occurrence', () => {
+          applyChanges(userId, householdId, ops);
+          setVisitRating(userId, entryId, stars, target);
+        }),
       clearSelection: (householdId) =>
         run(userId, 'clear_selection', () => {
           requireUser(userId);
@@ -3852,6 +4039,23 @@ export function createFakeServer(): FakeServer {
           if (!ai.image) throw aiUnavailable();
           return ai.image(request);
         }),
+      searchIndex: (request) =>
+        run(userId, 'search-embeddings', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          return (
+            ai.searchIndex?.(request) ?? {
+              total: 0,
+              current: 0,
+              open: 0,
+              running: 0,
+              failed: 0,
+              lastError: null,
+              embedded: 0,
+            }
+          );
+        }),
       webSearch: (request) =>
         run(userId, 'web-search', () => {
           requireUser(userId);
@@ -3917,6 +4121,44 @@ export function createFakeServer(): FakeServer {
           if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
             throw new TransportError('permanent', 'forbidden', 403);
           return ai.agentAnswering ? ai.agentAnswering(chatId) : false;
+        }),
+      agentStop: (householdId, chatId, answerId) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          return ai.agentStop ? ai.agentStop(chatId, answerId) : false;
+        }),
+      agentHandover: (householdId, chatId) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          const before = data.get(householdId) ?? {};
+          if (!isMember(userId, householdId) || !before.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.agentHandover) throw aiUnavailable();
+          const made = ai.agentHandover(chatId);
+          commit(
+            householdId,
+            before,
+            withRow(before, 'ai_chats', {
+              id: made.chatId,
+              household_id: householdId,
+              conversation_id: `conv_${made.chatId.replace(/-/g, '')}`,
+              title: made.title,
+              place_label: 'Ohne Ort',
+              created_by: userId,
+              response_ids: [],
+            }),
+          );
+          return made.chatId;
+        }),
+      agentHandoverEdit: (householdId, chatId, texts) =>
+        run(userId, 'ai-agent', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId) || !data.get(householdId)?.ai_chats?.[chatId])
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.agentHandoverEdit) throw aiUnavailable();
+          return ai.agentHandoverEdit(chatId, texts);
         }),
       placePreview: (request) =>
         run(userId, 'web-search', () => {

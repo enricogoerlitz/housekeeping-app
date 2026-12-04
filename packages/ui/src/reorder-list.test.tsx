@@ -1,14 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reducedMotion } from '../test/mocks/reanimated';
 import { IconButton } from './controls';
 import { ReorderList, type ReorderListItem, type ReorderListLabels } from './reorder-list';
+import { ThemeProvider } from './theme-context';
 
 const labels: ReorderListLabels = {
   handle: (name) => `${name} verschieben`,
   up: (name) => `${name} nach oben`,
   down: (name) => `${name} nach unten`,
+  move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
   open: (name) => `${name} bearbeiten`,
 };
@@ -19,8 +22,17 @@ const AREAS: ReorderListItem[] = [
   { key: 'kuehl', name: 'Kühlregal', muted: true },
 ];
 
+const setWidth = (width: number) => {
+  Object.defineProperty(document.documentElement, 'clientWidth', {
+    configurable: true,
+    value: width,
+  });
+  act(() => void window.dispatchEvent(new Event('resize')));
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
+  setWidth(1280);
 });
 
 afterEach(() => {
@@ -57,14 +69,26 @@ type Layout = (event: { nativeEvent: { layout: { y: number; height: number } } }
 const row = (key: string) => screen.getByTestId(`areas-row-${key}`);
 const handle = (key: string) => screen.getByTestId(`areas-handle-${key}`);
 
-/** Lays the rows out 50 px high, one below the other, as onLayout would report them. */
-function layOut(keys: string[]) {
+/**
+ * Lays the rows out 50 px high, one below the other with `gap` between them. As in the browser:
+ * the element always knows where it stands, onLayout reports it once and not after a reorder
+ * (react-native-web's ResizeObserver sees sizes only).
+ */
+function layOut(keys: string[], gap = 0) {
   keys.forEach((key, index) => {
+    const node = row(key);
+    Object.defineProperties(node, {
+      offsetTop: {
+        configurable: true,
+        get: () => [...node.parentElement!.children].indexOf(node) * (50 + gap),
+      },
+      offsetHeight: { configurable: true, value: 50 },
+    });
     act(() =>
       propOf<Layout>(
         row(key),
         'onLayout',
-      )({ nativeEvent: { layout: { y: index * 50, height: 50 } } }),
+      )({ nativeEvent: { layout: { y: index * (50 + gap), height: 50 } } }),
     );
   });
 }
@@ -127,6 +151,39 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
     expect(announced()).toBe('Kühlregal, Position 2 von 3');
     fireEvent.click(screen.getByRole('button', { name: 'Obst nach oben' }));
     expect(onMove).toHaveBeenCalledTimes(2);
+  });
+
+  describe('on phones the names get the room of the arrows (click-through 03.12.)', () => {
+    beforeEach(() => setWidth(360));
+
+    it('one button per row opens "nach oben" and "nach unten"', () => {
+      const onMove = vi.fn();
+      render(<ReorderList items={AREAS} onMove={onMove} labels={labels} testID="areas" />);
+      expect(screen.queryByTestId('areas-up-brot')).toBeNull();
+      expect(screen.queryByTestId('areas-down-brot')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Platz von Brot ändern' }));
+      wait(20);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Brot nach oben' }));
+      expect(onMove).toHaveBeenCalledWith('brot', 0);
+    });
+
+    it('the first row cannot go up, the last not down', () => {
+      render(<ReorderList items={AREAS} onMove={vi.fn()} labels={labels} testID="areas" />);
+      fireEvent.click(screen.getByTestId('areas-move-obst'));
+      wait(20);
+      expect(screen.getByTestId('areas-move-obst-up').getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByTestId('areas-move-obst-down').getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('none where the ⋯ of the row moves it already; dragging and the keys stay', () => {
+      const onMove = vi.fn();
+      render(
+        <ReorderList items={AREAS} onMove={onMove} labels={labels} trailingMoves testID="areas" />,
+      );
+      expect(screen.queryByTestId('areas-move-brot')).toBeNull();
+      fireEvent.keyDown(handle('brot'), { key: 'ArrowUp' });
+      expect(onMove).toHaveBeenCalledWith('brot', 0);
+    });
   });
 
   it('REQ-010: on the web the arrow keys on the focused handle move the row', () => {
@@ -328,5 +385,137 @@ describe('ReorderList (spec 0007, REQ-009, REQ-010)', () => {
     wait(120);
     rerender(list());
     expect(row('obst').style.transform).toBe('translateY(0px)');
+  });
+
+  describe('spec 0076, REQ-014: the row lands where the gap shows', () => {
+    const TWELVE: ReorderListItem[] = Array.from({ length: 12 }, (_, index) => ({
+      key: `b${index + 1}`,
+      name: `Bereich ${index + 1}`,
+    }));
+
+    function Areas() {
+      const [items, setItems] = useState(TWELVE);
+      return (
+        <ReorderList
+          items={items}
+          labels={labels}
+          testID="areas"
+          onMove={(key, toIndex) => {
+            const rest = items.filter((item) => item.key !== key);
+            rest.splice(
+              toIndex,
+              0,
+              items.find((item) => item.key === key)!,
+            );
+            setItems(rest);
+          }}
+        />
+      );
+    }
+    const order = () =>
+      [...screen.getByTestId('areas-list').children].map((node) =>
+        (node as HTMLElement).dataset.testid!.replace('areas-row-', ''),
+      );
+
+    it('AC-021: the 12th, 9th and 7th of 12 areas each land first, and later drags stay exact', () => {
+      render(<Areas />);
+      layOut(TWELVE.map((item) => item.key));
+      for (const position of [12, 9, 7]) {
+        const key = order()[position - 1]!;
+        dragHandle(key, -(position - 1) * 50);
+        wait(200);
+        expect(order()[0]).toBe(key);
+      }
+      expect(order().slice(0, 4)).toEqual(['b5', 'b8', 'b12', 'b1']);
+      // Now 3rd; measured once it would still count as the 12th.
+      dragHandle('b12', 105);
+      wait(200);
+      expect(order().indexOf('b12')).toBe(4);
+      // Now 10th, measured as the 9th.
+      dragHandle('b9', -105);
+      wait(200);
+      expect(order().indexOf('b9')).toBe(7);
+    });
+
+    it('AC-021: a row makes room once the dragged one covers half of it, up and down', () => {
+      render(<Areas />);
+      layOut(TWELVE.map((item) => item.key));
+      // Almost on the place of b2: it lands there, not a whole row away.
+      dragHandle('b5', -145);
+      wait(200);
+      expect(order().indexOf('b5')).toBe(1);
+      dragHandle('b1', 195);
+      wait(200);
+      expect(order().indexOf('b1')).toBe(4);
+      dragHandle('b12', -20);
+      wait(200);
+      expect(order().indexOf('b12')).toBe(11);
+    });
+
+    it('AC-021: the gaps of the theme count, for the landing and for the rows making room', () => {
+      const list = () => (
+        <ThemeProvider themeId="frisch" mode="light">
+          <ReorderList items={AREAS} onMove={vi.fn()} labels={labels} testID="areas" />
+        </ThemeProvider>
+      );
+      const { rerender } = render(list());
+      layOut(['obst', 'brot', 'kuehl'], 8);
+      dragHandle('kuehl', -116);
+      rerender(list());
+      expect(row('kuehl').style.transform).toBe('translateY(-116px)');
+      expect(row('obst').style.transform).toBe('translateY(58px)');
+      expect(row('brot').style.transform).toBe('translateY(58px)');
+    });
+
+    it('AC-022: at the edge the scroll area moves along and the row stays under the pointer', () => {
+      render(
+        <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+          <Areas />
+        </div>,
+      );
+      layOut(TWELVE.map((item) => item.key));
+      const scroller = screen.getByTestId('scroller');
+      // 600 px of rows in a window of 200 px, scrolled to the end.
+      let top = 400;
+      Object.defineProperty(scroller, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (next: number) => {
+          top = Math.max(0, Math.min(400, next));
+          fireEvent.scroll(scroller);
+        },
+      });
+      const rect = (y: number, height: number) => () => new DOMRect(0, y, 300, height);
+      scroller.getBoundingClientRect = rect(0, 200);
+      const list = screen.getByTestId('areas-list');
+      list.getBoundingClientRect = () => rect(-top, 600)();
+      const mouse = (y: number) => ({
+        button: 0,
+        buttons: 1,
+        clientX: 20,
+        clientY: y,
+        pageX: 20,
+        pageY: y,
+      });
+      const node = handle('b12');
+      fireEvent.mouseDown(node, mouse(175));
+      wait(16);
+      fireEvent.mouseMove(node, mouse(100));
+      wait(300);
+      expect(top).toBe(400);
+      fireEvent.mouseMove(node, mouse(5));
+      wait(100);
+      expect(top).toBeLessThan(400);
+      wait(3000);
+      // It stops once the start of the list is in view, clear of the edge.
+      expect(top).toBe(0);
+      fireEvent.mouseUp(node, mouse(5));
+      wait(200);
+      expect(order()[0]).toBe('b12');
+      // Let go: nothing scrolls any more.
+      top = 300;
+      wait(500);
+      expect(top).toBe(300);
+    });
   });
 });

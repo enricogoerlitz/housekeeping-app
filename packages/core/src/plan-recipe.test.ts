@@ -9,6 +9,7 @@ import {
   refreshPlanEaters,
   plannedNotice,
   addedNotice,
+  planPickerMonth,
   planWeek,
   weekDays,
   weekOffsetFor,
@@ -82,6 +83,15 @@ describe('plan a recipe from its page (REQ-009)', () => {
     expect(planWeek(today, -1).label).toBe('KW 46 · 9.–15. Nov');
     expect(planWeek(today, 6).label).toBe('KW 53 · 28. Dez – 3. Jan');
     expect(planButtonLabel('2026-11-25', 'Mittag')).toBe('Am Mi 25.11. Mittag einplanen');
+  });
+
+  it('AC-020 (0016): "Anderes Datum …" opens in the month of the chosen day, not of its Monday', () => {
+    // Thursday 3 December: its week starts in November.
+    expect(planPickerMonth('2026-12-03', '2026-12-03', 0)).toBe('2026-12-01');
+    expect(planPickerMonth('2027-01-02', '2026-12-03', 4)).toBe('2027-01-01');
+    // "Ohne Tag vormerken": today's month, or that of the week paged to.
+    expect(planPickerMonth(null, '2026-12-03', 0)).toBe('2026-12-01');
+    expect(planPickerMonth(null, '2026-12-03', 5)).toBe('2027-01-01');
   });
 
   it('AC-027 (0030): a trip never changes who is preselected, with or without a day', () => {
@@ -182,5 +192,9 @@ describe('seriesPlanButtonLabel: the button names the series (spec 0041, REQ-003
     expect(seriesPlanButtonLabel({ type: 'yearly' }, '2027-03-14')).toBe(
       'Jährlich ab So 14.3. einplanen',
     );
+    // Spec 0074, REQ-001: „am ersten Freitag“ is monthly too.
+    expect(
+      seriesPlanButtonLabel({ type: 'monthlyWeekday', ordinal: 1, weekday: 5 }, '2026-12-04'),
+    ).toBe('Monatlich ab Fr 4.12. einplanen');
   });
 });

@@ -19,22 +19,28 @@ import {
   defaultRepeat,
   initialAddEntryState,
   offersReminder,
+  parkedMoveTarget,
   repeatRule,
   seriesPlanButtonLabel,
   seriesRuleLabel,
   type RepeatDraft,
+  type AddEntryAction,
   type AddEntryChoice,
   type AddEntryContext,
   type AddEntryTarget,
   type EntryReminder,
   type Id,
   type ISODate,
+  type MealPlanEntry,
   type PlanSuggestion,
+  type SelectionItem,
 } from '@housekeeping/core';
 import { Sheet, Text, toast, type SheetAction } from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
 
+import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
+import { useTakeFromSelection } from '@/features/selection/use-take-from-selection';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 
@@ -46,6 +52,14 @@ import { PLAN_ONLINE_HINT } from './plan-suggestions';
 import { useReminderForm } from './reminder-block';
 
 export type AddTarget = AddEntryTarget;
+
+/** The pick of the "Auswahl" a choice may be. */
+function pickOf(choice: AddEntryChoice): { kind: SelectionItem['kind']; itemId: Id }[] {
+  if (choice.kind === 'recipe') return [{ kind: 'recipe', itemId: choice.recipe.id }];
+  if (choice.kind === 'restaurant') return [{ kind: 'restaurant', itemId: choice.restaurant.id }];
+  if (choice.kind === 'activity') return [{ kind: 'activity', itemId: choice.activity.id }];
+  return [];
+}
 
 /**
  * "+ Hinzufügen" in the calendar (spec 0010, REQ-007): one large window of fixed size with the
@@ -96,16 +110,26 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
   });
   const remindable = offersReminder(date, today);
 
+  const chooseAction = (next: AddEntryChoice): AddEntryAction => ({
+    type: 'choose',
+    choice: next,
+    eaterIds: defaultEaterIds(),
+    context,
+    firstSlotId: [...slots].sort((a, b) => a.sort - b.sort)[0]?.id,
+  });
   const choose = (next: AddEntryChoice) => {
-    const firstSlotId = [...slots].sort((a, b) => a.sort - b.sort)[0]?.id;
-    dispatch({ type: 'choose', choice: next, eaterIds: defaultEaterIds(), context, firstSlotId });
+    dispatch(chooseAction(next));
     reminder.reset();
   };
+  // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
+  const takeFromSelection = useTakeFromSelection();
+  const moveEntry = useMoveEntry();
 
   const create = useAddEntryCreate({
     state,
     dispatch,
     online,
+    onChoose: choose,
     onCreated: (title: string, planned: ISODate | null) => {
       props.onClose();
       toast.show({
@@ -145,6 +169,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
         dispatch({ type: 'fail', error: errorMessage(caught, FAILED_MESSAGE) });
         return;
       }
+      takeFromSelection(pickOf(choice));
       props.onClose();
       toast.show({ message: `„${request.title}“ ${seriesRuleLabel(rule, date)} eingeplant` });
       return;
@@ -166,6 +191,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
       );
       return;
     }
+    takeFromSelection(pickOf(choice));
     props.onClose();
     toast.show({ message: addedNotice(request.title, request.input.date, today) });
   };
@@ -193,12 +219,43 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
       });
       return;
     }
+    takeFromSelection([{ kind: 'recipe', itemId: suggestion.recipe.id }]);
     props.onClose();
     toast.show({
       message: addedNotice(suggestion.recipe.title, day, today),
       actionLabel: 'Rückgängig',
       onAction: undoAction(restore),
     });
+  };
+
+  // Spec 0076, REQ-012: what "Einplanen" of the second step would add, without the step.
+  const planPick = (picked: AddEntryChoice) => {
+    if (online.disabled) return;
+    const chosen = addEntryReducer(state, chooseAction(picked));
+    const request = addEntryRequest(chosen, defaultEaterIds());
+    if (!request) return;
+    const restore = snapshot();
+    try {
+      addPlanEntry(request.input);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return;
+    }
+    takeFromSelection(pickOf(picked));
+    props.onClose();
+    toast.show({
+      message: addedNotice(request.title, request.input.date, today),
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(restore),
+    });
+  };
+
+  // Spec 0076, REQ-015: moved like dragging it from "Vorgemerkt" onto the day, with the same hint
+  // and "Rückgängig"; a refusal of the leftovers rule keeps the window open with its reason.
+  const moveParked = (entry: MealPlanEntry) => {
+    const target = parkedMoveTarget(props.target);
+    if (online.disabled || !target) return;
+    if (moveEntry(entry, target) === 'moved') props.onClose();
   };
 
   let actions: { primary: SheetAction } | undefined;
@@ -278,6 +335,8 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           onTab={(tab) => dispatch({ type: 'setTab', tab })}
           onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
           onPlanSuggestion={planSuggestion}
+          onPlanPick={planPick}
+          onMoveParked={moveParked}
           planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
         />
       )}

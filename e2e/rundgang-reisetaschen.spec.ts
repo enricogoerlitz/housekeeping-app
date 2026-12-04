@@ -126,7 +126,8 @@ test('AC-002: the household "Test" has no bags yet', async ({ page }) => {
   await switchHousehold(page, seedIds['hh-test']);
   await openManaged(page, 'packing-bags');
   await expect(tid(page, 'bags-empty')).toContainText('Noch keine Reisetaschen');
-  await expect(tid(page, 'bags-empty-new')).toHaveText(/Reisetasche anlegen/);
+  await expect(tid(page, 'bag-new')).toHaveAccessibleName('Reisetasche anlegen');
+  await expect(tid(page, 'bags-empty').getByRole('button')).toHaveCount(0);
 });
 
 test('AC-011 / AC-012 / AC-013: the trip window attaches bags; the button counts the items', async ({
@@ -136,9 +137,9 @@ test('AC-011 / AC-012 / AC-013: the trip window attaches bags; the button counts
   await openManaged(page, 'trips');
   await tid(page, 'trips-new').click();
   await expect(tid(page, 'trip-bags')).toBeVisible();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen');
   await tid(page, `trip-bag-${STRAND}`).click();
-  await expect(tid(page, 'trip-save')).toHaveText('Speichern · 12 Packstücke');
+  await expect(tid(page, 'trip-save')).toHaveText('Eintragen · 12 Packstücke');
   await tid(page, 'trip-bag-new').click();
   await tid(page, 'trip-bag-new-name').fill('Zelt');
   await tid(page, 'trip-bag-new-save').click();

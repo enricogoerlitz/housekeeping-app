@@ -82,6 +82,18 @@ describe('draftToPageInput: ingredients map to the household articles (AC-002)',
     });
   });
 
+  it('AC-010 (0077): a group as a path comes along, one out of the limits fitted to them', () => {
+    const groups = ['Beilage / Kartoffelsalat', 'a/b/c/d'].map(
+      (group) =>
+        draftToPageInput(
+          { ...draft, ingredients: [{ name: 'Mehl', amount: '', group }] },
+          [],
+          context,
+        ).ingredients?.[0]?.group,
+    );
+    expect(groups).toEqual(['Beilage/Kartoffelsalat', 'a/b/c – d']);
+  });
+
   it('a starter catalog entry is created on saving, like a pasted line', () => {
     expect(rows[2]?.article).toMatchObject({ kind: 'hit', hit: { kind: 'starter', name: 'Zimt' } });
   });
@@ -105,6 +117,33 @@ describe('draftToPageInput: ingredients map to the household articles (AC-002)',
       steps: [{ text: 'Streusel kneten' }, { text: 'Backen', timerMinutes: 45 }],
       notes: 'Warm servieren',
     });
+  });
+});
+
+describe('draftToPageInput: ten drafts in a chat (spec 0075, AC-004)', () => {
+  it('AC-004: goes through the catalogue once, however many ingredients and drafts ask', () => {
+    let reads = 0;
+    const watched: StarterCatalogEntry[] = [
+      {
+        get name() {
+          reads += 1;
+          return 'Zimt';
+        },
+        diet: 'vegan',
+        isPantry: true,
+      },
+    ];
+    const own = [...household];
+    draftToPageInput(draft, [], { ...context, articles: own, catalog: watched });
+    const once = reads;
+    for (let more = 0; more < 10; more += 1)
+      draftToPageInput(draft, [], { ...context, articles: own, catalog: watched });
+    expect(reads).toBe(once);
+    expect(once).toBeLessThan(5);
+    // A changed catalogue of the household (a new array) is looked through again.
+    const zimt: Article = { ...mehl, id: 'art-zimt', name: 'Zimt', synonyms: [] };
+    const next = draftToPageInput(draft, [], { ...context, articles: [...own, zimt] });
+    expect(next.ingredients?.[2]?.article).toEqual({ kind: 'article', articleId: 'art-zimt' });
   });
 });
 

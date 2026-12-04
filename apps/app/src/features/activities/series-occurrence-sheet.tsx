@@ -8,6 +8,7 @@ import {
   useActivity,
   useActivitySeries,
   useActivitySeriesExceptions,
+  useCurrentMember,
   useHousehold,
   useRecipe,
   useRestaurant,
@@ -22,6 +23,9 @@ import {
   peopleLabel,
   planEntryCalendarEvent,
   calendarSlotIndex,
+  canRateVisit,
+  isPastVisit,
+  notThereHint,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
@@ -30,6 +34,7 @@ import {
   seriesReminderSave,
   seriesRuleLabel,
   TIME_FIELD_WORDS,
+  visitRatedMessage,
   withNote,
   type ActivitySeries,
   type SeriesReminderDraft,
@@ -59,7 +64,8 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { VisitStars } from '@/features/shell/visits';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
@@ -86,6 +92,16 @@ function repeatOf(series: ActivitySeries): RepeatDraft {
   if (rule.type === 'monthly') {
     return { kind: 'monthly', every: 1, weekdays: [], monthDay: rule.day, until: series.endsOn };
   }
+  if (rule.type === 'monthlyWeekday') {
+    return {
+      kind: 'monthly',
+      every: 1,
+      weekdays: [],
+      monthDay: day,
+      monthWeekday: { ordinal: rule.ordinal, weekday: rule.weekday },
+      until: series.endsOn,
+    };
+  }
   return { kind: 'yearly', every: 1, weekdays: [], monthDay: day, until: series.endsOn };
 }
 
@@ -107,6 +123,8 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   const openRestaurant = useOpenRestaurant();
   const membersById = useMembersById();
   const household = useHousehold();
+  const me = useCurrentMember();
+  const today = useToday();
   const online = useOnlineOnly();
   const openActivity = useOpenActivity();
   const [mode, setMode] = useState<Mode>('view');
@@ -133,6 +151,18 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   const termin = seriesPlanEntries([series], exceptions, date, date).find(
     (entry) => entry.series?.on === props.on,
   );
+
+  // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
+  // of its own (Entscheidung 5), so the window closes and says so, with "Rückgängig".
+  const rated = (stars: number | null, undo: () => void) => {
+    if (stars === null) return;
+    props.onClose();
+    toast.show({
+      message: visitRatedMessage(stars, targetName ?? name),
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(undo),
+    });
+  };
 
   const run = (action: () => void, message: string) => {
     try {
@@ -235,6 +265,19 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
               </Row>
             ) : null}
           </Stack>
+          {termin && isPastVisit(termin, today) ? (
+            <View testID="occurrence-visit">
+              <Text variant="smallStrong" style={{ marginBottom: 6 }}>
+                Wie war’s?
+              </Text>
+              <VisitStars entry={termin} today={today} testID="occurrence-visit" onRated={rated} />
+              {canRateVisit(termin, me.id, today) ? null : (
+                <Text variant="small" color="muted" testID="occurrence-visit-hint">
+                  {notThereHint(termin)}
+                </Text>
+              )}
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {adoptable ? (
               <Button

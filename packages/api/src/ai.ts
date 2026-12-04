@@ -9,7 +9,9 @@ import { onlineCall } from './backend';
 import { getState, OfflineError } from './store';
 import { TransportError, type Transport } from './transport';
 
-export const AI_QUOTA_MESSAGE = 'Für heute ist das KI-Kontingent aufgebraucht';
+/** Spec 0075, AC-043: Azure has too many requests at the moment. */
+export const AI_OVERLOADED_MESSAGE =
+  'Der KI-Dienst ist gerade ausgelastet – versuch es gleich noch einmal';
 export const AI_UNAVAILABLE_MESSAGE = 'Der Assistent ist gerade nicht erreichbar';
 export const AI_SIGN_IN_MESSAGE = 'Bitte melde dich neu an';
 export const AI_FAILED_MESSAGE = 'Das hat gerade nicht geklappt – bitte noch einmal versuchen';
@@ -17,44 +19,55 @@ export const AI_FAILED_MESSAGE = 'Das hat gerade nicht geklappt – bitte noch e
 export const AI_CHAT_TOO_LONG_MESSAGE = 'Dieser Chat ist lang geworden – starte einen neuen.';
 /** Spec 0067, AC-024: another person's answer runs in this chat. */
 export const AI_CHAT_BUSY_MESSAGE = 'Agent antwortet gerade …';
+/** Spec 0069, AC-024. */
+export const AI_INTERRUPTED_MESSAGE = 'Antwort unterbrochen';
 /** Spec 0049, AC-023: neither Serper nor Brave answered. */
 const WEB_SEARCH_UNAVAILABLE_MESSAGE =
   'Die Websuche ist gerade nicht erreichbar. Versuch es gleich noch einmal.';
 
 export type AiErrorReason =
-  | 'quota'
+  | 'overloaded'
   | 'unavailable'
   | 'unauthorized'
   | 'failed'
   | 'search'
   | 'chatTooLong'
+  /** Spec 0075, AC-022: no chat of a household of hers. */
+  | 'chatNotFound'
   | 'busy'
   /** Review D: the content filter refused the agent's message. */
-  | 'blocked';
+  | 'blocked'
+  /** Spec 0069, REQ-019: the connection went before the agent's answer was complete. */
+  | 'interrupted';
 
 const MESSAGES: Record<AiErrorReason, string> = {
-  quota: AI_QUOTA_MESSAGE,
+  overloaded: AI_OVERLOADED_MESSAGE,
   unavailable: AI_UNAVAILABLE_MESSAGE,
   unauthorized: AI_SIGN_IN_MESSAGE,
   failed: AI_FAILED_MESSAGE,
   search: WEB_SEARCH_UNAVAILABLE_MESSAGE,
   chatTooLong: AI_CHAT_TOO_LONG_MESSAGE,
+  chatNotFound: 'Chat nicht gefunden',
   busy: AI_CHAT_BUSY_MESSAGE,
   blocked: AGENT_BLOCKED_TEXT,
+  interrupted: AI_INTERRUPTED_MESSAGE,
 };
 
 /** A failed AI call; `message` is the German text for the person. */
 export class AiError extends Error {
-  constructor(readonly reason: AiErrorReason) {
-    super(MESSAGES[reason]);
+  constructor(
+    readonly reason: AiErrorReason,
+    message = MESSAGES[reason],
+  ) {
+    super(message);
     this.name = 'AiError';
   }
 }
 
 function reasonOf(error: TransportError): AiErrorReason {
   switch (error.code) {
-    case 'quota_exceeded':
-      return 'quota';
+    case 'ai_overloaded':
+      return 'overloaded';
     case 'unauthorized':
       return 'unauthorized';
     case 'search_unavailable':

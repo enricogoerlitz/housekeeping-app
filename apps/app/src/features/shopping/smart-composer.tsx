@@ -7,9 +7,17 @@ import {
   type Article,
   type SmartInput,
 } from '@housekeeping/core';
-import { Button, Chip, ComposerBar, IconButton, Text, TextField } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import {
+  Button,
+  Chip,
+  ComposerBar,
+  focusAfterChange,
+  IconButton,
+  Text,
+  TextField,
+} from '@housekeeping/ui';
+import { useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { ScrollView, View, type TextInput } from 'react-native';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
 const MAX_SUGGESTIONS = 4;
@@ -68,6 +76,8 @@ export function SmartComposer(props: {
   label?: string;
   inputTestID?: string;
   submitTestID?: string;
+  /** E.g. for "Neu → Listeneintrag" of the Übersicht, which puts the cursor here. */
+  inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   /** Runs after an item went on the list, e.g. for a hint in "Einkaufen". */
   onAdded?: (added: AddedItem) => void;
 }) {
@@ -77,8 +87,10 @@ export function SmartComposer(props: {
   // "Meinst du Kokosmilch?" (AC-031): a typed name close to an article waits for "Ja" or
   // "Trotzdem neu" instead of creating a second article.
   const [brake, setBrake] = useState<{ line: string; similar: Article } | undefined>();
-  // Remounting with autoFocus brings the focus back after the send button took it.
-  const [fieldKey, setFieldKey] = useState(0);
+  // A tap on "+" or a chip gives the cursor back to the same field within the tap, so the keyboard
+  // stays open on the iPhone (code review 03.12.; spec 0055, REQ-001).
+  const ownField = useRef<ComponentRef<typeof TextInput>>(null);
+  const field = props.inputRef ?? ownField;
 
   const parsed = parseSmartInput(text);
   const suggestions = parsed
@@ -87,8 +99,7 @@ export function SmartComposer(props: {
   const amount = parsed ? amountText(parsed) : undefined;
   const empty = text.trim() === '';
 
-  const submit = (line: string, refocus: boolean, checkSimilar = true) => {
-    if (!line.trim()) return;
+  const send = (line: string, checkSimilar: boolean) => {
     const typed = parseSmartInput(line);
     const similar = checkSimilar && typed ? suggestSimilarArticle(typed.name, articles) : undefined;
     if (similar) {
@@ -100,11 +111,19 @@ export function SmartComposer(props: {
       const added = addShoppingItemFromText(line);
       setText('');
       setError(undefined);
-      if (refocus) setFieldKey(fieldKey + 1);
       if (added) props.onAdded?.(added);
     } catch (caught) {
       setError(errorMessage(caught, FAILED_MESSAGE));
     }
+  };
+  const submit = (line: string, refocus: boolean, checkSimilar = true) => {
+    if (!line.trim()) return;
+    if (refocus)
+      focusAfterChange(
+        () => send(line, checkSimilar),
+        () => field.current,
+      );
+    else send(line, checkSimilar);
   };
 
   const content = (
@@ -163,8 +182,7 @@ export function SmartComposer(props: {
         </>
       ) : null}
       <TextField
-        key={fieldKey}
-        autoFocus={fieldKey > 0}
+        inputRef={field}
         value={text}
         onChangeText={(value) => {
           setText(value);

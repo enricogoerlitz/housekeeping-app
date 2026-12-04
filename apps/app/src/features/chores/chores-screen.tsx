@@ -28,6 +28,7 @@ import {
   ViewTabs,
   tabSwipe,
   toast,
+  focusPageHeading,
   useBreakpoint,
   openKeyboardNow,
 } from '@housekeeping/ui';
@@ -162,8 +163,12 @@ export function ChoresScreen() {
     openKeyboardNow();
     setCreating(true);
   };
-  const setLogging = (open: boolean) =>
-    open ? address.open({ fenster: 'erledigt' }) : address.close({ fenster: undefined });
+  // "Was hast du erledigt?" starts with its search field (iPhone: the keyboard with the tap).
+  const setLogging = (open: boolean) => {
+    if (!open) return address.close({ fenster: undefined });
+    openKeyboardNow();
+    address.open({ fenster: 'erledigt' });
+  };
 
   const changeTab = (next: Tab) =>
     address.replace({
@@ -204,12 +209,14 @@ export function ChoresScreen() {
   );
   const empty = <ChoresEmpty disabled={online.disabled} hint={online.hint} />;
 
+  const fills = tab === 'upcoming' || (tab === 'all' && chores.length === 0);
   let body: ReactElement;
-  if (tab === 'upcoming') {
+  // Without a chore there is none to choose beside the list.
+  if (fills) {
     body =
       chores.length === 0 ? (
         <View>
-          {offlineHint}
+          {tab === 'all' ? listHeader : offlineHint}
           {empty}
         </View>
       ) : (
@@ -287,11 +294,12 @@ export function ChoresScreen() {
     <Screen
       testID="chores-screen"
       tone="haushalt"
-      scroll={tab === 'upcoming'}
-      style={tab === 'upcoming' ? undefined : { flex: 1, paddingBottom: 0 }}
+      scroll={fills}
+      style={fills ? undefined : { flex: 1, paddingBottom: 0 }}
       header={
         <ScreenHeader
           title="Haushalt"
+          titleOneLine
           right={
             <>
               <CreateButton
@@ -483,6 +491,7 @@ function AllChores(props: {
 function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
   const members = useMembers();
   const today = useToday();
+  const { isPhone } = useBreakpoint();
   const weekday = isoWeekday(today);
   const templates = [
     {
@@ -522,7 +531,7 @@ function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
     <EmptyState
       icon="list-checks"
       title="Noch keine Aufgaben"
-      text="Nehmt eine Vorlage oder legt eine eigene Aufgabe an."
+      text={`Nehmt eine Vorlage oder legt eine eigene Aufgabe an.${isPhone ? ' Die eigene legst du mit „+“ oben an.' : ''}`}
       testID="chores-empty"
     >
       {templates.map((template, index) => (
@@ -536,6 +545,8 @@ function ChoresEmpty(props: { disabled: boolean; hint: string | undefined }) {
           onPress={() => {
             template.create();
             toast.show({ message: 'Aufgabe angelegt' });
+            // The template goes with the empty state: the page title keeps the focus (review 03.12.).
+            setTimeout(focusPageHeading, 0);
           }}
           testID={`chores-template-${index}`}
         />

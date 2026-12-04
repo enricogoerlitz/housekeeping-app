@@ -47,12 +47,15 @@ const TAB_SECTIONS = new Set<Origin>(['uebersicht', 'essen', 'kalender', 'liste'
 /**
  * The section a page highlights in the tab bar and the sidebar (spec 0057, REQ-003): the origin
  * named by `von` while "Zurück" leads there, else the page's own section. A tab's start page is
- * always its own. Replaces spec 0035, REQ-002 (highlight by the page).
+ * always its own, except "Erleben" with a restaurant or activity opened beside its list: its
+ * "Zurück" leads to the origin too (`quickViewOrigin`). Replaces spec 0035, REQ-002 (highlight by the page).
  */
 function highlightedSection(pathname: string, params: RawParams): Origin {
   const own = sectionOfPath(pathname);
   const start = sectionOfStartPath(pathname);
-  if (start !== undefined && TAB_SECTIONS.has(start)) return own;
+  const beside =
+    start === 'essen' && (params.restaurant !== undefined || params.aktivitaet !== undefined);
+  if (start !== undefined && TAB_SECTIONS.has(start) && !beside) return own;
   const von = params.von;
   return sectionOfOrigin(typeof von === 'string' ? von : undefined, own);
 }
@@ -130,7 +133,7 @@ const SECTION_LABEL: Record<Origin, string> = {
   liste: 'Liste',
   haushalt: 'Haushalt',
   verwalten: 'Verwalten',
-  reisen: 'Reisen',
+  reisen: 'Urlaub & Reisen',
   agent: 'Agent',
 };
 
@@ -177,6 +180,12 @@ export interface WindowEntry {
   entryId: unknown;
   base: string;
   close: () => void;
+  /**
+   * The browser's own key of the window's history entry (Navigation API), where it has one: a
+   * closed window's entry stays reachable by Forward, and that must not open it again (spec 0075,
+   * AC-078).
+   */
+  key?: string;
 }
 
 /**

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
+import { ThemeProvider } from './theme-context';
 
 const TABS = [
   { value: 'a', label: 'Alle' },
@@ -60,6 +61,14 @@ describe('ViewTabs (spec 0005, D1)', () => {
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
   });
 
+  it('review 03.12., finding 43: a short tab ("Alle") reaches out sideways for the finger', () => {
+    render(<ViewTabs options={[...TABS]} value="a" onChange={() => undefined} label="Ansicht" />);
+    const tab = screen.getAllByRole('tab')[0] as HTMLElement;
+    const area = tab.querySelector('[data-hit-area]') as HTMLElement | null;
+    expect(area?.style.left).toBe('-8px');
+    expect(area?.style.right).toBe('-8px');
+  });
+
   it('a tap on a tab chooses it', () => {
     const onChange = vi.fn();
     render(
@@ -83,6 +92,31 @@ describe('ViewTabs (spec 0005, D1)', () => {
     fireEvent.keyDown(list, { key: 'Home' });
     fireEvent.keyDown(list, { key: 'Enter' });
     expect(onChange.mock.calls).toEqual([['b'], ['c'], ['c'], ['a']]);
+  });
+
+  it('review 03.12., finding 18: tabs that do not fit fade out at the edge where more follow', () => {
+    vi.useFakeTimers();
+    const options = [...TABS, { value: 'd', label: 'Archiv' } as const];
+    render(
+      <ViewTabs
+        options={options}
+        value="a"
+        onChange={() => undefined}
+        label="Ansicht"
+        testID="v"
+      />,
+    );
+    const list = screen.getByRole('tablist');
+    const content = list.parentElement as HTMLElement;
+    const scroller = content.parentElement as HTMLElement;
+    setBox(scroller, { width: 200 });
+    setBox(content, { width: 380 });
+    layoutAll();
+    const style = scroller.getAttribute('style') ?? '';
+    expect(style).toContain(
+      'mask-image: linear-gradient(to right, transparent 0px, rgb(0, 0, 0) 0px',
+    );
+    expect(style).toContain('transparent 100%');
   });
 
   it('AC-024: a chosen tab that is cut off scrolls into view, a visible one does not', () => {
@@ -218,6 +252,31 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(rating.getAttribute('aria-description')).toBe('Noch keine Bewertungen');
   });
 
+  it('review 03.12., finding 13: disabled, the button itself is greyed out, says why and opens nothing', async () => {
+    render(
+      <Menu
+        trigger="create"
+        label="Neu"
+        accessibilityLabel="Neu anlegen"
+        disabled
+        hint="Offline – zum Bearbeiten brauchst du Netz"
+        options={SORT}
+        onChange={() => undefined}
+        testID="neu"
+      />,
+    );
+    const trigger = screen.getByTestId('neu');
+    expect(trigger.getAttribute('aria-disabled')).toBe('true');
+    expect(trigger.getAttribute('aria-description')).toBe(
+      'Offline – zum Bearbeiten brauchst du Netz',
+    );
+    fireEvent.click(trigger);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('the trigger is a button that says it opens a closed menu', () => {
     const { trigger } = renderSort();
     expect(trigger.getAttribute('role')).toBe('button');
@@ -240,6 +299,19 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     ]);
     expect(items[2]?.getAttribute('aria-disabled')).toBe('true');
     expect(within(menu).getByText('Noch keine Bewertungen')).toBeTruthy();
+  });
+
+  it('a long entry gets the wide menu, so it stays on one line ("Einen Tag später · Di 15.12.")', async () => {
+    render(
+      <Menu
+        label="Später"
+        accessibilityLabel="Später"
+        options={[{ value: 'plus1', label: 'Einen Tag später · Di 15.12.' }]}
+        onChange={vi.fn()}
+      />,
+    );
+    const menu = await openMenu(screen.getByRole('button', { name: 'Später' }));
+    expect(menu.style.width).toBe('260px');
   });
 
   it('AC-010: opened by mouse or finger, no entry takes the focus', async () => {
@@ -288,6 +360,24 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     expect(below).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape closes the menu from the moment it is on screen', async () => {
+    const { trigger } = renderSort();
+    // The observer runs right after the menu is drawn, before React's passive effects.
+    const pressed = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="menu"]')) return;
+        observer.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    // As in a browser: without act, which would run the effects at once.
+    trigger.click();
+    await pressed;
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
   });
 
   it('AC-011: opened with the keyboard, the current entry gets the focus', async () => {
@@ -355,6 +445,40 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).toHaveBeenCalledWith('delete');
   });
 
+  it('spec 0075, AC-064: in "Wolke" the ⋯ sits on the same soft bubble as the other icon buttons', () => {
+    render(
+      <ThemeProvider themeId="wolke" mode="light">
+        <Menu
+          trigger="icon"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Chat"
+          options={[{ value: 'copy', label: 'Kopieren' }]}
+          onChange={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Mehr zum Chat' });
+    expect(trigger.style.borderTopLeftRadius).toBe('48% 55%');
+    expect(trigger.style.backgroundColor).toBe('rgb(248, 220, 227)');
+  });
+
+  it('spec 0069, AC-071: the icon of a card in the chat is 44 pt to tap', () => {
+    render(
+      <Menu
+        trigger="icon"
+        iconSize={44}
+        label="Mehr"
+        accessibilityLabel="Mehr zu Lasagne"
+        options={[{ value: 'plan', label: 'Einplanen' }]}
+        onChange={vi.fn()}
+      />,
+    );
+    const { width, height } = getComputedStyle(
+      screen.getByRole('button', { name: 'Mehr zu Lasagne' }),
+    );
+    expect([width, height]).toEqual(['44px', '44px']);
+  });
+
   it('without a value the first entry gets the keyboard focus', async () => {
     render(
       <Menu
@@ -374,5 +498,33 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     act(() => trigger.focus());
     await openMenu(trigger);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('more-copy')));
+  });
+
+  it('AC-002 (spec 0076): a long menu of actions stands in named groups, its hint once above', async () => {
+    const onChange = vi.fn();
+    render(
+      <Menu
+        trigger="create"
+        label="Neu"
+        accessibilityLabel="Neu anlegen"
+        hint="Offline"
+        options={[
+          { value: 'recipe', label: 'Rezept', group: 'Erleben' },
+          { value: 'restaurant', label: 'Restaurant', group: 'Erleben' },
+          { value: 'trip', label: 'Reise', group: 'Verwalten', disabled: true },
+        ]}
+        onChange={onChange}
+        testID="new"
+      />,
+    );
+    const menu = await openMenu(screen.getByRole('button', { name: 'Neu anlegen' }));
+    expect(within(menu).getAllByText('Erleben')).toHaveLength(1);
+    expect(within(menu).getAllByText('Verwalten')).toHaveLength(1);
+    expect(within(menu).getAllByText('Offline')).toHaveLength(1);
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('new-trip'));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('new-restaurant'));
+    expect(onChange).toHaveBeenCalledWith('restaurant');
   });
 });

@@ -16,6 +16,11 @@ describe('list views (spec 0038, REQ-001)', () => {
     expect(listViewOf(stored, 'activities')).toBe('list');
   });
 
+  it('spec 0069, AC-070: the cards of the agent are tiles until "Liste" is chosen on the device', () => {
+    expect(listViewOf({}, 'agent')).toBe('tiles');
+    expect(listViewOf(parseListViews({ agent: 'list' }), 'agent')).toBe('list');
+  });
+
   it('drops what is not a view (stored values are untrusted)', () => {
     expect(parseListViews({ recipes: 'table', restaurants: 3, activities: 'tiles' })).toEqual({
       activities: 'tiles',
@@ -25,15 +30,19 @@ describe('list views (spec 0038, REQ-001)', () => {
   });
 
   it('AC-001: desktop and "Liste" open beside the list in the quick view', () => {
-    expect(opensQuickView('list', true)).toBe(true);
+    expect(opensQuickView('list', true, false)).toBe(true);
   });
 
   it('AC-002: "Kacheln" open the own page, also on wide screens', () => {
-    expect(opensQuickView('tiles', true)).toBe(false);
+    expect(opensQuickView('tiles', true, false)).toBe(false);
   });
 
   it('AC-003: phones always open the own page, also with "Liste"', () => {
-    expect(opensQuickView('list', false)).toBe(false);
-    expect(opensQuickView('tiles', false)).toBe(false);
+    expect(opensQuickView('list', false, true)).toBe(false);
+    expect(opensQuickView('tiles', false, true)).toBe(false);
+  });
+
+  it('AC-007 (0076): while something is open beside them, "Kacheln" open there too', () => {
+    expect(opensQuickView('tiles', true, true)).toBe(true);
   });
 });

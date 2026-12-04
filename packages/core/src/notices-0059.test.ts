@@ -276,6 +276,13 @@ describe('Packen am Vorabend (REQ-005)', () => {
     expect(shown(packingInput({ away: { members: [enrico, nadja], trips: [draft] } }))).toEqual([]);
   });
 
+  it('AC-009 (0080): the eve of a holiday asks for no packing', () => {
+    const urlaub = { ...ostsee, kind: 'holiday' as const };
+    expect(shown(packingInput({ away: { members: [enrico, nadja], trips: [urlaub] } }))).toEqual(
+      [],
+    );
+  });
+
   it('AC-026: only on the eve, not two days before', () => {
     expect(shown(packingInput({ today: '2026-11-26', now: '20:00' }))).toEqual([]);
   });

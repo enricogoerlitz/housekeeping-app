@@ -6,10 +6,14 @@ import {
   listPickerDayLabel,
   listPickerEntryLabel,
   searchRecipes,
+  servingsLabel,
   sortRecipes,
+  variantRows,
   type Id,
   type ListPickerEntry,
   type ListPickerPage,
+  type PlanEntryVariant,
+  type PortionState,
   type Recipe,
   type RecipeBook,
   type RecurringPickerRow,
@@ -30,10 +34,28 @@ import {
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { PortionFields } from '@/features/meal-plan/plan-fields';
+import { useOnlineOnly } from '@/features/shell/offline';
+
 /** A recipe chosen with "Rezept wählen …": no day, the recipe's own portions (Offene Frage 4h). */
 export interface ChosenRecipe {
   recipe: Recipe;
   selected: boolean;
+  /** With variants: the portions of each (spec 0076, REQ-011). */
+  split?: PortionState;
+}
+
+/**
+ * The counters of a recipe with variants, undefined for one without (spec 0076, REQ-011). Without
+ * `stored` all `portions` are the default variant's.
+ */
+export function variantSplit(
+  recipe: Recipe | undefined,
+  portions: number,
+  stored: readonly PlanEntryVariant[] = [],
+): PortionState | undefined {
+  if (!recipe || recipe.variants.length === 0) return undefined;
+  return { eaterIds: [], guests: 0, portions, variants: variantRows(recipe, stored, portions) };
 }
 
 /** The Kennzeichen of a collection in front of its title: "■ Grillabend (2 Rezepte)". */
@@ -159,6 +181,15 @@ function DayHead(props: {
 }
 
 /**
+ * The recipe just chosen comes into sight when the step opens again: a full week above would hide
+ * it and its counters (spec 0076, AC-023).
+ */
+function reveal(node: unknown): void {
+  const element = node as { scrollIntoView?: (options: object) => void } | null;
+  requestAnimationFrame(() => element?.scrollIntoView?.({ block: 'nearest' }));
+}
+
+/**
  * Step 1 "Was soll auf die Liste?" (spec 0025, REQ-001): the recipe entries of seven days by
  * calendar week and day, then recipes chosen without a day and "Vorgemerkt". A tap on a day
  * selects all its entries (AC-052).
@@ -170,12 +201,19 @@ export function ListPickerStep(props: {
   onToggleDay: (entryIds: Id[]) => void;
   chosen: ChosenRecipe[];
   onToggleChosen: (recipeId: Id) => void;
+  onSplitChosen: (recipeId: Id, split: PortionState) => void;
   /** Spec 0060: Dauerposten due in the seven days, and the chosen ones. */
   recurring: RecurringPickerRow[];
   selectedRecurring: ReadonlySet<Id>;
   onToggleRecurring: (row: RecurringPickerRow) => void;
+  /**
+   * "Neu → Rezeptzutaten übernehmen" (review 03.12., finding 16): only the chosen recipes, no
+   * days of the calendar, which would show a planned one a second time.
+   */
+  onlyChosen?: boolean;
 }) {
   const book = useRecipeBook();
+  const online = useOnlineOnly();
   const entryRow = (row: ListPickerEntry) => (
     <SelectRow
       key={row.entry.id}
@@ -187,12 +225,15 @@ export function ListPickerStep(props: {
       testID={`pick-entry-${row.entry.id}`}
     />
   );
-  const { page } = props;
+  const page: ListPickerPage = props.onlyChosen
+    ? { ...props.page, groups: [], parked: [] }
+    : props.page;
+  const recurring = props.onlyChosen ? [] : props.recurring;
   const nothing =
     page.groups.length === 0 &&
     page.parked.length === 0 &&
     props.chosen.length === 0 &&
-    props.recurring.length === 0;
+    recurring.length === 0;
   return (
     <View>
       {nothing ? (
@@ -203,7 +244,7 @@ export function ListPickerStep(props: {
           testID="pick-empty"
         />
       ) : null}
-      {page.groups.length === 0 && !nothing ? (
+      {page.groups.length === 0 && !nothing && !props.onlyChosen ? (
         <Text color="muted" testID="pick-week-empty" style={{ marginTop: 8 }}>
           In diesen sieben Tagen ist kein Rezept geplant.
         </Text>
@@ -229,11 +270,11 @@ export function ListPickerStep(props: {
           })}
         </View>
       ))}
-      {props.recurring.length > 0 ? (
+      {recurring.length > 0 ? (
         <View testID="pick-recurring">
           <GroupLabel>Regelmäßig</GroupLabel>
           <List>
-            {props.recurring.map((row) => (
+            {recurring.map((row) => (
               <RecurringSelectRow
                 key={row.item.id}
                 row={row}
@@ -248,16 +289,34 @@ export function ListPickerStep(props: {
         <View testID="pick-without-day">
           <GroupLabel>Ohne Tag</GroupLabel>
           <List>
-            {props.chosen.map((choice) => (
-              <SelectRow
-                key={choice.recipe.id}
-                title={listPickerEntryLabel(choice.recipe, book)}
-                recipe={choice.recipe}
-                subtitle={`${choice.recipe.servings} Portionen`}
-                selected={choice.selected}
-                onToggle={() => props.onToggleChosen(choice.recipe.id)}
-                testID={`pick-recipe-${choice.recipe.id}`}
-              />
+            {props.chosen.map(({ recipe, selected, split }, index) => (
+              <View key={recipe.id} ref={index === props.chosen.length - 1 ? reveal : undefined}>
+                <SelectRow
+                  title={listPickerEntryLabel(recipe, book)}
+                  recipe={recipe}
+                  // Selected, the counters below say the portions.
+                  subtitle={
+                    split && selected
+                      ? undefined
+                      : servingsLabel(split?.portions ?? recipe.servings)
+                  }
+                  selected={selected}
+                  onToggle={() => props.onToggleChosen(recipe.id)}
+                  testID={`pick-recipe-${recipe.id}`}
+                />
+                {split && selected ? (
+                  <View style={{ paddingLeft: 38, paddingBottom: 12 }}>
+                    <PortionFields
+                      recipe={recipe}
+                      state={split}
+                      onChange={(next) => props.onSplitChosen(recipe.id, next)}
+                      misfits={[]}
+                      disabled={online.disabled}
+                      testID={`pick-recipe-${recipe.id}`}
+                    />
+                  </View>
+                ) : null}
+              </View>
             ))}
           </List>
         </View>
@@ -312,7 +371,7 @@ export function RecipeSearch(props: { onChoose: (recipe: Recipe) => void }) {
       />
       {hits.length === 0 ? (
         <Text color="muted" testID="pick-recipe-none">
-          Kein Rezept gefunden.
+          {recipes.length === 0 ? 'Noch keine Rezepte.' : 'Kein Rezept gefunden.'}
         </Text>
       ) : (
         <List>

@@ -1,7 +1,7 @@
 // Design system of the app. Screens use only what is exported here.
 export * from './themes';
 export { useThemeFonts } from './fonts';
-export { ThemeProvider, useTheme, useBreakpoint, space } from './theme-context';
+export { ThemeProvider, useTheme, useBreakpoint, space, READING_WIDTH } from './theme-context';
 export { icons, type IconName } from './icons';
 export { Text, Icon, Surface, Row, Stack } from './primitives';
 export {
@@ -15,6 +15,7 @@ export {
   TextField,
   keyboardFocusRing,
   type TextFieldProps,
+  useKeepFieldFocus,
 } from './controls';
 export { CreateButton } from './create-button';
 export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
@@ -41,7 +42,9 @@ export {
 } from './display';
 export { ViewTabs, ChoiceChips, Menu, type ChoiceOption, type MenuOption } from './choice';
 export { IconChoice } from './icon-choice';
+export { OptionList } from './option-list';
 export { ViewSwitch } from './view-switch';
+export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { useWakeLock } from './use-wake-lock';
@@ -56,15 +59,16 @@ export {
   type SheetAction,
   type SheetActions,
 } from './overlay';
-export { pickImageFile } from './pick-image';
+export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
-export { useDragDismissKeyboard } from './use-drag-dismiss';
+export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
+export { glassStyle } from './field-grow';
 export { focusAfterChange, openKeyboardNow } from './keyboard-proxy';
-export { TabSwipeContent } from './tab-swipe-area';
+export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';
-export { tabSwipe, type TabSwipe } from './tab-swipe';
+export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 export { useTabPreview } from './tab-preview';
 export { useFinePointer, useHover } from './pointer';
 export { pressedWithFinger } from './press-pointer';
@@ -103,8 +107,12 @@ export {
 } from './shell';
 export { columnsFor } from './grid-columns';
 export { Disclosure } from './disclosure';
+export { FoldGroup } from './fold-group';
 export { ProgressSteps } from './progress-steps';
 export { ScrollRow } from './scroll-row';
+export { TextDetails } from './text-details';
+export { CODE_TEXT, CodeBlock, TextTable } from './text-table';
+export { useTextZoom } from './text-zoom';
 export { expandableA11y } from './expandable';
 export { PhotoCollage } from './display';
 export { SelectRow } from './lists';
@@ -127,3 +135,8 @@ export { revealInScrollParent } from './scroll-reveal';
 export { scrollShownToTop } from './scroll-top';
 export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';
+export { linkPress, pressInLink } from './link-press';
+export { installMarginWheel } from './margin-wheel';
+export { clampPanel, SplitHandle } from './split-handle';
+export { useChatScroll } from './chat-scroll';
+export { useDropAndPaste } from './drop-paste';

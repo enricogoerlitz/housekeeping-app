@@ -8,6 +8,7 @@ import {
   type RestaurantDraft,
 } from '@housekeeping/api';
 import {
+  restaurantImageContext,
   addTag,
   cuisineValues,
   normalizeText,
@@ -20,8 +21,8 @@ import {
   type Restaurant,
 } from '@housekeeping/core';
 import { Button, Chip, Icon, Notice, Row, Stack, Text, TextField } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { ValuePicker } from '@/features/recipes/sections/classification-section';
 import { PlaceField } from '@/features/shell/place-field';
@@ -137,7 +138,7 @@ export function useRestaurantForm(
    * save, or undefined after showing the problem at its field.
    */
   const submit = async (): Promise<RestaurantDraft | undefined> => {
-    if (duplicate || saving || photoChoice.preparing) return undefined;
+    if (duplicate || saving) return undefined;
     const checkedWebsite = normalizeWebsite(website);
     if ('problem' in checkedWebsite) {
       setWebsiteError(checkedWebsite.problem);
@@ -208,9 +209,14 @@ export function useRestaurantForm(
     if (web.photo) photoChoice.takePhoto(web.photo);
   };
 
+  // Typed, chosen or taken over from the web: closing asks first (`discardFirst`).
+  const entered = JSON.stringify([link, name, cuisine, address, priceLevel, tags, website, notes]);
+  const [opened] = useState(entered);
+
   return {
     restaurant,
     restaurants,
+    dirty: entered !== opened || photoChoice.photo.kind !== 'keep',
     webValues,
     applyWeb,
     link,
@@ -240,7 +246,7 @@ export function useRestaurantForm(
     photoChoice,
     /** What happens with the photo on saving (saveRestaurantPhoto). */
     photo: photoChoice.photo,
-    saving: saving || photoChoice.preparing,
+    saving,
     duplicate,
     submit,
   };
@@ -268,6 +274,8 @@ export function RestaurantFormFields(props: {
   openLabel?: string;
   /** Which field gets the keyboard first. */
   focus?: RestaurantFormFocus;
+  /** For a tap that shows the form and puts the cursor into "Name" (`focusAfterChange`). */
+  nameRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Right in the field "Name": "Im Web suchen" of a new one (spec 0055, REQ-010). */
   nameAction?: ReactNode;
   /** Return in "Name" searches like the magnifier instead of saving (review 0004, N-04). */
@@ -291,6 +299,7 @@ export function RestaurantFormFields(props: {
         onChangeText={form.setName}
         placeholder="z. B. Trattoria Da Enzo"
         autoFocus={props.focus === 'name'}
+        inputRef={props.nameRef}
         error={form.nameError}
         right={props.nameAction}
         onSubmitEditing={props.onNameSearch}
@@ -439,6 +448,8 @@ export function RestaurantFormFields(props: {
       <PhotoChoiceField
         state={form.photoChoice}
         placeholderIcon={RESTAURANT_ICON}
+        name={form.name.trim()}
+        aiContext={restaurantImageContext({ name: form.name, cuisine: form.cuisine })}
         testPrefix="restaurant"
       />
       <TextField

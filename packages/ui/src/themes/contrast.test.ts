@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { COMPOSER_GLASS } from '../field-grow';
 import {
   DEFAULT_THEME_ID,
   getTheme,
@@ -37,6 +38,8 @@ const TEXT_PAIRS: [fg: Role, bg: Role][] = [
   ['text', 'surface'],
   ['textMuted', 'bg'],
   ['textMuted', 'surface'],
+  // Spec 0075: the head of a table and code in an answer of the agent.
+  ['text', 'surfaceSunken'],
   ['onAccent', 'accent'],
   ['warnText', 'warnBg'],
   ['onSuccess', 'success'],
@@ -62,6 +65,18 @@ const GRAPHIC_PAIRS: [fg: Role, bg: Role][] = [
   ['fabBg', 'bg'],
 ];
 
+/** `over` of the chat's field (spec 0075, REQ-010): its surface lets this much of the chat through. */
+function seenThrough(surface: string, behind: string): string {
+  const alpha = parseInt(COMPOSER_GLASS, 16) / 255;
+  const part = (hex: string, at: number) => parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);
+  const mix = [0, 1, 2].map((at) =>
+    Math.round(alpha * part(surface, at) + (1 - alpha) * part(behind, at))
+      .toString(16)
+      .padStart(2, '0'),
+  );
+  return `#${mix.join('')}`;
+}
+
 const MODES: ColorMode[] = ['light', 'dark'];
 const cases = themeFamilies.flatMap((family) =>
   MODES.map((mode) => ({ name: `${family.id} ${mode}`, colors: getTheme(family.id, mode).colors })),
@@ -74,6 +89,16 @@ describe('theme contrast (DESIGN.md §3)', () => {
   });
 
   describe.each(cases)('$name', ({ colors }) => {
+    // The blur mixes what is behind; a bubble or a photo can still fill it all.
+    it.each(['bg', 'text', 'accent'] as const)(
+      'spec 0075, AC-018: the field over %s stays readable',
+      (behind) => {
+        const ground = seenThrough(colors.surface, colors[behind]);
+        expect(contrast(colors.text, ground)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(colors.textMuted, ground)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
     it.each(TEXT_PAIRS)('%s on %s reaches 4.5:1', (fg, bg) => {
       expect(contrast(colors[fg], colors[bg])).toBeGreaterThanOrEqual(4.5);
     });
@@ -198,4 +223,23 @@ describe('switch track (spec 0031, REQ-035)', () => {
     expect(contrast(colors.switchOff, colors.bg)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.switchOff, colors.surface)).toBeGreaterThanOrEqual(3);
   });
+});
+
+// Spec 0075, Nachtrag 04.12.2026 (REQ-022): the ring of a field whose dictation really listens is a
+// UI boundary (WCAG 1.4.11): 3:1 against page, card and a theme's sky, in every theme and mode.
+describe('listening ring (spec 0075, REQ-022)', () => {
+  const skies = (name: string) => {
+    const [id, mode] = name.split(' ') as [string, ColorMode];
+    return getTheme(id, mode).backdrop?.match(/#[0-9A-Fa-f]{6}\b/g) ?? [];
+  };
+  it.each(cases)(
+    'AC-071: $name: listening reaches 3:1 on page, card and sky',
+    ({ name, colors }) => {
+      const listening = (colors as Partial<ThemeColors>).listening;
+      expect(listening, `${name} has no listening colour`).toBeDefined();
+      for (const ground of [colors.bg, colors.surface, ...skies(name)]) {
+        expect(contrast(listening ?? '#000000', ground), ground).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
 });

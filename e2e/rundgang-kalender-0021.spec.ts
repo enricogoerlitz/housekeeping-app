@@ -51,6 +51,11 @@ const MALLORCA = seedIds['trip-mallorca'];
 /** A day of this month's grid other than today, in today's row when possible. */
 const NEIGHBOUR = isoWeekday(TODAY) === 7 ? day(-1) : day(1);
 const HOLD_MS = 600;
+/**
+ * A week without meals of the seed. A Tageszeit is at least as high as its fullest day, and which
+ * evenings of this week are full depends on today's weekday (the seed's Saturday, spec 0009).
+ */
+const QUIET_DAY = day(35);
 
 interface Box {
   x: number;
@@ -137,7 +142,8 @@ test.describe('desktop', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/kalender');
-    const before = await slotHeights(page, TODAY);
+    await showPlanWeek(page, QUIET_DAY);
+    const before = await slotHeights(page, QUIET_DAY);
     for (const height of before) expect(height).toBeGreaterThanOrEqual(119);
     expect(Math.max(...before) - Math.min(...before)).toBeLessThanOrEqual(2);
     const parked = await boxOf(tid(page, 'planned-later'));
@@ -146,9 +152,9 @@ test.describe('desktop', () => {
 
     await page.setViewportSize({ width: 1440, height: 1200 });
     await expect
-      .poll(async () => (await slotHeights(page, TODAY))[0] ?? 0)
+      .poll(async () => (await slotHeights(page, QUIET_DAY))[0] ?? 0)
       .toBeGreaterThan((before[0] ?? 0) + 50);
-    const after = await slotHeights(page, TODAY);
+    const after = await slotHeights(page, QUIET_DAY);
     const grown = after.map((height, index) => height - (before[index] ?? 0));
     expect(Math.max(...grown) - Math.min(...grown)).toBeLessThanOrEqual(3);
   });
@@ -158,7 +164,8 @@ test.describe('desktop', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 600 });
     await open(page, '/kalender');
-    for (const height of await slotHeights(page, addDays(startOfWeek(TODAY), 6))) {
+    await showPlanWeek(page, QUIET_DAY);
+    for (const height of await slotHeights(page, QUIET_DAY)) {
       expect(height).toBeGreaterThanOrEqual(119);
       expect(height).toBeLessThan(140);
     }
@@ -264,9 +271,7 @@ test.describe('desktop', () => {
     await expect(tid(page, 'day-panel')).toBeHidden();
   });
 
-  test('AC-014: a chore name in the week wraps onto at most two lines without "…"', async ({
-    page,
-  }) => {
+  test('AC-014: a chore name in the week wraps onto at most four lines', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/kalender');
     const chore = tid(page, `household-row-${TODAY}`)
@@ -275,7 +280,8 @@ test.describe('desktop', () => {
       .first();
     await expect(chore).toBeVisible();
     const text = chore.getByText('Bad putzen');
-    await expect(text).toHaveCSS('-webkit-line-clamp', '2');
+    // Four since 03.12. (spec 0076, second round), two before.
+    await expect(text).toHaveCSS('-webkit-line-clamp', '4');
   });
 
   test('AC-014: in the week of "Urlaub Mallorca" its stripe shows the whole text', async ({

@@ -68,7 +68,7 @@ describe('ai-assistant', () => {
     ]);
     for (const p of reply.proposal?.parts ?? []) expect(p.id).toMatch(UUID);
     expect(new Set(reply.proposal?.parts.map((p) => p.id)).size).toBe(2);
-    expect(deps.client.rpcCalls.map((call) => call.fn)).toEqual(['consume_ai_quota']);
+    expect(deps.client.rpcCalls).toEqual([]);
   });
 
   it('AC-026: loads the open recipe with its ingredients under the caller’s RLS', async () => {
@@ -190,15 +190,9 @@ describe('ai-assistant', () => {
     expect(deps.fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('AC-030: an exhausted quota gives 429 and Foundry is never called', async () => {
-    const client = fakeClient({
-      tables: householdTables(),
-      rpc: () => ({ data: null, error: { message: 'quota_exceeded' } }),
-    });
-    const deps = setup(modelReply(null), client);
-    const response = await handler(request(), deps);
-    expect(response.status).toBe(429);
-    expect(await response.json()).toEqual({ error: 'quota_exceeded' });
+  it('spec 0075, AC-044: a person without a household gets 403; Foundry is not called', async () => {
+    const deps = setup(modelReply(null), fakeClient({ tables: {} }));
+    expect((await handler(request(), deps)).status).toBe(403);
     expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 
@@ -210,20 +204,30 @@ describe('ai-assistant', () => {
     expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 
-  it('a household the caller cannot see (RLS returns nothing) gives 400, no Foundry call', async () => {
+  it('a household the caller cannot see (RLS returns nothing) gives 403, no Foundry call', async () => {
     const deps = setup(modelReply(null));
     const response = await handler(
       post({ householdId: 'bbbbbbbb-0000-4000-8000-000000000002', message: 'Hallo', context: {} }),
       deps,
     );
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(403);
     expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 
-  it('rejects a message over 2000 characters before charging the quota', async () => {
+  it('release security check: invited, not a member: 403 though the household row is visible', async () => {
+    // households_select shows the row to people with an open invitation, for its name.
+    const { households } = householdTables();
+    const deps = setup(modelReply(null), fakeClient({ tables: { households: households ?? [] } }));
+    const response = await handler(request(), deps);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'forbidden' });
+    expect(deps.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a message over 2000 characters', async () => {
     const deps = setup(modelReply(null));
     const response = await handler(request('x'.repeat(2001)), deps);
     expect(response.status).toBe(400);
-    expect(deps.client.rpcCalls).toEqual([]);
+    expect(deps.fetchMock).not.toHaveBeenCalled();
   });
 });

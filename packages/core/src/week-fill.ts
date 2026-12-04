@@ -9,6 +9,7 @@ import {
   type SuggestionInput,
 } from './plan-suggestions';
 import { defaultVariantId } from './recipe-variants';
+import { matchMealSlot } from './meal-slot-match';
 import { isOnTrip } from './trips';
 import type { ISODate, Recipe, Trip } from './types';
 
@@ -78,7 +79,7 @@ export function fillWeek(
 ): WeekFillResult {
   const ordered = [...input.slots].sort((a, b) => a.sort - b.sort);
   const slot =
-    ordered.find((candidate) => candidate.name === wishes.slot) ?? ordered[ordered.length - 1];
+    (wishes.slot ? matchMealSlot(ordered, wishes.slot) : undefined) ?? ordered[ordered.length - 1];
   const slotId = slot?.id ?? '';
   const slotName = slot?.name ?? 'Abendessen';
   const days = rangeOf(wishes.from, wishes.to, input.today);

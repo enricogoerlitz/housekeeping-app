@@ -221,13 +221,18 @@ test.describe('phone basics (REQ-008, REQ-009)', () => {
 });
 
 test.describe('offline (REQ-010)', () => {
-  test('AC-029: the banner says what works, the overview hints once', async ({ page }) => {
+  test('AC-029: the banner says what works, the greyed-out "Neu" says why', async ({ page }) => {
     await open(page, '/');
     await goOffline(page);
     await expect(tid(page, 'offline-banner')).toHaveText(
       'Offline – Lesen, Einkaufen und Packen gehen',
     );
-    await expect(page.locator('[data-testid="today-offline-hint"]:visible')).toHaveCount(1);
+    // Review 03.12., finding 13: no line of its own above the Tagesleiste.
+    await expect(page.getByText('Offline – zum Bearbeiten brauchst du Netz')).toHaveCount(0);
+    await expect(tid(page, 'today-new')).toHaveAttribute(
+      'aria-description',
+      'Offline – zum Bearbeiten brauchst du Netz',
+    );
   });
 
   test('AC-030 / AC-031: offline "+" counts up as pending, "−" is greyed out', async ({ page }) => {

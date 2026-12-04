@@ -1,5 +1,5 @@
 import { useAppView, useSyncState } from '@housekeeping/api';
-import type { AppView, Origin } from '@housekeeping/core';
+import type { Origin } from '@housekeeping/core';
 import {
   Fab,
   OfflineBanner,
@@ -9,47 +9,24 @@ import {
   useBreakpoint,
   useKeyboard,
   useTheme,
-  type NavItem,
 } from '@housekeeping/ui';
-import { Tabs, useSegments } from 'expo-router';
+import { Tabs, useIsFocused, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
+import type { ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSearchIndexAtStart } from '@/features/ai-agent/search-index';
 import { AppSidebar } from '@/features/shell/app-sidebar';
 import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
+import { navFor } from '@/features/shell/nav-items';
 import { phoneTabOptions } from '@/features/shell/stack-transition';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useActiveSection, usePressSection } from '@/lib/url-state';
-
-// The keys stay the test ids of the tab bar and the sidebar (`tab-rezepte`, `nav-liste`); the
-// areas with their own stack are route groups, so their pages keep their addresses.
-const NAV: NavItem[] = [
-  { key: 'index', label: 'Übersicht', icon: 'sun', tone: 'essen' },
-  // Spec 0070, REQ-001: "Erleben" with recipes, restaurants, activities and the selection.
-  { key: 'rezepte', label: 'Erleben', icon: 'heart-handshake', tone: 'essen' },
-  { key: 'kalender', label: 'Kalender', icon: 'calendar-days', tone: 'plan' },
-  { key: 'liste', label: 'Liste', icon: 'shopping-basket', tone: 'liste' },
-  { key: 'haushalt', label: 'Haushalt', icon: 'list-checks', tone: 'haushalt' },
-];
-
-/**
- * Spec 0067, REQ-001 (decision 35): "KI zuerst" puts the agent in the middle, "AI Agent" in its own tone
- * (AC-001); "Haushalt" moves to the top of ⊞ (manageGroups).
- */
-const NAV_AI_FIRST: NavItem[] = [
-  NAV[0]!,
-  NAV[1]!,
-  { key: 'agent', label: 'AI Agent', icon: 'sparkles', tone: 'ki', featured: true },
-  NAV[2]!,
-  NAV[3]!,
-];
-
-const navFor = (view: AppView): NavItem[] => (view === 'ai_first' ? NAV_AI_FIRST : NAV);
 
 const SECTION_OF_KEY: Record<string, Origin> = {
   index: 'uebersicht',
@@ -67,6 +44,7 @@ const KEY_OF_SECTION = Object.fromEntries(
 const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
 export default function TabsLayout() {
+  useSearchIndexAtStart();
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   // On phones in the browser the pages outside the tab bar slide like a page in an area's stack
@@ -76,7 +54,9 @@ export default function TabsLayout() {
   const tab = slide ? phoneTabOptions(reducedMotion, false) : undefined;
   const page = slide ? phoneTabOptions(reducedMotion, true) : undefined;
   // No network: not the version lock, which disables editing too but has its own hint.
-  const offline = useSyncState().status === 'offline';
+  // Review 03.12.: the agent says it above its own field; a second note on top moved its header.
+  const onAgent = (useSegments() as string[]).includes('ki-agent');
+  const offline = useSyncState().status === 'offline' && !onAgent;
   const insets = useSafeAreaInsets();
   const showInstallHint = useInstallHintVisible();
   const showUpdate = useUpdateBannerVisible();
@@ -111,6 +91,12 @@ export default function TabsLayout() {
       >
         <Tabs
           tabBar={(props) => <Navigation {...props} />}
+          // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
+          // room free itself, so a page opened without the bar (the agent) slides in over a page
+          // that keeps its layout; before, the bar went at the tap and the page behind grew.
+          screenLayout={
+            isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
+          }
           // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
           // from (spec 0005, AC-054).
           backBehavior="history"
@@ -129,7 +115,7 @@ export default function TabsLayout() {
           {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
           <Tabs.Screen name="verwalten" options={{ title: 'Verwalten', ...page }} />
           <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen', ...page }} />
-          <Tabs.Screen name="reisen" options={{ title: 'Reisen', ...page }} />
+          <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen', ...page }} />
           <Tabs.Screen name="(artikel)" options={{ title: 'Artikel', ...page }} />
           <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche', ...page }} />
           <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten', ...page }} />
@@ -139,6 +125,26 @@ export default function TabsLayout() {
           <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen', ...page }} />
         </Tabs>
       </SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
+
+/**
+ * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
+ * or cooking and store mode while their tab is the one shown.
+ */
+function BarRoom(props: { route: { name: string }; children: ReactNode }) {
+  const bottom = useBottomInset();
+  const keyboard = useKeyboard();
+  const focused = useIsFocused();
+  const segments = useSegments();
+  const covers =
+    FULL_SCREEN_PAGES.has(props.route.name) ||
+    (focused && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? ''));
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>{props.children}</View>
+      {!keyboard.open && !covers ? <View style={{ height: TAB_BAR_HEIGHT + bottom }} /> : null}
     </View>
   );
 }
@@ -181,10 +187,11 @@ function Navigation(props: BottomTabBarProps) {
     );
   }
   const page = segments[segments.length - 1] ?? '';
-  // In "KI zuerst" the agent is a tab: its page keeps the tab bar (spec 0067, AC-001).
-  if (FULL_SCREEN_PAGES.has(page) && !(view === 'ai_first' && page === 'ki-agent')) return null;
+  // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
+  if (FULL_SCREEN_PAGES.has(page)) return null;
   return (
-    <View>
+    // Over the pages: each keeps the room under it itself (BarRoom).
+    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {/* On the list the assistant entry sits in the input bar, so the thumb zone stays free. */}
       {/* A panel at the bottom (the day window) hides it, so it covers none of its controls. */}
       {features.ai && activeKey !== 'liste' && !assistant.buttonHidden && !keyboard.open ? (

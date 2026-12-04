@@ -1,3 +1,4 @@
+import { useSelectionItems } from '@housekeeping/api';
 import {
   calendarFromParams,
   calendarViewSlug,
@@ -35,14 +36,16 @@ import {
   announce,
   columnsFor,
   keyboardFocusRing,
+  openKeyboardNow,
   panelPlacement,
   tabSwipe,
   useBreakpoint,
+  type TabSwipe,
   useFinePointer,
   useTheme,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type HostInstance } from 'react-native';
 
 import { ChoreSheet } from '@/features/chores/chore-sheet';
@@ -52,6 +55,7 @@ import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sh
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
+import { SelectionFab } from '@/features/selection/selection-fab';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
@@ -62,8 +66,9 @@ import { EntryLine } from './calendar-parts';
 import { useCalendarData } from './calendar-data';
 import {
   CalendarDragProvider,
-  CalendarSwipe,
   ParkedTarget,
+  PeriodPreview,
+  PeriodSwipe,
   TripRangeBanner,
 } from './calendar-drag';
 import { useFillHeight } from './calendar-fill';
@@ -107,6 +112,7 @@ export function CalendarScreen() {
   const theme = useTheme();
   const { isPhone, isWide, bp, width } = useBreakpoint();
   const focused = useIsFocused();
+  const picks = useSelectionItems();
   const { today } = data;
   // From 1100 px the calendar fills the window's height (spec 0021, REQ-001).
   const {
@@ -120,7 +126,13 @@ export function CalendarScreen() {
   // Opening, a change of view, paging and "Heute" put today (or the chosen day) under the tabs
   // on phones and scrolling tablets (spec 0021, REQ-004); choosing a day does not.
   const [scrollRequest, setScrollRequest] = useState(0);
-  const requestScroll = () => setScrollRequest((count) => count + 1);
+  // A period reached by swiping stays at the page's scroll position, where it stood beside the
+  // grid (spec 0034, REQ-013); any other way there scrolls as before.
+  const [swiped, setSwiped] = useState<ISODate | null>(null);
+  const requestScroll = () => {
+    setSwiped(null);
+    setScrollRequest((count) => count + 1);
+  };
 
   const address = usePageParams('kalender');
   const { params } = address;
@@ -144,7 +156,8 @@ export function CalendarScreen() {
     returnFocus.current = { focus: () => dayCells.current.get(panelDay)?.focus() };
   }, [panelDay]);
   // The floating assistant button would cover the lower part of the day window.
-  useHideAssistantButton(selected !== undefined && focused && panelPlacement(width) === 'bottom');
+  const dayWindowBelow = selected !== undefined && panelPlacement(width) === 'bottom';
+  useHideAssistantButton(dayWindowBelow && focused);
   // The add window keeps its target here until spec 0021 gives it times instead of slots.
   const [adding, setAdding] = useState<AddTarget | undefined>();
   // "Was kochen wir?" (spec 0063): the Wochenkarte, and what it just planned in which week.
@@ -483,7 +496,12 @@ export function CalendarScreen() {
     </View>
   );
 
-  const onAdd = (target: AddTarget) => setAdding(target);
+  const onAdd = (target: AddTarget) => {
+    // The search field of "Hinzufügen" takes the cursor; on the iPhone the keyboard comes with
+    // this tap (review 03.12., finding 18).
+    openKeyboardNow();
+    setAdding(target);
+  };
   // A stripe opens its trip window over the calendar (spec 0022, REQ-002).
   const openStripe = (stripe: TripStripe) => tripWindow.open(stripe.tripId);
   const later = orderSlotEntries(data.entries.filter((entry) => entry.date === null));
@@ -507,6 +525,81 @@ export function CalendarScreen() {
     </View>
   );
 
+  // The grid of the period starting at `from`: the shown one, or its neighbour drawn beside it
+  // during a swipe (spec 0034, REQ-013), which marks no chosen day and registers no day cell.
+  const noDayCell = () => undefined;
+  const grid = (from: ISODate, shown: boolean): ReactNode => {
+    if (view === 'week')
+      return (
+        <WeekView
+          data={data}
+          weekStart={from}
+          // The grid of seven columns only from 1100 px, else the list (REQ-032).
+          wide={bp === 'desktop'}
+          height={gridHeight}
+          scrollDay={shown ? day : from}
+          scrollRequest={scrollRequest}
+          keepScroll={swiped === start}
+          onAdd={onAdd}
+          onOpenEntry={setOpenEntry}
+          onOpenStripe={openStripe}
+          onOpenChore={setOpenChore}
+        />
+      );
+    if (view === 'month')
+      return (
+        <MonthView
+          data={data}
+          monthStart={from}
+          selected={shown ? selected : undefined}
+          onOpenDay={openDay}
+          registerDay={shown ? registerDay : noDayCell}
+          wide={isWide}
+          longWeekdays={bp === 'desktop'}
+          height={gridHeight}
+          onAdd={onAdd}
+          onOpenEntry={setOpenEntry}
+          onOpenStripe={openStripe}
+          onOpenChore={setOpenChore}
+        />
+      );
+    return (
+      <YearView
+        data={data}
+        year={Number(from.slice(0, 4))}
+        columns={isPhone ? 3 : bp === 'desktop' ? 4 : 3}
+        selected={shown ? selected : undefined}
+        onOpenDay={openDay}
+        registerDay={shown ? registerDay : noDayCell}
+        onOpenMonth={(monthStart) => {
+          show('month', monthStart);
+          requestScroll();
+        }}
+        onOpenStripe={openStripe}
+        gridSwipe={shown ? periodSwipe : undefined}
+        belowGrid={shown ? laterStrip : undefined}
+        height={gridHeight}
+        fillsWindow={bp === 'desktop'}
+        scrollMonth={shown ? day : from}
+        scrollRequest={scrollRequest}
+        keepScroll={swiped === start}
+      />
+    );
+  };
+  // Phones: a swipe in the grid pages like ‹ ›, with the neighbouring period beside the grid
+  // while the finger moves it (spec 0034, REQ-013).
+  const periodSwipe: TabSwipe | undefined = isPhone
+    ? tabSwipe(
+        [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
+        start,
+        (next) => {
+          setSwiped(next);
+          show(view, next);
+        },
+        (next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>,
+      )
+    : undefined;
+
   return (
     <DragProvider
       style={{ flex: 1 }}
@@ -524,23 +617,24 @@ export function CalendarScreen() {
           tone="plan"
           testID="calendar-screen"
           // A desktop calendar that fills the window ends at the page's edge (REQ-001).
-          clearFab={bp !== 'desktop'}
-          header={<ScreenHeader title="Kalender" right={actions} />}
+          // With picks the "Auswahl" floats there (spec 0076, REQ-012).
+          clearFab={bp !== 'desktop' || picks.length > 0}
+          header={<ScreenHeader title="Kalender" titleOneLine right={actions} />}
           // Spec 0063, REQ-008: "Was kochen wir?" stays in sight under the week's navigation.
+          // The line comes and goes with the week: the grid then begins elsewhere, which its own
+          // marker cannot tell (it keeps its size).
           tabs={
-            view === 'week' ? (
-              <View>
-                {tabs}
+            <View onLayout={onFillLayout}>
+              {tabs}
+              {view === 'week' ? (
                 <WeekMenuLine
                   weekStart={start}
                   planned={menuPlanned?.weekStart === start ? menuPlanned.ids : []}
                   onOpen={() => setWeekMenuOpen(true)}
                   onToList={() => openWindow('aus-kalender')}
                 />
-              </View>
-            ) : (
-              tabs
-            )
+              ) : null}
+            </View>
           }
           // Phones: a swipe outside the grid changes the view Woche ↔ Monat ↔ Jahr like the tabs;
           // in the grid it pages (CalendarSwipe takes it first; spec 0034, REQ-006).
@@ -574,62 +668,11 @@ export function CalendarScreen() {
           }
         >
           <View ref={(node) => markFill(node)} onLayout={onFillLayout} />
-          {/* In the year only the months page; "Vorgemerkt" and "Reisen" below them change the
-              view like the room under month and week (spec 0034, REQ-006). */}
-          <CalendarSwipe enabled={isPhone && view !== 'year'} onSwipe={page}>
-            {view === 'week' ? (
-              <WeekView
-                data={data}
-                weekStart={start}
-                // The grid of seven columns only from 1100 px, else the list (REQ-032).
-                wide={bp === 'desktop'}
-                height={gridHeight}
-                scrollDay={day}
-                scrollRequest={scrollRequest}
-                onAdd={onAdd}
-                onOpenEntry={setOpenEntry}
-                onOpenStripe={openStripe}
-                onOpenChore={setOpenChore}
-              />
-            ) : null}
-            {view === 'month' ? (
-              <MonthView
-                data={data}
-                monthStart={start}
-                selected={selected}
-                onOpenDay={openDay}
-                registerDay={registerDay}
-                wide={isWide}
-                longWeekdays={bp === 'desktop'}
-                height={gridHeight}
-                onAdd={onAdd}
-                onOpenEntry={setOpenEntry}
-                onOpenStripe={openStripe}
-                onOpenChore={setOpenChore}
-              />
-            ) : null}
-            {view === 'year' ? (
-              <YearView
-                data={data}
-                year={Number(start.slice(0, 4))}
-                columns={isPhone ? 3 : bp === 'desktop' ? 4 : 3}
-                selected={selected}
-                onOpenDay={openDay}
-                registerDay={registerDay}
-                onOpenMonth={(monthStart) => {
-                  show('month', monthStart);
-                  requestScroll();
-                }}
-                onOpenStripe={openStripe}
-                gridSwipe={{ enabled: isPhone, onSwipe: page }}
-                belowGrid={laterStrip}
-                height={gridHeight}
-                fillsWindow={bp === 'desktop'}
-                scrollMonth={day}
-                scrollRequest={scrollRequest}
-              />
-            ) : null}
-          </CalendarSwipe>
+          {/* In the year only the months page (inside YearView); "Vorgemerkt" and "Reisen" below
+              them change the view like the room under month and week (spec 0034, REQ-006). */}
+          <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
+            {grid(start, true)}
+          </PeriodSwipe>
           {view === 'month' ? laterStrip : null}
           {view === 'week' ? (
             <ParkedTarget>
@@ -743,6 +786,8 @@ export function CalendarScreen() {
           <TripWindowHost page="kalender" />
         </Screen>
       </CalendarDragProvider>
+      {/* Spec 0076, REQ-012; the day window from below would stand behind it. */}
+      {dayWindowBelow ? null : <SelectionFab page="kalender" />}
       <TripRangeBanner
         label={trip?.phase === 'drawing' && range ? rangeLabel(range.from, range.to) : null}
       />

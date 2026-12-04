@@ -165,6 +165,8 @@ function toSend(
     return byId;
   };
   return ops.filter((op) => {
+    // What goes with its parent (or comes back with it, spec 0079) is the server's own.
+    if (RPC_ONLY.has(op.table)) return false;
     if (op.kind === 'delete') return cascaded.get(op.table)?.has(op.id) !== true;
     return !doneByServer(op, rowsOf(op.table), deleted, setNullParent);
   });
@@ -291,7 +293,15 @@ export function diffHousehold(
         allowedColumns: columnsOf([...old, ...next]),
         maxDeletes: Number.POSITIVE_INFINITY,
       });
-      if (ops.length > 0) throw new Error(`Changes to ${table} need their own RPC.`);
+      const withParent = cascaded.get(table);
+      if (ops.some((op) => op.kind !== 'delete' || withParent?.has(op.id) !== true)) {
+        throw new Error(`Changes to ${table} need their own RPC.`);
+      }
+      // Rows that go with their parent: shown at once, and back at once with "Rückgängig".
+      if (ops.length > 0) {
+        forward.set(table, ops);
+        backward.set(table, localDiff(table, next, old));
+      }
       continue;
     } else {
       allowedColumns = WRITABLE_COLUMNS[table as WritableTable] ?? [];

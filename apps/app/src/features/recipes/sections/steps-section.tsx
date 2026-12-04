@@ -18,6 +18,7 @@ import {
   Icon,
   Menu,
   Notice,
+  openKeyboardNow,
   ReorderList,
   Row,
   Sheet,
@@ -30,6 +31,8 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 import { RecipeSection } from './common';
 import type { PageEditor } from './use-page-editor';
 
@@ -39,6 +42,7 @@ const STEP_LABELS: ReorderListLabels = {
   handle: (name) => `Schritt „${name}“ verschieben`,
   up: (name) => `Schritt „${name}“ nach oben`,
   down: (name) => `Schritt „${name}“ nach unten`,
+  move: (name) => `Platz von Schritt „${name}“ ändern`,
   position: (name, index, total) => `${name}, Schritt ${index + 1} von ${total}`,
 };
 
@@ -96,22 +100,32 @@ export function StepsSection(props: {
 
 function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEditor }) {
   const { recipe, draft, editor } = props;
-  // The step whose text is edited in the window; a new step starts blank and goes if left blank.
-  const [editing, setEditing] = useState<{ id: Id; added: boolean } | undefined>();
+  // The step whose text is edited in the window; a new one joins the list with "Übernehmen".
+  const [editing, setEditing] = useState<{ kind: 'new' } | { kind: 'step'; id: Id } | undefined>();
   const set = (changed: StepsDraft) => editor.change(changed);
   const variantName = (id: Id | undefined) =>
     id === undefined ? undefined : recipe.variants.find((variant) => variant.id === id)?.name;
-  const add = () => {
-    const id = crypto.randomUUID();
-    set(addStep(draft, '', id));
-    setEditing({ id, added: true });
+  // The window's field has the cursor at once: the keyboard comes with the tap (iPhone).
+  const edit = (next: { kind: 'new' } | { kind: 'step'; id: Id }) => {
+    openKeyboardNow();
+    setEditing(next);
+  };
+  const apply = (id: Id | undefined, text: string, minutes: number | undefined) => {
+    setEditing(undefined);
+    if (id !== undefined) {
+      set(setStepTimer(updateStepText(draft, id, text), id, minutes));
+    } else if (text.trim()) {
+      const added = crypto.randomUUID();
+      set(setStepTimer(addStep(draft, text, added), added, minutes));
+    }
   };
   const stepProblems = draft.steps.flatMap((step, index) => {
     const message = editor.problem('step', step.id);
     return message ? [`Schritt ${index + 1}: ${message}`] : [];
   });
   const listProblem = editor.problem('steps');
-  const editingStep = draft.steps.find((step) => step.id === editing?.id);
+  const editingStep =
+    editing?.kind === 'step' ? draft.steps.find((step) => step.id === editing.id) : undefined;
 
   return (
     <Stack gap={16}>
@@ -153,6 +167,7 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
           }))}
           onMove={(key, toIndex) => set(moveStep(draft, key, toIndex))}
           labels={STEP_LABELS}
+          trailingMoves
           trailing={(item, index) => (
             <Menu<StepAction>
               trigger="icon"
@@ -160,7 +175,7 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
               label="Mehr"
               accessibilityLabel={`Mehr zu Schritt ${index + 1}`}
               onChange={(action) => {
-                if (action === 'text') setEditing({ id: item.key, added: false });
+                if (action === 'text') edit({ kind: 'step', id: item.key });
                 else if (action === 'remove') set(removeStep(draft, item.key));
                 else set(moveStep(draft, item.key, index + (action === 'up' ? -1 : 1)));
               }}
@@ -187,27 +202,16 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
           label="Schritt"
           icon="plus"
           variant="link"
-          onPress={add}
+          onPress={() => edit({ kind: 'new' })}
           testID="recipe-steps-add"
         />
       </Row>
 
-      {editingStep ? (
+      {editing?.kind === 'new' || editingStep ? (
         <StepSheet
           step={editingStep}
-          title={editing?.added ? 'Neuer Schritt' : 'Schritt'}
-          onApply={(text, minutes) => {
-            set(
-              text.trim() || !editing?.added
-                ? setStepTimer(updateStepText(draft, editingStep.id, text), editingStep.id, minutes)
-                : removeStep(draft, editingStep.id),
-            );
-            setEditing(undefined);
-          }}
-          onClose={() => {
-            if (editing?.added) set(removeStep(draft, editingStep.id));
-            setEditing(undefined);
-          }}
+          onApply={(text, minutes) => apply(editingStep?.id, text, minutes)}
+          onClose={() => setEditing(undefined)}
         />
       ) : null}
     </Stack>
@@ -219,15 +223,15 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
  * 600, empty = no timer. "Übernehmen" only changes the draft; "Fertig" of the section saves.
  */
 function StepSheet(props: {
-  step: RecipeStep;
-  title: string;
+  /** Undefined: "Neuer Schritt". */
+  step: RecipeStep | undefined;
   onApply: (text: string, minutes: number | undefined) => void;
   onClose: () => void;
 }) {
-  const [text, setText] = useState(props.step.text);
-  const [timer, setTimer] = useState(
-    props.step.timerMinutes === undefined ? '' : String(props.step.timerMinutes),
-  );
+  const [text, setText] = useState(props.step?.text ?? '');
+  const savedTimer = props.step?.timerMinutes === undefined ? '' : String(props.step.timerMinutes);
+  const [timer, setTimer] = useState(savedTimer);
+  const dirty = text !== (props.step?.text ?? '') || timer !== savedTimer;
   const [textError, setTextError] = useState<string | undefined>();
   const [timerError, setTimerError] = useState<string | undefined>();
   const apply = () => {
@@ -245,12 +249,13 @@ function StepSheet(props: {
     <Sheet
       visible
       size="s"
-      title={props.title}
-      onClose={props.onClose}
+      title={props.step ? 'Schritt bearbeiten' : 'Schritt anlegen'}
+      onClose={() => discardFirst(dirty, props.onClose)}
       testID="recipe-step-sheet"
       actions={{
         primary: {
-          label: 'Übernehmen',
+          // "Übernehmen" is for proposals of the AI only (review 03.12., finding 14).
+          label: props.step ? 'Speichern' : 'Anlegen',
           icon: 'check',
           onPress: apply,
           testID: 'recipe-step-sheet-apply',

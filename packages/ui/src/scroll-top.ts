@@ -25,6 +25,11 @@ export function isShown(node: unknown): boolean {
   return typeof rects === 'function' ? rects.call(node).length > 0 : true;
 }
 
+/** The scroll areas of the pages shown right now (their elements on the web). */
+export function shownScrollNodes(): unknown[] {
+  return [...scrollers].map((scroller) => scroller.node()).filter(isShown);
+}
+
 /** Scrolls the shown page to the top; how many scroll areas moved. */
 export function scrollShownToTop(animated: boolean): number {
   let moved = 0;

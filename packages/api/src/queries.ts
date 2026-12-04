@@ -1,4 +1,5 @@
 import {
+  averageRatings,
   collectionContents,
   householdTime,
   resolveShoppingStore,
@@ -12,6 +13,7 @@ import {
   type Member,
   type PackingItem,
   type PackingListBag,
+  type RatingAverages,
   type Recipe,
   type RecipeBook,
   type Restaurant,
@@ -21,7 +23,7 @@ import {
 
 import { useCallback, useMemo } from 'react';
 
-import { useAppSelector, useDataSelector } from './store';
+import { useAppSelector, useDataSelector, type HouseholdData } from './store';
 
 // Read side of the data interface. Every hook returns stored references, so components only
 // re-render when that slice changed. Derived values are computed in core functions by the caller.
@@ -55,6 +57,34 @@ export const useRestaurants = () => useDataSelector((data) => data.restaurants);
 /** Newest first. */
 export const useActivities = () => useDataSelector((data) => data.activities);
 export const usePlanEntries = () => useDataSelector((data) => data.planEntries);
+
+type Rated = Pick<HouseholdData, 'recipes' | 'restaurants' | 'activities' | 'planEntries'>;
+let averagesCache: { data: Rated; today: string; averages: RatingAverages } | undefined;
+
+/** Every tile asks for it, so the averages are computed once per change of what they depend on. */
+function averagesOf(data: Rated, today: string): RatingAverages {
+  const hit = averagesCache;
+  if (
+    hit &&
+    hit.today === today &&
+    hit.data.recipes === data.recipes &&
+    hit.data.restaurants === data.restaurants &&
+    hit.data.activities === data.activities &&
+    hit.data.planEntries === data.planEntries
+  ) {
+    return hit.averages;
+  }
+  const { recipes, restaurants, activities, planEntries } = data;
+  const averages = averageRatings([...recipes, ...restaurants, ...activities], planEntries, today);
+  averagesCache = { data, today, averages };
+  return averages;
+}
+
+/** Spec 0079, REQ-003: the household average of every recipe, restaurant and activity by id. */
+export function useRatingAverages(): RatingAverages {
+  const today = useToday();
+  return useDataSelector((data) => averagesOf(data, today));
+}
 /** Spec 0041: "Aktivitätsarten" in creation order, series and their exceptions. */
 export const useActivityKinds = () => useDataSelector((data) => data.activityKinds);
 export const useActivitySeries = () => useDataSelector((data) => data.activitySeries);

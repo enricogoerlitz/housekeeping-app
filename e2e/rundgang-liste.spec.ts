@@ -457,7 +457,9 @@ test('AC-034 (0001): moving "Getränke" up at Rewe makes it the first group in "
     Number(await tid(page, `area-pos-${area('kuehlregal')}`).innerText()),
   );
   for (let step = 1; step < before; step += 1) {
-    await tid(page, `area-up-${area('getraenke')}`).click();
+    // On phones one button opens "… nach oben" and "… nach unten".
+    await tid(page, `area-move-${area('getraenke')}`).click();
+    await tid(page, `area-move-${area('getraenke')}-up`).click();
     await expect(drinks).toHaveText(String(before - step));
   }
   await back(page);
@@ -484,6 +486,9 @@ test('AC-049 / AC-053 (0006), AC-004 (0025): step 1 picks entries of a week, a r
   await tid(page, 'pick-recipe-search').fill('Shaksh');
   await tid(page, `pick-recipe-hit-${seedIds['rec-shakshuka']}`).click();
   await expect(tid(page, 'pick-without-day')).toContainText('Shakshuka');
+  // Without variants only its portions (spec 0076, AC-023).
+  await expect(tid(page, 'pick-without-day')).toContainText('Portionen');
+  await expect(tidPrefix(page, `pick-recipe-${seedIds['rec-shakshuka']}-variant-`)).toHaveCount(0);
   await expect(tid(page, 'pc-next')).toHaveText(/^Weiter: \d+ Gerichte?$/);
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

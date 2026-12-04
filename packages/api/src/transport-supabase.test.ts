@@ -708,7 +708,7 @@ describe('supabase transport: AI edge functions', () => {
           },
           error: null,
         },
-        httpError(429, { error: 'quota_exceeded' }),
+        httpError(429, { error: 'ai_overloaded' }),
         httpError(401, { error: 'unauthorized' }),
       ],
     );
@@ -719,7 +719,7 @@ describe('supabase transport: AI edge functions', () => {
       code: 'invalid_response',
     });
     await expect(transport.askAssistant(assistantRequest)).rejects.toMatchObject({
-      code: 'quota_exceeded',
+      code: 'ai_overloaded',
       status: 429,
     });
     await expect(transport.askAssistant(assistantRequest)).rejects.toMatchObject({
@@ -1095,5 +1095,33 @@ describe('supabase transport: web-search (spec 0049)', () => {
       'web-search',
       'web-search',
     ]);
+  });
+});
+
+describe('supabase transport: search-embeddings (spec 0078)', () => {
+  it('AC-010: the reply is checked against the contract', async () => {
+    const reply = {
+      total: 808,
+      current: 808,
+      open: 0,
+      running: 0,
+      failed: 0,
+      lastError: null,
+      embedded: 3,
+    };
+    const { client, invoked } = stubClient(
+      [],
+      [
+        { data: reply, error: null },
+        { data: { total: -1 }, error: null },
+      ],
+    );
+    const transport = createSupabaseTransport(client);
+    const request = { householdId: 'h1', action: 'run' } as const;
+    await expect(transport.searchIndex(request)).resolves.toEqual(reply);
+    await expect(transport.searchIndex(request)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(invoked.map((call) => call.name)).toEqual(['search-embeddings', 'search-embeddings']);
   });
 });

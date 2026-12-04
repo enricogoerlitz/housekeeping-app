@@ -17,6 +17,7 @@ export * from './commands-chores';
 export * from './commands-restaurants';
 export * from './commands-activities';
 export * from './commands-activity-series';
+export * from './commands-visits';
 export * from './selection';
 export * from './commands-recurring';
 export * from './commands-places';
@@ -26,7 +27,14 @@ export * from './commands-view';
 export * from './assistant';
 export * from './ai';
 export * from './ai-agent';
+export * from './agent-handover';
 export * from './agent-actions';
+export {
+  loadSearchIndex,
+  resetSearchIndex,
+  updateSearchIndex,
+  useSearchIndex,
+} from './search-index';
 export { photoSource, useRecipeImage } from './photos';
 export {
   loadPhoto,

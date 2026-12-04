@@ -100,6 +100,9 @@ describe('swipe between view tabs (spec 0029, REQ-003)', () => {
     expect(neighbourTab(options, 'c', 1)).toBeUndefined();
     expect(neighbourTab(options, 'a', -1)).toBeUndefined();
     expect(neighbourTab(options, 'x', 1)).toBeUndefined();
+    // Quick swipes on a view that is a page of its own (spec 0034, Nachtrag 04.12.2026).
+    expect(neighbourTab(options, 'a', 2)).toBe('c');
+    expect(neighbourTab(options, 'b', 2)).toBeUndefined();
   });
 
   it('AC-009: a step reports the neighbouring tab like a tap on it', () => {
