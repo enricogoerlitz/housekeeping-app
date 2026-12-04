@@ -18,7 +18,11 @@ import { useDraftPhoto } from './agent-draft-photo';
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
-import { IMAGE_FAILED, IMAGE_GENERATING, MakeImageButton } from './make-image-button';
+import {
+  IMAGE_FAILED,
+  IMAGE_GENERATING,
+  MakeImageButton,
+} from '@/features/recipes/make-image-button';
 import { useDraftImage } from './use-draft-image';
 
 // Spec 0067, REQ-010: a recipe draft of the agent in the chat — title, portions, time and the

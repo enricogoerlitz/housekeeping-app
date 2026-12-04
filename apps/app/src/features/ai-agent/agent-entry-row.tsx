@@ -15,8 +15,8 @@ import { FLAT_ROW_PADDING, ListEntry } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
 
 import { EntryMenu, entryName, type HouseholdEntry } from './agent-entry-menu';
-import { IMAGE_GENERATING, MakeImageButton } from './make-image-button';
-import { useRecipeImageMaker } from './use-recipe-image';
+import { IMAGE_GENERATING, MakeImageButton } from '@/features/recipes/make-image-button';
+import { useRecipeImageMaker } from '@/features/recipes/use-recipe-image';
 
 // Spec 0069, REQ-024: one household entry as a row of the calm list in the chat — small photo, name
 // and one line, then the toggles of the app's lists and ⋯, in the same columns for every kind.
