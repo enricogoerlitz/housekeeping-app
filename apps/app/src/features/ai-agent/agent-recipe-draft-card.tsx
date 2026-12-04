@@ -5,7 +5,7 @@ import {
   type AgentExtra,
   type RecipeDraftReply,
 } from '@housekeeping/core';
-import { Badge, Button, Icon, Photo, Surface, Text, useTheme } from '@housekeeping/ui';
+import { Badge, Button, Icon, IconButton, Photo, Surface, Text, useTheme } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -13,6 +13,7 @@ import { draftPhoto, handOverNewRecipe, rememberAskedTitle } from '@/features/re
 import { toastUnreadLinks, useDraftInput } from '@/features/recipes/ai-fill';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { createUnlessKnown } from '@/features/shell/known-entries';
+import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDraftPhoto } from './agent-draft-photo';
 import { useDecline } from './agent-decline';
@@ -25,9 +26,15 @@ import { useDraftImage } from './use-draft-image';
 // matching as "Mit KI ausfüllen"). "Prüfen und anlegen" opens the known recipe editor in draft
 // mode; nothing is saved before "Anlegen" there. A photo taken in the chat goes along, otherwise
 // the photo of the page, as "Mit KI ausfüllen" does without "Foto generieren". Spec 0075, REQ-017:
-// several drafts of one answer each have their own image, made only when the person wanted one.
+// several drafts of one answer each have their own image, made at once only when the person wanted
+// one. REQ-030: a button on the preview makes one, or a new one, for any draft not yet saved.
 
 const MAX_SHOWN = 12;
+const PREVIEW = 64;
+
+/** Like the image card's hint (agent-image-cards): the function does not say why it failed. */
+const IMAGE_FAILED =
+  'Das Bild ist diesmal nicht gelungen – manche Motive lehnt die Bild-KI ab. Versuch es neu.';
 
 /** The recipe each draft became with "Prüfen und anlegen", while the page is open. */
 const handedRecipes = new WeakMap<RecipeDraftReply, string>();
@@ -56,7 +63,13 @@ export function AgentRecipeDraftCard(props: {
     photos: props.photos,
     onTap: props.imageOnTap,
   });
-  const chatPhoto = props.alone && taken ? taken : image.status === 'done' ? image : undefined;
+  const online = useOnlineOnly();
+  // REQ-030: the newer of the image made here and the photo taken in the chat is the draft's.
+  const [newest, setNewest] = useState({ taken, made: image.made, madeWins: !!image.made });
+  if (newest.taken !== taken || newest.made !== image.made)
+    setNewest({ taken, made: image.made, madeWins: newest.made !== image.made && !!image.made });
+  const own = props.alone ? taken : undefined;
+  const chatPhoto = newest.madeWins ? (image.made ?? own) : (own ?? image.made);
   const [opening, setOpening] = useState(false);
   // In state too: the compiler keeps what it once read from the map.
   const [handedId, setHandedId] = useState(() => handedRecipes.get(reply));
@@ -83,7 +96,7 @@ export function AgentRecipeDraftCard(props: {
     if (opening) return;
     setOpening(true);
     const handed = toInput(reply);
-    const sourceUrl = props.alone ? taken?.sourceUrl : undefined;
+    const sourceUrl = chatPhoto === own ? own?.sourceUrl : undefined;
     if (sourceUrl)
       handed.links = [...(handed.links ?? []), { url: sourceUrl, label: 'Fotoquelle' }];
     const recipe = newRecipe({
@@ -118,28 +131,54 @@ export function AgentRecipeDraftCard(props: {
   return (
     <Surface testID={testID} style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        {chatPhoto ? (
-          <Photo
-            source={{ uri: chatPhoto.uri }}
-            width={56}
-            height={56}
-            radius={theme.shape.radius.control}
-            alt="Foto zum Entwurf"
-          />
-        ) : (
-          <View
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: theme.shape.radius.control,
-              backgroundColor: theme.colors.surfaceSunken,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon name="chef-hat" color="muted" />
-          </View>
-        )}
+        <View testID={`${testID}-preview`} style={{ width: PREVIEW, height: PREVIEW }}>
+          {image.status === 'loading' ? (
+            <Photo
+              generating="Bild wird erzeugt"
+              width={PREVIEW}
+              height={PREVIEW}
+              radius={theme.shape.radius.control}
+              testID={`${testID}-image`}
+            />
+          ) : chatPhoto ? (
+            <Photo
+              source={{ uri: chatPhoto.uri }}
+              width={PREVIEW}
+              height={PREVIEW}
+              radius={theme.shape.radius.control}
+              alt="Foto zum Entwurf"
+            />
+          ) : (
+            <View
+              style={{
+                width: PREVIEW,
+                height: PREVIEW,
+                borderRadius: theme.shape.radius.control,
+                backgroundColor: theme.colors.surfaceSunken,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name="chef-hat" color="muted" />
+            </View>
+          )}
+          {/* The pulsing sparkle stands for the button while the image is made. */}
+          {!saved && image.status !== 'loading' ? (
+            <View style={{ position: 'absolute', right: 4, bottom: 4 }}>
+              <IconButton
+                icon="sparkles"
+                label={chatPhoto ? 'Neues Bild mit KI erzeugen' : 'Bild mit KI erzeugen'}
+                variant="filled"
+                size={26}
+                touchFrame
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={image.make}
+                testID={`${testID}-make-image`}
+              />
+            </View>
+          ) : null}
+        </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="caption" color="muted">
             Rezeptentwurf
@@ -150,13 +189,13 @@ export function AgentRecipeDraftCard(props: {
           <Text variant="small" color="muted" testID={`${testID}-meta`}>
             {meta}
           </Text>
-          {image.status === 'loading' ? (
-            <Text variant="small" color="muted" testID={`${testID}-image`}>
-              Bild wird erzeugt …
-            </Text>
-          ) : null}
         </View>
       </View>
+      {image.status === 'failed' && !saved ? (
+        <Text variant="small" color="warn" testID={`${testID}-image-failed`}>
+          {IMAGE_FAILED}
+        </Text>
+      ) : null}
       <View style={{ gap: 4 }} testID={`${testID}-ingredients`}>
         {rows.slice(0, MAX_SHOWN).map((row, index) => (
           <View
@@ -205,16 +244,6 @@ export function AgentRecipeDraftCard(props: {
             {decline.button}
           </>
         )}
-        {!saved && (image.status === 'idle' || image.status === 'failed') ? (
-          <Button
-            label={image.status === 'idle' ? 'Bild erzeugen' : 'Bild nochmal erzeugen'}
-            icon="image"
-            variant="link"
-            size="sm"
-            onPress={image.make}
-            testID={`${testID}-make-image`}
-          />
-        ) : null}
       </View>
       {saved ? (
         <AgentEntities
