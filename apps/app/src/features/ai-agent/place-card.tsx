@@ -118,6 +118,9 @@ function useSavePlace(card: AgentCard): (onSaved?: (id: Id) => void) => void {
     });
 }
 
+/** The quiet buttons of a card and ⋯: 44 pt to tap. */
+const ICON = 44;
+
 /** The card's one button with a word, then the quiet ones: Google Maps, website, ⋯. */
 function PlaceActions(props: {
   card: AgentCard;
@@ -135,8 +138,19 @@ function PlaceActions(props: {
   const [planning, setPlanning] = useState<Id | undefined>();
   // Review 03.12.: "Öffnen" keeps the room of "Speichern", so the buttons beside it stay put.
   const [slot, setSlot] = useState(0);
+  // Spec 0075, AC-088: where the row has no room for all of them (a saved place with heart and
+  // "Auswahl" on a phone), the website goes into ⋯; it stays a button wherever it fits.
+  const [room, setRoom] = useState(0);
+  const [togglesWidth, setTogglesWidth] = useState(0);
+  const icons = [mapsUrl, websiteUrl, 'more'].filter(Boolean).length;
+  const folded =
+    websiteUrl !== undefined && room > 0 && slot + togglesWidth + icons * ICON > room + 0.5;
+  const website = folded ? undefined : websiteUrl;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center' }}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+    >
       <View
         style={{ minWidth: slot, alignItems: 'flex-start' }}
         onLayout={(event) => {
@@ -167,39 +181,47 @@ function PlaceActions(props: {
         )}
       </View>
       <View style={{ flex: 1 }} />
-      {props.toggles}
+      {props.toggles ? (
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center' }}
+          onLayout={(event) => setTogglesWidth(event.nativeEvent.layout.width)}
+        >
+          {props.toggles}
+        </View>
+      ) : null}
       {mapsUrl ? (
         <IconButton
           icon="map-pin"
-          size={44}
+          size={ICON}
           label={`${card.name} in Google Maps`}
           onPress={() => openLink(mapsUrl)}
           testID={`${testID}-maps`}
         />
       ) : null}
-      {websiteUrl ? (
+      {website ? (
         <IconButton
           icon="external-link"
-          size={44}
+          size={ICON}
           label={`Webseite von ${card.name}`}
-          onPress={() => openLink(websiteUrl)}
+          onPress={() => openLink(website)}
           testID={`${testID}-website`}
         />
       ) : null}
       {saved ? (
         <EntryMenu
           item={saved}
-          websiteShown={websiteUrl !== undefined}
+          websiteShown={website !== undefined}
+          website={folded ? websiteUrl : undefined}
           mapsShown={mapsUrl !== undefined}
           inRow={props.inRow}
           testID={`${testID}-more`}
         />
       ) : (
         // Review 03.12.: no "Route" here, the map button beside it already leads there.
-        <Menu<'plan'>
+        <Menu<'plan' | 'website'>
           trigger="icon"
           icon="ellipsis"
-          iconSize={44}
+          iconSize={ICON}
           label="Mehr"
           accessibilityLabel={`Mehr zu ${card.name}`}
           options={[
@@ -209,8 +231,12 @@ function PlaceActions(props: {
               disabled: online.disabled,
               hint: online.hint,
             },
+            ...(folded ? [{ value: 'website' as const, label: 'Webseite' }] : []),
           ]}
-          onChange={() => save(setPlanning)}
+          onChange={(action) => {
+            if (action === 'website' && websiteUrl) openLink(websiteUrl);
+            else save(setPlanning);
+          }}
           testID={`${testID}-more`}
         />
       )}

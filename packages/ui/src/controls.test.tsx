@@ -964,6 +964,68 @@ describe('TextField', () => {
       expect(fireEvent.touchEnd(input, { changedTouches: [finger(100, 700)] })).toBe(true);
     });
 
+    it('spec 0075, AC-085: a long press into the composer without the cursor selects without the keyboard; a tap then types', () => {
+      vi.useFakeTimers();
+      asIPhone();
+      render(
+        <TextField
+          accessibilityLabel="Nachricht"
+          value={'eins\nzwei\ndrei\nvier\nfünf\nsechs\nsieben\nacht'}
+          onChangeText={() => undefined}
+          multiline
+          grow
+          composer
+          testID="chat"
+        />,
+      );
+      const input = screen.getByTestId('chat') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 100, clientY: 800, pageX: 100, pageY: 800 };
+      const touches = [{ ...point, target: input }];
+      // The finger rests: iOS selects a word. Without the cursor the field opens no keyboard, so
+      // nothing moves under the finger while the selection grows (Enrico 04.12.).
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(input.readOnly).toBe(true);
+      vi.advanceTimersByTime(700);
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      expect(input.readOnly).toBe(true);
+      // iOS gave the read-only field the selection and its focus; a tap brings the keyboard.
+      input.focus();
+      const focus = vi.spyOn(input, 'focus');
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      vi.advanceTimersByTime(120);
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(false);
+      expect(input.readOnly).toBe(false);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(document.activeElement).toBe(input);
+      // Leaving the field leaves it writable for the app's own focus (a chip, the slash menu).
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      input.blur();
+      expect(input.readOnly).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it('spec 0075, AC-085: a field that cannot be edited stays read-only after a tap', () => {
+      asIPhone();
+      render(
+        <TextField
+          accessibilityLabel="Nachricht"
+          value="Milch"
+          onChangeText={() => undefined}
+          editable={false}
+          multiline
+          grow
+          composer
+          testID="chat"
+        />,
+      );
+      const input = screen.getByTestId('chat') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 9, clientY: 9, pageX: 9, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      expect(input.readOnly).toBe(true);
+    });
+
     it('spec 0073: in the installed app a tapped field of a window takes the cursor in place, elsewhere Safari does it', () => {
       asIPhone();
       const tap = (id: string) => {

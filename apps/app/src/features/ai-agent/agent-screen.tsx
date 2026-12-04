@@ -58,6 +58,7 @@ import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId } from '@/lib/addressed';
 import { copyText } from '@/lib/clipboard';
+import { features } from '@/lib/features';
 import { shareTarget } from '@/lib/share';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 import { useOriginBack, usePageParams, usePressSection } from '@/lib/url-state';
@@ -74,7 +75,7 @@ import { AgentInput } from './agent-input';
 import { AgentOpenHost, type OpenTarget } from './agent-open';
 import { AgentMessages } from './agent-messages';
 import { AgentSearchResult } from './agent-search-result';
-import { AgentStart } from './agent-start';
+import { AgentSearchStart, AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { surveyReplyLine, surveyReplySent } from './survey-reply';
 import { chatText } from './chat-export';
@@ -357,16 +358,29 @@ function AgentPage(props: { chatId: Id | undefined }) {
     if (slug) setBadges([]);
   };
 
+  /**
+   * A suggestion's tap writes into the field. With the cursor there already it stays (AC-090): the
+   * hidden field of `focusAfterChange` would take it for a moment, and iOS let the keyboard go down
+   * and up again.
+   */
+  const intoField = (change: () => void) => {
+    if (input.current?.isFocused()) change();
+    else focusAfterChange(change, () => input.current);
+  };
   // AC-005: the badge and the cursor behind it in one tap, so iOS opens the keyboard too. A "/re"
   // typed meanwhile goes as in the slash menu (AC-006, click-through of step A).
   const pickBadge = (slug: AgentBadgeSlug) =>
-    focusAfterChange(
-      () => {
-        chooseBadges(addBadge(badges, slug));
-        setText((current) => withoutSlash(current, current.length).text);
-      },
-      () => input.current,
-    );
+    intoField(() => {
+      chooseBadges(addBadge(badges, slug));
+      setText((current) => withoutSlash(current, current.length).text);
+    });
+  // Spec 0075, AC-087: the search and the cursor behind it in one tap, so iOS opens the keyboard
+  // too. A "/re" typed meanwhile goes as in the slash menu (spec 0067, AC-006).
+  const pickSearch = (slug: AgentSearchSlug) =>
+    intoField(() => {
+      chooseSearch(slug);
+      setText((current) => withoutSlash(current, current.length).text);
+    });
 
   // Several files of one drop are prepared at once; each takes the newest list when it is ready.
   const attachmentsNow = useRef(attachments);
@@ -462,6 +476,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
     if (chatId !== chat.chatId) setBadges(undefined);
   };
   const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
+  // Spec 0075, AC-086/AC-087: the searches right above the field of a new chat, until one of them
+  // or a topic stands in the field (nothing twice); with files the message goes to the agent.
+  const startSearches =
+    features.aiRecipes &&
+    !inChat &&
+    chat.load.status === 'idle' &&
+    searchCommand === undefined &&
+    badges.length === 0 &&
+    attachments.length === 0;
   // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -692,6 +715,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             ) : null}
           </View>
         ) : null}
+        {startSearches ? <AgentSearchStart onPick={pickSearch} disabled={!editable} /> : null}
         <AgentInput
           text={text}
           onChangeText={(value) => {

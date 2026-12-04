@@ -63,7 +63,7 @@ export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
-export { useChatKeyboard } from './chat-keyboard';
+export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
 export { focusAfterChange, openKeyboardNow } from './keyboard-proxy';
 export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
