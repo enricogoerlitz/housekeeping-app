@@ -636,3 +636,58 @@ alle grün, ebenso einzeln: Eingabe 0075/0069, Handy 0075, Scroll 0069, Senden w
 
 Beim Öffnen des Agents (aus „Verwalten“ oder als Tab in „AI First“) blitzte am Handy dahinter die Liste auf. Ursache
 und Lösung lagen im Seitenwechsel der Tabs, nicht im Agent: Spec 0034, Nachtrag 04.12.2026 (AC-027).
+
+## Nachtrag (04.12.2026): Wischen und Auswahl im Chat
+
+Enrico am iPhone (installierte App): „Wenn ich im AI Chat nach links wische, komme ich in den Verlauf – da sollte
+eigentlich nichts passieren!“ und „Ich kann Rezepte auch im AI Chat auf die Auswahlliste legen → gerne auch den FAB hier
+im Chat zeigen, wenn der Auswahlmodus an ist bzw. wenn was drauf ist!“ Das Tippen während des Diktats steht in Spec
+0068, Nachtrag 04.12.2026.
+
+Ursache des Wischens: Kein Wischen der App, sondern das „Vorwärts“ der installierten iPhone-App (Wischen vom rechten
+Rand). Ein Fenster legt einen Eintrag in den Browser-Verlauf (Spec 0019, Entscheidung 4); schließt es (✕, daneben
+tippen, Zurück, einen Chat im Verlauf wählen), bleibt sein Eintrag vor der Seite stehen, und „Vorwärts“ öffnete es neu.
+
+**REQ-023 — Wischen im Chat ändert nichts.** Offline wie online.
+
+- AC-078: Angenommen Enrico hat „Verlauf“ geöffnet und wieder geschlossen · Wenn er vom rechten Rand nach links wischt
+  (Vorwärts) · Dann passiert nichts: kein Verlauf, kein anderer Chat, keine andere Seite. Das gilt für jedes Fenster
+  des Chats (Verlauf, Auswahl).
+
+**REQ-024 — Die Auswahl im Chat.** Wie in „Erleben“ (Spec 0070, AC-036): der schwebende Knopf „Auswahl“ mit Zahl; ein
+Tipp öffnet die Auswahl als Fenster über dem Chat (`fenster=auswahl`). Offline: der Knopf und die Auswahl lesen aus dem
+Cache.
+
+- AC-079: Angenommen die Auswahl hat einen Eintrag · Wenn Enrico den Chat öffnet · Dann steht „Auswahl, 1 Eintrag“
+  rechts über dem Eingabefeld und über dem Platz von „Nach unten“ (Handy; Desktop, wo das Feld bis an den Rand reicht),
+  sonst unten rechts wie in „Erleben“; ein Tipp öffnet die Auswahl
+- AC-080: Angenommen die Auswahl ist leer (oder am Handy die Tastatur offen) · Dann zeigt der Chat keinen Knopf
+
+**Entscheidungen**
+
+25. Vorwärts auf den Eintrag eines geschlossenen Fensters wird abgebrochen, wo der Browser es zulässt (Navigation API,
+    `navigate`), sonst geht die Seite sofort einen Schritt zurück; der Router sieht keinen der beiden Schritte. Die
+    Einträge erkennt die App am Schlüssel der Navigation API (Chromium, Safari ab 26.2); der Router gibt einem Fenster
+    und seiner Seite dieselbe Id. Ohne Navigation API bleibt es wie bisher. Die Wisch-Bausteine (Spec 0034) bleiben
+    unberührt. `OFFEN`: nur auf der Seite des Agents (`ki-agent`). Überall sonst öffnen Zurück und Vor ein Fenster
+    weiter neu, wie Spec 0029, AC-004 es verlangt (`rundgang-luecken-0031`); ob Vorwärts in der ganzen App kein
+    Fenster mehr öffnen soll, entscheidet Enrico (dann ändert sich Spec 0029, AC-004).
+26. Der Knopf steht 80 px über dem Feld (8 px Rand, 60 px Platz von „Nach unten“, 12 px Abstand), damit er weder Senden,
+    Mikrofon noch „Nach unten“ verdeckt und nicht springt, wenn „Nach unten“ kommt und geht. Auf breiten Fenstern steht
+    er an seinem gewohnten Platz, solange neben dem Feld Platz ist (Chat mindestens 876 px breit).
+27. `OFFEN`: „wenn der Auswahlmodus an ist“ – wie überall in der App zeigt der Knopf sich nur mit Einträgen; der Modus
+    allein bringt keinen leeren Knopf (sonst unterschiede sich der Chat von „Erleben“).
+
+- [x] 15. Wischen und Auswahl im Chat (AC-078 – AC-080)
+
+**Nachweis (04.12.2026).** Ursache mit Playwright am Dev-Server nachgestellt: Verlauf öffnen, schließen, `history.forward()`
+→ `?fenster=verlauf`, der Verlauf stand wieder da. Rot zuerst: `url-params.test.ts` (AC-079, `fenster=auswahl` fehlte),
+`rundgang-agent-wischen-auswahl-diktat-1204.spec.ts` gegen den alten Stand (AC-078: Verlauf sichtbar; AC-079: kein Knopf;
+AC-080 war schon grün). Danach die Datei 5/5 grün (`E2E_SKIP_RESET=1 pnpm e2e … --project=phone`), ebenso betroffene
+Dateien einzeln: `rundgang-luecken-0031` 7/7 (nach dem Begrenzen auf den Agent, siehe Entscheidung 25; vorher rot an
+Spec 0029, AC-004), `rundgang-bedienung` 25/25, `rundgang-agent-haenger-0075` 22/22, `rundgang-agent-eingabe-0075` 10/10,
+`rundgang-agent-handy-0075` 6/6, `rundgang-agent-suche-0069` 6/6, `rundgang-agent-eingabe-0069` 3/3,
+`rundgang-agent-scroll-0069` 1/1. Knopf angesehen am Handy (390×844), Desktop 1440×900 und 900 px Breite, hell und dunkel:
+Handy und 900 px über „Nach unten“ und dem Feld, Desktop unten rechts neben dem Chat. Das Wischen vom Rand selbst ließ
+sich im Simulator nicht auslösen (synthetische Berührungen starten die Geste von iOS nicht); Safari dort hat die
+Navigation API (Version 27.2). Am iPhone prüft Enrico.

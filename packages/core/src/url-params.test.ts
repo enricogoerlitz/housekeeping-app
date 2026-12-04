@@ -303,6 +303,10 @@ describe('the window "Auswahl" (spec 0070, AC-036)', () => {
       expect(readPageParams(page, { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
     }
   });
+
+  it('AC-079 (spec 0075): the chat of the agent opens it too', () => {
+    expect(readPageParams('ki-agent', { fenster: 'auswahl' }).values.fenster).toBe('auswahl');
+  });
 });
 
 describe('stored sort as the fallback (spec 0036, REQ-002)', () => {

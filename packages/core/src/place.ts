@@ -180,6 +180,12 @@ export interface WindowEntry {
   entryId: unknown;
   base: string;
   close: () => void;
+  /**
+   * The browser's own key of the window's history entry (Navigation API), where it has one: a
+   * closed window's entry stays reachable by Forward, and that must not open it again (spec 0075,
+   * AC-078).
+   */
+  key?: string;
 }
 
 /**

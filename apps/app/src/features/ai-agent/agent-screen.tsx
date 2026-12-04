@@ -53,6 +53,7 @@ import {
 import { useRouter } from 'expo-router';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
+import { FAB_RIGHT_WIDE, FAB_SIZE, SelectionFab } from '@/features/selection/selection-fab';
 import { agentInBar } from '@/features/shell/nav-items';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId } from '@/lib/addressed';
@@ -101,6 +102,21 @@ const NARROW_CHAT = 560;
  * coordinates, which the context reads as "none sent".
  */
 const NO_PLACE: AgentPlace = { source: 'device', label: 'Ohne Ort', radius: 'walk' };
+/**
+ * Spec 0075, AC-079: the "Auswahl" stands above the floating field and above the place of "Nach
+ * unten" (60 px over the field, `ToBottomButton`), so it never covers send, microphone or that
+ * button and does not move when that one comes and goes. The bar keeps 8 px below the field.
+ */
+const ABOVE_FIELD = 8 + 60 + 12;
+
+/**
+ * Where the "Auswahl" stands in the chat: at its usual place while the chat's column leaves room
+ * beside it (wide screens), otherwise above the field. `chatWidth` is 0 on phones.
+ */
+function selectionFabBottom(chatWidth: number, fieldHeight: number): number | undefined {
+  const besideField = (chatWidth - READING_WIDTH) / 2;
+  return besideField >= FAB_RIGHT_WIDE + FAB_SIZE + 12 ? undefined : fieldHeight + ABOVE_FIELD;
+}
 
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
@@ -859,6 +875,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
           />
         ) : null}
       </Screen>
+      {/* Until the field is measured it would stand on it. */}
+      {fieldHeight > 0 ? (
+        <SelectionFab
+          page="ki-agent"
+          bottom={selectionFabBottom(isPhone ? 0 : chatWidth, fieldHeight)}
+        />
+      ) : null}
     </AgentOpenHost>
   );
 }

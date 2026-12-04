@@ -1,6 +1,15 @@
+import { keepCaret, type LiveSegment } from '@housekeeping/core';
 import { COMPOSER, IconButton, Text, TextField, type TextFieldProps } from '@housekeeping/ui';
-import { useEffect, type ReactNode } from 'react';
-import { View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { Platform, View, type TextInput } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 import { features } from '@/lib/features';
@@ -10,8 +19,9 @@ import type { PromptDictation } from '@/lib/use-prompt-dictation';
  * A text field of the AI (spec 0040, REQ-002) with a microphone: the first tap listens, the
  * second puts what was understood at the cursor (core insertAtCursor, AC-008). While listening,
  * the words appear live inside the field at the cursor, not in a line below it (spec 0040,
- * decision 6); the field is read-only until the second tap. A refused microphone shows how to
- * allow it, and typing goes on (AC-009). Online only, like the AI.
+ * decision 6). The field stays editable meanwhile (spec 0068, Nachtrag 04.12.2026): what the
+ * person types stays, the words go on at their place, and her cursor stays where she types. A
+ * refused microphone shows how to allow it, and typing goes on (AC-009). Online only, like the AI.
  *
  * `dictation` comes from `usePromptDictation` in the window, so its send — the composer's send
  * button or the window's primary action — finishes the dictation first (spec 0068). The field
@@ -28,13 +38,15 @@ export function DictationField(
     onSelection?: (selection: { start: number; end: number }) => void;
   },
 ) {
-  const { value, onChangeText, dictation, testID, trailing, onSelection, ...field } = props;
+  const { value, onChangeText, dictation, testID, trailing, onSelection, inputRef, ...field } =
+    props;
   const online = useOnlineOnly();
   const { cancel } = dictation;
   useEffect(() => cancel, [cancel]);
   const listening = dictation.status === 'listening';
   const busy = dictation.status === 'starting' || dictation.status === 'stopping';
   const hearing = dictation.hearing;
+  const caret = useLiveCaret(hearing, dictation.shown, dictation.segment, inputRef);
 
   const mic =
     features.aiRecipes && online.disabled === false ? (
@@ -58,14 +70,16 @@ export function DictationField(
         // Spec 0075, REQ-022: the ring only once the recogniser has started (microphone open,
         // connection up), not at the tap: then speaking is heard.
         listening={listening}
-        editable={hearing ? false : field.editable}
-        followEnd={hearing}
+        inputRef={caret.ref}
+        followEnd={hearing && !dictation.edited}
         placeholder={hearing && !value ? 'Ich höre zu …' : field.placeholder}
         onChangeText={(text) => {
-          onChangeText(text);
+          caret.typed(text);
+          onChangeText(dictation.edit(text));
           dictation.typed();
         }}
         onSelectionChange={(event) => {
+          caret.select(event.nativeEvent.selection.end);
           dictation.select(event.nativeEvent.selection);
           onSelection?.(event.nativeEvent.selection);
         }}
@@ -94,4 +108,57 @@ export function DictationField(
       ) : null}
     </View>
   );
+}
+
+function setRef<T>(ref: Ref<T> | undefined, node: T | null): void {
+  if (typeof ref === 'function') ref(node);
+  else if (ref) ref.current = node;
+}
+
+/**
+ * Spec 0068, AC-020: new live words change the field's value, and the browser then puts the cursor
+ * at the end. Where the person is typing, it goes back to her place (core `keepCaret`).
+ */
+function useLiveCaret(
+  hearing: boolean,
+  shown: string,
+  segment: LiveSegment,
+  inputRef: Ref<ComponentRef<typeof TextInput>> | undefined,
+) {
+  const node = useRef<unknown>(null);
+  const ref = useCallback(
+    (field: ComponentRef<typeof TextInput> | null) => {
+      node.current = field;
+      setRef(inputRef, field);
+    },
+    [inputRef],
+  );
+  const caret = useRef<number | undefined>(undefined);
+  const typed = useRef<string | undefined>(undefined);
+  const last = useRef({ shown, segment });
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = { shown, segment };
+    if (!hearing || Platform.OS !== 'web' || before.shown === shown) return;
+    const field = node.current;
+    if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement)) return;
+    // Her own typing: the browser has the cursor right already.
+    if (typed.current === shown || document.activeElement !== field) {
+      caret.current = field.selectionEnd ?? undefined;
+      return;
+    }
+    if (caret.current === undefined) return;
+    const at = keepCaret(caret.current, before.segment, segment);
+    field.setSelectionRange(at, at);
+    caret.current = at;
+  }, [hearing, shown, segment]);
+  return {
+    ref,
+    typed: (text: string) => {
+      typed.current = text;
+    },
+    select: (end: number) => {
+      caret.current = end;
+    },
+  };
 }
