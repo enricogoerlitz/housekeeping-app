@@ -47,6 +47,7 @@ Termin. Quelle: Enrico 04.12. Offline: offline lesend.
 
 - AC-004: Angenommen in der Übersicht steht ein Termin der Serie „Sport“ · Wenn ich auf sein Symbol tippe · Dann öffnet sich dieser Termin wie beim Tipp auf den Text
 - AC-005: Angenommen in der Übersicht steht ein einzelner Termin · Wenn ich auf sein Symbol tippe · Dann öffnet er sich wie bisher
+- AC-008: Angenommen ein Termin der Serie „Sport“ war gestern · Wenn ich ihn in der Übersicht (Text oder Symbol) öffne und 4 Sterne gebe · Dann steht er im Kalender mit „★ 4,0“
 
 ### KI-Chat
 
@@ -63,6 +64,12 @@ schreibt).
 1. Eine Spec für die vier Punkte, weil jeder klein ist; die Aufteilung beim Einkaufen braucht ein
    Datenmodell und bekommt eine eigene Spec.
 
+## Offene Fragen
+
+- OFFEN (AC-008, „Text oder Symbol“): Der Tipp auf den Text einer Karte öffnet wie bei jedem Eintrag
+  die Aktivität (Spec 0074, REQ-002); den Termin selbst öffnet das Symbol. Gebaut so, ohne den Text
+  umzuleiten.
+
 ## Daten
 
 Entfällt: nur Darstellung und Navigation.
@@ -71,8 +78,10 @@ Entfällt: nur Darstellung und Navigation.
 
 - [x] 1. Kalendereintrag: Bildplatz fest, weiches Einblenden (AC-001, AC-002)
       Nachweis: `EntryPhoto` zeigt solange den atmenden Rahmen des Rezepts (`Photo loadingLabel`), offline ohne Foto das Symbol (ersetzt 0047 AC-017); Blende 120 ms, bei „Bewegung reduzieren“ keine; ui `display.test.tsx` AC-002 und e2e `rundgang-kalender-titelbild-0082` AC-001 zuerst rot, jetzt grün; Playwright 1440×900 und 390×844, hell/dunkel, gedrosselt: Rahmen und Inhalt stehen still.
-- [ ] 2. Übersicht: Text beim Wischen ohne Blitzen (AC-003)
-- [ ] 3. Übersicht: Serientermin über das Symbol öffnen (AC-004, AC-005)
+- [x] 2. Übersicht: Text beim Wischen ohne Blitzen (AC-003)
+      Nachweis: Ursache war das Kürzen ganzer Wörter erst nach dem Layout-Ereignis (1–2 Bilder zweizeilig, dann „…“); jetzt vor dem Malen gemessen. Vitest `primitives.test.tsx` (rot → grün), e2e `rundgang-uebersicht-serie-wischen-0082` AC-003 (rot → grün), iPhone-Simulator Video Bild für Bild ruhig.
+- [x] 3. Übersicht: Serientermin über das Symbol öffnen (AC-004, AC-005, AC-008)
+      Nachweis: Das Symbol öffnete das Eintragsfenster, das einen Serientermin nicht findet und nichts zeigt; jetzt öffnet es das Terminfenster wie im Kalender, Bewerten dort und in „Wie war's?“ geht. e2e Handy + Desktop (rot → grün), iPhone-Simulator hell/dunkel.
 - [x] 4. KI-Chat: Zurück nach „Prüfen und anlegen“ von links (AC-006, AC-007)
       Nachweis: Ursache: der Agent ist ein Tab außerhalb der Leiste und glitt nach Tab-Reihenfolge von rechts; nach jedem Zurück (App-„Zurück“, Browser-/Android-Zurück) kommt die gezeigte Seite jetzt von links (`stack-transition.ts`); `stack-options.test.mjs` AC-006/AC-007 und e2e `rundgang-agent-zurueck-0082` (Bild für Bild: vorher 387 → 0 px, nachher −387 → 0 px, Verlauf an derselben Stelle) zuerst rot, dann grün; dazu grün `rundgang-seite-gleitet-1204`, `-verwalten`, `-agent-handy-0075`, `-wischen-0034`, `-shell`; Bilder 390 × 844 und 1440 × 900, hell und dunkel, in `tmp/0082-chat-zurueck/`.
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
