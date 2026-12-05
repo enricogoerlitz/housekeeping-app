@@ -89,7 +89,12 @@ function adoptStyles(doc: Document, shadow: ShadowRoot): void {
   const text = Array.from(doc.styleSheets)
     .map((sheet) => {
       try {
-        return Array.from(sheet.cssRules, (rule) => rule.cssText).join('\n');
+        // Without the fonts: the copy uses the page's, loaded already. Declared again in the
+        // shadow tree, WebKit took them for fonts still loading and drew the first frame without
+        // text (simulator, 05.12.).
+        return Array.from(sheet.cssRules, (rule) => rule.cssText)
+          .filter((rule) => !rule.startsWith('@font-face'))
+          .join('\n');
       } catch {
         // A sheet of another origin cannot be read; the app has none.
         return '';
@@ -175,12 +180,16 @@ export function holdPageCopy(doc: Document): void {
   }));
   // A copied photo is decoded once more before it is drawn: 15 of them held the iPhone for 1.7 s
   // (simulator, 05.12.). Photos in sight are drawn from the decoded original instead (a canvas
-  // takes the image's place and its object-fit); the others are left out.
+  // takes the image's place and its object-fit), one not drawable stays a copy; the others are
+  // left out.
   for (const { image, twin: copied } of images) {
     if (!(copied instanceof Element)) continue;
-    const canvas = inSight(image, box) ? drawnCopy(image) : undefined;
+    if (!inSight(image, box)) {
+      copied.remove();
+      continue;
+    }
+    const canvas = drawnCopy(image);
     if (canvas) copied.replaceWith(canvas);
-    else copied.remove();
   }
   copy.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
   copy

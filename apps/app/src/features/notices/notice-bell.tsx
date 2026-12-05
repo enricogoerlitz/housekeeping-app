@@ -36,6 +36,9 @@ import { useDueNotices } from './use-due-notices';
 // Spec 0051 "Mitteilungen": the bell with the red number (REQ-003) and the window with what is
 // due now (REQ-004). Reading works offline; acknowledging is an online write.
 
+/** A window's closing motion and the focus handed back after it (overlay.tsx). */
+const WINDOW_GONE_MS = 260;
+
 const KIND_ICON: Record<NoticeKind, IconName> = {
   entryReminder: 'alarm-clock',
   chore: 'house',
@@ -76,7 +79,9 @@ export function NoticeBell() {
         onClose={() => setOpen(false)}
         onShow={(target) => {
           setOpen(false);
-          setShown(target);
+          // Once "Mitteilungen" has gone and handed the focus back: opened meanwhile, the new
+          // window's focus trap caught that and scrolled it to its end (iPhone, 05.12.).
+          setTimeout(() => setShown(target), WINDOW_GONE_MS);
         }}
       />
       {shown ? <TargetSheet target={shown} onClose={() => setShown(undefined)} /> : null}

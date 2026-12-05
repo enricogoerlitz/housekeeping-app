@@ -133,6 +133,15 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect(animations[1]?.frames.at(-1)?.transform).toBe('translateX(0px)');
   });
 
+  it('leaves out photos out of sight: decoding them again held the iPhone', () => {
+    app();
+    const photo = document.createElement('img');
+    document.querySelector('[data-testid="scene-index"]')?.appendChild(photo);
+    holdPageCopy(document);
+    slidePageCopyOut({ reducedMotion: false });
+    expect(copies()[0]?.shadowRoot?.querySelector('img')).toBeNull();
+  });
+
   it('AC-009: with reduced motion the copy fades out over the page instead', () => {
     app();
     holdPageCopy(document);

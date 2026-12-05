@@ -52,14 +52,7 @@ export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';
 export { KeepScrollPlace } from './keep-scroll-place';
-export {
-  dropPageCopy,
-  holdPageCopy,
-  leavingPage,
-  markPageLeaving,
-  pageRestoring,
-  slidePageCopyOut,
-} from './page-exit';
+export { dropPageCopy, holdPageCopy, markPageLeaving, slidePageCopyOut } from './page-exit';
 export {
   Sheet,
   toast,
