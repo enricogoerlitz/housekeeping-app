@@ -11,7 +11,7 @@ import { Text } from './primitives';
 import { SwipeArea } from './swipe-area';
 import { Screen, ScreenHeader } from './shell';
 import { SwipeToRemove } from './swipe-row';
-import { TabSwipeArea } from './tab-swipe-area';
+import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
 import type { TabSwipe } from './tab-swipe';
 
 type LayoutNode = HTMLElement & {
@@ -744,5 +744,101 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(screen.queryByText('Essen')).toBeNull();
     // Only one page of that name: the real one comes after the swipe.
     expect(screen.queryByTestId('restaurants-screen')).toBeNull();
+  });
+
+  describe('spec 0087: the search and filter row belongs to its view', () => {
+    // The size the browser reports to react-native-web's onLayout for the view around `text`.
+    const measure = (text: string, height: number) => {
+      let node: HTMLElement | null = screen.getByText(text);
+      while (node && !(node as LayoutNode).__reactLayoutHandler) node = node.parentElement;
+      act(() => {
+        (node as LayoutNode).__reactLayoutHandler?.({
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+        });
+      });
+      return node!;
+    };
+    /** The nearest view around `text` that a style sets `prop` on, skipping `skip` of them. */
+    const styled = (text: string, prop: 'top' | 'paddingTop', skip = 0): string | undefined => {
+      let left = skip;
+      for (let node = screen.getByText(text).parentElement; node; node = node.parentElement) {
+        if (node.style[prop] && left-- === 0) return node.style[prop];
+      }
+      return undefined;
+    };
+    // Where the neighbour's list starts in its scroll area (the page's content has 8 px of its own).
+    const inset = (text: string) => styled(text, 'paddingTop', 1);
+    function renderErleben(options: { neighbourToolbar?: boolean; toolbarSwipes?: boolean }) {
+      const onStep = vi.fn();
+      const swipes = options.toolbarSwipes ?? true;
+      render(
+        <Screen
+          header={<ScreenHeader title="Erleben" />}
+          toolbar={<Text>Rezepte suchen</Text>}
+          toolbarSwipes={swipes}
+          tabSwipe={{
+            index: 0,
+            count: 2,
+            onStep,
+            preview: () => (
+              <Screen
+                header={<ScreenHeader title="Erleben" />}
+                toolbar={
+                  options.neighbourToolbar === false ? undefined : <Text>Restaurants suchen</Text>
+                }
+                toolbarSwipes={swipes}
+              >
+                <Text>Coccodrillo</Text>
+              </Screen>
+            ),
+          }}
+        >
+          <Text>Apfelkuchen</Text>
+        </Screen>,
+      );
+      measure('Erleben', 120);
+      measure('Rezepte suchen', 50);
+      return { onStep };
+    }
+
+    it('AC-001: held half way, the row slides with the list and the neighbour shows its own under the header', () => {
+      renderErleben({});
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      const next = neighbour()!;
+      expect(next.textContent).toContain('Restaurants suchen');
+      // The row moved with the list, by as much.
+      expect(shift(screen.getByText('Apfelkuchen'))).toBeLessThan(0);
+      expect(shift(screen.getByText('Rezepte suchen'))).toBe(
+        shift(screen.getByText('Apfelkuchen')),
+      );
+      expect(styled('Restaurants suchen', 'top')).toBe('120px');
+      // Its list starts below its own row: header 120 + row 50.
+      expect(inset('Coccodrillo')).toBe('170px');
+      measure('Restaurants suchen', 90);
+      expect(inset('Coccodrillo')).toBe('210px');
+    });
+
+    it('AC-003: a neighbour without a row (no entries yet) starts its list right below the header', () => {
+      renderErleben({ neighbourToolbar: false });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      expect(inset('Coccodrillo')).toBe('120px');
+    });
+
+    it('AC-004: the page arriving after the swipe starts with the height of the neighbour’s row', () => {
+      const { onStep } = renderErleben({});
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      measure('Restaurants suchen', 90);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      expect(onStep).toHaveBeenCalledWith(1);
+      expect(arrivingChrome()).toEqual({ expanded: 120, narrow: undefined, toolbar: 90 });
+    });
+
+    it('spec 0071, AC-012: without `toolbarSwipes` (the overview) the row stays and the neighbour shows none', () => {
+      renderErleben({ toolbarSwipes: false });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      expect(shift(screen.getByText('Rezepte suchen'))).toBe(0);
+      expect(screen.queryByText('Restaurants suchen')).toBeNull();
+      expect(inset('Coccodrillo')).toBe('170px');
+    });
   });
 });

@@ -283,6 +283,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
         header={header}
         tabs={props.switcher}
         tabSwipe={props.swipe}
+        toolbarSwipes
       >
         {offlineHint}
         <EmptyState
@@ -503,6 +504,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       header={header}
       tabs={props.switcher}
       tabSwipe={props.swipe}
+      toolbarSwipes
       toolbar={toolbar}
       scroll={!split}
       style={split ? { flex: 1, paddingBottom: 0 } : undefined}

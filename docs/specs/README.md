@@ -91,6 +91,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0082](0082-feinschliff-nach-2026-12-2/spec.md)             | Feinschliff nach 2026.12.2: Übersicht, Kalender, KI-Chat               | freigegeben |
 | [0083](0083-suche-nach-bedeutung/spec.md)                   | Suche nach Bedeutung in Rezepten, Restaurants und Aktivitäten          | verworfen   |
 | [0085](0085-zeit-sortierung/spec.md)                        | Einträge nach Uhrzeit sortieren (Kalender, Übersicht)                  | freigegeben |
+| [0087](0087-suchzeile-wischt-mit/spec.md)                   | Such- und Filterzeile wischt in „Erleben“ mit                          | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

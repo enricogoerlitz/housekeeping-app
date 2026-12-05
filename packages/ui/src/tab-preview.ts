@@ -7,11 +7,19 @@ import { createContext, useContext } from 'react';
 export interface TabPreviewFrame {
   top: number;
   inset: number;
+  /**
+   * Spec 0087: the page's search and filter row swipes with it. Where it stands at the top of the
+   * page and how high it is; the neighbour draws its own row there instead.
+   */
+  toolbar?: { top: number; height: number };
+  /** The neighbour's own row was measured: the page that arrives for it starts with its height. */
+  onToolbar?: (height: number) => void;
 }
 
 /**
  * Set around the neighbour tab drawn beside the content during a tab swipe. A Screen inside
- * draws only its content, in the frame of the page it stands beside; nothing in it is touched.
+ * draws only its content (and its own row with `toolbar`), in the frame of the page it stands
+ * beside; nothing in it is touched.
  */
 export const TabPreviewContext = createContext<TabPreviewFrame | undefined>(undefined);
 

@@ -103,6 +103,11 @@ export function TabSwipeArea(props: {
    * tab changes it without this call.
    */
   onArrive?: () => void;
+  /**
+   * Lies over the content and moves with it (spec 0087: the page's search and filter row); the
+   * neighbours draw their own in its place.
+   */
+  over?: ReactNode;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -143,6 +148,8 @@ export function TabSwipeArea(props: {
   const [paneWidth, setPaneWidth] = useState(screenWidth);
   const [panesApi] = useState(() => {
     const drawn = new Set<number>();
+    // The height of each neighbour's own row (spec 0087), by how many tabs away it is.
+    const rows = new Map<number, number>();
     let draw: TabSwipe['preview'];
     return {
       /** The latest way to draw a neighbour, from the screen's current render. */
@@ -150,6 +157,8 @@ export function TabSwipeArea(props: {
         draw = next;
       },
       drawn: (step: number) => drawn.has(step),
+      measured: (step: number, height: number) => rows.set(step, height),
+      row: (step: number) => rows.get(step),
       reveal: (step: number) => {
         if (!draw || step === 0 || drawn.has(step)) return;
         drawn.add(step);
@@ -169,6 +178,7 @@ export function TabSwipeArea(props: {
       },
       clear: () => {
         drawn.clear();
+        rows.clear();
         setPanes((current) => (Object.keys(current).length ? {} : current));
       },
     };
@@ -240,12 +250,15 @@ export function TabSwipeArea(props: {
   const [report] = useState(() => (steps: number) => {
     const before = shownNow.current;
     const direction = steps < 0 ? -1 : 1;
-    // The content left towards the finger, so the new tab arrives from the other side.
+    // The content left towards the finger, so the new tab arrives from the other side. A page
+    // that mounts anew starts with the height of the row its neighbour drew (spec 0087).
+    const chrome = latest.current.chrome;
+    const row = panesApi.row(steps);
     arriving = {
       step: direction,
       at: Date.now(),
       previewed: panesApi.drawn(steps),
-      chrome: latest.current.chrome,
+      chrome: chrome && row !== undefined ? { ...chrome, toolbar: row } : chrome,
     };
     Object.assign(glide, { carrying: undefined, held: undefined, waiting: direction, ahead: 0 });
     swiped.current = true;
@@ -501,7 +514,15 @@ export function TabSwipeArea(props: {
           paddingHorizontal: gutter,
         }}
       >
-        <TabPreviewContext.Provider value={frame}>{node}</TabPreviewContext.Provider>
+        <TabPreviewContext.Provider
+          value={
+            frame.toolbar
+              ? { ...frame, onToolbar: (height) => panesApi.measured(step, height) }
+              : frame
+          }
+        >
+          {node}
+        </TabPreviewContext.Provider>
       </View>
     );
   };
@@ -524,6 +545,7 @@ export function TabSwipeArea(props: {
         style={[{ flex: 1, paddingHorizontal: gutter }, style]}
       >
         {props.children}
+        {props.over}
         {Object.entries(panes).map(([step, node]) => pane(Number(step), node))}
       </Animated.View>
     </View>
