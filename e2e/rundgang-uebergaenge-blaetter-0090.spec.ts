@@ -84,15 +84,26 @@ test.describe('on a phone', () => {
     await page.waitForTimeout(400);
     const openTop = (await sheet.boundingBox())?.y ?? 0;
     await sample(page, topOf('today-new-menu'));
+    // Taken on the page's clock as the tap lands: the window moves on the compositor from there,
+    // also while a frame of the page is late.
+    await page.evaluate(() => {
+      document.addEventListener(
+        'pointerdown',
+        () => {
+          (window as unknown as { __tapAt: number }).__tapAt = performance.now();
+        },
+        { capture: true, once: true },
+      );
+    });
     await tid(page, 'today-new-menu-close').click();
+    const tapAt = await page.evaluate(() => (window as unknown as { __tapAt: number }).__tapAt);
     const glide = moving(await frames(page), openTop);
     expect(glide.length).toBeGreaterThanOrEqual(8);
     const way = 844 - openTop;
     for (let i = 1; i < glide.length; i++) {
       expect(glide[i]!.value!).toBeGreaterThanOrEqual(glide[i - 1]!.value!);
     }
-    const start = glide[0]!.t;
-    for (const entry of glide.filter((frame) => frame.t - start <= 50)) {
+    for (const entry of glide.filter((frame) => frame.t - tapAt <= 50)) {
       expect((entry.value! - openTop) / way).toBeLessThanOrEqual(0.25);
     }
   });
