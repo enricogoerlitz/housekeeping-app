@@ -26,13 +26,14 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BlurSwap } from './blur-swap';
-import { useHeaderScroll } from './header-scroll';
+import { pageScrollOf, useHeaderScroll, type HeaderPull } from './header-scroll';
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
@@ -93,6 +94,8 @@ const GLIDE = (
 /** Spec 0092, REQ-005: once scrolling rested this long, a toolbar partly under the bar settles. */
 const SNAP_AFTER_MS = 150;
 const SNAP = { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) };
+/** Spec 0092, REQ-011: a page pulled past its top on the header springs back without bouncing. */
+const PULL_BACK = { duration: 400, dampingRatio: 1 };
 
 /**
  * What a phone's Screen hands its ScreenHeader (spec 0086): the bar keeps its height, the big part
@@ -402,14 +405,20 @@ export function Screen(props: ScreenProps) {
   const [snap] = useState(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const settle = () => {
+      // Spec 0092, REQ-008 (N-06): near the top the page scrolls on instead of the toolbar coming
+      // back over the content.
+      const page = pageScrollOf(chromeNode.current);
       const target = toolbarSnap(
         toolbarShift.get(),
         shift.get(),
         toolbarMax.get(),
         scrollY.get(),
         scrolledUp.get(),
+        page?.end ?? 0,
       );
-      if (target !== undefined) toolbarShift.set(withTiming(target, SNAP));
+      if (target === undefined) return;
+      if ('scroll' in target) page?.scrollTo(target.scroll);
+      else toolbarShift.set(withTiming(target.toolbar, SNAP));
     };
     return {
       later: () => {
@@ -553,11 +562,19 @@ export function Screen(props: ScreenProps) {
   }, [gliding, shift, toolbarShift]);
   // Spec 0092, REQ-004 (U-20): the new day was often shorter, the browser moved the scroll offset
   // and the toolbar took that for scrolling up and jumped in. At the top nothing needs to move.
+  // Spec 0092, REQ-009 (N-14): the content stands at its top at once, header and toolbar start to
+  // glide with the frame that paints the new day; started in the same task as its render, most of
+  // their way was over before the first frame showed it.
   const toTopForKey = useEffectEvent(() => {
-    if (overlay && (scrollY.get() !== 0 || shift.get() !== 0 || toolbarShift.get() !== 0)) {
-      arriveAtTop();
-    }
+    const view = scrollView.current;
+    if (!overlay || !view) return;
+    if (scrollY.get() === 0 && shift.get() === 0 && toolbarShift.get() === 0) return;
+    view.scrollTo({ y: 0, animated: false });
+    scrollY.set(0);
+    pending.current = requestAnimationFrame(glideHome);
   });
+  const pending = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(pending.current), []);
   const shownKey = useRef(props.topKey);
   useLayoutEffect(() => {
     if (props.topKey === shownKey.current) return;
@@ -569,9 +586,16 @@ export function Screen(props: ScreenProps) {
       onPageScroll(event.contentOffset.y);
     },
   });
-  // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them.
-  const tabsScroll = useHeaderScroll(overlay && !preview);
-  const toolbarScroll = useHeaderScroll(overlay && !preview);
+  // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them; pulled past the
+  // top there, content, big part and toolbar give way together (REQ-011).
+  const pull = useSharedValue(0);
+  const [headerPull] = useState<HeaderPull>(() => ({
+    move: (px) => pull.set(px),
+    release: () => pull.set(withSpring(0, PULL_BACK)),
+  }));
+  const tabsScroll = useHeaderScroll(overlay && !preview, headerPull);
+  const toolbarScroll = useHeaderScroll(overlay && !preview, headerPull);
+  const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: pull.get() }] }));
   // Spec 0089: the toolbar is also measured before the first frame (`toolbarNode`).
   const toolbarNode = useRef<HostInstance>(null);
   const toolbarRef = useCallback(
@@ -582,10 +606,10 @@ export function Screen(props: ScreenProps) {
     [toolbarScroll],
   );
   const toolbarStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -toolbarShift.get() }],
+    transform: [{ translateY: pull.get() - toolbarShift.get() }],
   }));
   const slideStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -shift.get() }],
+    transform: [{ translateY: pull.get() - shift.get() }],
   }));
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
@@ -678,12 +702,14 @@ export function Screen(props: ScreenProps) {
       <PageScrollContext.Provider
         value={{ inset, onScroll: onPageScroll, touch, onStart: placeAt }}
       >
-        <View style={{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }}>{content}</View>
+        <Animated.View style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle]}>
+          {content}
+        </Animated.View>
       </PageScrollContext.Provider>
     ) : (
       <Animated.ScrollView
         ref={scrollView}
-        style={{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }}
+        style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle]}
         contentContainerStyle={{ paddingTop: inset }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

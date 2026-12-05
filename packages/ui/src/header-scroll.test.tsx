@@ -1,3 +1,5 @@
+import { act, cleanup, render } from '@testing-library/react';
+import { Pressable, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forwardHeaderScroll } from './header-scroll';
@@ -147,6 +149,92 @@ describe('forwardHeaderScroll (spec 0092, REQ-002)', () => {
     button.dispatchEvent(wheel);
     expect(page.scrollTop).toBe(90);
     expect(wheel.defaultPrevented).toBe(true);
+  });
+
+  it('AC-020: once the drag scrolls, the touched day lets go of its press; the page goes on', () => {
+    const cancelled = vi.fn();
+    button.addEventListener('touchcancel', cancelled);
+    drag(button, 400, 380, -4);
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    drag(button, 380, 300, -20);
+    expect(page.scrollTop).toBeGreaterThan(80);
+    // One cancel per drag, and a tap without a drag cancels nothing.
+    button.dispatchEvent(touch('touchend', 300));
+    button.dispatchEvent(touch('touchstart', 400));
+    button.dispatchEvent(touch('touchend', 400));
+    expect(cancelled).toHaveBeenCalledTimes(2);
+  });
+
+  it('AC-020: a React Native press under the finger ends, without a complaint of the responders', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const pressIn = vi.fn();
+    const pressOut = vi.fn();
+    const press = vi.fn();
+    const view = render(
+      <Pressable onPressIn={pressIn} onPressOut={pressOut} onPress={press} testID="day">
+        <Text>Mo 7</Text>
+      </Pressable>,
+    );
+    const day = view.getByTestId('day');
+    detach();
+    toolbar.append(view.container);
+    detach = forwardHeaderScroll(toolbar);
+    const finger = (type: string, y: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      const point = { identifier: 0, clientX: 100, clientY: y, pageX: 100, pageY: y, target: day };
+      Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+      Object.defineProperty(event, 'changedTouches', { value: [point] });
+      act(() => {
+        day.dispatchEvent(event);
+      });
+    };
+    finger('touchstart', 400);
+    // The finger rests a moment: the day shows it is pressed.
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(pressIn).toHaveBeenCalledTimes(1);
+    for (const y of [390, 370, 340, 300]) finger('touchmove', y);
+    expect(pressOut).toHaveBeenCalledTimes(1);
+    finger('touchend', 300);
+    expect(press).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('AC-021: pulled down at the top, the page gives way less and less and springs back on release', () => {
+    detach();
+    const pulled: number[] = [];
+    const release = vi.fn();
+    detach = forwardHeaderScroll(toolbar, { move: (px) => pulled.push(px), release });
+    drag(button, 300, 500, 20);
+    expect(page.scrollTop).toBe(0);
+    expect(pulled.length).toBeGreaterThan(5);
+    const last = pulled.at(-1) ?? 0;
+    expect(last).toBeGreaterThan(40);
+    expect(last).toBeLessThan(200);
+    // Each step adds less than the one before.
+    expect(pulled.at(-1)! - pulled.at(-2)!).toBeLessThan(pulled[1]! - pulled[0]!);
+    button.dispatchEvent(touch('touchend', 500));
+    expect(release).toHaveBeenCalledTimes(1);
+    runFrames(30);
+    expect(page.scrollTop).toBe(0);
+  });
+
+  it('AC-022: back up while pulled, the pull unwinds first, then the page scrolls', () => {
+    detach();
+    const pulled: number[] = [];
+    detach = forwardHeaderScroll(toolbar, { move: (px) => pulled.push(px), release: vi.fn() });
+    button.dispatchEvent(touch('touchstart', 300));
+    for (const y of [310, 330, 350, 330, 310, 300, 260, 220]) {
+      now += 16;
+      button.dispatchEvent(touch('touchmove', y));
+    }
+    expect(Math.max(...pulled)).toBeGreaterThan(20);
+    expect(pulled.at(-1)).toBe(0);
+    expect(page.scrollTop).toBe(80);
   });
 
   it('after detaching, nothing is handed on', () => {

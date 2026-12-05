@@ -503,7 +503,7 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(toolbar.style.transform).toBe('translateY(-110px)');
   });
 
-  it('spec 0092, AC-009: phones: a new topKey brings a scrolled page to its top, the header glides there', () => {
+  it('spec 0092, AC-009, AC-019: phones: a new topKey brings a scrolled page to its top, the header glides there after it was painted', () => {
     const probe = measurable();
     try {
       const page = (day: string) => (
@@ -522,9 +522,89 @@ describe('Screen (spec 0005, REQ-002)', () => {
       probe.calls.length = 0;
       view.rerender(page('6.12.'));
       expect(probe.calls.at(-1)?.top).toBe(0);
+      // Spec 0092, AC-019 (N-14): the glide starts once the new day was painted, so none of its
+      // way is spent while the day renders.
+      view.rerender(page('6.12.'));
+      expect(big.style.transform).toBe('translateY(-60px)');
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
       view.rerender(page('6.12.'));
       expect(big.style.transform).toBe('translateY(0px)');
       expect(big.style.transitionProperty).toBe('transform');
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-017: phones: scrolled down near the top, the page scrolls on until the toolbar is gone', () => {
+    const probe = measurable();
+    const scrolls: { top?: number; behavior?: string }[] = [];
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const scroll0 = proto.scroll;
+    proto.scroll = (options: { top?: number; behavior?: string }) => scrolls.push(options);
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      // 40 of the toolbar's 50 under the bar, 10 short of where it is gone (60 + 50).
+      scrollTo(area, 100);
+      view.rerender(page());
+      expect(scrolls).toEqual([{ top: 110, behavior: 'smooth' }]);
+      // It never came back over the content.
+      expect(toolbar.style.transform).toBe('translateY(-100px)');
+    } finally {
+      proto.scroll = scroll0;
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-021: phones: pulled down on the toolbar at the top, big part, toolbar and content give way together', () => {
+    const probe = measurable();
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      const big = screen.getByTestId('screen-title-big');
+      const finger = (type: string, y: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        const point = { clientX: 100, clientY: y };
+        Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+        Object.defineProperty(event, 'changedTouches', { value: [point] });
+        act(() => {
+          screen.getByText('Suche').dispatchEvent(event);
+        });
+      };
+      finger('touchstart', 200);
+      for (const y of [210, 230, 260, 290]) finger('touchmove', y);
+      view.rerender(page());
+      const down = /translateY\(([\d.]+)px\)/.exec(big.style.transform)?.[1];
+      expect(Number(down)).toBeGreaterThan(30);
+      expect(toolbar.style.transform).toBe(big.style.transform);
+      expect(area.style.transform).toBe(big.style.transform);
+      finger('touchend', 290);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      view.rerender(page());
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(area.scrollTop).toBe(0);
     } finally {
       probe.restore();
     }
