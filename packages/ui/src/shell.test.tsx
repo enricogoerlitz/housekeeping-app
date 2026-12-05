@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { safeArea } from '../test/mocks/safe-area';
 import { keyboard } from '../test/setup';
 import { Button } from './controls';
+import { expectKeyboard } from './keyboard';
 import { Text } from './primitives';
 import {
   AsideInsetContext,
@@ -279,6 +280,29 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(area.style.opacity).toBe('0');
     measureChrome(120, 60);
     expect(area.style.opacity).toBe('1');
+  });
+
+  it('spec 0089, AC-017, AC-018: phones: header and toolbar are measured before the first frame, so the content and the toolbar stand in place at once', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const id = this.dataset.testid;
+        const height = id === 'screen-chrome' ? 120 : id === 'screen-toolbar' ? 50 : 0;
+        return new DOMRect(0, 0, 390, height);
+      });
+    try {
+      render(
+        <Screen header={header} toolbar={<Text>Rezepte suchen</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      const area = scrollArea(screen.getByText('Inhalt'));
+      expect(area.style.opacity).toBe('1');
+      expect((area.firstElementChild as HTMLElement).style.paddingTop).toBe('170px');
+      expect(screen.getByTestId('screen-toolbar').style.top).toBe('120px');
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it('wider screens: the content shows at once, without a header lying over it', () => {
@@ -1074,6 +1098,27 @@ describe('TabBar', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     act(() => keyboard.close());
     expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('spec 0091, AC-004: stays while a keyboard is only expected, goes as it comes (U-09)', () => {
+    vi.useFakeTimers();
+    const width = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 390,
+    });
+    try {
+      render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
+      act(() => expectKeyboard(1500));
+      expect(screen.getByRole('tablist')).toBeTruthy();
+      act(() => keyboard.open(400));
+      expect(screen.queryByRole('tablist')).toBeNull();
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      vi.useRealTimers();
+      if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
+      else Reflect.deleteProperty(document.documentElement, 'clientWidth');
+    }
   });
 
   it('spec 0032, AC-003: 100 px less visible (browser bar) keeps it', () => {

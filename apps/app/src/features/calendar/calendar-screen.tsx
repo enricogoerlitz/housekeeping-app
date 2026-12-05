@@ -26,7 +26,9 @@ import {
 } from '@housekeeping/core';
 import {
   Button,
+  Arriving,
   DragProvider,
+  GlideHeight,
   IconButton,
   Screen,
   ScreenHeader,
@@ -39,6 +41,7 @@ import {
   openKeyboardNow,
   panelPlacement,
   tabSwipe,
+  useArrival,
   useBreakpoint,
   type TabSwipe,
   useFinePointer,
@@ -126,8 +129,8 @@ export function CalendarScreen() {
   // Opening, a change of view, paging and "Heute" put today (or the chosen day) under the tabs
   // on phones and scrolling tablets (spec 0021, REQ-004); choosing a day does not.
   const [scrollRequest, setScrollRequest] = useState(0);
-  // A period reached by swiping stays at the page's scroll position, where it stood beside the
-  // grid (spec 0034, REQ-013); any other way there scrolls as before.
+  // A period reached by swiping starts at the top of the page, where its neighbour was drawn
+  // beside the grid (spec 0089, REQ-005); any other way there scrolls as before.
   const [swiped, setSwiped] = useState<ISODate | null>(null);
   const requestScroll = () => {
     setSwiped(null);
@@ -135,6 +138,8 @@ export function CalendarScreen() {
   };
 
   const address = usePageParams('kalender');
+  // Spec 0089: the period a swipe goes to, named when the finger lets go (`view|start`).
+  const arrival = useArrival();
   const { params } = address;
   const { view, day } = calendarFromParams(params, today);
   const start = periodStart(view, day);
@@ -400,54 +405,62 @@ export function CalendarScreen() {
   );
   // Phones (spec 0021, REQ-018, AC-046): the arrows at the edges, the label in a fixed slot
   // between them; outside today's period the label leads back to it with "Heute ›".
-  const phoneLabel = periodNavLabel(view, start, today);
+  // Spec 0089, AC-011: the label shows the period a swipe goes to as soon as the finger lets go.
   const phoneNav = (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }} testID="calendar-phone-nav">
-      {prev}
-      <View style={{ flex: 1, minWidth: 0, height: 44, justifyContent: 'center' }}>
-        {phoneLabel.today ? (
-          <Text
-            variant="smallStrong"
-            testID="calendar-title"
-            numberOfLines={1}
-            style={{ textAlign: 'center' }}
-          >
-            {phoneLabel.label}
-          </Text>
-        ) : (
-          <Pressable
-            testID="week-today"
-            accessibilityRole="button"
-            accessibilityLabel="Zurück zu heute"
-            onPress={toToday}
-            style={(state) => {
-              const { pressed, focused: keyFocus } = state as {
-                pressed: boolean;
-                focused?: boolean;
-              };
-              return [
-                {
-                  height: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: theme.shape.radius.control,
-                  opacity: pressed ? 0.7 : 1,
-                },
-                keyboardFocusRing(theme, keyFocus),
-              ];
-            }}
-          >
-            <Text variant="smallStrong" testID="calendar-title" numberOfLines={1}>
-              {phoneLabel.label}
-            </Text>
-            <Text variant="caption" color="accent" testID="calendar-today-hint">
-              Heute ›
-            </Text>
-          </Pressable>
-        )}
-      </View>
-      {next}
-    </View>
+    <Arriving arrival={arrival} shown={`${view}|${start}`}>
+      {(key) => {
+        const [navView, navStart] = key.split('|') as [CalendarView, ISODate];
+        const phoneLabel = periodNavLabel(navView, navStart, today);
+        return (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }} testID="calendar-phone-nav">
+            {prev}
+            <View style={{ flex: 1, minWidth: 0, height: 44, justifyContent: 'center' }}>
+              {phoneLabel.today ? (
+                <Text
+                  variant="smallStrong"
+                  testID="calendar-title"
+                  numberOfLines={1}
+                  style={{ textAlign: 'center' }}
+                >
+                  {phoneLabel.label}
+                </Text>
+              ) : (
+                <Pressable
+                  testID="week-today"
+                  accessibilityRole="button"
+                  accessibilityLabel="Zurück zu heute"
+                  onPress={toToday}
+                  style={(state) => {
+                    const { pressed, focused: keyFocus } = state as {
+                      pressed: boolean;
+                      focused?: boolean;
+                    };
+                    return [
+                      {
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: theme.shape.radius.control,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                      keyboardFocusRing(theme, keyFocus),
+                    ];
+                  }}
+                >
+                  <Text variant="smallStrong" testID="calendar-title" numberOfLines={1}>
+                    {phoneLabel.label}
+                  </Text>
+                  <Text variant="caption" color="accent" testID="calendar-today-hint">
+                    Heute ›
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            {next}
+          </View>
+        );
+      }}
+    </Arriving>
   );
   // "Heute" left of ‹ as in the "Übersicht", greyed out while today is shown (spec 0031, REQ-036).
   const showsToday = periodContains(view, start, today);
@@ -539,7 +552,7 @@ export function CalendarScreen() {
           height={gridHeight}
           scrollDay={shown ? day : from}
           scrollRequest={scrollRequest}
-          keepScroll={swiped === start}
+          swiped={swiped === start}
           onAdd={onAdd}
           onOpenEntry={setOpenEntry}
           onOpenStripe={openStripe}
@@ -582,23 +595,49 @@ export function CalendarScreen() {
         fillsWindow={bp === 'desktop'}
         scrollMonth={shown ? day : from}
         scrollRequest={scrollRequest}
-        keepScroll={swiped === start}
+        swiped={swiped === start}
       />
     );
   };
   // Phones: a swipe in the grid pages like ‹ ›, with the neighbouring period beside the grid
   // while the finger moves it (spec 0034, REQ-013).
   const periodSwipe: TabSwipe | undefined = isPhone
-    ? tabSwipe(
-        [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
-        start,
-        (next) => {
-          setSwiped(next);
-          show(view, next);
-        },
-        (next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>,
-      )
+    ? {
+        ...tabSwipe(
+          [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
+          start,
+          (next) => {
+            setSwiped(next);
+            show(view, next);
+          },
+          (next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>,
+        ),
+        onCommit: (step) =>
+          arrival.set(
+            `${view}|${start}`,
+            step === 0 ? undefined : `${view}|${shiftPeriod(view, start, step)}`,
+          ),
+      }
     : undefined;
+  const viewSwipe: TabSwipe = {
+    ...tabSwipe(VIEWS, view, changeView, (next) => (
+      <PagePreview
+        page="kalender"
+        params={periodParams(next, switchView(view, next, start, today, selected), day)}
+      >
+        <CalendarScreen />
+      </PagePreview>
+    )),
+    onCommit: (step) => {
+      const next = VIEWS[VIEWS.findIndex((option) => option.value === view) + step]?.value;
+      arrival.set(
+        `${view}|${start}`,
+        step === 0 || !next
+          ? undefined
+          : `${next}|${switchView(view, next, start, today, selected)}`,
+      );
+    },
+  };
 
   return (
     <DragProvider
@@ -626,28 +665,30 @@ export function CalendarScreen() {
           tabs={
             <View onLayout={onFillLayout}>
               {tabs}
-              {view === 'week' ? (
-                <WeekMenuLine
-                  weekStart={start}
-                  planned={menuPlanned?.weekStart === start ? menuPlanned.ids : []}
-                  onOpen={() => setWeekMenuOpen(true)}
-                  onToList={() => openWindow('aus-kalender')}
-                />
-              ) : null}
+              {/* Spec 0089, REQ-005: the line of the week a swipe goes to, from the moment the
+                  finger lets go; it glides open or shut instead of pushing the grid after it. */}
+              <GlideHeight testID="week-menu-line">
+                <Arriving arrival={arrival} shown={`${view}|${start}`}>
+                  {(key) => {
+                    const [lineView, lineStart] = key.split('|') as [CalendarView, ISODate];
+                    return lineView === 'week' ? (
+                      <WeekMenuLine
+                        weekStart={lineStart}
+                        planned={menuPlanned?.weekStart === lineStart ? menuPlanned.ids : []}
+                        onOpen={() => setWeekMenuOpen(true)}
+                        onToList={() => openWindow('aus-kalender')}
+                      />
+                    ) : null;
+                  }}
+                </Arriving>
+              </GlideHeight>
             </View>
           }
           // Phones: a swipe outside the grid changes the view Woche ↔ Monat ↔ Jahr like the tabs;
           // in the grid it pages (CalendarSwipe takes it first; spec 0034, REQ-006).
           // The neighbour view stands beside the content while the finger moves it (spec 0034,
           // REQ-007): the calendar as that view would show it, without windows.
-          tabSwipe={tabSwipe(VIEWS, view, changeView, (next) => (
-            <PagePreview
-              page="kalender"
-              params={periodParams(next, switchView(view, next, start, today, selected), day)}
-            >
-              <CalendarScreen />
-            </PagePreview>
-          ))}
+          tabSwipe={viewSwipe}
           aside={
             <DayPanel
               data={data}

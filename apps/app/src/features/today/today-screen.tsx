@@ -6,6 +6,7 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  addDays,
   addPresetSlot,
   entriesForDay,
   overviewSection,
@@ -17,13 +18,16 @@ import {
   type ISODate,
 } from '@housekeeping/core';
 import {
+  Arriving,
   openKeyboardNow,
   Row,
   Screen,
   ScreenHeader,
+  SwapFade,
   TabSwipeArea,
   tabSwipe,
   tabSwipeTouchAction,
+  useArrival,
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
@@ -105,48 +109,64 @@ export function TodayScreen() {
     if (presetSlot) setAdding({ date, slotId: presetSlot, slotChosen: false });
   };
 
+  // Spec 0089, REQ-001: a swipe names the day it goes to when the finger lets go; title, "Heute",
+  // range and the mark in the Tagesleiste show it at once, the day's content once it stands.
+  const arrival = useArrival();
   const nav = (
-    <OverviewNav
-      shown={shown}
-      today={today}
-      row={!twoColumns}
-      onPage={(steps) => show(shiftOverview(shown, steps))}
-      onToday={() => address.replace({ tag: undefined })}
-    />
+    <Arriving arrival={arrival} shown={shown}>
+      {(day) => (
+        <OverviewNav
+          shown={day as ISODate}
+          today={today}
+          row={!twoColumns}
+          onPage={(steps) => show(shiftOverview(shown, steps))}
+          onToday={() => address.replace({ tag: undefined })}
+        />
+      )}
+    </Arriving>
   );
   const header = (
-    <ScreenHeader
-      testID="today-header"
-      titleOneLine
-      // One line: the short form on phones (spec 0057, REQ-005).
-      title={overviewTitle(shown, today, shortTitle ? 'short' : 'long')}
-      // On phones the active household in the bar, with more than one (REQ-007, AC-019); it gives
-      // way to the small date once the big one has scrolled under the bar (spec 0086, REQ-003).
-      above={
-        isPhone && Object.keys(households).length > 1 ? (
-          <HouseholdLine name={household.name} />
-        ) : null
-      }
-      // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008). Phones show only
-      // the day: the greeting was one line too many (spec 0086, REQ-001).
-      subtitle={
-        isPhone ? undefined : overviewSubline(shown, today, `${greeting(hour)}, ${me.name}`)
-      }
-      right={
-        isPhone ? (
-          <>
-            <NewButton />
-            <StartPageActions />
-          </>
-        ) : twoColumns ? (
-          <>
-            {nav}
-            <NewButton />
-          </>
-        ) : undefined
-      }
-    />
+    <Arriving arrival={arrival} shown={shown}>
+      {(day) => (
+        <ScreenHeader
+          testID="today-header"
+          titleOneLine
+          // One line: the short form on phones (spec 0057, REQ-005).
+          title={overviewTitle(day as ISODate, today, shortTitle ? 'short' : 'long')}
+          // On phones the active household in the bar, with more than one (REQ-007, AC-019); it
+          // gives way to the small date once the big one has scrolled under the bar (spec 0086,
+          // REQ-003).
+          above={
+            isPhone && Object.keys(households).length > 1 ? (
+              <HouseholdLine name={household.name} />
+            ) : null
+          }
+          // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008). Phones show
+          // only the day: the greeting was one line too many (spec 0086, REQ-001).
+          subtitle={
+            isPhone
+              ? undefined
+              : overviewSubline(day as ISODate, today, `${greeting(hour)}, ${me.name}`)
+          }
+          right={
+            isPhone ? (
+              <>
+                <NewButton />
+                <StartPageActions />
+              </>
+            ) : twoColumns ? (
+              <>
+                {nav}
+                <NewButton />
+              </>
+            ) : undefined
+          }
+        />
+      )}
+    </Arriving>
   );
+  // After a swipe on the Tagesleiste the day's content fades in instead of a hard cut (REQ-002).
+  const [stripSwiped, setStripSwiped] = useState<ISODate>();
 
   const strip = (day: ISODate) => (
     <DayStrip
@@ -169,11 +189,27 @@ export function TodayScreen() {
           index: 1,
           count: 3,
           key: overviewSection(shown, today).from,
-          onStep: (steps) => show(shiftOverview(shown, steps)),
+          onStep: (steps) => {
+            const next = shiftOverview(shown, steps);
+            setStripSwiped(next);
+            show(next);
+          },
+          onCommit: (steps) =>
+            arrival.set(shown, steps === 0 ? undefined : shiftOverview(shown, steps)),
           preview: (steps) => strip(shiftOverview(shown, steps)),
         }}
       >
-        {strip(shown)}
+        {/* The mark moves with a day swipe inside the seven days; a new seven days come with
+            their own swipe. */}
+        <Arriving arrival={arrival} shown={shown}>
+          {(day) =>
+            strip(
+              overviewSection(day as ISODate, today).from === overviewSection(shown, today).from
+                ? (day as ISODate)
+                : shown,
+            )
+          }
+        </Arriving>
       </TabSwipeArea>
     </View>
   ) : (
@@ -223,14 +259,18 @@ export function TodayScreen() {
         }
         tabSwipe={
           isPhone
-            ? tabSwipe(overviewSwipeDays(shown), shown, show, (day) => (
-                <PagePreview
-                  page="uebersicht"
-                  params={{ ...address.params, tag: day === today ? undefined : day }}
-                >
-                  <TodayScreen />
-                </PagePreview>
-              ))
+            ? {
+                ...tabSwipe(overviewSwipeDays(shown), shown, show, (day) => (
+                  <PagePreview
+                    page="uebersicht"
+                    params={{ ...address.params, tag: day === today ? undefined : day }}
+                  >
+                    <TodayScreen />
+                  </PagePreview>
+                )),
+                onCommit: (steps) =>
+                  arrival.set(shown, steps === 0 ? undefined : addDays(shown, steps)),
+              }
             : undefined
         }
       >
@@ -242,14 +282,16 @@ export function TodayScreen() {
           </Row>
         )}
         {isPhone ? null : dayStrip}
-        {prep}
-        <TodayTrips shown={shown} />
-        {meals}
-        {chores}
-        <TodayShopping preview={!isPhone} />
-        <TodayPacking shown={shown} />
-        {/* Rating is aftercare: below the day's chores (spec 0057, REQ-001). */}
-        {recap}
+        <SwapFade swapKey={shown} fade={stripSwiped === shown}>
+          {prep}
+          <TodayTrips shown={shown} />
+          {meals}
+          {chores}
+          <TodayShopping preview={!isPhone} />
+          <TodayPacking shown={shown} />
+          {/* Rating is aftercare: below the day's chores (spec 0057, REQ-001). */}
+          {recap}
+        </SwapFade>
         <TripWindowHost page="uebersicht" />
         {addSheet}
       </Screen>

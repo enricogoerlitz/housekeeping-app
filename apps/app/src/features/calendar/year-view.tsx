@@ -78,8 +78,8 @@ export interface YearViewProps {
   /** Phones and tablets: the month put under the tabs whenever `scrollRequest` changes (REQ-004). */
   scrollMonth: ISODate;
   scrollRequest: number;
-  /** A year reached by swiping stays at the page's scroll position (spec 0034, REQ-013). */
-  keepScroll: boolean;
+  /** A year reached by swiping starts at its January, at the top of the page (spec 0089, REQ-005). */
+  swiped: boolean;
 }
 
 const ROW_GAP = 14;
@@ -121,7 +121,7 @@ export function YearView(props: YearViewProps) {
     period: year,
     target: startOfMonth(props.scrollMonth),
     first: months[0] ?? props.scrollMonth,
-    keep: props.keepScroll,
+    swiped: props.swiped,
   });
 
   return (

@@ -26,8 +26,10 @@ export function keyboardRevealScrollTop(input: {
   maxScrollTop: number;
   /** The next text field in the same area, if any. */
   next?: Band;
+  /** The text field before it in the same area, if any (spec 0091, REQ-006). */
+  previous?: Band;
 }): number | null {
-  const { field, area, visible, scrollTop, next: following } = input;
+  const { field, area, visible, scrollTop, next: following, previous } = input;
   const top = Math.max(area.top, visible.top) + REVEAL_MARGIN;
   const bottom = Math.min(area.bottom, visible.bottom) - REVEAL_MARGIN;
   if (bottom <= top) return null;
@@ -38,12 +40,24 @@ export function keyboardRevealScrollTop(input: {
     ? following.top + Math.min(NEXT_PEEK, following.bottom - following.top) - bottom
     : 0;
   const nextNeed = need > 0 && need <= field.top - top ? need : 0;
-  if (inView && nextNeed === 0) return null;
+  // Spec 0091, U-42: iOS lets ˄ reach the previous field only if its last 44 px are in view; the
+  // furthest the area may move up for that (< 0: it has to come down).
+  const previousMost = previous
+    ? previous.bottom - Math.min(NEXT_PEEK, previous.bottom - previous.top) - top
+    : Number.POSITIVE_INFINITY;
+  if (inView && nextNeed === 0 && previousMost >= 0) return null;
   const height = field.bottom - field.top;
   const room = bottom - top;
   const target = height >= room ? top : top + (room - height) / 3;
   let delta = inView ? 0 : field.top - target;
   if (nextNeed > 0 && nextNeed > delta) delta = nextNeed;
+  // Only as far as the field itself, and the next one, stay in view (AC-013); a previous field too
+  // far above to show along with them is left out, as a next one too far below.
+  if (delta > previousMost) {
+    const fieldLeast = height >= room ? field.top - top : field.bottom - bottom;
+    const least = nextNeed > 0 ? Math.max(fieldLeast, nextNeed) : fieldLeast;
+    if (previousMost >= least) delta = previousMost;
+  }
   const next = Math.round(
     Math.min(Math.max(0, input.maxScrollTop), Math.max(0, scrollTop + delta)),
   );

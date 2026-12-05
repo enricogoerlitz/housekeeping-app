@@ -92,6 +92,46 @@ describe('keyboardRevealScrollTop (spec 0044, REQ-004)', () => {
       );
     });
   });
+
+  describe('spec 0091: the previous field peeks in too, so iOS lets ˄ reach it (U-42)', () => {
+    it('AC-012: a field at the top of the visible part comes down until the previous one shows its last 44 px', () => {
+      // Previous 40–120: its last 44 px start at 76, 40 px above the visible part (116).
+      expect(keyboardRevealScrollTop({ ...base, field: field(130), previous: field(40, 80) })).toBe(
+        500 - 40,
+      );
+    });
+
+    it('AC-012: a field coming into the upper third keeps the previous one in view as it is', () => {
+      expect(
+        keyboardRevealScrollTop({ ...base, field: field(700), previous: field(600, 80) }),
+      ).toBe(500 + 700 - 212);
+    });
+
+    it('AC-013: the field itself comes first when the previous one does not fit with it', () => {
+      // A field 300 high needs to move at least 452 px to be in view; the previous one would
+      // allow 430: it is left out, the field comes into the upper third as without it.
+      expect(
+        keyboardRevealScrollTop({ ...base, field: field(600, 300), previous: field(500, 90) }),
+      ).toBe(Math.round(500 + 600 - (116 + 32 / 3)));
+    });
+
+    it('AC-013: a previous field far above is left out, the field comes into the upper third', () => {
+      expect(
+        keyboardRevealScrollTop({ ...base, field: field(900), previous: field(200, 44) }),
+      ).toBe(500 + 900 - 212);
+    });
+
+    it('AC-013: the next field comes before the previous one', () => {
+      expect(
+        keyboardRevealScrollTop({
+          ...base,
+          field: field(300),
+          next: field(520),
+          previous: field(150, 100),
+        }),
+      ).toBe(500 + 116);
+    });
+  });
 });
 
 describe('sheetOnKeyboard (spec 0073, AC-032)', () => {

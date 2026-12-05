@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -42,6 +43,7 @@ import { scrollableNode, useTopScroller } from './scroll-top';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
+import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
 import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from './theme-context';
@@ -180,6 +182,13 @@ export function useStickyTop(): number {
  */
 export const AsideInsetContext = createContext<((height: number) => void) | undefined>(undefined);
 
+/** The height of a view as the browser lays it out now; undefined off the web or unmeasured. */
+function domHeight(node: unknown): number | undefined {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return undefined;
+  const height = node.getBoundingClientRect().height;
+  return height > 0 ? height : undefined;
+}
+
 /** The scroll of a neighbour tab drawn during a swipe moves nothing on the page. */
 function ignoreScroll(_y: number) {
   'worklet';
@@ -262,7 +271,7 @@ export function Screen(props: ScreenProps) {
   const preview = useContext(TabPreviewContext);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { isPhone, height } = useBreakpoint();
+  const { isPhone, height, width: windowWidth } = useBreakpoint();
   const fill = pageFill(theme, height);
   const gutter = isPhone ? theme.shape.gutter : WIDE_GUTTER;
   const inner: ViewStyle = {
@@ -314,6 +323,19 @@ export function Screen(props: ScreenProps) {
   // photo stood empty for a few frames (spec 0056, AC-038).
   const [swipeArea, setSwipeArea] = useState(props.tabSwipe !== undefined);
   if (props.tabSwipe && !swipeArea) setSwipeArea(true);
+  // Spec 0089, REQ-004: where the swipe goes once the finger let go, for the shown tab `key`; and
+  // the content's place, which the view tabs' line follows with the finger.
+  const swipeKey = props.tabSwipe ? (props.tabSwipe.key ?? props.tabSwipe.index) : undefined;
+  const [committed, setCommitted] = useState<{ key: unknown; step: number }>();
+  const ahead = committed && committed.key === swipeKey ? committed.step : 0;
+  const swipeOffset = useSharedValue(0);
+  const swipeWidth = useSharedValue(windowWidth);
+  const swipeIndex = useSharedValue(props.tabSwipe?.index ?? 0);
+  const [swipeMotion] = useState(() => ({
+    offset: swipeOffset,
+    width: swipeWidth,
+    index: swipeIndex,
+  }));
 
   const scrollY = useSharedValue(0);
   const isCollapsed = useSharedValue(false);
@@ -437,6 +459,11 @@ export function Screen(props: ScreenProps) {
     if (!view) return;
     view.scrollTo({ y: 0, animated: false });
     scrollY.set(0);
+    glideHome();
+  };
+  // Spec 0089, REQ-003: from the moment the finger lets go, not only once the new tab shows, so the
+  // header comes down beside the content gliding in instead of after it.
+  const glideHome = () => {
     const moved = shift.get() > 0 || toolbarShift.get() > 0;
     if (!moved || reduced) {
       shift.set(0);
@@ -452,6 +479,10 @@ export function Screen(props: ScreenProps) {
     setLabel(false);
     isCollapsed.set(false);
     setCollapsed(false);
+  };
+  const onSwipeCommit = (step: number) => {
+    setCommitted({ key: swipeKey, step });
+    if (step !== 0 && scrollView.current) glideHome();
   };
   useLayoutEffect(() => {
     if (!gliding) return;
@@ -481,6 +512,15 @@ export function Screen(props: ScreenProps) {
   // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them.
   const tabsScroll = useHeaderScroll(overlay && !preview);
   const toolbarScroll = useHeaderScroll(overlay && !preview);
+  // Spec 0089: the toolbar is also measured before the first frame (`toolbarNode`).
+  const toolbarNode = useRef<HostInstance>(null);
+  const toolbarRef = useCallback(
+    (node: HostInstance | null) => {
+      toolbarNode.current = node;
+      toolbarScroll?.(node);
+    },
+    [toolbarScroll],
+  );
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -toolbarShift.get() }],
   }));
@@ -504,6 +544,29 @@ export function Screen(props: ScreenProps) {
     },
     onTitle: (top: number, height: number) => labelAt.set(compactTitleAt(top, height)),
   }));
+  // Spec 0089, REQ-007: in the browser `onLayout` reports only after the first frame was painted,
+  // which showed the page empty under its header (or the toolbar hidden behind it) for a frame.
+  // Header and toolbar are measured before that paint instead; `onLayout` keeps them current.
+  useLayoutEffect(() => {
+    if (!overlay || preview) return;
+    const chromeHeight = domHeight(chromeNode.current);
+    if (chromeHeight !== undefined) {
+      setChrome((previous) =>
+        previous.now === chromeHeight
+          ? previous
+          : compact
+            ? { ...previous, now: chromeHeight, compact: chromeHeight }
+            : { ...previous, now: chromeHeight, expanded: chromeHeight },
+      );
+    }
+    const toolbarHeight = domHeight(toolbarNode.current);
+    if (toolbarHeight !== undefined) {
+      toolbarMax.set(toolbarHeight);
+      setToolbarHeight(toolbarHeight);
+    }
+    // Once, when the page mounts; its later sizes come through `onLayout`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured once on mount, later sizes come via onLayout
+  }, []);
   const onToolbarLayout = (event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height;
     toolbarMax.set(height);
@@ -621,10 +684,18 @@ export function Screen(props: ScreenProps) {
       </AreaToneContext.Provider>
     );
   }
+  // Spec 0089: header, tabs and toolbar learn the swipe's target and follow its content.
+  const motion = props.tabSwipe ? { ...swipeMotion, count: props.tabSwipe.count } : undefined;
+  const followSwipe = (node: ReactNode) => (
+    <TabSwipeMotionContext.Provider value={motion}>
+      <TabArrivalContext.Provider value={ahead}>{node}</TabArrivalContext.Provider>
+    </TabSwipeMotionContext.Provider>
+  );
   const toolbar =
     overlay && props.toolbar ? (
       <Animated.View
-        ref={toolbarScroll}
+        ref={toolbarRef}
+        testID="screen-toolbar"
         onLayout={onToolbarLayout}
         style={[
           {
@@ -641,7 +712,7 @@ export function Screen(props: ScreenProps) {
           gliding ? GLIDE : null,
         ]}
       >
-        <View style={inner}>{props.toolbar}</View>
+        <View style={inner}>{followSwipe(props.toolbar)}</View>
       </Animated.View>
     ) : null;
   const body = swipeArea ? (
@@ -658,6 +729,8 @@ export function Screen(props: ScreenProps) {
       }}
       over={toolbarSwipes ? toolbar : undefined}
       onArrive={arriveAtTop}
+      onCommit={onSwipeCommit}
+      motion={swipeMotion}
       chrome={
         chrome.expanded === undefined
           ? undefined
@@ -695,7 +768,7 @@ export function Screen(props: ScreenProps) {
     >
       {/* Phones: where the big part slid away, the toolbar below takes the taps. */}
       <View style={inner} pointerEvents={overlay ? 'box-none' : 'auto'}>
-        {props.header}
+        {followSwipe(props.header)}
       </View>
     </ScreenChromeContext.Provider>
   ) : null;
@@ -711,10 +784,10 @@ export function Screen(props: ScreenProps) {
           gliding ? GLIDE : null,
         ]}
       >
-        {props.tabs}
+        {followSwipe(props.tabs)}
       </Animated.View>
     ) : (
-      <View style={inner}>{props.tabs}</View>
+      <View style={inner}>{followSwipe(props.tabs)}</View>
     )
   ) : null;
   const aside = props.aside ? (
@@ -1262,7 +1335,8 @@ export function TabBar(props: TabBarProps) {
   // While typing the tab bar gives its room to the page (spec 0032, AC-001).
   const keyboard = useKeyboard();
   const c = theme.colors;
-  if (keyboard.open) return null;
+  // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
+  if (keyboard.open && !keyboard.expected) return null;
   return (
     <View
       accessibilityRole="tablist"

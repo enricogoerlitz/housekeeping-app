@@ -174,7 +174,10 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
     // The scene's name, for the copy of the page left (spec 0088) and for tests.
     <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
       <View style={{ flex: 1 }}>{props.children}</View>
-      {!keyboard.open && !covers ? <View style={{ height: TAB_BAR_HEIGHT + bottom }} /> : null}
+      {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. */}
+      {(!keyboard.open || keyboard.expected) && !covers ? (
+        <View style={{ height: TAB_BAR_HEIGHT + bottom }} />
+      ) : null}
       {barLeaves && shownBar ? (
         <View
           pointerEvents="none"
@@ -244,7 +247,10 @@ function Navigation(props: BottomTabBarProps) {
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {/* On the list the assistant entry sits in the input bar, so the thumb zone stays free. */}
       {/* A panel at the bottom (the day window) hides it, so it covers none of its controls. */}
-      {features.ai && activeKey !== 'liste' && !assistant.buttonHidden && !keyboard.open ? (
+      {features.ai &&
+      activeKey !== 'liste' &&
+      !assistant.buttonHidden &&
+      (!keyboard.open || keyboard.expected) ? (
         <Fab
           icon="sparkles"
           label="Assistent"
