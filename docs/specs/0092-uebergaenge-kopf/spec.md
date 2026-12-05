@@ -121,13 +121,58 @@ U-39, stellt Spec 0030, AC-002/AC-003 am Handy wieder her. Offline: offline voll
 - AC-016: Angenommen der Kalender am Handy in der Woche · Wenn ich 200 pt scrolle · Dann steht der
   Kopf des ersten Tages ganz sichtbar unter der Wochenzeile
 
+### Runde 2 (Review 2 vom 05.12.2026, `tmp/ux-review-2/REVIEW.md`)
+
+**REQ-008 — Nahe dem Anfang rastet die Seite, nicht die Leiste.** Ruht das Scrollen nach unten,
+während die Werkzeugleiste zum Teil unter der Kopfleiste steht und die Seite noch nicht so weit
+gescrollt ist, dass die Leiste ganz weg sein kann, scrollt die Seite weich weiter, bis die Leiste ganz
+darunter ist; die Leiste fährt nie gegen die Scrollrichtung heraus und verdeckt keinen Inhalt.
+Reicht die Seite nicht so weit, bleibt alles stehen. Quelle: N-06, Rest von U-25. Offline: offline
+vollständig.
+
+- AC-017: Angenommen die Übersicht am Handy oben · Wenn ich 100 pt nach unten scrolle und loslasse ·
+  Dann scrollt die Seite weiter, bis die Tagesleiste ganz unter der Kopfleiste ist Und sie kommt
+  nicht zurück
+- AC-018: Angenommen eine Seite, die nicht so weit scrollen kann · Wenn das Scrollen ruht · Dann
+  bewegt sich nichts
+
+**REQ-009 — Tipp auf einen Tag: der Kopf gleitet sichtbar.** Beim Tagwechsel per Tipp bei gescrollter
+Seite (REQ-004) beginnt das Gleiten von großem Titel und Werkzeugleiste mit dem Bild, das den neuen
+Tag zeigt, und läuft wie beim Wischen über rund 300 ms, statt im ersten Bild den größten Teil des
+Wegs zu springen. Quelle: N-14, Rest von U-20. Offline: offline vollständig.
+
+- AC-019: Angenommen die Übersicht ist gescrollt, die Tagesleiste sichtbar · Wenn ich auf einen
+  anderen Tag tippe · Dann steht der Inhalt sofort oben Und Titel und Tagesleiste beginnen erst im
+  nächsten Bild zu gleiten
+
+**REQ-010 — Kein gedrückter Tag beim Ziehen.** Beginnt ein Ziehen auf einem Tag der Tagesleiste (oder
+einem anderen Knopf in Tabs und Werkzeugleiste) die Seite zu scrollen, verschwindet die
+Gedrückt-Anzeige wie in iOS; beim Loslassen passiert nichts. Quelle: N-21. Offline: offline
+vollständig.
+
+- AC-020: Angenommen ich lege den Finger auf „Mo 7“, bis er gedrückt wirkt · Wenn ich senkrecht
+  ziehe · Dann ist der Tag nicht mehr gedrückt, die Seite scrollt Und beim Loslassen wechselt der Tag
+  nicht
+
+**REQ-011 — Gummiband auch an Tagesleiste und Tabs.** Zieht man oben auf Tagesleiste, Tabs oder
+Suchzeile nach unten, geben Inhalt, großer Titel und Werkzeugleiste gemeinsam nach, immer weniger,
+je weiter man zieht (Gummiband von iOS), und federn beim Loslassen ohne Überschwingen zurück; zieht
+man zurück nach oben, löst sich erst der Zug, dann scrollt die Seite. Quelle: N-22 (ersetzt den
+Satz „ohne Gummiband“ in Entscheidung 1). Offline: offline vollständig.
+
+- AC-021: Angenommen die Übersicht am Handy oben · Wenn ich auf der Tagesleiste 160 pt nach unten
+  ziehe · Dann stehen Datum und Inhalt gleich weit (mehr als 30 pt) tiefer, die Seite bleibt bei 0
+  Und nach dem Loslassen stehen sie wieder an ihrem Platz
+- AC-022: Angenommen ich habe oben nach unten gezogen · Wenn ich weiter nach oben ziehe · Dann löst
+  sich erst der Zug Und dann scrollt die Seite
+
 ## Entscheidungen
 
 1. Ziehen am Kopf (REQ-002) läuft über die Seite selbst: Der große Titel nimmt keine Berührung an
    (darunter liegt der Scrollbereich), Tabs und Werkzeugleiste reichen ein senkrechtes Ziehen an den
    Scrollbereich weiter und laufen mit dem iOS-Abklingen (0,998 je ms) aus. Weitergereicht wird nur,
    solange der Browser das Ziehen nicht selbst scrollt (abbrechbares `touchmove`), so scrollt nichts
-   doppelt. Oben am Anfang endet das Weiterreichen ohne Gummiband.
+   doppelt. Oben am Anfang gibt die Seite seit Runde 2 nach wie ein Gummiband (REQ-011).
 2. Ein Tagwechsel per Tipp beginnt oben wie das Wischen (REQ-004) statt an der Stelle zu bleiben: Der
    neue Tag ist meist kürzer, der Browser hätte die Stelle ohnehin verschoben (die Ursache von U-20),
    und Wischen und Tippen verhalten sich so gleich. `Screen` erhält dafür `topKey`.
@@ -147,6 +192,18 @@ U-39, stellt Spec 0030, AC-002/AC-003 am Handy wieder her. Offline: offline voll
 6. Ändert Spec 0086 nicht in ihren AC; ergänzt REQ-002 (Gummiband, Einrasten) und REQ-005 (Herz und
    ✨ blenden wie der Titel). Spec 0086, Entscheidung 8 bleibt: die Werkzeugleiste kann bei schnellem
    Scrollen ein Bild hinter dem Inhalt liegen.
+7. Runde 2, REQ-008: statt der Leiste rastet nahe dem Anfang die Scrollposition (weiches Scrollen
+   bis die Leiste weg ist), wie große Titel in iOS bündig einrasten; nach oben bleibt es beim
+   Herausfahren der Leiste, das folgt dem Finger. Ersetzt in REQ-005 „nahe dem Seitenanfang immer
+   ganz heraus“.
+8. Runde 2, REQ-009: das Gleiten startet ein Bild nach dem Wechsel (`requestAnimationFrame`): im
+   selben Takt wie das Rendern des neuen Tags gestartet, war der CSS-Übergang beim ersten sichtbaren
+   Bild schon zu 80 % durch. Das Wischen (Spec 0089) bleibt unberührt.
+9. Runde 2, REQ-010: die Gedrückt-Anzeige endet über ein `touchcancel` an das berührte Element, das
+   die Responder von React Native Web wie einen echten Abbruch behandeln (ohne den Finger in
+   `touches`, sonst meldet ihr Verlauf einen Fehler). Keine verzögerte Anzeige für alle Knöpfe.
+10. Runde 2, REQ-011: Zug und Rückfedern hängen an einem gemeinsamen Wert für Inhalt, großen Teil und
+    Werkzeugleiste; zurück federt eine Feder ohne Überschwingen (400 ms, Dämpfung 1).
 
 ## Daten
 
@@ -165,6 +222,12 @@ Keine Schemaänderung. `SyncState` erhält das Feld `loading` (nur im Speicher).
 - [x] 7. iPhone-Simulator hell, dunkel, „Bewegung reduzieren“: Aufnahmen vorher/nachher unter
       `tmp/0092/`
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] R2-1. `toolbarSnap` rastet nahe dem Anfang die Seite (AC-017, AC-018)
+- [x] R2-2. Tipp auf Tag: Gleiten ein Bild später (AC-019)
+- [x] R2-3. `touchcancel` beim Erkennen des senkrechten Ziehens (AC-020)
+- [x] R2-4. Gummiband an Tabs und Werkzeugleiste (`rubberBand`, `HeaderPull`) (AC-021, AC-022)
+- [x] R2-5. e2e 0092 um AC-017, AC-021 ergänzt; 0086, 0087, 0089, 0092 einzeln grün; Simulator
+      vorher/nachher unter `tmp/0092/r2/`
 
 ## Nachweis
 
@@ -187,3 +250,18 @@ Keine Schemaänderung. `SyncState` erhält das Feld `loading` (nur im Speicher).
   Tipp auf Mo bei gescrollter Seite: Inhalt oben, Kopf gleitet (`after-u20-tap.mp4`, reduziert ohne
   Gleiten und ohne Unschärfe `after-reduced-u20.mp4`); Herz und ✨ verschwimmen mit dem Titel
   (`after-u38c.mp4`); Kalender: „SA 5. DEZ Heute“ bleibt unter der Wochenzeile (`a13-14.png`).
+
+Runde 2:
+
+- Unit rot gezeigt, dann grün: `header-motion.test.ts` (AC-017, AC-018), `header-drag.test.ts`
+  (`rubberBand` fehlte), `header-scroll.test.tsx` (AC-020–AC-022; dazu ein Test mit einem echten
+  `Pressable`, der mit `touches` des Fingers im Abbruch rot war: „Cannot find single active touch.“),
+  `shell.test.tsx` (AC-017, AC-019, AC-021).
+- e2e: die neuen Fälle AC-017 und AC-021 gegen den Stand von `develop` rot (Seite blieb bei 100,
+  Datum bewegte sich nicht), mit Umsetzung grün; einzeln grün (eigener Port 8106, `E2E_SKIP_RESET`):
+  `rundgang-uebergaenge-kopf-0092` 11/11, `-uebersicht-kopf-0086` 5/5, `-erleben-wischen-0087` 4/4,
+  `-uebergaenge-wischen-0089` 13/13.
+- iPhone-Simulator, vorher/nachher unter `tmp/0092/r2/` (lokal): N-06 (`cmp-n06-end.png`: vorher
+  Tagesleiste über „Kichererbsen…“, nachher Seite bündig weiter), N-14 (`after-n14b.mp4`: Gleiten
+  über ~8 Bilder statt Sprung), N-21 (`cmp-n21-crop.png`: „7“ nicht mehr abgeblendet), N-22
+  (`cmp-n22.png`: vorher starr, nachher geben Datum, Leiste und Inhalt nach und federn zurück).
