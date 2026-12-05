@@ -1,5 +1,13 @@
 import { useTabPreview } from '@housekeeping/ui';
-import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { Platform, type HostInstance } from 'react-native';
 
 // Phones and scrolling tablets open week and year at today (spec 0021, REQ-004): the page scrolls
@@ -26,11 +34,18 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
 function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boolean): void {
   if (Platform.OS !== 'web' || !isElement(node)) return;
   const scroller = scrollerOf(node);
-  if (toTop) scroller?.scrollTo({ top: 0 });
-  else if (!own) node.scrollIntoView({ block: 'start', inline: 'nearest' });
+  // `instant`: a scroll area of react-native-web scrolls smoothly by default, which drew the new
+  // period at the old place first and then slid it up (spec 0089, REQ-005).
+  if (toTop) scroller?.scrollTo({ top: 0, behavior: 'instant' });
+  else if (!own && !scroller) node.scrollIntoView({ block: 'start', inline: 'nearest' });
   else if (scroller) {
-    const shift = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    scroller.scrollTop += shift;
+    // On phones header and tabs lie over the top of the scroll area, which keeps that much room
+    // above its content: the node goes right below them. Measured before the first frame since
+    // spec 0089, so the room is there from the start.
+    const content = scroller.firstElementChild;
+    const room = content ? Number.parseFloat(getComputedStyle(content).paddingTop) || 0 : 0;
+    const shift = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - room;
+    scroller.scrollTo({ top: scroller.scrollTop + shift, behavior: 'instant' });
   }
 }
 
@@ -41,12 +56,21 @@ function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boole
 export const PeriodPreviewContext = createContext(false);
 
 /**
+ * How far the page around `node` is scrolled. The neighbouring period drawn beside the grid
+ * moves down by as much, so it stands where it will stand at the top of the page (spec 0089).
+ */
+export function pageScrollTop(node: unknown): number {
+  if (Platform.OS !== 'web' || !isElement(node)) return 0;
+  return scrollerOf(node)?.scrollTop ?? 0;
+}
+
+/**
  * Nodes by key and a scroll to `target` on mount and whenever `request` or `period` changes: the
  * first key means the start of the page. `request` changes on a change of view, paging and
  * „Heute“; the address may follow a moment later, so the shown `period` counts too. Choosing a
- * day changes neither, so the year stays where it is while the day window opens. `keep`: a
- * period reached by swiping stays at the page's scroll position, where it stood beside the grid
- * (spec 0034, REQ-013).
+ * day changes neither, so the year stays where it is while the day window opens. `swiped`: a
+ * period reached by swiping starts at the top of the page, where its neighbour was drawn beside
+ * the grid, before the first frame shows it (spec 0089, REQ-005).
  */
 export function useScrollTo<K>(options: {
   enabled: boolean;
@@ -54,15 +78,20 @@ export function useScrollTo<K>(options: {
   period: string;
   target: K;
   first: K;
-  keep: boolean;
+  swiped: boolean;
 }): (key: K, node: HostInstance | null) => void {
   const nodes = useRef(new Map<K, HostInstance>());
   const preview = useTabPreview();
   const beside = useContext(PeriodPreviewContext);
   const scroll = useEffectEvent(() => {
-    if (!options.enabled || options.keep || beside) return;
+    if (!options.enabled || options.swiped || beside) return;
     scrollPageTo(nodes.current.get(options.target), options.target === options.first, preview);
   });
+  const toTop = useEffectEvent(() => {
+    if (!options.enabled || !options.swiped || beside) return;
+    scrollPageTo(nodes.current.get(options.first), true, preview);
+  });
+  useLayoutEffect(() => toTop(), [options.period, options.swiped]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => scroll());
     return () => cancelAnimationFrame(frame);

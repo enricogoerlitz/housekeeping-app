@@ -208,14 +208,28 @@ describe('RowTransition', () => {
     return { exiting: row.dataset.exiting, layout: row.dataset.layout };
   };
 
-  it('a leaving row fades out and the rows below move up', () => {
+  it('spec 0089, AC-020: a leaving row fades out and the rows below, there for a while, move up', () => {
+    vi.useFakeTimers();
     render(<Screen />);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(motion()).toEqual({ exiting: 'fade', layout: 'move' });
   });
 
+  it('spec 0089, AC-019: a row that just appeared does not glide to its place while the page builds up', () => {
+    vi.useFakeTimers();
+    render(<Screen />);
+    expect(motion()).toEqual({ exiting: 'fade', layout: 'none' });
+  });
+
   it('AC-030: with reduced motion it only fades', () => {
+    vi.useFakeTimers();
     reducedMotion.value = true;
     render(<Screen />);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(motion()).toEqual({ exiting: 'fade', layout: 'none' });
   });
 });
