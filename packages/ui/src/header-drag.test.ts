@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GLIDE_STOP, dragAxis, glide, releaseVelocity } from './header-drag';
+import { GLIDE_STOP, dragAxis, glide, releaseVelocity, rubberBand } from './header-drag';
 
 describe('dragAxis (spec 0092, REQ-002)', () => {
   it('undecided within the slop, so a tap stays a tap', () => {
@@ -74,5 +74,18 @@ describe('glide (spec 0092, REQ-002)', () => {
 
   it('upwards the same, with the sign', () => {
     expect(glide(-1, 10).distance).toBeCloseTo(-glide(1, 10).distance, 9);
+  });
+});
+
+describe('rubberBand (spec 0092, REQ-011)', () => {
+  it('AC-021: pulled past the top the page follows less the further it goes, like iOS', () => {
+    expect(rubberBand(0, 844)).toBe(0);
+    const small = rubberBand(20, 844);
+    const big = rubberBand(200, 844);
+    expect(small).toBeGreaterThan(10);
+    expect(small).toBeLessThan(20);
+    expect(big).toBeLessThan(200 * 0.55);
+    expect(big - rubberBand(180, 844)).toBeLessThan(small);
+    expect(rubberBand(5000, 844)).toBeLessThan(844);
   });
 });
