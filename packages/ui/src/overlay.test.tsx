@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useContext } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { reducedMotion } from '../test/mocks/reanimated';
+import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { safeArea } from '../test/mocks/safe-area';
 import { keyboard } from '../test/setup';
 import { Button, TextField } from './controls';
@@ -210,7 +210,7 @@ describe('Sheet leaving with its page (spec 0029, REQ-001)', () => {
   const exitCopy = () => document.body.querySelector('[data-sheet-exit]');
 
   it('removed while open: an inert copy fades out over it and then goes', async () => {
-    vi.useFakeTimers();
+    heldAnimations.on = true;
     try {
       const { unmount } = render(
         <Sheet visible onClose={() => undefined} title="Einplanen" size="m" testID="sheet">
@@ -227,12 +227,11 @@ describe('Sheet leaving with its page (spec 0029, REQ-001)', () => {
       // Not a window any more: Escape and focus traps look for [aria-modal].
       expect(copy?.querySelector('[aria-modal]')).toBeNull();
       expect(copy?.querySelector('[role="dialog"]')).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(400);
-      });
+      // Spec 0090: it goes once its glide has played (glide.ts).
+      act(() => finishAnimations());
       expect(exitCopy()).toBeNull();
     } finally {
-      vi.useRealTimers();
+      heldAnimations.on = false;
     }
   });
 
@@ -242,15 +241,7 @@ describe('Sheet leaving with its page (spec 0029, REQ-001)', () => {
         <Text>Inhalt</Text>
       </Sheet>,
     );
-    const frames: Keyframe[][] = [];
-    // jsdom has no Web Animations: a stand-in records what the copy asks for.
-    Object.defineProperty(HTMLElement.prototype, 'animate', {
-      configurable: true,
-      value(keyframes: Keyframe[]) {
-        frames.push(keyframes);
-        return {} as Animation;
-      },
-    });
+    heldAnimations.on = true;
     // The window 372 high, on a keyboard: from 12 to 384 of a screen 714 high.
     const panel = screen.getByTestId('sheet');
     Object.defineProperty(document.documentElement, 'clientHeight', {
@@ -274,10 +265,12 @@ describe('Sheet leaving with its page (spec 0029, REQ-001)', () => {
     try {
       unmount();
       await Promise.resolve();
-      const slide = frames.find((keyframes) => String(keyframes[1]?.transform).includes('px'));
-      expect(String(slide?.[1]?.transform)).toMatch(/ translateY\(702px\)$/);
+      // The glide stand-in jumped to its end: where the copy's flight ends.
+      const copyPanel = exitCopy()?.querySelector<HTMLElement>('[data-sheet-part="panel"]');
+      expect(copyPanel?.style.transform).toMatch(/translateY\(702px\)$/);
     } finally {
-      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+      heldAnimations.on = false;
+      heldAnimations.pending.length = 0;
       rect.mockRestore();
       Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
       Reflect.deleteProperty(document.documentElement, 'clientHeight');

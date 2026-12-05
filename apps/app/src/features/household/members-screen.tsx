@@ -10,6 +10,7 @@ import {
   Section,
   Stack,
   Text,
+  afterSheetLeaves,
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
@@ -141,9 +142,17 @@ export function HouseholdList(props: { testIDPrefix?: string; onSwitched?: () =>
             }
             onPress={() => {
               if (active) return;
-              switchHousehold(data.household.id);
-              toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
-              props.onSwitched?.();
+              const switchNow = () => {
+                switchHousehold(data.household.id);
+                toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
+              };
+              if (!props.onSwitched) {
+                switchNow();
+                return;
+              }
+              // In a window: the page behind changes once the window is gone (spec 0090, REQ-010).
+              props.onSwitched();
+              afterSheetLeaves(switchNow);
             }}
             testID={`${prefix}-${data.household.id}`}
           />

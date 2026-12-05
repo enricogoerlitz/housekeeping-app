@@ -118,6 +118,8 @@ function useChoreDetail(props: ChoreDetailProps): {
   body: ReactNode;
   footer?: ReactNode;
   actions?: SheetActions;
+  /** 1 while the form shows (spec 0090, REQ-008). */
+  step: number;
 } {
   const { chore } = props;
   const router = useRouter();
@@ -184,6 +186,7 @@ function useChoreDetail(props: ChoreDetailProps): {
 
   if (editing) {
     return {
+      step: 1,
       title: 'Aufgabe bearbeiten',
       body: (
         <ChoreFormFields
@@ -248,6 +251,7 @@ function useChoreDetail(props: ChoreDetailProps): {
   const notice = choreNoticeLabel(chore.noticeDaysBefore);
 
   return {
+    step: 0,
     title: chore.title,
     body: (
       <Stack gap={16}>
@@ -433,6 +437,7 @@ export function ChoreSheet(props: ChoreDetailProps) {
       title={detail.title}
       footer={detail.footer}
       actions={detail.actions}
+      step={detail.step}
       testID="chore-sheet"
       size="m"
     >

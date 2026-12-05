@@ -144,10 +144,10 @@ kleiner, nicht erst ganz leer. Quelle: U-45. Offline: offline vollständig.
    Safari die Seite bei wechselnder Tastaturart, im Simulator gemessen `offsetTop` 22 und 141 für
    ~30 ms). Name → ˅ → „Google Maps Link“ zeigt deshalb weiter Großbuchstaben; angetippt stimmt es.
    Bewusst so gelassen.
-7. OFFEN (U-27): Ein im Tipp geöffnetes Blatt wartet weiter auf die gemeldete Tastatur (Spec 0044,
-   AC-024) und gleitet dann; im Simulator ist die Einfahrt dabei nicht zu sehen (Hauptthread
-   ausgelastet, die Einfahrt läuft in JavaScript). Abhilfe wäre eine Einfahrt im Compositor (CSS
-   oder Web Animations) — das gehört zur Einfahrt des Blatts, Spec 0090. Am echten iPhone prüfen.
+7. U-27: Ein im Tipp geöffnetes Blatt wartet weiter auf die gemeldete Tastatur (Spec 0044,
+   AC-024) und gleitet dann. Die Einfahrt lief in JavaScript und stand still, während iOS die
+   Tastatur brachte; sie läuft jetzt im Compositor (Web Animations), siehe Spec 0090, REQ-014.
+   Am echten iPhone prüfen.
 8. **Verdeckter Rand und ˅** (REQ-005): Wo zwischen Kopf und Tastatur nicht Feld und nächstes Feld
    Platz haben (Rezept bearbeiten: „Zeit“ → Gerichtart, Küche → Schlagworte), bleibt ˅ grau, statt
    das Feld unter den Kopf zu schieben (wie Spec 0044, Entscheidung 10).
@@ -201,7 +201,7 @@ build:web`. e2e einzeln mit `E2E_SKIP_RESET=1`: `rundgang-uebergaenge-tastatur-0
     Link“ angetippt klein (über ˅ weiter groß, Entscheidung 6).
   - U-24: Lupe bleibt gleich groß. U-28: Agent-Feld steigt mit der Tastatur. U-29: Zutaten und
     Schlagworte stehen schon da, während die Tastatur sinkt.
-  - U-27: unverändert (Entscheidung 7).
+  - U-27: behoben in Spec 0090, REQ-014 (Entscheidung 7).
 - Offen für das echte iPhone: Gefühl von Blatt und Tastatur zusammen (der Simulator meldet die
   Tastatur spät), ein Bild ohne Feldtext beim Fokus (Schutz vor Safaris Schieben), installierte
   PWA.

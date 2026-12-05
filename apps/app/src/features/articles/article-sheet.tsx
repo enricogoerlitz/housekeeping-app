@@ -138,6 +138,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
    */
   actions?: SheetActions;
   windowFooter?: ReactNode;
+  /** 0 the article, 1 a step in it (spec 0090, REQ-008). */
+  step: number;
 } {
   const articles = useArticles();
   const areas = useAreas();
@@ -180,7 +182,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     setError(undefined);
   }
 
-  if (!article) return { title: EDIT_TITLE, body: null, footer: null };
+  if (!article) return { step: 0, title: EDIT_TITLE, body: null, footer: null };
 
   const write = (action: () => void): boolean => {
     try {
@@ -255,8 +257,16 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
   const rule: RuleChoice = article.defaultShoppingRule ?? 'unset';
 
+  // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
+  const stepBack: SheetAction = {
+    label: 'Zurück',
+    icon: 'chevron-left',
+    onPress: () => setStep('main'),
+    testID: 'article-step-back',
+  };
   if (step === 'area') {
     return {
+      step: 1,
       title: `Bereich für ${article.name}`,
       body: (
         <AreaPicker
@@ -275,19 +285,16 @@ export function useArticleEditor(props: ArticleEditorProps): {
           testID="article-step-back"
         />
       ),
+      actions: { cancel: stepBack },
     };
   }
   if (step === 'recurring') {
-    const back: SheetAction = {
-      label: 'Zurück',
-      icon: 'chevron-left',
-      onPress: () => setStep('main'),
-      testID: 'article-step-back',
-    };
+    const back = stepBack;
     const remove = recurringForm.remove ? (
       <Button {...recurringForm.remove} variant="ghost" />
     ) : null;
     return {
+      step: 1,
       title: recurring ? 'Dauerposten bearbeiten' : 'Regelmäßig kaufen',
       body: recurringForm.body,
       footer: (
@@ -303,6 +310,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   }
   if (step === 'merge') {
     return {
+      step: 1,
       title: `${article.name} zusammenführen mit …`,
       body: (
         <MergeStep
@@ -323,6 +331,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
           testID="article-step-back"
         />
       ),
+      actions: { cancel: stepBack },
     };
   }
 
@@ -594,6 +603,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     testID: 'article-done',
   };
   return {
+    step: 0,
     title: EDIT_TITLE,
     body,
     footer: (
@@ -622,6 +632,7 @@ export function ArticleSheet(
       onClose={props.onClose}
       footer={editor.actions ? editor.windowFooter : editor.footer}
       actions={editor.actions}
+      step={editor.step}
       testID="article-sheet"
     >
       {/* Fresh fields for the next article: its switch does not slide over from the last one. */}
