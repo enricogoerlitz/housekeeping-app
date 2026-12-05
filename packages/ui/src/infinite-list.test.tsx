@@ -348,7 +348,7 @@ describe('InfiniteList scrolling', () => {
     expect(list.scrollTop).toBe(0);
   });
 
-  it('AC-015 (0034): beside a tab swipe it shows the remembered place and leaves it as it was', () => {
+  it('spec 0089, AC-015, AC-016: beside a tab swipe it shows its top, where a swipe lands, and leaves the remembered place for a tap', () => {
     const first = render(<List restoreKey="neighbour" />);
     scrollTo(screen.getByTestId('list'), 500);
     first.unmount();
@@ -360,7 +360,7 @@ describe('InfiniteList scrolling', () => {
     );
     const shown = screen.getByTestId('list');
     layout(contentOf(shown), 400, 3000);
-    expect(shown.scrollTop).toBe(500);
+    expect(shown.scrollTop).toBe(0);
     scrollTo(shown, 40);
     preview.unmount();
 

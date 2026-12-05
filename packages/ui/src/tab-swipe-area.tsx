@@ -13,6 +13,7 @@ import Animated, {
   Easing,
   ReduceMotion,
   cancelAnimation,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -33,6 +34,7 @@ import {
   tabSwipeStep,
   type TabSwipe,
 } from './tab-swipe';
+import type { TabSwipeMotion } from './tab-arrival';
 import { TabPreviewContext, type TabPreviewFrame } from './tab-preview';
 import { useBreakpoint } from './theme-context';
 
@@ -42,6 +44,11 @@ const LEAVE_MS = 180;
 const ARRIVE_MS = 220;
 const ARRIVE_SHARE = 0.3;
 const FADE_MS = 150;
+// Spec 0089, REQ-009: with reduced motion the old content fades out, the new one in, visibly over
+// several frames (a steep ease-out looked like a cut).
+const DISSOLVE_OUT_MS = 100;
+const DISSOLVE_IN_MS = 200;
+const DISSOLVE = { easing: Easing.bezier(0.4, 0, 0.2, 1), reduceMotion: ReduceMotion.Never };
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const SETTLE = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.Never };
 const TIMING = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
@@ -58,6 +65,14 @@ const paneName = (step: number): string =>
 // direction it arrives from survives a remount here. Taken only right after a swipe.
 // `previewed`: the new tab already stood beside the content, so it arrives without a slide.
 let arriving: { step: -1 | 1; at: number; previewed: boolean; chrome?: ScreenChrome } | undefined;
+
+/**
+ * Whether what mounts now came with a swipe (spec 0089, REQ-006): a list that remembers its place
+ * starts at its top instead, where its neighbour was drawn beside the content.
+ */
+export function arrivingBySwipe(): boolean {
+  return arriving !== undefined && Date.now() - arriving.at <= ARRIVE_WITHIN_MS;
+}
 
 /** The measured header, tabs and toolbar of a phone's Screen. */
 export interface ScreenChrome {
@@ -103,6 +118,10 @@ export function TabSwipeArea(props: {
    * tab changes it without this call.
    */
   onArrive?: () => void;
+  /** Spec 0089: the page's own part of `swipe.onCommit` (its tabs, its header gliding home). */
+  onCommit?: (step: number) => void;
+  /** Spec 0089: the page's values for the content's place, so its view tabs can follow it. */
+  motion?: Pick<TabSwipeMotion, 'offset' | 'width' | 'index'>;
   /**
    * Lies over the content and moves with it (spec 0087: the page's search and filter row); the
    * neighbours draw their own in its place.
@@ -113,14 +132,17 @@ export function TabSwipeArea(props: {
   const { isPhone, width: screenWidth } = useBreakpoint();
   const fine = useFinePointer();
   const reduced = useReducedMotion();
-  const offset = useSharedValue(0);
+  const ownOffset = useSharedValue(0);
+  const offset = props.motion?.offset ?? ownOffset;
   const opacity = useSharedValue(1);
 
   // The responder is created once and reads the latest values from these.
   const enabled = useSharedValue(false);
   const still = useSharedValue(reduced);
-  const width = useSharedValue(screenWidth);
-  const index = useSharedValue(props.swipe.index);
+  const ownWidth = useSharedValue(screenWidth);
+  const width = props.motion?.width ?? ownWidth;
+  const ownIndex = useSharedValue(props.swipe.index);
+  const index = props.motion?.index ?? ownIndex;
   const count = useSharedValue(props.swipe.count);
   const replaces = useSharedValue(props.swipe.replaces === true);
   const blocked = useSharedValue(false);
@@ -141,6 +163,8 @@ export function TabSwipeArea(props: {
   // idle: nothing yet · pending: holds the finger after a native scroll began, not decided ·
   // swiping: follows the finger · scrolling: the move is a scroll, nothing to do until release.
   const mode = useSharedValue<'idle' | 'pending' | 'swiping' | 'scrolling'>('idle');
+  // Where a carried glide goes (spec 0089), until it is there.
+  const carryTo = useSharedValue<number | null>(null);
 
   // The neighbour tabs drawn beside the content during this swipe, by how many tabs away they are,
   // and the latest way to draw them.
@@ -215,9 +239,14 @@ export function TabSwipeArea(props: {
   // A finished swipe changes the tab like a tap on it: straight from the gesture's end, outside
   // React's render and effects, so the screen's `onStep` may render the new tab at once and move
   // the cursor into its field (`focusAfterChange` flushes synchronously; review 0004, I-01/I-02).
-  const latest = useRef({ swipe: props.swipe, chrome: props.chrome });
+  const latest = useRef({ swipe: props.swipe, chrome: props.chrome, onCommit: props.onCommit });
   useLayoutEffect(() => {
-    latest.current = { swipe: props.swipe, chrome: props.chrome };
+    latest.current = { swipe: props.swipe, chrome: props.chrome, onCommit: props.onCommit };
+  });
+  // Spec 0089, REQ-001: the target is named when the finger lets go, before the content glides.
+  const [commit] = useState(() => (steps: number) => {
+    latest.current.swipe.onCommit?.(steps);
+    latest.current.onCommit?.(steps);
   });
   // Spec 0034, Nachtrag 04.12.2026: one swipe moves one tab, and the next swipe counts at once.
   // A released swipe glides on to its tab (`carrying`) and is reported at the end, or as soon as
@@ -270,6 +299,7 @@ export function TabSwipeArea(props: {
       if (shownNow.current !== before) return;
       arriving = undefined;
       swiped.current = false;
+      commit(0);
       Object.assign(glide, { carrying: undefined, held: undefined, waiting: undefined, ahead: 0 });
       offset.set(
         withSpring(0, SETTLE, (finished) => {
@@ -304,6 +334,7 @@ export function TabSwipeArea(props: {
     const take = (dx: number) => {
       const carrying = glide.carrying;
       glide.carrying = undefined;
+      carryTo.set(null);
       cancelAnimation(offset);
       cancelAnimation(opacity);
       if (carrying !== undefined) report(carrying);
@@ -312,9 +343,15 @@ export function TabSwipeArea(props: {
       opacity.set(1);
     };
     const glided = (direction: -1 | 1) => {
+      carryTo.set(null);
       if (glide.carrying !== direction) return;
       glide.carrying = undefined;
       report(direction);
+    };
+    // Spec 0089: a carried glide counts once it is a pixel from its place; the spring's last
+    // fractions of a pixel took another 150 ms in which the new tab could already be drawn.
+    const nearlyThere = () => {
+      if (glide.carrying !== undefined) glided(glide.carrying);
     };
     // `dx`: where the finger moved the content, `vx` the finger's speed (pt/ms).
     const release = (dx: number, vx: number) => {
@@ -328,7 +365,15 @@ export function TabSwipeArea(props: {
       }
       setPassing(true);
       if (still.get()) {
-        report(direction);
+        // Reduced motion: nothing slides; the old content fades out, then the new tab is drawn
+        // and fades in (spec 0089, REQ-009). A finger meanwhile counts the tab at once (`take`).
+        commit(direction);
+        glide.carrying = direction;
+        opacity.set(
+          withTiming(0, { ...DISSOLVE, duration: DISSOLVE_OUT_MS }, (finished) => {
+            if (finished) scheduleOnRN(glided, direction);
+          }),
+        );
         return;
       }
       let target: number;
@@ -344,6 +389,8 @@ export function TabSwipeArea(props: {
         target = direction;
         done = () => glided(direction);
       }
+      commit(target);
+      if (glide.carrying !== undefined) carryTo.set(-target * areaWidth);
       if (panesApi.drawn(target)) {
         offset.set(
           withSpring(-target * areaWidth, { ...CARRY, velocity }, (finished) => {
@@ -458,8 +505,18 @@ export function TabSwipeArea(props: {
     return {
       handlers: { ...pan.panHandlers, ...(Platform.OS === 'web' ? scrollClaim : {}) },
       arrived,
+      nearlyThere,
     };
   });
+  useAnimatedReaction(
+    () => offset.get(),
+    (place) => {
+      const to = carryTo.get();
+      if (to === null || Math.abs(place - to) > 1) return;
+      carryTo.set(null);
+      scheduleOnRN(responder.nearlyThere);
+    },
+  );
 
   const arrive = useEffectEvent(() => {
     const pending = arriving;
@@ -480,7 +537,7 @@ export function TabSwipeArea(props: {
     if (reduced) {
       offset.set(0);
       opacity.set(0);
-      opacity.set(withTiming(1, { ...TIMING, duration: FADE_MS }));
+      opacity.set(withTiming(1, { ...DISSOLVE, duration: DISSOLVE_IN_MS }));
       return;
     }
     offset.set(pending.step * width.get() * ARRIVE_SHARE);

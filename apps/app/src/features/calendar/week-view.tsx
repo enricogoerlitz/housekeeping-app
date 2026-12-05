@@ -53,8 +53,8 @@ export interface WeekViewProps {
   /** Phones: the day put under the tabs whenever `scrollRequest` changes (REQ-004). */
   scrollDay: ISODate;
   scrollRequest: number;
-  /** A week reached by swiping stays at the page's scroll position (spec 0034, REQ-013). */
-  keepScroll: boolean;
+  /** A week reached by swiping starts at its Monday, at the top of the page (spec 0089, REQ-005). */
+  swiped: boolean;
   onAdd: (target: AddTarget) => void;
   onOpenEntry: (entry: MealPlanEntry) => void;
   onOpenStripe: (stripe: TripStripe) => void;
@@ -391,7 +391,7 @@ function WeekList(props: WeekViewProps) {
     period: props.scrollDay,
     target: props.scrollDay,
     first,
-    keep: props.keepScroll,
+    swiped: props.swiped,
   });
 
   return (

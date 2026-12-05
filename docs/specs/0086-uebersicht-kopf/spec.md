@@ -123,10 +123,9 @@ Entscheidung 2. Offline: offline vollständig.
    Spec 0071, AC-012); sie gleitet nur zusätzlich mit dem großen Titel.
 6. Ein „aktueller Tag je Scroll-Position“ gibt es nicht: die Übersicht zeigt genau einen Tag; der
    Tageswechsel kommt nur vom Wischen, der Tagesleiste, ‹ › und „Heute“.
-7. OFFEN: Nach einem Wisch steht der neue Tag im Kopf erst, wenn die Feder des Wischens ganz
-   ausgelaufen ist (`TabSwipeArea` meldet `onStep` erst dann, rund 0,3 s nach dem sichtbaren Halt).
-   Früher verschwimmen bräuchte eine Meldung aus `tab-swipe-area.tsx` (Spec 0087 arbeitet dort);
-   bis dahin bleibt es so.
+7. Gelöst durch Spec 0089 (REQ-001, REQ-003): `TabSwipeArea` nennt das Ziel schon beim Loslassen
+   (`onCommit`); Datum, „Heute“, Zeitraum und Tagesleiste wechseln dann, und der Kopf gleitet ab dem
+   Loslassen heim. Vorher stand der neue Tag erst rund 0,3 s nach dem sichtbaren Halt im Kopf.
 8. Die Verschiebung beim Scrollen hängt am Scroll-Ereignis wie die bisherige Werkzeugleiste; in
    Safari kann sie bei schnellem Scrollen ein Bild hinter dem Inhalt liegen (gemessen im Simulator:
    höchstens ein Schritt). Ganz im Inhalt mitscrollen ginge nur, wenn die Tagesleiste beim Wischen
