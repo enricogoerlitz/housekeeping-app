@@ -105,6 +105,9 @@ export function useKeyboardGlide() {
     // Drawn where it was; a glide starts from there, also in the frame before it runs.
     seen.shift = from;
     element.style.transform = `translateY(${from}px)`;
+    // iOS draws the cursor where the layout puts the field, not where it is drawn: it stood
+    // alone below or above the field while it moved (spec 0091, U-28). Hidden until it is home.
+    element.style.caretColor = 'transparent';
     if (step === 'hold') return;
     const glide = element.animate(
       [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }],
@@ -133,6 +136,7 @@ function drawnShift(element: HTMLElement): number {
 function rest(element: HTMLElement, seen: GlideMemory) {
   seen.shift = 0;
   element.style.transform = '';
+  element.style.caretColor = '';
   seen.reclip?.();
   seen.reclip = undefined;
 }
