@@ -601,6 +601,27 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
       expect(onStep).toHaveBeenCalledTimes(1);
     });
 
+    it('AC-028: a finger on the gliding content lands on the area, which stays when the new page replaces the content', () => {
+      // A touch keeps its first target: a target the new page unmounts gets the rest of the
+      // touch in the browser, out of the document, and the release never arrives (a calendar
+      // week grid swiped from an entry of the week before lost the swipe).
+      heldAnimations.on = true;
+      const { rerender, days } = renderDays();
+      const moving = (text: string) => {
+        let node: HTMLElement | null = screen.getByText(text);
+        while (node && !node.style.transform) node = node.parentElement;
+        if (!node) throw new Error('no moving content');
+        return node;
+      };
+      const touchable = (node: HTMLElement) => getComputedStyle(node).pointerEvents !== 'none';
+      expect(touchable(moving('Tag 1'))).toBe(true);
+      hold(screen.getByText('Tag 1'), HALF);
+      mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+      expect(touchable(moving('Tag 1'))).toBe(false);
+      rerender(days('Tag 2'));
+      expect(touchable(moving('Tag 2'))).toBe(true);
+    });
+
     it('AC-029: on a page another one replaces, quick swipes move along its neighbours, then open the last', () => {
       heldAnimations.on = true;
       const onStep = vi.fn();
