@@ -1,5 +1,5 @@
 import { addDays, choreDayLabel, relativeDayLabel, type ISODate } from '@housekeeping/core';
-import { Chip, Stack } from '@housekeeping/ui';
+import { Chip, Stack, Unfold } from '@housekeeping/ui';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 
@@ -84,7 +84,7 @@ export function DateChips(props: {
           />
         ))}
       </ScrollView>
-      {open ? (
+      <Unfold open={open}>
         <PlanDateCalendar
           month={props.value ?? today}
           today={today}
@@ -96,7 +96,7 @@ export function DateChips(props: {
           onSelect={pick}
           testID={`${props.testIDPrefix}-calendar`}
         />
-      ) : null}
+      </Unfold>
     </Stack>
   );
 }

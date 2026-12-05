@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { contentReady, expect, open, test, tid, TODAY, uprightTouch } from './helpers';
+import { contentReady, expect, open, openItem, test, tid, TODAY, uprightTouch } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0090 — windows, dialogs, toasts and the photo viewer come and go in frames: sampled with
@@ -95,6 +95,47 @@ test.describe('on a phone', () => {
     for (const entry of glide.filter((frame) => frame.t - start <= 50)) {
       expect((entry.value! - openTop) / way).toBeLessThanOrEqual(0.25);
     }
+  });
+
+  test('AC-028: at ✕ the window moves in the next frame, before the page closes it', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await tid(page, 'today-new').click();
+    const sheet = tid(page, 'today-new-menu');
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(400);
+    await sample(
+      page,
+      `const node = document.querySelector('[data-testid="today-new-menu"]');
+       if (!node) return null;
+       // 1 while the address still names the window and it already slides on the compositor.
+       const sliding = node.getAnimations().some((animation) => animation.playState === 'running');
+       return location.search.includes('fenster=neu') && sliding ? 1 : 0;`,
+    );
+    await tid(page, 'today-new-menu-close').click();
+    const seen = (await frames(page)).filter((entry) => entry.value !== null);
+    expect(seen.some((entry) => entry.value === 1)).toBe(true);
+    await expect(page).not.toHaveURL(/fenster=neu/);
+  });
+
+  test('AC-027: the ⓘ text glides open over at least 5 frames', async ({ page }) => {
+    await open(page, '/liste');
+    await openItem(page, 'Möhren').first().click();
+    await expect(tid(page, 'item-sheet')).toBeVisible();
+    await page.waitForTimeout(400);
+    await sample(
+      page,
+      `const text = document.querySelector('[data-testid="item-sheet-units-text"]');
+       return text ? text.parentElement.parentElement.getBoundingClientRect().height : null;`,
+    );
+    await tid(page, 'item-sheet-units-toggle').click();
+    const heights = (await frames(page, 700)).filter((entry) => entry.value !== null);
+    const final = heights.at(-1)?.value ?? 0;
+    expect(final).toBeGreaterThan(0);
+    expect(
+      heights.filter((entry) => entry.value! > 0 && entry.value! < final).length,
+    ).toBeGreaterThanOrEqual(5);
   });
 
   test('AC-025: a window slides in as a Web Animation on the compositor, over at least 4 frames', async ({

@@ -39,6 +39,7 @@ aus. Quelle: U-06. Offline: offline vollständig.
 
 - AC-001: Angenommen Handy, Übersicht › „+“ (Blatt „Neu“) · Wenn ich auf ✕ tippe · Dann steht das Blatt in mindestens 8 Bildern sichtbar zwischen offen und weg Und es bewegt sich nur nach unten
 - AC-002: Angenommen Handy, ein offenes Blatt · Wenn ich es schließe · Dann hat es nach 50 ms höchstens 25 % seines Wegs zurückgelegt
+- AC-028: Angenommen Handy, Blatt „Neu“ · Wenn ich auf ✕ tippe · Dann bewegt sich das Blatt schon im nächsten Bild, bevor die Seite es schließt, und steht nicht still, während die Seite neu zeichnet
 - AC-003: Angenommen Desktop 1440 × 900, ein offener Dialog · Wenn ich ihn schließe · Dann ist seine Deckkraft 80 ms danach noch mindestens 0,5 Und nach 400 ms ist er weg
 
 **REQ-002 — Blatt und Tastatur gehen zusammen.** Wird ein Blatt mit offener Tastatur geschlossen,
@@ -102,10 +103,11 @@ federt zurück. Quelle: U-33. Offline: offline vollständig.
 - AC-020: Angenommen ich wische nur 20 pt langsam · Wenn ich loslasse · Dann federt der Inhalt zurück und der Tag bleibt
 
 **REQ-010 — Haushaltswechsel nach dem Blatt.** „Haushalt wechseln“ › „Wechseln“ schließt erst das
-Blatt; die Übersicht tauscht den Haushalt, wenn das Blatt weg ist. Quelle: U-37.
+Blatt; ist es weg, blendet die Übersicht vom alten in den neuen Haushalt über, und zwar erst, wenn
+die Fotos des neuen da sind (höchstens 0,4 s), sodass keine leere Karte zu sehen ist. Quelle: U-37.
 Offline: offline vollständig (der Wechsel ist lokal).
 
-- AC-021: Angenommen zwei Haushalte · Wenn ich in „Haushalt wechseln“ einen anderen wähle · Dann zeigt die Übersicht noch den alten Haushalt, solange das Blatt hinausgleitet Und danach den neuen
+- AC-021: Angenommen zwei Haushalte · Wenn ich in „Haushalt wechseln“ einen anderen wähle · Dann zeigt die Übersicht noch den alten Haushalt, solange das Blatt hinausgleitet Und blendet danach über mindestens 8 Bilder in den neuen über
 
 **REQ-011 — „Haushalt anlegen“ ganz zu sehen.** Das Blatt „Haushalt wechseln“ wächst mit seinem
 Inhalt, sodass der Knopf „Haushalt anlegen“ ohne Scrollen ganz zu sehen ist. Quelle: U-40.
@@ -124,6 +126,14 @@ Schrittwechsel und das Wischen im Tagesfenster zu kurzen Überblendungen ohne Gl
 dem Finger folgt weiter 1:1. Quelle: U-06 bis U-33, DESIGN.md. Offline: offline vollständig.
 
 - AC-024: Angenommen „Bewegung reduzieren“ ist an · Wenn ich ein Blatt schließe · Dann bleibt es an seinem Platz und blendet über mindestens 4 Bilder aus
+
+**REQ-015 — Aufklappendes gleitet.** Was im Blatt an Ort und Stelle aufklappt (Kalender unter
+„Anderes Datum …“, „Datum …“, „Datum ändern“, „Später“, Erinnerungstag, Serienende, der Text eines
+ⓘ), gleitet in Höhe und Deckkraft auf und zu; was darunter steht, rutscht mit. Quelle: U-31.
+Offline: offline vollständig.
+
+- AC-026: Angenommen ein Kalender-Eintrag im Blatt · Wenn ich „Anderes Datum …“ tippe · Dann wächst der Kalender über mindestens 5 Bilder auf Und „Rhythmus“ darunter rutscht mit, statt in einem Bild zu springen; erneut getippt gleitet er zu
+- AC-027: Angenommen ein Posten mit Menge von Hand · Wenn ich „Welche Einheiten?“ tippe · Dann gleitet der Text über mindestens 5 Bilder auf
 
 **REQ-014 — Blatt und Tastatur kommen zusammen.** Ein Blatt, das im Tipp mit Autofokus öffnet
 (Kalender „Hinzufügen“, „Neu“ › Rezept), gleitet sichtbar mit der Tastatur herein, statt nach ihr
@@ -157,9 +167,15 @@ nicht anhält. Quelle: U-27 (Spec 0091, Entscheidung 7). Offline: offline vollst
 9. Die Einfahrt eines Blatts am Handy (Web) läuft als Web Animation (`element.animate`, Compositor);
    mit dem Finger gefangen oder während der Einfahrt geschlossen, übernimmt das Blatt von der
    gesehenen Stelle. Schließen, Ziehen und Desktop bleiben in Reanimated bzw. `glide.ts`.
-10. OFFEN: Aufklappendes im Blatt („Anderes Datum …“, ⓘ-Text) erscheint weiter in einem Bild; nur
-    die Blatthöhe gleitet (U-31 teilweise). Die Übersicht tauscht nach dem Haushaltswechsel ohne
-    Überblendung, aber erst nach dem Blatt (U-37 teilweise).
+10. Aufklappendes (`Unfold`) animiert Höhe, Abstand nach oben und Deckkraft in Bildern; solange es
+    gleitet, wächst das Blatt mit und gleitet seine Oberkante nicht zusätzlich (REQ-007).
+11. Der Haushaltswechsel blendet über eine träge Kopie der alten Seite über (`crossfadeScreen`);
+    die Kopie zeigt sich erst, wenn ihre eigenen Fotos gezeichnet sind (höchstens 150 ms), und
+    blendet aus, sobald die Fotos der neuen Seite geladen sind (höchstens 400 ms).
+12. ✕, „Abbrechen“ ohne eigene Aktion und ein Tipp neben das Blatt starten die Ausfahrt sofort als
+    Web Animation und sagen es der Seite ein gezeichnetes Bild später; schließt die Seite das Blatt,
+    fährt die Kopie dieselbe Bahn weiter, fragt sie erst (Entwurf), kommt das Blatt zurück. Mit
+    offener Tastatur, „Bewegung reduzieren“ und auf breiten Schirmen wie bisher.
 
 ## Daten
 
@@ -181,6 +197,8 @@ Entfällt: nur Darstellung.
       Posten, Artikel und Aufgabe (AC-016, AC-017)
 - [x] 8. Simulator vorher/nachher (hell, dunkel, Bewegung reduzieren) unter `tmp/0090/`, Desktop
       1440 × 900; `pnpm format && pnpm check`, `node scripts/with-env.mjs pnpm build:web`
+- [x] 9. Rest: `Unfold` in ⓘ und den Datumskalendern der Blätter (AC-026, AC-027),
+      `crossfadeScreen` beim Haushaltswechsel (AC-021), Ausfahrt ab dem Tipp (AC-028)
 
 ## Nachweis
 
@@ -205,3 +223,10 @@ Entfällt: nur Darstellung.
   AC-025 rot, dann grün; e2e AC-025 grün. Am echten iPhone prüfen.
 - `rundgang-uebergaenge-tastatur-0091` AC-015 schlägt auch auf `develop` (6c0a6c71) fehl, unabhängig
   von dieser Spec.
+- Rest (U-31, U-37, Stillstand nach ✕), vorher/nachher unter `tmp/0090/rest/`: ✕ an „Neu“ stand
+  vorher ~137 ms nach dem Tipp still, nachher bewegt es sich ~25–37 ms danach und gleitet ohne
+  Halt weiter (`before-x.mp4`, `after-x.mp4`). „Anderes Datum …“ klappte vorher in einem Bild auf
+  und zu, nachher über ~15 bzw. ~12 Bilder (`before-unfold.mp4`, `after-unfold.mp4`). Der
+  Haushaltswechsel tauschte vorher in einem Bild, nachher blendet er über ~16 Bilder über, ohne
+  leere Karte (`before-switch.mp4`, `after-switch2.mp4`). Unit-Tests `unfold`, `crossfade`,
+  `overlay-transitions` (AC-028) rot, dann grün.

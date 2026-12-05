@@ -276,6 +276,9 @@ export interface ScreenProps {
  * most 1320 px, centred above). Header, tabs and toolbar stay at the top while the page scrolls;
  * they are opaque, without a line under them (spec 0076, REQ-006).
  */
+// A page's root, for what changes the whole page at once (crossfade.ts, spec 0090).
+const SCREEN_PART = { dataSet: { screen: 'true' } } as object;
+
 export function Screen(props: ScreenProps) {
   // Drawn beside another tab during a swipe: only the content, in that page's frame.
   const preview = useContext(TabPreviewContext);
@@ -885,7 +888,11 @@ export function Screen(props: ScreenProps) {
   if (!overlay) {
     return (
       <AreaToneContext.Provider value={props.tone}>
-        <View testID={props.testID} style={[{ flex: 1, paddingTop: insets.top }, fill]}>
+        <View
+          {...SCREEN_PART}
+          testID={props.testID}
+          style={[{ flex: 1, paddingTop: insets.top }, fill]}
+        >
           {hasChrome ? (
             <View style={{ zIndex: 1, paddingTop: 8 }}>
               {header}
@@ -911,7 +918,7 @@ export function Screen(props: ScreenProps) {
 
   return (
     <AreaToneContext.Provider value={props.tone}>
-      <View testID={props.testID} style={[{ flex: 1 }, fill]}>
+      <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
         <View style={{ flex: 1, overflow: 'hidden' }}>
           {body}
           {toolbarSwipes ? null : toolbar}

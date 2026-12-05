@@ -21,7 +21,7 @@ import {
   type ReminderSave,
   type TimeOfDay,
 } from '@housekeeping/core';
-import { Chip, Stack, SwitchRow, Text, TextField, TimeField } from '@housekeeping/ui';
+import { Chip, Stack, SwitchRow, Text, TextField, TimeField, Unfold } from '@housekeeping/ui';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -278,13 +278,13 @@ export function ReminderBlock(props: {
                 />
               ))}
             </View>
-            {picking && range ? (
+            <Unfold open={!!(picking && range)}>
               <View style={{ marginTop: 12 }}>
                 <PlanDateCalendar
                   month={monthPickerStart(reminderDay(entryDate, draft.offsetDays), today)}
                   today={today}
                   marked={reminderDay(entryDate, draft.offsetDays)}
-                  isDisabled={(date) => disabled || date < range.from || date > range.to}
+                  isDisabled={(date) => disabled || !range || date < range.from || date > range.to}
                   onSelect={(date) => {
                     setPicking(false);
                     form.chooseDay(offsetFor(entryDate, date));
@@ -292,7 +292,7 @@ export function ReminderBlock(props: {
                   testID={`${testID}-date`}
                 />
               </View>
-            ) : null}
+            </Unfold>
             {fieldError('day') ? (
               <Text variant="small" color="warn" style={{ marginTop: 6 }}>
                 {fieldError('day')}

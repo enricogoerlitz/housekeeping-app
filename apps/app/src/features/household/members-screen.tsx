@@ -11,9 +11,11 @@ import {
   Stack,
   Text,
   afterSheetLeaves,
+  crossfadeScreen,
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
+import type { RefObject } from 'react';
 import { View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -109,7 +111,12 @@ export function MembersScreen() {
  * Every household of mine; choosing another one switches to it (spec 0003, AC-011). Also in the
  * sidebar's "Haushalt wechseln" (AC-057), there with its own test ids.
  */
-export function HouseholdList(props: { testIDPrefix?: string; onSwitched?: () => void }) {
+export function HouseholdList(props: {
+  testIDPrefix?: string;
+  onSwitched?: () => void;
+  /** Something on the page behind the window: the page crossfades to the household (U-37). */
+  pageAnchor?: RefObject<unknown>;
+}) {
   const households = useHouseholdsMap();
   const activeId = useActiveHouseholdId();
   const prefix = props.testIDPrefix ?? 'household';
@@ -152,7 +159,7 @@ export function HouseholdList(props: { testIDPrefix?: string; onSwitched?: () =>
               }
               // In a window: the page behind changes once the window is gone (spec 0090, REQ-010).
               props.onSwitched();
-              afterSheetLeaves(switchNow);
+              afterSheetLeaves(() => crossfadeScreen(props.pageAnchor?.current, switchNow));
             }}
             testID={`${prefix}-${data.household.id}`}
           />

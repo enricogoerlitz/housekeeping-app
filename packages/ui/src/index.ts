@@ -83,6 +83,8 @@ export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
 export { DockedPanel, type DockedPanelState } from './docked-panel';
 export { panelPlacement } from './docked-panel-state';
 export { SwipeArea } from './swipe-area';
+export { Unfold } from './unfold';
+export { crossfadeScreen } from './crossfade';
 export { CHECK_WINDOW_MS } from './check-window';
 export { ARRIVE, useCheckWindow, RowTransition, type CheckWindowState } from './check';
 export { announce } from './announce';

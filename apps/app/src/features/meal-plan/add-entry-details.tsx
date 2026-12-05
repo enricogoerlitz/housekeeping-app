@@ -22,7 +22,16 @@ import {
   type RepeatDraft,
   type TimeOfDay,
 } from '@housekeeping/core';
-import { Button, Chip, ChoiceChips, Stack, Text, TextField, TimeField } from '@housekeeping/ui';
+import {
+  Button,
+  Chip,
+  ChoiceChips,
+  Stack,
+  Text,
+  TextField,
+  TimeField,
+  Unfold,
+} from '@housekeeping/ui';
 import { useState, type Dispatch } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -79,7 +88,7 @@ function DayPicker(props: {
           testID="add-entry-day-other"
         />
       </ScrollView>
-      {picking ? (
+      <Unfold open={picking}>
         <PlanDateCalendar
           month={monthPickerStart(props.value, props.today)}
           today={props.today}
@@ -90,7 +99,7 @@ function DayPicker(props: {
           }}
           testID="add-entry-date"
         />
-      ) : null}
+      </Unfold>
     </View>
   );
 }

@@ -10,5 +10,5 @@ export interface SheetFlight {
 /** Native windows close through `visible`; only the web copies a window its page dropped. */
 export function fadeOutCopy(
   _node: unknown,
-  _options: { slide: boolean; ms: number; flight?: SheetFlight },
+  _options: { slide: boolean; ms: number; flight?: SheetFlight; exit?: Animation },
 ): void {}
