@@ -102,16 +102,13 @@ const TINT_ALPHA = '33';
 export function YearView(props: YearViewProps) {
   const { data } = props;
   const stripes = stripesOfYear(data.stripes, props.year);
-  const plannedDays = new Set(
-    data.entries.flatMap((entry) =>
-      entry.date !== null && entry.date.startsWith(String(props.year)) ? [entry.date] : [],
-    ),
-  );
   const months = yearMonths(props.year);
   const rows = Array.from({ length: Math.ceil(months.length / props.columns) }, (_, row) =>
     months.slice(row * props.columns, (row + 1) * props.columns),
   );
   const year = String(props.year).padStart(4, '0');
+  // With the Termine of the series, as week and month (spec 0084, REQ-002).
+  const plannedDays = data.plannedDays(`${year}-01-01`, `${year}-12-31`);
   const chores = data.householdRow(`${year}-01-01`, `${year}-12-31`);
   const fill = props.height !== undefined;
   const rowHeight =
@@ -392,6 +389,7 @@ function MiniDay(props: {
           >
             {props.planned ? (
               <View
+                testID={`year-planned-${props.date}`}
                 style={{
                   width: 3,
                   height: 3,

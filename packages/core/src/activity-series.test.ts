@@ -9,13 +9,14 @@ import {
   repeatRule,
   peopleLabel,
   planSeriesEdit,
+  plannedDays,
   SeriesRuleSchema,
   seriesDraftProblem,
   seriesOccurrences,
   seriesPlanEntries,
   seriesRuleLabel,
 } from './activity-series';
-import type { ActivitySeries, ActivitySeriesException, Member } from './types';
+import type { ActivitySeries, ActivitySeriesException, MealPlanEntry, Member } from './types';
 
 const tuesdays: ActivitySeries = {
   id: 'bouldern-series',
@@ -184,6 +185,76 @@ describe('seriesPlanEntries', () => {
     ]);
     expect(entries.every(isSeriesEntry)).toBe(true);
     expect(isSeriesEntry({ series: undefined })).toBe(false);
+  });
+});
+
+describe('plannedDays (spec 0084)', () => {
+  // Mondays and Thursdays from 04.01.2027 to 18.02.2027; 08.02. cancelled, 11.02. moved to 13.02.
+  const sport: ActivitySeries = {
+    id: 'sport-series',
+    activityId: 'sport',
+    rule: { type: 'weekly', every: 1, weekdays: [1, 4] },
+    startsOn: '2027-01-04',
+    endsOn: '2027-02-18',
+    slotId: 'abend',
+    eaterIds: [],
+    guests: 0,
+  };
+  const exceptions: ActivitySeriesException[] = [
+    { id: 'x1', seriesId: 'sport-series', on: '2027-02-08' },
+    { id: 'x2', seriesId: 'sport-series', on: '2027-02-11', movedTo: '2027-02-13' },
+  ];
+  const single = (id: string, date: string | null): MealPlanEntry => ({
+    id,
+    date,
+    slotId: 'abend',
+    kind: 'activity',
+    activityId: 'sport',
+    eaterIds: [],
+    guests: 0,
+    portions: 0,
+    variants: [],
+    sort: 0,
+  });
+  const february = (entries: MealPlanEntry[] = []) =>
+    [...plannedDays(entries, [sport], exceptions, '2027-02-01', '2027-02-28')].sort();
+
+  it('AC-002: the days of a series that began before the month are planned, up to its end', () => {
+    expect(february()).toEqual([
+      '2027-02-01',
+      '2027-02-04',
+      '2027-02-13',
+      '2027-02-15',
+      '2027-02-18',
+    ]);
+  });
+
+  it('AC-004: no day after the end of the series, none before its start', () => {
+    expect(february()).not.toContain('2027-02-22');
+    expect(plannedDays([], [sport], [], '2026-12-01', '2026-12-31').size).toBe(0);
+  });
+
+  it('AC-005: a cancelled Termin leaves its day empty, a moved one marks only its new day', () => {
+    expect(february()).not.toContain('2027-02-08');
+    expect(february()).not.toContain('2027-02-11');
+    expect(february()).toContain('2027-02-13');
+  });
+
+  it('AC-006: single entries count as before; parked ones and other months do not', () => {
+    const days = february([
+      single('lauf', '2027-02-04'),
+      single('yoga', '2027-02-10'),
+      single('parked', null),
+      single('march', '2027-03-01'),
+    ]);
+    expect(days).toEqual([
+      '2027-02-01',
+      '2027-02-04',
+      '2027-02-10',
+      '2027-02-13',
+      '2027-02-15',
+      '2027-02-18',
+    ]);
   });
 });
 
