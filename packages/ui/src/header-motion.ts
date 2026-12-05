@@ -1,0 +1,100 @@
+// The phone header of a page (spec 0086): a bar of fixed height, and below it a big part (big
+// title, subtitle) that slides under the bar with the scroll, 1:1 like the content. The small title
+// blurs into the bar once most of the big one is under it. Only transform, opacity and a blur on
+// small text move; no size changes while scrolling. Worklets: they run in the scroll handler.
+
+import type { ViewStyle } from 'react-native';
+
+/** Blur of a value on its way in or out, in px: enough to read as "out of focus", cheap to draw. */
+export const BLUR_PX = 6;
+/** The small title in and out of the bar (spec 0086, REQ-003). */
+const FADE_MS = 200;
+/** A value changing (spec 0086, REQ-004): the old one blurs out, the new one comes in sharp. */
+export const SWAP_OUT_MS = 200;
+export const SWAP_IN_MS = 260;
+export const SWAP_IN_DELAY_MS = 60;
+/** Part of the big title under the bar from which the small one shows (iOS: about its baseline). */
+const COVERED = 0.7;
+
+/** How far the big part has slid under the bar at scroll offset `y`. */
+export function headShift(y: number, max: number): number {
+  'worklet';
+  return Math.min(Math.max(y, 0), Math.max(max, 0));
+}
+
+/**
+ * How far the toolbar has moved up in all (spec 0071 and 0086): with the content while scrolling
+ * down until it is under the bar, back 1:1 as soon as the page scrolls up, and never below its place
+ * under the big part.
+ */
+export function toolbarOffset(
+  previous: number,
+  delta: number,
+  y: number,
+  max: number,
+  toolbar: number,
+): number {
+  'worklet';
+  if (y <= 0) return 0;
+  const head = headShift(y, max);
+  return Math.min(head + toolbar, Math.max(head, previous + delta));
+}
+
+/** The shift of the big part from which the small title shows, from the big title's box in it. */
+export function compactTitleAt(top: number, height: number): number {
+  return top + height * COVERED;
+}
+
+/** Whether the small title belongs in the bar; never before the big title was measured. */
+export function compactTitleShown(shift: number, at: number | undefined): boolean {
+  'worklet';
+  return at !== undefined && at > 0 && shift >= at;
+}
+
+const BLUR_FADE = {
+  transitionProperty: 'opacity, filter',
+  transitionDuration: `${FADE_MS}ms`,
+  transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
+};
+const PLAIN_FADE = {
+  transitionProperty: 'opacity',
+  transitionDuration: `${FADE_MS}ms`,
+  transitionTimingFunction: 'ease-out',
+};
+
+/**
+ * A part of the bar that blurs in and out (the small title, the household above the title): a CSS
+ * transition, so the browser draws it even while React renders. Reduced motion only fades.
+ */
+export function blurShown(shown: boolean, reduced: boolean): ViewStyle {
+  const fade = reduced ? PLAIN_FADE : BLUR_FADE;
+  return {
+    opacity: shown ? 1 : 0,
+    ...(reduced ? null : { filter: `blur(${shown ? 0 : BLUR_PX}px)` }),
+    ...(fade as ViewStyle),
+  };
+}
+
+interface Frame {
+  opacity: number;
+  filter?: string;
+}
+
+/** The keyframes of a changing value: out for the old one, in for the new one. */
+export function swapKeyframes(reduced: boolean): {
+  out: { from: Frame; to: Frame };
+  in: { from: Frame; to: Frame };
+} {
+  if (reduced) {
+    return {
+      out: { from: { opacity: 1 }, to: { opacity: 0 } },
+      in: { from: { opacity: 0 }, to: { opacity: 1 } },
+    };
+  }
+  const sharp = 'blur(0px)';
+  const blurred = `blur(${BLUR_PX}px)`;
+  return {
+    out: { from: { opacity: 1, filter: sharp }, to: { opacity: 0, filter: blurred } },
+    in: { from: { opacity: 0, filter: blurred }, to: { opacity: 1, filter: sharp } },
+  };
+}

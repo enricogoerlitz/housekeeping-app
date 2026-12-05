@@ -695,9 +695,10 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
       }
       return false;
     };
-    // The header's size as the browser reports it to react-native-web's onLayout.
+    // The header's size as the browser reports it to react-native-web's onLayout (spec 0086: the
+    // whole of it is measured around bar and big part).
     const measureHeader = () => {
-      let node: HTMLElement | null = screen.getByText('Essen');
+      let node: HTMLElement | null = screen.getByTestId('screen-chrome');
       while (node && !(node as LayoutNode).__reactLayoutHandler) node = node.parentElement;
       act(() => {
         (node as LayoutNode).__reactLayoutHandler?.({
@@ -749,7 +750,8 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
   describe('spec 0087: the search and filter row belongs to its view', () => {
     // The size the browser reports to react-native-web's onLayout for the view around `text`.
     const measure = (text: string, height: number) => {
-      let node: HTMLElement | null = screen.getByText(text);
+      let node: HTMLElement | null =
+        text === 'Erleben' ? screen.getByTestId('screen-chrome') : screen.getByText(text);
       while (node && !(node as LayoutNode).__reactLayoutHandler) node = node.parentElement;
       act(() => {
         (node as LayoutNode).__reactLayoutHandler?.({
