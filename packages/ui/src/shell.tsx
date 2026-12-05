@@ -1,6 +1,8 @@
 import {
   createContext,
   useContext,
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,6 +20,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useReducedMotion,
@@ -28,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BlurSwap } from './blur-swap';
+import { useHeaderScroll } from './header-scroll';
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
@@ -50,6 +54,7 @@ import {
   compactTitleShown,
   headShift,
   toolbarOffset,
+  toolbarSnap,
 } from './header-motion';
 
 export const TAB_BAR_HEIGHT = 62;
@@ -83,6 +88,9 @@ const GLIDE = (
       }
     : null
 ) as ViewStyle | null;
+/** Spec 0092, REQ-005: once scrolling rested this long, a toolbar partly under the bar settles. */
+const SNAP_AFTER_MS = 150;
+const SNAP = { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) };
 
 /**
  * What a phone's Screen hands its ScreenHeader (spec 0086): the bar keeps its height, the big part
@@ -156,6 +164,17 @@ export interface PageScrollControl {
 export const PageScrollControlContext = createContext<PageScrollControl | undefined>(undefined);
 
 /**
+ * Phones (spec 0092, REQ-007): how far below the top of the scroll area a sticky head has to
+ * stick, so the tabs that stay over the content do not hide it; 0 elsewhere.
+ */
+const StickyTopContext = createContext(0);
+
+/** For `stickyTopStyle`: where in the page's scroll area a sticky head stays visible. */
+export function useStickyTop(): number {
+  return useContext(StickyTopContext);
+}
+
+/**
  * Set by Screen around its `aside`: a DockedPanel at the bottom reports the height it covers, so
  * the page gets that much room at its end.
  */
@@ -223,6 +242,12 @@ export interface ScreenProps {
    * came back over the message just sent (spec 0075, AC-014).
    */
   compactHeader?: boolean;
+  /**
+   * Phones (spec 0092, REQ-004): a new value shows other content from its top, as a swipe does —
+   * the overview's day changed by a tap, ‹ › or „Heute“. A scrolled page stands at its top before
+   * it is painted, header and toolbar glide to their place.
+   */
+  topKey?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -300,6 +325,8 @@ export function Screen(props: ScreenProps) {
   const labelOn = useSharedValue(false);
   const toolbarShift = useSharedValue(0);
   const toolbarMax = useSharedValue(0);
+  // Which way the page last went, for where a toolbar partly out settles (spec 0092, REQ-005).
+  const scrolledUp = useSharedValue(false);
 
   // Spec 0056, REQ-009: the page's big title and the fixed part above the content, measured on
   // every scroll while a big title is there.
@@ -327,12 +354,35 @@ export function Screen(props: ScreenProps) {
     if (hasLargeTitle.get()) largeTitle.check();
   });
 
+  // Before the scroll worklet, which captures it when it is made.
+  const [snap] = useState(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      const target = toolbarSnap(
+        toolbarShift.get(),
+        shift.get(),
+        toolbarMax.get(),
+        scrollY.get(),
+        scrolledUp.get(),
+      );
+      if (target !== undefined) toolbarShift.set(withTiming(target, SNAP));
+    };
+    return {
+      later: () => {
+        clearTimeout(timer);
+        timer = setTimeout(settle, SNAP_AFTER_MS);
+      },
+      cancel: () => clearTimeout(timer),
+    };
+  });
+  useEffect(() => snap.cancel, [snap]);
   const onPageScroll = (y: number) => {
     'worklet';
     const delta = y - scrollY.get();
     // Nothing moved (the event after a page was put back to its top): a glide keeps running.
     if (delta === 0) return;
     scrollY.set(y);
+    scrolledUp.set(delta < 0);
     if (hasLargeTitle.get()) scheduleOnRN(largeTitle.check);
     if (overlay) {
       if (!isCollapsed.get() && y > COLLAPSE_AT) {
@@ -352,6 +402,9 @@ export function Screen(props: ScreenProps) {
         labelOn.set(show);
         scheduleOnRN(setLabel, show);
       }
+      // Spec 0092, REQ-005: a timer that restarts with every event; the web app runs this on the
+      // page's own thread, so it is no hop per frame.
+      if (toolbarMax.get() > 0) scheduleOnRN(snap.later);
     }
   };
   const scrollView = useRef<ScrollViewInstance>(null);
@@ -407,11 +460,27 @@ export function Screen(props: ScreenProps) {
     const timer = setTimeout(() => setGliding(false), GLIDE_MS + 50);
     return () => clearTimeout(timer);
   }, [gliding, shift, toolbarShift]);
+  // Spec 0092, REQ-004 (U-20): the new day was often shorter, the browser moved the scroll offset
+  // and the toolbar took that for scrolling up and jumped in. At the top nothing needs to move.
+  const toTopForKey = useEffectEvent(() => {
+    if (overlay && (scrollY.get() !== 0 || shift.get() !== 0 || toolbarShift.get() !== 0)) {
+      arriveAtTop();
+    }
+  });
+  const shownKey = useRef(props.topKey);
+  useLayoutEffect(() => {
+    if (props.topKey === shownKey.current) return;
+    shownKey.current = props.topKey;
+    toTopForKey();
+  }, [props.topKey]);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
       onPageScroll(event.contentOffset.y);
     },
   });
+  // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them.
+  const tabsScroll = useHeaderScroll(overlay && !preview);
+  const toolbarScroll = useHeaderScroll(overlay && !preview);
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -toolbarShift.get() }],
   }));
@@ -456,6 +525,8 @@ export function Screen(props: ScreenProps) {
   // Spec 0087: the toolbar lies in the swiping content and moves with it.
   const toolbarSwipes = overlay && swipeArea && props.toolbarSwipes === true;
   const measured = !overlay || headerHeight !== undefined;
+  // What stays over the scroll area once the big part slid away: the tabs (spec 0092, REQ-007).
+  const stickyTop = overlay ? Math.max(0, (chrome.expanded ?? 0) - top - (chrome.big ?? 0)) : 0;
   const content = (
     <View
       style={[
@@ -473,7 +544,7 @@ export function Screen(props: ScreenProps) {
       ]}
     >
       <LargeTitleContext.Provider value={overlay ? largeTitle.register : undefined}>
-        {props.children}
+        <StickyTopContext.Provider value={stickyTop}>{props.children}</StickyTopContext.Provider>
       </LargeTitleContext.Provider>
     </View>
   );
@@ -553,6 +624,7 @@ export function Screen(props: ScreenProps) {
   const toolbar =
     overlay && props.toolbar ? (
       <Animated.View
+        ref={toolbarScroll}
         onLayout={onToolbarLayout}
         style={[
           {
@@ -631,6 +703,7 @@ export function Screen(props: ScreenProps) {
   const tabs = props.tabs ? (
     overlay ? (
       <Animated.View
+        ref={tabsScroll}
         style={[
           inner,
           pageFill(theme, height, narrow + (chrome.big ?? 0)),
@@ -887,6 +960,8 @@ function PhoneHeader(props: ScreenHeaderProps & { chrome: PhoneChrome }) {
       {hasBig ? (
         <Animated.View
           testID={`${base}-big`}
+          // Spec 0092, REQ-002: only text; the page beneath it takes the finger and scrolls.
+          pointerEvents="none"
           onLayout={(event) => onBig(event.nativeEvent.layout.height)}
           style={[
             { paddingBottom: 16, zIndex: 1 },
@@ -1100,10 +1175,17 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
         <View onLayout={onAction(1)}>
           {props.right || props.rightAtTop ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {props.rightAtTop && !(props.fade && props.showTitle) ? (
-                <View style={[AT_TOP_ROW, props.fade ? AT_TOP_OVER_TITLE : null]}>
+              {props.rightAtTop && props.fade ? (
+                // Spec 0092, REQ-006: they blur out in the same move as the title comes in.
+                <View
+                  aria-hidden={props.showTitle}
+                  pointerEvents={props.showTitle ? 'none' : 'box-none'}
+                  style={[AT_TOP_ROW, AT_TOP_OVER_TITLE, blurShown(!props.showTitle, reduced)]}
+                >
                   {props.rightAtTop}
                 </View>
+              ) : props.rightAtTop ? (
+                <View style={AT_TOP_ROW}>{props.rightAtTop}</View>
               ) : null}
               {props.right}
             </View>

@@ -30,6 +30,7 @@ import {
   updateData,
   type StoreAction,
 } from './store';
+import type { SyncState } from './engine-context';
 import { TransportError, type Transport } from './transport';
 import type { FakeServer } from './transport-fake';
 
@@ -125,6 +126,43 @@ describe('sync engine', () => {
     expect(getData().recipes.length).toBeGreaterThanOrEqual(20);
     expect(getState().currentMemberId).toBe(ENRICO);
     expect(engine.getSyncState()).toMatchObject({ status: 'idle', ready: true });
+  });
+
+  // Spec 0092, REQ-001: the gate shows its splash while this is loading, never "no household".
+  it('AC-002 (0092): loading until the first pull has brought the households, never "done without one"', async () => {
+    const states: SyncState[] = [];
+    const engine = createEngine({
+      transport: server.transport(ENRICO),
+      storage: createMemoryStorage(),
+      userId: ENRICO,
+      environment: fakeEnvironment(),
+      onSyncStateChange: (state) => states.push(state),
+    });
+    passive.push(engine);
+    expect(engine.getSyncState()).toMatchObject({ ready: false, loading: true });
+    await engine.start();
+    await settle(engine);
+    // The memberships come with the first trip, the households with the second.
+    expect(states.some((state) => state.lastSyncedAt !== undefined && !state.ready)).toBe(true);
+    expect(states.filter((state) => !state.ready && !state.loading)).toEqual([]);
+    expect(engine.getSyncState()).toMatchObject({ ready: true, loading: false });
+  });
+
+  it('AC-003 (0092): without a household the first pull ends loading, and later pulls keep it ended', async () => {
+    server.addProfile({ id: 'stranger', name: 'Fremd', email: 'fremd@example.com' });
+    const engine = createEngine({
+      transport: server.transport('stranger'),
+      storage: createMemoryStorage(),
+      userId: 'stranger',
+      environment: fakeEnvironment(),
+    });
+    passive.push(engine);
+    await engine.start();
+    await settle(engine);
+    expect(engine.getSyncState()).toMatchObject({ ready: false, loading: false });
+    const pulling = engine.pull();
+    expect(engine.getSyncState()).toMatchObject({ status: 'syncing', loading: false });
+    await pulling;
   });
 
   it('AC-013: a recipe created on one device appears on the other without reload', async () => {

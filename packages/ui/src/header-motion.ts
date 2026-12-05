@@ -16,10 +16,14 @@ export const SWAP_IN_DELAY_MS = 60;
 /** Part of the big title under the bar from which the small one shows (iOS: about its baseline). */
 const COVERED = 0.7;
 
-/** How far the big part has slid under the bar at scroll offset `y`. */
+/**
+ * How far the big part has slid under the bar at scroll offset `y`. Above the top (the bounce,
+ * negative `y`) it goes down with the content, so no gap opens between them (spec 0092, REQ-003).
+ */
 export function headShift(y: number, max: number): number {
   'worklet';
-  return Math.min(Math.max(y, 0), Math.max(max, 0));
+  if (y < 0) return y;
+  return Math.min(y, Math.max(max, 0));
 }
 
 /**
@@ -35,9 +39,30 @@ export function toolbarOffset(
   toolbar: number,
 ): number {
   'worklet';
-  if (y <= 0) return 0;
+  if (y <= 0) return y;
   const head = headShift(y, max);
   return Math.min(head + toolbar, Math.max(head, previous + delta));
+}
+
+/**
+ * Where the toolbar settles once the scrolling rests (spec 0092, REQ-005): a toolbar partly under
+ * the bar finishes the way the page last went, like Safari's bars: out whole after scrolling up
+ * (`up`), under whole after scrolling down; undefined when it stands whole or is gone. Near the top
+ * it always comes out: gone, it would leave its empty room in sight. `shift` is its offset in all,
+ * `head` the big part's, `y` the scroll offset.
+ */
+export function toolbarSnap(
+  shift: number,
+  head: number,
+  toolbar: number,
+  y: number,
+  up: boolean,
+): number | undefined {
+  'worklet';
+  const hidden = shift - head;
+  if (toolbar <= 0 || hidden <= 0 || hidden >= toolbar) return undefined;
+  const gone = head + toolbar;
+  return !up && y >= gone ? gone : head;
 }
 
 /** The shift of the big part from which the small title shows, from the big title's box in it. */
