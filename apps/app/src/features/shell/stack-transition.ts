@@ -195,6 +195,8 @@ const HIDDEN_AT_REST = {
 const forStill: TabInterpolator = ({ current }) => ({
   sceneStyle: { opacity: current.progress.interpolate(HIDDEN_AT_REST) },
 });
+/** The tab shown, as it is. */
+const forShown: TabInterpolator = () => ({ sceneStyle: {} });
 /** The page shown slides in from the right over the page left (REQ-001, REQ-002). */
 const forSlideIn: TabInterpolator = ({ current }) => ({
   sceneStyle: {
@@ -234,8 +236,11 @@ const forParallaxOut: TabInterpolator = ({ current }) => ({
 /** The interpolator of the tab `name` in the move `shown` (spec 0088). */
 function tabInterpolator(name: string, shown: TabMove, reducedMotion: boolean): TabInterpolator {
   if (name === shown.to) {
-    // A way back moves the page shown with the copy of the page left (`settlePageLeftBack`).
     if (shown.kind === 'push') return reducedMotion ? forFadeIn : forSlideIn;
+    // A cut, or a way back (the copy of the page left moves it, `settlePageLeftBack`): drawn from
+    // the first frame. Hidden at its resting place there, the first frame of Safari's Back was
+    // empty: the tab left had already gone (spec 0088, AC-025, N-20).
+    return forShown;
   }
   if (name === shown.from && shown.kind === 'push')
     return reducedMotion ? forStill : forParallaxOut;

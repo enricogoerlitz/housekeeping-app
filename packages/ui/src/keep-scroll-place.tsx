@@ -14,6 +14,8 @@ const KEEP_FRAMES = 20;
 interface Anchor {
   id: string;
   top: number;
+  /** Its heading is what stays in place: the line one reads (review 2: "Zutaten" moved 7 pt). */
+  heading: boolean;
 }
 
 function scrollAreaOf(element: HTMLElement): HTMLElement | null {
@@ -27,6 +29,11 @@ function scrollAreaOf(element: HTMLElement): HTMLElement | null {
 
 function find(box: HTMLElement, id: string): HTMLElement | null {
   return box.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`);
+}
+
+/** The element of a section kept in place: its first heading, else the section itself. */
+function held(section: HTMLElement, heading: boolean): HTMLElement {
+  return (heading && section.querySelector<HTMLElement>('[role="heading"]')) || section;
 }
 
 /**
@@ -62,7 +69,12 @@ export class KeepScrollPlace extends Component<
       const rect = element.getBoundingClientRect();
       const id = element.dataset.testid;
       if (!id || rect.height === 0 || rect.bottom <= top) continue;
-      anchors.push({ id, top: rect.top });
+      const heading = element.querySelector<HTMLElement>('[role="heading"]');
+      anchors.push({
+        id,
+        top: (heading ?? element).getBoundingClientRect().top,
+        heading: heading !== null,
+      });
     }
     return anchors;
   }
@@ -74,9 +86,9 @@ export class KeepScrollPlace extends Component<
     const anchor = anchors.find((candidate) => find(box, candidate.id));
     if (!anchor) return;
     const keep = () => {
-      const element = find(box, anchor.id);
-      if (!element) return;
-      const shift = element.getBoundingClientRect().top - anchor.top;
+      const section = find(box, anchor.id);
+      if (!section) return;
+      const shift = held(section, anchor.heading).getBoundingClientRect().top - anchor.top;
       if (Math.abs(shift) >= 0.5) area.scrollTop += shift;
     };
     keep();

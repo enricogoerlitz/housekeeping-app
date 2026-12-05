@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { glides } from '../test/mocks/glide';
+import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
+
 import {
   dropPageCopy,
   holdPageCopy,
@@ -31,21 +34,18 @@ function app(): { list: HTMLElement; field: HTMLInputElement } {
 }
 
 describe('the page left by a way back slides out as a still copy (spec 0088, REQ-003)', () => {
-  /** Every animation started, with its element. */
-  let animations: { element: Element; frames: Keyframe[] }[] = [];
   beforeEach(() => {
     vi.useFakeTimers();
-    animations = [];
-    HTMLElement.prototype.animate = function animate(this: HTMLElement, frames: Keyframe[]) {
-      animations.push({ element: this, frames });
-      return { finished: Promise.resolve() } as unknown as Animation;
-    } as unknown as HTMLElement['animate'];
+    glides.length = 0;
+    heldAnimations.on = false;
+    heldAnimations.pending.length = 0;
   });
   afterEach(() => {
+    finishAnimations();
+    heldAnimations.on = false;
     dropPageCopy();
     vi.advanceTimersByTime(1000);
     vi.useRealTimers();
-    delete (HTMLElement.prototype as { animate?: unknown }).animate;
     document.body.innerHTML = '';
   });
 
@@ -54,6 +54,7 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     holdPageCopy(document);
     // Not in the document while the router builds the page coming back.
     expect(copies()).toHaveLength(0);
+    heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: false });
     const [host] = copies();
     const copy = host?.shadowRoot;
@@ -69,23 +70,31 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect((host as HTMLElement).style.pointerEvents).toBe('none');
   });
 
-  it('AC-006: keeps what was typed and where lists were scrolled', () => {
+  it('AC-021: shows the place a list was scrolled to from its first picture, and what was typed', () => {
     const { list, field } = app();
     list.scrollTop = 120;
     holdPageCopy(document);
     // The router changes the page meanwhile.
     list.scrollTop = 0;
     field.value = '';
+    heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: false });
     const copy = copies()[0]?.shadowRoot;
     expect(copy?.querySelector('input')?.value).toBe('Nudeln');
-    expect(copy?.querySelector<HTMLElement>('.list')?.scrollTop).toBe(120);
+    // Moved by its content, not by scrolling: a new scroll area on the iPhone takes its place
+    // only after it was drawn once, and the first picture showed the top of the page (N-08).
+    const copied = copy?.querySelector<HTMLElement>('.list');
+    expect(copied?.style.overflow).toBe('hidden');
+    expect((copied?.firstElementChild as HTMLElement | null)?.style.transform).toBe(
+      'translate(0px, -120px)',
+    );
   });
 
   it('takes one copy for one way back, however often it is asked', () => {
     app();
     holdPageCopy(document);
     holdPageCopy(document);
+    heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: false });
     expect(copies()).toHaveLength(1);
     expect(slidePageCopyOut({ reducedMotion: false })).toBe(false);
@@ -106,31 +115,22 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect(slidePageCopyOut({ reducedMotion: false })).toBe(false);
   });
 
-  it('AC-006: slides the copy out once it is drawn and removes it; meanwhile a page is restoring', () => {
-    app();
-    holdPageCopy(document);
-    expect(slidePageCopyOut({ reducedMotion: false })).toBe(true);
-    expect(pageRestoring()).toBe(true);
-    // Once the copy is drawn.
-    expect(animations).toHaveLength(0);
-    vi.advanceTimersByTime(40);
-    expect(animations).toHaveLength(1);
-    expect(animations[0]?.element.hasAttribute('data-page-exit')).toBe(true);
-    expect(animations[0]?.frames.at(-1)?.transform).toBe('translateX(100%)');
-    vi.advanceTimersByTime(400);
-    expect(copies()).toHaveLength(0);
-    expect(pageRestoring()).toBe(false);
-  });
-
-  it('AC-006: the page coming back comes in from a third to the left with the copy', () => {
+  it('AC-022: glides out by frames, the page coming back from a third to the left, and goes after', () => {
     app();
     holdPageCopy(document);
     const under = document.querySelector<HTMLElement>('[data-testid="scene-index"]');
-    slidePageCopyOut({ reducedMotion: false, under });
-    vi.advanceTimersByTime(40);
-    expect(animations[1]?.element).toBe(under);
-    expect(animations[1]?.frames[0]?.transform).toBe('translateX(-30%)');
-    expect(animations[1]?.frames.at(-1)?.transform).toBe('translateX(0px)');
+    heldAnimations.on = true;
+    expect(slidePageCopyOut({ reducedMotion: false, under })).toBe(true);
+    expect(pageRestoring()).toBe(true);
+    // Frame-driven (glide.ts): a busy iPhone delays it but shows every step (N-09).
+    expect(glides).toEqual([{ duration: 300 }]);
+    const host = copies()[0] as HTMLElement;
+    expect(host.style.transform).toBe('translateX(100%)');
+    expect(under?.style.transform).toBe('translateX(0%)');
+    finishAnimations();
+    expect(copies()).toHaveLength(0);
+    expect(under?.style.transform).toBe('');
+    expect(pageRestoring()).toBe(false);
   });
 
   it('leaves out photos out of sight: decoding them again held the iPhone', () => {
@@ -138,6 +138,7 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     const photo = document.createElement('img');
     document.querySelector('[data-testid="scene-index"]')?.appendChild(photo);
     holdPageCopy(document);
+    heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: false });
     expect(copies()[0]?.shadowRoot?.querySelector('img')).toBeNull();
   });
@@ -146,10 +147,13 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     app();
     holdPageCopy(document);
     const under = document.querySelector<HTMLElement>('[data-testid="scene-index"]');
+    heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: true, under });
-    vi.advanceTimersByTime(40);
-    expect(animations).toHaveLength(1);
-    expect(animations[0]?.frames.at(-1)).toEqual({ opacity: 0 });
+    expect(glides).toEqual([{ duration: 200 }]);
+    const host = copies()[0] as HTMLElement;
+    expect(host.style.opacity).toBe('0');
+    expect(host.style.transform).toBe('');
+    expect(under?.style.transform).toBe('');
   });
 });
 

@@ -106,6 +106,41 @@ vollständig.
 - AC-017: Angenommen Erleben › Sammlung „Grillabend“ › „Nudelsalat“ · Wenn die Seite steht · Dann zeigt der Kopf „‹ Grillabend“ Und der Tipp darauf führt zur Sammlung
 - AC-018: Angenommen „Nudelsalat“ direkt aus der Rezeptliste geöffnet · Wenn die Seite steht · Dann zeigt der Kopf „‹ Erleben“
 
+### Runde 2 (zweites Review, 05.12.)
+
+**REQ-009 — Nach „Löschen“ geht das Rezept mit Inhalt.** Die Rezeptseite gleitet nach dem Löschen
+mit ihrem Inhalt hinaus; kein Bild zeigt eine leere Seite. Quelle: U-02 (Rest). Offline: nur online
+(Löschen braucht Netz, wie bisher).
+
+- AC-020: Angenommen ein eigenes Rezept, aus der Liste geöffnet · Wenn ich „Löschen“ bestätige · Dann zeigt in keinem Bild bis zur Liste die Rezeptseite eine leere Fläche
+
+**REQ-010 — Das Standbild des Zurück zeigt die Stelle und gleitet ganz.** Das Bild der verlassenen
+Seite zeigt ab seinem ersten Bild die gescrollte Stelle, und sein Gleiten ist vom Anfang an zu sehen,
+auch wenn das iPhone gerade beschäftigt ist; es steht nicht erst still und springt dann ans Ende.
+Quelle: N-08, N-09, U-03 (Rest). Offline: offline vollständig.
+
+- AC-021: Angenommen Rezept aus der Übersicht, bis „Zutaten“ gescrollt · Wenn ich „‹ Übersicht“ tippe · Dann steht „Zutaten“ im Standbild in jedem Bild an seiner vorigen Stelle (± 2 px)
+- AC-022: Angenommen ein viermal langsameres Gerät · Wenn ich „‹ Übersicht“ tippe · Dann ist das Standbild in mehr als fünf Bildern unterwegs Und im ersten davon höchstens ein Drittel weit
+
+**REQ-011 — Das Blatt einer Mitteilung beginnt oben.** Quelle: N-10, U-35 (Rest). Offline: offline
+lesend.
+
+- AC-023: Angenommen Mitteilung „Grillabend“ · Wenn ich sie antippe · Dann steht das Blatt nach dem Öffnen oben (Foto, „Sammlung öffnen“) Und springt nicht ans Ende
+
+**REQ-012 — Kein gekürzter Titel im Editor.** Am Handy zeigt die Leiste im Bearbeiten-Modus neben
+„Abbrechen“ und „Speichern“ keinen kleinen Titel (das Titelfeld steht im Editor) und „Zurück“ nur als
+Pfeil; ohne Wechsel im ersten Bild. Quelle: N-15, U-34 (Rest). Offline: offline lesend.
+
+- AC-024: Angenommen „Nudelsalat“ gescrollt, Handy · Wenn ich den Stift tippe · Dann zeigt kein Bild einen gekürzten („Nud…“) oder verkleinerten Titel Und „Zurück“ ist nur der Pfeil
+
+**REQ-013 — Safaris Zurück zwischen Startseiten: ab dem ersten Bild da.** Quelle: N-20. Offline:
+offline vollständig.
+
+- AC-025: Angenommen Übersicht, dann Tab „Kalender“ · Wenn ich Safaris Zurück nutze · Dann zeigt jedes Bild die Übersicht an ihrem Platz oder den Kalender, nie eine leere Fläche oder eine verschobene Übersicht
+
+AC-013 gilt für die Überschrift „Zutaten“ selbst (die Buchstaben), nicht nur für ihren Abschnitt:
+neben „Zutaten“ entfällt im Editor die Portionen-Wahl, und die Überschrift rückte darin 7 pt.
+
 ## Entscheidungen
 
 1. Ob ein Wechsel des Tabs gleitet, entscheidet eine reine Funktion in `core` (`pageTransition`):
@@ -136,6 +171,18 @@ vollständig.
    gekürzt. Die eigene Zeile ließ den Kopf beim Öffnen des Editors wachsen (U-34). Fenster
    (Blätter) behalten ihre Regel; das Weichzeichnen des Titels (0086, 0092) bleibt.
 
+8. Runde 2: Das Standbild verschiebt gescrollten Inhalt per `transform` statt `scrollTop` (ein neuer
+   Scrollbereich in iOS übernimmt die Stelle erst nach dem ersten Zeichnen) und gleitet bildweise
+   (`glide.ts` aus 0090): Ein Takt der Uhr lief, während das iPhone die Zielseite zeichnete.
+9. Runde 2: Das Blatt einer Mitteilung öffnet erst, wenn „Mitteilungen“ aus der Seite ist und den
+   Fokus zurückgegeben hat (statt fester 260 ms; das Schließen gleitet seit 0090 bildweise); sonst
+   lief die Fokus-Falle des neuen Fensters an sein letztes Element.
+10. Runde 2 (ersetzt Entscheidung 7 für den Editor): Am Handy zeigt die Leiste im Bearbeiten-Modus
+    keinen kleinen Titel und „Zurück“ nur als Pfeil; auch verkleinert passte „Nudelsalat“ nicht.
+    Außerhalb des Editors bleibt Entscheidung 7; das Verkleinern misst die Breite im selben Bild.
+11. Runde 2: Der gezeigte Tab ist bei Schnitt und Zurück ab dem ersten Bild sichtbar; nur Tabs
+    außerhalb des Wechsels ruhen unsichtbar (N-20: das erste Bild von Safaris Zurück war leer).
+
 ## Daten
 
 Keine. Nur Darstellung und Navigation.
@@ -155,6 +202,8 @@ Keine. Nur Darstellung und Navigation.
       hell, dunkel, reduziert unter `tmp/0088/`
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; betroffene e2e-Dateien
       einzeln mit `E2E_SKIP_RESET=1`
+- [x] 9. Runde 2: Löschen mit Inhalt, Standbild mit Stelle und bildweise, Mitteilung oben, Editor-
+      Leiste, Safari-Zurück ohne Leerbild (AC-013, AC-020–AC-025); Aufnahmen unter `tmp/0088/r2/`
 
 ## Nachweis
 

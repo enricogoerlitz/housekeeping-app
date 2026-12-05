@@ -19,7 +19,8 @@ export interface RecipeFrameProps {
   title: string;
   /** "‹ Essen" on the page; ✕ in the quick view. */
   onBack: () => void;
-  backLabel: string;
+  /** Without one, the bar shows the back arrow alone. */
+  backLabel?: string;
   right?: ReactNode;
   /** Left of `right`; on phones they make room for the small title of the bar. */
   rightAtTop?: ReactNode;

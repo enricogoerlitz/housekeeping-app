@@ -80,10 +80,14 @@ export interface RecipeDetailProps {
  */
 export function RecipeDetail(props: RecipeDetailProps) {
   const stored = useRecipe(props.recipeId);
-  // Spec 0040, AC-001: "Neu → Mit KI ausfüllen" opens a recipe that exists only as a draft.
-  const recipe = stored ?? unsavedRecipe(props.recipeId);
   // Set while this page deletes its own recipe: it leaves instead of showing "gibt es nicht mehr".
   const [leaving, setLeaving] = useState(false);
+  // Spec 0088, AC-020 (U-02): the recipe as last shown, so the page leaving after "Löschen" still
+  // shows it; empty, it slid out as a blank page.
+  const [shown, setShown] = useState(stored);
+  if (stored && stored !== shown) setShown(stored);
+  // Spec 0040, AC-001: "Neu → Mit KI ausfüllen" opens a recipe that exists only as a draft.
+  const recipe = stored ?? unsavedRecipe(props.recipeId) ?? (leaving ? shown : undefined);
   if (!recipe) {
     if (leaving) return <Screen testID="recipe-screen" tone="essen" />;
     return <RecipeGone onBack={props.onBack} backLabel={props.backLabel} quick={props.quick} />;
@@ -106,7 +110,8 @@ export function RecipeDetail(props: RecipeDetailProps) {
     <RecipeDetailBody
       key={recipe.id}
       recipe={recipe}
-      unsaved={!stored}
+      // Leaving after "Löschen" it is no draft: it shows as it was (AC-020).
+      unsaved={!stored && !leaving}
       onBack={props.onBack}
       backLabel={props.backLabel}
       quick={props.quick}
@@ -346,8 +351,11 @@ function RecipeDetailBody(props: {
   return (
     <RecipeFrame
       quick={props.quick}
-      title={recipe.title}
-      backLabel={props.backLabel}
+      // Spec 0088, AC-024 (N-15): beside "Abbrechen" and "Speichern" a phone's bar had room only
+      // for "Nudels…" or less; the editor shows the title in its own field, the bar shows none.
+      // The back is only the arrow there: "Zurück" asks first while editing anyway.
+      title={editing && isPhone ? '' : recipe.title}
+      backLabel={editing ? undefined : props.backLabel}
       onBack={back}
       right={headerRight}
       rightAtTop={headerAtTop}
