@@ -351,6 +351,8 @@ describe('Coming in on the compositor (U-27)', () => {
         calls.push(call);
         return {
           playState: 'running',
+          pause: () => undefined,
+          play: () => undefined,
           cancel: () => {
             call.cancelled = true;
           },

@@ -295,7 +295,15 @@ export function Sheet(props: SheetProps) {
         slideIn.onfinish = () => {
           if (entrance.current === slideIn) entrance.current = null;
         };
-        return endEntrance;
+        // It waits below, at its start, until the page draws again: while iOS brings up the
+        // keyboard, Safari draws nothing, and a slide started in the tap had run out unseen by
+        // then (iPhone simulator, U-27).
+        slideIn.pause();
+        const play = requestAnimationFrame(() => slideIn.play());
+        return () => {
+          cancelAnimationFrame(play);
+          endEntrance();
+        };
       }
       progress.set(
         withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),

@@ -197,6 +197,11 @@ Entfällt: nur Darstellung.
   Toast, Bildansicht, Tagesfenster-Wischen, Schritt „Bereich“, „Bearbeiten ›“; dunkel und
   „Bewegung reduzieren“ (Blatt blendet am Platz aus). Desktop 1440 × 900 hell und dunkel:
   Dialog mittig, Deckkraft nach 106 ms 0,51, nach 300 ms weg.
-- U-27 (nach Merge von 0091): Kalender „Hinzufügen“ im Simulator, Blatt steigt über rund 6 Bilder
-  mit der Tastatur (`tmp/0090/after-u27b.mp4`; ein erster Versuch zeigte ein 250-ms-Einfrieren des
-  ganzen Simulators). Unit-Tests AC-025 rot, dann grün.
+- U-27 (nach Merge von 0091): Kalender „Hinzufügen“ im Simulator. Safari zeichnet nichts, während
+  iOS die Tastatur bringt; eine im Tipp gestartete Einfahrt war dann schon unsichtbar abgelaufen
+  (2 von 4 Versuchen erschien das Blatt fertig). Die Einfahrt startet deshalb mit dem ersten wieder
+  gezeichneten Bild: danach steht das Blatt beim ersten sichtbaren Bild mitten in der Fahrt und
+  steigt mit der Tastatur an seinen Platz (`tmp/0090/after-u27b.mp4`, `after-u27d.mp4`). Unit-Tests
+  AC-025 rot, dann grün; e2e AC-025 grün. Am echten iPhone prüfen.
+- `rundgang-uebergaenge-tastatur-0091` AC-015 schlägt auch auf `develop` (6c0a6c71) fehl, unabhängig
+  von dieser Spec.
