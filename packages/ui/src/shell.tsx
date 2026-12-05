@@ -22,10 +22,12 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { BlurSwap } from './blur-swap';
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
@@ -42,6 +44,13 @@ import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from 
 import type { Tone } from './themes';
 import { useShrinkingTitle, useTitleFit } from './use-title-fit';
 import { bottomEdge, largeTitleUnder } from './large-title';
+import {
+  blurShown,
+  compactTitleAt,
+  compactTitleShown,
+  headShift,
+  toolbarOffset,
+} from './header-motion';
 
 export const TAB_BAR_HEIGHT = 62;
 
@@ -58,16 +67,52 @@ const CONTENT_MAX_WIDTH = 1320;
 /** Page margin from tablet width on, next to the sidebar. */
 export const WIDE_GUTTER = 36;
 
-// The phone header shrinks after this much scrolling and grows again near the top. The gap
-// between both keeps it from flickering on a page that is just long enough to shrink it.
+// A `titleOnScroll` bar without a big title on its page shows its title after this much scrolling
+// and hides it again near the top. The gap between both keeps it from flickering.
 const COLLAPSE_AT = 56;
 const EXPAND_AT = 8;
+/** After a swipe from far down, header and toolbar glide back to their place (spec 0086, AC-012). */
+const GLIDE_MS = 320;
+const GLIDE = (
+  Platform.OS === 'web'
+    ? {
+        transitionProperty: 'transform',
+        transitionDuration: `${GLIDE_MS}ms`,
+        // The curve of iOS sheets: it travels visibly instead of landing in the first frames.
+        transitionTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)',
+      }
+    : null
+) as ViewStyle | null;
 
 /**
- * Whether the phone header is shrunk to its narrow bar, and whether the page's own big title has
- * scrolled under it (undefined without one, or where it cannot be measured); read by ScreenHeader.
+ * What a phone's Screen hands its ScreenHeader (spec 0086): the bar keeps its height, the big part
+ * slides under it with the scroll (`slide`), the small title shows in the bar once the big one is
+ * under it (`label`). The header reports the sizes it lays out.
  */
-const ScreenChromeContext = createContext<{ collapsed: boolean; titleUnder?: boolean }>({
+interface PhoneChrome {
+  /** The narrow bar from the start, without big part (a chat, the agent while typing). */
+  compact: boolean;
+  label: boolean;
+  slide: ReturnType<typeof useAnimatedStyle>;
+  glide: boolean;
+  gutter: number;
+  barFill: ViewStyle;
+  bigFill: ViewStyle;
+  onBar: (height: number) => void;
+  onBig: (height: number) => void;
+  onTitle: (top: number, height: number) => void;
+}
+
+/**
+ * Whether a `titleOnScroll` bar shows its title because the page is scrolled (`collapsed`) or its
+ * big title has scrolled under it (`titleUnder`, undefined without one); on phones in a Screen the
+ * bar of every other header (`phone`). Read by ScreenHeader.
+ */
+const ScreenChromeContext = createContext<{
+  collapsed: boolean;
+  titleUnder?: boolean;
+  phone?: PhoneChrome;
+}>({
   collapsed: false,
 });
 
@@ -200,15 +245,32 @@ export function Screen(props: ScreenProps) {
   // shrink and the toolbar slide away without moving the content.
   const overlay = isPhone && hasChrome;
 
+  const compact = overlay && props.compactHeader === true;
   const [scrolledNarrow, setCollapsed] = useState(false);
-  const collapsed = scrolledNarrow || (overlay && props.compactHeader === true);
+  const collapsed = scrolledNarrow || compact;
+  const reduced = useReducedMotion();
   // A page that mounts anew after a tab swipe starts in the frame of the one it replaces.
   const [arrived] = useState(arrivingChrome);
-  const [chrome, setChrome] = useState<{ expanded?: number; narrow?: number; now: number }>(() =>
+  // `expanded`: header and tabs as they stand at rest; `narrow`: the bar that stays (status bar
+  // included, from the bar's own height); `compact`: the header while it is the narrow bar only;
+  // `now`: the latest of them.
+  const [chrome, setChrome] = useState<{
+    expanded?: number;
+    bar?: number;
+    big?: number;
+    compact?: number;
+    now: number;
+  }>(() =>
     arrived
-      ? { expanded: arrived.expanded, narrow: arrived.narrow, now: arrived.expanded ?? 0 }
+      ? {
+          expanded: arrived.expanded,
+          bar: arrived.narrow === undefined ? undefined : arrived.narrow - insets.top,
+          now: arrived.expanded ?? 0,
+        }
       : { now: 0 },
   );
+  const [label, setLabel] = useState(false);
+  const [gliding, setGliding] = useState(false);
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
   const [asideInset, setAsideInset] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
@@ -222,6 +284,12 @@ export function Screen(props: ScreenProps) {
 
   const scrollY = useSharedValue(0);
   const isCollapsed = useSharedValue(false);
+  // Spec 0086: how far the big part has slid under the bar, how far the toolbar has moved up in
+  // all, and from which shift the small title shows.
+  const shift = useSharedValue(0);
+  const bigMax = useSharedValue(0);
+  const labelAt = useSharedValue<number | undefined>(undefined);
+  const labelOn = useSharedValue(false);
   const toolbarShift = useSharedValue(0);
   const toolbarMax = useSharedValue(0);
 
@@ -254,6 +322,8 @@ export function Screen(props: ScreenProps) {
   const onPageScroll = (y: number) => {
     'worklet';
     const delta = y - scrollY.get();
+    // Nothing moved (the event after a page was put back to its top): a glide keeps running.
+    if (delta === 0) return;
     scrollY.set(y);
     if (hasLargeTitle.get()) scheduleOnRN(largeTitle.check);
     if (overlay) {
@@ -264,10 +334,16 @@ export function Screen(props: ScreenProps) {
         isCollapsed.set(false);
         scheduleOnRN(setCollapsed, false);
       }
-      // The toolbar follows the content up and returns as soon as the page scrolls down again.
-      const shift =
-        y <= 0 ? 0 : Math.min(toolbarMax.get(), Math.max(0, toolbarShift.get() + delta));
-      toolbarShift.set(shift);
+      // Spec 0086: the big part slides with the content, the toolbar follows it up and returns as
+      // soon as the page scrolls down again; the small title comes once the big one is under.
+      const head = headShift(y, bigMax.get());
+      shift.set(head);
+      toolbarShift.set(toolbarOffset(toolbarShift.get(), delta, y, bigMax.get(), toolbarMax.get()));
+      const show = compactTitleShown(head, labelAt.get());
+      if (show !== labelOn.get()) {
+        labelOn.set(show);
+        scheduleOnRN(setLabel, show);
+      }
     }
   };
   const scrollView = useRef<ScrollViewInstance>(null);
@@ -294,15 +370,35 @@ export function Screen(props: ScreenProps) {
   // Spec 0034, REQ-015: a tab reached by a swipe starts at its top, where its neighbour was drawn
   // beside the content; before it is painted, so no frame shows the old scroll position. Header
   // and toolbar stand as at the top at once instead of a frame later with the scroll event.
+  // Spec 0086, AC-012: big part and toolbar that were moved up glide back instead of jumping.
   const arriveAtTop = () => {
     const view = scrollView.current;
     if (!view) return;
     view.scrollTo({ y: 0, animated: false });
     scrollY.set(0);
-    toolbarShift.set(0);
+    const moved = shift.get() > 0 || toolbarShift.get() > 0;
+    if (!moved || reduced) {
+      shift.set(0);
+      toolbarShift.set(0);
+    } else if (GLIDE) {
+      // On the web a CSS transition draws it; the values follow once it is in the style.
+      setGliding(true);
+    } else {
+      shift.set(withTiming(0, { duration: GLIDE_MS }));
+      toolbarShift.set(withTiming(0, { duration: GLIDE_MS }));
+    }
+    labelOn.set(false);
+    setLabel(false);
     isCollapsed.set(false);
     setCollapsed(false);
   };
+  useLayoutEffect(() => {
+    if (!gliding) return;
+    shift.set(0);
+    toolbarShift.set(0);
+    const timer = setTimeout(() => setGliding(false), GLIDE_MS + 50);
+    return () => clearTimeout(timer);
+  }, [gliding, shift, toolbarShift]);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
       onPageScroll(event.contentOffset.y);
@@ -311,30 +407,41 @@ export function Screen(props: ScreenProps) {
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -toolbarShift.get() }],
   }));
+  const slideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -shift.get() }],
+  }));
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
     const now = event.nativeEvent.layout.height;
+    // The narrow bar of `compactHeader` keeps the room of the full header below it, as before.
     setChrome((previous) =>
-      collapsed ? { ...previous, now, narrow: now } : { ...previous, now, expanded: now },
+      compact ? { ...previous, now, compact: now } : { ...previous, now, expanded: now },
     );
   };
+  const [reports] = useState(() => ({
+    onBar: (height: number) =>
+      setChrome((previous) => (previous.bar === height ? previous : { ...previous, bar: height })),
+    onBig: (height: number) => {
+      bigMax.set(height);
+      setChrome((previous) => (previous.big === height ? previous : { ...previous, big: height }));
+    },
+    onTitle: (top: number, height: number) => labelAt.set(compactTitleAt(top, height)),
+  }));
   const onToolbarLayout = (event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height;
     toolbarMax.set(height);
     setToolbarHeight(height);
   };
 
-  // Once the narrow bar was measured the scroll area starts below it, so sticky group headings
-  // stick under the bar instead of behind it; only the rest of the header lies over the content.
-  // Never lower than the header itself: a bar that grew while scrolled left the page that much
-  // further down with a negative inset the browser ignored — the gap above the recipe photo
-  // (spec 0056, AC-037).
-  const narrow = chrome.narrow ?? 0;
-  const top = overlay ? Math.min(narrow, chrome.expanded ?? narrow) : 0;
+  // The scroll area starts below the bar that stays, so sticky group headings stick under it; the
+  // big part, tabs and toolbar lie over the content. Never lower than the header itself (spec 0056,
+  // AC-037). A header without a bar of its own (a page's own header) lies over the content whole.
+  const narrow = chrome.bar === undefined ? 0 : insets.top + chrome.bar;
+  const top = overlay ? Math.min(narrow, chrome.expanded ?? chrome.compact ?? narrow) : 0;
   // Spec 0030, REQ-007: under a tab swipe the scroll area pans only vertically (iOS).
   const touch = tabSwipeTouchAction(props.tabSwipe !== undefined, Platform.OS);
   // A page opened with the narrow bar (`compactHeader`, a chat) has no big header to keep room for.
-  const headerHeight = chrome.expanded ?? (props.compactHeader ? chrome.narrow : undefined);
+  const headerHeight = chrome.expanded ?? (props.compactHeader ? chrome.compact : undefined);
   const inset = overlay ? (headerHeight ?? 0) + toolbarHeight - top : 0;
   const measured = !overlay || headerHeight !== undefined;
   const content = (
@@ -413,7 +520,7 @@ export function Screen(props: ScreenProps) {
       chrome={
         chrome.expanded === undefined
           ? undefined
-          : { expanded: chrome.expanded, narrow: chrome.narrow, toolbar: toolbarHeight }
+          : { expanded: chrome.expanded, narrow: top, toolbar: toolbarHeight }
       }
     >
       {scrolling}
@@ -421,14 +528,49 @@ export function Screen(props: ScreenProps) {
   ) : (
     scrolling
   );
+  const phone: PhoneChrome | undefined = overlay
+    ? {
+        compact,
+        label: compact || label,
+        slide: slideStyle,
+        glide: gliding,
+        gutter,
+        barFill: pageFill(theme, height, insets.top),
+        bigFill: pageFill(theme, height, narrow),
+        ...reports,
+      }
+    : undefined;
   const header = props.header ? (
     <ScreenChromeContext.Provider
-      value={{ collapsed: overlay && collapsed, titleUnder: overlay ? titleUnder : undefined }}
+      value={{
+        collapsed: overlay && collapsed,
+        titleUnder: overlay ? titleUnder : undefined,
+        phone,
+      }}
     >
-      <View style={inner}>{props.header}</View>
+      {/* Phones: where the big part slid away, the toolbar below takes the taps. */}
+      <View style={inner} pointerEvents={overlay ? 'box-none' : 'auto'}>
+        {props.header}
+      </View>
     </ScreenChromeContext.Provider>
   ) : null;
-  const tabs = props.tabs ? <View style={inner}>{props.tabs}</View> : null;
+  // Phones: the tabs slide with the big part above them and then stay under the bar.
+  const tabs = props.tabs ? (
+    overlay ? (
+      <Animated.View
+        style={[
+          inner,
+          pageFill(theme, height, narrow + (chrome.big ?? 0)),
+          slideStyle,
+          gliding ? GLIDE : null,
+        ]}
+      >
+        {props.tabs}
+      </Animated.View>
+    ) : (
+      <View style={inner}>{props.tabs}</View>
+    )
+  ) : null;
   const aside = props.aside ? (
     <AsideInsetContext.Provider value={setAsideInset}>{props.aside}</AsideInsetContext.Provider>
   ) : null;
@@ -492,19 +634,39 @@ export function Screen(props: ScreenProps) {
                 },
                 pageFill(theme, height, chrome.now),
                 toolbarStyle,
+                gliding ? GLIDE : null,
               ]}
             >
               <View style={inner}>{props.toolbar}</View>
             </Animated.View>
           ) : null}
+          {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
+              the bar, the big part and the tabs paint the page ground. */}
           <View
             ref={chromeNode}
+            testID="screen-chrome"
             onLayout={onChromeLayout}
+            pointerEvents="box-none"
             style={[
-              { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top },
-              fill,
+              {
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                paddingTop: insets.top,
+                zIndex: 1,
+              },
+              chrome.bar === undefined ? fill : null,
             ]}
           >
+            {/* The status bar stays opaque above everything that slides under the bar. */}
+            <View
+              pointerEvents="none"
+              style={[
+                { position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, zIndex: 3 },
+                fill,
+              ]}
+            />
             {header}
             {tabs}
           </View>
@@ -558,6 +720,180 @@ export interface ScreenHeaderProps {
  * same buttons) once the page is scrolled.
  */
 export function ScreenHeader(props: ScreenHeaderProps) {
+  const { phone } = useContext(ScreenChromeContext);
+  if (phone && !props.titleOnScroll) return <PhoneHeader {...props} chrome={phone} />;
+  return <WideHeader {...props} />;
+}
+
+/**
+ * The header on a phone in a Screen (spec 0086): a bar of fixed height with back (or the control
+ * `above`, the household) on the left and the buttons on the right; the big title, `kicker` and
+ * subtitle below it slide under the bar with the scroll. Once the big title is under the bar, its
+ * small form blurs in on the left of the bar (the control above gives way), and out again near the
+ * top. A tab's start page with nothing beside its title keeps the title in the bar: nothing to
+ * hide, nothing moves. `compactHeader`: only the bar, the small title from the start.
+ */
+function PhoneHeader(props: ScreenHeaderProps & { chrome: PhoneChrome }) {
+  const { chrome } = props;
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const base = props.testID ?? 'screen-title';
+  const inline =
+    !chrome.compact && !props.onBack && !props.above && !props.kicker && !props.subtitle;
+  const { ref: titleRef, onRoom } = useShrinkingTitle(
+    props.titleOneLine ? theme.type.title.fontSize : undefined,
+  );
+  const { onBig } = chrome;
+  // Without the big part (the chat's narrow bar) nothing slides.
+  const hasBig = !inline && !chrome.compact;
+  useLayoutEffect(() => {
+    if (!hasBig) onBig(0);
+  }, [hasBig, onBig]);
+
+  const bigTitle = (value: string, current: boolean) => (
+    <Text
+      ref={current ? titleRef : undefined}
+      variant="title"
+      heading={current}
+      numberOfLines={props.titleOneLine ? 1 : undefined}
+      testID={current ? base : undefined}
+    >
+      {value}
+    </Text>
+  );
+  const edge = { marginHorizontal: -chrome.gutter, paddingHorizontal: chrome.gutter };
+  const back = props.onBack ? (
+    props.backLabel ? (
+      // BackLink aligns itself to the start; the wrapper centres it in the row.
+      <View>
+        <BackLink label={props.backLabel} onPress={props.onBack} />
+      </View>
+    ) : (
+      <View style={{ marginLeft: -8 }}>
+        <IconButton icon="arrow-left" label="Zurück" onPress={props.onBack} testID="back" />
+      </View>
+    )
+  ) : null;
+  const label = (
+    <View
+      aria-hidden
+      pointerEvents="none"
+      style={[COMPACT_LABEL, blurShown(chrome.label, reduced)]}
+    >
+      <View testID={`${base}-compact`}>
+        <BlurSwap value={props.title}>
+          {(value) => (
+            <Text variant="cardTitle" numberOfLines={1}>
+              {value}
+            </Text>
+          )}
+        </BlurSwap>
+        {props.subtitleStays && props.subtitle ? (
+          <Text variant="caption" color="muted" numberOfLines={1}>
+            {props.subtitle}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  return (
+    <>
+      <View
+        testID={`${base}-bar`}
+        onLayout={(event) => chrome.onBar(event.nativeEvent.layout.height)}
+        style={[BAR, edge, chrome.barFill]}
+      >
+        {back}
+        <View
+          style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center' }}
+          onLayout={inline && props.titleOneLine ? onRoom : undefined}
+        >
+          {inline ? (
+            <BlurSwap value={props.title}>{bigTitle}</BlurSwap>
+          ) : (
+            <>
+              {props.above ? (
+                <View
+                  aria-hidden={chrome.label}
+                  pointerEvents={chrome.label ? 'none' : 'box-none'}
+                  style={[{ alignSelf: 'flex-start' }, blurShown(!chrome.label, reduced)]}
+                >
+                  {props.above}
+                </View>
+              ) : null}
+              {label}
+            </>
+          )}
+        </View>
+        {props.right ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{props.right}</View>
+        ) : null}
+      </View>
+      {hasBig ? (
+        <Animated.View
+          testID={`${base}-big`}
+          onLayout={(event) => onBig(event.nativeEvent.layout.height)}
+          style={[
+            { paddingBottom: 16, zIndex: 1 },
+            edge,
+            chrome.bigFill,
+            chrome.slide,
+            chrome.glide ? GLIDE : null,
+          ]}
+        >
+          {props.kicker ? (
+            <Text variant="small" color="muted" style={{ marginBottom: 2 }}>
+              {props.kicker}
+            </Text>
+          ) : null}
+          <View
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              chrome.onTitle(y, height);
+              if (props.titleOneLine) onRoom(event);
+            }}
+          >
+            <BlurSwap value={props.title}>{bigTitle}</BlurSwap>
+          </View>
+          {props.subtitle ? (
+            <Text
+              variant="small"
+              color="muted"
+              numberOfLines={props.titleOneLine ? 1 : undefined}
+              style={{ marginTop: 4 }}
+              testID={props.testID ? `${props.testID}-subtitle` : undefined}
+            >
+              {props.subtitle}
+            </Text>
+          ) : null}
+        </Animated.View>
+      ) : null}
+    </>
+  );
+}
+
+/** The bar of the phone header: always this high, whatever scrolls below it. */
+const BAR: ViewStyle = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 12,
+  minHeight: 60,
+  paddingTop: 8,
+  paddingBottom: 8,
+  zIndex: 2,
+};
+const COMPACT_LABEL: ViewStyle = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: 0,
+  right: 0,
+  justifyContent: 'center',
+};
+
+/** The header beside the sidebar, and wherever no phone Screen holds it. */
+function WideHeader(props: ScreenHeaderProps) {
   const { isPhone } = useBreakpoint();
   const { collapsed, titleUnder } = useContext(ScreenChromeContext);
   const theme = useTheme();
@@ -667,10 +1003,8 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
       key="title"
       aria-hidden={!props.showTitle}
       pointerEvents={props.showTitle ? 'auto' : 'none'}
-      style={[
-        { flex: 1, minWidth: 0, opacity: props.showTitle ? 1 : 0 },
-        reduced ? null : TITLE_FADE,
-      ]}
+      // Spec 0086: blurs in and out like the small title of every other phone header.
+      style={[{ flex: 1, minWidth: 0 }, blurShown(props.showTitle, reduced)]}
     >
       {text}
     </View>
@@ -730,17 +1064,6 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
 const AT_TOP_ROW: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 8 };
 /** Over the invisible title's end: the title keeps its width, so it never fades as "Bru…". */
 const AT_TOP_OVER_TITLE: ViewStyle = { position: 'absolute', right: '100%', marginRight: 8 };
-
-/** On the web: the bar's title fades, short and only in opacity (spec 0056, REQ-009). */
-const TITLE_FADE = (
-  Platform.OS === 'web'
-    ? {
-        transitionProperty: 'opacity',
-        transitionDuration: '150ms',
-        transitionTimingFunction: 'ease-out',
-      }
-    : null
-) as ViewStyle | null;
 
 /** "‹ Kalender": back with the name of the page it leads to (spec 0010, AC-025, AC-039). */
 function BackLink(props: { label: string; onPress: () => void }) {

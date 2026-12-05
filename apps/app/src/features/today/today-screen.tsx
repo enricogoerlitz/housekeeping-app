@@ -120,14 +120,18 @@ export function TodayScreen() {
       titleOneLine
       // One line: the short form on phones (spec 0057, REQ-005).
       title={overviewTitle(shown, today, shortTitle ? 'short' : 'long')}
-      // On phones the active household above the title, with more than one (REQ-007, AC-019).
+      // On phones the active household in the bar, with more than one (REQ-007, AC-019); it gives
+      // way to the small date once the big one has scrolled under the bar (spec 0086, REQ-003).
       above={
         isPhone && Object.keys(households).length > 1 ? (
           <HouseholdLine name={household.name} />
         ) : null
       }
-      // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008).
-      subtitle={overviewSubline(shown, today, `${greeting(hour)}, ${me.name}`)}
+      // Always exactly one line, so nothing below moves (REQ-002, AC-007, AC-008). Phones show only
+      // the day: the greeting was one line too many (spec 0086, REQ-001).
+      subtitle={
+        isPhone ? undefined : overviewSubline(shown, today, `${greeting(hour)}, ${me.name}`)
+      }
       right={
         isPhone ? (
           <>

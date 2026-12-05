@@ -90,6 +90,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0081](0081-jahresrueckblick/spec.md)                       | Jahresrückblick                                                        | entwurf     |
 | [0082](0082-feinschliff-nach-2026-12-2/spec.md)             | Feinschliff nach 2026.12.2: Übersicht, Kalender, KI-Chat               | freigegeben |
 | [0083](0083-suche-nach-bedeutung/spec.md)                   | Suche nach Bedeutung in Rezepten, Restaurants und Aktivitäten          | verworfen   |
+| [0086](0086-uebersicht-kopf/spec.md)                        | Ruhiger Kopf der Übersicht (und aller Seitenköpfe am Handy)            | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
