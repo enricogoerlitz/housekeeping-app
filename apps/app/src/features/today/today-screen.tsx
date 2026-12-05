@@ -209,6 +209,8 @@ export function TodayScreen() {
       <Screen
         testID="today-screen"
         header={header}
+        // Spec 0092, REQ-004: a day chosen by a tap begins at its top, as a swiped one does.
+        topKey={shown}
         // Phones: "Heute", the range and the Tagesleiste stay while the day below swipes (spec 0071,
         // AC-012); like a toolbar they slide away on scrolling down.
         toolbar={

@@ -56,11 +56,10 @@ export function AuthGate(props: { children: ReactNode }) {
   if (auth.status === 'loading') return <Splash />;
   if (auth.status === 'signedOut') return <LoginScreen error={auth.error} />;
   if (!sync.ready) {
-    // Never pulled yet (idle before the first pull starts): wait. Otherwise there is no
-    // household on this device: none yet, offline without a cache, or the load failed.
-    const firstPull =
-      sync.lastSyncedAt === undefined && (sync.status === 'syncing' || sync.status === 'idle');
-    return firstPull ? <Splash /> : <NoHouseholdScreen />;
+    // The first pull of this start still runs: the memberships may be there, the households not
+    // yet (spec 0092, REQ-001). Once it ended there is no household on this device: none yet,
+    // offline without a cache, or the load failed.
+    return sync.loading ? <Splash /> : <NoHouseholdScreen />;
   }
   return <>{props.children}</>;
 }
