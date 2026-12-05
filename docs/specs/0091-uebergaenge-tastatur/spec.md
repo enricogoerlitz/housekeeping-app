@@ -113,6 +113,45 @@ kleiner, nicht erst ganz leer. Quelle: U-45. Offline: offline vollständig.
 
 - AC-020: Angenommen zwei Zeilen im Agent-Feld · Wenn ich bis auf eine Zeile lösche · Dann ist das Feld wieder eine Zeile hoch
 
+### Runde 2 (zweites Review, 05.12.)
+
+Quelle: `tmp/ux-review-2/REVIEW.md`; Enrico 05.12.: „Leg los!“.
+
+**REQ-012 — Angetipptes Feld bleibt sichtbar.** Ein Feld der Seite, das die Tastatur verdecken
+würde, steht schon mit dem Tipp über der kommenden Tastatur (erwartete Höhe) und gleitet dorthin;
+eine angedockte Eingabeleiste steigt mit dem Tipp. Seitenhöhe und Tab-Leiste ändern sich weiter erst
+mit der Meldung (REQ-002). Quelle: N-12, Rest U-28. Offline: offline vollständig.
+
+- AC-021: Angenommen iPhone, „Titel“ im Rezept-Editor unten über der Tab-Leiste · Wenn ich es antippe · Dann steht es noch im selben Schritt im oberen Drittel über der erwarteten Tastatur Und `--app-height` ist nicht gesetzt
+- AC-022: Angenommen „Was fehlt?“ · Wenn ich es antippe · Dann gleitet die Leiste mit dem Tipp auf die erwartete Tastatur Und die gemeldete Tastatur bewegt sie nicht ein zweites Mal
+- AC-023: Angenommen die Seite ist nach dem Tipp kurz beschäftigt · Wenn das nächste Bild gezeichnet wird · Dann beginnt das Gleiten dort, statt schon fast am Ende zu stehen
+
+**REQ-013 — ˄/˅ beim angetippten Feld.** Weil das Feld schon im Tipp an seinem Platz steht, bietet
+iOS die sichtbaren Nachbarn an. Quelle: N-13, Rest U-42. Offline: offline vollständig.
+
+- AC-024: Angenommen Rezept bearbeiten · Wenn ich „Titel“ unten antippe · Dann ist ˅ aktiv und führt zur „Beschreibung“
+
+**REQ-014 — Leiste sinkt mit der Tastatur.** Eine angedockte Eingabeleiste beginnt ihr Gleiten in
+dem Schritt, in dem die Seite die Tastatur nimmt oder abgibt, nicht erst nach dem Rendern.
+Quelle: N-11, Rest U-28. Offline: offline vollständig.
+
+- AC-025: Angenommen „Was fehlt?“ mit Tastatur · Wenn ich ✓ tippe · Dann gleitet die Leiste im selben Schritt nach unten, in dem `--app-height` wegfällt, und steht nie mitten in der Liste
+- AC-026: Angenommen die Leiste steht · Wenn sie selbst eine Zeile wächst · Dann folgt sie ohne Gleiten
+
+**REQ-015 — Hohes Blatt bleibt ganz.** Ein Blatt, das höher ist als der Platz über der erwarteten
+Tastatur, bleibt beim Tipp in eines seiner Felder ganz stehen; die Tastatur schiebt sich über
+seinen unteren Teil, mit der Meldung gleitet es auf sie. Kleine Blätter gleiten wie bisher mit dem
+Tipp hoch. Quelle: N-16. Offline: offline vollständig.
+
+- AC-027: Angenommen ein 700 pt hohes Blatt · Wenn die Tastatur nur erwartet ist · Dann steht es ohne Tastaturabstand unten Und mit der Meldung auf der Tastatur
+- AC-028: Angenommen ein 200 pt hohes Blatt · Wenn die Tastatur erwartet ist · Dann gleitet es schon hoch
+
+**REQ-016 — Inhalt im Blatt springt nicht beim Schließen.** Wächst ein Blatt, weil die Tastatur geht,
+und muss der Browser dabei die Scrollstelle kürzen, gleitet der Inhalt dorthin. Quelle: N-17.
+Offline: offline vollständig.
+
+- AC-029: Angenommen „Haushalt wechseln“ ganz unten, Cursor in „Neuer Haushalt“ · Wenn ich ✓ tippe · Dann rutscht die Liste in 250 ms an ihren Platz statt in einem Bild
+
 ## Entscheidungen
 
 1. **Safari nicht schieben lassen statt zurückschieben** (REQ-001): Wie React Aria
@@ -151,6 +190,21 @@ kleiner, nicht erst ganz leer. Quelle: U-45. Offline: offline vollständig.
 8. **Verdeckter Rand und ˅** (REQ-005): Wo zwischen Kopf und Tastatur nicht Feld und nächstes Feld
    Platz haben (Rezept bearbeiten: „Zeit“ → Gerichtart, Küche → Schlagworte), bleibt ˅ grau, statt
    das Feld unter den Kopf zu schieben (wie Spec 0044, Entscheidung 10).
+
+9. **Runde 2, erwartete Tastatur für alle angetippten Felder** (REQ-012): Das Aufdecken mit der
+   WebKit-Meldung kam 170–420 ms nach dem Tipp, das Feld lag so lange unter der Tastatur (N-12) und
+   ˅ war grau (N-13). Jetzt wieder mit dem Tipp (wie Spec 0044, Entscheidung 10), aber ohne
+   `--app-height` und Tab-Leiste vorab (U-09 bleibt gelöst); fehlender Platz zum Scrollen kommt als
+   Rand unten dazu, bis die Seite kürzer ist. Ersetzt Entscheidung 2 für Felder der Seite.
+10. **Gleiten zum nächsten gezeichneten Bild** (REQ-012): Direkt nach dem Tipp rendert die Seite
+    100–250 ms; ein sofort gestartetes Gleiten lief in dieser Zeit fast ganz unsichtbar ab. Es
+    wartet jetzt am Start bis zum nächsten Bild. Ist die Seite länger beschäftigt, steht das Feld
+    trotzdem schon über der Tastatur.
+11. Grenzen (Runde 2): U-23 — Enter-Taste, ˄/˅, Rahmen und Cursor kommen erst mit der Übergabe vom
+    versteckten Feld, wenn das Blatt steht (Spec 0044, I-04: sonst bietet iOS die Nachbarn nicht
+    an); die Art der Enter-Taste kennt das versteckte Feld vorher nicht. Nicht geändert. U-29 —
+    ~50 ms bis Safari die freiwerdende Fläche zeichnet; die App gibt die Höhe schon vor dem Rendern
+    frei, mehr geht von der App aus nicht. Nicht geändert.
 
 ## Daten
 
@@ -210,3 +264,30 @@ build:web`. e2e einzeln mit `E2E_SKIP_RESET=1`: `rundgang-uebergaenge-tastatur-0
   Trefferliste mitten in der Einfahrt (y 653 statt 412), der Finger landete daneben. Er wartet
   jetzt, bis die Liste steht. Nach dem Stehen schließt Ziehen die Tastatur wie zuvor;
   `rundgang-uebergaenge-tastatur-0091` (3× wiederholt), `-wischen-0089`, `-blaetter-0090` grün.
+
+### Runde 2 (05.12.)
+
+- [x] Tests rot: `keyboard.test.tsx` (AC-021, AC-024, rot gegen `develop`), `keyboard-glide.test.tsx`
+      (AC-022, AC-025, AC-026), `next-frame.test.ts` (AC-023), `overlay-handy.test.tsx` (AC-027),
+      `clamp-glide.test.ts` (AC-029); dann grün
+- [x] Erwartete Tastatur für alle angetippten Felder, Feld im Tipp aufgedeckt und gleitend
+      (`keyboard.web.ts`), Eingabeleiste im selben Schritt wie die Seite (`onKeyboardLayout`,
+      `keyboard-glide.ts`), Gleiten ab dem nächsten Bild (`next-frame.ts`), hohes Blatt bleibt
+      ganz (`overlay.tsx`), gekürzte Scrollstelle gleitet (`clamp-glide.ts`)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün (ui 2130 Tests); e2e
+      einzeln mit `E2E_SKIP_RESET=1`: `rundgang-uebergaenge-tastatur-0091`, `rundgang-iphone-funde`,
+      `rundgang-fokus-fenster`, `rundgang-handy`, `rundgang-agent-tastatur-mikro-1204`,
+      `rundgang-agent-eingabe-0069`, `rundgang-agent-eingabe-0075`,
+      `rundgang-uebergaenge-blaetter-0090`, `rundgang-wischen-fenster` grün (`rundgang-handy` AC-012
+      einmal rot, im zweiten Lauf grün: Wischen, nicht Tastatur)
+- iPhone-17-Simulator, Aufnahmen `tmp/0091/r2/` (vorher/nachher): N-12 „Was fehlt?“ und Titel —
+  Feld in jedem Bild sichtbar; ist die Seite nach dem Tipp länger beschäftigt, steht es in einem
+  Schritt über der Tastatur statt zu gleiten. N-13: ˅ bei „Titel“ aktiv. N-11: Leiste sinkt mit
+  der Tastatur (vorher blieb sie ~10 Bilder in der Liste stehen), hell und dunkel. N-16: „Bananen“
+  › „Zusatz“ — Blatt bleibt ganz, die Tastatur schiebt sich darüber. N-17: Liste rutscht in ~4
+  Bildern statt in einem. U-23/U-29: nicht geändert (Entscheidung 11).
+- Testdaten: Beim Durchklicken war „Bananen“ im Bereich „Brot & Backwaren“ und Enricos Favorit
+  auf „Lasagne“ fehlte (vermutlich ein Fehltipp von mir); beides wieder wie im Seed.
+- Offen für das echte iPhone: ob die Leiste und der Inhalt mit dem Tipp gleichmäßig mit der
+  Tastatur steigen (im Simulator schwankt der Start), ob das hohe Blatt beim Hochgleiten nach der
+  Meldung ruhig wirkt.

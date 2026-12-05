@@ -47,7 +47,9 @@ import { keyboardLeaving, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
 import { pageRestoring } from './page-exit';
+import { glideClamped } from './clamp-glide';
 import { lockPageScroll } from './page-scroll-lock';
+import { scrollableNode } from './scroll-top';
 import type { Band } from './scroll-reveal';
 import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
 import { dragAway, sheetDragOffset, sheetDragRelease, upwardShadow } from './sheet-drag';
@@ -216,7 +218,14 @@ export function Sheet(props: SheetProps) {
   const c = theme.colors;
   // With the keyboard open a phone window sits on it and fills the visible area (spec 0032).
   const keyboard = useKeyboard();
-  const typing = isPhone && keyboard.open;
+  // Spec 0091, N-16: a window taller than the room above a keyboard only expected (a field tapped
+  // in it) stays whole until the keyboard comes; riding up at once it had to shorten with the tap,
+  // and the part below the field stood empty until the keyboard covered it.
+  const [restingHeight, setRestingHeight] = useState<number>();
+  const keyboardRoom = keyboard.visibleHeight - (insets.top + TOP_GAP_TYPING);
+  const tallForExpected =
+    keyboard.expected === true && restingHeight !== undefined && restingHeight > keyboardRoom;
+  const typing = isPhone && keyboard.open && !tallForExpected;
   const fixedFrame = sheetFrame(props.size, { width, height: sheetWindowHeight(height, keyboard) });
   const frame = typing
     ? keyboardSheetFrame(fixedFrame, keyboard.visibleHeight, insets.top + TOP_GAP_TYPING)
@@ -438,6 +447,26 @@ export function Sheet(props: SheetProps) {
   });
   const panel = useRef<HostInstance>(null);
   const content = useRef<ScrollViewInstance>(null);
+  // Spec 0091, N-17: where the content was scrolled while the keyboard was open; growing as it goes,
+  // the window cuts that place and the content glides there instead of jumping.
+  const typedScroll = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const node = scrollableNode(content.current);
+    if (!typing || !(node instanceof HTMLElement)) return undefined;
+    const keep = () => {
+      typedScroll.current = node.scrollTop;
+    };
+    keep();
+    node.addEventListener('scroll', keep, { passive: true });
+    return () => node.removeEventListener('scroll', keep);
+  }, [typing]);
+  useLayoutEffect(() => {
+    const before = typedScroll.current;
+    const node = scrollableNode(content.current);
+    if (typing || before === undefined || !(node instanceof HTMLElement)) return;
+    typedScroll.current = undefined;
+    glideClamped(node, before, reduced);
+  }, [typing, reduced]);
   const snapBack = (velocity = 0) =>
     drag.set(
       withSpring(0, { ...SNAP_BACK, velocity: velocity * 1000, reduceMotion: ReduceMotion.System }),
@@ -802,6 +831,7 @@ export function Sheet(props: SheetProps) {
                   pointerEvents={props.visible ? 'auto' : 'none'}
                   onLayout={(event) => {
                     travel.set(event.nativeEvent.layout.height);
+                    if (!typing) setRestingHeight(event.nativeEvent.layout.height);
                     followPlace();
                   }}
                   style={[

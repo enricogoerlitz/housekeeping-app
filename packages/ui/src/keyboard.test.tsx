@@ -183,14 +183,15 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     expect(atFocus).toBe(900 - 212);
   });
 
-  it('spec 0091, AC-003 (replaces spec 0044, AC-020 for a tap): a tapped field on iPhone changes nothing before the keyboard is reported', () => {
+  it('spec 0091, AC-003, AC-021, AC-024 (N-12, N-13): a tapped field on iPhone is put above the coming keyboard at once, before iOS decides about ˄ ˅, the page keeps its height', () => {
     asIPhone();
     render(<Listener />);
     const { area, field } = scrollArea(100, 700);
     act(() => field.focus());
+    // 45 % of 844 expected: 100 + 16 + (332 − 44) / 3 = 212, in place within the focus, where iOS
+    // then decides about the neighbours.
+    expect(area.scrollTop).toBe(700 - 212);
     expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('');
-    expect(area.scrollTop).toBe(0);
-    // Reported, the field comes into the upper third: 100 + 16 + (332 − 44) / 3 = 212.
     keyboardTo(464);
     frames();
     expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('464px');
