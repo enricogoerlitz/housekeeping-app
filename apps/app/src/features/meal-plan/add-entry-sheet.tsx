@@ -35,8 +35,9 @@ import {
   type PlanSuggestion,
   type SelectionItem,
 } from '@housekeeping/core';
-import { Sheet, Text, toast, type SheetAction } from '@housekeeping/ui';
+import { Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
+import { View } from 'react-native';
 
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
@@ -77,6 +78,8 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
   const activities = useActivities();
   const members = useMembers();
   const articlesById = useArticlesById();
+  // Spec 0091, AC-015: dragging the results puts the keyboard away, as in Erleben (U-41).
+  const dragDismiss = useListDragDismiss();
 
   const [state, dispatch] = useReducer(addEntryReducer, undefined, () =>
     initialAddEntryState(props.target, {
@@ -326,19 +329,21 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           repeat={{ value: repeat, onChange: setRepeat }}
         />
       ) : (
-        <AddEntrySearch
-          state={state}
-          slots={slots}
-          offline={online.disabled}
-          onChoose={choose}
-          onCreate={create.start}
-          onTab={(tab) => dispatch({ type: 'setTab', tab })}
-          onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
-          onPlanSuggestion={planSuggestion}
-          onPlanPick={planPick}
-          onMoveParked={moveParked}
-          planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
-        />
+        <View {...dragDismiss}>
+          <AddEntrySearch
+            state={state}
+            slots={slots}
+            offline={online.disabled}
+            onChoose={choose}
+            onCreate={create.start}
+            onTab={(tab) => dispatch({ type: 'setTab', tab })}
+            onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
+            onPlanSuggestion={planSuggestion}
+            onPlanPick={planPick}
+            onMoveParked={moveParked}
+            planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
+          />
+        </View>
       )}
     </Sheet>
   );

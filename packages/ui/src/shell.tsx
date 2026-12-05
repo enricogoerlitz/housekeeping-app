@@ -1335,7 +1335,8 @@ export function TabBar(props: TabBarProps) {
   // While typing the tab bar gives its room to the page (spec 0032, AC-001).
   const keyboard = useKeyboard();
   const c = theme.colors;
-  if (keyboard.open) return null;
+  // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
+  if (keyboard.open && !keyboard.expected) return null;
   return (
     <View
       accessibilityRole="tablist"
