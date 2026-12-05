@@ -3,50 +3,57 @@ import { View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reducedMotion } from '../test/mocks/reanimated';
-import { keyboardGlideStep, useKeyboardGlide } from './keyboard-glide';
+import { useKeyboardGlide } from './keyboard-glide';
 import type { KeyboardState } from './keyboard-state';
 
 // Spec 0075, Nachtrag 04.12.2026 (REQ-022): the agent's floating field rises and sinks with the
-// iPhone keyboard instead of jumping to its place before the keyboard comes.
+// iPhone keyboard instead of jumping to its place. Spec 0091, round 2 (N-11, N-12, U-28): it rises
+// with the tap (the keyboard starts then, WebKit reports it half way up) and starts to move in the
+// same task as the page takes the keyboard, not when the app has rendered.
 
-const CLOSED: KeyboardState = { open: false, inset: 0, visibleHeight: 714 };
-const EXPECTED: KeyboardState = { open: true, inset: 330, visibleHeight: 384, expected: true };
-const OPEN: KeyboardState = { open: true, inset: 330, visibleHeight: 384 };
+const CLOSED: KeyboardState = { open: false, inset: 0, visibleHeight: 844 };
+const EXPECTED: KeyboardState = { open: true, inset: 330, visibleHeight: 514, expected: true };
+const OPEN: KeyboardState = { open: true, inset: 330, visibleHeight: 514 };
 
 let keyboard: KeyboardState = CLOSED;
-vi.mock('./keyboard', () => ({ useKeyboard: () => keyboard }));
+let layoutListener: ((next: KeyboardState) => void) | undefined;
+vi.mock('./keyboard', () => ({
+  useKeyboard: () => keyboard,
+  onKeyboardLayout: (listener: (next: KeyboardState) => void) => {
+    layoutListener = listener;
+    return () => {
+      layoutListener = undefined;
+    };
+  },
+}));
 
-describe('keyboardGlideStep', () => {
-  it('AC-069: holds while the keyboard is only expected, glides as it comes and as it goes', () => {
-    expect(keyboardGlideStep(CLOSED, EXPECTED, false)).toBe('hold');
-    expect(keyboardGlideStep(EXPECTED, OPEN, false)).toBe('glide');
-    expect(keyboardGlideStep(OPEN, CLOSED, false)).toBe('glide');
-    // Shown without being expected (a focus of the app): it glides at once.
-    expect(keyboardGlideStep(CLOSED, OPEN, false)).toBe('glide');
-  });
-
-  it('AC-069: a keyboard that never came, a taller one, and reduced motion just follow', () => {
-    expect(keyboardGlideStep(EXPECTED, CLOSED, false)).toBe('glide');
-    expect(keyboardGlideStep(OPEN, { ...OPEN, inset: 370, visibleHeight: 344 }, false)).toBe(
-      'follow',
-    );
-    expect(keyboardGlideStep(CLOSED, EXPECTED, true)).toBe('follow');
-    expect(keyboardGlideStep(EXPECTED, OPEN, true)).toBe('follow');
-  });
-});
+/** The footer is 64 high; the window 844. */
+const HEIGHT = 64;
 
 describe('useKeyboardGlide', () => {
-  /** Where the layout puts the field: at the bottom without keyboard, above it with one. */
-  let layoutTop = 636;
+  /** Where the layout puts the field: above the tab bar without keyboard, on it with one. */
+  let layoutTop = 700;
   const animate = vi.fn();
+  /** The shift the footer is drawn with (its inline transform). */
+  const drawn = (node: HTMLElement) => {
+    const match = /translateY\((-?[\d.]+)px\)/.exec(node.style.transform);
+    return match ? Number(match[1]) : 0;
+  };
   beforeEach(() => {
     keyboard = CLOSED;
-    layoutTop = 636;
-    animate.mockReset().mockReturnValue({ cancel: vi.fn(), onfinish: null });
+    layoutTop = 700;
+    animate.mockReset().mockImplementation(() => ({ cancel: vi.fn(), onfinish: null }));
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate'];
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
-      () => ({ top: layoutTop }) as DOMRect,
-    );
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: 844,
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = layoutTop + drawn(this);
+      return { top, bottom: top + HEIGHT } as DOMRect;
+    });
   });
   afterEach(() => {
     reducedMotion.value = false;
@@ -58,59 +65,93 @@ describe('useKeyboardGlide', () => {
     return <View ref={glide} testID="footer" />;
   }
 
-  it('AC-069: stays where it was until the keyboard moves, then glides up with it', () => {
+  const lastGlide = () => {
+    const call = animate.mock.calls.at(-1) as [Keyframe[], KeyframeAnimationOptions];
+    return { frames: call[0], timing: call[1] };
+  };
+
+  it('AC-022 (N-12): with the tap it rises onto the keyboard still to come, before the page changes', () => {
     const view = render(<Footer />);
-    const footer = view.getByTestId('footer');
     keyboard = EXPECTED;
-    layoutTop = 320;
+    // The page keeps its height: the layout does not move the footer.
     view.rerender(<Footer />);
-    expect(footer.style.transform).toBe('translateY(316px)');
-    expect(animate).not.toHaveBeenCalled();
-    // Another render while it waits keeps it there.
-    view.rerender(<Footer />);
-    expect(footer.style.transform).toBe('translateY(316px)');
-    keyboard = OPEN;
-    view.rerender(<Footer />);
-    expect(animate).toHaveBeenCalledTimes(1);
-    const [frames, timing] = animate.mock.calls[0] as [Keyframe[], KeyframeAnimationOptions];
-    expect(frames).toEqual([{ transform: 'translateY(316px)' }, { transform: 'translateY(0)' }]);
-    expect(timing.duration).toBe(250);
+    // Its bottom (764) goes to the expected keyboard's top edge (514): 250 px up.
+    expect(lastGlide().frames).toEqual([
+      { transform: 'translateY(0px)' },
+      { transform: 'translateY(-250px)' },
+    ]);
+    expect(lastGlide().timing.duration).toBe(300);
   });
 
-  it('spec 0091, AC-008: the cursor is see-through while the field holds and glides, and shows once it is home (U-28)', () => {
+  it('AC-022 (N-12): the reported keyboard moves it where it already stands: no second jump', () => {
+    const view = render(<Footer />);
+    keyboard = EXPECTED;
+    view.rerender(<Footer />);
+    (animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null }).onfinish?.();
+    const footer = view.getByTestId('footer');
+    expect(drawn(footer)).toBe(-250);
+    animate.mockClear();
+    // The page takes the keyboard (--app-height): the footer stands 250 px higher in the layout.
+    keyboard = OPEN;
+    layoutTop = 450;
+    layoutListener?.(OPEN);
+    expect(animate).not.toHaveBeenCalled();
+    expect(drawn(footer)).toBe(0);
+  });
+
+  it('AC-025 (N-11): as the keyboard goes it starts to glide down in the same task as the page changes, before the app renders', () => {
+    keyboard = OPEN;
+    layoutTop = 450;
+    const view = render(<Footer />);
+    layoutTop = 700;
+    // The page dropped --app-height; the app has not rendered yet.
+    layoutListener?.(CLOSED);
+    expect(lastGlide().frames).toEqual([
+      { transform: 'translateY(-250px)' },
+      { transform: 'translateY(0px)' },
+    ]);
+    // The render that follows does not start it again.
+    animate.mockClear();
+    keyboard = CLOSED;
+    view.rerender(<Footer />);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('AC-025 (U-28): rising, it starts with the report too, not only with the render', () => {
+    const view = render(<Footer />);
+    layoutTop = 450;
+    layoutListener?.(OPEN);
+    expect(lastGlide().frames[0]).toEqual({ transform: 'translateY(250px)' });
+    view.unmount();
+  });
+
+  it('spec 0091, AC-008: the cursor is see-through while it moves, and shows once it is home (U-28)', () => {
     const view = render(<Footer />);
     const footer = view.getByTestId('footer');
-    keyboard = EXPECTED;
-    layoutTop = 320;
-    view.rerender(<Footer />);
+    layoutTop = 450;
+    layoutListener?.(OPEN);
     expect(footer.style.caretColor).toBe('transparent');
-    keyboard = OPEN;
-    view.rerender(<Footer />);
-    expect(footer.style.caretColor).toBe('transparent');
-    const glide = animate.mock.results[0]?.value as { onfinish: (() => void) | null };
-    glide.onfinish?.();
+    (animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null }).onfinish?.();
     expect(footer.style.caretColor).toBe('');
   });
 
-  it('AC-069: glides down with the keyboard going', () => {
+  it('AC-026: a field growing by a line while the keyboard stays follows at once, without a glide', () => {
     keyboard = OPEN;
-    layoutTop = 320;
+    layoutTop = 450;
     const view = render(<Footer />);
-    keyboard = CLOSED;
-    layoutTop = 636;
+    layoutTop = 426;
     view.rerender(<Footer />);
-    const [frames] = animate.mock.calls[0] as [Keyframe[]];
-    expect(frames[0]).toEqual({ transform: 'translateY(-316px)' });
+    expect(animate).not.toHaveBeenCalled();
+    expect(view.getByTestId('footer').style.transform).toBe('');
   });
 
   it('AC-069: with reduced motion it stands where the layout puts it at once', () => {
     reducedMotion.value = true;
     const view = render(<Footer />);
     keyboard = EXPECTED;
-    layoutTop = 320;
     view.rerender(<Footer />);
-    keyboard = OPEN;
-    view.rerender(<Footer />);
+    layoutTop = 450;
+    layoutListener?.(OPEN);
     expect(view.getByTestId('footer').style.transform).toBe('');
     expect(animate).not.toHaveBeenCalled();
   });

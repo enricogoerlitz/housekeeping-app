@@ -14,3 +14,8 @@ export function expectKeyboard(_ms: number): void {
 export function keyboardLeaving(): void {
   return undefined;
 }
+
+/** The page took a new keyboard state (web only, spec 0091); natively nothing to follow. */
+export function onKeyboardLayout(_listener: (next: KeyboardState) => void): () => void {
+  return () => undefined;
+}
