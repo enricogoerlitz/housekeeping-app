@@ -135,6 +135,26 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
   });
+  // Spec 0093: on the first visit the worker does not control the page yet; the fonts the page
+  // loads meanwhile are announced, so the worker keeps them for the next (maybe offline) start.
+  if (!navigator.serviceWorker.controller && 'PerformanceObserver' in window) {
+    const FONT = /\\.(ttf|otf|woff2?)$/;
+    const announce = (urls) =>
+      navigator.serviceWorker.ready
+        .then((registration) => registration.active?.postMessage({ type: 'cache-fonts', urls }))
+        .catch(() => undefined);
+    try {
+      new PerformanceObserver((list) => {
+        const urls = list
+          .getEntries()
+          .map((entry) => entry.name)
+          .filter((name) => FONT.test(new URL(name).pathname));
+        if (urls.length > 0) void announce(urls);
+      }).observe({ type: 'resource', buffered: true });
+    } catch {
+      // Without resource timing the fonts are stored on their next load instead.
+    }
+  }
 }
 `,
 );
@@ -158,6 +178,9 @@ const { count, size, warnings } = await injectManifest({
   ],
   // The common bundle is several MB; without it the app cannot start offline.
   maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+  // Spec 0093: a name with a content hash (bundles `-<md5>.js`, assets `.<md5>.ttf`/`@2x.png`)
+  // needs no revision, so the worker keeps it across versions.
+  dontCacheBustURLsMatching: /[.-][0-9a-f]{32}[.@]/,
 });
 for (const warning of warnings) console.warn(`finish-web-export: ${warning}`);
 

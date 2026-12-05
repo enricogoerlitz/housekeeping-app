@@ -3,6 +3,7 @@
 // clear it before anything else happens (AC-003).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
+import { z } from 'zod';
 
 import {
   fetchPublishedVersion,
@@ -10,7 +11,7 @@ import {
   startAppVersionCheck,
   VERSION_FILE_PATH,
 } from './app-version';
-import { browserEnvironment, resetLocalData, startBackend } from './backend';
+import { browserEnvironment, resetLocalData, startBackend, stopBackend } from './backend';
 import { TEST_ACCOUNTS, TEST_PASSWORD, type TestAccountKey } from './dev-accounts';
 import { createIndexedDbStorage, type Storage } from './storage';
 
@@ -165,6 +166,7 @@ function createSupabaseClient(
       storageKey: AUTH_STORAGE_KEY,
       storage,
     },
+    global: { fetch: fetchWithAuthLimit },
   });
 }
 
@@ -228,6 +230,8 @@ export interface AuthControllerOptions {
   resetData(): Promise<void>;
   /** The user of the session in storage, when it cannot be refreshed for lack of network. */
   storedUser(): Promise<AuthUser | undefined>;
+  /** Removes the stored session right away (supabase-js may still be busy refreshing it). */
+  forgetSession?(): Promise<void>;
   /** Clearing the local data is still owed from a failed sign-out; retried on start. */
   clearMarker?: Marker;
   /** The address carries a PKCE `code`: without a session afterwards, the sign-in failed. */
@@ -273,6 +277,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   /** Session changes are applied one after another, never interleaved. */
   let chain: Promise<void> = Promise.resolve();
   let unsubscribe: (() => void) | undefined;
+  /** supabase-js's signOut of our last sign-out, while it still runs (spec 0093, AC-009). */
+  let signingOut: Promise<void> | undefined;
 
   function set(next: AuthState): void {
     state = next;
@@ -337,7 +343,18 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
       console.warn(`Clearing the local data failed: ${errorName(error)}`);
       await options.clearMarker?.set().catch(() => undefined);
     } finally {
-      await auth.signOut({ scope: 'local' }).catch(() => undefined);
+      // Spec 0093: supabase-js's signOut waits for a token refresh in flight (up to ~30 s on a
+      // stalled connection). The stored session goes now, so a closed app cannot come back with
+      // it; signOut finishes in the background, and session events meanwhile are dropped.
+      await options.forgetSession?.().catch(() => undefined);
+      const ending = auth.signOut({ scope: 'local' }).then(
+        () => undefined,
+        () => undefined,
+      );
+      signingOut = ending;
+      void ending.then(() => {
+        if (signingOut === ending) signingOut = undefined;
+      });
     }
     const error = cleared ? message : SIGN_OUT_INCOMPLETE_MESSAGE;
     set(error ? { status: 'signedOut', error } : { status: 'signedOut' });
@@ -373,7 +390,30 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     if (error && isAccountGone(error)) await accountGone(userId);
   }
 
+  /**
+   * The verdict on a session opened from storage (spec 0093): a session (maybe another user's)
+   * enters, a network failure keeps the stored one, anything else ended it for good. Applies only
+   * while that user is still the one on this device (a sign-out meanwhile wins, AC-009).
+   */
+  async function confirmStored(userId: string): Promise<void> {
+    let result: Awaited<ReturnType<AuthApi['getSession']>>;
+    try {
+      result = await auth.getSession();
+    } catch {
+      return; // no answer, no verdict
+    }
+    const { data, error } = result;
+    if (!data.session && error && isRetryable(error)) return;
+    await enqueue(async () => {
+      if (active !== userId) return;
+      if (data.session) return enter(toUser(data.session));
+      await signOutHere(error && isAccountGone(error) ? ACCOUNT_GONE_MESSAGE : undefined);
+    });
+  }
+
   function onChange(session: SessionLike | null): void {
+    // A refresh that ended during our sign-out must not sign back in (spec 0093, AC-009).
+    if (session && signingOut) return;
     // Never await other supabase calls inside its callback (it holds a lock): queue instead.
     void enqueue(() => (session ? enter(toUser(session)) : leave()));
   }
@@ -394,8 +434,14 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
         onChange(session);
       });
       unsubscribe = () => data.subscription.unsubscribe();
+      let opened: AuthUser | undefined;
       await enqueue(async () => {
         await retryPendingClear();
+        // Spec 0093, REQ-001: a stored session opens its cache at once; getSession (which may
+        // refresh the token over the network) is checked in the background. A code in the address
+        // is exchanged first: the session it brings is the one to open.
+        opened = options.authCodeInUrl ? undefined : await options.storedUser();
+        if (opened) return enter(opened);
         // getSession waits until supabase-js has exchanged a code from the address (or failed).
         const { data: current, error } = await auth.getSession();
         options.cleanUrl?.();
@@ -405,6 +451,11 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
         const failedCallback = options.authCodeInUrl ? SIGN_IN_FAILED_MESSAGE : undefined;
         return leave(options.redirectError ?? failedCallback);
       });
+      if (opened) {
+        // Outside the queue: a refresh that hangs must not hold up a sign-out (AC-009).
+        void confirmStored(opened.id).then(() => checkAccount());
+        return;
+      }
       // A stored session may belong to an account deleted meanwhile (e.g. after a db reset).
       void checkAccount();
     },
@@ -415,6 +466,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     },
 
     async signInWithGoogle() {
+      // The previous signOut would remove the new flow's code verifier and session.
+      await signingOut;
       const { error } = await auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: options.redirectUrl() },
@@ -428,6 +481,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
       }
       const account = TEST_ACCOUNTS.find((candidate) => candidate.key === key);
       if (!account) throw new Error(`Unknown test account ${key}`);
+      await signingOut;
       const { data, error } = await auth.signInWithPassword({
         email: account.email,
         password: TEST_PASSWORD,
@@ -493,18 +547,65 @@ function currentHref(): string | undefined {
   return typeof location?.href === 'string' ? location.href : undefined;
 }
 
-/** Reads the session stored by supabase-js without the network (offline start, AC-004). */
+/** What supabase-js keeps under AUTH_STORAGE_KEY; only a session it would use counts (spec 0093). */
+const StoredSessionSchema = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
+  expires_at: z.number(),
+  user: z.object({ id: z.string().min(1), email: z.string().optional() }),
+});
+
+/**
+ * Reads the session stored by supabase-js without the network: the start opens this user's cache
+ * at once (spec 0093, REQ-001) and the offline start keeps it (spec 0003, AC-004).
+ */
 async function readStoredUser(storage: SessionStorage | undefined): Promise<AuthUser | undefined> {
   try {
     const raw = await storage?.getItem(AUTH_STORAGE_KEY);
     if (!raw) return undefined;
-    const value: unknown = JSON.parse(raw);
-    const user = (value as { user?: { id?: unknown; email?: unknown } } | null)?.user;
-    if (typeof user?.id !== 'string') return undefined;
-    return { id: user.id, email: typeof user.email === 'string' ? user.email : '' };
+    const parsed = StoredSessionSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return undefined;
+    const { user } = parsed.data;
+    return { id: user.id, email: user.email ?? '' };
   } catch {
     return undefined;
   }
+}
+
+/** Spec 0093, REQ-002: a request to Supabase Auth that has not answered by then is aborted. */
+const AUTH_REQUEST_LIMIT_MS = 10_000;
+/** Spec 0093, REQ-002: the emergency brake on loading the cache from the device. */
+const CACHE_LOAD_LIMIT_MS = 10_000;
+
+/**
+ * The client's fetch: requests to Supabase Auth (`/auth/v1/`) end after AUTH_REQUEST_LIMIT_MS, so
+ * a token refresh on a stalled connection fails as a network error instead of hanging; the
+ * caller's own signal still aborts. Other requests keep their own limits (transport-supabase.ts).
+ */
+function fetchWithAuthLimit(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (!new URL(url).pathname.startsWith('/auth/v1/')) return fetch(input, init);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUTH_REQUEST_LIMIT_MS);
+  const own = init?.signal;
+  const forward = () => controller.abort();
+  if (own?.aborted) controller.abort();
+  else own?.addEventListener('abort', forward, { once: true });
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    own?.removeEventListener('abort', forward);
+  });
+}
+
+/** Rejects when `work` has not settled after `ms`; `onLate` runs then (spec 0093, AC-011). */
+function withinLimit<T>(work: Promise<T>, ms: number, onLate: () => Promise<void>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      void onLate().finally(() => reject(new Error('Loading the local data took too long')));
+    }, ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -558,12 +659,16 @@ export function startAuth(
       return `${location?.origin ?? ''}/`;
     },
     startData: async (userId) => {
-      await startBackend({
-        supabase,
-        storage: cacheStorage,
-        userId,
-        onAccountMissing: () => controller?.accountMissing(userId),
-      });
+      await withinLimit(
+        startBackend({
+          supabase,
+          storage: cacheStorage,
+          userId,
+          onAccountMissing: () => controller?.accountMissing(userId),
+        }),
+        CACHE_LOAD_LIMIT_MS,
+        stopBackend,
+      );
     },
     resetData: async () => {
       options.clearDevice?.();
@@ -572,6 +677,10 @@ export function startAuth(
       await cacheStorage.clear();
     },
     storedUser: () => readStoredUser(sessionStorage),
+    forgetSession: async () => {
+      await sessionStorage?.removeItem(AUTH_STORAGE_KEY);
+      await sessionStorage?.removeItem(`${AUTH_STORAGE_KEY}-user`);
+    },
     clearMarker: storageMarker(sessionStorage, CLEAR_PENDING_KEY),
     authCodeInUrl,
     cleanUrl: () => {
