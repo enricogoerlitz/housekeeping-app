@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
 
-import { GLIDE_STOP, dragAxis, glide, releaseVelocity, type DragSample } from './header-drag';
+import {
+  GLIDE_STOP,
+  dragAxis,
+  glide,
+  releaseVelocity,
+  rubberBand,
+  type DragSample,
+} from './header-drag';
 import { shownScrollNodes } from './scroll-top';
 
 // Spec 0092, REQ-002: on phones the tabs and the toolbar lie over the page's scroll area, so a
 // drag on them reached no scroller and that part of the screen felt frozen. They hand a vertical
 // drag to the page, 1:1, and the page glides on after the release. Only while the browser does not
 // scroll by itself (a cancelable move), so nothing is scrolled twice; sideways moves are left to
-// the day strip and the chips.
+// the day strip and the chips. Round 2: a press under the finger lets go once the drag scrolls
+// (REQ-010), and pulled down at the top the page gives way like a rubber band (REQ-011).
 
 /** After a drag, the click its release may still send is not a tap (ms). */
 const SWALLOW_MS = 500;
@@ -28,6 +36,45 @@ function pageScroller(source: Element): HTMLElement | undefined {
     if (found) return found;
   }
   return undefined;
+}
+
+/** The page gives way when pulled past its top, and springs back (spec 0092, REQ-011). */
+export interface HeaderPull {
+  /** How far the page stands below its top now, px. */
+  move: (px: number) => void;
+  release: () => void;
+}
+
+/**
+ * The scroll area of the page `source` lies on: its last scroll offset, and a smooth scroll to `y`
+ * (spec 0092, REQ-008).
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function pageScrollOf(
+  source: unknown,
+): { end: number; scrollTo: (y: number) => void } | undefined {
+  if (!(source instanceof Element)) return undefined;
+  const page = pageScroller(source);
+  if (!page) return undefined;
+  return {
+    end: Math.max(0, page.scrollHeight - page.clientHeight),
+    // `scroll`: React Native Web puts its own `scrollTo(y, x, animated)` on a ScrollView's node.
+    scrollTo: (y) => page.scroll({ top: y, behavior: 'smooth' }),
+  };
+}
+
+/**
+ * Lets go of the press under the finger: a cancel of the touch for React Native's responders,
+ * which end the press as iOS does once a scroll begins (spec 0092, REQ-010).
+ */
+function cancelPress(event: TouchEvent) {
+  const cancel = new Event('touchcancel', { bubbles: true });
+  // The cancelled finger is no longer among the touches, as in a real cancel; else the responders'
+  // touch history finds no active touch for the one it counts.
+  Object.defineProperty(cancel, 'touches', { value: [] });
+  Object.defineProperty(cancel, 'changedTouches', { value: event.changedTouches });
+  event.target?.dispatchEvent(cancel);
 }
 
 /** Scrolls by `dy` within the page's ends; false at an end. */
@@ -71,8 +118,11 @@ function startGlide(page: HTMLElement, velocity: number) {
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
-export function forwardHeaderScroll(source: HTMLElement): () => void {
+export function forwardHeaderScroll(source: HTMLElement, pull?: HeaderPull): () => void {
   let start: { x: number; y: number } | undefined;
+  // How far the finger has pulled past the top (spec 0092, REQ-011).
+  let over = 0;
+  let cancelling = false;
   let axis: 'vertical' | 'horizontal' | 'native' | undefined;
   let lastY = 0;
   let samples: DragSample[] = [];
@@ -94,6 +144,7 @@ export function forwardHeaderScroll(source: HTMLElement): () => void {
   const onMove = (event: TouchEvent) => {
     const point = event.touches[0];
     if (!start || !point || axis === 'horizontal' || axis === 'native') return;
+    const decided = axis === undefined;
     axis ??= dragAxis(point.clientX - start.x, point.clientY - start.y);
     if (axis !== 'vertical') return;
     if (!event.cancelable) {
@@ -101,17 +152,34 @@ export function forwardHeaderScroll(source: HTMLElement): () => void {
       return;
     }
     event.preventDefault();
+    if (decided) {
+      cancelling = true;
+      cancelPress(event);
+      cancelling = false;
+    }
     page ??= pageScroller(source);
-    if (page) scrollPage(page, lastY - point.clientY);
+    let rest = lastY - point.clientY;
+    if (pull && page && (over > 0 || (page.scrollTop <= 0 && rest < 0))) {
+      // Pulled past the top: the page gives way; back up, the pull unwinds before it scrolls.
+      const next = Math.max(0, over - rest);
+      rest -= over - next;
+      over = next;
+      pull.move(rubberBand(over, window.innerHeight));
+    }
+    if (page && rest !== 0) scrollPage(page, rest);
     lastY = point.clientY;
     samples.push({ t: event.timeStamp, y: point.clientY });
     if (samples.length > 12) samples.shift();
   };
   const onEnd = (event: TouchEvent) => {
+    if (cancelling) return;
     if (start && axis === 'vertical') {
       draggedAt = performance.now();
       const velocity = releaseVelocity(samples, event.timeStamp);
-      if (page && velocity !== 0) startGlide(page, -velocity);
+      if (over > 0) {
+        over = 0;
+        pull?.release();
+      } else if (page && velocity !== 0) startGlide(page, -velocity);
     }
     start = undefined;
     page = undefined;
@@ -153,11 +221,14 @@ export function forwardHeaderScroll(source: HTMLElement): () => void {
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
-export function useHeaderScroll(enabled: boolean): (node: unknown) => void {
+export function useHeaderScroll(enabled: boolean, pull?: HeaderPull): (node: unknown) => void {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [ref] = useState(
     () => (next: unknown) => setNode(next instanceof HTMLElement ? next : null),
   );
-  useEffect(() => (enabled && node ? forwardHeaderScroll(node) : undefined), [enabled, node]);
+  useEffect(
+    () => (enabled && node ? forwardHeaderScroll(node, pull) : undefined),
+    [enabled, node, pull],
+  );
   return ref;
 }
