@@ -244,17 +244,16 @@ function ItemEditor(props: {
         size="m"
         title={`Bereich für ${name}`}
         onClose={props.onClose}
-        footer={
-          <Row gap={10} style={{ justifyContent: 'flex-start' }}>
-            <Button
-              label="Zurück"
-              icon="chevron-left"
-              variant="secondary"
-              onPress={() => setStep('main')}
-              testID="item-area-back"
-            />
-          </Row>
-        }
+        // "‹ Zurück" top left, as in every window's head (spec 0090, REQ-008).
+        actions={{
+          cancel: {
+            label: 'Zurück',
+            icon: 'chevron-left',
+            onPress: () => setStep('main'),
+            testID: 'item-area-back',
+          },
+        }}
+        step={1}
         testID="item-sheet"
       >
         <AreaPicker
@@ -274,6 +273,7 @@ function ItemEditor(props: {
         size="m"
         title="Artikel bearbeiten"
         onClose={props.onClose}
+        step={1}
         testID="item-sheet"
       >
         <ArticleStep
@@ -325,6 +325,7 @@ function ItemEditor(props: {
       title={name}
       onClose={props.onClose}
       footer={footer}
+      step={0}
       actions={{
         primary: {
           label: 'Fertig',

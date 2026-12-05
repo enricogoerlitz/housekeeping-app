@@ -29,7 +29,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
 
 import { bottomInset } from './bottom-inset';
 
@@ -49,9 +48,10 @@ import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
 import { lockPageScroll } from './page-scroll-lock';
 import type { Band } from './scroll-reveal';
-import { sheetDragOffset, sheetDragRelease, upwardShadow } from './sheet-drag';
+import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
+import { dragAway, sheetDragOffset, sheetDragRelease, upwardShadow } from './sheet-drag';
 import { useSheetDrag } from './sheet-drag-events';
-import { fadeOutCopy } from './sheet-exit';
+import { fadeOutCopy, type SheetFlight } from './sheet-exit';
 import {
   FOCUS_SETTLE_MS,
   SheetFocusContext,
@@ -61,7 +61,7 @@ import {
 import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
 import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
 import { useTitleFit } from './use-title-fit';
-import { createToastStore } from './toast-state';
+import { createToastStore, type ToastState } from './toast-state';
 import { TopLayer } from './top-layer';
 
 export interface SheetProps {
@@ -86,6 +86,11 @@ export interface SheetProps {
    * `footer` then holds only what comes besides them; on phones it ends the content.
    */
   actions?: SheetActions;
+  /**
+   * The step the window shows, 0 its first (spec 0090, REQ-008): a deeper step slides in from the
+   * right, a step back from the left. Only windows with steps set it.
+   */
+  step?: number;
   testID?: string;
 }
 
@@ -109,12 +114,72 @@ export interface SheetAction {
   destructive?: boolean;
 }
 
-// Spec 0029, REQ-001: the scrim fades in place, only the sheet travels; 250 ms in, 200 ms out.
+// Spec 0029, REQ-001: the scrim fades in place, only the sheet travels; 250 ms in. Out over 300 ms
+// of frames on phones, 250 ms on wider screens, evenly (spec 0090, REQ-001, decision 1).
 const OPEN_MS = 250;
-const CLOSE_MS = 200;
+const CLOSE_MS = 300;
+const DIALOG_CLOSE_MS = 250;
+/** A step sliding in, and the window's top edge gliding to a new height (spec 0090). */
+const STEP_MS = 300;
+const RESIZE_MS = 250;
+/** A step comes in like a page pushed on iOS; a new place is reached a little more gently. */
+const STEP_CURVE = cubicBezier(0.32, 0.72, 0, 1);
+const RESIZE_CURVE = cubicBezier(0.2, 0.6, 0.35, 1);
+/** How far a new step starts beside its place, as a share of the window's width. */
+const STEP_SHIFT = 0.3;
+
+// Until when a window is still leaving: a toast shown meanwhile waits for it (spec 0090, AC-011).
+let leavingUntil = 0;
+function markLeaving(ms: number) {
+  leavingUntil = Math.max(leavingUntil, Date.now() + ms);
+}
+
+// Whether a finger or the mouse is down on the page now, and what waits for it to lift.
+let pressing = false;
+let tracking = false;
+const afterLift: (() => void)[] = [];
+function trackPress() {
+  if (typeof document === 'undefined' || tracking) return;
+  tracking = true;
+  const down = () => {
+    pressing = true;
+  };
+  const up = () => {
+    pressing = false;
+    // After the click the lift makes.
+    setTimeout(() => {
+      for (const then of afterLift.splice(0)) then();
+    }, 0);
+  };
+  document.addEventListener('pointerdown', down, true);
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
+}
+
+/** Runs `then` now, or once the finger or mouse pressed now has lifted. */
+function afterPress(then: () => void) {
+  trackPress();
+  if (pressing) afterLift.push(then);
+  else then();
+}
+
+/**
+ * Runs `then` once the window closing now is out of sight (spec 0090, REQ-010): what changes the
+ * page behind it waits, so it does not change under the leaving window. Call it right after the
+ * window was told to close.
+ */
+export function afterSheetLeaves(then: () => void): void {
+  // The window starts leaving as it renders closed, after the handler that closed it.
+  setTimeout(() => {
+    const wait = leavingUntil - Date.now();
+    if (wait > 0) setTimeout(then, wait);
+    else then();
+  }, 0);
+}
 /** How long a window opened by the tap's keyboard waits for it (spec 0044, AC-024). */
 const KEYBOARD_WAIT_MS = 400;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_OUT_CSS = 'cubic-bezier(0.23, 1, 0.32, 1)';
 // Spec 0033, decision 1: after a drag the window springs back with a little give, or leaves at the
 // finger's speed.
 const SNAP_BACK = { duration: 300, dampingRatio: 0.8 } as const;
@@ -131,7 +196,6 @@ function inLaterWindow(node: unknown, panel: unknown): boolean {
   if (own.contains(node) || !node.closest('[aria-modal="true"]')) return false;
   return (own.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
-const DRAG_AWAY = { duration: 300, dampingRatio: 1, overshootClamping: true } as const;
 
 /**
  * A bottom sheet on phones and a centred dialog on wider screens. On phones the scrim fades while
@@ -182,29 +246,88 @@ export function Sheet(props: SheetProps) {
   const progress = useSharedValue(0);
   // The sheet's own height once measured; until then the screen height keeps it out of sight.
   const travel = useSharedValue(height);
+  // Dragged away, its own flight takes it out; the closing glide does not move it twice (U-07).
+  const flight = useRef<(SheetFlight & { stop: () => void }) | null>(null);
+  const closeMs = isPhone ? CLOSE_MS : DIALOG_CLOSE_MS;
+  // U-27: on the web a phone window slides in by Web Animations, which run on the compositor:
+  // iOS stalls the page while it brings up the keyboard, and a slide driven by JavaScript stood
+  // still meanwhile, so the keyboard came first and the window after it. Caught by a finger or
+  // closed while it slides, the window takes over from where it is seen.
+  const entrance = useRef<Animation | null>(null);
+  const endEntrance = () => {
+    const running = entrance.current;
+    entrance.current = null;
+    if (!running) return;
+    const node = panel.current as unknown;
+    if (
+      typeof HTMLElement !== 'undefined' &&
+      node instanceof HTMLElement &&
+      typeof DOMMatrixReadOnly !== 'undefined'
+    ) {
+      const seen = new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+      const height = travel.get();
+      progress.set(height > 0 ? Math.min(1, Math.max(0, 1 - seen / height)) : 1);
+      node.style.transform = `translateY(${seen}px)`;
+    }
+    running.cancel();
+  };
   useEffect(() => {
     if (props.visible) {
-      if (!started) return;
+      if (!started) return undefined;
+      const node = panel.current as unknown;
+      if (
+        slide &&
+        typeof HTMLElement !== 'undefined' &&
+        node instanceof HTMLElement &&
+        typeof node.animate === 'function'
+      ) {
+        cancelAnimation(progress);
+        const height = node.offsetHeight || travel.get();
+        // Opened again while leaving: from where it is.
+        const from = (1 - progress.get()) * height;
+        travel.set(height);
+        progress.set(1);
+        const slideIn = node.animate(
+          [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0px)' }],
+          { duration: OPEN_MS, easing: EASE_OUT_CSS },
+        );
+        entrance.current = slideIn;
+        slideIn.onfinish = () => {
+          if (entrance.current === slideIn) entrance.current = null;
+        };
+        // It waits below, at its start, until the page draws again: while iOS brings up the
+        // keyboard, Safari draws nothing, and a slide started in the tap had run out unseen by
+        // then (iPhone simulator, U-27).
+        slideIn.pause();
+        const play = requestAnimationFrame(() => slideIn.play());
+        return () => {
+          cancelAnimationFrame(play);
+          endEntrance();
+        };
+      }
       progress.set(
         withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
       );
-    } else {
-      // Opened again while fading out (AC-004): the new animation cancels this one, which then
-      // does not unmount.
-      progress.set(
-        withTiming(
-          0,
-          { duration: CLOSE_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never },
-          (finished) => {
-            if (finished) scheduleOnRN(setMounted, false);
-          },
-        ),
-      );
+      return undefined;
     }
-  }, [props.visible, started, progress]);
+    if (flight.current) return undefined;
+    cancelAnimation(progress);
+    const from = progress.get();
+    if (from > 0) markLeaving(closeMs);
+    // Opened again while leaving (AC-004): the cleanup stops this glide, which then does not
+    // unmount. Never shown (it waited for the keyboard), it goes on the next frame.
+    return glide({
+      duration: from > 0 ? closeMs : 0,
+      onFrame: (share) => progress.set(from * (1 - share)),
+      onDone: () => setMounted(false),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- endEntrance only reaches refs
+  }, [props.visible, started, progress, closeMs, slide, travel]);
 
   // Spec 0033, REQ-001: on phones the window follows a finger dragging it down.
   const drag = useSharedValue(0);
+  // Spec 0090, REQ-007: where the window's top edge still glides from after its place changed.
+  const resize = useSharedValue(0);
   useEffect(() => {
     if (props.visible) drag.set(0);
   }, [props.visible, drag]);
@@ -216,7 +339,7 @@ export function Sheet(props: SheetProps) {
       // Before it starts it is out of sight: it waits under the place of the keyboard still to
       // come, where the page would show it (AC-024).
       opacity: slide ? (progress.get() > 0 ? 1 : 0) : progress.get(),
-      transform: [{ translateY: entering + drag.get() }],
+      transform: [{ translateY: entering + drag.get() + resize.get() }],
     };
   });
   // While fading out the window takes no taps, and a tap on the scrim closes nothing twice.
@@ -233,15 +356,16 @@ export function Sheet(props: SheetProps) {
     drag.set(
       withSpring(0, { ...SNAP_BACK, velocity: velocity * 1000, reduceMotion: ReduceMotion.System }),
     );
-  // The page may keep the window open (a question first, AC-004): then it comes back.
-  const keptOpen = () => {
-    if (live.current.visible) snapBack();
-  };
   useSheetDrag(
     isPhone && props.visible,
     { panel, content },
     {
-      onStart: () => cancelAnimation(drag),
+      onStart: () => {
+        endEntrance();
+        cancelAnimation(drag);
+        flight.current?.stop();
+        flight.current = null;
+      },
       onMove: (dy) => drag.set(sheetDragOffset(dy)),
       onRelease: (dy, velocity, sheetHeight) => {
         const offset = sheetDragOffset(dy);
@@ -249,19 +373,130 @@ export function Sheet(props: SheetProps) {
           snapBack(velocity);
           return;
         }
-        drag.set(
-          withSpring(
-            Math.max(offset, sheetHeight),
-            { ...DRAG_AWAY, velocity: velocity * 1000, reduceMotion: ReduceMotion.System },
-            (finished) => {
-              if (finished) scheduleOnRN(keptOpen);
+        if (slide) {
+          // Spec 0090, REQ-003: it flies on at the finger's speed and leaves by this flight alone.
+          const to = Math.max(offset, sheetHeight);
+          const away = dragAway({ remaining: to - offset, velocity });
+          const easing = cubicBezier(away.x1, away.y1, 0.6, 1);
+          markLeaving(away.duration);
+          const current: SheetFlight & { stop: () => void } = {
+            duration: away.duration,
+            easing,
+            t: 0,
+            stop: () => undefined,
+          };
+          current.stop = glide({
+            duration: away.duration,
+            easing: (t) => t,
+            onFrame: (t) => {
+              current.t = t;
+              drag.set(offset + (to - offset) * easing(t));
             },
-          ),
-        );
+            onDone: () => {
+              if (flight.current !== current) return;
+              flight.current = null;
+              // The page may keep the window open (a question first, AC-004): it comes back.
+              if (live.current.visible) snapBack();
+              else setMounted(false);
+            },
+          });
+          flight.current = current;
+        }
         live.current.dismiss();
       },
     },
   );
+
+  // Spec 0090, REQ-007, U-30: a window whose place changes (its content grew, the keyboard went)
+  // keeps its top edge where it was seen and glides it to the new place, in frames the page cannot
+  // skip, instead of jumping there with the layout. While the keyboard is open, its CSS glide
+  // moves the window (spec 0044); under the finger and with reduced motion it simply stands there.
+  const lastTop = useRef<number | null>(null);
+  const stopResize = useRef<(() => void) | null>(null);
+  const placeOf = (node: HTMLElement) =>
+    (node.offsetParent?.getBoundingClientRect().top ?? 0) + node.offsetTop;
+  const followPlace = () => {
+    const node = panel.current as unknown;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement) || !slide) return;
+    const top = placeOf(node);
+    const before = lastTop.current;
+    lastTop.current = top;
+    if (before === null || typing || progress.get() === 0 || drag.get() !== 0) return;
+    const moved = before - top;
+    if (Math.abs(moved) < 1) return;
+    const from = resize.get() + moved;
+    resize.set(from);
+    // Before this frame is painted: the animated style follows only with the next one.
+    const entering = (1 - progress.get()) * travel.get();
+    node.style.transform = `translateY(${entering + from}px)`;
+    stopResize.current?.();
+    let stopped = false;
+    let stop: (() => void) | undefined;
+    stopResize.current = () => {
+      stopped = true;
+      stop?.();
+    };
+    // Nothing moves under a pressed finger or mouse: a click on "Anlegen" that took the cursor
+    // from a field (the keyboard goes) lands where it was aimed.
+    afterPress(() => {
+      if (stopped) return;
+      stop = glide({
+        duration: RESIZE_MS,
+        easing: RESIZE_CURVE,
+        onFrame: (share) => resize.set(from * (1 - share)),
+      });
+    });
+  };
+  useLayoutEffect(followPlace);
+  // While the keyboard's CSS glide moves the window, its place is taken every frame: as the
+  // keyboard goes, the window starts from where it was seen.
+  useEffect(() => {
+    if (!typing || !slide || typeof requestAnimationFrame === 'undefined') return undefined;
+    let frame = requestAnimationFrame(function track() {
+      const node = panel.current as unknown;
+      if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement)
+        lastTop.current = placeOf(node);
+      frame = requestAnimationFrame(track);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [typing, slide]);
+  useEffect(
+    () => () => {
+      stopResize.current?.();
+    },
+    [],
+  );
+
+  // Spec 0090, REQ-008: a new step slides in from the side it lies on, as a page does.
+  const step = props.step ?? 0;
+  const [stepMove, setStepMove] = useState({ step, direction: 0 });
+  if (step !== stepMove.step) setStepMove({ step, direction: step > stepMove.step ? 1 : -1 });
+  const stepShift = useSharedValue(0);
+  const stepFade = useSharedValue(1);
+  const stepBox = useRef<HostInstance>(null);
+  useLayoutEffect(() => {
+    if (stepMove.direction === 0) return undefined;
+    const shift = slide ? stepMove.direction * Math.round(width * STEP_SHIFT) : 0;
+    stepShift.set(shift);
+    stepFade.set(0);
+    const node = stepBox.current as unknown;
+    if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.style.opacity = '0';
+      node.style.transform = `translateX(${shift}px)`;
+    }
+    return glide({
+      duration: STEP_MS,
+      easing: STEP_CURVE,
+      onFrame: (share) => {
+        stepShift.set(shift * (1 - share));
+        stepFade.set(share);
+      },
+    });
+  }, [stepMove, slide, width, stepShift, stepFade]);
+  const stepStyle = useAnimatedStyle(() => ({
+    opacity: stepFade.get(),
+    transform: [{ translateX: stepShift.get() }],
+  }));
 
   // Spec 0033, REQ-004: the page behind stays where it is while the window is there.
   useEffect(() => {
@@ -389,7 +624,17 @@ export function Sheet(props: SheetProps) {
       if (box instanceof Node && active instanceof HTMLElement && box.contains(active)) {
         active.blur();
       }
-      fadeOutCopy(layer.current, { slide: open.current.slide, ms: CLOSE_MS });
+      const flying = flight.current;
+      flying?.stop();
+      const ms = open.current.slide ? CLOSE_MS : DIALOG_CLOSE_MS;
+      markLeaving(flying ? flying.duration * (1 - flying.t) : ms);
+      fadeOutCopy(layer.current, {
+        slide: open.current.slide,
+        ms,
+        flight: flying
+          ? { duration: flying.duration, easing: flying.easing, t: flying.t }
+          : undefined,
+      });
       // Removed with its page state (the address closed it): the focus back all the same.
       const from = opener.current;
       setTimeout(() => returnFocus(from), 0);
@@ -424,7 +669,9 @@ export function Sheet(props: SheetProps) {
                     // The layer keeps the full height on iOS; the window stands on the keyboard.
                     paddingBottom: typing ? keyboard.inset : 0,
                   },
-                  isPhone && !reduced ? KEYBOARD_GLIDE : null,
+                  // Only while the keyboard is there (spec 0044); as it goes the window's top edge
+                  // glides by frames instead (followPlace, spec 0090, U-30).
+                  typing && !reduced ? KEYBOARD_GLIDE : null,
                 ]}
               >
                 <Animated.View
@@ -461,7 +708,10 @@ export function Sheet(props: SheetProps) {
                   testID={props.testID}
                   accessibilityViewIsModal
                   pointerEvents={props.visible ? 'auto' : 'none'}
-                  onLayout={(event) => travel.set(event.nativeEvent.layout.height)}
+                  onLayout={(event) => {
+                    travel.set(event.nativeEvent.layout.height);
+                    followPlace();
+                  }}
                   style={[
                     {
                       backgroundColor: c.bg,
@@ -484,7 +734,7 @@ export function Sheet(props: SheetProps) {
                           boxShadow: upwardShadow(c.shadowRaised),
                         }
                       : null,
-                    isPhone && !reduced ? HEIGHT_GLIDE : null,
+                    typing && !reduced ? HEIGHT_GLIDE : null,
                     sheetStyle,
                   ]}
                 >
@@ -581,7 +831,17 @@ export function Sheet(props: SheetProps) {
                   >
                     {/* A drag inside the sheet must not switch the page below. */}
                     <PageScrollControlContext.Provider value={undefined}>
-                      {props.children}
+                      {props.step === undefined ? (
+                        props.children
+                      ) : (
+                        <Animated.View
+                          ref={stepBox}
+                          testID={props.testID ? `${props.testID}-step` : undefined}
+                          style={[frame.height ? { flexGrow: 1 } : null, stepStyle]}
+                        >
+                          {props.children}
+                        </Animated.View>
+                      )}
                     </PageScrollControlContext.Provider>
                     {headerActions && props.footer ? (
                       <View style={{ marginTop: 20 }}>{props.footer}</View>
@@ -687,7 +947,8 @@ function SheetActionsHeader(props: {
           }}
         >
           {cancel ? (
-            <HeaderAction action={cancel} />
+            // "‹ Zurück" of a step keeps its arrow (spec 0090, REQ-008).
+            <HeaderAction action={cancel} withIcon />
           ) : (
             // Without "Abbrechen" as wide as the right button, so the title stays centred
             // ("Mitteilungen"; iPhone click-through, review 0003).
@@ -717,13 +978,14 @@ function SheetActionsHeader(props: {
   );
 }
 
-function HeaderAction(props: { action: SheetAction }) {
+function HeaderAction(props: { action: SheetAction; withIcon?: boolean }) {
   const { action } = props;
   // A Button aligns itself to the start; the wrapper centres it on the title's line.
   return (
     <View>
       <Button
         label={action.label}
+        icon={props.withIcon ? action.icon : undefined}
         variant="link"
         quiet={action.destructive}
         size="sm"
@@ -946,6 +1208,10 @@ function measureObstacles(): Obstacles {
 const WEB_TOAST_LAYER = { position: 'fixed', zIndex: 10000 } as unknown as ViewStyle;
 const TOAST_MIN_HEIGHT = 48;
 const TOAST_REMEASURE_MS = 400;
+// Spec 0090, REQ-005: in over 200 ms rising 8 pt, out over 150 ms.
+const TOAST_IN_MS = 200;
+const TOAST_OUT_MS = 150;
+const TOAST_RISE = 8;
 
 export function ToastHost() {
   const theme = useTheme();
@@ -972,7 +1238,62 @@ export function ToastHost() {
       clearTimeout(later);
     };
   }, [shownId]);
-  if (!state) return null;
+
+  // Spec 0090, REQ-005: the toast fades in (after a window still leaving) and out; the one going
+  // stays drawn, without its role and its buttons, until it has faded.
+  const reduced = useReducedMotion();
+  const [leaving, setLeaving] = useState<ToastState | null>(null);
+  const [last, setLast] = useState(state);
+  if (state !== last) {
+    setLast(state);
+    setLeaving(state ? null : last);
+  }
+  const card = useRef<HostInstance>(null);
+  const appear = useRef(0);
+  const paint = (value: number) => {
+    appear.current = value;
+    const node = card.current as unknown;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+    // Written straight to the element: a render of the toast (its place measured again) must not
+    // set it back.
+    node.style.opacity = String(value);
+    node.style.transform = reduced ? 'none' : `translateY(${(1 - value) * TOAST_RISE}px)`;
+  };
+  const leavingId = leaving?.id;
+  useLayoutEffect(() => {
+    if (shownId !== undefined) {
+      const from = appear.current;
+      paint(from);
+      if (from === 1) return undefined;
+      let stop: (() => void) | undefined;
+      const start = () => {
+        stop = glide({
+          duration: TOAST_IN_MS * (1 - from),
+          easing: ARRIVE_CURVE,
+          onFrame: (share) => paint(from + (1 - from) * share),
+        });
+      };
+      const wait = leavingUntil - Date.now();
+      const timer = wait > 0 ? setTimeout(start, wait) : undefined;
+      if (wait <= 0) start();
+      return () => {
+        clearTimeout(timer);
+        stop?.();
+      };
+    }
+    if (leavingId === undefined) return undefined;
+    const from = appear.current;
+    paint(from);
+    return glide({
+      duration: TOAST_OUT_MS,
+      onFrame: (share) => paint(from * (1 - share)),
+      onDone: () => setLeaving(null),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a toast coming or going starts it
+  }, [shownId, leavingId]);
+
+  const shown = state ?? leaving;
+  if (!shown) return null;
   const c = theme.colors;
   const below = bar ?? (isPhone ? TAB_BAR_HEIGHT : 0);
   // On the keyboard, which hides the tab bar (spec 0032, REQ-002); else above the bottom bar and
@@ -1021,11 +1342,12 @@ export function ToastHost() {
       >
         <ToneContext.Provider value={{ fg: c.bg }}>
           <View
-            testID="toast"
-            accessibilityRole="alert"
+            ref={card}
+            testID={state ? 'toast' : 'toast-leaving'}
+            accessibilityRole={state ? 'alert' : undefined}
             // Spec 0075, AC-004: only its button takes touches; a finger that starts scrolling on
             // the message moves the page below, which else stood still for as long as it showed.
-            pointerEvents="box-none"
+            pointerEvents={state ? 'box-none' : 'none'}
             onLayout={(event) => setToastWidth(event.nativeEvent.layout.width)}
             style={{
               flexDirection: 'row',
@@ -1034,7 +1356,7 @@ export function ToastHost() {
               minHeight: TOAST_MIN_HEIGHT,
               maxWidth: 440,
               paddingLeft: 16,
-              paddingRight: state.actionLabel ? 6 : 16,
+              paddingRight: shown.actionLabel ? 6 : 16,
               paddingVertical: 6,
               borderRadius: theme.shape.radius.control + 2,
               // Inverted surface: stands out on every theme without a new colour.
@@ -1046,16 +1368,16 @@ export function ToastHost() {
               style={{ flexShrink: 1, pointerEvents: 'none' }}
               testID="toast-message"
             >
-              {state.message}
+              {shown.message}
             </Text>
-            {state.actionLabel ? (
+            {shown.actionLabel ? (
               // Not a `Button`: its label ignores the toast's inverted colours, and the accent on
               // them is unreadable (in "Frisch" invisible).
               <Pressable
                 testID="toast-action"
                 accessibilityRole="button"
-                accessibilityLabel={state.actionLabel}
-                onPress={() => store.act(state.id)}
+                accessibilityLabel={shown.actionLabel}
+                onPress={() => store.act(shown.id)}
                 style={(press) => [
                   {
                     minHeight: 36,
@@ -1067,7 +1389,7 @@ export function ToastHost() {
                 ]}
               >
                 <Text variant="smallStrong" style={{ textDecorationLine: 'underline' }}>
-                  {state.actionLabel}
+                  {shown.actionLabel}
                 </Text>
               </Pressable>
             ) : null}
