@@ -530,12 +530,180 @@ test.describe('REQ-009: reduced motion', () => {
     await expect(page).toHaveURL(new RegExp(`tag=${day(1)}`));
     await frames(page, 30);
     const shots = await read();
-    const half = shots.filter((frame) => {
+    // Runde 2 (U-36): the new day itself fades in over several frames, and no frame is empty.
+    const arrived = firstFrame(shots, (frame) => frame.url.includes(`tag=${day(1)}`));
+    const half = shots.slice(arrived).filter((frame) => {
       const opacity = frame.shots.meals?.opacity ?? 1;
       return opacity > 0.05 && opacity < 0.95;
     });
     expect(half.length).toBeGreaterThanOrEqual(3);
+    for (const frame of shots.slice(releaseOf(shots))) {
+      expect(frame.shots.meals?.opacity ?? 0).toBeGreaterThan(0.2);
+    }
     const lefts = new Set(shots.map((frame) => Math.round(frame.shots.meals?.left ?? 0)));
     expect(lefts.size).toBe(1);
+  });
+});
+
+// ---------- Runde 2 (UX-Review 2, 05.12.2026) ----------
+
+test.describe('REQ-010: the calendar opens at today; only a swipe lands at the start', () => {
+  test('AC-025 (N-01): from the tab bar the week shows today right under the navigation', async ({
+    page,
+  }) => {
+    const weekday = new Date(`${TODAY}T12:00:00`).getDay();
+    // A Monday is the week's first day anyway; a Sunday may not scroll that far.
+    test.skip(weekday === 1 || weekday === 0, 'today is the first or last day of the week');
+    await open(page, '/');
+    await contentReady(page);
+    await tid(page, 'tab-kalender').click();
+    await settle(page);
+    const nav = await tid(page, 'calendar-phone-nav').boundingBox();
+    await expect
+      .poll(async () => (await tid(page, `day-${TODAY}`).boundingBox())?.y ?? 9999)
+      .toBeLessThan((nav?.y ?? 0) + (nav?.height ?? 0) + 80);
+  });
+});
+
+test.describe('REQ-011: the overview names the shown day after every way back', () => {
+  test('AC-026 (N-02): swiped to tomorrow and tapped back to today, title and Tagesleiste show today', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await contentReady(page);
+    const title = (await tid(page, 'today-header').textContent()) ?? '';
+    const { x, y } = await onDay(page);
+    await (
+      await hold(page, x, y, QUICK)
+    )();
+    await expect(page).toHaveURL(new RegExp(`tag=${day(1)}`));
+    await frames(page, 20);
+    await tid(page, `today-week-${TODAY}`).click();
+    await expect(page).not.toHaveURL(/tag=/);
+    await frames(page, 30);
+    await expect(tid(page, 'today-header')).toHaveText(title);
+    await expect(tid(page, 'today-week-today')).toBeDisabled();
+  });
+
+  test('AC-027 (N-03): a day reached by a day swipe does not fade, even if a week swipe reached it before', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await contentReady(page);
+    await settle(page);
+    const strip = await tid(page, 'today-week').boundingBox();
+    if (!strip) throw new Error('no Tagesleiste');
+    const onStrip = Math.round(strip.y + strip.height / 2);
+    const RIGHT = QUICK.map((dx) => -dx);
+    await (
+      await hold(page, 320, onStrip, QUICK)
+    )();
+    await expect(page).toHaveURL(new RegExp(`tag=${day(7)}`));
+    await frames(page, 20);
+    await (
+      await hold(page, 60, onStrip, RIGHT)
+    )();
+    await expect(page).not.toHaveURL(/tag=/);
+    await frames(page, 20);
+    const { x, y } = await onDay(page);
+    await (
+      await hold(page, x, y, QUICK)
+    )();
+    await expect(page).toHaveURL(new RegExp(`tag=${day(1)}`));
+    await frames(page, 20);
+    const read = await record(page, { meals: { selector: '[data-testid="today-meals"]' } });
+    await (
+      await hold(page, 60, y, RIGHT)
+    )();
+    await expect(page).not.toHaveURL(/tag=/);
+    await frames(page, 30);
+    const shots = await read();
+    for (const frame of shots) {
+      if (frame.shots.meals) expect(frame.shots.meals.opacity).toBeGreaterThan(0.95);
+    }
+  });
+
+  test('AC-028 (U-04): on the Tagesleiste the old day starts to fade on release and the page is never empty', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await contentReady(page);
+    await settle(page);
+    const strip = await tid(page, 'today-week').boundingBox();
+    if (!strip) throw new Error('no Tagesleiste');
+    const read = await record(page, { meals: { selector: '[data-testid="today-meals"]' } });
+    await (
+      await hold(page, 320, Math.round(strip.y + strip.height / 2), QUICK)
+    )();
+    await expect(page).toHaveURL(new RegExp(`tag=${day(7)}`));
+    await frames(page, 30);
+    const shots = await read();
+    const release = releaseOf(shots);
+    const arrived = firstFrame(shots, (frame) => frame.url.includes(`tag=${day(7)}`));
+    const fading = firstFrame(shots, (frame) => (frame.shots.meals?.opacity ?? 1) < 0.95, release);
+    expect(fading).toBeGreaterThanOrEqual(release);
+    // Dimming by the time the new day is drawn at the latest: it never comes in at full strength.
+    expect(fading).toBeLessThanOrEqual(arrived);
+    for (const frame of shots.slice(release)) {
+      expect(frame.shots.meals?.opacity ?? 0).toBeGreaterThan(0.2);
+    }
+  });
+});
+
+test.describe('REQ-012: months swipe as calmly as weeks (Enrico, 05.12.)', () => {
+  test('AC-029, AC-031 (N-04): the weekday heads stay in place while a month swipes, and nothing moves after the halt', async ({
+    page,
+  }) => {
+    await open(page, '/kalender?ansicht=monat');
+    await contentReady(page);
+    await frames(page, 20);
+    const nextMonth = shiftPeriod('month', periodStart('month', TODAY), 1);
+    const day15 = `${nextMonth.slice(0, 8)}15`;
+    const heads = (await tid(page, 'month-weekday-heads').boundingBox())?.y ?? 0;
+    const grid = await tid(page, 'calendar-swipe').boundingBox();
+    if (!grid) throw new Error('no month grid');
+    const read = await record(page, {
+      heads: { selector: '[data-testid="month-weekday-heads"]' },
+      besideHeads: { selector: '[data-testid="month-weekday-heads"]', beside: true },
+      day: { selector: `[data-testid="month-day-${day15}"]` },
+      besideDay: { selector: `[data-testid="month-day-${day15}"]`, beside: true },
+    });
+    const release = await hold(page, 320, Math.round(grid.y + 120), HALF_LEFT);
+    await frames(page, 5);
+    await release();
+    await expect(page).toHaveURL(new RegExp(`tag=${nextMonth}`));
+    await frames(page, 40);
+    const shots = await read();
+    // The weekday heads of the month and of its neighbour stand where they stood at rest.
+    for (const frame of shots) {
+      for (const shot of [frame.shots.heads, frame.shots.besideHeads]) {
+        if (shot) expect(Math.abs(shot.top - heads)).toBeLessThanOrEqual(1);
+      }
+    }
+    // The next month's 15th stands where its neighbour drew it, from the first frame on (AC-030).
+    const beside = [...shots].reverse().find((frame) => frame.shots.besideDay)?.shots.besideDay;
+    expect(beside).toBeTruthy();
+    for (const frame of shots) {
+      if (frame.shots.day) {
+        expect(Math.abs(frame.shots.day.top - (beside?.top ?? 0))).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  test('AC-032: on the desktop › pages the month without the weekday heads moving', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/kalender?ansicht=monat');
+    await contentReady(page);
+    await frames(page, 20);
+    const heads = (await tid(page, 'month-weekday-heads').boundingBox())?.y ?? 0;
+    const read = await record(page, { heads: { selector: '[data-testid="month-weekday-heads"]' } });
+    await tid(page, 'week-next').click();
+    await frames(page, 30);
+    const shots = await read();
+    for (const frame of shots) {
+      if (frame.shots.heads) expect(Math.abs(frame.shots.heads.top - heads)).toBeLessThanOrEqual(1);
+    }
   });
 });

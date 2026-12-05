@@ -138,11 +138,11 @@ export function CalendarScreen() {
   };
 
   const address = usePageParams('kalender');
-  // Spec 0089: the period a swipe goes to, named when the finger lets go (`view|start`).
-  const arrival = useArrival();
   const { params } = address;
   const { view, day } = calendarFromParams(params, today);
   const start = periodStart(view, day);
+  // Spec 0089: the period a swipe goes to, named when the finger lets go (`view|start`).
+  const arrival = useArrival(`${view}|${start}`);
   // The day window of month and year (spec 0016, REQ-006). The day stays while it slides away.
   const panelDay = day;
   const dayOpen = params.fenster === 'tag' && view !== 'week';

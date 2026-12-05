@@ -5,21 +5,21 @@
 // right while the page below is already there — like the copy of a window removed by its page
 // (spec 0029, `sheet-exit`). A way back that stays in the tab drops it before it is shown.
 
+import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
+
 /** iOS push and pop: 300 ms on the sheet curve, as the stacks (spec 0034, AC-006). */
-const SLIDE = { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
-const FADE = { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+const SLIDE = { duration: 300, easing: cubicBezier(0.32, 0.72, 0, 1) };
+const FADE = { duration: 200, easing: ARRIVE_CURVE };
 /** A copy nobody slides out (a way back the router ignored) goes by itself. */
 const UNCLAIMED_MS = 800;
 
 let held:
   | {
       copy: HTMLElement;
-      /** Scroll places and typed text, set once the copy is in the document. */
-      restore: () => void;
       drop: ReturnType<typeof setTimeout>;
     }
   | undefined;
-let restoringUntil = 0;
+let restoring = false;
 
 /** Whether an element is drawn at all, through its ancestors up to `root`. */
 function drawn(element: Element, root: Element): boolean {
@@ -195,18 +195,22 @@ export function holdPageCopy(doc: Document): void {
   copy
     .querySelectorAll('[data-testid]')
     .forEach((element) => element.removeAttribute('data-testid'));
-  const restore = () => {
-    for (const { twin, top, left } of scrolled) {
-      if (!(twin instanceof Element)) continue;
-      twin.scrollTop = top;
-      twin.scrollLeft = left;
+  // Spec 0088, AC-021 (N-08): a scroll place shows by moving the content, not by scrolling: on the
+  // iPhone a new scroll area takes its place only once drawn, and the copy's first picture showed
+  // the top of the page.
+  for (const { twin: copied, top, left } of scrolled) {
+    if (!(copied instanceof HTMLElement)) continue;
+    copied.style.overflow = 'hidden';
+    for (const child of Array.from(copied.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      child.style.transform = `translate(${-left}px, ${-top}px) ${child.style.transform}`.trim();
     }
-    for (const { twin, value } of fields) {
-      if (twin instanceof HTMLInputElement || twin instanceof HTMLTextAreaElement)
-        twin.value = value;
-    }
-  };
-  held = { copy: host, restore, drop: setTimeout(dropPageCopy, UNCLAIMED_MS) };
+  }
+  for (const { twin: copied, value } of fields) {
+    if (copied instanceof HTMLInputElement || copied instanceof HTMLTextAreaElement)
+      copied.value = value;
+  }
+  held = { copy: host, drop: setTimeout(dropPageCopy, UNCLAIMED_MS) };
 }
 
 /** Drops the copy unseen: the way back stayed in the tab, its own stack moves the page. */
@@ -227,39 +231,34 @@ export function slidePageCopyOut(options: {
   under?: Element | null;
 }): boolean {
   if (!held) return false;
-  const { copy, restore } = held;
+  const { copy } = held;
   clearTimeout(held.drop);
   held = undefined;
   copy.ownerDocument.body.appendChild(copy);
-  restore();
-  const timing = options.reducedMotion ? FADE : SLIDE;
   // The page shown comes back now, and its windows with it.
-  restoringUntil = Date.now() + timing.duration + 100;
-  // The motion starts once the copy is drawn: started at once, it ran while the iPhone was still
-  // busy drawing, and only its last frames were seen (simulator, 05.12.).
-  const start = () => {
-    restoringUntil = Date.now() + timing.duration;
-    if (typeof copy.animate === 'function') {
-      copy.animate(
-        options.reducedMotion
-          ? [{ opacity: 1 }, { opacity: 0 }]
-          : [
-              { transform: 'translateX(0px)', boxShadow: '0 0 24px rgba(0, 0, 0, 0.12)' },
-              { transform: 'translateX(100%)', boxShadow: '0 0 24px rgba(0, 0, 0, 0)' },
-            ],
-        { ...timing, fill: 'forwards' },
-      );
-      if (!options.reducedMotion && options.under instanceof HTMLElement)
-        options.under.animate(
-          [{ transform: 'translateX(-30%)' }, { transform: 'translateX(0px)' }],
-          timing,
-        );
-    }
-    setTimeout(() => copy.remove(), timing.duration + 50);
-  };
-  const view = copy.ownerDocument.defaultView;
-  if (view) view.requestAnimationFrame(() => view.requestAnimationFrame(start));
-  else start();
+  restoring = true;
+  const under = options.under instanceof HTMLElement ? options.under : undefined;
+  const timing = options.reducedMotion ? FADE : SLIDE;
+  // Spec 0088, AC-022 (N-09): by frames, not by the clock (glide.ts). Timed, it ran on while the
+  // iPhone was busy drawing the page coming back, and only its end was seen.
+  glide({
+    duration: timing.duration,
+    easing: timing.easing,
+    onFrame: (share) => {
+      if (options.reducedMotion) {
+        copy.style.opacity = String(1 - share);
+        return;
+      }
+      copy.style.transform = `translateX(${share * 100}%)`;
+      copy.style.boxShadow = `0 0 24px rgba(0, 0, 0, ${0.12 * (1 - share)})`;
+      if (under) under.style.transform = `translateX(${-30 * (1 - share)}%)`;
+    },
+    onDone: () => {
+      copy.remove();
+      if (under) under.style.transform = '';
+      restoring = false;
+    },
+  });
   return true;
 }
 
@@ -268,7 +267,7 @@ export function slidePageCopyOut(options: {
  * once, without its own entrance (spec 0088, REQ-004).
  */
 export function pageRestoring(): boolean {
-  return Date.now() < restoringUntil;
+  return restoring;
 }
 
 let leaving: { element: Element; until: number } | undefined;

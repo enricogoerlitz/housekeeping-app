@@ -345,6 +345,9 @@ export function Screen(props: ScreenProps) {
   // the content's place, which the view tabs' line follows with the finger.
   const swipeKey = props.tabSwipe ? (props.tabSwipe.key ?? props.tabSwipe.index) : undefined;
   const [committed, setCommitted] = useState<{ key: unknown; step: number }>();
+  // Once another tab shows, the target is done; kept, it marked the old target again when the page
+  // came back to where the swipe began (N-02).
+  if (committed && committed.key !== swipeKey) setCommitted(undefined);
   const ahead = committed && committed.key === swipeKey ? committed.step : 0;
   const swipeOffset = useSharedValue(0);
   const swipeWidth = useSharedValue(windowWidth);
@@ -1319,7 +1322,8 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     </View>
   ) : null;
   const title =
-    !props.fade && props.showTitle ? (
+    // An empty title is none: a page may leave its bar without one (spec 0088, N-15).
+    !props.fade && props.showTitle && props.title ? (
       // Keyed by the text: a new title is measured anew, even where its box keeps its size.
       <View key={`title-${props.title}`} style={{ flex: 1, minWidth: 0 }} onLayout={onRoom}>
         {text}

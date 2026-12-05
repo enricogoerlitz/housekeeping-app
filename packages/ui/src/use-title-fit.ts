@@ -16,10 +16,17 @@ export function useShrinkingTitle(size: number | undefined): {
   const ref = useRef<HostInstance>(null);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
-    const node = ref.current as unknown as { style?: { fontSize: string } } | null;
+    const node = ref.current as unknown as {
+      style?: { fontSize: string };
+      parentElement?: { getBoundingClientRect: () => { width: number } } | null;
+    } | null;
     if (size === undefined || !node?.style) return;
     node.style.fontSize = `${size}px`;
-    node.style.fontSize = `${fittedFontSize({ size, room, text: domTextWidth(node) })}px`;
+    // The room as laid out now, not as last reported: a title switched with its bar (the editor's
+    // buttons) fits in the same frame instead of one later (spec 0088, N-15).
+    const parent = node.parentElement?.getBoundingClientRect().width;
+    const now = parent ? Math.floor(parent) : room;
+    node.style.fontSize = `${fittedFontSize({ size, room: now, text: domTextWidth(node) })}px`;
   });
   return { ref, onRoom: (event) => setRoom(Math.floor(event.nativeEvent.layout.width)) };
 }

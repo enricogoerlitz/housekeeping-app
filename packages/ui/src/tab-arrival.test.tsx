@@ -11,7 +11,7 @@ describe('Arriving (spec 0089, REQ-001)', () => {
     let parts = 0;
     function Page(props: { shown: string }) {
       pages += 1;
-      const own = useArrival();
+      const own = useArrival(props.shown);
       arrival = own;
       return (
         <Arriving arrival={own} shown={props.shown}>
@@ -36,7 +36,7 @@ describe('Arriving (spec 0089, REQ-001)', () => {
   it('a target named for another shown tab counts no more (a tap moved on meanwhile)', () => {
     let arrival: Arrival | undefined;
     function Page(props: { shown: string }) {
-      const own = useArrival();
+      const own = useArrival(props.shown);
       arrival = own;
       return (
         <Arriving arrival={own} shown={props.shown}>
@@ -53,7 +53,7 @@ describe('Arriving (spec 0089, REQ-001)', () => {
   it('AC-003: a target taken back shows the shown tab again', () => {
     let arrival: Arrival | undefined;
     function Page() {
-      const own = useArrival();
+      const own = useArrival('Sa');
       arrival = own;
       return (
         <Arriving arrival={own} shown="Sa">
@@ -64,6 +64,24 @@ describe('Arriving (spec 0089, REQ-001)', () => {
     render(<Page />);
     act(() => arrival?.set('Sa', 'So'));
     act(() => arrival?.set('Sa', undefined));
+    expect(screen.getByTestId('title').textContent).toBe('Sa');
+  });
+
+  it('AC-026 (N-02): swiped on and tapped back to where the swipe began, the shown tab is named', () => {
+    let arrival: Arrival | undefined;
+    function Page(props: { shown: string }) {
+      const own = useArrival(props.shown);
+      arrival = own;
+      return (
+        <Arriving arrival={own} shown={props.shown}>
+          {(day) => <Text testID="title">{day}</Text>}
+        </Arriving>
+      );
+    }
+    const { rerender } = render(<Page shown="Sa" />);
+    act(() => arrival?.set('Sa', 'So'));
+    rerender(<Page shown="So" />);
+    rerender(<Page shown="Sa" />);
     expect(screen.getByTestId('title').textContent).toBe('Sa');
   });
 });
