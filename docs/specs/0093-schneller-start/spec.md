@@ -154,10 +154,39 @@ gleiche Herkunft, nur Dateien aus seiner Liste). Entfällt: die Speicher `housek
 
 ## Umsetzung
 
-- [ ] 1. Steuerung: schneller Start aus der gespeicherten Sitzung, Prüfung im Hintergrund (AC-001–009)
-- [ ] 2. Zeitlimit für Supabase Auth, Notbremse Cache, Ende des Wartens auf den ersten Abgleich (AC-010–013)
-- [ ] 3. Service Worker: ein Speicher über Versionen, Seite aus dem Speicher, Schriften bei Gebrauch (AC-014–018)
-- [ ] 4. Startbild in `index.html`, entfernt beim ersten Bild (AC-019–021)
-- [ ] 5. e2e `rundgang-schneller-start-0093`, Messung vorher/nachher (`tmp/startup/after/`)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; e2e einzeln mit
+- [x] 1. Steuerung: schneller Start aus der gespeicherten Sitzung, Prüfung im Hintergrund (AC-001–009)
+- [x] 2. Zeitlimit für Supabase Auth, Notbremse Cache, Ende des Wartens auf den ersten Abgleich (AC-010–013)
+- [x] 3. Service Worker: ein Speicher über Versionen, Seite aus dem Speicher, Schriften bei Gebrauch (AC-014–018)
+- [x] 4. Startbild in `index.html`, entfernt beim ersten Bild (AC-019–021)
+- [x] 5. e2e `rundgang-schneller-start-0093`, Messung vorher/nachher (`tmp/startup/after/`)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; e2e einzeln mit
       `E2E_SKIP_RESET=1`; Security-Check über den Diff
+
+## Nachweis (05.12.2026)
+
+- Rot zuerst: `auth.test.ts` 10 rot, `auth-start.test.ts` 4 rot, `backend.test.ts -t 0093` 2 rot,
+  `sw.test.mjs` 7 rot, e2e `rundgang-schneller-start-0093` 4 rot (AC-001, AC-013, AC-019/021,
+  AC-005/015); nach dem Security-Check AC-009 (signOut wartet) und AC-017 (Navigation) je 1 rot.
+- Grün: `pnpm check` (alle Pakete, Coverage), `pnpm --filter @housekeeping/app test` 106/106,
+  e2e einzeln: `rundgang-schneller-start-0093` 7/7, `rundgang-backend-anmeldung` 16/16,
+  `rundgang-shell` 14/14, `rundgang-handy` 13/13, `rundgang-version` AC-021–023 (AC-025 nicht
+  gestartet: setzt einen frischen Seed voraus und hakt im Demo-Haushalt ab).
+- Messung (`tmp/startup/`, lokale Supabase, Chromium; vorher = develop 07099d95):
+
+  | Fall                                         | vorher        | nachher                                       |
+  | -------------------------------------------- | ------------- | --------------------------------------------- |
+  | Sitzung gültig                               | 0,14 s        | 0,13 s                                        |
+  | Sitzung abgelaufen, Auth antwortet nach 20 s | 20,2 s        | 0,13 s                                        |
+  | Sitzung abgelaufen, Auth antwortet nie       | > 90 s        | 0,12 s                                        |
+  | Sitzung abgelaufen, offline                  | 25,6 s        | 0,09 s                                        |
+  | Supabase antwortet gar nicht                 | > 60 s        | 0,12 s                                        |
+  | Erstes Bild (Text) vor dem Bundle, Fast 3G   | erst mit JS   | 1,2 s                                         |
+  | Erster Start nach Version (Fast 3G): Inhalt  | 47 s          | 0,2 s                                         |
+  | Erster Start nach Version: geladene Dateien  | 107 (22,6 MB) | 4 (8,3 MB, davon 8,2 MB Bundle unkomprimiert) |
+  | Erster Besuch: Dateien                       | 113 (23 MB)   | 82 (19,2 MB, nur Schriften des Designs)       |
+
+- Security-Check (security-auditor): mittel — Abmelden während hängender Erneuerung ließ die
+  Sitzung bis ~30 s gespeichert; behoben (Sitzung sofort weg, Ereignisse verworfen, neue Anmeldung
+  wartet). Niedrig — Navigation konnte eine beliebige Datei als Seite speichern; behoben. Beide
+  unter „Risiken“.
+- Startbild hell/dunkel, Handy und Desktop angesehen (`tmp/startup/after/splash-*.png`).
