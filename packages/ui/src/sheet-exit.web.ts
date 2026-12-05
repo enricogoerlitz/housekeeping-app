@@ -30,6 +30,11 @@ export function fadeOutCopy(
     if (element.scrollTop > 0) scrolled.push([index, element.scrollTop]);
   });
   const original = layer.querySelector<HTMLElement>('[data-sheet-part="panel"]');
+  // A flight started at the tap, taken now: the window's own is cancelled once it is gone.
+  const exitEffect = options.exit?.effect as KeyframeEffect | null | undefined;
+  const exitTime = options.exit?.currentTime;
+  const exitFrames = exitEffect ? exitEffect.getKeyframes() : undefined;
+  const exitTiming = exitEffect ? exitEffect.getTiming() : undefined;
   const top = original?.getBoundingClientRect().top;
   queueMicrotask(() => {
     if (node.isConnected) return;
@@ -58,19 +63,16 @@ export function fadeOutCopy(
       remove();
       return;
     }
-    const exit = options.exit;
-    const effect = exit?.effect as KeyframeEffect | null | undefined;
-    if (exit && effect && typeof panel.animate === 'function') {
+    if (exitFrames && exitTiming && typeof panel.animate === 'function') {
       // Started at the tap (spec 0090, AC-028): the copy goes on with it where it stands.
-      const timing = effect.getTiming();
-      const going = panel.animate(effect.getKeyframes(), {
-        duration: timing.duration,
-        easing: timing.easing,
+      const going = panel.animate(exitFrames, {
+        duration: exitTiming.duration,
+        easing: exitTiming.easing,
         fill: 'forwards',
       });
-      going.currentTime = exit.currentTime;
+      if (typeof exitTime === 'number') going.currentTime = exitTime;
       going.onfinish = remove;
-      setTimeout(remove, Number(timing.duration) + 100);
+      setTimeout(remove, Number(exitTiming.duration) + 100);
       return;
     }
     if (!options.slide) {
