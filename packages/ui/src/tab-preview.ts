@@ -14,6 +14,8 @@ export interface TabPreviewFrame {
   toolbar?: { top: number; height: number };
   /** The neighbour's own row was measured: the page that arrives for it starts with its height. */
   onToolbar?: (height: number) => void;
+  /** Spec 0089: the neighbour's list starts at `y`, its remembered place; the page arrives there. */
+  onStart?: (y: number) => void;
 }
 
 /**

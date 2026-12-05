@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useContext } from 'react';
+import { useContext, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { safeArea } from '../test/mocks/safe-area';
@@ -280,6 +280,23 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(area.style.opacity).toBe('0');
     measureChrome(120, 60);
     expect(area.style.opacity).toBe('1');
+  });
+
+  it('spec 0089, AC-022: a page whose list starts at its remembered place shows the toolbar slid away, as after scrolling there', () => {
+    function Starts(props: { y: number }) {
+      const page = useContext(PageScrollContext);
+      useLayoutEffect(() => page?.onStart?.(props.y), [page, props.y]);
+      return <Text>Liste</Text>;
+    }
+    render(
+      <Screen header={header} toolbar={<Text>Rezepte suchen</Text>} scroll={false}>
+        <Starts y={300} />
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    layout(screen.getByText('Rezepte suchen'), 50);
+    // Under the bar: the big part (60) slid away, and the toolbar (50) behind it.
+    expect(screen.getByTestId('screen-toolbar').style.transform).toBe('translateY(-110px)');
   });
 
   it('spec 0089, AC-017, AC-018: phones: header and toolbar are measured before the first frame, so the content and the toolbar stand in place at once', () => {

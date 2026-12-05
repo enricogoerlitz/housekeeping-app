@@ -79,6 +79,8 @@ export interface ScreenChrome {
   expanded?: number;
   narrow?: number;
   toolbar: number;
+  /** Spec 0089: where its list starts, the remembered place its neighbour showed. */
+  start?: number;
 }
 
 /**
@@ -118,8 +120,11 @@ export function TabSwipeArea(props: {
    * tab changes it without this call.
    */
   onArrive?: () => void;
-  /** Spec 0089: the page's own part of `swipe.onCommit` (its tabs, its header gliding home). */
-  onCommit?: (step: number) => void;
+  /**
+   * Spec 0089: the page's own part of `swipe.onCommit` (its tabs, its header gliding home), with
+   * where the target's list starts when its neighbour drawn beside the content said so.
+   */
+  onCommit?: (step: number, start?: number) => void;
   /** Spec 0089: the page's values for the content's place, so its view tabs can follow it. */
   motion?: Pick<TabSwipeMotion, 'offset' | 'width' | 'index'>;
   /**
@@ -174,6 +179,8 @@ export function TabSwipeArea(props: {
     const drawn = new Set<number>();
     // The height of each neighbour's own row (spec 0087), by how many tabs away it is.
     const rows = new Map<number, number>();
+    // Where each neighbour's list starts, its remembered place (spec 0089, REQ-006).
+    const starts = new Map<number, number>();
     let draw: TabSwipe['preview'];
     return {
       /** The latest way to draw a neighbour, from the screen's current render. */
@@ -183,6 +190,8 @@ export function TabSwipeArea(props: {
       drawn: (step: number) => drawn.has(step),
       measured: (step: number, height: number) => rows.set(step, height),
       row: (step: number) => rows.get(step),
+      started: (step: number, y: number) => starts.set(step, y),
+      start: (step: number) => starts.get(step),
       reveal: (step: number) => {
         if (!draw || step === 0 || drawn.has(step)) return;
         drawn.add(step);
@@ -203,6 +212,7 @@ export function TabSwipeArea(props: {
       clear: () => {
         drawn.clear();
         rows.clear();
+        starts.clear();
         setPanes((current) => (Object.keys(current).length ? {} : current));
       },
     };
@@ -246,7 +256,7 @@ export function TabSwipeArea(props: {
   // Spec 0089, REQ-001: the target is named when the finger lets go, before the content glides.
   const [commit] = useState(() => (steps: number) => {
     latest.current.swipe.onCommit?.(steps);
-    latest.current.onCommit?.(steps);
+    latest.current.onCommit?.(steps, panesApi.start(steps));
   });
   // Spec 0034, Nachtrag 04.12.2026: one swipe moves one tab, and the next swipe counts at once.
   // A released swipe glides on to its tab (`carrying`) and is reported at the end, or as soon as
@@ -287,7 +297,11 @@ export function TabSwipeArea(props: {
       step: direction,
       at: Date.now(),
       previewed: panesApi.drawn(steps),
-      chrome: chrome && row !== undefined ? { ...chrome, toolbar: row } : chrome,
+      chrome: chrome && {
+        ...chrome,
+        ...(row === undefined ? null : { toolbar: row }),
+        start: panesApi.start(steps),
+      },
     };
     Object.assign(glide, { carrying: undefined, held: undefined, waiting: direction, ahead: 0 });
     swiped.current = true;
@@ -572,11 +586,11 @@ export function TabSwipeArea(props: {
         }}
       >
         <TabPreviewContext.Provider
-          value={
-            frame.toolbar
-              ? { ...frame, onToolbar: (height) => panesApi.measured(step, height) }
-              : frame
-          }
+          value={{
+            ...frame,
+            ...(frame.toolbar ? { onToolbar: (height) => panesApi.measured(step, height) } : null),
+            onStart: (y) => panesApi.started(step, y),
+          }}
         >
           {node}
         </TabPreviewContext.Provider>

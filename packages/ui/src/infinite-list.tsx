@@ -24,7 +24,6 @@ import { revealInScrollParent } from './scroll-reveal';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
-import { arrivingBySwipe } from './tab-swipe-area';
 
 // Scroll positions of lists that were left, per `restoreKey`, while the app runs.
 const positions = new Map<string, number>();
@@ -79,17 +78,23 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   const list = useRef<FlatList<GridRow<T>>>(null);
   const offset = useSharedValue(0);
   const [revealKey] = useState(props.revealKey);
-  // Spec 0089, REQ-006: drawn beside a swipe, or reached by one, it starts at its top, as every
-  // tab reached by a swipe does; a tap on its tab comes back to the remembered place.
-  const [swiped] = useState(() => preview || arrivingBySwipe());
   const saved =
-    props.restoreKey && revealKey === undefined && !swiped
-      ? (positions.get(props.restoreKey) ?? 0)
-      : 0;
+    props.restoreKey && revealKey === undefined ? (positions.get(props.restoreKey) ?? 0) : 0;
   // The place to return to; 0 once it was reached (or there is none), so scrolling stays free.
   const target = useSharedValue(saved);
   const attempts = useRef(0);
   const pageScroll = page?.onScroll;
+  // Spec 0089, REQ-006 (Enrico: „Ich will den Scroll nicht verlieren!“): coming back, also by a
+  // swipe and beside one, the list stands at its place from the first frame, not at its top for a
+  // frame; the page puts header and toolbar where they stand at that place.
+  const [start] = useState(saved);
+  const startPage = page?.onStart;
+  useLayoutEffect(() => {
+    if (start > 0) scrollInstantly(scrollableNode(list.current), start);
+    startPage?.(start);
+    // Once, where the list starts; later places come with its scroll events.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reported once, on mount
+  }, []);
   // A list that scrolls the page goes to the top on a second tap on the active tab (spec 0057).
   useTopScroller(
     {
@@ -271,6 +276,13 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       }}
     />
   );
+}
+
+/** Scrolls without the smooth glide a scroll area of react-native-web may have. */
+function scrollInstantly(node: unknown, top: number): void {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+  node.scrollTo?.({ top, behavior: 'instant' });
+  if (node.scrollTop !== top) node.scrollTop = top;
 }
 
 const CELL: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 };

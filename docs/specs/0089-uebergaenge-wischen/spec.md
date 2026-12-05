@@ -86,13 +86,20 @@ frei“, gleitet sie statt zu springen. Quelle: U-10. Offline: offline vollstän
 - AC-013: Angenommen der Kalender im Jahr, zu Oktober gescrollt · Wenn ich zum nächsten Jahr wische · Dann steht dessen Januar in der Vorschau dort, wo er nach dem Halt steht (±2 px)
 - AC-014: Angenommen der Kalender in einer Woche ohne „Abende frei“ · Wenn ich in eine Woche mit dieser Zeile wische · Dann ändert keine Zeile ihre Lage nach dem Halt sprunghaft (höchstens 4 px je Bild)
 
-**REQ-006 — Ein per Wisch erreichter Reiter beginnt oben.** Wie beim Vorwärtswischen (Spec 0034,
-REQ-015) beginnt ein per Wisch erreichter Reiter oben, auch wenn er vorher gescrollt war; schon die
-Vorschau zeigt ihn oben mit seiner Suchzeile. Ein Tipp auf den Reiter behält seine Stelle wie bisher.
-Quelle: U-13. Offline: offline vollständig.
+**REQ-006 — Ein per Wisch erreichter Reiter behält seine Stelle.** Eine Liste, die sich ihre Stelle
+merkt („Erleben“: Rezepte, Restaurants, Aktivitäten; „Haushalt“: Alle, Verlauf; Artikel), steht nach
+einem Wisch an ihrer gemerkten Stelle wie nach einem Tipp. Schon die Vorschau zeigt sie genau so, wie
+sie nach dem Ankommen steht: Liste an der Stelle, Such- und Filterzeile weggeschoben, wenn sie dort
+weggescrollt ist, Kopf im passenden Zustand. Beim Landen ändert sich nichts mehr. Die Übersicht und
+andere Seiten ohne gemerkte Stelle beginnen nach einem Wisch weiter oben (Spec 0034, REQ-015; 0086;
+0092). Quelle: U-13, Entscheidung Enrico 05.12. („Ich will den Scroll nicht verlieren!“). Offline:
+offline vollständig.
 
-- AC-015: Angenommen „Erleben“ › Rezepte ist 400 px gescrollt, dann bin ich zu Restaurants gewischt · Wenn ich zurück zu Rezepte wische · Dann zeigt schon die Vorschau den Listenanfang mit Suchzeile Und nach dem Halt steht die Liste unverändert oben
+- AC-015: Angenommen „Erleben“ › Rezepte ist 400 px gescrollt (Suchzeile weggeschoben), dann bin ich zu Restaurants gewischt · Wenn ich zurück zu Rezepte wische · Dann steht die Liste schon in der Vorschau 400 px gescrollt ohne Suchzeile Und nach dem Halt in jedem Bild genauso Und die Reiter bewegen sich nicht
 - AC-016: Angenommen „Erleben“ › Rezepte ist 400 px gescrollt · Wenn ich auf „Restaurants“ und dann wieder auf „Rezepte“ tippe · Dann steht die Rezeptliste wieder an der gescrollten Stelle
+- AC-022: Angenommen eine Liste merkt sich 300 px · Wenn ihre Seite neu erscheint · Dann steht die Liste ab dem ersten Bild an der Stelle Und Kopf und Werkzeugleiste stehen, wie das Scrollen dorthin sie lässt
+- AC-023: Angenommen die Nachbar-Liste merkt sich 400 px · Wenn sie beim Wischen neben dem Inhalt steht · Dann ist ihre Suchzeile weggeschoben Und die Seite, die nach dem Wisch neu erscheint, beginnt an dieser Stelle
+- AC-024: Angenommen eine Seite, deren Werkzeugleiste beim Wischen stehen bleibt („Haushalt“) · Wenn ich in eine gescrollte Liste wische und loslasse · Dann gleitet die Werkzeugleiste ab dem Loslassen dorthin, wo sie bei der Liste steht
 
 ### Kein leeres Bild, nichts fliegt
 
@@ -123,16 +130,17 @@ sichtbar über mehrere Bilder. Quelle: U-36. Offline: offline vollständig.
    beim Loslassen neu zu zeichnen, würde im Browser das Gleiten stocken lassen. Beim Loslassen
    zeichnen sich nur die kleinen Teile neu, die das Ziel nennen (Kopf, Zeitraum, Leiste, Reiter).
    Löst Spec 0086, Entscheidung 7.
-2. Ein per Wisch erreichter Reiter oder Zeitraum beginnt oben bzw. an seinem Anfang (Spec 0034,
-   REQ-015 gilt jetzt auch fürs Zurückwischen und für Listen, die sich ihre Stelle merken); die
-   Vorschau zeigt ihn genauso. Ersetzt für Listen „die Vorschau zeigt ihre gemerkte Stelle“ und für
-   den Kalender Spec 0034, REQ-013 „ein per Wisch erreichter Zeitraum bleibt an der Scrollposition“:
-   dort zeigte die Nachbarwoche nur ihr Ende und viel leere Fläche. Der Tipp auf einen Reiter behält
-   die gemerkte Stelle. Enricos Nachtrag zu U-13 („Vorschau genau so wie nach dem Ankommen“) ist so
-   erfüllt: Vorschau und Seite zeigen beide den Listenanfang mit Suchzeile. Die gescrollte Stelle samt
-   versteckter Zeile zu behalten, hätte beim Landen Kopf und Reiter mitziehen müssen (die neue Seite
-   steht dann zusammengeklappt) – dort wäre wieder etwas umgesprungen. OFFEN: Will Enrico lieber an der
-   gescrollten Stelle landen, ist das eine eigene, größere Änderung.
+2. Ein per Wisch erreichter Zeitraum im Kalender beginnt an seinem Anfang, und die Vorschau zeigt ihn
+   genauso (ersetzt Spec 0034, REQ-013 „bleibt an der Scrollposition“: die Nachbarwoche zeigte nur
+   ihr Ende und viel leere Fläche). Listen mit gemerkter Stelle behalten sie dagegen auch beim Wischen
+   (Enrico, 05.12.: „Ich will den Scroll nicht verlieren!“, ersetzt den ersten Stand dieser Spec, der
+   sie oben beginnen ließ). Damit beim Landen nichts umspringt: Die Liste steht schon vor dem ersten
+   Bild an ihrer Stelle und meldet ihrer Seite, wo sie beginnt (`onStart`); die Seite stellt Kopf und
+   Werkzeugleiste so, wie das Scrollen dorthin sie lässt. Die Vorschau zeigt die Nachbar-Liste genauso
+   und gibt die Stelle an die Seite weiter, die nach dem Wisch neu erscheint („Erleben“), die so schon
+   im ersten Bild richtig steht. Bleibt die Seite dieselbe („Haushalt“), gleitet ihre Werkzeugleiste ab
+   dem Loslassen dorthin. Der Kopf mit großem Titel der neuen Seite gilt als nicht weggeschoben, solange
+   sie ihn nicht vermessen hat; „Erleben“ und „Haushalt“ haben keinen.
 3. Die Zeile „Abende frei“ bleibt unter der Wochen-Navigation (Spec 0063, REQ-008); sie zeigt ab dem
    Loslassen die Woche, zu der gewischt wird, und gleitet in rund 200 ms auf oder zu, statt nach dem
    Halt zu springen.
@@ -171,7 +179,8 @@ Keine.
 - [x] 4. `ViewTabs`: gleitender Unterstrich (AC-008–AC-010)
 - [x] 5. Kalender: Zeitraumzeile beim Loslassen, Vorschau und Halt am Anfang des Zeitraums, Zeile
       „Abende frei“ gleitet (AC-011–AC-014)
-- [x] 6. `InfiniteList`: per Wisch erreicht und in der Vorschau oben (AC-015, AC-016)
+- [x] 6. `InfiniteList`: per Wisch erreicht und in der Vorschau an der gemerkten Stelle, ab dem ersten
+      Bild; `Screen` stellt Kopf und Werkzeugleiste dorthin (AC-015, AC-016, AC-022–AC-024)
 - [x] 7. `RowTransition`: Gleiten erst nach dem Aufbau (AC-019, AC-020)
 - [x] 8. e2e `rundgang-uebergaenge-wischen-0089` (Bilder per `requestAnimationFrame`), iPhone-Simulator
       hell/dunkel/reduziert mit Aufnahmen vorher/nachher unter `tmp/0089/`
@@ -191,6 +200,11 @@ Keine.
   `tmp/0089/before/` und `tmp/0089/after/` (lokal): Datum verschwimmt ab dem Loslassen und ist mit dem
   Halt scharf; von weit unten gleitet der Kopf parallel; Wochenwisch auf der Tagesleiste blendet den Tag
   über; Unterstrich in „Erleben“ wandert mit dem Finger und gleitet beim Tipp; Zurückwischen in die
-  gescrollte Rezeptliste zeigt in Vorschau und danach den Listenanfang; Tipp Restaurants → Rezepte ohne
+  gescrollte Rezeptliste zeigt in Vorschau und danach den Listenanfang (später ersetzt, siehe unten); Tipp Restaurants → Rezepte ohne
   leeres Bild; Kalender öffnet ohne fliegende Zeilen, Nachbarwoche und -jahr stehen in der Vorschau am
   Anfang, „Abende frei“ gleitet; reduziert blendet der Tag aus und ein.
+- Nachtrag „Scroll behalten“ (Enricos Entscheidung zu U-13): Unit rot gezeigt (`tmp/0089/scroll-unit-red.log`,
+  5 Fälle), dann grün (`pnpm --filter @housekeeping/ui exec vitest run`); e2e AC-015 rot gegen `develop`
+  (`tmp/0089/scroll-e2e-red.log`: Vorschau bei 0 statt 480 px), danach grün. Simulator: `tmp/0089/scroll/`
+  (vorher: zurück an den Listenanfang; nachher: Rezepte und „Haushalt“ › Alle stehen in Vorschau und nach
+  dem Halt an der gemerkten Stelle, Suchzeile weg, nichts springt).
