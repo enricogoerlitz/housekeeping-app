@@ -52,6 +52,8 @@ const TILE_PICTURE_RATIO = 1.2;
 const NARROW_TILE = 70;
 const TILE_PADDING = 8;
 const TILE_GAP = 6;
+/** One trip line below the days. */
+const STRIPE_HEIGHT = 4;
 
 export interface DayStripProps {
   shown: ISODate;
@@ -81,6 +83,7 @@ export function DayStrip(props: DayStripProps) {
     const segment = stripeSegment(stripe, section.from, section.to);
     return segment ? [{ stripe, start: segment.start, end: segment.end }] : [];
   });
+  const reserve = isPhone && !props.tiles;
 
   return (
     // On phones it ends the bar at the top; no gap of its own below it (review 03.12., 38).
@@ -94,8 +97,10 @@ export function DayStrip(props: DayStripProps) {
           ),
         )}
       </View>
-      {stripes.length > 0 ? (
-        <View style={{ gap: 3, marginTop: 6 }}>
+      {/* Phones keep the room of one trip line in every week, so swiping into a week with a trip
+          moves nothing below the Tagesleiste (spec 0089, REQ-002). */}
+      {stripes.length > 0 || reserve ? (
+        <View style={{ gap: 3, marginTop: 6, minHeight: reserve ? STRIPE_HEIGHT : 0 }}>
           {stripes.map((item) => (
             <StripeLine key={item.stripe.key} {...item} days={section.dates.length} />
           ))}

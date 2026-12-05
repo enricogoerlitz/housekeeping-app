@@ -54,6 +54,9 @@ export function useAnimatedStyle<T>(updater: () => T): T {
   return updater();
 }
 
+/** Animations jump to their end here, so nothing is ever on its way to react to. */
+export function useAnimatedReaction(): void {}
+
 type Handler = (event: unknown) => void;
 export function useAnimatedScrollHandler(
   handlers: Handler | { onScroll?: Handler },

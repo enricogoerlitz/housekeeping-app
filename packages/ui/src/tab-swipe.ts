@@ -124,6 +124,11 @@ export interface TabSwipe {
    */
   onStep: (step: number) => void;
   /**
+   * Spec 0089: the finger let go and the swipe goes `step` tabs on; `onStep` follows once the
+   * content stands. 0: it did not go there after all. For the parts that name the tab (`Arriving`).
+   */
+  onCommit?: (step: number) => void;
+  /**
    * The neighbour tab `step` away, drawn beside the content while the finger moves it (spec 0034,
    * REQ-007); undefined past the ends. Without it the new tab slides in after the swipe.
    */

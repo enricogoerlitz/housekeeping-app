@@ -1,4 +1,19 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   Modal,
   Platform,
@@ -23,6 +38,9 @@ import { Icon, Text } from './primitives';
 import { ToneContext, bubbleCorners, useAreaColors, useTheme } from './theme-context';
 import { chipRowStyle } from './chip-layout';
 import { ariaRef, mergeRefs, useSoftDisabled } from './hint';
+import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
+import { arrivingBySwipe } from './tab-swipe-area';
+import { tabLine, type TabSpot } from './tab-line';
 
 // One pattern per task (spec 0005, D1): view tabs switch views, choice chips pick one value in a
 // form, a menu picks an order. They replace the segment bar.
@@ -97,6 +115,30 @@ export interface ViewTabsProps<T extends string> {
 
 /** Below this window width (360 px phones) the tabs stand closer together. */
 const NARROW_PHONE = 380;
+/** The last tab and the measured tabs of tab rows that went, by test id (or label). */
+const shownTabs = new Map<
+  string,
+  { index: number; spots: readonly (TabSpot | undefined)[]; at: number }
+>();
+/** A row drawn again within this time continues from the one that went. */
+const TAB_MEMORY_MS = 1000;
+function rememberTabs(key: string, index: number, spots: readonly (TabSpot | undefined)[]) {
+  shownTabs.set(key, { index, spots, at: Date.now() });
+}
+function recallTabs(key: string, count: number) {
+  const last = shownTabs.get(key);
+  return last && Date.now() - last.at <= TAB_MEMORY_MS && last.spots.length === count
+    ? last
+    : undefined;
+}
+/** The line under the shown tab. */
+const LINE: ViewStyle = { position: 'absolute', bottom: 0, height: 3, borderRadius: 2 };
+/** Spec 0089: a tapped tab's line glides there (on-screen movement, quick). */
+const LINE_GLIDE = { duration: 250, easing: Easing.bezier(0.32, 0.72, 0, 1) };
+/** The name of the shown tab changes colour softly, also when a swipe marks it. */
+const LABEL_FADE = (
+  Platform.OS === 'web' ? { transitionProperty: 'color', transitionDuration: '150ms' } : null
+) as ViewStyle | null;
 
 /**
  * Switches between the views of one screen: text only, left-aligned, the active tab underlined in
@@ -138,10 +180,55 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
     const count = props.options.length;
     const option = props.options[((index % count) + count) % count];
     if (!option) return;
-    props.onChange(option.value);
+    choose(option.value);
     tabs.current.get(option.value)?.focus();
   };
   const current = props.options.findIndex((option) => option.value === props.value);
+  const count = props.options.length;
+  // Spec 0089, REQ-004: a decided swipe marks its target when the finger lets go; the line follows
+  // the content with the finger and glides to a tapped tab.
+  const ahead = useContext(TabArrivalContext);
+  const marked = props.options[current + ahead]?.value ?? props.value;
+  const motion = useContext(TabSwipeMotionContext);
+  const follows = motion !== undefined && motion.count === count;
+  // A page that draws its tabs anew for each one ("Erleben") starts where the tabs it replaces
+  // stood: measured, and with the line still on the tab it comes from after a tap.
+  const memoryKey = props.testID ?? props.label;
+  const [left] = useState(() => recallTabs(memoryKey, count));
+  const [spots, setSpots] = useState<readonly (TabSpot | undefined)[]>(left?.spots ?? []);
+  const measured = spots.length === count && spots.every((spot) => spot !== undefined);
+  const placed = useSharedValue(current);
+  const tapGlide = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const before = useRef({
+    index: left && !arrivingBySwipe() ? left.index : current,
+    ahead: 0,
+  });
+  /** A tap or key chooses a tab; a row drawn anew for it continues from here. */
+  const choose = (value: T) => {
+    rememberTabs(memoryKey, current, spots);
+    props.onChange(value);
+  };
+  useLayoutEffect(() => {
+    const previous = before.current;
+    before.current = { index: current, ahead };
+    if (previous.index === current) return;
+    placed.set(current);
+    // A change a swipe brought: the line already went there with the content.
+    if (reduced || (follows && previous.ahead !== 0)) return;
+    tapGlide.set(previous.index - current);
+    tapGlide.set(withTiming(0, LINE_GLIDE));
+  });
+  const lineSpots = measured ? (spots as readonly TabSpot[]) : [];
+  const lineStyle = useAnimatedStyle(() => {
+    const swipe = follows ? motion : undefined;
+    const width = swipe ? swipe.width.get() : 0;
+    const moved = swipe && width > 0 ? swipe.offset.get() / width : 0;
+    const index = swipe ? swipe.index.get() : placed.get();
+    const line = tabLine(index - moved + tapGlide.get(), lineSpots);
+    return { width: line.width, transform: [{ translateX: line.x }] };
+  });
+  const lineColor = area?.line ?? theme.colors.accent;
   const onKeyDown = (event: KeyEvent) => {
     const target =
       event.key === 'ArrowRight'
@@ -193,8 +280,9 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
         style={{ flexDirection: 'row', gap: narrow ? 16 : 24 }}
         {...({ onKeyDown } as object)}
       >
-        {props.options.map((option) => {
+        {props.options.map((option, position) => {
           const selected = option.value === props.value;
+          const shown = option.value === marked;
           return (
             <Pressable
               key={option.value}
@@ -209,10 +297,17 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
               aria-selected={selected}
               // Roving focus: Tab enters the list on the active tab, arrows move inside it.
               tabIndex={selected ? 0 : -1}
-              onPress={() => props.onChange(option.value)}
+              onPress={() => choose(option.value)}
               onLayout={(event: LayoutChangeEvent) => {
                 const { x, width } = event.nativeEvent.layout;
                 layouts.current.set(option.value, { x, width });
+                setSpots((all) => {
+                  const spot = all[position];
+                  if (spot && spot.x === x && spot.width === width) return all;
+                  const next = Array.from({ length: count }, (_, at) => all[at]);
+                  next[position] = { x, width };
+                  return next;
+                });
               }}
               style={(state) => [
                 {
@@ -229,22 +324,16 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
                 <>
                   <Text
                     variant="bodyStrong"
-                    color={selected || hover((state as PressState).hovered) ? 'text' : 'muted'}
+                    color={shown || hover((state as PressState).hovered) ? 'text' : 'muted'}
                     numberOfLines={1}
+                    style={LABEL_FADE}
                   >
                     {option.label}
                   </Text>
-                  {selected ? (
+                  {shown && !measured ? (
                     <View
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 3,
-                        borderRadius: 2,
-                        backgroundColor: area?.line ?? theme.colors.accent,
-                      }}
+                      testID={props.testID ? `${props.testID}-line` : undefined}
+                      style={[LINE, { left: 0, right: 0, backgroundColor: lineColor }]}
                     />
                   ) : null}
                   {/* "Alle" is narrower than a finger (review 03.12., finding 43). */}
@@ -254,6 +343,13 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
             </Pressable>
           );
         })}
+        {measured ? (
+          <Animated.View
+            testID={props.testID ? `${props.testID}-line` : undefined}
+            pointerEvents="none"
+            style={[LINE, { left: 0, backgroundColor: lineColor }, lineStyle]}
+          />
+        ) : null}
       </View>
     </ScrollView>
   );

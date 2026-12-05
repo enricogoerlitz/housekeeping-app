@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { SharedValue } from 'react-native-reanimated';
+
+import { makeShared } from '../test/mocks/reanimated';
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
+import { TabSwipeMotionContext } from './tab-arrival';
 import { ThemeProvider } from './theme-context';
 
 const TABS = [
@@ -167,6 +171,62 @@ describe('ViewTabs (spec 0005, D1)', () => {
       />,
     );
     expect(scroll).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: 'smooth' });
+  });
+
+  describe('spec 0089, REQ-004: the line glides to the chosen tab', () => {
+    const tabs = (value: TabValue) => (
+      <ViewTabs
+        options={[...TABS]}
+        value={value}
+        onChange={() => undefined}
+        label="Ansicht"
+        testID="v"
+      />
+    );
+    const measureTabs = () => {
+      TABS.forEach((option, index) => {
+        setBox(screen.getByTestId(`v-${option.value}`), {
+          left: index * 100,
+          width: 60 + index * 10,
+        });
+      });
+      layoutAll();
+    };
+
+    it('before the tabs are measured the line stands under the chosen tab', () => {
+      render(tabs('b'));
+      expect(within(screen.getByTestId('v-b')).getByTestId('v-line')).toBeTruthy();
+    });
+
+    it('AC-009: once measured, one line moves from tab to tab and takes the width of the word', () => {
+      vi.useFakeTimers();
+      const { rerender } = render(tabs('a'));
+      measureTabs();
+      const line = () => screen.getByTestId('v-line');
+      expect(within(screen.getByTestId('v-a')).queryByTestId('v-line')).toBeNull();
+      expect(line().style.transform).toBe('translateX(0px)');
+      expect(line().style.width).toBe('60px');
+      rerender(tabs('c'));
+      // The mock's animated styles follow on the next render; the glide itself jumps to its end.
+      rerender(tabs('c'));
+      expect(line().style.transform).toBe('translateX(200px)');
+      expect(line().style.width).toBe('80px');
+    });
+
+    it('AC-009: on its way between two tabs the line stretches across both (the finger half way)', () => {
+      vi.useFakeTimers();
+      // The stand-in's shared values are plain objects with the same get/set.
+      const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
+      const motion = { offset: shared(-195), width: shared(390), index: shared(0), count: 3 };
+      render(
+        <TabSwipeMotionContext.Provider value={motion}>{tabs('a')}</TabSwipeMotionContext.Provider>,
+      );
+      measureTabs();
+      const line = screen.getByTestId('v-line');
+      // Half way from "Alle" (0–60) to "Favoriten" (100–170): left a quarter, right three quarters.
+      expect(line.style.transform).toBe('translateX(25px)');
+      expect(line.style.width).toBe(`${60 + 110 * 0.75 - 25}px`);
+    });
   });
 });
 
