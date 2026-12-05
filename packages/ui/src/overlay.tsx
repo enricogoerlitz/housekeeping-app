@@ -47,6 +47,7 @@ import { ToneContext, useBreakpoint, useTheme } from './theme-context';
 import { keyboardLeaving, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
+import { pageRestoring } from './page-exit';
 import { lockPageScroll } from './page-scroll-lock';
 import type { Band } from './scroll-reveal';
 import { sheetDragOffset, sheetDragRelease, upwardShadow } from './sheet-drag';
@@ -186,7 +187,12 @@ export function Sheet(props: SheetProps) {
     if (props.visible) {
       if (!started) return;
       progress.set(
-        withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
+        withTiming(1, {
+          // Spec 0088, REQ-004: back on its page, the window stands at once, as it was left.
+          duration: pageRestoring() ? 0 : OPEN_MS,
+          easing: EASE_OUT,
+          reduceMotion: ReduceMotion.Never,
+        }),
       );
     } else {
       // Opened again while fading out (AC-004): the new animation cancels this one, which then

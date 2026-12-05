@@ -1,3 +1,5 @@
+import { leavingPage } from './page-exit';
+
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
 
 /**
@@ -30,6 +32,14 @@ export function fadeOutCopy(node: unknown, options: { slide: boolean; ms: number
       .querySelectorAll('[aria-modal]')
       .forEach((element) => element.removeAttribute('aria-modal'));
     copy.querySelectorAll('[role="dialog"]').forEach((element) => element.removeAttribute('role'));
+    // Spec 0088, decision 4: its page goes under a page sliding in; the window stays with it there
+    // instead of sliding down over the page coming.
+    const page = leavingPage();
+    if (page) {
+      page.appendChild(copy);
+      setTimeout(() => copy.remove(), 450);
+      return;
+    }
     // In the window's own place among the layers: one opened since then stays above the copy.
     const anchor = layer.isConnected ? layer : next?.isConnected ? next : null;
     document.body.insertBefore(copy, anchor);

@@ -7,6 +7,7 @@ import {
   openerOf,
   originBackPlan,
   originFor,
+  pageTransition,
   placeAfter,
   placeQuery,
   quickViewOrigin,
@@ -324,5 +325,71 @@ describe('tabPressAction (spec 0057, REQ-002)', () => {
 
   it('before the first address it opens the start page', () => {
     expect(tabPressAction(EMPTY_PLACE, 'kalender')).toEqual({ kind: 'open', href: '/kalender' });
+  });
+});
+
+describe('originBackPlan from a collection (spec 0088, REQ-008)', () => {
+  const collection = placeAfter(EMPTY_PLACE, `/rezept/${LASAGNE}`, { id: LASAGNE });
+
+  it('AC-017: names the collection it goes back to', () => {
+    const plan = originBackPlan({
+      von: undefined,
+      own: 'essen',
+      opener: collection.current,
+      place: collection,
+      openerTitle: 'Grillabend',
+    });
+    expect(plan).toMatchObject({ label: 'Grillabend', historyBack: true });
+  });
+
+  it('AC-018: names the section when the page was not opened from an entry', () => {
+    const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+    const plan = originBackPlan({
+      von: undefined,
+      own: 'essen',
+      opener: list.current,
+      place: list,
+    });
+    expect(plan.label).toBe('Erleben');
+  });
+
+  it('AC-017: keeps the origin name when the way back does not lead to the entry', () => {
+    const plan = originBackPlan({
+      von: 'uebersicht',
+      own: 'essen',
+      opener: collection.current,
+      place: collection,
+      openerTitle: 'Grillabend',
+    });
+    expect(plan.label).toBe('Übersicht');
+  });
+});
+
+describe('pageTransition (spec 0088)', () => {
+  it('AC-001: a detail page of another section opened from a start page slides in', () => {
+    expect(pageTransition({ back: false, from: '/', to: `/rezept/${LASAGNE}` })).toBe('push');
+  });
+
+  it('AC-004: a page outside the tab bar slides in, also over another one', () => {
+    expect(pageTransition({ back: false, from: '/', to: '/verwalten' })).toBe('push');
+    expect(pageTransition({ back: false, from: '/verwalten', to: '/ki-agent' })).toBe('push');
+  });
+
+  it('AC-006: back from a detail page of another section to a start page slides out', () => {
+    expect(pageTransition({ back: true, from: `/aktivitaet/${CURRY}`, to: '/' })).toBe('pop');
+    expect(pageTransition({ back: true, from: '/ki-agent', to: '/verwalten' })).toBe('pop');
+  });
+
+  it('AC-010: between two start pages of the tab bar it is a cut, either way', () => {
+    expect(pageTransition({ back: false, from: '/', to: '/kalender' })).toBe('cut');
+    expect(pageTransition({ back: true, from: '/kalender', to: '/' })).toBe('cut');
+  });
+
+  it('AC-010: a start page reached forward from a page above is a cut (the tab bar)', () => {
+    expect(pageTransition({ back: false, from: '/verwalten', to: '/liste' })).toBe('cut');
+  });
+
+  it('without a page before it is a cut (the first page after loading)', () => {
+    expect(pageTransition({ back: false, from: undefined, to: '/verwalten' })).toBe('cut');
   });
 });

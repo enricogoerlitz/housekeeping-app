@@ -9,10 +9,11 @@ import {
   useBreakpoint,
   useKeyboard,
   useTheme,
+  type NavItem,
 } from '@housekeeping/ui';
-import { Tabs, useIsFocused, useSegments } from 'expo-router';
+import { Tabs, useIsFocused, usePathname, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import type { ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +23,12 @@ import { AppSidebar } from '@/features/shell/app-sidebar';
 import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
 import { navFor } from '@/features/shell/nav-items';
-import { phoneTabOptions } from '@/features/shell/stack-transition';
+import {
+  followTabs,
+  phoneTabOptions,
+  settlePageLeftBack,
+  type TabMove,
+} from '@/features/shell/stack-transition';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -40,9 +46,6 @@ const KEY_OF_SECTION = Object.fromEntries(
   Object.entries(SECTION_OF_KEY).map(([key, section]) => [section, key]),
 ) as Partial<Record<Origin, string>>;
 
-/** The tabs of the tab bar; the others are pages that slide in over them on phones. */
-const BAR_TABS = new Set(['index', '(essen)', 'kalender', '(liste)', 'haushalt']);
-
 /** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
 const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
@@ -55,8 +58,19 @@ export default function TabsLayout() {
   const reducedMotion = useReducedMotion();
   const slide = Platform.OS === 'web' && isPhone;
   const segments = useSegments() as string[];
-  // The tab shown now: after a way back it comes in from the left (spec 0082, REQ-004).
-  const shownTab = segments[1];
+  // How the tab shown now came (spec 0088): slid in, slid back to, or cut.
+  const pathname = usePathname();
+  const shown = followTabs(segments[1] ?? 'index', pathname);
+  const settled = useRef<TabMove | undefined>(undefined);
+  useLayoutEffect(() => {
+    // A copy of the page left by a way back slides out over the tab it goes back to; on any other
+    // change of the address it goes before it is drawn (decision 2).
+    settlePageLeftBack(
+      settled.current === shown ? { ...shown, kind: 'cut' } : shown,
+      reducedMotion,
+    );
+    settled.current = shown;
+  }, [shown, pathname, reducedMotion]);
   // No network: not the version lock, which disables editing too but has its own hint.
   // Review 03.12.: the agent says it above its own field; a second note on top moved its header.
   const onAgent = segments.includes('ki-agent');
@@ -93,43 +107,49 @@ export default function TabsLayout() {
       <SafeAreaInsetsContext.Provider
         value={{ ...insets, top: banner ? 0 : insets.top, left: 0, right: 0 }}
       >
-        <Tabs
-          tabBar={(props) => <Navigation {...props} />}
-          // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
-          // room free itself, so a page opened without the bar (the agent) slides in over a page
-          // that keeps its layout; before, the bar went at the tap and the page behind grew.
-          screenLayout={
-            isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
+        <BarLeavesWith.Provider
+          value={
+            shown.kind === 'push' && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '')
+              ? shown.from
+              : undefined
           }
-          // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
-          // from (spec 0005, AC-054).
-          backBehavior="history"
-          screenOptions={({ route }) => ({
-            headerShown: false,
-            tabBarPosition: isPhone ? 'bottom' : 'left',
-            sceneStyle: { backgroundColor: theme.colors.bg },
-            ...(slide
-              ? phoneTabOptions(reducedMotion, !BAR_TABS.has(route.name), route.name === shownTab)
-              : undefined),
-          })}
         >
-          <Tabs.Screen name="index" options={{ title: 'Übersicht' }} />
-          <Tabs.Screen name="(essen)" options={{ title: 'Erleben' }} />
-          <Tabs.Screen name="kalender" options={{ title: 'Kalender' }} />
-          <Tabs.Screen name="(liste)" options={{ title: 'Liste' }} />
-          <Tabs.Screen name="haushalt" options={{ title: 'Haushalt' }} />
-          {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
-          <Tabs.Screen name="verwalten" options={{ title: 'Verwalten' }} />
-          <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen' }} />
-          <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen' }} />
-          <Tabs.Screen name="(artikel)" options={{ title: 'Artikel' }} />
-          <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche' }} />
-          <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten' }} />
-          <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent' }} />
-          <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder' }} />
-          <Tabs.Screen name="feedback" options={{ title: 'Feedback' }} />
-          <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
-        </Tabs>
+          <Tabs
+            tabBar={(props) => <Navigation {...props} />}
+            // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
+            // room free itself, so a page opened without the bar (the agent) slides in over a page
+            // that keeps its layout; before, the bar went at the tap and the page behind grew.
+            screenLayout={
+              isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
+            }
+            // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
+            // from (spec 0005, AC-054).
+            backBehavior="history"
+            screenOptions={({ route }) => ({
+              headerShown: false,
+              tabBarPosition: isPhone ? 'bottom' : 'left',
+              sceneStyle: { backgroundColor: theme.colors.bg },
+              ...(slide ? phoneTabOptions(reducedMotion, route.name, shown) : undefined),
+            })}
+          >
+            <Tabs.Screen name="index" options={{ title: 'Übersicht' }} />
+            <Tabs.Screen name="(essen)" options={{ title: 'Erleben' }} />
+            <Tabs.Screen name="kalender" options={{ title: 'Kalender' }} />
+            <Tabs.Screen name="(liste)" options={{ title: 'Liste' }} />
+            <Tabs.Screen name="haushalt" options={{ title: 'Haushalt' }} />
+            {/* Not in the tab bar: "Verwalten" with its pages, and the personal settings. */}
+            <Tabs.Screen name="verwalten" options={{ title: 'Verwalten' }} />
+            <Tabs.Screen name="(reisetaschen)" options={{ title: 'Reisetaschen' }} />
+            <Tabs.Screen name="reisen" options={{ title: 'Urlaub & Reisen' }} />
+            <Tabs.Screen name="(artikel)" options={{ title: 'Artikel' }} />
+            <Tabs.Screen name="(maerkte)" options={{ title: 'Märkte & Bereiche' }} />
+            <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten' }} />
+            <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent' }} />
+            <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder' }} />
+            <Tabs.Screen name="feedback" options={{ title: 'Feedback' }} />
+            <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
+          </Tabs>
+        </BarLeavesWith.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );
@@ -147,13 +167,36 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   const covers =
     FULL_SCREEN_PAGES.has(props.route.name) ||
     (focused && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? ''));
+  // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
+  // with this page under it instead of vanishing at the tap.
+  const barLeaves = useContext(BarLeavesWith) === props.route.name;
   return (
-    <View style={{ flex: 1 }}>
+    // The scene's name, for the copy of the page left (spec 0088) and for tests.
+    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
       <View style={{ flex: 1 }}>{props.children}</View>
       {!keyboard.open && !covers ? <View style={{ height: TAB_BAR_HEIGHT + bottom }} /> : null}
+      {barLeaves && shownBar ? (
+        <View
+          pointerEvents="none"
+          aria-hidden
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+        >
+          <TabBar
+            items={shownBar.items}
+            activeKey={shownBar.activeKey}
+            onSelect={() => undefined}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
+
+/** The tab under a page without the tab bar sliding in: the bar leaves with it (spec 0088). */
+const BarLeavesWith = createContext<string | undefined>(undefined);
+
+/** The tab bar as last shown, for the page it leaves with (spec 0088, AC-005). */
+let shownBar: { items: NavItem[]; activeKey: string } | undefined;
 
 function Navigation(props: BottomTabBarProps) {
   const { isPhone } = useBreakpoint();
@@ -195,6 +238,7 @@ function Navigation(props: BottomTabBarProps) {
   const page = segments[segments.length - 1] ?? '';
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
   if (FULL_SCREEN_PAGES.has(page)) return null;
+  shownBar = { items: nav, activeKey };
   return (
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>

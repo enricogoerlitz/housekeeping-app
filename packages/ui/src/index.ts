@@ -51,6 +51,15 @@ export { useWakeLock } from './use-wake-lock';
 export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';
+export { KeepScrollPlace } from './keep-scroll-place';
+export {
+  dropPageCopy,
+  holdPageCopy,
+  leavingPage,
+  markPageLeaving,
+  pageRestoring,
+  slidePageCopyOut,
+} from './page-exit';
 export {
   Sheet,
   toast,
@@ -73,7 +82,7 @@ export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 export { useTabPreview } from './tab-preview';
 export { useFinePointer, useHover } from './pointer';
 export { pressedWithFinger } from './press-pointer';
-export { type SheetSize } from './sheet-size';
+export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
 export { DockedPanel, type DockedPanelState } from './docked-panel';
 export { panelPlacement } from './docked-panel-state';
 export { SwipeArea } from './swipe-area';
