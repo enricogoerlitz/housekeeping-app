@@ -110,7 +110,16 @@ test('AC-007 / AC-008: the window button opens a tile beside the tiles, then eve
     node.scrollTop += 40;
   });
   const place = await scrollTop();
-  await tid(page, salad).click();
+  // The mouse presses where the tile shows: Playwright's click() would first scroll a tile that the
+  // list cuts at its edge (the order "Zuletzt gekocht" follows the weekday of the seed) fully into
+  // view itself, which is not the list moving.
+  const tile = await tid(page, salad).boundingBox();
+  const view = await tid(page, 'recipe-list').boundingBox();
+  if (!tile || !view) throw new Error('the tile or the list has no box');
+  const top = Math.max(tile.y, view.y);
+  const bottom = Math.min(tile.y + tile.height, view.y + view.height);
+  expect(bottom - top).toBeGreaterThan(40);
+  await page.mouse.click(tile.x + tile.width / 2, (top + bottom) / 2);
   await expect(tid(page, 'recipe-title')).toHaveText('Gemischter Salat');
   await expect(page).toHaveURL(/\/erleben\?.*rezept=/);
   expect(await scrollTop()).toBe(place);
