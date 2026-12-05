@@ -158,18 +158,44 @@ export function originBackPlan(input: {
   opener: Place | undefined;
   place: PlaceState;
   home?: { label: string; href: string };
+  /**
+   * The title of the entry of the own section the page was opened from, e.g. a collection: back
+   * leads there, so "‹ Grillabend" names it (spec 0088, REQ-008).
+   */
+  openerTitle?: string;
 }): OriginBackPlan {
-  const { von, own, opener, place, home } = input;
+  const { von, own, opener, place, home, openerTitle } = input;
   const section = von ?? own;
   const ownList = von === undefined ? home : undefined;
+  const historyBack =
+    opener !== undefined &&
+    (opener.section === section || (ownList !== undefined && pathOf(opener) === ownList.href));
+  const fromEntry = von === undefined && historyBack && openerTitle !== undefined;
   return {
     section,
-    label: ownList?.label ?? SECTION_LABEL[section],
-    historyBack:
-      opener !== undefined &&
-      (opener.section === section || (ownList !== undefined && pathOf(opener) === ownList.href)),
+    label: fromEntry ? openerTitle : (ownList?.label ?? SECTION_LABEL[section]),
+    historyBack,
     href: ownList?.href ?? sectionHref(place, section),
   };
+}
+
+/** The start pages of the tab bar: changing between them never slides (spec 0088). */
+const TAB_START_PATHS = new Set([...TAB_SECTIONS].map((section) => SECTION_START[section]));
+
+/**
+ * How a change of the shown tab moves on phones (spec 0088, decision 1): forward to a page that is
+ * no start page of the tab bar (a detail page, a page outside the bar) it slides in over the page
+ * before, back from such a page it slides out; between start pages, and after loading, it cuts.
+ */
+export function pageTransition(input: {
+  back: boolean;
+  from: string | undefined;
+  to: string;
+}): 'cut' | 'push' | 'pop' {
+  if (input.from === undefined) return 'cut';
+  const above = (path: string) => !TAB_START_PATHS.has(path.split('?')[0] ?? path);
+  if (input.back) return above(input.from) ? 'pop' : 'cut';
+  return above(input.to) ? 'push' : 'cut';
 }
 
 /**

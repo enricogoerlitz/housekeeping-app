@@ -1,4 +1,5 @@
 import { glide, LEAVE_CURVE } from './glide';
+import { leavingPage } from './page-exit';
 import type { SheetFlight } from './sheet-exit';
 
 /**
@@ -43,13 +44,21 @@ export function fadeOutCopy(
       .querySelectorAll('[aria-modal]')
       .forEach((element) => element.removeAttribute('aria-modal'));
     copy.querySelectorAll('[role="dialog"]').forEach((element) => element.removeAttribute('role'));
+    // Spec 0088, decision 4: its page goes under a page sliding in; the window stays with it there
+    // instead of sliding down over the page coming.
+    const page = leavingPage();
     // In the window's own place among the layers: one opened since then stays above the copy.
     const anchor = layer.isConnected ? layer : next?.isConnected ? next : null;
-    document.body.insertBefore(copy, anchor);
+    if (page) page.appendChild(copy);
+    else document.body.insertBefore(copy, anchor);
     const elements = copy.querySelectorAll('*');
     for (const [index, value] of scrolled) {
       const element = elements[index];
       if (element) element.scrollTop = value;
+    }
+    if (page) {
+      setTimeout(() => copy.remove(), 450);
+      return;
     }
     const scrim = copy.querySelector<HTMLElement>('[data-sheet-part="scrim"]');
     const panel = copy.querySelector<HTMLElement>('[data-sheet-part="panel"]');
