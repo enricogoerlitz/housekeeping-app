@@ -1019,6 +1019,9 @@ export interface TextFieldProps extends Pick<
 }
 
 /** The row of a field's input and buttons; inside a frame of its own when content stands above. */
+/** Marks a text field with its label for the keyboard (`keyboard.web.ts`, `reveal`). */
+const FIELD_GROUP = { dataSet: { fieldGroup: 'true' } } as object;
+
 function FieldRow(props: { framed: boolean; style: ViewStyle; children: ReactNode }) {
   return props.framed ? <View style={props.style}>{props.children}</View> : <>{props.children}</>;
 }
@@ -1282,15 +1285,21 @@ export function TextField(props: TextFieldProps) {
     node.style.minHeight = before;
     setTextHeight(height > MULTILINE_HEIGHT ? height : undefined);
   }, [pullable, props.value]);
+  // On the web the text is measured at no height: a textarea measures at least as high as it
+  // stands, so the field only grew, and shrank only once empty (spec 0091, U-45).
   useLayoutEffect(() => {
-    if (!grow || !followEnd || Platform.OS !== 'web') return;
+    if (!grow || Platform.OS !== 'web') return;
     const node = own.current as unknown;
     if (!(node instanceof HTMLElement)) return;
+    const height = node.style.height;
+    node.style.height = '0px';
     setContentHeight(node.scrollHeight);
-    node.scrollTop = node.scrollHeight;
+    node.style.height = height;
+    if (followEnd) node.scrollTop = node.scrollHeight;
   }, [grow, followEnd, props.value]);
   return (
-    <View style={[{ gap: 6 }, style]}>
+    // Label and field are revealed together above the keyboard (spec 0091, U-17).
+    <View style={[{ gap: 6 }, style]} {...FIELD_GROUP}>
       {label ? <Text variant="smallStrong">{words(label)}</Text> : null}
       <View
         style={{
@@ -1391,9 +1400,14 @@ export function TextField(props: TextFieldProps) {
             {...(grow
               ? {
                   numberOfLines: 1,
-                  onContentSizeChange: (event: {
-                    nativeEvent: { contentSize: { height: number } };
-                  }) => setContentHeight(event.nativeEvent.contentSize.height),
+                  // The web measures itself (above).
+                  ...(Platform.OS === 'web'
+                    ? {}
+                    : {
+                        onContentSizeChange: (event: {
+                          nativeEvent: { contentSize: { height: number } };
+                        }) => setContentHeight(event.nativeEvent.contentSize.height),
+                      }),
                 }
               : {})}
             ref={mergeRefs(own, inputRef)}
@@ -1415,6 +1429,9 @@ export function TextField(props: TextFieldProps) {
               textStyle,
               {
                 flex: 1,
+                // Spec 0091, U-24: narrower than the browser's own width for a field, so an icon
+                // beside it is never squeezed when the × comes.
+                minWidth: 0,
                 color: c.text,
                 paddingVertical: layout ? layout.textPadding : props.multiline ? GROW_PADDING : 0,
                 minHeight: grow

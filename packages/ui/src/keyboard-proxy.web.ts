@@ -42,7 +42,9 @@ function proxyField(): HTMLInputElement {
   // Nothing for iOS to mark or correct in it: its suggestion and selection marks showed as a light
   // blue box over the window (I-03, review 0004).
   input.setAttribute('autocorrect', 'off');
-  input.setAttribute('autocapitalize', 'off');
+  // iOS keeps the shift state of this field when the window's field takes the keyboard over: most
+  // windows opened so start with a title or a name, which begins with a capital (spec 0091, U-23).
+  input.setAttribute('autocapitalize', 'sentences');
   input.setAttribute('spellcheck', 'false');
   input.name = 'hksearchkeyboard';
   input.tabIndex = -1;

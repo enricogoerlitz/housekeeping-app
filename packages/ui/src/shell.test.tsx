@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { safeArea } from '../test/mocks/safe-area';
 import { keyboard } from '../test/setup';
 import { Button } from './controls';
+import { expectKeyboard } from './keyboard';
 import { Text } from './primitives';
 import {
   AsideInsetContext,
@@ -1074,6 +1075,27 @@ describe('TabBar', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     act(() => keyboard.close());
     expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('spec 0091, AC-004: stays while a keyboard is only expected, goes as it comes (U-09)', () => {
+    vi.useFakeTimers();
+    const width = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 390,
+    });
+    try {
+      render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
+      act(() => expectKeyboard(1500));
+      expect(screen.getByRole('tablist')).toBeTruthy();
+      act(() => keyboard.open(400));
+      expect(screen.queryByRole('tablist')).toBeNull();
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      vi.useRealTimers();
+      if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
+      else Reflect.deleteProperty(document.documentElement, 'clientWidth');
+    }
   });
 
   it('spec 0032, AC-003: 100 px less visible (browser bar) keeps it', () => {

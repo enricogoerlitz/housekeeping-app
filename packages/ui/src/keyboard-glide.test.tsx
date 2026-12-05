@@ -77,6 +77,21 @@ describe('useKeyboardGlide', () => {
     expect(timing.duration).toBe(250);
   });
 
+  it('spec 0091, AC-008: the cursor is see-through while the field holds and glides, and shows once it is home (U-28)', () => {
+    const view = render(<Footer />);
+    const footer = view.getByTestId('footer');
+    keyboard = EXPECTED;
+    layoutTop = 320;
+    view.rerender(<Footer />);
+    expect(footer.style.caretColor).toBe('transparent');
+    keyboard = OPEN;
+    view.rerender(<Footer />);
+    expect(footer.style.caretColor).toBe('transparent');
+    const glide = animate.mock.results[0]?.value as { onfinish: (() => void) | null };
+    glide.onfinish?.();
+    expect(footer.style.caretColor).toBe('');
+  });
+
   it('AC-069: glides down with the keyboard going', () => {
     keyboard = OPEN;
     layoutTop = 320;
