@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useContext, useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
@@ -11,7 +11,7 @@ import type { DragController } from './drag-controller';
 import { InfiniteList } from './infinite-list';
 import { Text } from './primitives';
 import { SwipeArea } from './swipe-area';
-import { Screen, ScreenHeader } from './shell';
+import { PageScrollContext, Screen, ScreenHeader } from './shell';
 import { SwipeToRemove } from './swipe-row';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
 import { tabSwipe, type TabSwipe } from './tab-swipe';
@@ -772,7 +772,17 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     };
     // Where the neighbour's list starts in its scroll area (the page's content has 8 px of its own).
     const inset = (text: string) => styled(text, 'paddingTop', 1);
-    function renderErleben(options: { neighbourToolbar?: boolean; toolbarSwipes?: boolean }) {
+    // A list that starts at its remembered place `y` and tells its page so (InfiniteList).
+    function Starts(props: { y: number }) {
+      const page = useContext(PageScrollContext);
+      useLayoutEffect(() => page?.onStart?.(props.y), [page, props.y]);
+      return <Text>Coccodrillo</Text>;
+    }
+    function renderErleben(options: {
+      neighbourToolbar?: boolean;
+      toolbarSwipes?: boolean;
+      neighbourStarts?: number;
+    }) {
       const onStep = vi.fn();
       const swipes = options.toolbarSwipes ?? true;
       render(
@@ -791,8 +801,13 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
                   options.neighbourToolbar === false ? undefined : <Text>Restaurants suchen</Text>
                 }
                 toolbarSwipes={swipes}
+                scroll={options.neighbourStarts === undefined ? undefined : false}
               >
-                <Text>Coccodrillo</Text>
+                {options.neighbourStarts === undefined ? (
+                  <Text>Coccodrillo</Text>
+                ) : (
+                  <Starts y={options.neighbourStarts} />
+                )}
               </Screen>
             ),
           }}
@@ -820,6 +835,38 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
       expect(inset('Coccodrillo')).toBe('170px');
       measure('Restaurants suchen', 90);
       expect(inset('Coccodrillo')).toBe('210px');
+    });
+
+    it('spec 0089, AC-023: a neighbour that starts at its remembered place shows its row slid away, as it will stand', () => {
+      renderErleben({ neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      const row = measure('Restaurants suchen', 90);
+      let moved: HTMLElement | null = row;
+      while (moved && !moved.style.transform) moved = moved.parentElement;
+      expect(moved?.style.transform).toBe('translateY(-90px)');
+    });
+
+    it('spec 0089, AC-023: the page that mounts anew for it starts where the neighbour showed its list', () => {
+      const { onStep } = renderErleben({ neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      measure('Restaurants suchen', 90);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      expect(onStep).toHaveBeenCalledWith(1);
+      expect(arrivingChrome()).toMatchObject({ toolbar: 90, start: 400 });
+    });
+
+    it('spec 0089, AC-024: a toolbar that stays (Haushalt) glides on release to where the target list starts', () => {
+      vi.useFakeTimers();
+      heldAnimations.on = true;
+      renderErleben({ toolbarSwipes: false, neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      let toolbar: HTMLElement | null = screen.getByText('Rezepte suchen');
+      while (toolbar && !toolbar.style.transform) toolbar = toolbar.parentElement;
+      expect(toolbar?.style.transform).toBe('translateY(-50px)');
     });
 
     it('AC-003: a neighbour without a row (no entries yet) starts its list right below the header', () => {
@@ -980,7 +1027,7 @@ describe('spec 0089: the target is known when the finger lets go', () => {
     expect(onChange).toHaveBeenCalledWith('restaurants');
   });
 
-  it('AC-015: a list reached by a swipe starts at its top, whatever place it remembers', () => {
+  it('AC-015 (Enrico, 05.12.): a list reached by a swipe stands at its remembered place from its first frame', () => {
     const list = () => (
       <InfiniteList
         testID="list"
@@ -1008,12 +1055,6 @@ describe('spec 0089: the target is known when the finger lets go', () => {
     drag(screen.getByText('Coccodrillo'), RIGHT);
     expect(onStep).toHaveBeenCalledWith(-1);
     rerender(area('rezepte', list()));
-    const shown = screen.getByTestId('list');
-    act(() => {
-      (shown.firstElementChild as LayoutNode).__reactLayoutHandler?.({
-        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 3000 } },
-      });
-    });
-    expect(shown.scrollTop).toBe(0);
+    expect(screen.getByTestId('list').scrollTop).toBe(500);
   });
 });

@@ -16,7 +16,14 @@ interface Probe {
   /** Inside the neighbour drawn beside a swipe instead of outside it. */
   beside?: boolean;
 }
-type Shot = { top: number; left: number; width: number; text: string; opacity: number } | null;
+type Shot = {
+  top: number;
+  left: number;
+  width: number;
+  text: string;
+  opacity: number;
+  scroll: number;
+} | null;
 interface Frame {
   t: number;
   url: string;
@@ -60,6 +67,7 @@ async function record(page: Page, probes: Record<string, Probe>): Promise<() => 
           width: rect.width,
           text: (node.textContent ?? '').trim(),
           opacity: seen(node),
+          scroll: node.scrollTop,
         };
       }
       frames.push({ t: performance.now(), url: location.href, release: released, shots });
@@ -400,17 +408,23 @@ test.describe('REQ-005: a calendar period glides in as it will stand', () => {
   });
 });
 
-test.describe('REQ-006: a tab reached by a swipe starts at its top', () => {
-  test('AC-015: back to the scrolled recipes, the preview and the page show the top with the search row', async ({
+test.describe('REQ-006: a tab reached by a swipe keeps its place (Enrico, 05.12.)', () => {
+  test('AC-015: back to the scrolled recipes, preview and page stand at the remembered place, the search row slid away, nothing changes when it lands', async ({
     page,
   }) => {
     await open(page, '/erleben');
     await contentReady(page);
     const searchAtRest = (await tid(page, 'recipe-search').boundingBox())?.y ?? 0;
-    await tid(page, 'recipe-list').evaluate((element) => {
-      element.scrollTop = 400;
-    });
-    await frames(page, 10);
+    const tabsAtRest = (await tid(page, 'food-switch').boundingBox())?.y ?? 0;
+    // Scrolled like a finger does it, so the row slides away and the place is remembered.
+    for (const dy of [-120, -120, -120, -120]) {
+      await page.mouse.move(200, 600);
+      await page.mouse.wheel(0, -dy);
+      await frames(page, 4);
+    }
+    await frames(page, 20);
+    const remembered = await tid(page, 'recipe-list').evaluate((element) => element.scrollTop);
+    expect(remembered).toBeGreaterThan(300);
     await (
       await hold(page, 320, 600, QUICK)
     )();
@@ -419,18 +433,34 @@ test.describe('REQ-006: a tab reached by a swipe starts at its top', () => {
     const back = [6, 14, 30, 60, 100, 140, 170, 195];
     const release = await hold(page, 100, 600, back);
     await frames(page, 5);
-    const beside = await page
-      .locator('[data-testid="tab-swipe-preview-prev"] [data-testid="recipe-search"]')
-      .boundingBox();
-    expect(Math.abs((beside?.y ?? 0) - searchAtRest)).toBeLessThanOrEqual(2);
-    const read = await record(page, { search: { selector: '[data-testid="recipe-search"]' } });
+    const read = await record(page, {
+      besideList: { selector: '[data-testid="recipe-list"]', beside: true },
+      besideSearch: { selector: '[data-testid="recipe-search"]', beside: true },
+      list: { selector: '[data-testid="recipe-list"]' },
+      search: { selector: '[data-testid="recipe-search"]' },
+      tabs: { selector: '[data-testid="food-switch"]' },
+    });
+    await frames(page, 3);
     await release();
     await expect(page).not.toHaveURL(/ansicht=restaurants/);
     await frames(page, 40);
     const shots = await read();
     const arrived = firstFrame(shots, (frame) => !frame.url.includes('ansicht=restaurants'));
-    for (const frame of shots.slice(arrived + 2)) {
-      expect(Math.abs((frame.shots.search?.top ?? 0) - searchAtRest)).toBeLessThanOrEqual(2);
+    expect(arrived).toBeGreaterThan(0);
+    // Beside the content: the list at its place, the row slid away under the tabs.
+    for (const frame of shots.slice(0, arrived)) {
+      if (!frame.shots.besideList) continue;
+      expect(Math.abs(frame.shots.besideList.scroll - remembered)).toBeLessThanOrEqual(1);
+      expect(frame.shots.besideSearch?.top ?? 0).toBeLessThan(searchAtRest - 30);
+    }
+    // Arrived: the same place and the row still away, from the first frame on; the tabs never move.
+    for (const frame of shots.slice(arrived)) {
+      if (!frame.shots.list || frame.shots.besideList) continue;
+      expect(Math.abs(frame.shots.list.scroll - remembered)).toBeLessThanOrEqual(1);
+      expect(frame.shots.search?.top ?? 0).toBeLessThan(searchAtRest - 30);
+    }
+    for (const frame of shots) {
+      expect(Math.abs((frame.shots.tabs?.top ?? tabsAtRest) - tabsAtRest)).toBeLessThanOrEqual(1);
     }
   });
 });
