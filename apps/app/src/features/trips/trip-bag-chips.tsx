@@ -6,7 +6,7 @@ import {
   usePackingListBags,
 } from '@housekeeping/api';
 import { bagChipOrder, validateBagName, type Id } from '@housekeeping/core';
-import { Chip, focusAfterChange, IconButton, Text, TextField } from '@housekeeping/ui';
+import { Chip, focusAfterChange, IconButton, Text, TextField, Unfold } from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
@@ -99,7 +99,7 @@ export function TripBagChips(props: {
           testID="trip-bag-new"
         />
       </View>
-      {naming ? (
+      <Unfold open={naming}>
         <TextField
           accessibilityLabel="Name der neuen Reisetasche"
           placeholder="Neue Reisetasche, z. B. Camping"
@@ -124,7 +124,7 @@ export function TripBagChips(props: {
             />
           }
         />
-      ) : null}
+      </Unfold>
       {chips.length === 0 && !naming ? (
         <Text variant="caption" color="muted">
           Noch keine Reisetaschen. Mit „Neue“ legst du eine an.

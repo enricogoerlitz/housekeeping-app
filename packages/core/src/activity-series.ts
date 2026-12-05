@@ -201,6 +201,26 @@ export function seriesPlanEntries(
   );
 }
 
+/**
+ * The days from…to (both inclusive) with a plan entry or a Termin of a series (spec 0084, REQ-002):
+ * the dots of the year, the same days the week and the month show.
+ */
+export function plannedDays(
+  entries: readonly MealPlanEntry[],
+  seriesList: readonly ActivitySeries[],
+  exceptions: readonly ActivitySeriesException[],
+  from: ISODate,
+  to: ISODate,
+): Set<ISODate> {
+  const days = new Set<ISODate>();
+  for (const entry of entries)
+    if (entry.date !== null && entry.date >= from && entry.date <= to) days.add(entry.date);
+  for (const series of seriesList)
+    for (const occurrence of seriesOccurrences(series, exceptions, from, to))
+      days.add(occurrence.date);
+  return days;
+}
+
 // Long enough for a yearly Termin (also the 28th after a 29th) and "alle 52 Wochen".
 const SEARCH_DAYS = 800;
 

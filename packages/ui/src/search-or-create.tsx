@@ -7,6 +7,7 @@ import { expandableA11y } from './expandable';
 import { List, ListRow } from './lists';
 import { Icon, Text } from './primitives';
 import { useTheme } from './theme-context';
+import { Unfold } from './unfold';
 import { ariaRef, mergeRefs } from './hint';
 
 export interface SearchOrCreateHit {
@@ -263,7 +264,9 @@ export function SearchOrCreate(props: SearchOrCreateProps) {
             </Text>
             <Icon name={moreOpen ? 'chevron-down' : 'chevron-right'} size={16} color="accent" />
           </Pressable>
-          {moreOpen ? <View style={{ gap: 12, paddingTop: 4 }}>{props.more.children}</View> : null}
+          <Unfold open={moreOpen}>
+            <View style={{ gap: 12, paddingTop: 4 }}>{props.more.children}</View>
+          </Unfold>
         </View>
       ) : null}
     </View>

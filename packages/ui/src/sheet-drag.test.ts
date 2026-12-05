@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  dragAway,
   releaseVelocity,
   sheetDragClaim,
   sheetDragOffset,
@@ -119,5 +120,29 @@ describe('upwardShadow (spec 0033, decision 2)', () => {
     expect(upwardShadow('0px 10px 28px rgba(0,0,0,0.18), 0px 2px 6px rgba(0,0,0,0.12)')).toBe(
       '0px -10px 28px rgba(0,0,0,0.18), 0px -2px 6px rgba(0,0,0,0.12)',
     );
+  });
+});
+
+describe('dragAway (spec 0090, REQ-003)', () => {
+  const startSpeed = (flight: { duration: number; x1: number; y1: number }, remaining: number) =>
+    ((flight.y1 / flight.x1) * remaining) / flight.duration;
+
+  it('AC-006: the flight starts at the finger’s speed', () => {
+    const flight = dragAway({ remaining: 400, velocity: 1.5 });
+    expect(startSpeed(flight, 400)).toBeCloseTo(1.5, 5);
+    const flick = dragAway({ remaining: 300, velocity: 6 });
+    expect(startSpeed(flick, 300)).toBeCloseTo(6, 5);
+  });
+
+  it('AC-006: never shorter than 220 ms nor longer than 350 ms', () => {
+    expect(dragAway({ remaining: 100, velocity: 5 }).duration).toBe(220);
+    expect(dragAway({ remaining: 600, velocity: 0.2 }).duration).toBe(350);
+    expect(dragAway({ remaining: 600, velocity: 0 }).duration).toBe(350);
+    expect(dragAway({ remaining: 0, velocity: 1 }).duration).toBe(220);
+  });
+
+  it('AC-019: a page swiped away flies within its own bounds', () => {
+    expect(dragAway({ remaining: 300, velocity: 0.1 }, { min: 120, max: 220 }).duration).toBe(220);
+    expect(dragAway({ remaining: 50, velocity: 3 }, { min: 120, max: 220 }).duration).toBe(120);
   });
 });

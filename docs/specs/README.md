@@ -89,6 +89,16 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0080](0080-urlaub-und-reise/spec.md)                       | Urlaub und Reise                                                       | freigegeben |
 | [0081](0081-jahresrueckblick/spec.md)                       | Jahresrückblick                                                        | entwurf     |
 | [0082](0082-feinschliff-nach-2026-12-2/spec.md)             | Feinschliff nach 2026.12.2: Übersicht, Kalender, KI-Chat               | freigegeben |
+| [0083](0083-suche-nach-bedeutung/spec.md)                   | Suche nach Bedeutung in Rezepten, Restaurants und Aktivitäten          | verworfen   |
+| [0084](0084-kalender-serie-monat-jahr/spec.md)              | Serientermine in Monat und Jahr                                        | freigegeben |
+| [0085](0085-zeit-sortierung/spec.md)                        | Einträge nach Uhrzeit sortieren (Kalender, Übersicht)                  | freigegeben |
+| [0086](0086-uebersicht-kopf/spec.md)                        | Ruhiger Kopf der Übersicht (und aller Seitenköpfe am Handy)            | freigegeben |
+| [0087](0087-suchzeile-wischt-mit/spec.md)                   | Such- und Filterzeile wischt in „Erleben“ mit                          | freigegeben |
+| [0088](0088-uebergaenge-navigation/spec.md)                 | Übergänge: hinein und zurück                                           | freigegeben |
+| [0089](0089-uebergaenge-wischen/spec.md)                    | Übergänge: Wischen                                                     | freigegeben |
+| [0090](0090-uebergaenge-blaetter/spec.md)                   | Übergänge: Blätter, Dialoge, Toasts                                    | freigegeben |
+| [0091](0091-uebergaenge-tastatur/spec.md)                   | Übergänge: Tastatur und Eingabe                                        | freigegeben |
+| [0092](0092-uebergaenge-kopf/spec.md)                       | Übergänge: Kopf, Scrollen, Laden                                       | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -30,6 +30,11 @@ export interface SyncState {
   lastSyncedAt?: string;
   /** At least one household is in the cache, so the screens can show data. */
   ready: boolean;
+  /**
+   * The first pull of this start has not ended yet: which households this device belongs to is
+   * not known (spec 0092, REQ-001). False after it, also when it failed or found none.
+   */
+  loading: boolean;
 }
 
 export interface EngineOptions {
@@ -123,6 +128,8 @@ export interface EngineContext {
   networkFailed: boolean;
   lastPullFailed: boolean;
   lastSyncedAt: string | undefined;
+  /** The first pull loop of this engine has ended (spec 0092, REQ-001). */
+  firstPullDone: boolean;
   appState: AppState | undefined;
 
   pullPromise: Promise<void> | undefined;

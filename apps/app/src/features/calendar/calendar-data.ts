@@ -19,6 +19,7 @@ import {
 import {
   activityIconOf,
   peopleLabel,
+  plannedDays,
   seriesPlanEntries,
   tripStripes,
   dayA11yLabel,
@@ -101,6 +102,9 @@ export function useCalendarData() {
      */
     dayEntries: (date: ISODate) =>
       entriesForDay([...(byDate.get(date) ?? []), ...seriesOn(date)], date, slotOrder),
+    /** The days from…to with an entry or a Termin of a series: the dots of the year (spec 0084). */
+    plannedDays: (from: ISODate, to: ISODate) =>
+      plannedDays(entries, seriesList, exceptions, from, to),
     /** Spec 0041: the symbol of an activity entry (AC-005); undefined for other kinds. */
     activityIconOf: (entry: MealPlanEntry): ActivityIcon | undefined => {
       if (entry.kind !== 'activity' || entry.activityId === undefined) return undefined;

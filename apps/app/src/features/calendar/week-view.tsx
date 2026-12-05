@@ -21,6 +21,7 @@ import {
   Text,
   space,
   stickyTopStyle,
+  useStickyTop,
   useHover,
   useTheme,
 } from '@housekeeping/ui';
@@ -52,8 +53,8 @@ export interface WeekViewProps {
   /** Phones: the day put under the tabs whenever `scrollRequest` changes (REQ-004). */
   scrollDay: ISODate;
   scrollRequest: number;
-  /** A week reached by swiping stays at the page's scroll position (spec 0034, REQ-013). */
-  keepScroll: boolean;
+  /** A week reached by swiping starts at its Monday, at the top of the page (spec 0089, REQ-005). */
+  swiped: boolean;
   onAdd: (target: AddTarget) => void;
   onOpenEntry: (entry: MealPlanEntry) => void;
   onOpenStripe: (stripe: TripStripe) => void;
@@ -171,6 +172,7 @@ function RowLabel(props: { children: string; lines?: number }) {
 
 function WeekGrid(props: WeekViewProps) {
   const theme = useTheme();
+  const stickyTop = useStickyTop();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -212,7 +214,7 @@ function WeekGrid(props: WeekViewProps) {
         style={{
           flexDirection: 'row',
           gap: 4,
-          ...stickyTopStyle(Platform.OS, theme.colors.bg),
+          ...stickyTopStyle(Platform.OS, theme.colors.bg, stickyTop),
         }}
         onLayout={(event) => setDayRowHeight(event.nativeEvent.layout.height)}
       >
@@ -369,6 +371,8 @@ function StripeBar(props: { stripe: TripStripe; on: boolean; data: CalendarData 
 
 function WeekList(props: WeekViewProps) {
   const theme = useTheme();
+  // Spec 0092, REQ-007: below the tabs and the week's line, which stay over the list.
+  const stickyTop = useStickyTop();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -387,7 +391,7 @@ function WeekList(props: WeekViewProps) {
     period: props.scrollDay,
     target: props.scrollDay,
     first,
-    keep: props.keepScroll,
+    swiped: props.swiped,
   });
 
   return (
@@ -421,6 +425,7 @@ function WeekList(props: WeekViewProps) {
                 style={stickyTopStyle(
                   Platform.OS,
                   date === data.today ? theme.colors.accentSoft : theme.colors.bg,
+                  stickyTop,
                 )}
               >
                 <DayHead

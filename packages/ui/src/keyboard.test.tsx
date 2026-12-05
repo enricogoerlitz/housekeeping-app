@@ -3,7 +3,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useKeyboard } from './keyboard';
+import { expectKeyboard, useKeyboard } from './keyboard';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
 const userAgent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
@@ -183,26 +183,19 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     expect(atFocus).toBe(900 - 212);
   });
 
-  it('AC-020: a tapped field on iPhone makes room for the coming keyboard at once, so Safari does not push the page up (iPhone click-through)', () => {
-    asIPhone();
-    render(<Listener />);
-    const field = document.createElement('input');
-    document.body.append(field);
-    act(() => field.focus());
-    // 45 % of 844 until a keyboard was measured (decision 4).
-    expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('464px');
-  });
-
-  it('AC-016: a tapped field below the coming keyboard is in place before iOS decides about ˄ ˅ (iPhone click-through)', () => {
+  it('spec 0091, AC-003, AC-021, AC-024 (N-12, N-13): a tapped field on iPhone is put above the coming keyboard at once, before iOS decides about ˄ ˅, the page keeps its height', () => {
     asIPhone();
     render(<Listener />);
     const { area, field } = scrollArea(100, 700);
-    let atFocus: number | undefined;
-    field.addEventListener('focus', () => (atFocus ??= area.scrollTop));
     act(() => field.focus());
-    // In place at once, no frame later: 100 + 16 + (332 − 44) / 3 = 212.
+    // 45 % of 844 expected: 100 + 16 + (332 − 44) / 3 = 212, in place within the focus, where iOS
+    // then decides about the neighbours.
     expect(area.scrollTop).toBe(700 - 212);
-    expect(atFocus).toBeDefined();
+    expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('');
+    keyboardTo(464);
+    frames();
+    expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('464px');
+    expect(area.scrollTop).toBe(700 - 212);
   });
 
   it('AC-021: elsewhere a tapped field changes nothing before the keyboard is there', () => {
@@ -334,5 +327,132 @@ describe('the keyboard leaving on iPhone (iPhone click-through 27.11., B-03)', (
     typingThenButton();
     act(() => vi.advanceTimersByTime(0));
     expect(appHeight()).toBe('464px');
+  });
+});
+
+describe('spec 0091: the keyboard coming and going on iPhone', () => {
+  const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
+
+  it('AC-001: a field taking the focus stands far above the screen for Safari for one frame, so Safari does not push the page to it', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    field.style.transform = 'scale(1)';
+    document.body.append(field);
+    act(() => field.focus());
+    expect(field.style.transform).toBe('translateY(-2000px)');
+    act(() => vi.advanceTimersByTime(20));
+    expect(field.style.transform).toBe('scale(1)');
+  });
+
+  it('AC-002: elsewhere the field stays where it is', () => {
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    act(() => field.focus());
+    expect(field.style.transform).toBe('');
+  });
+
+  it('AC-004: a keyboard only expected (a tap opening a window) leaves the page its height', () => {
+    asIPhone();
+    render(<Listener />);
+    act(() => expectKeyboard(1500));
+    expect(appHeight()).toBe('');
+    keyboardTo(464);
+    expect(appHeight()).toBe('464px');
+  });
+
+  it('AC-007: a field in a window still at the bottom is revealed for its place on the keyboard as the keyboard is reported, not after the glide', () => {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 400, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { area, field } = scrollArea(400, 820, panel);
+    act(() => field.focus());
+    keyboardTo(464);
+    // On the keyboard the window stands from 20 to 464: 20 + 16 + (412 − 44) / 3 ≈ 158.7.
+    expect(area.scrollTop).toBe(Math.round(820 - 380 - (36 + 368 / 3)));
+  });
+
+  it('AC-010: a header lying over the top of the scroll area counts as covered; the label stays in view', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(0, 600);
+    const group = document.createElement('div');
+    group.dataset.fieldGroup = 'true';
+    group.getBoundingClientRect = () => {
+      const at = 570 - area.scrollTop;
+      return { top: at, bottom: at + 74 } as DOMRect;
+    };
+    area.append(group);
+    group.append(field);
+    const header = document.createElement('div');
+    document.body.append(header);
+    document.elementFromPoint = (_x: number, y: number) => (y < 90 ? header : area);
+    act(() => field.focus());
+    keyboardTo(464);
+    frames();
+    // Label and field (570–644) in the upper third below the header: 90 + 16 + (342 − 74) / 3.
+    expect(area.scrollTop).toBe(Math.round(570 - (106 + 268 / 3)));
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('AC-005: a field tapped in a window lets the window ride up with the keyboard from the tap on, the page keeps its height', () => {
+    asIPhone();
+    function Expected() {
+      return <span data-testid="expected">{String(useKeyboard().expected === true)}</span>;
+    }
+    const view = render(<Expected />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 400, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { field } = scrollArea(400, 500, panel);
+    act(() => field.focus());
+    expect(view.getByTestId('expected').textContent).toBe('true');
+    expect(appHeight()).toBe('');
+  });
+
+  it('AC-011: the next field does not pull the field under the header', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(0, 300);
+    const next = document.createElement('input');
+    next.getBoundingClientRect = () =>
+      ({ top: 620 - area.scrollTop, bottom: 664 - area.scrollTop }) as DOMRect;
+    area.append(next);
+    const header = document.createElement('div');
+    document.body.append(header);
+    document.elementFromPoint = (_x: number, y: number) => (y < 90 ? header : area);
+    act(() => field.focus());
+    keyboardTo(464);
+    frames();
+    // Without the header the field went up to 84, under it, for the next one to peek in.
+    expect(area.scrollTop).toBe(0);
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('AC-014: the cursor leaving the last field gives the page its height at once and tells the app a frame later, so the page is drawn first', () => {
+    asIPhone();
+    function Open() {
+      return <span data-testid="open">{String(useKeyboard().open)}</span>;
+    }
+    const view = render(<Open />);
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('');
+    expect(view.getByTestId('open').textContent).toBe('true');
+    frames();
+    expect(view.getByTestId('open').textContent).toBe('false');
   });
 });

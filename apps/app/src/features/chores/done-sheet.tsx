@@ -23,7 +23,17 @@ import {
   type Id,
   type ISODate,
 } from '@housekeeping/core';
-import { Chip, Menu, Row, SearchOrCreate, Sheet, Stack, Text, toast } from '@housekeeping/ui';
+import {
+  Chip,
+  Menu,
+  Row,
+  SearchOrCreate,
+  Sheet,
+  Stack,
+  Text,
+  toast,
+  Unfold,
+} from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -209,7 +219,7 @@ export function DoneSheet(props: { visible: boolean; onClose: () => void }) {
               testID="chore-done-day"
             />
           </Row>
-          {picking ? (
+          <Unfold open={picking}>
             <PlanDateCalendar
               month={doneOn}
               today={today}
@@ -221,7 +231,7 @@ export function DoneSheet(props: { visible: boolean; onClose: () => void }) {
               }}
               testID="chore-done-calendar"
             />
-          ) : null}
+          </Unfold>
           {error ? (
             <Text variant="small" color="warn" testID="chore-done-error">
               {error}

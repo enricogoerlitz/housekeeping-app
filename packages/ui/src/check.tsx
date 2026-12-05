@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import Animated, {
   Easing,
   FadeIn,
@@ -100,6 +108,11 @@ const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 export const LEAVE = FadeOut.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 export const ARRIVE = FadeIn.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const CLOSE_GAP = LinearTransition.duration(200).easing(EASE_IN_OUT);
+/** How long a new row stands before it glides along with changes (the page's build-up is over). */
+const ROW_SETTLE_MS = 600;
+
+/** False where rows go with their page instead of on their own (a swiped item, spec 0090 U-33). */
+export const RowExitsContext = createContext(true);
 
 /**
  * A row that can leave its list, e.g. when the check window closes: it fades out and the rows
@@ -107,8 +120,19 @@ const CLOSE_GAP = LinearTransition.duration(200).easing(EASE_IN_OUT);
  */
 export function RowTransition(props: { children?: ReactNode }) {
   const reduced = useReducedMotion();
+  const exits = useContext(RowExitsContext);
+  // Spec 0089, REQ-008: while a page builds up, rows change places several times; they glide only
+  // once they stood for a moment, so only real changes (a row leaving) move them.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), ROW_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <Animated.View exiting={LEAVE} layout={reduced ? undefined : CLOSE_GAP}>
+    <Animated.View
+      exiting={exits ? LEAVE : undefined}
+      layout={reduced || !settled ? undefined : CLOSE_GAP}
+    >
       {props.children}
     </Animated.View>
   );

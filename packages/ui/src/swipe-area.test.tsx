@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Text } from 'react-native';
 
+import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
 import { Button, Stars } from './controls';
 import { SwipeArea } from './swipe-area';
 
@@ -143,5 +144,71 @@ describe('SwipeArea (spec 0016, REQ-006)', () => {
     ]);
     expect(onSwipe).not.toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SwipeArea follows the finger (spec 0090, REQ-009)', () => {
+  const content = () => screen.getByTestId('area-content');
+
+  it('AC-018: the content stands where the finger has moved it', () => {
+    const { area } = renderArea();
+    mouse(area, 'mousedown', 300);
+    mouse(area, 'mousemove', 285);
+    mouse(area, 'mousemove', 220);
+    // From where the swipe was taken (at 285): 65 px with the finger.
+    expect(content().style.transform).toMatch(/translateX\(-65px\)/);
+    mouse(area, 'mouseup', 220);
+  });
+
+  it('AC-019, AC-032 (Runde 2): let go after a swipe, the item changes at once and the old one slides on beside it, like pages', () => {
+    const { onSwipe, area } = renderArea();
+    heldAnimations.on = true;
+    try {
+      drag(area, [
+        [300, 100],
+        [285, 100],
+        [150, 100],
+      ]);
+      // No empty moment: the next item is there at once …
+      expect(onSwipe).toHaveBeenCalledWith(1);
+      // … while a still copy of the old one carries the finger's way on.
+      const leaving = document.querySelector('[data-swipe-leaving]');
+      expect(leaving).not.toBeNull();
+      expect(leaving?.hasAttribute('inert')).toBe(true);
+      act(() => finishAnimations());
+      expect(document.querySelector('[data-swipe-leaving]')).toBeNull();
+      expect(content().style.transform).toMatch(/translateX\(0px\)/);
+    } finally {
+      heldAnimations.on = false;
+    }
+  });
+
+  it('AC-020: a short move springs back and keeps the item', () => {
+    const { onSwipe, area } = renderArea();
+    drag(area, [
+      [100, 100],
+      [112, 100],
+      [120, 100],
+    ]);
+    expect(onSwipe).not.toHaveBeenCalled();
+    expect(content().style.transform).toMatch(/translateX\(0px\)/);
+  });
+
+  it('AC-020: at the last item a swipe further only gives a little and springs back', () => {
+    const onSwipe = vi.fn();
+    render(
+      <SwipeArea onSwipe={onSwipe} canSwipe={(step) => step < 0} testID="area">
+        <Button label="Schritt 3" onPress={() => undefined} />
+      </SwipeArea>,
+    );
+    const area = screen.getByRole('button', { name: 'Schritt 3' });
+    mouse(area, 'mousedown', 300);
+    mouse(area, 'mousemove', 285);
+    mouse(area, 'mousemove', 150);
+    const moved = Number(/translateX\((-?[\d.]+)px\)/.exec(content().style.transform)?.[1]);
+    expect(moved).toBeLessThan(0);
+    expect(moved).toBeGreaterThan(-60);
+    mouse(area, 'mouseup', 150);
+    expect(onSwipe).not.toHaveBeenCalled();
   });
 });

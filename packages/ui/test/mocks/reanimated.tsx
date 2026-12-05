@@ -1,7 +1,7 @@
 // Stand-in for react-native-reanimated in the component tests (jsdom, react-native-web): no UI
 // thread, so shared values are plain objects, animated styles are computed on render and every
 // animation jumps to its end and reports it finished. Components keep their structure and roles.
-import { createElement, forwardRef, useState, type ComponentType } from 'react';
+import { createElement, forwardRef, useState, type ComponentType, type ReactNode } from 'react';
 import { FlatList, Image, ScrollView, Text, View } from 'react-native';
 
 type Props = Record<string, unknown>;
@@ -53,6 +53,9 @@ export function useSharedValue<T>(initial: T): SharedValue<T> {
 export function useAnimatedStyle<T>(updater: () => T): T {
   return updater();
 }
+
+/** Animations jump to their end here, so nothing is ever on its way to react to. */
+export function useAnimatedReaction(): void {}
 
 type Handler = (event: unknown) => void;
 export function useAnimatedScrollHandler(
@@ -125,3 +128,8 @@ function builder(): object {
 export const FadeIn = builder();
 export const FadeOut = builder();
 export const LinearTransition = builder();
+
+/** Layout animation settings: the stand-in has no layout animations, so it only passes through. */
+export function LayoutAnimationConfig(props: { children?: ReactNode }): ReactNode {
+  return props.children;
+}

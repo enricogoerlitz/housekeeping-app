@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { glides } from '../test/mocks/glide';
 import { Text } from './primitives';
 import {
   FilterBar,
@@ -174,5 +175,15 @@ describe('unfoldedPanelMaxHeight (spec 0070, AC-006)', () => {
 
   it('AC-006: a very short window still shows a usable part, which scrolls', () => {
     expect(unfoldedPanelMaxHeight(400, 380)).toBe(160);
+  });
+});
+
+describe('FilterBar help glides (spec 0090, U-31 Runde 2)', () => {
+  it('AC-035: the filter words fold open over 260 ms of frames', () => {
+    glides.length = 0;
+    renderBar({ help: <Text>küche: Italienisch, Deutsch</Text> });
+    fireEvent.click(screen.getByTestId('bar-filter'));
+    fireEvent.click(screen.getByTestId('bar-help'));
+    expect(glides).toContainEqual({ duration: 260 });
   });
 });

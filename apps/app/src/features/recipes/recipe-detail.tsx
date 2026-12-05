@@ -19,6 +19,7 @@ import {
 import {
   Button,
   EmptyState,
+  KeepScrollPlace,
   openKeyboardNow,
   Row,
   Screen,
@@ -79,10 +80,14 @@ export interface RecipeDetailProps {
  */
 export function RecipeDetail(props: RecipeDetailProps) {
   const stored = useRecipe(props.recipeId);
-  // Spec 0040, AC-001: "Neu → Mit KI ausfüllen" opens a recipe that exists only as a draft.
-  const recipe = stored ?? unsavedRecipe(props.recipeId);
   // Set while this page deletes its own recipe: it leaves instead of showing "gibt es nicht mehr".
   const [leaving, setLeaving] = useState(false);
+  // Spec 0088, AC-020 (U-02): the recipe as last shown, so the page leaving after "Löschen" still
+  // shows it; empty, it slid out as a blank page.
+  const [shown, setShown] = useState(stored);
+  if (stored && stored !== shown) setShown(stored);
+  // Spec 0040, AC-001: "Neu → Mit KI ausfüllen" opens a recipe that exists only as a draft.
+  const recipe = stored ?? unsavedRecipe(props.recipeId) ?? (leaving ? shown : undefined);
   if (!recipe) {
     if (leaving) return <Screen testID="recipe-screen" tone="essen" />;
     return <RecipeGone onBack={props.onBack} backLabel={props.backLabel} quick={props.quick} />;
@@ -105,7 +110,8 @@ export function RecipeDetail(props: RecipeDetailProps) {
     <RecipeDetailBody
       key={recipe.id}
       recipe={recipe}
-      unsaved={!stored}
+      // Leaving after "Löschen" it is no draft: it shows as it was (AC-020).
+      unsaved={!stored && !leaving}
       onBack={props.onBack}
       backLabel={props.backLabel}
       quick={props.quick}
@@ -345,81 +351,87 @@ function RecipeDetailBody(props: {
   return (
     <RecipeFrame
       quick={props.quick}
-      title={recipe.title}
-      backLabel={props.backLabel}
+      // Spec 0088, AC-024 (N-15): beside "Abbrechen" and "Speichern" a phone's bar had room only
+      // for "Nudels…" or less; the editor shows the title in its own field, the bar shows none.
+      // The back is only the arrow there: "Zurück" asks first while editing anyway.
+      title={editing && isPhone ? '' : recipe.title}
+      backLabel={editing ? undefined : props.backLabel}
       onBack={back}
       right={headerRight}
       rightAtTop={headerAtTop}
       swipe={swipe}
     >
-      <View testID="recipe-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>
-        <EditError editor={editor} />
-        <DraftBackupNotice editor={editor} />
-        <AiPageTools
-          recipe={recipe}
-          editor={editor}
-          changing={changing}
-          onChangeClose={() => setChanging(false)}
-        />
-        <UnfinishedCard
-          recipe={recipe}
-          editor={editor}
-          openedUnfinished={openedUnfinished}
-          quick={props.quick}
-        />
-        {desktop ? (
-          <>
-            <Row gap={32} align="flex-start">
-              {/* The videos stand in the photo's gallery (spec 0046, REQ-003). */}
-              <RecipePhoto
-                recipe={recipe}
-                photo={photo}
-                onShare={share}
-                corner={selectionCorner}
-                pending={editor.chosenPhoto}
-                keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
-                style={{ flex: 1 }}
-              />
-              {head}
-            </Row>
-            <Row gap={32} align="flex-start">
-              <View style={{ flex: 1, minWidth: 0 }}>{ingredients}</View>
-              <Stack gap={32} style={{ flex: 1, minWidth: 0 }}>
-                {steps}
-                {notes}
-              </Stack>
-            </Row>
-          </>
-        ) : (
-          <>
-            <View style={isPhone ? undefined : { maxWidth: STACKED_PHOTO_MAX_WIDTH }}>
-              <RecipePhoto
-                recipe={recipe}
-                photo={photo}
-                onShare={share}
-                corner={selectionCorner}
-                pending={editor.chosenPhoto}
-                keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
-              />
-            </View>
-            {head}
-            {ingredients}
-            {steps}
-            {notes}
-          </>
-        )}
-
-        {planning ? <PlanRecipeSheet recipe={recipe} onClose={() => setPlanning(false)} /> : null}
-        {addingToCollection ? (
-          <AddToCollectionSheet recipe={recipe} onClose={() => setAddingToCollection(false)} />
-        ) : null}
-        {pantryCheck ? (
-          <PantryCheckSheet
-            recipes={[{ recipeId: recipe.id, portions: shownServings, variants: shownVariants }]}
-            onClose={() => setPantryCheck(false)}
+      {/* Spec 0088, REQ-006: the editor opens and closes where one was reading. */}
+      <KeepScrollPlace token={editing}>
+        <View testID="recipe-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>
+          <EditError editor={editor} />
+          <DraftBackupNotice editor={editor} />
+          <AiPageTools
+            recipe={recipe}
+            editor={editor}
+            changing={changing}
+            onChangeClose={() => setChanging(false)}
           />
-        ) : null}
-      </View>
+          <UnfinishedCard
+            recipe={recipe}
+            editor={editor}
+            openedUnfinished={openedUnfinished}
+            quick={props.quick}
+          />
+          {desktop ? (
+            <>
+              <Row gap={32} align="flex-start">
+                {/* The videos stand in the photo's gallery (spec 0046, REQ-003). */}
+                <RecipePhoto
+                  recipe={recipe}
+                  photo={photo}
+                  onShare={share}
+                  corner={selectionCorner}
+                  pending={editor.chosenPhoto}
+                  keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
+                  style={{ flex: 1 }}
+                />
+                {head}
+              </Row>
+              <Row gap={32} align="flex-start">
+                <View style={{ flex: 1, minWidth: 0 }}>{ingredients}</View>
+                <Stack gap={32} style={{ flex: 1, minWidth: 0 }}>
+                  {steps}
+                  {notes}
+                </Stack>
+              </Row>
+            </>
+          ) : (
+            <>
+              <View style={isPhone ? undefined : { maxWidth: STACKED_PHOTO_MAX_WIDTH }}>
+                <RecipePhoto
+                  recipe={recipe}
+                  photo={photo}
+                  onShare={share}
+                  corner={selectionCorner}
+                  pending={editor.chosenPhoto}
+                  keepMadeImage={editor.unsaved ? editor.choosePhoto : undefined}
+                />
+              </View>
+              {head}
+              {ingredients}
+              {steps}
+              {notes}
+            </>
+          )}
+
+          {planning ? <PlanRecipeSheet recipe={recipe} onClose={() => setPlanning(false)} /> : null}
+          {addingToCollection ? (
+            <AddToCollectionSheet recipe={recipe} onClose={() => setAddingToCollection(false)} />
+          ) : null}
+          {pantryCheck ? (
+            <PantryCheckSheet
+              recipes={[{ recipeId: recipe.id, portions: shownServings, variants: shownVariants }]}
+              onClose={() => setPantryCheck(false)}
+            />
+          ) : null}
+        </View>
+      </KeepScrollPlace>
     </RecipeFrame>
   );
 }

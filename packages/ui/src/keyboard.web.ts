@@ -10,6 +10,7 @@ import {
   NO_KEYBOARD,
   type KeyboardState,
 } from './keyboard-state';
+import { startNextFrame } from './next-frame';
 import { PHONE_MAX_WIDTH } from './sheet-size';
 
 // The software keyboard on the web (spec 0032, REQ-001, decision 1). iOS keeps the layout at the
@@ -20,6 +21,8 @@ import { PHONE_MAX_WIDTH } from './sheet-size';
 // have settled; the field with the cursor is scrolled into the upper third of what is visible,
 // inside its own scroll area; on iPhone the cursor moving to the next field does not let Safari
 // scroll the page; a tap that asked for the keyboard (`expectKeyboard`) gets its height ahead.
+// Spec 0091: Safari does not push the page to a tapped field at all (`shield`), the page changes
+// only once the keyboard is reported, and as it goes the page is drawn before the app renders.
 
 let state: KeyboardState = NO_KEYBOARD;
 const listeners = new Set<() => void>();
@@ -92,13 +95,57 @@ function remember(next: KeyboardState) {
 
 function apply(next: KeyboardState) {
   const root = document.documentElement;
-  if (next.open) root.style.setProperty('--app-height', `${next.visibleHeight}px`);
-  else root.style.removeProperty('--app-height');
+  // Spec 0091, REQ-002: a keyboard only expected leaves the page as it is; the page gets shorter
+  // as WebKit reports the keyboard, which is when it starts to rise.
+  if (next.open && !next.expected) {
+    root.style.setProperty('--app-height', `${next.visibleHeight}px`);
+  } else root.style.removeProperty('--app-height');
   // Also once it closes: else a window stands where iOS left the page, mid-screen (AC-009).
   scrollBack();
 }
 
-function take(next: KeyboardState) {
+const layoutListeners = new Set<(next: KeyboardState) => void>();
+
+/**
+ * Called in the same task as the page takes a new keyboard state (`--app-height`), before the app
+ * renders: for an input bar that glides with the keyboard.
+ *
+ * @public `keyboard-glide.ts` listens.
+ */
+export function onKeyboardLayout(listener: (next: KeyboardState) => void): () => void {
+  layoutListeners.add(listener);
+  return () => {
+    layoutListeners.delete(listener);
+  };
+}
+
+let notifying: number | undefined;
+
+/**
+ * Tells the app about the new state; `drawFirst` two frames later (spec 0091, REQ-007): the page,
+ * already as high as the window again, is drawn before the app renders anew. Rendering the recipe
+ * editor and the tab bar at once kept Safari from drawing for 130–200 ms, and the area the keyboard
+ * uncovered stayed empty (U-29).
+ */
+function notify(drawFirst: boolean) {
+  if (notifying !== undefined) cancelAnimationFrame(notifying);
+  notifying = undefined;
+  const tell = () => listeners.forEach((listener) => listener());
+  if (!drawFirst) {
+    tell();
+    return;
+  }
+  notifying = requestAnimationFrame(() => {
+    notifying = requestAnimationFrame(() => {
+      notifying = undefined;
+      tell();
+    });
+  });
+}
+
+function take(next: KeyboardState, drawFirst = false) {
+  // Not expected before: a window and its field have not been put in place for it yet.
+  const arriving = next.open && !next.expected && !state.open;
   apply(next);
   remember(next);
   const same =
@@ -108,7 +155,11 @@ function take(next: KeyboardState) {
     next.leaving === state.leaving;
   if (same) return;
   state = next;
-  listeners.forEach((listener) => listener());
+  // The page's layout has changed with `apply` already: what glides with the keyboard starts in
+  // this frame, not when the app has rendered (spec 0091, N-11, U-28).
+  layoutListeners.forEach((listener) => listener(next));
+  if (arriving) revealInComingSheet();
+  notify(drawFirst);
   if (next.open) revealSoon();
 }
 
@@ -157,8 +208,10 @@ function endExpectation() {
 }
 
 /**
- * A tap asked for the keyboard (`openKeyboardNow`): until it is there, at most `ms`, the app
- * takes the height it had last time. Only at phone width; with the keyboard open nothing changes.
+ * A tap asked for the keyboard (`openKeyboardNow`): until it is there, at most `ms`, the state
+ * says it is coming with the height it had last time, so a window opened by the tap waits for it.
+ * Page height, tab bar and an open window stay until it comes (spec 0091, REQ-002). Only at phone
+ * width; with the keyboard open nothing changes.
  *
  * @public `keyboard-proxy.web.ts` calls it.
  */
@@ -198,6 +251,11 @@ function endLeaving() {
  * @public `Sheet` calls it as it closes.
  */
 export function keyboardLeaving(): void {
+  leave(false);
+}
+
+/** `drawFirst`: the cursor left the last field (not a window closing), see `notify`. */
+function leave(drawFirst: boolean) {
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   if (!state.open || state.expected || isTextField(document.activeElement)) return;
   settler.cancel();
@@ -209,7 +267,43 @@ export function keyboardLeaving(): void {
     leaving = undefined;
     take(read());
   }, LEAVING_MS);
-  take({ open: false, inset: 0, visibleHeight: windowHeight(), leaving: true });
+  take({ open: false, inset: 0, visibleHeight: windowHeight(), leaving: true }, drawFirst);
+}
+
+// ---------- Safari's own scroll to a focused field (spec 0091, REQ-001) ----------
+
+/**
+ * Where a field taking the focus stands for one frame (React Aria `usePreventScroll`): Safari
+ * takes it as visible and does not push the page to it as the keyboard comes. It did that even
+ * for a field the app had already put above the keyboard: the page shot up by about 200 pt and
+ * fell back 115 ms later (U-05), or a field at the bottom stayed down and jumped (U-28). The app
+ * reveals the field itself (REQ-004).
+ */
+const SHIELD = 'translateY(-2000px)';
+
+let shielded: { field: HTMLElement; transform: string; frame: number } | undefined;
+
+function unshield() {
+  if (!shielded) return;
+  cancelAnimationFrame(shielded.frame);
+  shielded.field.style.transform = shielded.transform;
+  shielded = undefined;
+}
+
+/** Where the field stands, not where it stands for Safari this one frame. */
+function unshieldedBox(field: HTMLElement): DOMRect {
+  if (shielded?.field !== field) return field.getBoundingClientRect();
+  field.style.transform = shielded.transform;
+  const box = field.getBoundingClientRect();
+  field.style.transform = SHIELD;
+  return box;
+}
+
+function shield(field: HTMLElement) {
+  unshield();
+  const transform = field.style.transform;
+  field.style.transform = SHIELD;
+  shielded = { field, transform, frame: requestAnimationFrame(unshield) };
 }
 
 // ---------- The field with the cursor (REQ-004) ----------
@@ -246,29 +340,85 @@ function nextField(
   return undefined;
 }
 
+/** The text field before `field` in the same scroll area that takes the cursor, if any. */
+function previousField(
+  field: HTMLElement,
+  area: HTMLElement,
+): HTMLInputElement | HTMLTextAreaElement | undefined {
+  let before: HTMLInputElement | HTMLTextAreaElement | undefined;
+  for (const candidate of area.querySelectorAll('input, textarea')) {
+    if (candidate === field) return before;
+    if (isTextField(candidate) && !candidate.disabled && !candidate.readOnly) before = candidate;
+  }
+  return undefined;
+}
+
+/** How far down from the top of `area` something lies over it (spec 0091, AC-010). */
+const COVER_SCAN = 240;
+
 /**
- * Scrolls the scroll area around a field so the field, and the start of the next one, are in view
- * (spec 0044). `smooth` glides;
- * without it the area stands there at once (the cursor moving with ˄ ˅, see `onBlur`).
+ * The first line of `area` that is not covered by something lying over it, such as the page's
+ * header with its small title (U-17): what the browser finds there does not belong to the area.
  */
-function reveal(field: HTMLInputElement | HTMLTextAreaElement, smooth: boolean) {
+function uncoveredTop(area: HTMLElement, box: DOMRect): number {
+  if (typeof document.elementFromPoint !== 'function') return box.top;
+  const x = Number.isFinite(box.left) && box.width > 0 ? box.left + box.width / 2 : 1;
+  const free = (y: number) => {
+    const hit = document.elementFromPoint(x, y);
+    return hit === null || area.contains(hit);
+  };
+  const start = Math.max(0, Math.ceil(box.top));
+  const end = Math.min(box.bottom, start + COVER_SCAN);
+  for (let y = start; y < end; y += 4) {
+    if (!free(y)) continue;
+    let first = y;
+    while (first > start && free(first - 1)) first -= 1;
+    return first;
+  }
+  return start;
+}
+
+/**
+ * Scrolls the scroll area around a field so the field with its label, the end of the previous one
+ * and the start of the next one are in view (spec 0044, spec 0091). `smooth` glides; without it the
+ * area stands there at once (the cursor moving with ˄ ˅, see `onBlur`). `coming`: the field is in a
+ * phone window that rides up onto the keyboard now.
+ */
+function reveal(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  smooth: boolean,
+  coming = state.expected === true,
+) {
   if (!state.open) return;
   const area = scrollArea(field);
   if (!area) return;
   const viewport = window.visualViewport;
   const visibleTop = viewport?.offsetTop ?? 0;
-  // A tapped field in a phone window, the keyboard only expected: the window will ride up onto it
-  // (spec 0073, AC-032). Revealed for that place, the field neither scrolls first nor then moves
-  // with the window, which was the jumping of "Notiz" in "Reise eintragen".
-  const shift = state.expected ? comingSheetShift(area) : undefined;
+  // A tapped field in a phone window: the window will ride up onto the keyboard (spec 0073,
+  // AC-032). Revealed for that place, the field neither scrolls first nor then moves with the
+  // window, which was the jumping of "Notiz" in "Reise eintragen".
+  const shift = coming ? comingSheetShift(area) : undefined;
   const lift = shift?.lift ?? 0;
   const bottomShift = shift?.bottomShift ?? 0;
-  const fieldBox = field.getBoundingClientRect();
+  // Content still gliding into place (`glideFrom`) counts where it will stand.
+  const gliding = glidingShift(area);
+  const unshielded = unshieldedBox(field);
+  const fieldBox = { top: unshielded.top - gliding, bottom: unshielded.bottom - gliding };
+  // The label above the field belongs to it (U-17).
+  const group = field.closest<HTMLElement>('[data-field-group]');
+  const fieldTop =
+    group && area.contains(group)
+      ? Math.min(group.getBoundingClientRect().top - gliding, fieldBox.top)
+      : fieldBox.top;
   const areaBox = area.getBoundingClientRect();
-  const next = nextField(field, area)?.getBoundingClientRect();
+  const placed = (box: DOMRect | undefined) =>
+    box ? { top: box.top - gliding, bottom: box.bottom - gliding } : undefined;
+  const next = placed(nextField(field, area)?.getBoundingClientRect());
+  const previous = placed(previousField(field, area)?.getBoundingClientRect());
+  const covered = uncoveredTop(area, areaBox);
   const top = keyboardRevealScrollTop({
-    field: { top: fieldBox.top + lift, bottom: fieldBox.bottom + lift },
-    area: { top: areaBox.top + lift, bottom: areaBox.bottom + bottomShift },
+    field: { top: fieldTop + lift, bottom: fieldBox.bottom + lift },
+    area: { top: covered + lift, bottom: areaBox.bottom + bottomShift },
     // While the keyboard is only expected, the visible area is the one it will leave.
     visible: state.expected
       ? { top: 0, bottom: state.visibleHeight }
@@ -276,17 +426,60 @@ function reveal(field: HTMLInputElement | HTMLTextAreaElement, smooth: boolean) 
     scrollTop: area.scrollTop,
     maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift),
     next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
+    previous: previous ? { top: previous.top + lift, bottom: previous.bottom + lift } : undefined,
   });
   if (top === null) return;
   // The window still at its old size may not scroll that far yet: room below its content lets it,
-  // until the window has glided onto the keyboard and is short enough (spec 0073, AC-032).
-  if (shift) makeRoom(area, top);
+  // until the window has glided onto the keyboard and is short enough (spec 0073, AC-032). A page
+  // keeps its height until the keyboard is reported (spec 0091, N-12): room until then.
+  if (shift) makeRoom(area, top, SHEET_GLIDE_MS * 2);
+  else if (state.expected) makeRoom(area, top, TAP_KEYBOARD_MS);
   // A React Native Web ScrollView replaces its node's scrollTo with its own ({ x, y }): the
   // browser's own method, or plain scrollTop, moves it as asked.
   if (smooth && typeof HTMLElement.prototype.scrollTo === 'function') {
     Reflect.apply(HTMLElement.prototype.scrollTo, area, [{ top, behavior: 'smooth' }]);
-  } else {
-    area.scrollTop = top;
+    return;
+  }
+  const before = area.scrollTop;
+  area.scrollTop = top;
+  // A field of the page tapped before the keyboard (spec 0091, N-12, N-13): in place at once, so
+  // iOS offers its visible neighbours to ˄ ˅, and drawn gliding there with the keyboard.
+  if (state.expected && !shift) glideFrom(area, area.scrollTop - before);
+}
+
+/**
+ * Rising with the tap, before WebKit reports the keyboard (as `LIFT` in `keyboard-glide.ts`): it
+ * starts a few frames after the tap, so the content rises evenly instead of running ahead of it.
+ */
+const RISE = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as const;
+
+let contentGlide: { area: HTMLElement; animation: Animation } | undefined;
+
+/** Draws the content of `area`, just scrolled by `by`, where it was and lets it glide into place. */
+function glideFrom(area: HTMLElement, by: number) {
+  const content = area.firstElementChild;
+  if (by === 0 || !(content instanceof HTMLElement) || typeof content.animate !== 'function') {
+    return;
+  }
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  contentGlide?.animation.cancel();
+  const animation = content.animate(
+    [{ transform: `translateY(${by}px)` }, { transform: 'translateY(0)' }],
+    RISE,
+  );
+  contentGlide = { area, animation };
+  startNextFrame(animation);
+}
+
+/** How far the content of `area` is drawn from its place while it glides there. */
+function glidingShift(area: HTMLElement): number {
+  if (contentGlide?.area !== area || contentGlide.animation.playState === 'finished') return 0;
+  const content = area.firstElementChild;
+  if (!(content instanceof HTMLElement)) return 0;
+  try {
+    return new DOMMatrixReadOnly(getComputedStyle(content).transform).m42;
+  } catch {
+    return 0;
   }
 }
 
@@ -304,8 +497,8 @@ const SHEET_GLIDE_MS = 280;
 
 let roomTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Extra room at the end of `area`'s content so it can scroll to `top`, taken away after the glide. */
-function makeRoom(area: HTMLElement, top: number) {
+/** Extra room at the end of `area`'s content so it can scroll to `top`, taken away after `ms`. */
+function makeRoom(area: HTMLElement, top: number, ms: number) {
   const content = area.firstElementChild;
   const missing = top - (area.scrollHeight - area.clientHeight);
   if (!(content instanceof HTMLElement) || missing <= 0) return;
@@ -314,7 +507,7 @@ function makeRoom(area: HTMLElement, top: number) {
   clearTimeout(roomTimer);
   roomTimer = setTimeout(() => {
     content.style.marginBottom = before;
-  }, SHEET_GLIDE_MS * 2);
+  }, ms);
 }
 
 function revealFocused() {
@@ -347,11 +540,23 @@ function revealSoon() {
   });
 }
 
-/** How long a tapped field waits for its keyboard (as `HANDOVER_MS` in keyboard-proxy). */
+/**
+ * The keyboard has just been reported (spec 0091, AC-007): a field in a phone window still at the
+ * bottom is revealed now for where the window will stand on the keyboard, so the content scrolls
+ * while the window glides, in one movement, not 280 ms later.
+ */
+function revealInComingSheet() {
+  const field = document.activeElement;
+  if (!isTextField(field) || !field.closest('[data-sheet-part="panel"]')) return;
+  reveal(field, true, true);
+}
+
+/** How long a field tapped in a window waits for its keyboard (as `HANDOVER_MS` in keyboard-proxy). */
 const TAP_KEYBOARD_MS = 1500;
 
 function onFocusIn(event: FocusEvent) {
   if (!isTextField(event.target)) return;
+  if (isAppleTouchBrowser(navigator)) shield(event.target);
   if (leaving !== undefined) {
     // The cursor came back before the keyboard went: whatever the viewport says.
     endLeaving();
@@ -365,13 +570,12 @@ function onFocusIn(event: FocusEvent) {
     revealSoon();
     return;
   }
-  // A tapped field on iPhone: the app takes the coming keyboard's height at once, so the field
-  // is already above it and Safari does not push the whole page up for a few frames before the
-  // app sets it back (iPhone click-through, review 0003; spec 0044, decision 4).
+  // A tapped field: the keyboard starts with the tap, WebKit reports it only when it is half way
+  // up. The coming keyboard is expected at once: a phone window rides up with it (spec 0073,
+  // AC-032), a field of the page is put above it and glides there, and a docked input bar rises
+  // (spec 0091, N-12). Page height and tab bar change only once it is reported (REQ-002, U-09).
   if (!isAppleTouchBrowser(navigator)) return;
   expectKeyboard(TAP_KEYBOARD_MS);
-  // In place at once, before iOS decides which neighbours ˄ ˅ reach (see `onBlur`). In a phone
-  // window it glides along with the window riding up onto the keyboard: one movement (AC-032).
   reveal(event.target, event.target.closest('[data-sheet-part="panel"]') !== null);
 }
 
@@ -397,7 +601,7 @@ function onBlur(event: FocusEvent) {
     isAppleTouchBrowser(navigator)
   ) {
     clearTimeout(leavingCheck);
-    leavingCheck = setTimeout(keyboardLeaving, 0);
+    leavingCheck = setTimeout(() => leave(true), 0);
   }
   if (refocusing || !isTextField(next) || !isAppleTouchBrowser(navigator)) return;
   refocusing = true;
@@ -460,6 +664,9 @@ function subscribe(listener: () => void): () => void {
       drift.cancel();
       endLeaving();
       clearTimeout(leavingCheck);
+      unshield();
+      if (notifying !== undefined) cancelAnimationFrame(notifying);
+      notifying = undefined;
     }
   };
 }

@@ -252,6 +252,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
         header={header}
         tabs={props.switcher}
         tabSwipe={props.swipe}
+        toolbarSwipes
       >
         {offlineHint ? <View style={{ marginBottom: 12 }}>{offlineHint}</View> : null}
         <EmptyState
@@ -464,6 +465,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       header={header}
       tabs={props.switcher}
       tabSwipe={props.swipe}
+      toolbarSwipes
       toolbar={toolbar}
       scroll={false}
       clearFab={false}

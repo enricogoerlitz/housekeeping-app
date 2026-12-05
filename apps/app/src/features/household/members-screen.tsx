@@ -10,9 +10,12 @@ import {
   Section,
   Stack,
   Text,
+  afterSheetLeaves,
+  crossfadeScreen,
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
+import type { RefObject } from 'react';
 import { View } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -108,7 +111,12 @@ export function MembersScreen() {
  * Every household of mine; choosing another one switches to it (spec 0003, AC-011). Also in the
  * sidebar's "Haushalt wechseln" (AC-057), there with its own test ids.
  */
-export function HouseholdList(props: { testIDPrefix?: string; onSwitched?: () => void }) {
+export function HouseholdList(props: {
+  testIDPrefix?: string;
+  onSwitched?: () => void;
+  /** Something on the page behind the window: the page crossfades to the household (U-37). */
+  pageAnchor?: RefObject<unknown>;
+}) {
   const households = useHouseholdsMap();
   const activeId = useActiveHouseholdId();
   const prefix = props.testIDPrefix ?? 'household';
@@ -141,9 +149,18 @@ export function HouseholdList(props: { testIDPrefix?: string; onSwitched?: () =>
             }
             onPress={() => {
               if (active) return;
-              switchHousehold(data.household.id);
-              toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
-              props.onSwitched?.();
+              const switchNow = () => switchHousehold(data.household.id);
+              const tell = () =>
+                toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
+              if (!props.onSwitched) {
+                switchNow();
+                tell();
+                return;
+              }
+              // In a window: the page behind changes once the window is gone (spec 0090, REQ-010),
+              // and the toast comes as it fades over (N-18).
+              props.onSwitched();
+              afterSheetLeaves(() => crossfadeScreen(props.pageAnchor?.current, switchNow, tell));
             }}
             testID={`${prefix}-${data.household.id}`}
           />

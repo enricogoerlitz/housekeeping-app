@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { glides } from '../test/mocks/glide';
+import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
+
+import {
+  dropPageCopy,
+  holdPageCopy,
+  leavingPage,
+  markPageLeaving,
+  pageRestoring,
+  slidePageCopyOut,
+} from './page-exit';
+
+const copies = () => document.body.querySelectorAll('[data-page-exit]');
+
+/** The app's root with the page shown, a page of an inactive tab and the tab bar. */
+function app(): { list: HTMLElement; field: HTMLInputElement } {
+  document.body.innerHTML = `
+    <div id="root">
+      <div style="opacity: 1"><div data-testid="scene-index">
+        <div data-testid="today-screen" id="today"><span>Heute</span></div>
+        <div class="list" style="overflow: auto; height: 50px"><div style="height: 500px"></div></div>
+        <input data-testid="field" />
+      </div></div>
+      <div style="opacity: 0"><div data-testid="scene-kalender"><span>Kalender</span></div></div>
+      <nav data-testid="tab-bar">Leiste</nav>
+    </div>`;
+  const list = document.querySelector<HTMLElement>('.list');
+  const field = document.querySelector<HTMLInputElement>('input');
+  if (!list || !field) throw new Error('page missing');
+  field.value = 'Nudeln';
+  return { list, field };
+}
+
+describe('the page left by a way back slides out as a still copy (spec 0088, REQ-003)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    glides.length = 0;
+    heldAnimations.on = false;
+    heldAnimations.pending.length = 0;
+  });
+  afterEach(() => {
+    finishAnimations();
+    heldAnimations.on = false;
+    dropPageCopy();
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('AC-006: lays an inert copy of the page shown over it, without the hidden tabs', () => {
+    app();
+    holdPageCopy(document);
+    // Not in the document while the router builds the page coming back.
+    expect(copies()).toHaveLength(0);
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: false });
+    const [host] = copies();
+    const copy = host?.shadowRoot;
+    expect(copies()).toHaveLength(1);
+    expect(host?.hasAttribute('inert')).toBe(true);
+    expect(host?.getAttribute('aria-hidden')).toBe('true');
+    expect(copy?.textContent).toContain('Heute');
+    expect(copy?.textContent).toContain('Leiste');
+    expect(copy?.textContent).not.toContain('Kalender');
+    // Tests and scripts never find a page twice.
+    expect(copy?.querySelector('[data-testid]')).toBeNull();
+    expect(copy?.querySelector('[id]')).toBeNull();
+    expect((host as HTMLElement).style.pointerEvents).toBe('none');
+  });
+
+  it('AC-021: shows the place a list was scrolled to from its first picture, and what was typed', () => {
+    const { list, field } = app();
+    list.scrollTop = 120;
+    holdPageCopy(document);
+    // The router changes the page meanwhile.
+    list.scrollTop = 0;
+    field.value = '';
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: false });
+    const copy = copies()[0]?.shadowRoot;
+    expect(copy?.querySelector('input')?.value).toBe('Nudeln');
+    // Moved by its content, not by scrolling: a new scroll area on the iPhone takes its place
+    // only after it was drawn once, and the first picture showed the top of the page (N-08).
+    const copied = copy?.querySelector<HTMLElement>('.list');
+    expect(copied?.style.overflow).toBe('hidden');
+    expect((copied?.firstElementChild as HTMLElement | null)?.style.transform).toBe(
+      'translate(0px, -120px)',
+    );
+  });
+
+  it('takes one copy for one way back, however often it is asked', () => {
+    app();
+    holdPageCopy(document);
+    holdPageCopy(document);
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: false });
+    expect(copies()).toHaveLength(1);
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(false);
+  });
+
+  it('AC-010: a copy dropped is never shown', () => {
+    app();
+    holdPageCopy(document);
+    dropPageCopy();
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(false);
+    expect(copies()).toHaveLength(0);
+  });
+
+  it('a copy left unclaimed goes by itself (a way back that changed nothing)', () => {
+    app();
+    holdPageCopy(document);
+    vi.advanceTimersByTime(1000);
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(false);
+  });
+
+  it('AC-022: glides out by frames, the page coming back from a third to the left, and goes after', () => {
+    app();
+    holdPageCopy(document);
+    const under = document.querySelector<HTMLElement>('[data-testid="scene-index"]');
+    heldAnimations.on = true;
+    expect(slidePageCopyOut({ reducedMotion: false, under })).toBe(true);
+    expect(pageRestoring()).toBe(true);
+    // Frame-driven (glide.ts): a busy iPhone delays it but shows every step (N-09).
+    expect(glides).toEqual([{ duration: 300 }]);
+    const host = copies()[0] as HTMLElement;
+    expect(host.style.transform).toBe('translateX(100%)');
+    expect(under?.style.transform).toBe('translateX(0%)');
+    finishAnimations();
+    expect(copies()).toHaveLength(0);
+    expect(under?.style.transform).toBe('');
+    expect(pageRestoring()).toBe(false);
+  });
+
+  it('leaves out photos out of sight: decoding them again held the iPhone', () => {
+    app();
+    const photo = document.createElement('img');
+    document.querySelector('[data-testid="scene-index"]')?.appendChild(photo);
+    holdPageCopy(document);
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: false });
+    expect(copies()[0]?.shadowRoot?.querySelector('img')).toBeNull();
+  });
+
+  it('AC-009: with reduced motion the copy fades out over the page instead', () => {
+    app();
+    holdPageCopy(document);
+    const under = document.querySelector<HTMLElement>('[data-testid="scene-index"]');
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: true, under });
+    expect(glides).toEqual([{ duration: 200 }]);
+    const host = copies()[0] as HTMLElement;
+    expect(host.style.opacity).toBe('0');
+    expect(host.style.transform).toBe('');
+    expect(under?.style.transform).toBe('');
+  });
+});
+
+describe('the page left under a page sliding in (spec 0088, decision 4)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('AC-003: is known for the length of the motion only', () => {
+    vi.useFakeTimers();
+    const scene = document.createElement('div');
+    document.body.appendChild(scene);
+    markPageLeaving(scene);
+    expect(leavingPage()).toBe(scene);
+    vi.advanceTimersByTime(500);
+    expect(leavingPage()).toBeUndefined();
+  });
+});

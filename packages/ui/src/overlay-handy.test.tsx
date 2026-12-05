@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Menu } from './choice';
 import { TextField } from './controls';
-import { useKeyboard } from './keyboard';
+import { expectKeyboard, useKeyboard } from './keyboard';
 import { HANDOVER_MS, openKeyboardNow } from './keyboard-proxy';
 import { Sheet, ToastHost, toast, useToastAvoid } from './overlay';
 import { Text } from './primitives';
@@ -501,6 +501,47 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(layer()).toBe('0px');
   });
 
+  it('spec 0091, AC-027 (N-16): a tall window stays whole while a tapped field only expects the keyboard, and rides up as it comes', () => {
+    setWindow(390, 844);
+    openSheet();
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    // 700 high: on a keyboard leaving 464 it would have to shorten to 452.
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    // The field of the window takes the cursor as it stands (a tap there, on iPhone).
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(layer()).toBe('0px');
+    report(464);
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0091, AC-028 (N-16): a small window rides up with the tap already', () => {
+    setWindow(390, 844);
+    openSheet();
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 644, width: 390, height: 200 } },
+      });
+    });
+    // The field of the window takes the cursor as it stands (a tap there, on iPhone).
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(layer()).toBe('380px');
+  });
+
   it('AC-018: the keyboard of the tap goes to the field once the window has slid in, so iOS sees its neighbours for ˄ ˅ (iPhone click-through, I-04)', () => {
     setWindow(390, 844);
     act(() => openKeyboardNow());
@@ -580,12 +621,22 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
   it('AC-002: its height glides with its place on the keyboard, so its top edge stays put while the keyboard changes (Durchklick 27.11., B-02)', () => {
     setWindow(390, 844);
     openSheet();
+    report(464);
     const panel = screen.getByTestId('sheet').style;
     const layerStyle = screen.getByTestId('sheet-layer').style;
     expect(layerStyle.transitionProperty).toBe('padding-bottom');
     expect(panel.transitionProperty).toBe('max-height, height');
     expect(panel.transitionDuration).toBe(layerStyle.transitionDuration);
     expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
+  });
+
+  it('AC-005 (spec 0090, U-30): as the keyboard goes, no CSS glide that a busy page skips: the window glides by frames', () => {
+    setWindow(390, 844);
+    openSheet();
+    report(464);
+    report(undefined);
+    expect(screen.getByTestId('sheet-layer').style.transitionProperty).toBe('');
+    expect(screen.getByTestId('sheet').style.transitionProperty).toBe('');
   });
 
   it('AC-002: its colour goes on below it, so a gap to the moving keyboard never shows the page (Durchklick 27.11.)', () => {

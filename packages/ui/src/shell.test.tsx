@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { useContext } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useContext, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { safeArea } from '../test/mocks/safe-area';
 import { keyboard } from '../test/setup';
 import { Button } from './controls';
+import { expectKeyboard } from './keyboard';
 import { Text } from './primitives';
 import {
   AsideInsetContext,
@@ -18,6 +19,7 @@ import {
   TabBar,
   useBottomInset,
   useLargeTitle,
+  useStickyTop,
   type NavItem,
   type PageScrollControl,
 } from './shell';
@@ -67,6 +69,14 @@ function layout(inside: Element, height: number) {
   });
 }
 
+/** Measures the phone header: all of it (bar, big part, tabs), the bar and the big part. */
+function measureChrome(chrome: number, bar: number) {
+  layout(screen.getByTestId('screen-chrome'), chrome);
+  layout(screen.getByTestId('screen-title-bar'), bar);
+  const big = screen.queryByTestId('screen-title-big');
+  if (big) layout(big, chrome - bar);
+}
+
 /** The element of the page's scroll area, which has the scroll handler. */
 function scrollArea(inside: Element): HTMLElement {
   let node: HTMLElement | null = inside as HTMLElement;
@@ -78,11 +88,12 @@ function scrollArea(inside: Element): HTMLElement {
   }
   throw new Error('no scroll area');
 }
-function scrollTo(area: HTMLElement, y: number) {
+/** Scrolls to `y`; `rest` ms pass after it (from 150 a toolbar partly under the bar settles). */
+function scrollTo(area: HTMLElement, y: number, rest = 200) {
   Object.defineProperty(area, 'scrollTop', { configurable: true, value: y });
   act(() => {
     fireEvent.scroll(area);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(rest);
   });
 }
 
@@ -131,8 +142,24 @@ describe('Screen: compact header (spec 0067, UI review 27.11.)', () => {
     const { rerender } = render(page(true));
     expect(screen.queryByText('12 Rezepte')).toBeNull();
     expect(screen.queryByText('Montag')).toBeNull();
+    // The small title stands in the bar from the start.
+    expect(screen.getByTestId('screen-title-compact').textContent).toBe('Rezepte');
     rerender(page(false));
     expect(screen.getByText('12 Rezepte')).toBeTruthy();
+  });
+
+  it('spec 0086, AC-015: a chat keeps its subtitle in the narrow bar', () => {
+    render(
+      <Screen
+        compactHeader
+        header={<ScreenHeader title="Agent" subtitle="Gestern" subtitleStays onBack={() => {}} />}
+      >
+        <Text>Chat</Text>
+      </Screen>,
+    );
+    const compact = screen.getByTestId('screen-title-compact');
+    expect(compact.textContent).toContain('Agent');
+    expect(compact.textContent).toContain('Gestern');
   });
 
   it('wider screens keep their header', () => {
@@ -251,8 +278,48 @@ describe('Screen (spec 0005, REQ-002)', () => {
     );
     const area = scrollArea(screen.getByText('Inhalt'));
     expect(area.style.opacity).toBe('0');
-    layout(screen.getByTestId('screen-title'), 120);
+    measureChrome(120, 60);
     expect(area.style.opacity).toBe('1');
+  });
+
+  it('spec 0089, AC-022: a page whose list starts at its remembered place shows the toolbar slid away, as after scrolling there', () => {
+    function Starts(props: { y: number }) {
+      const page = useContext(PageScrollContext);
+      useLayoutEffect(() => page?.onStart?.(props.y), [page, props.y]);
+      return <Text>Liste</Text>;
+    }
+    render(
+      <Screen header={header} toolbar={<Text>Rezepte suchen</Text>} scroll={false}>
+        <Starts y={300} />
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    layout(screen.getByText('Rezepte suchen'), 50);
+    // Under the bar: the big part (60) slid away, and the toolbar (50) behind it.
+    expect(screen.getByTestId('screen-toolbar').style.transform).toBe('translateY(-110px)');
+  });
+
+  it('spec 0089, AC-017, AC-018: phones: header and toolbar are measured before the first frame, so the content and the toolbar stand in place at once', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const id = this.dataset.testid;
+        const height = id === 'screen-chrome' ? 120 : id === 'screen-toolbar' ? 50 : 0;
+        return new DOMRect(0, 0, 390, height);
+      });
+    try {
+      render(
+        <Screen header={header} toolbar={<Text>Rezepte suchen</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      const area = scrollArea(screen.getByText('Inhalt'));
+      expect(area.style.opacity).toBe('1');
+      expect((area.firstElementChild as HTMLElement).style.paddingTop).toBe('170px');
+      expect(screen.getByTestId('screen-toolbar').style.top).toBe('120px');
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it('wider screens: the content shows at once, without a header lying over it', () => {
@@ -265,43 +332,324 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(scrollArea(screen.getByText('Inhalt')).style.opacity).toBe('1');
   });
 
-  it('phones: the header shrinks to a narrow bar once scrolled and grows back at the top', () => {
+  it('spec 0086, AC-005, AC-006: phones: the bar keeps its height, the big part slides with the scroll', () => {
+    const page = () => (
+      <Screen header={header}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    const area = scrollArea(screen.getByText('Inhalt'));
+    measureChrome(120, 60);
+    // The scroll area starts below the bar; the big part lies over the content above it.
+    expect(area.style.marginTop).toBe('60px');
+    expect((area.firstElementChild as HTMLElement).style.paddingTop).toBe('60px');
+    const big = screen.getByTestId('screen-title-big');
+    for (const y of [1, 30, 59]) {
+      scrollTo(area, y);
+      view.rerender(page());
+      expect(big.style.transform).toBe(`translateY(${-y}px)`);
+    }
+    scrollTo(area, 300);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(-60px)');
+    // Nothing was taken away while scrolled: kicker, subtitle and the buttons stay.
+    for (const text of ['Montag', '12 Rezepte']) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Neu' })).toBeTruthy();
+    expect(area.style.marginTop).toBe('60px');
+    scrollTo(area, 0);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0086, AC-007, AC-008: phones: the small title blurs into the bar once the big one is under it', () => {
     render(
       <Screen header={header}>
         <Text>Inhalt</Text>
       </Screen>,
     );
     const area = scrollArea(screen.getByText('Inhalt'));
-    layout(screen.getByTestId('screen-title'), 120);
-    expect(screen.getByText('Montag')).toBeTruthy();
-    scrollTo(area, 30);
-    expect(screen.getByText('Montag')).toBeTruthy();
-    scrollTo(area, 100);
-    expect(screen.queryByText('Montag')).toBeNull();
-    expect(screen.queryByText('12 Rezepte')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Rezepte' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Neu' })).toBeTruthy();
-    // The narrow bar measured: the scroll area starts below it, so headings stick under it.
-    layout(screen.getByTestId('screen-title'), 56);
-    expect(area.style.marginTop).toBe('56px');
+    measureChrome(120, 60);
+    // The big title 40 high at the top of the big part: the small one comes at 28.
+    layout(screen.getByTestId('screen-title'), 40);
+    const compact = screen.getByTestId('screen-title-compact');
+    const fade = () => compact.parentElement!.style;
+    expect(fade().opacity).toBe('0');
+    expect(fade().filter).toContain('blur');
+    expect(compact.parentElement!.getAttribute('aria-hidden')).toBe('true');
     scrollTo(area, 20);
-    expect(screen.queryByText('Montag')).toBeNull();
-    scrollTo(area, 0);
-    expect(screen.getByText('Montag')).toBeTruthy();
+    expect(fade().opacity).toBe('0');
+    scrollTo(area, 30);
+    expect(fade().opacity).toBe('1');
+    expect(fade().filter).toBe('blur(0px)');
+    expect(fade().transitionProperty).toBe('opacity, filter');
+    // The page's heading stays the big title: the small one is never announced.
+    expect(screen.getAllByRole('heading', { name: 'Rezepte' })).toHaveLength(1);
+    scrollTo(area, 10);
+    expect(fade().opacity).toBe('0');
   });
 
-  it('phones: the toolbar slides away while scrolling down', () => {
+  it('spec 0086, AC-001, AC-007, AC-008: the control above the title stands in the bar and gives way to the small title', () => {
     render(
-      <Screen header={header} toolbar={<Text>Suche</Text>}>
+      <Screen
+        header={
+          <ScreenHeader
+            title="Sa., 5. Dez."
+            above={<Button label="WG" onPress={() => undefined} />}
+            right={<Button label="Neu" onPress={() => undefined} />}
+          />
+        }
+      >
         <Text>Inhalt</Text>
       </Screen>,
     );
-    layout(screen.getByTestId('screen-title'), 120);
+    const bar = screen.getByTestId('screen-title-bar');
+    expect(within(bar).getByRole('button', { name: 'WG' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Neu' })).toBeTruthy();
+    expect(within(bar).queryByTestId('screen-title')).toBeNull();
+    const area = scrollArea(screen.getByText('Inhalt'));
+    measureChrome(120, 60);
+    layout(screen.getByTestId('screen-title'), 40);
+    scrollTo(area, 60);
+    const wg = screen.getByText('WG').closest('[aria-hidden]') as HTMLElement;
+    expect(wg.getAttribute('aria-hidden')).toBe('true');
+    expect(wg.style.opacity).toBe('0');
+    expect(getComputedStyle(wg).pointerEvents).toBe('none');
+    scrollTo(area, 0);
+    expect(screen.getByText('WG').closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('phones: the toolbar slides away while scrolling down', () => {
+    const page = () => (
+      <Screen header={header} toolbar={<Text>Suche</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    measureChrome(120, 60);
     layout(screen.getByText('Suche'), 50);
     const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
     expect(toolbar.style.top).toBe('120px');
-    scrollTo(scrollArea(screen.getByText('Inhalt')), 100);
-    expect(toolbar.style.transform).toBe('translateY(-50px)');
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 100, 100);
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-100px)');
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 300);
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-110px)');
+  });
+
+  it('spec 0092, AC-004: phones: the big part takes no touch, the page beneath it scrolls', () => {
+    render(
+      <Screen header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    expect(getComputedStyle(screen.getByTestId('screen-title-big')).pointerEvents).toBe('none');
+    // The bar keeps its buttons.
+    expect(getComputedStyle(screen.getByTestId('screen-title-bar')).pointerEvents).not.toBe('none');
+  });
+
+  it('spec 0092, AC-008: phones: pulled above the top, big part and toolbar go down with the content', () => {
+    const page = () => (
+      <Screen header={header} toolbar={<Text>Suche</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    layout(screen.getByTestId('screen-title'), 40);
+    const area = scrollArea(screen.getByText('Inhalt'));
+    const big = screen.getByTestId('screen-title-big');
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    scrollTo(area, -40);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(40px)');
+    expect(toolbar.style.transform).toBe('translateY(40px)');
+    expect(screen.getByTestId('screen-title-compact').parentElement!.style.opacity).toBe('0');
+    scrollTo(area, 0);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(0px)');
+    expect(toolbar.style.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0092, AC-011, AC-012: phones: a toolbar left partly under the bar settles whole the way the page went', () => {
+    const page = () => (
+      <Screen header={header} toolbar={<Text>Suche</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    const area = scrollArea(screen.getByText('Inhalt'));
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    // Gone at 300 (60 + 50), 10 of its 50 back at 290 after scrolling up: it comes out whole.
+    scrollTo(area, 300);
+    scrollTo(area, 290);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-60px)');
+    // Scrolling down, 10 of 50 under the bar: it goes under whole.
+    scrollTo(area, 300, 100);
+    scrollTo(area, 310);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-110px)');
+  });
+
+  it('spec 0092, AC-009, AC-019: phones: a new topKey brings a scrolled page to its top, the header glides there after it was painted', () => {
+    const probe = measurable();
+    try {
+      const page = (day: string) => (
+        <Screen header={header} toolbar={<Text>Suche</Text>} topKey={day}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page('5.12.'));
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      scrollTo(area, 300);
+      view.rerender(page('5.12.'));
+      const big = screen.getByTestId('screen-title-big');
+      expect(big.style.transform).toBe('translateY(-60px)');
+      probe.calls.length = 0;
+      view.rerender(page('6.12.'));
+      expect(probe.calls.at(-1)?.top).toBe(0);
+      // Spec 0092, AC-019 (N-14): the glide starts once the new day was painted, so none of its
+      // way is spent while the day renders.
+      view.rerender(page('6.12.'));
+      expect(big.style.transform).toBe('translateY(-60px)');
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      view.rerender(page('6.12.'));
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(big.style.transitionProperty).toBe('transform');
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-017: phones: scrolled down near the top, the page scrolls on until the toolbar is gone', () => {
+    const probe = measurable();
+    const scrolls: { top?: number; behavior?: string }[] = [];
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const scroll0 = proto.scroll;
+    proto.scroll = (options: { top?: number; behavior?: string }) => scrolls.push(options);
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      // 40 of the toolbar's 50 under the bar, 10 short of where it is gone (60 + 50).
+      scrollTo(area, 100);
+      view.rerender(page());
+      expect(scrolls).toEqual([{ top: 110, behavior: 'smooth' }]);
+      // It never came back over the content.
+      expect(toolbar.style.transform).toBe('translateY(-100px)');
+    } finally {
+      proto.scroll = scroll0;
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-021: phones: pulled down on the toolbar at the top, big part, toolbar and content give way together', () => {
+    const probe = measurable();
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      const big = screen.getByTestId('screen-title-big');
+      const finger = (type: string, y: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        const point = { clientX: 100, clientY: y };
+        Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+        Object.defineProperty(event, 'changedTouches', { value: [point] });
+        act(() => {
+          screen.getByText('Suche').dispatchEvent(event);
+        });
+      };
+      finger('touchstart', 200);
+      for (const y of [210, 230, 260, 290]) finger('touchmove', y);
+      view.rerender(page());
+      const down = /translateY\(([\d.]+)px\)/.exec(big.style.transform)?.[1];
+      expect(Number(down)).toBeGreaterThan(30);
+      expect(toolbar.style.transform).toBe(big.style.transform);
+      expect(area.style.transform).toBe(big.style.transform);
+      finger('touchend', 290);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      view.rerender(page());
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(area.scrollTop).toBe(0);
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-010: phones: at the top a new topKey moves nothing', () => {
+    const probe = measurable();
+    try {
+      const page = (day: string) => (
+        <Screen header={header} topKey={day}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page('5.12.'));
+      measureChrome(120, 60);
+      view.rerender(page('6.12.'));
+      const big = screen.getByTestId('screen-title-big');
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(big.style.transitionProperty).toBe('');
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-016: phones: sticky heads stick below the tabs that stay over the content', () => {
+    let top: number | undefined;
+    function Head() {
+      top = useStickyTop();
+      return <Text>Kopf</Text>;
+    }
+    render(
+      <Screen
+        header={
+          <ScreenHeader title="Kalender" right={<Button label="Neu" onPress={() => undefined} />} />
+        }
+        tabs={<Text>Woche</Text>}
+      >
+        <Head />
+      </Screen>,
+    );
+    layout(screen.getByTestId('screen-chrome'), 150);
+    layout(screen.getByTestId('screen-title-bar'), 60);
+    expect(top).toBe(90);
+    setWindow(...DESKTOP);
+    expect(top).toBe(0);
   });
 
   it.each([
@@ -346,12 +694,14 @@ describe('Screen (spec 0005, REQ-002)', () => {
         <List />
       </Screen>,
     );
-    layout(screen.getByTestId('screen-title'), 120);
-    expect(page?.inset).toBe(120);
+    measureChrome(120, 60);
+    expect(page?.inset).toBe(60);
+    layout(screen.getByTestId('screen-title'), 40);
+    const compact = screen.getByTestId('screen-title-compact').parentElement!;
     act(() => page!.onScroll(100));
-    expect(screen.queryByText('Montag')).toBeNull();
+    expect(compact.style.opacity).toBe('1');
     act(() => page!.onScroll(0));
-    expect(screen.getByText('Montag')).toBeTruthy();
+    expect(compact.style.opacity).toBe('0');
   });
 
   it('wider screens: a page that scrolls itself needs no inset', () => {
@@ -469,6 +819,47 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(screen.getByText('Inhalt').parentElement!.style.touchAction).toBe('');
   });
 
+  it('spec 0087, AC-006: a row that swipes with its view still slides away while scrolling down', () => {
+    render(
+      <Screen
+        header={header}
+        toolbar={<Text>Suche</Text>}
+        toolbarSwipes
+        tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+      >
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    expect(toolbar.style.top).toBe('120px');
+    // It lies over the content and swipes with it (pans only vertically, like the content).
+    expect(toolbar.style.touchAction).toBe('pan-y');
+    // Spec 0086: it moves with the content, under the big part's 60 px and then its own 50.
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 100, 100);
+    expect(toolbar.style.transform).toBe('translateY(-100px)');
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 0);
+    expect(toolbar.style.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0087, AC-007: wider screens keep the row above the content', () => {
+    setWindow(...DESKTOP);
+    const page = (toolbarSwipes: boolean) => (
+      <Screen
+        header={header}
+        toolbar={<Text>Suche</Text>}
+        toolbarSwipes={toolbarSwipes}
+        tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+      >
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const without = render(page(false)).container.innerHTML;
+    cleanup();
+    expect(render(page(true)).container.innerHTML).toBe(without);
+  });
+
   it('spec 0056, AC-038: the tab swipe switched off (edit mode) keeps the page mounted, so its photo does not flash empty', () => {
     const swipe = { index: 1, count: 3, onStep: () => undefined };
     const page = (tabSwipe?: typeof swipe) => (
@@ -484,18 +875,14 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(screen.getByTestId('content')).toBe(before);
   });
 
-  it('spec 0056, AC-037: a narrow bar higher than the header never pushes the page down', () => {
+  it('spec 0056, AC-037: the page never starts lower than the header', () => {
     render(
       <Screen header={header}>
         <Text>Inhalt</Text>
       </Screen>,
     );
     const area = scrollArea(screen.getByText('Inhalt'));
-    layout(screen.getByTestId('screen-title'), 60);
-    scrollTo(area, 100);
-    // The bar grew while scrolled (a title on a line of its own).
-    layout(screen.getByTestId('screen-title'), 87);
-    scrollTo(area, 0);
+    measureChrome(60, 87);
     expect(area.style.marginTop).toBe('60px');
     expect(
       area.firstElementChild instanceof HTMLElement && area.firstElementChild.style.paddingTop,
@@ -554,14 +941,13 @@ describe('ScreenHeader', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('in the narrow bar "‹ Kalender" becomes the arrow and the extra lines go', () => {
+  it('spec 0086, AC-013: "‹ Kalender" stays in the bar, the small title comes beside it', () => {
     render(
       <Screen
         header={
           <ScreenHeader
-            title="Montag"
+            title="Einstellungen"
             kicker="November"
-            above={<Text>WG</Text>}
             onBack={() => undefined}
             backLabel="Kalender"
           />
@@ -570,12 +956,32 @@ describe('ScreenHeader', () => {
         <Text>Inhalt</Text>
       </Screen>,
     );
-    layout(screen.getByTestId('screen-title'), 120);
+    const bar = screen.getByTestId('screen-title-bar');
+    measureChrome(120, 60);
+    layout(screen.getByTestId('screen-title'), 40);
     scrollTo(scrollArea(screen.getByText('Inhalt')), 100);
-    expect(screen.getByRole('button', { name: 'Zurück' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Zurück: Kalender' })).toBeNull();
-    expect(screen.queryByText('WG')).toBeNull();
-    expect(screen.queryByText('November')).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Zurück: Kalender' })).toBeTruthy();
+    expect(within(bar).getByTestId('screen-title-compact').textContent).toBe('Einstellungen');
+    expect(screen.getByText('November')).toBeTruthy();
+  });
+
+  it('spec 0086, AC-014: a tab’s start page without extra lines keeps its title in the bar', () => {
+    render(
+      <Screen
+        header={<ScreenHeader title="Essen" right={<Button label="Neu" onPress={() => {}} />} />}
+      >
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    const bar = screen.getByTestId('screen-title-bar');
+    expect(within(bar).getByRole('heading', { name: 'Essen' })).toBeTruthy();
+    expect(screen.queryByTestId('screen-title-big')).toBeNull();
+    expect(screen.queryByTestId('screen-title-compact')).toBeNull();
+    const area = scrollArea(screen.getByText('Inhalt'));
+    measureChrome(60, 60);
+    scrollTo(area, 300);
+    expect(within(bar).getByRole('heading', { name: 'Essen' })).toBeTruthy();
+    expect(area.style.marginTop).toBe('60px');
   });
 
   describe('titleOnScroll (spec 0008, AC-019, AC-020)', () => {
@@ -640,7 +1046,7 @@ describe('ScreenHeader', () => {
         const title = screen.getByRole('heading', { name: 'Lasagne' });
         const fade = title.parentElement!.style;
         expect(fade.opacity).toBe('1');
-        expect(fade.transitionProperty).toBe('opacity');
+        expect(fade.transitionProperty).toBe('opacity, filter');
         bigBottom = 120;
         scrollTo(area, 180);
         expect(screen.queryByRole('heading', { name: 'Lasagne' })).toBeNull();
@@ -719,14 +1125,22 @@ describe('ScreenHeader', () => {
         );
         const area = scrollArea(screen.getByTestId('big'));
         expect(heart()).toBeTruthy();
+        // Spec 0092, AC-014, AC-015: they blur out with the title coming in, not cut away.
         bigBottom = 58;
         scrollTo(area, 250);
+        const fade = screen.getByText('Favorit').closest('[aria-hidden]') as HTMLElement;
         expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
         expect(heart()).toBeNull();
+        expect(fade.getAttribute('aria-hidden')).toBe('true');
+        expect(fade.style.opacity).toBe('0');
+        expect(fade.style.transitionProperty).toBe('opacity, filter');
+        expect(getComputedStyle(fade).pointerEvents).toBe('none');
         expect(screen.getByRole('button', { name: 'Mehr' })).toBeTruthy();
         bigBottom = 120;
         scrollTo(area, 180);
         expect(heart()).toBeTruthy();
+        expect(fade.getAttribute('aria-hidden')).not.toBe('true');
+        expect(fade.style.opacity).toBe('1');
       } finally {
         rect.mockRestore();
       }
@@ -781,6 +1195,27 @@ describe('TabBar', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     act(() => keyboard.close());
     expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('spec 0091, AC-004: stays while a keyboard is only expected, goes as it comes (U-09)', () => {
+    vi.useFakeTimers();
+    const width = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 390,
+    });
+    try {
+      render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
+      act(() => expectKeyboard(1500));
+      expect(screen.getByRole('tablist')).toBeTruthy();
+      act(() => keyboard.open(400));
+      expect(screen.queryByRole('tablist')).toBeNull();
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      vi.useRealTimers();
+      if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
+      else Reflect.deleteProperty(document.documentElement, 'clientWidth');
+    }
   });
 
   it('spec 0032, AC-003: 100 px less visible (browser bar) keeps it', () => {

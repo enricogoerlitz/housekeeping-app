@@ -290,7 +290,8 @@ describe('InfiniteList scrolling', () => {
 
       render(<List restoreKey="recipes" />);
       const list = screen.getByTestId('list');
-      expect(list.scrollTop).toBe(0);
+      // Spec 0089: there from the first frame, and kept while the list grows.
+      expect(list.scrollTop).toBe(500);
       layout(contentOf(list), 400, 3000);
       expect(list.scrollTop).toBe(500);
 
@@ -348,7 +349,7 @@ describe('InfiniteList scrolling', () => {
     expect(list.scrollTop).toBe(0);
   });
 
-  it('AC-015 (0034): beside a tab swipe it shows the remembered place and leaves it as it was', () => {
+  it('spec 0089, AC-015: beside a tab swipe it shows the remembered place from its first frame and leaves it as it was', () => {
     const first = render(<List restoreKey="neighbour" />);
     scrollTo(screen.getByTestId('list'), 500);
     first.unmount();
@@ -358,16 +359,29 @@ describe('InfiniteList scrolling', () => {
         <List restoreKey="neighbour" />
       </TabPreviewContext.Provider>,
     );
+    // Before any size was reported: the place is there before the first frame is painted.
     const shown = screen.getByTestId('list');
-    layout(contentOf(shown), 400, 3000);
     expect(shown.scrollTop).toBe(500);
     scrollTo(shown, 40);
     preview.unmount();
 
     render(<List restoreKey="neighbour" />);
     const list = screen.getByTestId('list');
-    layout(contentOf(list), 400, 3000);
     expect(list.scrollTop).toBe(500);
+  });
+
+  it('spec 0089, AC-022: it tells the page where it starts, the remembered place or the top', () => {
+    const first = render(<List restoreKey="start" />);
+    scrollTo(screen.getByTestId('list'), 300);
+    first.unmount();
+    const onStart = vi.fn();
+    render(
+      <PageScrollContext.Provider value={{ inset: 96, onScroll: () => undefined, onStart }}>
+        <List restoreKey="start" />
+        <List />
+      </PageScrollContext.Provider>,
+    );
+    expect(onStart.mock.calls).toEqual([[300], [0]]);
   });
 
   it('without restoreKey it starts at the top', () => {

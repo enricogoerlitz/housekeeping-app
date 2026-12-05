@@ -1,9 +1,11 @@
-import { acknowledgeNotices } from '@housekeeping/api';
+import { acknowledgeNotices, useChores } from '@housekeeping/api';
 import {
   noticeBadge,
   notificationTargetHref,
+  weekDates,
   type Notice,
   type NoticeKind,
+  type NotificationTarget,
 } from '@housekeeping/core';
 import {
   EmptyState,
@@ -24,6 +26,8 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { ChoreSheet } from '@/features/chores/chore-sheet';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -31,6 +35,29 @@ import { useDueNotices } from './use-due-notices';
 
 // Spec 0051 "Mitteilungen": the bell with the red number (REQ-003) and the window with what is
 // due now (REQ-004). Reading works offline; acknowledging is an online write.
+
+/** At most this long a window waits for "Mitteilungen" to have gone. */
+const WINDOW_GONE_MAX_MS = 1500;
+
+/**
+ * Runs `then` once the window with test id `testID` has left the page and handed the focus back.
+ * Opened before, the next window's focus trap caught that focus and jumped to its last control,
+ * scrolling it to its end (spec 0088, N-10; the closing glide of 0090 takes its frames).
+ */
+function afterWindowGone(testID: string, then: () => void): void {
+  if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') {
+    setTimeout(then, 300);
+    return;
+  }
+  const until = Date.now() + WINDOW_GONE_MAX_MS;
+  const check = () => {
+    const open = document.querySelector(`[data-testid="${testID}"]:not([data-sheet-exit] *)`);
+    // The focus goes back in a task after the window has gone (return-focus.ts).
+    if (!open || Date.now() > until) setTimeout(then, 0);
+    else requestAnimationFrame(check);
+  };
+  requestAnimationFrame(check);
+}
 
 const KIND_ICON: Record<NoticeKind, IconName> = {
   entryReminder: 'alarm-clock',
@@ -50,6 +77,8 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
 export function NoticeBell() {
   const notices = useDueNotices();
   const [open, setOpen] = useState(false);
+  // Spec 0088, REQ-007: an entry or a chore opens its window over the page the bell is on.
+  const [shown, setShown] = useState<NotificationTarget | undefined>();
   const { isPhone } = useBreakpoint();
   const badge = noticeBadge(notices.length);
   return (
@@ -64,8 +93,55 @@ export function NoticeBell() {
           />
         </WithBadge>
       )}
-      <NoticesSheet visible={open} notices={notices} onClose={() => setOpen(false)} />
+      <NoticesSheet
+        visible={open}
+        notices={notices}
+        onClose={() => setOpen(false)}
+        onShow={(target) => {
+          setOpen(false);
+          afterWindowGone('notices-sheet', () => setShown(target));
+        }}
+      />
+      {shown ? <TargetSheet target={shown} onClose={() => setShown(undefined)} /> : null}
     </>
+  );
+}
+
+/** The window of a notice's entry or chore, where it has one of its own. */
+function TargetSheet(props: { target: NotificationTarget; onClose: () => void }) {
+  const router = useRouter();
+  const chores = useChores();
+  const { target } = props;
+  if (target.screen === 'calendar' && target.entryId !== undefined)
+    return (
+      <EntrySheet
+        entryId={target.entryId}
+        weekDates={weekDates(target.day)}
+        onClose={props.onClose}
+      />
+    );
+  const chore =
+    target.screen === 'chore' ? chores.find((one) => one.id === target.choreId) : undefined;
+  if (!chore) return null;
+  return (
+    <ChoreSheet
+      chore={chore}
+      onClose={props.onClose}
+      onShowEntries={() => {
+        props.onClose();
+        router.navigate({
+          pathname: '/haushalt',
+          params: { ansicht: 'verlauf', 'nur-aufgabe': chore.id },
+        });
+      }}
+    />
+  );
+}
+
+/** Whether a notice opens its own window over the page instead of leading to another page. */
+function opensWindow(target: NotificationTarget): boolean {
+  return (
+    target.screen === 'chore' || (target.screen === 'calendar' && target.entryId !== undefined)
   );
 }
 
@@ -77,11 +153,17 @@ function acknowledge(keys: readonly string[]): void {
   }
 }
 
-function NoticesSheet(props: { visible: boolean; notices: Notice[]; onClose: () => void }) {
+function NoticesSheet(props: {
+  visible: boolean;
+  notices: Notice[];
+  onClose: () => void;
+  onShow: (target: NotificationTarget) => void;
+}) {
   const router = useRouter();
   const online = useOnlineOnly();
   const { notices } = props;
   const openTarget = (notice: Notice) => {
+    if (opensWindow(notice.target)) return props.onShow(notice.target);
     props.onClose();
     router.navigate(notificationTargetHref(notice.target) as Href);
   };

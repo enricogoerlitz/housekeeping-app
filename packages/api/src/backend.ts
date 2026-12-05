@@ -155,7 +155,7 @@ export function createEngine(options: EngineOptions): Engine {
   const versionGate = options.versionGate ?? appVersionGate;
 
   let publishedSmall: SyncCache['small'] | undefined;
-  let syncState: SyncState = { status: 'idle', ready: false };
+  let syncState: SyncState = { status: 'idle', ready: false, loading: true };
   let unsubscribeEnvironment: (() => void) | undefined;
   let unsubscribeVersionGate: (() => void) | undefined;
 
@@ -190,6 +190,7 @@ export function createEngine(options: EngineOptions): Engine {
     networkFailed: false,
     lastPullFailed: false,
     lastSyncedAt: undefined,
+    firstPullDone: false,
     appState: undefined,
     pullPromise: undefined,
     pullAgain: false,
@@ -228,7 +229,7 @@ export function createEngine(options: EngineOptions): Engine {
           ? 'error'
           : 'idle';
     const ready = Object.keys(ctx.appState?.households ?? {}).length > 0;
-    return { status, lastSyncedAt: ctx.lastSyncedAt, ready };
+    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading: !ctx.firstPullDone };
   }
 
   function publishSyncState(): void {
@@ -236,7 +237,8 @@ export function createEngine(options: EngineOptions): Engine {
     if (
       next.status === syncState.status &&
       next.lastSyncedAt === syncState.lastSyncedAt &&
-      next.ready === syncState.ready
+      next.ready === syncState.ready &&
+      next.loading === syncState.loading
     ) {
       return;
     }
@@ -466,7 +468,7 @@ let sessionEpoch = 0;
 const rejectedListeners = new Set<(message: string) => void>();
 const syncListeners = new Set<() => void>();
 /** Without an engine nothing is loaded. */
-const NO_ENGINE_SYNC_STATE: SyncState = { status: 'idle', ready: false };
+const NO_ENGINE_SYNC_STATE: SyncState = { status: 'idle', ready: false, loading: true };
 let currentSyncState: SyncState = NO_ENGINE_SYNC_STATE;
 const smallListeners = new Set<() => void>();
 let currentSmall: SyncCache['small'] = EMPTY_SMALL;

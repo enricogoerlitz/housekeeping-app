@@ -51,7 +51,10 @@ export { useWakeLock } from './use-wake-lock';
 export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';
+export { KeepScrollPlace } from './keep-scroll-place';
+export { dropPageCopy, holdPageCopy, markPageLeaving, slidePageCopyOut } from './page-exit';
 export {
+  afterSheetLeaves,
   Sheet,
   toast,
   ToastHost,
@@ -71,12 +74,17 @@ export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';
 export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 export { useTabPreview } from './tab-preview';
+export { Arriving, useArrival } from './tab-arrival';
+export { SwapFade } from './swap-fade';
+export { GlideHeight } from './glide-height';
 export { useFinePointer, useHover } from './pointer';
 export { pressedWithFinger } from './press-pointer';
-export { type SheetSize } from './sheet-size';
+export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
 export { DockedPanel, type DockedPanelState } from './docked-panel';
 export { panelPlacement } from './docked-panel-state';
 export { SwipeArea } from './swipe-area';
+export { Unfold } from './unfold';
+export { crossfadeScreen } from './crossfade';
 export { CHECK_WINDOW_MS } from './check-window';
 export { ARRIVE, useCheckWindow, RowTransition, type CheckWindowState } from './check';
 export { announce } from './announce';
@@ -102,6 +110,7 @@ export {
   TAB_BAR_HEIGHT,
   useBottomInset,
   useLargeTitle,
+  useStickyTop,
   WIDE_GUTTER,
   type NavItem,
   type SidebarGroup,

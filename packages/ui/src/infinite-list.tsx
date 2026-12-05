@@ -84,6 +84,17 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   const target = useSharedValue(saved);
   const attempts = useRef(0);
   const pageScroll = page?.onScroll;
+  // Spec 0089, REQ-006 (Enrico: „Ich will den Scroll nicht verlieren!“): coming back, also by a
+  // swipe and beside one, the list stands at its place from the first frame, not at its top for a
+  // frame; the page puts header and toolbar where they stand at that place.
+  const [start] = useState(saved);
+  const startPage = page?.onStart;
+  useLayoutEffect(() => {
+    if (start > 0) scrollInstantly(scrollableNode(list.current), start);
+    startPage?.(start);
+    // Once, where the list starts; later places come with its scroll events.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reported once, on mount
+  }, []);
   // A list that scrolls the page goes to the top on a second tap on the active tab (spec 0057).
   useTopScroller(
     {
@@ -265,6 +276,15 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       }}
     />
   );
+}
+
+/**
+ * Scrolls at once. Not `scrollTo`: react-native-web gives a scroll view's element its own
+ * `scrollTo({ x, y, animated })`, which reads `{ top }` as "to 0, animated".
+ */
+function scrollInstantly(node: unknown, top: number): void {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+  node.scrollTop = top;
 }
 
 const CELL: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 };

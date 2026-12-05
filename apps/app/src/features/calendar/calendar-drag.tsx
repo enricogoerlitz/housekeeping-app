@@ -21,12 +21,19 @@ import {
   type DragSourceBinding,
   type TabSwipe,
 } from '@housekeeping/ui';
-import { createContext, useContext, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
-import { PeriodPreviewContext } from './calendar-scroll';
+import { PeriodPreviewContext, pageScrollTop } from './calendar-scroll';
 
 // Dragging in the calendar (spec 0016, REQ-001 to REQ-004 and REQ-007): the targets and sources
 // the three views share. The session itself is the DragProvider of packages/ui around the
@@ -175,9 +182,22 @@ export function PeriodSwipe(props: { swipe: TabSwipe | undefined; children?: Rea
   );
 }
 
-/** The neighbouring period beside the grid: it never scrolls the page it stands in. */
+/**
+ * The neighbouring period beside the grid: it never scrolls the page it stands in. It stands as
+ * the period will stand once a swipe brought it, its start at the top of the page (spec 0089,
+ * REQ-005): moved down by as much as the page is scrolled.
+ */
 export function PeriodPreview(props: { children?: ReactNode }) {
-  return <PeriodPreviewContext.Provider value>{props.children}</PeriodPreviewContext.Provider>;
+  const node = useRef<HostInstance>(null);
+  const [down, setDown] = useState(0);
+  useLayoutEffect(() => setDown(pageScrollTop(node.current)), []);
+  return (
+    <PeriodPreviewContext.Provider value>
+      <View ref={node} style={down ? { transform: [{ translateY: down }] } : undefined}>
+        {props.children}
+      </View>
+    </PeriodPreviewContext.Provider>
+  );
 }
 
 /** "Vorgemerkt" as one target: the entry loses its day and keeps its Tageszeit (AC-013). */

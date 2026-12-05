@@ -16,6 +16,7 @@ import {
   Stack,
   Surface,
   Text,
+  Unfold,
 } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
@@ -98,7 +99,7 @@ function useHistoryEvent(props: HistoryEventProps): { title: string; body: React
             onPress={() => setPicking((current) => !current)}
             testID="history-event-day-change"
           />
-          {picking && !online.disabled ? (
+          <Unfold open={!!(picking && !online.disabled)}>
             <PlanDateCalendar
               month={event.doneOn}
               today={today}
@@ -110,7 +111,7 @@ function useHistoryEvent(props: HistoryEventProps): { title: string; body: React
               }}
               testID="history-event-calendar"
             />
-          ) : null}
+          </Unfold>
         </Stack>
         {online.hint ? (
           <Notice icon="wifi-off" text={online.hint} testID="history-event-offline" />

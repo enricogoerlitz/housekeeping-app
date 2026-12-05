@@ -1,11 +1,17 @@
+import { pageTransition } from '@housekeeping/core';
 import {
+  dropPageCopy,
   EDGE_SWIPE_START,
+  holdPageCopy,
   holdRenderTree,
+  markPageLeaving,
   nextEdgeSwipe,
+  PHONE_MAX_WIDTH,
+  slidePageCopyOut,
   systemSwipeNavigation,
 } from '@housekeeping/ui';
 import { CardStyleInterpolators, type StackNavigationOptions } from 'expo-router/js-stack';
-import { SceneStyleInterpolators, type BottomTabNavigationOptions } from 'expo-router/tabs';
+import { type BottomTabNavigationOptions } from 'expo-router/tabs';
 import { Easing, Platform } from 'react-native';
 
 // Spec 0034, REQ-003: on phones a page opened in an area's stack slides in from the right and
@@ -74,6 +80,9 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     },
     true,
   );
+  // Spec 0088, decision 2: after the capture listeners, so a Back that only closes a window (it
+  // stops the event, url-state.ts) takes no copy of the page; before the router's own listener.
+  window.addEventListener('popstate', holdPageLeftBack);
 }
 
 /** The next page change within a moment does not slide: the caller animates it itself. */
@@ -89,18 +98,19 @@ export function backStackTransition(): void {
   backUntil = Date.now() + SKIP_MS;
 }
 
-function instant(): boolean {
-  return systemSwipeNavigation(edgeSwipe) || Date.now() < skipUntil;
+/** No motion of ours: iOS's edge swipe animated already; a stack also when its caller moves it. */
+function instant(stack: boolean): boolean {
+  return systemSwipeNavigation(edgeSwipe) || (stack && Date.now() < skipUntil);
 }
 
-/** A spec decided when the stack starts animating, not when the page was rendered. */
-function decidedLate(spec: TransitionSpec): TransitionSpec {
+/** A spec decided when the stack (or the tabs) start animating, not when the page was rendered. */
+function decidedLate(spec: TransitionSpec, stack: boolean): TransitionSpec {
   return {
     get animation() {
-      return instant() ? INSTANT.animation : spec.animation;
+      return instant(stack) ? INSTANT.animation : spec.animation;
     },
     get config() {
-      return instant() ? INSTANT.config : spec.config;
+      return instant(stack) ? INSTANT.config : spec.config;
     },
   } as TransitionSpec;
 }
@@ -108,76 +118,147 @@ function decidedLate(spec: TransitionSpec): TransitionSpec {
 type TabOptions = Pick<BottomTabNavigationOptions, 'sceneStyleInterpolator' | 'transitionSpec'>;
 type TabInterpolator = NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']>;
 
-/**
- * A page outside the tab bar ("Verwalten", its pages, the settings) is a tab of its own, not a
- * page in a stack: it slides by its place in the tab order, in from the right going forward, out
- * to the right going back (spec 0034, REQ-003).
- */
-const forPage: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    transform: [
-      {
-        translateX: current.progress.interpolate({
-          inputRange: [-1, 0, 1],
-          outputRange: ['-100%', '0%', '100%'],
-        }),
-      },
-    ],
-  },
-});
-/** The same page shown by a way back: in from the left from either side (spec 0082, REQ-004). */
-const forPageBack: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    transform: [
-      {
-        translateX: current.progress.interpolate({
-          inputRange: [-1, 0, 1],
-          outputRange: ['-100%', '0%', '-100%'],
-        }),
-      },
-    ],
-  },
-});
-/**
- * A tab of the tab bar stays still: it is shown at once, and a page slides in over it. On the web
- * the tab navigator keeps every tab opened before laid out (react-native-screens hides inactive
- * screens only on iOS and Android), all below the focused one at the same level; while a page
- * slid in, the one latest in the tab order showed through instead of the tab left behind ("Liste"
- * under "Verwalten" and the agent, Enrico 04.12.). A tab outside the change rests at exactly ±1,
- * the tab left behind and the one opened move in between: only those two are drawn.
- */
-const forStill: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    opacity: current.progress.interpolate({
-      inputRange: [-1, -0.9999, 0.9999, 1],
-      outputRange: [0, 1, 1, 0],
-      extrapolate: 'clamp',
-    }),
-  },
-});
+/** How the shown tab changed last (spec 0088): kept for the whole motion, whatever renders. */
+export interface TabMove {
+  /** The tab left; none after loading. */
+  from?: string;
+  /** The tab shown. */
+  to: string;
+  kind: 'cut' | 'push' | 'pop';
+}
+
+let move: TabMove | undefined;
+let lastPath: string | undefined;
 
 /**
- * The options of a tab on a phone on the web: `page` for one outside the tab bar, `shown` for the
- * tab the navigation shows now. Back from a recipe opened in the chat, the agent, later in the
- * tab order, came in from the right (Enrico 04.12.).
+ * The move to the tab `name` showing `path`, decided once when the shown tab changes (spec 0088,
+ * decision 1): a page that is no start page of the tab bar slides in over the page left, or out
+ * over the page it goes back to; between start pages it cuts. Call it on every render.
  */
-export function phoneTabOptions(reducedMotion: boolean, page: boolean, shown = false): TabOptions {
-  const spec = decidedLate(reducedMotion ? FADE : SLIDE);
+export function followTabs(name: string, path: string): TabMove {
+  if (move?.to !== name) {
+    const kind =
+      move === undefined
+        ? 'cut'
+        : pageTransition({ back: Date.now() < backUntil, from: lastPath, to: path });
+    if (kind === 'push') {
+      // The whole tab slides in with its page on top: its stack must not push it a second time
+      // (REQ-001, decision 3).
+      skipStackTransition();
+      // A window of the page left stays with it under the page coming (decision 4).
+      if (Platform.OS === 'web' && typeof document !== 'undefined' && move)
+        markPageLeaving(document.querySelector(`[data-testid="scene-${move.to}"]`));
+    }
+    move = { from: move?.to, to: name, kind };
+  }
+  lastPath = path;
+  return move;
+}
+
+/**
+ * On a way back the page shown slides out as a still copy (spec 0088, decision 2); taken before
+ * the router drops it. Nothing when iOS's own edge swipe animates already (spec 0082, AC-009).
+ */
+export function holdPageLeftBack(): void {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  if (!phoneWeb() || systemSwipeNavigation(edgeSwipe)) return;
+  holdPageCopy(document);
+}
+
+/** After the router showed the next page: the copy slides out for a way back between tabs. */
+export function settlePageLeftBack(shown: TabMove, reducedMotion: boolean): void {
+  const under =
+    typeof document === 'undefined'
+      ? null
+      : document.querySelector(`[data-testid="scene-${shown.to}"]`);
+  if (shown.kind === 'pop' && slidePageCopyOut({ reducedMotion, under })) return;
+  dropPageCopy();
+}
+
+const phoneWeb = () => typeof window !== 'undefined' && window.innerWidth < PHONE_MAX_WIDTH;
+
+/** A tab outside the change rests at exactly ±1 and is not drawn; see `forStill`. */
+const HIDDEN_AT_REST = {
+  inputRange: [-1, -0.9999, 0.9999, 1],
+  outputRange: [0, 1, 1, 0],
+  extrapolate: 'clamp' as const,
+};
+
+/**
+ * A tab stays still: it is shown at once, and a page slides in over it. On the web the tab
+ * navigator keeps every tab opened before laid out (react-native-screens hides inactive screens
+ * only on iOS and Android), all below the focused one at the same level; while a page slid in, the
+ * one latest in the tab order showed through instead of the tab left behind ("Liste" under
+ * "Verwalten" and the agent, Enrico 04.12.). A tab outside the change rests at exactly ±1, the tab
+ * left behind and the one opened move in between: only those two are drawn.
+ */
+const forStill: TabInterpolator = ({ current }) => ({
+  sceneStyle: { opacity: current.progress.interpolate(HIDDEN_AT_REST) },
+});
+/** The tab shown, as it is. */
+const forShown: TabInterpolator = () => ({ sceneStyle: {} });
+/** The page shown slides in from the right over the page left (REQ-001, REQ-002). */
+const forSlideIn: TabInterpolator = ({ current }) => ({
+  sceneStyle: {
+    transform: [
+      {
+        translateX: current.progress.interpolate({
+          inputRange: [-1, 0, 1],
+          outputRange: ['100%', '0%', '100%'],
+        }),
+      },
+    ],
+  },
+});
+/** With reduced motion it fades in over the page left, which stays (REQ-003, AC-009). */
+const forFadeIn: TabInterpolator = ({ current }) => ({
+  sceneStyle: {
+    opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
+  },
+});
+/**
+ * The page left under a page sliding in moves a third to the left, like iOS (REQ-002, U-26), and
+ * is drawn until the motion ends.
+ */
+const forParallaxOut: TabInterpolator = ({ current }) => ({
+  sceneStyle: {
+    opacity: current.progress.interpolate(HIDDEN_AT_REST),
+    transform: [
+      {
+        translateX: current.progress.interpolate({
+          inputRange: [-1, 0, 1],
+          outputRange: ['-30%', '0%', '-30%'],
+        }),
+      },
+    ],
+  },
+});
+/** The interpolator of the tab `name` in the move `shown` (spec 0088). */
+function tabInterpolator(name: string, shown: TabMove, reducedMotion: boolean): TabInterpolator {
+  if (name === shown.to) {
+    if (shown.kind === 'push') return reducedMotion ? forFadeIn : forSlideIn;
+    // A cut, or a way back (the copy of the page left moves it, `settlePageLeftBack`): drawn from
+    // the first frame. Hidden at its resting place there, the first frame of Safari's Back was
+    // empty: the tab left had already gone (spec 0088, AC-025, N-20).
+    return forShown;
+  }
+  if (name === shown.from && shown.kind === 'push')
+    return reducedMotion ? forStill : forParallaxOut;
+  return forStill;
+}
+
+/** The options of the tab `name` on a phone on the web, in the move `shown`. */
+export function phoneTabOptions(reducedMotion: boolean, name: string, shown: TabMove): TabOptions {
+  const spec = decidedLate(reducedMotion ? FADE : SLIDE, false);
   return {
     transitionSpec: spec as TabOptions['transitionSpec'],
-    sceneStyleInterpolator: !page
-      ? forStill
-      : reducedMotion
-        ? SceneStyleInterpolators.forFade
-        : shown && Date.now() < backUntil
-          ? forPageBack
-          : forPage,
+    sceneStyleInterpolator: tabInterpolator(name, shown, reducedMotion),
   };
 }
 
 /** The options of a phone's area stack on the web. */
 export function phoneStackOptions(reducedMotion: boolean): StackNavigationOptions {
-  const spec = decidedLate(reducedMotion ? FADE : SLIDE);
+  const spec = decidedLate(reducedMotion ? FADE : SLIDE, true);
   return {
     headerShown: false,
     // There is no header; 'float' only keeps the card a bounded box. With 'screen' a stack that

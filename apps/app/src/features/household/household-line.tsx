@@ -1,5 +1,5 @@
 import { Icon, Sheet, Stack, Text, keyboardFocusRing, useTheme } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { CreateHouseholdForm } from './household-forms';
@@ -13,9 +13,11 @@ import { HouseholdList } from './members-screen';
 export function HouseholdLine(props: { name: string }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  const anchor = useRef(null);
   return (
     <>
       <Pressable
+        ref={anchor}
         accessibilityRole="button"
         accessibilityLabel={`${props.name}, Haushalt wechseln`}
         onPress={() => setOpen(true)}
@@ -44,10 +46,15 @@ export function HouseholdLine(props: { name: string }) {
         onClose={() => setOpen(false)}
         title="Haushalt wechseln"
         testID="overview-household-sheet"
-        size="s"
+        // Grows with its content, so "Haushalt anlegen" shows whole (spec 0090, REQ-011).
+        size="m"
       >
         <Stack gap={16}>
-          <HouseholdList testIDPrefix="overview-household" onSwitched={() => setOpen(false)} />
+          <HouseholdList
+            testIDPrefix="overview-household"
+            onSwitched={() => setOpen(false)}
+            pageAnchor={anchor}
+          />
           <CreateHouseholdForm />
         </Stack>
       </Sheet>

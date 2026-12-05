@@ -46,6 +46,7 @@ import {
   TextField,
   toast,
   expandableA11y,
+  Unfold,
 } from '@housekeeping/ui';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -641,14 +642,14 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
                   {`Vorrat & Gewürze (${pantry.length})`}
                 </Text>
               </Pressable>
-              {showPantry ? (
+              <Unfold open={showPantry}>
                 <>
                   <Text variant="small" color="muted" style={{ marginBottom: 6 }}>
                     Hast du meist da. Antippen, wenn es doch mit soll.
                   </Text>
                   <List>{pantry.map(renderRow)}</List>
                 </>
-              ) : null}
+              </Unfold>
             </>
           ) : null}
         </View>

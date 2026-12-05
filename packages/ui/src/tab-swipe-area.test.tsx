@@ -1,18 +1,20 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useContext, useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { pointer } from '../test/setup';
+import { ViewTabs } from './choice';
 import { Button, Stars } from './controls';
 import { DragContext } from './drag-context';
 import type { DragController } from './drag-controller';
+import { InfiniteList } from './infinite-list';
 import { Text } from './primitives';
 import { SwipeArea } from './swipe-area';
-import { Screen, ScreenHeader } from './shell';
+import { PageScrollContext, Screen, ScreenHeader } from './shell';
 import { SwipeToRemove } from './swipe-row';
-import { TabSwipeArea } from './tab-swipe-area';
-import type { TabSwipe } from './tab-swipe';
+import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
+import { tabSwipe, type TabSwipe } from './tab-swipe';
 
 type LayoutNode = HTMLElement & {
   __reactLayoutHandler?: (event: {
@@ -173,10 +175,14 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
-  it('with reduced motion the tab changes at once', () => {
+  it('with reduced motion the tab changes once the content has dimmed (spec 0089, U-36)', () => {
+    vi.useFakeTimers();
     reducedMotion.value = true;
     const { onStep, content } = renderArea();
     drag(content, LEFT);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
     expect(onStep).toHaveBeenCalledWith(1);
   });
 
@@ -450,6 +456,16 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(neighbour()?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('spec 0089, AC-031, AC-029: with the neighbour beside it the area clips without becoming a scroller, so sticky heads keep their place', () => {
+    const { content } = renderPreview();
+    hold(content, HALF);
+    // The area around the moving content (the one with the responder).
+    let moving: HTMLElement | null = screen.getByRole('button', { name: 'Rezepte-Liste' });
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    const area = moving?.parentElement;
+    expect(area?.style.overflow).toBe('clip');
+  });
+
   it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {
     const onStep = vi.fn();
     const preview = vi.fn(() => <Text>Dezember</Text>);
@@ -667,9 +683,13 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
   it('AC-015: with reduced motion nothing slides, so no neighbour is drawn', () => {
     reducedMotion.value = true;
     const { preview, onStep, content } = renderPreview();
+    vi.useFakeTimers();
     hold(content, HALF);
     expect(preview).not.toHaveBeenCalled();
     mouse(content, 'mouseup', 105, 300);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
     expect(onStep).toHaveBeenCalledWith(1);
   });
 
@@ -695,9 +715,10 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
       }
       return false;
     };
-    // The header's size as the browser reports it to react-native-web's onLayout.
+    // The header's size as the browser reports it to react-native-web's onLayout (spec 0086: the
+    // whole of it is measured around bar and big part).
     const measureHeader = () => {
-      let node: HTMLElement | null = screen.getByText('Essen');
+      let node: HTMLElement | null = screen.getByTestId('screen-chrome');
       while (node && !(node as LayoutNode).__reactLayoutHandler) node = node.parentElement;
       act(() => {
         (node as LayoutNode).__reactLayoutHandler?.({
@@ -744,5 +765,374 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(screen.queryByText('Essen')).toBeNull();
     // Only one page of that name: the real one comes after the swipe.
     expect(screen.queryByTestId('restaurants-screen')).toBeNull();
+  });
+
+  describe('spec 0087: the search and filter row belongs to its view', () => {
+    // The size the browser reports to react-native-web's onLayout for the view around `text`.
+    const measure = (text: string, height: number) => {
+      let node: HTMLElement | null =
+        text === 'Erleben' ? screen.getByTestId('screen-chrome') : screen.getByText(text);
+      while (node && !(node as LayoutNode).__reactLayoutHandler) node = node.parentElement;
+      act(() => {
+        (node as LayoutNode).__reactLayoutHandler?.({
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+        });
+      });
+      return node!;
+    };
+    /** The nearest view around `text` that a style sets `prop` on, skipping `skip` of them. */
+    const styled = (text: string, prop: 'top' | 'paddingTop', skip = 0): string | undefined => {
+      let left = skip;
+      for (let node = screen.getByText(text).parentElement; node; node = node.parentElement) {
+        if (node.style[prop] && left-- === 0) return node.style[prop];
+      }
+      return undefined;
+    };
+    // Where the neighbour's list starts in its scroll area (the page's content has 8 px of its own).
+    const inset = (text: string) => styled(text, 'paddingTop', 1);
+    // A list that starts at its remembered place `y` and tells its page so (InfiniteList).
+    function Starts(props: { y: number }) {
+      const page = useContext(PageScrollContext);
+      useLayoutEffect(() => page?.onStart?.(props.y), [page, props.y]);
+      return <Text>Coccodrillo</Text>;
+    }
+    function renderErleben(options: {
+      neighbourToolbar?: boolean;
+      toolbarSwipes?: boolean;
+      neighbourStarts?: number;
+    }) {
+      const onStep = vi.fn();
+      const swipes = options.toolbarSwipes ?? true;
+      render(
+        <Screen
+          header={<ScreenHeader title="Erleben" />}
+          toolbar={<Text>Rezepte suchen</Text>}
+          toolbarSwipes={swipes}
+          tabSwipe={{
+            index: 0,
+            count: 2,
+            onStep,
+            preview: () => (
+              <Screen
+                header={<ScreenHeader title="Erleben" />}
+                toolbar={
+                  options.neighbourToolbar === false ? undefined : <Text>Restaurants suchen</Text>
+                }
+                toolbarSwipes={swipes}
+                scroll={options.neighbourStarts === undefined ? undefined : false}
+              >
+                {options.neighbourStarts === undefined ? (
+                  <Text>Coccodrillo</Text>
+                ) : (
+                  <Starts y={options.neighbourStarts} />
+                )}
+              </Screen>
+            ),
+          }}
+        >
+          <Text>Apfelkuchen</Text>
+        </Screen>,
+      );
+      measure('Erleben', 120);
+      measure('Rezepte suchen', 50);
+      return { onStep };
+    }
+
+    it('AC-001: held half way, the row slides with the list and the neighbour shows its own under the header', () => {
+      renderErleben({});
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      const next = neighbour()!;
+      expect(next.textContent).toContain('Restaurants suchen');
+      // The row moved with the list, by as much.
+      expect(shift(screen.getByText('Apfelkuchen'))).toBeLessThan(0);
+      expect(shift(screen.getByText('Rezepte suchen'))).toBe(
+        shift(screen.getByText('Apfelkuchen')),
+      );
+      expect(styled('Restaurants suchen', 'top')).toBe('120px');
+      // Its list starts below its own row: header 120 + row 50.
+      expect(inset('Coccodrillo')).toBe('170px');
+      measure('Restaurants suchen', 90);
+      expect(inset('Coccodrillo')).toBe('210px');
+    });
+
+    it('spec 0089, AC-023: a neighbour that starts at its remembered place shows its row slid away, as it will stand', () => {
+      renderErleben({ neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      const row = measure('Restaurants suchen', 90);
+      let moved: HTMLElement | null = row;
+      while (moved && !moved.style.transform) moved = moved.parentElement;
+      expect(moved?.style.transform).toBe('translateY(-90px)');
+    });
+
+    it('spec 0089, AC-023: the page that mounts anew for it starts where the neighbour showed its list', () => {
+      const { onStep } = renderErleben({ neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      measure('Restaurants suchen', 90);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      expect(onStep).toHaveBeenCalledWith(1);
+      expect(arrivingChrome()).toMatchObject({ toolbar: 90, start: 400 });
+    });
+
+    it('spec 0089, AC-024: a toolbar that stays (Haushalt) glides on release to where the target list starts', () => {
+      vi.useFakeTimers();
+      heldAnimations.on = true;
+      renderErleben({ toolbarSwipes: false, neighbourStarts: 400 });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      let toolbar: HTMLElement | null = screen.getByText('Rezepte suchen');
+      while (toolbar && !toolbar.style.transform) toolbar = toolbar.parentElement;
+      expect(toolbar?.style.transform).toBe('translateY(-50px)');
+    });
+
+    it('AC-003: a neighbour without a row (no entries yet) starts its list right below the header', () => {
+      renderErleben({ neighbourToolbar: false });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      expect(inset('Coccodrillo')).toBe('120px');
+    });
+
+    it('AC-004: the page arriving after the swipe starts with the height of the neighbour’s row', () => {
+      const { onStep } = renderErleben({});
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      measure('Restaurants suchen', 90);
+      mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+      expect(onStep).toHaveBeenCalledWith(1);
+      expect(arrivingChrome()).toEqual({ expanded: 120, narrow: undefined, toolbar: 90 });
+    });
+
+    it('spec 0071, AC-012: without `toolbarSwipes` (the overview) the row stays and the neighbour shows none', () => {
+      renderErleben({ toolbarSwipes: false });
+      hold(screen.getByText('Apfelkuchen'), HALF);
+      expect(shift(screen.getByText('Rezepte suchen'))).toBe(0);
+      expect(screen.queryByText('Restaurants suchen')).toBeNull();
+      expect(inset('Coccodrillo')).toBe('170px');
+    });
+  });
+});
+
+describe('spec 0089: the target is known when the finger lets go', () => {
+  function hold(target: Element, points: [number, number][]) {
+    const [first, ...rest] = points;
+    mouse(target, 'mousedown', first![0], first![1]);
+    for (const [x, y] of rest) mouse(target, 'mousemove', x, y);
+  }
+  const HALF: [number, number][] = [
+    [300, 300],
+    [280, 300],
+    [240, 300],
+    [190, 300],
+    [150, 300],
+    [105, 300],
+  ];
+  // A second finger that takes the gliding content and pushes it back to the right.
+  const BACK: [number, number][] = [
+    [105, 300],
+    [125, 300],
+    [165, 300],
+    [215, 300],
+    [260, 300],
+    [300, 300],
+  ];
+  function renderDays() {
+    const onStep = vi.fn();
+    const onCommit = vi.fn();
+    const preview = (step: number) => <Text>{step === 1 ? 'Danach' : 'Davor'}</Text>;
+    const days = (key: string) => (
+      <TabSwipeArea swipe={{ index: 1, count: 3, key, onStep, onCommit, preview }}>
+        <Text>{key}</Text>
+      </TabSwipeArea>
+    );
+    const view = render(days('Tag 1'));
+    return { ...view, onStep, onCommit, days };
+  }
+
+  it('AC-001: a released swipe names its target at once, before the content stands', () => {
+    heldAnimations.on = true;
+    const { onStep, onCommit } = renderDays();
+    hold(screen.getByText('Tag 1'), HALF);
+    expect(onCommit).not.toHaveBeenCalled();
+    mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(1);
+    expect(onStep).not.toHaveBeenCalled();
+    finishAnimations();
+    expect(onStep).toHaveBeenCalledWith(1);
+  });
+
+  it('AC-003: a swipe that springs back names no target', () => {
+    const { onCommit } = renderDays();
+    drag(screen.getByText('Tag 1'), [
+      [300, 300],
+      [285, 300],
+      [270, 300],
+    ]);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('AC-004: caught while gliding and swiped back, the first tab is the target again', () => {
+    heldAnimations.on = true;
+    const { onCommit, onStep, rerender, days } = renderDays();
+    hold(screen.getByText('Tag 1'), HALF);
+    mouse(screen.getByText('Tag 1'), 'mouseup', 105, 300);
+    expect(onCommit).toHaveBeenLastCalledWith(1);
+    hold(screen.getByText('Tag 1'), BACK);
+    expect(onStep).toHaveBeenCalledWith(1);
+    rerender(days('Tag 2'));
+    mouse(screen.getByText('Tag 2'), 'mouseup', 300, 300);
+    expect(onCommit).toHaveBeenLastCalledWith(-1);
+  });
+
+  it('the tab did not change after all: the target is taken back', () => {
+    vi.useFakeTimers();
+    const { onCommit } = renderDays();
+    drag(screen.getByText('Tag 1'), LEFT);
+    expect(onCommit).toHaveBeenLastCalledWith(1);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(0);
+  });
+
+  it('AC-021: with reduced motion the old content dims first, then the new tab is drawn dim and brightens', () => {
+    vi.useFakeTimers();
+    reducedMotion.value = true;
+    const { onStep, onCommit, rerender, days } = renderDays();
+    // As painted: the opacities of all views around the content multiplied.
+    const dim = () => {
+      let seen = 1;
+      for (let node = screen.queryByText(/^Tag/)?.parentElement; node; node = node.parentElement) {
+        if (node.style.opacity) seen *= Number(node.style.opacity);
+      }
+      return seen;
+    };
+    drag(screen.getByText('Tag 1'), LEFT);
+    expect(onCommit).toHaveBeenCalledWith(1);
+    expect(onStep).not.toHaveBeenCalled();
+    expect(dim()).toBe(0.35);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(onStep).toHaveBeenCalledWith(1);
+    rerender(days('Tag 2'));
+    // Drawn at the dim, never empty, and brightening a frame later.
+    expect(dim()).toBe(0.35);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(dim()).toBe(1);
+  });
+
+  it('AC-026 (N-02): swiped on and tapped back, the view tabs mark the shown tab', () => {
+    heldAnimations.on = true;
+    const options = [
+      { value: 'rezepte', label: 'Rezepte' },
+      { value: 'restaurants', label: 'Restaurants' },
+    ] as const;
+    const page = (value: 'rezepte' | 'restaurants') => (
+      <Screen
+        header={<ScreenHeader title="Erleben" />}
+        tabs={
+          <ViewTabs
+            options={[...options]}
+            value={value}
+            onChange={() => undefined}
+            label="Ansicht"
+            testID="tabs"
+          />
+        }
+        tabSwipe={tabSwipe(
+          [...options],
+          value,
+          () => undefined,
+          () => (
+            <Text>Coccodrillo</Text>
+          ),
+        )}
+      >
+        <Text>{value}</Text>
+      </Screen>
+    );
+    const marked = (value: string) =>
+      within(screen.getByTestId(`tabs-${value}`)).queryByTestId('tabs-line') !== null;
+    const { rerender } = render(page('rezepte'));
+    hold(screen.getByText('rezepte'), HALF);
+    mouse(screen.getByText('rezepte'), 'mouseup', 105, 300);
+    finishAnimations();
+    rerender(page('restaurants'));
+    rerender(page('rezepte'));
+    expect(marked('rezepte')).toBe(true);
+    expect(marked('restaurants')).toBe(false);
+  });
+
+  it('AC-008: the view tabs of a page mark the target when the finger lets go', () => {
+    heldAnimations.on = true;
+    const options = [
+      { value: 'rezepte', label: 'Rezepte' },
+      { value: 'restaurants', label: 'Restaurants' },
+    ] as const;
+    const onChange = vi.fn();
+    render(
+      <Screen
+        header={<ScreenHeader title="Erleben" />}
+        tabs={
+          <ViewTabs
+            options={[...options]}
+            value="rezepte"
+            onChange={onChange}
+            label="Ansicht"
+            testID="tabs"
+          />
+        }
+        tabSwipe={tabSwipe([...options], 'rezepte', onChange, () => (
+          <Text>Coccodrillo</Text>
+        ))}
+      >
+        <Text>Apfelkuchen</Text>
+      </Screen>,
+    );
+    const marked = (value: string) =>
+      within(screen.getByTestId(`tabs-${value}`)).queryByTestId('tabs-line') !== null;
+    expect(marked('rezepte')).toBe(true);
+    hold(screen.getByText('Apfelkuchen'), HALF);
+    expect(marked('restaurants')).toBe(false);
+    mouse(screen.getByText('Apfelkuchen'), 'mouseup', 105, 300);
+    expect(marked('restaurants')).toBe(true);
+    expect(marked('rezepte')).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    finishAnimations();
+    expect(onChange).toHaveBeenCalledWith('restaurants');
+  });
+
+  it('AC-015 (Enrico, 05.12.): a list reached by a swipe stands at its remembered place from its first frame', () => {
+    const list = () => (
+      <InfiniteList
+        testID="list"
+        data={Array.from({ length: 60 }, (_, index) => ({ id: `r${index}` }))}
+        keyExtractor={(row) => row.id}
+        renderItem={(row) => <Text>{row.id}</Text>}
+        restoreKey="spec-0089-rezepte"
+      />
+    );
+    const first = render(list());
+    const scroller = screen.getByTestId('list');
+    scroller.scrollTop = 500;
+    act(() => {
+      fireEvent.scroll(scroller);
+    });
+    first.unmount();
+
+    const onStep = vi.fn();
+    const area = (tab: string, content: ReactNode) => (
+      <TabSwipeArea swipe={{ index: tab === 'restaurants' ? 1 : 0, count: 2, key: tab, onStep }}>
+        {content}
+      </TabSwipeArea>
+    );
+    const { rerender } = render(area('restaurants', <Text>Coccodrillo</Text>));
+    drag(screen.getByText('Coccodrillo'), RIGHT);
+    expect(onStep).toHaveBeenCalledWith(-1);
+    rerender(area('rezepte', list()));
+    expect(screen.getByTestId('list').scrollTop).toBe(500);
   });
 });
