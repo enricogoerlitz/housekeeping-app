@@ -1,4 +1,11 @@
-import { createContext, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 
 /**
@@ -49,9 +56,20 @@ function createArrival(): Arrival {
   };
 }
 
-/** One per page: lives as long as the page. */
-export function useArrival(): Arrival {
+/**
+ * One per page: lives as long as the page. `shown` is the tab the page shows: once another one
+ * shows, a named target is done (it arrived, or a tap went elsewhere) and is forgotten, before the
+ * frame is painted. Kept, it named the old target again when the page came back to where the swipe
+ * began (spec 0089, N-02).
+ */
+export function useArrival(shown: string): Arrival {
   const [arrival] = useState(createArrival);
+  const last = useRef(shown);
+  useLayoutEffect(() => {
+    if (last.current === shown) return;
+    last.current = shown;
+    if (arrival.get() !== undefined) arrival.set(shown, undefined);
+  }, [arrival, shown]);
   return arrival;
 }
 
@@ -59,7 +77,7 @@ export function useArrival(): Arrival {
  * The tab to name: the target of a swipe that left `shown`, else `shown`. A target named for
  * another shown tab counts no more, so the new tab and a stale target never meet.
  */
-function useArriving(arrival: Arrival, shown: string): string {
+export function useArriving(arrival: Arrival, shown: string): string {
   const current = useSyncExternalStore(arrival.subscribe, arrival.get, arrival.get);
   return current && current.from === shown ? current.to : shown;
 }

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { PanResponder, Platform, View } from 'react-native';
+import { PanResponder, Platform, View, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -46,9 +46,21 @@ const ARRIVE_SHARE = 0.3;
 const FADE_MS = 150;
 // Spec 0089, REQ-009: with reduced motion the old content fades out, the new one in, visibly over
 // several frames (a steep ease-out looked like a cut).
-const DISSOLVE_OUT_MS = 100;
-const DISSOLVE_IN_MS = 200;
-const DISSOLVE = { easing: Easing.bezier(0.4, 0, 0.2, 1), reduceMotion: ReduceMotion.Never };
+// Round 2 (U-36): the old content dims, never to nothing, and the new one comes in at that dim and
+// brightens. A CSS transition draws both: an animation started right after the new tab was drawn
+// counted the time of drawing as passed and ended in its first frame.
+const DISSOLVE_OUT_MS = 120;
+const DISSOLVE_IN_MS = 220;
+const DISSOLVE_DIP = 0.35;
+const dissolve = (dim: boolean) =>
+  (Platform.OS === 'web'
+    ? {
+        opacity: dim ? DISSOLVE_DIP : 1,
+        transitionProperty: 'opacity',
+        transitionDuration: `${dim ? DISSOLVE_OUT_MS : DISSOLVE_IN_MS}ms`,
+        transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      }
+    : { opacity: dim ? DISSOLVE_DIP : 1 }) as ViewStyle;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const SETTLE = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.Never };
 const TIMING = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
@@ -56,6 +68,10 @@ const TIMING = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 // go, with its speed, and stops at the edge without overshoot.
 const CARRY = { ...SETTLE, overshootClamping: true };
 const NO_FRAME: TabPreviewFrame = { top: 0, inset: 0 };
+// Spec 0089, REQ-012: `hidden` makes the area a scroll container of its own, and the sticky heads
+// inside (the calendar's weekdays and day heads) jumped to stick to it while a neighbour showed.
+// `clip` cuts off the same without being one; React Native's types do not name it.
+const CLIP = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
 
 /** The test id of the neighbour `step` tabs away: "prev" and "next" right beside the content. */
 const paneName = (step: number): string =>
@@ -271,12 +287,17 @@ export function TabSwipeArea(props: {
     waiting?: -1 | 1;
     held?: { dx: number; vx: number };
     ahead: number;
+    /** Reduced motion: until the content has dimmed (U-36). */
+    dimming?: ReturnType<typeof setTimeout>;
   }>(() => ({ ahead: 0 }));
   // From a swipe's release until its tab shows, the content takes no touch: a finger landing on
   // it would keep the content's node as the touch's target, and once the new tab replaces that
   // node the browser sends the rest of the touch outside the document, so its release is lost.
   // The area under it stays and takes the finger instead.
   const [passing, setPassing] = useState(false);
+  // Reduced motion: the content dims from the release until the new tab brightens (U-36).
+  const [dimmed, setDimmed] = useState(false);
+  useEffect(() => () => clearTimeout(glide.dimming), [glide]);
   const [passingShown, setPassingShown] = useState(shown);
   if (passingShown !== shown) {
     setPassingShown(shown);
@@ -311,6 +332,7 @@ export function TabSwipeArea(props: {
     springBack.current = setTimeout(() => {
       setPassing(false);
       if (shownNow.current !== before) return;
+      setDimmed(false);
       arriving = undefined;
       swiped.current = false;
       commit(0);
@@ -348,6 +370,7 @@ export function TabSwipeArea(props: {
     const take = (dx: number) => {
       const carrying = glide.carrying;
       glide.carrying = undefined;
+      clearTimeout(glide.dimming);
       carryTo.set(null);
       cancelAnimation(offset);
       cancelAnimation(opacity);
@@ -383,11 +406,9 @@ export function TabSwipeArea(props: {
         // and fades in (spec 0089, REQ-009). A finger meanwhile counts the tab at once (`take`).
         commit(direction);
         glide.carrying = direction;
-        opacity.set(
-          withTiming(0, { ...DISSOLVE, duration: DISSOLVE_OUT_MS }, (finished) => {
-            if (finished) scheduleOnRN(glided, direction);
-          }),
-        );
+        setDimmed(true);
+        clearTimeout(glide.dimming);
+        glide.dimming = setTimeout(() => glided(direction), DISSOLVE_OUT_MS);
         return;
       }
       let target: number;
@@ -550,9 +571,13 @@ export function TabSwipeArea(props: {
     }
     if (reduced) {
       offset.set(0);
-      opacity.set(0);
-      opacity.set(withTiming(1, { ...DISSOLVE, duration: DISSOLVE_IN_MS }));
-      return;
+      opacity.set(1);
+      // Dimmed since the release; two frames on the new tab was drawn and painted dim, now it
+      // brightens.
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setDimmed(false));
+      });
+      return () => cancelAnimationFrame(frame);
     }
     offset.set(pending.step * width.get() * ARRIVE_SHARE);
     opacity.set(0);
@@ -604,7 +629,10 @@ export function TabSwipeArea(props: {
     // the content was, on the neighbour gliding in, which takes no touch (Nachtrag 04.12.2026).
     <View
       {...responder.handlers}
-      style={{ flex: 1, overflow: showing ? 'hidden' : undefined, marginHorizontal: -gutter }}
+      style={[
+        { flex: 1, overflow: showing ? CLIP : undefined, marginHorizontal: -gutter },
+        reduced ? dissolve(dimmed) : null,
+      ]}
     >
       <Animated.View
         pointerEvents={passing ? 'none' : undefined}

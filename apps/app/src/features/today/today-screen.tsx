@@ -111,7 +111,7 @@ export function TodayScreen() {
 
   // Spec 0089, REQ-001: a swipe names the day it goes to when the finger lets go; title, "Heute",
   // range and the mark in the Tagesleiste show it at once, the day's content once it stands.
-  const arrival = useArrival();
+  const arrival = useArrival(shown);
   const nav = (
     <Arriving arrival={arrival} shown={shown}>
       {(day) => (
@@ -165,8 +165,9 @@ export function TodayScreen() {
       )}
     </Arriving>
   );
-  // After a swipe on the Tagesleiste the day's content fades in instead of a hard cut (REQ-002).
-  const [stripSwiped, setStripSwiped] = useState<ISODate>();
+  // A swipe on the Tagesleiste dims the day from its release and brings the new one in through
+  // that dim (REQ-002); only that swipe, never a day swipe or a tap later (N-03).
+  const stripArrival = useArrival(shown);
 
   const strip = (day: ISODate) => (
     <DayStrip
@@ -189,13 +190,12 @@ export function TodayScreen() {
           index: 1,
           count: 3,
           key: overviewSection(shown, today).from,
-          onStep: (steps) => {
-            const next = shiftOverview(shown, steps);
-            setStripSwiped(next);
-            show(next);
+          onStep: (steps) => show(shiftOverview(shown, steps)),
+          onCommit: (steps) => {
+            const next = steps === 0 ? undefined : shiftOverview(shown, steps);
+            arrival.set(shown, next);
+            stripArrival.set(shown, next);
           },
-          onCommit: (steps) =>
-            arrival.set(shown, steps === 0 ? undefined : shiftOverview(shown, steps)),
           preview: (steps) => strip(shiftOverview(shown, steps)),
         }}
       >
@@ -282,7 +282,7 @@ export function TodayScreen() {
           </Row>
         )}
         {isPhone ? null : dayStrip}
-        <SwapFade swapKey={shown} fade={stripSwiped === shown}>
+        <SwapFade swapKey={shown} arrival={stripArrival}>
           {prep}
           <TodayTrips shown={shown} />
           {meals}

@@ -345,6 +345,9 @@ export function Screen(props: ScreenProps) {
   // the content's place, which the view tabs' line follows with the finger.
   const swipeKey = props.tabSwipe ? (props.tabSwipe.key ?? props.tabSwipe.index) : undefined;
   const [committed, setCommitted] = useState<{ key: unknown; step: number }>();
+  // Once another tab shows, the target is done; kept, it marked the old target again when the page
+  // came back to where the swipe began (N-02).
+  if (committed && committed.key !== swipeKey) setCommitted(undefined);
   const ahead = committed && committed.key === swipeKey ? committed.step : 0;
   const swipeOffset = useSharedValue(0);
   const swipeWidth = useSharedValue(windowWidth);

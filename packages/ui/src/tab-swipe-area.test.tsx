@@ -175,10 +175,14 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
-  it('with reduced motion the tab changes at once', () => {
+  it('with reduced motion the tab changes once the content has dimmed (spec 0089, U-36)', () => {
+    vi.useFakeTimers();
     reducedMotion.value = true;
     const { onStep, content } = renderArea();
     drag(content, LEFT);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
     expect(onStep).toHaveBeenCalledWith(1);
   });
 
@@ -452,6 +456,16 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(neighbour()?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('spec 0089, AC-031, AC-029: with the neighbour beside it the area clips without becoming a scroller, so sticky heads keep their place', () => {
+    const { content } = renderPreview();
+    hold(content, HALF);
+    // The area around the moving content (the one with the responder).
+    let moving: HTMLElement | null = screen.getByRole('button', { name: 'Rezepte-Liste' });
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    const area = moving?.parentElement;
+    expect(area?.style.overflow).toBe('clip');
+  });
+
   it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {
     const onStep = vi.fn();
     const preview = vi.fn(() => <Text>Dezember</Text>);
@@ -669,9 +683,13 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
   it('AC-015: with reduced motion nothing slides, so no neighbour is drawn', () => {
     reducedMotion.value = true;
     const { preview, onStep, content } = renderPreview();
+    vi.useFakeTimers();
     hold(content, HALF);
     expect(preview).not.toHaveBeenCalled();
     mouse(content, 'mouseup', 105, 300);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
     expect(onStep).toHaveBeenCalledWith(1);
   });
 
@@ -977,15 +995,75 @@ describe('spec 0089: the target is known when the finger lets go', () => {
     expect(onCommit).toHaveBeenLastCalledWith(0);
   });
 
-  it('AC-021: with reduced motion the old content fades out first, then the new tab is drawn', () => {
+  it('AC-021: with reduced motion the old content dims first, then the new tab is drawn dim and brightens', () => {
+    vi.useFakeTimers();
     reducedMotion.value = true;
-    heldAnimations.on = true;
-    const { onStep, onCommit } = renderDays();
+    const { onStep, onCommit, rerender, days } = renderDays();
+    // As painted: the opacities of all views around the content multiplied.
+    const dim = () => {
+      let seen = 1;
+      for (let node = screen.queryByText(/^Tag/)?.parentElement; node; node = node.parentElement) {
+        if (node.style.opacity) seen *= Number(node.style.opacity);
+      }
+      return seen;
+    };
     drag(screen.getByText('Tag 1'), LEFT);
     expect(onCommit).toHaveBeenCalledWith(1);
     expect(onStep).not.toHaveBeenCalled();
-    finishAnimations();
+    expect(dim()).toBe(0.35);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
     expect(onStep).toHaveBeenCalledWith(1);
+    rerender(days('Tag 2'));
+    // Drawn at the dim, never empty, and brightening a frame later.
+    expect(dim()).toBe(0.35);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(dim()).toBe(1);
+  });
+
+  it('AC-026 (N-02): swiped on and tapped back, the view tabs mark the shown tab', () => {
+    heldAnimations.on = true;
+    const options = [
+      { value: 'rezepte', label: 'Rezepte' },
+      { value: 'restaurants', label: 'Restaurants' },
+    ] as const;
+    const page = (value: 'rezepte' | 'restaurants') => (
+      <Screen
+        header={<ScreenHeader title="Erleben" />}
+        tabs={
+          <ViewTabs
+            options={[...options]}
+            value={value}
+            onChange={() => undefined}
+            label="Ansicht"
+            testID="tabs"
+          />
+        }
+        tabSwipe={tabSwipe(
+          [...options],
+          value,
+          () => undefined,
+          () => (
+            <Text>Coccodrillo</Text>
+          ),
+        )}
+      >
+        <Text>{value}</Text>
+      </Screen>
+    );
+    const marked = (value: string) =>
+      within(screen.getByTestId(`tabs-${value}`)).queryByTestId('tabs-line') !== null;
+    const { rerender } = render(page('rezepte'));
+    hold(screen.getByText('rezepte'), HALF);
+    mouse(screen.getByText('rezepte'), 'mouseup', 105, 300);
+    finishAnimations();
+    rerender(page('restaurants'));
+    rerender(page('rezepte'));
+    expect(marked('rezepte')).toBe(true);
+    expect(marked('restaurants')).toBe(false);
   });
 
   it('AC-008: the view tabs of a page mark the target when the finger lets go', () => {

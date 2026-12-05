@@ -278,11 +278,13 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
   );
 }
 
-/** Scrolls without the smooth glide a scroll area of react-native-web may have. */
+/**
+ * Scrolls at once. Not `scrollTo`: react-native-web gives a scroll view's element its own
+ * `scrollTo({ x, y, animated })`, which reads `{ top }` as "to 0, animated".
+ */
 function scrollInstantly(node: unknown, top: number): void {
   if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
-  node.scrollTo?.({ top, behavior: 'instant' });
-  if (node.scrollTop !== top) node.scrollTop = top;
+  node.scrollTop = top;
 }
 
 const CELL: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 };
