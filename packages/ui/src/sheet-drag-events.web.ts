@@ -86,6 +86,9 @@ export function useSheetDrag(
         const scrollTop = content instanceof HTMLElement ? content.scrollTop : 0;
         gesture.phase = sheetDragClaim({ from: gesture.from, dx, dy, scrollTop });
         if (gesture.phase !== 'drag') return;
+        // A row pressed where the finger set down lets go of its grey (spec 0090, AC-023):
+        // react-native-web's responder system ends a press when what holds it scrolls.
+        panel.dispatchEvent(new Event('scroll'));
         start();
       }
       event.preventDefault();

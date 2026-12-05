@@ -166,6 +166,8 @@ function Cooking(props: {
   const stepPart = step ? (
     <SwipeArea
       onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
+      // Before the first and after the last step the page only gives a little (spec 0090).
+      canSwipe={(direction) => index + direction >= 0 && index + direction < steps.length}
       testID="cook-step-swipe"
     >
       <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>

@@ -44,7 +44,8 @@ export function HouseholdLine(props: { name: string }) {
         onClose={() => setOpen(false)}
         title="Haushalt wechseln"
         testID="overview-household-sheet"
-        size="s"
+        // Grows with its content, so "Haushalt anlegen" shows whole (spec 0090, REQ-011).
+        size="m"
       >
         <Stack gap={16}>
           <HouseholdList testIDPrefix="overview-household" onSwitched={() => setOpen(false)} />

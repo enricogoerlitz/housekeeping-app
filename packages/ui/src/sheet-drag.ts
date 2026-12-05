@@ -73,6 +73,36 @@ export function releaseVelocity(samples: readonly DragSample[]): number {
   return (last.y - first.y) / (last.t - first.t);
 }
 
+/** Shortest and longest flight of a window dragged away (spec 0090, decision 2). */
+const AWAY_MIN_MS = 220;
+const AWAY_MAX_MS = 350;
+/** A flight that starts this much faster than its average speed slows down naturally. */
+const AWAY_START_SHARE = 1.4;
+
+/**
+ * The flight of a window let go at `velocity` (px/ms, down positive) with `remaining` px out of
+ * sight (spec 0090, REQ-003): its length, and its curve as `cubic-bezier(x1, y1, 0.6, 1)` that
+ * starts at the finger's speed, so nothing jumps as the finger lets go.
+ */
+export function dragAway(
+  input: { remaining: number; velocity: number },
+  /** Shortest and longest flight in ms; a page swiped away (SwipeArea) flies shorter. */
+  bounds: { min: number; max: number } = { min: AWAY_MIN_MS, max: AWAY_MAX_MS },
+): {
+  duration: number;
+  x1: number;
+  y1: number;
+} {
+  const remaining = Math.max(0, input.remaining);
+  const velocity = Math.max(0, input.velocity);
+  const ms = velocity > 0 ? (AWAY_START_SHARE * remaining) / velocity : bounds.max;
+  const duration = Math.round(Math.min(bounds.max, Math.max(bounds.min, ms)));
+  // The curve's start, in shares of the way per share of the time.
+  const slope = remaining > 0 && velocity > 0 ? (velocity * duration) / remaining : 1;
+  const x1 = slope > 1 / 0.3 ? 1 / slope : 0.3;
+  return { duration, x1, y1: Math.min(1, x1 * slope) };
+}
+
 /**
  * The theme's raised shadow falling upwards, for a window that rises from the bottom edge
  * (decision 2): only the vertical offsets turn round.

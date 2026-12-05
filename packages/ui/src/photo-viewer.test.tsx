@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { glides } from '../test/mocks/glide';
+import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
 import { PhotoViewer, ViewerPhoto } from './photo-viewer';
 import { Text } from './primitives';
 import { ThemeProvider } from './theme-context';
@@ -43,7 +45,7 @@ describe('PhotoViewer (spec 0036, REQ-009)', () => {
         </ThemeProvider>,
       );
       const dark = getTheme('markthalle', 'dark').colors;
-      expect(screen.getByTestId('viewer').style.backgroundColor).toBe(rgb(dark.bg));
+      expect(screen.getByTestId('viewer-backdrop').style.backgroundColor).toBe(rgb(dark.bg));
       const close = screen.getByRole('button', { name: 'Schließen' });
       expect(close.querySelector('svg')?.getAttribute('stroke')).toBe(dark.text);
     },
@@ -139,5 +141,77 @@ describe('PhotoViewer with pages: the photo and the videos (spec 0056, REQ-003)'
     expect(screen.getByLabelText('Mango-Curry')).toBeTruthy();
     expect(screen.queryByTestId('viewer-pages-dots')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Nächstes' })).toBeNull();
+  });
+});
+
+describe('PhotoViewer coming and going (spec 0090, REQ-006)', () => {
+  afterEach(() => {
+    heldAnimations.on = false;
+    heldAnimations.pending.length = 0;
+  });
+
+  let stamp = 1000;
+  function mouse(target: Element, type: 'mousedown' | 'mousemove' | 'mouseup', y: number) {
+    stamp += 40;
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: 200,
+      clientY: y,
+      button: 0,
+      buttons: type === 'mouseup' ? 0 : 1,
+    });
+    Object.defineProperty(event, 'timeStamp', { value: stamp });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  }
+
+  function open(onClose = vi.fn()) {
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: 800,
+    });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    glides.length = 0;
+    render(
+      <PhotoViewer
+        sources={[{ uri: 'blob:amrit' }]}
+        alt="AMRIT"
+        closeLabel="Schließen"
+        onClose={onClose}
+        testID="viewer"
+      />,
+    );
+    return onClose;
+  }
+  const backdrop = () => screen.getByTestId('viewer-backdrop');
+
+  it('AC-012: the dark stage fades in over 200 ms of frames', () => {
+    open();
+    expect(glides).toContainEqual({ duration: 200 });
+    expect(backdrop().style.opacity).toBe('1');
+  });
+
+  it('AC-013: ✕ fades it out first, then it closes', () => {
+    const onClose = open();
+    heldAnimations.on = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => finishAnimations());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-014: pulled down a quarter of the height, the stage is clearly see-through', () => {
+    open();
+    const photo = screen.getByLabelText('AMRIT');
+    mouse(photo, 'mousedown', 100);
+    mouse(photo, 'mousemove', 120);
+    mouse(photo, 'mousemove', 200);
+    mouse(photo, 'mousemove', 300);
+    expect(Number(backdrop().style.opacity)).toBeLessThanOrEqual(0.8);
+    mouse(photo, 'mouseup', 300);
   });
 });
