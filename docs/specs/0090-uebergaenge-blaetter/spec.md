@@ -6,7 +6,8 @@ datum: 2026-12-05
 # 0090 — Übergänge: Blätter, Dialoge, Toasts
 
 **Quelle:** UX-Review „Übergänge auf dem iPhone“ vom 05.12.2026 (`tmp/ux-review/REVIEW.md`),
-Befunde U-06, U-07, U-16, U-21, U-22, U-30, U-31, U-32, U-33, U-37, U-40, U-43. Enrico hat die
+Befunde U-06, U-07, U-16, U-21, U-22, U-30, U-31, U-32, U-33, U-37, U-40, U-43, dazu U-27 (aus Spec 0091
+übernommen, dort Entscheidung 7). Enrico hat die
 Behebung freigegeben: „ein richtig schönes und angenehmes Verhalten“ – Blätter gleiten hinein und
 hinaus, nichts schnappt in einem Bild weg, nichts springt. **Kritischer Pfad:** nein.
 
@@ -23,8 +24,8 @@ folgt beim Wischen dem Finger.
 
 - Das Öffnen der Blätter (250 ms), das Ziehen mit dem Finger und das Zurückfedern bleiben, wie sie
   sind („Fühlt sich schon gut an“).
-- Wie ein Blatt sich verhält, während die Tastatur kommt oder offen ist (U-05, U-09, U-27), gehört
-  Spec 0091. Hier geht es nur ums Schließen, Wegziehen und das Schließen der Tastatur im Blatt.
+- Wie ein Blatt sich verhält, während die Tastatur kommt oder offen ist (U-05, U-09), gehört
+  Spec 0091; nur die Einfahrt selbst (U-27) gehört hierher. Hier geht es nur ums Schließen, Wegziehen und das Schließen der Tastatur im Blatt.
 - Keine Abdunklung hinter Blättern (U-51 bleibt bewusst so, Spec 0033), kein Übernehmen des Ziehens
   aus gescrolltem Inhalt (U-50).
 - Desktop: Dialoge bleiben mittig, blenden ein und aus wie bisher; nur die Ausblendkurve wird ruhiger.
@@ -124,6 +125,13 @@ dem Finger folgt weiter 1:1. Quelle: U-06 bis U-33, DESIGN.md. Offline: offline 
 
 - AC-024: Angenommen „Bewegung reduzieren“ ist an · Wenn ich ein Blatt schließe · Dann bleibt es an seinem Platz und blendet über mindestens 4 Bilder aus
 
+**REQ-014 — Blatt und Tastatur kommen zusammen.** Ein Blatt, das im Tipp mit Autofokus öffnet
+(Kalender „Hinzufügen“, „Neu“ › Rezept), gleitet sichtbar mit der Tastatur herein, statt nach ihr
+fast fertig zu erscheinen; die Einfahrt läuft im Compositor, den iOS beim Bringen der Tastatur
+nicht anhält. Quelle: U-27 (Spec 0091, Entscheidung 7). Offline: offline vollständig.
+
+- AC-025: Angenommen Handy, Kalender › „Hinzufügen“ · Wenn die Tastatur hochfährt · Dann gleitet das Blatt in mindestens 4 Bildern von unten an seinen Platz, während die Tastatur noch steigt
+
 ## Entscheidungen
 
 1. Ausfahren mit `cubic-bezier(0.4, 0, 0.2, 1)` in 300 ms statt der stark vorn geladenen
@@ -146,9 +154,12 @@ dem Finger folgt weiter 1:1. Quelle: U-06 bis U-33, DESIGN.md. Offline: offline 
 8. Die CSS-Gleitübergänge von Tastaturabstand und Fensterhöhe (Spec 0044) gelten nur, solange die
    Tastatur offen ist; geht sie, gleitet die Oberkante des Fensters in Bildern an ihren Platz (U-30).
    Wie das Fenster auf die kommende Tastatur reagiert, bleibt Spec 0091.
-9. OFFEN: Aufklappendes im Blatt („Anderes Datum …“, ⓘ-Text) erscheint weiter in einem Bild; nur
-   die Blatthöhe gleitet (U-31 teilweise). Die Übersicht tauscht nach dem Haushaltswechsel ohne
-   Überblendung, aber erst nach dem Blatt (U-37 teilweise).
+9. Die Einfahrt eines Blatts am Handy (Web) läuft als Web Animation (`element.animate`, Compositor);
+   mit dem Finger gefangen oder während der Einfahrt geschlossen, übernimmt das Blatt von der
+   gesehenen Stelle. Schließen, Ziehen und Desktop bleiben in Reanimated bzw. `glide.ts`.
+10. OFFEN: Aufklappendes im Blatt („Anderes Datum …“, ⓘ-Text) erscheint weiter in einem Bild; nur
+    die Blatthöhe gleitet (U-31 teilweise). Die Übersicht tauscht nach dem Haushaltswechsel ohne
+    Überblendung, aber erst nach dem Blatt (U-37 teilweise).
 
 ## Daten
 
@@ -186,3 +197,6 @@ Entfällt: nur Darstellung.
   Toast, Bildansicht, Tagesfenster-Wischen, Schritt „Bereich“, „Bearbeiten ›“; dunkel und
   „Bewegung reduzieren“ (Blatt blendet am Platz aus). Desktop 1440 × 900 hell und dunkel:
   Dialog mittig, Deckkraft nach 106 ms 0,51, nach 300 ms weg.
+- U-27 (nach Merge von 0091): Kalender „Hinzufügen“ im Simulator, Blatt steigt über rund 6 Bilder
+  mit der Tastatur (`tmp/0090/after-u27b.mp4`; ein erster Versuch zeigte ein 250-ms-Einfrieren des
+  ganzen Simulators). Unit-Tests AC-025 rot, dann grün.

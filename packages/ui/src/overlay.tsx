@@ -179,6 +179,7 @@ export function afterSheetLeaves(then: () => void): void {
 /** How long a window opened by the tap's keyboard waits for it (spec 0044, AC-024). */
 const KEYBOARD_WAIT_MS = 400;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_OUT_CSS = 'cubic-bezier(0.23, 1, 0.32, 1)';
 // Spec 0033, decision 1: after a drag the window springs back with a little give, or leaves at the
 // finger's speed.
 const SNAP_BACK = { duration: 300, dampingRatio: 0.8 } as const;
@@ -248,9 +249,54 @@ export function Sheet(props: SheetProps) {
   // Dragged away, its own flight takes it out; the closing glide does not move it twice (U-07).
   const flight = useRef<(SheetFlight & { stop: () => void }) | null>(null);
   const closeMs = isPhone ? CLOSE_MS : DIALOG_CLOSE_MS;
+  // U-27: on the web a phone window slides in by Web Animations, which run on the compositor:
+  // iOS stalls the page while it brings up the keyboard, and a slide driven by JavaScript stood
+  // still meanwhile, so the keyboard came first and the window after it. Caught by a finger or
+  // closed while it slides, the window takes over from where it is seen.
+  const entrance = useRef<Animation | null>(null);
+  const endEntrance = () => {
+    const running = entrance.current;
+    entrance.current = null;
+    if (!running) return;
+    const node = panel.current as unknown;
+    if (
+      typeof HTMLElement !== 'undefined' &&
+      node instanceof HTMLElement &&
+      typeof DOMMatrixReadOnly !== 'undefined'
+    ) {
+      const seen = new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+      const height = travel.get();
+      progress.set(height > 0 ? Math.min(1, Math.max(0, 1 - seen / height)) : 1);
+      node.style.transform = `translateY(${seen}px)`;
+    }
+    running.cancel();
+  };
   useEffect(() => {
     if (props.visible) {
       if (!started) return undefined;
+      const node = panel.current as unknown;
+      if (
+        slide &&
+        typeof HTMLElement !== 'undefined' &&
+        node instanceof HTMLElement &&
+        typeof node.animate === 'function'
+      ) {
+        cancelAnimation(progress);
+        const height = node.offsetHeight || travel.get();
+        // Opened again while leaving: from where it is.
+        const from = (1 - progress.get()) * height;
+        travel.set(height);
+        progress.set(1);
+        const slideIn = node.animate(
+          [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0px)' }],
+          { duration: OPEN_MS, easing: EASE_OUT_CSS },
+        );
+        entrance.current = slideIn;
+        slideIn.onfinish = () => {
+          if (entrance.current === slideIn) entrance.current = null;
+        };
+        return endEntrance;
+      }
       progress.set(
         withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
       );
@@ -267,7 +313,8 @@ export function Sheet(props: SheetProps) {
       onFrame: (share) => progress.set(from * (1 - share)),
       onDone: () => setMounted(false),
     });
-  }, [props.visible, started, progress, closeMs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- endEntrance only reaches refs
+  }, [props.visible, started, progress, closeMs, slide, travel]);
 
   // Spec 0033, REQ-001: on phones the window follows a finger dragging it down.
   const drag = useSharedValue(0);
@@ -306,6 +353,7 @@ export function Sheet(props: SheetProps) {
     { panel, content },
     {
       onStart: () => {
+        endEntrance();
         cancelAnimation(drag);
         flight.current?.stop();
         flight.current = null;

@@ -97,6 +97,27 @@ test.describe('on a phone', () => {
     }
   });
 
+  test('AC-025: a window slides in as a Web Animation on the compositor, over at least 4 frames', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await sample(
+      page,
+      `const node = document.querySelector('[data-testid="today-new-menu"]');
+       if (!node) return null;
+       const moving = node.getAnimations().some((animation) => animation.playState === 'running');
+       return moving ? node.getBoundingClientRect().top : -node.getBoundingClientRect().top;`,
+    );
+    await tid(page, 'today-new').click();
+    const entering = (await frames(page, 700)).filter(
+      (entry) => entry.value !== null && entry.value > 0,
+    );
+    expect(entering.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < entering.length; i++) {
+      expect(entering[i]!.value!).toBeLessThanOrEqual(entering[i - 1]!.value!);
+    }
+  });
+
   test('AC-006, AC-023: dragged away it flies on over at least 6 frames; the row lets go of its press', async ({
     page,
   }) => {

@@ -338,3 +338,57 @@ describe('Steps in a window (REQ-007, REQ-008)', () => {
     expect(header.textContent?.startsWith('Zurück')).toBe(true);
   });
 });
+
+describe('Coming in on the compositor (U-27)', () => {
+  const calls: { keyframes: Keyframe[]; options: KeyframeAnimationOptions; cancelled: boolean }[] =
+    [];
+  beforeEach(() => {
+    calls.length = 0;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        const call = { keyframes, options, cancelled: false };
+        calls.push(call);
+        return {
+          playState: 'running',
+          cancel: () => {
+            call.cancelled = true;
+          },
+        } as unknown as Animation;
+      },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+
+  it('AC-025: on a phone the window slides in by Web Animations, which iOS keeps running while it brings up the keyboard', () => {
+    setWindow(390, 844);
+    render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
+    const slide = calls.find((call) =>
+      String(call.keyframes[0]?.transform).startsWith('translateY('),
+    );
+    expect(slide?.keyframes.at(-1)?.transform).toBe('translateY(0px)');
+    expect(slide?.options.duration).toBe(250);
+    expect(slide?.options.easing).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+  });
+
+  it('AC-025: closed while it slides in, the slide hands over to the closing glide', () => {
+    setWindow(390, 844);
+    const { rerender } = render(
+      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />,
+    );
+    act(() =>
+      rerender(
+        <Sheet visible={false} onClose={() => undefined} title="Neu" size="m" testID="sheet" />,
+      ),
+    );
+    expect(calls[0]?.cancelled).toBe(true);
+  });
+
+  it('AC-025: with reduced motion and on wide screens it only fades, as before', () => {
+    setWindow(1440, 900);
+    render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
+    expect(calls).toHaveLength(0);
+  });
+});
