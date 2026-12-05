@@ -229,7 +229,8 @@ test.describe('on a phone', () => {
     page,
   }) => {
     await open(page, `/rezept/${LASAGNE}`);
-    await sample(page, opacityOf('recipe-photo-viewer'));
+    // The dark stage carries the fade (the photo and ✕ have their own, N-19).
+    await sample(page, opacityOf('recipe-photo-viewer-backdrop'));
     await tid(page, 'recipe-photo-zoom').click();
     const appear = (await frames(page, 600)).filter((entry) => entry.value !== null);
     expect(
@@ -252,7 +253,7 @@ test.describe('on a phone', () => {
     await touch('touchEnd');
     await page.waitForTimeout(500);
     // ✕ fades it out before it goes (AC-013).
-    await sample(page, opacityOf('recipe-photo-viewer'));
+    await sample(page, opacityOf('recipe-photo-viewer-backdrop'));
     await tid(page, 'recipe-photo-viewer-close').click();
     const leave = (await frames(page, 600)).filter((entry) => entry.value !== null);
     expect(
