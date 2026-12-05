@@ -46,6 +46,7 @@ import { ToneContext, useBreakpoint, useTheme } from './theme-context';
 import { keyboardLeaving, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
+import { pageRestoring } from './page-exit';
 import { lockPageScroll } from './page-scroll-lock';
 import type { Band } from './scroll-reveal';
 import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
@@ -274,6 +275,12 @@ export function Sheet(props: SheetProps) {
   useEffect(() => {
     if (props.visible) {
       if (!started) return undefined;
+      // Spec 0088, REQ-004: back on its page, the window stands at once, as it was left.
+      if (pageRestoring()) {
+        cancelAnimation(progress);
+        progress.set(1);
+        return undefined;
+      }
       const node = panel.current as unknown;
       if (
         slide &&

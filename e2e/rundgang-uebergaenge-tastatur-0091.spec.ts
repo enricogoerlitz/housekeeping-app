@@ -68,7 +68,18 @@ test.describe('REQ-008: dragging the results of "Hinzufügen" puts the keyboard 
     await search.focus();
     await expect(tid(page, 'add-entry-hits')).toBeVisible();
     expect(await typing(page)).toBe(true);
-    const box = await tid(page, 'add-entry-hits').boundingBox();
+    // The window glides in (spec 0090): measured mid-way the finger landed elsewhere.
+    const hits = tid(page, 'add-entry-hits');
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = Math.round((await hits.boundingBox())?.y ?? 0);
+        const still = y === last;
+        last = y;
+        return still;
+      })
+      .toBe(true);
+    const box = await hits.boundingBox();
     return { x: (box?.x ?? 0) + 120, y: (box?.y ?? 0) + 60 };
   }
 

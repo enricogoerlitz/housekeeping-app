@@ -205,3 +205,8 @@ build:web`. e2e einzeln mit `E2E_SKIP_RESET=1`: `rundgang-uebergaenge-tastatur-0
 - Offen für das echte iPhone: Gefühl von Blatt und Tastatur zusammen (der Simulator meldet die
   Tastatur spät), ein Bild ohne Feldtext beim Fokus (Schutz vor Safaris Schieben), installierte
   PWA.
+- Nachtrag (05.12., nach Spec 0089/0090): AC-015 im e2e war auf `develop` rot. Ursache war der
+  Test, nicht die App: Seit Spec 0090 gleitet das Blatt sichtbar herein, der Test maß die
+  Trefferliste mitten in der Einfahrt (y 653 statt 412), der Finger landete daneben. Er wartet
+  jetzt, bis die Liste steht. Nach dem Stehen schließt Ziehen die Tastatur wie zuvor;
+  `rundgang-uebergaenge-tastatur-0091` (3× wiederholt), `-wischen-0089`, `-blaetter-0090` grün.
