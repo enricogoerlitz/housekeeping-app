@@ -55,6 +55,7 @@ import {
   useToastClearance,
   useBottomInset,
   useWakeLock,
+  Unfold,
 } from '@housekeeping/ui';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
@@ -367,11 +368,11 @@ function Cooking(props: {
                   color="muted"
                 />
               </Pressable>
-              {ingredientsOpen ? (
+              <Unfold open={ingredientsOpen}>
                 <View style={{ marginTop: 4 }} testID="cook-ingredients">
                   {ingredientList}
                 </View>
-              ) : null}
+              </Unfold>
             </View>
           ) : null}
         </Stack>

@@ -40,6 +40,7 @@ import {
   expandableA11y,
   useBottomInset,
   useWakeLock,
+  Unfold,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -394,9 +395,9 @@ export function ShoppingModeScreen() {
               {`Im Wagen (${inCart.length})`}
             </Text>
           </Pressable>
-          {cartOpen ? (
+          <Unfold open={cartOpen}>
             <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
-          ) : null}
+          </Unfold>
         </View>
       ) : null}
       {areaFor ? (

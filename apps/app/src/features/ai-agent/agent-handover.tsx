@@ -22,6 +22,7 @@ import {
   TextField,
   toast,
   useTheme,
+  Unfold,
 } from '@housekeeping/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -204,7 +205,7 @@ export function HandoverCard(props: {
         </Text>
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
       </Pressable>
-      {expanded ? (
+      <Unfold open={expanded}>
         <View style={{ gap: 16 }} testID="agent-handover-body">
           {handover.task ? (
             <Section title="Aufgabe und Stand">
@@ -266,8 +267,8 @@ export function HandoverCard(props: {
             Fotos und Vorschläge bleiben im alten Chat.
           </Text>
         </View>
-      ) : null}
-      {expanded && (changeable || source) ? (
+      </Unfold>
+      <Unfold open={expanded && !!(changeable || source)}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           {changeable ? (
             <Button
@@ -291,7 +292,7 @@ export function HandoverCard(props: {
             />
           ) : null}
         </View>
-      ) : null}
+      </Unfold>
       {editing && chat.chatId ? (
         <HandoverSheet
           chatId={chat.chatId}

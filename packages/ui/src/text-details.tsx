@@ -1,12 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
-import { ARRIVE } from './check';
 import { keyboardFocusRing } from './controls';
 import { expandableA11y } from './expandable';
 import { Icon } from './primitives';
 import { useTheme } from './theme-context';
+import { Unfold } from './unfold';
 
 export interface TextDetailsProps {
   /** The head, text or nested `Text`. */
@@ -56,11 +55,11 @@ export function TextDetails(props: TextDetailsProps) {
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
         <View style={{ flexShrink: 1 }}>{props.summary}</View>
       </Pressable>
-      {expanded ? (
-        <Animated.View entering={ARRIVE} testID={id('body')} style={{ paddingLeft: 24 }}>
+      <Unfold open={expanded}>
+        <View testID={id('body')} style={{ paddingLeft: 24 }}>
           {props.children}
-        </Animated.View>
-      ) : null}
+        </View>
+      </Unfold>
     </View>
   );
 }
