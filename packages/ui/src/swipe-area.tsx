@@ -77,6 +77,9 @@ export function SwipeArea(props: SwipeAreaProps) {
   // While a finger swipes, the rows inside go without their own fade-out when their item is
   // swiped away: the pages move instead (U-33, the old rows faded over the new ones).
   const [swiping, setSwiping] = useState(false);
+  // Set from a swipe's release until the click the browser sends after it: the content followed
+  // the pointer, so a mouse swipe ends on the button it started on, which would take it as a tap.
+  const released = useRef(false);
 
   const place = useRef(0);
   const node = () => {
@@ -190,6 +193,11 @@ export function SwipeArea(props: SwipeAreaProps) {
       // over (spec 0034, AC-014).
       onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: (_event, gesture) => {
+        released.current = true;
+        // The click comes right after the release, before any timer.
+        setTimeout(() => {
+          released.current = false;
+        }, 0);
         const step = swipeStep(gesture.dx, gesture.vx);
         if (step !== 0 && allowed(step)) leave(step, gesture.vx);
         else back();
@@ -203,6 +211,18 @@ export function SwipeArea(props: SwipeAreaProps) {
     },
     [],
   );
+  useEffect(() => {
+    const element = node();
+    if (!element) return;
+    const swallow = (event: MouseEvent) => {
+      if (!released.current) return;
+      released.current = false;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    element.addEventListener('click', swallow, true);
+    return () => element.removeEventListener('click', swallow, true);
+  }, []);
   return (
     <View {...responder.panHandlers} testID={props.testID} style={[WEB_PAN_Y, WEB_CLIP_X]}>
       <View

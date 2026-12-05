@@ -22,6 +22,21 @@ const tabIds = (page: Page) =>
     .locator('[data-testid^="tab-"]:visible')
     .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('data-testid')));
 
+/**
+ * The tabs a person sees: those on top at their own centre. Since spec 0088 (AC-005) the page left
+ * keeps an inert, hidden copy of the bar (`aria-hidden`, no pointer events) that slid out with it
+ * under the agent; it is still in the DOM, so `:visible` alone counts it.
+ */
+const shownTabs = (page: Page) =>
+  page.locator('[data-testid^="tab-"]:visible').evaluateAll(
+    (tabs) =>
+      tabs.filter((tab) => {
+        const box = tab.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return hit !== null && tab.contains(hit);
+      }).length,
+  );
+
 test.describe('on a touch phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -39,9 +54,11 @@ test.describe('on a touch phone', () => {
   }) => {
     await chooseView(page, 'normal');
     await open(page, '/verwalten');
+    // The probe sees a bar that is there.
+    await expect.poll(() => shownTabs(page)).toBe(5);
     await tid(page, 'manage-entry-agent').click();
     await expect(tid(page, 'agent-screen')).toBeVisible();
-    await expect(page.locator('[data-testid^="tab-"]:visible')).toHaveCount(0);
+    await expect.poll(() => shownTabs(page)).toBe(0);
     await tid(page, 'agent-close').click();
     await expect(tid(page, 'manage-screen')).toBeVisible();
     await expect(page).toHaveURL(/\/verwalten/);
@@ -60,7 +77,7 @@ test.describe('on a touch phone', () => {
     await page.waitForTimeout(60);
     expect((await calendar.boundingBox())?.height).toBe(before);
     await expect(tid(page, 'agent-screen')).toBeVisible();
-    await expect(page.locator('[data-testid^="tab-"]:visible')).toHaveCount(0);
+    await expect.poll(() => shownTabs(page)).toBe(0);
     await tid(page, 'agent-close').click();
     await expect(tid(page, 'tab-kalender')).toHaveAttribute('aria-selected', 'true');
   });

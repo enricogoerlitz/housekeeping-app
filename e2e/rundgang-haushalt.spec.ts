@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { overviewTitle } from '@housekeeping/core';
+
 import {
   NADJA,
   back,
@@ -50,7 +52,9 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     page,
   }) => {
     await open(page, '/');
-    await expect(page.getByText(/^Guten (Morgen|Tag|Abend), Enrico/)).toBeVisible();
+    // Spec 0086, REQ-001 (decision 1): on the phone the head names the day only, no greeting.
+    await expect(tid(page, 'today-header')).toContainText(overviewTitle(TODAY, TODAY, 'short'));
+    await expect(page.getByText(/^Guten (Morgen|Tag|Abend)/)).toHaveCount(0);
     // Spec 0020, AC-007: the range without "KW", "Heute" greyed out in today's section.
     await expect(tid(page, 'today-range')).toHaveText(/^\S\S \d+\.\d+\. – \S\S \d+\.\d+\.$/);
     await expect(tid(page, 'today-week-today')).toBeDisabled();
@@ -230,9 +234,14 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     await expect(header.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Speichern' })).toBeVisible();
     await expect(page.locator('[data-testid="chore-sheet-footer"]')).toHaveCount(0);
-    const head = await header.boundingBox();
-    const sheet = await tid(page, 'chore-sheet').boundingBox();
-    expect((head?.y ?? 0) - (sheet?.y ?? 0)).toBeLessThan(20);
+    // Once the sheet stands: in CI it was measured while still moving (spec 0090, sheets glide).
+    await expect
+      .poll(async () => {
+        const head = await header.boundingBox();
+        const sheet = await tid(page, 'chore-sheet').boundingBox();
+        return (head?.y ?? 0) - (sheet?.y ?? 0);
+      })
+      .toBeLessThan(20);
     await tid(page, 'chore-edit-cancel').click();
     await expect(tid(page, 'chore-facts')).toBeVisible();
   });

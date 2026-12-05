@@ -1,6 +1,7 @@
 import { expect as baseExpect } from '@playwright/test';
 
 import {
+  ACTIVE,
   day,
   expect,
   freshSeed,
@@ -255,7 +256,9 @@ test('Decision 15: deleting asks about the ingredients of the entries that go an
     /^Halloumi-Pfanne gelöscht · (1 geplanter Eintrag entfällt|\d+ geplante Einträge entfallen) · \d+ Zutaten? von der Liste genommen/,
   );
   await nav(page, 'liste');
-  await expect(page.getByText('Halloumi-Pfanne')).toHaveCount(0);
+  // On the list shown: the recipe page left behind under "Erleben" keeps showing the recipe while
+  // it slides out (spec 0088, AC-020) and stays mounted there, inert and unseen.
+  await expect(page.locator(`:text("Halloumi-Pfanne")${ACTIVE}`)).toHaveCount(0);
 });
 
 test('AC-053 / AC-054: the plan window shows dates and reaches any day', async ({ page }) => {
