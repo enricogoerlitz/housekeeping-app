@@ -153,6 +153,9 @@ test('AC-010: an empty search looks on the web at once: restaurants, activities,
   await tid(page, 'restaurant-web-cancel').click();
   await expect(tid(page, 'restaurant-name')).toHaveValue(query);
   await tid(page, 'restaurant-sheet-close').click();
+  // ✕ goes back in the history (url-state.ts); a goto before that Back landed was aborted by it
+  // (net::ERR_ABORTED in CI).
+  await expect(tid(page, 'restaurant-sheet')).toBeHidden();
 
   await page.goto('/erleben?ansicht=aktivitaeten');
   await tid(page, 'activity-search').fill(query);
@@ -161,6 +164,7 @@ test('AC-010: an empty search looks on the web at once: restaurants, activities,
   await tid(page, 'activity-web-cancel').click();
   await expect(tid(page, 'activity-name')).toHaveValue(query);
   await tid(page, 'activity-sheet-close').click();
+  await expect(tid(page, 'activity-sheet')).toBeHidden();
 
   await page.goto('/erleben');
   await tid(page, 'recipe-search').fill(query);

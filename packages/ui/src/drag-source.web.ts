@@ -28,6 +28,30 @@ function isElement(node: unknown): node is HTMLElement {
   return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement;
 }
 
+/** How long after a drop a click still belongs to it. */
+const DROP_CLICK_MS = 500;
+
+/**
+ * Swallows the click a browser may send after a finger lets go of a dragged entry. It lands on
+ * whatever lies under the finger, not on the entry ("Vorgemerkt · 1", which had just replaced the
+ * "Vormerken" target, unfolded). The next press, or a moment, ends it.
+ */
+function swallowDropClick(): void {
+  const swallow = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    done();
+  };
+  const timer = setTimeout(() => done(), DROP_CLICK_MS);
+  function done() {
+    clearTimeout(timer);
+    window.removeEventListener('click', swallow, true);
+    window.removeEventListener('pointerdown', done, true);
+  }
+  window.addEventListener('click', swallow, true);
+  window.addEventListener('pointerdown', done, true);
+}
+
 /** While an entry hangs on the pointer the whole page neither selects text nor shows a text cursor. */
 function lockPage(): () => void {
   const style = document.body.style;
@@ -79,7 +103,8 @@ export function useDragSource(options: DragSourceOptions): DragSourceBinding {
     const send = (event: DragGestureEvent) => dispatch(event);
     const onMove = (event: PointerEvent) =>
       send({ type: 'move', pointerId: event.pointerId, point: pointOf(event), time: now() });
-    const onUp = (event: PointerEvent) =>
+    const onUp = (event: PointerEvent) => {
+      const dropped = phase() === 'dragging' && event.pointerType !== 'mouse';
       send({
         type: 'up',
         pointerId: event.pointerId,
@@ -87,6 +112,8 @@ export function useDragSource(options: DragSourceOptions): DragSourceBinding {
         time: now(),
         target: null,
       });
+      if (dropped) swallowDropClick();
+    };
     // The browser took the touch for scrolling or the system for a gesture.
     const onCancel = () => send({ type: 'cancel' });
     const onKey = (event: KeyboardEvent) => {

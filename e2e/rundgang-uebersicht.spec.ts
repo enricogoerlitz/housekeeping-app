@@ -1,17 +1,21 @@
 import type { Page } from '@playwright/test';
 
+import { overviewTitle, type ISODate } from '@housekeeping/core';
+
 import {
   ACTIVE,
   day,
   expect,
   freshSeed,
   goOffline,
+  isPhone,
   nav,
   only,
   open,
   switchHousehold,
   test,
   tid,
+  TODAY,
   toastMessage,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -34,6 +38,22 @@ async function headBoxes(page: Page): Promise<string> {
   return boxes.join(' | ');
 }
 
+/**
+ * The head names the shown day (AC-007, AC-008): on the desktop the line under the title says
+ * `line` (the greeting in today's section, else "In 7 Tagen"). Spec 0086 (REQ-001, decision 1)
+ * dropped that line on phones: there the title alone names the day, and no greeting shows.
+ */
+async function expectDayNamed(page: Page, date: ISODate, line: string | RegExp): Promise<void> {
+  if (!isPhone(page)) {
+    await expect(page.getByText(line)).toBeVisible();
+    return;
+  }
+  await expect(tid(page, 'today-header')).toContainText(overviewTitle(date, TODAY, 'short'));
+  await expect(page.getByText(/^Guten (Morgen|Tag|Abend)/)).toHaveCount(0);
+}
+
+const GREETING = /^Guten (Morgen|Tag|Abend), /;
+
 test.describe('the Tagesleiste and its head', () => {
   test('AC-001 / AC-007: yesterday to today + 5, the range without "KW", "Heute" greyed out', async ({
     page,
@@ -46,13 +66,13 @@ test.describe('the Tagesleiste and its head', () => {
     await expect(page.locator(`[data-testid="today-week-${day(6)}"]${ACTIVE}`)).toHaveCount(0);
     await expect(tid(page, 'today-range')).not.toContainText('KW');
     await expect(tid(page, 'today-week-today')).toBeDisabled();
-    await expect(page.getByText(/^Guten (Morgen|Tag|Abend), /)).toBeVisible();
+    await expectDayNamed(page, day(0), GREETING);
     // AC-010: no calendar symbol in the head.
     await expect(page.locator('[data-testid="today-calendar"]')).toHaveCount(0);
 
     // AC-007: another day of the section keeps the greeting; spec 0071, AC-022: "Heute" leads back.
     await tid(page, `today-week-${day(2)}`).click();
-    await expect(page.getByText(/^Guten (Morgen|Tag|Abend), /)).toBeVisible();
+    await expectDayNamed(page, day(2), GREETING);
     await expect(tid(page, 'today-week-today')).toBeEnabled();
     await tid(page, 'today-week-today').click();
     await expect(tid(page, `today-week-${day(0)}`)).toHaveAttribute('aria-selected', 'true');
@@ -67,16 +87,16 @@ test.describe('the Tagesleiste and its head', () => {
     await tid(page, 'today-week-next').click();
     await expect(tid(page, `today-week-${day(6)}`)).toBeVisible();
     await expect(tid(page, `today-week-${day(12)}`)).toBeVisible();
-    await expect(page.getByText('In 7 Tagen')).toBeVisible();
+    await expectDayNamed(page, day(7), 'In 7 Tagen');
     await expect(tid(page, 'today-week-today')).toBeEnabled();
     expect(await headBoxes(page)).toBe(before);
 
     await tid(page, 'today-week-today').click();
-    await expect(page.getByText(/^Guten (Morgen|Tag|Abend), /)).toBeVisible();
+    await expectDayNamed(page, day(0), GREETING);
     expect(await headBoxes(page)).toBe(before);
     await tid(page, 'today-week-prev').click();
     await tid(page, `today-week-${day(-6)}`).click();
-    await expect(page.getByText('Vor 6 Tagen')).toBeVisible();
+    await expectDayNamed(page, day(-6), 'Vor 6 Tagen');
   });
 
   test('AC-011: ‹ › are "Vorige 7 Tage" / "Nächste 7 Tage"', async ({ page }) => {
