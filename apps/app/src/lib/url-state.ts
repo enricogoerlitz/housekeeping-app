@@ -38,7 +38,7 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
-import { backStackTransition } from '@/features/shell/stack-transition';
+import { backStackTransition, holdPageLeftBack } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -363,18 +363,28 @@ export function useOriginBack(
   own: Origin,
   /** Without `von`: the page's own list instead of the section's start, e.g. "Märkte". */
   home?: { label: string; href: string },
+  /**
+   * The title of the entry at the opener's address, when the page was opened from an entry of
+   * its own section, e.g. a collection (spec 0088, REQ-008).
+   */
+  titleOf?: (openerPath: string) => string | undefined,
 ): OriginBack {
   const router = useRouter();
   const pathname = usePathname();
   // The address the page was opened from, as it was while the page rendered first.
   const [opener] = useState(() => openerOf(place, pathname));
-  const plan = originBackPlan({ von, own, opener, place, home });
+  const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
+  const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack, href } = plan;
   const back = useCallback(() => {
     // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
     backStackTransition();
-    if (!historyBack) router.navigate(href as never);
-    else if (isWeb) window.history.back();
+    if (!historyBack) {
+      // A way back by the router, no Back of the browser: the page left slides out all the same
+      // (spec 0088, REQ-003).
+      holdPageLeftBack();
+      router.navigate(href as never);
+    } else if (isWeb) window.history.back();
     else router.back();
   }, [historyBack, href, router]);
   return { section: plan.section, label: plan.label, back };

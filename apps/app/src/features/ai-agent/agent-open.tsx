@@ -116,17 +116,22 @@ export function AgentOpenHost(props: {
   // the chat; it would lie over that page (spec 0075, AC-004).
   const focused = useIsFocused();
   const close = () => setOpened(undefined);
-  const detail = opened ? (
+  // Spec 0088, REQ-005: on phones the window slides down with the entry still in it; emptied at
+  // once, it went down blank and the chat under it showed late.
+  const [leaving, setLeaving] = useState<OpenTarget | undefined>();
+  if (opened && leaving !== opened) setLeaving(opened);
+  const inWindow = isPhone ? (opened ?? leaving) : opened;
+  const detail = inWindow ? (
     // The details of a quick view have no scrolling of their own (spec 0069, AC-014).
     <ScrollView
-      key={`${opened.kind}-${opened.id}-${opened.again ?? 0}`}
+      key={`${inWindow.kind}-${inWindow.id}-${inWindow.again ?? 0}`}
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       <LocalPageParams>
-        <Detail target={opened} onClose={close} onOpen={setOpened} />
+        <Detail target={inWindow} onClose={close} onOpen={setOpened} />
       </LocalPageParams>
     </ScrollView>
   ) : null;
@@ -139,6 +144,7 @@ export function AgentOpenHost(props: {
             visible={opened !== undefined && focused}
             animationType="slide"
             onRequestClose={close}
+            onDismiss={() => setLeaving(undefined)}
             transparent={false}
           >
             <View
