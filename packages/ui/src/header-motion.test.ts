@@ -63,30 +63,35 @@ describe('toolbarOffset (spec 0086, REQ-002; spec 0071)', () => {
   });
 });
 
-describe('toolbarSnap (spec 0092, REQ-005)', () => {
-  // Big part 60 high, already under the bar (head 60); toolbar 90 high; scrolled 400.
+describe('toolbarSnap (spec 0092, REQ-005, REQ-008)', () => {
+  // Big part 60 high, already under the bar (head 60); toolbar 90 high; scrolled 400 of 2000.
   it('AC-011: last scrolled up, a toolbar partly out comes out whole', () => {
-    expect(toolbarSnap(140, 60, 90, 400, true)).toBe(60);
-    expect(toolbarSnap(90, 60, 90, 400, true)).toBe(60);
+    expect(toolbarSnap(140, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+    expect(toolbarSnap(90, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
   });
 
   it('AC-012: last scrolled down, it goes under the bar whole', () => {
-    expect(toolbarSnap(70, 60, 90, 400, false)).toBe(150);
-    expect(toolbarSnap(120, 60, 90, 400, false)).toBe(150);
+    expect(toolbarSnap(70, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
+    expect(toolbarSnap(120, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
   });
 
-  it('near the top it comes out: gone, it would leave its empty room above the content', () => {
-    expect(toolbarSnap(120, 60, 90, 130, false)).toBe(60);
+  it('AC-017: scrolled down near the top, the page scrolls on until the toolbar is gone, nothing comes back', () => {
+    expect(toolbarSnap(120, 60, 90, 120, false, 2000)).toEqual({ scroll: 150 });
+    expect(toolbarSnap(70, 60, 90, 70, false, 2000)).toEqual({ scroll: 150 });
+  });
+
+  it('AC-018: a page too short to scroll that far keeps still', () => {
+    expect(toolbarSnap(120, 60, 90, 120, false, 140)).toBeUndefined();
   });
 
   it('AC-013: whole, gone, at the top, during the bounce or without a toolbar it stays', () => {
     for (const up of [true, false]) {
-      expect(toolbarSnap(60, 60, 90, 400, up)).toBeUndefined();
-      expect(toolbarSnap(150, 60, 90, 400, up)).toBeUndefined();
-      expect(toolbarSnap(0, 0, 90, 0, up)).toBeUndefined();
-      expect(toolbarSnap(30, 30, 90, 30, up)).toBeUndefined();
-      expect(toolbarSnap(-20, -20, 90, -20, up)).toBeUndefined();
-      expect(toolbarSnap(70, 60, 0, 400, up)).toBeUndefined();
+      expect(toolbarSnap(60, 60, 90, 400, up, 2000)).toBeUndefined();
+      expect(toolbarSnap(150, 60, 90, 400, up, 2000)).toBeUndefined();
+      expect(toolbarSnap(0, 0, 90, 0, up, 2000)).toBeUndefined();
+      expect(toolbarSnap(30, 30, 90, 30, up, 2000)).toBeUndefined();
+      expect(toolbarSnap(-20, -20, 90, -20, up, 2000)).toBeUndefined();
+      expect(toolbarSnap(70, 60, 0, 400, up, 2000)).toBeUndefined();
     }
   });
 });

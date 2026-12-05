@@ -253,3 +253,46 @@ test.describe('REQ-007: day heads stay in sight', () => {
     expect(head?.top ?? 0).toBeGreaterThanOrEqual(navBottom - 1);
   });
 });
+
+test.describe('Runde 2: REQ-008, REQ-011', () => {
+  test('AC-017: scrolled down a little from the top, the page scrolls on until the Tagesleiste is gone', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await scroller(pageMeals(page));
+    await scrollTo(page, 100);
+    await page.waitForTimeout(1200);
+    // The page went on to where the Tagesleiste is whole under the bar; it did not come back.
+    const at = await scrollTop(page);
+    expect(at).toBeGreaterThan(100);
+    expect(await toolbarShift(page)).toBeGreaterThanOrEqual(at - 1);
+  });
+
+  test('AC-021: pulled down on the Tagesleiste at the top, date and content give way and spring back', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await scroller(pageMeals(page));
+    const title = tid(page, 'today-header');
+    const before = (await title.boundingBox())?.y ?? 0;
+    const meals = (await pageMeals(page).boundingBox())?.y ?? 0;
+    const cdp = await page.context().newCDPSession(page);
+    const from = await centre(tid(page, `today-week-${TODAY}`));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (let step = 1; step <= 8; step += 1) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: from.x, y: from.y + step * 20 }],
+      });
+    }
+    await page.waitForTimeout(100);
+    const pulledTitle = (await title.boundingBox())?.y ?? 0;
+    const pulledMeals = (await pageMeals(page).boundingBox())?.y ?? 0;
+    expect(pulledTitle).toBeGreaterThan(before + 30);
+    expect(Math.abs(pulledMeals - meals - (pulledTitle - before))).toBeLessThanOrEqual(1);
+    expect(await scrollTop(page)).toBe(0);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    await expect.poll(async () => (await title.boundingBox())?.y ?? 0).toBeCloseTo(before, 0);
+  });
+});

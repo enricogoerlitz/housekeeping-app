@@ -45,3 +45,15 @@ export function glide(velocity: number, dt: number): { velocity: number; distanc
     distance: (velocity * (1 - decay)) / -Math.log(DECELERATION),
   };
 }
+
+/** How much of a pull past the top the page follows (iOS's rubber band constant). */
+const RUBBER = 0.55;
+
+/**
+ * How far the page gives way when pulled `distance` past its top (spec 0092, REQ-011): Apple's
+ * rubber band, less and less the further it goes, never as far as `dimension`.
+ */
+export function rubberBand(distance: number, dimension: number): number {
+  if (distance <= 0) return 0;
+  return (distance * dimension * RUBBER) / (dimension + RUBBER * distance);
+}
