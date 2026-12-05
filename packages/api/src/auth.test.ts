@@ -317,21 +317,16 @@ describe('createAuthController', () => {
     expect(started).toEqual(['enrico']);
   });
 
-  it('a session the server rejected (not a network failure) → signed out', async () => {
+  it('a session the server rejected (not a network failure) → signed out, the data cleared', async () => {
+    // Spec 0093, decision 4: the stored session opens the cache first; the rejection clears it.
     auth.sessionError = { name: 'AuthApiError', message: 'Invalid Refresh Token', status: 400 };
-    const control = createAuthController({
-      auth,
-      devLogin: false,
-      redirectUrl: () => 'http://127.0.0.1:8081/',
-      startData: async (userId) => {
-        started.push(userId);
-      },
-      resetData: async () => undefined,
+    const control = controller({
       storedUser: async () => ({ id: 'enrico', email: 'enrico@example.com' }),
     });
     await control.start();
-    expect(control.getState().status).toBe('signedOut');
-    expect(started).toEqual([]);
+    await vi.waitFor(() => expect(control.getState().status).toBe('signedOut'));
+    expect(started).toEqual(['enrico']);
+    expect(resets).toBe(1);
   });
 
   it('AC-002: not invited → login screen with the German hint, no data loaded', async () => {
@@ -524,6 +519,207 @@ describe('createAuthController', () => {
   });
 });
 
+// ---------- spec 0093: start from the stored session ----------
+
+describe('spec 0093: the stored session opens the cache at once', () => {
+  let auth: FakeAuth;
+  let started: string[];
+  let resets: number;
+  /** The answer of getSession, given by the test when it wants. */
+  let answer: (result: { session: SessionLike | null; error: AuthErrorLike | null }) => void;
+  let fail: (error: unknown) => void;
+
+  const ENRICO_USER = { id: 'enrico', email: 'enrico@example.com' };
+
+  function pendingSession(): void {
+    auth.getSession = () => {
+      auth.calls.push('getSession');
+      return new Promise((resolve, reject) => {
+        answer = ({ session: value, error }) => resolve({ data: { session: value }, error });
+        fail = reject;
+      });
+    };
+  }
+
+  function controller(options: Partial<AuthControllerOptions> = {}) {
+    return createAuthController({
+      auth,
+      devLogin: false,
+      redirectUrl: () => 'http://127.0.0.1:8081/',
+      startData: async (userId) => {
+        started.push(userId);
+      },
+      resetData: async () => {
+        resets += 1;
+        auth.calls.push('resetData');
+      },
+      storedUser: async () => ENRICO_USER,
+      ...options,
+    });
+  }
+
+  beforeEach(() => {
+    auth = fakeAuth();
+    started = [];
+    resets = 0;
+    pendingSession();
+  });
+
+  it('AC-002: signed in with the cache loaded before the refresh answers', async () => {
+    const control = controller();
+    await control.start();
+    expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    expect(started).toEqual(['enrico']);
+    expect(auth.calls).toContain('getSession');
+    answer({ session: session('enrico'), error: null });
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    expect(started).toEqual(['enrico']);
+    expect(resets).toBe(0);
+  });
+
+  it('AC-003: a rejected refresh token clears the device and shows the login', async () => {
+    const control = controller();
+    await control.start();
+    answer({
+      session: null,
+      error: {
+        name: 'AuthApiError',
+        message: 'Invalid Refresh Token',
+        code: 'refresh_token_not_found',
+        status: 400,
+      },
+    });
+    await vi.waitFor(() => expect(control.getState()).toEqual({ status: 'signedOut' }));
+    expect(resets).toBe(1);
+    expect(auth.calls).toContain('signOut:local');
+  });
+
+  it('AC-003: no session after the refresh (removed by supabase-js) clears the device', async () => {
+    const control = controller();
+    await control.start();
+    answer({ session: null, error: null });
+    await vi.waitFor(() => expect(control.getState()).toEqual({ status: 'signedOut' }));
+    expect(resets).toBe(1);
+  });
+
+  it('AC-004: a deleted account: the login says so and the cache is cleared', async () => {
+    const control = controller();
+    await control.start();
+    answer({
+      session: null,
+      error: {
+        name: 'AuthApiError',
+        message: 'User not found',
+        code: 'user_not_found',
+        status: 403,
+      },
+    });
+    await vi.waitFor(() =>
+      expect(control.getState()).toEqual({ status: 'signedOut', error: ACCOUNT_GONE_MESSAGE }),
+    );
+    expect(resets).toBe(1);
+  });
+
+  it('AC-005: a network failure or timeout keeps the user signed in with the cache', async () => {
+    const control = controller();
+    await control.start();
+    answer({
+      session: null,
+      error: { name: 'AuthRetryableFetchError', message: 'signal is aborted', status: 0 },
+    });
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    expect(resets).toBe(0);
+  });
+
+  it('AC-005: getSession throwing keeps the user signed in', async () => {
+    const control = controller();
+    await control.start();
+    fail(new TypeError('Failed to fetch'));
+    await flush();
+    expect(control.getState().status).toBe('signedIn');
+    expect(resets).toBe(0);
+  });
+
+  it('AC-007: the refresh brings another user: the previous data goes before the new is loaded', async () => {
+    const control = controller();
+    await control.start();
+    answer({ session: session('nadja'), error: null });
+    await vi.waitFor(() => expect(control.getState().user?.id).toBe('nadja'));
+    expect(started).toEqual(['enrico', 'nadja']);
+    expect(auth.calls.indexOf('resetData')).toBeGreaterThan(-1);
+    expect(resets).toBe(1);
+  });
+
+  it('AC-008: without a stored session nothing is loaded and the login shows', async () => {
+    auth.getSession = async () => ({ data: { session: null }, error: null });
+    const control = controller({ storedUser: async () => undefined });
+    await control.start();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(started).toEqual([]);
+  });
+
+  it('AC-009: signing out while the refresh hangs is immediate; its late answer signs nobody in', async () => {
+    const control = controller();
+    await control.start();
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(resets).toBe(1);
+    answer({ session: session('enrico'), error: null });
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(started).toEqual(['enrico']);
+  });
+
+  it('AC-009: supabase-js signOut waiting for the hanging refresh: the stored session is gone at once, a late refresh signs nobody in', async () => {
+    // Like supabase-js: signOut waits for the refresh in flight, which then still reports.
+    let endSignOut: () => void = () => undefined;
+    auth.signOut = (options) => {
+      auth.calls.push(`signOut:${options.scope}`);
+      return new Promise((resolve) => {
+        endSignOut = () => {
+          auth.emit('SIGNED_OUT', null);
+          resolve({ error: null });
+        };
+      });
+    };
+    const forgotten: string[] = [];
+    const control = controller({
+      forgetSession: async () => {
+        forgotten.push('session');
+      },
+    });
+    await control.start();
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(forgotten).toEqual(['session']);
+    expect(resets).toBe(1);
+    auth.emit('TOKEN_REFRESHED', session('enrico'));
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(started).toEqual(['enrico']);
+    // A new sign-in waits until the old sign-out has ended (it would remove the new session).
+    const signingIn = control.signInWithGoogle();
+    await flush();
+    expect(auth.calls).not.toContain('signInWithOAuth');
+    endSignOut();
+    await signingIn;
+    expect(auth.calls).toContain('signInWithOAuth');
+  });
+
+  it('with a sign-in code in the address the exchange comes first, not the stored session', async () => {
+    const control = controller({ authCodeInUrl: true });
+    const starting = control.start();
+    await flush();
+    expect(started).toEqual([]);
+    expect(control.getState().status).toBe('loading');
+    answer({ session: session('nadja'), error: null });
+    await starting;
+    expect(started).toEqual(['nadja']);
+  });
+});
+
 // ---------- sign-out against the real engine (AC-003) ----------
 
 const H = DEMO_HOUSEHOLD_ID;
@@ -689,6 +885,43 @@ describe('AC-003: sign-out with the real engine', () => {
     await vi.waitFor(async () => expect((await storage.get('meta')) as unknown).toBeDefined());
     expect(await storage.get(`household:${H}`)).toBeUndefined();
     expect(Object.keys(getState().households)).toEqual([]);
+  });
+
+  it('spec 0093, AC-006: a stored session of another user never shows the cache on this device', async () => {
+    const auth = fakeAuth();
+    auth.session = session(ENRICO);
+    const first = realController(auth, offlineEnvironment());
+    await first.start();
+    await vi.waitFor(async () => expect(await storage.get(`household:${H}`)).toBeDefined());
+    first.stop();
+    await stopBackend();
+
+    // Next start: the session in storage is a stranger's, its refresh does not answer.
+    server.addProfile({ id: 'stranger', name: 'Fremd', email: 'fremd@example.com' });
+    const next = fakeAuth();
+    next.getSession = () => new Promise(() => undefined);
+    const control = createAuthController({
+      auth: next,
+      devLogin: false,
+      redirectUrl: () => 'http://127.0.0.1:8081/',
+      startData: async (userId) => {
+        await startBackend({
+          transport: server.transport(userId),
+          storage,
+          userId,
+          environment: offlineEnvironment(),
+        });
+      },
+      resetData: async () => {
+        await resetLocalData();
+        await storage.clear();
+      },
+      storedUser: async () => ({ id: 'stranger', email: 'fremd@example.com' }),
+    });
+    await control.start();
+    expect(control.getState().user?.id).toBe('stranger');
+    expect(Object.keys(getState().households)).toEqual([]);
+    await vi.waitFor(async () => expect(await storage.get(`household:${H}`)).toBeUndefined());
   });
 });
 

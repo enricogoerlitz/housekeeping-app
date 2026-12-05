@@ -66,6 +66,10 @@ function Themed(props: { children: ReactNode }) {
     // The status bar and the area behind it follow the theme without a reload (AC-023).
     paintBrowserChrome(theme.colors.bg, mode);
   }, [theme.colors.bg, mode]);
+  // Spec 0093, AC-020: the static splash of index.html goes with the app's first frame.
+  useEffect(() => {
+    if (started) removeBootSplash();
+  }, [started]);
   // A font that fails to load does not block the app either; the system font takes over.
   if (!started && !fontsReady) return null;
   return (
@@ -73,6 +77,13 @@ function Themed(props: { children: ReactNode }) {
       {props.children}
     </ThemeProvider>
   );
+}
+
+/** On the web: removes the static splash of index.html (spec 0093, REQ-004). */
+function removeBootSplash() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  document.getElementById('boot-splash')?.remove();
+  document.getElementById('boot-splash-style')?.remove();
 }
 
 /** On the web: `theme-color` (the status bar) and the page behind the app in the header colour. */

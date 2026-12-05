@@ -25,6 +25,7 @@ import {
   getData,
   getState,
   OfflineError,
+  peekState,
   queueStoreAction,
   snapshot,
   updateData,
@@ -163,6 +164,69 @@ describe('sync engine', () => {
     const pulling = engine.pull();
     expect(engine.getSyncState()).toMatchObject({ status: 'syncing', loading: false });
     await pulling;
+  });
+
+  it('AC-012 (0093): a first pull that does not answer ends "loading" after 15 s; its late answer still counts', async () => {
+    server.addProfile({ id: 'stranger', name: 'Fremd', email: 'fremd@example.com' });
+    const inner = server.transport('stranger');
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const transport: Transport = {
+      ...inner,
+      syncPull: async (request) => {
+        await held;
+        return inner.syncPull(request);
+      },
+    };
+    const engine = createEngine({
+      transport,
+      storage: createMemoryStorage(),
+      userId: 'stranger',
+      environment: fakeEnvironment(),
+    });
+    passive.push(engine);
+    void engine.start();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(engine.getSyncState()).toMatchObject({ ready: false, loading: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(engine.getSyncState()).toMatchObject({ ready: false, loading: false });
+    release();
+    await settle(engine);
+    expect(engine.getSyncState()).toMatchObject({ ready: false, loading: false });
+    expect(engine.getSyncState().lastSyncedAt).toBeDefined();
+  });
+
+  it('AC-011 (0093): a backend stopped while its cache was loading is not attached afterwards', async () => {
+    const base = createMemoryStorage();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: Storage = {
+      ...base,
+      get: async (key) => {
+        await held;
+        return base.get(key);
+      },
+    };
+    const starting = startBackend({
+      transport: server.transport(ENRICO),
+      storage: slow,
+      userId: ENRICO,
+      environment,
+    });
+    const outcome = starting.then(
+      () => 'started',
+      () => 'refused',
+    );
+    // The engine exists and waits for its cache.
+    await vi.advanceTimersByTimeAsync(0);
+    await stopBackend();
+    release();
+    expect(await outcome).toBe('refused');
+    expect(peekState()).toBeUndefined();
   });
 
   it('AC-013: a recipe created on one device appears on the other without reload', async () => {
