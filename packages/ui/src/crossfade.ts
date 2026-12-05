@@ -3,6 +3,8 @@ import { glide } from './glide';
 /** How long the old page fades, and how long it waits at most for the new page's photos. */
 const FADE_MS = 260;
 const PHOTOS_MS = 400;
+/** How long the copy waits at most for its own photos. */
+const DECODE_MS = 150;
 
 /**
  * Changes what a page shows with a crossfade (spec 0090, REQ-010, U-37): an inert copy of the page
@@ -19,6 +21,7 @@ export function crossfadeScreen(anchor: unknown, change: () => void): void {
     change();
     return;
   }
+  const root = page;
   const box = page.getBoundingClientRect();
   const copy = page.cloneNode(true) as HTMLElement;
   // A clone starts at the top of every scroll area: the places are taken now.
@@ -50,27 +53,46 @@ export function crossfadeScreen(anchor: unknown, change: () => void): void {
     const element = elements[index];
     if (element) element.scrollTop = value;
   }
-  change();
-  const started = Date.now();
-  const fade = () =>
-    glide({
-      duration: FADE_MS,
-      onFrame: (share) => {
-        copy.style.opacity = String(1 - share);
-      },
-      onDone: () => copy.remove(),
-    });
-  const waitForPhotos = () => {
-    const loading = [...page.querySelectorAll('img')].some((image) => !image.complete);
-    if (
-      !loading ||
-      Date.now() - started > PHOTOS_MS ||
-      typeof requestAnimationFrame === 'undefined'
-    )
-      fade();
-    else requestAnimationFrame(waitForPhotos);
-  };
-  // The new page draws in the frames after the change; its photos are looked at from then on.
-  if (typeof requestAnimationFrame === 'undefined') waitForPhotos();
-  else requestAnimationFrame(() => requestAnimationFrame(waitForPhotos));
+  // A cloned photo is drawn anew: the copy shows only once its photos are, else its cards stood
+  // empty over the page for a few frames (iPhone simulator).
+  const photos = [...copy.querySelectorAll('img')].filter(
+    (image) => typeof image.decode === 'function',
+  );
+  if (photos.length === 0) {
+    swap();
+    return;
+  }
+  copy.style.opacity = '0';
+  const decoded = Promise.all(photos.map((image) => image.decode().catch(() => undefined)));
+  const late = new Promise((resolve) => setTimeout(resolve, DECODE_MS));
+  void Promise.race([decoded, late]).then(() => {
+    copy.style.opacity = '1';
+    swap();
+  });
+
+  function swap() {
+    change();
+    const started = Date.now();
+    const fade = () =>
+      glide({
+        duration: FADE_MS,
+        onFrame: (share) => {
+          copy.style.opacity = String(1 - share);
+        },
+        onDone: () => copy.remove(),
+      });
+    const waitForPhotos = () => {
+      const loading = [...root.querySelectorAll('img')].some((image) => !image.complete);
+      if (
+        !loading ||
+        Date.now() - started > PHOTOS_MS ||
+        typeof requestAnimationFrame === 'undefined'
+      )
+        fade();
+      else requestAnimationFrame(waitForPhotos);
+    };
+    // The new page draws in the frames after the change; its photos are looked at from then on.
+    if (typeof requestAnimationFrame === 'undefined') waitForPhotos();
+    else requestAnimationFrame(() => requestAnimationFrame(waitForPhotos));
+  }
 }
