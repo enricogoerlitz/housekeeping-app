@@ -31,6 +31,9 @@ export default defineConfig({
             { find: /^react-native$/, replacement: 'react-native-web' },
             { find: /^react-native-reanimated$/, replacement: mock('reanimated.tsx') },
             { find: /^react-native-worklets$/, replacement: mock('worklets.ts') },
+            // Frame-driven glides jump to their end like Reanimated's stand-in (glide.test.ts
+            // tests the real one in Node).
+            { find: /^\.\/glide$/, replacement: mock('glide.ts') },
             { find: /^react-native-safe-area-context$/, replacement: mock('safe-area.tsx') },
             { find: /^expo-image$/, replacement: mock('expo-image.tsx') },
             { find: /^expo-haptics$/, replacement: mock('expo-haptics.ts') },

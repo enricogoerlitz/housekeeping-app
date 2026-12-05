@@ -580,12 +580,22 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
   it('AC-002: its height glides with its place on the keyboard, so its top edge stays put while the keyboard changes (Durchklick 27.11., B-02)', () => {
     setWindow(390, 844);
     openSheet();
+    report(464);
     const panel = screen.getByTestId('sheet').style;
     const layerStyle = screen.getByTestId('sheet-layer').style;
     expect(layerStyle.transitionProperty).toBe('padding-bottom');
     expect(panel.transitionProperty).toBe('max-height, height');
     expect(panel.transitionDuration).toBe(layerStyle.transitionDuration);
     expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
+  });
+
+  it('AC-005 (spec 0090, U-30): as the keyboard goes, no CSS glide that a busy page skips: the window glides by frames', () => {
+    setWindow(390, 844);
+    openSheet();
+    report(464);
+    report(undefined);
+    expect(screen.getByTestId('sheet-layer').style.transitionProperty).toBe('');
+    expect(screen.getByTestId('sheet').style.transitionProperty).toBe('');
   });
 
   it('AC-002: its colour goes on below it, so a gap to the moving keyboard never shows the page (Durchklick 27.11.)', () => {

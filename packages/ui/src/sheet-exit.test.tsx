@@ -37,10 +37,20 @@ describe('a window removed by its page (spec 0029, REQ-001; spec 0088, decision 
   });
 
   it('otherwise its copy goes in its own place among the layers of the body', async () => {
-    const { layer, node } = windowOverPage();
+    const { layer, node, scene } = windowOverPage();
+    const added: Node[] = [];
+    const watch = new MutationObserver((records) =>
+      records.forEach((record) => added.push(...record.addedNodes)),
+    );
+    watch.observe(document.body, { childList: true });
     fadeOutCopy(node, { slide: true, ms: 250 });
     layer.remove();
     await Promise.resolve();
-    expect(document.querySelector('[data-sheet-exit]')?.parentElement).toBe(document.body);
+    await Promise.resolve();
+    watch.disconnect();
+    expect(scene.querySelector('[data-sheet-exit]')).toBeNull();
+    expect(
+      added.some((child) => child instanceof HTMLElement && child.hasAttribute('data-sheet-exit')),
+    ).toBe(true);
   });
 });

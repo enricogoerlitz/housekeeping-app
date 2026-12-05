@@ -54,6 +54,7 @@ export { holdRenderTree } from './render-tree-hold';
 export { KeepScrollPlace } from './keep-scroll-place';
 export { dropPageCopy, holdPageCopy, markPageLeaving, slidePageCopyOut } from './page-exit';
 export {
+  afterSheetLeaves,
   Sheet,
   toast,
   ToastHost,

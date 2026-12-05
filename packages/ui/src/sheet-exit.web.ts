@@ -1,6 +1,6 @@
+import { glide, LEAVE_CURVE } from './glide';
 import { leavingPage } from './page-exit';
-
-const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+import type { SheetFlight } from './sheet-exit';
 
 /**
  * Spec 0029, REQ-001 for a window whose page removes it while open (`{open ? <…Sheet/> : null}`):
@@ -8,18 +8,30 @@ const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
  * down) instead of vanishing. Call it while the window is still on the page; a window that stays
  * (React's StrictMode remount) leaves no copy.
  *
+ * Spec 0090: the copy moves by frames (glide.ts), so the page re-rendering after the address
+ * changed cannot eat the slide; it shows the places its content was scrolled to (REQ-004); a
+ * window dragged away flies on as the drag began it (`flight`, REQ-003); a window that stood on
+ * the keyboard leaves from where it stood, down past the screen edge, while the keyboard goes.
+ *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
-export function fadeOutCopy(node: unknown, options: { slide: boolean; ms: number }): void {
+export function fadeOutCopy(
+  node: unknown,
+  options: { slide: boolean; ms: number; flight?: SheetFlight },
+): void {
   if (typeof document === 'undefined' || !(node instanceof HTMLElement)) return;
   let layer = node;
   while (layer.parentElement && layer.parentElement !== document.body) layer = layer.parentElement;
   if (layer.parentElement !== document.body) return;
   const copy = layer.cloneNode(true) as HTMLElement;
   const next = layer.nextSibling;
-  // A window dragged down (spec 0033) leaves from where the finger left it.
-  const place = layer.querySelector<HTMLElement>('[data-sheet-part="panel"]')?.style.transform;
-  const from = place && place !== 'none' ? place : 'translateY(0px)';
+  // A clone starts at the top of every scroll area: the places are taken now, while laid out.
+  const scrolled: [number, number][] = [];
+  layer.querySelectorAll('*').forEach((element, index) => {
+    if (element.scrollTop > 0) scrolled.push([index, element.scrollTop]);
+  });
+  const original = layer.querySelector<HTMLElement>('[data-sheet-part="panel"]');
+  const top = original?.getBoundingClientRect().top;
   queueMicrotask(() => {
     if (node.isConnected) return;
     copy.setAttribute('inert', '');
@@ -35,34 +47,62 @@ export function fadeOutCopy(node: unknown, options: { slide: boolean; ms: number
     // Spec 0088, decision 4: its page goes under a page sliding in; the window stays with it there
     // instead of sliding down over the page coming.
     const page = leavingPage();
+    // In the window's own place among the layers: one opened since then stays above the copy.
+    const anchor = layer.isConnected ? layer : next?.isConnected ? next : null;
+    if (page) page.appendChild(copy);
+    else document.body.insertBefore(copy, anchor);
+    const elements = copy.querySelectorAll('*');
+    for (const [index, value] of scrolled) {
+      const element = elements[index];
+      if (element) element.scrollTop = value;
+    }
     if (page) {
-      page.appendChild(copy);
       setTimeout(() => copy.remove(), 450);
       return;
     }
-    // In the window's own place among the layers: one opened since then stays above the copy.
-    const anchor = layer.isConnected ? layer : next?.isConnected ? next : null;
-    document.body.insertBefore(copy, anchor);
-    const timing = { duration: options.ms, easing: EASE_OUT, fill: 'forwards' as const };
     const scrim = copy.querySelector<HTMLElement>('[data-sheet-part="scrim"]');
     const panel = copy.querySelector<HTMLElement>('[data-sheet-part="panel"]');
-    if (typeof copy.animate === 'function' && panel) {
-      scrim?.animate([{ opacity: 1 }, { opacity: 0 }], timing);
-      // Down past the bottom of the screen: a window that stood on the keyboard has the keyboard's
-      // height below it, and only its own height brought it to rest halfway, in sight once the
-      // keyboard had gone (B-03, iPhone click-through 27.11.).
-      const screenBottom = document.documentElement.clientHeight || window.innerHeight;
-      const away = Math.max(
-        panel.offsetHeight,
-        Math.round(screenBottom - panel.getBoundingClientRect().top),
-      );
-      panel.animate(
-        options.slide
-          ? [{ transform: from }, { transform: `${from} translateY(${away}px)` }]
-          : [{ opacity: 1 }, { opacity: 0 }],
-        timing,
-      );
+    const remove = () => copy.remove();
+    if (!panel) {
+      remove();
+      return;
     }
-    setTimeout(() => copy.remove(), options.ms + 50);
+    if (!options.slide) {
+      glide({
+        duration: options.ms,
+        onFrame: (share) => {
+          panel.style.opacity = String(1 - share);
+          if (scrim) scrim.style.opacity = String(1 - share);
+        },
+        onDone: remove,
+      });
+      return;
+    }
+    // The keyboard goes with the window (B-03): the copy stands on the screen edge, not on the
+    // keyboard, and starts from where the window was seen.
+    for (let parent = panel.parentElement; parent && parent !== copy; parent = parent.parentElement)
+      parent.style.paddingBottom = '0px';
+    panel.style.transform = 'none';
+    const rest = panel.getBoundingClientRect().top;
+    const from = top === undefined ? 0 : top - rest;
+    const screenBottom = document.documentElement.clientHeight || window.innerHeight;
+    // Down past the bottom of the screen, whatever stood below it.
+    const away = Math.max(panel.offsetHeight, Math.round(screenBottom - rest));
+    const flight = options.flight;
+    panel.style.transform = `translateY(${from}px)`;
+    glide({
+      duration: flight ? Math.max(1, flight.duration * (1 - flight.t)) : options.ms,
+      easing: flight ? (share) => share : LEAVE_CURVE,
+      onFrame: (share) => {
+        // A dragged window keeps the curve its flight began with.
+        const eased = flight
+          ? (flight.easing(flight.t + share * (1 - flight.t)) - flight.easing(flight.t)) /
+            (1 - flight.easing(flight.t) || 1)
+          : share;
+        panel.style.transform = `translateY(${from + (away - from) * eased}px)`;
+        if (scrim) scrim.style.opacity = String(1 - share);
+      },
+      onDone: remove,
+    });
   });
 }

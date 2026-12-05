@@ -96,6 +96,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0087](0087-suchzeile-wischt-mit/spec.md)                   | Such- und Filterzeile wischt in „Erleben“ mit                          | freigegeben |
 | [0088](0088-uebergaenge-navigation/spec.md)                 | Übergänge: hinein und zurück                                           | freigegeben |
 | [0089](0089-uebergaenge-wischen/spec.md)                    | Übergänge: Wischen                                                     | freigegeben |
+| [0090](0090-uebergaenge-blaetter/spec.md)                   | Übergänge: Blätter, Dialoge, Toasts                                    | freigegeben |
 | [0091](0091-uebergaenge-tastatur/spec.md)                   | Übergänge: Tastatur und Eingabe                                        | freigegeben |
 | [0092](0092-uebergaenge-kopf/spec.md)                       | Übergänge: Kopf, Scrollen, Laden                                       | freigegeben |
 

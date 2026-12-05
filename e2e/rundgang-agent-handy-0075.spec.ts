@@ -15,6 +15,8 @@ import {
 import { seedIds } from './seed-ids';
 
 // Spec 0075: what a click-through of the chat on the phone found (03.12.2026).
+// Spec 0086 (calm phone header): the header is the fixed bar `agent-title-bar`; the chat title
+// stands small in it (`agent-title-compact`), the big title and its subtitle slide away.
 
 const PHOTO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/eislaufen-gps.jpg');
 
@@ -60,7 +62,7 @@ test('AC-021: a link to a chat of another own household switches to it; switchin
   await switchHousehold(page, seedIds['hh-demo']);
   await page.goto(`/ki-agent?chat=${id}`);
   await expect(page.getByText('Haushalt „Test“ ist jetzt aktiv')).toBeVisible();
-  await expect(tid(page, 'agent-title-subtitle')).toHaveText('Teilen 0075');
+  await expect(tid(page, 'agent-title-compact')).toContainText('Teilen 0075');
   await expect(tid(page, 'agent-load-error')).toHaveCount(0);
   const loads = await callsOf(page, 'load');
   expect(loads.map((call) => call.householdId)).toEqual([seedIds['hh-test']]);
@@ -87,7 +89,7 @@ test('AC-017: with a photo in the field the slash menu stays below the header', 
   await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
   await tid(page, 'agent-input').pressSequentially('/');
   await expect(tid(page, 'agent-slash-menu')).toBeVisible();
-  const title = await tid(page, 'agent-title').boundingBox();
+  const title = await tid(page, 'agent-title-bar').boundingBox();
   const bottom = (title?.y ?? 0) + (title?.height ?? 0);
   await expect
     .poll(async () => (await tid(page, 'agent-slash-menu').boundingBox())?.y ?? 0)
@@ -132,7 +134,7 @@ test('AC-014: a question with a photo and a command goes to the top, though the 
   await pushEvents(page, 0, [{ type: 'text', delta: 'Ein Foto.' }, { type: 'done' }]);
   const gap = async () => {
     const exchange = await tid(page, 'agent-exchange').boundingBox();
-    const title = await tid(page, 'agent-title').boundingBox();
+    const title = await tid(page, 'agent-title-bar').boundingBox();
     return (exchange?.y ?? 0) - (title?.y ?? 0) - (title?.height ?? 0);
   };
   // The room between the title and the chat, and 12 px above the question.
