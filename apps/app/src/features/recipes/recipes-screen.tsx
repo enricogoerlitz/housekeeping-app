@@ -378,7 +378,14 @@ function ErlebenView() {
   // REQ-011: no starter recipes any more); "Rezept anlegen" stands in the head (spec 0054).
   if (recipes.length === 0) {
     return (
-      <Screen testID="recipes-screen" tone="essen" header={header} tabs={switcher} tabSwipe={swipe}>
+      <Screen
+        testID="recipes-screen"
+        tone="essen"
+        header={header}
+        tabs={switcher}
+        tabSwipe={swipe}
+        toolbarSwipes
+      >
         {offlineHint ? <View style={{ marginBottom: 12 }}>{offlineHint}</View> : null}
         <EmptyState
           icon="book-open"
@@ -671,6 +678,7 @@ function ErlebenView() {
       header={header}
       tabs={switcher}
       tabSwipe={swipe}
+      toolbarSwipes
       toolbar={toolbar}
       scroll={false}
       clearFab={false}
