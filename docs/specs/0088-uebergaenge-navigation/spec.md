@@ -88,6 +88,7 @@ Bearbeiten-Modus oder zurück, steht der Abschnitt, den man gerade sah, an derse
 
 - AC-013: Angenommen Handy, Rezept „Lasagne“ bis „Zutaten“ gescrollt · Wenn ich den Stift tippe · Dann steht die Überschrift „Zutaten“ höchstens 2 px von ihrer vorigen Stelle
 - AC-014: Angenommen Handy, Rezept „Lasagne“ bis „Zutaten“ gescrollt · Wenn ich zweimal Stift und „Abbrechen“ tippe · Dann steht „Zutaten“ höchstens 2 px von der Stelle vor dem ersten Tipp
+- AC-019: Angenommen Handy, Rezept gescrollt, der kleine Titel steht im Kopf · Wenn ich den Stift tippe und „Abbrechen“ und „Speichern“ erscheinen · Dann bleibt der Titel in der Zeile von „Zurück“ und den Knöpfen, einzeilig (verkleinert, sonst mit „…“), und der Kopf wird nicht höher
 
 **REQ-007 — Mitteilung antippen öffnet den Eintrag über der Seite.** Tippt man im Mitteilungen-Blatt
 eine Mitteilung zu einem Kalendereintrag oder einer Aufgabe, öffnet sich dessen Blatt über der
@@ -130,9 +131,10 @@ vollständig.
 6. Ersetzt Spec 0082, REQ-004 für die Tabs: Die Seite eines Rückwegs kommt nicht mehr ganz von
    links, sondern liegt unter dem Bild der verlassenen Seite und rückt aus −30 % nach
    (`stack-options.test.mjs` angepasst). Das Randwischen von iOS bleibt ohne eigene Bewegung.
-7. OFFEN: Die kleine Titelzeile im Kopf bricht im Bearbeiten-Modus um (U-34, „Kopftitel im selben
-   Bild setzen“); das gehört zum Seitenkopf (Spec 0092). Die Stelle des Inhalts hält REQ-006
-   trotzdem.
+7. Der kleine Titel der Kopfleiste nimmt keine eigene Zeile mehr unter den Knöpfen (ersetzt
+   Review 0003 für Seitenköpfe): Er verkleinert sich bis auf zwei Drittel und wird darunter mit „…“
+   gekürzt. Die eigene Zeile ließ den Kopf beim Öffnen des Editors wachsen (U-34). Fenster
+   (Blätter) behalten ihre Regel; das Weichzeichnen des Titels (0086, 0092) bleibt.
 
 ## Daten
 
@@ -145,7 +147,8 @@ Keine. Nur Darstellung und Navigation.
       `stack-transition.ts` und `(tabs)/_layout.tsx` (AC-001–AC-010)
 - [x] 3. Blatt bleibt bei der verlassenen Seite, steht beim Zurück ohne Einfahrt (AC-003, AC-011)
 - [x] 4. Rezept im Chat schließt mit Inhalt (AC-012)
-- [x] 5. Stelle halten beim Bearbeiten (AC-013, AC-014)
+- [x] 5. Stelle halten beim Bearbeiten, Titel bleibt einzeilig in der Leiste (AC-013, AC-014,
+      AC-019)
 - [x] 6. Mitteilung öffnet Blatt über der Seite (AC-015, AC-016)
 - [x] 7. Zurück-Beschriftung aus der Sammlung (AC-017, AC-018)
 - [x] 8. e2e `rundgang-uebergaenge-navigation-0088` rot → grün; Simulator-Aufnahmen vorher/nachher
@@ -158,7 +161,11 @@ Keine. Nur Darstellung und Navigation.
 - Rot zuerst: `place.test.ts` (pageTransition, openerTitle), `page-exit.test.tsx`,
   `keep-scroll-place.test.tsx`, `sheet-exit.test.tsx` und die e2e-Datei (7 von 8 rot vor der
   Umsetzung, AC-012 und AC-015 einzeln rot gezeigt); danach grün.
-- `pnpm format:check && pnpm check` grün (05.12., nach dem Merge von 0089, 0091, 0092);
+- AC-019: `shell-title-bar.test.tsx` rot (Titel auf eigener Zeile), dann grün.
+- Nach dem Merge von 0090 (#328, #330): 0088-e2e 10/10, `rundgang-uebergaenge-blaetter-0090` 7
+  grün (7 für den Desktop übersprungen), `rundgang-agent-zurueck-0082` 4/4; Simulator U-01, U-02,
+  U-03 erneut geprüft.
+- `pnpm format:check && pnpm check` grün (05.12., nach dem Merge von 0089, 0090, 0091, 0092);
   `node scripts/with-env.mjs pnpm build:web` grün.
 - e2e gegen den eigenen Export (Port 8111, Port 8790 war belegt), einzeln mit `E2E_SKIP_RESET=1`:
   `rundgang-uebergaenge-navigation-0088` 10/10 (Chromium, zusätzlich WebKit 10/10),
@@ -172,5 +179,5 @@ Keine. Nur Darstellung und Navigation.
   hinaus (U-03), Verwalten › Agent mit Parallaxe und Tab-Leiste darunter (U-26), ✕ im Agent ohne
   leeres Bild (U-02), Kalender-Blatt bleibt beim Hinein und steht beim Zurück (U-01, U-03),
   Mitteilung „Grillabend“ als Blatt über der Übersicht (U-35), „‹ Grillabend“ (U-44),
-  Stift/Abbrechen an derselben Stelle (U-34); hell, dunkel und „Bewegung reduzieren“
+  Stift/Abbrechen an derselben Stelle, Kopf bleibt einzeilig (U-34); hell, dunkel und „Bewegung reduzieren“
   (Überblendung ohne Leerbild). U-15 nur in Playwright (der Agent braucht im Simulator echte KI).

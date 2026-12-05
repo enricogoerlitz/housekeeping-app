@@ -48,7 +48,7 @@ import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
 import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from './theme-context';
 import type { Tone } from './themes';
-import { useShrinkingTitle, useTitleFit } from './use-title-fit';
+import { useShrinkingTitle } from './use-title-fit';
 import { bottomEdge, largeTitleUnder } from './large-title';
 import {
   blurShown,
@@ -1176,19 +1176,18 @@ const TITLE_BAR_GAP = 12;
  * The header of `titleOnScroll`: back, the title once `showTitle`, the buttons. With `fade` (a
  * phone page with its own big title) the title always stands in the row, one line cut with "…",
  * and only fades in and out: the bar keeps its height, so nothing below it moves and no frame
- * shows the title big (spec 0056, REQ-009). Otherwise, when the buttons leave the title too little
- * room (the edit mode's "Abbrechen" and "Speichern" on a phone), the title takes a line of its own
- * below them instead of shrinking to "Q…" (review 0003).
+ * shows the title big (spec 0056, REQ-009). Otherwise, when the buttons leave the title little
+ * room (the edit mode's "Abbrechen" and "Speichern" on a phone), it shrinks to fit, down to two
+ * thirds, and is cut with "…" below that. It no longer takes a line of its own (review 0003): the
+ * bar grew and the page moved as the editor opened (spec 0088, REQ-006, U-34).
  */
 function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean }) {
   const reduced = useReducedMotion();
-  const {
-    ownLine: titleBelow,
-    onRow,
-    titleRef,
-    onTitle,
-    onAction,
-  } = useTitleFit({ padding: 0, gap: TITLE_BAR_GAP, actions: 2 });
+  const theme = useTheme();
+  const shrinks = !props.fade && props.showTitle;
+  const { ref: titleRef, onRoom } = useShrinkingTitle(
+    shrinks ? theme.type.cardTitle.fontSize : undefined,
+  );
   const text = (
     <Text
       ref={titleRef}
@@ -1214,18 +1213,16 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
   const title =
     !props.fade && props.showTitle ? (
       // Keyed by the text: a new title is measured anew, even where its box keeps its size.
-      <View key={`title-${props.title}`} style={{ flex: 1, minWidth: 0 }} onLayout={onTitle}>
+      <View key={`title-${props.title}`} style={{ flex: 1, minWidth: 0 }} onLayout={onRoom}>
         {text}
       </View>
     ) : null;
-  const ownLine = title !== null && titleBelow;
   return (
     <View style={{ paddingTop: 8, paddingBottom: 8, gap: 4 }}>
       <View
-        onLayout={onRow}
         style={{ flexDirection: 'row', alignItems: 'center', gap: TITLE_BAR_GAP, minHeight: 44 }}
       >
-        <View onLayout={onAction(0)}>
+        <View>
           {props.onBack ? (
             props.backLabel ? (
               // BackLink aligns itself to the start; the wrapper centres it in the row.
@@ -1239,13 +1236,8 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
             )
           ) : null}
         </View>
-        {fading ??
-          (ownLine ? (
-            <View key="spacer" style={{ flex: 1 }} />
-          ) : (
-            (title ?? <View key="spacer" style={{ flex: 1 }} />)
-          ))}
-        <View onLayout={onAction(1)}>
+        {fading ?? title ?? <View key="spacer" style={{ flex: 1 }} />}
+        <View>
           {props.right || props.rightAtTop ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {props.rightAtTop && props.fade ? (
@@ -1265,7 +1257,6 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
           ) : null}
         </View>
       </View>
-      {ownLine ? <View style={{ flexDirection: 'row' }}>{title}</View> : null}
     </View>
   );
 }
