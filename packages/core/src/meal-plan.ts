@@ -124,7 +124,21 @@ const KIND_RANK: Record<MealPlanEntry['kind'], number> = {
 };
 
 function compareInSlot(a: MealPlanEntry, b: MealPlanEntry): number {
+  // Spec 0085: entries with a time first, by that time (HH:MM compares as text); the rest as before.
+  const timeOrder =
+    a.startsAt && b.startsAt
+      ? a.startsAt < b.startsAt
+        ? -1
+        : a.startsAt > b.startsAt
+          ? 1
+          : 0
+      : a.startsAt
+        ? -1
+        : b.startsAt
+          ? 1
+          : 0;
   return (
+    timeOrder ||
     KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
     a.sort - b.sort ||
     // Equal sort values happen when two devices add at once; the id keeps the order identical.
