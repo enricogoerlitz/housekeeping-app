@@ -114,14 +114,25 @@ vollständig.
    Stapel geleert). Damit sie trotzdem oben liegt und hinausgleitet, nimmt die App beim Auslösen ein
    träges Bild der gezeigten Seite (DOM-Kopie ohne Kennungen, `inert`) und lässt es hinausgleiten –
    wie die Kopie beim Schließen eines Blatts (Spec 0029). Bleibt der Tab gleich, wird das Bild vor
-   dem nächsten Zeichnen verworfen.
+   dem nächsten Zeichnen verworfen. Das Bild kommt erst nach der Arbeit des Routers ins Dokument,
+   in einen Shadow-Baum mit einer Momentaufnahme der Styles, und Fotos im Bild sind Canvas-Kopien
+   der schon dekodierten Originale: Im Dokument, mit eigenen Fotos oder eigenen Schriften machte es
+   den Wechsel im Simulator 1,5 s langsam bzw. zeigte ein Bild ohne Text. Die Bewegung startet zwei
+   Bilder nach dem Einfügen.
 3. Vorwärts liegt die neue Seite (der fokussierte Tab) ohnehin oben; die alte bleibt sichtbar und
    rückt um 30 % nach links. Bei einer Detailseite eines anderen Bereichs gleitet der ganze Tab samt
    Seite herein; die Bewegung im Stapel darunter entfällt.
 4. Ein Blatt der verlassenen Seite (RN-Modal über allem) wird beim Hineingleiten als träge Kopie in
    die verlassene Seite gelegt, damit es mit ihr unter der neuen Seite bleibt.
 5. REQ-007 öffnet nur Einträge und Aufgaben als Blatt; Tag ohne Eintrag und Reise haben kein
-   eigenes Blatt außerhalb ihrer Seite.
+   eigenes Blatt außerhalb ihrer Seite. Das Blatt öffnet erst, wenn „Mitteilungen“ weg ist: gleich
+   geöffnet sprang es durch die Fokus-Falle ans Ende.
+6. Ersetzt Spec 0082, REQ-004 für die Tabs: Die Seite eines Rückwegs kommt nicht mehr ganz von
+   links, sondern liegt unter dem Bild der verlassenen Seite und rückt aus −30 % nach
+   (`stack-options.test.mjs` angepasst). Das Randwischen von iOS bleibt ohne eigene Bewegung.
+7. OFFEN: Die kleine Titelzeile im Kopf bricht im Bearbeiten-Modus um (U-34, „Kopftitel im selben
+   Bild setzen“); das gehört zum Seitenkopf (Spec 0092). Die Stelle des Inhalts hält REQ-006
+   trotzdem.
 
 ## Daten
 
@@ -129,15 +140,37 @@ Keine. Nur Darstellung und Navigation.
 
 ## Umsetzung
 
-- [ ] 1. `pageTransition` in core, Unit-Tests rot → grün (AC-001, AC-006, AC-010)
-- [ ] 2. Seitenbild (`page-exit`) in ui mit Tests; Rolle je Tab (hinein/darunter/zurück) in
+- [x] 1. `pageTransition` in core, Unit-Tests rot → grün (AC-001, AC-006, AC-010)
+- [x] 2. Seitenbild (`page-exit`) in ui mit Tests; Rolle je Tab (hinein/darunter/zurück) in
       `stack-transition.ts` und `(tabs)/_layout.tsx` (AC-001–AC-010)
-- [ ] 3. Blatt bleibt bei der verlassenen Seite, steht beim Zurück ohne Einfahrt (AC-003, AC-011)
-- [ ] 4. Rezept im Chat schließt mit Inhalt (AC-012)
-- [ ] 5. Stelle halten beim Bearbeiten (AC-013, AC-014)
-- [ ] 6. Mitteilung öffnet Blatt über der Seite (AC-015, AC-016)
-- [ ] 7. Zurück-Beschriftung aus der Sammlung (AC-017, AC-018)
-- [ ] 8. e2e `rundgang-uebergaenge-navigation-0088` rot → grün; Simulator-Aufnahmen vorher/nachher
+- [x] 3. Blatt bleibt bei der verlassenen Seite, steht beim Zurück ohne Einfahrt (AC-003, AC-011)
+- [x] 4. Rezept im Chat schließt mit Inhalt (AC-012)
+- [x] 5. Stelle halten beim Bearbeiten (AC-013, AC-014)
+- [x] 6. Mitteilung öffnet Blatt über der Seite (AC-015, AC-016)
+- [x] 7. Zurück-Beschriftung aus der Sammlung (AC-017, AC-018)
+- [x] 8. e2e `rundgang-uebergaenge-navigation-0088` rot → grün; Simulator-Aufnahmen vorher/nachher
       hell, dunkel, reduziert unter `tmp/0088/`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; betroffene e2e-Dateien
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; betroffene e2e-Dateien
       einzeln mit `E2E_SKIP_RESET=1`
+
+## Nachweis
+
+- Rot zuerst: `place.test.ts` (pageTransition, openerTitle), `page-exit.test.tsx`,
+  `keep-scroll-place.test.tsx`, `sheet-exit.test.tsx` und die e2e-Datei (7 von 8 rot vor der
+  Umsetzung, AC-012 und AC-015 einzeln rot gezeigt); danach grün.
+- `pnpm format:check && pnpm check` grün (05.12., nach dem Merge von 0089, 0091, 0092);
+  `node scripts/with-env.mjs pnpm build:web` grün.
+- e2e gegen den eigenen Export (Port 8111, Port 8790 war belegt), einzeln mit `E2E_SKIP_RESET=1`:
+  `rundgang-uebergaenge-navigation-0088` 10/10 (Chromium, zusätzlich WebKit 10/10),
+  `rundgang-agent-zurueck-0082` 4, `rundgang-seite-gleitet-1204` 3, `rundgang-wischen-0034` 4,
+  `rundgang-verwalten` 8, `rundgang-handy` 13, `rundgang-agent-haenger-0075` 22,
+  `rundgang-wischen-schnell-0034` 2, `rundgang-iphone-funde` 4, `rundgang-durchklick-1204` 2,
+  `rundgang-agent-uebergabe-0075` 8, `rundgang-kalender-titelbild-0082` 1,
+  `rundgang-fokus-sammlung-1204` 1 – alle grün.
+- iPhone-Simulator (iPhone 18 Pro Max, Safari, Produktions-Export), Aufnahmen vorher/nachher in
+  `tmp/0088/video/`: Übersicht › Karte gleitet über die Übersicht (U-01), „‹ Übersicht“ gleitet
+  hinaus (U-03), Verwalten › Agent mit Parallaxe und Tab-Leiste darunter (U-26), ✕ im Agent ohne
+  leeres Bild (U-02), Kalender-Blatt bleibt beim Hinein und steht beim Zurück (U-01, U-03),
+  Mitteilung „Grillabend“ als Blatt über der Übersicht (U-35), „‹ Grillabend“ (U-44),
+  Stift/Abbrechen an derselben Stelle (U-34); hell, dunkel und „Bewegung reduzieren“
+  (Überblendung ohne Leerbild). U-15 nur in Playwright (der Agent braucht im Simulator echte KI).

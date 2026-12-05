@@ -24,15 +24,29 @@ function loadStackTransition() {
     plugins: [require.resolve('@babel/plugin-transform-modules-commonjs')],
   });
   const stubs = {
+    // The decision itself is tested in core (place.test.ts); here only the start pages.
+    '@housekeeping/core': {
+      pageTransition: ({ back, from, to }) => {
+        const above = (at) => !['/', '/erleben', '/kalender', '/liste', '/haushalt'].includes(at);
+        if (from === undefined) return 'cut';
+        if (back) return above(from) ? 'pop' : 'cut';
+        return above(to) ? 'push' : 'cut';
+      },
+    },
     '@housekeeping/ui': {
       EDGE_SWIPE_START: {},
+      PHONE_MAX_WIDTH: 700,
+      dropPageCopy: () => undefined,
+      holdPageCopy: () => undefined,
+      markPageLeaving: () => undefined,
       nextEdgeSwipe: (state) => state,
+      slidePageCopyOut: () => false,
       systemSwipeNavigation: () => false,
     },
     'expo-router/js-stack': {
       CardStyleInterpolators: { forFadeFromCenter: 'fade', forHorizontalIOS: 'slide' },
     },
-    'expo-router/tabs': { SceneStyleInterpolators: { forFade: 'fade' } },
+    'expo-router/tabs': {},
     'react-native': { Easing: { bezier: () => (t) => t }, Platform: { OS: 'ios' } },
   };
   const module = { exports: {} };
@@ -68,28 +82,47 @@ test('AC-004: the page below stays laid out under the open one', () => {
   assert.equal(phoneStackOptions(true).detachPreviousScreen, false);
 });
 
-// Spec 0082, REQ-004: a page outside the tab bar (the agent, "Verwalten" …) slides by its place
-// in the tab order. Back from a recipe opened in the chat ("Prüfen und anlegen") the agent, later
-// in that order, came in from the right; after a way back the page shown comes in from the left.
-/** Where a page tab's interpolator puts the page at progress -1, 0 and 1. */
+// Spec 0088 (replaces spec 0082, REQ-004 for the tabs): a page outside the tab bar or of another
+// section slides in from the right over the page it was opened from, which moves a third to the
+// left; on a way back the page shown stands still under the copy of the page left (page-exit.ts),
+// which moves both. Between start pages of the tab bar it cuts.
+/** Where a tab's interpolator puts it at progress -1, 0 and 1, or undefined when it does not move. */
 function slideRange(options) {
   const progress = { interpolate: (config) => config };
   const { sceneStyle } = options.sceneStyleInterpolator({ current: { progress } });
-  const { inputRange, outputRange } = sceneStyle.transform[0].translateX;
-  assert.deepEqual(inputRange, [-1, 0, 1]);
-  return outputRange;
+  const move = sceneStyle.transform?.[0].translateX;
+  if (!move) return undefined;
+  assert.deepEqual(move.inputRange, [-1, 0, 1]);
+  return move.outputRange;
 }
 
-test('AC-006, AC-007: after a way back the page shown comes in from the left', () => {
-  const { phoneTabOptions, backStackTransition } = loadStackTransition();
-  backStackTransition();
-  assert.deepEqual(slideRange(phoneTabOptions(false, true, true)), ['-100%', '0%', '-100%']);
-  // The page left behind slides by the order as before; reduced motion only fades.
-  assert.deepEqual(slideRange(phoneTabOptions(false, true, false)), ['-100%', '0%', '100%']);
-  assert.equal(phoneTabOptions(true, true, true).sceneStyleInterpolator, 'fade');
+test('AC-001, AC-004: a page above the tab bar slides in, the page left moves a third', () => {
+  const { followTabs, phoneTabOptions } = loadStackTransition();
+  followTabs('index', '/');
+  const shown = followTabs('verwalten', '/verwalten');
+  assert.equal(shown.kind, 'push');
+  assert.deepEqual(slideRange(phoneTabOptions(false, 'verwalten', shown)), ['100%', '0%', '100%']);
+  assert.deepEqual(slideRange(phoneTabOptions(false, 'index', shown)), ['-30%', '0%', '-30%']);
+  // A tab outside the change rests unseen.
+  assert.equal(slideRange(phoneTabOptions(false, 'kalender', shown)), undefined);
 });
 
-test('AC-006: opening a page still slides it by the tab order', () => {
-  const { phoneTabOptions } = loadStackTransition();
-  assert.deepEqual(slideRange(phoneTabOptions(false, true, true)), ['-100%', '0%', '100%']);
+test('AC-006, AC-009: on a way back the page shown waits under the copy of the page left', () => {
+  const { backStackTransition, followTabs, phoneTabOptions } = loadStackTransition();
+  followTabs('index', '/');
+  followTabs('verwalten', '/verwalten');
+  backStackTransition();
+  const shown = followTabs('index', '/');
+  assert.equal(shown.kind, 'pop');
+  assert.equal(slideRange(phoneTabOptions(false, 'index', shown)), undefined);
+  assert.equal(slideRange(phoneTabOptions(true, 'index', shown)), undefined);
+});
+
+test('AC-010: between start pages of the tab bar nothing slides', () => {
+  const { followTabs, phoneTabOptions } = loadStackTransition();
+  followTabs('index', '/');
+  const shown = followTabs('kalender', '/kalender');
+  assert.equal(shown.kind, 'cut');
+  assert.equal(slideRange(phoneTabOptions(false, 'kalender', shown)), undefined);
+  assert.equal(slideRange(phoneTabOptions(false, 'index', shown)), undefined);
 });

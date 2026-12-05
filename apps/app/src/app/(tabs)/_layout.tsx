@@ -200,6 +200,9 @@ const BarLeavesWith = createContext<string | undefined>(undefined);
 
 /** The tab bar as last shown, for the page it leaves with (spec 0088, AC-005). */
 let shownBar: { items: NavItem[]; activeKey: string } | undefined;
+const rememberBar = (bar: { items: NavItem[]; activeKey: string }) => {
+  shownBar = bar;
+};
 
 function Navigation(props: BottomTabBarProps) {
   const { isPhone } = useBreakpoint();
@@ -226,6 +229,13 @@ function Navigation(props: BottomTabBarProps) {
     if (target) pressSection(target);
   };
 
+  const page = segments[segments.length - 1] ?? '';
+  const fullScreen = FULL_SCREEN_PAGES.has(page);
+  // The bar as shown, for the page it leaves with under a page without it (spec 0088, AC-005).
+  useLayoutEffect(() => {
+    if (isPhone && !fullScreen) rememberBar({ items: nav, activeKey });
+  });
+
   if (!isPhone) {
     return (
       <AppSidebar
@@ -238,10 +248,8 @@ function Navigation(props: BottomTabBarProps) {
       />
     );
   }
-  const page = segments[segments.length - 1] ?? '';
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
-  if (FULL_SCREEN_PAGES.has(page)) return null;
-  shownBar = { items: nav, activeKey };
+  if (fullScreen) return null;
   return (
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
