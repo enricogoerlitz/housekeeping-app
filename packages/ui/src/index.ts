@@ -103,6 +103,7 @@ export {
   TAB_BAR_HEIGHT,
   useBottomInset,
   useLargeTitle,
+  useStickyTop,
   WIDE_GUTTER,
   type NavItem,
   type SidebarGroup,

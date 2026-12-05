@@ -189,6 +189,7 @@ export function requestPull(ctx: EngineContext): Promise<void> {
       } while (ctx.pullAgain && ctx.running);
     } finally {
       ctx.pullPromise = undefined;
+      ctx.firstPullDone = true;
       ctx.rebuild();
     }
   })();

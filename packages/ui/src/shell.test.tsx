@@ -18,6 +18,7 @@ import {
   TabBar,
   useBottomInset,
   useLargeTitle,
+  useStickyTop,
   type NavItem,
   type PageScrollControl,
 } from './shell';
@@ -86,11 +87,12 @@ function scrollArea(inside: Element): HTMLElement {
   }
   throw new Error('no scroll area');
 }
-function scrollTo(area: HTMLElement, y: number) {
+/** Scrolls to `y`; `rest` ms pass after it (from 150 a toolbar partly under the bar settles). */
+function scrollTo(area: HTMLElement, y: number, rest = 200) {
   Object.defineProperty(area, 'scrollTop', { configurable: true, value: y });
   act(() => {
     fireEvent.scroll(area);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(rest);
   });
 }
 
@@ -387,12 +389,146 @@ describe('Screen (spec 0005, REQ-002)', () => {
     layout(screen.getByText('Suche'), 50);
     const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
     expect(toolbar.style.top).toBe('120px');
-    scrollTo(scrollArea(screen.getByText('Inhalt')), 100);
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 100, 100);
     view.rerender(page());
     expect(toolbar.style.transform).toBe('translateY(-100px)');
     scrollTo(scrollArea(screen.getByText('Inhalt')), 300);
     view.rerender(page());
     expect(toolbar.style.transform).toBe('translateY(-110px)');
+  });
+
+  it('spec 0092, AC-004: phones: the big part takes no touch, the page beneath it scrolls', () => {
+    render(
+      <Screen header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    expect(getComputedStyle(screen.getByTestId('screen-title-big')).pointerEvents).toBe('none');
+    // The bar keeps its buttons.
+    expect(getComputedStyle(screen.getByTestId('screen-title-bar')).pointerEvents).not.toBe('none');
+  });
+
+  it('spec 0092, AC-008: phones: pulled above the top, big part and toolbar go down with the content', () => {
+    const page = () => (
+      <Screen header={header} toolbar={<Text>Suche</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    layout(screen.getByTestId('screen-title'), 40);
+    const area = scrollArea(screen.getByText('Inhalt'));
+    const big = screen.getByTestId('screen-title-big');
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    scrollTo(area, -40);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(40px)');
+    expect(toolbar.style.transform).toBe('translateY(40px)');
+    expect(screen.getByTestId('screen-title-compact').parentElement!.style.opacity).toBe('0');
+    scrollTo(area, 0);
+    view.rerender(page());
+    expect(big.style.transform).toBe('translateY(0px)');
+    expect(toolbar.style.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0092, AC-011, AC-012: phones: a toolbar left partly under the bar settles whole the way the page went', () => {
+    const page = () => (
+      <Screen header={header} toolbar={<Text>Suche</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const view = render(page());
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    const area = scrollArea(screen.getByText('Inhalt'));
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    // Gone at 300 (60 + 50), 10 of its 50 back at 290 after scrolling up: it comes out whole.
+    scrollTo(area, 300);
+    scrollTo(area, 290);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-60px)');
+    // Scrolling down, 10 of 50 under the bar: it goes under whole.
+    scrollTo(area, 300, 100);
+    scrollTo(area, 310);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-110px)');
+  });
+
+  it('spec 0092, AC-009: phones: a new topKey brings a scrolled page to its top, the header glides there', () => {
+    const probe = measurable();
+    try {
+      const page = (day: string) => (
+        <Screen header={header} toolbar={<Text>Suche</Text>} topKey={day}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page('5.12.'));
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollArea(screen.getByText('Inhalt'));
+      scrollTo(area, 300);
+      view.rerender(page('5.12.'));
+      const big = screen.getByTestId('screen-title-big');
+      expect(big.style.transform).toBe('translateY(-60px)');
+      probe.calls.length = 0;
+      view.rerender(page('6.12.'));
+      expect(probe.calls.at(-1)?.top).toBe(0);
+      view.rerender(page('6.12.'));
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(big.style.transitionProperty).toBe('transform');
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-010: phones: at the top a new topKey moves nothing', () => {
+    const probe = measurable();
+    try {
+      const page = (day: string) => (
+        <Screen header={header} topKey={day}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page('5.12.'));
+      measureChrome(120, 60);
+      view.rerender(page('6.12.'));
+      const big = screen.getByTestId('screen-title-big');
+      expect(big.style.transform).toBe('translateY(0px)');
+      expect(big.style.transitionProperty).toBe('');
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0092, AC-016: phones: sticky heads stick below the tabs that stay over the content', () => {
+    let top: number | undefined;
+    function Head() {
+      top = useStickyTop();
+      return <Text>Kopf</Text>;
+    }
+    render(
+      <Screen
+        header={
+          <ScreenHeader title="Kalender" right={<Button label="Neu" onPress={() => undefined} />} />
+        }
+        tabs={<Text>Woche</Text>}
+      >
+        <Head />
+      </Screen>,
+    );
+    layout(screen.getByTestId('screen-chrome'), 150);
+    layout(screen.getByTestId('screen-title-bar'), 60);
+    expect(top).toBe(90);
+    setWindow(...DESKTOP);
+    expect(top).toBe(0);
   });
 
   it.each([
@@ -580,7 +716,7 @@ describe('Screen (spec 0005, REQ-002)', () => {
     // It lies over the content and swipes with it (pans only vertically, like the content).
     expect(toolbar.style.touchAction).toBe('pan-y');
     // Spec 0086: it moves with the content, under the big part's 60 px and then its own 50.
-    scrollTo(scrollArea(screen.getByText('Inhalt')), 100);
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 100, 100);
     expect(toolbar.style.transform).toBe('translateY(-100px)');
     scrollTo(scrollArea(screen.getByText('Inhalt')), 0);
     expect(toolbar.style.transform).toBe('translateY(0px)');
@@ -868,14 +1004,22 @@ describe('ScreenHeader', () => {
         );
         const area = scrollArea(screen.getByTestId('big'));
         expect(heart()).toBeTruthy();
+        // Spec 0092, AC-014, AC-015: they blur out with the title coming in, not cut away.
         bigBottom = 58;
         scrollTo(area, 250);
+        const fade = screen.getByText('Favorit').closest('[aria-hidden]') as HTMLElement;
         expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
         expect(heart()).toBeNull();
+        expect(fade.getAttribute('aria-hidden')).toBe('true');
+        expect(fade.style.opacity).toBe('0');
+        expect(fade.style.transitionProperty).toBe('opacity, filter');
+        expect(getComputedStyle(fade).pointerEvents).toBe('none');
         expect(screen.getByRole('button', { name: 'Mehr' })).toBeTruthy();
         bigBottom = 120;
         scrollTo(area, 180);
         expect(heart()).toBeTruthy();
+        expect(fade.getAttribute('aria-hidden')).not.toBe('true');
+        expect(fade.style.opacity).toBe('1');
       } finally {
         rect.mockRestore();
       }

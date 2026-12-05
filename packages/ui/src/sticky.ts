@@ -6,13 +6,16 @@ import type { ViewStyle } from 'react-native';
 // knows sticky positioning (the app is a web app, spec 0015 rests); elsewhere the head stays put.
 // The background covers what scrolls under it.
 
-/** The style of a sticky head on `platform`, on the colour `background`. */
-export function stickyTopStyle(platform: string, background: string): ViewStyle {
+/**
+ * The style of a sticky head on `platform`, on the colour `background`, `top` below the top of the
+ * scroll area (on phones what stays over it, `useStickyTop`, spec 0092, REQ-007).
+ */
+export function stickyTopStyle(platform: string, background: string, top = 0): ViewStyle {
   if (platform !== 'web') return {};
   // React Native's types do not name `sticky`; react-native-web passes it on to CSS.
   return {
     position: 'sticky' as ViewStyle['position'],
-    top: 0,
+    top,
     zIndex: 2,
     backgroundColor: background,
   };
