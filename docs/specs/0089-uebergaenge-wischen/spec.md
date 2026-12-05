@@ -123,6 +123,38 @@ sichtbar über mehrere Bilder. Quelle: U-36. Offline: offline vollständig.
 
 - AC-021: Angenommen „Bewegung reduzieren“ ist an · Wenn ich auf der Übersicht zum nächsten Tag wische · Dann ist der neue Inhalt über mindestens drei Bilder halb durchsichtig Und er bewegt sich nicht seitlich
 
+### Runde 2 (UX-Review 2 und Enrico, 05.12.2026)
+
+**REQ-010 — Der Kalender öffnet bei heute; nur ein Wisch landet am Anfang.** Öffnen, Tipp auf den Tab
+und Wechsel der Ansicht legen heute bzw. den laufenden Monat direkt unter die Reiter (Spec 0021,
+REQ-004); nur ein per Wisch erreichter Zeitraum beginnt an seinem Anfang (REQ-005), und zwar sofort,
+ohne erst an der alten Stelle zu erscheinen und dann hochzugleiten. Quelle: N-01, N-05, U-10.
+Offline: offline vollständig.
+
+- AC-025: Angenommen heute ist Samstag · Wenn ich in der Tab-Leiste „Kalender“ tippe · Dann steht „Sa 5. Dez“ direkt unter der Wochen-Navigation
+- AC-030: Angenommen der Kalender im Jahr, zu Oktober gescrollt · Wenn ich zum nächsten Jahr wische · Dann steht dessen Januar ab dem ersten Bild nach dem Halt dort, wo ihn die Vorschau zeigte (±2 px), ohne Hochgleiten
+
+**REQ-011 — Die Übersicht nennt immer den gezeigten Tag.** Nach einem Wisch und Zurücktippen zeigen
+Titel, Tagesleiste und Reiter den Tag, der gezeigt wird. Ein Wochenwisch auf der Tagesleiste dimmt den
+Tag ab dem Loslassen und bringt den neuen durch dieses Dimmen herein (kein leeres Bild); ein Tageswisch
+oder Tipp landet ohne Blinken, auch auf einem Tag, der früher per Wochenwisch erreicht wurde. Mit
+„Bewegung reduzieren“ dimmt der alte Tag, der neue kommt gedimmt und wird hell, nie leer. Quelle: N-02,
+N-03, U-04 (Rest), U-36 (Rest). Offline: offline vollständig.
+
+- AC-026: Angenommen die Übersicht zeigt Sa., 5. Dez. · Wenn ich zum nächsten Tag wische und dann in der Tagesleiste auf „Sa 5“ tippe · Dann zeigen Titel und Tagesleiste „Sa., 5. Dez.“ Und „Heute“ ist ausgegraut
+- AC-027: Angenommen ich bin auf der Tagesleiste zur nächsten Woche und zurück gewischt · Wenn ich per Tageswisch wieder auf heute lande · Dann bleibt der Inhalt in jedem Bild voll deckend
+- AC-028: Angenommen die Übersicht · Wenn ich auf der Tagesleiste zur nächsten Woche wische · Dann beginnt der Tag beim Loslassen zu dimmen, bevor der neue gezeichnet ist Und kein Bild zeigt den Inhalt unter 20 % Deckkraft
+
+**REQ-012 — Monate wischen so ruhig wie Wochen.** Beim Wischen zwischen Monaten (und Wochen) bleiben
+Wochentagszeile und Tagesköpfe an ihrem Platz, die Vorschau zeigt den Nachbarmonat genau so, wie er nach
+dem Halt steht, und nach dem Halt bewegt sich nichts. Am Desktop blättert › den Monat ohne Sprung.
+Quelle: Enrico 05.12. („wenn man zwischen den Monaten wischt, sieht es schrecklich aus!“), N-04.
+Offline: offline vollständig.
+
+- AC-029: Angenommen der Kalender im Monat am Handy · Wenn ich zum nächsten Monat wische · Dann steht die Zeile „Mo Di Mi …“ des Monats und der Vorschau in jedem Bild an ihrem Platz (±1 px)
+- AC-031: Angenommen der Kalender in der Woche · Wenn ich zur nächsten Woche wische · Dann liegt kein Tageskopf über einem Eintrag Und nach dem Halt springt kein Kopf
+- AC-032: Angenommen der Kalender im Monat am Desktop · Wenn ich auf › klicke · Dann bleibt die Wochentagszeile in jedem Bild an ihrem Platz
+
 ## Entscheidungen
 
 1. `TabSwipeArea` meldet ein festgelegtes Ziel schon beim Loslassen (`onCommit`), getrennt von
@@ -164,6 +196,20 @@ sichtbar über mehrere Bilder. Quelle: U-36. Offline: offline vollständig.
     selbst unter die Reiter (Abstand des Scrollbereichs), statt sich darauf zu verlassen, dass dieser
     Abstand erst nach dem Scrollen dazukam.
 
+11. Runde 2: Der Wisch-Bereich schneidet mit `overflow: clip` statt `hidden`. `hidden` machte ihn zu
+    einem eigenen Scrollbereich, an dem die klebenden Köpfe (Wochentage im Monat, Tagesköpfe der Woche,
+    Spec 0092) dann klebten: sie sprangen beim Wischen nach unten über die Einträge und nach dem Halt
+    zurück (N-04, Enricos Monats-Befund).
+12. Runde 2: Der Kalender scrollt über `scrollTop`, nicht über `scrollTo`: react-native-web gibt dem
+    Element einer ScrollView ein eigenes `scrollTo({ x, y, animated })`, das `{ top }` als „nach 0,
+    animiert“ las. Daher öffnete die Woche nicht mehr bei heute (N-01) und das Jahr glitt hoch (N-05).
+13. Runde 2: Ein genanntes Ziel gilt nur, bis ein anderer Tab gezeigt wird (`useArrival(shown)`,
+    `Screen`); danach ist es erledigt (N-02). Das Dimmen beim Wochenwisch hängt an diesem Ziel statt an
+    einem Merker, der nie zurückgesetzt wurde (N-03).
+14. Runde 2: Dimmen statt Ausblenden (35 %), als CSS-Übergang: Eine Animation, die direkt nach dem
+    Zeichnen des neuen Tages startete, rechnete die Zeichenzeit als vergangen und endete im ersten Bild
+    („neuer Tag kommt hart“, U-36).
+
 ## Daten
 
 Keine.
@@ -184,6 +230,9 @@ Keine.
 - [x] 7. `RowTransition`: Gleiten erst nach dem Aufbau (AC-019, AC-020)
 - [x] 8. e2e `rundgang-uebergaenge-wischen-0089` (Bilder per `requestAnimationFrame`), iPhone-Simulator
       hell/dunkel/reduziert mit Aufnahmen vorher/nachher unter `tmp/0089/`
+- [x] 9. Runde 2: Kalender öffnet bei heute, Wisch landet sofort am Anfang; Arrival/Screen vergessen
+      erledigte Ziele; Wochenwisch und „Bewegung reduzieren“ dimmen statt auszublenden; Wisch-Bereich
+      mit `clip` (AC-025–AC-032)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; betroffene e2e-Dateien einzeln
 
 ## Nachweis
@@ -208,3 +257,9 @@ Keine.
   (`tmp/0089/scroll-e2e-red.log`: Vorschau bei 0 statt 480 px), danach grün. Simulator: `tmp/0089/scroll/`
   (vorher: zurück an den Listenanfang; nachher: Rezepte und „Haushalt“ › Alle stehen in Vorschau und nach
   dem Halt an der gemerkten Stelle, Suchzeile weg, nichts springt).
+- Runde 2: Unit rot gezeigt (`tmp/0089/r2-unit-red.log`: N-02 in `tab-arrival`/`tab-swipe-area`; dazu der
+  neue `clip`-Fall), e2e rot (`tmp/0089/r2-e2e-red.log`: AC-021, AC-027, AC-028; AC-025 rot vor dem
+  `scrollTop`-Fix; Monat AC-029 mit `hidden` rot, 92 px Sprung, `tmp/0089/r2-month-red.log`), danach
+  `rundgang-uebergaenge-wischen-0089` 19/19 grün. Simulator vorher/nachher unter `tmp/0089/r2/`: Kalender
+  öffnet bei Sa 5., Jahr landet ohne Hochgleiten, Monat und Woche ohne springende Köpfe, Wochenwisch und
+  „Bewegung reduzieren“ ohne leeres Bild, Titel nach Zurücktippen richtig.

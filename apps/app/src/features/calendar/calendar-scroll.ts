@@ -27,6 +27,15 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
 }
 
 /**
+ * Puts the scroll area at `top` at once. Not `scrollTo`: react-native-web gives a scroll view's
+ * element its own `scrollTo({ x, y, animated })`, which read `{ top }` as "to 0, animated" – the
+ * week no longer opened at today and a swiped year slid up (spec 0089, N-01, N-05).
+ */
+function scrollAreaTo(scroller: HTMLElement, top: number): void {
+  scroller.scrollTop = top;
+}
+
+/**
  * The page to the node's top, without animation; `toTop` to the start of the page instead. The
  * neighbour tab drawn beside a tab swipe (`own`, spec 0034, REQ-007) moves only its own scroller:
  * `scrollIntoView` would also move the page it stands beside.
@@ -34,10 +43,9 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
 function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boolean): void {
   if (Platform.OS !== 'web' || !isElement(node)) return;
   const scroller = scrollerOf(node);
-  // `instant`: a scroll area of react-native-web scrolls smoothly by default, which drew the new
-  // period at the old place first and then slid it up (spec 0089, REQ-005).
-  if (toTop) scroller?.scrollTo({ top: 0, behavior: 'instant' });
-  else if (!own && !scroller) node.scrollIntoView({ block: 'start', inline: 'nearest' });
+  if (toTop) {
+    if (scroller) scrollAreaTo(scroller, 0);
+  } else if (!own && !scroller) node.scrollIntoView({ block: 'start', inline: 'nearest' });
   else if (scroller) {
     // On phones header and tabs lie over the top of the scroll area, which keeps that much room
     // above its content: the node goes right below them. Measured before the first frame since
@@ -45,7 +53,7 @@ function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boole
     const content = scroller.firstElementChild;
     const room = content ? Number.parseFloat(getComputedStyle(content).paddingTop) || 0 : 0;
     const shift = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - room;
-    scroller.scrollTo({ top: scroller.scrollTop + shift, behavior: 'instant' });
+    scrollAreaTo(scroller, scroller.scrollTop + shift);
   }
 }
 
