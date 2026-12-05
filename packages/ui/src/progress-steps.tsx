@@ -5,6 +5,7 @@ import { keyboardFocusRing } from './controls';
 import { expandableA11y } from './expandable';
 import { Icon, Text } from './primitives';
 import { useTheme } from './theme-context';
+import { Unfold } from './unfold';
 
 export interface ProgressStep {
   id: string;
@@ -89,7 +90,7 @@ function StepRow(props: { step: ProgressStep; runningLabel: string; testID?: str
           {line}
         </View>
       )}
-      {open ? (
+      <Unfold open={open}>
         <View testID={id('details')} style={{ paddingLeft: 16, gap: 2, paddingBottom: 4 }}>
           {step.details.map((detail, index) => (
             <Text key={`${index}-${detail}`} variant="small" color="muted">
@@ -97,7 +98,7 @@ function StepRow(props: { step: ProgressStep; runningLabel: string; testID?: str
             </Text>
           ))}
         </View>
-      ) : null}
+      </Unfold>
     </View>
   );
 }
@@ -163,7 +164,9 @@ export function ProgressSteps(props: ProgressStepsProps) {
         </Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color="muted" />
       </Pressable>
-      {open ? <View style={{ paddingLeft: 16, gap: 2 }}>{rows}</View> : null}
+      <Unfold open={open}>
+        <View style={{ paddingLeft: 16, gap: 2 }}>{rows}</View>
+      </Unfold>
     </View>
   );
 }

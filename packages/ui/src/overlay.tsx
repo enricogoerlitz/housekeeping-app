@@ -54,7 +54,7 @@ import type { Band } from './scroll-reveal';
 import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
 import { dragAway, sheetDragOffset, sheetDragRelease, upwardShadow } from './sheet-drag';
 import { useSheetDrag } from './sheet-drag-events';
-import { fadeOutCopy, type SheetFlight } from './sheet-exit';
+import { fadeOutCopy, hurryLeavingCopies, type SheetFlight } from './sheet-exit';
 import {
   FOCUS_SETTLE_MS,
   SheetFocusContext,
@@ -186,8 +186,24 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_OUT_CSS = 'cubic-bezier(0.23, 1, 0.32, 1)';
 /** LEAVE_CURVE (glide.ts) for the compositor. */
 const LEAVE_CSS = 'cubic-bezier(0.4, 0, 0.2, 1)';
-/** How long after telling the page a window still shown counts as kept open (AC-028). */
-const KEPT_CHECK_MS = 50;
+/**
+ * A window still shown this long after the page was told counts as kept (AC-029): no page takes
+ * that long to close it, and one that asks first opens its question long before.
+ */
+const KEPT_FALLBACK_MS = 1500;
+
+// Windows coming up (spec 0090, N-07): a window leaving at the tap comes back when its page opens
+// a question instead of closing it.
+const openingListeners = new Set<() => void>();
+function windowOpened() {
+  for (const listener of [...openingListeners]) listener();
+}
+function onWindowOpened(listener: () => void): () => void {
+  openingListeners.add(listener);
+  return () => {
+    openingListeners.delete(listener);
+  };
+}
 // Spec 0033, decision 1: after a drag the window springs back with a little give, or leaves at the
 // finger's speed.
 const SNAP_BACK = { duration: 300, dampingRatio: 0.8 } as const;
@@ -217,7 +233,11 @@ export function Sheet(props: SheetProps) {
   const reduced = useReducedMotion();
   const c = theme.colors;
   // With the keyboard open a phone window sits on it and fills the visible area (spec 0032).
-  const keyboard = useKeyboard();
+  const keyboardNow = useKeyboard();
+  // Leaving at the tap with the keyboard open, the window keeps its place on the keyboard while
+  // both go down; the flight takes it from there (spec 0090, U-06).
+  const [frozen, setFrozen] = useState<typeof keyboardNow | null>(null);
+  const keyboard = frozen ?? keyboardNow;
   // Spec 0091, N-16: a window taller than the room above a keyboard only expected (a field tapped
   // in it) stays whole until the keyboard comes; riding up at once it had to shorten with the tap,
   // and the part below the field stood empty until the keyboard covered it.
@@ -295,6 +315,9 @@ export function Sheet(props: SheetProps) {
         progress.set(1);
         return undefined;
       }
+      // The window it replaces ("Neu" › "Rezept") does not stand beside it as a second sheet
+      // (U-27); after the copy of that one is made (a microtask too).
+      if (slide) queueMicrotask(hurryLeavingCopies);
       const node = panel.current as unknown;
       if (
         slide &&
@@ -304,8 +327,12 @@ export function Sheet(props: SheetProps) {
       ) {
         cancelAnimation(progress);
         const height = node.offsetHeight || travel.get();
+        // From below the screen's edge (U-27): a window standing on the keyboard has the keyboard's
+        // height below it, and from its own height only it came in from the middle of the screen.
         // Opened again while leaving: from where it is.
-        const from = (1 - progress.get()) * height;
+        const screenBottom = document.documentElement.clientHeight || window.innerHeight;
+        const below = Math.max(height, Math.round(screenBottom - placeOf(node)));
+        const from = (1 - progress.get()) * below;
         travel.set(height);
         progress.set(1);
         const slideIn = node.animate(
@@ -334,7 +361,10 @@ export function Sheet(props: SheetProps) {
     if (flight.current) return undefined;
     const leaving = exit.current;
     if (leaving) {
-      leaving.onfinish = () => setMounted(false);
+      leaving.onfinish = () => {
+        setMounted(false);
+        setFrozen(null);
+      };
       return undefined;
     }
     cancelAnimation(progress);
@@ -349,6 +379,10 @@ export function Sheet(props: SheetProps) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- endEntrance only reaches refs
   }, [props.visible, started, progress, closeMs, slide, travel]);
+
+  useEffect(() => {
+    if (props.visible) windowOpened();
+  }, [props.visible]);
 
   // Spec 0033, REQ-001: on phones the window follows a finger dragging it down.
   const drag = useSharedValue(0);
@@ -373,6 +407,9 @@ export function Sheet(props: SheetProps) {
   // page (an address change), which held the window still for about 100 ms on the iPhone. A page
   // that keeps the window (a question first) gets it back where it stood.
   const exit = useRef<Animation | null>(null);
+  // When the flight started, by the clock (N-07): an animation's own time stands still while the
+  // page re-renders in one long task, and a copy resumed from it jumped back by that long.
+  const exitStarted = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -391,6 +428,7 @@ export function Sheet(props: SheetProps) {
         : new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
     const height = travel.get();
     running.cancel();
+    setFrozen(null);
     node.style.transform = `translateY(${seen}px)`;
     progress.set(height > 0 ? Math.min(1, Math.max(0, 1 - seen / height)) : 1);
     progress.set(
@@ -401,7 +439,6 @@ export function Sheet(props: SheetProps) {
     const node = panel.current as unknown;
     if (
       !slide ||
-      typing ||
       exit.current ||
       typeof HTMLElement === 'undefined' ||
       !(node instanceof HTMLElement) ||
@@ -412,6 +449,13 @@ export function Sheet(props: SheetProps) {
       return;
     }
     endEntrance();
+    if (typing) {
+      // The keyboard goes with the window from the tap on; the window rides down from its place on
+      // it instead of first dropping to the bottom (U-06).
+      setFrozen(keyboardNow);
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && node.contains(active)) active.blur();
+    }
     const box = node.getBoundingClientRect();
     const seen =
       typeof DOMMatrixReadOnly === 'undefined'
@@ -425,14 +469,26 @@ export function Sheet(props: SheetProps) {
       { duration: CLOSE_MS, easing: LEAVE_CSS, fill: 'forwards' },
     );
     exit.current = leaving;
+    exitStarted.current = performance.now();
     markLeaving(CLOSE_MS);
     requestAnimationFrame(() =>
       setTimeout(() => {
-        then();
-        // React draws the page's answer first; a window still open and shown was kept.
-        setTimeout(() => {
+        // Kept only when the page says so by opening a question (N-07); a page slow to close it
+        // (an address change under load) must not bring it back half way.
+        const kept = () => {
+          stopWatching();
           if (alive.current && live.current.visible && exit.current === leaving) comeBack();
-        }, KEPT_CHECK_MS);
+        };
+        const stopOpening = onWindowOpened(kept);
+        const fallback = setTimeout(kept, KEPT_FALLBACK_MS);
+        const stopWatching = () => {
+          stopOpening();
+          clearTimeout(fallback);
+        };
+        leaving.addEventListener?.('finish', () => {
+          if (!alive.current || !live.current.visible) stopWatching();
+        });
+        then();
       }, 0),
     );
   };
@@ -754,6 +810,7 @@ export function Sheet(props: SheetProps) {
           ? { duration: flying.duration, easing: flying.easing, t: flying.t }
           : undefined,
         exit: leaving ?? undefined,
+        exitElapsed: leaving ? performance.now() - exitStarted.current : undefined,
       });
       leaving?.cancel();
       // Removed with its page state (the address closed it): the focus back all the same.

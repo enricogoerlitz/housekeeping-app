@@ -17,6 +17,7 @@ import {
   Stack,
   Text,
   toast,
+  Unfold,
 } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -245,7 +246,7 @@ export function ActivityIconField(props: {
           testID="activity-icon-toggle"
         />
       </View>
-      {open ? (
+      <Unfold open={open}>
         <Stack gap={8}>
           <IconChoice
             label="Symbol"
@@ -264,7 +265,7 @@ export function ActivityIconField(props: {
             />
           ) : null}
         </Stack>
-      ) : null}
+      </Unfold>
     </Stack>
   );
 }

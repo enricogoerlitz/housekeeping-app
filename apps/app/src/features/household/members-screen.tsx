@@ -149,17 +149,18 @@ export function HouseholdList(props: {
             }
             onPress={() => {
               if (active) return;
-              const switchNow = () => {
-                switchHousehold(data.household.id);
+              const switchNow = () => switchHousehold(data.household.id);
+              const tell = () =>
                 toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
-              };
               if (!props.onSwitched) {
                 switchNow();
+                tell();
                 return;
               }
-              // In a window: the page behind changes once the window is gone (spec 0090, REQ-010).
+              // In a window: the page behind changes once the window is gone (spec 0090, REQ-010),
+              // and the toast comes as it fades over (N-18).
               props.onSwitched();
-              afterSheetLeaves(() => crossfadeScreen(props.pageAnchor?.current, switchNow));
+              afterSheetLeaves(() => crossfadeScreen(props.pageAnchor?.current, switchNow, tell));
             }}
             testID={`${prefix}-${data.household.id}`}
           />

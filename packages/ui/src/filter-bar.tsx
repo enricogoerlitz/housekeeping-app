@@ -6,6 +6,7 @@ import { Row, Surface, Text } from './primitives';
 import { Sheet } from './overlay';
 import { ScrollRow } from './scroll-row';
 import { useBreakpoint, useTheme } from './theme-context';
+import { Unfold } from './unfold';
 
 export interface FilterBarProps {
   /** First row: the search field. */
@@ -83,7 +84,8 @@ export function FilterBar(props: FilterBarProps) {
               testID={id('help')}
             />
           </Row>
-          {helpOpen ? props.help : null}
+          {/* Glides open and closed (spec 0090, U-31). */}
+          <Unfold open={helpOpen}>{props.help}</Unfold>
         </View>
       ) : null}
       {props.panel}
@@ -189,38 +191,40 @@ export function FilterBar(props: FilterBarProps) {
         >
           {panel}
         </Sheet>
-      ) : open ? (
-        <Surface testID={id('panel')} style={{ gap: 12 }}>
-          <ScrollView
-            ref={fields}
-            onLayout={() =>
-              fields.current?.measureInWindow((_x, y) => setFieldsTop(Math.max(0, y)))
-            }
-            style={{ maxHeight: unfoldedPanelMaxHeight(windowHeight, fieldsTop) }}
-            testID={id('fields')}
-          >
-            {panel}
-          </ScrollView>
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
-            {reset}
-            <Button
-              label={props.collapseLabel}
-              icon="chevron-up"
-              variant="secondary"
-              size="sm"
-              onPress={() => setOpen(false)}
-              testID={id('collapse')}
-            />
-          </View>
-        </Surface>
-      ) : null}
+      ) : (
+        <Unfold open={open}>
+          <Surface testID={id('panel')} style={{ gap: 12 }}>
+            <ScrollView
+              ref={fields}
+              onLayout={() =>
+                fields.current?.measureInWindow((_x, y) => setFieldsTop(Math.max(0, y)))
+              }
+              style={{ maxHeight: unfoldedPanelMaxHeight(windowHeight, fieldsTop) }}
+              testID={id('fields')}
+            >
+              {panel}
+            </ScrollView>
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              {reset}
+              <Button
+                label={props.collapseLabel}
+                icon="chevron-up"
+                variant="secondary"
+                size="sm"
+                onPress={() => setOpen(false)}
+                testID={id('collapse')}
+              />
+            </View>
+          </Surface>
+        </Unfold>
+      )}
     </View>
   );
 }

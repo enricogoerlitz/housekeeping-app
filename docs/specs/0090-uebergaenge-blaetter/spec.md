@@ -142,6 +142,51 @@ nicht anhält. Quelle: U-27 (Spec 0091, Entscheidung 7). Offline: offline vollst
 
 - AC-025: Angenommen Handy, Kalender › „Hinzufügen“ · Wenn die Tastatur hochfährt · Dann gleitet das Blatt in mindestens 4 Bildern von unten an seinen Platz, während die Tastatur noch steigt
 
+### Runde 2 (zweites Review, `tmp/ux-review-2/REVIEW.md`)
+
+**REQ-016 — ✕ fährt in einem Zug hinaus.** Ab dem Tipp auf ✕ oder neben das Blatt gleitet es ohne
+Umkehr und Halt hinaus, auch wenn die Seite unter Last länger zum Schließen braucht; zurück kommt es
+nur, wenn die Seite stattdessen eine Rückfrage öffnet. Quelle: N-07. Offline: offline vollständig.
+
+- AC-029: Angenommen Handy, Blatt „Neu“ · Wenn ich ✕ tippe · Dann steht die Oberkante in jedem Bild tiefer als im vorigen, bis das Blatt weg ist; fragt die Seite „Änderungen verwerfen?“, kommt das Blatt zurück
+
+**REQ-017 — Mit Tastatur gehen Blatt und Tastatur zusammen.** Ist die Tastatur offen, gleitet das
+Blatt ab dem Tipp auf ✕ von seinem Platz auf der Tastatur mit ihr hinab; es steht nicht still und
+wird unten nicht leer. Quelle: U-06 (Rest, AC-004). Offline: offline vollständig.
+
+- AC-030: Angenommen Kalender „Hinzufügen“ mit offener Tastatur · Wenn ich ✕ tippe · Dann bewegt sich das Blatt vom ersten Bild an nach unten, während die Tastatur sinkt
+
+**REQ-018 — Einfahrt verlässlich.** Ein Blatt fährt immer von unterhalb des Bildschirmrands herein;
+öffnet es, während ein anderes noch hinausgleitet („Neu“ › Rezept), blendet das alte rasch aus,
+sodass nie zwei Blätter übereinander stehen. Quelle: U-27 (Rest). Offline: offline vollständig.
+
+- AC-031: Angenommen „Neu“ ist offen · Wenn ich „Rezept“ tippe · Dann steht nie das hinausgleitende „Neu“ hinter „Rezept anlegen“, und „Rezept anlegen“ gleitet von unten herein
+
+**REQ-019 — Erleben-Filter klappt weich.** Die Filterwörter hinter ⓘ und das aufgeklappte
+Filterfeld auf breiten Schirmen gleiten auf und zu; ebenso die übrigen Aufklapper an Ort und Stelle
+(Vorrat im Vorratscheck, Zutaten beim Kochen, Symbolwahl der Aktivitätsart, neue Reisetasche,
+Übergabe im Agenten, Warenkorb im Einkaufsmodus, Schrittdetails, Textdetails, „Mehr“ beim Suchen).
+Quelle: U-31 (Rest). Offline: offline vollständig.
+
+- AC-035: Angenommen Erleben › Filter · Wenn ich ⓘ bei „Filterwörter in der Suche“ tippe · Dann klappt der Text über mindestens 5 Bilder auf, die Chips darunter rutschen mit
+
+**REQ-020 — Tagesfenster wischt wie Seiten.** Nach dem Loslassen gleitet der alte Tag mit dem
+Tempo des Fingers hinaus und der neue Tag daneben herein; kein leeres Bild, keine alten Zeilen über
+den neuen. Quelle: U-33 (Rest). Offline: offline vollständig.
+
+- AC-032: Angenommen Tagesfenster am Sa 5. Dez. · Wenn ich nach links wische und loslasse · Dann stehen Sa und So in jedem Bild nebeneinander, bis So an seinem Platz ist
+
+**REQ-021 — Toast mit der Überblendung.** Beim Haushaltswechsel erscheint „Du bist jetzt in …“
+mit dem Beginn der Überblendung, nicht vorher. Quelle: N-18. Offline: offline vollständig.
+
+- AC-033: Angenommen zwei Haushalte · Wenn ich wechsle · Dann beginnt der Toast im selben Bild wie die Überblendung
+
+**REQ-022 — Bildansicht schließt ohne Doppelbild.** Beim Schließen blendet erst das Foto vor dem
+dunklen Hintergrund aus, dann hebt sich der Hintergrund; das Foto liegt nie halb durchsichtig über
+dem Foto der Seite. Quelle: N-19. Offline: offline vollständig.
+
+- AC-034: Angenommen die Bildansicht ist offen · Wenn ich ✕ tippe · Dann ist das Foto weg, bevor der Hintergrund durchsichtig wird
+
 ## Entscheidungen
 
 1. Ausfahren mit `cubic-bezier(0.4, 0, 0.2, 1)` in 300 ms statt der stark vorn geladenen
@@ -177,6 +222,16 @@ nicht anhält. Quelle: U-27 (Spec 0091, Entscheidung 7). Offline: offline vollst
     fährt die Kopie dieselbe Bahn weiter, fragt sie erst (Entwurf), kommt das Blatt zurück. Mit
     offener Tastatur, „Bewegung reduzieren“ und auf breiten Schirmen wie bisher.
 
+13. Runde 2: Ob die Seite das Blatt behält, entscheidet kein Zeitfenster mehr (N-07, vorher 50 ms):
+    zurück kommt es nur, wenn ein anderes Fenster aufgeht (die Rückfrage), spätestens nach 1,5 s.
+    Die Kopie setzt die Fahrt nach der Uhr fort, nicht nach der Zeit der Animation (diese steht
+    still, solange die Seite in einem langen Durchlauf neu zeichnet; daher das Zurückspringen).
+14. Mit Tastatur hält das Blatt seine Lage auf der Tastatur fest, solange es hinausgleitet (U-06),
+    und das Feld gibt den Cursor sofort ab. Wie sich das Blatt beim Kommen der Tastatur verhält,
+    bleibt Spec 0091 (N-16).
+15. Das Tagesfenster wischt mit einer trägen Kopie des alten Tags neben dem neuen (U-33); Zeilen
+    (`RowTransition`) blenden während eines Wischs nicht einzeln aus.
+
 ## Daten
 
 Entfällt: nur Darstellung.
@@ -199,6 +254,9 @@ Entfällt: nur Darstellung.
       1440 × 900; `pnpm format && pnpm check`, `node scripts/with-env.mjs pnpm build:web`
 - [x] 9. Rest: `Unfold` in ⓘ und den Datumskalendern der Blätter (AC-026, AC-027),
       `crossfadeScreen` beim Haushaltswechsel (AC-021), Ausfahrt ab dem Tipp (AC-028)
+
+- [x] 10. Runde 2: N-07, U-06 (Tastatur), U-27, U-31 (Filter und weitere Aufklapper), U-33, N-18,
+      N-19 — Tests rot, Umsetzung, Simulator vorher/nachher unter `tmp/0090/r2/`
 
 ## Nachweis
 
@@ -230,3 +288,13 @@ Entfällt: nur Darstellung.
   Haushaltswechsel tauschte vorher in einem Bild, nachher blendet er über ~16 Bilder über, ohne
   leere Karte (`before-switch.mp4`, `after-switch2.mp4`). Unit-Tests `unfold`, `crossfade`,
   `overlay-transitions` (AC-028) rot, dann grün.
+- Runde 2, Simulator (`tmp/0090/r2/`, Oberkante per Bildvergleich): ✕ an „Neu“ sprang vorher in
+  2 von 3 Versuchen zurück (z. B. 90 → 47 → 90), nachher 4 von 4 stetig nach unten. Mit Tastatur
+  stand das Blatt vorher 7 + 5 Bilder still, unten leer; nachher gleitet es vom Tipp an mit der
+  Tastatur hinab. „Neu“ › Rezept: das alte Blatt blendet weg, nur ein Blatt steigt mit der Tastatur.
+  Erleben › Filter › ⓘ: vorher je ein Bild, nachher ~16 bzw. ~12 Bilder. Tagesfenster: vorher leer
+  und Geisterzeilen, nachher Sa und So nebeneinander über ~16 Bilder. Toast und Überblendung beginnen
+  im selben Bild. Bildansicht: Foto blendet vor dem dunklen Grund aus, kein Doppelbild.
+  Unit-Tests AC-029–AC-035 rot, dann grün.
+- U-27 bleibt am echten iPhone zu prüfen: im Simulator fährt die Tastatur meist 1–2 Bilder vor dem
+  Blatt los (Safari zeichnet beim Bringen der Tastatur nicht).

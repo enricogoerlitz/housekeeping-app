@@ -12,8 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from './controls';
 import { PhotoCollage } from './display';
 import { MediaGallery } from './media-gallery';
-import { ARRIVE_CURVE, LEAVE_CURVE, cubicBezier, glide } from './glide';
-import { closesViewer, viewerDrag } from './photo-viewer-gesture';
+import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
+import { closesViewer, viewerClosingLook, viewerDrag } from './photo-viewer-gesture';
 import { dragAway } from './sheet-drag';
 import { ThemeProvider, useTheme } from './theme-context';
 import { getTheme } from './themes';
@@ -71,6 +71,8 @@ function isVertical(gesture: { dx: number; dy: number }): boolean {
 // Spec 0090, REQ-006: the viewer fades in and out over 200 ms of frames; dragged down, the stage
 // grows see-through with the way, gone at FADE_SHARE of the height.
 const FADE_MS = 200;
+/** Closing takes a little longer: the photo goes first, then the stage (N-19). */
+const CLOSE_MS = 260;
 const FADE_SHARE = 0.8;
 
 /**
@@ -91,39 +93,43 @@ export function PhotoViewer(props: PhotoViewerProps) {
   const height = useSharedValue(0);
   const screenHeight = () => height.get() || windowHeight || 1;
   // Written straight to the elements: a drag moves them without a render.
-  const root = useRef<HostInstance>(null);
+  const photoLayer = useRef<HostInstance>(null);
+  const closeLayer = useRef<HostInstance>(null);
   const backdrop = useRef<HostInstance>(null);
-  const look = useRef({ appear: 0, pulled: 0 });
-  const paint = (next: { appear?: number; pulled?: number }) => {
+  // appear: fading in; leave: share of the closing (N-19); pulled: how far the photo is dragged.
+  const look = useRef({ appear: 0, leave: 0, pulled: 0 });
+  const paint = (next: { appear?: number; leave?: number; pulled?: number }) => {
     Object.assign(look.current, next);
-    const { appear, pulled } = look.current;
-    const rootNode = root.current as unknown;
-    const stageNode = backdrop.current as unknown;
+    const { appear, leave: leaving, pulled } = look.current;
+    const closing = viewerClosingLook(leaving);
     if (typeof HTMLElement === 'undefined') return;
-    if (rootNode instanceof HTMLElement) rootNode.style.opacity = String(appear);
-    if (stageNode instanceof HTMLElement)
-      stageNode.style.opacity = String(Math.max(0, 1 - pulled / (screenHeight() * FADE_SHARE)));
+    const set = (ref: { current: unknown }, opacity: number) => {
+      const node = ref.current;
+      if (node instanceof HTMLElement) node.style.opacity = String(opacity);
+    };
+    set(photoLayer, appear * closing.photo);
+    set(closeLayer, appear * closing.photo);
+    set(backdrop, appear * closing.stage * Math.max(0, 1 - pulled / (screenHeight() * FADE_SHARE)));
   };
   const { onClose } = props;
   const leaving = useRef<(() => void) | null>(null);
   const leave = (velocity = 0) => {
     if (leaving.current) return;
-    const from = look.current.appear;
     const pulled = look.current.pulled;
     const fly = !reduced && pulled > 0;
     const to = screenHeight();
     const away = dragAway({ remaining: to - pulled, velocity });
     const easing = fly ? cubicBezier(away.x1, away.y1, 0.6, 1) : undefined;
     leaving.current = glide({
-      duration: fly ? away.duration : FADE_MS,
+      duration: fly ? away.duration : CLOSE_MS,
       easing: (t) => t,
       onFrame: (t) => {
         if (fly && easing) {
           const at = pulled + (to - pulled) * easing(t);
           offset.set(at);
-          paint({ appear: from * (1 - t), pulled: at });
+          paint({ leave: t, pulled: at });
         } else {
-          paint({ appear: from * (1 - (easing ?? LEAVE_CURVE)(t)) });
+          paint({ leave: t });
         }
       },
       onDone: onClose,
@@ -186,7 +192,6 @@ export function PhotoViewer(props: PhotoViewerProps) {
     >
       <ThemeProvider themeId={id} mode="dark">
         <View
-          ref={root}
           testID={props.testID}
           accessibilityViewIsModal
           onLayout={(event) => height.set(event.nativeEvent.layout.height)}
@@ -205,33 +210,38 @@ export function PhotoViewer(props: PhotoViewerProps) {
               backgroundColor: stage.colors.bg,
             }}
           />
-          <Animated.View
-            {...responder.panHandlers}
-            style={[
-              {
-                flex: 1,
-                justifyContent: 'center',
-                paddingTop: insets.top,
-                paddingBottom: insets.bottom,
-              },
-              photoStyle,
-            ]}
+          <View ref={photoLayer} style={{ flex: 1 }}>
+            <Animated.View
+              {...responder.panHandlers}
+              style={[
+                {
+                  flex: 1,
+                  justifyContent: 'center',
+                  paddingTop: insets.top,
+                  paddingBottom: insets.bottom,
+                },
+                photoStyle,
+              ]}
+            >
+              {props.pages ? (
+                <MediaGallery
+                  labels={props.pages.labels}
+                  initialIndex={props.pages.initialIndex}
+                  onIndexChange={props.pages.onIndexChange}
+                  autoFocus
+                  testID={props.testID ? `${props.testID}-pages` : undefined}
+                >
+                  {props.pages.content}
+                </MediaGallery>
+              ) : (
+                <ViewerPhoto sources={props.sources} alt={props.alt} />
+              )}
+            </Animated.View>
+          </View>
+          <View
+            ref={closeLayer}
+            style={{ position: 'absolute', top: insets.top + 8, right: insets.right + 8 }}
           >
-            {props.pages ? (
-              <MediaGallery
-                labels={props.pages.labels}
-                initialIndex={props.pages.initialIndex}
-                onIndexChange={props.pages.onIndexChange}
-                autoFocus
-                testID={props.testID ? `${props.testID}-pages` : undefined}
-              >
-                {props.pages.content}
-              </MediaGallery>
-            ) : (
-              <ViewerPhoto sources={props.sources} alt={props.alt} />
-            )}
-          </Animated.View>
-          <View style={{ position: 'absolute', top: insets.top + 8, right: insets.right + 8 }}>
             <IconButton
               icon="x"
               label={props.closeLabel}

@@ -160,7 +160,7 @@ describe('SwipeArea follows the finger (spec 0090, REQ-009)', () => {
     mouse(area, 'mouseup', 220);
   });
 
-  it('AC-019: let go after a swipe, it slides out, changes the item and slides back in', () => {
+  it('AC-019, AC-032 (Runde 2): let go after a swipe, the item changes at once and the old one slides on beside it, like pages', () => {
     const { onSwipe, area } = renderArea();
     heldAnimations.on = true;
     try {
@@ -169,11 +169,14 @@ describe('SwipeArea follows the finger (spec 0090, REQ-009)', () => {
         [285, 100],
         [150, 100],
       ]);
-      // Out first: the item changes only once the content has left.
-      expect(onSwipe).not.toHaveBeenCalled();
-      act(() => finishAnimations());
+      // No empty moment: the next item is there at once …
       expect(onSwipe).toHaveBeenCalledWith(1);
+      // … while a still copy of the old one carries the finger's way on.
+      const leaving = document.querySelector('[data-swipe-leaving]');
+      expect(leaving).not.toBeNull();
+      expect(leaving?.hasAttribute('inert')).toBe(true);
       act(() => finishAnimations());
+      expect(document.querySelector('[data-swipe-leaving]')).toBeNull();
       expect(content().style.transform).toMatch(/translateX\(0px\)/);
     } finally {
       heldAnimations.on = false;
