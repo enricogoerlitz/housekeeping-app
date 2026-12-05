@@ -163,7 +163,8 @@ test.describe('REQ-005 / REQ-006: windows', () => {
     await tid(page, `add-${day(0)}`)
       .first()
       .click();
-    const tabs = page.getByTestId(/^add-entry-tab-[a-z]+$/);
+    // Not the underline `add-entry-tab-line`, which spec 0089 keeps drawn once measured.
+    const tabs = page.getByTestId(/^add-entry-tab-(?!line$)[a-z]+$/);
     await expect(tabs).toHaveText([
       'Alle',
       'Rezepte',

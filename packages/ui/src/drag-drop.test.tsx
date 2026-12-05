@@ -212,6 +212,32 @@ describe('DragProvider with web drag sources and drop targets (spec 0016)', () =
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('the click a finger drop sends to what lies under it presses nothing; a later tap does', () => {
+    // Chrome follows the lift with a click at the finger: on "Vormerken" that click unfolded the
+    // strip which had just replaced the target ("Vorgemerkt · 1", release e2e 05.12.).
+    const onToggle = vi.fn();
+    render(
+      <Area>
+        <Source id="a" />
+        <Target id="fri" />
+        <Pressable testID="toggle" accessibilityRole="button" onPress={onToggle}>
+          <Text>Vorgemerkt</Text>
+        </Pressable>
+      </Area>,
+    );
+    fireEvent.pointerDown(source(), { ...finger, clientX: 150, clientY: 120 });
+    frames(450);
+    moveTo(550, 120, finger);
+    frames();
+    fireEvent.pointerUp(window, { ...finger, clientX: 550, clientY: 120 });
+    fireEvent.click(screen.getByTestId('toggle'));
+    expect(onToggle).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(screen.getByTestId('toggle'), { ...finger, clientX: 550, clientY: 120 });
+    fireEvent.click(screen.getByTestId('toggle'));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it('released over no target: cancels and the entry glides back', () => {
     const onCancel = vi.fn();
     const onDrop = vi.fn();

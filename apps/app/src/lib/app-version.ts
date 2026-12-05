@@ -8,7 +8,8 @@ export const ownAppVersion = process.env.EXPO_PUBLIC_APP_VERSION?.trim() || APP_
 /** Only the web app can load another version by itself (native apps come with their own spec). */
 export const canReloadToNewVersion = Platform.OS === 'web';
 
-const ACTIVATION_TIMEOUT_MS = 10_000;
+// Spec 0093, decision 6: the page comes from the worker's store, so the reload waits for the new one.
+const ACTIVATION_TIMEOUT_MS = 30_000;
 
 function activated(worker: ServiceWorker): Promise<void> {
   if (worker.state === 'activated') return Promise.resolve();
@@ -24,8 +25,8 @@ function activated(worker: ServiceWorker): Promise<void> {
 
 /**
  * "Neu laden": asks the service worker for the new build, waits until it took over (it skips
- * waiting, see sw-template.js), then reloads. Without a service worker it just reloads; the page
- * itself always comes from the network first.
+ * waiting, see sw-template.js), then reloads: the new worker serves the new index.html. Without a
+ * service worker it just reloads.
  */
 export async function reloadToNewVersion(): Promise<void> {
   if (!canReloadToNewVersion) return;

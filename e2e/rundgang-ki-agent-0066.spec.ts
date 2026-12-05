@@ -215,10 +215,11 @@ test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sourc
   await expect(tid(page, 'agent-turn-1-sources')).toContainText('tip-berlin.de');
   // The address follows the new chat; the head names it.
   await expect(page).toHaveURL(new RegExp(`chat=${CHAT}`));
-  // The head collapses while the answer scrolls in; at the top it names the chat.
+  // The head names the chat. Spec 0086 (AC-015): on the phone the chat keeps the narrow bar, the
+  // chat's title stands small in it (`agent-title-compact`), not as a subtitle under a big title.
   await tid(page, 'agent-messages').hover();
   await page.mouse.wheel(0, -10_000);
-  await expect(tid(page, 'agent-title-subtitle')).toContainText('Romantisch in Mitte');
+  await expect(tid(page, 'agent-title-compact')).toContainText('Romantisch in Mitte');
 
   // Spec 0069, REQ-003 (replaces AC-007): no location goes with the message; the text names the place.
   expect(sent[0]).toMatchObject({
