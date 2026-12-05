@@ -223,6 +223,16 @@ export function TabSwipeArea(props: {
     held?: { dx: number; vx: number };
     ahead: number;
   }>(() => ({ ahead: 0 }));
+  // From a swipe's release until its tab shows, the content takes no touch: a finger landing on
+  // it would keep the content's node as the touch's target, and once the new tab replaces that
+  // node the browser sends the rest of the touch outside the document, so its release is lost.
+  // The area under it stays and takes the finger instead.
+  const [passing, setPassing] = useState(false);
+  const [passingShown, setPassingShown] = useState(shown);
+  if (passingShown !== shown) {
+    setPassingShown(shown);
+    setPassing(false);
+  }
   const springBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(springBack.current), []);
   // A swipe reported a new tab that has not shown yet.
@@ -243,6 +253,7 @@ export function TabSwipeArea(props: {
     // The tab did not change after all (e.g. the address was not taken): bring the content back.
     clearTimeout(springBack.current);
     springBack.current = setTimeout(() => {
+      setPassing(false);
       if (shownNow.current !== before) return;
       arriving = undefined;
       swiped.current = false;
@@ -264,8 +275,10 @@ export function TabSwipeArea(props: {
     const landed = () => {
       const ahead = glide.ahead;
       if (mode.get() === 'swiping') return;
-      if (ahead === 0) panesApi.clear();
-      else report(ahead);
+      if (ahead === 0) {
+        setPassing(false);
+        panesApi.clear();
+      } else report(ahead);
     };
     // Back to the tab; the neighbour beside it goes once the content stands still.
     const settle = (velocity = 0) =>
@@ -300,6 +313,7 @@ export function TabSwipeArea(props: {
         settle(velocity);
         return;
       }
+      setPassing(true);
       if (still.get()) {
         report(direction);
         return;
@@ -501,6 +515,7 @@ export function TabSwipeArea(props: {
       style={{ flex: 1, overflow: showing ? 'hidden' : undefined, marginHorizontal: -gutter }}
     >
       <Animated.View
+        pointerEvents={passing ? 'none' : undefined}
         onLayout={(event) => {
           const measured = Math.round(event.nativeEvent.layout.width) || screenWidth;
           width.set(measured);
