@@ -1293,7 +1293,8 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     </View>
   ) : null;
   const title =
-    !props.fade && props.showTitle ? (
+    // An empty title is none: a page may leave its bar without one (spec 0088, N-15).
+    !props.fade && props.showTitle && props.title ? (
       // Keyed by the text: a new title is measured anew, even where its box keeps its size.
       <View key={`title-${props.title}`} style={{ flex: 1, minWidth: 0 }} onLayout={onRoom}>
         {text}

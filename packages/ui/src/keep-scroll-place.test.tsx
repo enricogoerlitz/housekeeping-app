@@ -75,6 +75,44 @@ describe('KeepScrollPlace (spec 0088, REQ-006)', () => {
     expect(area.scrollTop).toBe(525);
   });
 
+  it('AC-013: keeps the heading of the section in place, not only the section', () => {
+    function WithHeading(props: { editing: boolean }) {
+      return (
+        <div data-testid="area" style={{ overflowY: 'auto', height: 300 }}>
+          <KeepScrollPlace token={props.editing}>
+            <View>
+              <View testID="photo" />
+              <View testID="ingredients">
+                <div
+                  role="heading"
+                  data-testid="ingredients-heading"
+                  data-editing={props.editing ? 'yes' : 'no'}
+                >
+                  Zutaten
+                </div>
+              </View>
+            </View>
+          </KeepScrollPlace>
+        </div>
+      );
+    }
+    tops = { photo: -400, ingredients: 20, 'ingredients-heading': 30 };
+    layout();
+    const view = render(<WithHeading editing={false} />);
+    const area = view.getByTestId('area');
+    area.scrollTop = 500;
+    // Review 2: the editor drops the portions beside "Zutaten"; the heading moves up 7 px in it.
+    const before = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
+      if (this.dataset.testid === 'ingredients-heading')
+        return band((this.dataset.editing === 'yes' ? 23 : 30) - (area.scrollTop - 500));
+      if (this.dataset.testid === 'ingredients') return band(20 - (area.scrollTop - 500));
+      return before.call(this);
+    };
+    view.rerender(<WithHeading editing />);
+    expect(area.scrollTop).toBe(493);
+  });
+
   it('a page at the very top stays at the top', () => {
     tops = { photo: 0, ingredients: 400, steps: 700 };
     layout();

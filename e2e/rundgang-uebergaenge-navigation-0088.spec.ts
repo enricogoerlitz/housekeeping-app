@@ -1,7 +1,19 @@
 import type { Page } from '@playwright/test';
 
 import { fakeAgent, pushEvents } from './agent-fake';
-import { expect, nav, open, settle, test, tid } from './helpers';
+import {
+  accessToken,
+  expect,
+  nav,
+  open,
+  rpc,
+  settle,
+  supabaseFetch,
+  test,
+  tid,
+  TODAY,
+  unique,
+} from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0088 "Übergänge: hinein und zurück": on phones a page opened from another section or
@@ -349,7 +361,15 @@ test.describe('on a touch phone', () => {
       area?.scrollBy(0, -250);
     });
     await page.waitForTimeout(400);
-    const top = async () => (await heading.boundingBox())?.y ?? Number.NaN;
+    // The heading itself, as one reads it (review 2: the section stood, "Zutaten" moved 7 pt).
+    const title = heading.getByRole('heading', { name: 'Zutaten', exact: true });
+    // The letters themselves (a range around the text), as the eye sees them.
+    const top = async () =>
+      title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().top;
+      });
     const before = await top();
     expect(before).toBeGreaterThan(100);
     await tid(page, 'recipe-edit').click();
@@ -403,5 +423,250 @@ test.describe('on a touch phone with reduced motion', () => {
       expect(copyFull || (drawn(manage) && manage.opacity > 0.99) || drawn(agent)).toBe(true);
       if (frame.copy) expect(frame.copy.left).toBe(0);
     }
+  });
+});
+
+// Round 2 (review 2 of 05.12.): what was still seen on the iPhone.
+test.describe('round 2, on a touch phone', () => {
+  test.use({
+    viewport: { width: WIDTH, height: 844 },
+    screen: { width: WIDTH, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('AC-020: after "Löschen" the recipe leaves with its content, no frame shows an empty page', async ({
+    page,
+  }) => {
+    const title = `Löschprobe ${unique()}`;
+    const token = await accessToken('enrico');
+    const created = await supabaseFetch('/rest/v1/recipes', {
+      method: 'POST',
+      token,
+      body: { household_id: seedIds['hh-demo'], title },
+      headers: { prefer: 'return=representation' },
+    });
+    expect(created.ok, `insert answered ${created.status}`).toBe(true);
+    const id = ((await created.json()) as { id: string }[])[0]?.id ?? '';
+    try {
+      await open(page, `/erleben?suche=${encodeURIComponent(title)}`);
+      await page.getByText(title, { exact: true }).first().click();
+      await expect(tid(page, 'recipe-title')).toHaveText(title);
+      await settle(page);
+      await tid(page, 'recipe-more').click();
+      await page.locator('[role="menuitem"]').filter({ hasText: 'Löschen' }).click();
+      await page.evaluate(() => {
+        const state = window as unknown as { __empty: number; __frames: number; __stop: boolean };
+        state.__empty = 0;
+        state.__frames = 0;
+        state.__stop = false;
+        const tick = () => {
+          if (state.__stop) return;
+          state.__frames += 1;
+          // A page of the recipe drawn without its title is the empty page.
+          for (const screen of document.querySelectorAll('[data-testid="recipe-screen"]')) {
+            const box = screen.getBoundingClientRect();
+            if (box.width === 0 || box.left >= innerWidth) continue;
+            let shown = true;
+            for (let node: Element | null = screen; node; node = node.parentElement)
+              if (Number(getComputedStyle(node).opacity) === 0) shown = false;
+            if (shown && !screen.querySelector('[data-testid="recipe-title"]')) state.__empty += 1;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await tid(page, 'confirm-delete-recipe-confirm').click();
+      await expect(tid(page, 'recipe-more')).toHaveCount(0);
+      await page.waitForTimeout(600);
+      const seen = await page.evaluate(() => {
+        const state = window as unknown as { __empty: number; __frames: number; __stop: boolean };
+        state.__stop = true;
+        return { empty: state.__empty, frames: state.__frames };
+      });
+      expect(seen.frames).toBeGreaterThan(10);
+      expect(seen.empty).toBe(0);
+    } finally {
+      await rpc(token, 'delete_recipe', { recipe_id: id, today: TODAY }).catch(() => undefined);
+    }
+  });
+
+  test('AC-021: the copy of the page left shows the place it was scrolled to', async ({ page }) => {
+    await overviewAfterErleben(page);
+    await page
+      .locator('[data-testid^="today-meal-"]:visible')
+      .filter({ hasText: 'Mango-Curry' })
+      .first()
+      .click();
+    await settle(page);
+    const section = tid(page, 'recipe-ingredients');
+    await section.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(400);
+    const before = (
+      await section.getByRole('heading', { name: 'Zutaten', exact: true }).boundingBox()
+    )?.y;
+    expect(before).toBeDefined();
+    await page.evaluate(() => {
+      const state = window as unknown as { __tops: number[]; __stop: boolean };
+      state.__tops = [];
+      state.__stop = false;
+      const tick = () => {
+        if (state.__stop) return;
+        const host = document.querySelector('[data-page-exit]');
+        const heading = [...(host?.shadowRoot?.querySelectorAll('[role="heading"]') ?? [])].find(
+          (element) => element.textContent === 'Zutaten',
+        );
+        if (heading) state.__tops.push(Math.round(heading.getBoundingClientRect().top));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await tid(page, 'back').click();
+    await expect(tid(page, 'today-screen')).toBeVisible();
+    await page.waitForTimeout(600);
+    const tops = await page.evaluate(() => {
+      const state = window as unknown as { __tops: number[]; __stop: boolean };
+      state.__stop = true;
+      return state.__tops;
+    });
+    expect(tops.length).toBeGreaterThan(2);
+    for (const top of tops) expect(Math.abs(top - (before ?? 0))).toBeLessThanOrEqual(2);
+  });
+
+  test('AC-022: on a busy phone the way back still glides from its start', async ({ page }) => {
+    await overviewAfterErleben(page);
+    await openPlannedCard(page);
+    await settle(page);
+    await page.waitForTimeout(400);
+    // The iPhone in the review: four times slower than this machine.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    try {
+      await watch(page);
+      await tid(page, 'back').click();
+      await expect(tid(page, 'today-screen')).toBeVisible();
+      const all = await frames(page);
+      const lefts = all.flatMap((frame) => (frame.copy ? [frame.copy.left] : []));
+      const moving = lefts.filter((left) => left > 0 && left < WIDTH);
+      // Seen on its way, the first step small, not only its end.
+      expect(moving.length).toBeGreaterThan(5);
+      expect(moving[0]).toBeLessThan(0.35 * WIDTH);
+    } finally {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    }
+  });
+
+  test('AC-023: a notice opens its entry window at the top', async ({ page }) => {
+    await open(page, '/');
+    await tid(page, 'notices-bell').click();
+    const notice = page
+      .locator(
+        '[data-testid="notice-prep"], [data-testid="notice-cook"], [data-testid="notice-entryReminder"]',
+      )
+      .first();
+    await notice.locator('[data-testid^="notice-open-"]').click();
+    await expect(tid(page, 'entry-sheet')).toBeVisible();
+    await page.waitForTimeout(1200);
+    const scrolled = await tid(page, 'entry-sheet').evaluate((sheet) =>
+      Math.max(0, ...[...sheet.querySelectorAll('*')].map((element) => element.scrollTop)),
+    );
+    expect(scrolled).toBe(0);
+    // The window's focus trap did not run to its last control (on the iPhone that scrolled it to
+    // its end, N-10): the focus is outside the window or on its first part.
+    expect(
+      await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''),
+    ).not.toBe('entry-sheet-content');
+    await tid(page, 'entry-done').click();
+  });
+
+  test('AC-024: in the editor a phone bar shows no cut title, "Zurück" only as the arrow', async ({
+    page,
+  }) => {
+    await open(page, `/rezept/${seedIds['rec-nudelsalat']}`);
+    const section = tid(page, 'recipe-ingredients');
+    await section.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(400);
+    await expect(tid(page, 'recipe-bar-title')).toHaveText('Nudelsalat');
+    // Every frame from the tap on: no title cut to "Nud…" or shrunk (review 2, N-15).
+    await page.evaluate(() => {
+      const state = window as unknown as { __bars: string[]; __stop: boolean };
+      state.__bars = [];
+      state.__stop = false;
+      const tick = () => {
+        if (state.__stop) return;
+        for (const title of document.querySelectorAll<HTMLElement>(
+          '[data-testid="recipe-bar-title"]',
+        )) {
+          if (title.getBoundingClientRect().width === 0 || !title.textContent) continue;
+          if (title.scrollWidth > title.clientWidth + 1) state.__bars.push('cut');
+          if (getComputedStyle(title).fontSize !== '19px') state.__bars.push('shrunk');
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await tid(page, 'recipe-edit').click();
+    await expect(tid(page, 'recipe-edit-cancel')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(
+      await page.evaluate(() => {
+        const state = window as unknown as { __bars: string[]; __stop: boolean };
+        state.__stop = true;
+        return state.__bars;
+      }),
+    ).toEqual([]);
+    await expect(tid(page, 'back')).toHaveAccessibleName('Zurück');
+    await tid(page, 'recipe-edit-cancel').click();
+    await expect(tid(page, 'recipe-edit')).toBeVisible();
+  });
+
+  test('AC-025: Safari’s Back from the calendar shows the Übersicht in its place from the first frame', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    const heading = tid(page, 'today-screen');
+    await page.waitForTimeout(400);
+    const place = async () =>
+      page.evaluate(() => {
+        const title = document.querySelector('[data-testid="today-screen"] [role="heading"]');
+        return title ? Math.round(title.getBoundingClientRect().top) : null;
+      });
+    const before = await place();
+    expect(before).not.toBeNull();
+    await nav(page, 'kalender');
+    await expect(tid(page, 'calendar-screen')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const state = window as unknown as { __places: number[]; __stop: boolean };
+      state.__places = [];
+      state.__stop = false;
+      const tick = () => {
+        if (state.__stop) return;
+        const screen = document.querySelector('[data-testid="today-screen"]');
+        const title = screen?.querySelector('[role="heading"]');
+        let shown = Boolean(screen);
+        for (let node: Element | null = screen; node; node = node.parentElement)
+          if (Number(getComputedStyle(node).opacity) === 0) shown = false;
+        if (shown && title) state.__places.push(Math.round(title.getBoundingClientRect().top));
+        // Neither page drawn: an empty frame in the cut (simulator, round 2).
+        const calendar = document.querySelector('[data-testid="calendar-screen"]');
+        let calendarShown = Boolean(calendar);
+        for (let node: Element | null = calendar; node; node = node.parentElement)
+          if (Number(getComputedStyle(node).opacity) === 0) calendarShown = false;
+        if (!shown && !calendarShown) state.__places.push(-1);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goBack();
+    await expect(heading).toBeVisible();
+    await page.waitForTimeout(600);
+    const places = await page.evaluate(() => {
+      const state = window as unknown as { __places: number[]; __stop: boolean };
+      state.__stop = true;
+      return state.__places;
+    });
+    expect(places.length).toBeGreaterThan(5);
+    expect(places.filter((top) => Math.abs(top - (before ?? 0)) > 2)).toEqual([]);
   });
 });
