@@ -73,6 +73,17 @@ async function pickRange(page: Page, from: string, to: string): Promise<void> {
   }
 }
 
+/** The ids of the trips listed on the page "Reisen", read from their date tiles. */
+async function tripIds(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid^="trip-"][data-testid$="-tile"]')
+    .evaluateAll((tiles) =>
+      tiles.map((tile) =>
+        (tile.getAttribute('data-testid') ?? '').slice('trip-'.length, -'-tile'.length),
+      ),
+    );
+}
+
 /** REQ-008 (0016): the screen shows no old word for a trip, also not to a screen reader. */
 async function expectNoAbsenceWord(page: Page): Promise<void> {
   await expect(page.locator('body')).not.toContainText(/abwesen/i, { useInnerText: true });
@@ -329,12 +340,18 @@ test('AC-033 (0016) / AC-011 (0054): no ⋯ in the calendar; a trip without a no
   await expectNoAbsenceWord(page);
 
   await open(page, '/reisen');
+  // The seed's trips lie relative to today ("Dienstreise Hamburg" reaches 1 January from
+  // 5 December on), so the stripe is found by the id of the trip saved here, not by its text.
+  await expect(tid(page, `trip-${seedIds['trip-mallorca']}`)).toBeVisible();
+  const before = await tripIds(page);
   await tid(page, 'trips-new').click();
   await expect(tid(page, 'trip-sheet')).toContainText('Reise eintragen');
   await expectNoAbsenceWord(page);
   await pickRange(page, from, to);
   await tid(page, 'trip-save').click();
   await expect(tid(page, 'trip-sheet')).toBeHidden();
+  await expect.poll(async () => (await tripIds(page)).length).toBe(before.length + 1);
+  const [created] = (await tripIds(page)).filter((id) => !before.includes(id));
 
   await open(page, '/kalender');
   await tid(page, 'calendar-view-year').click();
@@ -342,9 +359,8 @@ test('AC-033 (0016) / AC-011 (0054): no ⋯ in the calendar; a trip without a no
   await expect(tid(page, 'calendar-title')).toHaveText(String(year));
   await expect(tid(page, 'year-trips')).toContainText(`Reisen ${year}`);
   await tid(page, `year-day-${from}`).click();
-  const stripe = tid(page, 'day-panel')
-    .locator('[data-testid^="day-panel-stripe-"]')
-    .filter({ hasText: 'Reise' });
+  const stripe = tid(page, 'day-panel').getByTestId(`day-panel-stripe-${created}`);
+  await expect(stripe).toContainText('Reise');
   await expect(stripe).toContainText(tripEndLabel(to));
   await expectNoAbsenceWord(page);
 });
