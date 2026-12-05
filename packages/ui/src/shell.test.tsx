@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -560,6 +560,47 @@ describe('Screen (spec 0005, REQ-002)', () => {
       </Screen>,
     );
     expect(screen.getByText('Inhalt').parentElement!.style.touchAction).toBe('');
+  });
+
+  it('spec 0087, AC-006: a row that swipes with its view still slides away while scrolling down', () => {
+    render(
+      <Screen
+        header={header}
+        toolbar={<Text>Suche</Text>}
+        toolbarSwipes
+        tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+      >
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    measureChrome(120, 60);
+    layout(screen.getByText('Suche'), 50);
+    const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+    expect(toolbar.style.top).toBe('120px');
+    // It lies over the content and swipes with it (pans only vertically, like the content).
+    expect(toolbar.style.touchAction).toBe('pan-y');
+    // Spec 0086: it moves with the content, under the big part's 60 px and then its own 50.
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 100);
+    expect(toolbar.style.transform).toBe('translateY(-100px)');
+    scrollTo(scrollArea(screen.getByText('Inhalt')), 0);
+    expect(toolbar.style.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0087, AC-007: wider screens keep the row above the content', () => {
+    setWindow(...DESKTOP);
+    const page = (toolbarSwipes: boolean) => (
+      <Screen
+        header={header}
+        toolbar={<Text>Suche</Text>}
+        toolbarSwipes={toolbarSwipes}
+        tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+      >
+        <Text>Inhalt</Text>
+      </Screen>
+    );
+    const without = render(page(false)).container.innerHTML;
+    cleanup();
+    expect(render(page(true)).container.innerHTML).toBe(without);
   });
 
   it('spec 0056, AC-038: the tab swipe switched off (edit mode) keeps the page mounted, so its photo does not flash empty', () => {

@@ -185,6 +185,12 @@ export interface ScreenProps {
    * come back on scrolling up; on wider screens they stay.
    */
   toolbar?: ReactNode;
+  /**
+   * Spec 0087: the toolbar belongs to the shown tab. On phones it slides with the content during a
+   * tab swipe, and the neighbour drawn beside it shows its own toolbar. Without it the toolbar
+   * stays while the content swipes (the overview's day navigation, spec 0071, AC-012).
+   */
+  toolbarSwipes?: boolean;
   /** Fixed content below the scroll area, e.g. a ComposerBar. */
   footer?: ReactNode;
   /**
@@ -272,6 +278,8 @@ export function Screen(props: ScreenProps) {
   const [label, setLabel] = useState(false);
   const [gliding, setGliding] = useState(false);
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
+  // Drawn beside the content: the height of its own toolbar, once measured (spec 0087).
+  const [previewToolbar, setPreviewToolbar] = useState<number>();
   const [asideInset, setAsideInset] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
   // Nachtrag 04.12. (spec 0075): the floating field rises and sinks with the keyboard.
@@ -442,7 +450,11 @@ export function Screen(props: ScreenProps) {
   const touch = tabSwipeTouchAction(props.tabSwipe !== undefined, Platform.OS);
   // A page opened with the narrow bar (`compactHeader`, a chat) has no big header to keep room for.
   const headerHeight = chrome.expanded ?? (props.compactHeader ? chrome.compact : undefined);
-  const inset = overlay ? (headerHeight ?? 0) + toolbarHeight - top : 0;
+  // A page without a toolbar has none to keep room for, also when it arrives after one with it.
+  const toolbarRoom = props.toolbar ? toolbarHeight : 0;
+  const inset = overlay ? (headerHeight ?? 0) + toolbarRoom - top : 0;
+  // Spec 0087: the toolbar lies in the swiping content and moves with it.
+  const toolbarSwipes = overlay && swipeArea && props.toolbarSwipes === true;
   const measured = !overlay || headerHeight !== undefined;
   const content = (
     <View
@@ -487,12 +499,17 @@ export function Screen(props: ScreenProps) {
       </Animated.ScrollView>
     );
   if (preview) {
+    // Spec 0087: beside a page whose toolbar swipes, the neighbour shows its own toolbar in that
+    // place, and its content starts below it.
+    const bar = preview.toolbar;
+    const ownBar = bar && props.toolbar ? (previewToolbar ?? bar.height) : 0;
+    const previewInset = bar ? preview.inset - bar.height + ownBar : preview.inset;
     return (
       <AreaToneContext.Provider value={props.tone}>
         <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
           {props.scroll === false ? (
             <View style={{ flex: 1, marginTop: preview.top }}>
-              <PageScrollContext.Provider value={{ inset: preview.inset, onScroll: ignoreScroll }}>
+              <PageScrollContext.Provider value={{ inset: previewInset, onScroll: ignoreScroll }}>
                 {content}
               </PageScrollContext.Provider>
             </View>
@@ -501,26 +518,82 @@ export function Screen(props: ScreenProps) {
             // stands there; nobody touches it.
             <ScrollView
               style={{ flex: 1, marginTop: preview.top }}
-              contentContainerStyle={{ paddingTop: preview.inset }}
+              contentContainerStyle={{ paddingTop: previewInset }}
               showsVerticalScrollIndicator={false}
             >
               {content}
             </ScrollView>
           )}
+          {bar && props.toolbar ? (
+            <View
+              onLayout={(event) => {
+                const measuredHeight = event.nativeEvent.layout.height;
+                setPreviewToolbar(measuredHeight);
+                preview.onToolbar?.(measuredHeight);
+              }}
+              style={[
+                {
+                  position: 'absolute',
+                  top: bar.top,
+                  left: 0,
+                  right: 0,
+                  paddingTop: 8,
+                  paddingBottom: 8,
+                },
+                pageFill(theme, height, bar.top),
+              ]}
+            >
+              <View style={inner}>{props.toolbar}</View>
+            </View>
+          ) : null}
         </View>
       </AreaToneContext.Provider>
     );
   }
+  const toolbar =
+    overlay && props.toolbar ? (
+      <Animated.View
+        onLayout={onToolbarLayout}
+        style={[
+          {
+            position: 'absolute',
+            top: chrome.now,
+            left: 0,
+            right: 0,
+            paddingTop: 8,
+            paddingBottom: 8,
+          },
+          pageFill(theme, height, chrome.now),
+          toolbarSwipes ? touch : undefined,
+          toolbarStyle,
+          gliding ? GLIDE : null,
+        ]}
+      >
+        <View style={inner}>{props.toolbar}</View>
+      </Animated.View>
+    ) : null;
   const body = swipeArea ? (
     <TabSwipeArea
       swipe={props.tabSwipe ?? NO_SWIPE}
       disabled={!props.tabSwipe}
-      frame={{ top, inset }}
+      frame={{
+        top,
+        inset,
+        // Where the toolbar stands at the top of the page, where the neighbour arrives.
+        toolbar: toolbarSwipes
+          ? { top: headerHeight ?? chrome.now, height: toolbarRoom }
+          : undefined,
+      }}
+      over={toolbarSwipes ? toolbar : undefined}
       onArrive={arriveAtTop}
       chrome={
         chrome.expanded === undefined
           ? undefined
-          : { expanded: chrome.expanded, narrow: top, toolbar: toolbarHeight }
+          : {
+              expanded: chrome.expanded,
+              narrow: chrome.bar === undefined ? undefined : top,
+              toolbar: toolbarRoom,
+            }
       }
     >
       {scrolling}
@@ -620,26 +693,7 @@ export function Screen(props: ScreenProps) {
       <View testID={props.testID} style={[{ flex: 1 }, fill]}>
         <View style={{ flex: 1, overflow: 'hidden' }}>
           {body}
-          {props.toolbar ? (
-            <Animated.View
-              onLayout={onToolbarLayout}
-              style={[
-                {
-                  position: 'absolute',
-                  top: chrome.now,
-                  left: 0,
-                  right: 0,
-                  paddingTop: 8,
-                  paddingBottom: 8,
-                },
-                pageFill(theme, height, chrome.now),
-                toolbarStyle,
-                gliding ? GLIDE : null,
-              ]}
-            >
-              <View style={inner}>{props.toolbar}</View>
-            </Animated.View>
-          ) : null}
+          {toolbarSwipes ? null : toolbar}
           {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
               the bar, the big part and the tabs paint the page ground. */}
           <View

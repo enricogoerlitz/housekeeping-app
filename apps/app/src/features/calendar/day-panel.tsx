@@ -69,7 +69,8 @@ export function DayPanel(props: DayPanelProps) {
   const { data, date } = props;
   const content = daySheetContent({
     date,
-    entries: data.entries,
+    // The day's entries with the Termine of the series, as in the week (spec 0084, REQ-003).
+    entries: data.dayEntries(date),
     slots: data.slots,
     stripes: data.stripes,
   });
