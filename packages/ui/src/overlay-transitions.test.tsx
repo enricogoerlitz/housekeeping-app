@@ -1,5 +1,6 @@
 // Spec 0090 "Übergänge: Blätter, Dialoge, Toasts": how windows, toasts and steps come and go.
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -392,5 +393,88 @@ describe('Coming in on the compositor (U-27)', () => {
     setWindow(1440, 900);
     render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('Leaving at the tap (REQ-001, AC-028)', () => {
+  const calls: {
+    keyframes: Keyframe[];
+    options: KeyframeAnimationOptions;
+    cancelled: boolean;
+  }[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        const call = { keyframes, options, cancelled: false };
+        calls.push(call);
+        return {
+          playState: 'running',
+          currentTime: 0,
+          effect: { getKeyframes: () => keyframes, getTiming: () => options },
+          pause: () => undefined,
+          play: () => undefined,
+          cancel: () => {
+            call.cancelled = true;
+          },
+        } as unknown as Animation;
+      },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+  const frames = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+  const exits = () =>
+    calls.filter((call) => call.options.easing === 'cubic-bezier(0.4, 0, 0.2, 1)');
+
+  it('AC-028: ✕ sets the window moving on the compositor before the page closes it', async () => {
+    setWindow(390, 844);
+    const onClose = vi.fn();
+    render(<Sheet visible onClose={onClose} title="Neu" size="m" testID="sheet" />);
+    act(() => screen.getByTestId('sheet-close').click());
+    expect(exits()).toHaveLength(1);
+    expect(exits()[0]?.options.duration).toBe(300);
+    // The page hears it once a frame has shown the window moving.
+    expect(onClose).not.toHaveBeenCalled();
+    await frames();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-028: a page that keeps the window open (a question first) brings it back', async () => {
+    setWindow(390, 844);
+    render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
+    await frames();
+    expect(exits()[0]?.cancelled).toBe(true);
+  });
+
+  it('AC-028: removed by its page meanwhile, the copy goes on where the window was', async () => {
+    setWindow(390, 844);
+    function Page() {
+      const [open, setOpen] = useState(true);
+      return open ? (
+        <Sheet visible onClose={() => setOpen(false)} title="Neu" size="m" testID="sheet" />
+      ) : null;
+    }
+    render(<Page />);
+    act(() => screen.getByTestId('sheet-close').click());
+    // React draws the page's answer at once, as in the browser (act would hold it back).
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    const copy = document.querySelector('[data-sheet-exit]');
+    expect(copy).not.toBeNull();
+    // The copy carries the same flight on: a second exit animation, on the copy.
+    expect(exits()).toHaveLength(2);
   });
 });

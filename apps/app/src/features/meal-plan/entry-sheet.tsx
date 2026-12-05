@@ -68,6 +68,7 @@ import {
   TextField,
   TimeField,
   toast,
+  Unfold,
 } from '@housekeeping/ui';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -449,7 +450,7 @@ export function EntrySheet(props: {
           onPress={() => setPickingDate(!pickingDate)}
         />
       </View>
-      {pickingDate ? (
+      <Unfold open={pickingDate}>
         <View style={{ marginTop: 12 }}>
           <PlanDateCalendar
             month={monthPickerStart(entry.date, today)}
@@ -460,7 +461,7 @@ export function EntrySheet(props: {
             testID="entry-move-date"
           />
         </View>
-      ) : null}
+      </Unfold>
     </View>
   );
 

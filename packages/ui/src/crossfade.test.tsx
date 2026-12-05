@@ -1,0 +1,65 @@
+import { act, render, screen } from '@testing-library/react';
+import { useRef, useState } from 'react';
+import { Pressable } from 'react-native';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { glides } from '../test/mocks/glide';
+import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
+import { crossfadeScreen } from './crossfade';
+import { Text } from './primitives';
+import { Screen } from './shell';
+
+afterEach(() => {
+  heldAnimations.on = false;
+  heldAnimations.pending.length = 0;
+  glides.length = 0;
+  document.querySelectorAll('[data-crossfade]').forEach((copy) => copy.remove());
+});
+
+function Overview() {
+  const [household, setHousehold] = useState('Enrico & Nadja');
+  const anchor = useRef(null);
+  return (
+    <Screen testID="today-screen">
+      <Pressable
+        ref={anchor}
+        testID="switch"
+        onPress={() => crossfadeScreen(anchor.current, () => setHousehold('Test'))}
+      >
+        <Text>{household}</Text>
+      </Pressable>
+    </Screen>
+  );
+}
+
+describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
+  it('AC-021: the page as it was fades out over the new one, then goes', async () => {
+    render(<Overview />);
+    heldAnimations.on = true;
+    act(() => screen.getByTestId('switch').click());
+    // The new household stands underneath at once …
+    expect(screen.getByText('Test')).toBeTruthy();
+    // … under an inert copy of the old page that fades over 260 ms of frames.
+    const copy = document.querySelector<HTMLElement>('[data-crossfade]');
+    expect(copy).not.toBeNull();
+    expect(copy?.hasAttribute('inert')).toBe(true);
+    expect(copy?.textContent).toContain('Enrico & Nadja');
+    expect(copy?.querySelector('[data-testid]')).toBeNull();
+    // It fades once the new page has drawn (a few frames).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(glides).toContainEqual({ duration: 260 });
+    act(() => finishAnimations());
+    expect(document.querySelector('[data-crossfade]')).toBeNull();
+  });
+
+  it('outside a page it just changes', () => {
+    let changed = false;
+    crossfadeScreen(null, () => {
+      changed = true;
+    });
+    expect(changed).toBe(true);
+    expect(document.querySelector('[data-crossfade]')).toBeNull();
+  });
+});

@@ -5,6 +5,7 @@ import { keyboardFocusRing } from './controls';
 import { expandableA11y } from './expandable';
 import { Icon, Text } from './primitives';
 import { useTheme } from './theme-context';
+import { Unfold } from './unfold';
 
 /**
  * A small (i) next to a field that folds a short explanation open in place, e.g. which units a
@@ -40,7 +41,8 @@ export function InfoHint(props: { label: string; children: string; testID?: stri
           {props.label}
         </Text>
       </Pressable>
-      {open ? (
+      {/* Glides open and closed (spec 0090, U-31). */}
+      <Unfold open={open}>
         <Text
           variant="small"
           color="muted"
@@ -48,7 +50,7 @@ export function InfoHint(props: { label: string; children: string; testID?: stri
         >
           {props.children}
         </Text>
-      ) : null}
+      </Unfold>
     </View>
   );
 }

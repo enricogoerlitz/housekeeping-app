@@ -16,7 +16,7 @@ import type { SheetFlight } from './sheet-exit';
  */
 export function fadeOutCopy(
   node: unknown,
-  options: { slide: boolean; ms: number; flight?: SheetFlight },
+  options: { slide: boolean; ms: number; flight?: SheetFlight; exit?: Animation },
 ): void {
   if (typeof document === 'undefined' || !(node instanceof HTMLElement)) return;
   let layer = node;
@@ -56,6 +56,21 @@ export function fadeOutCopy(
     const remove = () => copy.remove();
     if (!panel) {
       remove();
+      return;
+    }
+    const exit = options.exit;
+    const effect = exit?.effect as KeyframeEffect | null | undefined;
+    if (exit && effect && typeof panel.animate === 'function') {
+      // Started at the tap (spec 0090, AC-028): the copy goes on with it where it stands.
+      const timing = effect.getTiming();
+      const going = panel.animate(effect.getKeyframes(), {
+        duration: timing.duration,
+        easing: timing.easing,
+        fill: 'forwards',
+      });
+      going.currentTime = exit.currentTime;
+      going.onfinish = remove;
+      setTimeout(remove, Number(timing.duration) + 100);
       return;
     }
     if (!options.slide) {

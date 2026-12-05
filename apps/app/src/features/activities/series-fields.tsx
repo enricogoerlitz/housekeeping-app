@@ -12,7 +12,7 @@ import {
   type RepeatDraft,
   type RepeatKind,
 } from '@housekeeping/core';
-import { Chip, ChoiceChips, IconButton, Stack, Text } from '@housekeeping/ui';
+import { Chip, ChoiceChips, IconButton, Stack, Text, Unfold } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -226,7 +226,7 @@ export function RepeatFields(props: {
             disabled={props.disabled}
             testID="repeat-end"
           />
-          {picking ? (
+          <Unfold open={picking}>
             <PlanDateCalendar
               month={monthPickerStart(value.until ?? null, props.startsOn)}
               today={props.today}
@@ -238,7 +238,7 @@ export function RepeatFields(props: {
               }}
               testID="repeat-until"
             />
-          ) : null}
+          </Unfold>
         </Stack>
       ) : null}
       {problem ? (

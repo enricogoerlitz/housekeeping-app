@@ -60,6 +60,7 @@ import {
 } from './sheet-focus';
 import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
 import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
+import { isUnfolding } from './unfold';
 import { useTitleFit } from './use-title-fit';
 import { createToastStore, type ToastState } from './toast-state';
 import { TopLayer } from './top-layer';
@@ -180,6 +181,10 @@ export function afterSheetLeaves(then: () => void): void {
 const KEYBOARD_WAIT_MS = 400;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_OUT_CSS = 'cubic-bezier(0.23, 1, 0.32, 1)';
+/** LEAVE_CURVE (glide.ts) for the compositor. */
+const LEAVE_CSS = 'cubic-bezier(0.4, 0, 0.2, 1)';
+/** How long after telling the page a window still shown counts as kept open (AC-028). */
+const KEPT_CHECK_MS = 50;
 // Spec 0033, decision 1: after a drag the window springs back with a little give, or leaves at the
 // finger's speed.
 const SNAP_BACK = { duration: 300, dampingRatio: 0.8 } as const;
@@ -311,6 +316,11 @@ export function Sheet(props: SheetProps) {
       return undefined;
     }
     if (flight.current) return undefined;
+    const leaving = exit.current;
+    if (leaving) {
+      leaving.onfinish = () => setMounted(false);
+      return undefined;
+    }
     cancelAnimation(progress);
     const from = progress.get();
     if (from > 0) markLeaving(closeMs);
@@ -342,8 +352,77 @@ export function Sheet(props: SheetProps) {
       transform: [{ translateY: entering + drag.get() + resize.get() }],
     };
   });
+  // Spec 0090, AC-028: closed by a tap (✕, "Abbrechen", beside it), the window starts moving on
+  // the compositor at once; the page hears of it one drawn frame later. Its close re-renders the
+  // page (an address change), which held the window still for about 100 ms on the iPhone. A page
+  // that keeps the window (a question first) gets it back where it stood.
+  const exit = useRef<Animation | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const comeBack = () => {
+    const running = exit.current;
+    exit.current = null;
+    const node = panel.current as unknown;
+    if (!running || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+    const seen =
+      typeof DOMMatrixReadOnly === 'undefined'
+        ? 0
+        : new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+    const height = travel.get();
+    running.cancel();
+    node.style.transform = `translateY(${seen}px)`;
+    progress.set(height > 0 ? Math.min(1, Math.max(0, 1 - seen / height)) : 1);
+    progress.set(
+      withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
+    );
+  };
+  const leaveNow = (then: () => void) => {
+    const node = panel.current as unknown;
+    if (
+      !slide ||
+      typing ||
+      exit.current ||
+      typeof HTMLElement === 'undefined' ||
+      !(node instanceof HTMLElement) ||
+      typeof node.animate !== 'function' ||
+      typeof requestAnimationFrame === 'undefined'
+    ) {
+      then();
+      return;
+    }
+    endEntrance();
+    const box = node.getBoundingClientRect();
+    const seen =
+      typeof DOMMatrixReadOnly === 'undefined'
+        ? 0
+        : new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+    const screenBottom = document.documentElement.clientHeight || window.innerHeight;
+    // Down past the bottom of the screen from where it is seen.
+    const away = seen + Math.max(node.offsetHeight, Math.round(screenBottom - box.top));
+    const leaving = node.animate(
+      [{ transform: `translateY(${seen}px)` }, { transform: `translateY(${away}px)` }],
+      { duration: CLOSE_MS, easing: LEAVE_CSS, fill: 'forwards' },
+    );
+    exit.current = leaving;
+    markLeaving(CLOSE_MS);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        then();
+        // React draws the page's answer first; a window still open and shown was kept.
+        setTimeout(() => {
+          if (alive.current && live.current.visible && exit.current === leaving) comeBack();
+        }, KEPT_CHECK_MS);
+      }, 0),
+    );
+  };
+  const closeNow = () => leaveNow(props.onClose);
   // While fading out the window takes no taps, and a tap on the scrim closes nothing twice.
-  const close = props.visible ? props.onClose : undefined;
+  const close = props.visible ? closeNow : undefined;
   // Dragged away it does what "Abbrechen" does (AC-004).
   const dismiss = props.actions?.cancel?.onPress ?? props.onClose;
   const live = useRef({ visible: props.visible, dismiss });
@@ -421,7 +500,9 @@ export function Sheet(props: SheetProps) {
     const top = placeOf(node);
     const before = lastTop.current;
     lastTop.current = top;
-    if (before === null || typing || progress.get() === 0 || drag.get() !== 0) return;
+    // Something folding open grows the window frame by frame itself (Unfold): nothing to glide.
+    if (before === null || typing || progress.get() === 0 || drag.get() !== 0 || isUnfolding())
+      return;
     const moved = before - top;
     if (Math.abs(moved) < 1) return;
     const from = resize.get() + moved;
@@ -628,13 +709,17 @@ export function Sheet(props: SheetProps) {
       flying?.stop();
       const ms = open.current.slide ? CLOSE_MS : DIALOG_CLOSE_MS;
       markLeaving(flying ? flying.duration * (1 - flying.t) : ms);
+      const leaving = exit.current;
+      exit.current = null;
       fadeOutCopy(layer.current, {
         slide: open.current.slide,
         ms,
         flight: flying
           ? { duration: flying.duration, easing: flying.easing, t: flying.t }
           : undefined,
+        exit: leaving ?? undefined,
       });
+      leaving?.cancel();
       // Removed with its page state (the address closed it): the focus back all the same.
       const from = opener.current;
       setTimeout(() => returnFocus(from), 0);
@@ -777,7 +862,7 @@ export function Sheet(props: SheetProps) {
                       <SheetActionsHeader
                         title={props.title}
                         actions={props.actions}
-                        onClose={props.onClose}
+                        onClose={closeNow}
                         testID={props.testID}
                       />
                     ) : (
@@ -804,7 +889,7 @@ export function Sheet(props: SheetProps) {
                           <IconButton
                             icon="x"
                             label="Schließen"
-                            onPress={props.onClose}
+                            onPress={closeNow}
                             testID={props.testID ? `${props.testID}-close` : undefined}
                           />
                         )}

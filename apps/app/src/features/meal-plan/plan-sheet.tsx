@@ -32,6 +32,7 @@ import {
   SwipeArea,
   Text,
   toast,
+  Unfold,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -286,7 +287,7 @@ export function PlanSheet(props: {
               testID="plan-recipe-other-date"
             />
           </Row>
-          {picking ? (
+          <Unfold open={picking}>
             <PlanDateCalendar
               month={planPickerMonth(choice.date, today, weekOffset)}
               today={today}
@@ -294,7 +295,7 @@ export function PlanSheet(props: {
               onSelect={pickDate}
               testID="plan-recipe-calendar"
             />
-          ) : null}
+          </Unfold>
         </View>
         {slots.length > 0 ? (
           <View>
