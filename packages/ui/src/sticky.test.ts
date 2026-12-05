@@ -15,6 +15,10 @@ describe('a head that stays at the top while its block scrolls (spec 0030, REQ-0
   it('elsewhere it stays in place', () => {
     expect(stickyTopStyle('ios', '#FFFFFF')).toEqual({});
   });
+
+  it('AC-016 (0092): below the tabs that stay over the scroll area on phones (useStickyTop)', () => {
+    expect(stickyTopStyle('web', '#FFFFFF', 90)).toMatchObject({ position: 'sticky', top: 90 });
+  });
 });
 
 describe('a strip that stays at the bottom of its window while the field above it grows (spec 0050)', () => {

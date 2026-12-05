@@ -8,6 +8,7 @@ import {
   headShift,
   swapKeyframes,
   toolbarOffset,
+  toolbarSnap,
 } from './header-motion';
 
 describe('headShift (spec 0086, REQ-002)', () => {
@@ -19,8 +20,9 @@ describe('headShift (spec 0086, REQ-002)', () => {
     expect(headShift(400, 60)).toBe(60);
   });
 
-  it('AC-006: the bounce above the top (negative scroll) leaves it at rest', () => {
-    expect(headShift(-40, 60)).toBe(0);
+  it('AC-008 (0092): the bounce above the top (negative scroll) takes it down with the content', () => {
+    expect(headShift(-40, 60)).toBe(-40);
+    expect(headShift(-1, 0)).toBe(-1);
   });
 
   it('nothing to slide without a big part', () => {
@@ -54,6 +56,38 @@ describe('toolbarOffset (spec 0086, REQ-002; spec 0071)', () => {
 
   it('a page without toolbar: only the big part’s shift', () => {
     expect(walk([30, 300], 60, 0)).toEqual([30, 60]);
+  });
+
+  it('AC-008 (0092): the bounce above the top takes it down with the content and back', () => {
+    expect(walk([20, 0, -15, -40, -10, 0, 5])).toEqual([20, 0, -15, -40, -10, 0, 5]);
+  });
+});
+
+describe('toolbarSnap (spec 0092, REQ-005)', () => {
+  // Big part 60 high, already under the bar (head 60); toolbar 90 high; scrolled 400.
+  it('AC-011: last scrolled up, a toolbar partly out comes out whole', () => {
+    expect(toolbarSnap(140, 60, 90, 400, true)).toBe(60);
+    expect(toolbarSnap(90, 60, 90, 400, true)).toBe(60);
+  });
+
+  it('AC-012: last scrolled down, it goes under the bar whole', () => {
+    expect(toolbarSnap(70, 60, 90, 400, false)).toBe(150);
+    expect(toolbarSnap(120, 60, 90, 400, false)).toBe(150);
+  });
+
+  it('near the top it comes out: gone, it would leave its empty room above the content', () => {
+    expect(toolbarSnap(120, 60, 90, 130, false)).toBe(60);
+  });
+
+  it('AC-013: whole, gone, at the top, during the bounce or without a toolbar it stays', () => {
+    for (const up of [true, false]) {
+      expect(toolbarSnap(60, 60, 90, 400, up)).toBeUndefined();
+      expect(toolbarSnap(150, 60, 90, 400, up)).toBeUndefined();
+      expect(toolbarSnap(0, 0, 90, 0, up)).toBeUndefined();
+      expect(toolbarSnap(30, 30, 90, 30, up)).toBeUndefined();
+      expect(toolbarSnap(-20, -20, 90, -20, up)).toBeUndefined();
+      expect(toolbarSnap(70, 60, 0, 400, up)).toBeUndefined();
+    }
   });
 });
 

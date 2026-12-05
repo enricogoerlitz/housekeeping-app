@@ -22,6 +22,7 @@ import {
   Text,
   keyboardFocusRing,
   stickyTopStyle,
+  useStickyTop,
   toast,
   useFinePointer,
   useHover,
@@ -111,11 +112,12 @@ export function MonthView(props: MonthViewProps) {
  */
 function WeekdayHeads(props: { long?: boolean; onHeight?: (height: number) => void }) {
   const theme = useTheme();
+  const stickyTop = useStickyTop();
   return (
     <View
       testID="month-weekday-heads"
       onLayout={(event) => props.onHeight?.(event.nativeEvent.layout.height)}
-      style={{ flexDirection: 'row', ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
+      style={{ flexDirection: 'row', ...stickyTopStyle(Platform.OS, theme.colors.bg, stickyTop) }}
     >
       {weekdayHeads(!!props.long).map((head) => (
         <View key={head} style={{ flex: 1, alignItems: 'center', paddingVertical: 4 }}>
