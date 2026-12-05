@@ -146,7 +146,17 @@ const NO_SWIPE: TabSwipe = { index: 0, count: 1, onStep: () => undefined };
  * that receives the scroll offset, so header and toolbar react as on a scrolling Screen.
  */
 export const PageScrollContext = createContext<
-  { inset: number; onScroll: (y: number) => void; touch?: ViewStyle | null } | undefined
+  | {
+      inset: number;
+      onScroll: (y: number) => void;
+      touch?: ViewStyle | null;
+      /**
+       * Spec 0089, REQ-006: the list starts at `y` (its remembered place, else 0): header and
+       * toolbar stand as after scrolling there from the top, from the first frame.
+       */
+      onStart?: (y: number) => void;
+    }
+  | undefined
 >(undefined);
 
 /**
@@ -317,6 +327,8 @@ export function Screen(props: ScreenProps) {
   const [toolbarHeight, setToolbarHeight] = useState(arrived?.toolbar ?? 0);
   // Drawn beside the content: the height of its own toolbar, once measured (spec 0087).
   const [previewToolbar, setPreviewToolbar] = useState<number>();
+  // Spec 0089: where the neighbour's list starts, drawn beside a swipe.
+  const [previewStart, setPreviewStart] = useState(0);
   const [asideInset, setAsideInset] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
   // Nachtrag 04.12. (spec 0075): the floating field rises and sinks with the keyboard.
@@ -340,16 +352,20 @@ export function Screen(props: ScreenProps) {
     index: swipeIndex,
   }));
 
-  const scrollY = useSharedValue(0);
+  // Spec 0089, REQ-006: a page that mounts anew after a swipe starts where its list starts, so its
+  // header and toolbar stand there in the very first frame.
+  const arrivedAt = arrived?.start ?? 0;
+  const scrollY = useSharedValue(arrivedAt);
   const isCollapsed = useSharedValue(false);
   // Spec 0086: how far the big part has slid under the bar, how far the toolbar has moved up in
   // all, and from which shift the small title shows.
   const shift = useSharedValue(0);
+  const arrivedToolbar = toolbarOffset(0, arrivedAt, arrivedAt, 0, arrived?.toolbar ?? 0);
   const bigMax = useSharedValue(0);
   const labelAt = useSharedValue<number | undefined>(undefined);
   const labelOn = useSharedValue(false);
-  const toolbarShift = useSharedValue(0);
-  const toolbarMax = useSharedValue(0);
+  const toolbarShift = useSharedValue(arrivedToolbar);
+  const toolbarMax = useSharedValue(arrived?.toolbar ?? 0);
   // Which way the page last went, for where a toolbar partly out settles (spec 0092, REQ-005).
   const scrolledUp = useSharedValue(false);
 
@@ -432,6 +448,29 @@ export function Screen(props: ScreenProps) {
       if (toolbarMax.get() > 0) scheduleOnRN(snap.later);
     }
   };
+  // Spec 0089, REQ-006 (Enrico: „Ich will den Scroll nicht verlieren!“): a list that starts at its
+  // remembered place puts header and toolbar where scrolling there from the top leaves them, before
+  // the first frame; again once the toolbar was measured, until the page really scrolls.
+  const startedAt = useRef<number | undefined>(undefined);
+  const placeAt = (y: number) => {
+    startedAt.current = y;
+    scrollY.set(y);
+    if (!overlay) return;
+    const head = headShift(y, bigMax.get());
+    shift.set(head);
+    toolbarShift.set(toolbarOffset(0, y, y, bigMax.get(), toolbarMax.get()));
+    const show = compactTitleShown(head, labelAt.get());
+    labelOn.set(show);
+    setLabel(show);
+    const narrowed = y > COLLAPSE_AT;
+    isCollapsed.set(narrowed);
+    setCollapsed(narrowed);
+  };
+  /** The toolbar's height is known now: a page still at its start place puts it there again. */
+  const placeAgain = () => {
+    const y = startedAt.current;
+    if (y !== undefined && y > 0 && scrollY.get() === y) placeAt(y);
+  };
   const scrollView = useRef<ScrollViewInstance>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [scrollControl] = useState<PageScrollControl>(() => ({
@@ -466,31 +505,46 @@ export function Screen(props: ScreenProps) {
   };
   // Spec 0089, REQ-003: from the moment the finger lets go, not only once the new tab shows, so the
   // header comes down beside the content gliding in instead of after it.
-  const glideHome = () => {
-    const moved = shift.get() > 0 || toolbarShift.get() > 0;
+  const glideHome = () => glideTo(0);
+  // Where header and toolbar glide to (spec 0089): the top, or the place the target's list starts.
+  const glideTarget = useRef({ shift: 0, toolbar: 0 });
+  const glideTo = (y: number) => {
+    const head = headShift(y, bigMax.get());
+    const tool = toolbarOffset(0, y, y, bigMax.get(), toolbarMax.get());
+    glideTarget.current = { shift: head, toolbar: tool };
+    const moved = shift.get() !== head || toolbarShift.get() !== tool;
     if (!moved || reduced) {
-      shift.set(0);
-      toolbarShift.set(0);
+      shift.set(head);
+      toolbarShift.set(tool);
     } else if (GLIDE) {
       // On the web a CSS transition draws it; the values follow once it is in the style.
       setGliding(true);
     } else {
-      shift.set(withTiming(0, { duration: GLIDE_MS }));
-      toolbarShift.set(withTiming(0, { duration: GLIDE_MS }));
+      shift.set(withTiming(head, { duration: GLIDE_MS }));
+      toolbarShift.set(withTiming(tool, { duration: GLIDE_MS }));
     }
-    labelOn.set(false);
-    setLabel(false);
-    isCollapsed.set(false);
-    setCollapsed(false);
+    const show = compactTitleShown(head, labelAt.get());
+    labelOn.set(show);
+    setLabel(show);
+    const narrowed = y > COLLAPSE_AT;
+    isCollapsed.set(narrowed);
+    setCollapsed(narrowed);
   };
-  const onSwipeCommit = (step: number) => {
+
+  const onSwipeCommit = (step: number, start?: number) => {
     setCommitted({ key: swipeKey, step });
-    if (step !== 0 && scrollView.current) glideHome();
+    if (step === 0) return;
+    // A target that is a list at its remembered place (Haushalt): header and toolbar glide to
+    // where it starts, so nothing moves once that list is there (spec 0089, REQ-006). A toolbar
+    // that swipes leaves with its content; the neighbour drew its own.
+    if (start !== undefined) {
+      if (props.toolbarSwipes !== true) glideTo(start);
+    } else if (scrollView.current) glideHome();
   };
   useLayoutEffect(() => {
     if (!gliding) return;
-    shift.set(0);
-    toolbarShift.set(0);
+    shift.set(glideTarget.current.shift);
+    toolbarShift.set(glideTarget.current.toolbar);
     const timer = setTimeout(() => setGliding(false), GLIDE_MS + 50);
     return () => clearTimeout(timer);
   }, [gliding, shift, toolbarShift]);
@@ -566,6 +620,7 @@ export function Screen(props: ScreenProps) {
     if (toolbarHeight !== undefined) {
       toolbarMax.set(toolbarHeight);
       setToolbarHeight(toolbarHeight);
+      placeAgain();
     }
     // Once, when the page mounts; its later sizes come through `onLayout`.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- measured once on mount, later sizes come via onLayout
@@ -574,6 +629,7 @@ export function Screen(props: ScreenProps) {
     const height = event.nativeEvent.layout.height;
     toolbarMax.set(height);
     setToolbarHeight(height);
+    placeAgain();
   };
 
   // The scroll area starts below the bar that stays, so sticky group headings stick under it; the
@@ -616,7 +672,9 @@ export function Screen(props: ScreenProps) {
   );
   const scrolling =
     props.scroll === false ? (
-      <PageScrollContext.Provider value={{ inset, onScroll: onPageScroll, touch }}>
+      <PageScrollContext.Provider
+        value={{ inset, onScroll: onPageScroll, touch, onStart: placeAt }}
+      >
         <View style={{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }}>{content}</View>
       </PageScrollContext.Provider>
     ) : (
@@ -646,7 +704,16 @@ export function Screen(props: ScreenProps) {
         <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
           {props.scroll === false ? (
             <View style={{ flex: 1, marginTop: preview.top }}>
-              <PageScrollContext.Provider value={{ inset: previewInset, onScroll: ignoreScroll }}>
+              <PageScrollContext.Provider
+                value={{
+                  inset: previewInset,
+                  onScroll: ignoreScroll,
+                  onStart: (y) => {
+                    setPreviewStart(y);
+                    preview.onStart?.(y);
+                  },
+                }}
+              >
                 {content}
               </PageScrollContext.Provider>
             </View>
@@ -678,6 +745,14 @@ export function Screen(props: ScreenProps) {
                   paddingBottom: 8,
                 },
                 pageFill(theme, height, bar.top),
+                // Spec 0089, REQ-006: slid away as far as on the page once it arrives there.
+                previewStart > 0
+                  ? {
+                      transform: [
+                        { translateY: -toolbarOffset(0, previewStart, previewStart, 0, ownBar) },
+                      ],
+                    }
+                  : null,
               ]}
             >
               <View style={inner}>{props.toolbar}</View>
