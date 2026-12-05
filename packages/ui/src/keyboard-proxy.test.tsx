@@ -45,6 +45,12 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     expect(proxy?.getAttribute('autocomplete')).toBe('off');
   });
 
+  it('spec 0091, AC-017: the keyboard of the tap starts with a capital, as a title or a name needs it (U-23)', () => {
+    asIPhone();
+    openKeyboardNow();
+    expect(focused()?.getAttribute('autocapitalize')).toBe('sentences');
+  });
+
   it('AC-018: until the window takes it, nothing but a text field gets the focus', () => {
     asIPhone();
     openKeyboardNow();

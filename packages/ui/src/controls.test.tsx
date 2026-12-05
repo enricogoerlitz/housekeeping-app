@@ -832,6 +832,27 @@ describe('TextField', () => {
       expect(input.style.height).toBe('46px');
     });
 
+    it('spec 0091, AC-020: deleting down to one line makes it one line again, not only when empty (U-45)', () => {
+      render(<Composer />);
+      const input = screen.getByTestId('wish');
+      // The browser measures a textarea at least as high as it stands; at no height, its text.
+      let lines = 2;
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          const text = 24 + 22 * lines;
+          return this.style.height === '0px' ? text : Math.max(parseFloat(this.style.height), text);
+        },
+      });
+      fireEvent.change(input, {
+        target: { value: 'nimm Räuchertofu statt Bohnen\nund mehr Chili' },
+      });
+      expect(input.style.height).toBe('68px');
+      lines = 1;
+      fireEvent.change(input, { target: { value: 'nimm Räuchertofu' } });
+      expect(input.style.height).toBe('46px');
+    });
+
     it('spec 0067 (preview 28.11.): words of a dictation grow the field and keep its end in view', () => {
       const field = (value: string) => (
         <TextField
@@ -1111,6 +1132,24 @@ describe('TextField', () => {
     render(<TextField label="Menge" error="Bitte eine Zahl" hint="z. B. 2" testID="amount" />);
     expect(screen.getByTestId('amount-error').textContent).toBe('Bitte eine Zahl');
     expect(screen.queryByText('z. B. 2')).toBeNull();
+  });
+
+  it('spec 0091, AC-019: the text may get narrower than the browser wants, so an icon beside it keeps its size (U-24)', () => {
+    render(
+      <TextField
+        accessibilityLabel="Rezepte suchen"
+        value="La"
+        left={<View testID="magnifier" style={{ width: 19, height: 19 }} />}
+        testID="search"
+      />,
+    );
+    expect(screen.getByTestId('search').style.minWidth).toBe('0px');
+  });
+
+  it('spec 0091, AC-010: label and field are one group for the keyboard to reveal (U-17)', () => {
+    render(<TextField label="Titel" value="" testID="title" />);
+    const group = screen.getByTestId('title').closest('[data-field-group]');
+    expect(group?.textContent).toContain('Titel');
   });
 
   it('focus and blur reach the caller', () => {
