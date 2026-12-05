@@ -21,6 +21,7 @@ import {
   Text,
   space,
   stickyTopStyle,
+  useStickyTop,
   useHover,
   useTheme,
 } from '@housekeeping/ui';
@@ -171,6 +172,7 @@ function RowLabel(props: { children: string; lines?: number }) {
 
 function WeekGrid(props: WeekViewProps) {
   const theme = useTheme();
+  const stickyTop = useStickyTop();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -212,7 +214,7 @@ function WeekGrid(props: WeekViewProps) {
         style={{
           flexDirection: 'row',
           gap: 4,
-          ...stickyTopStyle(Platform.OS, theme.colors.bg),
+          ...stickyTopStyle(Platform.OS, theme.colors.bg, stickyTop),
         }}
         onLayout={(event) => setDayRowHeight(event.nativeEvent.layout.height)}
       >
@@ -369,6 +371,8 @@ function StripeBar(props: { stripe: TripStripe; on: boolean; data: CalendarData 
 
 function WeekList(props: WeekViewProps) {
   const theme = useTheme();
+  // Spec 0092, REQ-007: below the tabs and the week's line, which stay over the list.
+  const stickyTop = useStickyTop();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -421,6 +425,7 @@ function WeekList(props: WeekViewProps) {
                 style={stickyTopStyle(
                   Platform.OS,
                   date === data.today ? theme.colors.accentSoft : theme.colors.bg,
+                  stickyTop,
                 )}
               >
                 <DayHead
