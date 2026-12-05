@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 
+import { RowExitsContext } from './check';
+
 import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
 import { dragAway } from './sheet-drag';
 import { keepsSidewaysMove } from './sideways-scroller';
@@ -41,15 +43,11 @@ const WEB_CLIP_X: ViewStyle | null =
       } as unknown as ViewStyle)
     : null;
 
-// Spec 0090, REQ-009: out at the finger's speed within these bounds, in over 240 ms, back 200 ms.
-const OUT_BOUNDS = { min: 120, max: 220 };
-const IN_MS = 240;
-/** The old item leaves over this share of the width, the new one comes from this share. */
-const OUT_SHARE = 0.5;
-const IN_SHARE = 0.35;
+// Spec 0090, REQ-009: two items glide as pages, this far apart, at the finger's speed within these
+// bounds; a short swipe goes back in 200 ms; with reduced motion the items cross-fade.
+const PAGE_GAP = 24;
+const PAGE_BOUNDS = { min: 200, max: 320 };
 const BACK_MS = 200;
-/** With reduced motion the item changes by a short fade. */
-const FADE_OUT_MS = 100;
 const FADE_IN_MS = 150;
 /** Share of the finger's way the content follows past the first or last item. */
 const EDGE_GIVE = 0.25;
@@ -76,6 +74,9 @@ export function SwipeArea(props: SwipeAreaProps) {
     latest.current = { onSwipe: props.onSwipe, canSwipe: props.canSwipe, reduced };
   });
   const motion = useRef<{ stop: () => void; commit?: () => void } | null>(null);
+  // While a finger swipes, the rows inside go without their own fade-out when their item is
+  // swiped away: the pages move instead (U-33, the old rows faded over the new ones).
+  const [swiping, setSwiping] = useState(false);
 
   const place = useRef(0);
   const node = () => {
@@ -100,69 +101,66 @@ export function SwipeArea(props: SwipeAreaProps) {
       duration: BACK_MS,
       easing: ARRIVE_CURVE,
       onFrame: (share) => paint(from * (1 - share)),
+      onDone: () => setSwiping(false),
     });
   };
-  // The item changes once the content has left; then the next comes in from the other side.
-  const arrive = (step: 1 | -1) => {
-    latest.current.onSwipe(step);
-    if (latest.current.reduced) {
-      run({ duration: FADE_IN_MS, onFrame: (share) => paint(0, share) });
-      return;
-    }
-    // From part of the way, fading in: no empty frame while the new item is drawn.
-    const from = step * width() * IN_SHARE;
-    paint(from, 0);
-    run({
-      duration: IN_MS,
-      easing: ARRIVE_CURVE,
-      onFrame: (share) => paint(from * (1 - share), share),
-    });
-  };
+  // Spec 0090, Runde 2 (U-33): like pages. At the release the next item stands in the area at
+  // once; a still, inert copy of the old one lies beside it and both glide on together at the
+  // finger's speed. Nothing goes blank, and the old rows do not fade out over the new ones.
   const leave = (step: 1 | -1, vx: number) => {
-    let done = false;
-    const commit = () => {
-      if (done) return;
-      done = true;
-      arrive(step);
-    };
-    const finish = () => {
-      motion.current = null;
-      commit();
-    };
+    const element = node();
     const from = place.current;
-    if (latest.current.reduced) {
+    const span = width() + PAGE_GAP;
+    const copy = element ? stillCopy(element) : null;
+    latest.current.onSwipe(step);
+    const finish = () => {
+      copy?.remove();
+      motion.current = null;
+      paint(0);
+      setSwiping(false);
+    };
+    if (latest.current.reduced || !copy) {
+      paint(0, 0);
       run(
         {
-          duration: FADE_OUT_MS,
-          onFrame: (share) => paint(from * (1 - share), 1 - share),
+          duration: FADE_IN_MS,
+          onFrame: (share) => {
+            paint(0, share);
+            if (copy) copy.style.opacity = String(1 - share);
+          },
           onDone: finish,
         },
-        commit,
+        finish,
       );
       return;
     }
-    // Out half the width (or on from where the finger left it), fading as it goes.
-    const to = -step * Math.max(Math.abs(from), width() * OUT_SHARE);
-    const flight = dragAway({ remaining: Math.abs(to - from), velocity: Math.abs(vx) }, OUT_BOUNDS);
+    const to = -step * span;
+    const flight = dragAway(
+      { remaining: Math.abs(to - from), velocity: Math.abs(vx) },
+      PAGE_BOUNDS,
+    );
+    const easing = cubicBezier(flight.x1, flight.y1, 0.6, 1);
+    const glideBoth = (x: number) => {
+      copy.style.transform = `translateX(${x}px)`;
+      paint(x + step * span);
+    };
+    glideBoth(from);
     run(
       {
         duration: flight.duration,
-        easing: cubicBezier(flight.x1, flight.y1, 0.6, 1),
-        onFrame: (share) => paint(from + (to - from) * share, 1 - share),
+        easing,
+        onFrame: (share) => glideBoth(from + (to - from) * share),
         onDone: finish,
       },
-      commit,
+      finish,
     );
   };
   const settle = () => {
+    // Swiped again while the pages still glide: the new item stands at once (spec 0034).
     const running = motion.current;
     motion.current = null;
     running?.stop();
-    // Swiped again while the content was leaving: that item counts at once (spec 0034).
     running?.commit?.();
-    // The next item stands at its place at once, under the finger again.
-    (motion.current as { stop: () => void } | null)?.stop();
-    motion.current = null;
     paint(0);
   };
   // A touch in a row that scrolls sideways belongs to that row (spec 0034, AC-012).
@@ -179,7 +177,10 @@ export function SwipeArea(props: SwipeAreaProps) {
       },
       onMoveShouldSetPanResponderCapture: (_event, gesture) => claims(gesture.dx, gesture.dy),
       onMoveShouldSetPanResponder: (_event, gesture) => claims(gesture.dx, gesture.dy),
-      onPanResponderGrant: () => settle(),
+      onPanResponderGrant: () => {
+        settle();
+        setSwiping(true);
+      },
       onPanResponderMove: (_event, gesture) => {
         const step = gesture.dx < 0 ? 1 : -1;
         // Past the first or last item it only gives a little.
@@ -209,7 +210,7 @@ export function SwipeArea(props: SwipeAreaProps) {
         testID={props.testID ? `${props.testID}-content` : undefined}
         style={props.style}
       >
-        {props.children}
+        <RowExitsContext.Provider value={!swiping}>{props.children}</RowExitsContext.Provider>
       </View>
     </View>
   );
@@ -217,3 +218,26 @@ export function SwipeArea(props: SwipeAreaProps) {
 
 /** Until the content is laid out: about a phone's width. */
 const FALLBACK_WIDTH = 390;
+
+/** An inert copy of the content as it stands, laid over it, for the item leaving (U-33). */
+function stillCopy(element: HTMLElement): HTMLElement | null {
+  const parent = element.parentElement;
+  if (!parent) return null;
+  const copy = element.cloneNode(true) as HTMLElement;
+  copy.setAttribute('inert', '');
+  copy.setAttribute('aria-hidden', 'true');
+  copy.setAttribute('data-swipe-leaving', '');
+  copy.removeAttribute('data-testid');
+  copy.querySelectorAll('[data-testid]').forEach((part) => part.removeAttribute('data-testid'));
+  copy.querySelectorAll('[id]').forEach((part) => part.removeAttribute('id'));
+  Object.assign(copy.style, {
+    position: 'absolute',
+    top: `${element.offsetTop}px`,
+    left: `${element.offsetLeft}px`,
+    width: `${element.offsetWidth}px`,
+    pointerEvents: 'none',
+    opacity: '1',
+  });
+  parent.appendChild(copy);
+  return copy;
+}

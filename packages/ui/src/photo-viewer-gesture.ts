@@ -17,3 +17,20 @@ export function closesViewer(release: { dy: number; vy: number }, screenHeight: 
 export function viewerDrag(dy: number): number {
   return dy >= 0 ? dy : dy * UP_RESISTANCE;
 }
+
+/** Share of the closing in which the photo has gone, and from which the dark stage starts to lift. */
+const PHOTO_GONE_AT = 0.4;
+const STAGE_LIFTS_AT = 0.4;
+
+/**
+ * How the viewer looks `t` (0..1) into closing (spec 0090, N-19): the photo fades first, over the
+ * still dark stage; the stage lifts after it. Both at once laid the whole photo half see-through
+ * over the page's own, differently cut photo.
+ */
+export function viewerClosingLook(t: number): { photo: number; stage: number } {
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  return {
+    photo: clamp(1 - t / PHOTO_GONE_AT),
+    stage: clamp(1 - (t - STAGE_LIFTS_AT) / (1 - STAGE_LIFTS_AT)),
+  };
+}

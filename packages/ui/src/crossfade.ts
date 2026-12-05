@@ -1,8 +1,9 @@
-import { glide } from './glide';
+import { cubicBezier, glide } from './glide';
 
 /** How long the old page fades, and how long it waits at most for the new page's photos. */
 const FADE_MS = 260;
 const PHOTOS_MS = 400;
+const CROSSFADE_CURVE = cubicBezier(0.25, 0.1, 0.25, 1);
 /** How long the copy waits at most for its own photos. */
 const DECODE_MS = 150;
 
@@ -12,13 +13,19 @@ const DECODE_MS = 150;
  * fades once the new page's photos are there (at most PHOTOS_MS), so no empty card shows. Outside
  * a page, or off the web, `change` just runs.
  */
-export function crossfadeScreen(anchor: unknown, change: () => void): void {
+export function crossfadeScreen(
+  anchor: unknown,
+  change: () => void,
+  /** Runs as the fade starts, e.g. the toast that names the change (spec 0090, N-18). */
+  onFade?: () => void,
+): void {
   const page =
     typeof Element !== 'undefined' && anchor instanceof Element
       ? anchor.closest('[data-screen]')
       : null;
   if (typeof document === 'undefined' || !(page instanceof HTMLElement)) {
     change();
+    onFade?.();
     return;
   }
   const root = page;
@@ -73,14 +80,18 @@ export function crossfadeScreen(anchor: unknown, change: () => void): void {
   function swap() {
     change();
     const started = Date.now();
-    const fade = () =>
+    const fade = () => {
+      onFade?.();
       glide({
         duration: FADE_MS,
+        // Visibly from the first frame, with the toast that names the change (N-18).
+        easing: CROSSFADE_CURVE,
         onFrame: (share) => {
           copy.style.opacity = String(1 - share);
         },
         onDone: () => copy.remove(),
       });
+    };
     const waitForPhotos = () => {
       const loading = [...root.querySelectorAll('img')].some((image) => !image.complete);
       if (

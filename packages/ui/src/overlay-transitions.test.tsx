@@ -445,13 +445,55 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('AC-028: a page that keeps the window open (a question first) brings it back', async () => {
+  it('AC-029 (N-07): a page that is slow to close it does not bring it back: one move out', async () => {
     setWindow(390, 844);
     render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
     act(() => screen.getByTestId('sheet-close').click());
     await frames();
     await frames();
+    await frames();
+    expect(exits()[0]?.cancelled).toBe(false);
+  });
+
+  it('AC-029 (N-07): a page that asks first (a question window opens) brings it back', async () => {
+    setWindow(390, 844);
+    function Page() {
+      const [asking, setAsking] = useState(false);
+      return (
+        <>
+          <Sheet visible onClose={() => setAsking(true)} title="Neu" size="m" testID="sheet" />
+          <Sheet visible={asking} onClose={() => setAsking(false)} title="Verwerfen?" size="s" />
+        </>
+      );
+    }
+    render(<Page />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
     expect(exits()[0]?.cancelled).toBe(true);
+  });
+
+  it('AC-030 (U-06): with the keyboard open ✕ starts the flight too, and the window keeps its place on the keyboard while it goes', async () => {
+    setWindow(390, 844);
+    const viewport = window.visualViewport as unknown as EventTarget & { visible?: number };
+    render(
+      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    viewport.visible = 464;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const layer = () => screen.getByTestId('sheet-layer').style.paddingBottom;
+    expect(layer()).toBe('380px');
+    act(() => screen.getByTestId('sheet-close').click());
+    expect(exits()).toHaveLength(1);
+    // The keyboard goes meanwhile: the window rides down from where it stood, not from lower.
+    viewport.visible = undefined;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(layer()).toBe('380px');
   });
 
   it('AC-028: removed by its page meanwhile, the copy goes on where the window was', async () => {
@@ -476,5 +518,37 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     expect(copy).not.toBeNull();
     // The copy carries the same flight on: a second exit animation, on the copy.
     expect(exits()).toHaveLength(2);
+  });
+});
+
+describe('A window following a leaving one (U-27, Runde 2)', () => {
+  afterEach(() => {
+    heldAnimations.on = false;
+    heldAnimations.pending.length = 0;
+  });
+
+  it('AC-031: a window opening while another leaves hurries the leaving one away', async () => {
+    setWindow(390, 844);
+    heldAnimations.on = true;
+    function Page(props: { second: boolean }) {
+      return props.second ? (
+        <Sheet
+          key="second"
+          visible
+          onClose={() => undefined}
+          title="Rezept anlegen"
+          size="m"
+          testID="second"
+        />
+      ) : (
+        <Sheet key="first" visible onClose={() => undefined} title="Neu" size="m" testID="first" />
+      );
+    }
+    const { rerender } = render(<Page second={false} />);
+    act(() => finishAnimations());
+    act(() => rerender(<Page second />));
+    await Promise.resolve();
+    const copy = document.querySelector('[data-sheet-exit]');
+    expect(copy?.getAttribute('data-sheet-exit')).toBe('hurried');
   });
 });

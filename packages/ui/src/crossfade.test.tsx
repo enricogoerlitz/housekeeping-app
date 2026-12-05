@@ -54,6 +54,40 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     expect(document.querySelector('[data-crossfade]')).toBeNull();
   });
 
+  it('AC-033 (N-18): what is told about the change comes as the fade starts', async () => {
+    let told = 0;
+    function Page() {
+      const anchor = useRef(null);
+      return (
+        <Screen testID="page">
+          <Pressable
+            ref={anchor}
+            testID="go"
+            onPress={() =>
+              crossfadeScreen(
+                anchor.current,
+                () => undefined,
+                () => {
+                  told += 1;
+                },
+              )
+            }
+          >
+            <Text>Seite</Text>
+          </Pressable>
+        </Screen>
+      );
+    }
+    render(<Page />);
+    heldAnimations.on = true;
+    act(() => screen.getByTestId('go').click());
+    expect(told).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(told).toBe(1);
+  });
+
   it('outside a page it just changes', () => {
     let changed = false;
     crossfadeScreen(null, () => {
