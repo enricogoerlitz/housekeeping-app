@@ -99,6 +99,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0090](0090-uebergaenge-blaetter/spec.md)                   | Übergänge: Blätter, Dialoge, Toasts                                    | freigegeben |
 | [0091](0091-uebergaenge-tastatur/spec.md)                   | Übergänge: Tastatur und Eingabe                                        | freigegeben |
 | [0092](0092-uebergaenge-kopf/spec.md)                       | Übergänge: Kopf, Scrollen, Laden                                       | freigegeben |
+| [0093](0093-schneller-start/spec.md)                        | Schneller Start                                                        | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -60,6 +60,11 @@ export {
 export const CACHE_VERSION = 28;
 /** Retention of `deleted_records` on the server (pg_cron). */
 const RETENTION_DAYS = 30;
+/**
+ * Spec 0093, AC-012: how long "loading" may wait for the first pull of a start. After it the app
+ * leaves its splash (an empty cache shows "Willkommen"); the pull still counts when it answers.
+ */
+const FIRST_PULL_WAIT_MS = 15_000;
 
 /** Browser events where they exist; elsewhere always online and visible. */
 export function browserEnvironment(): Environment {
@@ -158,6 +163,8 @@ export function createEngine(options: EngineOptions): Engine {
   let syncState: SyncState = { status: 'idle', ready: false, loading: true };
   let unsubscribeEnvironment: (() => void) | undefined;
   let unsubscribeVersionGate: (() => void) | undefined;
+  let firstPullWaitOver = false;
+  let firstPullTimer: ReturnType<typeof setTimeout> | undefined;
 
   const ctx: EngineContext = {
     options,
@@ -229,7 +236,8 @@ export function createEngine(options: EngineOptions): Engine {
           ? 'error'
           : 'idle';
     const ready = Object.keys(ctx.appState?.households ?? {}).length > 0;
-    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading: !ctx.firstPullDone };
+    const loading = !ctx.firstPullDone && !firstPullWaitOver;
+    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading };
   }
 
   function publishSyncState(): void {
@@ -327,6 +335,8 @@ export function createEngine(options: EngineOptions): Engine {
     if (ctx.retryTimer) clearTimeout(ctx.retryTimer);
     if (ctx.debounceTimer) clearTimeout(ctx.debounceTimer);
     if (ctx.intervalTimer) clearInterval(ctx.intervalTimer);
+    if (firstPullTimer) clearTimeout(firstPullTimer);
+    firstPullTimer = undefined;
     ctx.retryTimer = undefined;
     ctx.debounceTimer = undefined;
     ctx.intervalTimer = undefined;
@@ -362,6 +372,12 @@ export function createEngine(options: EngineOptions): Engine {
     ctx.intervalTimer = setInterval(() => {
       if (environment.isVisible()) void ctx.requestPull();
     }, ctx.intervalMs);
+    if (!ctx.firstPullDone) {
+      firstPullTimer = setTimeout(() => {
+        firstPullWaitOver = true;
+        publishSyncState();
+      }, FIRST_PULL_WAIT_MS);
+    }
     updateChannels(ctx);
     void ctx.drain();
     await ctx.requestPull();
@@ -525,6 +541,8 @@ export async function startBackend(options: StartBackendOptions): Promise<Engine
     controller,
   };
   await engine.load();
+  // Stopped while loading (the emergency brake of spec 0093, a sign-out): nothing starts late.
+  if (current !== engine) throw new Error('The backend was stopped while its cache loaded');
   const initial = engine.getState();
   if (!initial) throw new Error('The engine built no state');
   attachBackend(engine, initial);
