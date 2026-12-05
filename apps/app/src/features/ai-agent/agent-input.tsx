@@ -100,8 +100,8 @@ interface SlashRow {
   line: string;
   choose: () => void;
 }
-/** The page's header above the menu and the gaps around it; the field below is measured. */
-const AROUND_MENU = 80;
+/** The phone's header bar (60, spec 0086) above the menu and the gaps around it; the field below is measured. */
+const AROUND_MENU = 100;
 
 export function AgentInput(props: AgentInputProps) {
   const theme = useTheme();
