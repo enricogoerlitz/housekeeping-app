@@ -289,6 +289,17 @@ Anfang gestern bis heute + 5 („heutiger Abschnitt“). Die Leiste springt um g
 - **Abgrenzung:** Nicht der _Bearbeitungsmodus_ der Rezeptseite und nicht die Gruppen der Seiten „Heute
   geplant“, „Noch offen“ usw.
 
+### Kopfleiste
+
+Die Leiste fester Höhe oben auf jeder Seite am Handy: links Zurück (oder in der Übersicht der
+Haushalt), rechts die Knöpfe. Großer Titel und Unterzeile darunter gleiten beim Scrollen unter sie;
+dann verschwimmt der kleine Titel in die Kopfleiste (Spec 0086).
+
+- **Im Code:** `ScreenHeader` (Handy: `PhoneHeader`), Test-ID `…-bar`; kleiner Titel `…-compact`
+- **Nicht verwenden:** schmale Leiste, Navigationsleiste
+- **Abgrenzung:** Nicht die Tab-Leiste unten und nicht die Werkzeugleiste (`toolbar`, Suche, Filter,
+  Tagesleiste) darunter.
+
 ### Kochbeginn
 
 Die feste Uhrzeit, ab der eine Tageszeit „losgeht“: Vormittag 8, Mittag 11, Abend 17 Uhr, sonst 8 Uhr.

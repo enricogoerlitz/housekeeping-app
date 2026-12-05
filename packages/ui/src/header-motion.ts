@@ -8,7 +8,7 @@ import type { ViewStyle } from 'react-native';
 /** Blur of a value on its way in or out, in px: enough to read as "out of focus", cheap to draw. */
 export const BLUR_PX = 6;
 /** The small title in and out of the bar (spec 0086, REQ-003). */
-export const FADE_MS = 200;
+const FADE_MS = 200;
 /** A value changing (spec 0086, REQ-004): the old one blurs out, the new one comes in sharp. */
 export const SWAP_OUT_MS = 200;
 export const SWAP_IN_MS = 260;

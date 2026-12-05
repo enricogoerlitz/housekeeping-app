@@ -710,7 +710,9 @@ describe('ScreenHeader', () => {
 
   it('spec 0086, AC-014: a tab’s start page without extra lines keeps its title in the bar', () => {
     render(
-      <Screen header={<ScreenHeader title="Essen" right={<Button label="Neu" onPress={() => {}} />} />}>
+      <Screen
+        header={<ScreenHeader title="Essen" right={<Button label="Neu" onPress={() => {}} />} />}
+      >
         <Text>Inhalt</Text>
       </Screen>,
     );

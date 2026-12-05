@@ -85,9 +85,9 @@ describe('blurShown (spec 0086, REQ-003)', () => {
   it('AC-009: reduced motion only fades, without blur', () => {
     expect(blurShown(false, true)).toMatchObject({ opacity: 0 });
     expect(blurShown(false, true).filter).toBeUndefined();
-    expect(String((blurShown(false, true) as Record<string, unknown>).transitionProperty)).not.toContain(
-      'filter',
-    );
+    expect(
+      String((blurShown(false, true) as Record<string, unknown>).transitionProperty),
+    ).not.toContain('filter');
   });
 });
 

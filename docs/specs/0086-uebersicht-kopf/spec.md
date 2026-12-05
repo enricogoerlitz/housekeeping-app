@@ -123,6 +123,14 @@ Entscheidung 2. Offline: offline vollständig.
    Spec 0071, AC-012); sie gleitet nur zusätzlich mit dem großen Titel.
 6. Ein „aktueller Tag je Scroll-Position“ gibt es nicht: die Übersicht zeigt genau einen Tag; der
    Tageswechsel kommt nur vom Wischen, der Tagesleiste, ‹ › und „Heute“.
+7. OFFEN: Nach einem Wisch steht der neue Tag im Kopf erst, wenn die Feder des Wischens ganz
+   ausgelaufen ist (`TabSwipeArea` meldet `onStep` erst dann, rund 0,3 s nach dem sichtbaren Halt).
+   Früher verschwimmen bräuchte eine Meldung aus `tab-swipe-area.tsx` (Spec 0087 arbeitet dort);
+   bis dahin bleibt es so.
+8. Die Verschiebung beim Scrollen hängt am Scroll-Ereignis wie die bisherige Werkzeugleiste; in
+   Safari kann sie bei schnellem Scrollen ein Bild hinter dem Inhalt liegen (gemessen im Simulator:
+   höchstens ein Schritt). Ganz im Inhalt mitscrollen ginge nur, wenn die Tagesleiste beim Wischen
+   mitwischt – das widerspricht Spec 0071, AC-012.
 
 ## Daten
 
@@ -130,13 +138,30 @@ Keine. Entfällt: am Handy die Unterzeile des Übersichtskopfs.
 
 ## Umsetzung
 
-- [ ] 1. Reine Logik der Kopfbewegung (Verschiebung, Werkzeugleiste, wann der kleine Titel kommt) mit
+- [x] 1. Reine Logik der Kopfbewegung (Verschiebung, Werkzeugleiste, wann der kleine Titel kommt) mit
       Unit-Tests (AC-005, AC-006, AC-007, AC-008)
-- [ ] 2. `BlurSwap` in `packages/ui`: Wertwechsel mit Unschärfe, reduziert ohne (AC-009, AC-010, AC-011)
-- [ ] 3. `Screen`/`ScreenHeader` am Handy: Kopfleiste fester Höhe, großer Teil gleitet, kleiner Titel
+- [x] 2. `BlurSwap` in `packages/ui`: Wertwechsel mit Unschärfe, reduziert ohne (AC-009, AC-010, AC-011)
+- [x] 3. `Screen`/`ScreenHeader` am Handy: Kopfleiste fester Höhe, großer Teil gleitet, kleiner Titel
       verschwimmt, Ankunft nach Wischen gleitet (AC-005–AC-008, AC-012–AC-015)
-- [ ] 4. Übersicht: Gruß am Handy weg, Haushalt in die Leiste (AC-001–AC-004)
-- [ ] 5. e2e `rundgang-uebersicht-kopf-0086` (AC-001, AC-002, AC-004, AC-005, AC-006, AC-007, AC-008,
+- [x] 4. Übersicht: Gruß am Handy weg, Haushalt in die Leiste (AC-001–AC-004)
+- [x] 5. e2e `rundgang-uebersicht-kopf-0086` (AC-001, AC-002, AC-004, AC-005, AC-006, AC-007, AC-008,
       AC-010)
-- [ ] 6. iPhone-Simulator hell/dunkel: Aufnahmen unter `tmp/0086/`; DESIGN.md nachziehen
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 6. iPhone-Simulator hell/dunkel: Aufnahmen unter `tmp/0086/`; DESIGN.md nachziehen
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+
+## Nachweis
+
+- Unit rot gezeigt, dann grün: `header-motion.test.ts` (14), `blur-swap.test.tsx` (4), neue und
+  angepasste Fälle in `shell.test.tsx`; `pnpm --filter @housekeeping/ui exec vitest run` 1990 grün.
+- `pnpm format && pnpm check` grün; `node scripts/with-env.mjs pnpm build:web` grün.
+- e2e einzeln (`E2E_SKIP_RESET=1`): `rundgang-uebersicht-kopf-0086` 5/5; betroffene Dateien grün:
+  `rundgang-uebersicht-wischen-oben-0034`, `-serie-wischen-0082`, `-eintrag-0074`, `rundgang-wischen-0034`,
+  `-schnell-0034`, `-tagesleiste-wischen-0034`, `-kalender-wischen-0034`, `-erleben-wischen-0087`,
+  `rundgang-shell`, `rundgang-bedienung`, `rundgang-ui-0031`, `rundgang-wischen-fenster`,
+  `rundgang-agent-wischen-auswahl-diktat-1204`.
+- iPhone-Simulator (Safari, hell/dunkel): Scrollen ohne Sprung (Bildvergleich je Frame: Inhalt und
+  Tagesleiste bewegen sich gleich, höchstens ein Bild Versatz), Datum verschwimmt in die Leiste und
+  zurück, Tageswechsel per Wischen und Tipp verschwimmt, Ankunft von weit unten gleitet; Einstellungen,
+  Mitglieder, Erleben, Kalender, Liste, Haushalt geprüft. Desktop 1440×900 hell/dunkel unverändert.
+  Aufnahmen: `tmp/0086/1-scrollen-hell.mp4`, `2-tageswechsel-oben.mp4`, `3-tageswechsel-unten.mp4`,
+  `dark-scroll.mp4` (lokal, nicht im Repo).
