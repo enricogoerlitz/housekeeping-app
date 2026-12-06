@@ -1,14 +1,14 @@
-import { addDays, weekdayLong } from './dates';
+import { addDays, daysBetween, formatShortDate, weekdayLong, weekdayShort } from './dates';
 import { entriesForDay } from './meal-plan';
-import { formatStars, ratedOnOrAfter } from './ratings';
+import { formatStars } from './ratings';
 import type { Activity, Id, ISODate, MealPlanEntry, Recipe, Restaurant } from './types';
 import { canRateVisit, lastOwnRating } from './visit-ratings';
 
-// "Wie war's?" (spec 0011, REQ-003; per entry since spec 0079): the times of the last three days a
-// member has not rated yet.
+// "Wie war's?" (spec 0011, REQ-003; per entry since spec 0079): every past time a member has not
+// rated yet (spec 0094).
 
-/** How many days before today "Wie war's?" looks back: yesterday, the day before, and one more. */
-export const RECAP_DAYS = 3;
+/** How many days before today "Wie war's?" looks back (spec 0094, Entscheidung 1). */
+export const RECAP_DAYS = 365;
 
 export interface RecapItem {
   /** The plan entry the stars are for; "Nicht gemacht" marks this one. */
@@ -21,16 +21,16 @@ export interface RecapItem {
   stars?: number;
 }
 
-type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedAt' | 'ratedFrom'>;
+type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedFrom'>;
 
 /**
- * The rows of "Wie war's?" for one member (AC-015, AC-016, AC-020, AC-021): recipes, restaurants
- * and activities planned from today − 3 to yesterday, without free text, leftovers and entries
- * marked "nicht gekocht"/"nicht gemacht", only where the member stood under "Wer isst mit?"
- * (empty = everyone, Offene Frage 8). Every entry is asked by itself, also the same dish twice
- * (spec 0079, AC-002); it is left out once the member rated it, or rated the recipe, restaurant or
- * activity itself by hand on that day or later (Offene Frage 1 A; so rates the app before spec
- * 0079). Youngest day first, within a day in the order of the day (Tageszeit, then kind).
+ * The rows of "Wie war's?" for one member (AC-015, AC-016, AC-021; spec 0094, REQ-001): recipes,
+ * restaurants and activities planned from today − RECAP_DAYS to yesterday, without free text,
+ * leftovers and entries marked "nicht gekocht"/"nicht gemacht", only where the member stood under
+ * "Wer isst mit?" (empty = everyone, Offene Frage 8). Every entry is asked by itself, also the same
+ * dish twice (spec 0079, AC-002), until the member rated that time; a rating at the recipe,
+ * restaurant or activity itself only stands beside it as "Letztes Mal". Youngest day first, within
+ * a day in the order of the day (Tageszeit, then kind).
  */
 export function recapItems(input: {
   entries: MealPlanEntry[];
@@ -71,16 +71,18 @@ export function recapItems(input: {
     return undefined;
   };
 
-  for (let back = 1; back <= RECAP_DAYS; back++) {
-    const date = addDays(input.today, -back);
-    for (const entry of entriesForDay(input.entries, date, input.slotOrder)) {
+  const first = addDays(input.today, -RECAP_DAYS);
+  const inRange = input.entries.filter(
+    (entry) => entry.date !== null && entry.date >= first && entry.date < input.today,
+  );
+  const dates = [...new Set(inRange.map((entry) => entry.date as ISODate))].sort().reverse();
+  for (const date of dates) {
+    for (const entry of entriesForDay(inRange, date, input.slotOrder)) {
       if (!canRateVisit(entry, memberId, input.today)) continue;
       if (entry.ratings?.[memberId] !== undefined) continue;
       const found = target(entry);
       if (found === undefined) continue;
       const { rated } = found;
-      const byHand = rated.ratedFrom?.[memberId] === undefined;
-      if (byHand && ratedOnOrAfter(rated.ratedAt?.[memberId], date)) continue;
       items.push({
         entry,
         kind: found.kind,
@@ -93,11 +95,15 @@ export function recapItems(input: {
   return items;
 }
 
-/** The day of a row: "gestern", "vorgestern", else the weekday ("Freitag", AC-015). */
+/**
+ * The day of a row: "gestern", "vorgestern", up to six days back the weekday ("Freitag", AC-015),
+ * before that weekday and date ("Mo 16.11.", spec 0094, AC-005).
+ */
 export function recapDayLabel(date: ISODate, today: ISODate): string {
   if (date === addDays(today, -1)) return 'gestern';
   if (date === addDays(today, -2)) return 'vorgestern';
-  return weekdayLong(date);
+  if (daysBetween(date, today) <= 6) return weekdayLong(date);
+  return `${weekdayShort(date)} ${formatShortDate(date)}`;
 }
 
 /**

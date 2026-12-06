@@ -68,7 +68,7 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     await expect(page.getByText('Für morgen')).toHaveCount(0);
     await expect(tid(page, 'today-chores')).toContainText('Bad putzen');
     await expect(tid(page, 'today-shopping-count')).toHaveText(/\d+ offen/);
-    // "Wie war's?" asks about the last three days only while today is shown (AC-022).
+    // "Wie war's?" asks about past entries only while today is shown (AC-022; spec 0094).
     await expect(tid(page, 'today-recap')).toBeVisible();
     await showDay(page, day(1));
     await expect(page.locator('[data-testid="today-recap"]:visible')).toHaveCount(0);

@@ -23,7 +23,8 @@ kennt, lässt sich weiter ohne Besuch bewerten.
 ## Anforderungen
 
 **REQ-001 — „Wie war's?“ bewertet das Mal.** Die Sterne auf der Übersicht gelten dem Kalendereintrag. Jeder Eintrag der
-letzten drei Tage wird einzeln gefragt, auch zweimal dasselbe Gericht. Schreiben nur online.
+letzten drei Tage wird einzeln gefragt, auch zweimal dasselbe Gericht. Schreiben nur online. _Seit Spec 0094: jeder
+offene Besuch bis 365 Tage zurück; eine Bewertung von Hand am Eintrag hält die Frage nicht mehr zurück._
 
 - AC-001: Angenommen Nadja und Enrico waren gestern bei „Mario“ · Wenn Enrico 4 Sterne gibt · Dann gilt das für diesen
   Besuch, Nadja wird weiter gefragt

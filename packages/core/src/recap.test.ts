@@ -10,7 +10,7 @@ import {
 import { enrico, grillabend, kartoffelsalat, makeRecipe, nadja } from './test-fixtures';
 import type { Activity, Id, MealPlanEntry, Recipe, Restaurant } from './types';
 
-// Monday, 23 November 2026: "Wie war's?" looks at Fri 20, Sat 21 and Sun 22 November.
+// Monday, 23 November 2026: "Wie war's?" looks at every day up to 365 days back (spec 0094).
 const today = '2026-11-23';
 const slotOrder = ['slot-vormittag', 'slot-mittag', 'slot-abend'];
 
@@ -80,9 +80,15 @@ describe('REQ-003: "Wie war\'s?"', () => {
     entry({ id: 'do', date: '2026-11-19', recipeId: 'mango' }),
   ];
 
-  it('AC-015: the youngest day first, within it by Tageszeit; four days ago is left out', () => {
+  it('AC-015: the youngest day first, within it by Tageszeit', () => {
     const items = recap(weekend);
-    expect(titles(items)).toEqual(['Bouldern', 'Kürbissuppe', 'Trattoria Da Enzo', 'Lasagne']);
+    expect(titles(items)).toEqual([
+      'Bouldern',
+      'Kürbissuppe',
+      'Trattoria Da Enzo',
+      'Lasagne',
+      'Mango-Curry',
+    ]);
     expect(items[0]).toMatchObject({
       kind: 'activity',
       targetId: 'bouldern',
@@ -136,26 +142,33 @@ describe('REQ-003: "Wie war\'s?"', () => {
     expect(items[0]?.stars).toBe(5);
   });
 
-  it('AC-020: rated on the day of the entry or later → not asked any more', () => {
+  it('spec 0094 AC-003: rated by hand on the day or later → still asked, the rating beside it', () => {
     const saturday = [entry({ id: 'sa', date: '2026-11-21', recipeId: 'lasagne' })];
     const ratedMonday = {
       ...lasagne,
       ratings: { [enrico.id]: 4 },
       ratedAt: { [enrico.id]: '2026-11-23T08:00:00' },
     };
-    expect(recap(saturday, { recipes: [ratedMonday], on: '2026-11-24' })).toEqual([]);
-    const ratedSameEvening = {
-      ...ratedMonday,
-      ratedAt: { [enrico.id]: '2026-11-21T21:00:00' },
-    };
-    expect(recap(saturday, { recipes: [ratedSameEvening] })).toEqual([]);
-    // Nadja's rating does not count for Enrico.
-    const ratedByNadja = {
-      ...lasagne,
-      ratings: { [nadja.id]: 4 },
-      ratedAt: { [nadja.id]: '2026-11-22T08:00:00' },
-    };
-    expect(titles(recap(saturday, { recipes: [ratedByNadja] }))).toEqual(['Lasagne']);
+    const items = recap(saturday, { recipes: [ratedMonday], on: '2026-11-24' });
+    expect(titles(items)).toEqual(['Lasagne']);
+    expect(items[0]?.stars).toBe(4);
+  });
+
+  it('spec 0094 AC-004: a visit already rated is not asked any more', () => {
+    const rated = [
+      entry({ id: 'sa', date: '2026-11-21', recipeId: 'lasagne', ratings: { [enrico.id]: 4 } }),
+    ];
+    expect(recap(rated)).toEqual([]);
+    expect(titles(recap(rated, { memberId: nadja.id }))).toEqual(['Lasagne']);
+  });
+
+  it('spec 0094 AC-001 / AC-002: asked up to 365 days back, not 366', () => {
+    const old = [
+      entry({ id: 'vor-30', date: '2026-10-24', recipeId: 'lasagne' }),
+      entry({ id: 'vor-365', date: '2025-11-23', kind: 'activity', activityId: 'bouldern' }),
+      entry({ id: 'vor-366', date: '2025-11-22', kind: 'restaurant', restaurantId: 'enzo' }),
+    ];
+    expect(recap(old).map((item) => item.entry.id)).toEqual(['vor-30', 'vor-365']);
   });
 
   it('spec 0079 AC-002: the same recipe twice is asked twice, the youngest day first', () => {
@@ -196,6 +209,11 @@ describe('AC-015: the day of a "Wie war’s?" row', () => {
     expect(recapDayLabel('2026-11-21', today)).toBe('vorgestern');
     expect(recapDayLabel('2026-11-20', today)).toBe('Freitag');
   });
+
+  it('spec 0094 AC-005: up to six days back the weekday, then weekday and date', () => {
+    expect(recapDayLabel('2026-11-17', today)).toBe('Dienstag');
+    expect(recapDayLabel('2026-11-16', today)).toBe('Mo 16.11.');
+  });
 });
 
 describe('Sammlungen in "Wie war\'s?" (spec 0009, REQ-009)', () => {
@@ -208,9 +226,15 @@ describe('Sammlungen in "Wie war\'s?" (spec 0009, REQ-009)', () => {
     entry({ id: 'do', date: '2026-11-19', recipeId: 'mango' }),
   ];
 
-  it('spec 0011 AC-015: "Bouldern", "Grillabend", "Trattoria Da Enzo", "Lasagne"', () => {
+  it('spec 0011 AC-015: "Bouldern", "Grillabend", "Trattoria Da Enzo", "Lasagne", "Mango-Curry"', () => {
     const items = recap(weekend, { recipes });
-    expect(titles(items)).toEqual(['Bouldern', 'Grillabend', 'Trattoria Da Enzo', 'Lasagne']);
+    expect(titles(items)).toEqual([
+      'Bouldern',
+      'Grillabend',
+      'Trattoria Da Enzo',
+      'Lasagne',
+      'Mango-Curry',
+    ]);
     expect(items[1]).toMatchObject({ kind: 'collection', targetId: grillabend.id });
   });
 
