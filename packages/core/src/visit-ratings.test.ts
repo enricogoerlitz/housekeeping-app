@@ -252,13 +252,15 @@ describe('spec 0079 REQ-001: "Wie war\'s?" asks per entry', () => {
     ).toEqual(['vorgestern']);
   });
 
-  it('REQ-001: rated by hand (also by the old app) on that day or later is not asked again', () => {
+  it('spec 0094 AC-003: rated by hand (also by the old app) on that day or later is still asked', () => {
     const place = {
       ...mario,
       ratings: { [me]: 4 },
       ratedAt: { [me]: '2026-12-02T21:00:00' },
     };
-    expect(ask([visit({ id: 'v1', date: '2026-12-02' })], { place })).toEqual([]);
+    const items = ask([visit({ id: 'v1', date: '2026-12-02' })], { place });
+    expect(items.map((item) => item.entry.id)).toEqual(['v1']);
+    expect(items[0]?.stars).toBe(4);
   });
 
   it('REQ-001: "Letztes Mal" is the own rating of the visit before, else the one at the entry', () => {

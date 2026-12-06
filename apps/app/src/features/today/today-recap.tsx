@@ -49,8 +49,9 @@ const FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
 const rowId = (item: RecapItem) => item.entry.id;
 
 /**
- * "Wie war's?" (spec 0011, REQ-003), only while today is shown: every entry of the last three
- * days the signed-in member has not rated, in half stars for that time (spec 0079). A stack in one card (spec 0057, REQ-001): one
+ * "Wie war's?" (spec 0011, REQ-003), only while today is shown: every past entry (up to
+ * RECAP_DAYS back, spec 0094) the signed-in member has not rated, in half stars for that time
+ * (spec 0079). A stack in one card (spec 0057, REQ-001): one
  * entry at a time, "2 von 5" with ‹ › to leaf through; a rated entry leaves after its window and
  * the next one moves to its place. Each tap on the stars holds the row in the check
  * window (`set`); 2 s after the last tap every row is saved once with its final value and leaves
