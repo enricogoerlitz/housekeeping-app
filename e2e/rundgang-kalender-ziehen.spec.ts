@@ -56,6 +56,33 @@ const MALLORCA = seedIds['trip-mallorca'];
 const OFFLINE_HINT = 'Offline – zum Bearbeiten brauchst du Netz';
 /** A day in the same week and grid row as today. */
 const NEIGHBOUR = isoWeekday(TODAY) === 7 ? day(-1) : day(1);
+/**
+ * Taps a day of the year with the day window open: first scrolled to just below the year's head.
+ * After a drop the window may leave the day's row behind the sticky head, where a tap would hit
+ * the head (on a Sunday the neighbour is the day before, review of the release 06.12.).
+ */
+async function tapYearDay(page: Page, date: ISODate): Promise<void> {
+  const day = tid(page, `year-day-${date}`);
+  const head = await tid(page, 'week-next').boundingBox();
+  await day.evaluate(
+    (element, top) => {
+      let area = element.parentElement;
+      while (
+        area &&
+        !(
+          /(auto|scroll)/.test(getComputedStyle(area).overflowY) &&
+          area.scrollHeight > area.clientHeight
+        )
+      ) {
+        area = area.parentElement;
+      }
+      if (area) area.scrollTop += element.getBoundingClientRect().top - top;
+    },
+    (head?.y ?? 0) + (head?.height ?? 0) + 12,
+  );
+  await day.click();
+}
+
 /** A finger lifts an entry after 400 ms (drag-gesture-state.ts); hold a little longer. */
 const HOLD_MS = 600;
 
@@ -275,7 +302,8 @@ test.describe('phone', () => {
     await expect(tid(page, `week-slot-${NEIGHBOUR}-${SLOT_MORNING}`)).toHaveCount(0);
     await expect(tid(page, `week-slot-${NEIGHBOUR}-${SLOT_LUNCH}`)).toHaveCount(0);
     const lasagne = entry(page, LASAGNE);
-    await scrollToCenter(lasagne);
+    // Both on screen: the week opens at today, so on a Sunday the day before sits behind the head.
+    await scrollPairToCenter(page, lasagne, tid(page, `day-block-${NEIGHBOUR}`));
     const touch = await finger(page);
     await touch.hold(await centerOf(lasagne));
 
@@ -401,12 +429,12 @@ test.describe('phone', () => {
     await expect(tid(page, 'day-panel-title')).toHaveText(title(TODAY), { useInnerText: true });
     await expect.poll(async () => shownHeight(page, panel)).toBeGreaterThan(height);
     await expect(entry(page, LASAGNE, panel)).toHaveCount(0);
-    await tid(page, `year-day-${neighbour}`).click();
+    await tapYearDay(page, neighbour);
     await expect(tid(page, 'day-panel-title')).toHaveText(title(neighbour), { useInnerText: true });
     await expect(entry(page, LASAGNE, panel)).toBeVisible();
 
     await undo(page);
-    await tid(page, `year-day-${TODAY}`).click();
+    await tapYearDay(page, TODAY);
     await expect(entry(page, LASAGNE, panel)).toBeVisible();
   });
 

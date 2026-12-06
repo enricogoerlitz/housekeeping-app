@@ -122,8 +122,17 @@ test('AC-032: a vertical move in the week grid scrolls the page, the week stays'
   const { x, y } = await inGrid(page);
   const url = page.url();
   const before = await tid(page, 'week-list').boundingBox();
-  const up = [-8, -20, -40, -70, -110, -150].map((dy, index) => ({ dx: -index, dy }));
-  const release = await hold(page, x, y, up);
+  // The week opens at today: on a Sunday the page is already at its end and only scrolls back.
+  const atEnd = await tid(page, 'week-list').evaluate((element) => {
+    let area = element.parentElement;
+    while (area && !/(auto|scroll)/.test(getComputedStyle(area).overflowY)) {
+      area = area.parentElement;
+    }
+    return !area || area.scrollTop + area.clientHeight >= area.scrollHeight - 40;
+  });
+  const sign = atEnd ? 1 : -1;
+  const move = [8, 20, 40, 70, 110, 150].map((dy, index) => ({ dx: -index, dy: sign * dy }));
+  const release = await hold(page, x, y, move);
   await release();
   await expect
     .poll(async () => (await tid(page, 'week-list').boundingBox())?.y)
