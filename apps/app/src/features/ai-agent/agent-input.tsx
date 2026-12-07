@@ -16,6 +16,7 @@ import {
 } from '@housekeeping/core';
 import {
   Chip,
+  Icon,
   IconButton,
   pickImageFiles,
   ScrollRow,
@@ -59,7 +60,8 @@ import {
 // Spec 0067, REQ-004/REQ-005: the agent's input. Badges and attachments stand inside the field
 // above the text, as chips with ✕ — never as free text; backspace right behind the badges removes
 // the last one whole (AC-007). "/" opens the badges above the field, typing filters them (AC-006).
-// The field grows to 7 lines and then scrolls (AC-009; spec 0069, Enrico 01.12.); "+" opens the picker for photos and PDF.
+// The field grows to 7 lines and then scrolls (AC-009; spec 0069, Enrico 01.12.); "+" opens a small
+// menu: the picker for photos and PDF, and the saved prompts (spec 0101, REQ-001).
 // UI review 27.11. (Enrico): one slim rounded bar like the phone chat apps — "+" left, the text,
 // mic and send right; badges and files are small chips inside it, no rows of their own.
 
@@ -78,8 +80,12 @@ export interface AgentInputProps {
   onPickFiles: (files: File[]) => void;
   /** AC-027: one photo was just taken or chosen on a phone: "Noch eins" opens the camera. */
   oneMore: boolean;
-  /** A photo being prepared: "+" waits. */
+  /** A photo being prepared: attaching waits. */
   preparing: boolean;
+  /** Spec 0101, REQ-001: "Prompts" behind "+", readable offline too. */
+  onPrompts: () => void;
+  /** Why attaching is greyed out (offline), under its line in the "+" menu. */
+  attachHint?: string;
   dictation: PromptDictation;
   editable: boolean;
   placeholder: string;
@@ -102,6 +108,10 @@ interface SlashRow {
 }
 /** The phone's header bar (60, spec 0086) above the menu and the gaps around it; the field below is measured. */
 const AROUND_MENU = 100;
+/** Spec 0101: the "+" menu, as wide as its longer line needs. */
+const PLUS_MENU_WIDTH = 280;
+
+type PlusChoice = 'files' | 'prompts';
 
 export function AgentInput(props: AgentInputProps) {
   const theme = useTheme();
@@ -162,6 +172,39 @@ export function AgentInput(props: AgentInputProps) {
     (keyboard.open ? keyboard.visibleHeight : height) - insets.top - AROUND_MENU - fieldHeight;
   // REQ-005: nothing in here takes the cursor out of the field, ✕ and the menu's rows included.
   const keepFocus = useKeepFieldFocus(true);
+  // Spec 0101, REQ-001: "+" opens a small menu above the field. It stands inside the field's
+  // container, so the cursor and the iPhone keyboard stay while it is open (spec 1204, AC-067).
+  const [plusOpen, setPlusOpen] = useState(false);
+  useEffect(() => {
+    if (!plusOpen || typeof document === 'undefined') return;
+    const outside = (event: Event) => {
+      const node = keepFocus.current as unknown;
+      if (node instanceof Node && event.target instanceof Node && !node.contains(event.target))
+        setPlusOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [plusOpen, keepFocus]);
+  const attachDisabled = !props.editable || props.preparing;
+  const plusRows: {
+    value: PlusChoice;
+    label: string;
+    icon: 'image' | 'bookmark';
+    hint?: string;
+  }[] = [
+    {
+      value: 'files',
+      label: 'Fotos oder Dateien anhängen',
+      icon: 'image',
+      hint: attachDisabled ? props.attachHint : undefined,
+    },
+    { value: 'prompts', label: 'Prompts', icon: 'bookmark' },
+  ];
+  const choosePlus = (choice: PlusChoice) => {
+    setPlusOpen(false);
+    if (choice === 'files') pickFiles(false);
+    else props.onPrompts();
+  };
 
   const pickFiles = (camera: boolean) => {
     const typing = props.inputRef.current?.isFocused() === true;
@@ -259,6 +302,65 @@ export function AgentInput(props: AgentInputProps) {
 
   return (
     <View ref={keepFocus} onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}>
+      {plusOpen && !menu ? (
+        <Surface
+          padding={0}
+          style={{
+            position: 'absolute',
+            bottom: '100%',
+            left: 0,
+            width: PLUS_MENU_WIDTH,
+            maxWidth: '100%',
+            marginBottom: 6,
+            overflow: 'hidden',
+            boxShadow: theme.colors.shadowRaised,
+          }}
+        >
+          <View
+            role="menu"
+            aria-label="Anhängen oder Prompt einfügen"
+            testID="agent-attach-menu"
+            style={{ padding: 4 }}
+          >
+            {plusRows.map((row) => {
+              const disabled = row.value === 'files' && attachDisabled;
+              return (
+                <Pressable
+                  key={row.value}
+                  role="menuitem"
+                  accessibilityLabel={row.label}
+                  accessibilityHint={row.hint}
+                  accessibilityState={{ disabled }}
+                  disabled={disabled}
+                  onPress={() => choosePlus(row.value)}
+                  testID={`agent-attach-${row.value}`}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 44,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: theme.shape.radius.control,
+                    backgroundColor: pressed ? theme.colors.surfaceSunken : 'transparent',
+                    opacity: disabled ? 0.5 : 1,
+                  })}
+                >
+                  <Icon name={row.icon} size={20} color="muted" />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text variant="body">{row.label}</Text>
+                    {row.hint ? (
+                      <Text variant="small" color="muted">
+                        {row.hint}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Surface>
+      ) : null}
       {menu ? (
         // UI review 27.11.: one line per area, so the menu stays small over the keyboard; spec 0069,
         // REQ-005: in two groups, what the agent gets as a hint and what searches without it.
@@ -341,6 +443,11 @@ export function AgentInput(props: AgentInputProps) {
         onSelection={setSelection}
         onKeyPress={(event) => {
           const { key } = event.nativeEvent;
+          if (plusOpen && key === 'Escape') {
+            event.preventDefault();
+            setPlusOpen(false);
+            return;
+          }
           if (menu && (key === 'ArrowDown' || key === 'ArrowUp')) {
             event.preventDefault();
             const step = key === 'ArrowDown' ? 1 : -1;
@@ -376,10 +483,10 @@ export function AgentInput(props: AgentInputProps) {
         left={
           <IconButton
             icon="plus"
-            label="Foto oder Datei anhängen"
+            label="Anhängen oder Prompt einfügen"
             variant="plain"
-            disabled={!props.editable || props.preparing}
-            onPress={() => pickFiles(false)}
+            toggled={plusOpen}
+            onPress={() => setPlusOpen((open) => !open)}
             testID="agent-attach"
           />
         }

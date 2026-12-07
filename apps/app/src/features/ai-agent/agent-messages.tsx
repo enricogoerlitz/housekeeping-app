@@ -141,6 +141,8 @@ function UserBubble(props: {
   showEdit: boolean;
   /** Review 03.12.: the answers to a survey in one short line instead of the message's form. */
   shown?: string;
+  /** Spec 0101, REQ-004: "Als Prompt speichern" opens the form with the message's text. */
+  onSaveAsPrompt?: (text: string) => void;
   testID: string;
 }) {
   // With local copies the files show themselves; only a loaded chat says "1 Anhang".
@@ -169,6 +171,15 @@ function UserBubble(props: {
       {props.turn.text ? (
         <MessageButtons>
           <CopyButton turn={props.turn} testID={`${props.testID}-copy`} />
+          {props.onSaveAsPrompt ? (
+            <IconButton
+              icon="bookmark-plus"
+              label="Als Prompt speichern"
+              {...MESSAGE_BUTTON}
+              onPress={() => props.onSaveAsPrompt?.(props.turn.text)}
+              testID={`${props.testID}-save-prompt`}
+            />
+          ) : null}
           {props.showEdit && props.onEdit ? (
             <IconButton
               icon="pencil"
@@ -495,6 +506,8 @@ export function AgentMessages(props: {
   roomBelow?: number;
   /** Spec 0069, REQ-005: the searches without the agent. */
   inserts?: readonly ChatInsert[];
+  /** Spec 0101, REQ-004: "Als Prompt speichern" at every message of the person. */
+  onSaveAsPrompt?: (text: string) => void;
 }) {
   const last = props.turns.length - 1;
   const lastUser = lastUserIndex(props.turns);
@@ -507,6 +520,7 @@ export function AgentMessages(props: {
         onEdit={props.onEdit ? () => props.onEdit?.(index) : undefined}
         showEdit={index === lastUser}
         shown={surveyReplyLine(props.turns[index - 1], turn.text)}
+        onSaveAsPrompt={props.onSaveAsPrompt}
         testID={`agent-turn-${index}`}
       />
     ) : (

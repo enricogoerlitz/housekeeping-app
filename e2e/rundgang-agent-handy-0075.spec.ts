@@ -85,6 +85,8 @@ test('AC-017: with a photo in the field the slash menu stays below the header', 
   await open(page, '/ki-agent');
   const waiting = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').click();
+  // Spec 0101, REQ-001: "+" opens a menu; its first line is the picker.
+  await tid(page, 'agent-attach-files').click();
   await (await waiting).setFiles(PHOTO);
   await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
   await tid(page, 'agent-input').pressSequentially('/');
@@ -116,6 +118,7 @@ test('AC-014: a question with a photo and a command goes to the top, though the 
   await expect(tid(page, 'agent-turn-1-text')).toBeVisible();
   const waiting = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').click();
+  await tid(page, 'agent-attach-files').click();
   await (await waiting).setFiles(PHOTO);
   await expect(page.locator('[data-testid^="agent-attachment-"]').first()).toBeVisible();
   await tid(page, 'agent-input').fill('Was ist das?');
@@ -185,6 +188,7 @@ test('AC-028: a file that only calls itself a PDF is refused, a PDF opens as one
   const attach = async (name: string, mimeType: string, content: string) => {
     const waiting = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').click();
+    await tid(page, 'agent-attach-files').click();
     await (await waiting).setFiles({ name, mimeType, buffer: Buffer.from(content) });
   };
   const tile = page.locator('[data-testid^="agent-attachment-"][data-testid$="-remove"]');

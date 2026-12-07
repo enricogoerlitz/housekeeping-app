@@ -12,6 +12,7 @@ import {
   Bell,
   Bike,
   Bookmark,
+  BookmarkPlus,
   BookOpen,
   Bug,
   Cake,
@@ -140,6 +141,8 @@ export const icons = {
   bike: Bike,
   'book-open': BookOpen,
   bookmark: Bookmark,
+  // Spec 0101: "Als Prompt speichern" at a message of the AI Agent.
+  'bookmark-plus': BookmarkPlus,
   bug: Bug,
   cake: Cake,
   'calendar-days': CalendarDays,

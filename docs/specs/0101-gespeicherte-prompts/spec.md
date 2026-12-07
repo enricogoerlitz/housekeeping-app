@@ -85,9 +85,41 @@ das Mitglied aus, bleibt der Prompt ohne Autor.
 ## Umsetzung
 
 - [x] 1. Migration, RLS, `apply_changes`, `sync_pull`, pgTAP (AC-005–008)
-- [ ] 2. Typen, Mapping, Sync, Befehle mit Backend-Tests
-- [ ] 3. UI: „+“-Menü, Prompt-Liste mit Filter, Formular, Symbol an Nachrichten
+- [x] 2. Typen, Mapping, Sync, Befehle mit Backend-Tests
+- [x] 3. UI: „+“-Menü, Prompt-Liste mit Filter, Formular, Symbol an Nachrichten
 - [ ] 4. e2e `rundgang-prompts-0101`
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis
+
+**Task 2 (07.12.):**
+
+- `packages/core/src/saved-prompts.ts`: `SavedPrompt`, Prüfung (`savedPromptErrors`: „Bitte einen Titel
+  eintragen“, „Höchstens 80 Zeichen“, „Bitte einen Prompt eintragen“, „Höchstens 8000 Zeichen“, gezählt wie
+  `char_length`), Bereinigung wie die Check-Constraints (Titel einzeilig, Tabs, CR und unsichtbare Zeichen
+  raus), Vorschau-Zeile, Filter „Alle“/„Meine“/Mitglied (nach Titel sortiert), Einfügen (leer: ersetzt, sonst
+  Leerzeile). `pnpm --filter @housekeeping/core exec vitest run src/saved-prompts.test.ts`: erst rot (Modul
+  fehlte), dann 8/8 grün.
+- `packages/api`: `saved_prompts` in `ID_TABLES`, `WRITABLE_COLUMNS` (`author_id` nur beim Einfügen),
+  `PATCH_COLUMNS` (`title`, `prompt`), Mapping (Autor `null` ⇄ `''`), `HouseholdData.savedPrompts`,
+  `useSavedPrompts`, `createSavedPrompt`/`updateSavedPrompt`/`deleteSavedPrompt` (Diff-Weg), Fake-Server mit
+  Autor-Trigger und Check-Constraints. `pnpm --filter @housekeeping/api exec vitest run
+src/saved-prompts.backend.test.ts`: erst rot (Modul fehlte), dann 7/7 grün (AC-005–AC-008, offline,
+  ausgetretener Autor). Kein neuer `CACHE_VERSION` (neue Tabelle, Nachtrag in `docs/architecture/sync.md`).
+
+**Task 3 (07.12.):**
+
+- „+“ öffnet ein kleines Menü über dem Feld (im Feld-Container, damit Cursor und iPhone-Tastatur bleiben wie
+  in Spec 1204, AC-067); „Fotos oder Dateien anhängen“ (offline ausgegraut mit Hinweis) und „Prompts“ (auch
+  offline). `SavedPromptsSheet`: Liste mit Chips, Zeile „Titel“ und darunter „Autor · Anfang“, ⋯
+  „Bearbeiten“/„Löschen“ (Nachfrage), Wischen zum Löschen am Handy, leer „Noch keine Prompts“ mit „Neuer
+  Prompt“; Formular als Schritt im selben Fenster („Prompt anlegen“/„Prompt bearbeiten“, „Anlegen“/„Speichern“
+  im Fensterkopf). „Als Prompt speichern“ (Symbol `bookmark-plus`) unter jeder eigenen Nachricht.
+- Angesehen: Desktop 1440×900 und Handy 390×844, hell und dunkel (`tmp/ui-verify/0101/`); behoben: Autor
+  brach in der Zeile um.
+- Die bestehenden e2e-Dateien, die „+“ antippen, tippen danach „Fotos oder Dateien anhängen“
+  (`agent-attach-files`).
+- `pnpm format:check && pnpm check` grün, `pnpm build:web` grün.
+
+**Task 4:** `e2e/rundgang-prompts-0101.spec.ts` geschrieben (AC-001–AC-009, offline), Typprüfung und Lint grün,
+**noch nicht ausgeführt** (läuft beim Koordinator).

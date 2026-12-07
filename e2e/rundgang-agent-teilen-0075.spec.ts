@@ -49,6 +49,8 @@ async function choose(page: Page, names: string[], button = 'agent-attach') {
   const buffer = await readFile(PHOTO);
   const waiting = page.waitForEvent('filechooser');
   await tid(page, button).click();
+  // Spec 0101, REQ-001: "+" opens a menu; its first line is the picker.
+  if (button === 'agent-attach') await tid(page, 'agent-attach-files').click();
   const chooser = await waiting;
   await chooser.setFiles(
     names.map((name) =>
