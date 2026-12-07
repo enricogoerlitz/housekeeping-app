@@ -1,35 +1,23 @@
 import {
   createActivity,
-  createAndPlanActivity,
-  createAndPlanRecipe,
-  createAndPlanRecipePage,
-  createAndPlanRestaurant,
-  createAndRepeat,
   createRecipe,
   createRecipeFromPage,
   createRestaurant,
-  defaultEaterIds,
   setRecipePhoto,
   useActivitiesById,
   useRecipesById,
   useRestaurantsById,
-  type PlanSlotInput,
 } from '@housekeeping/api';
 import {
-  addEntryDate,
   draftImageContext,
   fillPageDraft,
   newRecipe,
   pageDraft,
-  repeatRule,
   type AddEntryAction,
   type AddEntryChoice,
   type AddEntryState,
   type Id,
-  type ISODate,
   type RecipeKind,
-  type RepeatDraft,
-  type SeriesRule,
 } from '@housekeeping/core';
 import {
   Button,
@@ -57,7 +45,6 @@ import {
   saveRestaurantPhoto,
   useRestaurantForm,
 } from '@/features/restaurants/restaurant-form';
-import { RepeatFields } from '@/features/activities/series-fields';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { PhotoChoiceField, savePhotoChoice, usePhotoChoice } from '@/features/shell/own-photo';
@@ -65,28 +52,24 @@ import { usePlaceWebFill } from '@/features/web-search/place-web-fill';
 import { useRecipeWebFill } from '@/features/web-search/recipe-web-fill';
 import type { WebTake } from '@/features/web-search/web-search-panel';
 
-import { ZusatzField } from './add-entry-details';
-
 // "Neu" while planning (spec 0004, AC-021 to AC-023; spec 0009, AC-021; spec 0024, REQ-001): a
-// recipe, a collection, a restaurant or an activity, created and planned in one change.
+// recipe, a collection, a restaurant or an activity is created first; then the window goes on to
+// its second step with the new one chosen, so it is planned like any other (spec 0097, REQ-003).
 
 type Online = { disabled: boolean; hint: string | undefined };
 
 /**
- * The forms of "Neu" and their saving. `onCreated` closes the window with "„Paella“ angelegt und
- * eingeplant". What may exist already is asked first (spec 0076, REQ-008) and chosen instead.
+ * The forms of "Neu" and their saving. Once the new one is in the cache it is chosen (`onChoose`)
+ * and the hint says "„Paella“ angelegt". What may exist already is asked first (spec 0076,
+ * REQ-008) and chosen instead.
  */
 export function useAddEntryCreate(options: {
   state: AddEntryState;
   dispatch: Dispatch<AddEntryAction>;
   online: Online;
-  /** With a rule, "Anlegen und einplanen" plans a series (spec 0097, REQ-003). */
-  onCreated: (title: string, planned: ISODate | null, rule?: SeriesRule) => void;
   onChoose: (choice: AddEntryChoice) => void;
-  /** "Rhythmus" of the window, shared with the second step. */
-  repeat: { value: RepeatDraft; onChange: (next: RepeatDraft) => void; today: ISODate };
 }) {
-  const { state, dispatch, online, onCreated, onChoose, repeat } = options;
+  const { state, dispatch, online, onChoose } = options;
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();
@@ -94,7 +77,6 @@ export function useAddEntryCreate(options: {
   const activityForm = useActivityForm();
   // The photo of a new recipe or collection, saved with "Anlegen und einplanen" like in "Neu".
   const recipePhoto = usePhotoChoice(undefined);
-  const date = addEntryDate(state);
   const draftInput = useDraftInput();
   // Spec 0076, REQ-013: the recipe found on the web, saved with "Anlegen und einplanen".
   const [webRecipe, setWebRecipe] = useState<WebTake>();
@@ -103,24 +85,30 @@ export function useAddEntryCreate(options: {
     if (taken?.recipe) dispatch({ type: 'setNewTitle', title: taken.recipe.draft.title });
   };
 
-  /** Where and for whom something new is planned: everyone at home that day. */
-  const planSlot = (): PlanSlotInput => ({
-    date,
-    slotId: state.slotId,
-    eaterIds: defaultEaterIds(),
-  });
-  // Spec 0097, REQ-003: a rhythm only with a day, as in the second step.
-  const rule = date ? repeatRule(repeat.value) : undefined;
-  /** The series of what is created now, from the window's day. */
-  const seriesOf = (note?: string) => ({
-    rule: rule ?? { type: 'yearly' as const },
-    startsOn: date ?? repeat.today,
-    endsOn: repeat.value.until,
-    slotId: state.slotId,
-    eaterIds: defaultEaterIds(),
-    guests: 0,
-    ...(note?.trim() ? { note } : {}),
-  });
+  // What was just created, chosen once it is in the cache (the lists come with the next render).
+  const [created, setCreated] = useState<{ kind: 'recipe' | 'restaurant' | 'activity'; id: Id }>();
+  if (created) {
+    const choice: AddEntryChoice | undefined =
+      created.kind === 'recipe'
+        ? recipesById[created.id] && { kind: 'recipe', recipe: recipesById[created.id] }
+        : created.kind === 'restaurant'
+          ? restaurantsById[created.id] && {
+              kind: 'restaurant',
+              restaurant: restaurantsById[created.id],
+            }
+          : activitiesById[created.id] && {
+              kind: 'activity',
+              activity: activitiesById[created.id],
+            };
+    if (choice) {
+      setCreated(undefined);
+      onChoose(choice);
+    }
+  }
+  const take = (kind: 'recipe' | 'restaurant' | 'activity', id: Id, title: string) => {
+    setCreated({ kind, id });
+    toast.show({ message: `„${title.trim()}“ angelegt – jetzt einplanen` });
+  };
 
   const saveRecipePhoto = (recipeId: Id) =>
     savePhotoChoice(
@@ -139,22 +127,15 @@ export function useAddEntryCreate(options: {
     }
     const create = () => {
       try {
-        if (kind === 'recipe' && webRecipe?.recipe) saveWebRecipe(webRecipe, title);
-        else if (rule && kind === 'recipe') {
-          const input = { title, servings: state.newServings, kind };
-          saveRecipePhoto(
-            createAndRepeat(() => ({ recipeId: createRecipe(input) }), seriesOf()).target.recipeId,
-          );
-        } else {
-          saveRecipePhoto(
-            createAndPlanRecipe({ title, servings: state.newServings, kind }, planSlot()).recipeId,
-          );
-        }
+        const recipeId =
+          kind === 'recipe' && webRecipe?.recipe
+            ? saveWebRecipe(webRecipe, title)
+            : createRecipe({ title, servings: state.newServings, kind });
+        if (!(kind === 'recipe' && webRecipe?.recipe)) saveRecipePhoto(recipeId);
+        take('recipe', recipeId, title);
       } catch (caught) {
         dispatch({ type: 'newTitleFailed', error: errorMessage(caught, FAILED_MESSAGE) });
-        return;
       }
-      onCreated(title, date, kind === 'recipe' ? rule : undefined);
     };
     if (kind === 'collection') {
       create();
@@ -173,9 +154,9 @@ export function useAddEntryCreate(options: {
   };
 
   /** The whole recipe of the page, with its photo like "Übernehmen" in the window "Neu". */
-  const saveWebRecipe = (taken: WebTake, title: string) => {
+  const saveWebRecipe = (taken: WebTake, title: string): Id => {
     const reply = taken.recipe;
-    if (!reply) return;
+    if (!reply) throw new Error(FAILED_MESSAGE);
     const recipe = newRecipe({
       id: crypto.randomUUID(),
       kind: 'recipe',
@@ -186,12 +167,7 @@ export function useAddEntryCreate(options: {
     const page = fillPageDraft(pageDraft(recipe, []), { ...draftInput(reply), title }, () =>
       crypto.randomUUID(),
     );
-    if (rule) {
-      createAndRepeat(() => {
-        createRecipeFromPage(page);
-        return { recipeId: page.recipeId };
-      }, seriesOf());
-    } else createAndPlanRecipePage(page, planSlot());
+    createRecipeFromPage(page);
     if (taken.photoChoice === 'source' && taken.photo) {
       void setRecipePhoto(recipe.id, taken.photo).catch((caught: unknown) =>
         toast.show({ message: errorMessage(caught, FAILED_MESSAGE) }),
@@ -204,6 +180,7 @@ export function useAddEntryCreate(options: {
     } else {
       saveRecipePhoto(recipe.id);
     }
+    return recipe.id;
   };
 
   const saveNewRestaurant = async () => {
@@ -213,17 +190,13 @@ export function useAddEntryCreate(options: {
     if (!draft) return;
     const create = () => {
       try {
-        const restaurantId = rule
-          ? createAndRepeat(() => ({ restaurantId: createRestaurant(draft) }), seriesOf()).target
-              .restaurantId
-          : createAndPlanRestaurant(draft, planSlot()).restaurantId;
+        const restaurantId = createRestaurant(draft);
         // Spec 0024, REQ-001: the same fields as "Restaurant hinzufügen", the photo included.
         saveRestaurantPhoto(restaurantId, restaurantForm.photo);
+        take('restaurant', restaurantId, draft.name);
       } catch (caught) {
         restaurantForm.fail(caught);
-        return;
       }
-      onCreated(draft.name.trim(), date, rule);
     };
     createUnlessKnown({
       kind: 'restaurant',
@@ -243,23 +216,15 @@ export function useAddEntryCreate(options: {
     const values = await activityForm.submit();
     if (!values) return;
     const create = () => {
-      let created: Id;
+      let activityId: Id;
       try {
-        created = rule
-          ? createAndRepeat(
-              () => ({ activityId: createActivity(values.draft) }),
-              seriesOf(state.note),
-            ).target.activityId
-          : createAndPlanActivity(values.draft, {
-              ...planSlot(),
-              note: state.note,
-            }).activityId;
+        activityId = createActivity(values.draft);
       } catch (caught) {
         activityForm.fail(caught);
         return;
       }
-      saveActivityPhoto(created, values.photo);
-      onCreated(values.draft.name, date, rule);
+      saveActivityPhoto(activityId, values.photo);
+      take('activity', activityId, values.draft.name);
     };
     createUnlessKnown({
       kind: 'activity',
@@ -292,7 +257,6 @@ export function useAddEntryCreate(options: {
   };
 
   return {
-    repeat: date ? { ...repeat, startsOn: date } : undefined,
     restaurantForm,
     activityForm,
     recipePhoto,
@@ -307,22 +271,6 @@ export function useAddEntryCreate(options: {
 }
 
 export type AddEntryCreate = ReturnType<typeof useAddEntryCreate>;
-
-/** "Rhythmus" of something new, only with a day (spec 0097, REQ-003). */
-function CreateRepeat(props: { create: AddEntryCreate }) {
-  const repeat = props.create.repeat;
-  if (!repeat) return null;
-  return (
-    <View testID="add-entry-new-repeat">
-      <RepeatFields
-        value={repeat.value}
-        onChange={repeat.onChange}
-        startsOn={repeat.startsOn}
-        today={repeat.today}
-      />
-    </View>
-  );
-}
 
 /** Title row of a "Neu anlegen" form, with the way back to the search. */
 function NewHeading(props: { title: string; onBack: () => void }) {
@@ -444,7 +392,6 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
         // A recipe from the web brings the photo chosen in its preview.
         <RecipePhotoField state={state} create={create} icon="chef-hat" />
       )}
-      <CreateRepeat create={create} />
       {web.window}
     </Stack>
   );
@@ -472,7 +419,6 @@ function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
         openLabel="Auswählen"
         onOpenExisting={(chosen) => onChoose({ kind: 'restaurant', restaurant: chosen })}
       />
-      <CreateRepeat create={create} />
       {web.windows}
     </Stack>
   );
@@ -500,21 +446,19 @@ function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
         openLabel="Auswählen"
         onOpenExisting={(chosen) => onChoose({ kind: 'activity', activity: chosen })}
       />
-      <ZusatzField state={state} dispatch={dispatch} />
-      <CreateRepeat create={create} />
       {web.windows}
     </Stack>
   );
 }
 
-/** "Anlegen und einplanen" / "Anlegen und vormerken" of the kind being created. */
+/** "Anlegen" of the kind being created; planning follows in the second step (spec 0097). */
 export function addEntryCreateAction(
   state: AddEntryState,
   create: AddEntryCreate,
   online: Online,
 ): SheetAction | undefined {
   const { creating } = state;
-  const label = state.later ? 'Anlegen und vormerken' : 'Anlegen und einplanen';
+  const label = 'Anlegen';
   if (creating === 'recipe' || creating === 'collection') {
     return {
       label,

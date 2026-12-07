@@ -66,6 +66,26 @@ describe('Tooltip on a calendar line (spec 0035, REQ-005)', () => {
     );
   });
 
+  it('spec 0096 REQ-003: a rendered Notiz stands in the tooltip under "Notiz", not as plain text', () => {
+    pointer.fine = true;
+    render(
+      <KindLine
+        kind="activity"
+        title={LONG}
+        tooltip={`Aktivität: ${LONG}`}
+        note="**Tisch 4**"
+        noteView={<strong data-testid="rendered">Tisch 4</strong>}
+        testID="line"
+      />,
+    );
+    sizeTitle(false);
+    hover('line');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    const tooltip = screen.getByTestId('line-tooltip');
+    expect(tooltip.textContent).toBe(`Aktivität: ${LONG}NotizTisch 4`);
+    expect(screen.getByTestId('rendered')).toBeTruthy();
+  });
+
   it('spec 0080 REQ-003: a line with more to say says it on hover, fitting or not', () => {
     pointer.fine = true;
     render(

@@ -14,7 +14,6 @@ import {
 } from './commands-activities';
 import {
   adoptOccurrence,
-  createAndRepeat,
   repeatPlanEntry,
   singleFromSeries,
   cancelOccurrence,
@@ -482,44 +481,5 @@ describe('a series becomes single again (spec 0097, REQ-002)', () => {
       'Diesen Termin gibt es nicht mehr.',
     );
     expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(0);
-  });
-});
-
-describe('created and repeated in one step (spec 0097, REQ-003)', () => {
-  it('AC-009: the new activity "Yoga" and its weekly series are one call', async () => {
-    await fx.startEnrico();
-    fx.clearCalls();
-    const { seriesId, target } = createAndRepeat(
-      () => ({ activityId: createActivity({ name: 'Yoga' }) }),
-      {
-        rule: { type: 'weekly', every: 1, weekdays: [1] },
-        startsOn: TODAY,
-        slotId: SLOT_DINNER,
-        eaterIds: [ENRICO],
-        guests: 0,
-      },
-    );
-    await fx.settle();
-    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
-    const yoga = getData().activities.find((activity) => activity.name === 'Yoga');
-    expect(yoga?.id).toBe(target.activityId);
-    expect(getData().activitySeries.find((candidate) => candidate.id === seriesId)).toMatchObject({
-      activityId: yoga?.id,
-      startsOn: TODAY,
-    });
-  });
-
-  it('AC-009: an invalid rhythm creates nothing', async () => {
-    await fx.startEnrico();
-    expect(() =>
-      createAndRepeat(() => ({ activityId: createActivity({ name: 'Pilates' }) }), {
-        rule: { type: 'weekly', every: 1, weekdays: [] },
-        startsOn: TODAY,
-        slotId: SLOT_DINNER,
-        eaterIds: [],
-        guests: 0,
-      }),
-    ).toThrow();
-    expect(getData().activities.some((activity) => activity.name === 'Pilates')).toBe(false);
   });
 });

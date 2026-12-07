@@ -34,11 +34,9 @@ import {
   type AddEntryTarget,
   type EntryReminder,
   type Id,
-  type ISODate,
   type MealPlanEntry,
   type PlanSuggestion,
   type SelectionItem,
-  type SeriesRule,
   variantRows,
 } from '@housekeeping/core';
 import { Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
@@ -179,17 +177,6 @@ export function AddEntrySheet(props: {
     dispatch,
     online,
     onChoose: choose,
-    repeat: { value: repeat, onChange: setRepeat, today },
-    onCreated: (title: string, planned: ISODate | null, rule?: SeriesRule) => {
-      props.onClose();
-      toast.show({
-        message: planned
-          ? rule
-            ? `„${title}“ angelegt und ${seriesRuleLabel(rule, planned)} eingeplant`
-            : `„${title}“ angelegt und eingeplant`
-          : `„${title}“ angelegt und vorgemerkt`,
-      });
-    },
   });
 
   const save = () => {

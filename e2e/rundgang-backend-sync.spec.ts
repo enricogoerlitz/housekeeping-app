@@ -665,7 +665,9 @@ test('AC-007 / AC-009 (0018): "Fertig" saves the typed Zusatz; refused, the wind
   await tid(page, 'add-entry-new-activity').click();
   await tid(page, 'activity-name').fill(name);
   await tid(page, 'add-entry-new-activity-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt und eingeplant`);
+  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
+  // Spec 0097, REQ-003: created first, then planned in the second step.
+  await tid(page, 'add-entry-save').click();
   const entry = page.locator(PLAN_ENTRY).filter({ hasText: name });
 
   // AC-007: typed without "Zusatz speichern", "Fertig" keeps it.
@@ -722,7 +724,9 @@ test('AC-008 / AC-009 (0018): "Fertig" saves "Reserviert um"; refused, the windo
   await tid(page, 'add-entry-new-restaurant').click();
   await tid(page, 'restaurant-name').fill(name);
   await tid(page, 'add-entry-new-restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt und eingeplant`);
+  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
+  // Spec 0097, REQ-003: created first, then planned in the second step.
+  await tid(page, 'add-entry-save').click();
   const entry = page.locator(PLAN_ENTRY).filter({ hasText: name });
 
   // AC-008: the chosen time is saved (spec 0027: a choice is a finished input).
