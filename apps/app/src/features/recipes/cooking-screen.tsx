@@ -161,7 +161,8 @@ function Cooking(props: {
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
   const others = otherStepTimers(timers, step?.id, now);
-  const ingredientsTitle = `Zutaten · ${servingsLabel(props.servings)}`;
+  // The portions stand in the head and at the stepper (spec 0095, REQ-006), not a third time.
+  const ingredientsTitle = 'Zutaten';
   // Spec 0046, AC-016: a saved video plays on the whole screen over the step.
   const [playing, setPlaying] = useState<RecipeVideo>();
   const videos = recipe.videos;

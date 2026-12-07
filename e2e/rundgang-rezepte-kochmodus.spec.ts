@@ -153,7 +153,7 @@ test('AC-037 / AC-039 / AC-044: the cooking mode shows the step as text and the 
   const size = await text.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
   baseExpect(size).toBeGreaterThanOrEqual(20);
   await expect(tid(page, 'cook-ingredients')).toBeVisible();
-  await expect(tid(page, 'cook-ingredients-toggle')).toContainText('Zutaten · 6 Portionen');
+  await expect(tid(page, 'cook-ingredients-toggle')).toContainText('Zutaten');
   await expect(tid(page, `cook-ingredient-${LINSEN}`)).toContainText('Rote Linsen');
   await tid(page, 'cook-ingredients-toggle').click();
   await tid(page, 'cook-next').click();
