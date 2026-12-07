@@ -112,6 +112,8 @@ Entfällt: Schema-Änderung, Sync, Server.
 
 ## Nachweis
 
+- e2e einzeln (`E2E_SKIP_RESET=1`): `rundgang-ein-andermal-0102` – 3 bestanden.
+
 - core rot zuerst: `pnpm --filter @housekeeping/core exec vitest run src/shopping-mode.test.ts` → 12 neue
   Tests „AC-001“–„AC-014“ rot (`postponeItem is not a function`), nach der Umsetzung 28/28 grün.
 - `pnpm format:check && pnpm check` grün (20/20 Aufgaben, Abdeckung core 96 % Zeilen); `pnpm build:web` grün.
