@@ -1,17 +1,18 @@
 import { ACTIVITY_ICONS, type ActivityIcon } from './activity-kinds';
-import type { ProposalData, ResolvedEntry } from './agent-apply';
+import type { FieldProblem, ProposalData, ResolvedEntry } from './agent-apply';
 import {
   CHANGE_FIELDS,
   changeLead,
   changeList,
   changePair,
+  checkChangeValue,
   type AgentFieldChange,
   type ChangeEntity,
 } from './agent-changes';
 import type { AgentAction } from './agent-proposals';
 import { parseRhythm, rhythmText } from './agent-rhythm';
 import { formatAmount, parseSmartInput, type ItemAmount } from './amounts';
-import { findArticleByName } from './articles';
+import { findArticleByName, withExactArticleName } from './articles';
 import { formatShortDate, weekdayShort } from './dates';
 import { matchMealSlot } from './meal-slot-match';
 import { normalizeText } from './text';
@@ -153,10 +154,32 @@ function named<T>(rows: readonly T[], name: (row: T) => string, value: string, w
   return row;
 }
 
+const nameWords = (value: string) =>
+  normalizeText(value)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * Spec 0103, REQ-004: a member by her name, else the only one with this first name, else the only
+ * one with all these words in her name ("Nadja" for "Beispiel-Nadja"); a ticket says "Enrico
+ * Goerlitz", the agent "Enrico". The card shows the names it found.
+ */
+function memberNamed(data: ProposalData, name: string): ProposalData['members'][number] {
+  const exact = data.members.find((member) => same(member.name, name));
+  if (exact) return exact;
+  const given = nameWords(name);
+  const first = data.members.filter((member) => nameWords(member.name)[0] === given[0]);
+  if (first.length === 1) return first[0]!;
+  const words = data.members.filter((member) =>
+    given.every((word) => nameWords(member.name).includes(word)),
+  );
+  if (words.length === 1 && first.length === 0) return words[0]!;
+  if (first.length > 1 || words.length > 1) throw new Problem(`„${name}“ ist nicht eindeutig`);
+  throw new Problem(`Person „${name}“ gibt es nicht`);
+}
+
 const memberIds = (value: string, data: ProposalData): Id[] => [
-  ...new Set(
-    changeList(value).map((name) => named(data.members, (row) => row.name, name, 'Person').id),
-  ),
+  ...new Set(changeList(value).map((name) => memberNamed(data, name).id)),
 ];
 const memberNames = (ids: readonly Id[], data: ProposalData) =>
   ids.flatMap((id) => data.members.find((member) => member.id === id)?.name ?? []).join(', ');
@@ -243,10 +266,29 @@ const ownSlots = <Row extends { favoriteOf: Id[]; ratings: Record<Id, number> }>
   ),
 });
 
-/** The ingredient rows of an article; several (per group or variant) change together. */
+/**
+ * The ingredient rows of an article; several (per group or variant) change together. Spec 0103,
+ * REQ-003: also as get_details shows it – "2 EL Butter (geschmolzen)", "Milch [Vegan]" – where
+ * the Zusatz or the variant picks among several rows of the same article.
+ */
 function ingredientsOf(recipe: Recipe, name: string, data: ProposalData) {
-  const article = findArticleByName(name, [...data.articles]);
-  const rows = article ? recipe.ingredients.filter((row) => row.articleId === article.id) : [];
+  const articles = [...data.articles];
+  const marked = /^(.*\S)\s*\[([^\]]+)\]$/.exec(name.trim());
+  const bare = marked?.[1] ?? name;
+  const variant = marked
+    ? recipe.variants.find((candidate) => same(candidate.name, marked[2]!))
+    : undefined;
+  if (marked && !variant) throw new Problem(`Die Variante „${marked[2]}“ gibt es nicht`);
+  const typed = findArticleByName(bare, articles) ? undefined : parseSmartInput(bare);
+  const exact = typed ? withExactArticleName(typed, articles) : undefined;
+  const article =
+    findArticleByName(bare, articles) ??
+    (exact ? findArticleByName(exact.name, articles) : undefined);
+  let rows = article ? recipe.ingredients.filter((row) => row.articleId === article.id) : [];
+  if (variant) rows = rows.filter((row) => row.variantId === variant.id);
+  const note = exact?.note;
+  const noted = note ? rows.filter((row) => same(row.prepNote ?? '', note)) : [];
+  if (noted.length > 0) rows = noted;
   if (rows.length === 0) throw new Problem(`„${name}“ ist keine Zutat dieses Rezepts`);
   return rows;
 }
@@ -636,6 +678,9 @@ const hostOf = (url: string) =>
  */
 function destroys(entity: ChangeEntity, field: string, value: string, now: string): boolean {
   if (value === '') return now !== '';
+  // Spec 0103: "Butter =" empties the amount of an ingredient that has one.
+  if (CHANGE_FIELDS[entity][field]?.check.type === 'pair')
+    return changePair(value)?.value === '' && now !== '';
   if (CHANGE_FIELDS[entity][field]?.check.type !== 'link') return false;
   return !/^https:\/\//i.test(value) || (now !== '' && hostOf(now) !== hostOf(value));
 }
@@ -645,42 +690,95 @@ interface Found<Row> {
   title: string;
 }
 
+/** A problem of the whole change at one field ("bis" before "von"): nothing runs then. */
+type Blocking<Row, Patch> = (patch: Patch, row: Row | undefined) => FieldProblem | undefined;
+
 function build<Row, Patch extends object>(
   action: AgentAction,
   found: Found<Row>,
   table: Table<Row, Patch>,
   command: (patch: Patch) => ChangeCommand,
-  before?: (field: string, value: string) => string,
+  options: {
+    before?: (field: string, value: string) => string;
+    blocking?: Blocking<Row, Patch>;
+    /** Fields a new entry needs that the agent left out, and the line that says so. */
+    missing?: { fields: string[]; problem: string };
+  } = {},
 ): ResolvedEntry {
   const entity = action.entity!;
+  const create = action.kind === 'create_entry';
   const patch = {} as Patch;
   const lines: string[] = [];
   const entry = { title: found.title, destructive: false };
   const seen = JSON.stringify([found.row ?? null]);
-  let problem: string | undefined;
-  for (const { field, value } of action.fields ?? ([] as AgentFieldChange[])) {
+  const problems: FieldProblem[] = [];
+  (action.fields ?? ([] as AgentFieldChange[])).forEach(({ field, value, problem }, index) => {
+    // Spec 0103: a value the edge function refused is shown to fix, never put.
+    if (problem) {
+      problems.push({ index, field, value, problem });
+      return;
+    }
     const own = Object.hasOwn(table, field) ? table[field] : undefined;
-    if (!own) continue;
+    if (!own) return;
     const now = found.row ? own.now(found.row) : '';
-    if (found.row && now !== '' && now === value) continue;
-    if (found.row && now === '' && value === '') continue;
+    if (found.row && now !== '' && now === value) return;
+    if (found.row && now === '' && value === '') return;
+    const was = JSON.stringify(patch);
     try {
-      const was = JSON.stringify(patch);
       own.put(patch, value, found.row);
-      if (JSON.stringify(patch) === was) continue;
     } catch (error) {
       if (!(error instanceof Problem)) throw error;
-      problem ??= error.message;
+      for (const key of Object.keys(patch)) delete (patch as Record<string, unknown>)[key];
+      Object.assign(patch, JSON.parse(was) as Patch);
+      problems.push({ index, field, value, problem: error.message });
+      return;
     }
-    lines.push(line(entity, field, value, before?.(field, value) ?? now));
-    if (destroys(entity, field, value, now)) entry.destructive = true;
-  }
+    if (JSON.stringify(patch) === was) return;
+    const before = options.before?.(field, value) ?? now;
+    lines.push(line(entity, field, value, before));
+    if (destroys(entity, field, value, before)) entry.destructive = true;
+  });
+  const missing = (options.missing?.fields ?? []).map((field): FieldProblem => ({
+    index: -1,
+    field,
+    value: '',
+    problem: 'Fehlt',
+  }));
+  const blocked = options.blocking?.(patch, found.row);
+  const all = [...problems, ...(blocked ? [blocked] : []), ...missing];
   const detail = [...(found.row ? [] : ['Neu anlegen']), ...lines].join(' · ');
-  if (problem) return { ...entry, detail, problem, seen };
-  if (found.row && Object.keys(patch).length === 0)
+  const fieldProblems = all.length > 0 ? { fieldProblems: all } : {};
+  const changes = Object.keys(patch).length > 0;
+  // A new entry waits for every field, a change runs without the ones to fix (REQ-002).
+  if (missing.length > 0 || blocked || (all.length > 0 && (create || !changes))) {
+    // One reason by its words; several by their number, so none hides behind another.
+    const problem =
+      missing.length === all.length && options.missing
+        ? options.missing.problem
+        : all.length > 1
+          ? `${all.length} Angaben passen nicht`
+          : all[0]!.problem;
+    return { ...entry, detail: detail || 'Ändern', problem, seen, ...fieldProblems };
+  }
+  if (found.row && !changes)
     return { ...entry, detail: detail || 'Keine Änderung', problem: 'Ist schon so', seen };
-  return { ...entry, detail, command: command(patch), seen };
+  return { ...entry, detail, command: command(patch), seen, ...fieldProblems };
 }
+
+/** "Bis" before "von", at the field the change names (spec 0103, AC-015). */
+const tripOrder =
+  (action: AgentAction): Blocking<Trip, TripChange> =>
+  (patch, row) => {
+    const from = patch.from ?? row?.from;
+    const to = patch.to ?? row?.to;
+    if (!from || !to || to >= from) return undefined;
+    const fields = action.fields ?? [];
+    const index = fields.findIndex(({ field }) => field === (patch.to ? 'to_on' : 'from_on'));
+    const at = fields[index];
+    return at
+      ? { index, field: at.field, value: at.value, problem: '„Bis“ liegt vor „Von“' }
+      : undefined;
+  };
 
 const GONE: Record<ChangeEntity, string> = {
   recipe: 'Das Rezept gibt es nicht',
@@ -734,9 +832,7 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
       const part = (field: string, value: string) => {
         const pair = field.startsWith('ingredient_') ? changePair(value) : undefined;
         if (!pair) return undefined;
-        const article = findArticleByName(pair.name, [...data.articles]);
-        const rows = row.ingredients.filter((entry) => entry.articleId === article?.id);
-        return rows
+        return ingredientRows(row, pair.name, data)
           .map((entry) => (field === 'ingredient_amount' ? entry.amount?.text : entry.group) ?? '')
           .filter(Boolean)
           .join(' / ');
@@ -746,7 +842,9 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
         { row, title: row.title },
         recipeTable(data),
         (patch) => ({ type: 'change', entity, id: row.id, patch }),
-        (field, value) => part(field, value) ?? recipeTable(data)[field]?.now(row) ?? '',
+        {
+          before: (field, value) => part(field, value) ?? recipeTable(data)[field]?.now(row) ?? '',
+        },
       );
     }
     case 'restaurant': {
@@ -801,16 +899,14 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
         const article = findArticleByName(name, [...data.articles]);
         if (article && data.recurringItems.some((other) => other.articleId === article.id))
           return failed('Dafür gibt es schon einen Dauerposten');
-        if (!action.fields?.some(({ field }) => field === 'rule'))
-          return failed('Der Rhythmus fehlt');
       }
-      return build(action, { row, title: articleName ?? name }, recurringTable, (patch) => ({
-        type: 'change',
-        entity,
-        ...id(row),
-        name,
-        patch,
-      }));
+      return build(
+        action,
+        { row, title: articleName ?? name },
+        recurringTable,
+        (patch) => ({ type: 'change', entity, ...id(row), name, patch }),
+        create ? { missing: missingOf(action, 'Der Rhythmus fehlt') } : {},
+      );
     }
     case 'chore': {
       const row = byId(data.chores, (entry) => entry.title);
@@ -826,16 +922,179 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
     case 'trip': {
       const row = byId(data.trips);
       if (!row && !create) return gone();
-      const has = (key: string) => action.fields?.some(({ field }) => field === key);
-      if (create && (!has('from_on') || !has('to_on') || !has('people')))
-        return failed('Zeitraum und Personen fehlen');
       const title = row ? [row.note ?? 'Reise', day(row.from)].join(' · ') : name;
-      return build(action, { row, title }, tripTable(data), (patch) => ({
-        type: 'change',
-        entity,
-        ...id(row),
-        patch: row ? patch : { note: name, ...patch },
-      }));
+      return build(
+        action,
+        { row, title },
+        tripTable(data),
+        (patch) => ({
+          type: 'change',
+          entity,
+          ...id(row),
+          patch: row ? patch : { note: name, ...patch },
+        }),
+        {
+          blocking: tripOrder(action),
+          ...(create ? { missing: missingOf(action, 'Zeitraum und Personen fehlen') } : {}),
+        },
+      );
     }
   }
+}
+
+/** What a new entry of a kind cannot be without (spec 0103, AC-003). */
+const NEEDED_ON_CREATE: Partial<Record<ChangeEntity, readonly string[]>> = {
+  trip: ['from_on', 'to_on', 'people'],
+  recurring: ['rule'],
+};
+
+function missingOf(action: AgentAction, problem: string): { fields: string[]; problem: string } {
+  const given = new Set((action.fields ?? []).map(({ field }) => field));
+  const needed = action.entity ? (NEEDED_ON_CREATE[action.entity] ?? []) : [];
+  return { fields: needed.filter((field) => !given.has(field)), problem };
+}
+
+/** The rows of `ingredientsOf`, none when there are none. */
+function ingredientRows(recipe: Recipe, name: string, data: ProposalData) {
+  try {
+    return ingredientsOf(recipe, name, data);
+  } catch (error) {
+    if (error instanceof Problem) return [];
+    throw error;
+  }
+}
+
+/** One field of the window "Angaben korrigieren" (spec 0103, REQ-001). */
+export interface EditableField {
+  /** Its place in the action's fields; -1 for one a new entry needs and the agent left out. */
+  index: number;
+  field: string;
+  label: string;
+  value: string;
+  problem?: string;
+  /** Values to pick: members, Tageszeiten, kinds …; for a pair the ingredients on its left. */
+  choices: string[];
+  /** Picking adds to a list ("wer") instead of replacing the value. */
+  multi: boolean;
+  /** "Zutat = Wert": two inputs. */
+  pair: boolean;
+  /** A new entry cannot be without it: no "Weglassen". */
+  required: boolean;
+  /** A text of more than one line (description, notes). */
+  long: boolean;
+  placeholder?: string;
+}
+
+const PLACEHOLDER: Partial<Record<string, string>> = {
+  date: '2026-12-24',
+  time: '18:30',
+  link: 'https://…',
+  stars: '4,5',
+  rhythm: 'jeden Samstag',
+  lead: '8 Std. vorher: …',
+};
+
+function choicesOf(
+  action: AgentAction,
+  field: string,
+  data: ProposalData,
+): { choices: string[]; multi: boolean } {
+  const entity = action.entity!;
+  const check = CHANGE_FIELDS[entity][field]?.check;
+  const members = data.members.map((member) => member.name);
+  if (field === 'people') return { choices: members, multi: true };
+  if (field === 'cook') return { choices: members, multi: false };
+  if (field === 'assignment')
+    return { choices: [...members, 'zusammen', 'egal wer'], multi: false };
+  if (entity === 'calendar' && field === 'slot')
+    return {
+      choices: [...data.mealSlots].sort((a, b) => a.sort - b.sort).map((slot) => slot.name),
+      multi: false,
+    };
+  if (entity === 'activity' && field === 'kind')
+    return { choices: data.activityKinds.map((kind) => kind.name), multi: false };
+  if (entity === 'article' && field === 'area')
+    return { choices: data.areas.map((area) => area.name), multi: false };
+  if (check?.type === 'one') return { choices: [...check.values], multi: false };
+  if (check?.type === 'yesNo') return { choices: ['ja', 'nein'], multi: false };
+  if (check?.type === 'pair') {
+    const recipe =
+      data.recipes.find((row) => row.id === action.id) ??
+      data.recipes.find((row) => same(row.title, action.name));
+    const names = (recipe?.ingredients ?? []).flatMap(
+      (row) => data.articles.find((article) => article.id === row.articleId)?.name ?? [],
+    );
+    return { choices: [...new Set(names)], multi: false };
+  }
+  return { choices: [], multi: false };
+}
+
+/**
+ * The fields of a change line to correct (spec 0103, REQ-001): every field it has, each with its
+ * problem, then the fields a new entry needs and the agent left out.
+ */
+export function editableChange(
+  action: AgentAction,
+  entry: ResolvedEntry,
+  data: ProposalData,
+): EditableField[] {
+  const entity = action.entity;
+  if (!entity) return [];
+  const problems = entry.fieldProblems ?? [];
+  const field = (index: number, name: string, value: string): EditableField => {
+    const own = CHANGE_FIELDS[entity][name];
+    const check = own?.check.type ?? 'text';
+    const problem = problems.find(
+      (candidate) => candidate.index === index && candidate.field === name,
+    )?.problem;
+    return {
+      index,
+      field: name,
+      label: own?.label ?? name,
+      value,
+      ...(problem ? { problem } : {}),
+      ...choicesOf(action, name, data),
+      pair: check === 'pair',
+      required: action.kind === 'create_entry' && (NEEDED_ON_CREATE[entity] ?? []).includes(name),
+      long: own?.check.type === 'text' && own.check.max > 200,
+      ...(PLACEHOLDER[check] ? { placeholder: PLACEHOLDER[check] } : {}),
+    };
+  };
+  return [
+    ...(action.fields ?? []).map(({ field: name, value }, index) => field(index, name, value)),
+    ...problems
+      .filter((problem) => problem.index === -1)
+      .map((problem) => field(-1, problem.field, '')),
+  ];
+}
+
+/**
+ * The line with the person's values (spec 0103, AC-002). Each value goes through the field's
+ * check again: one that still does not fit keeps its problem and is never written.
+ */
+export function editChangeAction(
+  action: AgentAction,
+  fields: readonly { field: string; value: string }[],
+): AgentAction {
+  const entity = action.entity;
+  return {
+    ...action,
+    fields: fields.map(({ field, value }) => {
+      const checked = entity ? checkChangeValue(entity, field, value) : { problem: 'Geht nicht' };
+      return 'value' in checked
+        ? { field, value: checked.value }
+        : { field, value: value.slice(0, 4000), problem: checked.problem };
+    }),
+  };
+}
+
+/**
+ * What is left of a change after its valid part ran (spec 0103, REQ-002): only the fields to
+ * fix; undefined when nothing is left or the line created an entry.
+ */
+export function restOfChange(action: AgentAction, entry: ResolvedEntry): AgentAction | undefined {
+  if (action.kind !== 'change_entry' || !entry.command) return undefined;
+  const indexes = new Set((entry.fieldProblems ?? []).map((problem) => problem.index));
+  const fields = (action.fields ?? []).filter((_, index) => indexes.has(index));
+  return fields.length > 0 ? { ...action, fields } : undefined;
 }

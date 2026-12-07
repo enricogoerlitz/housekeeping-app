@@ -7,6 +7,7 @@ import {
   AgentStreamEventSchema,
   agentEnvironment,
   changeOutput,
+  extraForApp,
   extraOfCall,
   longChat,
   messagesFromItems,
@@ -127,5 +128,109 @@ describe('operation (REQ-015)', () => {
     expect(agentEnvironment('household-agent-prod')).toBe('prod');
     expect(agentEnvironment('household-agent-local')).toBe('local');
     expect(agentEnvironment('my-agent')).toBeUndefined();
+  });
+});
+
+describe('spec 0103: values to fix reach only an app that shows them', () => {
+  const trip = JSON.stringify({
+    title: 'Reise',
+    mode: 'create',
+    entity: 'trip',
+    entries: [
+      {
+        id: null,
+        name: 'München',
+        fields: [
+          { field: 'from_on', value: '20.12.2026' },
+          { field: 'to_on', value: '2026-12-23' },
+        ],
+      },
+    ],
+    more: null,
+  });
+  const servings = JSON.stringify({
+    title: 'Portionen',
+    mode: 'change',
+    entity: 'recipe',
+    entries: [{ id: RECIPE, name: 'Lasagne', fields: [{ field: 'servings', value: 'drei' }] }],
+    more: null,
+  });
+
+  it('AC-001: the card keeps the wrong value with its reason; the stream takes it', () => {
+    const extra = extraOfCall('propose_changes', 'call_t', trip, '{}', '');
+    expect(extra).toMatchObject({
+      kind: 'proposal',
+      proposal: {
+        actions: [
+          {
+            fields: [
+              {
+                field: 'from_on',
+                value: '20.12.2026',
+                problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+              },
+              { field: 'to_on', value: '2026-12-23' },
+            ],
+          },
+        ],
+      },
+    });
+    expect(AgentStreamEventSchema.safeParse({ type: 'extra', extra }).success).toBe(true);
+    expect(extraForApp(extra!, { full: true, edits: true })).toEqual(extra);
+  });
+
+  it('AC-006: an app without "edits" gets the card as before, without the wrong values', () => {
+    const extra = extraOfCall('propose_changes', 'call_t', trip, '{}', '')!;
+    expect(extraForApp(extra, { full: true })).toMatchObject({
+      proposal: { actions: [{ fields: [{ field: 'to_on', value: '2026-12-23' }] }] },
+    });
+    const only = extraOfCall('propose_changes', 'call_s', servings, '{}', '')!;
+    expect(only).toBeDefined();
+    expect(extraForApp(only, { full: true })).toBeUndefined();
+    expect(extraForApp(only, {})).toBeUndefined();
+  });
+
+  it('AC-006: "edits" is part of send and load', () => {
+    const base = {
+      householdId: HOUSEHOLD,
+      message: 'Hallo',
+      place: { source: 'pinned', label: 'Berlin', radius: 'city' },
+      timeZone: 'UTC',
+    };
+    expect(
+      AgentRequestSchema.safeParse({
+        action: 'send',
+        ...base,
+        badges: [],
+        attachments: [],
+        full: true,
+        edits: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      AgentRequestSchema.safeParse({
+        action: 'load',
+        householdId: HOUSEHOLD,
+        chatId: RECIPE,
+        full: true,
+        edits: true,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('AC-006: a chat opened later shows the values to fix only with "edits"', () => {
+    const items = [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Reise' }] },
+      { type: 'function_call', call_id: 'call_t', name: 'propose_changes', arguments: trip },
+      { type: 'function_call_output', call_id: 'call_t', output: '{"shown":true}' },
+    ];
+    const fieldsOf = (options: { full?: boolean; edits?: boolean }) =>
+      messagesFromItems(items, options).flatMap((message) =>
+        message.extras.flatMap((extra) =>
+          extra.kind === 'proposal' ? (extra.proposal.actions[0]?.fields ?? []) : [],
+        ),
+      );
+    expect(fieldsOf({ full: true, edits: true })).toHaveLength(2);
+    expect(fieldsOf({ full: true })).toEqual([{ field: 'to_on', value: '2026-12-23' }]);
   });
 });

@@ -99,6 +99,7 @@ const OWN_STARS: Field = {
   required: true,
 };
 const FAVORITE = yesNo('Favorit', 'ja/nein, Herz der Person');
+const MEMBERS = 'Namen genau wie household_values members, mit Komma';
 const RHYTHM: Field = { label: 'Rhythmus', check: { type: 'rhythm' }, required: true };
 
 export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
@@ -119,7 +120,11 @@ export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
     },
     add_link: need(link('Link dazu')),
     ingredient_amount: need(
-      pair('Menge', '„Spinat = 450 g“, je Zutat ein Feld; Artikelname wie in den Daten', 60),
+      pair(
+        'Menge',
+        '„Spinat = 450 g“, je Zutat ein Feld; links nur der Artikelname, ohne Menge und ohne Zusatz in Klammern; Zutat dazu oder weg: change_recipe',
+        60,
+      ),
     ),
     ingredient_group: need(
       pair('Gruppe', '„Kartoffeln = Beilage/Kartoffelsalat“, leer nach = heißt ohne Gruppe', 60),
@@ -160,8 +165,8 @@ export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
     note: text('Zusatz', 120),
     notes: text('Notiz', 2000),
     guests: need(number('Gäste', 0, 50)),
-    people: need(list('wer', 'Namen, mit Komma')),
-    cook: text('wer kocht', 60),
+    people: need(list('wer', MEMBERS)),
+    cook: text('wer kocht', 60, 'ein Name aus household_values members'),
     portions: need(number('Portionen', 1, 100)),
     not_done: yesNo('nicht gemacht'),
     my_stars: { ...OWN_STARS, hint: '0,5–5 für diesen Besuch' },
@@ -188,7 +193,11 @@ export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
     room: text('Raum', 60),
     recurrence: RHYTHM,
     assignment: need(
-      text('wer es macht', 200, '„Enrico“, „abwechselnd Enrico, Nadja“, „zusammen“, „egal wer“'),
+      text(
+        'wer es macht',
+        200,
+        'ein Name aus household_values members, „abwechselnd <Namen>“, „zusammen“ oder „egal wer“',
+      ),
     ),
     effort: need(number('Aufwand', 1, 3)),
     next_due_on: need(date('fällig am')),
@@ -198,10 +207,16 @@ export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
     active_months: list('Saison', 'Monate 1–12, leer = ganzjährig'),
   },
   trip: {
-    kind: need(one('Art', ['Reise', 'Urlaub'])),
-    from_on: need(date('von')),
-    to_on: need(date('bis')),
-    people: need(list('wer', 'Namen, mit Komma')),
+    kind: need({
+      ...one('Art', ['Reise', 'Urlaub']),
+      hint: 'Reise (weg) oder Urlaub (frei zu Hause)',
+    }),
+    from_on: need({ ...date('von'), hint: 'JJJJ-MM-TT, Tag der Hinfahrt' }),
+    to_on: need({
+      ...date('bis'),
+      hint: 'JJJJ-MM-TT, Tag der Rückfahrt; Hin und Rück = eine Reise',
+    }),
+    people: need(list('wer', MEMBERS)),
     note: text('Notiz', 200),
     draft: yesNo('Entwurf'),
   },
@@ -214,6 +229,38 @@ const isDay = (value: string) =>
 
 /** Line breaks stay in long texts; other control characters never reach a row. */
 const CONTROLS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]+/g;
+
+/** Why a field does not take a value, in the words of the card (spec 0103, REQ-001). */
+function problemOf(field: Field, value: string): string {
+  if (value === '') return 'Darf nicht leer sein';
+  const { check } = field;
+  switch (check.type) {
+    case 'text':
+      return `Höchstens ${check.max} Zeichen`;
+    case 'number':
+      return `Eine Zahl von ${check.min} bis ${check.max}`;
+    case 'yesNo':
+      return 'ja oder nein';
+    case 'date':
+      return 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)';
+    case 'time':
+      return 'Eine Uhrzeit wie 18:30';
+    case 'link':
+      return 'Ein Link mit https://';
+    case 'stars':
+      return '0,5 bis 5 Sterne in halben Schritten';
+    case 'rhythm':
+      return 'Diesen Rhythmus verstehe ich nicht';
+    case 'list':
+      return `Höchstens ${check.max} Einträge mit je 80 Zeichen`;
+    case 'one':
+      return `Eins von: ${check.values.join(', ')}`;
+    case 'pair':
+      return 'Zutat und Wert: „Spinat = 450 g“';
+    case 'lead':
+      return 'Wie „8 Std. vorher: Linsen einweichen“';
+  }
+}
 
 /** The value as the app takes it; undefined when the field does not take it. "" empties. */
 function checkedValue(field: Field, raw: string): string | undefined {
@@ -286,8 +333,29 @@ export function changeLead(value: string): { text: string; hoursBefore: number }
 export const AgentFieldChangeSchema = z.strictObject({
   field: z.string().min(1).max(40),
   value: z.string().max(CHANGE_LIMITS.value),
+  /**
+   * Spec 0103, REQ-001: the model's value the check refused, with why. The card shows it to fix
+   * and never writes it; only an app that sends `edits` gets it (ai-agent.ts extraForApp).
+   */
+  problem: z.string().min(1).max(200).optional(),
 });
 export type AgentFieldChange = z.infer<typeof AgentFieldChangeSchema>;
+
+/** One value as the field takes it (the card after an edit, spec 0103, AC-004), or why not. */
+export function checkChangeValue(
+  entity: ChangeEntity,
+  field: string,
+  raw: string,
+): { value: string } | { problem: string } {
+  const own = Object.hasOwn(CHANGE_FIELDS[entity], field)
+    ? CHANGE_FIELDS[entity][field]
+    : undefined;
+  if (!own) return { problem: 'Dieses Feld gibt es nicht' };
+  const value = raw.length <= CHANGE_LIMITS.value ? checkedValue(own, raw) : undefined;
+  return value === undefined
+    ? { problem: problemOf(own, raw.replace(CONTROLS, ' ').trim()) }
+    : { value };
+}
 
 const hints = (fields: Record<string, Field>) =>
   Object.entries(fields)
@@ -386,10 +454,15 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-/** The checked entries of `propose_changes`: each field on its own, the refused ones with why. */
+/**
+ * The checked entries of `propose_changes`: each field on its own, the refused ones with why. A
+ * wrong value of a known field stays with its `problem` (spec 0103, REQ-001); `invalid` says why
+ * a whole call gives nothing.
+ */
 export function parseChangeEntries(raw: unknown): {
   entries: CheckedChange[];
   refused: RefusedChange[];
+  invalid?: 'not_creatable' | 'unknown_entity';
 } {
   const args = record(raw);
   const entity = CHANGE_ENTITIES.find((candidate) => candidate === args.entity);
@@ -401,7 +474,9 @@ export function parseChangeEntries(raw: unknown): {
       : args.mode === 'change');
   const entries: CheckedChange[] = [];
   const refused: RefusedChange[] = [];
-  if (!entity || !allowed) return { entries, refused };
+  if (!entity) return { entries, refused, invalid: 'unknown_entity' };
+  if (!allowed)
+    return { entries, refused, ...(create ? { invalid: 'not_creatable' as const } : {}) };
   const table = CHANGE_FIELDS[entity];
   for (const rawEntry of Array.isArray(args.entries) ? args.entries : []) {
     const entry = record(rawEntry);
@@ -429,13 +504,17 @@ export function parseChangeEntries(raw: unknown): {
         refused.push({ name, field: String(key).slice(0, 40), reason: 'unknown_field' });
         continue;
       }
-      const value =
-        typeof given === 'string' && given.length <= CHANGE_LIMITS.value
-          ? checkedValue(field, given)
-          : undefined;
-      if (value === undefined || fields.length >= CHANGE_LIMITS.fields)
+      const text = typeof given === 'string' ? given : given == null ? '' : String(given);
+      const value = text.length <= CHANGE_LIMITS.value ? checkedValue(field, text) : undefined;
+      if (fields.length >= CHANGE_LIMITS.fields) {
         refused.push({ name, field: key, reason: 'invalid_value' });
-      else if (!create || value !== '') fields.push({ field: key, value });
+        continue;
+      }
+      if (value === undefined) {
+        refused.push({ name, field: key, reason: 'invalid_value' });
+        const shown = text.replace(CONTROLS, ' ').trim().slice(0, CHANGE_LIMITS.value);
+        fields.push({ field: key, value: shown, problem: problemOf(field, shown) });
+      } else if (!create || value !== '') fields.push({ field: key, value });
     }
     if (fields.length === 0 && !create) refused.push({ name, reason: 'nothing_to_change' });
     else

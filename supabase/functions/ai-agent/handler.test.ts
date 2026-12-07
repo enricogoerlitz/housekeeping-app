@@ -3037,6 +3037,54 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     expect(outputsOf(other.state, 1)[0]!.output).toContain('app_too_old');
   });
 
+  it('spec 0103 AC-001, AC-018: a wrong value stays on the card to fix; the model hears it', async () => {
+    const wrong = () =>
+      changeCall({
+        entries: [{ id: RECIPE, name: 'Lasagne', fields: [{ field: 'servings', value: 'drei' }] }],
+      });
+    const fixing = setup({ state: { stream: toolTurn([wrong()]) } });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, edits: true }), fixing.deps),
+    );
+    expect(proposals(all)[0]?.actions[0]?.fields).toEqual([
+      { field: 'servings', value: 'drei', problem: 'Eine Zahl von 1 bis 100' },
+    ]);
+    expect(JSON.parse(appendedOutputs(fixing.state)[0]!.output)).toMatchObject({
+      shown: true,
+      entries: 1,
+      to_fix: 1,
+      refused: [{ name: 'Lasagne', field: 'servings', reason: 'invalid_value' }],
+    });
+    // AC-006: an app without "edits" gets no line it cannot show; the model hears why.
+    const before = setup({ state: { stream: toolTurn([wrong()]) } });
+    expect(
+      extrasOf(await events(await handler(send({ chatId: CHAT_ID, full: true }), before.deps))),
+    ).toEqual([]);
+    expect(JSON.parse(outputsOf(before.state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      refused: [{ name: 'Lasagne', field: 'servings', reason: 'invalid_value' }],
+    });
+  });
+
+  it('spec 0103 AC-016: a Termin to create is refused with the way that works', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          changeCall({
+            mode: 'create',
+            entity: 'calendar',
+            entries: [{ id: null, name: 'Pho Saigon', fields: [] }],
+          }),
+        ]),
+      },
+    });
+    await events(await handler(send({ chatId: CHAT_ID, full: true, edits: true }), deps));
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      error: 'not_creatable',
+    });
+  });
+
   it('AC-012: all 17 without Art as cards, one call and one step, also over two pages', async () => {
     const page = (offset: number) => ({
       name: 'list_activities',

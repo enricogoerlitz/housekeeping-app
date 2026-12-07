@@ -52,6 +52,9 @@ describe('sendAgentMessage', () => {
         householdId: H,
         message: 'Romantisch in Mitte',
         place,
+        full: true,
+        // Spec 0103, AC-006: the app shows the fields to fix.
+        edits: true,
       }),
     ]);
     expect((sent[0] as { timeZone: string }).timeZone).toMatch(/\w/);

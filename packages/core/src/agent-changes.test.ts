@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHANGE_ENTITIES, CHANGE_FIELDS, CHANGE_LIMITS, parseChangeEntries } from './agent-changes';
+import {
+  CHANGE_ENTITIES,
+  CHANGE_FIELDS,
+  CHANGE_LIMITS,
+  checkChangeValue,
+  parseChangeEntries,
+} from './agent-changes';
 
 const ID = '6f1c0f5e-0000-4000-8000-000000000001';
 const change = (entity: string, fields: [string, string][], extra: object = {}) =>
@@ -46,7 +52,7 @@ describe('spec 0069 REQ-006: what propose_changes takes', () => {
     ]);
   });
 
-  it('an unknown field, a wrong or oversized value drops out alone and is named', () => {
+  it('an unknown field drops out, a wrong or oversized value stays to fix; both are named', () => {
     const { entries, refused } = change('restaurant', [
       ['household_id', 'x'],
       ['constructor', 'x'],
@@ -56,7 +62,18 @@ describe('spec 0069 REQ-006: what propose_changes takes', () => {
       ['name', ''],
       ['cuisine', 'Thai'],
     ]);
-    expect(entries[0]?.fields).toEqual([{ field: 'cuisine', value: 'Thai' }]);
+    // Spec 0103, AC-001: replaces "drops out alone" of spec 0069 for values of known fields.
+    expect(entries[0]?.fields).toEqual([
+      { field: 'price_level', value: '9', problem: 'Eine Zahl von 1 bis 4' },
+      { field: 'website', value: 'javascript:alert(1)', problem: 'Ein Link mit https://' },
+      {
+        field: 'notes',
+        value: 'x'.repeat(CHANGE_LIMITS.value),
+        problem: 'Höchstens 2000 Zeichen',
+      },
+      { field: 'name', value: '', problem: 'Darf nicht leer sein' },
+      { field: 'cuisine', value: 'Thai' },
+    ]);
     expect(refused.map((entry) => `${entry.field} ${entry.reason}`)).toEqual([
       'household_id unknown_field',
       'constructor unknown_field',
@@ -113,6 +130,80 @@ describe('spec 0069 REQ-006: what propose_changes takes', () => {
       { field: 'kind', value: 'Urlaub' },
     ]);
     expect(change('chore', [['recurrence', 'alle 2 Wochen Sa']]).entries).toHaveLength(1);
-    expect(change('chore', [['recurrence', 'ab und zu']]).entries).toHaveLength(0);
+    expect(change('chore', [['recurrence', 'ab und zu']]).entries[0]?.fields).toEqual([
+      { field: 'recurrence', value: 'ab und zu', problem: 'Diesen Rhythmus verstehe ich nicht' },
+    ]);
+  });
+});
+
+describe('spec 0103: proposals with wrong values stay to fix', () => {
+  it('AC-001: a trip from a ticket with a German date keeps the value and says what is wrong', () => {
+    const { entries, refused } = parseChangeEntries({
+      mode: 'create',
+      entity: 'trip',
+      entries: [
+        {
+          id: null,
+          name: 'München',
+          fields: [
+            { field: 'kind', value: 'Bahnreise' },
+            { field: 'from_on', value: '20.12.2026' },
+            { field: 'to_on', value: '2026-12-23' },
+            { field: 'people', value: 'Enrico, Nadja' },
+          ],
+        },
+      ],
+    });
+    expect(entries[0]?.fields).toEqual([
+      { field: 'kind', value: 'Bahnreise', problem: 'Eins von: Reise, Urlaub' },
+      { field: 'from_on', value: '20.12.2026', problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)' },
+      { field: 'to_on', value: '2026-12-23' },
+      { field: 'people', value: 'Enrico, Nadja' },
+    ]);
+    expect(refused).toEqual([
+      { name: 'München', field: 'kind', reason: 'invalid_value' },
+      { name: 'München', field: 'from_on', reason: 'invalid_value' },
+    ]);
+  });
+
+  it('AC-001: a change whose only value is wrong still makes a line to fix', () => {
+    const { entries, refused } = change('recipe', [['servings', 'drei']]);
+    expect(entries).toEqual([
+      {
+        kind: 'change_entry',
+        entity: 'recipe',
+        id: ID,
+        name: 'Lasagne',
+        fields: [{ field: 'servings', value: 'drei', problem: 'Eine Zahl von 1 bis 100' }],
+      },
+    ]);
+    expect(refused).toEqual([{ name: 'Lasagne', field: 'servings', reason: 'invalid_value' }]);
+  });
+
+  it('AC-016: a Termin or a recipe to create is refused with the reason', () => {
+    expect(
+      parseChangeEntries({
+        mode: 'create',
+        entity: 'calendar',
+        entries: [{ id: null, name: 'Pho Saigon', fields: [] }],
+      }),
+    ).toEqual({ entries: [], refused: [], invalid: 'not_creatable' });
+    expect(parseChangeEntries({ mode: 'create', entity: 'household' }).invalid).toBe(
+      'unknown_entity',
+    );
+  });
+
+  it('AC-004: the check of one value, as the card uses it after an edit', () => {
+    expect(checkChangeValue('trip', 'from_on', ' 2026-12-20 ')).toEqual({ value: '2026-12-20' });
+    expect(checkChangeValue('trip', 'from_on', '20.12.')).toEqual({
+      problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+    });
+    expect(checkChangeValue('trip', 'people', '')).toEqual({ problem: 'Darf nicht leer sein' });
+    expect(checkChangeValue('recipe', 'ingredient_amount', 'Spinat')).toEqual({
+      problem: 'Zutat und Wert: „Spinat = 450 g“',
+    });
+    expect(checkChangeValue('recipe', 'household_id', 'x')).toEqual({
+      problem: 'Dieses Feld gibt es nicht',
+    });
   });
 });

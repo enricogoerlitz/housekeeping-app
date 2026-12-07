@@ -575,6 +575,7 @@ export function createSupabaseTransport(
           handover: true,
           page: before ? { before } : {},
           full: true,
+          edits: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

@@ -8,12 +8,15 @@ import {
 import {
   applyLabel,
   DESTRUCTIVE_HINT,
+  editableChange,
+  editChangeAction,
   editPlanAction,
   isDeleteKind,
   namedEntity,
   preselected,
   recheckAction,
   resolveAction,
+  restOfChange,
   STALE_HINT,
   type AgentAction,
   type AgentCommand,
@@ -34,6 +37,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
+import { AgentChangeEditSheet, type ChangeEditValue } from './agent-change-edit-sheet';
 import { AgentPlanEditSheet, type PlanEdit } from './agent-plan-edit-sheet';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the
@@ -46,11 +50,14 @@ import { AgentPlanEditSheet, type PlanEdit } from './agent-plan-edit-sheet';
 // brings in. A change that empties a field or points a link elsewhere is never ticked at first.
 // Spec 0069, AC-088: a plan line has "Ändern" (day and Tageszeit); the edited line is the agent's
 // action with the new values and runs through the same resolve and recheck as any other.
+// Spec 0103: a change line with values that do not fit, one that failed when applied and the rest
+// of a change applied in part have "Ändern" too ("Angaben korrigieren").
 
 type EntryState =
   | { phase: 'open'; selected: boolean; note?: string }
   | { phase: 'running' }
-  | { phase: 'done' }
+  /** Spec 0103, REQ-002: `rest` – the fields of a change still to fix after its valid part ran. */
+  | { phase: 'done'; rest?: AgentAction; detail?: string }
   | { phase: 'failed'; reason: string }
   | { phase: 'undone' }
   /** "Rückgängig" never deletes a new place or article (packages/api changes.ts). */
@@ -76,6 +83,18 @@ const staysAfterUndo = (action: AgentAction) =>
     (action.entity === 'restaurant' ||
       action.entity === 'activity' ||
       action.entity === 'article'));
+
+const isChange = (action: AgentAction | undefined) =>
+  action?.kind === 'change_entry' || action?.kind === 'create_entry';
+
+/** "1 Angabe passt nicht: …", "2 Angaben passen nicht". */
+function fixHint(entry: ResolvedEntry): string | undefined {
+  const problems = entry.fieldProblems ?? [];
+  if (problems.length === 0) return undefined;
+  return problems.length === 1
+    ? `1 Angabe passt nicht: ${problems[0]!.problem}`
+    : `${problems.length} Angaben passen nicht`;
+}
 
 /** "3 ausarbeiten". */
 const workOutLabel = (count: number) => `${count} ausarbeiten`;
@@ -128,11 +147,14 @@ export function AgentProposalCard(props: {
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
   const [edits, setEdits] = useState<Record<number, PlanEdit>>({});
+  const [changeEdits, setChangeEdits] = useState<Record<number, AgentAction>>({});
   const [editing, setEditing] = useState<number | undefined>();
 
-  /** The agent's action, or the person's edit of a plan line. */
+  /** The agent's action, or the person's edit of it. */
   const actionAt = (index: number): AgentAction => {
     const action = proposal.actions[index]!;
+    const changed = changeEdits[index];
+    if (changed) return changed;
     const edit = edits[index];
     return edit ? editPlanAction(action, edit) : action;
   };
@@ -193,7 +215,9 @@ export function AgentProposalCard(props: {
           setMade((current) =>
             current.some((ref) => ref.id === touched.id) ? current : [...current, touched],
           );
-        setState(index, { phase: 'done' });
+        const rest = restOfChange(actionAt(index), entry);
+        // The line of what ran: read again afterwards, a change has nothing left to change.
+        setState(index, { phase: 'done', detail: entry.detail, ...(rest ? { rest } : {}) });
         applied += 1;
       } catch (error) {
         setState(index, { phase: 'failed', reason: errorMessage(error) });
@@ -255,8 +279,43 @@ export function AgentProposalCard(props: {
     setState(index, { phase: 'open', selected: !entry.problem });
     setEditing(undefined);
   };
-  const editable = (index: number) =>
-    !props.loaded && proposal.actions[index]?.kind === 'plan' && states[index]?.phase === 'open';
+  /** Spec 0103: what "Angaben korrigieren" edits – the rest after a partial apply, else the line. */
+  const changeBase = (index: number): AgentAction => {
+    const state = states[index];
+    return state?.phase === 'done' && state.rest ? state.rest : actionAt(index);
+  };
+  const finishChangeEdit = (index: number, values: ChangeEditValue[]) => {
+    const action = editChangeAction(changeBase(index), values);
+    const entry = resolveAction(action, agentProposalData());
+    setChangeEdits((current) => ({ ...current, [index]: action }));
+    setSeen((current) => current.map((value, at) => (at === index ? entry.seen : value)));
+    setState(index, {
+      phase: 'open',
+      selected: !entry.problem && preselected(action, entry, true),
+    });
+    setEditing(undefined);
+  };
+  const checkChangeEdit = (index: number, values: ChangeEditValue[]) => {
+    const action = editChangeAction(changeBase(index), values);
+    const entry = resolveAction(action, agentProposalData());
+    return values.map(
+      (_, at) =>
+        entry.fieldProblems?.find((problem) => problem.index === at)?.problem ??
+        action.fields?.[at]?.problem,
+    );
+  };
+  const editable = (index: number) => {
+    if (props.loaded) return false;
+    const state = states[index];
+    if (proposal.actions[index]?.kind === 'plan') return state?.phase === 'open';
+    if (!isChange(proposal.actions[index])) return false;
+    const entry = entries[index];
+    return (
+      (state?.phase === 'open' && (!!entry?.problem || !!entry?.fieldProblems?.length)) ||
+      state?.phase === 'failed' ||
+      (state?.phase === 'done' && !!state.rest)
+    );
+  };
   const editButton = (index: number, title: string) => (
     <Button
       label="Ändern"
@@ -270,6 +329,7 @@ export function AgentProposalCard(props: {
     />
   );
   const edited = editing === undefined ? undefined : actionAt(editing);
+  const editingChange = editing !== undefined && isChange(proposal.actions[editing]);
 
   const undoAll = () => {
     if (!restore) return;
@@ -343,7 +403,9 @@ export function AgentProposalCard(props: {
               ? state.reason
               : state.phase === 'open'
                 ? (state.note ?? entry.problem)
-                : RESULT[state.phase];
+                : state.phase === 'done' && state.rest
+                  ? `${RESULT.done} · ${state.rest.fields?.length ?? 0} offen`
+                  : RESULT[state.phase];
           const warned = state.phase === 'failed' || (state.phase === 'open' && !!entry.problem);
           if (props.loaded || state.phase !== 'open' || entry.problem) {
             return (
@@ -380,7 +442,7 @@ export function AgentProposalCard(props: {
                   <Text variant="small" color="muted" testID={`${rowId}-status`}>
                     {warned || !status || props.loaded
                       ? entry.detail
-                      : `${entry.detail} · ${status}`}
+                      : `${state.phase === 'done' ? (state.detail ?? entry.detail) : entry.detail} · ${status}`}
                   </Text>
                   {warned && status && !props.loaded ? (
                     <Text variant="small" color="warn" testID={`${rowId}-reason`}>
@@ -433,7 +495,9 @@ export function AgentProposalCard(props: {
               key={index}
               title={entry.title}
               subtitle={entry.detail}
-              hint={state.note ?? (entry.destructive ? DESTRUCTIVE_HINT : undefined)}
+              hint={
+                state.note ?? fixHint(entry) ?? (entry.destructive ? DESTRUCTIVE_HINT : undefined)
+              }
               selected={state.selected}
               disabled={busy}
               onToggle={() => setState(index, { phase: 'open', selected: !state.selected })}
@@ -515,7 +579,21 @@ export function AgentProposalCard(props: {
           />
         </View>
       ) : null}
-      {edited && editing !== undefined && data ? (
+      {editingChange && editing !== undefined && data ? (
+        <AgentChangeEditSheet
+          title={entries[editing]?.title ?? changeBase(editing).name}
+          entity={changeBase(editing).entity!}
+          fields={editableChange(
+            changeBase(editing),
+            resolveAction(changeBase(editing), data),
+            data,
+          )}
+          check={(values) => checkChangeEdit(editing, values)}
+          onDone={(values) => finishChangeEdit(editing, values)}
+          onClose={() => setEditing(undefined)}
+        />
+      ) : null}
+      {edited && editing !== undefined && data && !editingChange ? (
         <AgentPlanEditSheet
           title={entries[editing]?.title ?? edited.name}
           date={edited.date ?? null}

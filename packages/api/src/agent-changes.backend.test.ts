@@ -103,6 +103,38 @@ describe('REQ-006: changes of the agent through the app’s commands', () => {
     expect(after.ingredients).toHaveLength(recipe.ingredients.length);
   });
 
+  it('spec 0103 AC-012, AC-008: amounts with a comma and a Zusatz in brackets; an unknown ingredient stays out', async () => {
+    await fx.startEnrico();
+    const recipe = one(
+      getData().recipes,
+      (row) => row.kind === 'recipe' && new Set(row.ingredients.map((i) => i.articleId)).size > 1,
+    );
+    const [first, second] = [...new Set(recipe.ingredients.map((row) => row.articleId))].map((id) =>
+      one(getData().articles, (row) => row.id === id),
+    );
+    const action: AgentAction = {
+      kind: 'change_entry',
+      entity: 'recipe',
+      id: recipe.id,
+      name: recipe.title,
+      fields: [
+        { field: 'ingredient_amount', value: `${first!.name} (fein gehackt) = 1,5 Prise` },
+        { field: 'ingredient_amount', value: `${second!.name} = 1,5` },
+        { field: 'ingredient_amount', value: 'Kadayif = 30 g' },
+      ],
+    };
+    const entry = resolveAction(action, agentProposalData());
+    expect(entry.fieldProblems?.map((problem) => problem.value)).toEqual(['Kadayif = 30 g']);
+    await runAgentCommand(entry.command!);
+    await fx.settle();
+    const after = one(getData().recipes, (row) => row.id === recipe.id);
+    const amountOf = (articleId: string) =>
+      after.ingredients.find((row) => row.articleId === articleId)?.amount;
+    expect(amountOf(first!.id)).toMatchObject({ text: '1,5 Prise', qty: 1.5, unit: 'Prise' });
+    expect(amountOf(second!.id)).toMatchObject({ text: '1,5', qty: 1.5 });
+    expect(after.ingredients).toHaveLength(recipe.ingredients.length);
+  });
+
   it('a restaurant is created with its fields and changed', async () => {
     await fx.startEnrico();
     const made = await apply(
