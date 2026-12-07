@@ -19,6 +19,7 @@ export * from './commands-activities';
 export * from './commands-activity-series';
 export * from './commands-visits';
 export * from './selection';
+export * from './saved-prompts';
 export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';

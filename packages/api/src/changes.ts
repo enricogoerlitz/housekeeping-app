@@ -54,6 +54,8 @@ const TABLE_ORDER = [
   'feedback',
   'notification_settings',
   'ai_chats',
+  // Spec 0101.
+  'saved_prompts',
   ...Object.keys(COMPOSITE_TABLES),
   'household_members',
 ];

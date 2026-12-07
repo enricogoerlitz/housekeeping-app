@@ -618,3 +618,13 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   gewordenen Eintrags in `private.deletions` ab (`kind = 'visit'`); kommt derselbe Eintrag mit demselben Ziel von
   derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
   zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).
+
+## Nachtrag Spec 0101 — Gespeicherte Prompts
+
+- `saved_prompts` ist eine normale Haushaltstabelle (`ID_TABLES`) mit Löschspur und wird über `apply_changes`
+  geschrieben: Einfügen mit `title`, `prompt` (und `author_id`, das der Trigger `private.set_author_id` mit
+  `auth.uid()` überschreibt), Patch nur `title` und `prompt` (`PATCH_COLUMNS`: der Autor bleibt), Löschen. Im Gerät
+  `HouseholdData.savedPrompts` (`useSavedPrompts`); ein ausgetretener Autor (`author_id` null) ist `''`.
+- Offline ist die Liste vollständig lesbar; Anlegen, Bearbeiten und Löschen sind deaktiviert.
+- Cache-Form unverändert: die Tabelle ist neu, ihre Zeilen tragen eine `id`, und ältere Geräte legen ganze Zeilen
+  ab. Daher kein neuer `CACHE_VERSION`.

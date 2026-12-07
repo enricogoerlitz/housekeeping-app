@@ -938,6 +938,25 @@ function reminderTriggers(previous: Row | undefined, next: Row, timeZone: string
   return row;
 }
 
+/** What the check constraints of `saved_prompts` refuse (spec 0101); a prompt may break lines. */
+const SAVED_PROMPT_REFUSED =
+  /[\u0001-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/** The check constraints of `saved_prompts` (spec 0101): trimmed lengths, no control characters. */
+function savedPromptValid(row: Row): boolean {
+  const title = String(row.title ?? '');
+  const prompt = String(row.prompt ?? '');
+  const length = (text: string) => [...text.replace(/^ +| +$/g, '')].length;
+  return (
+    length(title) >= 1 &&
+    length(title) <= 80 &&
+    !SAVED_PROMPT_REFUSED.test(title) &&
+    length(prompt) >= 1 &&
+    length(prompt) <= 8000 &&
+    !SAVED_PROMPT_REFUSED.test(prompt.replace(/\n/g, ''))
+  );
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
@@ -1017,6 +1036,10 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
       (other) => other.id !== row.id && other.article_id === row.article_id,
     );
     if (clash) throw new TransportError('permanent', '23505', 409);
+  }
+  // saved_prompts_title_valid, saved_prompts_prompt_valid (spec 0101).
+  if (table === 'saved_prompts' && !savedPromptValid(row)) {
+    throw new TransportError('permanent', '23514', 400);
   }
   // chores_as_needed_never_due (spec 0011, AC-043).
   if (table === 'chores' && isAsNeeded(row) && row.next_due_on != null) {
@@ -2178,7 +2201,10 @@ export function createFakeServer(): FakeServer {
             withDbTimes(op.table, {
               ...defaults,
               ...op.row,
-              ...(op.table === 'feedback' ? { author_id: userId } : {}),
+              // private.set_author_id (spec 0101) and the feedback trigger: the author is the caller.
+              ...(op.table === 'feedback' || op.table === 'saved_prompts'
+                ? { author_id: userId }
+                : {}),
               ...(op.table === 'activities' ? { created_by: userId } : {}),
             }),
           );

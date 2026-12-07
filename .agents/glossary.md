@@ -1511,6 +1511,19 @@ Vorschlag nach.
 - **Im Code:** `AiFillTab` `'prompt'`, `AiFillFields`, `RecipeDraftRequest.current`, `webQuery`
 - **Nicht verwenden:** Eigene Angaben, Chat
 
+### Gespeicherter Prompt
+
+Ein Text für den AI Agent, unter einem Titel gespeichert, für den ganzen Haushalt (Spec 0101). Über
+„+“ im Eingabefeld → „Prompts“; ein Tipp setzt den Text ins Eingabefeld, gesendet wird nichts. Alle im
+Haushalt dürfen jeden anlegen, bearbeiten und löschen; der Autor bleibt. „Als Prompt speichern“ an
+einer eigenen Nachricht legt einen aus ihrem Text an.
+
+- **Im Code:** `SavedPrompt`, `saved_prompts`, `useSavedPrompts`, `createSavedPrompt`,
+  `insertSavedPrompt`, `SavedPromptsSheet`
+- **Nicht verwenden:** Vorlage, Textbaustein, Favorit
+- **Abgrenzung:** Der Reiter _Prompt_ von „Mit KI ausfüllen“ ist ein einmaliger Wunsch, nichts
+  Gespeichertes.
+
 ### Änderungsansicht
 
 Was ein Vorschlag (Websuche oder KI-Entwurf) an einem vorhandenen Eintrag ändern würde: neue,
