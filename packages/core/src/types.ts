@@ -581,6 +581,20 @@ export interface AiChat {
   responseIds: string[];
 }
 
+// ---------- Gespeicherte Prompts (spec 0101) ----------
+
+/** A prompt of the household's AI Agent, saved under a title; every member may change it. */
+export interface SavedPrompt {
+  id: Id;
+  /** 1–80 characters, one line. */
+  title: string;
+  /** 1–8000 characters, several lines. */
+  prompt: string;
+  /** Who created it, set by the server; '' when that member left the household. */
+  authorId: Id;
+  createdAt: string;
+}
+
 // ---------- Feedback ----------
 
 export interface FeedbackEntry {

@@ -39,6 +39,8 @@ export const ID_TABLES = [
   'notification_settings',
   // Spec 0066: chat references of the KI-Agent, written only by ai-agent through its RPCs.
   'ai_chats',
+  // Spec 0101: saved prompts of the AI Agent.
+  'saved_prompts',
 ] as const;
 
 /**
@@ -243,6 +245,8 @@ export const WRITABLE_COLUMNS = {
   notification_settings: [],
   // Spec 0066: written only by ai-agent through its RPCs (RPC_ONLY in changes.ts).
   ai_chats: [],
+  // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
+  saved_prompts: ['title', 'prompt', 'author_id'],
 } as const satisfies Record<IdTable | 'households', readonly string[]>;
 
 export type WritableTable = keyof typeof WRITABLE_COLUMNS;
@@ -280,6 +284,8 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   // Spec 0060: a Dauerposten keeps its article.
   recurring_items: ['count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],
   selection_items: [],
+  // Spec 0101, Entscheidung 2: the author stays when someone else edits.
+  saved_prompts: ['title', 'prompt'],
 };
 
 /**

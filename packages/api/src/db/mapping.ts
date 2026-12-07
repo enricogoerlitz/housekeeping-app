@@ -73,6 +73,7 @@ import {
   type PackingListBag,
   type Recipe,
   type AiChat,
+  type SavedPrompt,
   type RecurringItem,
   type SelectionItem,
   type RecurringRule,
@@ -541,6 +542,17 @@ const aiChatRow = (householdId: string, chat: AiChat) =>
     updated_at: chat.updatedAt,
   }));
 
+// Spec 0101: a removed author (author_id null) is '' in the domain, like feedback.
+const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
+  single('saved_prompts', householdId, prompt, () => ({
+    id: prompt.id,
+    household_id: householdId,
+    title: prompt.title,
+    prompt: prompt.prompt,
+    author_id: prompt.authorId || null,
+    ...(prompt.createdAt ? { created_at: prompt.createdAt } : {}),
+  }));
+
 const collectionRecipeRow = (householdId: string, row: CollectionRecipe) =>
   single('collection_recipes', householdId, row, () => ({
     id: row.id,
@@ -722,6 +734,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.recurringItems.map((item) => recurringItemRow(householdId, item)),
     ...data.aiChats.map((chat) => aiChatRow(householdId, chat)),
     ...data.selectionItems.map((item) => selectionItemRow(householdId, item)),
+    ...data.savedPrompts.map((prompt) => savedPromptRow(householdId, prompt)),
     ...data.chores.map((chore) => choreRow(householdId, chore)),
     ...data.choreEvents.map((event) => choreEventRow(householdId, event)),
     ...data.trips.map((trip) => tripRows(householdId, trip)),
@@ -762,6 +775,8 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     // Spec 0066.
     ai_chats: [],
     selection_items: [],
+    // Spec 0101.
+    saved_prompts: [],
     chores: [],
     chore_events: [],
     trips: [],
@@ -1004,6 +1019,17 @@ function toAiChat(row: Row): AiChat | undefined {
     createdAt: r.created_at ?? '',
     updatedAt: r.updated_at ?? r.created_at ?? '',
     responseIds: Array.isArray(r.response_ids) ? r.response_ids.map(String) : [],
+  };
+}
+
+function toSavedPrompt(row: Row): SavedPrompt {
+  const r = row as Cached<'saved_prompts'>;
+  return {
+    id: r.id,
+    title: r.title ?? '',
+    prompt: r.prompt ?? '',
+    authorId: r.author_id ?? '',
+    createdAt: r.created_at ?? '',
   };
 }
 
@@ -1488,6 +1514,10 @@ export function rowsToHousehold(
       rowsOfTable(tables, 'selection_items', 'created').flatMap(
         (row) => cached(row, [], () => toSelectionItem(row)) ?? [],
       ),
+    ),
+    savedPrompts: reuse(
+      previous?.savedPrompts,
+      plain(tables, 'saved_prompts', 'created', toSavedPrompt),
     ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(

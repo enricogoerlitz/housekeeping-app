@@ -11,6 +11,7 @@ import {
   chatTitle,
   imageAddress,
   imageLink,
+  insertSavedPrompt,
   longChat,
   withoutSlash,
   type AgentBadgeSlug,
@@ -19,6 +20,7 @@ import {
   type Id,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   ComposerBar,
   READING_WIDTH,
@@ -80,6 +82,7 @@ import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
 import { surveyReplyLine, surveyReplySent } from './survey-reply';
 import { chatText } from './chat-export';
 import { HistorySheet } from './history-sheet';
+import { SavedPromptsSheet, type PromptsStart } from './saved-prompts-sheet';
 import { SearchIndexLine } from './search-index';
 import { ToBottomButton } from './to-bottom-button';
 import { useAgentChat } from './use-agent-chat';
@@ -188,6 +191,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const [chatWidth, setChatWidth] = useState(0);
   const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
   const [text, setText] = useState('');
+  // Spec 0101: the window of the saved prompts, from "+" or from a message.
+  const [prompts, setPrompts] = useState<PromptsStart | undefined>();
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
   // here, else what her last message of the chat went with.
   const [chosen, setBadges] = useState<AgentBadgeSlug[] | undefined>();
@@ -738,6 +743,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
           }}
           oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
           preparing={preparing}
+          onPrompts={() => setPrompts({ kind: 'list' })}
+          attachHint={disabled ? OFFLINE_AGENT_HINT : undefined}
           dictation={dictation}
           editable={editable}
           placeholder={
@@ -875,6 +882,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             onAnswer={answerSurvey}
             onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
+            onSaveAsPrompt={(message) => setPrompts({ kind: 'form', text: message })}
             onEdit={!disabled && !occupied && !atLimit ? startEdit : undefined}
             onRetry={
               !disabled && !occupied && !atLimit
@@ -885,6 +893,18 @@ function AgentPage(props: { chatId: Id | undefined }) {
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
         </View>
+        {prompts ? (
+          <SavedPromptsSheet
+            start={prompts}
+            onInsert={(prompt) => {
+              // AC-003, AC-004: into the field, never sent; on a computer the cursor follows.
+              setText((current) => insertSavedPrompt(current, prompt));
+              setPrompts(undefined);
+              if (finePointer) afterSheetLeaves(() => input.current?.focus());
+            }}
+            onClose={() => setPrompts(undefined)}
+          />
+        ) : null}
         {params.fenster === 'verlauf' ? (
           <HistorySheet
             activeChatId={chat.chatId}

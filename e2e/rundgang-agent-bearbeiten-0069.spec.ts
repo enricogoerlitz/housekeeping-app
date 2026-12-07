@@ -245,6 +245,8 @@ test('spec 0075 AC-033, AC-035: nur der Entwurf mit Bildwunsch erzeugt eins, aus
   await open(page, '/ki-agent');
   const chooser = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').click();
+  // Spec 0101, REQ-001: "+" opens a menu; its first line is the picker.
+  await tid(page, 'agent-attach-files').click();
   await (await chooser).setFiles(PHOTO);
   await expect(tid(page, 'agent-send')).toBeEnabled();
   await tid(page, 'agent-input').fill('Nach der Vorlage');
