@@ -1,23 +1,40 @@
-import { dateRangeLabel, monthTitle } from './calendar';
+import { dateRangeLabel, monthName, monthTitle } from './calendar';
 import { weekdayShort } from './dates';
 import { tripDays } from './packing';
 import { splitUpcomingPast, type TripStripe } from './trips';
 import type { ISODate } from './types';
 
 // "Reisen" by month (spec 0030, REQ-003, Entscheidung 4): "Kommend" and "Vergangen", in each the
-// trips under the month they start in; the filter "Zeitraum" is a year ("2026") or a month
-// ("2026-12") of the start, in the address as `zeitraum`.
+// trips under the month they start in. The filter "Zeitraum" is a choice of years ("2026") and
+// months ("2026-12") of the start (spec 0100, REQ-001), in the address as `zeitraum=2025,2026-03`.
 
 const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
 
-/** A valid `zeitraum` ("2026", "2026-12"); anything else is no filter (AC-010). */
-export function parseTripPeriod(value: string | undefined): string | undefined {
-  return value !== undefined && PERIOD.test(value) ? value : undefined;
+const isYear = (period: string) => period.length === 4;
+
+/** Valid, without repeats or months of a chosen year, in a fixed order: one choice, one address. */
+function normalized(periods: readonly string[]): string[] {
+  const valid = new Set(periods.filter((period) => PERIOD.test(period)));
+  return [...valid].filter((period) => isYear(period) || !valid.has(period.slice(0, 4))).sort();
 }
 
-/** The trip starts in the year or month (AC-009: the month of its start counts). */
-function inPeriod(stripe: TripStripe, period: string | undefined): boolean {
-  return period === undefined || stripe.from.startsWith(period);
+/**
+ * The choice of `zeitraum` ("2026", "2025,2026-03"); invalid parts are dropped (AC-005), so
+ * nothing valid is no filter. The old address with one month stays valid (Entscheidung 3).
+ */
+export function parseTripPeriods(value: string | undefined): string[] {
+  return value === undefined ? [] : normalized(value.split(','));
+}
+
+/** The choice as `zeitraum`; nothing chosen leaves it out of the address. */
+export function tripPeriodsParam(periods: readonly string[]): string | undefined {
+  const list = normalized(periods);
+  return list.length > 0 ? list.join(',') : undefined;
+}
+
+/** The trip starts in one of the chosen years or months (AC-009: the month of its start counts). */
+function inPeriods(stripe: TripStripe, periods: readonly string[]): boolean {
+  return periods.length === 0 || periods.some((period) => stripe.from.startsWith(period));
 }
 
 export interface TripMonth {
@@ -54,10 +71,10 @@ function byMonth(stripes: readonly TripStripe[]): TripMonth[] {
 export function tripListSections(
   stripes: readonly TripStripe[],
   today: ISODate,
-  period: string | undefined,
+  periods: readonly string[],
 ): TripListSection[] {
   const { upcoming, past } = splitUpcomingPast(
-    stripes.filter((stripe) => inPeriod(stripe, period)),
+    stripes.filter((stripe) => inPeriods(stripe, periods)),
     today,
   );
   // Past trips newest first by their start, so the months run backwards without repeating.
@@ -78,32 +95,54 @@ export function tripListSections(
   return sections.filter((section) => section.months.length > 0);
 }
 
-export interface TripPeriodOption {
-  /** undefined = "Alle Zeiträume". */
-  value: string | undefined;
+export interface TripPeriodYear {
+  /** "2026". */
+  value: string;
   label: string;
-  /** 1 = a month under its year. */
-  depth: 0 | 1;
+  /** Only the months with trips, newest first. */
+  months: { value: string; label: string }[];
 }
 
-/** "Alle Zeiträume", then each year with trips and under it its months, newest first (AC-008). */
-export function tripPeriodOptions(stripes: readonly TripStripe[]): TripPeriodOption[] {
+/** The years with trips, newest first, each with its months with trips (AC-001). */
+export function tripPeriodTree(stripes: readonly TripStripe[]): TripPeriodYear[] {
   const months = [...new Set(stripes.map((stripe) => stripe.from.slice(0, 7)))].sort().reverse();
-  const options: TripPeriodOption[] = [{ value: undefined, label: 'Alle Zeiträume', depth: 0 }];
+  const years: TripPeriodYear[] = [];
   for (const month of months) {
     const year = month.slice(0, 4);
-    if (options.at(-1)?.value?.slice(0, 4) !== year) {
-      options.push({ value: year, label: year, depth: 0 });
-    }
-    options.push({ value: month, label: monthTitle(`${month}-01`), depth: 1 });
+    const last = years.at(-1);
+    const entry = { value: month, label: monthName(Number(month.slice(5, 7)) - 1) };
+    if (last?.value === year) last.months.push(entry);
+    else years.push({ value: year, label: year, months: [entry] });
   }
-  return options;
+  return years;
 }
 
-/** The label of the chosen period: "Dezember 2026", "2026", "Alle Zeiträume". */
-export function tripPeriodLabel(period: string | undefined): string {
-  if (period === undefined) return 'Alle Zeiträume';
-  return period.length === 4 ? period : monthTitle(`${period}-01`);
+/** Ticked: chosen itself, or a month of a chosen year (a year includes its months). */
+export function tripPeriodChecked(periods: readonly string[], value: string): boolean {
+  return periods.includes(value) || (!isYear(value) && periods.includes(value.slice(0, 4)));
+}
+
+/**
+ * A tap on a year or month. A month of a chosen year becomes the only choice in that year
+ * (Entscheidung 2); a chosen year takes in its chosen months.
+ */
+export function toggleTripPeriod(periods: readonly string[], value: string): string[] {
+  if (periods.includes(value)) return normalized(periods.filter((period) => period !== value));
+  const year = value.slice(0, 4);
+  if (!isYear(value) && periods.includes(year)) {
+    return normalized([...periods.filter((period) => period !== year), value]);
+  }
+  return normalized([...periods, value]);
+}
+
+const periodLabel = (period: string) => (isYear(period) ? period : monthTitle(`${period}-01`));
+
+/** The button: "Alle Zeiträume", "2026", "März 2026", "2025, 2026", "3 Zeiträume". */
+export function tripPeriodLabel(periods: readonly string[]): string {
+  const list = normalized(periods);
+  if (list.length === 0) return 'Alle Zeiträume';
+  if (list.length > 2) return `${list.length} Zeiträume`;
+  return list.map(periodLabel).join(', ');
 }
 
 /** The date tile of a row: weekday and day of the start ("SA", "12", AC-011). */
