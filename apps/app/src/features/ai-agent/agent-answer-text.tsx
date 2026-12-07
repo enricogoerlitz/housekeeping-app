@@ -121,11 +121,15 @@ export function AnswerText(props: {
    * kept and its bold words never taken for the household's names.
    */
   note?: boolean;
+  /** In the small type of a tooltip (the Notiz on hover in the calendar, spec 0096). */
+  small?: boolean;
 }) {
   // A long answer grows many times a second: on a slow phone the text may lag, never the touch.
   const text = useDeferredValue(props.text);
   const streaming = useDeferredValue(props.streaming);
   const blocks = answerBlocks(text, streaming, { breaks: props.note });
+  const body: TextVariant = props.small ? 'small' : 'answer';
+  const strong: TextVariant = props.small ? 'smallStrong' : 'answerStrong';
   const theme = useTheme();
   const zoom = useTextZoom();
   const data = useAgentProposalData();
@@ -147,12 +151,12 @@ export function AnswerText(props: {
     switch (block.kind) {
       case 'paragraph':
         return (
-          <Text variant="answer" selectable style={BREAK_ANYWHERE}>
-            {spansOf(block.spans, 'answerStrong')}
+          <Text variant={body} selectable style={BREAK_ANYWHERE}>
+            {spansOf(block.spans, strong)}
           </Text>
         );
       case 'heading': {
-        const variant = headingVariant(block.level);
+        const variant = props.small ? strong : headingVariant(block.level);
         return (
           <Text variant={variant} heading selectable style={BREAK_ANYWHERE}>
             {spansOf(block.spans, variant, true)}
@@ -165,7 +169,7 @@ export function AnswerText(props: {
             {block.items.map((item, at) => (
               <View key={at} style={{ flexDirection: 'row', gap: space.s }}>
                 <Text
-                  variant="answer"
+                  variant={body}
                   color={item.marker ? 'muted' : 'text'}
                   align={item.marker ? 'right' : 'center'}
                   style={{ minWidth: space.xl, fontVariant: ['tabular-nums'] }}

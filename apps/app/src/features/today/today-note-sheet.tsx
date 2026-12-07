@@ -1,6 +1,14 @@
 import { saveEntry } from '@housekeeping/api';
 import { MAX_ENTRY_NOTES, type Id } from '@housekeeping/core';
-import { Button, focusAfterChange, Row, Sheet, Text, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  focusAfterChange,
+  Row,
+  Sheet,
+  Text,
+  TextField,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
@@ -25,6 +33,8 @@ export function TodayNoteSheet(props: {
   onClose: () => void;
 }) {
   const online = useOnlineOnly();
+  // Enrico 07.12.: on the phone the Notiz opens high, e.g. a restaurant's menu to read out there.
+  const { isPhone } = useBreakpoint();
   // What is typed while editing; reading without it.
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
@@ -50,7 +60,7 @@ export function TodayNoteSheet(props: {
       visible
       onClose={() => discardFirst(dirty, props.onClose)}
       title="Notiz"
-      size="s"
+      size={isPhone ? 'l' : 's'}
       actions={
         editing
           ? {

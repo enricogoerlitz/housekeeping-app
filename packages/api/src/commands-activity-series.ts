@@ -216,25 +216,6 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   );
 }
 
-/** What a new recipe, restaurant or activity is to its series. */
-type SeriesTargetIds = Pick<ActivitySeries, 'activityId' | 'recipeId' | 'restaurantId'>;
-
-/**
- * Spec 0097, REQ-003: "Anlegen und einplanen" with a rhythm. `create` makes the new recipe,
- * restaurant or activity (and returns its id as the series' target); both are one call. Throws the
- * rhythm's hint before anything is created.
- */
-export function createAndRepeat<T extends SeriesTargetIds>(
-  create: () => T,
-  series: Omit<SeriesDraft, keyof SeriesTargetIds>,
-): { target: T; seriesId: Id } {
-  checkDraft(series);
-  return commit({ path: 'diff' }, () => {
-    const target = create();
-    return { target, seriesId: createActivitySeries({ ...series, ...target }) };
-  });
-}
-
 /** Takes back "absagen" or "verschieben": the Termin is as the rule gives it again. */
 export function restoreOccurrence(seriesId: Id, on: ISODate): void {
   const existing = exceptionOf(seriesId, on);

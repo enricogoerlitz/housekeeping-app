@@ -46,6 +46,8 @@ export function useTooltip(
   testID?: string,
   /** Shows also when nothing is cut off, e.g. a line with a Notiz (spec 0071, AC-008). */
   always = false,
+  /** Shown under the text, e.g. a Notiz rendered from Markdown (spec 0096, REQ-003). */
+  extra?: ReactNode,
 ): Tooltip {
   const fine = useFinePointer();
   const enabled = fine && Platform.OS === 'web' && text !== undefined;
@@ -79,6 +81,7 @@ export function useTooltip(
       enabled && anchor ? (
         <TooltipBox
           text={text}
+          extra={extra}
           anchor={anchor}
           testID={testID === undefined ? undefined : `${testID}-tooltip`}
         />
@@ -86,7 +89,7 @@ export function useTooltip(
   };
 }
 
-function TooltipBox(props: { text: string; anchor: Rect; testID?: string }) {
+function TooltipBox(props: { text: string; extra?: ReactNode; anchor: Rect; testID?: string }) {
   const theme = useTheme();
   const c = theme.colors;
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
@@ -132,6 +135,7 @@ function TooltipBox(props: { text: string; anchor: Rect; testID?: string }) {
         }}
       >
         <Text variant="small">{props.text}</Text>
+        {props.extra}
       </View>
     </TopLayer>
   );

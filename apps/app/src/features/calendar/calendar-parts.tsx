@@ -34,6 +34,7 @@ import { Pressable, View, type ViewStyle } from 'react-native';
 
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
+import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { entryReminderLabels, ReminderBell } from '@/features/meal-plan/reminder-bell';
 import { AverageRating } from '@/features/shell/household-rating';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
@@ -276,8 +277,19 @@ export function EntryLine(props: {
           onAction: () => (series ? props.onPress(entry) : openMove(entry)),
         }}
         tooltip={lineTooltip(entryCountRole(entry, data.recipesById), title)}
-        // Spec 0071, REQ-011: the Notiz as a symbol and in the tooltip.
+        // Spec 0071, REQ-011: the Notiz as a symbol and in the tooltip; spec 0096: as Markdown.
         note={entry.notes}
+        noteView={
+          entry.notes ? (
+            <AnswerText
+              text={entry.notes}
+              streaming={false}
+              note
+              small
+              testID={`entry-${entry.id}-note-text`}
+            />
+          ) : undefined
+        }
         testID={`entry-${entry.id}`}
       />
     </View>

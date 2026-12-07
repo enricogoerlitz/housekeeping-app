@@ -66,6 +66,10 @@ des AI Agent. Offline: offline vollständig (Lesen aus dem Cache).
   wie getippt
 - AC-010: Angenommen ein Link `[Karte](javascript:alert(1))` · Dann ist er nicht antippbar (nur
   https-Links, wie beim AI Agent)
+- AC-016: Angenommen das Handy · Wenn ich in der Übersicht „Notiz anzeigen“ wähle · Dann ist das
+  Fenster 90 % hoch (Vorschau-Feedback 07.12.: z. B. eine Speisekarte zum Vorlesen)
+- AC-017: Angenommen eine Maus über einem Kalendereintrag mit Notiz · Dann zeigt der Tooltip die Notiz
+  unter „Notiz“ mit Markdown formatiert (fett, Liste) statt als Rohtext
 
 ### Duplizieren
 
@@ -122,6 +126,10 @@ Sync unverändert (die Zeile wird ganz gesendet). Keine personenbezogenen Daten.
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis (07.12.2026)
+
+- Nachtrag Vorschau-Feedback 07.12. (AC-016, AC-017): `tooltip.test.tsx` erst rot, dann grün; neue
+  e2e einzeln grün; angesehen: Notiz am Handy 90 % hoch, Tooltip am Desktop mit Überschrift, fett,
+  Liste und kursiv.
 
 - Rot zuerst: neue Tests in `commands-plan.backend.test.ts`, `commands-activity-series.backend.test.ts`,
   `add-entry.test.ts`, `entry-changes.test.ts`, `notifications.test.ts`, `answer-blocks.test.ts` und

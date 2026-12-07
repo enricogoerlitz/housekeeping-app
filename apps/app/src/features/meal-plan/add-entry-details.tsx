@@ -105,7 +105,7 @@ function DayPicker(props: {
 }
 
 /** "Zusatz": in step two and in "Neue Aktivität" (spec 0021, REQ-008). */
-export function ZusatzField(props: { state: AddEntryState; dispatch: Dispatch<AddEntryAction> }) {
+function ZusatzField(props: { state: AddEntryState; dispatch: Dispatch<AddEntryAction> }) {
   return (
     <TextField
       label="Zusatz"

@@ -1170,6 +1170,11 @@ export interface KindLineProps {
    * under the tooltip's text, also when nothing is cut off.
    */
   note?: string;
+  /**
+   * The Notiz as the app renders it (Markdown, spec 0096, REQ-003): under "Notiz" in the tooltip
+   * instead of its plain text.
+   */
+  noteView?: ReactNode;
   /** More to say on hover under the tooltip's text, also when nothing is cut off (spec 0080). */
   hoverText?: string;
   testID?: string;
@@ -1182,10 +1187,24 @@ export interface KindLineProps {
 export function KindLine(props: KindLineProps) {
   const hover = useHover();
   const theme = useTheme();
-  const more = [props.hoverText, props.note ? `Notiz: ${props.note}` : undefined].filter(Boolean);
-  const tooltipText =
-    more.length > 0 ? [props.tooltip ?? props.title, ...more].join('\n') : props.tooltip;
-  const { onTarget, hoverProps, tooltip } = useTooltip(tooltipText, props.testID, more.length > 0);
+  const rendered = props.note && props.noteView ? props.noteView : undefined;
+  const more = [
+    props.hoverText,
+    props.note && !rendered ? `Notiz: ${props.note}` : undefined,
+  ].filter(Boolean);
+  const always = more.length > 0 || rendered !== undefined;
+  const tooltipText = always ? [props.tooltip ?? props.title, ...more].join('\n') : props.tooltip;
+  const { onTarget, hoverProps, tooltip } = useTooltip(
+    tooltipText,
+    props.testID,
+    always,
+    rendered ? (
+      <View style={{ marginTop: 4, gap: 2 }}>
+        <Text variant="smallStrong">Notiz</Text>
+        {rendered}
+      </View>
+    ) : undefined,
+  );
   const compact = props.size === 'compact';
   // Seven columns at 1100 px: the smaller text and symbol leave room for whole words.
   const [width, setWidth] = useState(0);

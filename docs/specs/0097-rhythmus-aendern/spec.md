@@ -62,19 +62,23 @@ die Serie mit diesem Termin, wird sie ganz gelöscht. Offline: offline lesend.
   diese Personen
 - AC-008: Angenommen „Einmalig“ ist gewählt · Dann heißt der Knopf „Als Einzeltermin speichern“
 
-**REQ-003 — Rhythmus beim Neu-Anlegen.** Lege ich in „Hinzufügen“ ein Rezept, Restaurant oder eine
-Aktivität neu an und ist ein Tag gewählt (nicht „Vormerken“), steht „Rhythmus“ im Formular; mit
-einem Rhythmus entsteht das Neue und seine Serie in einem Schritt. Offline: nur online (wie
-„Anlegen und einplanen“).
+**REQ-003 — Erst anlegen, dann einplanen.** Lege ich in „Hinzufügen“ ein Rezept, eine Sammlung, ein
+Restaurant oder eine Aktivität neu an, legt „Anlegen“ nur das Neue an; danach steht derselbe
+Einplanen-Schritt da wie bei etwas Bestehendem, mit dem Neuen gewählt (Tag, Tageszeit, Uhrzeit,
+Personen, Rhythmus, Zusatz, Notiz), und erst „Einplanen“ plant. Ersetzt die erste Fassung (Rhythmus im
+Anlege-Formular, Vorschau-Feedback 07.12.: „die Dialoge sollen getrennt sein, aber ein Workflow“) und
+Spec 0004, AC-021–023 („angelegt und eingeplant“ in einem Schritt). Offline: nur online (wie
+„Anlegen“).
 
-- AC-009: Angenommen „Hinzufügen“ für heute Abend · Wenn ich die Aktivität „Yoga“ neu anlege,
-  „Wöchentlich“ wähle und „Anlegen und einplanen“ · Dann gibt es „Yoga“ Und „Yoga“ steht heute und
-  in einer Woche im Kalender
-- AC-010: Angenommen ein neues Restaurant mit „Monatlich“ · Dann steht es heute und in einem Monat im
-  Kalender
-- AC-011: Angenommen „Vormerken“ ist an · Dann gibt es keinen Rhythmus im Formular
+- AC-009: Angenommen „Hinzufügen“ für heute · Wenn ich die Aktivität „Yoga im Park“ neu anlege und
+  „Anlegen“ wähle · Dann heißt die Meldung „„Yoga im Park“ angelegt – jetzt einplanen“ Und der
+  Einplanen-Schritt zeigt „Yoga im Park“
+- AC-010: Angenommen der Einplanen-Schritt nach dem Anlegen · Wenn ich 7:00 und „Wöchentlich“ wähle und
+  „Einplanen“ · Dann steht „Yoga im Park · 7:00“ heute und in einer Woche im Kalender
+- AC-011: Angenommen das Anlege-Formular · Dann gibt es dort keinen Rhythmus und keinen Zusatz Und der
+  Knopf heißt „Anlegen“
 - AC-012: Angenommen der Name gibt es schon („Gibt es schon“) · Wenn ich „Auswählen“ wähle · Dann
-  entsteht nichts Neues und keine Serie
+  entsteht nichts Neues
 
 ## Entscheidungen
 
@@ -82,8 +86,9 @@ einem Rhythmus entsteht das Neue und seine Serie in einem Schritt. Offline: nur 
    Felder gehen vorher in die Serie, damit nichts verloren geht.
 2. REQ-002 als ein Befehl `singleFromSeries` (ein `apply_changes`-Aufruf): Eintrag anlegen, Serie
    kürzen oder löschen, Ausnahmen ab dem Termin löschen.
-3. REQ-003: ein Befehl `createAndRepeat` legt das Neue und die Serie in einem Aufruf an (wie
-   `createAndPlan…`).
+3. REQ-003: „Anlegen“ ruft nur `createRecipe`/`createRestaurant`/`createActivity`; sobald das Neue im
+   Cache ist, wählt das Fenster es aus. Schließt man danach ohne „Einplanen“, bleibt das Neue
+   angelegt und ungeplant.
 
 ## Daten
 
@@ -103,17 +108,19 @@ Serie oder ihre Termine ab dem gewählten Tag und deren Ausnahmen (REQ-002).
 
 - [x] 1. Rhythmus beim Schließen, Knopf weg (AC-001–004, AC-013)
 - [x] 2. `singleFromSeries`, „Einmalig“ in „Serie bearbeiten“ (AC-005–008)
-- [x] 3. `createAndRepeat`, Rhythmus in den Neu-Formularen (AC-009–012)
+- [x] 3. Erst anlegen, dann einplanen (AC-009–012)
 - [x] 4. e2e `rundgang-rhythmus-0097`
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
 
 ## Nachweis (07.12.2026)
 
-- Rot zuerst: `commands-activity-series.backend.test.ts` (singleFromSeries, createAndRepeat) – 4 rot,
-  dann 23/23 grün.
+- Nachtrag Vorschau-Feedback 07.12. (REQ-003 neu): e2e `rundgang-rhythmus-0097` AC-009/010 und die
+  angepassten Fälle in `rundgang-aktivitaeten` (Z. 739, 776), `rundgang-backend-sync` (653, 712),
+  `rundgang-planen-0076` (88, 111), `rundgang-iphone-funde` (130) einzeln grün (14 bestanden).
+
+- Rot zuerst: `commands-activity-series.backend.test.ts` (singleFromSeries) – rot, dann grün.
 - `pnpm format:check && pnpm check` – grün; `pnpm build:web` – grün.
 - e2e einzeln nach `pnpm db:reset`: `rundgang-rhythmus-0097` – 2 bestanden (Einzeltermin → Serie beim
-  Schließen, Serie → „Als Einzeltermin speichern“, neue Aktivität „Yoga im Park“ wöchentlich).
+  Schließen, Serie → „Als Einzeltermin speichern“, neue Aktivität erst angelegt, dann wöchentlich).
 - Angesehen (Playwright, Telefon, dunkel): Hinweis „Wird beim Schließen zur Serie ab diesem Tag.“ unter
   dem Rhythmus, kein Extra-Knopf mehr.
-- Sammlungen bekommen beim Neu-Anlegen keinen Rhythmus (Nicht-Ziel).
