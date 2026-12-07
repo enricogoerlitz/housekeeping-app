@@ -552,7 +552,13 @@ export interface Transport {
    * The caller's stars of one plan entry; null takes them back. `target` is what the device showed:
    * `visit_changed` when the entry stands for something else by now.
    */
-  setVisitRating(entryId: string, stars: number | null, target: VisitTarget): Promise<void>;
+  setVisitRating(
+    entryId: string,
+    stars: number | null,
+    target: VisitTarget,
+    /** Spec 0098, REQ-002: with the stars in the same transaction; empty clears. */
+    comment?: string,
+  ): Promise<void>;
   /**
    * Spec 0098, REQ-001: the comment beside the caller's own stars of one plan entry; null clears
    * it. `no_rating` without her stars.
@@ -570,6 +576,8 @@ export interface Transport {
     entryId: string,
     stars: number,
     target: VisitTarget,
+    /** Spec 0098, REQ-002: with the stars in the same transaction. */
+    comment?: string,
   ): Promise<void>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;

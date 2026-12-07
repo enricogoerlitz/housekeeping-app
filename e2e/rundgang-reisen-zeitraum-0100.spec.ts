@@ -137,6 +137,21 @@ test('AC-004: a month tapped in a chosen year becomes the only choice', async ({
   await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`März ${YEAR}`));
 });
 
+test('AC-007: all months of a year tick the year; tapping it then chooses none of it', async ({
+  page,
+}) => {
+  await openTrips(page, `?zeitraum=${MARCH}`);
+  await tid(page, 'trips-period').click();
+  const year = tid(page, `trips-period-year-${YEAR}-open`);
+  await expect(year).toHaveAttribute('aria-checked', 'false');
+  await tid(page, `trips-period-month-${YEAR}-08`).click();
+  await expect(year).toHaveAttribute('aria-checked', 'true');
+  await year.click();
+  await expect(year).toHaveAttribute('aria-checked', 'false');
+  await expect(tid(page, `trips-period-month-${MARCH}`)).toHaveAttribute('aria-checked', 'false');
+  await expect(tid(page, 'trips-period-alle')).toHaveAttribute('aria-checked', 'true');
+});
+
 test('AC-005: invalid parts of the address are dropped', async ({ page }) => {
   await openTrips(page, `?zeitraum=${YEAR},xyz`);
   await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`^${YEAR}$`));

@@ -37,6 +37,7 @@ import {
   Text,
   toast,
   useCheckWindow,
+  useHover,
   useTheme,
 } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
@@ -281,7 +282,7 @@ function withoutKey(values: Record<string, number>, key: string): Record<string,
   return Object.fromEntries(Object.entries(values).filter(([id]) => id !== key));
 }
 
-/** A tap on the picture or the name opens the window (spec 0098, REQ-002). */
+/** The name as a button of its own: the keyboard's and screen reader's way to the window. */
 function OpenArea(props: {
   label: string;
   onPress: () => void;
@@ -320,6 +321,8 @@ function RecapRow(props: {
   onOpen: () => void;
 }) {
   const { item } = props;
+  const theme = useTheme();
+  const hover = useHover();
   const id = rowId(item);
   const badge =
     item.kind === 'trip'
@@ -332,80 +335,95 @@ function RecapRow(props: {
       : recapDayLabel(item.entry.date ?? props.today, props.today);
   const openLabel = `${item.title}: Sterne und Kommentar`;
   return (
-    <ListRow
-      testID={`recap-${id}`}
-      leading={
-        <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-picture`}>
-          {item.kind === 'trip' ? (
-            <Photo placeholderIcon="luggage" width={56} height={56} />
-          ) : (
-            <EntryPicture entry={item.entry} width={56} height={56} />
-          )}
-        </OpenArea>
-      }
-      title={
-        <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-open`}>
-          <Text variant="rowTitle" numberOfLines={2}>
-            {item.title}
-          </Text>
-        </OpenArea>
-      }
-      subtitle={
-        <View style={{ gap: 6, marginTop: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Badge label={badge.label} icon={badge.icon} testID={`recap-${id}-kind`} />
-            <Text variant="caption" color="muted" numberOfLines={1} testID={`recap-${id}-day`}>
-              {day}
-            </Text>
+    // Vorschau-Feedback 07.12.: the whole card opens the window; the stars, "Passt so" and "Nicht
+    // gemacht" keep their own taps. The name stays the button for keyboard and screen reader.
+    <Pressable
+      accessible={false}
+      onPress={props.onOpen}
+      testID={`recap-${id}-card`}
+      style={(state) => [
+        { borderRadius: theme.shape.radius.control },
+        hover((state as { hovered?: boolean }).hovered)
+          ? { backgroundColor: theme.colors.surfaceSunken }
+          : null,
+        { opacity: state.pressed ? 0.85 : 1 },
+      ]}
+    >
+      <ListRow
+        testID={`recap-${id}`}
+        leading={
+          <View testID={`recap-${id}-picture`}>
+            {item.kind === 'trip' ? (
+              <Photo placeholderIcon="luggage" width={56} height={56} />
+            ) : (
+              <EntryPicture entry={item.entry} width={56} height={56} />
+            )}
           </View>
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              columnGap: 8,
-            }}
-          >
-            <Stars
-              value={props.stars}
-              onChange={props.onStars}
-              disabled={props.disabled}
-              hint={props.hint}
-              label={`Deine Bewertung für ${item.title}`}
-              size={STAR_SIZE}
-              testID={`recap-${id}-stars`}
-            />
-            {earlier && props.onKeep ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text variant="caption" color="muted" testID={`recap-${id}-earlier`}>
-                  {earlier}
-                </Text>
+        }
+        title={
+          <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-open`}>
+            <Text variant="rowTitle" numberOfLines={2}>
+              {item.title}
+            </Text>
+          </OpenArea>
+        }
+        subtitle={
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Badge label={badge.label} icon={badge.icon} testID={`recap-${id}-kind`} />
+              <Text variant="caption" color="muted" numberOfLines={1} testID={`recap-${id}-day`}>
+                {day}
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                columnGap: 8,
+              }}
+            >
+              <Stars
+                value={props.stars}
+                onChange={props.onStars}
+                disabled={props.disabled}
+                hint={props.hint}
+                label={`Deine Bewertung für ${item.title}`}
+                size={STAR_SIZE}
+                testID={`recap-${id}-stars`}
+              />
+              {earlier && props.onKeep ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text variant="caption" color="muted" testID={`recap-${id}-earlier`}>
+                    {earlier}
+                  </Text>
+                  <Button
+                    label="Passt so"
+                    variant="link"
+                    size="sm"
+                    disabled={props.disabled}
+                    hint={props.hint}
+                    onPress={props.onKeep}
+                    testID={`recap-${id}-keep`}
+                  />
+                </View>
+              ) : null}
+              {props.onNotDone ? (
                 <Button
-                  label="Passt so"
+                  label="Nicht gemacht"
                   variant="link"
                   size="sm"
                   disabled={props.disabled}
                   hint={props.hint}
-                  onPress={props.onKeep}
-                  testID={`recap-${id}-keep`}
+                  onPress={props.onNotDone}
+                  testID={`recap-${id}-not-done`}
                 />
-              </View>
-            ) : null}
-            {props.onNotDone ? (
-              <Button
-                label="Nicht gemacht"
-                variant="link"
-                size="sm"
-                disabled={props.disabled}
-                hint={props.hint}
-                onPress={props.onNotDone}
-                testID={`recap-${id}-not-done`}
-              />
-            ) : null}
+              ) : null}
+            </View>
           </View>
-        </View>
-      }
-    />
+        }
+      />
+    </Pressable>
   );
 }

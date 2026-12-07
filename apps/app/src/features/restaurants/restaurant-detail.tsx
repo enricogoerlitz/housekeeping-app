@@ -289,6 +289,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
             item={restaurant}
             kind="restaurant"
             onComments={jumpToComments}
+            onRatings={jumpToVisits}
             testID="restaurant-average"
           />
           {/* "Du" with the own half stars, the others only to look at (spec 0008, E15, AC-041). */}

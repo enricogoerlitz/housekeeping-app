@@ -74,7 +74,11 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     // AC-006, AC-007: a tap on "Mario" opens stars and comment; "Speichern" stays grey without
     // stars, then rates and comments in one go and the entry leaves the stack.
     await expect(tid(page, `recap-${visited}`)).toBeVisible(SYNC);
-    await tid(page, `recap-${visited}-open`).click();
+    // Vorschau-Feedback 07.12.: the free space of the card opens the window too.
+    const card = tid(page, `recap-${visited}-card`);
+    const box = await card.boundingBox();
+    if (!box) throw new Error('card');
+    await page.mouse.click(box.x + box.width - 12, box.y + 12);
     await expect(tid(page, 'recap-sheet')).toBeVisible();
     await expect(tid(page, 'recap-sheet-save')).toHaveAttribute('aria-disabled', 'true');
     await tid(page, 'recap-sheet-stars-4').click();
@@ -98,6 +102,10 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
       'Super',
       SYNC,
     );
+
+    // Vorschau-Feedback 07.12.: a tap on the average brings the visits into view.
+    await tid(page, 'restaurant-average-jump').click();
+    await expect(tid(page, 'restaurant-history')).toBeInViewport();
 
     // AC-002: without own stars there is no "Kommentar".
     await page.goto(`/rezept/${lasagne}`);

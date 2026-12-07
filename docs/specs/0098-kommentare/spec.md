@@ -82,6 +82,18 @@ nichts. Offline: offline vollständig.
 - AC-014: Angenommen „Lasagne“ mit drei Kommentaren · Dann steht oben „3“ mit Sprechblase Und ein Tipp
   bringt „Kommentare“ ins Bild
 
+### Nachtrag Vorschau-Feedback 07.12.
+
+- AC-015: Angenommen „Wie war’s?“ · Wenn ich auf eine freie Stelle der Karte tippe (nicht Sterne,
+  „Passt so“, „Nicht gemacht“) · Dann geht das Fenster mit Sternen und Kommentar auf
+- AC-016: Angenommen Sterne und Kommentar im Fenster · Wenn der Server ablehnt · Dann bleiben weder
+  Sterne noch Kommentar (ein Aufruf, eine Transaktion: `rate_visit_with_comment`,
+  `rate_occurrence_with_comment`)
+- AC-017: Angenommen mehrere Kommentare am Item · Dann stehen sie mit Abstand und einer feinen Linie
+  getrennt
+- AC-018: Angenommen die Gesamtbewertung oben („★ 4,0 · 2 Bewertungen“) · Wenn ich darauf tippe ·
+  Dann kommen „Gekocht“ bzw. „Besuche“ mit den Sternen ins Bild
+
 ## Entscheidungen
 
 1. Besuchskommentar als Spalte `comment` an `visit_ratings` (gehört zur Bewertung, geht mit ihr);
@@ -120,6 +132,10 @@ Haushalt oder beim Austritt des Mitglieds (Autor wird leer, Text bleibt – wie 
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis
+
+- Nachtrag 07.12. (AC-015–018): Backend-Test „eine Transaktion“ erst rot, dann grün; pgTAP
+  `item_comments.test.sql` (44) grün; e2e `rundgang-kommentare-0098`, `-reisen-bewerten-0099` einzeln
+  grün.
 
 Aufgaben 2–4 (07.12.2026, Branch `feat/0098-0099-ui`):
 

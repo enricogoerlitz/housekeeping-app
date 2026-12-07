@@ -4,7 +4,7 @@
 -- out, someone else's comment, no rating, too long, control characters.
 begin;
 \ir _helpers.psql
-select plan(39);
+select plan(44);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -62,6 +62,18 @@ select lives_ok(format('select public.set_visit_rating(%L, null, %L, %L)', tests
   'AC-003: taking the stars back …');
 select is((select count(*)::int from public.visit_ratings where entry_id = tests.fx('entry')), 0,
   'AC-003: … takes the comment along');
+
+select throws_ok(format('select public.rate_visit_with_comment(%L, %L, %L, %L, %L)', tests.fx('entry'), 5,
+  'recipe', tests.fx('lasagne'), repeat('a', 1001)), '23514', null,
+  'REQ-002: stars with a comment too long are refused together …');
+select is((select count(*)::int from public.visit_ratings where entry_id = tests.fx('entry')), 0,
+  'REQ-002: … nothing stays (one transaction)');
+select lives_ok(format('select public.rate_visit_with_comment(%L, %L, %L, %L, %L)', tests.fx('entry'), 4.5,
+  'recipe', tests.fx('lasagne'), 'Super'), 'AC-006: ★ 4,5 and "Super" in one call');
+select is((select comment from public.visit_ratings where entry_id = tests.fx('entry') and member_id = tests.fx('enrico')),
+  'Super', 'AC-006: … both stored');
+select lives_ok(format('select public.set_visit_rating(%L, null, %L, %L)', tests.fx('entry'), 'recipe', tests.fx('lasagne')),
+  'REQ-002: taken back again');
 
 select tests.authenticate_as(tests.fx('nadja'));
 select throws_ok(format('select public.set_visit_comment(%L, %L)', tests.fx('entry'), 'Ohne Sterne'),

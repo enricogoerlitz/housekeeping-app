@@ -15,7 +15,6 @@ import {
 
 import { sendable } from './changes';
 import { adoptOccurrence } from './commands-activity-series';
-import { setVisitComment } from './commands-comments';
 import { updatePlanEntry } from './commands-plan';
 import { INVALID_STARS } from './commands-restaurants';
 import { commit, getData, getState, nowISO, snapshot, updateData } from './store';
@@ -86,12 +85,34 @@ export function rateVisitWithComment(
 ): () => void {
   const check = checkComment(comment, VISIT_COMMENT_MAX);
   if (!check.ok) throw new Error(check.error);
-  const rated = rateOne(entry, stars);
-  if (check.value !== undefined) setVisitComment({ id: rated.entryId }, check.value);
-  return rated.undo;
+  return rateOne(entry, stars, check.value).undo;
 }
 
-function rateOne(entry: MealPlanEntry, stars: number | null): { undo: () => void; entryId: Id } {
+/** Shows the own comment of a visit; undefined removes it. */
+function applyVisitComment(entryId: Id, comment: string | undefined): void {
+  const me = getState().currentMemberId;
+  updateData((data) => ({
+    ...data,
+    planEntries: data.planEntries.map((candidate) => {
+      if (candidate.id !== entryId) return candidate;
+      const { [me]: _old, ...others } = candidate.comments ?? {};
+      return {
+        ...candidate,
+        comments: comment === undefined ? others : { ...others, [me]: comment },
+      };
+    }),
+  }));
+}
+
+/**
+ * The stars of one visit, and with `comment` (spec 0098, REQ-002) the comment in the same call, so
+ * both are one transaction on the server.
+ */
+function rateOne(
+  entry: MealPlanEntry,
+  stars: number | null,
+  comment?: string,
+): { undo: () => void; entryId: Id } {
   const { currentMemberId: me, today } = getState();
   if (stars !== null) {
     if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
@@ -111,12 +132,14 @@ function rateOne(entry: MealPlanEntry, stars: number | null): { undo: () => void
             result,
             stars,
             target,
+            ...(comment === undefined ? [] : [comment]),
           ),
         rejectedMessage,
       },
       () => {
         const id = adoptOccurrence(seriesId, on);
         applyVisitRating(id, stars);
+        if (comment !== undefined) applyVisitComment(id, comment);
         return id;
       },
     );
@@ -133,11 +156,17 @@ function rateOne(entry: MealPlanEntry, stars: number | null): { undo: () => void
   commit(
     {
       path: 'rpc',
-      send: (transport) => transport.setVisitRating(entry.id, stars, target),
+      send: (transport) =>
+        comment === undefined
+          ? transport.setVisitRating(entry.id, stars, target)
+          : transport.setVisitRating(entry.id, stars, target, comment),
       inverse: (transport) => transport.setVisitRating(entry.id, previous, target),
       rejectedMessage,
     },
-    () => applyVisitRating(entry.id, stars),
+    () => {
+      applyVisitRating(entry.id, stars);
+      if (comment !== undefined) applyVisitComment(entry.id, comment);
+    },
   );
   return {
     undo: () => {
