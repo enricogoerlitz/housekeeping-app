@@ -54,6 +54,8 @@ interface Parse {
   streaming: boolean;
   /** The footnotes' texts by their id ("1" of "[^1]"), in the order they were written. */
   notes: Map<string, string>;
+  /** A single line break stays one, as typed (spec 0096, REQ-003: a Notiz). */
+  breaks: boolean;
 }
 
 /** Lists and quotes nest this deep; what lies deeper is shown as its text. */
@@ -310,8 +312,10 @@ function readNotes(raw: string, parse: Parse): boolean {
   return true;
 }
 
-const lex = (text: string) => new AnswerLexer({ gfm: true }).lex(text);
-const lexInline = (text: string) => new AnswerLexer({ gfm: true }).inlineTokens(text);
+const lex = (text: string, parse: Parse) =>
+  new AnswerLexer({ gfm: true, breaks: parse.breaks }).lex(text);
+const lexInline = (text: string, parse: Parse) =>
+  new AnswerLexer({ gfm: true, breaks: parse.breaks }).inlineTokens(text);
 
 const DETAILS = /^[ \t]*<details>/;
 const DETAILS_TAG = /<(\/?)details>/g;
@@ -352,15 +356,15 @@ function detailsAt(
   const growing = !summary && !end && /^\s*<summary>/.test(inner);
   const head = summary?.[1] ?? (growing ? inner.replace(/^\s*<summary>/, '') : '');
   const body = summary ? inner.slice(summary[0].length) : growing ? '' : inner;
-  const title = addInline([], lexInline(head.trim()), {}, parse);
+  const title = addInline([], lexInline(head.trim(), parse), {}, parse);
   return {
     block: {
       kind: 'details',
       summary: title.length > 0 ? title : [{ text: 'Details' }],
-      blocks: blocksOf(lex(body), depth + 1, parse),
+      blocks: blocksOf(lex(body, parse), depth + 1, parse),
     },
     used: end?.used ?? tokens.length - at,
-    rest: end && raw.slice(end.after).trim() !== '' ? lex(raw.slice(end.after)) : [],
+    rest: end && raw.slice(end.after).trim() !== '' ? lex(raw.slice(end.after), parse) : [],
   };
 }
 
@@ -500,7 +504,7 @@ function notesBlock(parse: Parse, numbers: Map<string, number>): AnswerBlock {
   const notes: AnswerNote[] = [];
   for (const [id, number] of numbers) {
     const text = parse.notes.get(id);
-    if (text) notes.push({ number, spans: addInline([], lexInline(text), {}, parse) });
+    if (text) notes.push({ number, spans: addInline([], lexInline(text, parse), {}, parse) });
   }
   return { kind: 'notes', notes };
 }
@@ -509,14 +513,18 @@ function notesBlock(parse: Parse, numbers: Map<string, number>): AnswerBlock {
  * The answer as blocks for the app's components. `streaming`: the text still grows, so a half
  * written mark at its end is closed or held back instead of shown (AC-048).
  */
-export function answerBlocks(text: string, streaming = false): AnswerBlock[] {
+export function answerBlocks(
+  text: string,
+  streaming = false,
+  options: { breaks?: boolean } = {},
+): AnswerBlock[] {
   // "•" is no Markdown bullet, but the agent writes it.
   const source = (streaming ? closeOpenEnd(text) : text).replace(/^(\s*)•\s+/gm, '$1- ');
   const asText: AnswerBlock[] = [{ kind: 'paragraph', spans: [{ text }] }];
   if (ENDLESS_NESTING.test(source)) return asText;
   try {
-    const parse: Parse = { streaming, notes: new Map() };
-    const blocks = blocksOf(lex(source), 0, parse);
+    const parse: Parse = { streaming, notes: new Map(), breaks: options.breaks ?? false };
+    const blocks = blocksOf(lex(source, parse), 0, parse);
     if (parse.notes.size === 0 && !(streaming && source.includes('[^'))) return blocks;
     const numbers = new Map<string, number>();
     numberNotes(blocks, parse, numbers);

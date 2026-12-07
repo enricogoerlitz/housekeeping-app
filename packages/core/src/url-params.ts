@@ -23,6 +23,7 @@ import {
   type RestaurantListFilter,
   type RestaurantListSort,
 } from './restaurant-list';
+import { parseTripPeriods, tripPeriodsParam } from './trip-list';
 import type { Course, Id, ISODate, RecipeKind } from './types';
 
 // Spec 0019 "Zustand in der Adresse" (REQ-018): every parameter of every page, with its values,
@@ -306,8 +307,11 @@ export const PAGE_PARAMS = {
   reisen: {
     reise: one(Uuid),
     fenster: one(oneOf(['neu-reise'])),
-    // Spec 0030, REQ-003: the filter "Zeitraum", a year or a month of the start.
-    zeitraum: one(z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/)),
+    // Spec 0100, REQ-001: the filter "Zeitraum", years and months of the start ("2025,2026-03");
+    // invalid parts are dropped, nothing valid is no filter.
+    zeitraum: one(
+      Text.transform((value) => tripPeriodsParam(parseTripPeriods(value))).pipe(z.string()),
+    ),
     von: Von,
   },
   verwalten: {},

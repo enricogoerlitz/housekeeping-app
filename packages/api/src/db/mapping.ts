@@ -41,7 +41,11 @@
 //   `Household.timeZone`, read only: the rows never write it back.
 // - Spec 0079: the stars of a plan entry (`visit_ratings`) fold into `MealPlanEntry.ratings`
 //   (none = undefined); `from_entry_id` of a rating row is `ratedFrom` of that member. Both are
-//   written only through their RPCs.
+//   written only through their RPCs. Spec 0098: their `comment` is `MealPlanEntry.comments` (none
+//   = undefined), written only through set_visit_comment.
+// - Spec 0099: the stars and comments of a trip (`trip_ratings`) fold into `Trip.ratings` and
+//   `Trip.comments` (none = undefined), written only through set_trip_rating.
+// - Spec 0098: `item_comments` keep creation order; a removed author (`author_id` null) is ''.
 // - Spec 0041: a symbol outside ACTIVITY_ICONS (the database refuses it) reads as none; a kind
 //   without a valid one as the default. A rule the database would refuse makes its series
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
@@ -64,6 +68,7 @@ import {
   type CollectionRecipe,
   type FeedbackEntry,
   type Household,
+  type ItemComment,
   type MealPlanEntry,
   type Member,
   type NotificationSettings,
@@ -73,6 +78,7 @@ import {
   type PackingListBag,
   type Recipe,
   type AiChat,
+  type SavedPrompt,
   type RecurringItem,
   type SelectionItem,
   type RecurringRule,
@@ -179,6 +185,7 @@ function ratingRows(
   ratings: Record<string, number>,
   ratedAt: Record<string, string> | undefined,
   ratedFrom: Record<string, string> | undefined,
+  comments?: Record<string, string>,
 ): Row[] {
   return Object.entries(ratings).map(([memberId, stars]) => {
     const at = ratedAt?.[memberId];
@@ -189,9 +196,18 @@ function ratingRows(
       member_id: memberId,
       stars,
       ...(ratedFrom?.[memberId] ? { from_entry_id: ratedFrom[memberId] } : {}),
+      ...(comments ? { comment: comments[memberId] ?? null } : {}),
       ...(at ? { updated_at: at } : {}),
     };
   });
+}
+
+/** Spec 0098, 0099: the comment per member of rating rows; undefined without any. */
+function commentsOf(ratings: Row[]): Record<string, string> | undefined {
+  const entries = ratings.flatMap((rating) =>
+    typeof rating.comment === 'string' ? [[String(rating.member_id), rating.comment]] : [],
+  );
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
 /** The stars per member of rating rows. */
@@ -430,7 +446,21 @@ const planRow = (householdId: string, entry: MealPlanEntry) =>
       entry.ratings ?? {},
       undefined,
       undefined,
+      entry.comments ?? {},
     ),
+  }));
+
+const itemCommentRow = (householdId: string, comment: ItemComment) =>
+  single('item_comments', householdId, comment, () => ({
+    id: comment.id,
+    household_id: householdId,
+    recipe_id: comment.recipeId ?? null,
+    restaurant_id: comment.restaurantId ?? null,
+    activity_id: comment.activityId ?? null,
+    author_id: comment.authorId || null,
+    text: comment.text,
+    ...(comment.createdAt ? { created_at: comment.createdAt } : {}),
+    ...(comment.updatedAt ? { updated_at: comment.updatedAt } : {}),
   }));
 
 const planEntryRow = (householdId: string, entry: MealPlanEntry) =>
@@ -455,6 +485,7 @@ const planEntryRow = (householdId: string, entry: MealPlanEntry) =>
     sort: entry.sort,
     not_done: entry.notDone ?? false,
     starts_at: entry.startsAt === undefined ? null : toDbTime(entry.startsAt),
+    ends_at: entry.endsAt === undefined ? null : toDbTime(entry.endsAt),
     reminder_day_offset: entry.reminder?.offsetDays ?? null,
     reminder_at: entry.reminder ? toDbTime(entry.reminder.at) : null,
     reminder_text: entry.reminder?.text ?? null,
@@ -481,6 +512,7 @@ const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
     ends_on: series.endsOn ?? null,
     slot_id: series.slotId,
     starts_at: series.startsAt === undefined ? null : toDbTime(series.startsAt),
+    ends_at: series.endsAt === undefined ? null : toDbTime(series.endsAt),
     note: series.note ?? null,
     eater_ids: series.eaterIds,
     guests: series.guests,
@@ -498,6 +530,7 @@ const seriesExceptionRow = (householdId: string, exception: ActivitySeriesExcept
     moved_to: exception.movedTo ?? null,
     slot_id: exception.slotId ?? null,
     starts_at: exception.startsAt === undefined ? null : toDbTime(exception.startsAt),
+    ends_at: exception.endsAt === undefined ? null : toDbTime(exception.endsAt),
   }));
 
 const selectionItemRow = (householdId: string, item: SelectionItem) =>
@@ -536,6 +569,17 @@ const aiChatRow = (householdId: string, chat: AiChat) =>
     response_ids: [...chat.responseIds],
     created_at: chat.createdAt,
     updated_at: chat.updatedAt,
+  }));
+
+// Spec 0101: a removed author (author_id null) is '' in the domain, like feedback.
+const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
+  single('saved_prompts', householdId, prompt, () => ({
+    id: prompt.id,
+    household_id: householdId,
+    title: prompt.title,
+    prompt: prompt.prompt,
+    author_id: prompt.authorId || null,
+    ...(prompt.createdAt ? { created_at: prompt.createdAt } : {}),
   }));
 
 const collectionRecipeRow = (householdId: string, row: CollectionRecipe) =>
@@ -612,6 +656,15 @@ function tripRows(householdId: string, trip: Trip): HouseholdRows {
           trip_id: trip.id,
           member_id: member.memberId,
         }) satisfies Cached<'trip_members'>,
+    ),
+    trip_ratings: ratingRows(
+      householdId,
+      'trip_id',
+      trip.id,
+      trip.ratings ?? {},
+      undefined,
+      undefined,
+      trip.comments ?? {},
     ),
   }));
 }
@@ -715,10 +768,12 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.activitySeries.map((series) => activitySeriesRow(householdId, series)),
     ...data.activitySeriesExceptions.map((exception) => seriesExceptionRow(householdId, exception)),
     ...data.planEntries.map((entry) => planRow(householdId, entry)),
+    ...data.itemComments.map((comment) => itemCommentRow(householdId, comment)),
     ...data.items.map((item) => itemRows(householdId, item)),
     ...data.recurringItems.map((item) => recurringItemRow(householdId, item)),
     ...data.aiChats.map((chat) => aiChatRow(householdId, chat)),
     ...data.selectionItems.map((item) => selectionItemRow(householdId, item)),
+    ...data.savedPrompts.map((prompt) => savedPromptRow(householdId, prompt)),
     ...data.chores.map((chore) => choreRow(householdId, chore)),
     ...data.choreEvents.map((event) => choreEventRow(householdId, event)),
     ...data.trips.map((trip) => tripRows(householdId, trip)),
@@ -752,6 +807,8 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     activity_series_exceptions: [],
     meal_plan_entries: [],
     visit_ratings: [],
+    // Spec 0098: after recipes, restaurants, activities (foreign keys).
+    item_comments: [],
     shopping_items: [],
     shopping_contributions: [],
     // After articles (foreign key), spec 0060.
@@ -759,10 +816,13 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     // Spec 0066.
     ai_chats: [],
     selection_items: [],
+    // Spec 0101.
+    saved_prompts: [],
     chores: [],
     chore_events: [],
     trips: [],
     trip_members: [],
+    trip_ratings: [],
     // Parents before children: the seed inserts in this order (seed-sql.ts).
     packing_bags: [],
     packing_bag_items: [],
@@ -980,6 +1040,7 @@ function toActivitySeries(row: Row): ActivitySeries | undefined {
     endsOn: opt(r.ends_on),
     slotId: r.slot_id,
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
     note: opt(r.note),
     eaterIds: r.eater_ids ?? [],
     guests: r.guests ?? 0,
@@ -1000,6 +1061,17 @@ function toAiChat(row: Row): AiChat | undefined {
     createdAt: r.created_at ?? '',
     updatedAt: r.updated_at ?? r.created_at ?? '',
     responseIds: Array.isArray(r.response_ids) ? r.response_ids.map(String) : [],
+  };
+}
+
+function toSavedPrompt(row: Row): SavedPrompt {
+  const r = row as Cached<'saved_prompts'>;
+  return {
+    id: r.id,
+    title: r.title ?? '',
+    prompt: r.prompt ?? '',
+    authorId: r.author_id ?? '',
+    createdAt: r.created_at ?? '',
   };
 }
 
@@ -1048,6 +1120,7 @@ function toSeriesException(row: Row): ActivitySeriesException {
     movedTo: opt(r.moved_to),
     slotId: opt(r.slot_id),
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
   };
 }
 
@@ -1152,8 +1225,10 @@ function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
     sort: r.sort ?? 0,
     notDone: r.not_done ? true : undefined,
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
     reminder: toReminder(r),
     ratings: ratings.length === 0 ? undefined : starsOf(ratings),
+    comments: commentsOf(ratings),
   };
 }
 
@@ -1223,7 +1298,7 @@ function toChoreEvent(row: Row): ChoreEvent {
   };
 }
 
-function toTrip(row: Row, members: Row[]): Trip {
+function toTrip(row: Row, members: Row[], ratings: Row[]): Trip {
   const r = row as Cached<'trips'>;
   return {
     id: r.id,
@@ -1234,6 +1309,22 @@ function toTrip(row: Row, members: Row[]): Trip {
     ...(r.draft === true ? { draft: true } : {}),
     // Undefined is a Reise, the default (spec 0080, REQ-001).
     ...(r.kind === 'holiday' ? { kind: 'holiday' as const } : {}),
+    ...(ratings.length === 0 ? {} : { ratings: starsOf(ratings) }),
+    ...(commentsOf(ratings) ? { comments: commentsOf(ratings) } : {}),
+  };
+}
+
+function toItemComment(row: Row): ItemComment {
+  const r = row as Cached<'item_comments'>;
+  return {
+    id: r.id,
+    recipeId: opt(r.recipe_id),
+    restaurantId: opt(r.restaurant_id),
+    activityId: opt(r.activity_id),
+    authorId: r.author_id ?? '',
+    text: r.text ?? '',
+    createdAt: r.created_at ?? '',
+    updatedAt: r.updated_at ?? r.created_at ?? '',
   };
 }
 
@@ -1419,9 +1510,13 @@ export function rowsToHousehold(
   });
 
   const tripMembers = groupBy(rowsOfTable(tables, 'trip_members', 'created'), 'trip_id');
+  const tripRatings = groupBy(rowsOfTable(tables, 'trip_ratings', 'created'), 'trip_id');
   const trips = rowsOfTable(tables, 'trips', 'created').map((row) => {
     const rowMembers = tripMembers.get(row.id) ?? [];
-    return cached(row, rowMembers, () => toTrip(row, rowMembers));
+    const rowRatings = tripRatings.get(row.id) ?? [];
+    return cached(row, [...rowMembers, null, ...rowRatings], () =>
+      toTrip(row, rowMembers, rowRatings),
+    );
   });
 
   const ownSettings = Object.values(tables.notification_settings ?? {}).find(
@@ -1465,6 +1560,10 @@ export function rowsToHousehold(
       }),
     ),
     items: reuse(previous?.items, items),
+    itemComments: reuse(
+      previous?.itemComments,
+      plain(tables, 'item_comments', 'created', toItemComment),
+    ),
     recurringItems: reuse(
       previous?.recurringItems,
       rowsOfTable(tables, 'recurring_items', 'created').flatMap(
@@ -1482,6 +1581,10 @@ export function rowsToHousehold(
       rowsOfTable(tables, 'selection_items', 'created').flatMap(
         (row) => cached(row, [], () => toSelectionItem(row)) ?? [],
       ),
+    ),
+    savedPrompts: reuse(
+      previous?.savedPrompts,
+      plain(tables, 'saved_prompts', 'created', toSavedPrompt),
     ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(

@@ -14,7 +14,7 @@ function scrollsItself(target: Element | null): boolean {
 /**
  * The wheel over the free margin beside a page's column scrolls the page (spec 0074, AC-006): on
  * wide screens the list is narrower than the window, and the browser would scroll nothing there.
- * Over the list itself, or any other area that scrolls (a window, a panel), nothing changes.
+ * Over the list itself, any other area that scrolls (a panel), or an open window, nothing changes.
  * Web only; returns the uninstall.
  */
 export function installMarginWheel(): () => void {
@@ -22,6 +22,9 @@ export function installMarginWheel(): () => void {
   const onWheel = (event: WheelEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.deltaY === 0) return;
     const target = event.target instanceof Element ? event.target : null;
+    // A window (react-native-web marks every Modal `aria-modal`) covers the page: the wheel on it
+    // or its scrim never scrolls the page behind (spec 0101, review 07.12.).
+    if (target?.closest('[aria-modal="true"]')) return;
     const nodes = shownScrollNodes().filter(
       (node): node is HTMLElement => node instanceof HTMLElement,
     );

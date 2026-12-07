@@ -859,9 +859,10 @@ export async function rpc<T>(token: string, fn: string, args: Record<string, unk
     token,
     body: args,
   });
-  if (!response.ok)
-    throw new Error(`rpc ${fn} failed: ${response.status} ${await response.text()}`);
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (!response.ok) throw new Error(`rpc ${fn} failed: ${response.status} ${text}`);
+  // A function returning void answers with an empty body (204).
+  return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
 /** A small starter: one area and the articles the two-device cases use. */
@@ -991,6 +992,15 @@ export function deleteAiChatRow(id: string): void {
  */
 export function forgetAiChatDeletions(householdId: string): void {
   sql(`delete from private.ai_chat_deletions where household_id = ${literal(householdId)};`);
+}
+
+/**
+ * Forgets what a member acknowledged in "Mitteilungen" of a household (spec 0013 keeps it on the
+ * server), so a test that acknowledges leaves the bell as it found it.
+ */
+export function forgetAcknowledgedNotices(memberId: string, householdId: string): void {
+  sql(`update public.notification_settings set acknowledged_notices = '{}'
+       where member_id = ${literal(memberId)} and household_id = ${literal(householdId)};`);
 }
 
 /** Deletes an account as postgres (profile and memberships go with it). */

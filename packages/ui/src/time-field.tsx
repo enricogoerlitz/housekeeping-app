@@ -34,8 +34,70 @@ export interface TimeFieldProps {
   hint?: string;
   /** Greyed out, e.g. offline; the reason goes into `hint`. */
   disabled?: boolean;
+  /**
+   * "bis" beside the time (spec 0096, REQ-001): its own selects after the word "bis", always
+   * optional, `${testID}-until-hour`, `-until-minute`, ✕ `-until-clear`. With it every select is
+   * the compact one (REQ-002).
+   */
+  until?: {
+    value: string | undefined;
+    onChange: (time: string | undefined) => void;
+    clearLabel: string;
+  };
   /** The field; the selects are `${testID}-hour` and `${testID}-minute`, ✕ `${testID}-clear`. */
   testID?: string;
+}
+
+/** Hour, ":", minute and ✕ of one time. */
+function TimeSelects(props: {
+  name: string;
+  hourLabel: string;
+  minuteLabel: string;
+  value: string | undefined;
+  onChange: (time: string | undefined) => void;
+  optional: boolean;
+  editable: boolean;
+  clearLabel: string;
+  compact: boolean;
+  id: (part: string) => string | undefined;
+}) {
+  const parts = timeFieldParts(props.value);
+  const hasHour = parts.hour !== '';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <TimeSelect
+        accessibilityLabel={timeSelectLabel(props.name, props.hourLabel)}
+        options={hourOptions(props.optional || !hasHour)}
+        value={parts.hour}
+        onChange={(hour) => props.onChange(timeWithHour(props.value, hour))}
+        disabled={!props.editable}
+        compact={props.compact}
+        testID={props.id('hour')}
+      />
+      <Text color="muted">:</Text>
+      <TimeSelect
+        accessibilityLabel={timeSelectLabel(props.name, props.minuteLabel)}
+        options={minuteOptions(!hasHour)}
+        value={parts.minute}
+        onChange={(minute) => props.onChange(timeWithMinute(props.value, minute))}
+        disabled={!props.editable || !hasHour}
+        compact={props.compact}
+        testID={props.id('minute')}
+      />
+      {timeFieldShowsClear({
+        value: props.value,
+        optional: props.optional,
+        editable: props.editable,
+      }) ? (
+        <IconButton
+          icon="x"
+          label={props.clearLabel}
+          onPress={() => props.onChange(undefined)}
+          testID={props.id('clear')}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 /**
@@ -45,38 +107,50 @@ export interface TimeFieldProps {
 export function TimeField(props: TimeFieldProps) {
   const editable = !props.disabled;
   const optional = props.optional ?? false;
-  const parts = timeFieldParts(props.value);
-  const hasHour = parts.hour !== '';
   const name = props.accessibilityName ?? props.label;
   const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
+  const until = props.until;
+  const compact = until !== undefined;
   return (
     <View style={{ gap: 6 }} testID={props.testID}>
       <Text variant="smallStrong">{props.label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <TimeSelect
-          accessibilityLabel={timeSelectLabel(name, props.hourLabel)}
-          options={hourOptions(optional || !hasHour)}
-          value={parts.hour}
-          onChange={(hour) => props.onChange(timeWithHour(props.value, hour))}
-          disabled={!editable}
-          testID={id('hour')}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 12,
+          rowGap: 6,
+        }}
+      >
+        <TimeSelects
+          name={name}
+          hourLabel={props.hourLabel}
+          minuteLabel={props.minuteLabel}
+          value={props.value}
+          onChange={props.onChange}
+          optional={optional}
+          editable={editable}
+          clearLabel={props.clearLabel ?? props.label}
+          compact={compact}
+          id={id}
         />
-        <Text color="muted">:</Text>
-        <TimeSelect
-          accessibilityLabel={timeSelectLabel(name, props.minuteLabel)}
-          options={minuteOptions(!hasHour)}
-          value={parts.minute}
-          onChange={(minute) => props.onChange(timeWithMinute(props.value, minute))}
-          disabled={!editable || !hasHour}
-          testID={id('minute')}
-        />
-        {timeFieldShowsClear({ value: props.value, optional, editable }) ? (
-          <IconButton
-            icon="x"
-            label={props.clearLabel ?? props.label}
-            onPress={() => props.onChange(undefined)}
-            testID={id('clear')}
-          />
+        {until ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text color="muted">bis</Text>
+            <TimeSelects
+              name="bis"
+              hourLabel={props.hourLabel}
+              minuteLabel={props.minuteLabel}
+              value={until.value}
+              onChange={until.onChange}
+              optional
+              editable={editable}
+              clearLabel={until.clearLabel}
+              compact
+              id={(part) => id(`until-${part}`)}
+            />
+          </View>
         ) : null}
       </View>
       {props.error ? (

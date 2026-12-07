@@ -133,6 +133,7 @@ export async function sendAgentMessage(
             ...(input.editBase ? { editBase: input.editBase } : {}),
             ...(input.regenerate ? { regenerate: true as const } : {}),
             full: true,
+            edits: true,
           },
           signal,
         );

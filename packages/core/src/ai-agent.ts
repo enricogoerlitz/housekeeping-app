@@ -9,6 +9,7 @@ import {
   deleteWished,
   isProposalTool,
   legacyProposal,
+  withoutFieldProblems,
   parseChangeArgs,
   parseChangeProposal,
   parseDraftArgs,
@@ -355,6 +356,11 @@ const ItemId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
  * (`legacyExtra`), because its schemas are strict.
  */
 const FullSchema = z.literal(true).optional();
+/**
+ * Spec 0103, decision 2: the app shows the fields to fix of a proposal (`problem`). Without it the
+ * function leaves them out, because an app from before spec 0103 reads the fields strictly.
+ */
+const EditsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -398,6 +404,7 @@ export const AgentSendRequestSchema = z
      */
     regenerate: z.literal(true).optional(),
     full: FullSchema,
+    edits: EditsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -433,6 +440,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
      */
     page: z.strictObject({ before: ItemId.optional() }).optional(),
     full: FullSchema,
+    edits: EditsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -915,6 +923,20 @@ export type AgentExtra = z.infer<typeof AgentExtraSchema>;
 /** Extras of one answer: ten recipe drafts and what stands beside them (spec 0075, REQ-017). */
 const MAX_EXTRAS = 40;
 const LEGACY_EXTRAS = 10;
+
+/**
+ * An extra as the app reads it: from before spec 0069 (`full`) the legacy one, from before spec
+ * 0103 (`edits`) without the fields to fix; undefined when nothing of it is left.
+ */
+export function extraForApp(
+  extra: AgentExtra,
+  app: { full?: boolean; edits?: boolean },
+): AgentExtra | undefined {
+  if (!app.full) return legacyExtra(extra);
+  if (app.edits || extra.kind !== 'proposal') return extra;
+  const proposal = withoutFieldProblems(extra.proposal);
+  return proposal && { ...extra, proposal };
+}
 
 /** An extra as an app from before spec 0069, REQ-006 reads it; undefined when it knows none of it. */
 export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
@@ -1421,6 +1443,8 @@ export function messagesFromItems(
     ids?: boolean;
     /** Spec 0069, REQ-006: see FullSchema. */
     full?: boolean;
+    /** Spec 0103: see EditsSchema. */
+    edits?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
@@ -1602,7 +1626,7 @@ export function messagesFromItems(
           else proposal.message.steps.splice(web, 0, step);
         }
         const made = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        const extra = made && !options.full ? legacyExtra(made) : made;
+        const extra = made && extraForApp(made, options);
         const limit = options.full ? MAX_EXTRAS : LEGACY_EXTRAS;
         if (extra && proposal.message.extras.length < limit) {
           addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });

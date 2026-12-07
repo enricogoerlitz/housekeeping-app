@@ -112,11 +112,24 @@ function roomAbove(block: AnswerBlock, before: AnswerBlock | undefined, tight: b
  * restaurants or activities opens it in the app; an https link opens the app's way — on the
  * iPhone's installed app iOS shows it in its in-app browser over the app.
  */
-export function AnswerText(props: { text: string; streaming: boolean; testID: string }) {
+export function AnswerText(props: {
+  text: string;
+  streaming: boolean;
+  testID: string;
+  /**
+   * Spec 0096, REQ-003: the Notiz of a calendar entry reads the same way, its single line breaks
+   * kept and its bold words never taken for the household's names.
+   */
+  note?: boolean;
+  /** In the small type of a tooltip (the Notiz on hover in the calendar, spec 0096). */
+  small?: boolean;
+}) {
   // A long answer grows many times a second: on a slow phone the text may lag, never the touch.
   const text = useDeferredValue(props.text);
   const streaming = useDeferredValue(props.streaming);
-  const blocks = answerBlocks(text, streaming);
+  const blocks = answerBlocks(text, streaming, { breaks: props.note });
+  const body: TextVariant = props.small ? 'small' : 'answer';
+  const strong: TextVariant = props.small ? 'smallStrong' : 'answerStrong';
   const theme = useTheme();
   const zoom = useTextZoom();
   const data = useAgentProposalData();
@@ -126,7 +139,9 @@ export function AnswerText(props: { text: string; streaming: boolean; testID: st
       spans={spans}
       strong={theme.type[strong]}
       named={named}
-      entityOf={(name) => (data && !streaming ? namedEntity(name.trim(), data) : undefined)}
+      entityOf={(name) =>
+        data && !streaming && !props.note ? namedEntity(name.trim(), data) : undefined
+      }
       onOpen={(target) => openEntry({ kind: target.kind, id: target.id })}
       testID={props.testID}
     />
@@ -136,12 +151,12 @@ export function AnswerText(props: { text: string; streaming: boolean; testID: st
     switch (block.kind) {
       case 'paragraph':
         return (
-          <Text variant="answer" selectable style={BREAK_ANYWHERE}>
-            {spansOf(block.spans, 'answerStrong')}
+          <Text variant={body} selectable style={BREAK_ANYWHERE}>
+            {spansOf(block.spans, strong)}
           </Text>
         );
       case 'heading': {
-        const variant = headingVariant(block.level);
+        const variant = props.small ? strong : headingVariant(block.level);
         return (
           <Text variant={variant} heading selectable style={BREAK_ANYWHERE}>
             {spansOf(block.spans, variant, true)}
@@ -154,7 +169,7 @@ export function AnswerText(props: { text: string; streaming: boolean; testID: st
             {block.items.map((item, at) => (
               <View key={at} style={{ flexDirection: 'row', gap: space.s }}>
                 <Text
-                  variant="answer"
+                  variant={body}
                   color={item.marker ? 'muted' : 'text'}
                   align={item.marker ? 'right' : 'center'}
                   style={{ minWidth: space.xl, fontVariant: ['tabular-nums'] }}

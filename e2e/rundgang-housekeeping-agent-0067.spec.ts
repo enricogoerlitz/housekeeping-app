@@ -206,6 +206,8 @@ test('AC-010, REQ-005: a .docx is refused, a PDF goes with the message', async (
   const attach = async (name: string, mimeType: string) => {
     const chooser = page.waitForEvent('filechooser');
     await tid(page, 'agent-attach').click();
+    // Spec 0101, REQ-001: "+" opens a menu; its first line is the picker.
+    await tid(page, 'agent-attach-files').click();
     await (await chooser).setFiles({ name, mimeType, buffer: Buffer.from('%PDF-1.4 test') });
   };
   await attach(

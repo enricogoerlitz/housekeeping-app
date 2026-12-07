@@ -432,22 +432,44 @@ export function createSupabaseTransport(
         p_recipe_id: recipeId,
         p_path: path,
       }),
-    setVisitRating: (entryId, stars, target) =>
-      nothing('set_visit_rating', {
-        entry_id: entryId,
-        stars,
-        kind: target.kind,
-        target_id: target.id,
-      }),
-    rateOccurrence: (householdId, ops, entryId, stars, target) =>
-      nothing('rate_occurrence', {
-        p_household_id: householdId,
-        p_ops: ops,
-        p_entry_id: entryId,
-        p_stars: stars,
-        p_kind: target.kind,
-        p_target_id: target.id,
-      }),
+    setVisitRating: (entryId, stars, target, comment) =>
+      comment === undefined || stars === null
+        ? nothing('set_visit_rating', {
+            entry_id: entryId,
+            stars,
+            kind: target.kind,
+            target_id: target.id,
+          })
+        : nothing('rate_visit_with_comment', {
+            entry_id: entryId,
+            stars,
+            kind: target.kind,
+            target_id: target.id,
+            comment,
+          }),
+    setVisitComment: (entryId, comment) =>
+      nothing('set_visit_comment', { entry_id: entryId, comment }),
+    setTripRating: (tripId, stars, comment) =>
+      nothing('set_trip_rating', { trip_id: tripId, stars, comment }),
+    rateOccurrence: (householdId, ops, entryId, stars, target, comment) =>
+      comment === undefined
+        ? nothing('rate_occurrence', {
+            p_household_id: householdId,
+            p_ops: ops,
+            p_entry_id: entryId,
+            p_stars: stars,
+            p_kind: target.kind,
+            p_target_id: target.id,
+          })
+        : nothing('rate_occurrence_with_comment', {
+            p_household_id: householdId,
+            p_ops: ops,
+            p_entry_id: entryId,
+            p_stars: stars,
+            p_kind: target.kind,
+            p_target_id: target.id,
+            p_comment: comment,
+          }),
     clearSelection: (householdId) =>
       parsed(z.number().int().min(0), 'clear_selection', { p_household_id: householdId }),
     addRecipePhoto: (householdId, recipeId, path) =>
@@ -553,6 +575,7 @@ export function createSupabaseTransport(
           handover: true,
           page: before ? { before } : {},
           full: true,
+          edits: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

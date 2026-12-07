@@ -75,6 +75,7 @@ import {
 } from '../ingredient-group-tree';
 import { GROUP_HINT, IngredientSheet } from '../ingredient-sheet';
 import { IngredientsPasteSheet } from '../ingredients-paste-sheet';
+import { ServingsStepper } from '../servings-stepper';
 
 import { CopyIngredientsSheet } from './copy-ingredients-sheet';
 import { RecipeSection } from './common';
@@ -84,7 +85,7 @@ import type { PageEditor } from './use-page-editor';
 
 type RowAction = 'edit' | 'article' | 'up' | 'down' | 'remove';
 type ReadAction = 'ingredient' | 'article' | 'remove';
-type GroupAction = 'group' | 'subgroup' | 'remove';
+type GroupAction = 'add' | 'group' | 'subgroup' | 'remove';
 type VariantAction = 'rename' | 'default' | 'remove';
 
 const ROW_LABELS: ReorderListLabels = {
@@ -93,6 +94,7 @@ const ROW_LABELS: ReorderListLabels = {
   down: (name) => `${name} nach unten`,
   move: (name) => `Platz von ${name} ändern`,
   position: (name, index, total) => `${name}, Position ${index + 1} von ${total}`,
+  open: (name) => `${name} bearbeiten`,
 };
 
 /**
@@ -102,7 +104,8 @@ const ROW_LABELS: ReorderListLabels = {
  * alle" and ⋯ "Zutat bearbeiten" (opens the edit mode with the row, spec 0037), "Artikel
  * bearbeiten", "Entfernen" per ingredient; "+ Zutat" and "Mehrere einfügen" save at once (spec
  * 0056, REQ-001, REQ-002; replaces spec 0037, AC-002). In the edit mode: the rows by variant and group
- * (Nachklick 27.11., N-01) with ≡, Menge, Artikel and ⋯, groups with a ⋯ of their own (spec 0077),
+ * (Nachklick 27.11., N-01) with ≡, Menge, Artikel and ⋯, a tap on a row opens it (spec 0095,
+ * REQ-007), groups with a ⋯ of their own (spec 0077; "Zutat hinzufügen", spec 0095),
  * "+ Zutat", "Mehrere einfügen", "Aus Rezept übernehmen" (REQ-003) and "+ Variante" (E9).
  */
 export function IngredientsSection(props: {
@@ -641,9 +644,13 @@ function IngredientsFields(props: {
                       return;
                     }
                     openKeyboardNow();
-                    setSheet({ kind: action, variantId: section.variantId, group });
+                    // Spec 0095, REQ-007: "Zutat anlegen" with this group (and variant) set.
+                    if (action === 'add')
+                      setSheet({ kind: 'row', group, variantId: section.variantId });
+                    else setSheet({ kind: action, variantId: section.variantId, group });
                   }}
                   options={[
+                    { value: 'add', label: 'Zutat hinzufügen' },
                     { value: 'group', label: 'Umbenennen' },
                     {
                       value: 'subgroup',
@@ -667,6 +674,12 @@ function IngredientsFields(props: {
                       subtitle: rowDetail(row),
                     }))}
                     onMove={(key, toIndex) => move(key, toIndex, keys)}
+                    // Spec 0095, REQ-007: a tap on the name opens "Zutat bearbeiten"; dragging
+                    // starts on the handle only, so letting go opens nothing (AC-015).
+                    onPress={(key) => {
+                      openKeyboardNow();
+                      setSheet({ kind: 'row', key });
+                    }}
                     labels={ROW_LABELS}
                     trailingMoves
                     trailing={(item, index) => (
@@ -943,35 +956,5 @@ function IngredientTitle(props: { ingredient: RecipeIngredient }) {
         </Row>
       ) : null}
     </View>
-  );
-}
-
-function ServingsStepper(props: { value: number; onChange: (value: number) => void }) {
-  return (
-    <Row gap={4}>
-      <IconButton
-        icon="minus"
-        label="Eine Portion weniger"
-        variant="soft"
-        size={36}
-        disabled={props.value <= 1}
-        onPress={() => props.onChange(props.value - 1)}
-        testID="servings-minus"
-      />
-      <Text variant="bodyStrong" align="center" style={{ minWidth: 28 }} testID="servings-value">
-        {props.value}
-      </Text>
-      <IconButton
-        icon="plus"
-        label="Eine Portion mehr"
-        variant="soft"
-        size={36}
-        onPress={() => props.onChange(props.value + 1)}
-        testID="servings-plus"
-      />
-      <Text variant="small" color="muted">
-        {props.value === 1 ? 'Portion' : 'Portionen'}
-      </Text>
-    </Row>
   );
 }

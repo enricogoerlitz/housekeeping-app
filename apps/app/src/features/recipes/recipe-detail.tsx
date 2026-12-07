@@ -27,15 +27,15 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
 import { FavoriteButton } from '@/features/shell/favorite-button';
-import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { VisitList } from '@/features/shell/visits';
+import { useVisitsJump, VisitList, type SectionRef } from '@/features/shell/visits';
+import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
@@ -192,6 +192,11 @@ function RecipeDetailBody(props: {
   // Spec 0071, REQ-006: a draft that is not saved yet keeps its photo for "Speichern".
   const photo = useRecipePhoto(recipe, editor.unsaved ? { pending: editor.choosePhoto } : {});
   const editing = editor.draft !== undefined;
+  // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
+  const visitsSection: SectionRef = useRef(null);
+  const jumpToVisits = useVisitsJump(visitsSection);
+  const commentsSection: SectionRef = useRef(null);
+  const jumpToComments = useVisitsJump(commentsSection);
   // Spec 0061: whether the page opened on an unfinished recipe ("Ausgearbeitet" after saving).
   const [openedUnfinished] = useState(() => isUnfinishedRecipe(recipe));
   // ✨ "Mit KI ändern" is open (spec 0062, REQ-007).
@@ -302,7 +307,13 @@ function RecipeDetailBody(props: {
       />
       {editing ? null : (
         <Stack gap={10}>
-          <HouseholdRating item={recipe} testID="recipe-average" />
+          <RatingWithComments
+            item={recipe}
+            kind="recipe"
+            onComments={jumpToComments}
+            onRatings={jumpToVisits}
+            testID="recipe-average"
+          />
           <MemberRatings
             ratings={recipe.ratings}
             members={members}
@@ -335,11 +346,20 @@ function RecipeDetailBody(props: {
       <LinksSection recipe={recipe} editor={editor} />
       {editing ? null : (
         <VisitList
+          ref={visitsSection}
           kind="recipe"
           itemId={recipe.id}
           title="Gekocht"
           empty="Noch kein Mal im Kalender. Vergangene Tage stehen dann hier."
           testID="recipe-history"
+        />
+      )}
+      {editing ? null : (
+        <ItemComments
+          ref={commentsSection}
+          kind="recipe"
+          itemId={recipe.id}
+          testID="recipe-comments"
         />
       )}
     </>

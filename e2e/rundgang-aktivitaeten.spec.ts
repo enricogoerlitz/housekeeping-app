@@ -762,7 +762,9 @@ test('AC-023, AC-021: "Neue Aktivität" without a name creates nothing; "Kletter
 
   await tid(page, 'activity-name').fill(name);
   await tid(page, 'add-entry-new-activity-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt und eingeplant`);
+  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
+  // Spec 0097, REQ-003: created first, then planned in the second step.
+  await tid(page, 'add-entry-save').click();
   // A day without a Tageszeit plans in the evening (spec 0010, REQ-007).
   await expect.poll(() => slotTitles(page, SATURDAY, SLOT_DINNER)).toContain(name);
   expect(await slotTitles(page, SATURDAY, SLOT_DINNER)).toHaveLength(planned.length + 1);
@@ -784,7 +786,9 @@ test('AC-022: a new recipe and a new restaurant from a map link, created on Sund
   await tid(page, 'add-entry-new-recipe').click();
   await expect(tid(page, 'new-recipe-title')).toHaveValue(soup);
   await tid(page, 'add-entry-new-recipe-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${soup}“ angelegt und eingeplant`);
+  await expect(toastMessage(page)).toHaveText(`„${soup}“ angelegt – jetzt einplanen`);
+  // Spec 0097, REQ-003: created first, then planned in the second step.
+  await tid(page, 'add-entry-save').click();
   await expect(dayBlock(page, SUNDAY).locator(PLAN_ENTRY).filter({ hasText: soup })).toHaveCount(1);
 
   // A short link, resolved by the (stubbed) edge function before saving.
@@ -796,7 +800,9 @@ test('AC-022: a new recipe and a new restaurant from a map link, created on Sund
   await tid(page, 'restaurant-link').fill(`https://maps.app.goo.gl/${unique()}`);
   await expect(tid(page, 'restaurant-link-short')).toBeVisible();
   await tid(page, 'add-entry-new-restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${place.name}“ angelegt und eingeplant`);
+  await expect(toastMessage(page)).toHaveText(`„${place.name}“ angelegt – jetzt einplanen`);
+  // Spec 0097, REQ-003: created first, then planned in the second step.
+  await tid(page, 'add-entry-save').click();
   await expect.poll(() => slotTitles(page, SUNDAY, SLOT_DINNER)).toEqual([soup, place.name]);
 
   await nav(page, 'rezepte');

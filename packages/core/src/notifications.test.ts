@@ -24,6 +24,13 @@ describe('times in five-minute steps', () => {
     expect(withTime('Müll rausbringen', undefined)).toBe('Müll rausbringen');
   });
 
+  it('spec 0096 AC-001, AC-002: "von" and "bis" read "10:00–12:00", only "bis" "bis 22:00"', () => {
+    expect(withTime('Eislaufen', '10:00', '12:00')).toBe('Eislaufen · 10:00–12:00');
+    expect(withTime('Eislaufen', undefined, '22:00')).toBe('Eislaufen · bis 22:00');
+    expect(withTime('Eislaufen', '19:30', '01:00')).toBe('Eislaufen · 19:30–1:00');
+    expect(withTime('Eislaufen', undefined, undefined)).toBe('Eislaufen');
+  });
+
   it('AC-035 (spec 0027, spec 0051): the hint under „Erinnern“, on and off', () => {
     expect(choreRemindHint(true)).toBe('Erinnert zur Uhrzeit in den Mitteilungen, wer dran ist.');
     expect(choreRemindHint(false)).toBe('Keine Erinnerung – die Uhrzeit wird nur angezeigt.');

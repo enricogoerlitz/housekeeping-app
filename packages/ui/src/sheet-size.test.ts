@@ -14,6 +14,11 @@ describe('sheet sizes (spec 0005, REQ-003)', () => {
     expect(sheetFrame('m', PHONE)).toEqual({ maxHeight: 760 });
   });
 
+  it("spec 0101, AC-014: a window with a fixed share keeps 3/4 of the phone's height, on wider screens its size", () => {
+    expect(sheetFrame('m', PHONE, 0.75)).toEqual({ height: 633, maxHeight: 633 });
+    expect(sheetFrame('m', DESKTOP, 0.75)).toEqual({ width: 560, height: 640, maxHeight: 640 });
+  });
+
   it('AC-015: desktop dialogs are 440 wide by content, 560 × 640 and 760 × 720', () => {
     expect(sheetFrame('s', DESKTOP)).toEqual({ width: 440, maxHeight: 765 });
     expect(sheetFrame('m', DESKTOP)).toEqual({ width: 560, height: 640, maxHeight: 640 });

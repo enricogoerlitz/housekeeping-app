@@ -1,0 +1,325 @@
+import {
+  addItemComment,
+  deleteItemComment,
+  updateItemComment,
+  useCurrentMember,
+  useHousehold,
+  useItemComments,
+  useMembersById,
+  usePlanEntries,
+  useRatingAverages,
+  useToday,
+} from '@housekeeping/api';
+import {
+  canChangeComment,
+  checkComment,
+  formatStars,
+  ITEM_COMMENT_MAX,
+  itemCommentLines,
+  type CommentLine,
+  type Id,
+  type RatableKind,
+  type RatedItem,
+} from '@housekeeping/core';
+import {
+  Button,
+  Icon,
+  Menu,
+  Row,
+  Section,
+  Stack,
+  Text,
+  TextField,
+  useTheme,
+} from '@housekeeping/ui';
+import { useState, type ComponentRef, type Ref } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { HouseholdRating } from '@/features/shell/household-rating';
+import { errorMessage } from '@/features/shell/error-message';
+import { useOnlineOnly } from '@/features/shell/offline';
+
+import { CommentField } from './comment-field';
+
+/** The comments of one recipe, restaurant or activity, newest first (spec 0098, REQ-004). */
+function useItemCommentLines(kind: RatableKind, itemId: Id): CommentLine[] {
+  const comments = useItemComments();
+  const entries = usePlanEntries();
+  const today = useToday();
+  const { timeZone } = useHousehold();
+  return itemCommentLines({ kind, itemId, comments, entries, today, timeZone });
+}
+
+/**
+ * "💬 3" beside the stars at the top of a page (spec 0098, REQ-005): muted; a tap brings
+ * "Kommentare" into view. Nothing without comments.
+ */
+function CommentsBadge(props: {
+  kind: RatableKind;
+  itemId: Id;
+  onPress: () => void;
+  testID: string;
+}) {
+  const theme = useTheme();
+  const count = useItemCommentLines(props.kind, props.itemId).length;
+  if (count === 0) return null;
+  const label = count === 1 ? '1 Kommentar' : `${count} Kommentare`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label} – zu den Kommentaren`}
+      onPress={props.onPress}
+      testID={props.testID}
+      hitSlop={8}
+      style={(state) => ({
+        alignSelf: 'flex-start',
+        minHeight: 32,
+        justifyContent: 'center',
+        opacity: state.pressed ? 0.7 : 1,
+        borderRadius: theme.shape.radius.control,
+      })}
+    >
+      <Row gap={4}>
+        <Icon name="message-circle" size={16} color="muted" />
+        <Text variant="small" color="muted" testID={`${props.testID}-count`}>
+          {String(count)}
+        </Text>
+      </Row>
+    </Pressable>
+  );
+}
+
+/**
+ * The household's average and "💬 3" in one line at the top of a page (spec 0098, REQ-005);
+ * nothing while there is neither.
+ */
+export function RatingWithComments(props: {
+  item: RatedItem;
+  kind: RatableKind;
+  onComments: () => void;
+  /** Vorschau-Feedback 07.12.: a tap on the average brings the visits with their stars into view. */
+  onRatings?: () => void;
+  /** The average's, as before; the badge is `${testID}-comments`. */
+  testID: string;
+}) {
+  const theme = useTheme();
+  const average = useRatingAverages().get(props.item.id);
+  const count = useItemCommentLines(props.kind, props.item.id).length;
+  if (average === undefined && count === 0) return null;
+  return (
+    <Row gap={16} wrap>
+      {props.onRatings && average !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Zu den Bewertungen"
+          onPress={props.onRatings}
+          testID={`${props.testID}-jump`}
+          hitSlop={8}
+          style={(state) => ({
+            minHeight: 32,
+            justifyContent: 'center',
+            opacity: state.pressed ? 0.7 : 1,
+            borderRadius: theme.shape.radius.control,
+          })}
+        >
+          <HouseholdRating item={props.item} testID={props.testID} />
+        </Pressable>
+      ) : (
+        <HouseholdRating item={props.item} testID={props.testID} />
+      )}
+      <CommentsBadge
+        kind={props.kind}
+        itemId={props.item.id}
+        onPress={props.onComments}
+        testID={`${props.testID}-comments`}
+      />
+    </Row>
+  );
+}
+
+/**
+ * "Kommentare" at the bottom of a recipe, restaurant or activity (spec 0098, REQ-003, REQ-004):
+ * "Kommentar schreiben", then every comment of the household, its own and those of its visits,
+ * newest first. Own comments have ⋯ with "Bearbeiten" and "Löschen" (with a question). Offline
+ * everything reads from the cache; writing is grey with the hint.
+ */
+export function ItemComments({
+  ref,
+  ...props
+}: {
+  ref?: Ref<ComponentRef<typeof View>>;
+  kind: RatableKind;
+  itemId: Id;
+  testID: string;
+}) {
+  const lines = useItemCommentLines(props.kind, props.itemId);
+  const theme = useTheme();
+  return (
+    <View ref={ref}>
+      <Section title="Kommentare" testID={props.testID}>
+        <Stack gap={20}>
+          <NewComment kind={props.kind} itemId={props.itemId} testID={`${props.testID}-new`} />
+          {lines.length === 0 ? (
+            <Text color="muted" testID={`${props.testID}-empty`}>
+              Noch keine Kommentare.
+            </Text>
+          ) : (
+            // Vorschau-Feedback 07.12.: room and a hairline between the comments.
+            <View>
+              {lines.map((line, index) => (
+                <View
+                  key={line.key}
+                  style={{
+                    paddingVertical: 14,
+                    borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.border,
+                  }}
+                >
+                  <CommentRow line={line} testID={`${props.testID}-${index}`} />
+                </View>
+              ))}
+            </View>
+          )}
+        </Stack>
+      </Section>
+    </View>
+  );
+}
+
+function NewComment(props: { kind: RatableKind; itemId: Id; testID: string }) {
+  const online = useOnlineOnly();
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+  const check = checkComment(text, ITEM_COMMENT_MAX);
+  const empty = check.ok && check.value === undefined;
+  const send = () => {
+    if (!check.ok || empty || online.disabled) return;
+    try {
+      addItemComment({ kind: props.kind, id: props.itemId }, text);
+      setText('');
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+  return (
+    <Stack gap={8}>
+      <TextField
+        accessibilityLabel="Kommentar schreiben"
+        placeholder="Kommentar schreiben"
+        value={text}
+        onChangeText={(value) => {
+          setText(value);
+          setError(undefined);
+        }}
+        multiline
+        grow
+        growLines={8}
+        editable={!online.disabled}
+        hint={online.hint}
+        error={error ?? (check.ok ? undefined : check.error)}
+        testID={`${props.testID}-input`}
+      />
+      {empty ? null : (
+        <Row justify="flex-end">
+          <Button
+            label="Senden"
+            icon="send"
+            size="sm"
+            disabled={online.disabled || !check.ok}
+            hint={online.hint}
+            onPress={send}
+            testID={`${props.testID}-send`}
+          />
+        </Row>
+      )}
+    </Stack>
+  );
+}
+
+type RowAction = 'edit' | 'delete';
+
+function CommentRow(props: { line: CommentLine; testID: string }) {
+  const { line } = props;
+  const me = useCurrentMember();
+  const membersById = useMembersById();
+  const online = useOnlineOnly();
+  const [editing, setEditing] = useState(false);
+  const own = line.comment !== undefined && canChangeComment(line.comment, me.id);
+  const author =
+    line.authorId === me.id ? me.name : (membersById[line.authorId]?.name ?? 'Ehemaliges Mitglied');
+  const meta = [
+    line.when,
+    line.stars === undefined ? undefined : `★ ${formatStars(line.stars)}`,
+    line.edited ? 'bearbeitet' : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const onAction = (action: RowAction) => {
+    const comment = line.comment;
+    if (!comment) return;
+    if (action === 'edit') {
+      setEditing(true);
+      return;
+    }
+    confirmFirst({
+      title: 'Kommentar löschen?',
+      message: comment.text,
+      confirmLabel: 'Löschen',
+      testID: 'confirm-delete-comment',
+      onConfirm: () => {
+        try {
+          deleteItemComment(comment.id);
+        } catch (caught) {
+          return errorMessage(caught);
+        }
+        return undefined;
+      },
+    });
+  };
+  return (
+    <View testID={props.testID} style={{ gap: 6 }}>
+      <Row gap={8} align="center">
+        <Text variant="smallStrong" testID={`${props.testID}-author`}>
+          {author}
+        </Text>
+        <Text variant="small" color="muted" style={{ flex: 1 }} testID={`${props.testID}-meta`}>
+          {meta}
+        </Text>
+        {own && !editing ? (
+          <Menu<RowAction>
+            trigger="icon"
+            icon="ellipsis"
+            label="Mehr"
+            accessibilityLabel="Mehr zu deinem Kommentar"
+            disabled={online.disabled}
+            hint={online.hint}
+            options={[
+              { value: 'edit', label: 'Bearbeiten' },
+              { value: 'delete', label: 'Löschen' },
+            ]}
+            onChange={onAction}
+            testID={`${props.testID}-more`}
+          />
+        ) : null}
+      </Row>
+      {editing && line.comment ? (
+        <CommentField
+          label="Dein Kommentar"
+          initial={line.comment.text}
+          max={ITEM_COMMENT_MAX}
+          onSave={(text) => {
+            updateItemComment(line.comment?.id ?? '', text);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+          testID={`${props.testID}-edit`}
+        />
+      ) : (
+        <Text selectable testID={`${props.testID}-text`}>
+          {line.text}
+        </Text>
+      )}
+    </View>
+  );
+}

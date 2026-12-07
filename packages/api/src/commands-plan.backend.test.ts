@@ -382,6 +382,62 @@ describe('activities in the plan (spec 0004)', () => {
     ).toThrow('Höchstens 1000 Zeichen');
   });
 
+  it('spec 0096 AC-001, AC-002, AC-004: "bis" beside the time reaches Nadja; null removes it', async () => {
+    const id = addPlanEntry({
+      date: saturday,
+      slotId: SLOT_MORNING,
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      startsAt: '10:00',
+      endsAt: '12:00',
+      eaterIds: [ENRICO],
+    });
+    expect(entryById(id)).toMatchObject({ startsAt: '10:00', endsAt: '12:00' });
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', id)?.ends_at).toBe('12:00:00');
+
+    await saveEntry(id, { startsAt: null, endsAt: '22:00' });
+    await fx.settle();
+    expect(entryById(id)).toMatchObject({ endsAt: '22:00' });
+    expect(entryById(id)?.startsAt).toBeUndefined();
+
+    await saveEntry(id, { endsAt: null });
+    await fx.settle();
+    expect(entryById(id)?.endsAt).toBeUndefined();
+    expect(fx.server.row(H, 'meal_plan_entries', id)?.ends_at).toBeNull();
+  });
+
+  it('spec 0096 AC-005: a "bis" off the five-minute grid is refused before anything is sent', () => {
+    const entry = getData().planEntries.find((candidate) => candidate.kind === 'activity');
+    if (!entry) throw new Error('fixture');
+    expect(() => saveEntry(entry.id, { endsAt: '12:03' })).toThrow('Keine gültige Uhrzeit');
+    expect(() =>
+      addPlanEntry({
+        ...{ date: saturday, slotId: SLOT_MORNING, eaterIds: [ENRICO] },
+        kind: 'activity',
+        activityId: 'act-bouldern',
+        endsAt: '9:7',
+      }),
+    ).toThrow('Keine gültige Uhrzeit');
+  });
+
+  it('spec 0096 Decision 2: a recipe takes no "bis"; switching to another kind drops it', () => {
+    const id = addPlanEntry({
+      date: saturday,
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId: 'rec-lasagne',
+      endsAt: '22:00',
+      eaterIds: [ENRICO],
+    });
+    expect(entryById(id)?.endsAt).toBeUndefined();
+    const entry = getData().planEntries.find((candidate) => candidate.kind === 'activity');
+    if (!entry) throw new Error('fixture');
+    void saveEntry(entry.id, { endsAt: '23:00' });
+    updatePlanEntry(entry.id, { kind: 'text', text: 'Spazieren gehen' });
+    expect(entryById(entry.id)?.endsAt).toBeUndefined();
+  });
+
   it('switching an activity entry to another kind drops its activity and time, keeps its Zusatz', () => {
     const entry = getData().planEntries.find(
       (candidate) => candidate.kind === 'activity' && candidate.note,

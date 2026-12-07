@@ -151,6 +151,8 @@ type RpcName =
   | 'add_recipe_photo'
   | 'clear_selection'
   | 'set_visit_rating'
+  | 'set_visit_comment'
+  | 'set_trip_rating'
   | 'rate_occurrence'
   | 'remove_recipe_photo'
   | 'set_recipe_cover'
@@ -258,18 +260,22 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     // Spec 0071: its series; spec 0070: its pick (selection_items_forget_item).
     { table: 'activity_series', column: 'recipe_id' },
     { table: 'selection_items', column: 'item_id' },
+    // Spec 0098: its comments.
+    { table: 'item_comments', column: 'recipe_id' },
   ],
   restaurants: [
     { table: 'restaurant_favorites', column: 'restaurant_id' },
     { table: 'restaurant_ratings', column: 'restaurant_id' },
     { table: 'activity_series', column: 'restaurant_id' },
     { table: 'selection_items', column: 'item_id' },
+    { table: 'item_comments', column: 'restaurant_id' },
   ],
   activities: [
     { table: 'activity_favorites', column: 'activity_id' },
     { table: 'activity_ratings', column: 'activity_id' },
     { table: 'activity_series', column: 'activity_id' },
     { table: 'selection_items', column: 'item_id' },
+    { table: 'item_comments', column: 'activity_id' },
   ],
   feedback: [{ table: 'feedback_votes', column: 'feedback_id' }],
   // Spec 0060: a Dauerposten goes with its article (delete_article).
@@ -313,6 +319,10 @@ const REFERENCES: {
     target: 'meal_plan_entries',
     onDelete: 'set null' as const,
   })),
+  // Spec 0098: a comment at a recipe, restaurant or activity of the household.
+  { table: 'item_comments', column: 'recipe_id', target: 'recipes', onDelete: 'cascade' },
+  { table: 'item_comments', column: 'restaurant_id', target: 'restaurants', onDelete: 'cascade' },
+  { table: 'item_comments', column: 'activity_id', target: 'activities', onDelete: 'cascade' },
   // Spec 0041.
   { table: 'activities', column: 'kind_id', target: 'activity_kinds', onDelete: 'set null' },
   { table: 'activity_series', column: 'activity_id', target: 'activities', onDelete: 'cascade' },
@@ -477,6 +487,10 @@ const totalLength = (texts: readonly string[]) =>
 const conflict = (code: string) => new TransportError('permanent', code, 409);
 
 const reject = (code: string) => new TransportError('permanent', code, 400);
+
+/** The characters the comment checks refuse (spec 0098): control and format, not the line break. */
+const COMMENT_CONTROL =
+  /[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
 
 /** What one restore_cleared_items call takes; a clear returning more is refused (like the RPCs). */
 function assertRestorableSize(items: ClearedItems): void {
@@ -938,9 +952,37 @@ function reminderTriggers(previous: Row | undefined, next: Row, timeZone: string
   return row;
 }
 
+/** What the check constraints of `saved_prompts` refuse (spec 0101); a prompt may break lines. */
+const SAVED_PROMPT_REFUSED =
+  /[\u0001-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/** The check constraints of `saved_prompts` (spec 0101): trimmed lengths, no control characters. */
+function savedPromptValid(row: Row): boolean {
+  const title = String(row.title ?? '');
+  const prompt = String(row.prompt ?? '');
+  const length = (text: string) => [...text.replace(/^ +| +$/g, '')].length;
+  return (
+    length(title) >= 1 &&
+    length(title) <= 80 &&
+    !SAVED_PROMPT_REFUSED.test(title) &&
+    length(prompt) >= 1 &&
+    length(prompt) <= 8000 &&
+    !SAVED_PROMPT_REFUSED.test(prompt.replace(/\n/g, ''))
+  );
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
+  // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
+  if (table === 'item_comments') {
+    const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
+    const text = typeof row.text === 'string' ? row.text : '';
+    const length = [...text.trim()].length;
+    if (targets.length !== 1 || length < 1 || length > 2000 || COMMENT_CONTROL.test(text)) {
+      throw new TransportError('permanent', '23514', 400);
+    }
+  }
   if (table === 'recipes') checkRecipeKind(row);
   if (table === 'collection_recipes') checkCollectionRecipe(row, tables);
   if (
@@ -1017,6 +1059,10 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
       (other) => other.id !== row.id && other.article_id === row.article_id,
     );
     if (clash) throw new TransportError('permanent', '23505', 409);
+  }
+  // saved_prompts_title_valid, saved_prompts_prompt_valid (spec 0101).
+  if (table === 'saved_prompts' && !savedPromptValid(row)) {
+    throw new TransportError('permanent', '23514', 400);
   }
   // chores_as_needed_never_due (spec 0011, AC-043).
   if (table === 'chores' && isAsNeeded(row) && row.next_due_on != null) {
@@ -1245,6 +1291,23 @@ export function createFakeServer(): FakeServer {
     const [after, result] = write(before);
     commit(householdId, before, after);
     return result;
+  }
+
+  /**
+   * One database transaction around several writes (spec 0098, REQ-002): when a later one throws,
+   * the tables are as before the first.
+   */
+  function snapshotOnFailure<T>(body: () => T): T {
+    const tables = new Map(data);
+    const tombstones = deletedRecords;
+    try {
+      return body();
+    } catch (error) {
+      data.clear();
+      for (const [householdId, rows] of tables) data.set(householdId, rows);
+      deletedRecords = tombstones;
+      throw error;
+    }
   }
 
   function failure(fn: RpcName): FailureRule | undefined {
@@ -2178,7 +2241,12 @@ export function createFakeServer(): FakeServer {
             withDbTimes(op.table, {
               ...defaults,
               ...op.row,
-              ...(op.table === 'feedback' ? { author_id: userId } : {}),
+              // private.set_author_id (specs 0098, 0101) and the feedback trigger: the author is the caller.
+              ...(op.table === 'feedback' ||
+              op.table === 'saved_prompts' ||
+              op.table === 'item_comments'
+                ? { author_id: userId }
+                : {}),
               ...(op.table === 'activities' ? { created_by: userId } : {}),
             }),
           );
@@ -2215,8 +2283,13 @@ export function createFakeServer(): FakeServer {
             continue;
           }
           const row = tables[op.table]?.[op.id];
-          // notification_settings: RLS lets a member update only her own row (spec 0013, AC-013).
-          if (!row || (op.table === 'notification_settings' && row.member_id !== userId)) {
+          // notification_settings: RLS lets a member update only her own row (spec 0013, AC-013);
+          // item_comments only the author (spec 0098, AC-011).
+          if (
+            !row ||
+            (op.table === 'notification_settings' && row.member_id !== userId) ||
+            (op.table === 'item_comments' && row.author_id !== userId)
+          ) {
             throw new TransportError('permanent', 'row_not_found', 404);
           }
           const merged = withDbTimes(op.table, { ...row, ...op.changes });
@@ -2258,6 +2331,10 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries')
             keepVisitRatings(userId, householdId, tables, op.id);
+          // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete.
+          if (op.table === 'item_comments' && tables.item_comments?.[op.id]?.author_id !== userId) {
+            continue;
+          }
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -2495,7 +2572,14 @@ export function createFakeServer(): FakeServer {
       if (eaters.length > 0 && !eaters.includes(userId)) {
         throw new TransportError('permanent', 'not_there', 403);
       }
-      const tables = withRow(before, 'visit_ratings', { id: visitId, ...visit, ...row });
+      // On conflict only the stars change: the comment stays (spec 0098, Entscheidung 1).
+      const kept = before.visit_ratings?.[visitId]?.comment ?? null;
+      const tables = withRow(before, 'visit_ratings', {
+        id: visitId,
+        ...visit,
+        ...row,
+        comment: kept,
+      });
       const atItem = { [target.column]: entry[target.column], member_id: userId };
       const itemId = compositeId(target.ratings, atItem);
       const own = tables[target.ratings]?.[itemId];
@@ -2510,6 +2594,72 @@ export function createFakeServer(): FakeServer {
         undefined,
       ];
     });
+  }
+
+  /** private.set_visit_comment (spec 0098, REQ-001): only beside the caller's own stars. */
+  function setVisitComment(userId: string, entryId: string, comment: string | null): void {
+    requireUser(userId);
+    const householdId = locate(userId, 'meal_plan_entries', entryId);
+    const visitId = compositeId('visit_ratings', { entry_id: entryId, member_id: userId });
+    if (!householdId || !data.get(householdId)?.visit_ratings?.[visitId]) {
+      throw new TransportError('permanent', 'no_rating', 404);
+    }
+    const text = ratingComment(comment);
+    transaction(householdId, (before) => {
+      const own = before.visit_ratings?.[visitId];
+      if (!own) throw new TransportError('permanent', 'no_rating', 404);
+      return [withRow(before, 'visit_ratings', { ...own, comment: text }), undefined];
+    });
+  }
+
+  /**
+   * private.set_trip_rating (spec 0099, REQ-001): a trip of her household, no draft, ended by the
+   * household's today, she on it; null stars take hers back with the comment.
+   */
+  function setTripRating(
+    userId: string,
+    tripId: string,
+    stars: number | null,
+    comment: string | null,
+  ): void {
+    requireUser(userId);
+    const householdId = locate(userId, 'trips', tripId);
+    if (!householdId) throw new TransportError('permanent', 'trip_not_found', 404);
+    const id = compositeId('trip_ratings', { trip_id: tripId, member_id: userId });
+    transaction(householdId, (before) => {
+      if (stars === null) return [withoutRows(before, 'trip_ratings', [id]), undefined];
+      const row = rating(stars);
+      const trip = before.trips?.[tripId];
+      const timeZone = String(households.get(householdId)?.timezone ?? 'Europe/Berlin');
+      const today = householdClock(new Date(), timeZone).date;
+      if (!trip || trip.draft === true || String(trip.to_on) > today) {
+        throw reject('trip_not_ratable');
+      }
+      const there = Object.values(before.trip_members ?? {}).some(
+        (member) => member.trip_id === tripId && member.member_id === userId,
+      );
+      if (!there) throw new TransportError('permanent', 'not_there', 403);
+      return [
+        withRow(before, 'trip_ratings', {
+          id,
+          trip_id: tripId,
+          member_id: userId,
+          ...row,
+          comment: ratingComment(comment),
+        }),
+        undefined,
+      ];
+    });
+  }
+
+  /** visit_ratings_comment_valid, trip_ratings_comment_valid: trimmed, empty is none (23514). */
+  function ratingComment(comment: string | null): string | null {
+    const text = comment?.trim() ?? '';
+    if (text === '') return null;
+    if ([...text].length > 1000 || COMMENT_CONTROL.test(text)) {
+      throw new TransportError('permanent', '23514', 400);
+    }
+    return text;
   }
 
   /** 0.5 … 5 in half steps, checked unrounded (spec 0011, AC-026); null deletes. Always writes. */
@@ -3963,13 +4113,25 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
-      setVisitRating: (entryId, stars, target) =>
-        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars, target)),
-      rateOccurrence: (householdId, ops, entryId, stars, target) =>
-        run(userId, 'rate_occurrence', () => {
-          applyChanges(userId, householdId, ops);
-          setVisitRating(userId, entryId, stars, target);
-        }),
+      setVisitRating: (entryId, stars, target, comment) =>
+        run(userId, 'set_visit_rating', () =>
+          snapshotOnFailure(() => {
+            setVisitRating(userId, entryId, stars, target);
+            if (comment !== undefined && stars !== null) setVisitComment(userId, entryId, comment);
+          }),
+        ),
+      setVisitComment: (entryId, comment) =>
+        run(userId, 'set_visit_comment', () => setVisitComment(userId, entryId, comment)),
+      setTripRating: (tripId, stars, comment) =>
+        run(userId, 'set_trip_rating', () => setTripRating(userId, tripId, stars, comment)),
+      rateOccurrence: (householdId, ops, entryId, stars, target, comment) =>
+        run(userId, 'rate_occurrence', () =>
+          snapshotOnFailure(() => {
+            applyChanges(userId, householdId, ops);
+            setVisitRating(userId, entryId, stars, target);
+            if (comment !== undefined) setVisitComment(userId, entryId, comment);
+          }),
+        ),
       clearSelection: (householdId) =>
         run(userId, 'clear_selection', () => {
           requireUser(userId);

@@ -97,10 +97,14 @@ export const useRecurringItems = () => useDataSelector((data) => data.recurringI
 export const useSelectionItems = () => useDataSelector((data) => data.selectionItems);
 /** Spec 0066: "Verlauf" of the KI-Agent, last used first. */
 export const useAiChats = () => useDataSelector((data) => data.aiChats);
+/** Spec 0101: the household's saved prompts of the AI Agent. */
+export const useSavedPrompts = () => useDataSelector((data) => data.savedPrompts);
 export const useChores = () => useDataSelector((data) => data.chores);
 export const useChoreEvents = () => useDataSelector((data) => data.choreEvents);
 /** Spec 0022: trips with their people, in creation order (core tripStripes). */
 export const useTrips = () => useDataSelector((data) => data.trips);
+/** Spec 0098: the comments at recipes, restaurants and activities. */
+export const useItemComments = () => useDataSelector((data) => data.itemComments);
 export const useFeedback = () => useDataSelector((data) => data.feedback);
 /** Spec 0012: Reisetaschen and their Packstücke in creation order (core orderedBags, bagItemsOf). */
 export const usePackingBags = () => useDataSelector((data) => data.packingBags);

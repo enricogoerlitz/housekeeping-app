@@ -1,4 +1,9 @@
 import {
+  canRateTrip,
+  checkComment,
+  isHalfStar,
+  VISIT_COMMENT_MAX,
+  withTripRating,
   packingSaveProblem,
   planPackingList,
   recalcPerDay,
@@ -10,7 +15,8 @@ import {
   type TripKind,
 } from '@housekeeping/core';
 
-import { commit, getData, newId, updateData } from './store';
+import { INVALID_STARS } from './commands-restaurants';
+import { commit, getData, getState, newId, updateData } from './store';
 
 // Trips (spec 0022, REQ-003 to REQ-005, REQ-015): one trip with its people and one packing list.
 // Every command is one change (ADR-0011), sent as one apply_changes call.
@@ -151,4 +157,45 @@ export function removeTrip(tripId: Id): void {
       };
     }),
   );
+}
+
+/**
+ * Rates a trip for the signed-in member (spec 0099, REQ-001): stars with a comment (undefined keeps
+ * hers, '' removes it), or null to take both back. Throws before sending: stars outside the half
+ * steps, a trip she cannot rate (not on it, a draft, before its last day), a comment too long and
+ * OfflineError. Returns "Rückgängig": the stars and comment of before.
+ */
+export function rateTrip(tripId: Id, stars: number | null, comment?: string): () => void {
+  const { currentMemberId: me, today } = getState();
+  const trip = getData().trips.find((candidate) => candidate.id === tripId);
+  if (!trip) throw new Error('Diesen Eintrag gibt es nicht mehr.');
+  let text: string | null = trip.comments?.[me] ?? null;
+  if (stars !== null) {
+    if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
+    if (!canRateTrip(trip, me, today)) throw new Error('Das kannst du nicht bewerten.');
+    if (comment !== undefined) {
+      const check = checkComment(comment, VISIT_COMMENT_MAX);
+      if (!check.ok) throw new Error(check.error);
+      text = check.value ?? null;
+    }
+  }
+  const previous = { stars: trip.ratings?.[me] ?? null, comment: trip.comments?.[me] ?? null };
+  commit(
+    {
+      path: 'rpc',
+      send: (transport) => transport.setTripRating(tripId, stars, stars === null ? null : text),
+      inverse: (transport) => transport.setTripRating(tripId, previous.stars, previous.comment),
+    },
+    () =>
+      updateData((data) => ({
+        ...data,
+        trips: data.trips.map((candidate) =>
+          candidate.id === tripId ? withTripRating(candidate, me, stars, text) : candidate,
+        ),
+      })),
+  );
+  return () => {
+    if (!getData().trips.some((candidate) => candidate.id === tripId)) return;
+    rateTrip(tripId, previous.stars, previous.comment ?? '');
+  };
 }

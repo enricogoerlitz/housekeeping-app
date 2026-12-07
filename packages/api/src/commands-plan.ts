@@ -90,6 +90,8 @@ export interface PlanEntryInput {
   notes?: string;
   /** Spec 0021, REQ-013: "Uhrzeit (optional)", only for restaurants and activities. */
   startsAt?: TimeOfDay;
+  /** Spec 0096, REQ-001: "bis", only shown; only where startsAt may be. */
+  endsAt?: TimeOfDay;
   leftoversOfEntryId?: Id;
   eaterIds: Id[];
   guests?: number;
@@ -223,6 +225,7 @@ export function addPlanEntry(input: PlanEntryInput): Id {
   const notes = fieldValue(checkEntryNotes(input.notes ?? ''));
   const timed = input.kind === 'restaurant' || input.kind === 'activity';
   checkTime(input.startsAt);
+  checkTime(input.endsAt);
   const reminder = input.reminder
     ? checkedReminder({ date: input.date }, input.reminder)
     : undefined;
@@ -247,6 +250,7 @@ export function addPlanEntry(input: PlanEntryInput): Id {
       note,
       notes,
       startsAt: timed ? input.startsAt : undefined,
+      endsAt: timed ? input.endsAt : undefined,
       leftoversOfEntryId: input.leftoversOfEntryId,
       eaterIds: input.eaterIds,
       guests,
@@ -301,7 +305,7 @@ export function updatePlanEntry(
         if (entry.id !== entryId) return entry;
         const next = { ...entry, ...clean };
         const timed = next.kind === 'restaurant' || next.kind === 'activity';
-        const withTime = timed ? next : { ...next, startsAt: undefined };
+        const withTime = timed ? next : { ...next, startsAt: undefined, endsAt: undefined };
         return withTime.kind === 'activity' ? withTime : { ...withTime, activityId: undefined };
       }),
     })),
@@ -321,6 +325,8 @@ export interface EntryFields {
   notes?: string;
   /** "Uhrzeit (optional)" of a restaurant or activity; null removes it. */
   startsAt?: TimeOfDay | null;
+  /** "bis" of a restaurant or activity (spec 0096, REQ-001); null removes it. */
+  endsAt?: TimeOfDay | null;
   eaterIds?: Id[];
   guests?: number;
   portions?: number;
@@ -359,6 +365,10 @@ export function saveEntry(entryId: Id, fields: EntryFields): Promise<string | un
   if (fields.startsAt !== undefined && (entry.kind === 'restaurant' || entry.kind === 'activity')) {
     checkTime(fields.startsAt);
     next.startsAt = fields.startsAt ?? undefined;
+  }
+  if (fields.endsAt !== undefined && (entry.kind === 'restaurant' || entry.kind === 'activity')) {
+    checkTime(fields.endsAt);
+    next.endsAt = fields.endsAt ?? undefined;
   }
   if (fields.eaterIds !== undefined) next.eaterIds = [...fields.eaterIds];
   if (fields.guests !== undefined) next.guests = fields.guests;

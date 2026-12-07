@@ -141,6 +141,19 @@ describe('spec 0079 REQ-002/REQ-003: the household average', () => {
     const gone = withVisitRating(rated.item, rated.entry, me, null);
     expect(gone.item.ratings).toEqual({ [me]: 5 });
   });
+
+  it('spec 0098 AC-003: taking the stars back takes the own comment along, not others', () => {
+    const commented = visit({
+      id: 'v1',
+      date: '2026-12-02',
+      ratings: { [me]: 4, [her]: 3 },
+      comments: { [me]: 'Etwas zu salzig', [her]: 'Lecker' },
+    });
+    const changed = withVisitRating(mario, commented, me, 5);
+    expect(changed.entry.comments).toEqual({ [me]: 'Etwas zu salzig', [her]: 'Lecker' });
+    const gone = withVisitRating(mario, commented, me, null);
+    expect(gone.entry.comments).toEqual({ [her]: 'Lecker' });
+  });
 });
 
 describe('spec 0079 REQ-006: a visit that did not happen', () => {

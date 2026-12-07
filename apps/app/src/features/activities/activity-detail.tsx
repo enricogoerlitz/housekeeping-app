@@ -40,13 +40,13 @@ import { RouteSheet } from '@/features/restaurants/route-sheet';
 import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
-import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/selection-toggle';
 import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
+import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { openLink } from '@/lib/open-link';
 import { shareTarget } from '@/lib/share';
 
@@ -127,6 +127,8 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   const [routeOpen, setRouteOpen] = useState(false);
   const historySection: SectionRef = useRef(null);
   const jumpToHistory = useVisitsJump(historySection);
+  const commentsSection: SectionRef = useRef(null);
+  const jumpToComments = useVisitsJump(commentsSection);
   const remove = useDeletePlace('activity', activity, props.onDeleted);
   const selection = useSelectionMenuOption('activity', activity.id);
 
@@ -282,7 +284,13 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           {visitsLabel ? (
             <VisitsLine label={visitsLabel} onPress={jumpToHistory} testID="activity-visits" />
           ) : null}
-          <HouseholdRating item={activity} testID="activity-average" />
+          <RatingWithComments
+            item={activity}
+            kind="activity"
+            onComments={jumpToComments}
+            onRatings={jumpToHistory}
+            testID="activity-average"
+          />
           {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
               restaurant (spec 0031, AC-086). */}
           <MemberRatings
@@ -337,6 +345,13 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           title="Besuche"
           empty="Noch nicht gemacht. Vergangene Tage aus dem Plan stehen dann hier."
           testID="activity-history"
+        />
+
+        <ItemComments
+          ref={commentsSection}
+          kind="activity"
+          itemId={activity.id}
+          testID="activity-comments"
         />
 
         <RouteSheet restaurant={activity} visible={routeOpen} onClose={() => setRouteOpen(false)} />

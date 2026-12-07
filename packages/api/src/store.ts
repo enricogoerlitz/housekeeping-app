@@ -13,6 +13,7 @@ import type {
   Household,
   Id,
   ISODate,
+  ItemComment,
   MealPlanEntry,
   Member,
   NotificationSettings,
@@ -25,6 +26,7 @@ import type {
   SelectionItem,
   Restaurant,
   RowOp,
+  SavedPrompt,
   ShoppingItem,
   Store,
   StoreQueueEntry,
@@ -51,6 +53,8 @@ export interface HouseholdData {
   activitySeries: ActivitySeries[];
   activitySeriesExceptions: ActivitySeriesException[];
   planEntries: MealPlanEntry[];
+  /** Spec 0098: comments at recipes, restaurants and activities, in creation order. */
+  itemComments: ItemComment[];
   items: ShoppingItem[];
   /** Spec 0060: "Dauerposten" in creation order. */
   recurringItems: RecurringItem[];
@@ -58,6 +62,8 @@ export interface HouseholdData {
   aiChats: AiChat[];
   /** Spec 0070, REQ-002: the shared selection. */
   selectionItems: SelectionItem[];
+  /** Spec 0101: the household's saved prompts of the AI Agent (creation order). */
+  savedPrompts: SavedPrompt[];
   chores: Chore[];
   choreEvents: ChoreEvent[];
   /** Spec 0022: trips with their people (rows of trips and trip_members). */

@@ -1,11 +1,20 @@
 import { saveEntry } from '@housekeeping/api';
 import { MAX_ENTRY_NOTES, type Id } from '@housekeeping/core';
-import { Button, focusAfterChange, Row, Sheet, Text, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  focusAfterChange,
+  Row,
+  Sheet,
+  Text,
+  TextField,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 /** The text of a TextField inside its frame: its border and inner padding. */
@@ -24,6 +33,8 @@ export function TodayNoteSheet(props: {
   onClose: () => void;
 }) {
   const online = useOnlineOnly();
+  // Enrico 07.12.: on the phone the Notiz opens high, e.g. a restaurant's menu to read out there.
+  const { isPhone } = useBreakpoint();
   // What is typed while editing; reading without it.
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
@@ -49,7 +60,7 @@ export function TodayNoteSheet(props: {
       visible
       onClose={() => discardFirst(dirty, props.onClose)}
       title="Notiz"
-      size="s"
+      size={isPhone ? 'l' : 's'}
       actions={
         editing
           ? {
@@ -124,9 +135,8 @@ export function TodayNoteSheet(props: {
       ) : (
         // Where the field's text will stand, so nothing jumps on "Bearbeiten" (review 03.12., 39).
         <View style={READ_INSET}>
-          <Text selectable testID="today-note-sheet-text">
-            {props.note}
-          </Text>
+          {/* Spec 0096, REQ-003: typed as Markdown, read formatted. */}
+          <AnswerText text={props.note} streaming={false} note testID="today-note-sheet-text" />
         </View>
       )}
     </Sheet>

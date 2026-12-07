@@ -552,7 +552,23 @@ export interface Transport {
    * The caller's stars of one plan entry; null takes them back. `target` is what the device showed:
    * `visit_changed` when the entry stands for something else by now.
    */
-  setVisitRating(entryId: string, stars: number | null, target: VisitTarget): Promise<void>;
+  setVisitRating(
+    entryId: string,
+    stars: number | null,
+    target: VisitTarget,
+    /** Spec 0098, REQ-002: with the stars in the same transaction; empty clears. */
+    comment?: string,
+  ): Promise<void>;
+  /**
+   * Spec 0098, REQ-001: the comment beside the caller's own stars of one plan entry; null clears
+   * it. `no_rating` without her stars.
+   */
+  setVisitComment(entryId: string, comment: string | null): Promise<void>;
+  /**
+   * Spec 0099, REQ-001: the caller's stars and comment of a trip; null stars take both back.
+   * `trip_not_ratable` before its end or for a draft, `not_there` when she was not on it.
+   */
+  setTripRating(tripId: string, stars: number | null, comment: string | null): Promise<void>;
   /** A Termin of a series becomes a plan entry (`ops` as for applyChanges) and is rated, in one step. */
   rateOccurrence(
     householdId: string,
@@ -560,6 +576,8 @@ export interface Transport {
     entryId: string,
     stars: number,
     target: VisitTarget,
+    /** Spec 0098, REQ-002: with the stars in the same transaction. */
+    comment?: string,
   ): Promise<void>;
   setRestaurantFavorite(restaurantId: string, favorite: boolean): Promise<void>;
   setRestaurantRating(restaurantId: string, stars: number | null): Promise<void>;
@@ -722,6 +740,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     addRecipePhoto: guard(inner.addRecipePhoto.bind(inner)),
     clearSelection: guard(inner.clearSelection.bind(inner)),
     setVisitRating: guard(inner.setVisitRating.bind(inner)),
+    setVisitComment: guard(inner.setVisitComment.bind(inner)),
+    setTripRating: guard(inner.setTripRating.bind(inner)),
     rateOccurrence: guard(inner.rateOccurrence.bind(inner)),
     removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
     setRecipeCover: guard(inner.setRecipeCover.bind(inner)),

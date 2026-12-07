@@ -14,6 +14,7 @@ import {
   type Chore,
   householdItemTitle,
   type HouseholdRowItem,
+  type Id,
   type ISODate,
 } from '@housekeeping/core';
 import {
@@ -30,11 +31,13 @@ import {
   Text,
   useTheme,
 } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
 import { flexibleBarLabel } from '@/features/chores/chore-row';
+import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { DoneSheet } from '@/features/chores/done-sheet';
 import { useChoreAway } from '@/features/chores/use-chore-away';
@@ -50,7 +53,8 @@ import { usePageParams } from '@/lib/url-state';
  * checked with the same window as in the calendar and booked as done today (spec 0031, review
  * loop, R-01); past days show what was done, only to look at. "Was anderes erledigt?" only today.
  * Next to the title the points of today (spec 0026, REQ-010); during a trip of the whole household
- * the sentence of REQ-013.
+ * the sentence of REQ-013. A tap on a row beside its circle opens the chore's window over the
+ * overview (spec 0095, REQ-002).
  */
 export function TodayChores(props: { shown: ISODate; today: ISODate; title: string }) {
   const chores = useChores();
@@ -134,6 +138,7 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
   const members = away.members;
   const online = useOnlineOnly();
   const check = useChoreCheckWindow(props.chores);
+  const [opened, setOpened] = useState<Id | undefined>();
 
   const rows = check.rows;
 
@@ -163,6 +168,7 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                   checked={checked}
                   disabled={online.disabled}
                   onToggle={() => check.toggle(chore)}
+                  onPress={() => setOpened(chore.id)}
                   subtitle={
                     flexible ? (
                       <View>
@@ -207,7 +213,34 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
         </List>
       )}
       <DoneLink />
+      <OpenedChore choreId={opened} onClose={() => setOpened(undefined)} />
     </>
+  );
+}
+
+/**
+ * The window of a chore tapped under "Zu tun", over the overview like the bell's (spec 0095,
+ * REQ-002): the overview stays on its day.
+ */
+function OpenedChore(props: { choreId: Id | undefined; onClose: () => void }) {
+  const router = useRouter();
+  const chores = useChores();
+  const chore = chores.find((one) => one.id === props.choreId);
+  if (!chore) return null;
+  return (
+    <ChoreSheet
+      key={chore.id}
+      chore={chore}
+      onClose={props.onClose}
+      // „Alle Einträge ›“: the history of „Haushalt“ filtered by the chore (spec 0026, AC-025).
+      onShowEntries={() => {
+        props.onClose();
+        router.navigate({
+          pathname: '/haushalt',
+          params: { ansicht: 'verlauf', 'nur-aufgabe': chore.id },
+        });
+      }}
+    />
   );
 }
 
@@ -225,6 +258,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
   const rest = props.items.filter((item) => choreOf(item) === undefined);
   const itemOf = new Map(open.map((item) => [item.choreId ?? '', item]));
   const check = useChoreCheckWindow(open.flatMap((item) => choreOf(item) ?? []));
+  const [opened, setOpened] = useState<Id | undefined>();
   if (props.items.length === 0) return <ChoresToLookAt items={[]} kind="planned" />;
   return (
     <>
@@ -241,6 +275,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
                 checked={check.isChecked(chore)}
                 disabled={online.disabled}
                 onToggle={() => check.toggle(chore)}
+                onPress={() => setOpened(chore.id)}
                 subtitle={item.reasons ? <Reasons texts={item.reasons} /> : undefined}
                 trailing={people.length > 0 ? <AvatarStack members={people} /> : undefined}
               />
@@ -249,6 +284,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
         })}
       </List>
       {rest.length > 0 ? <ChoresToLookAt items={rest} kind="planned" /> : null}
+      <OpenedChore choreId={opened} onClose={() => setOpened(undefined)} />
     </>
   );
 }

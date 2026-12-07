@@ -40,7 +40,7 @@ import {
   createSseParser,
   enrichmentFromHits,
   functionOutput,
-  legacyExtra,
+  extraForApp,
   longChat,
   mergeCards,
   messagesFromItems,
@@ -421,7 +421,7 @@ async function truncateFrom(
 
 type Shows = Pick<
   Extract<AgentRequest, { action: 'load' }>,
-  'blocks' | 'surveys' | 'full' | 'handover'
+  'blocks' | 'surveys' | 'full' | 'edits' | 'handover'
 >;
 
 /** What the app that asks can show. */
@@ -430,6 +430,7 @@ const messageOptions = (shows: Shows) => ({
     storedSearchStep(...call) ?? storedToolStep(...call),
   stepKey: agentStepKey,
   ...(shows.full ? { full: true } : {}),
+  ...(shows.edits ? { edits: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -853,12 +854,13 @@ async function streamTurn(
   const cardContext: CardContext = {
     message: own,
     emit: (extra) => {
-      const shown = input.full ? extra : legacyExtra(extra);
+      const shown = extraForApp(extra, input);
       if (shown) emit({ type: 'extra', extra: shown });
       return shown !== undefined;
     },
     made: { image: false, images: false, draftImage: false },
     slots: base.mealSlots,
+    edits: input.edits === true,
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
   const lastMatches = new Map<string, readonly ToolEntity[]>();

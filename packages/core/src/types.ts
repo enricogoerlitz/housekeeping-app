@@ -250,6 +250,8 @@ export interface MealPlanEntry {
    * only on restaurant and activity entries.
    */
   startsAt?: TimeOfDay;
+  /** "bis" (spec 0096, REQ-001): only shown, never sorted by; only where startsAt may be. */
+  endsAt?: TimeOfDay;
   /** Spec 0017: "Erinnern" at a day before the entry and a time; only on entries with a day. */
   reminder?: EntryReminder;
   /**
@@ -259,6 +261,24 @@ export interface MealPlanEntry {
   series?: { seriesId: Id; on: ISODate };
   /** "Besuchsbewertung" (spec 0079): stars 0.5–5 per member for this time. */
   ratings?: Record<Id, number>;
+  /** Spec 0098, REQ-001: a member's comment beside her stars; goes with them. */
+  comments?: Record<Id, string>;
+}
+
+/**
+ * A comment written at a recipe, restaurant or activity (spec 0098, REQ-003): exactly one of the
+ * three ids. Members read all; only the author changes or deletes it.
+ */
+export interface ItemComment {
+  id: Id;
+  recipeId?: Id;
+  restaurantId?: Id;
+  activityId?: Id;
+  /** Set by the server; '' once the author left the household. */
+  authorId: Id;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // ---------- Restaurants ----------
@@ -367,6 +387,8 @@ export interface ActivitySeries {
   endsOn?: ISODate;
   slotId: Id;
   startsAt?: TimeOfDay;
+  /** "bis" of every Termin (spec 0096, REQ-001). */
+  endsAt?: TimeOfDay;
   /** "Zusatz", like on a plan entry. */
   note?: string;
   /** "Wer ist dabei?" (REQ-005). */
@@ -389,6 +411,7 @@ export interface ActivitySeriesException {
   /** Another Tageszeit or Uhrzeit of a moved Termin; undefined = the series' one. */
   slotId?: Id;
   startsAt?: TimeOfDay;
+  endsAt?: TimeOfDay;
 }
 
 // ---------- Shopping ----------
@@ -555,6 +578,10 @@ export interface Trip {
   draft?: boolean;
   /** Undefined = "Reise", the default. Only a Reise makes people away (core `tripsAway`). */
   kind?: TripKind;
+  /** Spec 0099, REQ-001: stars 0.5–5 per member who was on it, from its last day on. */
+  ratings?: Record<Id, number>;
+  /** Spec 0099, REQ-001: a member's comment beside her stars; goes with them. */
+  comments?: Record<Id, string>;
 }
 
 // ---------- KI-Agent (spec 0066) ----------
@@ -574,6 +601,20 @@ export interface AiChat {
   conversationId: string;
   /** Its answers in Foundry (at most 20 before a new chat, spec 0066 decision 13). */
   responseIds: string[];
+}
+
+// ---------- Gespeicherte Prompts (spec 0101) ----------
+
+/** A prompt of the household's AI Agent, saved under a title; every member may change it. */
+export interface SavedPrompt {
+  id: Id;
+  /** 1–80 characters, one line. */
+  title: string;
+  /** 1–8000 characters, several lines. */
+  prompt: string;
+  /** Who created it, set by the server; '' when that member left the household. */
+  authorId: Id;
+  createdAt: string;
 }
 
 // ---------- Feedback ----------

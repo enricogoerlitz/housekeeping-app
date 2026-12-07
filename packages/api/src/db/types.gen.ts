@@ -262,6 +262,7 @@ export type Database = {
           activity_id: string | null;
           created_at: string;
           eater_ids: string[];
+          ends_at: string | null;
           ends_on: string | null;
           guests: number;
           household_id: string;
@@ -283,6 +284,7 @@ export type Database = {
           activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
+          ends_at?: string | null;
           ends_on?: string | null;
           guests?: number;
           household_id: string;
@@ -303,6 +305,7 @@ export type Database = {
           activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
+          ends_at?: string | null;
           ends_on?: string | null;
           guests?: number;
           household_id?: string;
@@ -353,6 +356,7 @@ export type Database = {
       activity_series_exceptions: {
         Row: {
           created_at: string;
+          ends_at: string | null;
           household_id: string;
           id: string;
           moved_to: string | null;
@@ -365,6 +369,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          ends_at?: string | null;
           household_id: string;
           id?: string;
           moved_to?: string | null;
@@ -376,6 +381,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          ends_at?: string | null;
           household_id?: string;
           id?: string;
           moved_to?: string | null;
@@ -1051,6 +1057,79 @@ export type Database = {
           },
         ];
       };
+      item_comments: {
+        Row: {
+          activity_id: string | null;
+          author_id: string | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          recipe_id: string | null;
+          restaurant_id: string | null;
+          text: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          activity_id?: string | null;
+          author_id?: string | null;
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          recipe_id?: string | null;
+          restaurant_id?: string | null;
+          text: string;
+          updated_at?: string;
+        };
+        Update: {
+          activity_id?: string | null;
+          author_id?: string | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          recipe_id?: string | null;
+          restaurant_id?: string | null;
+          text?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'item_comments_activity_fkey';
+            columns: ['household_id', 'activity_id'];
+            isOneToOne: false;
+            referencedRelation: 'activities';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'item_comments_author_fkey';
+            columns: ['household_id', 'author_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'item_comments_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'item_comments_recipe_fkey';
+            columns: ['household_id', 'recipe_id'];
+            isOneToOne: false;
+            referencedRelation: 'recipes';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'item_comments_restaurant_fkey';
+            columns: ['household_id', 'restaurant_id'];
+            isOneToOne: false;
+            referencedRelation: 'restaurants';
+            referencedColumns: ['household_id', 'id'];
+          },
+        ];
+      };
       meal_plan_entries: {
         Row: {
           activity_id: string | null;
@@ -1058,6 +1137,7 @@ export type Database = {
           created_at: string;
           date: string | null;
           eater_ids: string[];
+          ends_at: string | null;
           guests: number;
           household_id: string;
           id: string;
@@ -1086,6 +1166,7 @@ export type Database = {
           created_at?: string;
           date?: string | null;
           eater_ids?: string[];
+          ends_at?: string | null;
           guests?: number;
           household_id: string;
           id?: string;
@@ -1113,6 +1194,7 @@ export type Database = {
           created_at?: string;
           date?: string | null;
           eater_ids?: string[];
+          ends_at?: string | null;
           guests?: number;
           household_id?: string;
           id?: string;
@@ -1938,6 +2020,52 @@ export type Database = {
           },
         ];
       };
+      saved_prompts: {
+        Row: {
+          author_id: string | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          prompt: string;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          prompt: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          author_id?: string | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          prompt?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'saved_prompts_author_fkey';
+            columns: ['household_id', 'author_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'saved_prompts_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       selection_items: {
         Row: {
           created_at: string;
@@ -2186,6 +2314,62 @@ export type Database = {
           },
         ];
       };
+      trip_ratings: {
+        Row: {
+          comment: string | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          member_id: string;
+          stars: number;
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment?: string | null;
+          created_at?: string;
+          household_id: string;
+          id?: never;
+          member_id: string;
+          stars: number;
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          comment?: string | null;
+          created_at?: string;
+          household_id?: string;
+          id?: never;
+          member_id?: string;
+          stars?: number;
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_ratings_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_trip_fkey';
+            columns: ['household_id', 'trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['household_id', 'id'];
+          },
+        ];
+      };
       trips: {
         Row: {
           created_at: string;
@@ -2233,6 +2417,7 @@ export type Database = {
       };
       visit_ratings: {
         Row: {
+          comment: string | null;
           created_at: string;
           entry_id: string;
           household_id: string;
@@ -2243,6 +2428,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          comment?: string | null;
           created_at?: string;
           entry_id: string;
           household_id: string;
@@ -2252,6 +2438,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          comment?: string | null;
           created_at?: string;
           entry_id?: string;
           household_id?: string;
@@ -2441,6 +2628,11 @@ export type Database = {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
       };
+      set_trip_rating: {
+        Args: { comment: string; stars: number; trip_id: string };
+        Returns: undefined;
+      };
+      set_visit_comment: { Args: { comment: string; entry_id: string }; Returns: undefined };
       set_visit_rating: {
         Args: { entry_id: string; kind: string; stars: number; target_id: string };
         Returns: undefined;

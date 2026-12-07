@@ -43,7 +43,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
-import { entryTime, entryTitle } from '@/features/meal-plan/labels';
+import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
 
 /** Everything the three views read, resolved once per render of the calendar (spec 0010). */
 export function useCalendarData() {
@@ -111,9 +111,14 @@ export function useCalendarData() {
       const activity = activitiesById[entry.activityId];
       return activity ? activityIconOf(activity, kindsById) : undefined;
     },
-    /** Spec 0041, AC-014: "Enrico + 2" for an activity entry; "" otherwise. */
+    /**
+     * "Enrico + 2" for an activity (spec 0041, AC-014), a recipe, collection or restaurant (spec
+     * 0095, REQ-003); "" for free text and leftovers.
+     */
     peopleOf: (entry: MealPlanEntry): string =>
-      entry.kind === 'activity' ? peopleLabel(entry.eaterIds, entry.guests, membersById) : '',
+      entry.kind === 'text' || entry.kind === 'leftovers'
+        ? ''
+        : peopleLabel(entry.eaterIds, entry.guests, membersById),
     /**
      * The text of an entry's row: a collection with the number of its recipes (spec 0009,
      * AC-022), a restaurant or activity with its time, "Trattoria Da Enzo (Tisch für 6) · 19:30" (spec 0021).
@@ -126,6 +131,7 @@ export function useCalendarData() {
           book,
         ),
         entryTime(entry),
+        entryEndTime(entry),
       ),
     /** The stripe carries the bag icon: its trip has a packing list (spec 0012, AC-046). */
     hasPackingList: (stripe: TripStripe) => stripeHasPackingList(stripe, listBags),

@@ -20,9 +20,10 @@ test('AC-007 – AC-009: "Lasagne" gets a Notiz; the symbol shows, the tooltip n
 
   if (!isPhone(page)) {
     await lasagne.hover();
-    await expect(tid(page, `entry-${seedIds['plan-2']}-tooltip`)).toContainText(
-      'Notiz: Teig am Vorabend machen',
-    );
+    // Spec 0096: the Notiz renders as Markdown under its own label.
+    const tooltip = tid(page, `entry-${seedIds['plan-2']}-tooltip`);
+    await expect(tooltip).toContainText('Notiz');
+    await expect(tooltip).toContainText('Teig am Vorabend machen');
     await page.mouse.move(0, 0);
   }
 

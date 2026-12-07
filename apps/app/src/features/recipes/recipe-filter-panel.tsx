@@ -18,6 +18,7 @@ import {
 import { Chip, FilterSection, useBreakpoint } from '@housekeeping/ui';
 import { View } from 'react-native';
 
+import { useMoreChips } from '@/features/shell/more-chips';
 import { TagFilter } from '@/features/shell/tag-filter';
 
 /** Gerichtart in the panel and in „Einordnung“, in the order of the concept (Konzept v2, 3.2). */
@@ -57,6 +58,11 @@ export function RecipeFilterPanel(props: {
 }) {
   const { filter, onChange } = props;
   const { isPhone } = useBreakpoint();
+  const cuisines = useMoreChips(
+    props.cuisines,
+    (facet) => filter.cuisines.includes(facet.key),
+    'recipe-filter-cuisine-more',
+  );
   const quick = (chip: { value: QuickFilter; label: string }, part: string) => (
     <Chip
       key={chip.value}
@@ -107,8 +113,8 @@ export function RecipeFilterPanel(props: {
         ))}
       </FilterSection>
       {props.cuisines.length > 0 ? (
-        <FilterSection title="Küche" testID="recipe-filter-cuisine">
-          {props.cuisines.map((facet) => (
+        <FilterSection title="Küche" footer={cuisines.button} testID="recipe-filter-cuisine">
+          {cuisines.shown.map((facet) => (
             <Chip
               key={facet.key}
               label={`${facet.label} ${facet.count}`}

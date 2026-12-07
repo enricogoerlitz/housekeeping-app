@@ -601,6 +601,66 @@ describe('mapping between domain and rows', () => {
     ]);
   });
 
+  it('spec 0098, 0099: visit and trip comments fold into their stars; item comments go there and back', () => {
+    const { data } = demo();
+    const entry = data.planEntries[0];
+    const trip = data.trips[0];
+    if (!entry || !trip) throw new Error('fixture');
+    const commented: HouseholdData = {
+      ...data,
+      planEntries: data.planEntries.map((candidate) =>
+        candidate.id === entry.id
+          ? {
+              ...candidate,
+              ratings: { [ENRICO]: 4, [NADJA]: 5 },
+              comments: { [ENRICO]: 'Etwas zu salzig' },
+            }
+          : candidate,
+      ),
+      trips: data.trips.map((candidate) =>
+        candidate.id === trip.id
+          ? { ...candidate, ratings: { [ENRICO]: 5 }, comments: { [ENRICO]: 'Traumhaft' } }
+          : candidate,
+      ),
+      itemComments: [
+        {
+          id: 'c1',
+          recipeId: 'rec-lasagne',
+          authorId: '',
+          text: 'Mit mehr Käse',
+          createdAt: SERVER_TIME,
+          updatedAt: SERVER_TIME,
+        },
+      ],
+    };
+    const rows = householdToRows(commented);
+    expect(rows.visit_ratings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ member_id: ENRICO, comment: 'Etwas zu salzig' }),
+        expect.objectContaining({ member_id: NADJA, comment: null }),
+      ]),
+    );
+    expect(rows.trip_ratings).toEqual([
+      expect.objectContaining({ id: `${trip.id}:${ENRICO}`, stars: 5, comment: 'Traumhaft' }),
+    ]);
+    expect(rows.item_comments).toEqual([
+      expect.objectContaining({ recipe_id: 'rec-lasagne', restaurant_id: null, author_id: null }),
+    ]);
+    const { tables, small } = asServerTables(rows);
+    const back = rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID);
+    expect(back.planEntries.find((candidate) => candidate.id === entry.id)?.comments).toEqual({
+      [ENRICO]: 'Etwas zu salzig',
+    });
+    expect(back.trips.find((candidate) => candidate.id === trip.id)).toMatchObject({
+      ratings: { [ENRICO]: 5 },
+      comments: { [ENRICO]: 'Traumhaft' },
+    });
+    expect(back.itemComments).toEqual(commented.itemComments);
+    expect(
+      back.planEntries.find((candidate) => candidate.id !== entry.id)?.comments,
+    ).toBeUndefined();
+  });
+
   it('spec 0011: a diff refuses to insert or delete chore events (complete_chore, remove_chore_event)', () => {
     const { data } = demo();
     const event = data.choreEvents[0];
