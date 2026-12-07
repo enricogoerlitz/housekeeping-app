@@ -290,7 +290,9 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/kalender');
     const trip = day(12);
-    await showPlanWeek(page, trip);
+    // The week of the trip's middle day holds at least four of its seven days, whatever weekday it
+    // starts on (seed dates move with today; a start on a Saturday leaves only two columns).
+    await showPlanWeek(page, addDays(trip, 3));
     const label = tid(page, `trip-stripe-${MALLORCA}`).getByText(
       `Urlaub Mallorca · ${tripEndLabel(addDays(trip, 6))}`,
     );
