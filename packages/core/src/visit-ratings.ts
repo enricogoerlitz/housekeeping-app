@@ -183,7 +183,13 @@ export function withVisitRating<T extends RatedItem>(
 ): { item: T; entry: MealPlanEntry } {
   const follows = item.ratedFrom?.[memberId] === entry.id;
   if (stars === null) {
-    const rated = { ...entry, ratings: without(entry.ratings ?? {}, memberId) };
+    // Spec 0098, AC-003: the comment goes with the stars.
+    const comments = entry.comments && without(entry.comments, memberId);
+    const rated = {
+      ...entry,
+      ratings: without(entry.ratings ?? {}, memberId),
+      ...(comments ? { comments } : {}),
+    };
     if (!follows) return { item, entry: rated };
     return {
       item: {

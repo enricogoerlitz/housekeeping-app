@@ -18,6 +18,7 @@ export * from './commands-restaurants';
 export * from './commands-activities';
 export * from './commands-activity-series';
 export * from './commands-visits';
+export * from './commands-comments';
 export * from './selection';
 export * from './saved-prompts';
 export * from './commands-recurring';

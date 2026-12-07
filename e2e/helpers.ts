@@ -859,9 +859,10 @@ export async function rpc<T>(token: string, fn: string, args: Record<string, unk
     token,
     body: args,
   });
-  if (!response.ok)
-    throw new Error(`rpc ${fn} failed: ${response.status} ${await response.text()}`);
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (!response.ok) throw new Error(`rpc ${fn} failed: ${response.status} ${text}`);
+  // A function returning void answers with an empty body (204).
+  return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
 /** A small starter: one area and the articles the two-device cases use. */

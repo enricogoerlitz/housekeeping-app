@@ -48,6 +48,7 @@ import { TripSection } from '@/features/packing/trip-section';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
 
+import { TripRatings } from './trip-ratings';
 import { TripFields, type TripFieldValues } from './trip-sheet';
 import { useMovedChoresText } from './use-moved-chores';
 
@@ -330,6 +331,9 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
             {preview.duration}
           </Text>
         </Stack>
+
+        {/* Spec 0099, REQ-001: the stars and comments of the people on it. */}
+        <TripRatings trip={trip} />
 
         <AddToCalendar
           event={tripCalendarEvent({

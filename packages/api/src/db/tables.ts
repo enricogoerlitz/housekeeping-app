@@ -41,6 +41,8 @@ export const ID_TABLES = [
   'ai_chats',
   // Spec 0101: saved prompts of the AI Agent.
   'saved_prompts',
+  // Spec 0098: comments at a recipe, restaurant or activity; only the author changes them (RLS).
+  'item_comments',
 ] as const;
 
 /**
@@ -55,8 +57,11 @@ export const COMPOSITE_TABLES = {
   activity_favorites: ['activity_id', 'member_id'],
   activity_ratings: ['activity_id', 'member_id'],
   feedback_votes: ['feedback_id', 'member_id'],
-  // Spec 0079: the stars of one plan entry, written only through set_visit_rating.
+  // Spec 0079: the stars of one plan entry, written only through set_visit_rating; their
+  // comment (spec 0098) only through set_visit_comment.
   visit_ratings: ['entry_id', 'member_id'],
+  // Spec 0099: stars and comment of a trip, written only through set_trip_rating.
+  trip_ratings: ['trip_id', 'member_id'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type IdTable = (typeof ID_TABLES)[number];
@@ -247,6 +252,9 @@ export const WRITABLE_COLUMNS = {
   ai_chats: [],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
+  // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
+  // a comment keeps its item and its author (see PATCH_COLUMNS).
+  item_comments: ['recipe_id', 'restaurant_id', 'activity_id', 'text', 'author_id'],
 } as const satisfies Record<IdTable | 'households', readonly string[]>;
 
 export type WritableTable = keyof typeof WRITABLE_COLUMNS;
@@ -286,6 +294,8 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   selection_items: [],
   // Spec 0101, Entscheidung 2: the author stays when someone else edits.
   saved_prompts: ['title', 'prompt'],
+  // Spec 0098, REQ-003: only the text of a comment changes.
+  item_comments: ['text'],
 };
 
 /**
@@ -311,6 +321,8 @@ export const CASCADE_CHILDREN: Partial<Record<WritableTable, readonly ChildRefer
   trips: [
     { table: 'trip_members', column: 'trip_id' },
     { table: 'packing_list_bags', column: 'trip_id' },
+    // Spec 0099: a trip takes its ratings along.
+    { table: 'trip_ratings', column: 'trip_id' },
   ],
   packing_list_bags: [{ table: 'packing_items', column: 'list_bag_id' }],
   packing_bags: [{ table: 'packing_bag_items', column: 'bag_id' }],

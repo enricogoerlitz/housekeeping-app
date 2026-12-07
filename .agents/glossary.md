@@ -400,6 +400,20 @@ Durchschnitt des Haushalts einmal.
 - **Nicht verwenden:** Rezension, Review, Terminbewertung
 - **Abgrenzung:** „Nicht gemacht“ ist keine Bewertung; die Sterne dieses Males zählen dann nicht.
 
+### Kommentar
+
+Kurzer Text einer Person, wie es war (Spec 0098): neben ihren Sternen eines Besuchs (höchstens einer
+je Person und Besuch, geht mit den Sternen) oder direkt an einem Rezept, Restaurant oder einer
+Aktivität (beliebig viele, nur die Person selbst ändert oder löscht sie). Unten auf der Seite stehen
+alle zusammen unter „Kommentare“, neueste zuerst. Seit Spec 0099 auch neben den Sternen einer Reise.
+
+- **Im Code:** `MealPlanEntry.comments` (`visit_ratings.comment`, `setVisitComment`),
+  `ItemComment` (Tabelle `item_comments`, `addItemComment`), `Trip.comments` (`trip_ratings`,
+  `rateTrip`); zusammen `itemCommentLines`
+- **Nicht verwenden:** Notiz, Rezension, Review, Anmerkung
+- **Abgrenzung:** Die _Notiz_ gilt für den ganzen Haushalt und gehört zum Eintrag selbst; ein
+  Kommentar hat eine Person als Autor und ein Datum.
+
 ### Reservierung
 
 Die Uhrzeit, für die an einem Restaurant-Eintrag reserviert ist; in der Oberfläche steht dafür das

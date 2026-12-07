@@ -3,7 +3,9 @@
 // rule as set_visit_rating). A Termin of a series becomes a plan entry on the way.
 import {
   canRateVisit,
+  checkComment,
   isHalfStar,
+  VISIT_COMMENT_MAX,
   ratedTargetId,
   withVisitRating,
   type Id,
@@ -13,6 +15,7 @@ import {
 
 import { sendable } from './changes';
 import { adoptOccurrence } from './commands-activity-series';
+import { setVisitComment } from './commands-comments';
 import { updatePlanEntry } from './commands-plan';
 import { INVALID_STARS } from './commands-restaurants';
 import { commit, getData, getState, nowISO, snapshot, updateData } from './store';
@@ -67,6 +70,28 @@ function applyVisitRating(entryId: Id, stars: number | null): void {
  * 03.12., finding 17).
  */
 export function rateVisit(entry: MealPlanEntry, stars: number | null): () => void {
+  return rateOne(entry, stars).undo;
+}
+
+/**
+ * The window of "Wie war's?" (spec 0098, REQ-002, AC-006): rates the visit, then sets the comment
+ * beside the new stars (a Termin of a series as the plan entry it became); an empty comment adds
+ * none. Throws before sending, like rateVisit and for a comment too long. Returns "Rückgängig" of
+ * the stars, which takes the comment along.
+ */
+export function rateVisitWithComment(
+  entry: MealPlanEntry,
+  stars: number,
+  comment: string,
+): () => void {
+  const check = checkComment(comment, VISIT_COMMENT_MAX);
+  if (!check.ok) throw new Error(check.error);
+  const rated = rateOne(entry, stars);
+  if (check.value !== undefined) setVisitComment({ id: rated.entryId }, check.value);
+  return rated.undo;
+}
+
+function rateOne(entry: MealPlanEntry, stars: number | null): { undo: () => void; entryId: Id } {
   const { currentMemberId: me, today } = getState();
   if (stars !== null) {
     if (!isHalfStar(stars)) throw new Error(INVALID_STARS);
@@ -74,7 +99,7 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): () => voi
   }
   const target = { kind: entry.kind, id: ratedTargetId(entry) ?? null };
   if (entry.series) {
-    if (stars === null) return () => undefined;
+    if (stars === null) return { undo: () => undefined, entryId: entry.id };
     const { seriesId, on } = entry.series;
     const adopted = commit(
       {
@@ -95,9 +120,12 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): () => voi
         return id;
       },
     );
-    return () => {
-      const taken = getData().planEntries.find((candidate) => candidate.id === adopted);
-      if (taken) rateVisit(taken, null);
+    return {
+      undo: () => {
+        const taken = getData().planEntries.find((candidate) => candidate.id === adopted);
+        if (taken) rateVisit(taken, null);
+      },
+      entryId: adopted,
     };
   }
   const previous =
@@ -111,9 +139,12 @@ export function rateVisit(entry: MealPlanEntry, stars: number | null): () => voi
     },
     () => applyVisitRating(entry.id, stars),
   );
-  return () => {
-    const current = getData().planEntries.find((candidate) => candidate.id === entry.id);
-    if (current) rateVisit(current, previous);
+  return {
+    undo: () => {
+      const current = getData().planEntries.find((candidate) => candidate.id === entry.id);
+      if (current) rateVisit(current, previous);
+    },
+    entryId: entry.id,
   };
 }
 
