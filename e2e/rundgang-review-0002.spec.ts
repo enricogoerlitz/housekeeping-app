@@ -66,9 +66,12 @@ test.describe('REQ-003: "Reisen" by month', () => {
     const mallorcaMonth = day(12).slice(0, 7);
     await expect(tid(page, `trips-month-${mallorcaMonth}`)).toContainText('Urlaub Mallorca');
     await expect(tid(page, `trip-${MALLORCA}-tile`)).toBeVisible();
+    // Spec 0100: the months stand under their folded year.
     await tid(page, 'trips-period').click();
-    await tid(page, `trips-period-${mallorcaMonth}`).click();
+    await tid(page, `trips-period-year-${mallorcaMonth.slice(0, 4)}-toggle`).click();
+    await tid(page, `trips-period-month-${mallorcaMonth}`).click();
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
+    await tid(page, 'trips-period-done').click();
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
     await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');

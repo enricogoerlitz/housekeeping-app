@@ -8,13 +8,13 @@ import {
 } from '@housekeeping/api';
 import {
   packingProgress,
-  parseTripPeriod,
+  parseTripPeriods,
   stripeHasPackingList,
   stripeLabel,
   tripDateTile,
   tripListSections,
-  tripPeriodLabel,
-  tripPeriodOptions,
+  tripPeriodsParam,
+  tripPeriodTree,
   tripRowDetail,
   tripStripes,
   type TripStripe,
@@ -28,7 +28,6 @@ import {
   Icon,
   List,
   ListRow,
-  Menu,
   Screen,
   ScreenHeader,
   Row,
@@ -45,16 +44,14 @@ import { stripeSurface, useStripeColors } from '@/features/calendar/calendar-par
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
+import { TripPeriodFilter } from './trip-period-filter';
 import { TripSheet } from './trip-sheet';
 import { TripWindowHost, useTripWindow } from './trip-window';
-
-/** "Alle Zeiträume" in the menu; the address then has no `zeitraum`. */
-const ALL_PERIODS = 'alle';
 
 /**
  * "Urlaub & Reisen" (spec 0010, AC-037; spec 0030, REQ-003; spec 0080), from "Verwalten":
  * "Kommend" earliest first, then "Vergangen" newest first, each under the months the trips start
- * in; the menu "Zeitraum" filters by year or month (`zeitraum` in the address). One row per trip
+ * in; the filter "Zeitraum" chooses years and months (spec 0100, `zeitraum` in the address). One row per trip
  * with a date tile in the stripe's colour, hatched for a draft. A tap opens the trip window over
  * the page (spec 0022, REQ-006); deleting happens there (spec 0054, REQ-006).
  */
@@ -74,11 +71,11 @@ export function TripsScreen() {
   const creating = address.params.fenster === 'neu-reise';
 
   const stripes = tripStripes(trips, members);
-  const period = parseTripPeriod(address.params.zeitraum);
-  const sections = tripListSections(stripes, today, period);
+  const periods = parseTripPeriods(address.params.zeitraum);
+  const sections = tripListSections(stripes, today, periods);
   // Without anything to come, "Kommend" says so in its place: after "Aktuell", before the past.
   const nothingUpcomingAt =
-    period === undefined && !sections.some((section) => section.key === 'upcoming')
+    periods.length === 0 && !sections.some((section) => section.key === 'upcoming')
       ? sections.filter((section) => section.key === 'current').length
       : -1;
   const noUpcoming = (
@@ -86,9 +83,7 @@ export function TripsScreen() {
       <Text color="muted">Nichts geplant.</Text>
     </Section>
   );
-  const periodOptions = tripPeriodOptions(stripes);
-  const choosePeriod = (value: string) =>
-    address.replace({ zeitraum: value === ALL_PERIODS ? undefined : value });
+  const choosePeriods = (next: string[]) => address.replace({ zeitraum: tripPeriodsParam(next) });
 
   const row = (stripe: TripStripe) => {
     const who = stripeWho(stripe, membersById);
@@ -177,17 +172,10 @@ export function TripsScreen() {
       ) : (
         <>
           <View style={{ alignItems: 'flex-start', marginBottom: 16 }}>
-            <Menu<string>
-              label={tripPeriodLabel(period)}
-              accessibilityLabel={`Zeitraum: ${tripPeriodLabel(period)}`}
-              icon="calendar-days"
-              options={periodOptions.map((option) => ({
-                value: option.value ?? ALL_PERIODS,
-                label: option.label,
-              }))}
-              value={period ?? ALL_PERIODS}
-              onChange={choosePeriod}
-              testID="trips-period"
+            <TripPeriodFilter
+              tree={tripPeriodTree(stripes)}
+              periods={periods}
+              onChange={choosePeriods}
             />
           </View>
           {sections.length === 0 ? (
@@ -199,7 +187,7 @@ export function TripsScreen() {
               <Button
                 label="Alle Zeiträume"
                 variant="ghost"
-                onPress={() => choosePeriod(ALL_PERIODS)}
+                onPress={() => choosePeriods([])}
                 testID="trips-period-all"
               />
             </EmptyState>

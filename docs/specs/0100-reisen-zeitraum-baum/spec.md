@@ -54,9 +54,28 @@ Keine Änderung an Tabellen oder Sync.
 
 ## Umsetzung
 
-- [ ] 1. Core: Wahl parsen/serialisieren, filtern, Knopf-Text, Baum-Daten (AC-001–006)
-- [ ] 2. UI: Baum mit Kästchen und Aufklappen, Handy und Desktop
-- [ ] 3. e2e `rundgang-reisen-zeitraum-0100`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
+- [x] 1. Core: Wahl parsen/serialisieren, filtern, Knopf-Text, Baum-Daten (AC-001–006)
+- [x] 2. UI: Baum mit Kästchen und Aufklappen, Handy und Desktop
+- [x] 3. e2e `rundgang-reisen-zeitraum-0100`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
 
 ## Nachweis
+
+- Core (`packages/core/src/trip-list.ts`): `parseTripPeriods`/`tripPeriodsParam` (Liste in fester
+  Reihenfolge, Ungültiges und Monate eines gewählten Jahres fallen weg), Filter über mehrere
+  Zeiträume, `tripPeriodLabel`, `tripPeriodTree`, `tripPeriodChecked`, `toggleTripPeriod`
+  (Entscheidung 2). `zeitraum` in `url-params.ts` nimmt jetzt eine Liste. Tests zuerst rot gezeigt
+  (`vitest run src/trip-list.test.ts src/url-params.test.ts`: 11 rot), dann grün (87 grün). Die
+  Tests zu Spec 0030 sind auf die Liste umgestellt; `tripPeriodOptions` ist durch den Baum ersetzt.
+- UI: neues `Popover` in `packages/ui` (Panel am Knopf ab Tablet, kleines Sheet mit „Fertig“ am
+  Handy; Test `popover.test.tsx` zuerst rot, dann 4 grün), `TripPeriodFilter` in
+  `apps/app/src/features/trips/`. Knopf behält `trips-period`; Zeilen `trips-period-alle`,
+  `trips-period-year-JJJJ` (Kästchen: `…-open`), `…-toggle`, `trips-period-month-JJJJ-MM`.
+- Ansicht geprüft (Dev-Server, Demo-Haushalt): Handy 390×844 und Desktop 1440×900, hell und
+  dunkel, zu, offen, Monat gewählt, zwei Jahre gewählt (`tmp/ui-verify/0100/`, lokal).
+- e2e `e2e/rundgang-reisen-zeitraum-0100.spec.ts` (AC-001–006, eigener Haushalt, läuft am Handy
+  und am Desktop) und die Anpassung in `rundgang-review-0002.spec.ts`: typgeprüft und gelintet,
+  **noch nicht ausgeführt** (läuft mit der vollen Suite).
+- `pnpm format:check && pnpm check` grün (alle 20 Tasks), `pnpm build:web` grün.
+- Abweichung: Bei `zeitraum=2026,xyz` gilt nur „2026“, die Adresse behält „xyz“ aber bis zur
+  nächsten Änderung der Wahl.
