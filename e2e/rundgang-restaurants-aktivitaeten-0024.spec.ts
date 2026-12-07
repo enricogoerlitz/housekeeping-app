@@ -63,6 +63,8 @@ test('AC-006, AC-007 / AC-014, AC-015 (0054): the note is read only; the pencil 
   // Nachklick 27.11., Ruckeln: the pencil opens the form without a cursor.
   await expect(tid(page, 'restaurant-name')).not.toBeFocused();
   await page.keyboard.press('Escape');
+  // A page load while the sheet still closes was aborted in CI (07.12.).
+  await expect(tid(page, 'restaurant-edit-sheet')).toBeHidden();
   await open(page, `/restaurant/${PHO}`);
   await expect(tid(page, 'restaurant-notes-text')).toHaveText('Noch keine Notiz');
   await expect(tid(page, 'restaurant-notes-edit')).toHaveText('Notiz hinzufügen');
