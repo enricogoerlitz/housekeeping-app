@@ -439,6 +439,10 @@ export function createSupabaseTransport(
         kind: target.kind,
         target_id: target.id,
       }),
+    setVisitComment: (entryId, comment) =>
+      nothing('set_visit_comment', { entry_id: entryId, comment }),
+    setTripRating: (tripId, stars, comment) =>
+      nothing('set_trip_rating', { trip_id: tripId, stars, comment }),
     rateOccurrence: (householdId, ops, entryId, stars, target) =>
       nothing('rate_occurrence', {
         p_household_id: householdId,

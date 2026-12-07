@@ -17,10 +17,10 @@ import { View, type HostInstance } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
 import { FavoriteButton } from '@/features/shell/favorite-button';
-import { HouseholdRating } from '@/features/shell/household-rating';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { VisitList } from '@/features/shell/visits';
+import { useVisitsJump, VisitList, type SectionRef } from '@/features/shell/visits';
+import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { useBrowseSwipe } from '@/lib/browse-order';
 
@@ -73,6 +73,9 @@ export function CollectionDetailBody(props: {
   const photo = useRecipePhoto(collection);
   const editor = usePageEditor(collection);
   const editing = editor.draft !== undefined;
+  // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
+  const commentsSection: SectionRef = useRef(null);
+  const jumpToComments = useVisitsJump(commentsSection);
   // While the page is edited nothing leads away without asking (spec 0037, AC-005).
   const swipe = editing ? undefined : browse;
   const back = () => editor.guard(props.onBack);
@@ -137,7 +140,12 @@ export function CollectionDetailBody(props: {
       />
       {editing ? null : (
         <Stack gap={10}>
-          <HouseholdRating item={collection} testID="recipe-average" />
+          <RatingWithComments
+            item={collection}
+            kind="recipe"
+            onComments={jumpToComments}
+            testID="recipe-average"
+          />
           <MemberRatings
             ratings={collection.ratings}
             members={members}
@@ -189,6 +197,14 @@ export function CollectionDetailBody(props: {
           title="Gekocht"
           empty="Noch kein Mal im Kalender. Vergangene Tage stehen dann hier."
           testID="recipe-history"
+        />
+      )}
+      {editing ? null : (
+        <ItemComments
+          ref={commentsSection}
+          kind="recipe"
+          itemId={collection.id}
+          testID="recipe-comments"
         />
       )}
     </>

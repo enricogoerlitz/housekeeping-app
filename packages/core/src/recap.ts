@@ -1,7 +1,9 @@
 import { addDays, daysBetween, formatShortDate, weekdayLong, weekdayShort } from './dates';
 import { entriesForDay } from './meal-plan';
 import { formatStars } from './ratings';
-import type { Activity, Id, ISODate, MealPlanEntry, Recipe, Restaurant } from './types';
+import { canRateTrip, tripRatingTitle } from './trip-ratings';
+import { tripKindLabel } from './trips';
+import type { Activity, Id, ISODate, MealPlanEntry, Recipe, Restaurant, Trip } from './types';
 import { canRateVisit, lastOwnRating } from './visit-ratings';
 
 // "Wie war's?" (spec 0011, REQ-003; per entry since spec 0079): every past time a member has not
@@ -10,7 +12,7 @@ import { canRateVisit, lastOwnRating } from './visit-ratings';
 /** How many days before today "Wie war's?" looks back (spec 0094, Entscheidung 1). */
 export const RECAP_DAYS = 365;
 
-export interface RecapItem {
+export interface RecapVisit {
   /** The plan entry the stars are for; "Nicht gemacht" marks this one. */
   entry: MealPlanEntry;
   kind: 'recipe' | 'collection' | 'restaurant' | 'activity';
@@ -21,7 +23,30 @@ export interface RecapItem {
   stars?: number;
 }
 
+/** A trip in the stack (spec 0099, REQ-002): its stars and comment go to the trip. */
+export interface RecapTrip {
+  kind: 'trip';
+  trip: Trip;
+  targetId: Id;
+  /** Its note, else "Reise vom 1.–8.12." (spec 0099, Entscheidung 3). */
+  title: string;
+  /** Its last day: where it stands in the stack. */
+  date: ISODate;
+}
+
+export type RecapItem = RecapVisit | RecapTrip;
+
 type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedFrom'>;
+
+interface RecapInput {
+  entries: MealPlanEntry[];
+  recipesById: Record<Id, Recipe>;
+  restaurantsById: Record<Id, Restaurant>;
+  activitiesById: Record<Id, Activity>;
+  memberId: Id;
+  today: ISODate;
+  slotOrder: Id[];
+}
 
 /**
  * The rows of "Wie war's?" for one member (AC-015, AC-016, AC-021; spec 0094, REQ-001): recipes,
@@ -32,21 +57,19 @@ type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedFrom'>;
  * restaurant or activity itself only stands beside it as "Letztes Mal". Youngest day first, within
  * a day in the order of the day (Tageszeit, then kind).
  */
-export function recapItems(input: {
-  entries: MealPlanEntry[];
-  recipesById: Record<Id, Recipe>;
-  restaurantsById: Record<Id, Restaurant>;
-  activitiesById: Record<Id, Activity>;
-  memberId: Id;
-  today: ISODate;
-  slotOrder: Id[];
-}): RecapItem[] {
+export function recapItems(input: RecapInput & { trips?: undefined }): RecapVisit[];
+/**
+ * With the trips (spec 0099, REQ-002): every trip that is no draft, ended yesterday up to
+ * RECAP_DAYS back, had the member on it and is not rated by her, before the visits of its last day.
+ */
+export function recapItems(input: RecapInput & { trips: readonly Trip[] }): RecapItem[];
+export function recapItems(input: RecapInput & { trips?: readonly Trip[] }): RecapItem[] {
   const { memberId } = input;
   const items: RecapItem[] = [];
 
   const target = (
     entry: MealPlanEntry,
-  ): { kind: RecapItem['kind']; id: Id; title: string; rated: Rated } | undefined => {
+  ): { kind: RecapVisit['kind']; id: Id; title: string; rated: Rated } | undefined => {
     if (entry.kind === 'recipe' && entry.recipeId !== undefined) {
       const recipe = input.recipesById[entry.recipeId];
       return (
@@ -75,8 +98,23 @@ export function recapItems(input: {
   const inRange = input.entries.filter(
     (entry) => entry.date !== null && entry.date >= first && entry.date < input.today,
   );
-  const dates = [...new Set(inRange.map((entry) => entry.date as ISODate))].sort().reverse();
+  const trips = (input.trips ?? []).filter(
+    (trip) =>
+      trip.to >= first &&
+      trip.to < input.today &&
+      canRateTrip(trip, memberId, input.today) &&
+      trip.ratings?.[memberId] === undefined,
+  );
+  const dates = [
+    ...new Set([...inRange.map((entry) => entry.date as ISODate), ...trips.map((trip) => trip.to)]),
+  ]
+    .sort()
+    .reverse();
   for (const date of dates) {
+    for (const trip of trips) {
+      if (trip.to !== date) continue;
+      items.push({ kind: 'trip', trip, targetId: trip.id, title: tripRatingTitle(trip), date });
+    }
     for (const entry of entriesForDay(inRange, date, input.slotOrder)) {
       if (!canRateVisit(entry, memberId, input.today)) continue;
       if (entry.ratings?.[memberId] !== undefined) continue;
@@ -104,6 +142,11 @@ export function recapDayLabel(date: ISODate, today: ISODate): string {
   if (date === addDays(today, -2)) return 'vorgestern';
   if (daysBetween(date, today) <= 6) return weekdayLong(date);
   return `${weekdayShort(date)} ${formatShortDate(date)}`;
+}
+
+/** "Reise · bis vorgestern" above a trip in "Wie war's?" (spec 0099, AC-006). */
+export function tripRecapKicker(trip: Pick<Trip, 'kind' | 'to'>, today: ISODate): string {
+  return `${tripKindLabel(trip.kind)} · bis ${recapDayLabel(trip.to, today)}`;
 }
 
 /**

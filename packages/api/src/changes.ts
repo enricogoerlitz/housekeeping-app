@@ -39,6 +39,8 @@ const TABLE_ORDER = [
   'activity_series',
   'activity_series_exceptions',
   'meal_plan_entries',
+  // Spec 0098: a comment after its recipe, restaurant or activity.
+  'item_comments',
   // Spec 0060: a Dauerposten after its article.
   'recurring_items',
   'shopping_items',

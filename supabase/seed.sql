@@ -685,6 +685,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
   ('c47857ea-fa07-5da2-96a9-cf91a39f0a45', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', ((now() at time zone 'Europe/Berlin')::date + 0), 'cdf976d6-ef47-53a7-863c-24735d4d8b9a', 'activity', null, null, '68941b3d-be5c-5b9d-9b56-2eb0a9d362ca', null, 'Hohenschönhausen', null, null, '{"ecc63aaa-a39f-59d0-b7c7-55980a57c2f3","64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000022));
 
 
+
 insert into public.shopping_items (id, household_id, article_id, checked, checked_at, checked_by, not_available, checked_on_list, created_at, check_seq) values
   ('2de4faa7-ac5c-5fd9-aabc-5c9229bfb4bf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4549e98f-c1ff-5ea2-a2a7-8f95b276275d', false, null, null, false, false, now() + make_interval(days => 0, secs => -14400.000000), 0),
   ('8c030590-3c2f-5851-bab0-be766b9f5dd2', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '25684a7f-5363-588e-b8c0-73b56c537f22', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999999), 0),
@@ -761,6 +762,7 @@ insert into public.trip_members (id, household_id, trip_id, member_id, created_a
   ('978ce603-15fe-591e-b1b1-28d644da3e36', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '15f4f2cb-0d29-548d-b8bc-db781c114159', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -120, secs => 0.000000)),
   ('9131dd27-38c7-5545-905f-90ba53f29e0c', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '15f4f2cb-0d29-548d-b8bc-db781c114159', '64399031-c98c-5692-9e99-923924bfff3d', now() + make_interval(days => -120, secs => 0.000001)),
   ('4d14a633-8bbf-5c39-952d-862d07818d5e', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '50dc9a05-496e-5e15-80a4-3bb93fb890b9', '64399031-c98c-5692-9e99-923924bfff3d', now() + make_interval(days => -120, secs => 0.000002));
+
 
 insert into public.packing_bags (id, household_id, name, member_id, sort, created_at) values
   ('e5666659-25f5-56a5-bd8f-74e9c89b8234', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Strand', null, 0, now() + make_interval(days => -120, secs => 0.000000)),
@@ -1358,6 +1360,8 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
+
 
 
 
@@ -2515,6 +2519,8 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
   ('0be0cae9-4f85-53c1-a7bd-9ef7a23c1444', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 28), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8d3f3e76-ca87-5e8e-96ce-ef07c895ad5e', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 3, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000140)),
   ('fafca275-12a1-55d9-a606-175043aa91fd', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 29), 'e5c1894d-a4d8-57d7-963f-c60f11a4ae3d', 'activity', null, null, '325f241c-44a1-51f7-b691-7abb1dd9eb92', null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000141)),
   ('47eb9f1c-7f95-5544-98b1-aff62cb129c8', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 30), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8eaf377e-dc48-59fb-a3f2-5c2e0d8d60bf', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000142));
+
+
 
 
 

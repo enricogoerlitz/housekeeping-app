@@ -103,6 +103,8 @@ export const useChores = () => useDataSelector((data) => data.chores);
 export const useChoreEvents = () => useDataSelector((data) => data.choreEvents);
 /** Spec 0022: trips with their people, in creation order (core tripStripes). */
 export const useTrips = () => useDataSelector((data) => data.trips);
+/** Spec 0098: the comments at recipes, restaurants and activities. */
+export const useItemComments = () => useDataSelector((data) => data.itemComments);
 export const useFeedback = () => useDataSelector((data) => data.feedback);
 /** Spec 0012: Reisetaschen and their Packstücke in creation order (core orderedBags, bagItemsOf). */
 export const usePackingBags = () => useDataSelector((data) => data.packingBags);

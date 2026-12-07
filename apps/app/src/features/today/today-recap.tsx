@@ -1,11 +1,14 @@
 import {
   markVisitNotDone,
   OfflineError,
+  rateTrip,
   rateVisit,
+  rateVisitWithComment,
   useActivitiesById,
   useCurrentMember,
   useRecipesById,
   useRestaurantsById,
+  useTrips,
 } from '@housekeeping/api';
 import {
   addDays,
@@ -15,6 +18,8 @@ import {
   recapEarlierLabel,
   recapItems,
   recapStackIndex,
+  tripKindLabel,
+  tripRecapKicker,
   type ISODate,
   type RecapItem,
   visitRatedMessage,
@@ -26,17 +31,20 @@ import {
   IconButton,
   List,
   ListRow,
+  Photo,
   Section,
   Stars,
   Text,
   toast,
   useCheckWindow,
+  useTheme,
 } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { RatingCommentSheet } from '@/features/comments/rating-comment-sheet';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
@@ -46,7 +54,21 @@ import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 const STAR_SIZE = 30;
 const FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
 
-const rowId = (item: RecapItem) => item.entry.id;
+const rowId = (item: RecapItem) => (item.kind === 'trip' ? `trip:${item.trip.id}` : item.entry.id);
+
+/** "Rezept · gestern", "Reise · bis vorgestern": the line under the name in the window. */
+function recapDetail(item: RecapItem, today: ISODate): string {
+  if (item.kind === 'trip') return tripRecapKicker(item.trip, today);
+  return `${kindBadge(item.kind).label} · ${recapDayLabel(item.entry.date ?? today, today)}`;
+}
+
+/** Rates a row: a visit (also a Termin of a series) or a trip (spec 0099); returns "Rückgängig". */
+function rateRow(item: RecapItem, stars: number, comment?: string): () => void {
+  if (item.kind === 'trip') return rateTrip(item.trip.id, stars, comment);
+  return comment === undefined
+    ? rateVisit(item.entry, stars)
+    : rateVisitWithComment(item.entry, stars, comment);
+}
 
 /**
  * "Wie war's?" (spec 0011, REQ-003), only while today is shown: every past entry (up to
@@ -69,7 +91,10 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();
+  const trips = useTrips();
   const online = useOnlineOnly();
+  // Spec 0098, REQ-002: a tap on the picture or the name opens stars and comment in a window.
+  const [opened, setOpened] = useState<RecapItem>();
   const focused = useIsFocused();
   // The value a row shows while its window runs, and after saving until the row has left, so it
   // never flickers back to the old stars.
@@ -87,6 +112,7 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     memberId: me.id,
     today: props.today,
     slotOrder: props.slotOrder,
+    trips,
   });
 
   const check = useCheckWindow<RecapItem>({
@@ -99,7 +125,7 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
         const stars = values[id];
         if (!item || stars === undefined) continue;
         try {
-          const undo = rateVisit(item.entry, stars);
+          const undo = rateRow(item, stars);
           // The card leaves after its window: the hint says what was saved (review 03.12., 17).
           toast.show({
             message: visitRatedMessage(stars, item.title),
@@ -149,6 +175,7 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     check.set(target, true);
   };
   const notDone = (target: RecapItem) => {
+    if (target.kind === 'trip') return;
     touch(target);
     setValues((current) => withoutKey(current, rowId(target)));
     let undo: () => void;
@@ -162,6 +189,16 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     }
     toast.show({
       message: notDoneMessage(target.title),
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(undo),
+    });
+  };
+  const saveOpened = (target: RecapItem, stars: number, comment: string) => {
+    const undo = rateRow(target, stars, comment);
+    setValues((current) => withoutKey(current, rowId(target)));
+    setOpened(undefined);
+    toast.show({
+      message: visitRatedMessage(stars, target.title),
       actionLabel: 'Rückgängig',
       onAction: undoAction(undo),
     });
@@ -213,11 +250,29 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
             disabled={online.disabled}
             hint={online.hint}
             onStars={(stars) => onStars(item, stars)}
-            onKeep={item.stars === undefined ? undefined : () => onStars(item, item.stars ?? 0)}
-            onNotDone={() => notDone(item)}
+            onKeep={
+              item.kind === 'trip' || item.stars === undefined
+                ? undefined
+                : () => onStars(item, item.stars ?? 0)
+            }
+            onNotDone={item.kind === 'trip' ? undefined : () => notDone(item)}
+            onOpen={() => {
+              touch(item);
+              setOpened(item);
+            }}
           />
         </Animated.View>
       </List>
+      {opened ? (
+        <RatingCommentSheet
+          title={opened.title}
+          detail={recapDetail(opened, props.today)}
+          stars={values[rowId(opened)]}
+          onSave={(stars, comment) => saveOpened(opened, stars, comment)}
+          onClose={() => setOpened(undefined)}
+          testID="recap-sheet"
+        />
+      ) : null}
     </Section>
   );
 }
@@ -226,7 +281,32 @@ function withoutKey(values: Record<string, number>, key: string): Record<string,
   return Object.fromEntries(Object.entries(values).filter(([id]) => id !== key));
 }
 
-/** One row: picture, name, kind and day, the stars, "Nicht gemacht". */
+/** A tap on the picture or the name opens the window (spec 0098, REQ-002). */
+function OpenArea(props: {
+  label: string;
+  onPress: () => void;
+  testID: string;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      testID={props.testID}
+      style={(state) => ({
+        alignSelf: 'flex-start',
+        opacity: state.pressed ? 0.7 : 1,
+        borderRadius: theme.shape.radius.control,
+      })}
+    >
+      {props.children}
+    </Pressable>
+  );
+}
+
+/** One row: picture, name, kind and day, the stars, "Nicht gemacht" (not for a trip). */
 function RecapRow(props: {
   item: RecapItem;
   today: ISODate;
@@ -236,23 +316,46 @@ function RecapRow(props: {
   onStars: (stars: number) => void;
   /** "Passt so": the earlier rating again; only with one (AC-040, AC-042). */
   onKeep?: () => void;
-  onNotDone: () => void;
+  onNotDone?: () => void;
+  onOpen: () => void;
 }) {
   const { item } = props;
   const id = rowId(item);
-  const badge = kindBadge(item.kind);
-  const earlier = recapEarlierLabel(item.stars);
+  const badge =
+    item.kind === 'trip'
+      ? { label: tripKindLabel(item.trip.kind), icon: 'luggage' as const }
+      : kindBadge(item.kind);
+  const earlier = item.kind === 'trip' ? undefined : recapEarlierLabel(item.stars);
+  const day =
+    item.kind === 'trip'
+      ? `bis ${recapDayLabel(item.trip.to, props.today)}`
+      : recapDayLabel(item.entry.date ?? props.today, props.today);
+  const openLabel = `${item.title}: Sterne und Kommentar`;
   return (
     <ListRow
       testID={`recap-${id}`}
-      leading={<EntryPicture entry={item.entry} width={56} height={56} />}
-      title={item.title}
+      leading={
+        <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-picture`}>
+          {item.kind === 'trip' ? (
+            <Photo placeholderIcon="luggage" width={56} height={56} />
+          ) : (
+            <EntryPicture entry={item.entry} width={56} height={56} />
+          )}
+        </OpenArea>
+      }
+      title={
+        <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-open`}>
+          <Text variant="rowTitle" numberOfLines={2}>
+            {item.title}
+          </Text>
+        </OpenArea>
+      }
       subtitle={
         <View style={{ gap: 6, marginTop: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Badge label={badge.label} icon={badge.icon} testID={`recap-${id}-kind`} />
-            <Text variant="caption" color="muted" numberOfLines={1}>
-              {recapDayLabel(item.entry.date ?? props.today, props.today)}
+            <Text variant="caption" color="muted" numberOfLines={1} testID={`recap-${id}-day`}>
+              {day}
             </Text>
           </View>
           <View
@@ -289,15 +392,17 @@ function RecapRow(props: {
                 />
               </View>
             ) : null}
-            <Button
-              label="Nicht gemacht"
-              variant="link"
-              size="sm"
-              disabled={props.disabled}
-              hint={props.hint}
-              onPress={props.onNotDone}
-              testID={`recap-${id}-not-done`}
-            />
+            {props.onNotDone ? (
+              <Button
+                label="Nicht gemacht"
+                variant="link"
+                size="sm"
+                disabled={props.disabled}
+                hint={props.hint}
+                onPress={props.onNotDone}
+                testID={`recap-${id}-not-done`}
+              />
+            ) : null}
           </View>
         </View>
       }

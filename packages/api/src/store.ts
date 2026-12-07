@@ -13,6 +13,7 @@ import type {
   Household,
   Id,
   ISODate,
+  ItemComment,
   MealPlanEntry,
   Member,
   NotificationSettings,
@@ -52,6 +53,8 @@ export interface HouseholdData {
   activitySeries: ActivitySeries[];
   activitySeriesExceptions: ActivitySeriesException[];
   planEntries: MealPlanEntry[];
+  /** Spec 0098: comments at recipes, restaurants and activities, in creation order. */
+  itemComments: ItemComment[];
   items: ShoppingItem[];
   /** Spec 0060: "Dauerposten" in creation order. */
   recurringItems: RecurringItem[];

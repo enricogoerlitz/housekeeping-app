@@ -34,6 +34,8 @@ export * from './visit-ratings';
 export * from './chore-history';
 export * from './overview';
 export * from './recap';
+export * from './comments';
+export * from './trip-ratings';
 export * from './restaurants';
 export * from './maps-link';
 export * from './image-source';

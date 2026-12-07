@@ -113,10 +113,32 @@ Haushalt oder beim Austritt des Mitglieds (Autor wird leer, Text bleibt – wie 
 
 - [x] 1. Migration, RLS, Grants, `apply_changes`, `sync_pull`, `set_visit_comment`, pgTAP (AC-001–005,
       AC-011, AC-012)
-- [ ] 2. Typen, Mapping, Sync, Befehle mit Backend-Tests
-- [ ] 3. Core: Kommentarliste je Item, Zeitangaben (AC-013)
-- [ ] 4. UI: Kommentar zur Bewertung, „Wie war’s?“-Fenster, Abschnitt „Kommentare“, Hinweis oben
+- [x] 2. Typen, Mapping, Sync, Befehle mit Backend-Tests
+- [x] 3. Core: Kommentarliste je Item, Zeitangaben (AC-013)
+- [x] 4. UI: Kommentar zur Bewertung, „Wie war’s?“-Fenster, Abschnitt „Kommentare“, Hinweis oben
 - [ ] 5. e2e `rundgang-kommentare-0098`
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis
+
+Aufgaben 2–4 (07.12.2026, Branch `feat/0098-0099-ui`):
+
+- Tests zuerst rot gezeigt: `pnpm --filter @housekeeping/core exec vitest run src/comments.test.ts
+src/visit-ratings.test.ts` (Modul fehlte, AC-003 rot) und `pnpm --filter @housekeeping/api exec
+vitest run src/commands-comments.backend.test.ts` („Cannot find module './commands-comments'“),
+  danach grün: Core `comments.test.ts` (AC-004, AC-005, AC-009, AC-011, AC-013, relative Zeiten),
+  `visit-ratings.test.ts` (AC-003); API `commands-comments.backend.test.ts` 18 Tests (AC-001–AC-011,
+  Autor nicht fälschbar, offline, Ablehnung) über den Fake-Server (emuliert `set_visit_comment`,
+  Autor-Trigger, RLS „nur Autor“ bei Patch und Löschen), `db/mapping.test.ts` (Hin- und Rückweg).
+- `pnpm format && pnpm format:check && pnpm check`: grün (core 2773, api 1217 + 20 übersprungen,
+  ui 2156, edge 561, foundry 23 Tests; Lint, Typecheck, knip). `pnpm build:web`: grün.
+- UI angesehen (Playwright gegen den Dev-Server, eigener Testhaushalt, danach gelöscht): Handy
+  390×844 und Desktop 1440×900, hell und dunkel; „Wie war’s?“-Fenster, „Kommentar“ nach den eigenen
+  Sternen in „Gekocht“/„Besuche“, Abschnitt „Kommentare“ mit ⋯, „💬 2“ oben mit Sprung. Schreiben,
+  Kommentar zum Besuch und Neuladen gegen die lokale Datenbank geprüft. iPhone-Simulator nicht
+  geprüft.
+- e2e `e2e/rundgang-kommentare-0098.spec.ts` geschrieben (Typecheck, Lint grün), **noch nicht
+  ausgeführt**.
+- Abweichungen: „bearbeitet“ erscheint, sobald der Server `updated_at` gesetzt hat (ein Diff schreibt
+  die Spalte nie), also nach dem nächsten Abgleich; der Text selbst sofort. „Kommentare“ steht auch
+  auf der Seite einer Sammlung (sie ist ein Rezept, ihre Besuche haben Kommentare). Cache-Version 29.

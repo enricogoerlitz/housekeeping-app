@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0066: version 26 for ai_chats (spec 0060: 25 for recurring_items)', () => {
-    expect(CACHE_VERSION).toBe(28);
+  it('spec 0098, 0099: version 29 for item_comments, trip_ratings and visit comments', () => {
+    expect(CACHE_VERSION).toBe(29);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {

@@ -1,5 +1,6 @@
 import {
   rateVisit,
+  setVisitComment,
   useCollectionRecipes,
   useCurrentMember,
   useMembers,
@@ -14,6 +15,7 @@ import {
   formatLongDate,
   memberRatingRows,
   ratedTargetId,
+  VISIT_COMMENT_MAX,
   visitHistory,
   type Id,
   type ISODate,
@@ -21,21 +23,24 @@ import {
   type RatableKind,
 } from '@housekeeping/core';
 import {
+  Button,
   Icon,
   IconButton,
   List,
   ListRow,
   Row,
   Section,
+  Stack,
   Stars,
   Text,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import type { ComponentRef, Ref, RefObject } from 'react';
+import { useState, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { daysAgoLabel } from '@/features/activities/labels';
+import { CommentField } from '@/features/comments/comment-field';
 
 import { useOnlineOnly } from './offline';
 
@@ -177,7 +182,8 @@ export function VisitList({
 /**
  * Everyone's stars of one time: "Du" to set, the others' only when they rated. The same stars in
  * "Besuche" and in the windows of the calendar (spec 0079, REQ-007); `onRated` hears each own
- * rating with its "Rückgängig".
+ * rating with its "Rückgängig". After the own stars "Kommentar" opens a field right below; the
+ * comments of everyone stand under the stars (spec 0098, REQ-001).
  */
 export function VisitStars(props: {
   entry: MealPlanEntry;
@@ -190,6 +196,7 @@ export function VisitStars(props: {
   const me = useCurrentMember();
   const members = useMembers();
   const online = useOnlineOnly();
+  const [commenting, setCommenting] = useState(false);
   const counted = Object.fromEntries(countedVisitRatings(entry, props.today));
   const rows = memberRatingRows(counted, members, me.id).filter((row) =>
     row.editable ? canRateVisit(entry, me.id, props.today) : row.stars !== undefined,
@@ -200,36 +207,79 @@ export function VisitStars(props: {
     const undo = rateVisit(entry, stars);
     props.onRated?.(stars, undo);
   };
+  const ownStars = rows.some((row) => row.editable && row.stars !== undefined);
+  const comments = rows.flatMap((row) => {
+    const text = row.stars === undefined ? undefined : entry.comments?.[row.memberId];
+    return text === undefined ? [] : [{ row, text }];
+  });
   return (
-    <Row gap={20} wrap style={[{ rowGap: 0 }, props.style]}>
-      {rows.map((row) => (
-        <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
-          <Text variant="small" color="muted">
-            {row.label}
-          </Text>
-          <Stars
-            value={row.stars ?? 0}
-            onChange={row.editable ? rate : undefined}
-            label={row.editable ? `Deine Bewertung am ${day}` : undefined}
-            disabled={row.editable && online.disabled}
-            hint={row.editable ? online.hint : undefined}
-            size={row.editable ? 24 : 16}
-            testID={row.editable ? `${testID}-stars` : `${testID}-member-${row.memberId}`}
-          />
-          {row.editable && row.stars !== undefined ? (
-            <IconButton
-              icon="x"
-              label={`Bewertung vom ${day} löschen`}
-              size={32}
-              touchFrame
-              disabled={online.disabled}
-              hint={online.hint}
-              onPress={() => rate(null)}
-              testID={`${testID}-clear`}
+    <Stack gap={4} style={props.style}>
+      <Row gap={20} wrap style={{ rowGap: 0 }}>
+        {rows.map((row) => (
+          <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
+            <Text variant="small" color="muted">
+              {row.label}
+            </Text>
+            <Stars
+              value={row.stars ?? 0}
+              onChange={row.editable ? rate : undefined}
+              label={row.editable ? `Deine Bewertung am ${day}` : undefined}
+              disabled={row.editable && online.disabled}
+              hint={row.editable ? online.hint : undefined}
+              size={row.editable ? 24 : 16}
+              testID={row.editable ? `${testID}-stars` : `${testID}-member-${row.memberId}`}
             />
-          ) : null}
-        </Row>
-      ))}
-    </Row>
+            {row.editable && row.stars !== undefined ? (
+              <IconButton
+                icon="x"
+                label={`Bewertung vom ${day} löschen`}
+                size={32}
+                touchFrame
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={() => rate(null)}
+                testID={`${testID}-clear`}
+              />
+            ) : null}
+            {row.editable && row.stars !== undefined && !commenting ? (
+              <Button
+                label="Kommentar"
+                icon="message-circle"
+                variant="link"
+                size="sm"
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={() => setCommenting(true)}
+                testID={`${testID}-comment`}
+              />
+            ) : null}
+          </Row>
+        ))}
+      </Row>
+      {comments.map(({ row, text }) =>
+        row.editable && commenting ? null : (
+          <Text key={row.memberId} variant="small" testID={`${testID}-comment-${row.memberId}`}>
+            <Text variant="small" color="muted">
+              {`${row.label} · `}
+            </Text>
+            {text}
+          </Text>
+        ),
+      )}
+      {commenting && ownStars ? (
+        <CommentField
+          label={`Dein Kommentar zum ${day}`}
+          initial={entry.comments?.[me.id]}
+          max={VISIT_COMMENT_MAX}
+          allowEmpty
+          onSave={(text) => {
+            setVisitComment(entry, text);
+            setCommenting(false);
+          }}
+          onCancel={() => setCommenting(false)}
+          testID={`${testID}-comment-field`}
+        />
+      ) : null}
+    </Stack>
   );
 }
