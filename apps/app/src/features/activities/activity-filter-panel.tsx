@@ -3,10 +3,12 @@ import { MIN_RATINGS, minRatingLabel, type ActivityListFilter } from '@housekeep
 import { Chip, FilterSection, useBreakpoint } from '@housekeeping/ui';
 import { View } from 'react-native';
 
+import { useMoreChips } from '@/features/shell/more-chips';
+
 /**
  * The fields of the filter panel on "Erleben → Aktivitäten" (spec 0070, REQ-009), laid out like
  * the restaurants': Schnell (Favoriten, Auswahl), Art with "Ohne Art" (AC-034; left out without
- * kinds) and the own rating. Every tap applies at once.
+ * kinds; beyond 20 folded, spec 0095, REQ-005) and the own rating. Every tap applies at once.
  */
 export function ActivityFilterPanel(props: {
   filter: ActivityListFilter;
@@ -15,6 +17,12 @@ export function ActivityFilterPanel(props: {
   const { filter, onChange } = props;
   const { isPhone } = useBreakpoint();
   const kinds = useActivityKinds();
+  const sortedKinds = [...kinds].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const shownKinds = useMoreChips(
+    sortedKinds,
+    (kind) => filter.kind === kind.id,
+    'activity-filter-kind-more',
+  );
   const setKind = (kind: ActivityListFilter['kind']) => {
     const next = { ...filter };
     if (kind === undefined || filter.kind === kind) delete next.kind;
@@ -45,18 +53,16 @@ export function ActivityFilterPanel(props: {
         />
       </FilterSection>
       {kinds.length > 0 ? (
-        <FilterSection title="Art" testID="activity-filter-kind">
-          {[...kinds]
-            .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-            .map((kind) => (
-              <Chip
-                key={kind.id}
-                label={kind.name}
-                selected={filter.kind === kind.id}
-                onPress={() => setKind(kind.id)}
-                testID={`activity-filter-kind-${kind.id}`}
-              />
-            ))}
+        <FilterSection title="Art" footer={shownKinds.button} testID="activity-filter-kind">
+          {shownKinds.shown.map((kind) => (
+            <Chip
+              key={kind.id}
+              label={kind.name}
+              selected={filter.kind === kind.id}
+              onPress={() => setKind(kind.id)}
+              testID={`activity-filter-kind-${kind.id}`}
+            />
+          ))}
           <Chip
             label="Ohne Art"
             selected={filter.kind === 'none'}

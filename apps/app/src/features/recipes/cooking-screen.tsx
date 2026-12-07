@@ -69,6 +69,7 @@ import { usePageParams } from '@/lib/url-state';
 
 import { IngredientGroupTree } from './ingredient-group-tree';
 import { VideoPlayer } from './recipe-video';
+import { ServingsStepper } from './servings-stepper';
 
 /**
  * Cooking mode (spec 0023, REQ-010): one step per screen as calm reading text, the ingredients of
@@ -113,6 +114,9 @@ export function CookingScreen() {
       recipe={recipe}
       variantParam={params.variante}
       servings={params.portionen ?? recipe.servings}
+      // Like on the recipe page, the recipe's own portions stay out of the address (spec 0095,
+      // REQ-006); they count only for this cooking mode.
+      onServings={(value) => replace({ portionen: value === recipe.servings ? undefined : value })}
       step={params.schritt}
       // The first step is the default and stays out of the address.
       onStep={(index) => replace({ schritt: index > 0 ? index + 1 : undefined })}
@@ -124,8 +128,9 @@ export function CookingScreen() {
 function Cooking(props: {
   recipe: Recipe;
   variantParam: string | undefined;
-  /** The portions chosen on the recipe page (spec 0018, AC-004). */
+  /** The portions chosen on the recipe page (spec 0018, AC-004) or with the stepper here. */
   servings: number;
+  onServings: (value: number) => void;
   /** `schritt` from the address, 1-based; beyond the last gives the last (AC-046). */
   step: number | undefined;
   onStep: (index: number) => void;
@@ -156,7 +161,8 @@ function Cooking(props: {
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
   const others = otherStepTimers(timers, step?.id, now);
-  const ingredientsTitle = `Zutaten · ${servingsLabel(props.servings)}`;
+  // The portions stand in the head and at the stepper (spec 0095, REQ-006), not a third time.
+  const ingredientsTitle = 'Zutaten';
   // Spec 0046, AC-016: a saved video plays on the whole screen over the step.
   const [playing, setPlaying] = useState<RecipeVideo>();
   const videos = recipe.videos;
@@ -204,6 +210,8 @@ function Cooking(props: {
 
   const ingredientList =
     ingredients.length > 0 ? <CookingIngredients ingredients={ingredients} /> : null;
+  // Spec 0095, REQ-006: the stepper of the recipe page; amounts and "Heute gekocht" follow it.
+  const stepper = <ServingsStepper value={props.servings} onChange={props.onServings} />;
 
   return (
     <Screen
@@ -339,9 +347,10 @@ function Cooking(props: {
               style={{ width: SIDE_WIDTH }}
               testID="cook-ingredients"
             >
-              <Text variant="bodyStrong" style={{ marginBottom: 8 }}>
-                {ingredientsTitle}
-              </Text>
+              <Row justify="space-between" gap={8} wrap style={{ marginBottom: 8 }}>
+                <Text variant="bodyStrong">{ingredientsTitle}</Text>
+                {stepper}
+              </Row>
               {ingredientList}
             </View>
           ) : null}
@@ -351,23 +360,26 @@ function Cooking(props: {
           {stepPart}
           {ingredientList ? (
             <View>
-              <Pressable
-                accessibilityRole="button"
-                {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
-                  expanded: 'aufgeklappt',
-                  collapsed: 'zugeklappt',
-                })}
-                onPress={() => setIngredientsOpen(!ingredientsOpen)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
-                testID="cook-ingredients-toggle"
-              >
-                <Text variant="bodyStrong">{ingredientsTitle}</Text>
-                <Icon
-                  name={ingredientsOpen ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color="muted"
-                />
-              </Pressable>
+              <Row justify="space-between" gap={8} wrap>
+                <Pressable
+                  accessibilityRole="button"
+                  {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
+                    expanded: 'aufgeklappt',
+                    collapsed: 'zugeklappt',
+                  })}
+                  onPress={() => setIngredientsOpen(!ingredientsOpen)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+                  testID="cook-ingredients-toggle"
+                >
+                  <Text variant="bodyStrong">{ingredientsTitle}</Text>
+                  <Icon
+                    name={ingredientsOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color="muted"
+                  />
+                </Pressable>
+                {stepper}
+              </Row>
               <Unfold open={ingredientsOpen}>
                 <View style={{ marginTop: 4 }} testID="cook-ingredients">
                   {ingredientList}

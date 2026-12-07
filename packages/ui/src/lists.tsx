@@ -342,6 +342,7 @@ export interface CheckRowProps {
   trailing?: ReactNode;
   /** Buttons of their own outside the press area, e.g. ⋯ (see ListRow `controls`). */
   controls?: ReactNode;
+  /** The checkbox cannot be pressed; with `onPress` the row still opens its details. */
   disabled?: boolean;
   /** Opens details; the checkbox still toggles on its own. */
   onPress?: () => void;
@@ -357,7 +358,8 @@ export function CheckRow(props: CheckRowProps) {
       note={props.note}
       subtitle={props.subtitle}
       strike={props.checked}
-      disabled={props.disabled}
+      // The details open even when checking is not possible, e.g. offline (spec 0095, REQ-002).
+      disabled={props.onPress ? undefined : props.disabled}
       onPress={props.onPress}
       trailing={props.trailing}
       controls={props.controls}

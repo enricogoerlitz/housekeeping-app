@@ -71,8 +71,8 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
 
 /**
  * The bell in a header or the sidebar; a tap opens "Mitteilungen". On phones it shows only while
- * something is due, the header has little room (spec 0070, AC-043); the window stays open once
- * everything in it was acknowledged.
+ * something is due, the header has little room (spec 0070, AC-043); "Alle bestätigen" closes the
+ * window (spec 0095, REQ-004).
  */
 export function NoticeBell() {
   const notices = useDueNotices();
@@ -178,12 +178,16 @@ function NoticesSheet(props: {
         primary: {
           label: 'Alle bestätigen',
           icon: 'list-checks',
-          onPress: () => acknowledge(notices.map((notice) => notice.key)),
+          // Acknowledging all leaves nothing to look at: the window closes (spec 0095, REQ-004).
+          onPress: () => {
+            acknowledge(notices.map((notice) => notice.key));
+            props.onClose();
+          },
           disabled: online.disabled || notices.length === 0,
           hint: online.hint,
           testID: 'notices-ack-all',
         },
-        // A visible way out on phones too: "Alle bestätigen" does not close (spec 0054, AC-019).
+        // A visible way out on phones too, without acknowledging anything (spec 0054, AC-019).
         cancel: { label: 'Schließen', onPress: props.onClose, testID: 'notices-close' },
       }}
     >

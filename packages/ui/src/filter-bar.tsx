@@ -233,7 +233,13 @@ export function FilterBar(props: FilterBarProps) {
  * One field of a filter panel: its title and the chips below it. Never wider than the panel, so
  * a long run of chips (13 cuisines) wraps inside it instead of running out (spec 0036, AC-005).
  */
-export function FilterSection(props: { title: string; children: ReactNode; testID?: string }) {
+export function FilterSection(props: {
+  title: string;
+  children: ReactNode;
+  /** Below the chips, outside their row, e.g. "Mehr anzeigen (5)" (spec 0095, REQ-005). */
+  footer?: ReactNode;
+  testID?: string;
+}) {
   return (
     // maxWidth keeps it inside the panel; it never shrinks, or the sheet of a phone (a column)
     // squeezes it to its title (spec 0037).
@@ -242,6 +248,7 @@ export function FilterSection(props: { title: string; children: ReactNode; testI
       <Row wrap gap={8}>
         {props.children}
       </Row>
+      {props.footer}
     </View>
   );
 }
