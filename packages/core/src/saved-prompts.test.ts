@@ -85,10 +85,31 @@ describe('saved prompts (spec 0101)', () => {
         title: '  Wochen\nplan\t vegetarisch\u200b ',
         prompt: '\r\nZeile 1\r\n\tZeile 2\u0007\u00ad\n\n',
       }),
-    ).toEqual({ title: 'Wochen plan vegetarisch', prompt: 'Zeile 1\n Zeile 2' });
+    ).toEqual({ title: 'Wochen plan vegetarisch', prompt: '\nZeile 1\n Zeile 2\n\n' });
     expect(savedPromptErrors({ title: '\u200b', prompt: 'x' })).toEqual({
       title: 'Bitte einen Titel eintragen',
     });
+  });
+
+  it('AC-015: the prompt keeps its leading and trailing line breaks and spaces, only the title is trimmed', () => {
+    expect(
+      cleanSavedPromptDraft({ title: '  Anschauen  ', prompt: '\n schau dir das an:\n\n' }),
+    ).toEqual({ title: 'Anschauen', prompt: '\n schau dir das an:\n\n' });
+    expect(savedPromptErrors({ title: 'Anschauen', prompt: 'schau dir das an:\n\n' })).toEqual({});
+  });
+
+  it('AC-015: 8000 characters counted like the database, char_length(btrim(prompt)): spaces at the ends do not count, line breaks do', () => {
+    expect(savedPromptErrors({ title: 'T', prompt: `  ${'x'.repeat(8000)}  ` })).toEqual({});
+    expect(savedPromptErrors({ title: 'T', prompt: `${'x'.repeat(7999)}\n\n` })).toEqual({
+      prompt: 'Höchstens 8000 Zeichen',
+    });
+  });
+
+  it('AC-016: inserted into the field the prompt keeps its line breaks', () => {
+    expect(insertSavedPrompt('', 'schau dir das an:\n\n')).toBe('schau dir das an:\n\n');
+    expect(insertSavedPrompt('Hallo', '\nschau dir das an:\n\n')).toBe(
+      'Hallo\n\n\nschau dir das an:\n\n',
+    );
   });
 
   it('REQ-002: the preview is the start of the prompt on one line', () => {

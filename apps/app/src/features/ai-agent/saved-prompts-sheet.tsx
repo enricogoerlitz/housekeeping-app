@@ -17,12 +17,12 @@ import {
 import {
   Button,
   Chip,
+  ChipBar,
   CreateButton,
   EmptyState,
   List,
   ListRow,
   Menu,
-  ScrollRow,
   Sheet,
   SwipeToRemove,
   Text,
@@ -41,6 +41,8 @@ import { useOnlineOnly } from '@/features/shell/offline';
 // filter by author; a tap puts one into the input field (nothing is sent). "Neuer Prompt", ⋯
 // "Bearbeiten" and "Löschen" for everyone in the household; "Als Prompt speichern" at a message
 // opens the form with its text. Offline the list is complete, writing is greyed out.
+
+const PHONE_SHARE = 0.75;
 
 /** What the window opens with: the list, or the form with a message's text (REQ-004). */
 export type PromptsStart = { kind: 'list' } | { kind: 'form'; text: string };
@@ -116,6 +118,8 @@ export function SavedPromptsSheet(props: {
       <Sheet
         visible
         size="m"
+        // Review 07.12.: on phones always 3/4 of the height; the middle scrolls inside.
+        phoneShare={PHONE_SHARE}
         title={editing ? 'Prompt bearbeiten' : 'Prompt anlegen'}
         onClose={() => discardFirst(dirty, props.onClose)}
         step={form.fromList ? 1 : 0}
@@ -136,7 +140,8 @@ export function SavedPromptsSheet(props: {
         }}
         testID="agent-prompts"
       >
-        <View style={{ gap: 14 }} testID="agent-prompt-form">
+        {/* AC-012: the prompt takes the window's height down to its footer. */}
+        <View style={{ gap: 14, flexGrow: 1 }} testID="agent-prompt-form">
           <TextField
             label="Titel"
             value={form.title}
@@ -156,8 +161,7 @@ export function SavedPromptsSheet(props: {
             placeholder="Was der Agent tun soll"
             error={form.errors.prompt}
             multiline
-            grow
-            growLines={12}
+            fill
             testID="agent-prompt-form-text"
           />
           {online.hint ? (
@@ -197,28 +201,30 @@ export function SavedPromptsSheet(props: {
       },
     });
 
+  // Review 07.12.: the chips never run under "Neuer Prompt" (ChipBar); room to the list below.
   const header =
     prompts.length > 0 ? (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <ScrollRow gap={8} testID="agent-prompts-filters">
-            {filters.map((chip) => (
-              <Chip
-                key={chip.value}
-                label={chip.label}
-                selected={current === chip.value}
-                onPress={() => setFilter(chip.value)}
-                testID={`agent-prompts-filter-${chip.value}`}
-              />
-            ))}
-          </ScrollRow>
-        </View>
-        <CreateButton
-          label="Neuer Prompt"
-          onPress={openNew}
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="agent-prompts-new"
+      <View style={{ paddingBottom: 12 }}>
+        <ChipBar
+          testID="agent-prompts-filters"
+          chips={filters.map((chip) => (
+            <Chip
+              key={chip.value}
+              label={chip.label}
+              selected={current === chip.value}
+              onPress={() => setFilter(chip.value)}
+              testID={`agent-prompts-filter-${chip.value}`}
+            />
+          ))}
+          trailing={
+            <CreateButton
+              label="Neuer Prompt"
+              onPress={openNew}
+              disabled={online.disabled}
+              hint={online.hint}
+              testID="agent-prompts-new"
+            />
+          }
         />
       </View>
     ) : undefined;
@@ -227,6 +233,7 @@ export function SavedPromptsSheet(props: {
     <Sheet
       visible
       size="m"
+      phoneShare={PHONE_SHARE}
       title="Prompts"
       onClose={props.onClose}
       header={header}

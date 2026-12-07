@@ -16,8 +16,8 @@ import {
 } from '@housekeeping/core';
 import {
   Chip,
-  Icon,
   IconButton,
+  MenuRow,
   pickImageFiles,
   ScrollRow,
   Surface,
@@ -322,42 +322,17 @@ export function AgentInput(props: AgentInputProps) {
             testID="agent-attach-menu"
             style={{ padding: 4 }}
           >
-            {plusRows.map((row) => {
-              const disabled = row.value === 'files' && attachDisabled;
-              return (
-                <Pressable
-                  key={row.value}
-                  role="menuitem"
-                  accessibilityLabel={row.label}
-                  accessibilityHint={row.hint}
-                  accessibilityState={{ disabled }}
-                  disabled={disabled}
-                  onPress={() => choosePlus(row.value)}
-                  testID={`agent-attach-${row.value}`}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                    minHeight: 44,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: theme.shape.radius.control,
-                    backgroundColor: pressed ? theme.colors.surfaceSunken : 'transparent',
-                    opacity: disabled ? 0.5 : 1,
-                  })}
-                >
-                  <Icon name={row.icon} size={20} color="muted" />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text variant="body">{row.label}</Text>
-                    {row.hint ? (
-                      <Text variant="small" color="muted">
-                        {row.hint}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
+            {plusRows.map((row) => (
+              <MenuRow
+                key={row.value}
+                icon={row.icon}
+                label={row.label}
+                hint={row.hint}
+                disabled={row.value === 'files' && attachDisabled}
+                onPress={() => choosePlus(row.value)}
+                testID={`agent-attach-${row.value}`}
+              />
+            ))}
           </View>
         </Surface>
       ) : null}

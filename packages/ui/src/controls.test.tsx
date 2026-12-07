@@ -789,6 +789,29 @@ describe('TextField', () => {
     });
   });
 
+  describe('fill: a long text field that takes the window down to its footer (spec 0101, AC-012)', () => {
+    it('AC-012: the field and its frame take the height left, at least 200 px; the text scrolls inside', () => {
+      render(
+        <TextField
+          label="Prompt"
+          multiline
+          fill
+          value=""
+          onChangeText={() => undefined}
+          testID="p"
+        />,
+      );
+      const input = screen.getByTestId('p');
+      expect(parseFloat(input.style.minHeight)).toBeGreaterThanOrEqual(200);
+      expect(input.style.resize).not.toBe('vertical');
+      expect(input.style.alignSelf).toBe('stretch');
+      const frame = input.parentElement as HTMLElement;
+      const group = frame.parentElement as HTMLElement;
+      expect(frame.style.flexGrow).toBe('1');
+      expect(group.style.flexGrow).toBe('1');
+    });
+  });
+
   describe('grow: the composer field (spec 0062, decision 14)', () => {
     const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
     afterEach(() => {

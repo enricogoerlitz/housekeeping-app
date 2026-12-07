@@ -83,6 +83,11 @@ export interface SheetProps {
    */
   size: SheetSize;
   /**
+   * On phones a fixed share of the screen's height instead of the size's (0.75: the saved prompts,
+   * spec 0101); the middle scrolls inside. Wider screens keep `size`.
+   */
+  phoneShare?: number;
+  /**
    * The window's actions (spec 0032, REQ-003): on phones in the header ("Abbrechen" left, the
    * primary right; without `cancel`, "Abbrechen" closes like ✕), on wider screens at the bottom.
    * `cancel: null` for a window that keeps its changes on closing: no "Abbrechen" then.
@@ -246,7 +251,11 @@ export function Sheet(props: SheetProps) {
   const tallForExpected =
     keyboard.expected === true && restingHeight !== undefined && restingHeight > keyboardRoom;
   const typing = isPhone && keyboard.open && !tallForExpected;
-  const fixedFrame = sheetFrame(props.size, { width, height: sheetWindowHeight(height, keyboard) });
+  const fixedFrame = sheetFrame(
+    props.size,
+    { width, height: sheetWindowHeight(height, keyboard) },
+    props.phoneShare,
+  );
   const frame = typing
     ? keyboardSheetFrame(fixedFrame, keyboard.visibleHeight, insets.top + TOP_GAP_TYPING)
     : fixedFrame;

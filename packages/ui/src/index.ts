@@ -42,6 +42,8 @@ export {
 } from './display';
 export { ViewTabs, ChoiceChips, Menu, type ChoiceOption, type MenuOption } from './choice';
 export { IconChoice } from './icon-choice';
+export { ChipBar } from './chip-bar';
+export { MenuRow } from './menu-row';
 export { OptionList } from './option-list';
 export { Popover } from './popover';
 export { ViewSwitch } from './view-switch';

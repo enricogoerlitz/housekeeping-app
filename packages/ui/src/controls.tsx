@@ -61,6 +61,8 @@ import { withAlpha } from './hatch';
 
 /** The starting height of a notes field. */
 const MULTILINE_HEIGHT = 96;
+/** The least height of a field that fills its window (`fill`), about eight lines. */
+const FILL_MIN_HEIGHT = 200;
 
 /** On the web a click also focuses a focusable view; only keyboard focus gets the ring. */
 export function keyboardFocus(event: unknown): boolean {
@@ -999,6 +1001,12 @@ export interface TextFieldProps extends Pick<
   /** With `grow`: the most lines before it scrolls (default 4; the agent 4.5, spec 0067). */
   growLines?: number;
   /**
+   * With `multiline`: the field takes the height its container leaves, at least about eight lines,
+   * and its text scrolls inside — the prompt of a saved prompt down to the window's footer (spec
+   * 0101, AC-012). The container must give it room to grow (`flexGrow`).
+   */
+  fill?: boolean;
+  /**
    * With `grow`: text set from outside (a running dictation) grows the field like typing and
    * keeps its end in view (spec 0067, preview feedback 28.11.). The browser measures a field only
    * on its own input, so this measures after every change of the value.
@@ -1170,6 +1178,7 @@ export function TextField(props: TextFieldProps) {
     composer,
     grow: growProp,
     growLines,
+    fill: fillProp,
     followEnd,
     top,
     style,
@@ -1248,6 +1257,7 @@ export function TextField(props: TextFieldProps) {
   };
   const accessibleName = accessibilityLabel ?? label ?? props.placeholder;
   const grow = growProp === true && props.multiline === true;
+  const fill = fillProp === true && props.multiline === true && !grow;
   const [contentHeight, setContentHeight] = useState(0);
   const BORDER = 1.5;
   const textStyle = composer
@@ -1273,7 +1283,7 @@ export function TextField(props: TextFieldProps) {
   const hasTop = top !== null && top !== false && top !== undefined;
   // Spec 0074, AC-009: on the web a notes field grows with its text and its corner pulls it
   // taller without a limit; the agent's composer keeps the size spec 0069 gives it.
-  const pullable = props.multiline === true && !grow && !composer && Platform.OS === 'web';
+  const pullable = props.multiline === true && !grow && !fill && !composer && Platform.OS === 'web';
   const [textHeight, setTextHeight] = useState<number>();
   useLayoutEffect(() => {
     if (!pullable) return;
@@ -1299,18 +1309,20 @@ export function TextField(props: TextFieldProps) {
   }, [grow, followEnd, props.value]);
   return (
     // Label and field are revealed together above the keyboard (spec 0091, U-17).
-    <View style={[{ gap: 6 }, style]} {...FIELD_GROUP}>
+    <View style={[{ gap: 6 }, fill ? { flexGrow: 1 } : null, style]} {...FIELD_GROUP}>
       {label ? <Text variant="smallStrong">{words(label)}</Text> : null}
       <View
         style={{
           flexDirection: framed ? 'column' : 'row',
-          alignItems: framed
-            ? 'stretch'
-            : grow
-              ? 'flex-end'
-              : props.multiline
-                ? 'flex-start'
-                : 'center',
+          alignItems:
+            framed || fill
+              ? 'stretch'
+              : grow
+                ? 'flex-end'
+                : props.multiline
+                  ? 'flex-start'
+                  : 'center',
+          ...(fill ? { flexGrow: 1 } : {}),
           gap: framed ? 0 : layout ? COMPOSER.gap : 6,
           minHeight: layout ? COMPOSER.height : 50,
           paddingLeft: framed ? 0 : layout ? layout.inset : left ? 12 : 14,
@@ -1436,9 +1448,12 @@ export function TextField(props: TextFieldProps) {
                 paddingVertical: layout ? layout.textPadding : props.multiline ? GROW_PADDING : 0,
                 minHeight: grow
                   ? undefined
-                  : props.multiline
-                    ? (textHeight ?? MULTILINE_HEIGHT)
-                    : 46,
+                  : fill
+                    ? FILL_MIN_HEIGHT
+                    : props.multiline
+                      ? (textHeight ?? MULTILINE_HEIGHT)
+                      : 46,
+                ...(fill ? { alignSelf: 'stretch' } : {}),
                 ...(pullable ? { resize: 'vertical' } : {}),
                 height: grow ? grownHeight : undefined,
                 // The browser's own focus outline would double the border.

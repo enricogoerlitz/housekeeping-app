@@ -52,6 +52,15 @@ describe('saved prompts (spec 0101)', () => {
     ]);
   });
 
+  it('AC-015: the prompt reaches the server with its line breaks at the start and end', async () => {
+    await fx.startEnrico();
+    createSavedPrompt({ title: 'Anschauen', prompt: '\nschau dir das an:\n\n' });
+    await fx.settle();
+    expect(fx.server.rows(H, 'saved_prompts')).toEqual([
+      expect.objectContaining({ title: 'Anschauen', prompt: '\nschau dir das an:\n\n' }),
+    ]);
+  });
+
   it('AC-006: an empty title says "Bitte einen Titel eintragen" and sends nothing', async () => {
     await fx.startEnrico();
     fx.clearCalls();
