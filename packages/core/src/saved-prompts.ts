@@ -21,8 +21,9 @@ export interface SavedPromptDraft {
 const length = (text: string): number => [...text].length;
 
 /**
- * What is saved: the title on one line, the prompt with its line breaks, tabs as spaces, both
- * trimmed and without the invisible characters the database refuses.
+ * What is saved: the title trimmed on one line; the prompt as typed, with its line breaks at the
+ * start and end too (review 07.12.: "schau dir das an:" and a blank line), only tabs as spaces. Both
+ * without the invisible characters the database refuses.
  */
 export function cleanSavedPromptDraft(draft: SavedPromptDraft): SavedPromptDraft {
   const title = draft.title
@@ -31,11 +32,7 @@ export function cleanSavedPromptDraft(draft: SavedPromptDraft): SavedPromptDraft
     .replace(INVISIBLE, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const prompt = draft.prompt
-    .replace(LINE_BREAKS, '\n')
-    .replace(/\t/g, ' ')
-    .replace(INVISIBLE, '')
-    .trim();
+  const prompt = draft.prompt.replace(LINE_BREAKS, '\n').replace(/\t/g, ' ').replace(INVISIBLE, '');
   return { title, prompt };
 }
 
@@ -46,8 +43,9 @@ export function savedPromptErrors(draft: SavedPromptDraft): { title?: string; pr
   if (title === '') errors.title = 'Bitte einen Titel eintragen';
   else if (length(title) > SAVED_PROMPT_TITLE_MAX)
     errors.title = `Höchstens ${SAVED_PROMPT_TITLE_MAX} Zeichen`;
-  if (prompt === '') errors.prompt = 'Bitte einen Prompt eintragen';
-  else if (length(prompt) > SAVED_PROMPT_MAX)
+  if (prompt.trim() === '') errors.prompt = 'Bitte einen Prompt eintragen';
+  // Like the constraint, char_length(btrim(prompt)): btrim drops only spaces at the ends.
+  else if (length(prompt.replace(/^ +| +$/g, '')) > SAVED_PROMPT_MAX)
     errors.prompt = `Höchstens ${SAVED_PROMPT_MAX} Zeichen`;
   return errors;
 }

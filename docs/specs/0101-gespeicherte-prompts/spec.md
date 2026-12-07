@@ -63,6 +63,26 @@ Symbol „Als Prompt speichern“; es öffnet das Formular mit dem Text der Nach
 - AC-009: Angenommen meine Nachricht „Plane drei vegetarische Abende“ · Wenn ich „Als Prompt speichern“
   wähle · Dann öffnet das Formular mit diesem Text und leerem Titel
 
+### Nachtrag Vorschau-Feedback 07.12.
+
+Enrico hat die Vorschau angesehen („auf Desktop definitiv Hover- und Klick-Effekt“; Chips unter „Neuer Prompt“,
+zu wenig Abstand; Prompt-Feld zu klein; der Chat dahinter scrollt mit; Leerzeilen am Ende gehen verloren).
+Offline: unverändert wie REQ-001–REQ-003.
+
+- AC-010: Angenommen das „+“-Menü am Desktop · Wenn die Maus über einer Zeile steht oder ich sie drücke · Dann
+  ist die Zeile sichtbar hinterlegt (gedrückt zusätzlich gedimmt)
+- AC-011: Angenommen viele oder lange Filter-Chips · Dann scrollen sie seitlich und enden vor einem Strich vor
+  „Neuer Prompt“, nie darunter Und zwischen Kopf und Liste ist Abstand
+- AC-012: Angenommen „Prompt anlegen“ oder „Prompt bearbeiten“ am Desktop · Dann reicht das Feld „Prompt“ bis
+  zum Fuß des Fensters, mindestens etwa acht Zeilen hoch; am Handy ist es drei bis vier Zeilen hoch (Enrico 07.12.)
+- AC-013: Angenommen das Fenster ist offen · Wenn ich darüber oder daneben scrolle (Mausrad, Trackpad, auch
+  seitlich) · Dann bleibt der Chat dahinter stehen
+- AC-014: Angenommen das Handy · Dann ist das Fenster immer 3/4 so hoch wie der Bildschirm und scrollt innen
+- AC-015: Angenommen der Prompt „schau dir das an:“ mit Leerzeilen danach · Wenn ich speichere · Dann bleibt er
+  genau so (nur der Titel wird getrimmt; leer ist er nur, wenn außer Leerraum nichts dasteht; die 8000 Zeichen
+  zählen wie die Datenbank, ohne Leerzeichen an den Enden)
+- AC-016: Angenommen dieser Prompt · Wenn ich ihn einfüge · Dann stehen seine Zeilenumbrüche im Eingabefeld
+
 ## Entscheidungen
 
 1. Neue Tabelle `saved_prompts` (Haushalt, `author_id` vom Server gesetzt, Titel, Text), geschrieben
@@ -126,3 +146,31 @@ src/saved-prompts.backend.test.ts`: erst rot (Modul fehlte), dann 7/7 grün (AC-
 
 **Task 4:** `e2e/rundgang-prompts-0101.spec.ts` geschrieben (AC-001–AC-009, offline), Typprüfung und Lint grün,
 **noch nicht ausgeführt** (läuft beim Koordinator).
+
+**Nachtrag Vorschau-Feedback 07.12.:**
+
+- AC-010: neue Komponente `MenuRow` (`packages/ui`): grau unter der Maus (nur feiner Zeiger, wie `Menu`), beim
+  Drücken grau und gedimmt, Fokusring per Tastatur; das „+“-Menü nutzt sie. `src/menu-row.test.tsx`: erst rot
+  (Modul fehlte), dann 5/5 grün.
+- AC-011: neue Komponente `ChipBar` (`packages/ui`, Muster aus `FilterBar`, Review 03.12., 36): Chips in eigenem
+  Clip, Haarstrich, Aktion schrumpft nie; im Fenster 12 px Abstand zur Liste. `src/chip-bar.test.tsx`: erst rot,
+  dann 2/2 grün.
+- AC-012: `TextField fill` (mehrzeilig, nimmt die freie Höhe, mindestens 200 px, scrollt innen, kein Ziehgriff).
+  `src/controls.test.tsx -t fill`: erst rot (96 < 200), dann grün (90/90 in der Datei).
+- AC-013: Ursache war `installMarginWheel` (Spec 0074, AC-006): das Mausrad über dem Fenster (dessen Inhalt nicht
+  scrollte) oder dem Scrim wurde an die Seitenliste weitergegeben. Jetzt ignoriert es alles in einem Fenster
+  (`aria-modal`) – gilt für alle Fenster am Desktop; am Handy hält `lockPageScroll` die Seite wie bisher.
+  `src/margin-wheel.test.ts`: erst rot, dann 3/3 grün; im Browser vorher Chat 0 → 800 → 1600 → 2042 px, nachher 0.
+- AC-014: `Sheet phoneShare` / `sheetFrame(…, 0.75)` (am Handy feste Höhe, breiter unverändert).
+  `src/sheet-size.test.ts`: erst rot, dann 7/7 grün; im Browser 633 von 844 px.
+- AC-015: `cleanSavedPromptDraft` trimmt den Prompt nicht mehr; `savedPromptErrors` prüft leer nach `trim()` und die
+  Länge wie `char_length(btrim(prompt))`. `saved-prompts.test.ts`: erst 3 rot, dann 11/11 grün;
+  `saved-prompts.backend.test.ts` (AC-015, erreicht den Server mit Umbrüchen): ohne die Änderung rot, mit 8/8 grün.
+  Lokal im Browser gespeichert: `"schau dir das an:\n\n"` in der Datenbank.
+- AC-016: `insertSavedPrompt` ließ die Umbrüche schon stehen (Test sofort grün, hält das Verhalten fest); im Browser
+  steht nach dem Einfügen `"schau dir das an:\n\n"` im Feld.
+- Angesehen: Desktop 1440×900 und Handy 390×844, hell und dunkel, Hover/gedrückt im „+“-Menü, lange Chip-Reihe
+  (Mitgliedsname im DOM verlängert, da der lokale Haushalt nur zwei Mitglieder hat): `tmp/ui-verify/0101-fix/`.
+  Angelegte Prompts danach gelöscht.
+- e2e `rundgang-prompts-0101`: drei Fälle ergänzt (AC-011, AC-013 nur Desktop, AC-015/AC-016), Typprüfung und Lint
+  grün, **nicht ausgeführt** (läuft beim Koordinator).

@@ -18,8 +18,20 @@ export interface SheetFrame {
 const WIDE = { s: { width: 440 }, m: { width: 560, height: 640 }, l: { width: 760, height: 720 } };
 const EDGE_GAP = 16;
 
-export function sheetFrame(size: SheetSize, window: { width: number; height: number }): SheetFrame {
+/**
+ * `phoneShare`: a phone window of this fixed share of the screen's height, whatever it shows (the
+ * saved prompts at 3/4, spec 0101); wider screens keep the size's dialog.
+ */
+export function sheetFrame(
+  size: SheetSize,
+  window: { width: number; height: number },
+  phoneShare?: number,
+): SheetFrame {
   if (window.width < PHONE_MAX_WIDTH) {
+    if (phoneShare !== undefined) {
+      const height = Math.round(window.height * phoneShare);
+      return { height, maxHeight: height };
+    }
     if (size === 's') return { maxHeight: Math.round(window.height * 0.5) };
     const height = Math.round(window.height * 0.9);
     // Without the scrim a short form at 90 % looked broken (spec 0033, decision 11): on phones it

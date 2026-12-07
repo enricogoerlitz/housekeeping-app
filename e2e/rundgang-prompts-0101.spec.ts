@@ -5,6 +5,7 @@ import {
   accessToken,
   expect,
   goOffline,
+  isPhone,
   open,
   secondDevice,
   supabaseFetch,
@@ -225,4 +226,88 @@ test('REQ-002, REQ-003: offline the list is readable, creating is greyed out', a
   await openPrompts(page);
   await expect(tid(page, `agent-prompt-${id}`)).toContainText(title);
   await expect(tid(page, 'agent-prompts-new')).toBeDisabled();
+});
+
+// Nachtrag Vorschau-Feedback 07.12.
+
+test('AC-015, AC-016: the prompt keeps its line breaks at the end, saved and inserted', async ({
+  page,
+}) => {
+  const title = `Anschauen ${unique()}`;
+  const text = 'schau dir das an:\n\n';
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await openPrompts(page);
+  const create = page.locator(
+    '[data-testid="agent-prompts-new"], [data-testid="agent-prompts-empty-new"]',
+  );
+  await create.first().click();
+  await tid(page, 'agent-prompt-form-title').fill(`  ${title}  `);
+  await tid(page, 'agent-prompt-form-text').fill(text);
+  await tid(page, 'agent-prompt-form-save').click();
+  await expect(tid(page, 'agent-prompts-list')).toContainText(title);
+  await expect.poll(async () => (await promptsTitled(title)).length).toBe(1);
+  const [row] = await promptsTitled(title);
+  created.push(row!.id);
+  // Only the title is trimmed; the prompt is stored as typed.
+  expect(row).toMatchObject({ title, prompt: text });
+
+  await tid(page, `agent-prompt-${row!.id}-open`).click();
+  await expect(tid(page, 'agent-prompts')).toHaveCount(0);
+  await expect(tid(page, 'agent-input')).toHaveValue(text);
+  expect(await callsOf(page, 'send')).toEqual([]);
+});
+
+test('AC-011: the filter chips end before "Neuer Prompt", with room to the list below', async ({
+  page,
+}) => {
+  await insertPrompt('enrico', `Kopf ${unique()}`, 'Ein Prompt für den Fensterkopf.');
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await openPrompts(page);
+  // Measured together once the window stands still (on phones it slides up).
+  const layout = () =>
+    page.evaluate(() => {
+      const box = (id: string) =>
+        document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      const clip = box('agent-prompts-filters-chips');
+      const button = box('agent-prompts-new');
+      const list = box('agent-prompts-list');
+      if (!clip || !button || !list) return false;
+      return clip.right <= button.left && list.top >= clip.bottom + 8;
+    });
+  await expect.poll(layout).toBe(true);
+});
+
+test('AC-013: the wheel over the open window does not scroll the chat behind it', async ({
+  page,
+}) => {
+  test.skip(isPhone(page), 'a wheel is a desktop input');
+  await fakeAgent(page);
+  await open(page, '/ki-agent');
+  await tid(page, 'agent-input').fill('Erzähl mir viel');
+  await tid(page, 'agent-send').click();
+  const long = Array.from({ length: 60 }, (_, i) => `Absatz ${i + 1}.`).join('\n\n');
+  await pushEvents(page, 0, [
+    { type: 'chat', chatId: CHAT, title: 'Lang' },
+    { type: 'text', delta: long },
+    { type: 'done' },
+  ]);
+  await expect(page.getByText('Absatz 60.')).toBeAttached();
+  const chatTop = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('#root *')]
+        .filter((node) => node.scrollHeight > node.clientHeight + 200)
+        .filter((node) => ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))
+        .map((node) => node.scrollTop),
+    );
+  await openPrompts(page);
+  const before = await chatTop();
+  const box = await tid(page, 'agent-prompts').boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.wheel(0, 600);
+  await page.mouse.move(box!.x - 80, box!.y + 80);
+  await page.mouse.wheel(0, 600);
+  await page.mouse.wheel(300, 0);
+  expect(await chatTop()).toEqual(before);
 });

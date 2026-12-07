@@ -37,4 +37,19 @@ describe('installMarginWheel (spec 0074, AC-006)', () => {
     expect(list.scrollTop).toBe(0);
     unregister();
   });
+
+  it('spec 0101, AC-013: the wheel in an open window or on its scrim never scrolls the page behind', () => {
+    const { list, unregister } = page();
+    stop = installMarginWheel();
+    const modal = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
+    const scrim = document.createElement('div');
+    const dialog = document.createElement('div');
+    modal.append(scrim, dialog);
+    document.body.append(modal);
+    scrim.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }));
+    dialog.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, deltaX: 40, bubbles: true }));
+    expect(list.scrollTop).toBe(0);
+    unregister();
+  });
 });
