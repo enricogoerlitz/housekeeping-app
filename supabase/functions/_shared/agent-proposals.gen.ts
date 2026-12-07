@@ -586,9 +586,13 @@ export function parseProposalArgs(
 export function parseChangeProposal(
   raw: string,
   id: string,
-): { proposal: AgentProposal; refused: RefusedChange[] } {
+): {
+  proposal: AgentProposal;
+  refused: RefusedChange[];
+  invalid?: 'not_creatable' | 'unknown_entity';
+} {
   const args = record(json(raw));
-  const { entries, refused } = parseChangeEntries(args);
+  const { entries, refused, invalid } = parseChangeEntries(args);
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   const more = args.more === true || refused.some((entry) => entry.reason === 'too_many');
   return {
@@ -599,6 +603,7 @@ export function parseChangeProposal(
       ...(more && entries.length > 0 ? { more: true as const } : {}),
     },
     refused,
+    ...(invalid ? { invalid } : {}),
   };
 }
 
@@ -634,9 +639,24 @@ function legacyAction(action: AgentAction): AgentAction | undefined {
   return undefined;
 }
 
+/**
+ * The card for an app that cannot fix values (spec 0103, AC-006): without the fields to fix; a
+ * change left with none drops out. Undefined when nothing is left.
+ */
+export function withoutFieldProblems(proposal: AgentProposal): AgentProposal | undefined {
+  const actions = proposal.actions.flatMap((action) => {
+    if (!action.fields?.some((field) => field.problem)) return [action];
+    const fields = action.fields.filter((field) => !field.problem);
+    return action.kind === 'change_entry' && fields.length === 0 ? [] : [{ ...action, fields }];
+  });
+  return actions.length > 0 ? { ...proposal, actions } : undefined;
+}
+
 /** The card for an app that does not know `propose_changes`; undefined when nothing is left. */
 export function legacyProposal(proposal: AgentProposal): AgentProposal | undefined {
-  const actions = proposal.actions.flatMap((action) => legacyAction(action) ?? []);
+  const actions = (withoutFieldProblems(proposal)?.actions ?? []).flatMap(
+    (action) => legacyAction(action) ?? [],
+  );
   return actions.length > 0
     ? { ...proposal, actions: actions.slice(0, AGENT_PROPOSAL_LIMITS.actions) }
     : undefined;

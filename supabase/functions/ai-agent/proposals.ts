@@ -17,6 +17,7 @@ import {
   parseProposalArgs,
   personLinks,
   slotRefusal,
+  withoutFieldProblems,
   type AgentEntityRef,
   type AgentListSource,
 } from '../_shared/agent-proposals.gen.ts';
@@ -134,12 +135,25 @@ export interface CardContext {
   made: { image: boolean; images: boolean; draftImage: boolean };
   /** Spec 0069, AC-086: the household's Tageszeiten a plan line must name. */
   slots: readonly { name: string; sort: number }[];
+  /** Spec 0103: the app shows fields to fix; without it they are left out. */
+  edits: boolean;
 }
 
 const json = (value: unknown) => JSON.stringify(value);
 
 const NOTHING_CHANGED =
   'Nichts ist geändert: die Person übernimmt die Einträge selbst in der Karte.';
+
+/** Spec 0103, AC-018: what the model hears about values the person corrects in the card. */
+const TO_FIX =
+  'Die Person korrigiert die Werte aus refused selbst in der Karte. Schlag sie nicht noch einmal vor, außer sie bittet darum.';
+
+/** Spec 0103, AC-016: why a whole call gave nothing, and the way that works. */
+const INVALID_CHANGE = {
+  not_creatable:
+    'Neu anlegen geht hier nur für restaurant, activity, article, recurring, chore und trip. Einen Termin schlägst du mit propose_actions plan vor, ein Rezept mit draft_recipe.',
+  unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
+} as const;
 
 /** propose_actions and make_image: the card in the app and what the model hears back. */
 export function runCardTool(
@@ -168,14 +182,22 @@ export function runCardTool(
     });
   }
   if (call.name === 'propose_changes') {
-    const { proposal, refused } = parseChangeProposal(call.args, call.callId);
-    if (proposal.actions.length === 0) return json({ shown: false, refused });
+    const { proposal: made, refused, invalid } = parseChangeProposal(call.args, call.callId);
+    if (invalid) return json({ shown: false, error: invalid, hint: INVALID_CHANGE[invalid] });
+    // Spec 0103, AC-006: an app that cannot fix values gets the card without them.
+    const proposal = context.edits ? made : withoutFieldProblems(made);
+    if (!proposal) return json({ shown: false, refused });
     if (!context.emit({ kind: 'proposal', proposal }))
       return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
+    const toFix = proposal.actions.reduce(
+      (sum, action) => sum + (action.fields ?? []).filter((field) => field.problem).length,
+      0,
+    );
     return json({
       shown: true,
       entries: proposal.actions.length,
       ...(refused.length > 0 ? { refused } : {}),
+      ...(toFix > 0 ? { to_fix: toFix, hint: TO_FIX } : {}),
       note: NOTHING_CHANGED,
     });
   }

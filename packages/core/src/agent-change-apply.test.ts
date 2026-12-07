@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { preselected, recheckAction, resolveAction, type ProposalData } from './agent-apply';
 import type { ChangeEntity } from './agent-changes';
-import type { AgentAction } from './agent-proposals';
+import { editChangeAction, editableChange, restOfChange } from './agent-change-apply';
+import { parseChangeProposal, type AgentAction } from './agent-proposals';
 import type { Activity, Article, MealPlanEntry, Recipe, Trip } from './types';
+import type { ChangeCommand } from './agent-change-apply';
 
 const article = (id: string, name: string): Article => ({
   id,
@@ -323,5 +325,331 @@ describe('security check G3 (finding 1): a change that empties or redirects is d
     expect(preselected(action, plain, false)).toBe(false);
     expect(preselected(action, emptied, true)).toBe(false);
     expect(preselected({ kind: 'remove_from_list', name: 'Milch' }, plain, true)).toBe(false);
+  });
+});
+
+// Spec 0103: the arguments of the agent's two cards in production chat 8cfc8663 (06.12.2026), and
+// the recipe "Pancakes" as production has it (ingredients with Zusatz, groups, no variants).
+const PANCAKES_ID = 'e845895f-cd83-4a52-92ee-36913bb7ee13';
+const PANCAKES_FIRST =
+  '{"title":"Pancakes auf 3 echte Portionen umrechnen","mode":"change","entity":"recipe","entries":[{"id":"e845895f-cd83-4a52-92ee-36913bb7ee13","name":"Pancakes","fields":[{"field":"servings","value":"3"},{"field":"ingredient_amount","value":"Mehl = 225 g"},{"field":"ingredient_amount","value":"Zucker = 1,5 EL"},{"field":"ingredient_amount","value":"Backpulver = 3 TL"},{"field":"ingredient_amount","value":"Salz = 1,5 Prise"},{"field":"ingredient_amount","value":"Eier = 1,5"},{"field":"ingredient_amount","value":"Milch = 300 ml"},{"field":"ingredient_amount","value":"Butter (geschmolzen, plus etwas zum Braten) = 3 EL"},{"field":"ingredient_amount","value":"Pistaziencreme (Aufstrich) = 150 g"},{"field":"ingredient_amount","value":"Sahne = 4,5 EL"},{"field":"ingredient_amount","value":"Pistazien (gehackt) = 45 g"},{"field":"ingredient_amount","value":"TK-Beeren (frisch oder TK, gemischt) = 120 g"}]}],"more":null}';
+const PANCAKES_SECOND =
+  '{"title":"Pancakes: Mengen korrigieren, 2 Portionen behalten","mode":"change","entity":"recipe","entries":[{"id":"e845895f-cd83-4a52-92ee-36913bb7ee13","name":"Pancakes","fields":[{"field":"servings","value":"2"},{"field":"ingredient_amount","value":"Mehl = 225 g"},{"field":"ingredient_amount","value":"Zucker = 1,5 EL"},{"field":"ingredient_amount","value":"Backpulver = 3 TL"},{"field":"ingredient_amount","value":"Salz = 1,5 Prise"},{"field":"ingredient_amount","value":"Eier = 1,5"},{"field":"ingredient_amount","value":"Milch = 300 ml"},{"field":"ingredient_amount","value":"Butter (geschmolzen, plus etwas zum Braten) ="},{"field":"ingredient_amount","value":"Pistaziencreme (Aufstrich) = 150 g"},{"field":"ingredient_amount","value":"Sahne = 4,5 EL"},{"field":"ingredient_amount","value":"Pistazien (gehackt) = 45 g"},{"field":"ingredient_amount","value":"TK-Beeren (frisch oder TK, gemischt) = 120 g"}]}],"more":null}';
+const own = (id: string, name: string, synonyms: string[] = []): Article => ({
+  ...article(id, name),
+  synonyms,
+});
+const ingredient = (
+  articleId: string,
+  text: string,
+  group: string,
+  prepNote?: string,
+  variantId?: string,
+): Recipe['ingredients'][number] => ({
+  id: `${articleId}-row${variantId ? `-${variantId}` : ''}`,
+  articleId,
+  shoppingRule: 'recipeAmount',
+  amount: { text },
+  group,
+  ...(prepNote ? { prepNote } : {}),
+  ...(variantId ? { variantId } : {}),
+});
+const pancakes: Recipe = {
+  ...spinach(PANCAKES_ID, undefined),
+  title: 'Pancakes',
+  ingredients: [
+    ingredient('mehl', '150 g', 'Pancakes'),
+    ingredient('zucker', '1 EL', 'Pancakes'),
+    ingredient('backpulver', '2 TL', 'Pancakes'),
+    ingredient('salz', '1 Prise', 'Pancakes'),
+    ingredient('eier', '1', 'Pancakes'),
+    ingredient('milch', '200 ml', 'Pancakes'),
+    ingredient('butter', '2 EL', 'Pancakes', 'geschmolzen, plus etwas zum Braten'),
+    ingredient('pistaziencreme', '100 g', 'Pistaziensauce', 'Aufstrich'),
+    ingredient('sahne', '3 EL', 'Pistaziensauce'),
+    ingredient('pistazien', '30 g', 'Topping', 'gehackt'),
+    ingredient('beeren', '80 g', 'Topping', 'frisch oder TK, gemischt'),
+  ],
+};
+const kitchen: ProposalData = {
+  ...data,
+  members: [
+    { id: 'enrico', name: 'Enrico Goerlitz' },
+    { id: 'beispiel-enrico', name: 'Beispiel-Enrico' },
+    { id: 'nadja', name: 'Beispiel-Nadja' },
+  ],
+  articles: [
+    ...data.articles,
+    own('mehl', 'Mehl', ['Weizenmehl']),
+    own('zucker', 'Zucker'),
+    own('backpulver', 'Backpulver'),
+    own('salz', 'Salz'),
+    own('eier', 'Eier', ['Ei']),
+    own('milch', 'Milch'),
+    own('butter', 'Butter'),
+    own('pistaziencreme', 'Pistaziencreme'),
+    own('sahne', 'Sahne'),
+    own('pistazien', 'Pistazien'),
+    own('beeren', 'TK-Beeren', ['Tiefkühlbeeren']),
+    own('kadayif', 'Kadayif'),
+  ],
+  recipes: [...data.recipes, pancakes],
+};
+const card = (raw: string) => parseChangeProposal(raw, 'call').proposal.actions[0]!;
+type RecipeCommand = Extract<ChangeCommand, { entity: 'recipe' }>;
+const amounts = (entry: ReturnType<typeof resolveAction>) =>
+  Object.fromEntries(
+    ((entry.command as RecipeCommand | undefined)?.patch.ingredients ?? []).map((row) => [
+      row.ingredientId.replace('-row', ''),
+      row.amountText,
+    ]),
+  );
+
+describe('spec 0103: ingredients as the recipe shows them, partial changes, fixing values', () => {
+  it('AC-010: the first card of production goes through, Zusatz in brackets and all', () => {
+    const entry = resolveAction(card(PANCAKES_FIRST), kitchen);
+    expect(entry.problem).toBeUndefined();
+    expect(entry.fieldProblems ?? []).toEqual([]);
+    expect((entry.command as RecipeCommand).patch.servings).toBe(3);
+    expect(amounts(entry)).toEqual({
+      mehl: '225 g',
+      zucker: '1,5 EL',
+      backpulver: '3 TL',
+      salz: '1,5 Prise',
+      eier: '1,5',
+      milch: '300 ml',
+      butter: '3 EL',
+      pistaziencreme: '150 g',
+      sahne: '4,5 EL',
+      pistazien: '45 g',
+      beeren: '120 g',
+    });
+  });
+
+  it('AC-010: the second card empties only the amount of the butter and is not ticked at first', () => {
+    const action = card(PANCAKES_SECOND);
+    const entry = resolveAction(action, kitchen);
+    expect(entry.problem).toBeUndefined();
+    expect(amounts(entry).butter).toBe('');
+    expect(entry.destructive).toBe(true);
+    expect(preselected(action, entry, true)).toBe(false);
+  });
+
+  it('AC-008: one ingredient the recipe does not have leaves the others to apply and stays to fix', () => {
+    const action = change(
+      'recipe',
+      PANCAKES_ID,
+      [
+        ['servings', '3'],
+        ['ingredient_amount', 'Kadayif = 30 g'],
+        ['ingredient_amount', 'Mehl = 225 g'],
+      ],
+      'Pancakes',
+    );
+    const entry = resolveAction(action, kitchen);
+    expect(entry.problem).toBeUndefined();
+    expect(amounts(entry)).toEqual({ mehl: '225 g' });
+    expect(entry.fieldProblems).toEqual([
+      {
+        index: 1,
+        field: 'ingredient_amount',
+        value: 'Kadayif = 30 g',
+        problem: '„Kadayif“ ist keine Zutat dieses Rezepts',
+      },
+    ]);
+    expect(entry.detail).toBe('Portionen: 3 statt 2 · Menge: Mehl = 225 g statt 150 g');
+    const rest = restOfChange(action, entry);
+    expect(rest?.fields).toEqual([{ field: 'ingredient_amount', value: 'Kadayif = 30 g' }]);
+  });
+
+  it('AC-011: a variant in square brackets means only its rows', () => {
+    const vegan: Recipe = {
+      ...pancakes,
+      variants: [
+        { id: 'klassisch', name: 'Klassisch', isDefault: true },
+        { id: 'vegan', name: 'Vegan', isDefault: false },
+      ],
+      ingredients: [
+        ingredient('milch', '200 ml', 'Pancakes', undefined, 'klassisch'),
+        ingredient('milch', '200 ml', 'Pancakes', undefined, 'vegan'),
+      ],
+    };
+    const entry = resolveAction(
+      change('recipe', PANCAKES_ID, [['ingredient_amount', 'Milch [Vegan] = 250 ml']], 'Pancakes'),
+      { ...kitchen, recipes: [vegan] },
+    );
+    expect(amounts(entry)).toEqual({ 'milch-vegan': '250 ml' });
+  });
+
+  it('AC-013: the fields to fix name the recipe’s ingredients to pick from', () => {
+    const action = change('recipe', PANCAKES_ID, [['ingredient_amount', 'Kadayif = 30 g']], 'P');
+    const entry = resolveAction(action, kitchen);
+    expect(entry.problem).toBe('„Kadayif“ ist keine Zutat dieses Rezepts');
+    const [field] = editableChange(action, entry, kitchen);
+    expect(field).toMatchObject({
+      index: 0,
+      field: 'ingredient_amount',
+      label: 'Menge',
+      value: 'Kadayif = 30 g',
+      problem: '„Kadayif“ ist keine Zutat dieses Rezepts',
+      pair: true,
+    });
+    expect(field?.choices).toContain('Butter');
+    expect(field?.choices).toHaveLength(11);
+  });
+
+  it('AC-014: people of a ticket by their first name or one word of their name', () => {
+    const entry = resolveAction(
+      change(
+        'trip',
+        undefined,
+        [
+          ['from_on', '2026-12-20'],
+          ['to_on', '2026-12-23'],
+          ['people', 'Enrico, Nadja'],
+        ],
+        'München',
+      ),
+      kitchen,
+    );
+    expect(entry.problem).toBeUndefined();
+    expect(entry.command).toMatchObject({
+      entity: 'trip',
+      patch: { memberIds: ['enrico', 'nadja'], from: '2026-12-20', to: '2026-12-23' },
+    });
+    const unknown = resolveAction(
+      change(
+        'trip',
+        undefined,
+        [
+          ['from_on', '2026-12-20'],
+          ['to_on', '2026-12-23'],
+          ['people', 'Oma Gerda'],
+        ],
+        'München',
+      ),
+      kitchen,
+    );
+    expect(unknown.command).toBeUndefined();
+    expect(unknown.problem).toBe('Person „Oma Gerda“ gibt es nicht');
+    expect(unknown.fieldProblems).toEqual([
+      {
+        index: 2,
+        field: 'people',
+        value: 'Oma Gerda',
+        problem: 'Person „Oma Gerda“ gibt es nicht',
+      },
+    ]);
+  });
+
+  it('AC-003: a new trip without people shows the field as missing, with the members to pick', () => {
+    const action = change(
+      'trip',
+      undefined,
+      [
+        ['from_on', '2026-12-20'],
+        ['to_on', '2026-12-23'],
+      ],
+      'München',
+    );
+    const entry = resolveAction(action, kitchen);
+    expect(entry.problem).toBe('Zeitraum und Personen fehlen');
+    const fields = editableChange(action, entry, kitchen);
+    // Follow-up: days show as the person writes them.
+    expect(fields.map((field) => [field.field, field.value, field.problem ?? ''])).toEqual([
+      ['from_on', '20.12.2026', ''],
+      ['to_on', '23.12.2026', ''],
+      ['people', '', 'Fehlt'],
+    ]);
+    expect(fields[0]).toMatchObject({ date: true, placeholder: '24.12.2026' });
+    expect(fields[2]).toMatchObject({
+      multi: true,
+      choices: ['Enrico Goerlitz', 'Beispiel-Enrico', 'Beispiel-Nadja'],
+    });
+    const fixed = editChangeAction(
+      action,
+      [
+        ...fields.slice(0, 2).map(({ field, value }) => ({ field, value })),
+        { field: 'people', value: 'Beispiel-Nadja' },
+      ],
+      kitchen.today,
+    );
+    expect(resolveAction(fixed, kitchen).command).toMatchObject({
+      patch: { memberIds: ['nadja'], from: '2026-12-20', to: '2026-12-23' },
+    });
+  });
+
+  it('AC-001: several things to fix are counted in the line, none hides behind another', () => {
+    const action = change('trip', undefined, [['from_on', '20. Dezember']], 'München');
+    action.fields = [{ field: 'from_on', value: '20. Dezember', problem: 'Ein Tag wie …' }];
+    expect(resolveAction(action, kitchen).problem).toBe('3 Angaben passen nicht');
+  });
+
+  it('AC-015: "bis" before "von" is named at "bis" before applying', () => {
+    const entry = resolveAction(
+      change(
+        'trip',
+        undefined,
+        [
+          ['to_on', '2026-12-18'],
+          ['from_on', '2026-12-20'],
+          ['people', 'Enrico Goerlitz'],
+        ],
+        'München',
+      ),
+      kitchen,
+    );
+    expect(entry.command).toBeUndefined();
+    expect(entry.fieldProblems).toEqual([
+      { index: 0, field: 'to_on', value: '2026-12-18', problem: '„Bis“ liegt vor „Von“' },
+    ]);
+  });
+
+  it('AC-001: a value the edge function refused is shown to fix and never written', () => {
+    const action: AgentAction = {
+      ...change(
+        'trip',
+        undefined,
+        [
+          ['to_on', '2026-12-23'],
+          ['people', 'Enrico Goerlitz'],
+        ],
+        'München',
+      ),
+    };
+    action.fields = [
+      { field: 'from_on', value: '20. Dezember', problem: 'Ein Tag wie 24.12.2026' },
+      ...(action.fields ?? []),
+    ];
+    const entry = resolveAction(action, kitchen);
+    expect(entry.command).toBeUndefined();
+    expect(entry.fieldProblems).toEqual([
+      {
+        index: 0,
+        field: 'from_on',
+        value: '20. Dezember',
+        problem: 'Ein Tag wie 24.12.2026',
+      },
+    ]);
+    expect(editChangeAction(action, [{ field: 'from_on', value: '2026-12-20' }]).fields).toEqual([
+      { field: 'from_on', value: '2026-12-20' },
+    ]);
+  });
+
+  it('AC-014: a first name two members share is no guess', () => {
+    const entry = resolveAction(
+      change(
+        'trip',
+        undefined,
+        [
+          ['from_on', '2026-12-20'],
+          ['to_on', '2026-12-23'],
+          ['people', 'Enrico'],
+        ],
+        'München',
+      ),
+      { ...kitchen, members: [...kitchen.members, { id: 'e2', name: 'Enrico Meyer' }] },
+    );
+    expect(entry.fieldProblems?.[0]?.problem).toBe('„Enrico“ ist nicht eindeutig');
   });
 });

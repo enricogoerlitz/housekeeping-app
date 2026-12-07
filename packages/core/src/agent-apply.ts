@@ -87,6 +87,17 @@ export type AgentCommand =
   /** Spec 0069, REQ-006: any field of an entry, or a new one with its fields. */
   | ChangeCommand;
 
+/**
+ * Spec 0103, REQ-001: one field of a change that cannot run as it is, with why. `index` is its
+ * place in the action's fields; -1 for a field a new entry needs and the agent left out.
+ */
+export interface FieldProblem {
+  index: number;
+  field: string;
+  value: string;
+  problem: string;
+}
+
 export interface ResolvedEntry {
   /** What it is about, from the household's data: "2 Milch", "Bad putzen", "Mango-Curry". */
   title: string;
@@ -96,6 +107,11 @@ export interface ResolvedEntry {
   destructive: boolean;
   /** Set when it cannot be applied, with the reason (AC-019). */
   problem?: string;
+  /**
+   * Spec 0103: the fields left out or blocking, each to fix in the card. With a command beside
+   * it the rest of the change runs without them (REQ-002).
+   */
+  fieldProblems?: FieldProblem[];
   command?: AgentCommand;
   /** The state of the rows it touches; another one later means "changed meanwhile". */
   seen: string;

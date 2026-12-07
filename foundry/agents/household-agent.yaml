@@ -1463,9 +1463,10 @@ definition:
               'Felder je Art – recipe: title, description, servings (1–100), total_minutes (1–10000),
               course (breakfast/main/side/dessert/snack/drink), cuisine, tags (alle, mit Komma),
               add_tags (nur die neuen), notes, lead_time (z. B. „8 Std. vorher: Linsen einweichen“),
-              add_link, ingredient_amount („Spinat = 450 g“, je Zutat ein Feld; Artikelname wie in
-              den Daten), ingredient_group („Kartoffeln = Beilage/Kartoffelsalat“, leer nach = heißt
-              ohne Gruppe), favorite (ja/nein, Herz der Person), my_stars (0,5–5, nur die der
+              add_link, ingredient_amount („Spinat = 450 g“, je Zutat ein Feld; links nur der
+              Artikelname, ohne Menge und ohne Zusatz in Klammern; Zutat dazu oder weg:
+              change_recipe), ingredient_group („Kartoffeln = Beilage/Kartoffelsalat“, leer nach =
+              heißt ohne Gruppe), favorite (ja/nein, Herz der Person), my_stars (0,5–5, nur die der
               Person) · restaurant: name, cuisine, address, price_level (1–4), tags (alle, mit
               Komma), website, maps_url, notes, favorite (ja/nein, Herz der Person), my_stars
               (0,5–5, nur die der Person) · activity: name, kind (eine vorhandene (household_values
@@ -1473,18 +1474,21 @@ definition:
               icon (z. B. Museum, Berg, Kino; leer = das der Art), remembered (ja/nein), favorite
               (ja/nein, Herz der Person), my_stars (0,5–5, nur die der Person) · calendar: date
               (JJJJ-MM-TT), slot, starts_at (nur Restaurant/Aktivität), title (nur Freitext), note,
-              notes, guests (0–50), people (Namen, mit Komma), cook, portions (1–100), not_done
-              (ja/nein), my_stars (0,5–5 für diesen Besuch) · article: name, area (ein vorhandener),
-              diet (vegan/vegetarian/fish/meat/unknown/non_food), synonyms (alle, mit Komma),
-              is_pantry (ja/nein), shopping_rule (count Anzahl, recipeAmount Menge des Rezepts, skip
-              nie auf die Liste) · recurring: amount (z. B. „2“ oder „500 g“), rule (nur
-              wöchentlich, monatlich oder alle n Wochen), note, paused (ja/nein) · chore: title,
-              room, recurrence, assignment („Enrico“, „abwechselnd Enrico, Nadja“, „zusammen“, „egal
-              wer“), effort (1–3), next_due_on (JJJJ-MM-TT), due_time (HH:MM), remind (ja/nein),
-              notice_days (1–60), active_months (Monate 1–12, leer = ganzjährig) · trip: kind
-              (Reise/Urlaub), from_on (JJJJ-MM-TT), to_on (JJJJ-MM-TT), people (Namen, mit Komma),
-              note, draft (ja/nein). Rhythmus: „wöchentlich Mo, Do“, „alle 2 Wochen Sa“, „monatlich
-              am 15.“, „alle 3 Monate“, „alle 10 Tage“, „einmalig am JJJJ-MM-TT“ oder „bei Bedarf“.'
+              notes, guests (0–50), people (Namen genau wie household_values members, mit Komma),
+              cook (ein Name aus household_values members), portions (1–100), not_done (ja/nein),
+              my_stars (0,5–5 für diesen Besuch) · article: name, area (ein vorhandener), diet
+              (vegan/vegetarian/fish/meat/unknown/non_food), synonyms (alle, mit Komma), is_pantry
+              (ja/nein), shopping_rule (count Anzahl, recipeAmount Menge des Rezepts, skip nie auf
+              die Liste) · recurring: amount (z. B. „2“ oder „500 g“), rule (nur wöchentlich,
+              monatlich oder alle n Wochen), note, paused (ja/nein) · chore: title, room,
+              recurrence, assignment (ein Name aus household_values members, „abwechselnd <Namen>“,
+              „zusammen“ oder „egal wer“), effort (1–3), next_due_on (JJJJ-MM-TT), due_time (HH:MM),
+              remind (ja/nein), notice_days (1–60), active_months (Monate 1–12, leer = ganzjährig) ·
+              trip: kind (Reise (weg) oder Urlaub (frei zu Hause)), from_on (JJJJ-MM-TT, Tag der
+              Hinfahrt), to_on (JJJJ-MM-TT, Tag der Rückfahrt; Hin und Rück = eine Reise), people
+              (Namen genau wie household_values members, mit Komma), note, draft (ja/nein).
+              Rhythmus: „wöchentlich Mo, Do“, „alle 2 Wochen Sa“, „monatlich am 15.“, „alle 3
+              Monate“, „alle 10 Tage“, „einmalig am JJJJ-MM-TT“ oder „bei Bedarf“.'
           entries:
             type: array
             description: je Eintrag eine Zeile der Karte, höchstens 100
