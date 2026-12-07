@@ -993,6 +993,15 @@ export function forgetAiChatDeletions(householdId: string): void {
   sql(`delete from private.ai_chat_deletions where household_id = ${literal(householdId)};`);
 }
 
+/**
+ * Forgets what a member acknowledged in "Mitteilungen" of a household (spec 0013 keeps it on the
+ * server), so a test that acknowledges leaves the bell as it found it.
+ */
+export function forgetAcknowledgedNotices(memberId: string, householdId: string): void {
+  sql(`update public.notification_settings set acknowledged_notices = '{}'
+       where member_id = ${literal(memberId)} and household_id = ${literal(householdId)};`);
+}
+
 /** Deletes an account as postgres (profile and memberships go with it). */
 export function deleteAccount(id: string): void {
   sql(`delete from auth.users where id = ${literal(id)};`);

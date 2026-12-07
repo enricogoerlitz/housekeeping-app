@@ -201,7 +201,8 @@ export function EntryLine(props: {
   const title = data.lineTitleOf(entry);
   const kind = entryKindRole(entry, data.recipesById);
   const size = props.compact ? 'compact' : 'row';
-  // Spec 0041: the activity's symbol (AC-005), who is "dabei" (AC-014), a Termin of a series.
+  // Spec 0041: the activity's symbol (AC-005), who is "dabei" (AC-014; spec 0095, REQ-003: also at
+  // recipes and restaurants), a Termin of a series.
   const series = entry.series !== undefined;
   const activityIcon = data.activityIconOf(entry);
   const leading = activityIcon ? (

@@ -11,6 +11,7 @@ import {
 import { Chip, FilterSection, useBreakpoint } from '@housekeeping/ui';
 import { View } from 'react-native';
 
+import { useMoreChips } from '@/features/shell/more-chips';
 import { TagFilter } from '@/features/shell/tag-filter';
 
 function toggleIn<T>(values: readonly T[], value: T): T[] {
@@ -34,6 +35,11 @@ export function RestaurantFilterPanel(props: {
 }) {
   const { filter, onChange } = props;
   const { isPhone } = useBreakpoint();
+  const cuisines = useMoreChips(
+    props.cuisines,
+    (facet) => filter.cuisines.includes(facet.key),
+    'restaurant-filter-cuisine-more',
+  );
 
   return (
     <View
@@ -58,8 +64,8 @@ export function RestaurantFilterPanel(props: {
         />
       </FilterSection>
       {props.cuisines.length > 0 ? (
-        <FilterSection title="Küche" testID="restaurant-filter-cuisine">
-          {props.cuisines.map((facet) => (
+        <FilterSection title="Küche" footer={cuisines.button} testID="restaurant-filter-cuisine">
+          {cuisines.shown.map((facet) => (
             <Chip
               key={facet.key}
               label={`${facet.label} ${facet.count}`}

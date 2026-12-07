@@ -98,6 +98,7 @@ Bearbeiten-Fenster. Herz = Favorit (persönlich), Lesezeichen = Gemerkt (Haushal
 
 - AC-014: Angenommen „Bouldern“ am Dienstag · Wenn ich Enrico und 2 Gäste wähle · Dann zeigt der
   Eintrag „Enrico + 2“
+  (Erweitert durch Spec 0095, REQ-003: auch Rezepte, Sammlungen und Restaurants.)
 
 ## Entscheidungen
 

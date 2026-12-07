@@ -152,6 +152,18 @@ describe('FilterSection (spec 0036, REQ-003)', () => {
     const chips = part.lastElementChild as HTMLElement;
     expect(getComputedStyle(chips).flexWrap).toBe('wrap');
   });
+
+  it('AC-007 (0095): a footer, e.g. "Mehr anzeigen (5)", stands below the chips, outside their row', () => {
+    render(
+      <FilterSection title="Küche" footer={<Text>Mehr anzeigen (5)</Text>} testID="part">
+        <Text>Vietnamesisch 1</Text>
+      </FilterSection>,
+    );
+    const part = screen.getByTestId('part');
+    const footer = part.lastElementChild as HTMLElement;
+    expect(footer.textContent).toBe('Mehr anzeigen (5)');
+    expect(getComputedStyle(footer.previousElementSibling as HTMLElement).flexWrap).toBe('wrap');
+  });
 });
 
 describe('FilterBar help (spec 0070, AC-048)', () => {

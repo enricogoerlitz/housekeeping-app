@@ -314,6 +314,25 @@ describe('CheckRow', () => {
     expect(toggle).not.toHaveBeenCalled();
   });
 
+  it('AC-002 (0095): disabled with onPress, the checkbox does not toggle but the row still opens', () => {
+    const toggle = vi.fn();
+    const open = vi.fn();
+    render(
+      <CheckRow
+        testID="bad"
+        title="Bad putzen"
+        checked={false}
+        onToggle={toggle}
+        onPress={open}
+        disabled
+      />,
+    );
+    fireEvent.click(screen.getByText('Bad putzen'));
+    expect(open).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bad putzen' }));
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
   it('with onPress and controls: details, checkbox and controls each do their own thing', () => {
     const toggle = vi.fn();
     const open = vi.fn();
