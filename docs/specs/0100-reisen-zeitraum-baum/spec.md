@@ -61,6 +61,9 @@ Keine Änderung an Tabellen oder Sync.
 
 ## Nachweis
 
+- e2e einzeln (`E2E_SKIP_RESET=1`): `rundgang-reisen-zeitraum-0100` und der angepasste Fall in
+  `rundgang-review-0002` – 13 bestanden (Handy und Desktop).
+
 - Core (`packages/core/src/trip-list.ts`): `parseTripPeriods`/`tripPeriodsParam` (Liste in fester
   Reihenfolge, Ungültiges und Monate eines gewählten Jahres fallen weg), Filter über mehrere
   Zeiträume, `tripPeriodLabel`, `tripPeriodTree`, `tripPeriodChecked`, `toggleTripPeriod`
