@@ -66,7 +66,7 @@ export function RatingCommentSheet(props: {
     >
       <Stack gap={16}>
         <Stack gap={2}>
-          <Text variant="bodyStrong" numberOfLines={2} testID={`${props.testID}-title`}>
+          <Text variant="bodyStrong" numberOfLines={2} testID={`${props.testID}-name`}>
             {props.title}
           </Text>
           <Text variant="small" color="muted">

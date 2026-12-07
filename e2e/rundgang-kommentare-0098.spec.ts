@@ -82,6 +82,17 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     await tid(page, 'recap-sheet-save').click();
     await expect(toastMessage(page)).toHaveText('★ 4 für Mario');
     await expect(tid(page, `recap-${visited}`)).toHaveCount(0);
+    // Stars and comment are two calls in a row; a reload would drop one still on its way.
+    const comments = async (entryId: string): Promise<unknown> => {
+      const response = await supabaseFetch(
+        `/rest/v1/visit_ratings?entry_id=eq.${entryId}&select=member_id,stars,comment`,
+        { token: nadja },
+      );
+      return response.json();
+    };
+    await expect
+      .poll(() => comments(visited), SYNC)
+      .toEqual([{ member_id: seedIds['m-enrico'], stars: 4, comment: 'Super' }]);
     await page.goto(`/restaurant/${mario}`);
     await expect(tid(page, `restaurant-history-0-comment-${seedIds['m-enrico']}`)).toContainText(
       'Super',
@@ -110,13 +121,9 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     );
 
     // AC-001 for Nadja's device: the comment arrived at the server.
-    const fromServer = await supabaseFetch(
-      `/rest/v1/visit_ratings?entry_id=eq.${cooked}&select=member_id,comment`,
-      { token: nadja },
-    );
-    expect(await fromServer.json()).toEqual([
-      { member_id: seedIds['m-enrico'], comment: 'Etwas zu salzig' },
-    ]);
+    await expect
+      .poll(() => comments(cooked), SYNC)
+      .toEqual([{ member_id: seedIds['m-enrico'], stars: 4, comment: 'Etwas zu salzig' }]);
 
     // AC-008: a comment at the recipe stands on top with "heute".
     await tid(page, 'recipe-comments-new-input').fill('Mit mehr Käse noch besser');
@@ -130,6 +137,13 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     await expect(tid(page, 'recipe-comments-2-meta')).toContainText('★ 4');
 
     // AC-014: three comments: "3" at the top, a tap brings "Kommentare" into view.
+    const atRecipe = async (): Promise<number> => {
+      const response = await supabaseFetch(`/rest/v1/item_comments?recipe_id=eq.${lasagne}`, {
+        token: nadja,
+      });
+      return ((await response.json()) as unknown[]).length;
+    };
+    await expect.poll(atRecipe, SYNC).toBe(2);
     await page.reload();
     await expect(tid(page, 'recipe-average-comments-count')).toHaveText('3', SYNC);
     await tid(page, 'recipe-average-comments').click();

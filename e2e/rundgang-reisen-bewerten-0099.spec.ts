@@ -70,7 +70,7 @@ test('AC-001 to AC-007: "Mallorca" in "Wie war\'s?" and in the trip window', asy
 
     // AC-001, AC-007: stars and comment in the window; the trip leaves the stack.
     await tid(page, `${row}-open`).click();
-    await expect(tid(page, 'recap-sheet-title')).toHaveText('Mallorca');
+    await expect(tid(page, 'recap-sheet-name')).toHaveText('Mallorca');
     await tid(page, 'recap-sheet-stars-5').click();
     await tid(page, 'recap-sheet-comment').fill('Traumhaft');
     await tid(page, 'recap-sheet-save').click();
