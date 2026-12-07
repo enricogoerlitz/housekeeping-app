@@ -314,6 +314,57 @@ describe('series of recipes and restaurants (spec 0071, REQ-007)', () => {
   });
 });
 
+describe('"bis" of a series (spec 0096, REQ-001)', () => {
+  it('AC-006: every Termin of "Bouldern" 18:00–20:00 shows both; "Übernehmen" and a move keep "bis"', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({ ...weekly(TODAY), endsAt: '20:00' });
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)?.ends_at).toBe('20:00:00');
+    const termine = seriesPlanEntries(getData().activitySeries, [], TODAY, addDays(TODAY, 13));
+    expect(termine.length).toBeGreaterThan(0);
+    for (const termin of termine)
+      expect(termin).toMatchObject({ startsAt: '18:00', endsAt: '20:00' });
+    const [first, second] = termine;
+    if (!first?.series || !second?.series) throw new Error('fixture');
+
+    const entryId = adoptOccurrence(id, first.series.on);
+    expect(getData().planEntries.find((entry) => entry.id === entryId)).toMatchObject({
+      startsAt: '18:00',
+      endsAt: '20:00',
+    });
+    moveOccurrence(id, second.series.on, { date: addDays(second.series.on, 1), endsAt: '21:00' });
+    const moved = seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      TODAY,
+      addDays(TODAY, 14),
+    ).find((entry) => entry.date === addDays(second.series?.on ?? '', 1));
+    expect(moved).toMatchObject({ startsAt: '18:00', endsAt: '21:00' });
+  });
+
+  it('AC-006: "Serie bearbeiten" changes "bis"; a planned entry repeated keeps its "bis"', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(weekly(addDays(TODAY, 1)));
+    editActivitySeries(id, { endsAt: '19:30' }, TODAY);
+    expect(getData().activitySeries.find((series) => series.id === id)?.endsAt).toBe('19:30');
+
+    const entryId = addPlanEntry({
+      date: addDays(TODAY, 2),
+      slotId: SLOT_DINNER,
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      startsAt: '10:00',
+      endsAt: '12:00',
+      eaterIds: [ENRICO],
+    });
+    const seriesId = repeatPlanEntry(entryId, { type: 'weekly', every: 1, weekdays: [1] });
+    expect(getData().activitySeries.find((series) => series.id === seriesId)).toMatchObject({
+      startsAt: '10:00',
+      endsAt: '12:00',
+    });
+  });
+});
+
 describe('a planned entry becomes a series (spec 0070, AC-050)', () => {
   it('AC-050: "Lasagne" on a Friday repeated weekly is one call: the series starts there, the entry goes', async () => {
     await fx.startEnrico();

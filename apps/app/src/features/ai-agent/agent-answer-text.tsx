@@ -112,11 +112,20 @@ function roomAbove(block: AnswerBlock, before: AnswerBlock | undefined, tight: b
  * restaurants or activities opens it in the app; an https link opens the app's way — on the
  * iPhone's installed app iOS shows it in its in-app browser over the app.
  */
-export function AnswerText(props: { text: string; streaming: boolean; testID: string }) {
+export function AnswerText(props: {
+  text: string;
+  streaming: boolean;
+  testID: string;
+  /**
+   * Spec 0096, REQ-003: the Notiz of a calendar entry reads the same way, its single line breaks
+   * kept and its bold words never taken for the household's names.
+   */
+  note?: boolean;
+}) {
   // A long answer grows many times a second: on a slow phone the text may lag, never the touch.
   const text = useDeferredValue(props.text);
   const streaming = useDeferredValue(props.streaming);
-  const blocks = answerBlocks(text, streaming);
+  const blocks = answerBlocks(text, streaming, { breaks: props.note });
   const theme = useTheme();
   const zoom = useTextZoom();
   const data = useAgentProposalData();
@@ -126,7 +135,9 @@ export function AnswerText(props: { text: string; streaming: boolean; testID: st
       spans={spans}
       strong={theme.type[strong]}
       named={named}
-      entityOf={(name) => (data && !streaming ? namedEntity(name.trim(), data) : undefined)}
+      entityOf={(name) =>
+        data && !streaming && !props.note ? namedEntity(name.trim(), data) : undefined
+      }
       onOpen={(target) => openEntry({ kind: target.kind, id: target.id })}
       testID={props.testID}
     />

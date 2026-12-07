@@ -262,6 +262,7 @@ export type Database = {
           activity_id: string | null;
           created_at: string;
           eater_ids: string[];
+          ends_at: string | null;
           ends_on: string | null;
           guests: number;
           household_id: string;
@@ -283,6 +284,7 @@ export type Database = {
           activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
+          ends_at?: string | null;
           ends_on?: string | null;
           guests?: number;
           household_id: string;
@@ -303,6 +305,7 @@ export type Database = {
           activity_id?: string | null;
           created_at?: string;
           eater_ids?: string[];
+          ends_at?: string | null;
           ends_on?: string | null;
           guests?: number;
           household_id?: string;
@@ -353,6 +356,7 @@ export type Database = {
       activity_series_exceptions: {
         Row: {
           created_at: string;
+          ends_at: string | null;
           household_id: string;
           id: string;
           moved_to: string | null;
@@ -365,6 +369,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          ends_at?: string | null;
           household_id: string;
           id?: string;
           moved_to?: string | null;
@@ -376,6 +381,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          ends_at?: string | null;
           household_id?: string;
           id?: string;
           moved_to?: string | null;
@@ -1058,6 +1064,7 @@ export type Database = {
           created_at: string;
           date: string | null;
           eater_ids: string[];
+          ends_at: string | null;
           guests: number;
           household_id: string;
           id: string;
@@ -1086,6 +1093,7 @@ export type Database = {
           created_at?: string;
           date?: string | null;
           eater_ids?: string[];
+          ends_at?: string | null;
           guests?: number;
           household_id: string;
           id?: string;
@@ -1113,6 +1121,7 @@ export type Database = {
           created_at?: string;
           date?: string | null;
           eater_ids?: string[];
+          ends_at?: string | null;
           guests?: number;
           household_id?: string;
           id?: string;

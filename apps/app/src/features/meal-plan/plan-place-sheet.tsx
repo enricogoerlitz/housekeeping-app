@@ -44,6 +44,7 @@ export function PlanPlaceSheet(props: {
   const household = useHousehold();
   const clock = useHouseholdClock();
   const [startsAt, setStartsAt] = useState<TimeOfDay | undefined>();
+  const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>();
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | undefined>();
   const restaurant = props.kind === 'restaurant';
@@ -61,6 +62,7 @@ export function PlanPlaceSheet(props: {
       throw new Error(checked.error);
     }
     const time = choice.date ? startsAt : undefined;
+    const until = choice.date ? endsAt : undefined;
     const rule = ruleFor(choice);
     if (rule && choice.date) {
       createActivitySeries({
@@ -70,6 +72,7 @@ export function PlanPlaceSheet(props: {
         endsOn: repeat.until,
         slotId: choice.slotId,
         startsAt: time,
+        endsAt: until,
         note,
         eaterIds: choice.eaterIds,
         guests: choice.guests,
@@ -91,6 +94,7 @@ export function PlanPlaceSheet(props: {
       guests: choice.guests,
       note,
       ...(time ? { startsAt: time } : {}),
+      ...(until ? { endsAt: until } : {}),
       ...(suggestion ? { reminder: suggestion } : {}),
     });
     props.onPlanned?.();
@@ -137,6 +141,11 @@ export function PlanPlaceSheet(props: {
               clearLabel="Uhrzeit entfernen"
               onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
               hint={restaurant ? 'Die Uhrzeit, für die ihr reserviert habt.' : 'Wann es losgeht.'}
+              until={{
+                value: endsAt,
+                onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
+                clearLabel: '„bis“ entfernen',
+              }}
               testID="plan-place-time"
             />
           ) : null}

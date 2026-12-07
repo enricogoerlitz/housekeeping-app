@@ -93,6 +93,8 @@ import { ReminderBlock, useReminderForm } from './reminder-block';
 import { entryReminderLabels, ReminderBell } from './reminder-bell';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
+import { AddEntrySheet } from './add-entry-sheet';
+
 function Label(props: { children: string }) {
   return (
     <Text variant="smallStrong" style={{ marginBottom: 6 }}>
@@ -155,6 +157,7 @@ export function EntrySheet(props: {
     note: entry?.note ?? '',
     notes: entry?.notes ?? '',
     startsAt: entry?.startsAt,
+    endsAt: entry?.endsAt,
     eaterIds: entry?.eaterIds ?? [],
     guests: entry?.guests ?? 0,
     portions: entry?.portions ?? 0,
@@ -169,6 +172,9 @@ export function EntrySheet(props: {
   const [note, setNote] = useState(opened.note);
   const [notes, setNotes] = useState(opened.notes);
   const [startsAt, setStartsAt] = useState<TimeOfDay | undefined>(opened.startsAt);
+  const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>(opened.endsAt);
+  // Spec 0096, REQ-004: "Duplizieren" shows "Hinzufügen" with this entry in place of the window.
+  const [duplicating, setDuplicating] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<TypedField, string>>>({});
   const [refused, setRefused] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -238,6 +244,15 @@ export function EntrySheet(props: {
   if (routeOpen && routeTarget) {
     return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
   }
+  if (duplicating) {
+    return (
+      <AddEntrySheet
+        target={{ date: entry.date, slotId: entry.slotId }}
+        duplicateOf={entry}
+        onClose={props.onClose}
+      />
+    );
+  }
 
   /**
    * The fields changed since the window opened (AC-049; "Wer ist dabei?" and "Gäste" of an
@@ -249,6 +264,7 @@ export function EntrySheet(props: {
       note,
       notes,
       startsAt,
+      endsAt,
       ...portions.state,
       reminderText: reminder.draft.on ? reminder.draft.text : opened.reminderText,
     });
@@ -332,6 +348,21 @@ export function EntrySheet(props: {
     // Nothing changed: no write at all (AC-049).
     if (Object.keys(fields).length === 0) finish();
     else send(fields, finish);
+  };
+
+  /**
+   * Spec 0096, REQ-004: saves what changed as closing does, then "Hinzufügen" opens with the entry;
+   * an invalid field shows its hint and nothing opens.
+   */
+  const duplicate = () => {
+    if (online.disabled || saving || gone) return;
+    const { fields, invalid } = collect();
+    if (Object.keys(invalid).length > 0) {
+      setErrors(invalid);
+      return;
+    }
+    if (Object.keys(fields).length === 0) setDuplicating(true);
+    else send(fields, () => setDuplicating(true));
   };
 
   /** Enter saves one field at once (REQ-009); the window stays open. */
@@ -607,6 +638,14 @@ export function EntrySheet(props: {
                 : 'Wann es losgeht.')
             }
             disabled={online.disabled}
+            until={{
+              value: endsAt,
+              onChange: (time) => {
+                setEndsAt(time as TimeOfDay | undefined);
+                setRefused(undefined);
+              },
+              clearLabel: '„bis“ entfernen',
+            }}
             testID="entry-time"
           />
         ) : null}
@@ -636,7 +675,7 @@ export function EntrySheet(props: {
           placeholder={ENTRY_EXAMPLES[entry.kind].notiz}
           editable={!online.disabled}
           error={errors.notes}
-          hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."
+          hint="Mit Markdown: **fett**, *kursiv*, - Liste. Im Kalender steht ein Notiz-Symbol am Eintrag."
           testID="entry-notes-input"
         />
         {remindable ? (
@@ -744,15 +783,28 @@ export function EntrySheet(props: {
             testID="entry-calendar"
           />
         ) : null}
-        <Button
-          label="Entfernen"
-          icon="trash"
-          variant="ghost"
-          disabled={online.disabled}
-          hint={online.hint}
-          testID="entry-remove"
-          onPress={askRemove}
-        />
+        <Row gap={8} wrap>
+          {entry.kind === 'leftovers' ? null : (
+            <Button
+              label="Duplizieren"
+              icon="copy"
+              variant="ghost"
+              disabled={online.disabled || saving}
+              hint={online.hint}
+              testID="entry-duplicate"
+              onPress={duplicate}
+            />
+          )}
+          <Button
+            label="Entfernen"
+            icon="trash"
+            variant="ghost"
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="entry-remove"
+            onPress={askRemove}
+          />
+        </Row>
       </Stack>
       {confirmRemove && share ? (
         <Sheet

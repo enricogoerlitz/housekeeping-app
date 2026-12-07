@@ -10,6 +10,7 @@ const opened: EntryDraft = {
   note: 'doppelte Menge',
   notes: '',
   startsAt: '19:00',
+  endsAt: undefined,
   eaterIds: ['enrico', 'nadja'],
   guests: 1,
   portions: 3,
@@ -35,6 +36,17 @@ describe('changedEntryFields (spec 0021, REQ-009)', () => {
       guests: 2,
       portions: 4,
     });
+  });
+
+  it('spec 0096 AC-001, AC-004: a changed "bis" is sent for restaurants and activities; removed is null', () => {
+    expect(changedEntryFields('activity', opened, { ...opened, endsAt: '22:00' })).toEqual({
+      endsAt: '22:00',
+    });
+    const withEnd = { ...opened, endsAt: '22:00' as const };
+    expect(changedEntryFields('restaurant', withEnd, { ...withEnd, endsAt: undefined })).toEqual({
+      endsAt: null,
+    });
+    expect(changedEntryFields('recipe', opened, { ...opened, endsAt: '22:00' })).toEqual({});
   });
 
   it('spec 0071 REQ-011: a changed Notiz is sent on its own, for every kind', () => {
@@ -89,6 +101,7 @@ describe('changedEntryFields (spec 0021, REQ-009)', () => {
       note: opened.note,
       notes: opened.notes,
       startsAt: '20:00',
+      endsAt: undefined,
       eaterIds: ['enrico'],
       guests: 3,
       portions: 4,

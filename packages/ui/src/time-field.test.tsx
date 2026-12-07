@@ -121,3 +121,46 @@ describe('TimeField (spec 0027, REQ-007)', () => {
     expect(screen.queryByText('Zum Beispiel 19:30')).toBeNull();
   });
 });
+
+describe('TimeField with "bis" (spec 0096, REQ-001, REQ-002)', () => {
+  function renderRange(until: string | undefined) {
+    const onChange = vi.fn();
+    const onUntil = vi.fn();
+    render(
+      <TimeField
+        label="Uhrzeit (optional)"
+        hourLabel="Stunde"
+        minuteLabel="Minute"
+        value="10:00"
+        optional
+        onChange={onChange}
+        until={{ value: until, onChange: onUntil, clearLabel: '„bis“ entfernen' }}
+        testID="time"
+      />,
+    );
+    return { onChange, onUntil };
+  }
+
+  it('AC-001: "bis" has its own selects beside "von"; choosing an hour reports the time', () => {
+    const { onUntil } = renderRange(undefined);
+    const hour = screen.getByRole('combobox', { name: 'bis, Stunde' }) as HTMLSelectElement;
+    expect(hour).toBe(screen.getByTestId('time-until-hour'));
+    expect(screen.getByText('bis')).toBeTruthy();
+    fireEvent.change(hour, { target: { value: '12' } });
+    expect(onUntil).toHaveBeenCalledWith('12:00');
+  });
+
+  it('AC-004: ✕ at "bis" removes only "bis"', () => {
+    const { onChange, onUntil } = renderRange('12:00');
+    fireEvent.click(screen.getByRole('button', { name: '„bis“ entfernen' }));
+    expect(onUntil).toHaveBeenCalledWith(undefined);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('AC-007: the selects of a range are at most 40 px high', () => {
+    renderRange('12:00');
+    for (const id of ['time-hour', 'time-minute', 'time-until-hour', 'time-until-minute']) {
+      expect((screen.getByTestId(id) as HTMLSelectElement).style.minHeight).toBe('40px');
+    }
+  });
+});

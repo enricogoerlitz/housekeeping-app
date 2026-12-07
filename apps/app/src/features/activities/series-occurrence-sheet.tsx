@@ -36,6 +36,7 @@ import {
   TIME_FIELD_WORDS,
   visitRatedMessage,
   withNote,
+  withTime,
   type ActivitySeries,
   type SeriesReminderDraft,
   type ISODate,
@@ -135,6 +136,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   const date = exception?.movedTo ?? props.on;
   const slotId = exception?.slotId ?? series.slotId;
   const startsAt = exception?.startsAt ?? series.startsAt;
+  const endsAt = exception?.endsAt ?? series.endsAt;
   const slotName = household.mealSlots.find((slot) => slot.id === slotId)?.name ?? '';
   const targetName = recipe?.title ?? restaurant?.name ?? activity?.name;
   const name = withNote(
@@ -212,6 +214,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
           date={date}
           slotId={slotId}
           startsAt={startsAt}
+          endsAt={endsAt}
           disabled={online.disabled}
           onBack={() => setMode('view')}
           onMoved={props.onClose}
@@ -229,7 +232,11 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
             <Row gap={8}>
               <Icon name={icon} size={18} color="muted" />
               <Text testID="occurrence-when">
-                {[formatPickerDate(date), slotName, startsAt].filter(Boolean).join(' · ')}
+                {withTime(
+                  [formatPickerDate(date), slotName].filter(Boolean).join(' · '),
+                  startsAt,
+                  endsAt,
+                )}
               </Text>
             </Row>
             <Row gap={8}>
@@ -468,6 +475,7 @@ function MoveForm(props: {
   date: ISODate;
   slotId: Id;
   startsAt: TimeOfDay | undefined;
+  endsAt: TimeOfDay | undefined;
   disabled: boolean;
   onBack: () => void;
   onMoved: () => void;
@@ -477,6 +485,7 @@ function MoveForm(props: {
   const [date, setDate] = useState(props.date);
   const [slotId, setSlotId] = useState(props.slotId);
   const [startsAt, setStartsAt] = useState(props.startsAt);
+  const [endsAt, setEndsAt] = useState(props.endsAt);
   const [error, setError] = useState<string | undefined>();
   const save = () => {
     try {
@@ -484,6 +493,7 @@ function MoveForm(props: {
         date,
         slotId: slotId === props.series.slotId ? undefined : slotId,
         startsAt: startsAt === props.series.startsAt ? undefined : startsAt,
+        endsAt: endsAt === props.series.endsAt ? undefined : endsAt,
       });
     } catch (caught) {
       setError(errorMessage(caught, FAILED_MESSAGE));
@@ -519,6 +529,11 @@ function MoveForm(props: {
         optional
         clearLabel="Uhrzeit entfernen"
         onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        until={{
+          value: endsAt,
+          onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
+          clearLabel: '„bis“ entfernen',
+        }}
         testID="occurrence-move-time"
       />
       {error ? (
@@ -558,6 +573,7 @@ function EditForm(props: {
   const [repeat, setRepeat] = useState<RepeatDraft>(() => repeatOf(series));
   const [slotId, setSlotId] = useState(series.slotId);
   const [startsAt, setStartsAt] = useState(series.startsAt);
+  const [endsAt, setEndsAt] = useState(series.endsAt);
   const [note, setNote] = useState(series.note ?? '');
   const [eaterIds, setEaterIds] = useState(series.eaterIds);
   const [guests, setGuests] = useState(series.guests);
@@ -582,6 +598,7 @@ function EditForm(props: {
           endsOn: repeat.until,
           slotId,
           startsAt,
+          endsAt,
           note,
           eaterIds,
           guests,
@@ -625,6 +642,11 @@ function EditForm(props: {
         optional
         clearLabel="Uhrzeit entfernen"
         onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        until={{
+          value: endsAt,
+          onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
+          clearLabel: '„bis“ entfernen',
+        }}
         testID="series-edit-time"
       />
       <EaterPicker

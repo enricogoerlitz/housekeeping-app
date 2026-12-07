@@ -569,3 +569,29 @@ describe('underline, foldable parts and footnotes (spec 0075, REQ-025)', () => {
     expect(answerBlocks(answer, true)).toEqual(answerBlocks(answer));
   });
 });
+
+describe('the Notiz of a calendar entry in Markdown (spec 0096, REQ-003)', () => {
+  const textOf = (block: AnswerBlock | undefined) =>
+    block && 'spans' in block ? block.spans.map((span) => span.text).join('') : '';
+
+  it('AC-008: "**Tisch 4** reserviert" and a list read bold and as a list, without stars', () => {
+    const blocks = answerBlocks('**Tisch 4** reserviert\n\n- Ausweis mitnehmen');
+    expect(blocks[0]).toMatchObject({ kind: 'paragraph' });
+    const first = blocks[0];
+    if (first?.kind !== 'paragraph') throw new Error('paragraph');
+    expect(first.spans[0]).toMatchObject({ text: 'Tisch 4', bold: true });
+    expect(textOf(first)).toBe('Tisch 4 reserviert');
+    expect(blocks[1]).toMatchObject({ kind: 'list' });
+  });
+
+  it('AC-009: two typed lines stay two lines', () => {
+    const [block] = answerBlocks('Schlittschuhe\nMütze', false, { breaks: true });
+    expect(textOf(block)).toBe('Schlittschuhe\nMütze');
+  });
+
+  it('AC-010: a javascript: link is no link, only its text stays', () => {
+    const [block] = answerBlocks('[Karte](javascript:alert(1))');
+    if (block?.kind !== 'paragraph') throw new Error('paragraph');
+    expect(block.spans.every((span) => span.url === undefined)).toBe(true);
+  });
+});

@@ -71,7 +71,7 @@ export function cancelOccurrence(seriesId: Id, on: ISODate): void {
 export function moveOccurrence(
   seriesId: Id,
   on: ISODate,
-  to: { date: ISODate; slotId?: Id; startsAt?: TimeOfDay },
+  to: { date: ISODate; slotId?: Id; startsAt?: TimeOfDay; endsAt?: TimeOfDay },
 ): void {
   const existing = exceptionOf(seriesId, on);
   commit({ path: 'diff' }, () =>
@@ -82,6 +82,7 @@ export function moveOccurrence(
       movedTo: to.date,
       slotId: to.slotId,
       startsAt: to.startsAt,
+      endsAt: to.endsAt,
     }),
   );
 }
@@ -221,6 +222,7 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     ...(endsOn ? { endsOn } : {}),
     slotId: entry.slotId,
     ...(entry.startsAt ? { startsAt: entry.startsAt } : {}),
+    ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
     note: entry.note,
     eaterIds: entry.eaterIds,
     guests: entry.guests,
