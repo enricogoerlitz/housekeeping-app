@@ -108,6 +108,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0099](0099-reisen-bewerten/spec.md)                        | Reisen und Urlaube bewerten                                            | freigegeben |
 | [0100](0100-reisen-zeitraum-baum/spec.md)                   | Reisen: Zeitraum als Baum mit Mehrfachauswahl                          | freigegeben |
 | [0101](0101-gespeicherte-prompts/spec.md)                   | Gespeicherte Prompts im AI Agent                                       | freigegeben |
+| [0102](0102-ein-andermal-einkaufen/spec.md)                 | Ein andermal einkaufen                                                 | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

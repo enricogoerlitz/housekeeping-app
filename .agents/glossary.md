@@ -584,7 +584,8 @@ mit „Fertig“ (Spec 0005, D5).
 
 Ein Einkauf im Laden von „Einkaufen“ öffnen bis „Fertig“ oder Verlassen. Er übersteht ein
 Neuladen. Fortschritt („3/15“) und „Im Wagen“ zählen nur, was beim Start offen war oder unterwegs
-dazukam; Erledigtes vom letzten Mal zählt nicht (Spec 0025, REQ-013).
+dazukam; Erledigtes vom letzten Mal zählt nicht (Spec 0025, REQ-013). Was „ein andermal“ ist,
+bleibt für ihn aus den Bereichen und auf der Einkaufsliste (Spec 0102; im Code `laterIds`).
 
 - **Im Code:** `ShoppingRun` (nicht `ShoppingTrip`: `trip` heißt nur die Reise)
 - **Nicht verwenden:** Trip, Tour, Einkaufstour, Einkaufsreise

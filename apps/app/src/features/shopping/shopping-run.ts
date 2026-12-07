@@ -1,17 +1,20 @@
 import { useActiveHouseholdId } from '@housekeeping/api';
 import {
+  bringBackItem,
   currentShoppingRun,
+  postponeItem,
   readShoppingRun,
   startShoppingRun,
   type ShoppingItem,
   type ShoppingRun,
 } from '@housekeeping/core';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 // Spec 0025, REQ-013 (Decision 9): an Einkaufsgang starts when "Einkaufen" opens, survives a
 // reload of the page and ends with "Fertig" or leaving it. It lives in this tab's session storage:
-// only item ids, gone with the tab, and removed when the screen goes.
+// only item ids, gone with the tab, and removed when the screen goes. The items "ein andermal"
+// (spec 0102) live in it, so they end with it.
 
 const KEY = 'housekeeping.shopping-run';
 
@@ -41,11 +44,19 @@ function writeRun(run: ShoppingRun | undefined): void {
   }
 }
 
+export interface ShoppingRunState {
+  run: ShoppingRun;
+  /** "Ein andermal einkaufen" (spec 0102, AC-001): only on this device, offline too. */
+  postpone: (itemId: string) => void;
+  /** "Rückgängig" / "Doch heute einkaufen" (AC-002, AC-012). */
+  bringBack: (itemId: string) => void;
+}
+
 /**
  * The Einkaufsgang of "Einkaufen": started with the open items (or read back after a reload);
  * items that are open later join it (added, reopened, AC-042). Leaving the screen ends it.
  */
-export function useShoppingRun(items: readonly ShoppingItem[]): ShoppingRun {
+export function useShoppingRun(items: readonly ShoppingItem[]): ShoppingRunState {
   const householdId = useActiveHouseholdId();
   const [run, setRun] = useState<ShoppingRun>(
     () => readRun(householdId) ?? startShoppingRun(householdId, items),
@@ -57,5 +68,7 @@ export function useShoppingRun(items: readonly ShoppingItem[]): ShoppingRun {
     writeRun(run);
   }, [run]);
   useEffect(() => () => writeRun(undefined), []);
-  return current;
+  const postpone = useCallback((itemId: string) => setRun((r) => postponeItem(r, itemId)), []);
+  const bringBack = useCallback((itemId: string) => setRun((r) => bringBackItem(r, itemId)), []);
+  return { run: current, postpone, bringBack };
 }

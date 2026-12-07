@@ -13,6 +13,7 @@ import {
   finishSummary,
   runProgress,
   shoppingModeGroups,
+  splitLater,
   summarizeItem,
   type Article,
   type ShoppingItem,
@@ -71,6 +72,10 @@ function SmRow(props: {
   onAssignArea?: () => void;
   /** "Liegt woanders …" in ⋯ of every open row (spec 0025, REQ-011). */
   onElsewhere?: () => void;
+  /** "Ein andermal einkaufen" in ⋯ of every open row (spec 0102, REQ-001). */
+  onLater?: () => void;
+  /** "Doch heute einkaufen" on a row "ein andermal" (spec 0102, REQ-004). */
+  onToday?: () => void;
 }) {
   const theme = useTheme();
   const { item, checked } = props;
@@ -149,14 +154,25 @@ function SmRow(props: {
           onPress={props.onBackHere}
         />
       ) : null}
-      {props.onElsewhere ? (
-        <Menu<'elsewhere'>
+      {props.onToday ? (
+        <IconButton
+          icon="undo"
+          label={`${name} doch heute einkaufen`}
+          testID={`sm-today-${item.id}`}
+          onPress={props.onToday}
+        />
+      ) : null}
+      {props.onElsewhere && props.onLater ? (
+        <Menu<'elsewhere' | 'later'>
           trigger="icon"
           icon="ellipsis"
           label="Mehr"
           accessibilityLabel={`Mehr zu ${name}`}
-          options={[{ value: 'elsewhere', label: 'Liegt woanders …' }]}
-          onChange={() => props.onElsewhere?.()}
+          options={[
+            { value: 'elsewhere', label: 'Liegt woanders …' },
+            { value: 'later', label: 'Ein andermal einkaufen' },
+          ]}
+          onChange={(value) => (value === 'later' ? props.onLater?.() : props.onElsewhere?.())}
           testID={`sm-more-${item.id}`}
         />
       ) : null}
@@ -169,7 +185,8 @@ function SmRow(props: {
  * the walking order on this device (D26). A tap checks at once (server or store queue) and the
  * row stays struck through; 2 s after the last tap the checked rows slide to "Im Wagen" (AC-044).
  * Everything here works offline (ADR-0008 addendum): checking, "nicht da", adding, assigning an
- * area; only clearing on "Fertig" waits for the network.
+ * area; only clearing on "Fertig" waits for the network. "Ein andermal" never leaves the device
+ * (spec 0102).
  */
 export function ShoppingModeScreen() {
   const router = useRouter();
@@ -194,6 +211,7 @@ export function ShoppingModeScreen() {
   const [areaFor, setAreaFor] = useState<ShoppingItem | undefined>();
   const [choosingStore, setChoosingStore] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useState(false);
 
   const check = useCheckWindow<ShoppingItem>({
     items,
@@ -209,11 +227,23 @@ export function ShoppingModeScreen() {
   });
 
   // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013).
-  const run = useShoppingRun(items);
+  const { run, postpone, bringBack } = useShoppingRun(items);
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
-  const groups = shoppingModeGroups(check.rows, articlesById, areas, store);
+  // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
+  const { today, later } = splitLater(run, check.rows);
+  const groups = shoppingModeGroups(today, articlesById, areas, store);
   const inCart = progress.inCart.filter((item) => !shownIds.has(item.id));
+  if (later.length === 0 && laterOpen) setLaterOpen(false);
+
+  const postponeRow = (item: ShoppingItem) => {
+    postpone(item.id);
+    toast.show({
+      message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ ein andermal`,
+      actionLabel: 'Rückgängig',
+      onAction: () => bringBack(item.id),
+    });
+  };
 
   const close = () => {
     if (router.canGoBack()) router.back();
@@ -331,6 +361,18 @@ export function ShoppingModeScreen() {
     </View>
   );
 
+  const renderLaterRow = (item: ShoppingItem) => (
+    <RowTransition key={item.id}>
+      <SmRow
+        item={item}
+        checked={check.isChecked(item)}
+        article={articlesById[item.articleId]}
+        onToggle={() => check.toggle(item)}
+        onToday={() => bringBack(item.id)}
+      />
+    </RowTransition>
+  );
+
   const renderRow = (item: ShoppingItem, groupKey?: string) => {
     const checked = check.isChecked(item);
     return (
@@ -350,6 +392,7 @@ export function ShoppingModeScreen() {
           }
           onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
           onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
+          onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
         />
       </RowTransition>
     );
@@ -368,6 +411,11 @@ export function ShoppingModeScreen() {
       {items.length === 0 ? (
         <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-empty">
           Auf der Einkaufsliste steht nichts.
+        </Text>
+      ) : null}
+      {groups.length === 0 && later.length > 0 ? (
+        <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-later-empty">
+          Für diesen Einkauf steht nichts mehr an.
         </Text>
       ) : null}
       {groups.map((group) => (
@@ -397,6 +445,30 @@ export function ShoppingModeScreen() {
           </Pressable>
           <Unfold open={cartOpen}>
             <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
+          </Unfold>
+        </View>
+      ) : null}
+      {later.length > 0 ? (
+        <View testID="sm-later" style={{ marginTop: 12 }}>
+          <Pressable
+            testID="sm-later-toggle"
+            accessibilityRole="button"
+            {...expandableA11y(`${later.length} ein andermal`, laterOpen, Platform.OS, {
+              expanded: 'aufgeklappt',
+              collapsed: 'eingeklappt',
+            })}
+            onPress={() => setLaterOpen(!laterOpen)}
+            style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44 }}
+          >
+            <Text variant="small" color="muted">
+              {`${later.length} ein andermal · `}
+              <Text variant="small" color="accent">
+                {laterOpen ? 'Ausblenden' : 'Zeigen'}
+              </Text>
+            </Text>
+          </Pressable>
+          <Unfold open={laterOpen}>
+            <View style={{ gap: 8 }}>{later.map(renderLaterRow)}</View>
           </Unfold>
         </View>
       ) : null}
