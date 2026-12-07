@@ -46,6 +46,8 @@ const RUN_MAX_ITEMS = 2000;
 export const ShoppingRunSchema = z.object({
   householdId: z.string().min(1),
   itemIds: z.array(z.string().min(1)).max(RUN_MAX_ITEMS),
+  /** "Ein andermal" (spec 0102): left out of this trip's rows, still on the list. */
+  laterIds: z.array(z.string().min(1)).max(RUN_MAX_ITEMS).optional(),
 });
 export type ShoppingRun = z.infer<typeof ShoppingRunSchema>;
 
@@ -93,6 +95,37 @@ export function currentShoppingRun(
     : startShoppingRun(householdId, items);
 }
 
+// ---------- Ein andermal (spec 0102) ----------
+
+/** "Ein andermal einkaufen" (AC-001): the item leaves this trip's rows; the list stays as it is. */
+export function postponeItem(run: ShoppingRun, itemId: Id): ShoppingRun {
+  const later = run.laterIds ?? [];
+  if (later.includes(itemId) || later.length >= RUN_MAX_ITEMS) return run;
+  return { ...run, laterIds: [...later, itemId] };
+}
+
+/** "Rückgängig" or "Doch heute einkaufen" (AC-002, AC-012): the item is part of the trip again. */
+export function bringBackItem(run: ShoppingRun, itemId: Id): ShoppingRun {
+  const later = run.laterIds ?? [];
+  if (!later.includes(itemId)) return run;
+  return { ...run, laterIds: later.filter((id) => id !== itemId) };
+}
+
+/**
+ * The rows for today and the ones "ein andermal", both in list order. A postponed item someone
+ * checked anyway is bought and belongs to today (AC-009, checking wins).
+ */
+export function splitLater(
+  run: ShoppingRun,
+  rows: readonly ShoppingItem[],
+): { today: ShoppingItem[]; later: ShoppingItem[] } {
+  const laterIds = new Set(run.laterIds ?? []);
+  const today: ShoppingItem[] = [];
+  const later: ShoppingItem[] = [];
+  for (const row of rows) (laterIds.has(row.id) && !row.checked ? later : today).push(row);
+  return { today, later };
+}
+
 export interface RunProgress {
   done: number;
   total: number;
@@ -100,10 +133,13 @@ export interface RunProgress {
   inCart: ShoppingItem[];
 }
 
-/** Progress of the Einkaufsgang: its items still on the list, checked out of all (AC-042, AC-044). */
+/**
+ * Progress of the Einkaufsgang: its items still on the list, checked out of all (AC-042, AC-044);
+ * what is "ein andermal" does not count (spec 0102, AC-005).
+ */
 export function runProgress(run: ShoppingRun, items: readonly ShoppingItem[]): RunProgress {
   const inRun = new Set(run.itemIds);
-  const rows = items.filter((item) => inRun.has(item.id));
+  const rows = splitLater(run, items).today.filter((item) => inRun.has(item.id));
   const { done, total } = listProgress(rows);
   return { done, total, inCart: rows.filter((item) => item.checked) };
 }
@@ -117,10 +153,11 @@ export interface FinishSummary {
 
 /**
  * What "Fertig" reports: what this Einkaufsgang bought and what stays open. All checked items leave
- * the list, also older ones, but only this trip's count (AC-043).
+ * the list, also older ones, but only this trip's count (AC-043); what is "ein andermal" stays on
+ * the list, so it stays too (spec 0102, AC-006).
  */
 export function finishSummary(run: ShoppingRun, items: readonly ShoppingItem[]): FinishSummary {
-  const { done, total } = runProgress(run, items);
+  const { done, total } = runProgress({ ...run, laterIds: [] }, items);
   const remaining = total - done;
   return { bought: done, remaining, label: `${done} gekauft · ${remaining} bleiben` };
 }
