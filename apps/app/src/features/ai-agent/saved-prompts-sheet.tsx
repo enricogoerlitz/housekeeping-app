@@ -161,7 +161,8 @@ export function SavedPromptsSheet(props: {
             placeholder="Was der Agent tun soll"
             error={form.errors.prompt}
             multiline
-            fill
+            // Enrico 07.12.: on the phone three to four lines are enough; the desktop fills the window.
+            fill={!isPhone}
             testID="agent-prompt-form-text"
           />
           {online.hint ? (

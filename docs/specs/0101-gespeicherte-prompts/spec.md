@@ -73,8 +73,8 @@ Offline: unverändert wie REQ-001–REQ-003.
   ist die Zeile sichtbar hinterlegt (gedrückt zusätzlich gedimmt)
 - AC-011: Angenommen viele oder lange Filter-Chips · Dann scrollen sie seitlich und enden vor einem Strich vor
   „Neuer Prompt“, nie darunter Und zwischen Kopf und Liste ist Abstand
-- AC-012: Angenommen „Prompt anlegen“ oder „Prompt bearbeiten“ · Dann reicht das Feld „Prompt“ bis zum Fuß des
-  Fensters, mindestens etwa acht Zeilen hoch
+- AC-012: Angenommen „Prompt anlegen“ oder „Prompt bearbeiten“ am Desktop · Dann reicht das Feld „Prompt“ bis
+  zum Fuß des Fensters, mindestens etwa acht Zeilen hoch; am Handy ist es drei bis vier Zeilen hoch (Enrico 07.12.)
 - AC-013: Angenommen das Fenster ist offen · Wenn ich darüber oder daneben scrolle (Mausrad, Trackpad, auch
   seitlich) · Dann bleibt der Chat dahinter stehen
 - AC-014: Angenommen das Handy · Dann ist das Fenster immer 3/4 so hoch wie der Bildschirm und scrollt innen

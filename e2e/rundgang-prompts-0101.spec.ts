@@ -265,11 +265,18 @@ test('AC-011: the filter chips end before "Neuer Prompt", with room to the list 
   await fakeAgent(page);
   await open(page, '/ki-agent');
   await openPrompts(page);
-  const clip = await tid(page, 'agent-prompts-filters-chips').boundingBox();
-  const button = await tid(page, 'agent-prompts-new').boundingBox();
-  const list = await tid(page, 'agent-prompts-list').boundingBox();
-  expect(clip!.x + clip!.width).toBeLessThanOrEqual(button!.x);
-  expect(list!.y).toBeGreaterThanOrEqual(clip!.y + clip!.height + 8);
+  // Measured together once the window stands still (on phones it slides up).
+  const layout = () =>
+    page.evaluate(() => {
+      const box = (id: string) =>
+        document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      const clip = box('agent-prompts-filters-chips');
+      const button = box('agent-prompts-new');
+      const list = box('agent-prompts-list');
+      if (!clip || !button || !list) return false;
+      return clip.right <= button.left && list.top >= clip.bottom + 8;
+    });
+  await expect.poll(layout).toBe(true);
 });
 
 test('AC-013: the wheel over the open window does not scroll the chat behind it', async ({
