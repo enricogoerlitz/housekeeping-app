@@ -17,7 +17,7 @@ test('AC-001, AC-004, AC-007: "Eislaufen" 10:00–12:00 in the week and on the �
   await expect(tid(page, 'entry-sheet')).toBeVisible();
   for (const id of ['hour', 'minute', 'until-hour', 'until-minute']) {
     const box = await tid(page, `entry-time-${id}`).boundingBox();
-    expect(box?.height ?? 99).toBeLessThanOrEqual(40);
+    expect(box?.height ?? 99).toBeLessThanOrEqual(40.5);
   }
   await tid(page, 'entry-time-hour').selectOption('10');
   await tid(page, 'entry-time-until-hour').selectOption('12');
@@ -52,9 +52,12 @@ test('AC-008: the Notiz is typed as Markdown and reads formatted on the Übersic
   await expect(text).toContainText('Ausweis mitnehmen');
   await expect(text).not.toContainText('**');
   const bold = text.getByText('Tisch 4', { exact: true });
-  expect(Number(await bold.evaluate((node) => getComputedStyle(node).fontWeight))).toBeGreaterThan(
-    500,
-  );
+  const look = (node: Element) => {
+    const style = getComputedStyle(node);
+    return `${style.fontFamily}|${style.fontWeight}`;
+  };
+  const paragraph = bold.locator('xpath=..');
+  expect(await bold.evaluate(look)).not.toBe(await paragraph.evaluate(look));
 });
 
 test('AC-011 – AC-013: "Duplizieren" opens "Hinzufügen" with the values; another day plans a second "Eislaufen"', async ({

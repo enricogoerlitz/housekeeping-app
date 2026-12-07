@@ -544,7 +544,8 @@ function ActivityCard(props: {
   return (
     <PlannedCard
       entry={entry}
-      kicker={props.slotName}
+      // "Vormittag · 10:00–12:00" (spec 0096, AC-001), as at a restaurant.
+      kicker={withTime(props.slotName, entryTime(entry), entryEndTime(entry))}
       title={props.title}
       meta={activity?.placeName ?? activity?.address}
       onPress={props.onPress}

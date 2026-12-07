@@ -171,7 +171,7 @@ export function AddEntryDetails(props: {
   context: AddEntryContext;
   slots: MealSlot[];
   today: ISODate;
-  /** "Einplanen" on an activity: no way back, but the day can be picked. */
+  /** "Einplanen" on an activity or a duplicate: no way back, but the day can be picked. */
   preset: boolean;
   reminder: ReminderForm;
   remindable: boolean;

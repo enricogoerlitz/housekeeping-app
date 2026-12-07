@@ -101,10 +101,19 @@ Serie oder ihre Termine ab dem gewählten Tag und deren Ausnahmen (REQ-002).
 
 ## Umsetzung
 
-- [ ] 1. Rhythmus beim Schließen, Knopf weg (AC-001–004, AC-013)
-- [ ] 2. `singleFromSeries`, „Einmalig“ in „Serie bearbeiten“ (AC-005–008)
-- [ ] 3. `createAndRepeat`, Rhythmus in den Neu-Formularen (AC-009–012)
-- [ ] 4. e2e `rundgang-rhythmus-0097`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
+- [x] 1. Rhythmus beim Schließen, Knopf weg (AC-001–004, AC-013)
+- [x] 2. `singleFromSeries`, „Einmalig“ in „Serie bearbeiten“ (AC-005–008)
+- [x] 3. `createAndRepeat`, Rhythmus in den Neu-Formularen (AC-009–012)
+- [x] 4. e2e `rundgang-rhythmus-0097`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
 
-## Nachweis
+## Nachweis (07.12.2026)
+
+- Rot zuerst: `commands-activity-series.backend.test.ts` (singleFromSeries, createAndRepeat) – 4 rot,
+  dann 23/23 grün.
+- `pnpm format:check && pnpm check` – grün; `pnpm build:web` – grün.
+- e2e einzeln nach `pnpm db:reset`: `rundgang-rhythmus-0097` – 2 bestanden (Einzeltermin → Serie beim
+  Schließen, Serie → „Als Einzeltermin speichern“, neue Aktivität „Yoga im Park“ wöchentlich).
+- Angesehen (Playwright, Telefon, dunkel): Hinweis „Wird beim Schließen zur Serie ab diesem Tag.“ unter
+  dem Rhythmus, kein Extra-Knopf mehr.
+- Sammlungen bekommen beim Neu-Anlegen keinen Rhythmus (Nicht-Ziel).

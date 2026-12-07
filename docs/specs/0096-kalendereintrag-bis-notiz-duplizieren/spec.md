@@ -113,12 +113,26 @@ Sync unverändert (die Zeile wird ganz gesendet). Keine personenbezogenen Daten.
 
 ## Umsetzung
 
-- [ ] 1. Migration, Grants, `apply_changes`, pgTAP (AC-005)
-- [ ] 2. Typen, Mapping, Befehle, Serien-Termine (AC-001–006)
-- [ ] 3. Kleinere Zeitfelder, „von“/„bis“ in einer Zeile (AC-007)
-- [ ] 4. Markdown-Notiz (AC-008–010)
-- [ ] 5. Duplizieren (AC-011–015)
-- [ ] 6. e2e `rundgang-kalendereintrag-0096`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
+- [x] 1. Migration, Grants, `apply_changes`, pgTAP (AC-005)
+- [x] 2. Typen, Mapping, Befehle, Serien-Termine (AC-001–006)
+- [x] 3. Kleinere Zeitfelder, „von“/„bis“ in einer Zeile (AC-007)
+- [x] 4. Markdown-Notiz (AC-008–010)
+- [x] 5. Duplizieren (AC-011–015)
+- [x] 6. e2e `rundgang-kalendereintrag-0096`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
-## Nachweis
+## Nachweis (07.12.2026)
+
+- Rot zuerst: neue Tests in `commands-plan.backend.test.ts`, `commands-activity-series.backend.test.ts`,
+  `add-entry.test.ts`, `entry-changes.test.ts`, `notifications.test.ts`, `answer-blocks.test.ts` und
+  `time-field.test.tsx` liefen erst rot (fehlende Felder/Funktionen), dann grün. Der pgTAP-Test
+  `entry_ends_at.test.sql` entstand mit der Migration und lief nicht separat rot.
+- `pnpm exec supabase test db` – 71 Dateien, 3128 Tests, PASS; `pnpm db:types` ohne Abweichung.
+- `pnpm format:check && pnpm check` – grün (20/20); `pnpm build:web` – grün.
+- e2e einzeln nach `pnpm db:reset` (`E2E_SKIP_RESET=1`): `rundgang-kalendereintrag-0096` – 3 bestanden
+  (erst 3 rot); volle Suite erst beim Release.
+- Angesehen (Playwright, Telefon 390 px, hell und dunkel): „von“/„bis“ kompakt, „bis“ bricht auf dem
+  Handy in die zweite Zeile; „Duplizieren“ neben „Entfernen“; Notiz in der Übersicht mit fett, Liste,
+  kursiv. Detail: auf der schmalen Karte der Übersicht wird „19:30–22:00“ gekürzt. Der Duplikat-Schritt
+  zeigt die Tag-Auswahl („Wann?“) wie „Einplanen“ an einer Aktivität. Aktivitätskarten in der
+  Übersicht zeigen jetzt auch ihre Uhrzeit (vorher nur Restaurants).

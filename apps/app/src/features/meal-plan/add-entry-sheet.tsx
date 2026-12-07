@@ -371,7 +371,8 @@ export function AddEntrySheet(props: {
           context={context}
           slots={slots}
           today={today}
-          preset={props.activityId !== undefined}
+          // A duplicate chooses its day like "Einplanen" on an activity (spec 0096, AC-012).
+          preset={props.activityId !== undefined || props.duplicateOf !== undefined}
           reminder={reminder}
           remindable={remindable}
           online={online}
