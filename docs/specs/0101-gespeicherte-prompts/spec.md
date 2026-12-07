@@ -87,10 +87,13 @@ das Mitglied aus, bleibt der Prompt ohne Autor.
 - [x] 1. Migration, RLS, `apply_changes`, `sync_pull`, pgTAP (AC-005–008)
 - [x] 2. Typen, Mapping, Sync, Befehle mit Backend-Tests
 - [x] 3. UI: „+“-Menü, Prompt-Liste mit Filter, Formular, Symbol an Nachrichten
-- [ ] 4. e2e `rundgang-prompts-0101`
+- [x] 4. e2e `rundgang-prompts-0101`
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis
+
+- e2e einzeln (`E2E_SKIP_RESET=1`): `rundgang-prompts-0101` und die an das „+“-Menü angepassten Fälle in
+  sechs Agent-Dateien – 16 bestanden; volle Suite erst beim Release.
 
 **Task 2 (07.12.):**
 
