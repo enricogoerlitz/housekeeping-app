@@ -532,3 +532,20 @@ describe('pages under "Verwalten" (spec 0031, REQ-036)', () => {
     },
   );
 });
+
+describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
+  it('AC-005: invalid parts of `zeitraum` are dropped, a list without valid parts is removed', () => {
+    expect(readPageParams('reisen', { zeitraum: '2026,xyz' })).toEqual({
+      values: { zeitraum: '2026' },
+      invalid: [],
+    });
+    expect(readPageParams('reisen', { zeitraum: '2025,2026-03' })).toEqual({
+      values: { zeitraum: '2025,2026-03' },
+      invalid: [],
+    });
+    expect(readPageParams('reisen', { zeitraum: 'xyz' })).toEqual({
+      values: {},
+      invalid: ['zeitraum'],
+    });
+  });
+});

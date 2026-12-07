@@ -43,6 +43,7 @@ export {
 export { ViewTabs, ChoiceChips, Menu, type ChoiceOption, type MenuOption } from './choice';
 export { IconChoice } from './icon-choice';
 export { OptionList } from './option-list';
+export { Popover } from './popover';
 export { ViewSwitch } from './view-switch';
 export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';

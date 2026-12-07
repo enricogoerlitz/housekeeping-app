@@ -41,6 +41,7 @@ import { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { arrivingBySwipe } from './tab-swipe-area';
 import { tabLine, type TabSpot } from './tab-line';
+import type { Theme } from './themes';
 
 // One pattern per task (spec 0005, D1): view tabs switch views, choice chips pick one value in a
 // form, a menu picks an order. They replace the segment bar.
@@ -57,7 +58,7 @@ type Anchor = { x: number; y: number; width: number; height: number };
  * fades in (or out) that is the window below. So the menu takes the keyup first (capture on
  * `window`) and stops it there.
  */
-function useEscapeCloses(
+export function useEscapeCloses(
   isOpen: boolean,
   hide: () => void,
   trigger: { current: HostInstance | null },
@@ -81,7 +82,7 @@ function useEscapeCloses(
  * the modal fades out, so it closes where it was instead of jumping to the top left; `keyboard`
  * says whether it was opened with the keyboard, which alone moves the focus into it.
  */
-function useAnchoredPanel(trigger: { current: HostInstance | null }) {
+export function useAnchoredPanel(trigger: { current: HostInstance | null }) {
   const [panel, setPanel] = useState<{ open: boolean; keyboard: boolean; anchor?: Anchor }>({
     open: false,
     keyboard: false,
@@ -444,6 +445,33 @@ export interface MenuProps<T extends string> {
   testID?: string;
 }
 
+/**
+ * The outlined button of a choice, "↕ Zuletzt ▾": the menu's and the popover's (spec 0100), so
+ * both look alike.
+ */
+export function choiceButtonStyle(
+  theme: Theme,
+  state: { pressed: boolean; focused?: boolean },
+  options: { tall?: boolean; disabled?: boolean },
+) {
+  return [
+    {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: options.tall ? 46 : 36,
+      paddingHorizontal: options.tall ? 16 : 12,
+      borderRadius: options.tall ? theme.shape.radius.button : theme.shape.radius.chip,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignSelf: 'flex-start',
+      opacity: options.disabled ? 0.45 : state.pressed ? 0.7 : 1,
+    } satisfies ViewStyle,
+    keyboardFocusRing(theme, state.focused),
+  ];
+}
+
 const MENU_ITEM_HEIGHT = 46;
 const MENU_MIN_WIDTH = 200;
 const MENU_WIDE = 260;
@@ -601,22 +629,7 @@ export function Menu<T extends string>(props: MenuProps<T>) {
               keyboardFocusRing(theme, hasFocus),
             ];
           }
-          return [
-            {
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              minHeight: props.tall ? 46 : 36,
-              paddingHorizontal: props.tall ? 16 : 12,
-              borderRadius: props.tall ? theme.shape.radius.button : theme.shape.radius.chip,
-              backgroundColor: c.surface,
-              borderWidth: 1,
-              borderColor: c.border,
-              alignSelf: 'flex-start',
-              opacity: props.disabled ? 0.45 : pressed ? 0.7 : 1,
-            },
-            keyboardFocusRing(theme, hasFocus),
-          ];
+          return choiceButtonStyle(theme, { pressed, focused: hasFocus }, props);
         }}
       >
         {iconOnly ? (
