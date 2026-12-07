@@ -104,6 +104,10 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0095](0095-runde-0712-kleinigkeiten/spec.md)               | Runde 07.12.: Kleinigkeiten                                            | freigegeben |
 | [0096](0096-kalendereintrag-bis-notiz-duplizieren/spec.md)  | Kalendereintrag: „bis“, Notiz in Markdown, Duplizieren                 | freigegeben |
 | [0097](0097-rhythmus-aendern/spec.md)                       | Rhythmus ändern und beim Neu-Anlegen wählen                            | freigegeben |
+| [0098](0098-kommentare/spec.md)                             | Kommentare an Rezepten, Restaurants und Aktivitäten                    | freigegeben |
+| [0099](0099-reisen-bewerten/spec.md)                        | Reisen und Urlaube bewerten                                            | freigegeben |
+| [0100](0100-reisen-zeitraum-baum/spec.md)                   | Reisen: Zeitraum als Baum mit Mehrfachauswahl                          | freigegeben |
+| [0101](0101-gespeicherte-prompts/spec.md)                   | Gespeicherte Prompts im AI Agent                                       | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

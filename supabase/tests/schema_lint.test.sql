@@ -63,6 +63,8 @@ insert into lint_private_functions_for_authenticated values
   ('private.set_activity_favorite(uuid,boolean)'),
   ('private.set_activity_rating(uuid,numeric)'),
   ('private.set_visit_rating(uuid,numeric,text,uuid)'), -- spec 0079: the only way to rate a visit, for auth.uid()
+  ('private.set_visit_comment(uuid,text)'), -- spec 0098: the comment of the caller's own visit rating
+  ('private.set_trip_rating(uuid,numeric,text)'), -- spec 0099: the only way to rate a trip, for auth.uid()
   -- Spec 0078: the only ways to the vectors, each checks the membership.
   ('private.claim_search_embeddings(uuid,text,integer,boolean)'),
   ('private.store_search_embeddings(uuid,text,jsonb)'),
