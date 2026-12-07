@@ -1293,6 +1293,23 @@ export function createFakeServer(): FakeServer {
     return result;
   }
 
+  /**
+   * One database transaction around several writes (spec 0098, REQ-002): when a later one throws,
+   * the tables are as before the first.
+   */
+  function snapshotOnFailure<T>(body: () => T): T {
+    const tables = new Map(data);
+    const tombstones = deletedRecords;
+    try {
+      return body();
+    } catch (error) {
+      data.clear();
+      for (const [householdId, rows] of tables) data.set(householdId, rows);
+      deletedRecords = tombstones;
+      throw error;
+    }
+  }
+
   function failure(fn: RpcName): FailureRule | undefined {
     const index = failures.findIndex((rule) => rule.fn === fn);
     return index < 0 ? undefined : failures.splice(index, 1)[0];
@@ -4096,17 +4113,25 @@ export function createFakeServer(): FakeServer {
             null,
           ),
         ),
-      setVisitRating: (entryId, stars, target) =>
-        run(userId, 'set_visit_rating', () => setVisitRating(userId, entryId, stars, target)),
+      setVisitRating: (entryId, stars, target, comment) =>
+        run(userId, 'set_visit_rating', () =>
+          snapshotOnFailure(() => {
+            setVisitRating(userId, entryId, stars, target);
+            if (comment !== undefined && stars !== null) setVisitComment(userId, entryId, comment);
+          }),
+        ),
       setVisitComment: (entryId, comment) =>
         run(userId, 'set_visit_comment', () => setVisitComment(userId, entryId, comment)),
       setTripRating: (tripId, stars, comment) =>
         run(userId, 'set_trip_rating', () => setTripRating(userId, tripId, stars, comment)),
-      rateOccurrence: (householdId, ops, entryId, stars, target) =>
-        run(userId, 'rate_occurrence', () => {
-          applyChanges(userId, householdId, ops);
-          setVisitRating(userId, entryId, stars, target);
-        }),
+      rateOccurrence: (householdId, ops, entryId, stars, target, comment) =>
+        run(userId, 'rate_occurrence', () =>
+          snapshotOnFailure(() => {
+            applyChanges(userId, householdId, ops);
+            setVisitRating(userId, entryId, stars, target);
+            if (comment !== undefined) setVisitComment(userId, entryId, comment);
+          }),
+        ),
       clearSelection: (householdId) =>
         run(userId, 'clear_selection', () => {
           requireUser(userId);

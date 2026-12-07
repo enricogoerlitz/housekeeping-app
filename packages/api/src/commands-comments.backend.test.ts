@@ -141,13 +141,26 @@ describe('spec 0098 REQ-001: a comment beside the own stars of a visit', () => {
 });
 
 describe('spec 0098 REQ-002: "Wie war\'s?" rates and comments in one go', () => {
-  it('AC-006: ★ 4,5 and "Super": the visit carries both', async () => {
+  it('AC-006: ★ 4,5 and "Super": the visit carries both, sent in one call (one transaction)', async () => {
     const id = await cooked();
     rateVisitWithComment(entryOf(id), 4.5, 'Super');
     await fx.settle();
-    expect(fx.calls.map((call) => call.fn)).toEqual(['setVisitRating', 'setVisitComment']);
+    expect(fx.calls.map((call) => call.fn)).toEqual(['setVisitRating']);
+    expect(fx.calls[0]?.args[3]).toBe('Super');
+    expect(fx.server.row(H, 'visit_ratings', `${id}:${ENRICO}`)).toMatchObject({
+      comment: 'Super',
+    });
     expect(entryOf(id).ratings).toEqual({ [ENRICO]: 4.5 });
     expect(entryOf(id).comments).toEqual({ [ENRICO]: 'Super' });
+  });
+
+  it('AC-006: refused by the server, neither stars nor comment stay', async () => {
+    const id = await cooked();
+    fx.server.failNext('set_visit_rating', new TransportError('permanent', 'visit_changed', 409));
+    rateVisitWithComment(entryOf(id), 4, 'Super');
+    await fx.settle();
+    expect(entryOf(id).ratings).toBeUndefined();
+    expect(entryOf(id).comments ?? {}).toEqual({});
   });
 
   it('without a comment only the stars; a comment too long is refused before the stars go', async () => {
@@ -182,7 +195,7 @@ describe('spec 0098 REQ-002: "Wie war\'s?" rates and comments in one go', () => 
     if (!termin) throw new Error('fixture');
     rateVisitWithComment(termin, 5, 'Neue Route geschafft');
     await fx.settle();
-    expect(fx.calls.map((call) => call.fn)).toEqual(['rateOccurrence', 'setVisitComment']);
+    expect(fx.calls.map((call) => call.fn)).toEqual(['rateOccurrence']);
     const entry = getData().planEntries.find(
       (candidate) => candidate.activityId === 'act-bouldern' && candidate.date === YESTERDAY,
     );

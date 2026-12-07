@@ -40,6 +40,12 @@ Zeitraum). Offline: offline vollständig.
 - AC-006: Angenommen eine Wahl ohne Treffer · Dann steht „Nichts in diesem Zeitraum.“ mit „Alle
   Zeiträume“
 
+### Nachtrag Vorschau-Feedback 07.12.
+
+- AC-007: Angenommen alle Monate mit Reisen von 2026 sind gewählt (oder das Jahr) · Dann ist das
+  Kästchen von 2026 gefüllt mit Häkchen; nur einige Monate: gefüllt ohne Häkchen · Wenn ich dann auf
+  2026 tippe · Dann ist bei „alle“ nichts von 2026 mehr gewählt, bei „einige“ das ganze Jahr
+
 ## Entscheidungen
 
 1. Der Baum steht in einem kleinen Fenster (Popover am Desktop, Sheet am Handy) mit „Fertig“; jede
@@ -60,6 +66,9 @@ Keine Änderung an Tabellen oder Sync.
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`
 
 ## Nachweis
+
+- Nachtrag 07.12. (AC-007): `trip-list.test.ts` erst rot, dann grün; e2e
+  `rundgang-reisen-zeitraum-0100` einzeln grün.
 
 - e2e einzeln (`E2E_SKIP_RESET=1`): `rundgang-reisen-zeitraum-0100` und der angepasste Fall in
   `rundgang-review-0002` – 13 bestanden (Handy und Desktop).

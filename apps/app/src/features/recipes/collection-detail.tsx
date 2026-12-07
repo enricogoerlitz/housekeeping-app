@@ -74,6 +74,8 @@ export function CollectionDetailBody(props: {
   const editor = usePageEditor(collection);
   const editing = editor.draft !== undefined;
   // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
+  const visitsSection: SectionRef = useRef(null);
+  const jumpToVisits = useVisitsJump(visitsSection);
   const commentsSection: SectionRef = useRef(null);
   const jumpToComments = useVisitsJump(commentsSection);
   // While the page is edited nothing leads away without asking (spec 0037, AC-005).
@@ -144,6 +146,7 @@ export function CollectionDetailBody(props: {
             item={collection}
             kind="recipe"
             onComments={jumpToComments}
+            onRatings={jumpToVisits}
             testID="recipe-average"
           />
           <MemberRatings
@@ -192,6 +195,7 @@ export function CollectionDetailBody(props: {
       <LinksSection recipe={collection} editor={editor} />
       {editing ? null : (
         <VisitList
+          ref={visitsSection}
           kind="recipe"
           itemId={collection.id}
           title="Gekocht"

@@ -288,6 +288,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             item={activity}
             kind="activity"
             onComments={jumpToComments}
+            onRatings={jumpToHistory}
             testID="activity-average"
           />
           {/* "Du" with the own half stars, the others only to look at, as on a recipe and a

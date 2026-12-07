@@ -135,6 +135,28 @@ export function toggleTripPeriod(periods: readonly string[], value: string): str
   return normalized([...periods, value]);
 }
 
+/**
+ * How much of a year is chosen (Vorschau-Feedback 07.12.): "all" when the year or every month of it
+ * with trips is chosen (filled, ticked), "some" when only some months are (filled, no tick).
+ */
+export function tripYearState(
+  periods: readonly string[],
+  year: TripPeriodYear,
+): 'all' | 'some' | 'none' {
+  if (periods.includes(year.value)) return 'all';
+  const chosen = year.months.filter((month) => periods.includes(month.value)).length;
+  if (chosen === 0) return 'none';
+  return chosen === year.months.length ? 'all' : 'some';
+}
+
+/** A tap on a year: "all" chooses none of it, otherwise the whole year (its months fold in). */
+export function toggleTripYear(periods: readonly string[], year: TripPeriodYear): string[] {
+  const others = periods.filter((period) => period.slice(0, 4) !== year.value);
+  return tripYearState(periods, year) === 'all'
+    ? normalized(others)
+    : normalized([...others, year.value]);
+}
+
 const periodLabel = (period: string) => (isYear(period) ? period : monthTitle(`${period}-01`));
 
 /** The button: "Alle Zeiträume", "2026", "März 2026", "2025, 2026", "3 Zeiträume". */

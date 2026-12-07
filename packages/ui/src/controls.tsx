@@ -625,10 +625,14 @@ export function Checkbox(props: CheckboxProps) {
  * The look of a checkbox without its own press area, for a row that is one checkbox as a whole
  * (SelectRow): a second focusable checkbox inside it would be read twice.
  */
-export function CheckboxMark(props: { checked: boolean }) {
+export function CheckboxMark(props: {
+  checked: boolean;
+  /** Some of what it stands for is chosen: filled, but without the tick. */
+  partial?: boolean;
+}) {
   const theme = useTheme();
   return (
-    <View style={checkboxFace(theme, props.checked)}>
+    <View style={checkboxFace(theme, props.checked || props.partial === true)}>
       {props.checked ? <Icon name="check" size={16} color="onSuccess" /> : null}
     </View>
   );

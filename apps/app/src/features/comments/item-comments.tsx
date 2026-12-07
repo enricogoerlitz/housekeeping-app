@@ -33,7 +33,7 @@ import {
   useTheme,
 } from '@housekeeping/ui';
 import { useState, type ComponentRef, type Ref } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { HouseholdRating } from '@/features/shell/household-rating';
@@ -98,15 +98,36 @@ export function RatingWithComments(props: {
   item: RatedItem;
   kind: RatableKind;
   onComments: () => void;
+  /** Vorschau-Feedback 07.12.: a tap on the average brings the visits with their stars into view. */
+  onRatings?: () => void;
   /** The average's, as before; the badge is `${testID}-comments`. */
   testID: string;
 }) {
+  const theme = useTheme();
   const average = useRatingAverages().get(props.item.id);
   const count = useItemCommentLines(props.kind, props.item.id).length;
   if (average === undefined && count === 0) return null;
   return (
     <Row gap={16} wrap>
-      <HouseholdRating item={props.item} testID={props.testID} />
+      {props.onRatings && average !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Zu den Bewertungen"
+          onPress={props.onRatings}
+          testID={`${props.testID}-jump`}
+          hitSlop={8}
+          style={(state) => ({
+            minHeight: 32,
+            justifyContent: 'center',
+            opacity: state.pressed ? 0.7 : 1,
+            borderRadius: theme.shape.radius.control,
+          })}
+        >
+          <HouseholdRating item={props.item} testID={props.testID} />
+        </Pressable>
+      ) : (
+        <HouseholdRating item={props.item} testID={props.testID} />
+      )}
       <CommentsBadge
         kind={props.kind}
         itemId={props.item.id}
@@ -133,19 +154,32 @@ export function ItemComments({
   testID: string;
 }) {
   const lines = useItemCommentLines(props.kind, props.itemId);
+  const theme = useTheme();
   return (
     <View ref={ref}>
       <Section title="Kommentare" testID={props.testID}>
-        <Stack gap={16}>
+        <Stack gap={20}>
           <NewComment kind={props.kind} itemId={props.itemId} testID={`${props.testID}-new`} />
           {lines.length === 0 ? (
             <Text color="muted" testID={`${props.testID}-empty`}>
               Noch keine Kommentare.
             </Text>
           ) : (
-            lines.map((line, index) => (
-              <CommentRow key={line.key} line={line} testID={`${props.testID}-${index}`} />
-            ))
+            // Vorschau-Feedback 07.12.: room and a hairline between the comments.
+            <View>
+              {lines.map((line, index) => (
+                <View
+                  key={line.key}
+                  style={{
+                    paddingVertical: 14,
+                    borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.border,
+                  }}
+                >
+                  <CommentRow line={line} testID={`${props.testID}-${index}`} />
+                </View>
+              ))}
+            </View>
           )}
         </Stack>
       </Section>
@@ -244,7 +278,7 @@ function CommentRow(props: { line: CommentLine; testID: string }) {
     });
   };
   return (
-    <View testID={props.testID} style={{ gap: 4 }}>
+    <View testID={props.testID} style={{ gap: 6 }}>
       <Row gap={8} align="center">
         <Text variant="smallStrong" testID={`${props.testID}-author`}>
           {author}

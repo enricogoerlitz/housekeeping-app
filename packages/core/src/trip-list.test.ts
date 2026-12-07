@@ -11,6 +11,8 @@ import {
   tripPeriodsParam,
   tripPeriodTree,
   tripRowDetail,
+  tripYearState,
+  toggleTripYear,
 } from './trip-list';
 import { tripStripes } from './trips';
 
@@ -175,6 +177,26 @@ describe('"Zeitraum" as a tree with several choices (spec 0100, REQ-001)', () =>
     expect(toggleTripPeriod(['2025', '2026'], '2026-03')).toEqual(['2025', '2026-03']);
     // Choosing the whole year takes in the months chosen in it.
     expect(toggleTripPeriod(['2026-03', '2025-07'], '2026')).toEqual(['2025-07', '2026']);
+  });
+
+  it('AC-007: a year reads all (ticked), some (filled, no tick) or none of its months', () => {
+    const year = {
+      value: '2026',
+      label: '2026',
+      months: [
+        { value: '2026-12', label: 'Dezember' },
+        { value: '2026-03', label: 'März' },
+      ],
+    };
+    expect(tripYearState(['2026'], year)).toBe('all');
+    expect(tripYearState(['2026-03', '2026-12'], year)).toBe('all');
+    expect(tripYearState(['2026-12'], year)).toBe('some');
+    expect(tripYearState(['2025'], year)).toBe('none');
+    // Some → the whole year; all its months → none of them.
+    expect(toggleTripYear(['2026-12', '2025'], year)).toEqual(['2025', '2026']);
+    expect(toggleTripYear(['2026-03', '2026-12'], year)).toEqual([]);
+    expect(toggleTripYear(['2026'], year)).toEqual([]);
+    expect(toggleTripYear([], year)).toEqual(['2026']);
   });
 
   it('AC-005: the address holds a list; invalid parts are dropped, the order is fixed', () => {

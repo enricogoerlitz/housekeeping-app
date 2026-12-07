@@ -1,7 +1,9 @@
 import {
   toggleTripPeriod,
+  toggleTripYear,
   tripPeriodChecked,
   tripPeriodLabel,
+  tripYearState,
   type TripPeriodYear,
 } from '@housekeeping/core';
 import { CheckboxMark, IconButton, ListRow, Popover, Unfold, space } from '@housekeeping/ui';
@@ -67,14 +69,16 @@ function PeriodTree(props: {
       />
       {props.tree.map((year) => {
         const expanded = open.has(year.value);
-        const checked = tripPeriodChecked(props.periods, year.value);
+        // Vorschau-Feedback 07.12.: all months → ticked; some → filled without the tick.
+        const state = tripYearState(props.periods, year);
         return (
           <View key={year.value}>
             <ListRow
               title={year.label}
-              checked={checked}
-              leading={<CheckboxMark checked={checked} />}
-              onPress={() => toggle(year.value)}
+              checked={state === 'all'}
+              hint={state === 'some' ? 'teilweise gewählt' : undefined}
+              leading={<CheckboxMark checked={state === 'all'} partial={state === 'some'} />}
+              onPress={() => props.onChange(toggleTripYear(props.periods, year))}
               controls={
                 <IconButton
                   icon={expanded ? 'chevron-up' : 'chevron-down'}
