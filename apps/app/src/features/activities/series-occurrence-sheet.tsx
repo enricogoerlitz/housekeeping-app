@@ -5,6 +5,7 @@ import {
   editActivitySeries,
   moveOccurrence,
   restoreOccurrence,
+  singleFromSeries,
   useActivity,
   useActivitySeries,
   useActivitySeriesExceptions,
@@ -222,6 +223,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
       ) : mode === 'edit' ? (
         <EditForm
           series={series}
+          on={props.on}
           disabled={online.disabled}
           onBack={() => setMode('view')}
           onSaved={props.onClose}
@@ -562,6 +564,8 @@ function MoveForm(props: {
 
 function EditForm(props: {
   series: ActivitySeries;
+  /** The Termin the window was opened on: "Einmalig" makes it single (spec 0097, REQ-002). */
+  on: ISODate;
   disabled: boolean;
   onBack: () => void;
   onSaved: () => void;
@@ -583,7 +587,17 @@ function EditForm(props: {
 
   const save = () => {
     const rule = repeatRule(repeat);
-    if (!rule) return;
+    if (!rule) {
+      try {
+        singleFromSeries(series.id, props.on, { slotId, startsAt, endsAt, note, eaterIds, guests });
+      } catch (caught) {
+        setError(errorMessage(caught, FAILED_MESSAGE));
+        return;
+      }
+      toast.show({ message: 'Als Einzeltermin gespeichert' });
+      props.onSaved();
+      return;
+    }
     const checked = seriesReminderSave(reminder);
     if (!checked.ok) {
       setReminderError(checked.error);
@@ -617,14 +631,15 @@ function EditForm(props: {
   return (
     <Stack gap={16}>
       <Text variant="small" color="muted">
-        Gilt für alle Termine ab heute; vergangene bleiben, wie sie waren.
+        {repeat.kind === 'none'
+          ? 'Dieser Termin wird ein Einzeltermin; spätere Termine entfallen, frühere bleiben.'
+          : 'Gilt für alle Termine ab heute; vergangene bleiben, wie sie waren.'}
       </Text>
       <RepeatFields
         value={repeat}
         onChange={setRepeat}
         startsOn={series.startsOn}
         today={today}
-        withoutOnce
         disabled={props.disabled}
       />
       <Text variant="smallStrong">Tageszeit</Text>
@@ -681,7 +696,7 @@ function EditForm(props: {
       ) : null}
       <Row gap={10}>
         <Button
-          label="Speichern"
+          label={repeat.kind === 'none' ? 'Als Einzeltermin speichern' : 'Speichern'}
           icon="check"
           disabled={props.disabled}
           onPress={save}

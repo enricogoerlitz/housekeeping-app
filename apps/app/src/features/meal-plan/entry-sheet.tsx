@@ -20,7 +20,6 @@ import {
 import {
   defaultRepeat,
   repeatRule,
-  seriesPlanButtonLabel,
   seriesRuleLabel,
   type RepeatDraft,
   showsRoute,
@@ -342,6 +341,8 @@ export function EntrySheet(props: {
       return;
     }
     const finish = () => {
+      // Spec 0097, REQ-001: a chosen rhythm is saved like every field, after the others.
+      if (repeatAs && !makeSeries()) return;
       props.onClose();
       if (names.length > 0) toast.show({ message: `Nicht gespeichert: ${names.join(', ')}` });
     };
@@ -398,17 +399,20 @@ export function EntrySheet(props: {
   const repeatable =
     entry.date !== null &&
     (entry.kind === 'recipe' || entry.kind === 'restaurant' || entry.kind === 'activity');
-  const repeatAs = repeatable ? repeatRule(repeat) : undefined;
-  const makeSeries = () => {
-    if (!repeatAs || entry.date === null) return;
+  // Spec 0097, AC-013: the stars of a time would go with the entry; a rated one stays single.
+  const ratedVisit = Object.keys(entry.ratings ?? {}).length > 0;
+  const repeatAs = repeatable && !ratedVisit ? repeatRule(repeat) : undefined;
+  /** The entry becomes a series from its day (spec 0070, AC-050); false keeps the window open. */
+  const makeSeries = (): boolean => {
+    if (!repeatAs || entry.date === null) return true;
     try {
       repeatPlanEntry(entry.id, repeatAs, repeat.until);
     } catch (caught) {
-      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
-      return;
+      setRefused(errorMessage(caught, FAILED_MESSAGE));
+      return false;
     }
-    props.onClose();
     toast.show({ message: `„${title}“ ${seriesRuleLabel(repeatAs, entry.date)} eingeplant` });
+    return true;
   };
 
   const share = entryListShare(items, entry.id);
@@ -703,18 +707,14 @@ export function EntrySheet(props: {
               onChange={setRepeat}
               startsOn={entry.date}
               today={today}
-              disabled={online.disabled}
+              disabled={online.disabled || ratedVisit}
             />
-            {repeatAs ? (
-              <Button
-                label={seriesPlanButtonLabel(repeatAs, entry.date)}
-                icon="repeat"
-                variant="secondary"
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={makeSeries}
-                testID="entry-repeat-save"
-              />
+            {ratedVisit || repeatAs ? (
+              <Text variant="small" color="muted" testID="entry-repeat-hint">
+                {ratedVisit
+                  ? 'Ein bewerteter Termin bleibt einmalig.'
+                  : 'Wird beim Schließen zur Serie ab diesem Tag.'}
+              </Text>
             ) : null}
           </View>
         ) : null}

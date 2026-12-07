@@ -101,6 +101,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0092](0092-uebergaenge-kopf/spec.md)                       | Übergänge: Kopf, Scrollen, Laden                                       | freigegeben |
 | [0093](0093-schneller-start/spec.md)                        | Schneller Start                                                        | freigegeben |
 | [0094](0094-wie-wars-alle-besuche/spec.md)                  | „Wie war’s?“ fragt jeden offenen Besuch                                | freigegeben |
+| [0096](0096-kalendereintrag-bis-notiz-duplizieren/spec.md)  | Kalendereintrag: „bis“, Notiz in Markdown, Duplizieren                 | freigegeben |
+| [0097](0097-rhythmus-aendern/spec.md)                       | Rhythmus ändern und beim Neu-Anlegen wählen                            | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
