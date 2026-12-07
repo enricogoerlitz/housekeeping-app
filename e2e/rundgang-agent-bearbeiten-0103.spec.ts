@@ -46,8 +46,8 @@ test('AC-001 – AC-004, AC-006: eine Reise mit falschem Datum und ohne Personen
           { field: 'kind', value: 'Bahnreise', problem: 'Eins von: Reise, Urlaub' },
           {
             field: 'from_on',
-            value: '12.06.2027',
-            problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+            value: '12. Juni',
+            problem: 'Ein Tag wie 24.12.2026',
           },
           { field: 'to_on', value: '2027-06-14' },
         ],
@@ -62,11 +62,11 @@ test('AC-001 – AC-004, AC-006: eine Reise mit falschem Datum und ohne Personen
   await tid(page, `${ROW}-entry-0-edit`).click();
   const sheet = tid(page, 'agent-change-edit-sheet');
   await expect(sheet).toContainText('Eins von: Reise, Urlaub');
-  await expect(sheet).toContainText('Ein Tag wie 2026-12-24 (JJJJ-MM-TT)');
+  await expect(sheet).toContainText('Ein Tag wie 24.12.2026');
   await expect(sheet).toContainText('Fehlt');
   // AC-004: a person the household does not have keeps the window open.
   await tid(page, 'agent-change-edit-0-choice-0').click();
-  await tid(page, 'agent-change-edit-1-value').fill('2027-06-12');
+  await tid(page, 'agent-change-edit-1-value').fill('12.06.2027');
   await tid(page, 'agent-change-edit-3-value').fill('Oma');
   await tid(page, 'agent-change-edit-done').click();
   await expect(sheet).toContainText('Person „Oma“ gibt es nicht');

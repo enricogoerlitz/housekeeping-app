@@ -141,7 +141,7 @@ describe('spec 0103: values to fix reach only an app that shows them', () => {
         id: null,
         name: 'München',
         fields: [
-          { field: 'from_on', value: '20.12.2026' },
+          { field: 'from_on', value: '20. Dezember' },
           { field: 'to_on', value: '2026-12-23' },
         ],
       },
@@ -166,8 +166,8 @@ describe('spec 0103: values to fix reach only an app that shows them', () => {
             fields: [
               {
                 field: 'from_on',
-                value: '20.12.2026',
-                problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+                value: '20. Dezember',
+                problem: 'Ein Tag wie 24.12.2026',
               },
               { field: 'to_on', value: '2026-12-23' },
             ],

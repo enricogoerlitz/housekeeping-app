@@ -555,27 +555,33 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
     const entry = resolveAction(action, kitchen);
     expect(entry.problem).toBe('Zeitraum und Personen fehlen');
     const fields = editableChange(action, entry, kitchen);
+    // Follow-up: days show as the person writes them.
     expect(fields.map((field) => [field.field, field.value, field.problem ?? ''])).toEqual([
-      ['from_on', '2026-12-20', ''],
-      ['to_on', '2026-12-23', ''],
+      ['from_on', '20.12.2026', ''],
+      ['to_on', '23.12.2026', ''],
       ['people', '', 'Fehlt'],
     ]);
+    expect(fields[0]).toMatchObject({ date: true, placeholder: '24.12.2026' });
     expect(fields[2]).toMatchObject({
       multi: true,
       choices: ['Enrico Goerlitz', 'Beispiel-Enrico', 'Beispiel-Nadja'],
     });
-    const fixed = editChangeAction(action, [
-      ...fields.slice(0, 2).map(({ field, value }) => ({ field, value })),
-      { field: 'people', value: 'Beispiel-Nadja' },
-    ]);
+    const fixed = editChangeAction(
+      action,
+      [
+        ...fields.slice(0, 2).map(({ field, value }) => ({ field, value })),
+        { field: 'people', value: 'Beispiel-Nadja' },
+      ],
+      kitchen.today,
+    );
     expect(resolveAction(fixed, kitchen).command).toMatchObject({
-      patch: { memberIds: ['nadja'] },
+      patch: { memberIds: ['nadja'], from: '2026-12-20', to: '2026-12-23' },
     });
   });
 
   it('AC-001: several things to fix are counted in the line, none hides behind another', () => {
-    const action = change('trip', undefined, [['from_on', '20.12.2026']], 'München');
-    action.fields = [{ field: 'from_on', value: '20.12.2026', problem: 'Ein Tag wie …' }];
+    const action = change('trip', undefined, [['from_on', '20. Dezember']], 'München');
+    action.fields = [{ field: 'from_on', value: '20. Dezember', problem: 'Ein Tag wie …' }];
     expect(resolveAction(action, kitchen).problem).toBe('3 Angaben passen nicht');
   });
 
@@ -612,7 +618,7 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
       ),
     };
     action.fields = [
-      { field: 'from_on', value: '20.12.2026', problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)' },
+      { field: 'from_on', value: '20. Dezember', problem: 'Ein Tag wie 24.12.2026' },
       ...(action.fields ?? []),
     ];
     const entry = resolveAction(action, kitchen);
@@ -621,8 +627,8 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
       {
         index: 0,
         field: 'from_on',
-        value: '20.12.2026',
-        problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+        value: '20. Dezember',
+        problem: 'Ein Tag wie 24.12.2026',
       },
     ]);
     expect(editChangeAction(action, [{ field: 'from_on', value: '2026-12-20' }]).fields).toEqual([

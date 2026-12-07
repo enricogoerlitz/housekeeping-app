@@ -242,7 +242,7 @@ function problemOf(field: Field, value: string): string {
     case 'yesNo':
       return 'ja oder nein';
     case 'date':
-      return 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)';
+      return 'Ein Tag wie 24.12.2026';
     case 'time':
       return 'Eine Uhrzeit wie 18:30';
     case 'link':
@@ -262,8 +262,35 @@ function problemOf(field: Field, value: string): string {
   }
 }
 
+/**
+ * A day as JJJJ-MM-TT from "2026-12-20", "20.12.2026", "20.12.26" or – with `today` – "20.12.",
+ * the next such day (spec 0103, follow-up: the person types German days).
+ */
+export function dayOfInput(raw: string, today?: string): string | undefined {
+  const value = raw.trim();
+  if (isDay(value)) return value;
+  const match = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?$/.exec(value);
+  if (!match) return undefined;
+  const pad = (part: string) => part.padStart(2, '0');
+  const at = (year: number) => `${year}-${pad(match[2]!)}-${pad(match[1]!)}`;
+  if (match[3]) {
+    const day = at(Number(match[3].length === 2 ? `20${match[3]}` : match[3]));
+    return isDay(day) ? day : undefined;
+  }
+  if (!today || !isDay(today)) return undefined;
+  const year = Number(today.slice(0, 4));
+  const day = at(year);
+  if (!isDay(day)) return undefined;
+  const next = day >= today ? day : at(year + 1);
+  return isDay(next) ? next : undefined;
+}
+
+/** "20.12.2026" for "2026-12-20"; anything else as it is. */
+export const germanDay = (value: string): string =>
+  isDay(value) ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : value;
+
 /** The value as the app takes it; undefined when the field does not take it. "" empties. */
-function checkedValue(field: Field, raw: string): string | undefined {
+function checkedValue(field: Field, raw: string, today?: string): string | undefined {
   const value = raw.replace(CONTROLS, ' ').trim();
   const { check } = field;
   if (value === '') return field.required ? undefined : '';
@@ -278,7 +305,7 @@ function checkedValue(field: Field, raw: string): string | undefined {
       if (/^(ja|true)$/i.test(value)) return 'ja';
       return /^(nein|false)$/i.test(value) ? 'nein' : undefined;
     case 'date':
-      return isDay(value) ? value : undefined;
+      return dayOfInput(value, today);
     case 'time':
       return /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : undefined;
     case 'link':
@@ -346,12 +373,14 @@ export function checkChangeValue(
   entity: ChangeEntity,
   field: string,
   raw: string,
+  /** For "20.12." without a year. */
+  today?: string,
 ): { value: string } | { problem: string } {
   const own = Object.hasOwn(CHANGE_FIELDS[entity], field)
     ? CHANGE_FIELDS[entity][field]
     : undefined;
   if (!own) return { problem: 'Dieses Feld gibt es nicht' };
-  const value = raw.length <= CHANGE_LIMITS.value ? checkedValue(own, raw) : undefined;
+  const value = raw.length <= CHANGE_LIMITS.value ? checkedValue(own, raw, today) : undefined;
   return value === undefined
     ? { problem: problemOf(own, raw.replace(CONTROLS, ' ').trim()) }
     : { value };

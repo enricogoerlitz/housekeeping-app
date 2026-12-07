@@ -147,7 +147,7 @@ describe('spec 0103: proposals with wrong values stay to fix', () => {
           name: 'München',
           fields: [
             { field: 'kind', value: 'Bahnreise' },
-            { field: 'from_on', value: '20.12.2026' },
+            { field: 'from_on', value: '20. Dezember' },
             { field: 'to_on', value: '2026-12-23' },
             { field: 'people', value: 'Enrico, Nadja' },
           ],
@@ -156,7 +156,7 @@ describe('spec 0103: proposals with wrong values stay to fix', () => {
     });
     expect(entries[0]?.fields).toEqual([
       { field: 'kind', value: 'Bahnreise', problem: 'Eins von: Reise, Urlaub' },
-      { field: 'from_on', value: '20.12.2026', problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)' },
+      { field: 'from_on', value: '20. Dezember', problem: 'Ein Tag wie 24.12.2026' },
       { field: 'to_on', value: '2026-12-23' },
       { field: 'people', value: 'Enrico, Nadja' },
     ]);
@@ -196,7 +196,10 @@ describe('spec 0103: proposals with wrong values stay to fix', () => {
   it('AC-004: the check of one value, as the card uses it after an edit', () => {
     expect(checkChangeValue('trip', 'from_on', ' 2026-12-20 ')).toEqual({ value: '2026-12-20' });
     expect(checkChangeValue('trip', 'from_on', '20.12.')).toEqual({
-      problem: 'Ein Tag wie 2026-12-24 (JJJJ-MM-TT)',
+      problem: 'Ein Tag wie 24.12.2026',
+    });
+    expect(checkChangeValue('trip', 'from_on', '31.02.2026')).toEqual({
+      problem: 'Ein Tag wie 24.12.2026',
     });
     expect(checkChangeValue('trip', 'people', '')).toEqual({ problem: 'Darf nicht leer sein' });
     expect(checkChangeValue('recipe', 'ingredient_amount', 'Spinat')).toEqual({
@@ -205,5 +208,34 @@ describe('spec 0103: proposals with wrong values stay to fix', () => {
     expect(checkChangeValue('recipe', 'household_id', 'x')).toEqual({
       problem: 'Dieses Feld gibt es nicht',
     });
+  });
+});
+
+describe('spec 0103 follow-up: German days in "Angaben korrigieren"', () => {
+  it('AC-002: "20.12.2026", "20.12.26" and "1.6.2027" are days, kept as JJJJ-MM-TT', () => {
+    expect(checkChangeValue('trip', 'from_on', '20.12.2026')).toEqual({ value: '2026-12-20' });
+    expect(checkChangeValue('trip', 'to_on', ' 20.12.26 ')).toEqual({ value: '2026-12-20' });
+    expect(checkChangeValue('chore', 'next_due_on', '1.6.2027')).toEqual({ value: '2027-06-01' });
+  });
+
+  it('AC-002: "20.12." is the next such day from today, else not a day', () => {
+    expect(checkChangeValue('trip', 'from_on', '20.12.', '2026-12-07')).toEqual({
+      value: '2026-12-20',
+    });
+    expect(checkChangeValue('trip', 'from_on', '05.01.', '2026-12-07')).toEqual({
+      value: '2027-01-05',
+    });
+    expect(checkChangeValue('trip', 'from_on', '07.12.', '2026-12-07')).toEqual({
+      value: '2026-12-07',
+    });
+    expect(checkChangeValue('trip', 'from_on', '30.02.', '2026-12-07')).toEqual({
+      problem: 'Ein Tag wie 24.12.2026',
+    });
+  });
+
+  it('a German day from the agent goes into the card as JJJJ-MM-TT', () => {
+    expect(change('trip', [['from_on', '20.12.2026']]).entries[0]?.fields).toEqual([
+      { field: 'from_on', value: '2026-12-20' },
+    ]);
   });
 });

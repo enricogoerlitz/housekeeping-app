@@ -61,11 +61,12 @@ Tageszeiten, Arten, Bereiche, ja/nein, die Zutaten des Rezepts), und „Weglasse
 erneut und schließt erst, wenn alles passt. Apps ohne diese Fähigkeit bekommen die Karte wie bisher.
 Offline: offline lesend (Korrigieren geht, „übernehmen“ braucht Netz wie bisher).
 
-- AC-001: Angenommen der Agent schlägt die Reise „München“ mit „von: 20.12.2026“ und Art „Bahnreise“ vor ·
-  Dann steht die Zeile mit „Ein Tag wie 2026-12-24 (JJJJ-MM-TT)“ bzw. „Eins von: Reise, Urlaub“ und
+- AC-001: Angenommen der Agent schlägt die Reise „München“ mit „von: 20. Dezember“ und Art „Bahnreise“ vor ·
+  Dann steht die Zeile mit „Ein Tag wie 24.12.2026“ bzw. „Eins von: Reise, Urlaub“ und
   „Ändern“ Und „übernehmen“ zählt sie nicht
-- AC-002: Angenommen diese Zeile · Wenn ich „Ändern“ tippe, „von“ auf „2026-12-20“ und die Art auf „Reise“
-  setze und „Fertig“ tippe · Dann ist die Zeile angehakt Und „1 übernehmen“ legt die Reise an
+- AC-002: Angenommen diese Zeile · Wenn ich „Ändern“ tippe, „von“ auf „20.12.2026“ (oder „20.12.“, oder über
+  „Kalender“) und die Art auf „Reise“ setze und „Fertig“ tippe · Dann ist die Zeile angehakt Und
+  „1 übernehmen“ legt die Reise ab 2026-12-20 an; Tage stehen im Fenster deutsch („20.12.2026“)
 - AC-003: Angenommen eine neue Reise ohne „wer“ · Wenn ich „Ändern“ tippe · Dann steht „wer“ leer mit
   „Fehlt“ und den Mitgliedern als Chips Und nach „Beispiel-Nadja“ und „Fertig“ ist die Zeile übernehmbar
 - AC-004: Angenommen das Fenster · Wenn ich bei „wer“ „Oma“ eintrage und „Fertig“ tippe · Dann bleibt es
@@ -144,7 +145,10 @@ vorher: Zutaten nur mit dem Artikelnamen ohne Menge und Zusatz; Personen genau w
 5. Zutaten: genauer Artikelname → ohne `[Variante]` → wie eine getippte Zeile gelesen (Menge und
    „(Zusatz)“ weg, `parseSmartInput`); Zusatz bzw. Variante wählen unter mehreren Zeilen derselben Zutat aus.
 6. Das Fenster „Angaben korrigieren“ prüft Format (core `checkChangeValue`) und Daten (`resolveAction`)
-   vor dem Schließen; es schreibt nichts, übernommen wird wie bisher über die Karte.
+   vor dem Schließen; es schreibt nichts, übernommen wird wie bisher über die Karte. Tage tippt und sieht
+   man deutsch („20.12.2026“, „20.12.26“, „20.12.“ = der nächste solche Tag ab heute), gespeichert wird
+   `JJJJ-MM-TT`; daneben „Kalender“ mit dem Monatskalender von „Anderes Datum …“ (Nachtrag 07.12.,
+   Koordinator). „Weglassen“ ist ein Link-Knopf mit ✕.
 7. Der Foundry-Agent wird nicht deployt: YAML und Instruktion ändern sich im Repo; Vorschau und Produktion
    übernimmt die Pipeline, lokal `pnpm foundry:agents:local`.
 
@@ -187,7 +191,7 @@ src/agent-change-apply.test.ts src/ai-agent-c.test.ts` – 20 rot, darunter die 
   („„Butter (geschmolzen, plus etwas zum Braten)“ ist keine Zutat dieses Rezepts“, „Person „Enrico“ gibt es
   nicht“); Edge `handler.test.ts -t "spec 0103"` – 2 rot (ohne `edits` im Schema); api
   `ai-agent.backend.test.ts` – 1 rot (`edits` fehlte). Danach grün.
-- core 2809 Tests, api 1225, Edge 563, foundry 23 grün; `pnpm format:check && pnpm check` und
+- core 2812 Tests, api 1225, Edge 563, foundry 23 grün; `pnpm format:check && pnpm check` und
   `pnpm build:web` grün (07.12.2026).
 - e2e `e2e/rundgang-agent-bearbeiten-0103.spec.ts` (AC-001–AC-004, AC-006, AC-008, AC-012) geschrieben und
   typgeprüft, nicht gelaufen (läuft mit der vollen Suite vor der Veröffentlichung).

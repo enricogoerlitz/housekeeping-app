@@ -2,17 +2,24 @@ import {
   changeList,
   changePair,
   checkChangeValue,
+  dayOfInput,
+  germanDay,
+  monthPickerStart,
   type ChangeEntity,
   type EditableField,
+  type ISODate,
 } from '@housekeeping/core';
-import { Button, Chip, Row, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
+import { Button, Chip, Row, Sheet, Stack, Text, TextField, Unfold } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
+
+import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 // Spec 0103, REQ-001: "Angaben korrigieren" – the fields of one line of the agent's card, each with
 // the reason it does not fit, chips where the household has fixed values and "Weglassen". "Fertig"
 // checks the format (core checkChangeValue) and then the household's data (`check`, the card's
-// resolveAction) and closes only when everything fits. Nothing is written here.
+// resolveAction) and closes only when everything fits. Nothing is written here. Days are typed and
+// shown German ("20.12.2026", "20.12."), with the month calendar of "Anderes Datum …" beside them.
 
 export interface ChangeEditValue {
   field: string;
@@ -42,12 +49,14 @@ export function AgentChangeEditSheet(props: {
   title: string;
   entity: ChangeEntity;
   fields: readonly EditableField[];
+  today: ISODate;
   /** The problems the household's data finds, one per value (undefined = fits). */
   check: (values: ChangeEditValue[]) => (string | undefined)[];
   onDone: (values: ChangeEditValue[]) => void;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<EditRow[]>(() => props.fields.map(rowOf));
+  const [calendar, setCalendar] = useState<number | undefined>();
   const update = (key: number, change: Partial<EditRow>) =>
     setRows((current) =>
       current.map((row) => (row.key === key ? { ...row, ...change, problem: undefined } : row)),
@@ -62,12 +71,20 @@ export function AgentChangeEditSheet(props: {
     update(row.key, { value: next.join(', ') });
   };
   const done = () => {
-    const values = rows.map((row) => ({ field: row.field, value: valueOf(row) }));
+    const typed = rows.map((row) => ({ field: row.field, value: valueOf(row) }));
+    const checked = typed.map(({ field, value }) =>
+      checkChangeValue(props.entity, field, value, props.today),
+    );
+    // The card gets each value as the field keeps it ("20.12." becomes 2026-12-20).
+    const values = typed.map((entry, at) => {
+      const own = checked[at]!;
+      return 'value' in own ? { ...entry, value: own.value } : entry;
+    });
     const format = rows.map((row, at) => {
       if (row.pair && !row.name.trim()) return 'Wähl eine Zutat';
-      if (row.required && values[at]!.value.trim() === '') return 'Fehlt';
-      const checked = checkChangeValue(props.entity, row.field, values[at]!.value);
-      return 'problem' in checked ? checked.problem : undefined;
+      if (row.required && typed[at]!.value.trim() === '') return 'Fehlt';
+      const own = checked[at]!;
+      return 'problem' in own ? own.problem : undefined;
     });
     const found = format.some(Boolean) ? format : props.check(values);
     if (found.some(Boolean)) {
@@ -139,14 +156,42 @@ export function AgentChangeEditSheet(props: {
                     {row.choices.length > 0 ? (
                       <Choices row={row} chosen={chosen} onPick={pick} testID={id} />
                     ) : null}
+                    {row.date ? (
+                      <>
+                        <Row>
+                          <Chip
+                            label="Kalender"
+                            icon="calendar-days"
+                            selected={calendar === row.key}
+                            onPress={() => setCalendar(calendar === row.key ? undefined : row.key)}
+                            testID={`${id}-calendar`}
+                          />
+                        </Row>
+                        <Unfold open={calendar === row.key}>
+                          <PlanDateCalendar
+                            month={monthPickerStart(
+                              dayOfInput(row.value, props.today) ?? null,
+                              props.today,
+                            )}
+                            today={props.today}
+                            marked={dayOfInput(row.value, props.today) ?? null}
+                            onSelect={(date) => {
+                              update(row.key, { value: germanDay(date) });
+                              setCalendar(undefined);
+                            }}
+                            testID={`${id}-month`}
+                          />
+                        </Unfold>
+                      </>
+                    ) : null}
                   </>
                 )}
                 {row.required ? null : (
                   <Row>
                     <Button
                       label="Weglassen"
+                      icon="x"
                       variant="link"
-                      quiet
                       size="sm"
                       accessibilityLabel={`${row.label} weglassen`}
                       onPress={() =>

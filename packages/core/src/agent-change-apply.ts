@@ -6,6 +6,7 @@ import {
   changeList,
   changePair,
   checkChangeValue,
+  germanDay,
   type AgentFieldChange,
   type ChangeEntity,
 } from './agent-changes';
@@ -982,11 +983,13 @@ export interface EditableField {
   required: boolean;
   /** A text of more than one line (description, notes). */
   long: boolean;
+  /** A day: shown and typed as "24.12.2026", with the calendar beside it. */
+  date: boolean;
   placeholder?: string;
 }
 
 const PLACEHOLDER: Partial<Record<string, string>> = {
-  date: '2026-12-24',
+  date: '24.12.2026',
   time: '18:30',
   link: 'https://…',
   stars: '4,5',
@@ -1051,12 +1054,13 @@ export function editableChange(
       index,
       field: name,
       label: own?.label ?? name,
-      value,
+      value: check === 'date' ? germanDay(value) : value,
       ...(problem ? { problem } : {}),
       ...choicesOf(action, name, data),
       pair: check === 'pair',
       required: action.kind === 'create_entry' && (NEEDED_ON_CREATE[entity] ?? []).includes(name),
       long: own?.check.type === 'text' && own.check.max > 200,
+      date: check === 'date',
       ...(PLACEHOLDER[check] ? { placeholder: PLACEHOLDER[check] } : {}),
     };
   };
@@ -1075,12 +1079,16 @@ export function editableChange(
 export function editChangeAction(
   action: AgentAction,
   fields: readonly { field: string; value: string }[],
+  /** For a day typed without a year. */
+  today?: string,
 ): AgentAction {
   const entity = action.entity;
   return {
     ...action,
     fields: fields.map(({ field, value }) => {
-      const checked = entity ? checkChangeValue(entity, field, value) : { problem: 'Geht nicht' };
+      const checked = entity
+        ? checkChangeValue(entity, field, value, today)
+        : { problem: 'Geht nicht' };
       return 'value' in checked
         ? { field, value: checked.value }
         : { field, value: value.slice(0, 4000), problem: checked.problem };

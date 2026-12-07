@@ -285,8 +285,9 @@ export function AgentProposalCard(props: {
     return state?.phase === 'done' && state.rest ? state.rest : actionAt(index);
   };
   const finishChangeEdit = (index: number, values: ChangeEditValue[]) => {
-    const action = editChangeAction(changeBase(index), values);
-    const entry = resolveAction(action, agentProposalData());
+    const now = agentProposalData();
+    const action = editChangeAction(changeBase(index), values, now.today);
+    const entry = resolveAction(action, now);
     setChangeEdits((current) => ({ ...current, [index]: action }));
     setSeen((current) => current.map((value, at) => (at === index ? entry.seen : value)));
     setState(index, {
@@ -296,8 +297,9 @@ export function AgentProposalCard(props: {
     setEditing(undefined);
   };
   const checkChangeEdit = (index: number, values: ChangeEditValue[]) => {
-    const action = editChangeAction(changeBase(index), values);
-    const entry = resolveAction(action, agentProposalData());
+    const now = agentProposalData();
+    const action = editChangeAction(changeBase(index), values, now.today);
+    const entry = resolveAction(action, now);
     return values.map(
       (_, at) =>
         entry.fieldProblems?.find((problem) => problem.index === at)?.problem ??
@@ -588,6 +590,7 @@ export function AgentProposalCard(props: {
             resolveAction(changeBase(editing), data),
             data,
           )}
+          today={data.today}
           check={(values) => checkChangeEdit(editing, values)}
           onDone={(values) => finishChangeEdit(editing, values)}
           onClose={() => setEditing(undefined)}
