@@ -8,5 +8,7 @@ export interface TimeSelectProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** Lower and narrower (spec 0096, REQ-002): 40 px high; the text stays 16 px. */
+  compact?: boolean;
   testID?: string;
 }

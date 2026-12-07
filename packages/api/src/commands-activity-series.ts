@@ -3,6 +3,7 @@
 // apply_changes call per command, so ending the old series, starting the new one and moving its
 // exceptions happen together or not at all.
 import {
+  addDays,
   planSeriesEdit,
   seriesPlanEntries,
   seriesDraftProblem,
@@ -71,7 +72,7 @@ export function cancelOccurrence(seriesId: Id, on: ISODate): void {
 export function moveOccurrence(
   seriesId: Id,
   on: ISODate,
-  to: { date: ISODate; slotId?: Id; startsAt?: TimeOfDay },
+  to: { date: ISODate; slotId?: Id; startsAt?: TimeOfDay; endsAt?: TimeOfDay },
 ): void {
   const existing = exceptionOf(seriesId, on);
   commit({ path: 'diff' }, () =>
@@ -82,6 +83,7 @@ export function moveOccurrence(
       movedTo: to.date,
       slotId: to.slotId,
       startsAt: to.startsAt,
+      endsAt: to.endsAt,
     }),
   );
 }
@@ -122,6 +124,114 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
     updateData((current) => ({ ...current, planEntries: [...current.planEntries, entry] }));
     putException({ id: existing?.id ?? newId(), seriesId, on });
     return entry.id;
+  });
+}
+
+/** What the form of "Serie bearbeiten" may change on the Termin that becomes single. */
+export type SingleChanges = Partial<
+  Pick<MealPlanEntry, 'slotId' | 'startsAt' | 'endsAt' | 'note' | 'eaterIds' | 'guests'>
+>;
+
+/**
+ * Spec 0097, REQ-002: "Einmalig" in "Serie bearbeiten". The Termin of `on` becomes a plain entry
+ * with the form's values; the series ends the day before (its earlier Termine and their stars
+ * stay) or, with no Termin left before, goes; exceptions from `on` on go with it. One call.
+ */
+export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChanges): Id {
+  const data = getData();
+  const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
+  if (!series) throw new Error('Die Serie gibt es nicht mehr.');
+  const own = data.activitySeriesExceptions.filter((exception) => exception.seriesId === seriesId);
+  const existing = own.find((exception) => exception.on === on);
+  const termin = seriesPlanEntries(
+    [series],
+    existing ? [existing] : [],
+    on,
+    existing?.movedTo ?? on,
+  ).find((entry) => entry.series?.on === on);
+  if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');
+  const endsOld = addDays(on, -1);
+  const kept = own.filter((exception) => exception.on < on);
+  const earlier =
+    endsOld >= series.startsOn &&
+    seriesPlanEntries([{ ...series, endsOn: endsOld }], kept, series.startsOn, endsOld).length > 0;
+  const gone = own.filter((exception) => !kept.includes(exception));
+  const note = changes.note === undefined ? termin.note : changes.note.trim() || undefined;
+  const eaterIds = changes.eaterIds ?? termin.eaterIds;
+  const guests = changes.guests ?? termin.guests;
+  const split =
+    termin.kind === 'recipe' && termin.recipeId
+      ? splitForEaters(termin.recipeId, eaterIds, guests)
+      : undefined;
+  const slotId = changes.slotId ?? termin.slotId;
+  const siblings = data.planEntries.filter(
+    (entry) => entry.date === termin.date && entry.slotId === slotId,
+  );
+  return commit(
+    {
+      path: 'diff',
+      maxDeletes: {
+        activity_series: earlier ? 0 : 1,
+        activity_series_exceptions: earlier ? gone.length : own.length,
+      },
+    },
+    () => {
+      const { series: _series, ...plain } = termin;
+      const timed = plain.kind === 'restaurant' || plain.kind === 'activity';
+      const entry: MealPlanEntry = {
+        ...plain,
+        id: newId(),
+        slotId,
+        note,
+        eaterIds,
+        guests,
+        startsAt: timed ? ('startsAt' in changes ? changes.startsAt : plain.startsAt) : undefined,
+        endsAt: timed ? ('endsAt' in changes ? changes.endsAt : plain.endsAt) : undefined,
+        portions: split?.portions ?? plain.portions,
+        variants: split?.variants ?? [],
+        sort: siblings.length,
+      };
+      updateData((current) => ({
+        ...current,
+        planEntries: [...current.planEntries, entry],
+        activitySeries: earlier
+          ? current.activitySeries.map((candidate) =>
+              candidate.id === seriesId
+                ? {
+                    ...candidate,
+                    endsOn:
+                      candidate.endsOn !== undefined && candidate.endsOn < endsOld
+                        ? candidate.endsOn
+                        : endsOld,
+                  }
+                : candidate,
+            )
+          : current.activitySeries.filter((candidate) => candidate.id !== seriesId),
+        activitySeriesExceptions: current.activitySeriesExceptions.filter((exception) =>
+          earlier ? !gone.includes(exception) : exception.seriesId !== seriesId,
+        ),
+      }));
+      return entry.id;
+    },
+  );
+}
+
+/** What a new recipe, restaurant or activity is to its series. */
+type SeriesTargetIds = Pick<ActivitySeries, 'activityId' | 'recipeId' | 'restaurantId'>;
+
+/**
+ * Spec 0097, REQ-003: "Anlegen und einplanen" with a rhythm. `create` makes the new recipe,
+ * restaurant or activity (and returns its id as the series' target); both are one call. Throws the
+ * rhythm's hint before anything is created.
+ */
+export function createAndRepeat<T extends SeriesTargetIds>(
+  create: () => T,
+  series: Omit<SeriesDraft, keyof SeriesTargetIds>,
+): { target: T; seriesId: Id } {
+  checkDraft(series);
+  return commit({ path: 'diff' }, () => {
+    const target = create();
+    return { target, seriesId: createActivitySeries({ ...series, ...target }) };
   });
 }
 
@@ -221,6 +331,7 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     ...(endsOn ? { endsOn } : {}),
     slotId: entry.slotId,
     ...(entry.startsAt ? { startsAt: entry.startsAt } : {}),
+    ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
     note: entry.note,
     eaterIds: entry.eaterIds,
     guests: entry.guests,

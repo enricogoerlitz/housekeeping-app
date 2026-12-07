@@ -49,6 +49,7 @@ export interface SeriesOccurrence {
   date: ISODate;
   slotId: Id;
   startsAt?: TimeOfDay;
+  endsAt?: TimeOfDay;
   moved: boolean;
 }
 
@@ -129,6 +130,7 @@ export function seriesOccurrences(
       date,
       slotId: series.slotId,
       startsAt: series.startsAt,
+      endsAt: series.endsAt,
       moved: false,
     });
   }
@@ -142,6 +144,7 @@ export function seriesOccurrences(
       date: target,
       slotId: exception.slotId ?? series.slotId,
       startsAt: exception.startsAt ?? series.startsAt,
+      endsAt: exception.endsAt ?? series.endsAt,
       moved: true,
     });
   }
@@ -194,6 +197,7 @@ export function seriesPlanEntries(
       variants: [],
       sort: 0,
       startsAt: occurrence.startsAt,
+      endsAt: occurrence.endsAt,
       // Spec 0059, REQ-003: counted from the day it stands on, so a moved Termin reminds from there.
       reminder: series.reminder,
       series: { seriesId: series.id, on: occurrence.on },

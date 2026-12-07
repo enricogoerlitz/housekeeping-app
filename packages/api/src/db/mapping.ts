@@ -455,6 +455,7 @@ const planEntryRow = (householdId: string, entry: MealPlanEntry) =>
     sort: entry.sort,
     not_done: entry.notDone ?? false,
     starts_at: entry.startsAt === undefined ? null : toDbTime(entry.startsAt),
+    ends_at: entry.endsAt === undefined ? null : toDbTime(entry.endsAt),
     reminder_day_offset: entry.reminder?.offsetDays ?? null,
     reminder_at: entry.reminder ? toDbTime(entry.reminder.at) : null,
     reminder_text: entry.reminder?.text ?? null,
@@ -481,6 +482,7 @@ const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
     ends_on: series.endsOn ?? null,
     slot_id: series.slotId,
     starts_at: series.startsAt === undefined ? null : toDbTime(series.startsAt),
+    ends_at: series.endsAt === undefined ? null : toDbTime(series.endsAt),
     note: series.note ?? null,
     eater_ids: series.eaterIds,
     guests: series.guests,
@@ -498,6 +500,7 @@ const seriesExceptionRow = (householdId: string, exception: ActivitySeriesExcept
     moved_to: exception.movedTo ?? null,
     slot_id: exception.slotId ?? null,
     starts_at: exception.startsAt === undefined ? null : toDbTime(exception.startsAt),
+    ends_at: exception.endsAt === undefined ? null : toDbTime(exception.endsAt),
   }));
 
 const selectionItemRow = (householdId: string, item: SelectionItem) =>
@@ -980,6 +983,7 @@ function toActivitySeries(row: Row): ActivitySeries | undefined {
     endsOn: opt(r.ends_on),
     slotId: r.slot_id,
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
     note: opt(r.note),
     eaterIds: r.eater_ids ?? [],
     guests: r.guests ?? 0,
@@ -1048,6 +1052,7 @@ function toSeriesException(row: Row): ActivitySeriesException {
     movedTo: opt(r.moved_to),
     slotId: opt(r.slot_id),
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
   };
 }
 
@@ -1152,6 +1157,7 @@ function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
     sort: r.sort ?? 0,
     notDone: r.not_done ? true : undefined,
     startsAt: fromDbTime(r.starts_at),
+    endsAt: fromDbTime(r.ends_at),
     reminder: toReminder(r),
     ratings: ratings.length === 0 ? undefined : starsOf(ratings),
   };

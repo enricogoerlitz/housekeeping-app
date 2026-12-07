@@ -5,6 +5,7 @@ import {
   addEntryDate,
   addEntryReducer,
   addEntryRequest,
+  duplicateEntryState,
   initialAddEntryState,
   parkedEntries,
   parkedMoveTarget,
@@ -350,6 +351,122 @@ describe('addEntryRequest (spec 0031, REQ-023)', () => {
 
   it('nothing to send without a choice', () => {
     expect(addEntryRequest(start(), everyone)).toBeUndefined();
+  });
+});
+
+describe('spec 0096: "bis" and "Duplizieren"', () => {
+  it('AC-001: "bis" goes along with the time for an activity, never for a recipe', () => {
+    const activity = run(
+      start(),
+      {
+        type: 'choose',
+        choice: { kind: 'activity', activity: bouldern },
+        eaterIds: everyone,
+        context,
+      },
+      { type: 'setStartsAt', startsAt: '10:00' },
+      { type: 'setEndsAt', endsAt: '12:00' },
+    );
+    expect(addEntryRequest(activity, everyone)?.input).toMatchObject({
+      startsAt: '10:00',
+      endsAt: '12:00',
+    });
+    const recipe = run(activity, {
+      type: 'choose',
+      choice: { kind: 'recipe', recipe: bolognese },
+      eaterIds: everyone,
+      context,
+    });
+    expect(recipe.endsAt).toBeUndefined();
+    expect(addEntryRequest({ ...recipe, endsAt: '12:00' }, everyone)?.input.endsAt).toBeUndefined();
+  });
+
+  it('AC-011: "Duplizieren" opens with the entry\'s day, Tageszeit, times, texts, people and cook', () => {
+    const entry: MealPlanEntry = {
+      id: 'entry-bouldern',
+      date: '2026-11-25',
+      slotId: SLOT_LUNCH,
+      kind: 'activity',
+      activityId: bouldern.id,
+      note: 'Halle Nord',
+      notes: '**Kreide** mitnehmen',
+      startsAt: '10:00',
+      endsAt: '12:00',
+      eaterIds: [enrico.id],
+      guests: 2,
+      portions: 0,
+      variants: [],
+      cookId: nadja.id,
+      sort: 0,
+    };
+    const state = duplicateEntryState(
+      entry,
+      { kind: 'activity', activity: bouldern },
+      {
+        servings: 4,
+        portions: { eaterIds: [enrico.id], guests: 2, portions: 0, variants: [] },
+      },
+    );
+    expect(state).toMatchObject({
+      choice: { kind: 'activity', activity: bouldern },
+      day: '2026-11-25',
+      slotId: SLOT_LUNCH,
+      slotChosen: true,
+      later: false,
+      note: 'Halle Nord',
+      notes: '**Kreide** mitnehmen',
+      startsAt: '10:00',
+      endsAt: '12:00',
+      cookId: nadja.id,
+      portions: { eaterIds: [enrico.id], guests: 2 },
+    });
+    expect(addEntryRequest(state, everyone)?.input).toMatchObject({
+      date: '2026-11-25',
+      slotId: SLOT_LUNCH,
+      kind: 'activity',
+      activityId: bouldern.id,
+      startsAt: '10:00',
+      endsAt: '12:00',
+      notes: '**Kreide** mitnehmen',
+      eaterIds: [enrico.id],
+      guests: 2,
+    });
+  });
+
+  it('AC-012: in the duplicate another day is chosen; free text keeps its text, "vorgemerkt" stays so', () => {
+    const text: MealPlanEntry = {
+      ...lasagne,
+      kind: 'text',
+      recipeId: undefined,
+      text: 'Essen bei Oma',
+      date: null,
+    };
+    const state = duplicateEntryState(
+      text,
+      { kind: 'text' },
+      {
+        servings: 4,
+        portions: { eaterIds: everyone, guests: 0, portions: 2, variants: [] },
+      },
+    );
+    expect(state).toMatchObject({ text: 'Essen bei Oma', later: true, day: null });
+    const moved = run(
+      duplicateEntryState(
+        lasagne,
+        { kind: 'recipe', recipe: bolognese },
+        {
+          servings: 4,
+          portions: { eaterIds: everyone, guests: 0, portions: 2, variants: [] },
+        },
+      ),
+      { type: 'setDay', day: '2026-11-27' },
+    );
+    expect(addEntryRequest(moved, everyone)?.input).toMatchObject({
+      date: '2026-11-27',
+      kind: 'recipe',
+      recipeId: bolognese.id,
+      portions: 2,
+    });
   });
 });
 

@@ -40,7 +40,7 @@ import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
 import { useOpenRecipe } from '@/features/recipes/navigation';
-import { entryTime } from '@/features/meal-plan/labels';
+import { entryEndTime, entryTime } from '@/features/meal-plan/labels';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -171,7 +171,7 @@ export function TodayMeals(props: TodayMealsProps) {
         <PlannedCard
           entry={entry}
           // "Vormittag · 10:30": the time of a restaurant or activity (spec 0021, AC-035).
-          kicker={withTime(slotName, entryTime(entry))}
+          kicker={withTime(slotName, entryTime(entry), entryEndTime(entry))}
           title={titleOf(entry)}
           meta={restaurant.cuisine}
           onPress={() => openRestaurant(restaurant.id)}
@@ -544,7 +544,8 @@ function ActivityCard(props: {
   return (
     <PlannedCard
       entry={entry}
-      kicker={props.slotName}
+      // "Vormittag · 10:00–12:00" (spec 0096, AC-001), as at a restaurant.
+      kicker={withTime(props.slotName, entryTime(entry), entryEndTime(entry))}
       title={props.title}
       meta={activity?.placeName ?? activity?.address}
       onPress={props.onPress}

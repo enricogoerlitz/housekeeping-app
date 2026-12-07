@@ -43,7 +43,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
-import { entryTime, entryTitle } from '@/features/meal-plan/labels';
+import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
 
 /** Everything the three views read, resolved once per render of the calendar (spec 0010). */
 export function useCalendarData() {
@@ -131,6 +131,7 @@ export function useCalendarData() {
           book,
         ),
         entryTime(entry),
+        entryEndTime(entry),
       ),
     /** The stripe carries the bag icon: its trip has a packing list (spec 0012, AC-046). */
     hasPackingList: (stripe: TripStripe) => stripeHasPackingList(stripe, listBags),

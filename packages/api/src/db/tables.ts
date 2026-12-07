@@ -145,6 +145,8 @@ export const WRITABLE_COLUMNS = {
     'ends_on',
     'slot_id',
     'starts_at',
+    // Spec 0096, REQ-001: "bis".
+    'ends_at',
     'note',
     'eater_ids',
     'guests',
@@ -154,7 +156,14 @@ export const WRITABLE_COLUMNS = {
     'reminder_text',
   ],
   // An exception keeps its day; it moves to the next series on "Serie bearbeiten".
-  activity_series_exceptions: ['series_id', 'on_date', 'moved_to', 'slot_id', 'starts_at'],
+  activity_series_exceptions: [
+    'series_id',
+    'on_date',
+    'moved_to',
+    'slot_id',
+    'starts_at',
+    'ends_at',
+  ],
   // Spec 0022: a trip and its people; people are only inserted and deleted (see PATCH_COLUMNS).
   trips: ['from_on', 'to_on', 'note', 'draft', 'kind'],
   trip_members: ['trip_id', 'member_id'],
@@ -198,6 +207,8 @@ export const WRITABLE_COLUMNS = {
     'not_done',
     // Spec 0021: "Uhrzeit" of restaurants and activities.
     'starts_at',
+    // Spec 0096, REQ-001: "bis".
+    'ends_at',
     // Spec 0017: the reminder of the entry.
     'reminder_day_offset',
     'reminder_at',
@@ -257,6 +268,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'ends_on',
     'slot_id',
     'starts_at',
+    'ends_at',
     'note',
     'eater_ids',
     'guests',
@@ -264,7 +276,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'reminder_at',
     'reminder_text',
   ],
-  activity_series_exceptions: ['series_id', 'moved_to', 'slot_id', 'starts_at'],
+  activity_series_exceptions: ['series_id', 'moved_to', 'slot_id', 'starts_at', 'ends_at'],
   // Spec 0060: a Dauerposten keeps its article.
   recurring_items: ['count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],
   selection_items: [],

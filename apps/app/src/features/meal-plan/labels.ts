@@ -63,3 +63,8 @@ export function misfitText(members: Member[]): string {
 export function entryTime(entry: MealPlanEntry): TimeOfDay | undefined {
   return entry.kind === 'restaurant' || entry.kind === 'activity' ? entry.startsAt : undefined;
 }
+
+/** "bis" of a restaurant or activity entry (spec 0096, REQ-001), only to be shown. */
+export function entryEndTime(entry: MealPlanEntry): TimeOfDay | undefined {
+  return entry.kind === 'restaurant' || entry.kind === 'activity' ? entry.endsAt : undefined;
+}

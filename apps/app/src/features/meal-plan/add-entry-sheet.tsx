@@ -6,9 +6,12 @@ import {
   planSuggested,
   snapshot,
   useActivities,
+  useActivitiesById,
   useArticlesById,
   useHousehold,
   useMembers,
+  useRecipesById,
+  useRestaurantsById,
   useToday,
 } from '@housekeeping/api';
 import {
@@ -17,6 +20,7 @@ import {
   addEntryRequest,
   addedNotice,
   defaultRepeat,
+  duplicateEntryState,
   initialAddEntryState,
   offersReminder,
   parkedMoveTarget,
@@ -34,6 +38,8 @@ import {
   type MealPlanEntry,
   type PlanSuggestion,
   type SelectionItem,
+  type SeriesRule,
+  variantRows,
 } from '@housekeeping/core';
 import { Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
@@ -71,22 +77,62 @@ function pickOf(choice: AddEntryChoice): { kind: SelectionItem['kind']; itemId: 
  * `activityId` ("Einplanen" on an activity) that activity is chosen and the day can be picked.
  * The state lives in addEntryReducer (spec 0031, REQ-023).
  */
-export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; activityId?: Id }) {
+export function AddEntrySheet(props: {
+  target: AddTarget;
+  onClose: () => void;
+  activityId?: Id;
+  /** Spec 0096, REQ-004: "Duplizieren" opens with this entry's values (not for leftovers). */
+  duplicateOf?: MealPlanEntry;
+}) {
   const online = useOnlineOnly();
   const today = useToday();
   const household = useHousehold();
+  /** What the duplicated entry plans; undefined when it is gone or is leftovers. */
+  const duplicateChoice = (entry: MealPlanEntry): AddEntryChoice | undefined => {
+    if (entry.kind === 'text') return { kind: 'text' };
+    const recipe =
+      entry.kind === 'recipe' && entry.recipeId ? recipesById[entry.recipeId] : undefined;
+    if (recipe) return { kind: 'recipe', recipe };
+    const restaurant =
+      entry.kind === 'restaurant' && entry.restaurantId
+        ? restaurantsById[entry.restaurantId]
+        : undefined;
+    if (restaurant) return { kind: 'restaurant', restaurant };
+    const activity =
+      entry.kind === 'activity' && entry.activityId ? activitiesById[entry.activityId] : undefined;
+    if (activity) return { kind: 'activity', activity };
+    return undefined;
+  };
   const activities = useActivities();
   const members = useMembers();
   const articlesById = useArticlesById();
+  const recipesById = useRecipesById();
+  const restaurantsById = useRestaurantsById();
+  const activitiesById = useActivitiesById();
   // Spec 0091, AC-015: dragging the results puts the keyboard away, as in Erleben (U-41).
   const dragDismiss = useListDragDismiss();
 
-  const [state, dispatch] = useReducer(addEntryReducer, undefined, () =>
-    initialAddEntryState(props.target, {
+  const [state, dispatch] = useReducer(addEntryReducer, undefined, () => {
+    const copy = props.duplicateOf;
+    const duplicated = copy ? duplicateChoice(copy) : undefined;
+    if (copy && duplicated) {
+      const recipe = duplicated.kind === 'recipe' ? duplicated.recipe : undefined;
+      return duplicateEntryState(copy, duplicated, {
+        servings: DEFAULT_SERVINGS,
+        portions: {
+          eaterIds: copy.eaterIds,
+          guests: copy.guests,
+          portions: copy.portions,
+          variants:
+            recipe?.kind === 'recipe' ? variantRows(recipe, copy.variants, copy.portions) : [],
+        },
+      });
+    }
+    return initialAddEntryState(props.target, {
       servings: DEFAULT_SERVINGS,
       activity: activities.find((candidate) => candidate.id === props.activityId),
-    }),
-  );
+    });
+  });
   const { choice, creating, slotId, slotChosen } = state;
   const context: AddEntryContext = { members, articlesById };
   const date = addEntryDate(state);
@@ -133,11 +179,14 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
     dispatch,
     online,
     onChoose: choose,
-    onCreated: (title: string, planned: ISODate | null) => {
+    repeat: { value: repeat, onChange: setRepeat, today },
+    onCreated: (title: string, planned: ISODate | null, rule?: SeriesRule) => {
       props.onClose();
       toast.show({
         message: planned
-          ? `„${title}“ angelegt und eingeplant`
+          ? rule
+            ? `„${title}“ angelegt und ${seriesRuleLabel(rule, planned)} eingeplant`
+            : `„${title}“ angelegt und eingeplant`
           : `„${title}“ angelegt und vorgemerkt`,
       });
     },
@@ -164,6 +213,7 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           endsOn: repeat.until,
           slotId: request.input.slotId,
           startsAt: request.input.startsAt,
+          endsAt: request.input.endsAt,
           note: request.input.note,
           eaterIds: request.input.eaterIds,
           guests: request.input.guests ?? 0,
@@ -321,7 +371,8 @@ export function AddEntrySheet(props: { target: AddTarget; onClose: () => void; a
           context={context}
           slots={slots}
           today={today}
-          preset={props.activityId !== undefined}
+          // A duplicate chooses its day like "Einplanen" on an activity (spec 0096, AC-012).
+          preset={props.activityId !== undefined || props.duplicateOf !== undefined}
           reminder={reminder}
           remindable={remindable}
           online={online}

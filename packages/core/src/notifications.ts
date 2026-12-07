@@ -14,8 +14,20 @@ export function formatTime(time: TimeOfDay): string {
   return `${Number(hour)}:${minute}`;
 }
 
-/** "Müll rausbringen · 19:00" in "Zu tun" and the household row (AC-022); no time, no change. */
-export function withTime(title: string, time: TimeOfDay | undefined): string {
+/**
+ * "Müll rausbringen · 19:00" in "Zu tun" and the household row (AC-022); no time, no change. With
+ * "bis" (spec 0096, REQ-001): "Eislaufen · 10:00–12:00", only "bis": "Eislaufen · bis 22:00".
+ */
+export function withTime(
+  title: string,
+  time: TimeOfDay | undefined,
+  until?: TimeOfDay | undefined,
+): string {
+  if (until !== undefined) {
+    const range =
+      time === undefined ? `bis ${formatTime(until)}` : `${formatTime(time)}–${formatTime(until)}`;
+    return `${title} · ${range}`;
+  }
   return time === undefined ? title : `${title} · ${formatTime(time)}`;
 }
 

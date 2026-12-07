@@ -55,6 +55,8 @@ export interface AddEntryState {
   notes: string;
   /** "Uhrzeit (optional)", sent only for restaurants and activities. */
   startsAt?: TimeOfDay;
+  /** "bis" (spec 0096, REQ-001), as startsAt. */
+  endsAt?: TimeOfDay;
   olderLeftovers: boolean;
   /** Who eats and how much: eaters, guests, portions and the split over variants. */
   portions: PortionState;
@@ -93,6 +95,7 @@ export type AddEntryAction =
   | { type: 'noteFailed'; error: string }
   | { type: 'setNotes'; notes: string }
   | { type: 'setStartsAt'; startsAt: TimeOfDay | undefined }
+  | { type: 'setEndsAt'; endsAt: TimeOfDay | undefined }
   | { type: 'toggleOlderLeftovers' }
   | { type: 'setEaters'; eaterIds: Id[]; context: AddEntryContext }
   | { type: 'setGuests'; guests: number; context: AddEntryContext }
@@ -135,6 +138,29 @@ export function initialAddEntryState(
 }
 
 /**
+ * "Duplizieren" (spec 0096, REQ-004): the window "Hinzufügen" in its second step with what the
+ * entry has: the choice, day (or "vormerken"), Tageszeit, times, Zusatz, Notiz, free text, people
+ * with guests, portions and variants (`portions`, as the entry window shows them) and the cook.
+ */
+export function duplicateEntryState(
+  entry: MealPlanEntry,
+  choice: AddEntryChoice,
+  options: { servings: number; portions: PortionState },
+): AddEntryState {
+  return {
+    ...initialAddEntryState({ date: entry.date, slotId: entry.slotId }, options),
+    choice,
+    note: entry.note ?? '',
+    notes: entry.notes ?? '',
+    text: entry.kind === 'text' ? (entry.text ?? '') : '',
+    startsAt: entry.startsAt,
+    endsAt: entry.endsAt,
+    cookId: entry.cookId,
+    portions: options.portions,
+  };
+}
+
+/**
  * Which Tageszeit a recipe opens with when none was tapped: the first ("Vormittag") for
  * breakfast, else the last ("Abend") (iPhone click-through, review 0003, I-16).
  */
@@ -167,6 +193,7 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
         slotChosen: state.target.slotChosen !== false,
         portions: portionsFor(action.eaterIds, 0, { ...action.context, recipe }),
         startsAt: undefined,
+        endsAt: undefined,
         cookId: undefined,
         error: undefined,
         noteError: undefined,
@@ -201,6 +228,8 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
       return { ...state, notes: action.notes };
     case 'setStartsAt':
       return { ...state, startsAt: action.startsAt };
+    case 'setEndsAt':
+      return { ...state, endsAt: action.endsAt };
     case 'toggleOlderLeftovers':
       return { ...state, olderLeftovers: !state.olderLeftovers };
     case 'setEaters':
@@ -279,6 +308,7 @@ export interface AddEntryRequest {
     note: string;
     notes?: string;
     startsAt?: TimeOfDay;
+    endsAt?: TimeOfDay;
     leftoversOfEntryId?: Id;
     eaterIds: Id[];
     guests?: number;
@@ -301,6 +331,7 @@ export function addEntryRequest(state: AddEntryState, atHome: Id[]): AddEntryReq
   const extras = {
     note,
     ...(timed && state.startsAt ? { startsAt: state.startsAt } : {}),
+    ...(timed && state.endsAt ? { endsAt: state.endsAt } : {}),
     // Spec 0071, REQ-011: the Notiz, only when there is one; never in the title.
     ...(state.notes.trim() ? { notes: state.notes } : {}),
   };

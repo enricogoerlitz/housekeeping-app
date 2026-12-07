@@ -14,7 +14,9 @@ import {
 } from './commands-activities';
 import {
   adoptOccurrence,
+  createAndRepeat,
   repeatPlanEntry,
+  singleFromSeries,
   cancelOccurrence,
   createActivitySeries,
   deleteActivitySeries,
@@ -314,6 +316,57 @@ describe('series of recipes and restaurants (spec 0071, REQ-007)', () => {
   });
 });
 
+describe('"bis" of a series (spec 0096, REQ-001)', () => {
+  it('AC-006: every Termin of "Bouldern" 18:00–20:00 shows both; "Übernehmen" and a move keep "bis"', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({ ...weekly(TODAY), endsAt: '20:00' });
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)?.ends_at).toBe('20:00:00');
+    const termine = seriesPlanEntries(getData().activitySeries, [], TODAY, addDays(TODAY, 13));
+    expect(termine.length).toBeGreaterThan(0);
+    for (const termin of termine)
+      expect(termin).toMatchObject({ startsAt: '18:00', endsAt: '20:00' });
+    const [first, second] = termine;
+    if (!first?.series || !second?.series) throw new Error('fixture');
+
+    const entryId = adoptOccurrence(id, first.series.on);
+    expect(getData().planEntries.find((entry) => entry.id === entryId)).toMatchObject({
+      startsAt: '18:00',
+      endsAt: '20:00',
+    });
+    moveOccurrence(id, second.series.on, { date: addDays(second.series.on, 1), endsAt: '21:00' });
+    const moved = seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      TODAY,
+      addDays(TODAY, 14),
+    ).find((entry) => entry.date === addDays(second.series?.on ?? '', 1));
+    expect(moved).toMatchObject({ startsAt: '18:00', endsAt: '21:00' });
+  });
+
+  it('AC-006: "Serie bearbeiten" changes "bis"; a planned entry repeated keeps its "bis"', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(weekly(addDays(TODAY, 1)));
+    editActivitySeries(id, { endsAt: '19:30' }, TODAY);
+    expect(getData().activitySeries.find((series) => series.id === id)?.endsAt).toBe('19:30');
+
+    const entryId = addPlanEntry({
+      date: addDays(TODAY, 2),
+      slotId: SLOT_DINNER,
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      startsAt: '10:00',
+      endsAt: '12:00',
+      eaterIds: [ENRICO],
+    });
+    const seriesId = repeatPlanEntry(entryId, { type: 'weekly', every: 1, weekdays: [1] });
+    expect(getData().activitySeries.find((series) => series.id === seriesId)).toMatchObject({
+      startsAt: '10:00',
+      endsAt: '12:00',
+    });
+  });
+});
+
 describe('a planned entry becomes a series (spec 0070, AC-050)', () => {
   it('AC-050: "Lasagne" on a Friday repeated weekly is one call: the series starts there, the entry goes', async () => {
     await fx.startEnrico();
@@ -364,5 +417,109 @@ describe('a planned entry becomes a series (spec 0070, AC-050)', () => {
     const weekly = { type: 'weekly' as const, every: 1, weekdays: [1] };
     expect(() => repeatPlanEntry(noted, weekly)).toThrow();
     expect(() => repeatPlanEntry(text, weekly)).toThrow();
+  });
+});
+
+describe('a series becomes single again (spec 0097, REQ-002)', () => {
+  const tomorrow = addDays(TODAY, 1);
+  const weekday = ((new Date(`${tomorrow}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  const series = (startsOn: string): SeriesDraft => ({
+    ...weekly(startsOn),
+    rule: { type: 'weekly', every: 1, weekdays: [weekday] },
+  });
+  const termine = (id: string) =>
+    seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      addDays(TODAY, -30),
+      addDays(TODAY, 30),
+    )
+      .filter((entry) => entry.series?.seriesId === id)
+      .map((entry) => entry.date);
+
+  it("AC-005, AC-007: tomorrow becomes a single entry with the form's people; earlier Termine stay, later go, in one call", async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(series(addDays(tomorrow, -14)));
+    cancelOccurrence(id, addDays(tomorrow, 14));
+    await fx.settle();
+    fx.clearCalls();
+
+    const entryId = singleFromSeries(id, tomorrow, { eaterIds: [ENRICO], startsAt: '19:00' });
+    await fx.settle();
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    expect(getData().planEntries.find((entry) => entry.id === entryId)).toMatchObject({
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      date: tomorrow,
+      startsAt: '19:00',
+      eaterIds: [ENRICO],
+    });
+    expect(termine(id)).toEqual([addDays(tomorrow, -14), addDays(tomorrow, -7)]);
+    expect(getData().activitySeries.find((candidate) => candidate.id === id)?.endsOn).toBe(TODAY);
+    expect(getData().activitySeriesExceptions.some((exception) => exception.seriesId === id)).toBe(
+      false,
+    );
+    expect(fx.server.row(H, 'activity_series', id)?.ends_on).toBe(TODAY);
+  });
+
+  it('AC-006: a series that starts with this Termin is gone; only the single entry stays', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(series(tomorrow));
+    await fx.settle();
+    const entryId = singleFromSeries(id, tomorrow, {});
+    await fx.settle();
+    expect(getData().activitySeries.some((candidate) => candidate.id === id)).toBe(false);
+    expect(fx.server.rows(H, 'activity_series').some((row) => row.id === id)).toBe(false);
+    expect(getData().planEntries.find((entry) => entry.id === entryId)?.date).toBe(tomorrow);
+  });
+
+  it('refuses a Termin that is not there before anything is sent', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(series(tomorrow));
+    await fx.settle();
+    fx.clearCalls();
+    expect(() => singleFromSeries(id, addDays(tomorrow, 1), {})).toThrow(
+      'Diesen Termin gibt es nicht mehr.',
+    );
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(0);
+  });
+});
+
+describe('created and repeated in one step (spec 0097, REQ-003)', () => {
+  it('AC-009: the new activity "Yoga" and its weekly series are one call', async () => {
+    await fx.startEnrico();
+    fx.clearCalls();
+    const { seriesId, target } = createAndRepeat(
+      () => ({ activityId: createActivity({ name: 'Yoga' }) }),
+      {
+        rule: { type: 'weekly', every: 1, weekdays: [1] },
+        startsOn: TODAY,
+        slotId: SLOT_DINNER,
+        eaterIds: [ENRICO],
+        guests: 0,
+      },
+    );
+    await fx.settle();
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    const yoga = getData().activities.find((activity) => activity.name === 'Yoga');
+    expect(yoga?.id).toBe(target.activityId);
+    expect(getData().activitySeries.find((candidate) => candidate.id === seriesId)).toMatchObject({
+      activityId: yoga?.id,
+      startsOn: TODAY,
+    });
+  });
+
+  it('AC-009: an invalid rhythm creates nothing', async () => {
+    await fx.startEnrico();
+    expect(() =>
+      createAndRepeat(() => ({ activityId: createActivity({ name: 'Pilates' }) }), {
+        rule: { type: 'weekly', every: 1, weekdays: [] },
+        startsOn: TODAY,
+        slotId: SLOT_DINNER,
+        eaterIds: [],
+        guests: 0,
+      }),
+    ).toThrow();
+    expect(getData().activities.some((activity) => activity.name === 'Pilates')).toBe(false);
   });
 });

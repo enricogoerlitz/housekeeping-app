@@ -130,7 +130,7 @@ function NotizField(props: { state: AddEntryState; dispatch: Dispatch<AddEntryAc
       placeholder={ENTRY_EXAMPLES[props.state.choice?.kind ?? 'activity'].notiz}
       maxLength={MAX_ENTRY_NOTES}
       multiline
-      hint="Im Kalender steht dann ein Notiz-Symbol am Eintrag."
+      hint="Mit Markdown: **fett**, *kursiv*, - Liste. Im Kalender steht ein Notiz-Symbol am Eintrag."
       testID="add-entry-notes"
     />
   );
@@ -171,7 +171,7 @@ export function AddEntryDetails(props: {
   context: AddEntryContext;
   slots: MealSlot[];
   today: ISODate;
-  /** "Einplanen" on an activity: no way back, but the day can be picked. */
+  /** "Einplanen" on an activity or a duplicate: no way back, but the day can be picked. */
   preset: boolean;
   reminder: ReminderForm;
   remindable: boolean;
@@ -340,6 +340,12 @@ export function AddEntryDetails(props: {
               ? 'Die Uhrzeit, für die ihr reserviert habt.'
               : 'Wann es losgeht.'
           }
+          until={{
+            value: state.endsAt,
+            onChange: (time) =>
+              dispatch({ type: 'setEndsAt', endsAt: time as TimeOfDay | undefined }),
+            clearLabel: '„bis“ entfernen',
+          }}
           testID="add-entry-time"
         />
       ) : null}

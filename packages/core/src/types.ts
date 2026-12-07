@@ -250,6 +250,8 @@ export interface MealPlanEntry {
    * only on restaurant and activity entries.
    */
   startsAt?: TimeOfDay;
+  /** "bis" (spec 0096, REQ-001): only shown, never sorted by; only where startsAt may be. */
+  endsAt?: TimeOfDay;
   /** Spec 0017: "Erinnern" at a day before the entry and a time; only on entries with a day. */
   reminder?: EntryReminder;
   /**
@@ -367,6 +369,8 @@ export interface ActivitySeries {
   endsOn?: ISODate;
   slotId: Id;
   startsAt?: TimeOfDay;
+  /** "bis" of every Termin (spec 0096, REQ-001). */
+  endsAt?: TimeOfDay;
   /** "Zusatz", like on a plan entry. */
   note?: string;
   /** "Wer ist dabei?" (REQ-005). */
@@ -389,6 +393,7 @@ export interface ActivitySeriesException {
   /** Another Tageszeit or Uhrzeit of a moved Termin; undefined = the series' one. */
   slotId?: Id;
   startsAt?: TimeOfDay;
+  endsAt?: TimeOfDay;
 }
 
 // ---------- Shopping ----------
