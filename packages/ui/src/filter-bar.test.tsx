@@ -64,6 +64,13 @@ describe('FilterBar (spec 0005, REQ-007)', () => {
     expect(screen.getByTestId('bar-row').contains(screen.getByTestId('switch'))).toBe(false);
   });
 
+  it('Enrico 08.12.: beside the view switch the search row stands above the chip row, so the suggestions under the field show', () => {
+    renderBar({ trailing: <Text testID="switch">Ansicht</Text> });
+    const search = screen.getByTestId('bar-search-row');
+    const row = screen.getByTestId('bar-row');
+    expect(Number(search.style.zIndex)).toBeGreaterThan(Number(row.style.zIndex || 0));
+  });
+
   it('spec 0038: on the desktop the view switch stands at the end of the row, outside the chips that scroll', () => {
     setWindowWidth(1440);
     renderBar({ trailing: <Text testID="switch">Ansicht</Text> });
