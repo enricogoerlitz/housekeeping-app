@@ -57,7 +57,8 @@ export function SuggestionPanel(props: {
       }}
     >
       <ScrollView
-        style={{ maxHeight: props.maxHeight ?? 320 }}
+        // At its ends the list does not hand the scrolling on to the page (Enrico, 08.12.).
+        style={{ maxHeight: props.maxHeight ?? 320, overscrollBehavior: 'contain' } as object}
         keyboardShouldPersistTaps="always"
         nestedScrollEnabled
         testID={props.testID ? `${props.testID}-scroll` : undefined}

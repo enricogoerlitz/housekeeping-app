@@ -151,6 +151,23 @@ describe('forwardHeaderScroll (spec 0092, REQ-002)', () => {
     expect(wheel.defaultPrevented).toBe(true);
   });
 
+  it('Enrico 08.12.: a list that scrolls by itself in the toolbar (the filter words) keeps finger and wheel', () => {
+    const list = document.createElement('div');
+    list.style.overflowY = 'auto';
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 200 });
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 600 });
+    const row = document.createElement('div');
+    list.append(row);
+    toolbar.append(list);
+    const moves = drag(row, 400, 280, -10);
+    expect(page.scrollTop).toBe(0);
+    expect(moves.at(-1)?.defaultPrevented).toBe(false);
+    const wheel = new WheelEvent('wheel', { deltaY: 90, bubbles: true, cancelable: true });
+    row.dispatchEvent(wheel);
+    expect(page.scrollTop).toBe(0);
+    expect(wheel.defaultPrevented).toBe(false);
+  });
+
   it('AC-020: once the drag scrolls, the touched day lets go of its press; the page goes on', () => {
     const cancelled = vi.fn();
     button.addEventListener('touchcancel', cancelled);

@@ -121,3 +121,16 @@ Suchzeile liegt jetzt über der Chip-Zeile (gilt für Rezepte, Restaurants, Akti
   Chip-Zeile und lässt sich antippen
 - Nachweis: `filter-bar.test.tsx` „Enrico 08.12.“ und e2e `rundgang-runde-0812-0104` „filter words“
   ohne Änderung rot, mit grün.
+
+## Nachtrag 08.12.2026 — Filterwörter lassen sich auf dem Handy scrollen
+
+**Quelle:** Enrico, 08.12.: „Das Dropdown bei ‚Schlagwort‘ ist eigentlich scrollbar, auf dem Handy
+scrollt aber die Seite statt der Liste.“ Ursache: Ein Wischen auf der Werkzeugleiste scrollt die Seite
+(Spec 0092, REQ-002) – auch in der Vorschlagsliste, die in ihr liegt. Jetzt behält etwas, das in der
+Leiste selbst scrollen kann, Finger und Mausrad; an ihren Enden gibt die Liste das Scrollen nicht an
+die Seite weiter.
+
+- AC-008: Angenommen das Handy und „schlagwort:“ in der Suche · Wenn ich in der Liste nach oben wische ·
+  Dann scrollt die Liste Und die Seite bleibt stehen
+- Nachweis: `header-scroll.test.tsx` „Enrico 08.12.“ und e2e `rundgang-runde-0812-0104` „finger
+  scrolls“ ohne Änderung rot, mit grün.
