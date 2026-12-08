@@ -91,23 +91,27 @@ async function watchFor(page: Page, ids: string[]): Promise<() => Promise<string
   return () => page.evaluate(() => [...(window as unknown as { seenIds: Set<string> }).seenIds]);
 }
 
-/** Every change of whether `id` is visible, frame by frame, from now on. */
-async function trackPresence(page: Page, id: string): Promise<() => Promise<boolean[]>> {
+/**
+ * Every change of where `id` stands, frame by frame, from now on: its top edge while visible, else
+ * "hidden". A window that slides in again shows as several tops.
+ */
+async function trackPlace(page: Page, id: string): Promise<() => Promise<string[]>> {
   await page.evaluate((watched) => {
-    const changes: boolean[] = [];
-    (window as unknown as { presence: boolean[] }).presence = changes;
+    const changes: string[] = [];
+    (window as unknown as { places: string[] }).places = changes;
     const frame = () => {
-      const now = [...document.querySelectorAll(`[data-testid="${watched}"]`)].some(
+      const shown = [...document.querySelectorAll(`[data-testid="${watched}"]`)].find(
         (node) =>
           !node.closest('[inert]') &&
           node.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
       );
+      const now = shown ? `top ${Math.round(shown.getBoundingClientRect().top)}` : 'hidden';
       if (changes.at(-1) !== now) changes.push(now);
       requestAnimationFrame(frame);
     };
     frame();
   }, id);
-  return () => page.evaluate(() => (window as unknown as { presence: boolean[] }).presence);
+  return () => page.evaluate(() => (window as unknown as { places: string[] }).places);
 }
 
 test('AC-003, AC-004: a tap on three stars and on "Nicht gemacht" never opens the window', async ({
@@ -135,12 +139,14 @@ test('AC-005: back from an entry opened in the "Auswahl" finds the window open',
   await expect(page).toHaveURL(new RegExp(`/rezept/${recipe}`));
   await expect(tid(page, 'selection-sheet')).toHaveCount(0);
   // With the page's own "Zurück" and with the browser's (the swipe on the iPhone).
-  const presence = await trackPresence(page, 'selection-sheet');
+  const places = await trackPlace(page, 'selection-sheet');
   await tid(page, 'back').first().tap();
   await expect(tid(page, 'selection-sheet')).toBeVisible();
-  // It comes once and stays: no flash of it going and coming back.
+  // It is there at once, in its place: no going and coming back, no sliding in again.
   await page.waitForTimeout(800);
-  expect((await presence()).slice(1)).toEqual([true]);
+  const seen = await places();
+  expect(seen[0]).toBe('hidden');
+  expect(seen.slice(1)).toHaveLength(1);
   await expect(tid(page, 'selection-sheet')).toContainText('Linsensuppe Runde');
   await tid(page, `selection-${recipe}`).tap();
   await expect(page).toHaveURL(new RegExp(`/rezept/${recipe}`));

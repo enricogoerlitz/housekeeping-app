@@ -93,3 +93,19 @@ abgezogen, Größe und Lage von Text und Knöpfen bleiben gleich. Offline: offli
 - e2e rot zuerst: `rundgang-runde-0812-0104` AC-003 rot (Fenster „Wie war's?“ offen nach Tipp auf
   3 Sterne), AC-005 rot (Auswahl ging zu und kam erst wieder); danach grün.
 - iPhone-Simulator: Layout des Eingabefelds vorher/nachher gleich, Griffe ganz.
+
+## Nachtrag 08.12.2026 — Auswahl gleitet beim Zurück nicht neu herein
+
+**Quelle:** Enrico, Vorschau 08.12. (Bildschirmvideo): „Bleibt zwar offen, flasht aber kurz zu – für den
+Bruchteil einer Sekunde geht der Auswahl-Dialog runter und wieder hoch.“ Befund: Das Fenster wurde
+beim Verlassen der Seite entfernt und beim Zurück neu eingeblendet; es glitt dabei von unten herein
+(e2e: Oberkante in 12 Frames von 783 auf 624 px).
+
+- AC-005 verschärft: Angenommen die Auswahl ist offen · Wenn ich „Linsensuppe“ öffne und zurückgehe ·
+  Dann steht die Auswahl sofort an ihrem Platz, ohne hereinzugleiten
+- Entscheidung 3 ergänzt: Das Fenster bleibt die ganze Zeit offen; solange eine andere Seite obenauf
+  ist, ist es nur verborgen (`Sheet suspended`, die Ebene wird ausgeblendet, Zustand und Lage
+  bleiben) und erscheint beim Zurück ohne Animation.
+- Nachweis: `overlay.test.tsx` „spec 0104, AC-005“ ohne Änderung rot, mit grün; e2e
+  `rundgang-runde-0812-0104` AC-005 misst die Lage Frame für Frame – vorher rot (12 Lagen), jetzt
+  grün (eine Lage).
