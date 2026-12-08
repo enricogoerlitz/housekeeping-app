@@ -376,8 +376,10 @@ test.describe('phone', () => {
     const sunday = isoWeekday(TODAY) === 7;
     // On a Monday today is the week's first day: it stands under the line "Was kochen wir?" above
     // the week (spec 0063), as the next week's Monday below.
+    // The line stands above the week on every day it is in sight (release 08.12., a Tuesday).
     const monday = isoWeekday(TODAY) === 1;
-    const menuLine = monday ? await boxOf(tid(page, 'week-menu-open')) : undefined;
+    const lineShown = monday || (await tid(page, 'week-menu-open').count()) > 0;
+    const menuLine = lineShown ? await boxOf(tid(page, 'week-menu-open')) : undefined;
     const limit = sunday
       ? 844 / 2
       : menuLine

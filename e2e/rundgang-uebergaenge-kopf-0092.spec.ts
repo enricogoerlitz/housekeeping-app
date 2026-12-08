@@ -159,8 +159,9 @@ test.describe('REQ-004, REQ-005: the Tagesleiste', () => {
     await open(page, '/');
     await scroller(pageMeals(page));
     await scrollTo(page, 500);
-    // Back up a little: the Tagesleiste comes out and settles whole (AC-011).
-    await scrollTo(page, 420);
+    // Back up by more than half of it: the Tagesleiste comes out and settles whole (AC-011; spec
+    // 0104: less goes back under).
+    await scrollTo(page, 300);
     await page.waitForTimeout(500);
     const shown = await toolbarShift(page);
     await tid(page, `today-week-${tomorrow}`).click();
