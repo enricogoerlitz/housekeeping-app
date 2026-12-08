@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 
 import {
   accessToken,
+  open,
   createTestHousehold,
   day,
   deleteTestHousehold,
@@ -156,4 +157,20 @@ test('AC-005: back from an entry opened in the "Auswahl" finds the window open',
   await tid(page, 'selection-sheet').getByRole('button', { name: 'Schließen' }).first().click();
   await expect(tid(page, 'selection-sheet')).toBeHidden();
   await expect(page).not.toHaveURL(/fenster=auswahl/);
+});
+
+test('Enrico 08.12.: on the phone the filter words under the search stand above the chip row', async ({
+  page,
+}) => {
+  await open(page, '/erleben');
+  await tid(page, 'recipe-search').fill('sch');
+  const first = tid(page, 'filter-words-0');
+  await expect(first).toBeVisible();
+  // What a finger hits at its centre is the suggestion, not the "Filter" chip under it.
+  const covered = await first.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !hit || !node.contains(hit);
+  });
+  expect(covered).toBe(false);
 });
