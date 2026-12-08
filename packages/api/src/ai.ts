@@ -2,7 +2,7 @@
 // the active household; replies are validated against the core contract in the transport.
 // Nothing here changes data: a proposal is applied only when the person accepts it
 // (`applyProposal`).
-import { AGENT_BLOCKED_TEXT, type SpeechTokenReply } from '@housekeeping/core';
+import { AGENT_BLOCKED_TEXT } from '@housekeeping/core';
 
 import type { AssistantContext, AiSearchResult, AssistantReply } from './assistant';
 import { onlineCall } from './backend';
@@ -127,25 +127,6 @@ export async function aiSearchAsync(
   return aiCall((transport) =>
     transport.aiSearch({ householdId, query: query.trim(), disabledChips }),
   );
-}
-
-/** A token is renewed this long before it expires, so a dictation never starts with a dead one. */
-const TOKEN_MARGIN_MS = 60_000;
-/** Per transport, i.e. per signed-in session: a new sign-in never sees the previous token. */
-const speechTokens = new WeakMap<Transport, SpeechTokenReply>();
-
-/**
- * A short-lived token for streaming speech to Azure (AC-028); reused until one minute before it
- * expires. Never log it.
- */
-export async function getSpeechToken(): Promise<SpeechTokenReply> {
-  return aiCall(async (transport) => {
-    const cached = speechTokens.get(transport);
-    if (cached && Date.parse(cached.expiresAt) - TOKEN_MARGIN_MS > Date.now()) return cached;
-    const fresh = await transport.speechToken();
-    speechTokens.set(transport, fresh);
-    return fresh;
-  });
 }
 
 // ---------- AI search with debounce ----------

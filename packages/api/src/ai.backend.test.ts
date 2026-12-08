@@ -1,4 +1,4 @@
-// The AI (spec 0003, REQ-008): assistant, AI search and speech token go to
+// The AI (spec 0003, REQ-008): assistant and AI search go to
 // the edge functions with the active household; errors become calm German messages; offline
 // nothing is sent.
 import type { AiSearchResult, AssistantReply } from '@housekeeping/core';
@@ -13,7 +13,6 @@ import {
   aiSearchAsync,
   askAssistantAsync,
   createAiSearchController,
-  getSpeechToken,
 } from './ai';
 import { H, withBackend } from './backend-test-helpers';
 import { OfflineError } from './store';
@@ -48,13 +47,6 @@ const searchResult: AiSearchResult = {
   trace: '1 Runde',
   note: '',
 };
-
-const token = (expiresAt: string) => ({
-  token: 'short-lived',
-  region: 'westeurope',
-  expiresAt,
-  language: 'de-DE',
-});
 
 describe('askAssistantAsync (backend)', () => {
   it('AC-026: sends the request with the active household and returns the proposal unchanged', async () => {
@@ -152,37 +144,6 @@ describe('aiSearchAsync (backend)', () => {
 describe('without a sign-in', () => {
   it('the AI calls are refused before anything is sent', async () => {
     await expect(askAssistantAsync('Hallo', {})).rejects.toThrow();
-    await expect(getSpeechToken()).rejects.toThrow('Du bist nicht angemeldet.');
-  });
-});
-
-describe('getSpeechToken (backend)', () => {
-  it('AC-028: reuses the token until one minute before it expires', async () => {
-    await fx.startEnrico();
-    let issued = 0;
-    fx.server.setAi({
-      speechToken: () => {
-        issued += 1;
-        return token(new Date(Date.now() + 9 * 60_000).toISOString());
-      },
-    });
-    const first = await getSpeechToken();
-    expect(first).toMatchObject({ token: 'short-lived', region: 'westeurope', language: 'de-DE' });
-    await vi.advanceTimersByTimeAsync(7 * 60_000);
-    await getSpeechToken();
-    expect(issued).toBe(1);
-    await vi.advanceTimersByTimeAsync(60_000 + 1);
-    await getSpeechToken();
-    expect(issued).toBe(2);
-  });
-
-  it('an overloaded speech service and offline are reported like the other AI calls', async () => {
-    const engine = await fx.startEnrico();
-    fx.server.setAi({ speechToken: () => token(new Date(Date.now() + 9 * 60_000).toISOString()) });
-    fx.server.failNext('speech-token', new TransportError('transient', 'ai_overloaded', 429));
-    await expect(getSpeechToken()).rejects.toThrow(AI_OVERLOADED_MESSAGE);
-    engine.setSimulatedOffline(true);
-    await expect(getSpeechToken()).rejects.toBeInstanceOf(OfflineError);
   });
 });
 

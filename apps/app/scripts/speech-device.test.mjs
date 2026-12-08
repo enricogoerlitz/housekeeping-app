@@ -1,7 +1,7 @@
-// Spec 0105: the microphone hears through the device's own speech recognition (Web Speech API)
-// and falls back to Azure Speech only where that is not available. The pure transcript rules are
-// tested in core (dictation-device.test.ts); this drives the app's recognition module with a fake
-// SpeechRecognition: engine choice, restarts after pauses, stop, errors.
+// Spec 0105: the microphone hears only through the device's own speech recognition (Web Speech
+// API; Nachtrag 08.12.2026: Azure Speech is gone). The pure transcript rules are tested in core
+// (dictation-device.test.ts); this drives the app's recognition module with a fake
+// SpeechRecognition: availability, restarts after pauses, stop, errors.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
@@ -59,16 +59,7 @@ const device = loadTs(path.join(appDir, 'src/lib/speech-device.ts'), {
   './speech-common': common,
 });
 
-/** Device dictation alone: Azure must not be asked. */
-const startDevice = (Recognition, handlers) =>
-  device.startSpeechWithFallback(
-    Recognition,
-    handlers,
-    async () => {
-      throw new Error('Azure not expected');
-    },
-    () => undefined,
-  );
+const startDevice = (Recognition, handlers) => device.startDeviceSpeech(Recognition, handlers);
 
 /** A fake of the browser's SpeechRecognition; the test plays the device's events on it. */
 function fakeRecognition({ throwOnStart = false } = {}) {
@@ -142,20 +133,9 @@ beforeEach(() => {
   });
 });
 
-test('AC-001: the device recognition hears German, live and continuously; Azure stays out', async () => {
+test('AC-001: the device recognition hears German, live and continuously', async () => {
   const { Recognition, made } = fakeRecognition();
-  const { handlers } = recorder();
-  const engines = [];
-  let azure = 0;
-  const starting = device.startSpeechWithFallback(
-    Recognition,
-    handlers,
-    async () => {
-      azure += 1;
-      throw new Error('not expected');
-    },
-    (engine) => engines.push(engine),
-  );
+  const starting = startDevice(Recognition, recorder().handlers);
   const recognition = made[0];
   assert.equal(recognition.lang, 'de-DE');
   assert.equal(recognition.continuous, true);
@@ -163,8 +143,6 @@ test('AC-001: the device recognition hears German, live and continuously; Azure 
   assert.equal(recognition.starts, 1);
   recognition.audio();
   await starting;
-  assert.deepEqual(engines, ['device']);
-  assert.equal(azure, 0);
 });
 
 test('AC-001: the session starts only when the microphone is open (audiostart)', async () => {
@@ -277,18 +255,14 @@ test('cancel stops listening without a result, a restart or an error', async () 
   assert.deepEqual(seen.errors, []);
 });
 
-test('AC-008: without the Web Speech API the dictation runs through Azure', async () => {
-  assert.equal(device.deviceRecognition({}), undefined);
-  const engines = [];
-  const azureSession = { stop: async () => '', cancel: () => undefined };
-  const session = await device.startSpeechWithFallback(
-    undefined,
-    recorder().handlers,
-    async () => azureSession,
-    (engine) => engines.push(engine),
-  );
-  assert.equal(session, azureSession);
-  assert.deepEqual(engines, ['azure']);
+test('AC-008: without the Web Speech API there is no dictation (the microphone is hidden)', async () => {
+  assert.equal(device.speechAvailable({}), false);
+  assert.equal(device.speechAvailable({ webkitSpeechRecognition: function () {} }), true);
+  await assert.rejects(startDevice(undefined, recorder().handlers), (error) => {
+    assert.ok(error instanceof common.SpeechError);
+    assert.equal(error.message, common.NO_DICTATION_MESSAGE);
+    return true;
+  });
 });
 
 test('AC-008: the prefixed and the standard constructor are both found', () => {
@@ -302,49 +276,40 @@ test('AC-008: the prefixed and the standard constructor are both found', () => {
 });
 
 for (const error of ['service-not-allowed', 'language-not-supported']) {
-  test(`AC-009: "${error}" at the start falls back to Azure without a message`, async () => {
+  test(`AC-009: "${error}" at the start says dictation is switched off on this device`, async () => {
     const { Recognition, made } = fakeRecognition();
     const { seen, handlers } = recorder();
-    const engines = [];
-    const azureSession = { stop: async () => '', cancel: () => undefined };
-    const starting = device.startSpeechWithFallback(
-      Recognition,
-      handlers,
-      async () => azureSession,
-      (engine) => engines.push(engine),
-    );
+    const starting = startDevice(Recognition, handlers);
     made[0].fail(error);
     made[0].end();
-    assert.equal(await starting, azureSession);
-    assert.deepEqual(engines, ['device', 'azure']);
+    await assert.rejects(starting, (caught) => {
+      assert.ok(caught instanceof common.SpeechError);
+      assert.equal(caught.message, common.DICTATION_OFF_MESSAGE);
+      return true;
+    });
     assert.deepEqual(seen.errors, []);
+    assert.equal(made[0].starts, 1);
   });
 }
 
-test('AC-009: a start that throws falls back to Azure', async () => {
-  const { Recognition } = fakeRecognition({ throwOnStart: true });
-  const azureSession = { stop: async () => '', cancel: () => undefined };
-  const session = await device.startSpeechWithFallback(
-    Recognition,
-    recorder().handlers,
-    async () => azureSession,
-    () => undefined,
-  );
-  assert.equal(session, azureSession);
+test('AC-009: "service-not-allowed" while listening ends with the same message', async () => {
+  const { recognition, seen } = await listening();
+  recognition.fail('service-not-allowed');
+  recognition.end();
+  assert.deepEqual(seen.errors, [common.DICTATION_OFF_MESSAGE]);
+  assert.equal(recognition.starts, 1);
 });
 
-test('AC-010: a refused microphone says where the switch is and does not fall back', async () => {
+test('AC-009: a start that throws gives the calm failure message', async () => {
+  const { Recognition } = fakeRecognition({ throwOnStart: true });
+  await assert.rejects(startDevice(Recognition, recorder().handlers), {
+    message: common.SPEECH_FAILED_MESSAGE,
+  });
+});
+
+test('AC-010: a refused microphone says where the switch is', async () => {
   const { Recognition, made } = fakeRecognition();
-  let azure = 0;
-  const starting = device.startSpeechWithFallback(
-    Recognition,
-    recorder().handlers,
-    async () => {
-      azure += 1;
-      return { stop: async () => '', cancel: () => undefined };
-    },
-    () => undefined,
-  );
+  const starting = startDevice(Recognition, recorder().handlers);
   made[0].fail('not-allowed');
   made[0].end();
   await assert.rejects(starting, (error) => {
@@ -352,7 +317,6 @@ test('AC-010: a refused microphone says where the switch is and does not fall ba
     assert.equal(error.message, common.MIC_DENIED_MESSAGE);
     return true;
   });
-  assert.equal(azure, 0);
 });
 
 test('AC-010: no microphone gives „Kein Mikrofon gefunden“', async () => {
@@ -362,18 +326,28 @@ test('AC-010: no microphone gives „Kein Mikrofon gefunden“', async () => {
   await assert.rejects(starting, { message: common.NO_MIC_MESSAGE });
 });
 
-test('AC-009: a first round that ends before the microphone opened, without a reason, falls back to Azure', async () => {
+test('AC-006: a first round that ends before the microphone opened is started again', async () => {
   // E.g. the installed iPhone app, where the recognition may end at once (08.12.).
   const { Recognition, made } = fakeRecognition();
-  const azureSession = { stop: async () => '', cancel: () => undefined };
-  const starting = device.startSpeechWithFallback(
-    Recognition,
-    recorder().handlers,
-    async () => azureSession,
-    () => undefined,
-  );
+  const starting = startDevice(Recognition, recorder().handlers);
   made[0].end();
-  assert.equal(await starting, azureSession);
+  assert.equal(made[0].starts, 2);
+  made[0].audio();
+  await starting;
+});
+
+test('AC-006: three first rounds without the microphone give the calm failure message', async () => {
+  const { Recognition, made } = fakeRecognition();
+  const starting = startDevice(Recognition, recorder().handlers);
+  made[0].end();
+  made[0].end();
+  made[0].end();
+  await assert.rejects(starting, (error) => {
+    assert.ok(error instanceof common.SpeechError);
+    assert.equal(error.message, common.SPEECH_FAILED_MESSAGE);
+    return true;
+  });
+  assert.equal(made[0].starts, 3);
 });
 
 test('AC-011: a network break while listening ends with the calm failure message', async () => {

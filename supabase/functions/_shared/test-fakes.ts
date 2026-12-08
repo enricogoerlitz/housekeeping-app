@@ -96,8 +96,6 @@ export const BASE_ENV: { [name: string]: string } = {
   FOUNDRY_API_KEY: 'test-foundry-key-SECRET',
   FOUNDRY_OPENAI_BASE_URL: 'https://foundry.example.test/openai/v1',
   FOUNDRY_LLM_DEPLOYMENT: 'test-llm',
-  FOUNDRY_SPEECH_REGION: 'westeurope',
-  FOUNDRY_STT_LANGUAGE: 'de-DE',
 };
 
 export function fakeDeps(

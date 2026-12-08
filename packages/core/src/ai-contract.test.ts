@@ -12,7 +12,6 @@ import {
   FetchVideoRequestSchema,
   ResolveMapsLinkReplySchema,
   ResolveMapsLinkRequestSchema,
-  SpeechTokenReplySchema,
   type AssistantReply,
 } from './ai-contract';
 
@@ -138,22 +137,6 @@ describe('AI search', () => {
       AiSearchRequestSchema.safeParse({ householdId: 'h1', query: 'x'.repeat(501) }).success,
     ).toBe(false);
     expect(AiSearchRequestSchema.safeParse({ query: 'Tofu' }).success).toBe(false);
-  });
-});
-
-describe('SpeechTokenReplySchema', () => {
-  it('accepts a short-lived token with region, expiry, language and an optional model', () => {
-    const token = {
-      token: 'abc',
-      region: 'westeurope',
-      expiresAt: '2026-11-20T10:10:00Z',
-      language: 'de-DE',
-    };
-    expect(SpeechTokenReplySchema.parse(token)).toEqual(token);
-    const withModel = { ...token, model: 'mai-transcribe-2-streaming' };
-    expect(SpeechTokenReplySchema.parse(withModel)).toEqual(withModel);
-    expect(SpeechTokenReplySchema.safeParse({ ...token, expiresAt: 'bald' }).success).toBe(false);
-    expect(SpeechTokenReplySchema.safeParse({ ...token, language: 'de DE' }).success).toBe(false);
   });
 });
 

@@ -16,7 +16,6 @@ import {
   RecipeDraftReplySchema,
   FetchVideoReplySchema,
   ResolveMapsLinkReplySchema,
-  SpeechTokenReplySchema,
   type PullResult,
 } from '@housekeeping/core';
 import { z } from 'zod';
@@ -546,7 +545,6 @@ export function createSupabaseTransport(
     },
     askAssistant: (request) => invokeParsed(AssistantReplySchema, 'ai-assistant', request),
     aiSearch: (request) => invokeParsed(AiSearchResultSchema, 'ai-search', request),
-    speechToken: () => invokeParsed(SpeechTokenReplySchema, 'speech-token', {}),
     aiRecipeDraft: (request) =>
       invokeParsed(RecipeDraftReplySchema, 'ai-recipe-draft', request, AI_DRAFT_TIMEOUT_MS),
     aiImage: (request) =>

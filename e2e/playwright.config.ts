@@ -32,7 +32,7 @@ export default defineConfig({
     timezoneId: 'Europe/Berlin',
     // The service worker would serve a cached build; only the offline-start test (AC-004) uses it.
     serviceWorkers: 'block',
-    // A fake microphone for dictation (the Speech service itself is faked, helpers.ts).
+    // A fake microphone and camera; dictation fakes the device's speech recognition (helpers.ts).
     launchOptions: {
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     },

@@ -111,7 +111,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0102](0102-ein-andermal-einkaufen/spec.md)                 | Ein andermal einkaufen                                                 | freigegeben |
 | [0103](0103-agent-vorschlaege-bearbeiten/spec.md)           | Vorschläge des AI Agents korrigieren statt Sackgasse                   | freigegeben |
 | [0104](0104-runde-0812/spec.md)                             | Runde 08.12.: Leiste, „Wie war's?“, Auswahl, Markierung                | freigegeben |
-| [0105](0105-diktat-geraet/spec.md)                          | Diktat über das Gerät, Azure als Rückfall                              | freigegeben |
+| [0105](0105-diktat-geraet/spec.md)                          | Diktat über das Gerät (Azure Speech entfernt, Nachtrag 08.12.)         | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NO_DEVICE_DICTATION,
   deviceDictationText,
-  deviceSpeechFallsBack,
+  deviceSpeechSwitchedOff,
   endDeviceRound,
   hearDevicePhrases,
   type RecognitionPhrase,
@@ -100,15 +100,15 @@ describe('endDeviceRound', () => {
   });
 });
 
-describe('deviceSpeechFallsBack', () => {
-  it('AC-009: "not available" errors fall back to Azure', () => {
-    expect(deviceSpeechFallsBack('service-not-allowed')).toBe(true);
-    expect(deviceSpeechFallsBack('language-not-supported')).toBe(true);
+describe('deviceSpeechSwitchedOff', () => {
+  it('AC-009: "not available" errors mean dictation is switched off on this device', () => {
+    expect(deviceSpeechSwitchedOff('service-not-allowed')).toBe(true);
+    expect(deviceSpeechSwitchedOff('language-not-supported')).toBe(true);
   });
 
   it('AC-010: a refused microphone and other errors do not', () => {
     for (const error of ['not-allowed', 'audio-capture', 'network', 'no-speech', 'aborted']) {
-      expect(deviceSpeechFallsBack(error)).toBe(false);
+      expect(deviceSpeechSwitchedOff(error)).toBe(false);
     }
   });
 });

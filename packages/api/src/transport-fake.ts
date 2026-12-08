@@ -58,7 +58,6 @@ import {
   type RecipeDraftReply,
   type RecipeDraftRequest,
   type ResolveMapsLinkReply,
-  type SpeechTokenReply,
   type PullRequest,
   type Row,
   type SmallRow,
@@ -158,7 +157,6 @@ type RpcName =
   | 'set_recipe_cover'
   | 'ai-assistant'
   | 'ai-search'
-  | 'speech-token'
   | 'ai-recipe-draft'
   | 'ai-image'
   | 'web-search'
@@ -173,7 +171,6 @@ type RpcName =
 export interface FakeAi {
   assistant?: (request: AssistantRequest) => AssistantReply;
   search?: (request: AiSearchRequest) => AiSearchResult;
-  speechToken?: () => SpeechTokenReply;
   recipeDraft?: (request: RecipeDraftRequest) => RecipeDraftReply;
   image?: (request: AiImageRequest) => AiImageReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
@@ -4178,11 +4175,6 @@ export function createFakeServer(): FakeServer {
         run(userId, 'ai-search', () => {
           if (!ai.search) throw aiUnavailable();
           return ai.search(request);
-        }),
-      speechToken: () =>
-        run(userId, 'speech-token', () => {
-          if (!ai.speechToken) throw aiUnavailable();
-          return ai.speechToken();
         }),
       // Spec 0040: membership is checked like fetch-image; nothing is stored.
       aiRecipeDraft: (request) =>

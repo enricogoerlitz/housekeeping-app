@@ -32,3 +32,7 @@ export const MIC_DENIED_MESSAGE =
   'auf dem iPhone unter Einstellungen › Apps › Safari › Mikrofon, am Computer über das Symbol ' +
   'neben der Adresse. Tippen geht weiter.';
 export const NO_MIC_MESSAGE = 'Kein Mikrofon gefunden';
+// Spec 0105, Nachtrag 08.12.2026, REQ-003: Siri and dictation off, or no German on the device.
+export const DICTATION_OFF_MESSAGE = 'Spracheingabe ist auf diesem Gerät ausgeschaltet';
+// Only where the microphone shows although the browser has no recognition (it is hidden there).
+export const NO_DICTATION_MESSAGE = 'Spracheingabe gibt es in diesem Browser nicht';

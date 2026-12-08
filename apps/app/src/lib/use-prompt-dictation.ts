@@ -24,6 +24,8 @@ type Selection = { start: number; end: number };
 type Finished = Promise<{ text: string; outcome: DictationOutcome } | undefined>;
 
 export interface PromptDictation {
+  /** This device can dictate; without it the field shows no microphone (spec 0105, Nachtrag). */
+  available: boolean;
   status: DictationStatus;
   /**
    * Listening or finishing: the field shows `shown`. It stays editable; its changes go through
@@ -185,6 +187,7 @@ export function usePromptDictation(options: {
   );
 
   return {
+    available: dictation.available,
     status: dictation.status,
     hearing,
     pending: dictation.status !== 'idle' || waiting,

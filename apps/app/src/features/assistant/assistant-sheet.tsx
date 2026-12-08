@@ -183,15 +183,17 @@ function AssistantDialog(props: { initialContext: AssistantContext; onClose: () 
         onSubmitEditing={dictation.send}
         testID="assistant-input"
         left={
-          <IconButton
-            icon="mic"
-            label={listening ? 'Aufnahme beenden' : 'Sprechen'}
-            size={36}
-            variant={listening ? 'filled' : 'plain'}
-            disabled={busy || dictation.status === 'starting' || dictation.status === 'stopping'}
-            onPress={dictation.toggle}
-            testID="assistant-mic"
-          />
+          dictation.available ? (
+            <IconButton
+              icon="mic"
+              label={listening ? 'Aufnahme beenden' : 'Sprechen'}
+              size={36}
+              variant={listening ? 'filled' : 'plain'}
+              disabled={busy || dictation.status === 'starting' || dictation.status === 'stopping'}
+              onPress={dictation.toggle}
+              testID="assistant-mic"
+            />
+          ) : undefined
         }
         right={
           <IconButton

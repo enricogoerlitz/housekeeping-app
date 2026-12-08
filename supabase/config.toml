@@ -430,9 +430,6 @@ deno_version = 2
 FOUNDRY_API_KEY = "env(FOUNDRY_API_KEY)"
 FOUNDRY_OPENAI_BASE_URL = "env(FOUNDRY_OPENAI_BASE_URL)"
 FOUNDRY_LLM_DEPLOYMENT = "env(FOUNDRY_LLM_DEPLOYMENT)"
-FOUNDRY_SPEECH_REGION = "env(FOUNDRY_SPEECH_REGION)"
-FOUNDRY_STT_LANGUAGE = "env(FOUNDRY_STT_LANGUAGE)"
-FOUNDRY_STT_MODEL = "env(FOUNDRY_STT_MODEL)"
 # ai-image (spec 0040, ADR-0016): the FLUX.2-pro deployment of the same Foundry resource.
 FOUNDRY_IMAGE_DEPLOYMENT = "env(FOUNDRY_IMAGE_DEPLOYMENT)"
 # web-search (spec 0049): Serper.dev first, the Brave Search API as fallback.
@@ -457,10 +454,6 @@ verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.ai-search]
-verify_jwt = false
-import_map = "./functions/deno.json"
-
-[functions.speech-token]
 verify_jwt = false
 import_map = "./functions/deno.json"
 

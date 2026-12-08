@@ -1,10 +1,11 @@
 // Dictation through the device's own speech recognition (spec 0105, ADR-0009 Nachtrag
 // 08.12.2026): the Web Speech API — Apple's dictation in Safari on iPhone and Mac, Chrome's own
-// recognition there. Azure Speech (speech.web.ts) is the fallback where it is not available.
+// recognition there. It is the only way to dictate; where a browser has none, the microphone is
+// not offered (spec 0105, Nachtrag 08.12.2026).
 import {
   NO_DEVICE_DICTATION,
   deviceDictationText,
-  deviceSpeechFallsBack,
+  deviceSpeechSwitchedOff,
   endDeviceRound,
   hearDevicePhrases,
   type RecognitionPhrase,
@@ -12,7 +13,9 @@ import {
 import { OfflineError } from '@housekeeping/api';
 
 import {
+  DICTATION_OFF_MESSAGE,
   MIC_DENIED_MESSAGE,
+  NO_DICTATION_MESSAGE,
   NO_MIC_MESSAGE,
   SPEECH_FAILED_MESSAGE,
   SpeechError,
@@ -44,16 +47,6 @@ export interface DeviceRecognition {
 
 export type DeviceRecognitionConstructor = new () => DeviceRecognition;
 
-export type SpeechEngine = 'device' | 'azure';
-
-/** The device's recognition is not available here; dictate through Azure instead (REQ-003). */
-class DeviceSpeechUnavailable extends Error {
-  constructor(reason: string) {
-    super(reason);
-    this.name = 'DeviceSpeechUnavailable';
-  }
-}
-
 /** Rounds in a row that ended without opening the microphone before the dictation gives up. */
 const MAX_ROUNDS_WITHOUT_AUDIO = 3;
 
@@ -68,7 +61,13 @@ export function deviceRecognition(
   return named.SpeechRecognition ?? named.webkitSpeechRecognition;
 }
 
+/** Whether this browser can dictate at all; without it the microphone is hidden. */
+export function speechAvailable(scope: object = globalThis): boolean {
+  return deviceRecognition(scope) !== undefined;
+}
+
 function errorFor(code: string): Error {
+  if (deviceSpeechSwitchedOff(code)) return new SpeechError(DICTATION_OFF_MESSAGE);
   if (code === 'not-allowed') return new SpeechError(MIC_DENIED_MESSAGE);
   if (code === 'audio-capture') return new SpeechError(NO_MIC_MESSAGE);
   if (code === 'network' && globalThis.navigator?.onLine === false) return new OfflineError();
@@ -86,12 +85,13 @@ function phrasesOf(results: DeviceResultList): RecognitionPhrase[] {
  * Listens through the device. Resolves once the microphone is open (`audiostart`, spec 0075,
  * REQ-022). The device ends a round after a pause (Safari) or silence (Chrome, `no-speech`); while
  * the person has not stopped, the next round starts at once and the text carries over (REQ-002).
- * Rejects with DeviceSpeechUnavailable when the device reports it cannot recognise here.
+ * Rejects with a SpeechError (German message) when it cannot start.
  */
-function startDeviceSpeech(
-  Recognition: DeviceRecognitionConstructor,
+export function startDeviceSpeech(
+  Recognition: DeviceRecognitionConstructor | undefined,
   handlers: SpeechHandlers,
 ): Promise<SpeechSession> {
+  if (!Recognition) return Promise.reject(new SpeechError(NO_DICTATION_MESSAGE));
   const recognition = new Recognition();
   recognition.lang = 'de-DE';
   recognition.continuous = true;
@@ -151,10 +151,6 @@ function startDeviceSpeech(
       // `no-speech` only ends the round (restarted below); `aborted` is our own cancel.
       if (error === 'no-speech' || error === 'aborted') return;
       if (phase === 'closed' || phase === 'stopping') return;
-      if (phase === 'starting' && deviceSpeechFallsBack(error)) {
-        breakOff(new DeviceSpeechUnavailable(error));
-        return;
-      }
       breakOff(errorFor(error));
     };
     recognition.onend = () => {
@@ -162,33 +158,29 @@ function startDeviceSpeech(
       const ended = endDeviceRound(dictation);
       dictation = ended.dictation;
       if (phase === 'closed') return;
-      // Ended before the microphone opened and without a reason (the installed iPhone app may do
-      // that): Azure takes over (REQ-003).
-      if (phase === 'starting') {
-        breakOff(new DeviceSpeechUnavailable('ended'));
-        return;
+      if (phase !== 'starting') {
+        handlers.onTranscript(text());
+        if (ended.stopWord && phase === 'listening') handlers.onStopWord?.();
       }
-      handlers.onTranscript(text());
-      if (ended.stopWord && phase === 'listening') handlers.onStopWord?.();
       // A stop or cancel (also from the stop word just now) finishes with this round.
-      if (phase !== 'listening') {
+      if (phase !== 'listening' && phase !== 'starting') {
         phase = 'closed';
         finishStop?.(text());
         return;
       }
+      // Also a first round that ended before the microphone opened (the installed iPhone app may
+      // do that) is simply started again.
       roundsWithoutAudio = heardAudio ? 0 : roundsWithoutAudio + 1;
       heardAudio = false;
       if (roundsWithoutAudio >= MAX_ROUNDS_WITHOUT_AUDIO) {
-        phase = 'closed';
-        handlers.onError(SPEECH_FAILED_MESSAGE);
+        breakOff(new SpeechError(SPEECH_FAILED_MESSAGE));
         return;
       }
       try {
         recognition.start();
         roundRunning = true;
       } catch {
-        phase = 'closed';
-        handlers.onError(SPEECH_FAILED_MESSAGE);
+        breakOff(new SpeechError(SPEECH_FAILED_MESSAGE));
       }
     };
 
@@ -197,29 +189,7 @@ function startDeviceSpeech(
       roundRunning = true;
     } catch {
       phase = 'closed';
-      reject(new DeviceSpeechUnavailable('start'));
+      reject(new SpeechError(SPEECH_FAILED_MESSAGE));
     }
   });
-}
-
-/**
- * The device's recognition where the browser has one, Azure otherwise or when the device reports
- * it is not available here (spec 0105, REQ-001, REQ-003). `onEngine` names the one that runs.
- */
-export async function startSpeechWithFallback(
-  Recognition: DeviceRecognitionConstructor | undefined,
-  handlers: SpeechHandlers,
-  startAzure: (handlers: SpeechHandlers) => Promise<SpeechSession>,
-  onEngine: (engine: SpeechEngine) => void,
-): Promise<SpeechSession> {
-  if (Recognition) {
-    onEngine('device');
-    try {
-      return await startDeviceSpeech(Recognition, handlers);
-    } catch (error) {
-      if (!(error instanceof DeviceSpeechUnavailable)) throw error;
-    }
-  }
-  onEngine('azure');
-  return startAzure(handlers);
 }
