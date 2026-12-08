@@ -47,6 +47,7 @@ export * from './activities';
 export * from './activity-kinds';
 export * from './activity-series';
 export * from './dictation';
+export * from './dictation-device';
 export * from './prompt-send';
 export * from './sync-delta';
 export * from './sync-overlay';

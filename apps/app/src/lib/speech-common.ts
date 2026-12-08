@@ -25,3 +25,10 @@ export class SpeechError extends Error {
 }
 
 export const SPEECH_FAILED_MESSAGE = 'Die Spracheingabe hat gerade nicht geklappt';
+
+// Spec 0040, AC-009: says where the switch is; typing goes on meanwhile.
+export const MIC_DENIED_MESSAGE =
+  'Ohne Freigabe fürs Mikrofon geht die Spracheingabe nicht. Erlaube sie in den Einstellungen – ' +
+  'auf dem iPhone unter Einstellungen › Apps › Safari › Mikrofon, am Computer über das Symbol ' +
+  'neben der Adresse. Tippen geht weiter.';
+export const NO_MIC_MESSAGE = 'Kein Mikrofon gefunden';

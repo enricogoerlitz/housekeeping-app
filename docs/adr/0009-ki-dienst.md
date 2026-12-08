@@ -108,3 +108,14 @@ die nächste in der EU ist `swedencentral`. Der Code bleibt derselbe.
 
 Beim Test brachen Verbindungen zu Azure gelegentlich schon beim TLS-Aufbau ab (`ECONNRESET`).
 KI-Aufrufe bekommen deshalb Wiederholungsversuche mit Backoff, wie alle Netzaufrufe.
+
+## Nachtrag 2026-12-08 — Spracherkennung des Geräts zuerst
+
+Enrico entschied (Spec 0105, Option A): Im Browser hört das Mikrofon zuerst über die
+Spracherkennung des Geräts (Web Speech API, `SpeechRecognition` / `webkitSpeechRecognition`; Safari
+auf iPhone und Mac nutzt das Apple-Diktat, Chrome seine eigene). Azure Speech mit dem Kurz-Token aus
+`speech-token` bleibt der **Rückfall**, wenn die API fehlt (z. B. Firefox) oder beim Start meldet,
+dass sie nicht verfügbar ist (`service-not-allowed`, `language-not-supported`). Ein verweigertes
+Mikrofon ist kein Rückfall. Der Weg über das Gerät braucht keinen Schlüssel, kein Token und kein
+`connect-src`. Azure Speech wird entfernt, sobald Enrico den Weg über das Gerät auf iPhone
+(Home-Bildschirm) und Mac bestätigt hat – mit einem eigenen Nachtrag.

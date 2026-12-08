@@ -31,8 +31,9 @@ export interface Dictation {
 }
 
 /**
- * Dictation (web): microphone → Azure Speech, interim transcript shown live. `onStopWord` runs
- * when the person says „Ende“ on its own (spec 0040, decision 7), e.g. to finish like a second tap.
+ * Dictation (web): microphone → the device's recognition, Azure Speech as fallback (spec 0105);
+ * interim transcript shown live. `onStopWord` runs when the person says „Ende“ on its own (spec
+ * 0040, decision 7), e.g. to finish like a second tap.
  */
 export function useDictation(options?: { onStopWord?: () => void }): Dictation {
   const [status, setStatus] = useState<DictationStatus>('idle');

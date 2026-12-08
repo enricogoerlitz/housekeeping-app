@@ -733,6 +733,9 @@ export async function routeUrl(page: Page, button: string): Promise<string> {
  *
  * Spec 0068, Nachtrag 04.12.2026: `hear` sends further interim words of the same phrase while
  * listening, e.g. after the person typed into the field.
+ *
+ * Spec 0105: the app prefers the browser's own speech recognition, which Chromium has; it is
+ * removed here so these tests keep exercising the Azure path (`fakeDeviceSpeech` fakes the other).
  */
 export async function fakeSpeech(
   page: Page,
@@ -741,6 +744,8 @@ export async function fakeSpeech(
 ): Promise<{ hear: (words: string) => void }> {
   let hearing: ((words: string) => void) | undefined;
   await page.context().grantPermissions(['microphone']);
+  await page.addInitScript(withoutDeviceSpeech);
+  await page.evaluate(withoutDeviceSpeech).catch(() => undefined);
   await page.routeWebSocket(/\.stt\.speech\.microsoft\.com\//, (ws) => {
     let requestId = '';
     let listening = false;
@@ -789,6 +794,118 @@ export async function fakeSpeech(
       if (!hearing) throw new Error('fakeSpeech: the microphone is not connected yet');
       hearing(words);
     },
+  };
+}
+
+/** Runs in the page: takes the browser's own speech recognition away (spec 0105). */
+function withoutDeviceSpeech(): void {
+  const scope = window as unknown as Record<string, unknown>;
+  for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) {
+    delete scope[name];
+    if (scope[name]) scope[name] = undefined;
+  }
+}
+
+interface DeviceSpeechControl {
+  starts(): number;
+  say(transcript: string, isFinal: boolean): void;
+  pause(): void;
+}
+
+/** Runs in the page: a fake `webkitSpeechRecognition` the test speaks into (spec 0105). */
+function installDeviceSpeech(startError: string | null): void {
+  type Phrase = { transcript: string; isFinal: boolean };
+  type Handler = ((event?: unknown) => void) | null;
+  const state: { current: FakeRecognition | null; starts: number; results: Phrase[] } = {
+    current: null,
+    starts: 0,
+    results: [],
+  };
+  class FakeRecognition {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+    onaudiostart: Handler = null;
+    onresult: Handler = null;
+    onerror: Handler = null;
+    onend: Handler = null;
+    start() {
+      state.current = this;
+      state.starts += 1;
+      state.results = [];
+      setTimeout(() => {
+        if (startError === null) {
+          this.onaudiostart?.();
+          return;
+        }
+        this.onerror?.({ error: startError });
+        this.onend?.();
+      }, 50);
+    }
+    stop() {
+      setTimeout(() => this.onend?.(), 50);
+    }
+    abort() {
+      setTimeout(() => {
+        this.onerror?.({ error: 'aborted' });
+        this.onend?.();
+      }, 0);
+    }
+  }
+  const scope = window as unknown as Record<string, unknown>;
+  delete scope.SpeechRecognition;
+  if (scope.SpeechRecognition) scope.SpeechRecognition = undefined;
+  scope.webkitSpeechRecognition = FakeRecognition;
+  const control: DeviceSpeechControl = {
+    starts: () => state.starts,
+    // Like the real list: the interim result is replaced, final ones stay, all of them every time.
+    say: (transcript, isFinal) => {
+      if (state.results.at(-1)?.isFinal === false) state.results.pop();
+      state.results.push({ transcript, isFinal });
+      const results = state.results.map((phrase) =>
+        Object.assign([{ transcript: phrase.transcript }], { isFinal: phrase.isFinal }),
+      );
+      state.current?.onresult?.({ resultIndex: 0, results });
+    },
+    // Safari ends a round after a pause by itself.
+    pause: () => state.current?.onend?.(),
+  };
+  scope.__deviceSpeech = control;
+}
+
+/**
+ * Fakes the device's own speech recognition (spec 0105): `say` sends words (interim unless
+ * `final`), `pause` ends the round as Safari does after a pause, `starts` counts the rounds.
+ * `startError` makes every start fail with that Web Speech error (e.g. "service-not-allowed").
+ * Registered after `fakeSpeech`, it puts the fake back that `fakeSpeech` removed.
+ */
+export async function fakeDeviceSpeech(
+  page: Page,
+  options: { startError?: string } = {},
+): Promise<{
+  say: (words: string, final?: boolean) => Promise<void>;
+  pause: () => Promise<void>;
+  starts: () => Promise<number>;
+}> {
+  await page.addInitScript(installDeviceSpeech, options.startError ?? null);
+  return {
+    say: (words, final = false) =>
+      page.evaluate(
+        ({ words, final }) =>
+          (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.say(
+            words,
+            final,
+          ),
+        { words, final },
+      ),
+    pause: () =>
+      page.evaluate(() =>
+        (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.pause(),
+      ),
+    starts: () =>
+      page.evaluate(() =>
+        (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.starts(),
+      ),
   };
 }
 
