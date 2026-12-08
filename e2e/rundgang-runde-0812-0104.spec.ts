@@ -174,3 +174,51 @@ test('Enrico 08.12.: on the phone the filter words under the search stand above 
   });
   expect(covered).toBe(false);
 });
+
+test('Enrico 08.12.: on the phone a finger scrolls the filter words, not the page', async ({
+  page,
+}) => {
+  await open(page, '/erleben');
+  await tid(page, 'recipe-search').fill('schlagwort:');
+  const list = tid(page, 'filter-words-scroll');
+  await expect(tid(page, 'filter-words-0')).toBeVisible();
+  const sizes = await list.evaluate((node) => {
+    const scroller = node.scrollHeight > node.clientHeight ? node : node.firstElementChild;
+    return { scroll: scroller?.scrollHeight ?? 0, client: scroller?.clientHeight ?? 0 };
+  });
+  expect(sizes.scroll).toBeGreaterThan(sizes.client);
+  const box = await list.boundingBox();
+  if (!box) throw new Error('list');
+  const pageTop = () =>
+    tid(page, 'filter-words').evaluate(() => {
+      const areas = [...document.querySelectorAll('*')].filter(
+        (node) =>
+          node instanceof HTMLElement &&
+          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) &&
+          node.scrollHeight > node.clientHeight + 200,
+      );
+      return areas.map((node) => (node as HTMLElement).scrollTop).join(',');
+    });
+  const before = await pageTop();
+  const cdp = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  const from = box.y + box.height - 20;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+  for (let step = 1; step <= 10; step += 1) {
+    await page.waitForTimeout(16);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: from - step * 12 }],
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(300);
+  const listTop = await list.evaluate((node) =>
+    node.scrollHeight > node.clientHeight
+      ? node.scrollTop
+      : (node.firstElementChild?.scrollTop ?? 0),
+  );
+  expect(listTop).toBeGreaterThan(0);
+  expect(await pageTop()).toBe(before);
+});
