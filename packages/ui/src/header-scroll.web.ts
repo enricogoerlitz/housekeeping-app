@@ -114,6 +114,21 @@ function startGlide(page: HTMLElement, velocity: number) {
 }
 
 /**
+ * Whether `target` lies in something inside `source` that scrolls up and down by itself, like the
+ * filter words under the search (Enrico, 08.12.): there finger and wheel stay with it.
+ */
+function inOwnScroller(target: EventTarget | null, source: HTMLElement): boolean {
+  for (let node = target instanceof Element ? target : null; node && node !== source;) {
+    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight) {
+      const { overflowY } = getComputedStyle(node);
+      if (overflowY === 'auto' || overflowY === 'scroll') return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
+/**
  * Hands vertical drags and the wheel on `source` to its page's scroll area; returns the detach.
  *
  * @public Metro resolves the import of the native twin to this file on the web.
@@ -132,7 +147,7 @@ export function forwardHeaderScroll(source: HTMLElement, pull?: HeaderPull): () 
   const onStart = (event: TouchEvent) => {
     draggedAt = undefined;
     const point = event.touches[0];
-    if (!point || event.touches.length > 1) {
+    if (!point || event.touches.length > 1 || inOwnScroller(event.target, source)) {
       start = undefined;
       return;
     }
@@ -192,6 +207,7 @@ export function forwardHeaderScroll(source: HTMLElement, pull?: HeaderPull): () 
   };
   const onWheel = (event: WheelEvent) => {
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    if (inOwnScroller(event.target, source)) return;
     const target = pageScroller(source);
     if (!target) return;
     event.preventDefault();
