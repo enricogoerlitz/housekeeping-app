@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { fakeAgent } from './agent-fake';
-import { expect, fakeSpeech, only, open, test, tid } from './helpers';
+import { expect, fakeDeviceSpeech, only, open, test, tid } from './helpers';
 
 // Spec 0075, Nachtrag 04.12.2026 (REQ-022): "+" keeps the focus as it is, and the field of the
 // agent shows by a ring when the microphone really listens. The keyboard's own movement and iOS's
@@ -92,13 +92,10 @@ test('AC-068: "+" without the cursor in the field never puts it there', async ({
 test('AC-070, AC-071: the ring comes when the microphone really listens and goes with it', async ({
   page,
 }) => {
-  await fakeSpeech(page, 'Zwei Rezepte mit Linsen');
-  // The token of the Speech service waits: the microphone is still starting.
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/functions/v1/speech-token', async (route) => {
-    await gate;
-    await route.fallback();
+  // The device's recognition waits with the microphone: the dictation is still starting.
+  const speech = await fakeDeviceSpeech(page, {
+    holdAudio: true,
+    transcript: 'Zwei Rezepte mit Linsen',
   });
   const input = await openAgent(page);
   const calm = await ring(input);
@@ -106,7 +103,7 @@ test('AC-070, AC-071: the ring comes when the microphone really listens and goes
   await tid(page, 'agent-input-mic').tap();
   await expect(tid(page, 'agent-input-mic')).toHaveAttribute('aria-disabled', 'true');
   expect(await ring(input)).not.toBe(LISTENING);
-  release();
+  await speech.audio();
   await expect(tid(page, 'agent-input-mic')).toHaveAccessibleName('Diktat beenden');
   await expect.poll(() => ring(input)).toBe(LISTENING);
   await tid(page, 'agent-input-mic').tap();

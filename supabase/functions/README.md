@@ -8,7 +8,6 @@ under Node.
 | ------------------- | -------------------------- | ---------------------------------------------------- |
 | `ai-assistant`      | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
 | `ai-search`         | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
-| `speech-token`      | empty body                 | Azure STS `issueToken` (short token)                 |
 | `resolve-maps-link` | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
 | `fetch-image`       | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
 | `ai-recipe-draft`   | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
@@ -22,8 +21,8 @@ under Node.
 Every function: CORS allowlist → POST only → JWT verified with `auth.getClaims()` and
 `role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft` and
 `ai-image`; more is 413 `payload_too_large`) and zod contract → work. There
-is no daily limit (spec 0075, REQ-019); `speech-token` and every function that names a household ask
-for membership first (403; a visible household row is not enough, an invited person sees it too).
+is no daily limit (spec 0075, REQ-019); every function that names a household asks for membership
+first (403; a visible household row is not enough, an invited person sees it too).
 Azure's 429 is 429 `ai_overloaded`. Errors are `{ "error": code }`
 (`ErrorReplySchema` in `packages/core/src/ai-contract.ts`). No service-role key is used (except by `media-sweep`, below);
 all database reads run under the caller's RLS.
@@ -198,7 +197,6 @@ Read by the functions (names only; values live in `.env`, never in the app):
   step of `ai-image`).
 - `FOUNDRY_IMAGE_DEPLOYMENT` — the FLUX.2-pro deployment (`ai-image`); the resource is the first
   label of `FOUNDRY_OPENAI_BASE_URL`'s host, the key `FOUNDRY_API_KEY`.
-- `FOUNDRY_SPEECH_REGION`, `FOUNDRY_STT_LANGUAGE`, `FOUNDRY_STT_MODEL` (optional) — speech token.
 - `FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_HOUSEHOLD_AGENT`, `FOUNDRY_HOUSEHOLD_AGENT_VERSION` — the KI-Agent
   (`ai-agent`, spec 0066); with `FOUNDRY_API_KEY` and, for the cards, `SERPER_API_KEY`.
 - `ALLOWED_ORIGINS` — comma-separated browser origins, e.g. `http://localhost:8081`.
@@ -217,7 +215,7 @@ The local stack serves the functions itself; there is no separate `functions ser
 ```sh
 set -a; . ./.env; set +a          # loads the values into this shell only; never print them
 pnpm exec supabase start          # or: supabase stop, then start, after changing config.toml
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:54321/functions/v1/speech-token
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:54321/functions/v1/ai-search
 # → 401 (no JWT): the function is up
 ```
 
@@ -230,8 +228,7 @@ Functions: `http://127.0.0.1:54321/functions/v1/<name>`. Code changes hot-reload
 `FOUNDRY_*` as `env(...)`, resolved from the shell when the stack starts (hence the `set -a`
 line), and `ALLOWED_ORIGINS` as a plain, non-secret list
 (`http://localhost:8081,http://127.0.0.1:8081,http://127.0.0.1:8790`). Verified: the edge
-container receives the five set `FOUNDRY_*` values; an empty variable (`FOUNDRY_STT_MODEL`) is
-left out, which the code treats as "no model". Other `.env` entries (`GOOGLE_CLIENT_SECRET`, …)
+container receives the set `FOUNDRY_*` values; an empty variable is left out. Other `.env` entries (`GOOGLE_CLIENT_SECRET`, …)
 do not reach the functions. Always start the stack from a shell with `.env` loaded; a missing
 value makes the function answer `500 internal` and log the variable name.
 
@@ -263,13 +260,12 @@ set -a; . ./.env; set +a; node scripts/edge-smoke.mjs
 ```
 
 Checks: anon key and missing JWT → 401 for all functions; preflight and POST from
-`http://localhost:8081` pass, POST from a foreign origin → 403; `speech-token` → 200 with a
-contract reply and without the API key in it; `resolve-maps-link` with a long Google URL → 200,
+`http://localhost:8081` pass, POST from a foreign origin → 403; `resolve-maps-link` with a long Google URL → 200,
 with `https://evil.example/` → 422; `ai-search` and `ai-assistant` → 200 with replies that pass
 the contract schemas (`packages/core/src/ai-contract.ts`); a household the caller cannot see →
 400, `ai-search` 403.
 
-Cost per run: two Foundry LLM calls and one Azure speech token. Output: status codes, reply keys
+Cost per run: two Foundry LLM calls. Output: status codes, reply keys
 and timings only — never tokens or keys.
 
 ## Deploying (later, operations spec)

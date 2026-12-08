@@ -4,8 +4,7 @@
 //    inline script fails the build too, unless its hash is on INLINE_SCRIPT_ALLOWLIST.
 // 2. Service worker dist/sw.js with the precache list (workbox-build injectManifest) and the
 //    external registration script dist/register-sw.js (no inline script, so no CSP hash needed).
-// 3. The Speech SDK's audio worklet as a same-origin file (it would otherwise use a blob: URL).
-// 4. dist/version.json (spec 0014): the version from EXPO_PUBLIC_APP_VERSION (release `JJJJ.M.N`,
+// 3. dist/version.json (spec 0014): the version from EXPO_PUBLIC_APP_VERSION (release `JJJJ.M.N`,
 //    `vorschau` in the preview, `dev` when unset) and the commit from GITHUB_SHA (`local` when
 //    unset). The app fetches it to notice a new release, so it is never precached (AC-023);
 //    staticwebapp.config.json (from public/) is not precached either: Static Web Apps reads it
@@ -15,8 +14,7 @@
 //
 // Usage: node scripts/finish-web-export.mjs [distDir]
 import { createHash } from 'node:crypto';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -89,9 +87,6 @@ function contentSecurityPolicy(html) {
       // page can create or read its blob: URLs, so this reaches no other host.
       'blob:',
       ...supabaseOrigins(),
-      'https://*.stt.speech.microsoft.com',
-      'wss://*.stt.speech.microsoft.com',
-      'https://*.api.cognitive.microsoft.com',
     ],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
@@ -172,9 +167,6 @@ const { count, size, warnings } = await injectManifest({
     'metadata.json',
     'version.json',
     'staticwebapp.config.json',
-    // Needed only for dictation, which needs the network anyway.
-    '_expo/static/js/web/microsoft.cognitiveservices.speech-*.js',
-    'speech-processor.js',
   ],
   // The common bundle is several MB; without it the app cannot start offline.
   maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
@@ -183,15 +175,6 @@ const { count, size, warnings } = await injectManifest({
   dontCacheBustURLsMatching: /[.-][0-9a-f]{32}[.@]/,
 });
 for (const warning of warnings) console.warn(`finish-web-export: ${warning}`);
-
-// ---------- 3. Audio worklet of the Speech SDK ----------
-
-const require = createRequire(import.meta.url);
-const sdkDir = path.dirname(require.resolve('microsoft-cognitiveservices-speech-sdk/package.json'));
-copyFileSync(
-  path.join(sdkDir, 'distrib/lib/src/common.browser/speech-processor.js'),
-  path.join(dist, 'speech-processor.js'),
-);
 
 console.log(
   `finish-web-export: CSP set, sw.js precaches ${count} files (${(size / 1024 / 1024).toFixed(1)} MB).`,

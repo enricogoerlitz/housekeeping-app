@@ -162,12 +162,6 @@ test('AC-028: dictation gives three proposal rows; the Foundry key is nowhere in
   page,
 }) => {
   needsAi();
-  const tokens: unknown[] = [];
-  page.on('response', async (response) => {
-    if (response.url().endsWith('/functions/v1/speech-token') && response.ok()) {
-      tokens.push(await response.json());
-    }
-  });
   await fakeSpeech(page, 'Milch, sechs Eier und Brot.');
   await open(page, '/liste');
   await tid(page, 'dictate').click();
@@ -182,12 +176,6 @@ test('AC-028: dictation gives three proposal rows; the Foundry key is nowhere in
   await expect(tid(page, 'ghost-2')).toContainText('Brot');
   await tid(page, 'ghost-discard-all').click();
   await expect(ghosts).toHaveCount(0);
-
-  // Only a short-lived token reached the browser.
-  expect(tokens).toHaveLength(1);
-  expect(Object.keys(tokens[0] as object).sort()).toEqual(
-    ['expiresAt', 'language', 'region', 'token'].sort(),
-  );
 
   // Bundle scan: neither the Foundry key nor a service key is part of the web build. The key is
   // compared in-process and never printed.

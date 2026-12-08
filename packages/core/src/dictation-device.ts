@@ -116,10 +116,10 @@ export function deviceDictationText(dictation: DeviceDictation): string {
 }
 
 /**
- * The device's recognition is not available here (Siri and dictation off, language missing): the
- * app dictates through Azure Speech instead (spec 0105, REQ-003). A refused microphone is not one
- * of them — Azure would need the same permission.
+ * The device's recognition is switched off or cannot recognise German here (Siri and dictation
+ * off, language missing; spec 0105, Nachtrag 08.12.2026, REQ-003). A refused microphone is not one
+ * of them: it has its own message (REQ-004).
  */
-export function deviceSpeechFallsBack(error: string): boolean {
+export function deviceSpeechSwitchedOff(error: string): boolean {
   return error === 'service-not-allowed' || error === 'language-not-supported';
 }

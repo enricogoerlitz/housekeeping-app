@@ -5,8 +5,8 @@
 //
 // Creates a test account and household with scripts/edge-smoke-fixture.sql (psql as postgres via
 // `docker exec` into the db container), signs in with password, calls every function and removes
-// the fixture again. Makes two real Foundry LLM calls and one speech-token call. Prints status codes, reply keys and
-// timings only — never tokens or keys.
+// the fixture again. Makes two real Foundry LLM calls. Prints status codes, reply keys and timings
+// only — never tokens or keys.
 //
 // Optional env: SUPABASE_URL (default: API URL of `supabase status`), ANON_KEY (default: the
 // legacy anon key of `supabase status`), DB_CONTAINER (default supabase_db_housekeeping-app).
@@ -14,11 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import {
-  AiSearchResultSchema,
-  AssistantReplySchema,
-  SpeechTokenReplySchema,
-} from '../packages/core/src/ai-contract.ts';
+import { AiSearchResultSchema, AssistantReplySchema } from '../packages/core/src/ai-contract.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fixture = readFileSync(new URL('edge-smoke-fixture.sql', import.meta.url), 'utf8');
@@ -123,7 +119,6 @@ try {
   const recipeId = recipes?.[0]?.id;
 
   const bodies = {
-    'speech-token': {},
     'resolve-maps-link': {
       url: 'https://www.google.com/maps/place/Trattoria+Da+Enzo/@50.9271,6.9580,17z',
     },
@@ -140,8 +135,8 @@ try {
     const anon = await call(name, anonKey, body);
     check(`${name}: anon key → 401`, anon.status === 401, anon.detail);
   }
-  const noAuth = await fetch(`${base}/functions/v1/speech-token`, { method: 'POST' });
-  check('speech-token: no Authorization → 401', noAuth.status === 401, `HTTP ${noAuth.status}`);
+  const noAuth = await fetch(`${base}/functions/v1/ai-search`, { method: 'POST' });
+  check('ai-search: no Authorization → 401', noAuth.status === 401, `HTTP ${noAuth.status}`);
 
   // CORS. Locally Kong's cors plugin answers every preflight itself (allow-origin *), so the
   // functions' own preflight handling is covered by the unit tests only. The functions' origin
@@ -169,16 +164,6 @@ try {
   check('POST from https://evil.example → 403', fromEvil.status === 403, fromEvil.detail);
 
   // Signed in.
-  const speech = await call('speech-token', jwt, bodies['speech-token']);
-  const foundryKey = process.env.FOUNDRY_API_KEY;
-  check(
-    'speech-token: user JWT → 200, contract reply, no API key in it',
-    speech.status === 200 &&
-      SpeechTokenReplySchema.safeParse(speech.json).success &&
-      (!foundryKey || !speech.text.includes(foundryKey)),
-    speech.detail,
-  );
-
   const place = await call('resolve-maps-link', jwt, bodies['resolve-maps-link']);
   check(
     'resolve-maps-link: long Google URL → 200 with name and location',

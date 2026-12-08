@@ -1,11 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { fakeAgent } from './agent-fake';
-import { expect, fakeDeviceSpeech, fakeSpeech, only, open, test, tid } from './helpers';
+import { expect, fakeDeviceSpeech, only, open, test, tid } from './helpers';
 
 // Spec 0105 — the microphone hears through the device's own speech recognition (Web Speech API;
-// Apple's dictation on the iPhone). The recognition is faked in the page (helpers.ts
-// `fakeDeviceSpeech`); the real one on iPhone and Mac is checked by Enrico (see the spec).
+// Apple's dictation on the iPhone), since the Nachtrag 08.12.2026 only through it. The
+// recognition is faked in the page (helpers.ts `fakeDeviceSpeech`); the real one on iPhone and Mac
+// was checked by Enrico (see the spec).
 
 only('phone');
 test.use({
@@ -23,31 +24,17 @@ async function openAgent(page: Page): Promise<Locator> {
   return input;
 }
 
-/** Requests for the Azure speech token from now on. */
-function speechTokens(page: Page): string[] {
-  const seen: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/functions/v1/speech-token')) seen.push(request.url());
-  });
-  return seen;
-}
-
-test('AC-001, AC-002: the agent hears through the device, live, without the speech token', async ({
-  page,
-}) => {
-  const tokens = speechTokens(page);
+test('AC-001, AC-002: the agent hears through the device, live', async ({ page }) => {
   const speech = await fakeDeviceSpeech(page);
   const input = await openAgent(page);
   await tid(page, 'agent-input-mic').tap();
   await expect(tid(page, 'agent-input-mic')).toHaveAccessibleName('Diktat beenden');
-  await expect(page.locator('html')).toHaveAttribute('data-speech-engine', 'device');
   await speech.say('Zwei Rezepte');
   await expect(input).toHaveValue('Zwei Rezepte');
   await speech.say('Zwei Rezepte mit Linsen', true);
   await tid(page, 'agent-input-mic').tap();
   await expect(input).toHaveValue('Zwei Rezepte mit Linsen');
   await expect(tid(page, 'agent-input-mic')).toHaveAccessibleName('Diktieren');
-  expect(tokens).toEqual([]);
 });
 
 test('AC-004: after a pause the device recognition goes on and nothing doubles', async ({
@@ -69,18 +56,32 @@ test('AC-004: after a pause the device recognition goes on and nothing doubles',
   expect(await speech.starts()).toBe(2);
 });
 
-test('AC-009: device recognition not available here — dictation goes on through Azure', async ({
+test('AC-008: without a speech recognition in the browser the field offers no microphone', async ({
   page,
 }) => {
-  const tokens = speechTokens(page);
-  await fakeSpeech(page, 'Zwei Rezepte mit Linsen');
-  // After fakeSpeech: puts a device recognition back that reports "not available".
+  await page.addInitScript(() => {
+    const scope = window as unknown as Record<string, unknown>;
+    for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) {
+      delete scope[name];
+      if (scope[name]) scope[name] = undefined;
+    }
+  });
+  const input = await openAgent(page);
+  await input.fill('Zwei Rezepte mit Linsen');
+  await expect(tid(page, 'agent-send')).toBeEnabled();
+  await expect(page.locator('[data-testid="agent-input-mic"]')).toHaveCount(0);
+});
+
+test('AC-009: dictation switched off on the device says so calmly under the field', async ({
+  page,
+}) => {
   await fakeDeviceSpeech(page, { startError: 'service-not-allowed' });
   const input = await openAgent(page);
   await tid(page, 'agent-input-mic').tap();
-  await expect(tid(page, 'agent-input-mic')).toHaveAccessibleName('Diktat beenden');
-  await expect(page.locator('html')).toHaveAttribute('data-speech-engine', 'azure');
-  await tid(page, 'agent-input-mic').tap();
-  await expect(input).toHaveValue('Zwei Rezepte mit Linsen');
-  expect(tokens.length).toBeGreaterThan(0);
+  await expect(tid(page, 'agent-input-mic-error')).toHaveText(
+    'Spracheingabe ist auf diesem Gerät ausgeschaltet',
+  );
+  await expect(tid(page, 'agent-input-mic')).toHaveAccessibleName('Diktieren');
+  await input.fill('Zwei Rezepte');
+  await expect(tid(page, 'agent-input-mic-error')).toHaveCount(0);
 });

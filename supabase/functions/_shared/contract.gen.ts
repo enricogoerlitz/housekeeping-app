@@ -110,18 +110,6 @@ export const AiSearchResultSchema = z.strictObject({
 });
 export type AiSearchResult = z.infer<typeof AiSearchResultSchema>;
 
-/** A short-lived token the browser uses to stream speech to Azure; never the service key. */
-export const SpeechTokenReplySchema = z.strictObject({
-  token: z.string().min(1).max(8192),
-  region: z.string().regex(/^[a-z0-9]{1,64}$/),
-  expiresAt: z.iso.datetime({ offset: true }),
-  /** Speech model, e.g. "mai-transcribe-2-streaming"; absent = Azure Speech standard model. */
-  model: z.string().min(1).max(100).optional(),
-  /** Recognition language, e.g. "de-DE". */
-  language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/),
-});
-export type SpeechTokenReply = z.infer<typeof SpeechTokenReplySchema>;
-
 export const ResolveMapsLinkRequestSchema = z.strictObject({ url: HttpsUrl });
 export type ResolveMapsLinkRequest = z.infer<typeof ResolveMapsLinkRequestSchema>;
 

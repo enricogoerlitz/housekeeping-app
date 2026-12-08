@@ -748,27 +748,6 @@ describe('supabase transport: AI edge functions', () => {
     expect(invoked[0]).toEqual({ name: 'ai-search', body: request });
     await expect(transport.aiSearch(request)).rejects.toMatchObject({ code: 'invalid_response' });
   });
-
-  it('fetches a speech token with an empty body and validates it', async () => {
-    const token = {
-      token: 'eyJ.short.lived',
-      region: 'westeurope',
-      expiresAt: '2026-11-20T10:09:00.000Z',
-      language: 'de-DE',
-    };
-    const { client, invoked } = stubClient(
-      [],
-      [
-        { data: token, error: null },
-        { data: { ...token, region: 'evil.example.com/' }, error: null },
-      ],
-    );
-    const transport = createSupabaseTransport(client);
-    await expect(transport.speechToken()).resolves.toEqual(token);
-    expect(invoked[0]).toEqual({ name: 'speech-token', body: {} });
-    // The region becomes part of a host name: anything but a plain region name is refused.
-    await expect(transport.speechToken()).rejects.toMatchObject({ code: 'invalid_response' });
-  });
 });
 
 describe('supabase transport: recipe videos (spec 0043)', () => {

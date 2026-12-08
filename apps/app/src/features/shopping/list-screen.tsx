@@ -607,7 +607,7 @@ export function ListScreen() {
         <View ref={composer}>
           <SmartComposer
             inputRef={field}
-            onDictate={features.ai ? dictate : undefined}
+            onDictate={features.ai && speech.available ? dictate : undefined}
             dictating={speech.status === 'listening'}
             dictateDisabled={
               online.disabled || speech.status === 'starting' || speech.status === 'stopping'

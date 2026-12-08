@@ -119,3 +119,14 @@ dass sie nicht verfügbar ist (`service-not-allowed`, `language-not-supported`).
 Mikrofon ist kein Rückfall. Der Weg über das Gerät braucht keinen Schlüssel, kein Token und kein
 `connect-src`. Azure Speech wird entfernt, sobald Enrico den Weg über das Gerät auf iPhone
 (Home-Bildschirm) und Mac bestätigt hat – mit einem eigenen Nachtrag.
+
+## Nachtrag 2026-12-08 — Azure Speech entfernt
+
+Enrico hat das Diktat über das Gerät am 08.12.2026 auf dem iPhone (Home-Bildschirm) und am Mac
+geprüft: Es funktioniert. Seine Entscheidung: Azure Speech fällt auch als Rückfall weg (Spec 0105,
+Nachtrag 08.12.2026). Damit gilt für Speech-to-Text nur noch die **Spracherkennung des Geräts**
+(Web Speech API); die Nachträge vom 20.11.2026 zu Speech-to-Text sind überholt. Entfernt sind die
+Edge Function `speech-token`, das Speech SDK im Browser und die Azure-Speech-Adressen im
+`connect-src` der CSP. Wo ein Browser keine Spracherkennung hat (z. B. Firefox), bietet die App kein
+Mikrofon an. Der Foundry-Schlüssel dient nur noch LLM, Bildern und dem KI-Agent; die Variablen
+`FOUNDRY_SPEECH_REGION`, `FOUNDRY_STT_LANGUAGE` und `FOUNDRY_STT_MODEL` braucht nichts mehr.

@@ -37,8 +37,7 @@ const validDirectives = {
   'img-src': "'self' data: blob:",
   'media-src': "'self' blob:",
   'worker-src': "'self'",
-  'connect-src':
-    "'self' blob: https://abc.supabase.co wss://abc.supabase.co https://*.stt.speech.microsoft.com",
+  'connect-src': "'self' blob: https://abc.supabase.co wss://abc.supabase.co",
   'object-src': "'none'",
   'base-uri': "'self'",
 };
@@ -86,7 +85,7 @@ test('spec 0043: media-src is exactly self and blob: (the recipe video plays fro
   );
 });
 
-test('spec 0003 AC-028 (27.11.): worker-src is exactly self; no data: or blob: worker (the Speech SDK runs its timers without one)', () => {
+test('spec 0003 AC-028 (27.11.): worker-src is exactly self; no data: or blob: worker', () => {
   for (const value of [undefined, "'self' data:", "'self' blob:", "'self' *", "'self' https:"]) {
     assert.match(
       checkExport(exportWith({ directives: { 'worker-src': value } })).join('\n'),
