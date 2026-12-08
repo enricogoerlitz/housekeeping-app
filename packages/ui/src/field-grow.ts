@@ -43,6 +43,12 @@ export const COMPOSER = {
   lineStep: 2,
 } as const;
 
+/**
+ * Spec 0104, REQ-004: room inside the composer's text box for the iOS selection handles, less than
+ * the inset around the buttons (y) and the gap beside them (x).
+ */
+export const COMPOSER_HANDLE_ROOM = { x: 6, y: 8 } as const;
+
 /** Spec 0075, REQ-010: the field over the chat lets 10 % of it through (the alpha, as hex). */
 export const COMPOSER_GLASS = 'E6';
 

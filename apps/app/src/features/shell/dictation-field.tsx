@@ -21,7 +21,8 @@ import type { PromptDictation } from '@/lib/use-prompt-dictation';
  * the words appear live inside the field at the cursor, not in a line below it (spec 0040,
  * decision 6). The field stays editable meanwhile (spec 0068, Nachtrag 04.12.2026): what the
  * person types stays, the words go on at their place, and her cursor stays where she types. A
- * refused microphone shows how to allow it, and typing goes on (AC-009). Online only, like the AI.
+ * refused microphone shows how to allow it, and typing goes on (AC-009). Online only, like the AI;
+ * only where the browser has a speech recognition (spec 0105, Nachtrag 08.12.2026).
  *
  * `dictation` comes from `usePromptDictation` in the window, so its send — the composer's send
  * button or the window's primary action — finishes the dictation first (spec 0068). The field
@@ -48,8 +49,9 @@ export function DictationField(
   const hearing = dictation.hearing;
   const caret = useLiveCaret(hearing, dictation.shown, dictation.segment, inputRef);
 
+  // Spec 0105, Nachtrag 08.12.2026: no microphone where the browser cannot dictate.
   const mic =
-    features.aiRecipes && online.disabled === false ? (
+    features.aiRecipes && dictation.available && online.disabled === false ? (
       <IconButton
         icon="mic"
         label={listening ? 'Diktat beenden' : 'Diktieren'}

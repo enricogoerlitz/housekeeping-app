@@ -183,17 +183,34 @@ test.describe('REQ-004, REQ-005: the Tagesleiste', () => {
     await scrollTo(page, end);
     await page.waitForTimeout(400);
     const gone = await toolbarShift(page);
-    // 40 back up: a part of it is out; it comes out whole.
-    await scrollTo(page, end - 40);
+    // 80 back up: more than half of it is out; it comes out whole (spec 0104: less goes back).
+    await scrollTo(page, end - 80);
     await page.waitForTimeout(500);
     const out = await toolbarShift(page);
-    expect(out).toBeLessThan(gone - 40);
+    expect(out).toBeLessThan(gone - 80);
     // 20 down again: it goes under whole.
-    await scrollTo(page, end - 20);
+    await scrollTo(page, end - 60);
     await page.waitForTimeout(500);
     expect(await toolbarShift(page)).toBe(gone);
     // At rest, whole: nothing moves.
     await page.waitForTimeout(400);
+    expect(await toolbarShift(page)).toBe(gone);
+  });
+
+  test('spec 0104, AC-001: a few pixels back up (a resting finger) leave the toolbar under the bar', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    await scroller(pageMeals(page));
+    const end = await page.evaluate(() => {
+      const area = (window as unknown as { pageScroller: Element }).pageScroller;
+      return area.scrollHeight - area.clientHeight;
+    });
+    await scrollTo(page, end);
+    await page.waitForTimeout(400);
+    const gone = await toolbarShift(page);
+    await scrollTo(page, end - 6);
+    await page.waitForTimeout(500);
     expect(await toolbarShift(page)).toBe(gone);
   });
 });

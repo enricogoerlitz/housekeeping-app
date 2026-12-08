@@ -108,3 +108,25 @@ die nächste in der EU ist `swedencentral`. Der Code bleibt derselbe.
 
 Beim Test brachen Verbindungen zu Azure gelegentlich schon beim TLS-Aufbau ab (`ECONNRESET`).
 KI-Aufrufe bekommen deshalb Wiederholungsversuche mit Backoff, wie alle Netzaufrufe.
+
+## Nachtrag 2026-12-08 — Spracherkennung des Geräts zuerst
+
+Enrico entschied (Spec 0105, Option A): Im Browser hört das Mikrofon zuerst über die
+Spracherkennung des Geräts (Web Speech API, `SpeechRecognition` / `webkitSpeechRecognition`; Safari
+auf iPhone und Mac nutzt das Apple-Diktat, Chrome seine eigene). Azure Speech mit dem Kurz-Token aus
+`speech-token` bleibt der **Rückfall**, wenn die API fehlt (z. B. Firefox) oder beim Start meldet,
+dass sie nicht verfügbar ist (`service-not-allowed`, `language-not-supported`). Ein verweigertes
+Mikrofon ist kein Rückfall. Der Weg über das Gerät braucht keinen Schlüssel, kein Token und kein
+`connect-src`. Azure Speech wird entfernt, sobald Enrico den Weg über das Gerät auf iPhone
+(Home-Bildschirm) und Mac bestätigt hat – mit einem eigenen Nachtrag.
+
+## Nachtrag 2026-12-08 — Azure Speech entfernt
+
+Enrico hat das Diktat über das Gerät am 08.12.2026 auf dem iPhone (Home-Bildschirm) und am Mac
+geprüft: Es funktioniert. Seine Entscheidung: Azure Speech fällt auch als Rückfall weg (Spec 0105,
+Nachtrag 08.12.2026). Damit gilt für Speech-to-Text nur noch die **Spracherkennung des Geräts**
+(Web Speech API); die Nachträge vom 20.11.2026 zu Speech-to-Text sind überholt. Entfernt sind die
+Edge Function `speech-token`, das Speech SDK im Browser und die Azure-Speech-Adressen im
+`connect-src` der CSP. Wo ein Browser keine Spracherkennung hat (z. B. Firefox), bietet die App kein
+Mikrofon an. Der Foundry-Schlüssel dient nur noch LLM, Bildern und dem KI-Agent; die Variablen
+`FOUNDRY_SPEECH_REGION`, `FOUNDRY_STT_LANGUAGE` und `FOUNDRY_STT_MODEL` braucht nichts mehr.

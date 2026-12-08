@@ -2,7 +2,7 @@ import { aiErrorMessage } from '@housekeeping/api';
 import { finalizeDictation, type FinalizedDictation, type StartTimer } from '@housekeeping/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { startSpeech } from './speech';
+import { speechAvailable, startSpeech } from './speech';
 import { SpeechError, type SpeechSession } from './speech-common';
 
 const startTimer: StartTimer = (run, ms) => {
@@ -13,6 +13,8 @@ const startTimer: StartTimer = (run, ms) => {
 export type DictationStatus = 'idle' | 'starting' | 'listening' | 'stopping';
 
 export interface Dictation {
+  /** This device can dictate; without it the microphone is not offered (spec 0105, Nachtrag). */
+  available: boolean;
   status: DictationStatus;
   /** What was understood so far (interim words included). */
   transcript: string;
@@ -31,10 +33,12 @@ export interface Dictation {
 }
 
 /**
- * Dictation (web): microphone → Azure Speech, interim transcript shown live. `onStopWord` runs
- * when the person says „Ende“ on its own (spec 0040, decision 7), e.g. to finish like a second tap.
+ * Dictation (web): microphone → the device's own recognition (spec 0105, Nachtrag 08.12.2026);
+ * interim transcript shown live. `onStopWord` runs when the person says „Ende“ on its own (spec
+ * 0040, decision 7), e.g. to finish like a second tap.
  */
 export function useDictation(options?: { onStopWord?: () => void }): Dictation {
+  const [available] = useState(speechAvailable);
   const [status, setStatus] = useState<DictationStatus>('idle');
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -131,5 +135,5 @@ export function useDictation(options?: { onStopWord?: () => void }): Dictation {
 
   const dismissError = useCallback(() => setError(undefined), []);
 
-  return { status, transcript, error, start, stop, cancel, dismissError };
+  return { available, status, transcript, error, start, stop, cancel, dismissError };
 }

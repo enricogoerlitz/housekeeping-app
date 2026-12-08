@@ -5,7 +5,7 @@ import type { RecipeDraft, RecipeDraftReply, WebSearchReply } from '@housekeepin
 import { contentReady, expect, fakeSpeech, only, open, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
-// Spec 0068 — sending while dictation runs. The Speech service is faked (helpers.ts
+// Spec 0068 — sending while dictation runs. The device's speech recognition is faked (helpers.ts
 // `fakeSpeech`): the interim words show while listening, the final phrase of the last words
 // comes only after the stop, or never. The AI answers are stubbed per test.
 

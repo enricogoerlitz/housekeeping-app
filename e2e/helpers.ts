@@ -22,7 +22,6 @@ import {
   ErrorReplySchema,
   isoWeekday,
   ResolveMapsLinkReplySchema,
-  SpeechTokenReplySchema,
   startOfMonth,
   startOfWeek,
   weekDates,
@@ -617,14 +616,6 @@ export const aiFixtures = {
       note: '',
     });
   },
-  speechToken() {
-    return SpeechTokenReplySchema.parse({
-      token: 'e2e-short-lived-token',
-      region: 'westeurope',
-      expiresAt: new Date(Date.now() + 9 * 60_000).toISOString(),
-      language: 'de-DE',
-    });
-  },
   resolveMapsLink() {
     return ResolveMapsLinkReplySchema.parse({
       name: 'Café Kurzlink',
@@ -645,9 +636,6 @@ async function stubEdgeFunctions(context: BrowserContext): Promise<void> {
   );
   await context.route('**/functions/v1/ai-search', (route) =>
     fulfilFunction(route, 200, aiFixtures.aiSearch()),
-  );
-  await context.route('**/functions/v1/speech-token', (route) =>
-    fulfilFunction(route, 200, aiFixtures.speechToken()),
   );
   await context.route('**/functions/v1/resolve-maps-link', (route) =>
     fulfilFunction(route, 200, aiFixtures.resolveMapsLink()),
@@ -719,77 +707,169 @@ export async function routeUrl(page: Page, button: string): Promise<string> {
   return url;
 }
 
-// ---------- Dictation (Azure Speech, faked) ----------
+// ---------- Dictation (the device's speech recognition, faked) ----------
+
+interface DeviceSpeechControl {
+  starts(): number;
+  say(transcript: string, isFinal: boolean): void;
+  pause(): void;
+  audio(): void;
+}
+
+interface DeviceSpeechOptions {
+  /** Every start fails with this Web Speech error (e.g. "service-not-allowed"). */
+  startError: string | null;
+  /** The microphone opens only when the test calls `audio` (the dictation is still starting). */
+  holdAudio: boolean;
+  /** Heard right after the microphone opened in the first round; null hears nothing by itself. */
+  transcript: string | null;
+  /**
+   * With a string, `transcript` stays interim and this final phrase comes only after the stop;
+   * null never ends the round after the stop (the 1.5 s wait runs out); absent: `transcript` is
+   * final at once.
+   */
+  finalOnStop?: string | null;
+}
+
+/** Runs in the page: a fake `webkitSpeechRecognition` the test speaks into (spec 0105). */
+function installDeviceSpeech(options: DeviceSpeechOptions): void {
+  type Phrase = { transcript: string; isFinal: boolean };
+  type Handler = ((event?: unknown) => void) | null;
+  const state: { current: FakeRecognition | null; starts: number; results: Phrase[] } = {
+    current: null,
+    starts: 0,
+    results: [],
+  };
+  // Like the real list: the interim result is replaced, final ones stay, all of them every time.
+  const say = (transcript: string, isFinal: boolean) => {
+    if (state.results.at(-1)?.isFinal === false) state.results.pop();
+    state.results.push({ transcript, isFinal });
+    const results = state.results.map((phrase) =>
+      Object.assign([{ transcript: phrase.transcript }], { isFinal: phrase.isFinal }),
+    );
+    state.current?.onresult?.({ resultIndex: 0, results });
+  };
+  const openMicrophone = (recognition: FakeRecognition) => {
+    recognition.onaudiostart?.();
+    if (state.starts === 1 && options.transcript) {
+      say(options.transcript, options.finalOnStop === undefined);
+    }
+  };
+  class FakeRecognition {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+    onaudiostart: Handler = null;
+    onresult: Handler = null;
+    onerror: Handler = null;
+    onend: Handler = null;
+    start() {
+      state.current = this;
+      state.starts += 1;
+      state.results = [];
+      setTimeout(() => {
+        if (options.startError !== null) {
+          this.onerror?.({ error: options.startError });
+          this.onend?.();
+          return;
+        }
+        if (!options.holdAudio || state.starts > 1) openMicrophone(this);
+      }, 50);
+    }
+    stop() {
+      if (options.finalOnStop === null) return;
+      setTimeout(() => {
+        if (typeof options.finalOnStop === 'string') say(options.finalOnStop, true);
+        this.onend?.();
+      }, 50);
+    }
+    abort() {
+      setTimeout(() => {
+        this.onerror?.({ error: 'aborted' });
+        this.onend?.();
+      }, 0);
+    }
+  }
+  const scope = window as unknown as Record<string, unknown>;
+  delete scope.SpeechRecognition;
+  if (scope.SpeechRecognition) scope.SpeechRecognition = undefined;
+  scope.webkitSpeechRecognition = FakeRecognition;
+  const control: DeviceSpeechControl = {
+    starts: () => state.starts,
+    say,
+    // Safari ends a round after a pause by itself.
+    pause: () => state.current?.onend?.(),
+    audio: () => {
+      if (state.current) openMicrophone(state.current);
+    },
+  };
+  scope.__deviceSpeech = control;
+}
 
 /**
- * Fakes the Azure Speech service for dictation (spec 0003 AC-028): the browser streams the fake
- * microphone (Chromium flags in playwright.config.ts) over the WebSocket, and this answers with
- * one recognised phrase in the service's text protocol (headers, blank line, JSON body; the
- * X-RequestId must echo the SDK's). Nothing reaches Azure.
- *
- * Spec 0068: with `finalOnStop` the words of `transcript` stay interim while listening, and the
- * final phrase `finalOnStop` comes only after the stop — the last words still on their way;
- * `null` never sends it (the 1.5 s wait runs out). An empty `transcript` hears nothing.
- *
- * Spec 0068, Nachtrag 04.12.2026: `hear` sends further interim words of the same phrase while
- * listening, e.g. after the person typed into the field.
+ * Fakes the device's own speech recognition (spec 0105; the only way to dictate since its
+ * Nachtrag 08.12.2026): `say` sends words (interim unless `final`), `pause` ends the round as
+ * Safari does after a pause, `starts` counts the rounds, `audio` opens the microphone when
+ * `holdAudio` kept it closed. `startError` makes every start fail with that Web Speech error (e.g.
+ * "service-not-allowed"). Also installed into a page that is already open.
+ */
+export async function fakeDeviceSpeech(
+  page: Page,
+  options: Partial<DeviceSpeechOptions> = {},
+): Promise<{
+  say: (words: string, final?: boolean) => Promise<void>;
+  pause: () => Promise<void>;
+  starts: () => Promise<number>;
+  audio: () => Promise<void>;
+}> {
+  const settings: DeviceSpeechOptions = {
+    startError: options.startError ?? null,
+    holdAudio: options.holdAudio ?? false,
+    transcript: options.transcript ?? null,
+    ...('finalOnStop' in options ? { finalOnStop: options.finalOnStop } : {}),
+  };
+  await page.addInitScript(installDeviceSpeech, settings);
+  await page.evaluate(installDeviceSpeech, settings).catch(() => undefined);
+  return {
+    say: (words, final = false) =>
+      page.evaluate(
+        ({ words, final }) =>
+          (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.say(
+            words,
+            final,
+          ),
+        { words, final },
+      ),
+    pause: () =>
+      page.evaluate(() =>
+        (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.pause(),
+      ),
+    starts: () =>
+      page.evaluate(() =>
+        (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.starts(),
+      ),
+    audio: () =>
+      page.evaluate(() =>
+        (window as unknown as { __deviceSpeech: DeviceSpeechControl }).__deviceSpeech.audio(),
+      ),
+  };
+}
+
+/**
+ * Dictation with one phrase (spec 0003 AC-028, spec 0068), through the faked device recognition:
+ * the microphone opens and hears `transcript`. With `finalOnStop` the words of `transcript` stay
+ * interim while listening, and the final phrase `finalOnStop` comes only after the stop — the
+ * last words still on their way; `null` never ends (the 1.5 s wait runs out). An empty
+ * `transcript` hears nothing. `hear` sends further interim words while listening (spec 0068,
+ * Nachtrag 04.12.2026).
  */
 export async function fakeSpeech(
   page: Page,
   transcript: string,
   options: { finalOnStop?: string | null } = {},
-): Promise<{ hear: (words: string) => void }> {
-  let hearing: ((words: string) => void) | undefined;
-  await page.context().grantPermissions(['microphone']);
-  await page.routeWebSocket(/\.stt\.speech\.microsoft\.com\//, (ws) => {
-    let requestId = '';
-    let listening = false;
-    let ended = false;
-    const duration = 20_000_000;
-    const send = (pathName: string, body: object) =>
-      ws.send(
-        `X-RequestId:${requestId}\r\nContent-Type:application/json; charset=utf-8\r\nPath:${pathName}\r\n\r\n${JSON.stringify(body)}`,
-      );
-    const phrase = (text: string) =>
-      send('speech.phrase', {
-        RecognitionStatus: 'Success',
-        DisplayText: text,
-        Offset: 0,
-        Duration: duration,
-      });
-    const idOf = (headers: string) => /X-RequestId:\s*([0-9a-f]+)/i.exec(headers)?.[1];
-    hearing = (words) => send('speech.hypothesis', { Text: words, Offset: 0, Duration: duration });
-    ws.onMessage((message) => {
-      if (typeof message === 'string') {
-        requestId = idOf(message) ?? requestId;
-        return;
-      }
-      const headerLength = message.readUInt16BE(0);
-      requestId = idOf(message.subarray(2, 2 + headerLength).toString('utf8')) ?? requestId;
-      const audio = message.length - 2 - headerLength > 0;
-      if (audio && !listening) {
-        listening = true;
-        send('turn.start', { context: { serviceTag: 'e2e' } });
-        if (transcript === '') return;
-        send('speech.startDetected', { Offset: 0 });
-        send('speech.hypothesis', { Text: transcript, Offset: 0, Duration: duration });
-        if (options.finalOnStop === undefined) phrase(transcript);
-      } else if (!audio && listening && !ended) {
-        // End of the audio stream (the person pressed "Fertig" or send): close the turn.
-        ended = true;
-        if (options.finalOnStop === null) return;
-        if (options.finalOnStop !== undefined) phrase(options.finalOnStop);
-        send('speech.endDetected', { Offset: duration });
-        send('turn.end', {});
-      }
-    });
-  });
-  return {
-    hear: (words) => {
-      if (!hearing) throw new Error('fakeSpeech: the microphone is not connected yet');
-      hearing(words);
-    },
-  };
+): Promise<{ hear: (words: string) => Promise<void> }> {
+  const speech = await fakeDeviceSpeech(page, { transcript, ...options });
+  return { hear: (words) => speech.say(words, false) };
 }
 
 // ---------- Supabase API (REST) ----------

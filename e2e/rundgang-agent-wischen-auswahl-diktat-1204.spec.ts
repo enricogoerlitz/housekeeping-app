@@ -20,7 +20,7 @@ import {
 // Spec 0075, Nachtrag 04.12.2026 (REQ-023, REQ-024), and spec 0068, Nachtrag 04.12.2026 (REQ-004):
 // Enrico on his iPhone — a swipe in the chat brought back "Verlauf", the "Auswahl" had no button
 // in the chat, and the field could not be edited while dictating. A household of its own with a
-// recipe in its "Auswahl", deleted afterwards; the agent and the Speech service are faked.
+// recipe in its "Auswahl", deleted afterwards; the agent and the speech recognition are faked.
 
 only('phone');
 test.use({
@@ -148,7 +148,7 @@ test.describe('REQ-004 (spec 0068): typing while dictating', () => {
     await putCaret(input, 0);
     await page.keyboard.type('Hallo, ');
     await expect(input).toHaveValue('Hallo, Bitte Zwei Rezepte');
-    speech.hear('Zwei Rezepte mit Linsen');
+    await speech.hear('Zwei Rezepte mit Linsen');
     await expect(input).toHaveValue('Hallo, Bitte Zwei Rezepte mit Linsen');
     // The cursor stays where Enrico types.
     expect(await caret(input)).toBe(7);
@@ -168,7 +168,7 @@ test.describe('REQ-004 (spec 0068): typing while dictating', () => {
     await putCaret(input, 0, 4);
     await page.keyboard.type('Drei');
     await expect(input).toHaveValue('Drei Rezepte');
-    speech.hear('Zwei Rezepte mit Linsen');
+    await speech.hear('Zwei Rezepte mit Linsen');
     await expect(input).toHaveValue('Drei Rezepte mit Linsen');
     expect(await caret(input)).toBe(4);
     await tid(page, 'agent-input-mic').tap();

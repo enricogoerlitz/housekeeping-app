@@ -46,10 +46,10 @@ export function toolbarOffset(
 
 /**
  * How a toolbar left partly under the bar settles once the scrolling rests (spec 0092, REQ-005,
- * REQ-008), like Safari's bars, always the way the page last went: after scrolling up it comes out
- * whole (`toolbar`); after scrolling down it goes under whole, and near the top, where gone it would
- * leave its empty room in sight, the page scrolls on until it is gone (`scroll`) instead of the
- * toolbar coming back over the content. Undefined when it stands whole or is gone, or the page ends
+ * REQ-008), like Safari's bars, the way the page last went: after scrolling up it comes out whole
+ * (`toolbar`) once half of it is out (spec 0104), else it goes back; after scrolling down it goes
+ * under whole, and near the top, where gone it would leave its empty room in sight, the page
+ * scrolls on until it is gone (`scroll`) instead of the toolbar coming back over the content. Undefined when it stands whole or is gone, or the page ends
  * (`end`, its last scroll offset) before that place. `shift` is the toolbar's offset in all, `head`
  * the big part's, `y` the scroll offset.
  */
@@ -64,8 +64,11 @@ export function toolbarSnap(
   'worklet';
   const hidden = shift - head;
   if (toolbar <= 0 || hidden <= 0 || hidden >= toolbar) return undefined;
-  if (up) return { toolbar: head };
   const gone = head + toolbar;
+  // Spec 0104, REQ-001: only a deliberate scroll up (half the toolbar or more out) brings it back;
+  // near the top, where gone it would leave its empty room in sight, any scroll up does.
+  if (up && (toolbar - hidden >= toolbar / 2 || y < gone)) return { toolbar: head };
+  if (up) return { toolbar: gone };
   if (y >= gone) return { toolbar: gone };
   return end >= gone ? { scroll: gone } : undefined;
 }

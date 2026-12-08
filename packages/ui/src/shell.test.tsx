@@ -485,17 +485,25 @@ describe('Screen (spec 0005, REQ-002)', () => {
     layout(screen.getByText('Suche'), 50);
     const area = scrollArea(screen.getByText('Inhalt'));
     const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
-    // Gone at 300 (60 + 50), 10 of its 50 back at 290 after scrolling up: it comes out whole.
+    // Gone at 300 (60 + 50), 10 of its 50 back at 290 after scrolling up: less than half out, it
+    // goes back under (spec 0104, AC-001).
     scrollTo(area, 300);
     scrollTo(area, 290);
     act(() => {
       vi.advanceTimersByTime(300);
     });
     view.rerender(page());
+    expect(toolbar.style.transform).toBe('translateY(-110px)');
+    // From there 25 of 50 back at 265: half out, it comes out whole.
+    scrollTo(area, 265);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    view.rerender(page());
     expect(toolbar.style.transform).toBe('translateY(-60px)');
     // Scrolling down, 10 of 50 under the bar: it goes under whole.
-    scrollTo(area, 300, 100);
-    scrollTo(area, 310);
+    scrollTo(area, 275, 100);
+    scrollTo(area, 285);
     act(() => {
       vi.advanceTimersByTime(300);
     });

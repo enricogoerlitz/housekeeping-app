@@ -24,7 +24,6 @@ import {
   type RecipeDraftRequest,
   type ResolveMapsLinkReply,
   type RowOp,
-  type SpeechTokenReply,
   type PlacePreviewReply,
   type WebSearchReply,
   type WebSearchRequest,
@@ -640,8 +639,6 @@ export interface Transport {
   askAssistant(request: AssistantRequest): Promise<AssistantReply>;
   /** The AI recipe search (`ai-search`). */
   aiSearch(request: AiSearchRequest): Promise<AiSearchResult>;
-  /** A short-lived token for streaming speech to Azure (`speech-token`); never the key. */
-  speechToken(): Promise<SpeechTokenReply>;
   /** "Mit KI ausfüllen" (`ai-recipe-draft`, spec 0040): a draft, nothing is saved. */
   aiRecipeDraft(request: RecipeDraftRequest): Promise<RecipeDraftReply>;
   /** Three image variants (`ai-image`, spec 0040): never stored by the server. */
@@ -774,7 +771,6 @@ export function switchable(inner: Transport): SwitchableTransport {
     fetchVideo: guard(inner.fetchVideo.bind(inner)),
     askAssistant: guard(inner.askAssistant.bind(inner)),
     aiSearch: guard(inner.aiSearch.bind(inner)),
-    speechToken: guard(inner.speechToken.bind(inner)),
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),

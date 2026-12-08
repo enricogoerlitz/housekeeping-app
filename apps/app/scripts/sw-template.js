@@ -5,7 +5,7 @@
 //
 // Rules:
 // - Only same-origin GET requests of files in PRECACHE are answered from the store. Supabase
-//   (API, auth, functions, realtime), Azure Speech, version.json and every other origin always go
+//   (API, auth, functions, realtime), version.json and every other origin always go
 //   to the network, never into a store.
 // - One store for every version. A file is kept under its address plus its revision; a file with
 //   a content hash in its name has no revision. So a new version fetches only what changed, and
