@@ -35,7 +35,7 @@ export function SelectionFab(props: {
   const preview = useTabPreview();
   const open = address.params.fenster === 'auswahl';
   // Spec 0104, REQ-003: an entry opened from the window leaves it open underneath; while that page
-  // stands above, the window (drawn over everything) waits.
+  // stands above, the window (drawn over everything) is hidden, and back at once without sliding.
   const focused = useIsFocused();
   const close = () => address.close({ fenster: undefined });
   // On phones it stands above the assistant's button when that one shows (tabs layout).
@@ -54,7 +54,7 @@ export function SelectionFab(props: {
           testID="selection-fab"
         />
       )}
-      {open && !preview && focused ? <SelectionSheet onClose={close} /> : null}
+      {open && !preview ? <SelectionSheet onClose={close} suspended={!focused} /> : null}
     </>
   );
 }

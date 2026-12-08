@@ -68,6 +68,28 @@ describe('Sheet (AC-029)', () => {
     });
     expect(screen.queryByRole('heading', { name: 'Einplanen' })).toBeNull();
   });
+
+  it('spec 0104, AC-005: suspended it is hidden at once and back at once, without sliding in', () => {
+    const sheet = (suspended: boolean) => (
+      <Sheet visible suspended={suspended} onClose={() => undefined} title="Auswahl" size="m">
+        <Text>Inhalt</Text>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(false));
+    heldAnimations.on = true;
+    try {
+      rerender(sheet(true));
+      expect(screen.queryByRole('heading', { name: 'Auswahl' })).toBeNull();
+      expect(document.body.querySelector('[data-sheet-exit]')).toBeNull();
+      rerender(sheet(false));
+      expect(screen.getByRole('heading', { name: 'Auswahl' })).toBeTruthy();
+      // Still open in its place: no animation started again.
+      expect(heldAnimations.pending).toHaveLength(0);
+    } finally {
+      heldAnimations.on = false;
+      finishAnimations();
+    }
+  });
 });
 
 describe('Sheet and the cursor (spec 0033, REQ-006)', () => {

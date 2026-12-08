@@ -53,7 +53,11 @@ const KIND_LABEL: Record<SelectionItem['kind'], string> = {
  * checking on the list (AC-038); "Einplanen" plans it and takes it out (AC-031); "Auswahl leeren"
  * with "Rückgängig". Once empty the window closes.
  */
-export function SelectionSheet(props: { onClose: () => void }) {
+export function SelectionSheet(props: {
+  onClose: () => void;
+  /** Another page stands above (spec 0104, REQ-003): hidden at once, back at once. */
+  suspended?: boolean;
+}) {
   const online = useOnlineOnly();
   const items = useSelectionItems();
   const remove = useTakeFromSelection();
@@ -175,7 +179,14 @@ export function SelectionSheet(props: { onClose: () => void }) {
   const planned = rows.find((row) => row.item.id === planning?.id);
   if (planned) return planned.plan;
   return (
-    <Sheet visible onClose={props.onClose} title="Auswahl" size="m" testID="selection-sheet">
+    <Sheet
+      visible
+      suspended={props.suspended}
+      onClose={props.onClose}
+      title="Auswahl"
+      size="m"
+      testID="selection-sheet"
+    >
       {empty ? (
         <EmptyState
           icon="clipboard-list"

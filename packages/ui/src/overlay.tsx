@@ -100,6 +100,11 @@ export interface SheetProps {
    * right, a step back from the left. Only windows with steps set it.
    */
   step?: number;
+  /**
+   * Spec 0104, REQ-003: the window stays open while another page stands above the one it belongs
+   * to; meanwhile it is hidden at once and back at once, without sliding.
+   */
+  suspended?: boolean;
   testID?: string;
 }
 
@@ -831,7 +836,7 @@ export function Sheet(props: SheetProps) {
 
   return (
     <Modal
-      visible={mounted}
+      visible={mounted && !props.suspended}
       transparent
       animationType="none"
       onRequestClose={() => close?.()}
