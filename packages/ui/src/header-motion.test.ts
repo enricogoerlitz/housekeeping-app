@@ -66,8 +66,20 @@ describe('toolbarOffset (spec 0086, REQ-002; spec 0071)', () => {
 describe('toolbarSnap (spec 0092, REQ-005, REQ-008)', () => {
   // Big part 60 high, already under the bar (head 60); toolbar 90 high; scrolled 400 of 2000.
   it('AC-011: last scrolled up, a toolbar partly out comes out whole', () => {
-    expect(toolbarSnap(140, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
     expect(toolbarSnap(90, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+    expect(toolbarSnap(100, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+  });
+
+  it('AC-001 (0104): scrolled up only a little (less than half out), it goes back under the bar', () => {
+    // 90 high, out by 10 and by 40 of 90: a finger that rests and twitches, no wish to see it.
+    expect(toolbarSnap(140, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
+    expect(toolbarSnap(110, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
+    // Out by half or more: it comes out whole.
+    expect(toolbarSnap(105, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+  });
+
+  it('AC-002 (0104): near the top a little scroll up still brings it out, no empty room', () => {
+    expect(toolbarSnap(140, 60, 90, 140, true, 2000)).toEqual({ toolbar: 60 });
   });
 
   it('AC-012: last scrolled down, it goes under the bar whole', () => {

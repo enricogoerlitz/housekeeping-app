@@ -787,6 +787,19 @@ describe('TextField', () => {
       );
       expect(screen.getByTestId('chat').style.resize).not.toBe('vertical');
     });
+
+    it('spec 0104, AC-006: the composer text has room for the selection handles, nothing moves', () => {
+      render(
+        <TextField accessibilityLabel="Nachricht" multiline grow composer round testID="chat" />,
+      );
+      const { style } = screen.getByTestId('chat');
+      // One line stays 34 high (5 + 24 + 5): the room inside is taken back outside.
+      expect(style.paddingLeft).toBe('6px');
+      expect(style.marginLeft).toBe('-6px');
+      expect(style.paddingTop).toBe('13px');
+      expect(style.marginTop).toBe('-8px');
+      expect(style.height).toBe('50px');
+    });
   });
 
   describe('fill: a long text field that takes the window down to its footer (spec 0101, AC-012)', () => {
@@ -1253,7 +1266,9 @@ describe('TextField composer (spec 0067, composer polish)', () => {
 
   it('one line is as high as its buttons (34 pt), so their centre is the line’s centre', () => {
     render(<Composer />);
-    expect(screen.getByTestId('agent').style.height).toBe('34px');
+    // 34 for the line and its padding, plus the room for the selection handles (spec 0104).
+    expect(screen.getByTestId('agent').style.height).toBe('50px');
+    expect(screen.getByTestId('agent').style.marginTop).toBe('-8px');
     const circle = (id: string) => {
       const button = screen.getByTestId(id);
       return (button.firstElementChild as HTMLElement | null)?.style.width ?? button.style.width;
@@ -1347,8 +1362,8 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     try {
       render(<Composer value={'Zeile\n'.repeat(9)} />);
       fireEvent.change(screen.getByTestId('agent'), { target: { value: 'Zeile\n'.repeat(10) } });
-      // 5 above and below the text, 4.5 lines of 24.
-      expect(screen.getByTestId('agent').style.height).toBe('118px');
+      // 5 above and below the text, 4.5 lines of 24, plus 8 + 8 for the handles (spec 0104).
+      expect(screen.getByTestId('agent').style.height).toBe('134px');
     } finally {
       if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
     }
