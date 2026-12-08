@@ -362,11 +362,18 @@ test('AC-010: no microphone gives „Kein Mikrofon gefunden“', async () => {
   await assert.rejects(starting, { message: common.NO_MIC_MESSAGE });
 });
 
-test('AC-010: a round that ends before the microphone opened is a failure', async () => {
+test('AC-009: a first round that ends before the microphone opened, without a reason, falls back to Azure', async () => {
+  // E.g. the installed iPhone app, where the recognition may end at once (08.12.).
   const { Recognition, made } = fakeRecognition();
-  const starting = startDevice(Recognition, recorder().handlers);
+  const azureSession = { stop: async () => '', cancel: () => undefined };
+  const starting = device.startSpeechWithFallback(
+    Recognition,
+    recorder().handlers,
+    async () => azureSession,
+    () => undefined,
+  );
   made[0].end();
-  await assert.rejects(starting, { message: common.SPEECH_FAILED_MESSAGE });
+  assert.equal(await starting, azureSession);
 });
 
 test('AC-011: a network break while listening ends with the calm failure message', async () => {

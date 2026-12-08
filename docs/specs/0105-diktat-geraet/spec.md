@@ -60,8 +60,9 @@ Diktat mit „Die Spracheingabe hat gerade nicht geklappt“. Offline: wie REQ-0
   Feld steht, was bis dahin erkannt war
 
 **REQ-003 — Rückfall auf Azure.** Fehlt die Spracherkennung des Geräts (z. B. Firefox) oder meldet
-sie beim Start, dass sie nicht verfügbar ist (`service-not-allowed`, `language-not-supported`, oder
-der Start wirft), läuft das Diktat wie bisher über Azure Speech (Spec 0003, AC-028), mit dessen
+sie beim Start, dass sie nicht verfügbar ist (`service-not-allowed`, `language-not-supported`, der
+Start wirft, oder die erste Runde endet ohne Grund, bevor das Mikrofon offen war – etwa in der
+installierten iPhone-App), läuft das Diktat wie bisher über Azure Speech (Spec 0003, AC-028), mit dessen
 Online-Pflicht. Offline: Azure-Weg nur online (Hinweis „Offline – zum Bearbeiten brauchst du Netz“
 wie bisher).
 

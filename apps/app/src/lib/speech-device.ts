@@ -162,8 +162,10 @@ function startDeviceSpeech(
       const ended = endDeviceRound(dictation);
       dictation = ended.dictation;
       if (phase === 'closed') return;
+      // Ended before the microphone opened and without a reason (the installed iPhone app may do
+      // that): Azure takes over (REQ-003).
       if (phase === 'starting') {
-        breakOff(new SpeechError(SPEECH_FAILED_MESSAGE));
+        breakOff(new DeviceSpeechUnavailable('ended'));
         return;
       }
       handlers.onTranscript(text());
