@@ -1,23 +1,20 @@
-// Streaming speech recognition in the browser (spec 0003, AC-028; ADR-0009): the microphone
-// streams straight to Azure Speech with a short-lived token from the edge function
-// `speech-token`. The Foundry key never reaches the browser. The Speech SDK is large, so it is
-// loaded only when the microphone is pressed.
+// Streaming speech recognition in the browser. First choice is the device's own recognition
+// (spec 0105, speech-device.ts). Where it is missing or not available, the microphone streams
+// straight to Azure Speech (spec 0003, AC-028; ADR-0009) with a short-lived token from the edge
+// function `speech-token`. The Foundry key never reaches the browser. The Speech SDK is large, so
+// it is loaded only when Azure is needed.
 import { isDictationStopWord } from '@housekeeping/core';
 import { AI_UNAVAILABLE_MESSAGE, getSpeechToken } from '@housekeeping/api';
 
 import {
+  MIC_DENIED_MESSAGE,
+  NO_MIC_MESSAGE,
   SPEECH_FAILED_MESSAGE,
   SpeechError,
   type SpeechHandlers,
   type SpeechSession,
 } from './speech-common';
-
-// Spec 0040, AC-009: says where the switch is; typing goes on meanwhile.
-const MIC_DENIED_MESSAGE =
-  'Ohne Freigabe fürs Mikrofon geht die Spracheingabe nicht. Erlaube sie in den Einstellungen – ' +
-  'auf dem iPhone unter Einstellungen › Apps › Safari › Mikrofon, am Computer über das Symbol ' +
-  'neben der Adresse. Tippen geht weiter.';
-const NO_MIC_MESSAGE = 'Kein Mikrofon gefunden';
+import { deviceRecognition, startSpeechWithFallback, type SpeechEngine } from './speech-device';
 
 /** Asks for the microphone once, so a refusal gets a clear message instead of a dead session. */
 async function ensureMicrophone(): Promise<void> {
@@ -33,7 +30,16 @@ async function ensureMicrophone(): Promise<void> {
   }
 }
 
-export async function startSpeech(handlers: SpeechHandlers): Promise<SpeechSession> {
+/** Which recognition runs, for tests only: `data-speech-engine` on <html>, nothing visible. */
+function markEngine(engine: SpeechEngine): void {
+  document.documentElement.dataset.speechEngine = engine;
+}
+
+export function startSpeech(handlers: SpeechHandlers): Promise<SpeechSession> {
+  return startSpeechWithFallback(deviceRecognition(), handlers, startAzureSpeech, markEngine);
+}
+
+async function startAzureSpeech(handlers: SpeechHandlers): Promise<SpeechSession> {
   await ensureMicrophone();
   // Throws AiError (German message) or OfflineError; the token is never logged.
   const token = await getSpeechToken();
