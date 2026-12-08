@@ -33,6 +33,7 @@ import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useListView } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
 import { useSettings } from '@/lib/settings';
 import { afterWindowClosed } from '@/lib/url-state';
@@ -62,6 +63,16 @@ export function SelectionSheet(props: { onClose: () => void }) {
   const openRecipe = useOpenRecipe();
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
+  const restaurantsQuick = useListView('restaurants').quick;
+  const activitiesQuick = useListView('activities').quick;
+  // Spec 0104, REQ-003 (Enrico: „will dann genau da weitermachen“): an entry that opens as a page
+  // of its own leaves the window open underneath, so "Zurück" finds it as it was. An entry shown in
+  // the page itself (the quick view of "Erleben") closes it first.
+  const leaveTo = (go: () => void, inPage: boolean) => {
+    if (!inPage) return go();
+    props.onClose();
+    afterWindowClosed(go);
+  };
   const household = useHousehold();
   const settings = useSettings();
   const today = useToday();
@@ -86,10 +97,7 @@ export function SelectionSheet(props: { onClose: () => void }) {
                 />
               ),
               leading: <RecipeCover recipe={recipe} size="thumb" width={48} height={48} />,
-              open: () => {
-                props.onClose();
-                afterWindowClosed(() => openRecipe(recipe.id));
-              },
+              open: () => leaveTo(() => openRecipe(recipe.id), false),
             },
           ]
         : [];
@@ -121,12 +129,10 @@ export function SelectionSheet(props: { onClose: () => void }) {
             />
           </View>
         ),
-        open: () => {
-          props.onClose();
-          afterWindowClosed(() =>
-            item.kind === 'restaurant' ? openRestaurant(place.id) : openActivity(place.id),
-          );
-        },
+        open: () =>
+          item.kind === 'restaurant'
+            ? leaveTo(() => openRestaurant(place.id), restaurantsQuick)
+            : leaveTo(() => openActivity(place.id), activitiesQuick),
       },
     ];
   });

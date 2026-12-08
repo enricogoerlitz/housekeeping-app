@@ -49,7 +49,14 @@ import {
   type StarPointerEvent,
   type StarStep,
 } from './star-value';
-import { COMPOSER, composerLayout, glassStyle, growHeight, GROW_PADDING } from './field-grow';
+import {
+  COMPOSER,
+  COMPOSER_HANDLE_ROOM,
+  composerLayout,
+  glassStyle,
+  growHeight,
+  GROW_PADDING,
+} from './field-grow';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
 import { SheetFocusContext, SheetSubmitContext } from './sheet-focus';
@@ -881,6 +888,13 @@ export function Stars(props: StarsProps) {
         interactive ? [keyboardFocusRing(theme, focused), STAR_PAN] : null,
       ]}
       {...(interactive ? ({ onKeyDown } as object) : null)}
+      // Spec 0104, REQ-002: on the web a press of a surrounding Pressable comes from the click,
+      // which a tap on the stars sends too; the stars keep it to themselves.
+      {...(props.onChange
+        ? ({
+            onClick: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+          } as object)
+        : null)}
     >
       {[1, 2, 3, 4, 5].map((star) => {
         const left = (star - 1) * (size + STAR_GAP);
@@ -1273,12 +1287,15 @@ export function TextField(props: TextFieldProps) {
     : theme.type.body;
   const lineHeight = textStyle.lineHeight ?? 22;
   const layout = composer ? composerLayout({ border: BORDER, lineHeight }) : undefined;
+  // Spec 0104, REQ-004: iOS draws the selection handles inside the text box; room around the text
+  // (taken back by a negative margin, so nothing moves) keeps their knobs whole.
+  const room = layout && Platform.OS === 'web' ? COMPOSER_HANDLE_ROOM : { x: 0, y: 0 };
   const grownHeight = growHeight({
     contentHeight,
     lineHeight,
     empty: !props.value,
     maxLines: growLines,
-    ...(layout ? { padding: layout.textPadding } : {}),
+    ...(layout ? { padding: layout.textPadding + room.y } : {}),
   });
   // With content above the text the border goes around both; the row keeps its own layout.
   // A field that can hold content above its text keeps one layout whether it shows any or not:
@@ -1449,7 +1466,18 @@ export function TextField(props: TextFieldProps) {
                 // beside it is never squeezed when the × comes.
                 minWidth: 0,
                 color: c.text,
-                paddingVertical: layout ? layout.textPadding : props.multiline ? GROW_PADDING : 0,
+                paddingVertical: layout
+                  ? layout.textPadding + room.y
+                  : props.multiline
+                    ? GROW_PADDING
+                    : 0,
+                ...(room.y || room.x
+                  ? {
+                      marginVertical: -room.y,
+                      paddingHorizontal: room.x,
+                      marginHorizontal: -room.x,
+                    }
+                  : {}),
                 minHeight: grow
                   ? undefined
                   : fill
