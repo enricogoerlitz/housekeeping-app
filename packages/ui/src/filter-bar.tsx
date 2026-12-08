@@ -115,7 +115,9 @@ export function FilterBar(props: FilterBarProps) {
       {besideSearch ? (
         <View
           testID={id('search-row')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          // Above the chip row after it: the suggestions under the field float over it (Enrico,
+          // 08.12.: "Schlagwort:" showed behind the chips on the phone).
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 1 }}
         >
           <View style={{ flex: 1, minWidth: 0 }}>{props.search}</View>
           {props.trailing}

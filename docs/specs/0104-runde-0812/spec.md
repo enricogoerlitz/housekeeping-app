@@ -109,3 +109,15 @@ beim Verlassen der Seite entfernt und beim Zurück neu eingeblendet; es glitt da
 - Nachweis: `overlay.test.tsx` „spec 0104, AC-005“ ohne Änderung rot, mit grün; e2e
   `rundgang-runde-0812-0104` AC-005 misst die Lage Frame für Frame – vorher rot (12 Lagen), jetzt
   grün (eine Lage).
+
+## Nachtrag 08.12.2026 — Filterwörter unter der Suche auf dem Handy sichtbar
+
+**Quelle:** Enrico, 08.12. (Bildschirmfoto): „Auf dem Handy ist das Such-Filter-Dropdown hinter den
+anderen Sachen, bei ‚Schlagwort:‘ sieht man es nicht.“ Ursache: Neben dem Ansichtsschalter steht die
+Suche in einer eigenen Zeile ohne Ebene; die Chip-Zeile danach lag über den Vorschlägen. Die
+Suchzeile liegt jetzt über der Chip-Zeile (gilt für Rezepte, Restaurants, Aktivitäten).
+
+- AC-007: Angenommen das Handy · Wenn ich in der Suche „sch“ tippe · Dann steht „Schlagwort:“ über der
+  Chip-Zeile und lässt sich antippen
+- Nachweis: `filter-bar.test.tsx` „Enrico 08.12.“ und e2e `rundgang-runde-0812-0104` „filter words“
+  ohne Änderung rot, mit grün.
