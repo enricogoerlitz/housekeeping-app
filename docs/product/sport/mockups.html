@@ -1,0 +1,2677 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sport – UI-Konzept (Entwürfe)</title>
+    <!-- Statische Entwürfe zum Konzept docs/product/sport/README.md. Keine App-Komponenten, nur Bild. -->
+    <style>
+      :root {
+        --v-bg: #0e1013;
+        --v-s1: #171a1f;
+        --v-s2: #20242b;
+        --v-line: #2b3038;
+        --v-text: #f2f4ef;
+        --v-mute: #8e96a2;
+        --v-acc: #c8f031;
+        --v-on: #0e1013;
+        --v-nadja: #7cc4ff;
+        --v-warn: #ffb347;
+        --l-bg: #f4f5f1;
+        --l-s1: #ffffff;
+        --l-s2: #eef0ea;
+        --l-line: #e2e5dc;
+        --l-text: #15181c;
+        --l-mute: #5b626c;
+        --l-acc: #4a7800;
+        --l-fill: #c8f031;
+        --l-nadja: #2d84c9;
+        --m-bg: #faf6ee;
+        --m-s1: #ffffff;
+        --m-line: #eadfcd;
+        --m-text: #2b211b;
+        --m-mute: #85776b;
+        --m-acc: #b4411f;
+        --m-tone: #f3eacb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 40px;
+        background: #d9dbd5;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif;
+        color: #111;
+      }
+      h1.page {
+        font-size: 22px;
+        margin: 0 0 24px;
+      }
+      .row {
+        display: flex;
+        gap: 40px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        margin-bottom: 48px;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      svg.i {
+        width: 18px;
+        height: 18px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+
+      .phone {
+        width: 390px;
+        height: 844px;
+        border-radius: 48px;
+        overflow: hidden;
+        position: relative;
+        box-shadow:
+          0 0 0 10px #111,
+          0 24px 60px rgba(0, 0, 0, 0.35);
+        margin: 10px;
+      }
+      .phone.dark {
+        background: var(--v-bg);
+        color: var(--v-text);
+      }
+      .phone.house {
+        background: var(--m-bg);
+        color: var(--m-text);
+      }
+      .status {
+        height: 54px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 14px 32px 0;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .island {
+        position: absolute;
+        top: 11px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 124px;
+        height: 36px;
+        background: #000;
+        border-radius: 20px;
+      }
+      .topbar {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+      }
+      .bigtitle {
+        font-size: 34px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+        padding: 2px 20px 2px;
+      }
+      .kicker {
+        font-size: 13px;
+        color: var(--v-mute);
+        padding: 0 20px 14px;
+      }
+      .content {
+        padding: 0 16px;
+      }
+      .card {
+        background: var(--v-s1);
+        border-radius: 18px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+      }
+      .label {
+        font-size: 12px;
+        color: var(--v-mute);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        padding: 9px 16px;
+        font-weight: 650;
+        font-size: 15px;
+        border: 0;
+      }
+      .btn.acc {
+        background: var(--v-acc);
+        color: var(--v-on);
+      }
+      .btn.ghost {
+        background: var(--v-s2);
+        color: var(--v-text);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--v-s2);
+        font-size: 14px;
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .chip.on {
+        background: var(--v-acc);
+        color: var(--v-on);
+      }
+      .avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 13px;
+        flex: none;
+      }
+      .a-e {
+        background: var(--v-acc);
+        color: var(--v-on);
+      }
+      .a-n {
+        background: var(--v-nadja);
+        color: #062033;
+      }
+      .tabbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 88px;
+        background: rgba(14, 16, 19, 0.94);
+        border-top: 1px solid var(--v-line);
+        display: flex;
+        justify-content: space-around;
+        padding-top: 8px;
+      }
+      .tab {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        color: var(--v-mute);
+        width: 66px;
+        font-weight: 550;
+      }
+      .tab.on {
+        color: var(--v-acc);
+      }
+      .tab svg.i {
+        width: 24px;
+        height: 24px;
+      }
+      .tab.center .dot {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--v-acc);
+        color: var(--v-on);
+        display: grid;
+        place-items: center;
+        margin-top: -14px;
+      }
+      .tab.center .dot svg.i {
+        width: 26px;
+        height: 26px;
+      }
+      .feed {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 0;
+        border-top: 1px solid var(--v-line);
+      }
+      .feed:first-of-type {
+        border-top: 0;
+      }
+      .ficon {
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        background: var(--v-s2);
+        display: grid;
+        place-items: center;
+        color: var(--v-acc);
+        flex: none;
+      }
+      .mute {
+        color: var(--v-mute);
+      }
+      .small {
+        font-size: 13px;
+      }
+      .wk {
+        display: grid;
+        grid-template-columns: 52px repeat(7, 1fr);
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+      }
+      .d {
+        height: 22px;
+        border-radius: 7px;
+        background: var(--v-s2);
+      }
+      .d.e {
+        background: var(--v-acc);
+      }
+      .d.n {
+        background: var(--v-nadja);
+      }
+
+      .tm-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        height: 50px;
+      }
+      .timer {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--v-acc);
+      }
+      .ex {
+        background: var(--v-s1);
+        border-radius: 18px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+      }
+      .ex-h {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .ex-name {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .tag {
+        font-size: 11px;
+        font-weight: 650;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--v-s2);
+        color: var(--v-mute);
+      }
+      .sets {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .set {
+        min-width: 64px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: var(--v-s2);
+        text-align: center;
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .set small {
+        display: block;
+        font-size: 10px;
+        color: var(--v-mute);
+        font-weight: 600;
+      }
+      .set.pr {
+        outline: 2px solid var(--v-acc);
+      }
+      .set.plan {
+        background: transparent;
+        border: 1.5px dashed #59612f;
+        color: var(--v-mute);
+      }
+      .set.add {
+        background: transparent;
+        border: 1.5px dashed var(--v-line);
+        color: var(--v-mute);
+        display: grid;
+        place-items: center;
+      }
+      .ghost {
+        font-size: 12px;
+        color: var(--v-mute);
+        margin-top: 8px;
+      }
+      .composer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: var(--v-s1);
+        border-top: 1px solid var(--v-line);
+        border-radius: 22px 22px 0 0;
+        padding: 10px 14px 28px;
+      }
+      .note {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 14px;
+        line-height: 1.55;
+        background: var(--v-bg);
+        border-radius: 14px;
+        padding: 10px 12px;
+        min-height: 104px;
+      }
+      .note .done {
+        color: var(--v-mute);
+        text-decoration: line-through;
+        text-decoration-color: rgba(142, 150, 162, 0.5);
+      }
+      .caret {
+        display: inline-block;
+        width: 2px;
+        height: 16px;
+        background: var(--v-acc);
+        vertical-align: -3px;
+      }
+      .round {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--v-s2);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+
+      .dim {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: 118px;
+        background: var(--v-s1);
+        border-radius: 26px 26px 0 0;
+        padding: 8px 16px 24px;
+      }
+      .grab {
+        width: 40px;
+        height: 5px;
+        border-radius: 3px;
+        background: var(--v-line);
+        margin: 0 auto 8px;
+      }
+      .srow {
+        display: grid;
+        grid-template-columns: 54px 1fr 1fr 28px;
+        gap: 8px;
+        align-items: center;
+        padding: 5px 0;
+        font-size: 15px;
+      }
+      .step {
+        background: var(--v-s2);
+        border-radius: 10px;
+        padding: 8px 10px;
+        display: flex;
+        justify-content: space-between;
+        font-weight: 700;
+      }
+      .new {
+        color: var(--v-acc);
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .grp {
+        border-top: 1px solid var(--v-line);
+        padding-top: 12px;
+        margin-top: 12px;
+      }
+      .warnbox {
+        background: rgba(255, 179, 71, 0.12);
+        border: 1px solid rgba(255, 179, 71, 0.35);
+        color: #ffd39a;
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 13px;
+      }
+
+      .house .card {
+        background: var(--m-s1);
+        border: 1px solid var(--m-line);
+      }
+      .house .mute {
+        color: var(--m-mute);
+      }
+      .house .tabbar {
+        background: rgba(250, 246, 238, 0.95);
+        border-top: 1px solid var(--m-line);
+      }
+      .house .tab {
+        color: var(--m-mute);
+      }
+      .house .tab.on {
+        color: var(--m-acc);
+      }
+      .hbtn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--m-line);
+        background: #fff;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .hbtn.sport {
+        background: #15181c;
+        color: #f2f4ef;
+        border-color: #15181c;
+      }
+      .hbtn.sport svg {
+        color: var(--v-acc);
+      }
+
+      .desk {
+        width: 1280px;
+        height: 800px;
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+        background: var(--l-bg);
+        color: var(--l-text);
+      }
+      .side {
+        width: 248px;
+        background: var(--l-s1);
+        border-right: 1px solid var(--l-line);
+        padding: 18px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .switch {
+        display: flex;
+        background: var(--l-s2);
+        border-radius: 12px;
+        padding: 4px;
+        margin-bottom: 18px;
+      }
+      .switch div {
+        flex: 1;
+        text-align: center;
+        padding: 7px 0;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 650;
+        color: var(--l-mute);
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        align-items: center;
+      }
+      .switch .on {
+        background: #15181c;
+        color: #fff;
+      }
+      .switch .on svg {
+        color: var(--l-fill);
+      }
+      .nav {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-size: 15px;
+        font-weight: 550;
+        color: #2c3238;
+      }
+      .nav.on {
+        background: var(--l-fill);
+        color: #15181c;
+        font-weight: 700;
+      }
+      .grptitle {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--l-mute);
+        font-weight: 700;
+        margin: 18px 12px 6px;
+      }
+      .main {
+        flex: 1;
+        padding: 26px 36px;
+        overflow: hidden;
+      }
+      .mhead {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 20px;
+      }
+      .mtitle {
+        font-size: 30px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+      }
+      .lk {
+        color: var(--l-mute);
+        font-size: 14px;
+      }
+      .lbtn {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        border-radius: 999px;
+        padding: 10px 18px;
+        font-weight: 700;
+        background: #15181c;
+        color: #fff;
+        font-size: 15px;
+      }
+      .lbtn svg {
+        color: var(--l-fill);
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+      }
+      .lcard {
+        background: var(--l-s1);
+        border: 1px solid var(--l-line);
+        border-radius: 16px;
+        padding: 16px 18px;
+      }
+      .lcard .label {
+        color: var(--l-mute);
+      }
+      .big {
+        font-size: 28px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+      }
+      .ppl {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-weight: 650;
+      }
+      .ldot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .lrow {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid var(--l-line);
+        font-size: 14px;
+      }
+      .lrow:first-of-type {
+        border-top: 0;
+      }
+      .lic {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--l-s2);
+        display: grid;
+        place-items: center;
+        color: var(--l-acc);
+        flex: none;
+      }
+      .lchip {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--l-s2);
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .lchip.on {
+        background: #15181c;
+        color: #fff;
+      }
+      .seg {
+        display: inline-flex;
+        background: var(--l-s2);
+        border-radius: 10px;
+        padding: 3px;
+      }
+      .seg div {
+        padding: 6px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 650;
+        color: var(--l-mute);
+      }
+      .seg .on {
+        background: #fff;
+        color: var(--l-text);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13px;
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 8px 6px;
+        border-top: 1px solid var(--l-line);
+      }
+      th {
+        color: var(--l-mute);
+        font-weight: 650;
+        border-top: 0;
+        font-size: 12px;
+      }
+
+      .diagram {
+        width: 1240px;
+        height: 600px;
+        background: #fff;
+        border-radius: 14px;
+        position: relative;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+        font-size: 14px;
+        overflow: hidden;
+      }
+      .band {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        padding: 16px 20px;
+        font-weight: 800;
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .box {
+        position: absolute;
+        border-radius: 14px;
+        padding: 12px 14px;
+        border: 1.5px solid;
+        background: #fff;
+      }
+      .box b {
+        display: block;
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      .box .mute {
+        color: #6a717c;
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <symbol id="home" viewBox="0 0 24 24">
+        <path d="M3 10.5 12 3l9 7.5" />
+        <path d="M5 9.5V21h14V9.5" />
+      </symbol>
+      <symbol id="dumbbell" viewBox="0 0 24 24">
+        <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
+      </symbol>
+      <symbol id="chart" viewBox="0 0 24 24">
+        <path d="M3 3v18h18" />
+        <path d="m7 15 4-4 3 3 5-6" />
+      </symbol>
+      <symbol id="cal" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M16 3v4M8 3v4M3 10h18" />
+      </symbol>
+      <symbol id="hist" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <path d="M3 3v5h5M12 7v5l3 2" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></symbol>
+      <symbol id="spark" viewBox="0 0 24 24">
+        <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+        <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" /></symbol>
+      <symbol id="run" viewBox="0 0 24 24">
+        <circle cx="14" cy="4.5" r="1.8" />
+        <path d="m6 20 3.5-5 3 2 1-5 3 3h3M9.5 10 13 7.5l2.5 2" />
+      </symbol>
+      <symbol id="link" viewBox="0 0 24 24">
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </symbol>
+      <symbol id="clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="list" viewBox="0 0 24 24">
+        <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+      </symbol>
+      <symbol id="racket" viewBox="0 0 24 24">
+        <ellipse cx="14.5" cy="8.5" rx="5.5" ry="5.5" />
+        <path d="M11 6.5h7M11 10.5h7M13 3.5v10M16.5 3.5v10M10.6 12.4 4 19l1 1 6.6-6.6" />
+      </symbol>
+      <symbol id="camera" viewBox="0 0 24 24">
+        <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></symbol>
+      <symbol id="heart" viewBox="0 0 24 24">
+        <path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
+      </symbol>
+      <symbol id="trophy" viewBox="0 0 24 24">
+        <path
+          d="M8 4h8v5a4 4 0 0 1-8 0zM5 5H3v2a3 3 0 0 0 3 3M19 5h2v2a3 3 0 0 1-3 3M12 13v4M8 20h8"
+        />
+      </symbol>
+      <symbol id="flame" viewBox="0 0 24 24">
+        <path
+          d="M12 21c-4 0-7-2.7-7-6.5 0-3 2-5 3.5-6.5.3 2 1.5 3 2.5 3 0-3 1-6 4-8 0 4 5 6 5 11.5 0 3.8-3 6.5-8 6.5z"
+        />
+      </symbol>
+    </svg>
+
+    <h1 class="page">Sport – UI-Konzept · Entwürfe</h1>
+
+    <!-- ============ 1. Desktop: Heute ============ -->
+    <div class="row">
+      <div class="desk" id="desk-heute">
+        <aside class="side">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 18px">
+            <div
+              style="
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
+                background: #15181c;
+                display: grid;
+                place-items: center;
+                color: var(--l-fill);
+              "
+            >
+              <svg class="i" style="width: 17px; height: 17px"><use href="#dumbbell" /></svg>
+            </div>
+            <div>
+              <div style="font-weight: 750; font-size: 15px">Kuschel-Nest</div>
+              <div class="lk" style="font-size: 12px">Sport</div>
+            </div>
+          </div>
+          <div class="nav on">
+            <svg class="i"><use href="#home" /></svg>Heute
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#hist" /></svg>Trainings
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#chart" /></svg>Fortschritt
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#cal" /></svg>Kalender
+          </div>
+          <div class="grptitle">Verwalten</div>
+          <div class="nav">
+            <svg class="i"><use href="#list" /></svg>Übungen
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#dumbbell" /></svg>Sportarten
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#link" /></svg>Aktivitäten
+            <span style="margin-left: auto; color: var(--l-mute)"
+              ><svg class="i" style="width: 14px; height: 14px"><use href="#out" /></svg
+            ></span>
+          </div>
+          <div style="flex: 1"></div>
+          <div class="nav" style="border: 1px solid var(--l-line)">
+            <div class="avatar a-e" style="width: 28px; height: 28px">E</div>
+            Enrico<span style="margin-left: auto; color: var(--l-mute); font-size: 12px"
+              >Einstellungen</span
+            >
+          </div>
+        </aside>
+        <main class="main">
+          <div class="mhead">
+            <div>
+              <div class="lk">Mittwoch, 9. Dezember</div>
+              <div class="mtitle">Heute</div>
+            </div>
+            <div style="display: flex; gap: 14px; align-items: center">
+              <div class="seg">
+                <div class="on">Alle</div>
+                <div>Nur ich</div>
+                <div>Nadja</div>
+              </div>
+              <div class="lbtn">
+                <svg class="i"><use href="#play" /></svg>Training starten
+              </div>
+            </div>
+          </div>
+          <div class="grid" style="grid-template-columns: 1.15fr 1fr 1fr">
+            <div class="lcard" style="background: #15181c; color: #f2f4ef; border-color: #15181c">
+              <div class="label" style="color: #8e96a2">Als Nächstes · aus dem Kalender</div>
+              <div style="display: flex; gap: 14px; align-items: center; margin: 12px 0 14px">
+                <div class="ficon" style="background: #20242b; width: 48px; height: 48px">
+                  <svg class="i" style="width: 24px; height: 24px"><use href="#dumbbell" /></svg>
+                </div>
+                <div>
+                  <div style="font-size: 20px; font-weight: 750">McFit</div>
+                  <div style="color: #8e96a2; font-size: 14px">
+                    heute 18:00 · Krafttraining · Serie Mo/Mi/Fr
+                  </div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center">
+                <div class="avatar a-e" style="width: 26px; height: 26px; font-size: 11px">E</div>
+                <div
+                  class="avatar a-n"
+                  style="
+                    width: 26px;
+                    height: 26px;
+                    font-size: 11px;
+                    margin-left: -12px;
+                    border: 2px solid #15181c;
+                  "
+                >
+                  N
+                </div>
+                <span style="color: #8e96a2; font-size: 13px">Enrico &amp; Nadja</span
+                ><span style="flex: 1"></span
+                ><span class="btn acc" style="padding: 7px 14px; font-size: 14px"
+                  ><svg class="i"><use href="#play" /></svg>Starten</span
+                >
+              </div>
+            </div>
+            <div class="lcard">
+              <div style="display: flex; justify-content: space-between">
+                <span class="label">Duell · diese Woche</span
+                ><span
+                  class="lk"
+                  style="font-size: 12px; display: flex; gap: 4px; align-items: center"
+                  ><svg class="i" style="width: 14px; height: 14px; color: #e07a1f">
+                    <use href="#flame" /></svg
+                  >4 Wochen in Folge</span
+                >
+              </div>
+              <div
+                style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px"
+              >
+                <div>
+                  <div class="ppl">
+                    <span
+                      class="ldot"
+                      style="background: var(--l-fill); outline: 1px solid #a9cc1d"
+                    ></span
+                    >Enrico
+                  </div>
+                  <div class="big num">
+                    3<span style="font-size: 15px; color: var(--l-mute); font-weight: 600">
+                      Trainings</span
+                    >
+                  </div>
+                  <div class="lk num">185 min · 12,4 km</div>
+                </div>
+                <div>
+                  <div class="ppl">
+                    <span class="ldot" style="background: var(--l-nadja)"></span>Nadja
+                  </div>
+                  <div class="big num">
+                    2<span style="font-size: 15px; color: var(--l-mute); font-weight: 600">
+                      Trainings</span
+                    >
+                  </div>
+                  <div class="lk num">120 min · 6,1 km</div>
+                </div>
+              </div>
+              <div class="wk" style="margin-top: 14px">
+                <span></span><span class="lk">Mo</span><span class="lk">Di</span
+                ><span class="lk">Mi</span><span class="lk">Do</span><span class="lk">Fr</span
+                ><span class="lk">Sa</span><span class="lk">So</span> <span class="lk">Enrico</span>
+                <div class="d" style="background: var(--l-fill)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <div class="d" style="background: var(--l-fill)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <div class="d" style="background: var(--l-s2); border: 1.5px dashed #b9c0b0"></div>
+                <div class="d" style="background: var(--l-fill)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <span class="lk">Nadja</span>
+                <div class="d" style="background: var(--l-nadja)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <div class="d" style="background: var(--l-nadja)"></div>
+                <div class="d" style="background: var(--l-s2); border: 1.5px dashed #b9c0b0"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+                <div class="d" style="background: var(--l-s2)"></div>
+              </div>
+            </div>
+            <div class="lcard">
+              <div class="label">Neue Bestwerte</div>
+              <div style="margin-top: 6px">
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#trophy" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Bankdrücken</b>
+                    <div class="lk">80 kg × 5 · Enrico · 02.12.</div>
+                  </div>
+                </div>
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#trophy" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>5 km</b>
+                    <div class="lk">26:41 · Nadja · 05.12.</div>
+                  </div>
+                </div>
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#trophy" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Kniebeuge</b>
+                    <div class="lk">100 kg × 3 · Enrico · 07.12.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="grid" style="grid-template-columns: 1.6fr 1fr; margin-top: 16px">
+            <div class="lcard">
+              <div style="display: flex; justify-content: space-between; align-items: center">
+                <div class="label">Trainingszeit · letzte 8 Wochen</div>
+                <div class="seg">
+                  <div class="on">Minuten</div>
+                  <div>Trainings</div>
+                  <div>km</div>
+                </div>
+              </div>
+              <svg viewBox="0 0 620 210" style="width: 100%; height: 230px; margin-top: 8px">
+                <g stroke="#e6e9e1">
+                  <line x1="30" y1="20" x2="620" y2="20" />
+                  <line x1="30" y1="80" x2="620" y2="80" />
+                  <line x1="30" y1="140" x2="620" y2="140" />
+                  <line x1="30" y1="190" x2="620" y2="190" />
+                </g>
+                <g font-size="11" fill="#6a717c">
+                  <text x="0" y="24">300</text>
+                  <text x="0" y="84">200</text>
+                  <text x="0" y="144">100</text>
+                </g>
+                <g>
+                  <rect x="50" y="110" width="22" height="80" rx="5" fill="#c8f031" />
+                  <rect x="75" y="140" width="22" height="50" rx="5" fill="#7cc4ff" />
+                  <rect x="122" y="80" width="22" height="110" rx="5" fill="#c8f031" />
+                  <rect x="147" y="122" width="22" height="68" rx="5" fill="#7cc4ff" />
+                  <rect x="194" y="95" width="22" height="95" rx="5" fill="#c8f031" />
+                  <rect x="219" y="104" width="22" height="86" rx="5" fill="#7cc4ff" />
+                  <rect x="266" y="60" width="22" height="130" rx="5" fill="#c8f031" />
+                  <rect x="291" y="128" width="22" height="62" rx="5" fill="#7cc4ff" />
+                  <rect x="338" y="70" width="22" height="120" rx="5" fill="#c8f031" />
+                  <rect x="363" y="92" width="22" height="98" rx="5" fill="#7cc4ff" />
+                  <rect x="410" y="48" width="22" height="142" rx="5" fill="#c8f031" />
+                  <rect x="435" y="110" width="22" height="80" rx="5" fill="#7cc4ff" />
+                  <rect x="482" y="40" width="22" height="150" rx="5" fill="#c8f031" />
+                  <rect x="507" y="100" width="22" height="90" rx="5" fill="#7cc4ff" />
+                  <rect
+                    x="554"
+                    y="79"
+                    width="22"
+                    height="111"
+                    rx="5"
+                    fill="#c8f031"
+                    opacity=".55"
+                  />
+                  <rect
+                    x="579"
+                    y="118"
+                    width="22"
+                    height="72"
+                    rx="5"
+                    fill="#7cc4ff"
+                    opacity=".55"
+                  />
+                </g>
+                <g font-size="11" fill="#6a717c">
+                  <text x="54" y="206">KW 43</text>
+                  <text x="130" y="206">44</text>
+                  <text x="202" y="206">45</text>
+                  <text x="274" y="206">46</text>
+                  <text x="346" y="206">47</text>
+                  <text x="418" y="206">48</text>
+                  <text x="490" y="206">49</text>
+                  <text x="560" y="206">jetzt</text>
+                </g>
+              </svg>
+            </div>
+            <div class="lcard">
+              <div class="label">Zuletzt</div>
+              <div style="margin-top: 6px">
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#dumbbell" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Oberkörper</b> <span class="lk">· John Reed</span>
+                    <div class="lk num">Enrico · Mo 07.12. · 6 Übungen · 58 min</div>
+                  </div>
+                  <svg class="i" style="color: var(--l-mute)"><use href="#chev" /></svg>
+                </div>
+                <div class="lrow">
+                  <div class="lic" style="color: var(--l-nadja)">
+                    <svg class="i"><use href="#run" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Laufen · G1</b>
+                    <div class="lk num">Nadja · Sa 05.12. · 6,1 km · 5:38 /km</div>
+                  </div>
+                  <svg class="i" style="color: var(--l-mute)"><use href="#chev" /></svg>
+                </div>
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#racket" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Tennis</b>
+                    <div class="lk">Enrico &amp; Nadja · Fr 04.12. · 90 min · „Aufschlag üben“</div>
+                  </div>
+                  <svg class="i" style="color: var(--l-mute)"><use href="#chev" /></svg>
+                </div>
+                <div class="lrow">
+                  <div class="lic">
+                    <svg class="i"><use href="#dumbbell" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <b>Beine</b> <span class="lk">· McFit</span>
+                    <div class="lk num">Nadja · Do 03.12. · 5 Übungen · 52 min</div>
+                  </div>
+                  <svg class="i" style="color: var(--l-mute)"><use href="#chev" /></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- ============ 2. Phones ============ -->
+    <div class="row">
+      <div class="phone dark" id="phone-heute">
+        <div class="island"></div>
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="topbar">
+          <span class="chip" style="font-size: 13px">Alle ▾</span>
+          <div class="avatar a-e">E</div>
+        </div>
+        <div class="bigtitle">Heute</div>
+        <div class="kicker">Mittwoch, 9. Dezember</div>
+        <div class="content">
+          <div class="card" style="background: linear-gradient(160deg, #20242b, #171a1f)">
+            <div class="label">Als Nächstes</div>
+            <div style="display: flex; gap: 12px; align-items: center; margin: 10px 0 12px">
+              <div class="ficon">
+                <svg class="i"><use href="#dumbbell" /></svg>
+              </div>
+              <div style="flex: 1">
+                <div style="font-size: 18px; font-weight: 750">McFit · 18:00</div>
+                <div class="mute small">Krafttraining · mit Nadja</div>
+              </div>
+            </div>
+            <span class="btn acc" style="width: 100%; justify-content: center"
+              ><svg class="i"><use href="#play" /></svg>Training starten</span
+            >
+          </div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between">
+              <span class="label">Duell · KW 50</span
+              ><span
+                class="small"
+                style="color: var(--v-warn); display: flex; gap: 4px; align-items: center"
+                ><svg class="i" style="width: 14px; height: 14px"><use href="#flame" /></svg>4
+                Wochen</span
+              >
+            </div>
+            <div class="wk" style="margin-top: 10px">
+              <span></span><span class="mute">M</span><span class="mute">D</span
+              ><span class="mute">M</span><span class="mute">D</span><span class="mute">F</span
+              ><span class="mute">S</span><span class="mute">S</span> <span>Enrico</span>
+              <div class="d e"></div>
+              <div class="d"></div>
+              <div class="d e"></div>
+              <div class="d"></div>
+              <div class="d"></div>
+              <div class="d e"></div>
+              <div class="d"></div>
+              <span>Nadja</span>
+              <div class="d n"></div>
+              <div class="d"></div>
+              <div class="d"></div>
+              <div class="d n"></div>
+              <div class="d"></div>
+              <div class="d"></div>
+              <div class="d"></div>
+            </div>
+            <div style="display: flex; gap: 16px; margin-top: 12px" class="small num">
+              <span><b style="color: var(--v-acc)">185</b> <span class="mute">min</span></span
+              ><span><b style="color: var(--v-nadja)">120</b> <span class="mute">min</span></span
+              ><span class="mute" style="margin-left: auto">Enrico +65 min</span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; margin: 4px 0 12px; overflow: hidden">
+            <span class="chip"
+              ><svg class="i" style="width: 15px; height: 15px"><use href="#dumbbell" /></svg
+              >Kraft</span
+            ><span class="chip"
+              ><svg class="i" style="width: 15px; height: 15px"><use href="#run" /></svg
+              >Laufen</span
+            ><span class="chip"
+              ><svg class="i" style="width: 15px; height: 15px"><use href="#racket" /></svg
+              >Tennis</span
+            ><span class="chip"
+              ><svg class="i" style="width: 15px; height: 15px"><use href="#plus" /></svg
+            ></span>
+          </div>
+          <div class="card" style="padding-top: 6px; padding-bottom: 6px">
+            <div class="feed">
+              <div class="ficon">
+                <svg class="i"><use href="#dumbbell" /></svg>
+              </div>
+              <div style="flex: 1">
+                <b>Oberkörper</b>
+                <div class="mute small">Enrico · Mo · 58 min · 1 Bestwert</div>
+              </div>
+            </div>
+            <div class="feed">
+              <div class="ficon" style="color: var(--v-nadja)">
+                <svg class="i"><use href="#run" /></svg>
+              </div>
+              <div style="flex: 1">
+                <b>Laufen · 6,1 km</b>
+                <div class="mute small">Nadja · Sa · 5:38 /km</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="tab on">
+            <svg class="i"><use href="#home" /></svg>Heute
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#hist" /></svg>Trainings
+          </div>
+          <div class="tab center">
+            <div class="dot">
+              <svg class="i"><use href="#play" /></svg>
+            </div>
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#chart" /></svg>Fortschritt
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#cal" /></svg>Kalender
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-training">
+        <div class="island"></div>
+        <div class="status"><span>18:34</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="text-align: center">
+            <div style="font-weight: 750; font-size: 16px">Oberkörper</div>
+            <div class="timer num">● 34:12</div>
+          </div>
+          <span class="btn ghost" style="padding: 8px 14px">Fertig</span>
+        </div>
+        <div style="display: flex; gap: 8px; padding: 4px 16px 12px">
+          <span class="chip" style="font-size: 13px"
+            ><svg class="i" style="width: 14px; height: 14px"><use href="#cal" /></svg>McFit ·
+            18:00</span
+          >
+
+          <span
+            class="chip"
+            style="
+              font-size: 13px;
+              background: #1d2410;
+              color: var(--v-acc);
+              border: 1px solid #3a4a12;
+            "
+            ><svg class="i" style="width: 14px; height: 14px"><use href="#clock" /></svg>Pause
+            1:12</span
+          >
+        </div>
+        <div class="content">
+          <div class="ex">
+            <div class="ex-h">
+              <span class="ex-name">Bankdrücken</span><span class="tag">Brust</span>
+            </div>
+            <div class="sets num">
+              <div class="set">8 × 75<small>kg</small></div>
+              <div class="set">8 × 75<small>kg</small></div>
+              <div class="set pr">6 × 77,5<small style="color: var(--v-acc)">Bestwert</small></div>
+              <div class="set add">
+                <svg class="i"><use href="#plus" /></svg>
+              </div>
+            </div>
+            <div class="ghost num">Letztes Mal (Mo): 3 × 8 · 72,5 kg</div>
+          </div>
+          <div class="ex">
+            <div class="ex-h">
+              <span class="ex-name">Schulterdrücken</span><span class="tag">Schultern</span>
+            </div>
+            <div class="sets num">
+              <div class="set">10 × 20<small>kg</small></div>
+              <div class="set">10 × 20<small>kg</small></div>
+              <div class="set plan">10 × 20<small>Soll</small></div>
+            </div>
+          </div>
+          <div class="ex">
+            <div class="ex-h">
+              <span class="ex-name">Latzug</span><span class="tag">Rücken</span>
+            </div>
+            <div class="sets num">
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
+            </div>
+          </div>
+        </div>
+        <div class="composer">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 8px;
+            "
+          >
+            <span class="label">Notiz</span
+            ><span class="small mute"
+              ><svg class="i" style="width: 13px; height: 13px; vertical-align: -2px">
+                <use href="#check" />
+              </svg>
+              gespeichert</span
+            >
+          </div>
+          <div class="note">
+            <div class="done">bank 2x8 75, 1x6 77,5</div>
+            <div class="done">schulter 2x10 20er</div>
+            <div>rudern 3x12 50kg</div>
+            <div>butterfly 2x15 40 <span class="caret"></span></div>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px">
+            <div class="round">
+              <svg class="i"><use href="#mic" /></svg>
+            </div>
+            <div class="round">
+              <svg class="i"><use href="#camera" /></svg>
+            </div>
+            <span style="flex: 1"></span>
+            <span class="btn acc"
+              ><svg class="i"><use href="#spark" /></svg>2 Zeilen übernehmen</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-vorschlag">
+        <div class="island"></div>
+        <div class="status"><span>18:35</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="font-weight: 750">Oberkörper</div>
+          <span class="btn ghost" style="padding: 8px 14px">Fertig</span>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; height: 44px"
+          >
+            <span class="mute" style="font-weight: 600">Abbrechen</span>
+            <b style="font-size: 16px">Aus der Notiz</b>
+            <span class="btn acc" style="padding: 7px 14px">Übernehmen</span>
+          </div>
+          <div class="small mute" style="margin: 2px 0 6px">
+            2 Notizzeilen → 2 Übungen, 5 Sätze. Antippen zum Ändern.
+          </div>
+          <div class="grp" style="border-top: 0">
+            <div class="ex-h">
+              <span class="ex-name">Rudern am Kabel</span><span class="tag">Rücken · bekannt</span>
+            </div>
+            <div class="small mute" style="margin: 2px 0 4px">„rudern“ → Rudern am Kabel</div>
+            <div class="srow num">
+              <span class="mute">Satz 1</span>
+              <div class="step"><span class="mute">−</span>12<span class="mute">+</span></div>
+              <div class="step"><span class="mute">−</span>50 kg<span class="mute">+</span></div>
+              <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+            </div>
+            <div class="srow num">
+              <span class="mute">Satz 2</span>
+              <div class="step"><span class="mute">−</span>12<span class="mute">+</span></div>
+              <div class="step"><span class="mute">−</span>50 kg<span class="mute">+</span></div>
+              <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+            </div>
+            <div class="srow num">
+              <span class="mute">Satz 3</span>
+              <div class="step"><span class="mute">−</span>12<span class="mute">+</span></div>
+              <div class="step"><span class="mute">−</span>50 kg<span class="mute">+</span></div>
+              <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+            </div>
+          </div>
+          <div class="grp">
+            <div class="ex-h">
+              <span class="ex-name">Butterfly</span><span class="new">NEU?</span>
+            </div>
+            <div class="warnbox" style="margin: 8px 0">
+              Keine Übung „Butterfly“ gefunden. Meintest du:
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <span class="chip on"
+                ><svg class="i" style="width: 14px; height: 14px"><use href="#check" /></svg
+                >Butterfly-Maschine</span
+              >
+              <span class="chip"
+                ><svg class="i" style="width: 14px; height: 14px"><use href="#plus" /></svg
+                >„Butterfly“ anlegen · Brust</span
+              >
+            </div>
+            <div class="srow num" style="margin-top: 6px">
+              <span class="mute">Satz 1</span>
+              <div class="step"><span class="mute">−</span>15<span class="mute">+</span></div>
+              <div class="step"><span class="mute">−</span>40 kg<span class="mute">+</span></div>
+              <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+            </div>
+            <div class="srow num">
+              <span class="mute">Satz 2</span>
+              <div class="step"><span class="mute">−</span>15<span class="mute">+</span></div>
+              <div class="step"><span class="mute">−</span>40 kg<span class="mute">+</span></div>
+              <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+            </div>
+          </div>
+          <div class="grp small mute">
+            Übernommene Zeilen werden in der Notiz durchgestrichen und nicht noch einmal gelesen.
+            Die Notiz selbst bleibt.
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-lauf">
+        <div class="island"></div>
+        <div class="status"><span>7:58</span><span>5G</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="text-align: center">
+            <div style="font-weight: 750">Morgenlauf</div>
+            <div class="small mute">Laufen · Sa 05.12.</div>
+          </div>
+          <span class="btn acc" style="padding: 8px 14px">Sichern</span>
+        </div>
+        <div class="content" style="padding-top: 8px">
+          <div style="display: flex; gap: 8px; margin-bottom: 12px">
+            <span class="chip on">G1</span><span class="chip">G2</span
+            ><span class="chip">Intervalle</span><span class="chip">Wettkampf</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+            <div class="card" style="margin: 0">
+              <div class="label">Distanz</div>
+              <div class="num" style="font-size: 34px; font-weight: 800">
+                8,20<span class="mute" style="font-size: 16px"> km</span>
+              </div>
+            </div>
+            <div class="card" style="margin: 0">
+              <div class="label">Zeit</div>
+              <div class="num" style="font-size: 34px; font-weight: 800">46:30</div>
+            </div>
+          </div>
+          <div
+            class="card"
+            style="
+              margin-top: 10px;
+              display: flex;
+              align-items: center;
+              gap: 14px;
+              background: #1d2410;
+              border: 1px solid #3a4a12;
+            "
+          >
+            <div style="flex: 1">
+              <div class="label" style="color: #b9d36a">Pace · berechnet</div>
+              <div class="num" style="font-size: 34px; font-weight: 800; color: var(--v-acc)">
+                5:40<span style="font-size: 16px"> /km</span>
+              </div>
+            </div>
+            <div class="small" style="color: #b9d36a; text-align: right">
+              10,6 km/h<br />Ø letzte 4: 5:52
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between">
+              <span class="label">Optional</span><span class="small mute">einklappbar</span>
+            </div>
+            <div
+              style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px"
+              class="num"
+            >
+              <div>
+                <div class="small mute">Puls Ø</div>
+                <b style="font-size: 20px">148</b>
+              </div>
+              <div>
+                <div class="small mute">Schritte/min</div>
+                <b style="font-size: 20px">168</b>
+              </div>
+              <div>
+                <div class="small mute">Schrittlänge</div>
+                <b style="font-size: 20px">1,05 m</b>
+                <div class="small" style="color: var(--v-acc)">berechnet</div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center">
+              <span class="label">Notiz</span><span class="small mute">2 Bilder · gespeichert</span>
+            </div>
+            <div style="display: flex; gap: 8px; margin: 10px 0">
+              <div
+                style="
+                  width: 64px;
+                  height: 92px;
+                  border-radius: 10px;
+                  background: #000;
+                  border: 1px solid var(--v-line);
+                  padding: 6px;
+                  font-size: 8px;
+                  color: #fa2d5a;
+                  line-height: 1.3;
+                  position: relative;
+                "
+              >
+                <b style="color: #fff; font-size: 9px">Lauf</b><br />8,20 km<br />46:30<br /><span
+                  style="color: #ff6b6b"
+                  >♥ 148</span
+                >
+                <span
+                  style="
+                    position: absolute;
+                    right: 4px;
+                    bottom: 4px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 50%;
+                    background: var(--v-acc);
+                    color: var(--v-on);
+                    display: grid;
+                    place-items: center;
+                    font-size: 9px;
+                  "
+                  >✓</span
+                >
+              </div>
+              <div
+                style="
+                  width: 64px;
+                  height: 92px;
+                  border-radius: 10px;
+                  background: #000;
+                  border: 1px solid var(--v-line);
+                  padding: 6px;
+                  font-size: 8px;
+                  color: #8e96a2;
+                  line-height: 1.3;
+                "
+              >
+                <b style="color: #fff; font-size: 9px">Splits</b><br />1 · 5:52<br />2 · 5:44<br />3
+                · 5:38<br />…
+              </div>
+              <div
+                style="
+                  width: 64px;
+                  height: 92px;
+                  border-radius: 10px;
+                  border: 1.5px dashed var(--v-line);
+                  display: grid;
+                  place-items: center;
+                  color: var(--v-mute);
+                "
+              >
+                <svg class="i"><use href="#plus" /></svg>
+              </div>
+            </div>
+            <div class="small" style="line-height: 1.5">
+              Runde um den See, ab km 6 Seitenstechen.
+            </div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 10px">
+              <span class="btn acc" style="padding: 7px 14px; font-size: 14px"
+                ><svg class="i"><use href="#spark" /></svg>1 Bild übernehmen</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-plaene">
+        <div class="island"></div>
+        <div class="status"><span>12:10</span><span>5G</span></div>
+        <div class="topbar">
+          <span></span
+          ><span class="btn ghost" style="padding: 7px 12px; font-size: 14px"
+            ><svg class="i" style="width: 15px; height: 15px"><use href="#plus" /></svg>Neu</span
+          >
+        </div>
+        <div class="bigtitle">Trainings</div>
+        <div style="display: flex; gap: 6px; padding: 6px 16px 14px">
+          <span class="chip">Verlauf</span><span class="chip on">Pläne</span
+          ><span class="chip">Ziele</span>
+        </div>
+        <div class="content">
+          <div class="label" style="margin: 0 4px 8px">Meine Ziele</div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <b>3 × pro Woche</b><span class="small mute num">2 von 3 · noch 4 Tage</span>
+            </div>
+            <div style="height: 8px; border-radius: 4px; background: var(--v-s2); margin-top: 10px">
+              <div
+                style="height: 8px; border-radius: 4px; background: var(--v-acc); width: 66%"
+              ></div>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <b>Bankdrücken 90 kg</b><span class="small mute num">80 kg · bis 31.03.</span>
+            </div>
+            <div style="height: 8px; border-radius: 4px; background: var(--v-s2); margin-top: 10px">
+              <div
+                style="height: 8px; border-radius: 4px; background: var(--v-acc); width: 72%"
+              ></div>
+            </div>
+            <div class="small mute" style="margin-top: 6px">
+              Im Plan: +2,5 kg alle 2 Wochen reicht
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <b>Gemeinsam 400 km in 2027</b><span class="small mute num">0 km</span>
+            </div>
+            <div style="display: flex; gap: 6px; margin-top: 8px">
+              <div class="avatar a-e" style="width: 22px; height: 22px; font-size: 10px">E</div>
+              <div class="avatar a-n" style="width: 22px; height: 22px; font-size: 10px">N</div>
+              <span class="small mute">startet am 01.01.</span>
+            </div>
+          </div>
+          <div class="label" style="margin: 14px 4px 8px">Pläne</div>
+          <div class="card" style="display: flex; gap: 12px; align-items: center">
+            <div class="ficon">
+              <svg class="i"><use href="#dumbbell" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>Oberkörper A</b>
+              <div class="small mute">6 Übungen · Mo · zuletzt 07.12.</div>
+            </div>
+            <span class="btn acc" style="padding: 7px 12px"
+              ><svg class="i"><use href="#play" /></svg
+            ></span>
+          </div>
+          <div class="card" style="display: flex; gap: 12px; align-items: center">
+            <div class="ficon">
+              <svg class="i"><use href="#dumbbell" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>Beine</b>
+              <div class="small mute">5 Übungen · Mi · heute dran</div>
+            </div>
+            <span class="btn acc" style="padding: 7px 12px"
+              ><svg class="i"><use href="#play" /></svg
+            ></span>
+          </div>
+          <div class="card" style="display: flex; gap: 12px; align-items: center">
+            <div class="ficon" style="color: var(--v-nadja)">
+              <svg class="i"><use href="#run" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>10 km in 8 Wochen</b>
+              <div class="small mute">Woche 3 von 8 · Do Intervalle</div>
+            </div>
+            <svg class="i mute"><use href="#chev" /></svg>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="tab">
+            <svg class="i"><use href="#home" /></svg>Heute
+          </div>
+          <div class="tab on">
+            <svg class="i"><use href="#hist" /></svg>Trainings
+          </div>
+          <div class="tab center">
+            <div class="dot">
+              <svg class="i"><use href="#play" /></svg>
+            </div>
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#chart" /></svg>Fortschritt
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#cal" /></svg>Kalender
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-geraet">
+        <div class="island"></div>
+        <div class="status"><span>18:41</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="font-weight: 750">Oberkörper</div>
+          <span class="btn ghost" style="padding: 8px 14px">Fertig</span>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet" style="top: 150px">
+          <div class="grab"></div>
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; height: 44px"
+          >
+            <span class="mute" style="font-weight: 600">Abbrechen</span
+            ><b style="font-size: 16px">Gerät erkannt</b
+            ><span class="btn acc" style="padding: 7px 14px">Hinzufügen</span>
+          </div>
+          <div
+            style="
+              height: 150px;
+              border-radius: 16px;
+              margin: 8px 0 12px;
+              background: repeating-linear-gradient(135deg, #232830 0 14px, #1d2128 14px 28px);
+              display: grid;
+              place-items: center;
+              color: var(--v-mute);
+              font-size: 13px;
+            "
+          >
+            Foto vom Gerät
+          </div>
+          <div class="label" style="margin-bottom: 8px">Das ist wahrscheinlich</div>
+          <div
+            class="card"
+            style="
+              background: var(--v-s2);
+              display: flex;
+              gap: 12px;
+              align-items: center;
+              outline: 2px solid var(--v-acc);
+            "
+          >
+            <div class="ficon" style="background: #2a2f37">
+              <svg class="i"><use href="#dumbbell" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>Beinpresse 45°</b>
+              <div class="small mute">im Katalog · Beine · Maschine</div>
+            </div>
+            <svg class="i" style="color: var(--v-acc)"><use href="#check" /></svg>
+          </div>
+          <div
+            class="card"
+            style="background: var(--v-s2); display: flex; gap: 12px; align-items: center"
+          >
+            <div class="ficon" style="background: #2a2f37">
+              <svg class="i"><use href="#dumbbell" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>Hackenschmidt-Maschine</b>
+              <div class="small mute">im Katalog · Beine · Maschine</div>
+            </div>
+          </div>
+          <div
+            class="card"
+            style="
+              background: transparent;
+              border: 1.5px dashed var(--v-line);
+              display: flex;
+              gap: 12px;
+              align-items: center;
+            "
+          >
+            <div class="ficon">
+              <svg class="i"><use href="#plus" /></svg>
+            </div>
+            <div style="flex: 1">
+              <b>Neues Gerät anlegen</b>
+              <div class="small mute">Name, Körperteil und Foto vorgeschlagen</div>
+            </div>
+          </div>
+          <div class="label" style="margin: 14px 0 8px">Übung dazu</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <span class="chip on">Beinpresse</span
+            ><span class="chip">Wadenheben an der Beinpresse</span>
+          </div>
+          <div class="small mute" style="margin-top: 12px">
+            Das Foto wird am Gerät gespeichert und erscheint künftig als kleines Bild an der Übung.
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-gemeinsam">
+        <div class="island"></div>
+        <div class="status"><span>18:22</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="text-align: center">
+            <div style="font-weight: 750; font-size: 16px">Oberkörper · gemeinsam</div>
+            <div class="timer num">● 18:40</div>
+          </div>
+          <span class="btn ghost" style="padding: 8px 14px">Fertig</span>
+        </div>
+        <div style="display: flex; gap: 8px; padding: 4px 16px 12px; align-items: center">
+          <div class="avatar a-e" style="width: 26px; height: 26px; font-size: 11px">E</div>
+          <div class="avatar a-n" style="width: 26px; height: 26px; font-size: 11px">N</div>
+          <span class="small mute">ein Plan, zwei Trainings · jedes eigene Gewichte</span>
+        </div>
+        <div class="content">
+          <div class="ex">
+            <div class="ex-h">
+              <span class="ex-name">Bankdrücken</span><span class="tag">Brust</span>
+            </div>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: 26px 1fr;
+                gap: 8px;
+                align-items: center;
+                margin-top: 10px;
+              "
+            >
+              <div class="avatar a-e" style="width: 22px; height: 22px; font-size: 10px">E</div>
+              <div class="sets num" style="margin: 0">
+                <div class="set">8 × 77,5<small>kg</small></div>
+                <div class="set">8 × 77,5<small>kg</small></div>
+                <div class="set plan">8 × 77,5<small>Soll</small></div>
+              </div>
+              <div class="avatar a-n" style="width: 22px; height: 22px; font-size: 10px">N</div>
+              <div class="sets num" style="margin: 0">
+                <div class="set">10 × 35<small>kg</small></div>
+                <div class="set plan">10 × 35<small>Soll</small></div>
+                <div class="set plan">10 × 35<small>Soll</small></div>
+              </div>
+            </div>
+          </div>
+          <div class="ex">
+            <div class="ex-h">
+              <span class="ex-name">Latzug</span><span class="tag">Rücken</span>
+            </div>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: 26px 1fr;
+                gap: 8px;
+                align-items: center;
+                margin-top: 10px;
+              "
+            >
+              <div class="avatar a-e" style="width: 22px; height: 22px; font-size: 10px">E</div>
+              <div class="sets num" style="margin: 0">
+                <div class="set plan">12 × 57,5<small>Soll</small></div>
+                <div class="set plan">12 × 57,5<small>Soll</small></div>
+              </div>
+              <div class="avatar a-n" style="width: 22px; height: 22px; font-size: 10px">N</div>
+              <div class="sets num" style="margin: 0">
+                <div class="set plan">12 × 30<small>Soll</small></div>
+                <div class="set plan">12 × 30<small>Soll</small></div>
+              </div>
+            </div>
+          </div>
+          <div class="ex" style="opacity: 0.9">
+            <div class="ex-h">
+              <span class="ex-name">Hip Thrust</span><span class="tag">nur Nadja</span>
+            </div>
+            <div class="ghost">Nadja hat die Übung für sich ergänzt</div>
+          </div>
+          <div
+            class="card"
+            style="
+              display: flex;
+              gap: 10px;
+              align-items: center;
+              background: #1d2410;
+              border: 1px solid #3a4a12;
+            "
+          >
+            <svg class="i" style="color: var(--v-acc)"><use href="#clock" /></svg>
+            <div style="flex: 1" class="small" style="color: #b9d36a">
+              Pause Nadja 0:48 – dann ist Enrico dran
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-fertig">
+        <div class="island"></div>
+        <div class="status"><span>19:31</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="font-weight: 750">Oberkörper · fertig</div>
+          <span class="btn acc" style="padding: 8px 14px">Sichern</span>
+        </div>
+        <div class="content" style="padding-top: 6px">
+          <div class="card" style="display: flex; justify-content: space-between">
+            <div>
+              <div class="label">Dauer</div>
+              <b class="num" style="font-size: 22px">58 min</b>
+            </div>
+            <div>
+              <div class="label">Sätze</div>
+              <b class="num" style="font-size: 22px">17 / 18</b>
+            </div>
+            <div>
+              <div class="label">Volumen</div>
+              <b class="num" style="font-size: 22px">6,2 t</b>
+            </div>
+          </div>
+          <div class="label" style="margin: 4px 4px 8px">Geplant ↔ gemacht</div>
+          <div class="card" style="padding: 6px 14px">
+            <div class="feed">
+              <span style="color: var(--v-acc); width: 18px">↑</span>
+              <div style="flex: 1">
+                <b>Bankdrücken</b>
+                <div class="small mute num">Soll 3 × 8 · 75 → 8·8·6 bis 77,5</div>
+              </div>
+              <span class="tag" style="color: var(--v-acc)">mehr</span>
+            </div>
+            <div class="feed">
+              <span style="color: var(--v-acc); width: 18px">✓</span>
+              <div style="flex: 1">
+                <b>Schulterdrücken</b>
+                <div class="small mute num">3 × 10 · 20 wie geplant</div>
+              </div>
+            </div>
+            <div class="feed">
+              <span style="color: var(--v-warn); width: 18px">↓</span>
+              <div style="flex: 1">
+                <b>Latzug</b>
+                <div class="small mute num">Soll 3 × 12 · 57,5 → 12·10·9</div>
+              </div>
+              <span class="tag" style="color: var(--v-warn)">weniger</span>
+            </div>
+            <div class="feed">
+              <span class="mute" style="width: 18px">＋</span>
+              <div style="flex: 1">
+                <b>Rudern am Kabel</b>
+                <div class="small mute num">nicht geplant · 3 × 12 · 50</div>
+              </div>
+              <span class="tag">extra</span>
+            </div>
+          </div>
+          <div class="label" style="margin: 14px 4px 8px">Nächstes Mal</div>
+          <div class="card" style="padding: 6px 14px">
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Bankdrücken</span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 8 · 77,5<span class="mute">+</span></span
+              >
+            </div>
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Schulterdrücken</span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 10 · 22,5<span class="mute">+</span></span
+              >
+            </div>
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Latzug <span class="small mute">halten</span></span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 12 · 57,5<span class="mute">+</span></span
+              >
+            </div>
+          </div>
+          <div
+            class="card"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              background: #1d2410;
+              border: 1px solid #3a4a12;
+            "
+          >
+            <svg class="i" style="color: var(--v-acc)"><use href="#cal" /></svg>
+            <div style="flex: 1">
+              <b>Einplanen: Fr 11.12. · McFit 18:00</b>
+              <div class="small" style="color: #b9d36a">nächster Termin der Serie</div>
+            </div>
+            <span class="chip on">✓</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-geraete">
+        <div class="island"></div>
+        <div class="status"><span>18:20</span><span>LTE</span></div>
+        <div class="topbar">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <span class="btn ghost" style="padding: 7px 12px; font-size: 14px"
+            ><svg class="i" style="width: 15px; height: 15px"><use href="#camera" /></svg>Foto</span
+          >
+        </div>
+        <div class="bigtitle">Geräte</div>
+        <div style="padding: 6px 16px 10px">
+          <div
+            style="
+              background: var(--v-s2);
+              border-radius: 12px;
+              padding: 10px 14px;
+              color: var(--v-mute);
+              font-size: 15px;
+            "
+          >
+            Suchen …
+          </div>
+        </div>
+        <div style="display: flex; gap: 6px; padding: 0 16px 12px; overflow: hidden">
+          <span class="chip on">Alle</span><span class="chip">Beine</span
+          ><span class="chip">Rücken</span><span class="chip">Brust</span
+          ><span class="chip">Kardio</span>
+        </div>
+        <div class="content" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2b3a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Beinpresse 45°</b>
+              <div class="small mute">Beine</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2b3a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Hackenschmidt</b>
+              <div class="small mute">Beine</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #12303a, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Latzug</b>
+              <div class="small mute">Rücken</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #3a1f12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Butterfly</b>
+              <div class="small mute">Brust</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2a2a3a, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Kabelzug</b>
+              <div class="small mute">Ganzkörper</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #3a2a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Rudermaschine</b>
+              <div class="small mute">Kardio</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone house" id="phone-kalender">
+        <div class="island"></div>
+        <div class="status"><span>17:50</span><span>5G</span></div>
+        <div class="topbar">
+          <span class="mute" style="font-weight: 600">‹ Kalender</span><span></span>
+        </div>
+        <div class="bigtitle" style="font-size: 30px">Mi, 9. Dez</div>
+        <div class="content" style="padding-top: 8px">
+          <div class="card" style="padding: 16px">
+            <div style="display: flex; gap: 12px; align-items: center">
+              <div
+                style="
+                  width: 44px;
+                  height: 44px;
+                  border-radius: 12px;
+                  background: var(--m-tone);
+                  display: grid;
+                  place-items: center;
+                  color: #7a5b10;
+                "
+              >
+                <svg class="i"><use href="#dumbbell" /></svg>
+              </div>
+              <div style="flex: 1">
+                <div style="font-size: 19px; font-weight: 750">McFit</div>
+                <div class="mute" style="font-size: 14px">18:00–19:30 · Serie Mo/Mi/Fr</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 6px; margin: 12px 0 4px; flex-wrap: wrap">
+              <span class="chip" style="background: #f4ece0; color: var(--m-text)">Enrico</span
+              ><span class="chip" style="background: #f4ece0; color: var(--m-text)">Nadja</span>
+              <span class="chip" style="background: #f4ece0; color: var(--m-text)"
+                >Krafttraining</span
+              >
+            </div>
+          </div>
+          <div class="label" style="color: var(--m-mute); margin: 16px 4px 8px">Öffnen</div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div class="hbtn">
+              <svg class="i" style="color: var(--m-acc)"><use href="#heart" /></svg>Aktivität
+              „McFit“<span style="flex: 1"></span><svg class="i mute"><use href="#chev" /></svg>
+            </div>
+            <div class="hbtn sport">
+              <svg class="i"><use href="#play" /></svg>Mein Training starten<span
+                style="flex: 1"
+              ></span
+              ><span style="font-size: 12px; color: #8e96a2">in Sport</span
+              ><svg class="i" style="color: #8e96a2"><use href="#out" /></svg>
+            </div>
+            <div class="hbtn">
+              <div class="avatar a-n" style="width: 24px; height: 24px; font-size: 11px">N</div>
+              Nadjas Training · Beine<span style="flex: 1"></span
+              ><span style="font-size: 12px" class="mute">läuft · 12 min</span
+              ><svg class="i mute"><use href="#out" /></svg>
+            </div>
+            <div style="display: flex; gap: 8px; padding: 0 4px">
+              <span class="chip" style="background: #f4ece0; color: var(--m-text); font-size: 13px"
+                >Für mich übernehmen</span
+              >
+              <span class="chip" style="background: #f4ece0; color: var(--m-text); font-size: 13px"
+                >Gemeinsam trainieren</span
+              >
+            </div>
+          </div>
+          <div class="label" style="color: var(--m-mute); margin: 18px 4px 8px">Diese Serie</div>
+          <div class="card" style="padding: 4px 14px">
+            <div class="lrow" style="border-color: var(--m-line)">
+              <span style="flex: 1">Mo 07.12.</span
+              ><span class="mute small">Enrico ✓ · Nadja –</span>
+            </div>
+            <div class="lrow" style="border-color: var(--m-line)">
+              <span style="flex: 1">Fr 04.12.</span
+              ><span class="mute small">Enrico ✓ · Nadja ✓</span>
+            </div>
+            <div class="lrow" style="border-color: var(--m-line)">
+              <span style="flex: 1">Mi 02.12.</span
+              ><span class="mute small">Enrico ✓ · Nadja ✓</span>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="tab">
+            <svg class="i"><use href="#home" /></svg>Übersicht
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#heart" /></svg>Erleben
+          </div>
+          <div class="tab on">
+            <svg class="i"><use href="#cal" /></svg>Kalender
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#list" /></svg>Liste
+          </div>
+          <div class="tab">
+            <svg class="i"><use href="#check" /></svg>Haushalt
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 3. Desktop: Fortschritt ============ -->
+    <div class="row">
+      <div class="desk" id="desk-fortschritt">
+        <aside class="side">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 18px">
+            <div
+              style="
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
+                background: #15181c;
+                display: grid;
+                place-items: center;
+                color: var(--l-fill);
+              "
+            >
+              <svg class="i" style="width: 17px; height: 17px"><use href="#dumbbell" /></svg>
+            </div>
+            <div>
+              <div style="font-weight: 750; font-size: 15px">Kuschel-Nest</div>
+              <div class="lk" style="font-size: 12px">Sport</div>
+            </div>
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#home" /></svg>Heute
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#hist" /></svg>Trainings
+          </div>
+          <div class="nav on">
+            <svg class="i"><use href="#chart" /></svg>Fortschritt
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#cal" /></svg>Kalender
+          </div>
+          <div class="grptitle">Verwalten</div>
+          <div class="nav">
+            <svg class="i"><use href="#list" /></svg>Übungen
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#dumbbell" /></svg>Sportarten
+          </div>
+          <div class="nav">
+            <svg class="i"><use href="#link" /></svg>Aktivitäten
+            <span style="margin-left: auto; color: var(--l-mute)"
+              ><svg class="i" style="width: 14px; height: 14px"><use href="#out" /></svg
+            ></span>
+          </div>
+          <div style="flex: 1"></div>
+          <div class="nav" style="border: 1px solid var(--l-line)">
+            <div class="avatar a-e" style="width: 28px; height: 28px">E</div>
+            Enrico<span style="margin-left: auto; color: var(--l-mute); font-size: 12px"
+              >Einstellungen</span
+            >
+          </div>
+        </aside>
+        <main class="main">
+          <div class="mhead">
+            <div>
+              <div class="lk">Auswertung</div>
+              <div class="mtitle">Fortschritt</div>
+            </div>
+            <div class="seg">
+              <div class="on">Übungen</div>
+              <div>Laufen</div>
+              <div>Muskelgruppen</div>
+              <div>Jahr</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; margin-bottom: 16px; align-items: center">
+            <span class="lchip on">Bankdrücken ▾</span><span class="lchip">Kniebeuge</span
+            ><span class="lchip">Latzug</span><span class="lchip">Kreuzheben</span>
+            <span style="flex: 1"></span>
+            <span class="lchip"
+              ><span
+                class="ldot"
+                style="background: var(--l-fill); outline: 1px solid #a9cc1d"
+              ></span
+              >Enrico</span
+            ><span class="lchip"
+              ><span class="ldot" style="background: var(--l-nadja)"></span>Nadja</span
+            ><span class="lchip">12 Wochen ▾</span>
+          </div>
+          <div class="grid" style="grid-template-columns: 1.7fr 1fr">
+            <div class="lcard">
+              <div style="display: flex; justify-content: space-between; align-items: baseline">
+                <div>
+                  <div class="label">Bestes Gewicht je Training</div>
+                  <div class="big num">
+                    80 kg
+                    <span style="font-size: 14px; color: var(--l-acc); font-weight: 700"
+                      >+7,5 kg seit Okt</span
+                    >
+                  </div>
+                </div>
+                <div class="seg">
+                  <div class="on">Gewicht</div>
+                  <div>Volumen</div>
+                  <div>1RM geschätzt</div>
+                </div>
+              </div>
+              <svg viewBox="0 0 640 260" style="width: 100%; height: 290px; margin-top: 6px">
+                <g stroke="#e6e9e1">
+                  <line x1="34" y1="20" x2="640" y2="20" />
+                  <line x1="34" y1="80" x2="640" y2="80" />
+                  <line x1="34" y1="140" x2="640" y2="140" />
+                  <line x1="34" y1="200" x2="640" y2="200" />
+                </g>
+                <g font-size="11" fill="#6a717c">
+                  <text x="0" y="24">80</text>
+                  <text x="0" y="84">70</text>
+                  <text x="0" y="144">60</text>
+                  <text x="0" y="204">50</text>
+                </g>
+                <polyline
+                  fill="none"
+                  stroke="#9ec21a"
+                  stroke-width="3"
+                  points="50,65 100,65 150,58 200,50 250,50 300,44 350,40 400,36 450,36 500,30 550,28 600,20"
+                />
+                <g fill="#c8f031" stroke="#7c9a10" stroke-width="1.5">
+                  <circle cx="50" cy="65" r="5" />
+                  <circle cx="150" cy="58" r="5" />
+                  <circle cx="250" cy="50" r="5" />
+                  <circle cx="350" cy="40" r="5" />
+                  <circle cx="450" cy="36" r="5" />
+                  <circle cx="550" cy="28" r="5" />
+                  <circle cx="600" cy="20" r="7" />
+                </g>
+                <polyline
+                  fill="none"
+                  stroke="#2d84c9"
+                  stroke-width="3"
+                  points="50,200 120,195 190,188 260,186 330,180 400,176 470,170 540,166 600,160"
+                />
+                <g fill="#7cc4ff" stroke="#2d84c9" stroke-width="1.5">
+                  <circle cx="50" cy="200" r="5" />
+                  <circle cx="190" cy="188" r="5" />
+                  <circle cx="330" cy="180" r="5" />
+                  <circle cx="470" cy="170" r="5" />
+                  <circle cx="600" cy="160" r="5" />
+                </g>
+                <g font-size="11" fill="#6a717c">
+                  <text x="40" y="250">Sep</text>
+                  <text x="190" y="250">Okt</text>
+                  <text x="340" y="250">Nov</text>
+                  <text x="500" y="250">Dez</text>
+                </g>
+                <g>
+                  <rect x="510" y="0" width="108" height="20" rx="6" fill="#15181c" />
+                  <text x="520" y="14" font-size="11" fill="#fff">02.12. · 80 × 5</text>
+                </g>
+              </svg>
+            </div>
+            <div class="lcard">
+              <div class="label">Trainings mit Bankdrücken</div>
+              <table class="num" style="margin-top: 8px">
+                <tr>
+                  <th>Datum</th>
+                  <th>Sätze</th>
+                  <th>Bestes</th>
+                  <th>Wo</th>
+                </tr>
+                <tr>
+                  <td>Mi 09.12.</td>
+                  <td>8·8·6</td>
+                  <td><b>77,5</b></td>
+                  <td>McFit</td>
+                </tr>
+                <tr>
+                  <td>Mo 07.12.</td>
+                  <td>8·8·8</td>
+                  <td>72,5</td>
+                  <td>John Reed</td>
+                </tr>
+                <tr>
+                  <td>Mi 02.12.</td>
+                  <td>5·5·5</td>
+                  <td><b style="color: var(--l-acc)">80 ★</b></td>
+                  <td>McFit</td>
+                </tr>
+                <tr>
+                  <td>Fr 27.11.</td>
+                  <td>8·8·7</td>
+                  <td>75</td>
+                  <td>McFit</td>
+                </tr>
+                <tr>
+                  <td>Mi 25.11.</td>
+                  <td>10·10·8</td>
+                  <td>70</td>
+                  <td>John Reed</td>
+                </tr>
+                <tr>
+                  <td>Mo 23.11.</td>
+                  <td>8·8·8</td>
+                  <td>72,5</td>
+                  <td>McFit</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; margin-top: 16px">
+            <div class="lcard">
+              <div class="label">Muskelgruppen · diese Woche</div>
+              <div
+                style="
+                  margin-top: 10px;
+                  display: grid;
+                  grid-template-columns: 76px 1fr;
+                  gap: 7px 10px;
+                  align-items: center;
+                  font-size: 13px;
+                "
+              >
+                <span>Brust</span>
+                <div
+                  style="height: 10px; border-radius: 5px; background: var(--l-fill); width: 90%"
+                ></div>
+                <span>Rücken</span>
+                <div
+                  style="height: 10px; border-radius: 5px; background: var(--l-fill); width: 70%"
+                ></div>
+                <span>Beine</span>
+                <div
+                  style="height: 10px; border-radius: 5px; background: var(--l-fill); width: 45%"
+                ></div>
+                <span>Schultern</span>
+                <div
+                  style="height: 10px; border-radius: 5px; background: var(--l-fill); width: 55%"
+                ></div>
+                <span>Arme</span>
+                <div
+                  style="height: 10px; border-radius: 5px; background: #e3e8d4; width: 15%"
+                ></div>
+              </div>
+            </div>
+            <div class="lcard">
+              <div class="label">Laufen · Pace-Trend</div>
+              <div class="big num" style="margin-top: 6px">
+                5:40 <span style="font-size: 14px; color: var(--l-mute)">/km Ø Dez</span>
+              </div>
+              <svg viewBox="0 0 300 60" style="width: 100%; height: 56px">
+                <polyline
+                  fill="none"
+                  stroke="#2d84c9"
+                  stroke-width="3"
+                  points="0,40 40,42 80,35 120,36 160,30 200,26 240,28 300,18"
+                />
+              </svg>
+            </div>
+            <div class="lcard">
+              <div class="label">Jahr 2026</div>
+              <div class="big num" style="margin-top: 6px">
+                142 <span style="font-size: 14px; color: var(--l-mute)">Trainings</span>
+              </div>
+              <div class="lk num">Enrico 81 · Nadja 61 · 412 km gelaufen</div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- ============ 4. Verknüpfung ============ -->
+    <div class="row">
+      <div class="diagram" id="verknuepfung">
+        <div class="band" style="left: 0; width: 410px; background: #faf6ee; color: #b4411f">
+          Zuhause · /
+        </div>
+        <div class="band" style="left: 410px; width: 420px; background: #f1f2ee; color: #4b525c">
+          Gemeinsam · ein Datenbestand
+        </div>
+        <div class="band" style="left: 830px; width: 410px; background: #15181c; color: #c8f031">
+          Sport · /sport
+        </div>
+
+        <div
+          class="box"
+          style="left: 40px; top: 70px; width: 330px; border-color: #eadfcd; background: #fffdf8"
+        >
+          <b>Aktivität „McFit“</b>
+          <div class="mute">
+            Ort, Foto, Bewertung, Kommentare (wie heute).<br /><b
+              style="display: inline; font-size: 12.5px; color: #2b211b"
+              >neu:</b
+            >
+            Sportarten: Krafttraining · Kardio
+          </div>
+        </div>
+        <div
+          class="box"
+          style="left: 40px; top: 220px; width: 330px; border-color: #eadfcd; background: #fffdf8"
+        >
+          <b>Aktivität-Seite</b>
+          <div class="mute">
+            neuer Abschnitt „Trainings hier“: Anzahl, letzte Einheiten je Person, Sprung in Sport
+          </div>
+        </div>
+        <div
+          class="box"
+          style="left: 40px; top: 370px; width: 330px; border-color: #eadfcd; background: #fffdf8"
+        >
+          <b>Übersicht · Heute geplant</b>
+          <div class="mute">
+            McFit 18:00 → Knopf „Training starten“ (springt nach /sport/training/…)
+          </div>
+        </div>
+
+        <div class="box" style="left: 450px; top: 70px; width: 340px; border-color: #c9cec2">
+          <b>Kalendereintrag (Plan-Eintrag / Serie)</b>
+          <div class="mute">
+            Mi 18:00 · McFit · Enrico, Nadja<br />bleibt die zentrale Wahrheit „wann und mit wem“
+          </div>
+        </div>
+        <div class="box" style="left: 450px; top: 220px; width: 340px; border-color: #c9cec2">
+          <b>Sportart</b>
+          <div class="mute">
+            Krafttraining · Kardio · Laufen · Tennis …<br />legt fest, wie erfasst wird: Übungen +
+            Sätze · Strecke + Zeit · nur Dauer + Notiz
+          </div>
+        </div>
+        <div class="box" style="left: 450px; top: 370px; width: 340px; border-color: #c9cec2">
+          <b>Kalender-Ansicht</b>
+          <div class="mute">
+            eine Komponente, zwei Filter: in Zuhause alles, in Sport nur Einträge mit Sportart
+            (umschaltbar). Hantel-Zeichen, wenn ein Training dranhängt.
+          </div>
+        </div>
+
+        <div
+          class="box"
+          style="
+            left: 870px;
+            top: 70px;
+            width: 330px;
+            border-color: #2b3038;
+            background: #171a1f;
+            color: #f2f4ef;
+          "
+        >
+          <b>Trainingseinheit (je Person)</b>
+          <div class="mute" style="color: #8e96a2">
+            Enrico · Oberkörper · 58 min<br />verlinkt: Kalendereintrag (optional), Sportart, Notiz
+          </div>
+        </div>
+        <div
+          class="box"
+          style="
+            left: 870px;
+            top: 220px;
+            width: 330px;
+            border-color: #2b3038;
+            background: #171a1f;
+            color: #f2f4ef;
+          "
+        >
+          <b>Übungen in der Einheit → Sätze</b>
+          <div class="mute" style="color: #8e96a2">
+            Bankdrücken: 8×75 · 8×75 · 6×77,5<br />oder Lauf-Werte: 8,2 km · 46:30 · Puls
+          </div>
+        </div>
+        <div
+          class="box"
+          style="
+            left: 870px;
+            top: 370px;
+            width: 330px;
+            border-color: #2b3038;
+            background: #171a1f;
+            color: #f2f4ef;
+          "
+        >
+          <b>Übungskatalog (Haushalt)</b>
+          <div class="mute" style="color: #8e96a2">
+            Name, Körperteile, Aliase („bank“, „bench“) – Suchen oder anlegen, keine Dubletten
+          </div>
+        </div>
+
+        <svg style="position: absolute; inset: 0; pointer-events: none" width="1240" height="600">
+          <defs>
+            <marker
+              id="ar"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a717c" />
+            </marker>
+          </defs>
+          <g stroke="#6a717c" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+            <path d="M370 110 L448 110" />
+            <path d="M790 110 L868 110" />
+            <path d="M205 146 C 205 190, 560 180, 600 218" />
+            <path d="M1035 152 L1035 218" />
+            <path d="M1035 302 L1035 368" />
+            <path d="M790 262 C 830 262, 830 150, 868 140" />
+            <path d="M450 412 L372 412" />
+          </g>
+          <g font-size="11.5" fill="#4b525c" font-weight="600">
+            <text x="380" y="100">geplant als</text>
+            <text x="800" y="100">0…n</text>
+            <text x="870" y="62" fill="#8e96a2">
+              0…n Trainings je Eintrag – je Person, übernehmbar, gemeinsam
+            </text>
+            <text x="300" y="192">n : m</text>
+            <text x="1045" y="190" fill="#c9cec2">enthält</text>
+            <text x="1045" y="340" fill="#c9cec2">verweist auf</text>
+            <text x="700" y="210">bestimmt die Form ↗</text>
+            <text x="390" y="402">Knopf</text>
+          </g>
+        </svg>
+        <div
+          style="
+            position: absolute;
+            left: 40px;
+            right: 40px;
+            bottom: 22px;
+            font-size: 13px;
+            color: #2c3238;
+            line-height: 1.5;
+            background: #fff;
+            border: 1px solid #e2e5dc;
+            border-radius: 12px;
+            padding: 12px 16px;
+          "
+        >
+          <b>Regel:</b> Der Kalender sagt <i>wann und mit wem</i>, die Trainingseinheit sagt
+          <i>was ich gemacht habe</i>. Ein Training ohne Kalendereintrag ist erlaubt – bei „Fertig“
+          fragt die App, ob es in den Kalender soll (Aktivität vorgeschlagen).
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
