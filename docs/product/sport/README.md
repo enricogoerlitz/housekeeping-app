@@ -1,351 +1,398 @@
 # Sport – Konzept (Entwurf)
 
-Stand 09.12.2026, Copilot, mit Enricos ersten Antworten. Ein Entwurf zum gemeinsamen Ausarbeiten, noch keine Spec. Offene Entscheidungen stehen am
-Ende unter [Offene Fragen](#15-offene-fragen). Die Bilder sind statische Entwürfe aus [mockups.html](mockups.html)
-(im Browser öffnen), keine echten App-Bildschirme.
+Stand 09.12.2026, Copilot, mit Enricos Antworten vom selben Tag. Ein Entwurf zum gemeinsamen Ausarbeiten, noch keine
+Spec. Entscheidungen und offene Fragen stehen am Ende ([Abschnitt 18](#18-entscheidungen-und-offene-fragen)). Die
+Bilder sind statische Entwürfe aus [mockups.html](mockups.html) (im Browser öffnen), keine echten App-Bildschirme.
+Der Startkatalog (Sportarten, Körperteile, Geräte, Übungen) steht in [startkatalog.md](startkatalog.md).
 
 ## 1. Kurzfassung
 
 - **Eine App, zwei Erlebnisse:** „Zuhause“ (das heutige Housekeeping) und „Sport“ unter `/sport/**`. Gleiche
-  Anmeldung, gleicher Haushalt, gleiche Datenbank, gleiche Bausteine – aber eigene Navigation, eigenes Theme,
-  eigener Aufbau, eigenes App-Icon und als zweite App installierbar. Kein präsenter Umschalter: man wechselt über
-  einen stillen Link in den Einstellungen oder über Inhalte (Kalendereintrag → Training).
-- **Großer Startkatalog** an Übungen und Trainingsgeräten; ein Gerät lässt sich per Foto erkennen und, falls es
-  fehlt, gleich anlegen.
-- **Screenshots in die Notiz:** mehrere Bilder (z. B. aus Apple Fitness nach dem Lauf) an die Notiz hängen, die KI
-  liest Distanz, Zeit, Puls, Splits usw. und füllt das Training aus.
-- **Gemeinsam sind nur Kalender und Aktivitäten.** Der Kalender bleibt die Wahrheit für „wann und mit wem“, die
-  Trainingseinheit für „was habe ich gemacht“. Aus beiden Erlebnissen springt man per Link in das andere.
-- **Erfassen geht vor allem über die Notiz:** Im Training tippt oder diktiert man „bank 2x8 75“, ein Tipp auf
-  „Übernehmen“ macht daraus einen bearbeitbaren Vorschlag mit Übungen und Sätzen.
+  Anmeldung, gleicher Haushalt, gleiche Datenbank, gleiche Bausteine – aber eigene Navigation, eigenes Theme, eigener
+  Aufbau, eigenes App-Icon, als zweite App installierbar. Kein präsenter Umschalter.
+- **Gemeinsam sind Kalender und Aktivitäten.** Der Kalender sagt „wann und mit wem“, die Trainingseinheit „was habe
+  ich gemacht“. Aus beiden Erlebnissen springt man per Link ins andere.
+- **Erfassen über die Mitschrift:** Im Training tippt, diktiert oder fotografiert man („bank 2x8 75“, Screenshots aus
+  Apple Fitness), ein Tipp auf „Übernehmen“ macht daraus einen bearbeitbaren Vorschlag.
+- **Planen → abarbeiten → fortschreiben:** Ein Training lässt sich mit Übungen, Sätzen, Gewicht oder Pace planen. Im
+  Training darf man beliebig abweichen; danach zeigt die App geplant ↔ gemacht und schlägt die Steigerung fürs
+  nächste Mal vor – auf Wunsch gleich im Kalender eingeplant.
+- **Großer Startkatalog** an Geräten und Übungen; Geräte per Foto erkennen, fehlende anlegen, mit KI-Gerätebild zum
+  Durchblättern.
+- **Pausen-Timer, Diktat, Bestwerte, Duell, Ziele, Körperdaten, Jahresrückblick.**
 - **Handy = im Training, Desktop = Auswertung.** Beides im selben Stil.
-- **Einbau:** Das meiste geht mit dem, was es schon gibt. Nötig ist ein mittlerer Umbau an genau einer Stelle (die
-  Tab-Hülle in `(tabs)/_layout.tsx` wird wiederverwendbar), kein großes Refactoring – siehe
-  [Abschnitt 12](#12-einbau-in-die-codebasis).
+- **Einbau:** ohne großes Refactoring; ein mittlerer Umbau an genau einer Stelle ([Abschnitt 15](#15-einbau-in-die-codebasis)).
 
 ![Desktop – Heute](bilder/desk-heute.png)
 
 ## 2. Eine App, zwei Erlebnisse
 
-| Erlebnis    | Adresse      | Inhalt                                                                                      |
-| ----------- | ------------ | ------------------------------------------------------------------------------------------- |
-| **Zuhause** | `/…`         | wie heute: Übersicht, Erleben, Kalender, Liste, Haushalt, Agent                             |
-| **Sport**   | `/sport/…`   | Heute, Trainings (Verlauf, Pläne, Ziele), Trainingsmodus, Fortschritt, Kalender, Übungen    |
-| gemeinsam   | beide Seiten | Kalender (eine Komponente, anderer Filter), Aktivitäten, Haushalt und Mitglieder, Anmeldung |
+| Erlebnis    | Adresse      | Inhalt                                                                          |
+| ----------- | ------------ | ------------------------------------------------------------------------------- |
+| **Zuhause** | `/…`         | wie heute: Übersicht, Erleben, Kalender, Liste, Haushalt, Agent                 |
+| **Sport**   | `/sport/…`   | Heute, Trainings (Verlauf, Pläne, Ziele), Trainingsmodus, Fortschritt, Kalender |
+| gemeinsam   | beide Seiten | Kalender (eine Komponente, anderer Filter), Aktivitäten, Haushalt, Anmeldung    |
 
-**Wechseln (bewusst unauffällig, Enrico 09.12.):**
+**Wechseln – bewusst unauffällig (entschieden):**
 
 - Kein Umschalter in Seitenleiste, Kopf oder Tab-Leiste.
-- In den Einstellungen (Avatar unten in der Seitenleiste, auf dem Handy oben rechts) steht ein Link-Knopf
-  „Zu Sport“ bzw. „Zu Zuhause“. Mehr nicht.
-- Inhaltlich: Kalendereintrag → „Training starten / öffnen“ springt nach Sport; im Training „McFit · 18:00“ springt
-  zum Kalendereintrag in Zuhause. Der Zurück-Weg führt jeweils wieder hin.
-- Die App merkt sich das zuletzt genutzte Erlebnis je Gerät; die installierte Sport-App startet immer in Sport.
+- In den Einstellungen (Avatar) steht ein Link-Knopf „Zu Sport“ bzw. „Zu Zuhause“. Mehr nicht.
+- Über Inhalte: Kalendereintrag → „Training starten / öffnen“ springt nach Sport; im Training „McFit · 18:00“ springt
+  zum Kalendereintrag in Zuhause. Zurück führt jeweils wieder hin.
+- Die installierte Sport-App startet immer in Sport, die Housekeeping-App in Zuhause.
 
 ## 3. Adresse, Icon und „zweite App“
 
-### Kann `sport.kuschel-nest.de` auf `/sport` zeigen?
+### `sport.kuschel-nest.de`
 
-**Entschieden (09.12.):** `house.kuschel-nest.de/sport` reicht; `sport.kuschel-nest.de` ist „nice to have“ über Weg A.
-Die Domain liegt bei **wint.global** – ob dort eine HTTPS-Weiterleitung einer Subdomain geht, prüfen wir im
-Kundenbereich, wenn es so weit ist. Geht es nicht, bleibt es bei `/sport`.
+**Entschieden:** `house.kuschel-nest.de/sport` reicht. `sport.kuschel-nest.de` ist „nice to have“ als
+**Weiterleitung beim Domain-Anbieter** (wint.global) auf `https://house.kuschel-nest.de/sport` – ob wint.global
+HTTPS-Weiterleitungen für Subdomains kann, prüfen wir im Kundenbereich. Alternative ohne Anbieter: zweite Domain an der
+Static Web App (Free erlaubt 2); weil `house…` Standard-Domain ist, leitet Azure um, **aber mit gleichem Pfad**
+(`sport.kuschel-nest.de/sport` → `house…/sport`).
 
-Technisch geht es als **Weiterleitung** – das Sportmodul bleibt in der einen Web-App. Zwei Wege:
+Keine echte zweite Adresse ohne Weiterleitung: anderer Browser-Speicher = eigene Anmeldung, eigener Cache, und Sprünge
+zwischen Sport und Zuhause würden die App verlassen.
 
-| Weg                                                     | Wie                                                                                                                                                                                                                       | Ergebnis                                                                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **A – Weiterleitung beim Domain-Anbieter** (Empfehlung) | `sport.kuschel-nest.de` → `https://house.kuschel-nest.de/sport` (301), falls der Anbieter HTTPS-Weiterleitungen kann                                                                                                      | Kurzadresse landet direkt in Sport; in Azure ändert sich nichts                                               |
-| B – zweite eigene Domain an der Static Web App          | `sport.kuschel-nest.de` als zweite Domain eintragen (Free erlaubt genau 2 je App). Weil `house.kuschel-nest.de` schon die _Standard-Domain_ ist, leitet Azure alle anderen Domains darauf um – **aber mit gleichem Pfad** | `sport.kuschel-nest.de/sport` → `house…/sport` funktioniert, `sport.kuschel-nest.de` allein landet in Zuhause |
-
-Eine echte eigene Adresse ohne Weiterleitung (die App läuft _unter_ `sport.kuschel-nest.de`) rate ich ab: andere
-Adresse = anderer Browser-Speicher, also eigene Anmeldung, eigener Cache und Sprünge zwischen Sport und Zuhause
-verlassen die App. Für die Vorschau gilt dasselbe mit `test.sport…`.
-
-### Eigenes Icon und installierbare zweite App (PWA)
+### Eigenes Icon, installierbar als zweite App (PWA)
 
 - Der Build legt neben `dist/index.html` eine **`dist/sport/index.html`** mit eigenem Kopf ab: Titel „Sport“,
-  `manifest-sport.webmanifest`, `apple-touch-icon`, Favicon, Startbilder und `theme-color` von Sport.
-  `staticwebapp.config.json` bekommt `"/sport/*" → "/sport/index.html"`. So sehen iOS und Android beim
-  „Zum Home-Bildschirm“ sofort das richtige Icon – ohne JavaScript-Tricks.
-- Das Sport-Manifest hat eine eigene `id` (`/sport`), `start_url: /sport` und eigenen Namen/Icons. `scope` bleibt
-  `/`, damit Sprünge nach Zuhause _in_ der Sport-App bleiben statt im Browser aufzugehen.
-- Ergebnis: zwei Icons auf dem Home-Bildschirm, beide sind dieselbe App, die nur woanders startet.
-- **Zu prüfen im Prototyp:** iOS gibt jeder Home-Bildschirm-App nach meinem Kenntnisstand einen eigenen Speicher –
-  in der Sport-App meldet man sich dann einmal extra an (ein Tipp, Google) und sie hat ihren eigenen Cache. Auf
-  Android/Chrome teilen sich beide den Speicher.
-- Native Apps (später): eine zweite App aus demselben Code ist ein Build-Variante (`APP_VARIANT` in
-  `app.config`), nicht Teil dieses Konzepts.
+  eigenes Manifest, `apple-touch-icon`, Favicon, Startbilder, `theme-color`. `staticwebapp.config.json` bekommt
+  `"/sport/*" → "/sport/index.html"`. So sehen iOS und Android beim „Zum Home-Bildschirm“ sofort das richtige Icon.
+- Sport-Manifest: eigene `id` (`/sport`), `start_url: /sport`, eigener Name und Icons; `scope` bleibt `/`, damit
+  Sprünge nach Zuhause in der Sport-App bleiben.
+- **Im Prototyp prüfen:** iOS gibt jeder Home-Bildschirm-App nach meinem Kenntnisstand einen eigenen Speicher – in der
+  Sport-App meldet man sich dann einmal extra an (ein Tipp). Android teilt den Speicher.
+- Native Apps (später): eine Build-Variante aus demselben Code, nicht Teil dieses Konzepts.
 
 ## 4. Begriffe
 
-**Entschieden (09.12.):** „Sportart“ für die Kategorie, „Trainingseinheit“ für das konkrete Training (statt
-„Sporteinheit“, das klang zu ähnlich). Die Begriffe kommen mit der ersten Spec ins Glossar.
+**Entschieden:** „Sportart“ für die Kategorie, „Trainingseinheit“ für das konkrete Training. Die Begriffe kommen mit
+der ersten Spec ins Glossar.
 
-| Begriff                              | Bedeutung                                                | Beispiel                              |
-| ------------------------------------ | -------------------------------------------------------- | ------------------------------------- |
-| **Sportart**                         | Kategorie; legt fest, _wie_ erfasst wird                 | Krafttraining, Kardio, Laufen, Tennis |
-| **Trainingseinheit** (kurz Training) | ein konkretes Training einer Person an einem Tag         | „Oberkörper“, Mi 09.12., Enrico       |
-| **Übung**                            | Eintrag im Übungskatalog des Haushalts                   | Bankdrücken · Brust                   |
-| **Satz**                             | Wiederholungen × Gewicht (oder Zeit/Strecke)             | 8 × 75 kg                             |
-| **Trainingsgerät** (kurz Gerät)      | Maschine oder Hilfsmittel, an dem Übungen gemacht werden | Beinpresse 45°, Kabelzug, Langhantel  |
-| **Notiz**                            | Freitext im Training, Quelle für die KI-Übernahme        | „bank 2x8 75“                         |
-| **Trainingsplan**                    | Vorlage mit Übungen und Zielwerten, optional Wochentage  | „Oberkörper A“, Mo                    |
-| **Ziel**                             | messbares Vorhaben einer Person oder gemeinsam           | 3 × pro Woche; Bankdrücken 90 kg      |
+| Begriff                              | Bedeutung                                                                 | Beispiel                           |
+| ------------------------------------ | ------------------------------------------------------------------------- | ---------------------------------- |
+| **Sportart**                         | Kategorie; legt die Grundform der Erfassung fest                          | Krafttraining, Laufen, Bouldern    |
+| **Trainingseinheit** (kurz Training) | ein Training einer Person an einem Tag – geplant, laufend oder fertig     | „Oberkörper“, Mi 09.12., Enrico    |
+| **Übung**                            | Eintrag im Übungskatalog des Haushalts, mit eigener Erfassungsart         | Bankdrücken, Sit-ups, Boulder      |
+| **Satz**                             | ein Durchgang einer Übung: Soll und Ist                                   | Soll 8 × 75 kg, Ist 6 × 77,5 kg    |
+| **Trainingsgerät** (kurz Gerät)      | Maschine oder Hilfsmittel; hängt an **keinem** Studio                     | Beinpresse 45°, Matte, Boulderwand |
+| **Mitschrift** (Vorschlag)           | das Eingabefeld im Training: Text und Bilder, Quelle für die KI-Übernahme | „bank 2x8 75“ + 2 Screenshots      |
+| **Notiz**                            | freie Bemerkung zum Training, bleibt so stehen                            | „ab km 6 Seitenstechen“            |
+| **Vorlage**                          | wiederverwendbarer Trainingsplan mit Übungen und Zielwerten               | „Oberkörper A“                     |
+| **Fortschreibung**                   | Vorschlag fürs nächste Mal aus den heutigen Ergebnissen                   | Bankdrücken +2,5 kg                |
+| **Ziel**                             | messbares Vorhaben einer Person oder gemeinsam                            | 3 × pro Woche; Bankdrücken 90 kg   |
 
-Die **Erfassungsart** einer Sportart:
+> **Mitschrift statt Notiz** (Enricos Wunsch, anderer Name fürs Eingabefeld): „Mitschrift“ ist mein Vorschlag –
+> Alternativen „Logbuch“, „Zettel“. In den Entwürfen steht noch „Notiz“; das wird mit der Spec angepasst. „Notiz“ bleibt
+> für die freie Bemerkung am Training.
 
-| Erfassungsart | Sportarten (Vorschlag zum Start)          | Was man einträgt                                                                               |
-| ------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Übungen**   | Krafttraining, Kardio (Geräte)            | Übungen mit Sätzen                                                                             |
-| **Strecke**   | Laufen, Radfahren, Schwimmen, Spaziergang | Distanz, Zeit → Pace; optional Puls, Schritte/min, Schrittlänge, Abschnitte (G1/G2/Intervalle) |
-| **Einfach**   | Tennis, Tischtennis, Yoga, Sonstiges      | Dauer und Notiz, sonst nichts                                                                  |
+**Grundform je Sportart** und **Erfassungsart je Übung:**
+
+| Grundform der Sportart | Sportarten (Auswahl)                     | Erfassung                                                     |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------------- |
+| **Übungen**            | Krafttraining, Kardio, Functional, Matte | Übungen mit Sätzen, je Übung eine Erfassungsart (siehe unten) |
+| **Strecke**            | Laufen, Radfahren, Schwimmen, Wandern    | Distanz, Zeit → Pace; Puls, Schritte, Abschnitte (G1, Splits) |
+| **Routen**             | Bouldern, Klettern                       | Route (Farbe/Grad) mit Ergebnis: Top, Flash, nicht geschafft  |
+| **Einfach**            | Tennis, Tischtennis, Yoga, Kurs          | Dauer und Notiz                                               |
+
+| Erfassungsart der Übung | Beispiel             | Satz                             |
+| ----------------------- | -------------------- | -------------------------------- |
+| Gewicht × Wiederholung  | Bankdrücken          | 8 × 75 kg                        |
+| Wiederholungen          | Sit-ups, Klimmzüge   | 20 Wdh. (optional Zusatzgewicht) |
+| Zeit                    | Plank, Seilspringen  | 60 s                             |
+| Strecke / Zeit          | Rudergerät, Laufband | 2 000 m · 8:10                   |
+| Versuch                 | Boulder „Blau“       | Top nach 3 Versuchen             |
 
 ## 5. Datenmodell (Entwurf)
 
-Alle Tabellen sind wie gewohnt haushaltsbezogen, mit RLS, Grants, pgTAP-Test, Sync-Triggern (Regel 5, Skill
-`db-change`).
+Alle Tabellen sind haushaltsbezogen mit RLS, Grants, pgTAP-Test, Sync-Triggern (Regel 5, Skill `db-change`). **Alle
+im Haushalt sehen alles** (entschieden) – es gibt keine privaten Zeilen, also auch keine neue RLS-Art.
 
-| Tabelle                                 | Wichtigste Spalten                                                                                                                                                                                                                                                  | Bemerkung                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `sport_types`                           | `name`, `name_key`, `icon`, `log_mode` (`exercises` · `distance` · `simple`), `sort`                                                                                                                                                                                | wie `activity_kinds` mit Startwerten je Haushalt                                                                                  |
-| `activity_sport_types`                  | `activity_id`, `sport_type_id`                                                                                                                                                                                                                                      | **n : m** – McFit → Krafttraining; John Reed → Krafttraining + Kardio                                                             |
-| `workouts`                              | `member_id`, `sport_type_id`, `name`, `date`, `started_at`, `duration_s`, `plan_entry_id` _oder_ `series_id`+`occurrence_date`, `activity_id`, `plan_id`, `note`, `draft_note`, Lauf-Werte (`distance_m`, `avg_hr`, `cadence_spm`, `steps`, `stride_cm`), `feeling` | eine Einheit je Person; Pace wird berechnet, nicht gespeichert                                                                    |
-| `equipment`                             | `name`, `name_key`, `aliases[]`, `kind` (Maschine · Kabelzug · Langhantel · Kurzhantel · Bank/Rack · Kardio-Gerät · Kleingerät · Körpergewicht), `body_parts[]`, `photo_path`                                                                                       | Gerätekatalog mit Startwerten; eigenes Foto optional                                                                              |
-| `exercises`                             | `name`, `name_key`, `aliases[]`, `body_parts[]` (Brust, Rücken, Beine, Schultern, Arme, Bauch, Ganzkörper), `kind`, `equipment_id`                                                                                                                                  | Katalog mit Startwerten; „Suchen oder anlegen“ wie bei Artikeln; Übung ohne Gerät erlaubt (Liegestütz)                            |
-| `activity_equipment` (später)           | `activity_id`, `equipment_id`                                                                                                                                                                                                                                       | welches Studio welche Geräte hat – für bessere Vorschläge und die Foto-Erkennung                                                  |
-| `workout_exercises`                     | `workout_id`, `exercise_id`, `sort`, `category` (z. B. G1, Sprint), `note`                                                                                                                                                                                          | Übung in der Einheit, auch ohne Sätze („geplant“)                                                                                 |
-| `workout_sets`                          | `workout_exercise_id`, `sort`, `reps`, `weight_kg`, `duration_s`, `distance_m`                                                                                                                                                                                      | ein Satz oder Abschnitt                                                                                                           |
-| `workout_media`                         | `workout_id`, `path`, `thumb_path`, `sort`, `applied_at`                                                                                                                                                                                                            | Bilder der Notiz; `applied_at` = schon an die KI gegeben. Über das vorhandene Bildmodell (ADR-0016, Vorschaubilder aus Spec 0071) |
-| `training_plans`, `training_plan_items` | Name, Sportart, Wochentage; Übung mit Ziel-Sätzen/-Wdh./-Gewicht                                                                                                                                                                                                    | Phase 4                                                                                                                           |
-| `sport_profiles`                        | `member_id`, `height_cm`, `birth_year`, `sex`, `resting_hr`, `max_hr`, `experience`, `share_body_data`                                                                                                                                                              | Körperdaten je Person, siehe [Abschnitt 10](#10-körperdaten-und-gewicht)                                                          |
-| `body_measurements`                     | `member_id`, `date`, `weight_kg`, optional `body_fat_pct`, `waist_cm`                                                                                                                                                                                               | Gewichtsverlauf                                                                                                                   |
-| `sport_goals`                           | `member_id` (leer = gemeinsam), Art (`frequency` · `amount` · `performance`), Zielwert, Zeitraum, Bezug (Übung/Sportart)                                                                                                                                            | Phase 4                                                                                                                           |
+| Tabelle                                       | Wichtigste Spalten                                                                                                                                                                                                          | Bemerkung                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `sport_types`                                 | `name`, `name_key`, `icon`, `log_form` (`exercises` · `distance` · `routes` · `simple`), `sort`                                                                                                                             | Startwerte je Haushalt wie `activity_kinds`                                                 |
+| `activity_sport_types`                        | `activity_id`, `sport_type_id`                                                                                                                                                                                              | **n : m** – McFit → Kraft; John Reed → Kraft + Kardio                                       |
+| `equipment`                                   | `name`, `name_key`, `aliases[]`, `kind`, `body_parts[]`, `image_path`, `source_photo_path`                                                                                                                                  | Gerätekatalog; KI-Gerätebild + eigenes Ausgangsfoto; **kein Studio-Bezug**                  |
+| `exercises`                                   | `name`, `name_key`, `aliases[]`, `body_parts[]`, `log_type`, `equipment_id`, `progression_step`                                                                                                                             | Übungskatalog; Gerät optional (Matte, Körpergewicht)                                        |
+| `workouts`                                    | `member_id`, `sport_type_id`, `status` (geplant · läuft · fertig), `name`, `date`, `started_at`, `duration_s`, Kalender-Bezug, `template_id`, `planned_from_id`, `note`, Lauf-Werte, `feeling`                              | ein Training je Person; Pace wird berechnet                                                 |
+| `workout_exercises`                           | `workout_id`, `exercise_id`, `sort`, `category` (G1, „Blau“ …), `planned`, `skipped`                                                                                                                                        | Übung im Training; `planned` = aus dem Plan, sonst „extra“                                  |
+| `workout_sets`                                | `workout_exercise_id`, `sort`, Soll (`target_reps`, `target_weight_kg`, `target_duration_s`, `target_distance_m`, `target_pace_s`), Ist (`reps`, `weight_kg`, `duration_s`, `distance_m`, `outcome`, `attempts`), `done_at` | Soll und Ist in einer Zeile – der Unterschied ist die Grundlage für Diff und Fortschreibung |
+| `workout_capture`                             | `workout_id`, `text`, `applied_upto`                                                                                                                                                                                        | Mitschrift (Text) mit Stand der Übernahme                                                   |
+| `workout_media`                               | `workout_id`, `path`, `thumb_path`, `sort`, `applied_at`                                                                                                                                                                    | Bilder der Mitschrift, vorhandenes Bildmodell (ADR-0016, Spec 0071)                         |
+| `workout_templates`, `workout_template_items` | Name, Sportart; Übung mit Soll-Sätzen                                                                                                                                                                                       | Vorlagen                                                                                    |
+| `sport_goals`                                 | `member_id` (leer = gemeinsam), Art, Zielwert, Zeitraum, Bezug                                                                                                                                                              | Ziele                                                                                       |
+| `sport_profiles`                              | `member_id`, `height_cm`, `birth_year`, `sex`, `resting_hr`, `max_hr`, `experience`                                                                                                                                         | Körperdaten                                                                                 |
+| `body_measurements`                           | `member_id`, `date`, `weight_kg`, optional `body_fat_pct`, `waist_cm`                                                                                                                                                       | Gewichtsverlauf                                                                             |
 
-Warum zwei Ebenen Übung → Satz statt einer Tabelle: eine Übung kann ohne Sätze im Training stehen (aus dem Plan
-oder „kommt noch“), und Notiz/Kategorie gehören zur Übung, nicht zum Satz.
+**Kalender-Bezug:** entweder `plan_entry_id` (einzelner Eintrag) oder `series_id` + `occurrence_date` (Termin einer
+Serie, die es nur virtuell gibt) – derselbe Weg wie bei den Besuchsbewertungen.
 
-**Serien:** Termine einer Serie gibt es heute nur virtuell (`activity_series` + Datum). Ein Training verweist dann
-auf `series_id` + `occurrence_date` – derselbe Weg wie bei den Besuchsbewertungen.
-
-## 6. Erfassen
+## 6. Erfassen im Training
 
 ### Training anlegen – so knapp wie möglich
 
-Ein Blatt mit drei Dingen:
+Ein Blatt mit drei Dingen, „Starten“ öffnet sofort den Trainingsmodus:
 
-1. **Sportart** als Chips, zuletzt benutzte zuerst (vorgewählt aus dem Kalendereintrag, falls man von dort kommt).
-2. **Name**, vorgeschlagen ohne KI: Name der zuletzt benutzten Einheit dieser Sportart am gleichen Wochentag, sonst
-   der Plan, sonst „Krafttraining · Mi“. Überschreibbar, optional.
-3. **Kalender:** heutige passende Einträge werden angeboten („McFit 18:00“ vorgewählt). Kein Eintrag? Kein Problem.
+1. **Sportart** als Chips, zuletzt benutzte zuerst (vorgewählt aus dem Kalendereintrag).
+2. **Name**, vorgeschlagen ohne KI: Name der letzten Einheit dieser Sportart am gleichen Wochentag, sonst die
+   Vorlage, sonst „Krafttraining · Mi“. Optional.
+3. **Kalender:** heutige passende Einträge werden angeboten („McFit 18:00“ vorgewählt). Kein Eintrag: kein Problem.
 
-„Starten“ öffnet sofort den Trainingsmodus.
+Gibt es für heute schon ein **geplantes** Training, öffnet „Starten“ dieses (siehe [Abschnitt 8](#8-training-planen-abarbeiten-fortschreiben)).
 
-### Trainingsmodus (Handy, Kern des Moduls)
+### Trainingsmodus (Handy)
 
-![Handy-Ansichten](bilder/handy-uebersicht.png)
+![Trainingsmodus](bilder/phone-training.png)
 
-Oben von links: Heute · Trainingsmodus · KI-Vorschlag · Laufen · Pläne & Ziele. Unten: Gerät erkannt · Kalendereintrag in Zuhause.
+- **Oben:** Name, laufende Zeit, „Fertig“ (Hauptaktion oben rechts); darunter Kalendereintrag (Sprung nach Zuhause)
+  und der **Pausen-Timer**.
+- **Mitte:** Übungen als Karten, Sätze als Kacheln. Gemachte Sätze voll, **geplante gestrichelt** („12 × 57,5 Soll“).
+  Tipp auf eine Soll-Kachel = genau so gemacht; halten = ändern. `+` wiederholt den letzten Satz. Grau darunter:
+  „Letztes Mal: 3 × 8 · 72,5 kg“. Neuer Bestwert bekommt einen Rahmen.
+- **Unten:** die **Mitschrift** – immer da, immer gespeichert (erst auf dem Gerät, dann am Training), mit Diktat und
+  Bildern.
+- Bildschirm bleibt an (wie im Kochmodus). Verlässt man den Modus, zeigt eine schmale Leiste „Oberkörper · 34:12 ›“
+  über der Tab-Leiste den Weg zurück.
 
-- **Oben:** Name, laufende Zeit, „Fertig“ (Hauptaktion im Kopf, oben rechts). Darunter Chips mit Kalendereintrag
-  (Sprung nach Zuhause) und Sportart.
-- **Mitte:** Übungen als Karten, Sätze als Kacheln „8 × 75“. `+` wiederholt den letzten Satz mit einem Tipp, Antippen
-  einer Kachel ändert sie. Unter jeder Übung grau: **„Letztes Mal: 3 × 8 · 72,5 kg“**. Neuer Bestwert bekommt einen
-  Rahmen.
-- **Unten:** die **Notiz** – immer da, immer gespeichert (erst lokal, dann am Training), mit Diktat und **Bildern**
-  (mehrere; siehe unten).
-- „**2 Zeilen übernehmen**“ zählt nur die _neuen_ Zeilen. Übernommene Zeilen werden durchgestrichen und nie zweimal
-  gelesen. Die Notiz bleibt als Rohtext erhalten.
-- Bildschirm bleibt an (wie im Kochmodus, `use-wake-lock`).
-- Verlässt man den Modus, zeigt eine schmale Leiste über der Tab-Leiste „Oberkörper · 34:12 ›“ (wie ein
-  Mini-Player), damit man zurückfindet.
+### Pausen-Timer
 
-### Notiz → Vorschlag (KI)
+- Startet von selbst, wenn ein Satz abgehakt wird; Dauer je Übung (Standard 90 s, schwere Grundübungen 2–3 min),
+  am Timer `−15 s` / `+15 s` / „Überspringen“. Die zuletzt gewählte Dauer merkt sich die Übung.
+- Großer Countdown beim Antippen, sonst als Chip im Kopf und in der Mini-Leiste.
+- Am Ende: Ton und ein kurzes Aufleuchten; auf Android zusätzlich Vibration.
+- **Grenzen der Web-App auf dem iPhone:** Safari kann nicht vibrieren, und im Hintergrund gibt es keinen Alarm (Web
+  Push ist seit ADR-0017 entfernt). Darum bleibt der Bildschirm im Trainingsmodus an, und der Timer rechnet mit
+  Uhrzeiten statt zu zählen – nach dem Zurückkommen stimmt er immer. In einer nativen App später: lokale
+  Benachrichtigung.
 
-Die Notiz besteht aus **Text und beliebig vielen Bildern** (Enrico 09.12.). Typischer Fall: mit der Apple Watch
-laufen, danach in der Fitness-App Screenshots machen (Übersicht, Puls, Splits) und alle auf einmal an die Notiz
-hängen – aus dem Fotos-Album, per Teilen-Menü oder Einfügen/Ziehen auf dem Desktop.
+### Mitschrift → Vorschlag (KI)
 
-1. Eine **eigene Erkennung im Code** (`packages/core`) liest zuerst die üblichen Muster selbst: „2x8 75“, „3×10 à
-   60“, „5 km 28:30“. Das geht ohne Netz und kostet nichts.
-2. Was sie nicht versteht, geht an die KI – zusammen mit dem Übungskatalog (inkl. Aliase) und den Übungen, die
-   schon im Training stehen. Die KI ordnet zu, schlägt nichts doppelt vor und markiert Unsicheres.
-3. **Neue Bilder** gehen beim selben „Übernehmen“ mit an die KI (ein Aufruf für Text und Bilder). Sie liest, was sie
-   findet: Distanz, Dauer, Pace, Puls Ø/max, Pulszonen, Schritte/min, Höhenmeter, Kalorien, km-Splits; bei
-   Krafttraining auch Screenshots aus anderen Apps oder ein Foto vom Whiteboard. Splits werden Abschnitte des Laufs.
-   Widersprechen sich Bild und Text, steht beides im Vorschlag und man wählt. Übernommene Bilder bekommen wie
-   Textzeilen ein ✓ und gehen nicht noch einmal an die KI.
-4. Der **Vorschlag** ist ein Blatt (gleiches Muster wie die bearbeitbaren Agent-Vorschläge aus Spec 0103):
-   - je Übung die neuen Sätze mit `−`/`+` direkt änderbar, einzelne Sätze abwählbar;
-   - „rudern“ → „Rudern am Kabel“ wird sichtbar gemacht;
-   - unbekannte Übung: „Meintest du _Butterfly-Maschine_?“ oder „_Butterfly_ anlegen · Brust“ (Körperteil
-     vorgeschlagen);
-   - „Übernehmen“ oben rechts übernimmt alles Angehakte.
-5. **Fuzzy:** `name_key` wie bei Artikeln, Aliase je Übung (lernen mit: wählt man bei „bank“ einmal Bankdrücken,
-   wird „bank“ ein Alias), später zusätzlich die Suche nach Bedeutung (ADR-0022).
+Die Mitschrift besteht aus **Text und beliebig vielen Bildern**: Screenshots aus Apple Fitness (Übersicht, Puls,
+Splits), ein Foto vom Whiteboard, Fotos vom Laufband-Display – aus dem Album, per Teilen-Menü oder Einfügen/Ziehen
+auf dem Desktop.
 
-### Trainingsgeräte und Startkatalog
+![KI-Vorschlag](bilder/phone-vorschlag.png)
 
-- **Zu Beginn ist viel da:** rund 60 gängige Geräte (Beinpresse, Hackenschmidt, Latzug, Kabelzug, Butterfly,
-  Rudermaschine, Laufband, Crosstrainer, Ergometer, Smith-Maschine, Bänke, Racks, Lang- und Kurzhanteln …) und
-  rund 150 Übungen mit Körperteilen und Aliasen („bank“, „bench“, „BD“). Eingespielt je Haushalt wie die
-  Aktivitäts-Arten, danach frei änder- und löschbar. Ohne Fotos (Egress), nur Symbole je Geräteart.
-- **Übung ↔ Gerät:** eine Übung kann ein Gerät haben („Beinpresse“ → Gerät Beinpresse 45°). Mehrere Übungen am
-  selben Gerät sind normal (Beinpresse, Wadenheben an der Beinpresse).
-- **Gerät per Foto:** im Training „Foto“ → Gerät fotografieren → die KI vergleicht mit dem Katalog und schlägt die
-  wahrscheinlichsten Geräte vor; dazu die Übungen an diesem Gerät. Nicht dabei? **„Neues Gerät anlegen“** mit
-  vorgeschlagenem Namen, Art und Körperteil, das Foto wird gleich Gerätebild (als kleines Vorschaubild, wie bei
-  Rezepten seit Spec 0071).
-- Gleiches Muster wie überall: Vorschlag, ein Tipp zum Übernehmen, alles änderbar.
-
-![Gerät erkannt](bilder/phone-geraet.png)
+1. Eine **eigene Erkennung im Code** (`packages/core`) liest die üblichen Muster selbst: „2x8 75“, „3×10 à 60“,
+   „5 km 28:30“, „blau top 3“. Ohne Netz und ohne Kosten.
+2. Der Rest geht an die KI – mit Übungskatalog (inkl. Aliase), den Übungen im Training und dem **Soll**, falls
+   geplant („bank wie geplant, letzter nur 6“ wird verstanden).
+3. **Neue Bilder** gehen im selben Aufruf mit: Distanz, Dauer, Pace, Puls Ø/max, Pulszonen, Schritte/min,
+   Höhenmeter, Kalorien, km-Splits (werden Abschnitte). Widersprechen sich Bild und Text, steht beides im Vorschlag.
+4. Der **Vorschlag** ist ein Blatt (Muster der bearbeitbaren Agent-Vorschläge, Spec 0103): Sätze mit `−`/`+`
+   änderbar und abwählbar, Zuordnung sichtbar („rudern“ → „Rudern am Kabel“), unbekannte Übung → „Meintest du …?“
+   oder „anlegen“. „Übernehmen“ oben rechts.
+5. Übernommene Zeilen werden durchgestrichen, übernommene Bilder bekommen ein ✓ – nichts geht zweimal an die KI.
+6. **Fuzzy:** `name_key` wie bei Artikeln, Aliase je Übung, die die App mitlernt (wählt man bei „bank“ einmal
+   Bankdrücken, wird „bank“ ein Alias), später die Suche nach Bedeutung (ADR-0022).
 
 ### Laufen und andere Strecken
 
-Distanz und Zeit, daraus live **Pace** und km/h, Vergleich mit dem Schnitt der letzten Läufe. Optional einklappbar:
-Puls, Schritte/min, Schritte; **Schrittlänge** wird aus Distanz/Schritten berechnet. Kategorie als Chips (G1, G2,
-Intervalle, Wettkampf), Abschnitte optional (km-Splits, Intervalle). Am schnellsten: **Screenshots aus der
-Fitness-App in die Notiz** und „Übernehmen“ – die KI füllt alle Felder, man prüft nur noch.
+Distanz und Zeit → live **Pace** und km/h, Vergleich mit den letzten Läufen; optional Puls, Schritte/min, Schritte,
+daraus **Schrittlänge**. Kategorie G1, G2, Intervalle, Wettkampf; Abschnitte optional. Am schnellsten: Screenshots in
+die Mitschrift, „Übernehmen“, prüfen.
 
-![Laufen mit Screenshots in der Notiz](bilder/phone-lauf.png)
+![Laufen mit Screenshots](bilder/phone-lauf.png)
 
-### Einfache Sportarten
+### Matte, Bouldern, einfache Sportarten
 
-Tennis, Tischtennis: Dauer, Notiz, fertig. Keine Übungen.
+- **Matte / Körpergewicht:** Sit-ups, Plank, Liegestütze – Übungen ohne Gerät (oder Gerät „Matte“), erfasst als
+  Wiederholungen oder Zeit.
+- **Bouldern:** je Route Farbe oder Grad (optional Wand-Foto) und Ergebnis **Top · Flash · nicht geschafft**, dazu
+  Versuche. Mitschrift: „blau 3 versuche top, schwarz nicht“. Auswertung: Tops je Farbe, schwerste geschaffte Farbe.
+- **Einfach** (Tennis, Tischtennis): Dauer, Notiz, fertig.
 
-## 7. Verknüpfung mit Kalender und Aktivitäten
+## 7. Geräte und Übungen
+
+- **Startkatalog:** rund 70 Geräte und 135 Übungen mit Körperteilen und Aliasen, je Haushalt eingespielt, frei änder-
+  und löschbar – Liste in [startkatalog.md](startkatalog.md).
+- **Übung ↔ Gerät:** optional; mehrere Übungen am selben Gerät sind normal (Beinpresse, Wadenheben an der Beinpresse).
+- **Kein Studio-Bezug (entschieden):** Geräte hängen nicht an McFit oder John Reed. Nichts zu pflegen.
+- **Gerät per Foto erkennen:** im Training „Foto“ → Gerät fotografieren → die KI schlägt die wahrscheinlichsten Geräte
+  aus dem Katalog vor, dazu die Übungen daran. Nicht dabei → **„Neues Gerät anlegen“** mit vorgeschlagenem Namen, Art
+  und Körperteil.
+- **KI-Gerätebild:** Aus dem eigenen Foto (Vorlage) erzeugt die KI ein **sauberes Gerätebild** (freigestellt,
+  neutraler Hintergrund, einheitlicher Stil) und hängt es ans Gerät – derselbe Weg wie die KI-Fotos mit Vorlage bei
+  Rezepten (`photo-window-ai`). Das Ausgangsfoto bleibt als Quelle erhalten. Ein Bild je Gerät (entschieden).
+- **Geräte-Galerie:** Geräte als Bild-Kacheln, filterbar nach Körperteil, mit Suche – zum Finden, wenn man den Namen
+  nicht kennt („das Ding für die Beine mit der Schräge“). Antippen → Übungen daran → ins Training.
+- Startgeräte haben anfangs nur Symbole (Egress); Bilder entstehen, sobald jemand das Gerät fotografiert.
+
+| Gerät erkannt                             | Geräte-Galerie                              |
+| ----------------------------------------- | ------------------------------------------- |
+| ![Gerät erkannt](bilder/phone-geraet.png) | ![Geräte-Galerie](bilder/phone-geraete.png) |
+
+## 8. Training planen, abarbeiten, fortschreiben
+
+Das war bisher nur angedeutet (Vorlagen, +2,5 kg) und ist jetzt ein eigener Teil.
+
+### Soll und Ist
+
+Jeder Satz hat ein **Soll** (geplant) und ein **Ist** (gemacht). Ein geplantes Training ist eine Trainingseinheit im
+Zustand „geplant“ – mit Übungen und Soll-Sätzen (Gewicht × Wdh., Wdh., Zeit, Strecke, Pace, Route). Beim Starten wird
+sie „laufend“, bei „Fertig“ „fertig“.
+
+### Woher ein Plan kommt
+
+| Weg                       | Wie                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| **Nächstes Mal** (häufig) | am Ende eines Trainings aus der Fortschreibung (unten)                                     |
+| **Vorlage**               | „Oberkörper A“ einplanen; Vorlagen entstehen per „Als Vorlage speichern“ an einem Training |
+| **Wie letztes Mal**       | letzte Einheit derselben Sportart/Aktivität kopieren, Ist wird Soll                        |
+| **Von Hand**              | Übungen per Suchen oder Galerie, Soll-Werte eintragen                                      |
+| **Am Kalendereintrag**    | Termin (auch einer Serie) → „Training planen“                                              |
+
+Geplant wird **je Person** (Nadja plant ihres, Enrico seins). Die Entscheidung „Training entsteht beim Start“ gilt
+weiter für das _automatische_ Anlegen bei Serien – bewusstes Planen legt natürlich vorher an.
+
+### Abarbeiten – Abweichen ist normal
+
+- Soll-Sätze stehen gestrichelt da. **Ein Tipp = wie geplant**, halten oder Mitschrift = anders gemacht.
+- Übungen überspringen, Reihenfolge ändern, zusätzliche Übungen und Sätze – alles jederzeit, ohne Nachfrage.
+- Lauf: Soll-Pace und -Distanz stehen über den Feldern; Ist kommt aus Eingabe oder Screenshots.
+
+### Geplant ↔ gemacht und Fortschreibung
+
+![Fertig mit Diff und nächstem Mal](bilder/phone-fertig.png)
+
+Bei „Fertig“ zeigt die App:
+
+1. **Zusammenfassung:** Dauer, Sätze (17 / 18), Volumen bzw. km und Pace.
+2. **Geplant ↔ gemacht:** je Übung ✓ wie geplant · ↑ mehr · ↓ weniger · ✕ ausgelassen · ＋ extra – mit den Zahlen
+   („Soll 3 × 12 · 57,5 → 12·10·9“).
+3. **Nächstes Mal:** ein Vorschlag je Übung, direkt mit `−`/`+` änderbar. Regeln (fest im Code, keine KI):
+
+| Erfassungsart          | Regel                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gewicht × Wiederholung | alle Soll-Wdh. in allen Sätzen geschafft → **+ Schritt** (Standard 2,5 kg; Beine/Kreuzheben 5 kg; Kurzhantel 1 kg; je Übung einstellbar) · nicht geschafft → **halten** · zweimal in Folge nicht geschafft → **−10 %** |
+| Wiederholungen         | geschafft → +1 bis +2 Wdh.                                                                                                                                                                                             |
+| Zeit                   | geschafft → +5 bis +10 s                                                                                                                                                                                               |
+| Laufen G1              | Pace halten, Distanz +10 %                                                                                                                                                                                             |
+| Laufen Intervalle      | Soll-Pace erreicht → 3 s/km schneller                                                                                                                                                                                  |
+| Bouldern               | 3 Tops in einer Farbe → nächste Farbe als Projekt vorschlagen                                                                                                                                                          |
+
+4. **Einplanen:** der nächste Termin derselben Serie/Aktivität ist vorgewählt („Fr 11.12. · McFit 18:00“), anderes
+   Datum wählbar, oder nur „fürs nächste Mal merken“ (wird beim nächsten Start dieser Sportart angeboten). Kein
+   Kalendereintrag an dem Tag → die App bietet an, ihn mit der Aktivität anzulegen.
+
+Später möglich: mehrwöchige Pläne („10 km in 8 Wochen“) und „KI, bau mir einen Plan“ (wieder als bearbeitbares Blatt).
+
+## 9. Verknüpfung mit Kalender und Aktivitäten
 
 ![Verknüpfung](bilder/verknuepfung.png)
 
-- **Aktivität bekommt Sportarten** (n : m). Daran erkennt die App, dass „McFit“ Sport ist, und schlägt beim Start
-  die Sportart vor. Mehrere Sportarten → Auswahl beim Start (John Reed: Kraft oder Kardio).
-- **Kalendereintrag** (in Zuhause _und_ Sport): Abschnitt „Öffnen“ mit „Aktivität“, „Mein Training starten /
-  öffnen“ und den Trainings der anderen Teilnehmer („Nadjas Training · läuft“). Bei Serien eine kleine Liste: wer
-  war wann.
-- **Wann wird die Trainingseinheit angelegt? Entschieden (09.12.): beim Starten**, nicht beim Planen – sonst
-  entstehen bei einer Serie leere Trainings auf Vorrat. Zuhause zeigt am Tag selbst („Heute geplant“, Kalender) den
-  Knopf „Training starten“ und springt nach Sport in den Trainingsmodus.
-- **Training ohne Termin** (spontan laufen): bei „Fertig“ fragt die App „Im Kalender eintragen?“ mit passender
-  Aktivität. So bleibt der Kalender vollständig.
-- **Aktivität-Seite** (Zuhause): neuer Abschnitt „Trainings hier“ – Anzahl, letzte Einheiten je Person, Sprung.
-- **Kalender in Sport:** dieselbe Kalender-Komponente, Filter „nur Sport“ (umschaltbar auf alles). Einträge mit
-  Training tragen ein Hantel-Zeichen.
+- **Aktivität bekommt Sportarten** (n : m). Daran erkennt die App, dass „McFit“ Sport ist, und schlägt beim Start die
+  Sportart vor; mehrere → Auswahl (John Reed: Kraft oder Kardio).
+- **Kalendereintrag** (Zuhause _und_ Sport): Abschnitt „Öffnen“ mit „Aktivität“, „Mein Training starten / öffnen /
+  planen“ und den Trainings der anderen („Nadjas Training · läuft“); bei Serien eine kleine Liste, wer wann war.
+  Geplante Trainings sieht man am Eintrag.
+- **Training entsteht beim Start** (entschieden), automatisch nichts auf Vorrat; Zuhause zeigt am Tag „Training
+  starten“ („Heute geplant“, Kalender) und springt nach Sport.
+- **Training ohne Termin:** bei „Fertig“ fragt die App „Im Kalender eintragen?“ mit passender Aktivität.
+- **Aktivität-Seite** (Zuhause): Abschnitt „Trainings hier“ mit Sprung nach Sport.
+- **Kalender in Sport:** dieselbe Komponente, Filter „nur Sport“ (umschaltbar), Hantel-Zeichen bei Einträgen mit
+  Training.
 
-## 8. UI-Konzept
+![Kalendereintrag in Zuhause](bilder/phone-kalender.png)
+
+## 10. UI-Konzept
 
 ### Navigation
 
-|     | Handy (Tab-Leiste unten)                                            | Desktop/Tablet (Seitenleiste)                                                            |
-| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | **Heute** – Dashboard                                               | Heute                                                                                    |
-| 2   | **Trainings** – Verlauf · Pläne · Ziele                             | Trainings                                                                                |
-| 3   | **● Start** (mittig, groß) – Training starten / zurück ins laufende | Fortschritt                                                                              |
-| 4   | **Fortschritt** – Auswertung                                        | Kalender                                                                                 |
-| 5   | **Kalender**                                                        | –                                                                                        |
-|     | Übungen, Geräte, Sportarten, „Zu Zuhause“ unter dem Profil          | Verwalten: Übungen, Geräte, Sportarten, Aktivitäten ↗; „Zu Zuhause“ in den Einstellungen |
+|     | Handy (Tab-Leiste unten)                                            | Desktop/Tablet (Seitenleiste)                         |
+| --- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | **Heute** – Dashboard                                               | Heute                                                 |
+| 2   | **Trainings** – Verlauf · Pläne · Ziele                             | Trainings                                             |
+| 3   | **● Start** (mittig, groß) – Training starten / zurück ins laufende | Fortschritt                                           |
+| 4   | **Fortschritt** – Auswertung                                        | Kalender                                              |
+| 5   | **Kalender**                                                        | Verwalten: Übungen, Geräte, Sportarten, Aktivitäten ↗ |
+|     | Übungen, Geräte, Sportarten, Einstellungen über den Avatar          | Einstellungen über den Avatar (dort „Zu Zuhause“)     |
 
-Der Start-Knopf in der Mitte ist bewusst anders als in Zuhause: In Sport ist „jetzt trainieren“ die eine Aktion,
-um die sich alles dreht.
+### Nur ich oder alle – überall
 
-### Nur ich oder alle (überall)
-
-**Entschieden (09.12.):** Man kann jederzeit **nur sich selbst** sehen – auch auf dem Dashboard. Ein Personen-Filter
-„Alle · Nur ich · Nadja“ steht oben auf Heute, Trainings, Fortschritt und dem Sport-Kalender (Desktop als Segment,
-Handy als kleiner Chip „Alle ▾“ links oben). Er gilt für alle Sport-Seiten gemeinsam und wird je Person gemerkt. Bei
-„Nur ich“ wird aus dem Duell „Meine Woche“, aus den Doppel-Diagrammen eine Linie; Bestwerte und Verlauf zeigen nur
-die eigenen.
+**Entschieden:** Man kann jederzeit **nur sich selbst** sehen, auch auf Heute. Filter „Alle · Nur ich · Nadja“ oben
+auf Heute, Trainings, Fortschritt und Sport-Kalender (Desktop als Segment, Handy als Chip „Alle ▾“); er gilt für alle
+Sport-Seiten, startet auf „Alle“ und wird je Person gemerkt. Bei „Nur ich“ wird aus dem Duell „Meine Woche“.
 
 ### Seiten
 
-- **Heute:** als Nächstes (aus dem Kalender) mit „Training starten“; **Duell der Woche** Enrico vs. Nadja
-  (Trainings, Minuten, km, Tagesraster); Schnellstart-Chips je Sportart; neue Bestwerte; letzte Trainings beider.
-- **Trainings:** Verlauf (Liste, filterbar nach Person/Sportart/Ort), Pläne, Ziele. Desktop: Liste links, Training
-  rechts (`ListDetail`).
-- **Training (Detail):** wie der Trainingsmodus, nur zum Nachlesen und Bearbeiten; Kommentare wie bei Aktivitäten.
-- **Fortschritt** (Desktop-Schwerpunkt): Übung wählen → bestes Gewicht/Volumen/geschätztes 1RM über die Zeit,
-  beide Personen übereinander; Laufen: km je Woche, Pace-Trend; Muskelgruppen der Woche; Jahreszahlen.
+- **Heute:** als Nächstes (Kalender oder geplantes Training) mit „Training starten“; **Duell der Woche**
+  (Trainings, Minuten, km, Tagesraster, Serie); Schnellstart je Sportart; neue Bestwerte; letzte Trainings; Ziele.
+- **Trainings:** Verlauf (filterbar nach Person, Sportart, Ort), Pläne (geplante Trainings und Vorlagen), Ziele.
+  Desktop: Liste links, Training rechts.
+- **Training (Detail):** wie der Trainingsmodus zum Nachlesen und Bearbeiten, mit geplant ↔ gemacht und Kommentaren.
+- **Fortschritt** (Desktop-Schwerpunkt): je Übung bestes Gewicht / Volumen / geschätztes 1RM über die Zeit, beide
+  Personen übereinander, Ziellinien; Laufen: km je Woche, Pace-Trend; Bouldern: Tops je Farbe; Muskelgruppen der
+  Woche; Körper (Gewicht); Jahr.
+
+| Heute (Handy)                    | Pläne und Ziele                             |
+| -------------------------------- | ------------------------------------------- |
+| ![Heute](bilder/phone-heute.png) | ![Pläne und Ziele](bilder/phone-plaene.png) |
 
 ![Desktop – Fortschritt](bilder/desk-fortschritt.png)
 
 ### Theme und Grundsätze von Sport
 
-- Eigene Theme-Familie, Vorschlag **„Volt“**: Graphit + Limette, hell und dunkel. Im Training standardmäßig dunkel
-  (Studio-Licht, Akku), auf dem Desktop hell. Das Bild zeigt den Desktop hell und das Handy dunkel. Gleiche Bausteine, nur andere Tokens. Nadja und Enrico haben je eine
-  feste Farbe in allen Diagrammen.
-- **DESIGN.md gilt für Zuhause.** „Ruhe statt Druck / kein Wettbewerb“ bleibt dort. Sport bekommt einen eigenen
-  Abschnitt mit eigenen Grundsätzen (von dir so entschieden, 09.12.):
-  1. **Messen ist erwünscht:** Duell, Bestwerte, Serien („4 Wochen in Folge“), Vergleich mit dem letzten Mal –
-     ohne Punkte und Wochensieger. Alle Trainings sind im Haushalt sichtbar (entschieden 09.12.); wer nur sich sehen
-     will, filtert („Nur ich“).
-  2. **Ein Tipp im Training:** alles Häufige mit einer Hand und einem Tipp; Notiz statt Formular.
-  3. **Zahlen sind die Bühne:** große, tabellarische Ziffern statt Fotos.
+- Eigene Theme-Familie, Vorschlag **„Volt“**: Graphit + Limette, hell und dunkel; im Training standardmäßig dunkel,
+  auf dem Desktop hell. Gleiche Bausteine, andere Tokens. Enrico und Nadja haben je eine feste Farbe.
+- **DESIGN.md gilt für Zuhause** („Ruhe statt Druck / kein Wettbewerb“ bleibt dort). Sport bekommt einen eigenen
+  Abschnitt (entschieden):
+  1. **Messen ist erwünscht:** Duell, Bestwerte, Serien, Vergleich mit dem letzten Mal – ohne Punkte und
+     Wochensieger. Alle sehen alles; wer nur sich sehen will, filtert.
+  2. **Ein Tipp im Training:** alles Häufige einhändig mit einem Tipp; Mitschrift statt Formular.
+  3. **Zahlen sind die Bühne**, große tabellarische Ziffern; Bilder nur bei Geräten.
   4. Farben weiterhin nur über Tokens.
 
-## 9. Ziele und Trainingspläne
-
-![Pläne und Ziele](bilder/phone-plaene.png)
-
-### Ziele
+## 11. Ziele
 
 | Art        | Beispiel                                       | Anzeige                                                  |
 | ---------- | ---------------------------------------------- | -------------------------------------------------------- |
 | Häufigkeit | 3 × pro Woche                                  | Balken auf Heute, Serie zählt Wochen mit erreichtem Ziel |
 | Menge      | 100 km im Monat, 20 Stunden im Quartal         | Balken, Hochrechnung                                     |
-| Leistung   | Bankdrücken 90 kg bis 31.03., 5 km unter 25:00 | Ziellinie im Fortschritts-Diagramm, „reicht das Tempo?“  |
+| Leistung   | Bankdrücken 90 kg bis 31.03., 5 km unter 25:00 | Ziellinie im Diagramm, „reicht die Fortschreibung?“      |
 | Gemeinsam  | zusammen 400 km in 2027                        | ein Balken, zwei Farben                                  |
 
-Ziele sind persönlich oder gemeinsam; beide sehen alle Ziele im Haushalt.
+## 12. Körperdaten und Gewicht
 
-### Trainingspläne
+- **Profil je Person:** Größe, Geburtsjahr, Geschlecht; optional Ruhepuls, Maximalpuls (sonst geschätzt) und
+  Erfahrung. Alles optional, **für den Haushalt sichtbar** (entschieden: „wir sind Partner, kein Geheimnis“).
+- **Gewicht** (optional Körperfett, Bauchumfang) als Verlauf; Diagramm unter Fortschritt → Körper.
+- **Erinnerung einmal im Monat:** Mitteilung hinter der Glocke (ADR-0017) „Gewicht nachtragen?“ mit Eingabefeld im
+  Blatt; danach Ruhe bis zum nächsten Monat. Abschaltbar.
+- **Wofür:** faires Duell (Kraft relativ zum Körpergewicht), Pulszonen für G1/G2, grobe Kalorien je Training (als
+  Schätzung markiert), passende Startgewichte und Schritte für Pläne.
 
-- **Klein anfangen:** „Als Plan speichern“ an einem fertigen Training (Übungen + gemachte Sätze werden Zielwerte).
-  Starten aus dem Plan füllt den Trainingsmodus vor; die Sätze stehen als graue Vorgabe da und werden mit einem
-  Tipp bestätigt oder überschrieben.
-- **Wochentage:** ein Plan kann Wochentagen zugeordnet sein („Oberkörper A · Mo“). Ist am Montag McFit im Kalender,
-  schlägt der Start den Plan vor. Pläne schreiben nichts selbst in den Kalender – das bleibt die Aktivitäts-Serie.
-- **Steigerung (einfach):** wurden alle Wiederholungen geschafft, schlägt der nächste Start +2,5 kg vor. Keine
-  Automatik ohne Bestätigung.
-- **Mehrwöchige Pläne** (z. B. „10 km in 8 Wochen“) und „KI, bau mir einen Plan“ erst später – der Vorschlag würde
-  wieder als bearbeitbares Blatt kommen.
+## 13. Apple Fitness / Health
 
-## 10. Körperdaten und Gewicht
+Enricos Wunsch: Daten der Apple Watch direkt holen. **Eine Web-App (PWA) kann HealthKit nicht lesen** – dafür gibt
+es keine Schnittstelle im Browser, nur in nativen Apps. Was trotzdem geht:
 
-Enricos Wunsch (09.12.): Personendaten hinterlegen, die für Trainingspläne sinnvoll sind, und das Gewicht verfolgen,
-mit einer monatlichen Erinnerung.
+| Weg                              | Wie                                                                                                                                                                                                                                                                                                                                                                                  | Bewertung                                                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1 – Screenshots + KI**         | Screenshots aus Apple Fitness in die Mitschrift (Abschnitt 6)                                                                                                                                                                                                                                                                                                                        | geht sofort, ein paar Tipps je Lauf                                                                                                                                              |
+| **2 – Kurzbefehl-Brücke**        | Ein Apple-Kurzbefehl liest mit „Health-Samples suchen“ das letzte Training (Distanz, Dauer, Puls …) und schickt es an die App: (a) an eine Edge Function mit persönlichem Import-Schlüssel → erscheint als Vorschlag „neues Training von der Watch“, oder (b) als Text in die Zwischenablage → in der App „Einfügen“. Auslöser von Hand oder als Automation „Watch-Training beendet“ | fast automatisch; **im Prototyp prüfen**, welche Werte der Kurzbefehl wirklich liefert und ob die Automation ohne Rückfrage läuft. (a) braucht einen Schlüssel → kritischer Pfad |
+| **3 – Export der Health-App**    | `Export.zip` einmalig hochladen, die App liest die Trainings                                                                                                                                                                                                                                                                                                                         | gut für die Historie, nicht für den Alltag                                                                                                                                       |
+| **4 – Native App mit HealthKit** | sobald es native Builds gibt (ADR-0001), Trainings direkt lesen                                                                                                                                                                                                                                                                                                                      | die echte Lösung, später                                                                                                                                                         |
 
-- **Profil je Person** (in den Sport-Einstellungen): Größe, Geburtsjahr, Geschlecht; optional Ruhepuls, Maximalpuls
-  (sonst aus dem Alter geschätzt) und Trainingserfahrung (Einsteiger · Fortgeschritten · Erfahren). Alles optional.
-- **Gewicht** (optional Körperfett, Bauchumfang) als Verlauf mit Datum. Eintragen per Zahl oder Notiz („82,4“);
-  Diagramm unter Fortschritt → „Körper“.
-- **Erinnerung einmal im Monat:** eine Mitteilung hinter der Glocke (ADR-0017) „Gewicht nachtragen?“ mit dem
-  Eingabefeld direkt im Blatt; danach Ruhe bis zum nächsten Monat. Abschaltbar.
-- **Wofür die Daten genutzt werden:**
-  - **Faires Duell:** Kraft relativ zum Körpergewicht (Bankdrücken 1,0 × KG), damit Enrico und Nadja sich sinnvoll
-    vergleichen können.
-  - **Pulszonen** für G1/G2 aus Maximal- und Ruhepuls.
-  - **Kalorien** grob je Training (Dauer, Sportart, Gewicht) – als Schätzung gekennzeichnet.
-  - **Pläne und Ziele:** Startgewichte und Steigerung passend zu Erfahrung und Körpergewicht; die KI bekommt das
-    Profil, wenn sie einen Plan vorschlägt.
-- **Datenschutz:** Gewicht und Körperdaten sind Gesundheitsdaten. Vorschlag: **standardmäßig nur für einen selbst
-  sichtbar**, mit Schalter „Mit dem Haushalt teilen“. Das ist eine neue Art von Zeile (nur die eigene Person darf
-  lesen, nicht der ganze Haushalt) – eigene RLS-Regel und pgTAP-Test, kritischer Pfad.
+Empfehlung: 1 ab dem Start, 2 als Prototyp (erst Zwischenablage, dann Schlüssel), 4 mit den nativen Apps.
 
-## 11. Weitere Ideen
+## 14. Weitere Ideen (entschieden 09.12.)
 
-- **Diktat im Studio:** „Bankdrücken drei mal acht mit fünfundsiebzig“ – das Diktat-Feld gibt es schon.
-- **Pausen-Timer** nach einem Satz, mit Vibration (abschaltbar).
-- **„Wie letztes Mal“** als Start-Option ohne Plan.
-- **Gemeinsam trainieren live:** Nadja und Enrico am selben Termin sehen das Training des anderen mitlaufen (Sync
-  gibt es).
-- **AI Agent** kennt Sport: „Wie hat sich mein Bankdrücken seit Oktober entwickelt?“, „Trag mir ein: gestern 5 km
-  in 27 Minuten“.
-- **Jahresrückblick** (Spec 0081) um Sport ergänzen.
-- Später: Körpergewicht, Apple Health / Health Connect (nur nativ), Strava-Import.
+| Idee                                                         | Entscheidung                                |
+| ------------------------------------------------------------ | ------------------------------------------- |
+| Diktat im Training                                           | ja                                          |
+| Pausen-Timer                                                 | ja, gebraucht → Abschnitt 6                 |
+| „Wie letztes Mal“                                            | ja → Abschnitt 8                            |
+| AI Agent kennt Sport                                         | nein                                        |
+| Jahresrückblick (Spec 0081) um Sport ergänzen                | ja                                          |
+| Gemeinsam trainieren live (anderes Training mitlaufen sehen) | offen, ergibt sich aus Sync fast von selbst |
+| Apple Fitness                                                | ja, so weit möglich → Abschnitt 13          |
 
-## 12. Einbau in die Codebasis
+## 15. Einbau in die Codebasis
 
 Kurz: **Die Architektur trägt das schon.** Pakete, Theme-System, Sync und Router sind so gebaut, dass ein zweites
-Erlebnis daneben passt. Es gibt genau eine Stelle, die heute fest auf Zuhause verdrahtet ist und einmal
-wiederverwendbar gemacht werden muss.
+Erlebnis daneben passt. Eine Stelle ist fest auf Zuhause verdrahtet und wird einmal wiederverwendbar gemacht.
 
 ### Ordnerstruktur
 
@@ -353,117 +400,113 @@ wiederverwendbar gemacht werden muss.
 apps/app/src/app/
   (tabs)/                 ← Zuhause, bleibt wie es ist (URLs ändern sich nicht)
   sport/                  ← NEU: Expo-Router-Segment → /sport/**
-    _layout.tsx           ← Sport-Tabs (nutzt dieselbe Hülle wie Zuhause, andere Einträge)
+    _layout.tsx           ← Sport-Tabs (dieselbe Hülle wie Zuhause, andere Einträge)
     index.tsx             ← Heute
     trainings/…           ← Verlauf, Pläne, Ziele, Training-Detail
     training/[id].tsx     ← Trainingsmodus (Vollbild wie Kochmodus)
     fortschritt.tsx
-    kalender.tsx          ← rendert die vorhandene Kalender-Seite mit Filter „Sport“
+    kalender.tsx          ← vorhandene Kalender-Seite mit Filter „Sport“
 apps/app/src/features/sport/   ← NEU: alle Sport-Bildschirme und -Teile
-packages/core/src/sport/       ← NEU: reine Logik (Notiz-Erkennung, Pace, Bestwerte, 1RM, Namensvorschlag, Fuzzy-Treffer)
+packages/core/src/sport/       ← NEU: reine Logik (Mitschrift-Erkennung, Pace, Bestwerte, 1RM, Diff, Fortschreibung, Timer, Fuzzy-Treffer)
 packages/api/src/commands-sport*.ts, hooks  ← NEU: Schreibwege und Lese-Hooks
-packages/ui/src/themes/volt.ts ← NEU: Sport-Theme(s)
-supabase/migrations/…          ← NEU: Tabellen aus Abschnitt 5
+packages/ui/src/themes/volt.ts ← NEU: Sport-Theme
+supabase/migrations/…          ← NEU: Tabellen aus Abschnitt 5, Startkatalog
 ```
 
-**Kein eigenes Paket und keine zweite App** für Sport: Ein eigenes Expo-Projekt wäre das große Refactoring
-(gemeinsame Anmeldung, Cache, Kalender müssten über Paketgrenzen) und brächte nichts. Die Trennung entsteht über
-`features/sport` + Route `sport/` + eine Lint-Regel: `features/sport/**` darf aus Zuhause nur die freigegebenen
-Teile importieren (`calendar`, `activities`, `shell`, `comments`), sonst nichts. Umgekehrt importiert Zuhause aus
-Sport nur einen kleinen Einstieg (Knopf „Training starten“, Abschnitt „Trainings hier“).
+**Kein eigenes Paket und keine zweite App:** Ein eigenes Expo-Projekt wäre das große Refactoring (Anmeldung, Cache,
+Kalender über Paketgrenzen) ohne Nutzen. Die Trennung entsteht über `features/sport` + Route `sport/` + eine
+Lint-Regel: `features/sport/**` importiert aus Zuhause nur `calendar`, `activities`, `shell`, `comments`; Zuhause
+importiert aus Sport nur einen kleinen Einstieg (Knopf „Training starten“, Abschnitt „Trainings hier“).
 
-### Was einfach wiederverwendet wird (ohne Änderung)
+### Wird wiederverwendet (ohne Änderung)
 
 | Baustein                                                                          | Wo im Sportmodul                                   |
 | --------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `Sheet` (runterziehbares Blatt), `ConfirmHost`, `Toast`                           | Training anlegen, KI-Vorschlag, Auswahl            |
+| `Sheet` (runterziehbares Blatt), `ConfirmHost`, `Toast`                           | Training anlegen, KI-Vorschlag, Fertig, Auswahl    |
 | `Screen`/`ScreenHeader`, `TabBar`, `Sidebar`, `ListDetail`                        | alle Seiten, Navigation                            |
-| `SearchOrCreate`, `SuggestionPanel`                                               | Übung suchen oder anlegen, ohne Dubletten          |
+| `SearchOrCreate`, `SuggestionPanel`                                               | Übung/Gerät suchen oder anlegen, ohne Dubletten    |
 | `Chip`, `ChoiceChips`, `SwipeRow`, `ReorderList`, `TimeField`                     | Sportart, Sätze löschen, Übungen sortieren, Zeiten |
-| `DictationField`, Foto-Import mit KI, Mehrfach-Fotos (Spec 0071)                  | Notiz mit Text und Bildern                         |
-| `use-wake-lock`, Vollbild-Muster des Kochmodus                                    | Trainingsmodus                                     |
-| Agent-Vorschläge bearbeiten (Spec 0103)                                           | Vorschlag aus der Notiz                            |
+| `DictationField`, Foto-Import mit KI, Mehrfach-Fotos (Spec 0071)                  | Mitschrift mit Text und Bildern                    |
+| `photo-window-ai` (KI-Foto mit Vorlage)                                           | KI-Gerätebild aus eigenem Foto                     |
+| `use-wake-lock`, Vollbild-Muster des Kochmodus                                    | Trainingsmodus, Pausen-Timer                       |
+| Agent-Vorschläge bearbeiten (Spec 0103)                                           | Vorschlag aus der Mitschrift                       |
+| Mitteilungen hinter der Glocke (ADR-0017)                                         | monatliche Gewichts-Erinnerung                     |
 | Kommentare, Mitglieder, Haushalt, Anmeldung, Sync, Offline-Banner, Update-Hinweis | unverändert                                        |
 
-### Was angepasst werden muss (klein bis mittel)
+### Wird angepasst (klein bis mittel)
 
-| #   | Stelle                                           | Heute                                                                                                     | Änderung                                                                                                                                                                                                                                  | Größe                                                      |
-| --- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| 1   | `app/(tabs)/_layout.tsx`                         | Hülle (Banner, Tab-Leiste/Seitenleiste, Übergänge, Vollbild-Seiten) **und** Zuhause-Inhalt in einer Datei | Hülle als `ExperienceTabs` nach `features/shell` ziehen, Inhalt (Einträge, Bereiche, Vollbild-Seiten, Seitenleiste) als Konfiguration übergeben. Zuhause wird ein kurzer Aufruf, Sport ein zweiter                                        | **mittel**, mechanisch, durch bestehende Tests abgesichert |
-| 2   | `Origin`/`SECTION_START` in `core/url-params.ts` | feste Liste der Zuhause-Bereiche                                                                          | Sport-Bereiche ergänzen (`sport-heute`, `sport-trainings` …), damit „Zurück“ und Tab-Markierung stimmen                                                                                                                                   | klein                                                      |
-| 3   | Root-`Themed` in `app/_layout.tsx`               | ein Theme für alles                                                                                       | Theme nach Erlebnis wählen (Pfad beginnt mit `/sport`). Bewusst **an der Wurzel**, nicht verschachtelt: Bestätigungen, Toasts und Blätter hängen an der Wurzel und sollen in Sport auch Sport-Farben haben; Statusleisten-Farbe zieht mit | klein                                                      |
-| 4   | Einstellungen                                    | ein `themeId`                                                                                             | zusätzlich `sportThemeId` (Standard „Volt“)                                                                                                                                                                                               | klein                                                      |
-| 5   | `AppSidebar`, Einstellungen                      | fest Zuhause („Verwalten“-Gruppen)                                                                        | Sport bekommt eine eigene, kleine Seitenleiste aus dem vorhandenen `Sidebar`; in beiden Einstellungen ein Link-Knopf „Zu Sport“ / „Zu Zuhause“                                                                                            | klein                                                      |
-| 6   | Kalender                                         | zeigt alles, Aktionen nur Zuhause                                                                         | Filter-Eingang „nur Sport“; im Eintrag ein Steckplatz für „Training starten/öffnen“                                                                                                                                                       | klein–mittel                                               |
-| 7   | Aktivitäten                                      | Art (`kind_id`)                                                                                           | Feld „Sportarten“ im Formular, Abschnitt „Trainings hier“ auf der Seite                                                                                                                                                                   | klein                                                      |
-| 8   | Web-Kopf                                         | eine `index.html`                                                                                         | Build-Schritt erzeugt `dist/sport/index.html` + Sport-Manifest/Icons/Startbilder; Regel in `staticwebapp.config.json`                                                                                                                     | klein                                                      |
-| 9   | `Tone` in `ui/themes/types.ts`                   | 5 Bereichsfarben                                                                                          | nur falls Sport auch im Theme „Frisch“ eine Bereichsfarbe braucht – sonst nicht nötig                                                                                                                                                     | optional                                                   |
-| 10  | KI                                               | Agent + Rezept-Import                                                                                     | neuer, schmaler KI-Aufruf „Notiz → Sätze“ (gleiches Muster wie der Rezept-Import, eigene Anweisung, strukturierte Antwort)                                                                                                                | mittel                                                     |
+| #   | Stelle                                           | Heute                                                                        | Änderung                                                                                                                                                                 | Größe                                           |
+| --- | ------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| 1   | `app/(tabs)/_layout.tsx`                         | Hülle (Banner, Tab-/Seitenleiste, Übergänge) **und** Zuhause-Inhalt in einem | Hülle als `ExperienceTabs` nach `features/shell`, Inhalt als Konfiguration. Zuhause wird ein kurzer Aufruf, Sport ein zweiter. Eigener PR vorab, ohne Verhaltensänderung | **mittel**, mechanisch, durch Tests abgesichert |
+| 2   | `Origin`/`SECTION_START` in `core/url-params.ts` | feste Liste der Zuhause-Bereiche                                             | Sport-Bereiche ergänzen, damit „Zurück“ und Tab-Markierung stimmen                                                                                                       | klein                                           |
+| 3   | Root-`Themed` in `app/_layout.tsx`               | ein Theme für alles                                                          | Theme nach Erlebnis (Pfad `/sport`), **an der Wurzel**, damit auch Bestätigungen, Toasts und Blätter Sport-Farben haben                                                  | klein                                           |
+| 4   | Einstellungen                                    | ein `themeId`                                                                | zusätzlich `sportThemeId`; Link-Knopf „Zu Sport“ / „Zu Zuhause“                                                                                                          | klein                                           |
+| 5   | Seitenleiste                                     | `AppSidebar` fest Zuhause                                                    | Sport bekommt eine eigene kleine Seitenleiste aus dem vorhandenen `Sidebar`                                                                                              | klein                                           |
+| 6   | Kalender                                         | zeigt alles, Aktionen nur Zuhause                                            | Filter „nur Sport“; im Eintrag ein Steckplatz für „Training starten / öffnen / planen“                                                                                   | klein–mittel                                    |
+| 7   | Aktivitäten                                      | Art (`kind_id`)                                                              | Feld „Sportarten“, Abschnitt „Trainings hier“                                                                                                                            | klein                                           |
+| 8   | Web-Kopf                                         | eine `index.html`                                                            | Build-Schritt für `dist/sport/index.html`, Manifest, Icons, Startbilder; Regel in `staticwebapp.config.json`                                                             | klein                                           |
+| 9   | KI                                               | Agent, Rezept-Import, KI-Fotos                                               | drei schmale Aufrufe: Mitschrift → Sätze (Text + Bilder), Gerät erkennen, Gerätebild erzeugen (wie Rezept-Import/KI-Foto, eigene Anweisung, strukturierte Antwort)       | mittel                                          |
 
-Punkt 1 ist der einzige echte Umbau. Er lohnt sich unabhängig von Sport und kann als eigener, verhaltensneutraler
-PR vorab laufen („refactor: Tab-Hülle wiederverwendbar“) – mit grünen Tests, ohne Spec.
+### Offline im Training (entschieden: gleich vollständig)
 
-### Offline im Training (entschieden 09.12.: gleich vollständig)
+Regel 4 erlaubt Schreiben ohne Netz nur im Einkaufsmodus und beim Packen. Im Studio (Keller) ist oft kein Netz, darum
+wird der Trainingsmodus der dritte Offline-Fall. Das braucht vor der ersten Spec mit Schreibwegen einen **ADR**
+(Nachtrag zu ADR-0008, wie ADR-0013). Entwurf:
 
-Regel 4 sagt: Schreiben nur online, Ausnahmen Einkaufsmodus und Packen. Im Studio (Keller!) ist oft kein Netz.
-Enrico will den **Trainingsmodus von Anfang an offline**. Das ist der dritte Offline-Fall und braucht einen eigenen
-ADR (Nachtrag zu ADR-0008, wie ADR-0013 beim Packen) – vor der ersten Sport-Spec mit Schreibwegen.
+- **Offline geht:** Training starten (die App vergibt die ID), geplantes Training abarbeiten, Übungen und Sätze
+  hinzufügen/ändern/löschen, Mitschrift schreiben, Bilder anhängen (bleiben auf dem Gerät, Upload bei Netz), lokale
+  Erkennung übernehmen, Pausen-Timer, Fertig inkl. Fortschreibung und Einplanen.
+- **Online bleibt:** KI-Übernahme, Geräte-Erkennung und KI-Gerätebild (warten sichtbar, „sobald wieder Netz da ist“);
+  neue Katalog-Einträge offline als „vorläufig“ am Training, beim Senden angelegt oder zugeordnet.
+- **Warteschlange:** die vorhandene geordnete Warteschlange (`packages/core/src/store-queue.ts`) bekommt die
+  Trainings-Aktionen; ADR-0013 hat vorhergesehen, dass sie dann einen allgemeinen Namen braucht.
+- **Konflikte:** ein Training gehört einer Person und wird praktisch auf einem Gerät erfasst: je Zeile gewinnt der
+  letzte Stand, Löschen gewinnt gegen Ändern; Sätze haben eigene IDs.
+- **Anzeige:** dezentes „wird gesendet“, kein Fehler-Rot; die Daten stehen sofort im lokalen Cache (ADR-0011).
 
-Entwurf für den ADR:
+## 16. Kosten (grob)
 
-- **Offline geht:** Training starten (die App vergibt die ID selbst), Übungen und Sätze hinzufügen, ändern, löschen,
-  Notiz schreiben, lokale Erkennung übernehmen („2x8 75“), Training beenden.
-- **Bilder offline:** Bilder lassen sich offline an die Notiz hängen; sie bleiben auf dem Gerät und werden
-  hochgeladen, sobald Netz da ist (gleiche Warteschlange, erst das Bild, dann der Verweis).
-- **Online bleibt:** KI-Übernahme und Foto-Erkennung (die Notiz wartet, „Übernehmen“ zeigt „sobald wieder Netz da
-  ist“); neue Geräte/Übungen im Katalog (offline als „vorläufig“ am Training, beim Senden angelegt oder zugeordnet);
-  alles außerhalb des Trainingsmodus.
-- **Warteschlange:** die vorhandene, geordnete Warteschlange (`packages/core/src/store-queue.ts`) bekommt die
-  Trainings-Aktionen. ADR-0013 hat das vorhergesehen: Sie braucht dann einen allgemeinen Namen.
-- **Konflikte:** Eine Trainingseinheit gehört genau einer Person und wird praktisch auf einem Gerät erfasst – also
-  einfach: je Zeile gewinnt der letzte Stand, Löschen gewinnt gegen Ändern. Sätze haben eigene IDs, damit zwei
-  Geräte sich nicht überschreiben.
-- **Anzeige:** dezentes „wird gesendet“ am Training, kein Fehler-Rot; die Daten sind sofort im lokalen Cache sichtbar
-  (lokale Überlagerung wie ADR-0011).
+Supabase: einige Tabellen, kleine Zeilen – unkritisch. Azure Static Web Apps: unverändert (Free). KI: ein kurzer
+Aufruf je „Übernehmen“ (die lokale Erkennung spart die meisten); Bild-Aufrufe und Gerätebilder kosten mehr, sind aber
+selten. Bilder werden vor dem Hochladen verkleinert, Listen zeigen Vorschaubilder, das große Bild lädt erst beim Öffnen
+(Egress, Spec 0071); übernommene Screenshots bleiben nur in kleiner Fassung (entschieden).
 
-## 13. Was es kostet (grob)
+## 17. Reihenfolge (je eine Spec)
 
-Supabase: ein paar neue Tabellen, kleine Zeilen – unkritisch. Azure Static Web Apps: unverändert (Free). KI: ein
-kurzer Aufruf je „Übernehmen“, die lokale Erkennung spart die meisten; Aufrufe mit Bildern kosten mehr, sind aber
-selten (etwa einmal je Lauf). Bilder: Screenshots und Gerätefotos werden vor dem Hochladen verkleinert, Listen
-zeigen nur Vorschaubilder, das große Bild lädt erst beim Öffnen – wichtig wegen des Egress-Themas (Spec 0071).
+| Phase | Inhalt                                                                                                                                                                                                                    | Ergebnis                                      |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 0     | Hülle wiederverwendbar (Refactor ohne Spec), Route `/sport`, Volt-Theme, Link in den Einstellungen, Sport-Kopf/Icon/Manifest                                                                                              | leeres Sport-Erlebnis, installierbar          |
+| 1     | ADR „Training ohne Netz“; Sportarten, Aktivität ↔ Sportart, Katalog mit Startwerten, Training anlegen, Trainingsmodus (Sätze per Tipp, offline), Pausen-Timer, Kalender-Verknüpfung, einfache Sportarten, Personen-Filter | trainieren – auch im Keller – mit Kalender    |
+| 2     | Mitschrift mit lokaler Erkennung und KI (Text + Bilder), Diktat, Laufen/Strecke, „Letztes Mal“, Bestwerte                                                                                                                 | schnelles Erfassen, Apple-Fitness-Screenshots |
+| 3     | Gerät per Foto, KI-Gerätebild, Geräte-Galerie; Matte (Wdh./Zeit), Bouldern                                                                                                                                                | Geräte finden, alle Übungsarten               |
+| 4     | Planen, Abarbeiten mit Soll/Ist, geplant ↔ gemacht, Fortschreibung, Einplanen, Vorlagen, „Wie letztes Mal“                                                                                                                | Training mit Plan und Steigerung              |
+| 5     | Heute mit Duell, Fortschritt (Desktop), Ziele, Körperdaten und Gewicht mit Monats-Erinnerung                                                                                                                              | Auswertung und Motivation                     |
+| 6     | Jahresrückblick mit Sport, Kurzbefehl-Brücke für Apple Health (Prototyp)                                                                                                                                                  | Rückblick, Watch-Daten fast automatisch       |
 
-## 14. Vorschlag für die Reihenfolge (je eine Spec)
+## 18. Entscheidungen und offene Fragen
 
-| Phase | Inhalt                                                                                                                                                                                                                      | Ergebnis                                                        |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 0     | Tab-Hülle wiederverwendbar (Refactor ohne Spec), Route `/sport`, Volt-Theme, Link „Zu Sport/Zuhause“ in den Einstellungen, Sport-Kopf/Icon/Manifest                                                                         | leeres Sport-Erlebnis, installierbar                            |
-| 1     | ADR „Training ohne Netz“; Sportarten, Aktivität ↔ Sportart, Übungs- und Gerätekatalog mit Startwerten, Training anlegen, Trainingsmodus ohne KI (Sätze per Tipp, offline), Verknüpfung mit Kalendereintrag, Personen-Filter | man kann trainieren – auch im Keller – und es steht im Kalender |
-| 2     | Notiz + lokale Erkennung + KI-Vorschlag, Diktat, „Letztes Mal“, Bestwerte, Gerät per Foto                                                                                                                                   | schnelles Erfassen                                              |
-| 3     | Laufen/Strecke, einfache Sportarten, Bilder in der Notiz (Screenshots aus Fitness-Apps)                                                                                                                                     | alle Sportarten                                                 |
-| 4     | Heute mit Duell, Fortschritt (Desktop), Ziele, Pläne, Körperdaten und Gewicht mit Monats-Erinnerung                                                                                                                         | Auswertung und Motivation                                       |
-| 5     | Agent kennt Sport, Jahresrückblick, ggf. Offline-Sätze (ADR)                                                                                                                                                                | Feinschliff                                                     |
+### Entschieden (09.12.)
 
-## 15. Offene Fragen
-
-### Entschieden am 09.12.
-
-| Frage                       | Entscheidung                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Begriffe                    | Sportart + Trainingseinheit                                                                                  |
-| Domain                      | `/sport` reicht; `sport.kuschel-nest.de` per Weiterleitung bei wint.global, wenn es geht                     |
-| Wann entsteht das Training? | beim Start                                                                                                   |
-| Offline im Training         | gleich vollständig (ADR vor Phase 1)                                                                         |
-| Sichtbarkeit / Wettbewerb   | alles im Haushalt sichtbar; Duell, Bestwerte, Serien, keine Punkte; Filter „Nur ich“ überall, auch auf Heute |
-| Umschalter Zuhause/Sport    | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                               |
-| Startkatalog                | Copilot stellt ~60 Geräte und ~150 Übungen zusammen, Enrico streicht und ergänzt                             |
+| Thema                      | Entscheidung                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| Begriffe                   | Sportart + Trainingseinheit                                                                     |
+| Domain                     | `/sport` reicht; `sport.kuschel-nest.de` als Weiterleitung bei wint.global, wenn möglich        |
+| Wechsel Zuhause/Sport      | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                  |
+| Training entsteht          | beim Start; bewusstes Planen legt vorher an                                                     |
+| Offline im Training        | gleich vollständig (ADR vor Phase 1)                                                            |
+| Sichtbarkeit               | alle im Haushalt sehen alles, auch Körperdaten; Filter „Nur ich“ überall, startet auf „Alle“    |
+| Wettbewerb                 | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                      |
+| Geräte                     | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio** |
+| Screenshots nach Übernahme | behalten, nur als kleine Fassung                                                                |
+| Ideen                      | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                    |
 
 ### Noch offen
 
-| #   | Frage                                                                                                                                    | Empfehlung                                               |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1   | Körperdaten und Gewicht: standardmäßig nur für einen selbst sichtbar (mit „Teilen“-Schalter) oder wie Trainings für den ganzen Haushalt? | nur selbst, teilbar                                      |
-| 2   | Startliste der Sportarten und Körperteile – passt die Auswahl in Abschnitt 4/5?                                                          | anpassen, was fehlt                                      |
-| 3   | Gerätefoto: ein Bild je Gerät im Haushalt oder je Studio (McFit- und John-Reed-Beinpresse sehen anders aus)?                             | erst je Gerät; je Studio später mit `activity_equipment` |
-| 4   | Personen-Filter: Start auf „Alle“ und dann merken – oder immer mit „Nur ich“ starten?                                                    | „Alle“, dann merken                                      |
-| 5   | Bilder der Notiz nach der Übernahme behalten (als Beleg am Training) oder nach 30 Tagen löschen (spart Speicher)?                        | behalten, als kleine Fassung                             |
+| #   | Frage                                                                                                  | Empfehlung                      |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| 1   | Name des Eingabefelds: „Mitschrift“? (Alternativen „Logbuch“, „Zettel“)                                | Mitschrift                      |
+| 2   | Startkatalog ([startkatalog.md](startkatalog.md)): streichen, ergänzen?                                | durchsehen                      |
+| 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | ja, je Übung änderbar           |
+| 4   | Training auch für die andere Person mitplanen (Enrico plant für beide)?                                | ja, als Option „auch für Nadja“ |
+| 5   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge       |
+| 6   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                              |

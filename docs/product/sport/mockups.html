@@ -339,6 +339,11 @@
       .set.pr {
         outline: 2px solid var(--v-acc);
       }
+      .set.plan {
+        background: transparent;
+        border: 1.5px dashed #59612f;
+        color: var(--v-mute);
+      }
       .set.add {
         background: transparent;
         border: 1.5px dashed var(--v-line);
@@ -770,6 +775,10 @@
       <symbol id="link" viewBox="0 0 24 24">
         <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
         <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </symbol>
+      <symbol id="clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
       </symbol>
       <symbol id="list" viewBox="0 0 24 24">
         <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
@@ -1258,9 +1267,17 @@
             ><svg class="i" style="width: 14px; height: 14px"><use href="#cal" /></svg>McFit ·
             18:00</span
           >
-          <span class="chip" style="font-size: 13px"
-            ><svg class="i" style="width: 14px; height: 14px"><use href="#dumbbell" /></svg
-            >Krafttraining</span
+
+          <span
+            class="chip"
+            style="
+              font-size: 13px;
+              background: #1d2410;
+              color: var(--v-acc);
+              border: 1px solid #3a4a12;
+            "
+            ><svg class="i" style="width: 14px; height: 14px"><use href="#clock" /></svg>Pause
+            1:12</span
           >
         </div>
         <div class="content">
@@ -1285,17 +1302,17 @@
             <div class="sets num">
               <div class="set">10 × 20<small>kg</small></div>
               <div class="set">10 × 20<small>kg</small></div>
-              <div class="set add">
-                <svg class="i"><use href="#plus" /></svg>
-              </div>
+              <div class="set plan">10 × 20<small>Soll</small></div>
             </div>
           </div>
-          <div class="ex" style="opacity: 0.85">
+          <div class="ex">
             <div class="ex-h">
               <span class="ex-name">Latzug</span><span class="tag">Rücken</span>
             </div>
-            <div class="ghost num" style="margin-top: 6px">
-              geplant · letztes Mal 3 × 12 · 55 kg
+            <div class="sets num">
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
+              <div class="set plan">12 × 57,5<small>Soll</small></div>
             </div>
           </div>
         </div>
@@ -1774,6 +1791,254 @@
           </div>
           <div class="small mute" style="margin-top: 12px">
             Das Foto wird am Gerät gespeichert und erscheint künftig als kleines Bild an der Übung.
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-fertig">
+        <div class="island"></div>
+        <div class="status"><span>19:31</span><span>LTE</span></div>
+        <div class="tm-head">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <div style="font-weight: 750">Oberkörper · fertig</div>
+          <span class="btn acc" style="padding: 8px 14px">Sichern</span>
+        </div>
+        <div class="content" style="padding-top: 6px">
+          <div class="card" style="display: flex; justify-content: space-between">
+            <div>
+              <div class="label">Dauer</div>
+              <b class="num" style="font-size: 22px">58 min</b>
+            </div>
+            <div>
+              <div class="label">Sätze</div>
+              <b class="num" style="font-size: 22px">17 / 18</b>
+            </div>
+            <div>
+              <div class="label">Volumen</div>
+              <b class="num" style="font-size: 22px">6,2 t</b>
+            </div>
+          </div>
+          <div class="label" style="margin: 4px 4px 8px">Geplant ↔ gemacht</div>
+          <div class="card" style="padding: 6px 14px">
+            <div class="feed">
+              <span style="color: var(--v-acc); width: 18px">↑</span>
+              <div style="flex: 1">
+                <b>Bankdrücken</b>
+                <div class="small mute num">Soll 3 × 8 · 75 → 8·8·6 bis 77,5</div>
+              </div>
+              <span class="tag" style="color: var(--v-acc)">mehr</span>
+            </div>
+            <div class="feed">
+              <span style="color: var(--v-acc); width: 18px">✓</span>
+              <div style="flex: 1">
+                <b>Schulterdrücken</b>
+                <div class="small mute num">3 × 10 · 20 wie geplant</div>
+              </div>
+            </div>
+            <div class="feed">
+              <span style="color: var(--v-warn); width: 18px">↓</span>
+              <div style="flex: 1">
+                <b>Latzug</b>
+                <div class="small mute num">Soll 3 × 12 · 57,5 → 12·10·9</div>
+              </div>
+              <span class="tag" style="color: var(--v-warn)">weniger</span>
+            </div>
+            <div class="feed">
+              <span class="mute" style="width: 18px">＋</span>
+              <div style="flex: 1">
+                <b>Rudern am Kabel</b>
+                <div class="small mute num">nicht geplant · 3 × 12 · 50</div>
+              </div>
+              <span class="tag">extra</span>
+            </div>
+          </div>
+          <div class="label" style="margin: 14px 4px 8px">Nächstes Mal</div>
+          <div class="card" style="padding: 6px 14px">
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Bankdrücken</span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 8 · 77,5<span class="mute">+</span></span
+              >
+            </div>
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Schulterdrücken</span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 10 · 22,5<span class="mute">+</span></span
+              >
+            </div>
+            <div class="srow num" style="grid-template-columns: 1fr auto">
+              <span>Latzug <span class="small mute">halten</span></span
+              ><span class="step" style="gap: 10px"
+                ><span class="mute">−</span>3 × 12 · 57,5<span class="mute">+</span></span
+              >
+            </div>
+          </div>
+          <div
+            class="card"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              background: #1d2410;
+              border: 1px solid #3a4a12;
+            "
+          >
+            <svg class="i" style="color: var(--v-acc)"><use href="#cal" /></svg>
+            <div style="flex: 1">
+              <b>Einplanen: Fr 11.12. · McFit 18:00</b>
+              <div class="small" style="color: #b9d36a">nächster Termin der Serie</div>
+            </div>
+            <span class="chip on">✓</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone dark" id="phone-geraete">
+        <div class="island"></div>
+        <div class="status"><span>18:20</span><span>LTE</span></div>
+        <div class="topbar">
+          <div class="round">
+            <svg class="i"><use href="#back" /></svg>
+          </div>
+          <span class="btn ghost" style="padding: 7px 12px; font-size: 14px"
+            ><svg class="i" style="width: 15px; height: 15px"><use href="#camera" /></svg>Foto</span
+          >
+        </div>
+        <div class="bigtitle">Geräte</div>
+        <div style="padding: 6px 16px 10px">
+          <div
+            style="
+              background: var(--v-s2);
+              border-radius: 12px;
+              padding: 10px 14px;
+              color: var(--v-mute);
+              font-size: 15px;
+            "
+          >
+            Suchen …
+          </div>
+        </div>
+        <div style="display: flex; gap: 6px; padding: 0 16px 12px; overflow: hidden">
+          <span class="chip on">Alle</span><span class="chip">Beine</span
+          ><span class="chip">Rücken</span><span class="chip">Brust</span
+          ><span class="chip">Kardio</span>
+        </div>
+        <div class="content" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2b3a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Beinpresse 45°</b>
+              <div class="small mute">Beine</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2b3a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Hackenschmidt</b>
+              <div class="small mute">Beine</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #12303a, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Latzug</b>
+              <div class="small mute">Rücken</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #3a1f12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Butterfly</b>
+              <div class="small mute">Brust</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #2a2a3a, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Kabelzug</b>
+              <div class="small mute">Ganzkörper</div>
+            </div>
+          </div>
+          <div style="background: var(--v-s1); border-radius: 16px; overflow: hidden">
+            <div
+              style="
+                height: 96px;
+                background: radial-gradient(circle at 50% 60%, #3a2a12, #15181c 70%);
+                display: grid;
+                place-items: center;
+                color: var(--v-acc);
+              "
+            >
+              <svg class="i" style="width: 40px; height: 40px; stroke-width: 1.4">
+                <use href="#dumbbell" />
+              </svg>
+            </div>
+            <div style="padding: 8px 10px">
+              <b style="font-size: 14px">Rudermaschine</b>
+              <div class="small mute">Kardio</div>
+            </div>
           </div>
         </div>
       </div>
