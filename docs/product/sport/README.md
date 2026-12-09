@@ -522,16 +522,16 @@ selten. Bilder werden vor dem Hochladen verkleinert, Listen zeigen Vorschaubilde
 | Wettbewerb                  | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                                                                       |
 | Geräte                      | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio**                                                  |
 | Mehrere Trainings je Termin | ja: jeder sein eigenes, „Für mich übernehmen“ (eigene Kopie, eigene Gewichte), „Gemeinsam trainieren“ (eigene Trainings, zusammen durchgegangen) |
+| Für beide planen            | ja: Option „auch für Nadja“ beim Planen – Nadja bekommt automatisch eine übernommene Kopie mit ihren Gewichten                                   |
 | Screenshots nach Übernahme  | behalten, nur als kleine Fassung                                                                                                                 |
 | Ideen                       | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                                                                     |
 
 ### Noch offen
 
-| #   | Frage                                                                                                  | Empfehlung                                  |
-| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| 1   | Name des Eingabefelds: „Mitschrift“? (Alternativen „Logbuch“, „Zettel“)                                | Mitschrift                                  |
-| 2   | Startkatalog ([startkatalog.md](startkatalog.md)): streichen, ergänzen?                                | durchsehen                                  |
-| 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | ja, je Übung änderbar                       |
-| 4   | Ein Training gleich für beide planen (Enrico plant, Nadja bekommt automatisch eine übernommene Kopie)? | ja, als Option „auch für Nadja“ beim Planen |
-| 5   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge                   |
-| 6   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                                          |
+| #   | Frage                                                                                                  | Empfehlung                |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------- |
+| 1   | Name des Eingabefelds: „Mitschrift“? (Alternativen „Logbuch“, „Zettel“)                                | Mitschrift                |
+| 2   | Startkatalog ([startkatalog.md](startkatalog.md)): streichen, ergänzen?                                | durchsehen                |
+| 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | ja, je Übung änderbar     |
+| 4   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge |
+| 5   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                        |
