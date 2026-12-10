@@ -1,6 +1,8 @@
 import {
   rateVisit,
   setVisitComment,
+  useActivitySeries,
+  useActivitySeriesExceptions,
   useCollectionRecipes,
   useCurrentMember,
   useMembers,
@@ -14,7 +16,9 @@ import {
   daysBetween,
   formatLongDate,
   memberRatingRows,
+  plannedVisits,
   ratedTargetId,
+  seriesRuleLabel,
   VISIT_COMMENT_MAX,
   visitHistory,
   type Id,
@@ -40,7 +44,7 @@ import { useRouter } from 'expo-router';
 import { useState, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { daysAgoLabel } from '@/features/activities/labels';
+import { daysAgoLabel, daysAheadLabel } from '@/features/activities/labels';
 import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 
 import { undoAction, useOnlineOnly } from './offline';
@@ -99,23 +103,32 @@ export function VisitsLine(props: { label: string; onPress?: () => void; testID:
   );
 }
 
-/**
- * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
- * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
- * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
- * those stars are the collection's.
- */
-export function VisitList({
-  ref,
-  ...props
-}: {
+type VisitListProps = {
   ref?: Ref<ComponentRef<typeof View>>;
   kind: RatableKind;
   itemId: Id;
   title: string;
   empty: string;
   testID: string;
-}) {
+};
+
+/** "Geplant" above the visits (spec 0122); `ref` stays on the visits, where "Zuletzt …" jumps to. */
+export function VisitList(props: VisitListProps) {
+  return (
+    <>
+      <PlannedList kind={props.kind} itemId={props.itemId} testID={`${props.testID}-planned`} />
+      <VisitHistory {...props} />
+    </>
+  );
+}
+
+/**
+ * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
+ * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
+ * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
+ * those stars are the collection's.
+ */
+function VisitHistory({ ref, ...props }: VisitListProps) {
   const router = useRouter();
   const theme = useTheme();
   const today = useToday();
@@ -177,6 +190,70 @@ export function VisitList({
         )}
       </Section>
     </View>
+  );
+}
+
+/**
+ * "Geplant" (spec 0122): the coming times above the visits, every single entry from tomorrow on and
+ * only the next Termin of each series, marked "Serie, wöchentlich Di". A row opens the calendar in
+ * its week with the window of that entry or Termin, as a tap in the calendar does (REQ-003).
+ * Nothing planned, no section (Entscheidung 2).
+ */
+function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
+  const router = useRouter();
+  const today = useToday();
+  const entries = usePlanEntries();
+  const collectionRecipes = useCollectionRecipes();
+  const seriesList = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  const recipesById = useRecipesById();
+  const planned = plannedVisits(
+    props.kind,
+    props.itemId,
+    entries,
+    collectionRecipes,
+    seriesList,
+    exceptions,
+    today,
+  );
+  if (planned.length === 0) return null;
+  return (
+    <Section title="Geplant" testID={props.testID}>
+      <List>
+        {planned.map(({ entry, series }, index) => {
+          const date = entry.date ?? today;
+          const own = ratedTargetId(entry) === props.itemId;
+          const collection = own ? undefined : recipesById[entry.recipeId ?? '']?.title;
+          const open = () =>
+            router.navigate({
+              pathname: '/kalender',
+              params:
+                series && entry.series
+                  ? { tag: date, serie: series.id, termin: entry.series.on }
+                  : { tag: date, eintrag: entry.id },
+            });
+          return (
+            <ListRow
+              key={entry.id}
+              testID={`${props.testID}-${index}`}
+              leading={<Icon name={series ? 'repeat' : 'calendar-days'} size={20} color="muted" />}
+              title={formatLongDate(date)}
+              subtitle={[
+                daysAheadLabel(daysBetween(today, date)),
+                entry.startsAt,
+                series ? `Serie, ${seriesRuleLabel(series.rule, series.startsOn)}` : undefined,
+                collection ? `mit „${collection}“` : undefined,
+                entry.note,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              trailing={<Icon name="chevron-right" size={18} color="muted" />}
+              onPress={open}
+            />
+          );
+        })}
+      </List>
+    </Section>
   );
 }
 
