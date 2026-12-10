@@ -12,7 +12,9 @@ name: Checks
 
 on:
   pull_request:
-    branches: [develop, main]
+    # feat/**: collect branches (skill `sammelzweig`) get the same checks; they have no branch
+    # protection, so the merging agent must wait for green.
+    branches: [develop, main, 'feat/**']
     # edited: a corrected title or a new base reruns "Konventionen".
     types: [opened, synchronize, reopened, edited]
   push:
