@@ -227,7 +227,7 @@ Functions: `http://127.0.0.1:54321/functions/v1/<name>`. Code changes hot-reload
 `supabase/config.toml` → `[edge_runtime.secrets]` hands the functions only the named variables:
 `FOUNDRY_*` as `env(...)`, resolved from the shell when the stack starts (hence the `set -a`
 line), and `ALLOWED_ORIGINS` as a plain, non-secret list
-(`http://localhost:8081,http://127.0.0.1:8081,http://127.0.0.1:8790`). Verified: the edge
+(`http://localhost:8081,http://localhost:8082,http://127.0.0.1:8081,http://127.0.0.1:8790`; 8082 is the local Sport build, spec 0110). Verified: the edge
 container receives the set `FOUNDRY_*` values; an empty variable is left out. Other `.env` entries (`GOOGLE_CLIENT_SECRET`, …)
 do not reach the functions. Always start the stack from a shell with `.env` loaded; a missing
 value makes the function answer `500 internal` and log the variable name.
@@ -274,6 +274,6 @@ and timings only — never tokens or keys.
   function (`supabase/functions/<name>/deno.json`); before the first deploy, copy the shared
   import map into each function folder (or check that `supabase functions deploy` bundles
   `_shared/` with the shared map) and drop `import_map` from `config.toml`.
-- Set the `FOUNDRY_*` values and `ALLOWED_ORIGINS` (the production web origin) with
+- Set the `FOUNDRY_*` values and `ALLOWED_ORIGINS` (both web origins of the environment, Housekeeping and Sport, spec 0110) with
   `supabase secrets set`; never commit them.
 - Deploy with `--no-verify-jwt` or keep `verify_jwt = false` in `config.toml`, as locally.

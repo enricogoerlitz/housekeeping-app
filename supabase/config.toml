@@ -168,10 +168,13 @@ site_url = "http://localhost:8081"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-# Local web app (Expo dev server) and the e2e server.
+# Local web app (Expo dev server), the Sport build (spec 0110, `pnpm web:sport` on port 8082) and the
+# e2e server.
 additional_redirect_urls = [
   "http://localhost:8081",
   "http://localhost:8081/**",
+  "http://localhost:8082",
+  "http://localhost:8082/**",
   "http://127.0.0.1:8081",
   "http://127.0.0.1:8081/**",
   "http://127.0.0.1:8790",
@@ -440,8 +443,9 @@ BRAVE_SEARCH_API_KEY = "env(BRAVE_SEARCH_API_KEY)"
 FOUNDRY_PROJECT_ENDPOINT = "env(FOUNDRY_PROJECT_ENDPOINT)"
 FOUNDRY_HOUSEHOLD_AGENT = "env(FOUNDRY_HOUSEHOLD_AGENT)"
 FOUNDRY_HOUSEHOLD_AGENT_VERSION = "env(FOUNDRY_HOUSEHOLD_AGENT_VERSION)"
-# Not a secret: the browser origins of the local web app and the e2e server.
-ALLOWED_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081,http://127.0.0.1:8790"
+# Not a secret: the browser origins of the local web app, the local Sport build (spec 0110) and the
+# e2e server.
+ALLOWED_ORIGINS = "http://localhost:8081,http://localhost:8082,http://127.0.0.1:8081,http://127.0.0.1:8790"
 # media-sweep (spec 0039): the shared secret the database signs the nightly sweep with (Vault
 # media_sweep_secret). Never print it.
 MEDIA_SWEEP_SECRET = "env(MEDIA_SWEEP_SECRET)"
@@ -535,9 +539,11 @@ enabled = true
 # The project_id values are placeholders: the CLI picks a section by its literal project_id, and
 # the ref stays out of the repo. scripts/ci/supabase-remote.mjs puts the ref of the job's GitHub
 # environment into the runner's copy and drops the other section. The web addresses come from
-# env(), set by the job from the variables PRODUCTION_WEB_ORIGIN and PREVIEW_WEB_ORIGIN; the
-# *_WILDCARD value is "<address>/**" (env() replaces only a whole value). Google, the hook, the
-# API schemas (public, graphql_public) and sign-up come from the base.
+# env(), set by the job from the variables PRODUCTION_WEB_ORIGIN and PREVIEW_WEB_ORIGIN, and for
+# Sport (spec 0110, decision 7) PRODUCTION_SPORT_WEB_ORIGIN and PREVIEW_SPORT_WEB_ORIGIN; the
+# *_WILDCARD value is "<address>/**" (env() replaces only a whole value). The site URL stays
+# Housekeeping. Google, the hook, the API schemas (public, graphql_public) and sign-up come from the
+# base.
 # ---------------------------------------------------------------------------------------------
 
 [remotes.production]
@@ -545,7 +551,7 @@ project_id = "productionprojectref"
 
 [remotes.production.auth]
 site_url = "env(PRODUCTION_WEB_ORIGIN)"
-additional_redirect_urls = ["env(PRODUCTION_WEB_ORIGIN)", "env(PRODUCTION_WEB_ORIGIN_WILDCARD)"]
+additional_redirect_urls = ["env(PRODUCTION_WEB_ORIGIN)", "env(PRODUCTION_WEB_ORIGIN_WILDCARD)", "env(PRODUCTION_SPORT_WEB_ORIGIN)", "env(PRODUCTION_SPORT_WEB_ORIGIN_WILDCARD)"]
 
 [remotes.production.auth.email]
 # Sign-in is Google only and invite-only (spec 0003, AC-007; spec 0014, AC-041).
@@ -564,7 +570,7 @@ project_id = "previewprojectrefxxx"
 
 [remotes.preview.auth]
 site_url = "env(PREVIEW_WEB_ORIGIN)"
-additional_redirect_urls = ["env(PREVIEW_WEB_ORIGIN)", "env(PREVIEW_WEB_ORIGIN_WILDCARD)"]
+additional_redirect_urls = ["env(PREVIEW_WEB_ORIGIN)", "env(PREVIEW_WEB_ORIGIN_WILDCARD)", "env(PREVIEW_SPORT_WEB_ORIGIN)", "env(PREVIEW_SPORT_WEB_ORIGIN_WILDCARD)"]
 
 [remotes.preview.auth.email]
 # No e-mail sign-in, so the demo accounts of the preview seed cannot sign in (AC-014).
