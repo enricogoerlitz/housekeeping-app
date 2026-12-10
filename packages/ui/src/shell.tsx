@@ -283,6 +283,14 @@ export interface ScreenProps {
 // The places of pages that scroll themselves, per `restoreKey`, while the app runs.
 const pagePlaces = new Map<string, number>();
 
+/** Where the scroll area of `view` stands; `fallback` where it has no element (native). */
+function scrolledTo(view: unknown, fallback: number): number {
+  const node = scrollableNode(view);
+  return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement
+    ? node.scrollTop
+    : fallback;
+}
+
 /** Scrolls at once (react-native-web's own `scrollTo` reads `{ top }` as "to 0, animated"). */
 function scrollNodeTo(node: unknown, top: number): void {
   if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
@@ -523,23 +531,27 @@ export function Screen(props: ScreenProps) {
   // swipe it stands there too and tells the swipe, so header and toolbar glide to that place.
   const restoreKey = props.scroll === false ? undefined : props.restoreKey;
   const previewScroll = useRef<ScrollViewInstance>(null);
-  useLayoutEffect(() => {
-    if (!restoreKey) return undefined;
-    const start = pagePlaces.get(restoreKey) ?? 0;
+  const restorePlace = useEffectEvent((key: string) => {
+    const start = pagePlaces.get(key) ?? 0;
     if (start > 0) {
       if (preview) {
         scrollNodeTo(scrollableNode(previewScroll.current), start);
         preview.onStart?.(start);
       } else {
         scrollNodeTo(scrollableNode(scrollView.current), start);
-        placeAt(start);
+        // Header and toolbar where the page now stands, before the first frame.
+        placeAt(scrolledTo(scrollView.current, start));
       }
     }
-    return () => {
-      if (!preview) pagePlaces.set(restoreKey, scrollY.get());
-    };
-    // Once per key the page shows with; later places come with its scroll events.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- placed once when the key shows
+  });
+  const keepPlace = useEffectEvent((key: string) => {
+    if (!preview) pagePlaces.set(key, scrollY.get());
+  });
+  // Once per key the page shows with; later places come with its scroll events.
+  useLayoutEffect(() => {
+    if (!restoreKey) return undefined;
+    restorePlace(restoreKey);
+    return () => keepPlace(restoreKey);
   }, [restoreKey]);
   // Spec 0034, REQ-015: a tab reached by a swipe starts at its top, where its neighbour was drawn
   // beside the content; before it is painted, so no frame shows the old scroll position. Header

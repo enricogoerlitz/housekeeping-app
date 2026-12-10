@@ -77,7 +77,7 @@ dort, auch schon in der Vorschau daneben. Offline: offline vollständig.
 - AC-010: Angenommen „Anstehend“ wurde nie gescrollt · Wenn ich hin und zurück wische · Dann steht es
   oben
 
-**REQ-006 — Nachbarwoche zeigt die Avatare (V-23).** Die Vorschau zeichnet die runden Avatare wie
+**REQ-006 — Nachbarwoche zeigt die Avatare (V-23, nicht nachstellbar, Entscheidung 8).** Die Vorschau zeichnet die runden Avatare wie
 das Ziel. Offline: offline vollständig.
 
 - AC-011: Angenommen Handy, Kalender „Woche“ · Wenn ich die Nachbarwoche halb hereinziehe · Dann
@@ -119,6 +119,11 @@ demselben Abstand wie der erste Tag der Woche ganz oben. Offline: offline vollst
    bisher), der Monat darin und sein Nachbar zeichnen sie nicht. Von mir entschieden.
 7. V-25: Scrollziel ist der Tagesblock statt des Tageskopfs; er steht dort, wo der erste Tag der
    Woche ohne Scrollen steht. Von mir entschieden.
+8. V-23 nicht nachstellbar: Die Vorschau zeichnet die Avatare (Simulator: Nachbarwoche halb
+   hereingezogen zeigt „E“ bei „Bad putzen“; e2e AC-011 vorher schon grün). Die Avatare stehen am
+   rechten Rand und kommen beim Hereingleiten zuletzt ins Bild; der Titel wechselt schon beim
+   Loslassen (Spec 0089), daher wirkte es wie „nach dem Ankommen“. Kein Code geändert, AC-011 bleibt
+   als Wächter.
 
 ## Daten
 
