@@ -10,6 +10,7 @@ import {
   openKeyboardNow,
 } from './keyboard-proxy';
 import { Sheet } from './overlay';
+import { pointer } from '../test/setup';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
 const userAgent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
@@ -197,23 +198,32 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
   });
 });
 
-describe('focusOnArrival (spec 0117, REQ-012)', () => {
-  it('AC-016: a page opened by a tap that asked for the keyboard gives its field the keyboard', () => {
-    asIPhone();
-    openKeyboardNow();
-    const proxy = focused() as HTMLInputElement;
-    focusOnArrival(field);
-    expect(focused()).toBe(field);
-    expect(proxy.isConnected).toBe(false);
+describe('focusOnArrival (spec 0121; spec 0117, REQ-012)', () => {
+  afterEach(() => {
+    pointer.fine = false;
   });
 
-  it('AC-017: on an iPhone without such a tap the field stays without the cursor (no keyboard would come)', () => {
+  it('AC-001: on an iPhone the field of a page just opened stays without the cursor', () => {
     asIPhone();
     focusOnArrival(field);
     expect(focused()).toBe(document.body);
   });
 
-  it('AC-018: on the computer the field takes the cursor', () => {
+  it('AC-001: on an iPhone it takes no keyboard a tap held for it either', () => {
+    // No tap leading to the agent asks for one any more; one still held is not taken over mid-slide.
+    asIPhone();
+    openKeyboardNow();
+    focusOnArrival(field);
+    expect(focused()).not.toBe(field);
+  });
+
+  it('AC-005: on an Android phone (touch) the field stays without the cursor', () => {
+    focusOnArrival(field);
+    expect(focused()).toBe(document.body);
+  });
+
+  it('AC-007: with a mouse or a trackpad the field takes the cursor', () => {
+    pointer.fine = true;
     focusOnArrival(field);
     expect(focused()).toBe(field);
   });

@@ -4,7 +4,6 @@ import {
   EMPTY_PLACE,
   forgetPlace,
   isOwnWindowOnTop,
-  opensNewAgentChat,
   openerOf,
   originBackPlan,
   originFor,
@@ -446,19 +445,5 @@ describe('pageTransition (spec 0088)', () => {
 
   it('without a page before it is a cut (the first page after loading)', () => {
     expect(pageTransition({ back: false, from: undefined, to: '/verwalten' })).toBe('cut');
-  });
-});
-
-describe('opensNewAgentChat (spec 0117, REQ-012)', () => {
-  it('AC-015: the agent without a chat opens a new, empty chat', () => {
-    expect(opensNewAgentChat('/ki-agent')).toBe(true);
-    expect(opensNewAgentChat('/ki-agent?badge=ausgehen&von=erleben')).toBe(true);
-  });
-
-  it('AC-015: a chat in the address, or another page, is no new chat', () => {
-    expect(opensNewAgentChat(`/ki-agent?chat=${LASAGNE}`)).toBe(false);
-    expect(opensNewAgentChat(`/ki-agent?von=essen&chat=${LASAGNE}`)).toBe(false);
-    expect(opensNewAgentChat('/ki-agent-alt')).toBe(false);
-    expect(opensNewAgentChat('/verwalten')).toBe(false);
   });
 });

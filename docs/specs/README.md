@@ -126,6 +126,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0117](0117-runde-5-tastatur/spec.md)                       | Runde 5: Tastatur und Fokus                                            | umgesetzt   |
 | [0118](0118-runde-5-kopf-listen/spec.md)                    | Runde 5: Kopf, Leisten, Listen, Start                                  | umgesetzt   |
 | [0119](0119-runde-5-funktion/spec.md)                       | Runde 5: Einkaufen, Kalendereintrag, Bewertung                         | umgesetzt   |
+| [0121](0121-agent-fokus/spec.md)                            | AI Agent: kein Fokus beim Hineinnavigieren am Handy                    | umgesetzt   |
 | [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

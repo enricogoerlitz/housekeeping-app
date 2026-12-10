@@ -486,9 +486,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
     if (chatId !== chat.chatId) setBadges(undefined);
   };
   const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
-  // Spec 0117, REQ-012 (Enrico 10.12.): whenever the page opens with a new, empty chat (tab, menu,
-  // link, back), the field takes the cursor; the keyboard of the tap that came here, if any
-  // (`useKeyboardForNewChat`). Not when a chat empties while the page stays (spec 0107, REQ-003).
+  // Spec 0117, REQ-012: whenever the page opens with a new, empty chat (tab, menu, link, back),
+  // the field takes the cursor – with a mouse or a trackpad only (spec 0121, `focusOnArrival`).
+  // Not when a chat empties while the page stays (spec 0107, REQ-003).
   const shown = useIsFocused();
   const fresh = !inChat && chat.load.status === 'idle' && !online.disabled;
   const [wasShown, setWasShown] = useState(false);
