@@ -95,6 +95,38 @@ test.describe('REQ-001: a deleted recipe does not come back (R-03)', () => {
   });
 });
 
+test('REQ-002, AC-003: deleted, the recipe slides out with its content (R-20)', async ({ page }) => {
+  const title = `Runde5 Löschtest ${unique()}`;
+  const made = await recipe(title);
+  try {
+    await open(page, `/erleben?suche=${encodeURIComponent(title)}`);
+    await page.getByText(title, { exact: true }).first().click();
+    await expect(tid(page, 'recipe-title')).toHaveText(title);
+    await settle(page);
+    await tid(page, 'recipe-more').click();
+    await page.locator('[role="menuitem"]').filter({ hasText: 'Löschen' }).click();
+    await page.waitForTimeout(500);
+    // A phone's pace: the deletion re-renders the lists while the page leaves.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    await watchLefts(page, ['recipe-screen']);
+    await tid(page, 'confirm-delete-recipe-confirm').click();
+    await expect(tid(page, 'recipes-screen')).toBeVisible();
+    const seen = await lefts(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    // The page (or its copy) from where it stood to gone, frame by frame: never a jump of more
+    // than a third of the width.
+    const path = seen
+      .map((frame) => frame.copy ?? frame['recipe-screen'])
+      .filter((left): left is number => left !== undefined);
+    const steps = path.slice(1).map((left, index) => left - (path[index] ?? 0));
+    expect(path.filter((left) => left > 5 && left < 385).length).toBeGreaterThanOrEqual(3);
+    expect(steps.filter((step) => step > 130)).toEqual([]);
+  } finally {
+    await made.remove();
+  }
+});
+
 /** The entry window of the bell's first notice of a recipe entry, on the Übersicht. */
 async function entryFromBell(page: Page): Promise<void> {
   await open(page, '/');

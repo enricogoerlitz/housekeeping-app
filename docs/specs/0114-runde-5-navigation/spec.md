@@ -44,7 +44,8 @@ gleitet die Rezeptseite mit ihrem Inhalt nach rechts hinaus, sobald die Rückfra
 Schnitt. Offline: offline lesend.
 
 - AC-003: Angenommen „Runde5 Löschtest“ ist aus „Erleben“ geöffnet · Wenn ich „Löschen“ bestätige ·
-  Dann ist die Rezeptseite in mindestens drei Bildern zwischen ganz da und ganz weg zu sehen
+  Dann ist die Rezeptseite in mindestens drei Bildern zwischen ganz da und ganz weg zu sehen Und
+  springt in keinem Bild um mehr als ein Drittel der Breite
 
 ### Fenster und Seiten
 
@@ -187,6 +188,10 @@ nach oben wie bisher. Gilt in Woche, Monat und Jahr. Offline: offline vollständ
 3. REQ-001 (R-03): Ohne Ursprung im Verlauf ersetzt der Weg nach dem Löschen den Eintrag des
    Rezepts (`router.replace`) statt einen neuen anzuhängen. Mit Ursprung geht es wie bisher einen
    Schritt zurück; der Eintrag davor zeigt danach „gibt es nicht mehr“.
+   REQ-002 (R-20): Die Seite gleitet als Standbild Bild für Bild hinaus (wie R-18), und das
+   Löschen beginnt erst, wenn sie draußen ist (400 ms); es zeichnet alle Listen neu und hatte die
+   Bewegung des Stapels auf zwei Bilder verkürzt. Geht in dieser Zeit das Netz weg, sagt eine
+   Meldung „Offline – „…“ ist nicht gelöscht“.
 4. REQ-013 (R-17) ersetzt Spec 0088, AC-024 teilweise: Im Bearbeiten-Modus zeigt die Leiste keinen
    Zurück-Pfeil mehr, „Abbrechen“ steht an seiner Stelle (wie iOS).
 5. REQ-015: Monat und Jahr verhalten sich wie die Woche (Zeitraum ≠ heute → heute), damit der Tipp

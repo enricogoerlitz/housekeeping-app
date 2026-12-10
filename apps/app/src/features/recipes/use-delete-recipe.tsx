@@ -11,6 +11,9 @@ import { useState, type ReactNode } from 'react';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+/** How long the page takes to slide out (the stack's 300 ms and a frame or two). */
+const LEAVE_MS = 400;
+
 /**
  * ⋯ → "Löschen" on the page of a recipe or a collection (spec 0008, AC-043; spec 0009, AC-032)
  * asks first (spec 0036, Entscheidung 1): „„Lasagne“ löschen?“, or, when ingredients of the
@@ -23,7 +26,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 export function useDeleteRecipe(
   recipe: Recipe,
   onBack: () => void,
-  /** true while this page deletes its recipe; false again when the deletion did not start. */
+  /** true once this page deletes its recipe and leaves. */
   onDeleting: (leaving: boolean) => void,
 ): { remove: () => void; dialog: ReactNode } {
   const online = useOnlineOnly();
@@ -32,30 +35,31 @@ export function useDeleteRecipe(
   const run = (withList: boolean) => {
     setAsking(undefined);
     onDeleting(true);
-    let deletion;
-    try {
-      deletion = deleteRecipe(recipe.id, { withList });
-    } catch (error) {
-      onDeleting(false);
-      if (!(error instanceof OfflineError)) throw error;
-      return;
-    }
-    if (!deletion) {
-      onDeleting(false);
-      return;
-    }
-    const done = deletion;
+    // Spec 0114, REQ-002 (R-20): the page leaves first. The deletion re-renders every list of
+    // the household; started in the same moment, it held the page still for a second on a phone
+    // and the slide then jumped out in two frames.
     onBack();
-    toast.show({
-      // "Lasagne gelöscht · 2 geplante Einträge entfallen · 3 Zutaten von der Liste genommen · auch
-      // aus 1 Sammlung entfernt" (spec 0023, REQ-012, Decision 15).
-      message: deletedNotice(recipe.title, {
-        entries: done.entries,
-        ingredients: done.ingredients,
-        collections: done.collections,
-      }),
-    });
-    void discardRecipePhoto(done);
+    setTimeout(() => {
+      let done;
+      try {
+        done = deleteRecipe(recipe.id, { withList });
+      } catch (error) {
+        if (!(error instanceof OfflineError)) throw error;
+        toast.show({ message: `Offline – „${recipe.title}“ ist nicht gelöscht` });
+        return;
+      }
+      if (!done) return;
+      toast.show({
+        // "Lasagne gelöscht · 2 geplante Einträge entfallen · 3 Zutaten von der Liste genommen ·
+        // auch aus 1 Sammlung entfernt" (spec 0023, REQ-012, Decision 15).
+        message: deletedNotice(recipe.title, {
+          entries: done.entries,
+          ingredients: done.ingredients,
+          collections: done.collections,
+        }),
+      });
+      void discardRecipePhoto(done);
+    }, LEAVE_MS);
   };
 
   const remove = () => {

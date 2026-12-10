@@ -445,14 +445,13 @@ export function useOriginBack(
     else router.back();
   }, [historyBack, href, router, opener, keyboardForNewChat]);
   const leave = useCallback(() => {
-    if (historyBack) {
-      back();
-      return;
-    }
-    backStackTransition();
-    holdPageLeftBack();
-    router.replace(href as never);
-  }, [back, historyBack, href, router]);
+    // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
+    // re-renders the lists below; the stack's own slide lost its frames to that and jumped.
+    leaveToStartPage();
+    if (!historyBack) router.replace(href as never);
+    else if (isWeb) window.history.back();
+    else router.back();
+  }, [historyBack, href, router]);
   return { section: plan.section, label: plan.label, back, leave };
 }
 
