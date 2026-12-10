@@ -153,8 +153,9 @@ const STEP_SHIFT = 0.3;
 // that one's top edge and rises to its own place while its content fades in, instead of the two
 // trading places in one frame ("Wie war's?" › the entry's window). `handOverWindow` arms it for the
 // window removed next; the window mounting right after it takes over.
-const TAKE_OVER_ARMED_MS = 100;
-const TAKE_OVER_MS = 300;
+// Generous: a busy phone renders the swap well after the tap; only the next removal takes it.
+const TAKE_OVER_ARMED_MS = 1000;
+const TAKE_OVER_MS = 1000;
 let takeOverArmed = 0;
 let takenOver: { top: number; until: number } | undefined;
 

@@ -147,7 +147,7 @@ async function entryFromBell(page: Page): Promise<void> {
 test("REQ-011, AC-015: Safari's Back from an activity of the calendar moves at once (V-26)", async ({
   page,
 }) => {
-  for (const key of ['plan-bouldern-1', 'plan-bouldern-2']) {
+  for (const key of ['plan-bouldern-1', 'plan-bouldern-2'] as const) {
     await open(page, `/kalender?eintrag=${seedIds[key]}`);
     if (await tid(page, 'entry-open-activity').isVisible()) break;
   }
