@@ -1,4 +1,4 @@
-import { useTabPreview } from '@housekeeping/ui';
+import { stickyTopStyle, useStickyTop, useTabPreview } from '@housekeeping/ui';
 import {
   createContext,
   useCallback,
@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
-import { Platform, type HostInstance } from 'react-native';
+import { Platform, type HostInstance, type ViewStyle } from 'react-native';
 
 // Phones and scrolling tablets open week and year at today (spec 0021, REQ-004): the page scrolls
 // so the day or month stands right under the tabs. The app ships as a web app (PWA), where the
@@ -40,13 +40,22 @@ function scrollAreaTo(scroller: HTMLElement, top: number): void {
  * neighbour tab drawn beside a tab swipe (`own`, spec 0034, REQ-007) moves only its own scroller:
  * `scrollIntoView` would also move the page it stands beside.
  */
-function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boolean): void {
+function scrollPageTo(
+  node: HostInstance | undefined,
+  toTop: boolean,
+  own: boolean,
+  first?: HostInstance,
+): void {
   if (Platform.OS !== 'web' || !isElement(node)) return;
   const scroller = scrollerOf(node);
   if (toTop) {
     if (scroller) scrollAreaTo(scroller, 0);
   } else if (!own && !scroller) node.scrollIntoView({ block: 'start', inline: 'nearest' });
-  else if (scroller) {
+  else if (scroller && isElement(first)) {
+    // Where the first node stands at the top of the page, with the same room above it (spec 0115,
+    // REQ-008): the distance between the two does not depend on how far the page is scrolled.
+    scrollAreaTo(scroller, node.getBoundingClientRect().top - first.getBoundingClientRect().top);
+  } else if (scroller) {
     // On phones header and tabs lie over the top of the scroll area, which keeps that much room
     // above its content: the node goes right below them. Measured before the first frame since
     // spec 0089, so the room is there from the start.
@@ -62,6 +71,18 @@ function scrollPageTo(node: HostInstance | undefined, toTop: boolean, own: boole
  * REQ-013). It stands in the page's own scroller, so it never scrolls.
  */
 export const PeriodPreviewContext = createContext(false);
+
+/**
+ * The style of a head that stays at the top while its period scrolls (spec 0030, REQ-001), on
+ * `background`. Not in the neighbouring period beside the grid: it stands moved down to where it
+ * will stand, and a sticky head there stuck against the scrolled page's place, low in its day over
+ * the entries (spec 0115, REQ-002).
+ */
+export function usePeriodSticky(): (background: string) => ViewStyle {
+  const top = useStickyTop();
+  const beside = useContext(PeriodPreviewContext);
+  return (background) => (beside ? {} : stickyTopStyle(Platform.OS, background, top));
+}
 
 /**
  * How far the page around `node` is scrolled. The neighbouring period drawn beside the grid
@@ -87,13 +108,20 @@ export function useScrollTo<K>(options: {
   target: K;
   first: K;
   swiped: boolean;
+  /** The target goes where the first node stands at the top of the page, not right under the tabs. */
+  alignWithFirst?: boolean;
 }): (key: K, node: HostInstance | null) => void {
   const nodes = useRef(new Map<K, HostInstance>());
   const preview = useTabPreview();
   const beside = useContext(PeriodPreviewContext);
   const scroll = useEffectEvent(() => {
     if (!options.enabled || options.swiped || beside) return;
-    scrollPageTo(nodes.current.get(options.target), options.target === options.first, preview);
+    scrollPageTo(
+      nodes.current.get(options.target),
+      options.target === options.first,
+      preview,
+      options.alignWithFirst ? nodes.current.get(options.first) : undefined,
+    );
   });
   const toTop = useEffectEvent(() => {
     if (!options.enabled || !options.swiped || beside) return;

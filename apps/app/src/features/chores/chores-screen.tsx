@@ -297,6 +297,8 @@ export function ChoresScreen() {
       testID="chores-screen"
       tone="haushalt"
       scroll={fills}
+      // „Anstehend“ keeps its place like „Alle“ (spec 0115, REQ-005).
+      restoreKey={tab === 'upcoming' ? 'chores-upcoming' : undefined}
       style={fills ? undefined : { flex: 1, paddingBottom: 0 }}
       header={
         <ScreenHeader

@@ -170,12 +170,17 @@ export function SlotTarget(props: {
  * holding (spec 0016), and a move sideways before that is a swipe. Without `swipe` (wider
  * screens) the grid keeps its own touch handling.
  */
-export function PeriodSwipe(props: { swipe: TabSwipe | undefined; children?: ReactNode }) {
+export function PeriodSwipe(props: {
+  swipe: TabSwipe | undefined;
+  /** Nothing below it (the whole year): its taller neighbour shows whole (spec 0115, REQ-003). */
+  tall?: boolean;
+  children?: ReactNode;
+}) {
   const gutter = useTheme().shape.gutter;
   if (!props.swipe) return <>{props.children}</>;
   return (
     <View testID="calendar-swipe">
-      <TabSwipeArea swipe={props.swipe} gutter={gutter}>
+      <TabSwipeArea swipe={props.swipe} gutter={gutter} tall={props.tall}>
         {props.children}
       </TabSwipeArea>
     </View>

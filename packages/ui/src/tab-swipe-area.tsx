@@ -72,6 +72,10 @@ const NO_FRAME: TabPreviewFrame = { top: 0, inset: 0 };
 // inside (the calendar's weekdays and day heads) jumped to stick to it while a neighbour showed.
 // `clip` cuts off the same without being one; React Native's types do not name it.
 const CLIP = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
+// Spec 0115, REQ-003: only at the sides; `clip` allows the other direction to stay visible.
+const CLIP_SIDEWAYS = (
+  Platform.OS === 'web' ? { overflowX: 'clip', overflowY: 'visible' } : { overflow: 'hidden' }
+) as ViewStyle;
 
 /** The test id of the neighbour `step` tabs away: "prev" and "next" right beside the content. */
 const paneName = (step: number): string =>
@@ -148,6 +152,11 @@ export function TabSwipeArea(props: {
    * neighbours draw their own in its place.
    */
   over?: ReactNode;
+  /**
+   * Nothing stands below the area (the calendar's whole year): a neighbour taller than the content
+   * shows whole, cut off only at the sides (spec 0115, REQ-003).
+   */
+  tall?: boolean;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -572,12 +581,7 @@ export function TabSwipeArea(props: {
     if (reduced) {
       offset.set(0);
       opacity.set(1);
-      // Dimmed since the release; two frames on the new tab was drawn and painted dim, now it
-      // brightens.
-      let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => setDimmed(false));
-      });
-      return () => cancelAnimationFrame(frame);
+      return;
     }
     offset.set(pending.step * width.get() * ARRIVE_SHARE);
     opacity.set(0);
@@ -585,6 +589,19 @@ export function TabSwipeArea(props: {
     opacity.set(withTiming(1, { ...TIMING, duration: ARRIVE_MS }));
   });
   useLayoutEffect(() => arrive(), [shown]);
+  // Reduced motion: dimmed since the release. Two frames after the new tab was drawn and painted
+  // dim it brightens, whichever way it arrived: on the overview another area took the arrival, or
+  // drawing it took longer than the arrival waits, and the day stayed dim for good (spec 0115,
+  // REQ-001).
+  const brightFor = useRef(shown);
+  useEffect(() => {
+    if (brightFor.current === shown) return undefined;
+    brightFor.current = shown;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setDimmed(false));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
 
   const style = useAnimatedStyle(() => ({
     opacity: opacity.get(),
@@ -630,7 +647,8 @@ export function TabSwipeArea(props: {
     <View
       {...responder.handlers}
       style={[
-        { flex: 1, overflow: showing ? CLIP : undefined, marginHorizontal: -gutter },
+        { flex: 1, marginHorizontal: -gutter },
+        showing ? (props.tall ? CLIP_SIDEWAYS : { overflow: CLIP }) : null,
         reduced ? dissolve(dimmed) : null,
       ]}
     >

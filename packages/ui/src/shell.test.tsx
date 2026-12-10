@@ -25,6 +25,7 @@ import {
 } from './shell';
 import { scrollShownToTop } from './scroll-top';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
+import { TabPreviewContext } from './tab-preview';
 import { AreaToneContext, ThemeProvider } from './theme-context';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
@@ -1324,6 +1325,49 @@ describe('TabBar', () => {
     const bar = screen.getByRole('tablist');
     expect(bar.style.paddingBottom).toBe('42px');
     expect(bar.style.height).toBe('104px');
+  });
+});
+
+describe('Screen restoreKey (spec 0115, REQ-005, V-10)', () => {
+  const page = (restoreKey?: string) => (
+    <Screen header={header} restoreKey={restoreKey}>
+      <Text>Anstehend</Text>
+    </Screen>
+  );
+
+  it('AC-009: a page that scrolls itself starts where it was left under the same key', () => {
+    const first = render(page('test-anstehend'));
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 300);
+    first.unmount();
+    render(page('test-anstehend'));
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(300);
+  });
+
+  it('AC-010: without a key, or never scrolled, it starts at the top', () => {
+    const first = render(page());
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 300);
+    first.unmount();
+    const second = render(page());
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(0);
+    second.unmount();
+    render(page('test-never'));
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(0);
+  });
+
+  it('AC-009: beside a swipe the page stands at its place and tells the swipe where it starts', () => {
+    const first = render(page('test-beside'));
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 240);
+    first.unmount();
+    const onStart = vi.fn();
+    render(
+      <TabPreviewContext.Provider value={{ top: 0, inset: 100, onStart }}>
+        {page('test-beside')}
+      </TabPreviewContext.Provider>,
+    );
+    let scroller: HTMLElement | null = screen.getByText('Anstehend');
+    while (scroller && scroller.scrollTop === 0) scroller = scroller.parentElement;
+    expect(scroller?.scrollTop).toBe(240);
+    expect(onStart).toHaveBeenCalledWith(240);
   });
 });
 

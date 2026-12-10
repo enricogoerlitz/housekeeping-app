@@ -270,8 +270,31 @@ export interface ScreenProps {
    * it is painted, header and toolbar glide to their place.
    */
   topKey?: string;
+  /**
+   * A page that scrolls itself remembers its place under this key while the app runs, as
+   * `InfiniteList` does: shown again, also by a swipe and beside one, it starts there (spec 0115,
+   * REQ-005). Ignored with `scroll={false}`.
+   */
+  restoreKey?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+}
+
+// The places of pages that scroll themselves, per `restoreKey`, while the app runs.
+const pagePlaces = new Map<string, number>();
+
+/** Where the scroll area of `view` stands; `fallback` where it has no element (native). */
+function scrolledTo(view: unknown, fallback: number): number {
+  const node = scrollableNode(view);
+  return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement
+    ? node.scrollTop
+    : fallback;
+}
+
+/** Scrolls at once (react-native-web's own `scrollTo` reads `{ top }` as "to 0, animated"). */
+function scrollNodeTo(node: unknown, top: number): void {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+  node.scrollTop = top;
 }
 
 /**
@@ -504,13 +527,40 @@ export function Screen(props: ScreenProps) {
     },
     props.scroll !== false && !preview,
   );
+  // Spec 0115, REQ-005: shown with a `restoreKey`, the page starts where it was left; beside a
+  // swipe it stands there too and tells the swipe, so header and toolbar glide to that place.
+  const restoreKey = props.scroll === false ? undefined : props.restoreKey;
+  const previewScroll = useRef<ScrollViewInstance>(null);
+  const restorePlace = useEffectEvent((key: string) => {
+    const start = pagePlaces.get(key) ?? 0;
+    if (start > 0) {
+      if (preview) {
+        scrollNodeTo(scrollableNode(previewScroll.current), start);
+        preview.onStart?.(start);
+      } else {
+        scrollNodeTo(scrollableNode(scrollView.current), start);
+        // Header and toolbar where the page now stands, before the first frame.
+        placeAt(scrolledTo(scrollView.current, start));
+      }
+    }
+  });
+  const keepPlace = useEffectEvent((key: string) => {
+    if (!preview) pagePlaces.set(key, scrollY.get());
+  });
+  // Once per key the page shows with; later places come with its scroll events.
+  useLayoutEffect(() => {
+    if (!restoreKey) return undefined;
+    restorePlace(restoreKey);
+    return () => keepPlace(restoreKey);
+  }, [restoreKey]);
   // Spec 0034, REQ-015: a tab reached by a swipe starts at its top, where its neighbour was drawn
   // beside the content; before it is painted, so no frame shows the old scroll position. Header
   // and toolbar stand as at the top at once instead of a frame later with the scroll event.
   // Spec 0086, AC-012: big part and toolbar that were moved up glide back instead of jumping.
+  // A page with a `restoreKey` stays at its remembered place (spec 0115, REQ-005).
   const arriveAtTop = () => {
     const view = scrollView.current;
-    if (!view) return;
+    if (!view || restoreKey) return;
     view.scrollTo({ y: 0, animated: false });
     scrollY.set(0);
     glideHome();
@@ -750,6 +800,7 @@ export function Screen(props: ScreenProps) {
             // A scroller of its own, so a page that opens at a place (the calendar at today)
             // stands there; nobody touches it.
             <ScrollView
+              ref={previewScroll}
               style={{ flex: 1, marginTop: preview.top }}
               contentContainerStyle={{ paddingTop: previewInset }}
               showsVerticalScrollIndicator={false}
