@@ -62,6 +62,8 @@ import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
 const SHOPPING_MAX_WIDTH = 760;
 /** A little more than the 200 ms fold, then the row has left the group's list for good. */
 const LEAVE_CLEAR_MS = 400;
+/** Space between the rows of an area. */
+const ROW_GAP = 8;
 
 function SmRow(props: {
   item: ShoppingItem;
@@ -276,6 +278,16 @@ export function ShoppingModeScreen() {
       onAction: () => comeBack(item.id),
     });
   };
+  // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
+  // through the store queue, offline too; the row returns to its place in its area.
+  const notHere = (item: ShoppingItem) => {
+    setItemNotAvailable(item.id, true);
+    toast.show({
+      message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ unter „Woanders kaufen“`,
+      actionLabel: 'Rückgängig',
+      onAction: () => setItemNotAvailable(item.id, false),
+    });
+  };
   const comeBack = (id: string) => {
     setLeaving((current) => mark(current, id, false));
     setArriving((current) => mark(current, id, true));
@@ -423,9 +435,7 @@ export function ShoppingModeScreen() {
         article={articlesById[item.articleId]}
         onToggle={() => check.toggle(item)}
         onNotHere={
-          !checked && !item.notAvailable && groupKey !== undefined
-            ? () => setItemNotAvailable(item.id, true)
-            : undefined
+          !checked && !item.notAvailable && groupKey !== undefined ? () => notHere(item) : undefined
         }
         onBackHere={
           item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
@@ -439,12 +449,14 @@ export function ShoppingModeScreen() {
     // Spec 0118, REQ-008 (V-39): a row sent "ein andermal" folds shut at its place and then goes
     // without the leave of a checked row; one that comes back glides open. A group that arrives
     // as a whole carries its rows with it; they must not glide on their own.
+    // Spec 0120, REQ-001: the space under the row folds with it. A gap of the list would stay
+    // around the empty wrapper and close only when it unmounts, a second jump of the rows below.
     const leaves = leaving.has(item.id);
     return (
       <RowExitsContext.Provider key={item.id} value={!leaves}>
         <RowTransition>
           <Unfold open={!leaves} arrive={arriving.has(item.id) && !groupArrives}>
-            {row}
+            <View style={{ paddingBottom: ROW_GAP }}>{row}</View>
           </Unfold>
         </RowTransition>
       </RowExitsContext.Provider>
@@ -491,7 +503,8 @@ export function ShoppingModeScreen() {
               <GroupLabel>
                 {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
               </GroupLabel>
-              <View style={{ gap: 8 }}>
+              {/* Each row brings its space below; the last one's stands in for the group's gap. */}
+              <View style={{ marginBottom: -ROW_GAP }}>
                 {group.items.map((item) => renderRow(item, group.key, arrives))}
               </View>
             </Unfold>

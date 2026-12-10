@@ -71,7 +71,7 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
@@ -167,15 +167,12 @@ export function SeriesOccurrenceSheet(props: {
   );
 
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
-  // of its own (Entscheidung 5), so the window closes and says so, with "Rückgängig".
-  const rated = (stars: number | null, undo: () => void) => {
+  // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
+  // entry keeps its stars changeable (spec 0120, REQ-003).
+  const rated = (stars: number | null) => {
     if (stars === null) return;
     props.onClose();
-    toast.show({
-      message: visitRatedMessage(stars, targetName ?? name),
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
+    toast.show({ message: visitRatedMessage(stars, targetName ?? name) });
   };
 
   const run = (action: () => void, message: string) => {
