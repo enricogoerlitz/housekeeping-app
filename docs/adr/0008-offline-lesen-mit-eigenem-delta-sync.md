@@ -133,3 +133,10 @@ unverändert.
   verworfen.
 - Alles andere auf der Liste (Menge „Von Hand“, ✕ an einer Herkunft, Entfernen, Leeren, Zusatz)
   bleibt online.
+
+## Nachtrag 2026-12-10 — Training ohne Netz (vorgeschlagen)
+
+[ADR-0024](0024-training-ohne-netz.md) schlägt den dritten Offline-Fall vor: Trainingseinheiten in
+Sport anlegen, ändern und löschen, je Training als ganzes Dokument mit vom Gerät vergebener ID über
+dieselbe Warteschlange, die dafür „Offline-Warteschlange“ heißt. Je Training gewinnt der zuletzt
+geänderte Stand, Löschen gewinnt. Gilt erst, wenn ADR-0024 angenommen ist (mit Spec 0111).
