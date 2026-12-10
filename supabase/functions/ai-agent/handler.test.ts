@@ -1395,14 +1395,7 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
                         { ...blank, kind: 'add_to_list', name: 'Milch' },
                         { ...blank, kind: 'add_to_list', name: 'Eier' },
                         { ...blank, kind: 'chore_done', name: 'Bad putzen' },
-                        {
-                          ...blank,
-                          kind: 'plan',
-                          target: 'recipe',
-                          name: 'Mango-Curry',
-                          date: '2026-12-02',
-                          slot: 'Abendessen',
-                        },
+                        { ...blank, kind: 'work_out', target: 'recipe', name: 'Mango-Curry' },
                       ],
                     }),
                   },
@@ -1428,7 +1421,7 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
       entries: 4,
       lines: [
         { line: 3, kind: 'chore_done', status: 'linked', id: 'c-bath', linked: 'Bad putzen' },
-        { line: 4, kind: 'plan', status: 'linked', id: 'r-curry', linked: 'Mango-Curry' },
+        { line: 4, kind: 'work_out', status: 'linked', id: 'r-curry', linked: 'Mango-Curry' },
       ],
     });
     expect(writes(client)).toEqual([]);
@@ -1548,6 +1541,304 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([]);
     expect(all.at(-1)).toEqual({ type: 'done' });
+  });
+});
+
+// ---------- Spec 0123: calendar entries as drafts (propose_drafts) ----------
+
+const FOREIGN_ACTIVITY = 'dddddddd-0000-4000-8000-000000000009';
+const ACT_DB = 'dddddddd-0000-4000-8000-0000000000db';
+
+/** A calendar entry draft as the strict tool schema sends it: every key, nulls for the rest. */
+const calendarDraft = (target: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
+  form: 'calendar_entry',
+  ref: null,
+  activity: null,
+  restaurant: null,
+  calendar_entry: {
+    target: { kind: 'activity', name: null, id: null, ref: null, ...target },
+    date: '2026-12-11',
+    slot: null,
+    starts_at: '07:10',
+    ends_at: '11:40',
+    note: null,
+    notes: null,
+    people: [],
+    guests: null,
+    cook: null,
+    repeat: null,
+    ...over,
+  },
+});
+const activityDraft = (ref: string, name: string) => ({
+  form: 'activity',
+  ref,
+  calendar_entry: null,
+  restaurant: null,
+  activity: { name, address: null, description: null },
+});
+
+/** Model runs: each round calls its tools; the run after the last one answers with text. */
+function rounds(...calls: { name: string; callId: string; args: unknown }[][]): () => Response {
+  let run = 0;
+  return () => {
+    const round = calls[run];
+    run += 1;
+    if (!round)
+      return sse([
+        { type: 'response.created', response: { id: `resp_${run}` } },
+        { type: 'response.output_item.added', item: { type: 'message' } },
+        { type: 'response.output_text.delta', delta: 'Steht in der Karte.' },
+        { type: 'response.output_item.done', item: { type: 'message' } },
+        { type: 'response.completed', response: { id: `resp_${run}` } },
+      ]);
+    return sse([
+      { type: 'response.created', response: { id: `resp_${run}` } },
+      ...round.flatMap((call) => [
+        {
+          type: 'response.output_item.added',
+          item: { type: 'function_call', name: call.name, call_id: call.callId },
+        },
+        {
+          type: 'response.output_item.done',
+          item: {
+            type: 'function_call',
+            name: call.name,
+            call_id: call.callId,
+            arguments: JSON.stringify(call.args),
+          },
+        },
+      ]),
+      { type: 'response.completed', response: { id: `resp_${run}` } },
+    ]);
+  };
+}
+
+describe('ai-agent: calendar drafts (spec 0123)', () => {
+  const ticket = {
+    title: 'Bahnfahrten',
+    drafts: [
+      activityDraft('a1', 'DB Fahrt'),
+      calendarDraft({ ref: 'a1' }, { note: 'ICE 845', notes: 'ab 07:12 Berlin Hbf' }),
+      calendarDraft({ ref: 'a1' }, { date: '2026-12-13', starts_at: '17:05', ends_at: '21:30' }),
+    ],
+  };
+  const drafted = (args: unknown, over: Parameters<typeof setup>[0] = {}) =>
+    setup({
+      ...over,
+      state: { stream: rounds([{ name: 'propose_drafts', callId: 'call_d', args }]) },
+    });
+  const app = { full: true, edits: true, drafts: true };
+
+  it('AC-005, AC-013: a new activity with two entries is one card; nothing is written, the model goes on', async () => {
+    const { deps, state, client } = drafted(ticket);
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const [extra] = extrasOf(all);
+    expect(extra).toMatchObject({
+      kind: 'drafts',
+      id: 'call_d',
+      title: 'Bahnfahrten',
+      drafts: [
+        { form: 'activity', ref: 'a1', activity: { name: 'DB Fahrt' } },
+        { form: 'calendar_entry', line: 2, entry: { date: '2026-12-11', starts_at: '07:10' } },
+        { form: 'calendar_entry', line: 3, entry: { date: '2026-12-13' } },
+      ],
+    });
+    expect(writes(client)).toEqual([]);
+    expect(all.some((event) => event.type === 'step')).toBe(false);
+    // The model hears how the card went and answers in a sentence.
+    expect(calls(state, 'POST', '/responses')).toHaveLength(2);
+    expect(JSON.parse(outputOf(state, 'call_d'))).toMatchObject({
+      shown: true,
+      entries: 2,
+      drafts: [
+        { draft: 1, ref: 'a1', status: 'new', note: 'wird beim Übernehmen neu angelegt' },
+        { draft: 2, status: 'new', ref: 'a1' },
+        { draft: 3, status: 'new', ref: 'a1' },
+      ],
+    });
+  });
+
+  it('AC-006: nothing usable shows no card; the model hears each problem and an example call', async () => {
+    const { deps, state } = drafted({
+      title: null,
+      drafts: [activityDraft('a1', 'DB Fahrt'), { form: 'calendar_entry', ref: null }],
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    const output = JSON.parse(outputOf(state, 'call_d')) as Record<string, unknown>;
+    expect(output).toMatchObject({ shown: false, entries: 0 });
+    expect(output.problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ draft: 2, field: 'calendar_entry', problem: 'fehlt' }),
+        expect.objectContaining({ draft: 1, field: 'ref' }),
+      ]),
+    );
+    expect(JSON.stringify(output.example)).toContain('calendar_entry');
+    expect(output).not.toHaveProperty('invalid');
+  });
+
+  it('AC-008: an activity the household has is linked by its name, whatever the case', async () => {
+    const { deps, state } = drafted(
+      {
+        title: null,
+        drafts: [
+          calendarDraft({ name: 'db fahrt' }),
+          calendarDraft({ name: 'DB FAHRT' }, { date: '2026-12-13' }),
+        ],
+      },
+      { tables: { activities: [{ household_id: HOUSEHOLD_ID, id: ACT_DB, name: 'DB Fahrt' }] } },
+    );
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const [extra] = extrasOf(all);
+    expect(extra?.kind === 'drafts' && extra.drafts.length).toBe(2);
+    expect(JSON.parse(outputOf(state, 'call_d'))).toMatchObject({
+      shown: true,
+      drafts: [
+        { draft: 1, status: 'linked', target: 'DB Fahrt', id: ACT_DB },
+        { draft: 2, status: 'linked', target: 'DB Fahrt', id: ACT_DB },
+      ],
+    });
+  });
+
+  it('AC-009: three currys hold the card once; sent again unchanged it shows', async () => {
+    const curry = { title: null, drafts: [calendarDraft({ kind: 'recipe', name: 'Curry' })] };
+    const recipes = ['Mango-Curry', 'Linsen-Curry', 'Kokos-Curry'].map((title, index) => ({
+      household_id: HOUSEHOLD_ID,
+      id: `r-${index}`,
+      title,
+    }));
+    const { deps, state } = setup({
+      tables: { recipes },
+      state: {
+        stream: rounds(
+          [{ name: 'propose_drafts', callId: 'call_1', args: curry }],
+          [{ name: 'propose_drafts', callId: 'call_2', args: curry }],
+        ),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const first = JSON.parse(outputOf(state, 'call_1')) as Record<string, unknown>;
+    expect(first).toMatchObject({ shown: false, drafts: [{ draft: 1, status: 'ambiguous' }] });
+    expect(JSON.stringify(first)).toContain('Kokos-Curry');
+    expect(JSON.parse(outputOf(state, 'call_2'))).toMatchObject({ shown: true });
+    expect(extrasOf(all)).toHaveLength(1);
+  });
+
+  it('AC-012: an id of another household links nothing and reaches neither model nor card', async () => {
+    const { deps, state } = drafted(
+      { title: null, drafts: [calendarDraft({ name: 'DB Fahrt', id: FOREIGN_ACTIVITY })] },
+      {
+        tables: {
+          activities: [{ household_id: FOREIGN_HOUSEHOLD, id: FOREIGN_ACTIVITY, name: 'DB Fahrt' }],
+        },
+      },
+    );
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const output = outputOf(state, 'call_d');
+    expect(JSON.parse(output)).toMatchObject({ shown: true, drafts: [{ status: 'new' }] });
+    expect(output).not.toContain(FOREIGN_ACTIVITY);
+    expect(output).not.toContain('similar');
+    expect(JSON.stringify(extrasOf(all))).not.toContain(FOREIGN_ACTIVITY);
+  });
+
+  it('AC-007: a plan line of propose_actions drops out with the way to propose_drafts', async () => {
+    const { deps, state } = setup({
+      state: {
+        stream: toolTurn([
+          {
+            name: 'propose_actions',
+            callId: 'call_p',
+            args: {
+              title: null,
+              actions: [
+                { ...blank, kind: 'add_to_list', name: 'Milch' },
+                {
+                  ...blank,
+                  kind: 'plan',
+                  target: 'activity',
+                  name: 'DB Fahrt',
+                  date: '2026-12-11',
+                },
+              ],
+            },
+          },
+        ]),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const [extra] = extrasOf(all);
+    expect(extra?.kind === 'proposal' && extra.proposal.actions.map((line) => line.kind)).toEqual([
+      'add_to_list',
+    ]);
+    expect(JSON.parse(outputOf(state, 'call_p'))).toMatchObject({
+      problems: [{ line: 2, field: 'kind', fix: expect.stringContaining('propose_drafts') }],
+    });
+  });
+
+  it('AC-022: an app without "drafts" gets the entries as plan lines of a collect card', async () => {
+    const { deps } = drafted(ticket);
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, edits: true }), deps),
+    );
+    const [extra] = extrasOf(all);
+    expect(extra?.kind === 'proposal' && extra.proposal.actions).toEqual([
+      expect.objectContaining({
+        kind: 'plan',
+        name: 'DB Fahrt',
+        date: '2026-12-11',
+        time: '07:10',
+      }),
+      expect.objectContaining({
+        kind: 'plan',
+        name: 'DB Fahrt',
+        date: '2026-12-13',
+        time: '17:05',
+      }),
+    ]);
+  });
+
+  it('AC-022: a loaded chat shows the drafts card again, without an id the check did not link', async () => {
+    const args = {
+      title: null,
+      drafts: [calendarDraft({ name: 'DB Fahrt', id: FOREIGN_ACTIVITY })],
+    };
+    const { deps } = setup({
+      state: {
+        conversations: {
+          conv_old: {
+            metadata: { household_id: HOUSEHOLD_ID },
+            items: [
+              { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'DB' }] },
+              {
+                type: 'function_call',
+                name: 'propose_drafts',
+                call_id: 'call_d',
+                arguments: JSON.stringify(args),
+              },
+              {
+                type: 'function_call_output',
+                call_id: 'call_d',
+                output: JSON.stringify({ shown: true, drafts: [{ draft: 1, status: 'new' }] }),
+              },
+            ],
+          },
+        },
+      },
+    });
+    const response = await handler(
+      post({
+        action: 'load',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        full: true,
+        drafts: true,
+      }),
+      deps,
+    );
+    const reply = AgentLoadReplySchema.parse(await response.json());
+    expect(reply.messages[1]?.extras[0]).toMatchObject({ kind: 'drafts', id: 'call_d' });
+    expect(JSON.stringify(reply)).not.toContain(FOREIGN_ACTIVITY);
   });
 });
 
@@ -2732,33 +3023,19 @@ describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
     );
   });
 
-  it('AC-086: a card with an unknown Tageszeit is not shown; the model hears the valid names and runs again', async () => {
+  it('AC-086 (spec 0123, AC-011): an unknown Tageszeit of a draft is a problem with the valid names', async () => {
+    const plain = { starts_at: null, ends_at: null, date: '2026-12-05' };
     const { deps, state } = setup({
       state: {
         stream: toolTurn([
           {
-            name: 'propose_actions',
+            name: 'propose_drafts',
             callId: 'call_p',
             args: {
               title: 'Drei Mittagsmenüs planen',
-              more: null,
-              actions: [
-                {
-                  ...blank,
-                  kind: 'plan',
-                  target: 'text',
-                  name: 'Suppe',
-                  date: '2026-12-05',
-                  slot: 'Mittagspause',
-                },
-                {
-                  ...blank,
-                  kind: 'plan',
-                  target: 'text',
-                  name: 'Salat',
-                  date: '2026-12-06',
-                  slot: 'Mittagessen',
-                },
+              drafts: [
+                calendarDraft({ kind: 'text', name: 'Suppe' }, { ...plain, slot: 'Mittagspause' }),
+                calendarDraft({ kind: 'text', name: 'Salat' }, { ...plain, slot: 'mittag' }),
               ],
             },
           },
@@ -2766,15 +3043,24 @@ describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
       },
     });
     const all = await events(
-      await handler(send({ chatId: CHAT_ID, message: 'Plan drei Mittagessen' }), deps),
+      await handler(
+        send({ chatId: CHAT_ID, message: 'Plan drei Mittagessen', full: true, drafts: true }),
+        deps,
+      ),
     );
-    expect(extrasOf(all)).toEqual([]);
+    expect(extrasOf(all)).toHaveLength(1);
     expect(calls(state, 'POST', `${PROJECT}/openai/v1/responses`)).toHaveLength(2);
-    const [refused] = outputsOf(state, 1);
-    expect(JSON.parse(refused!.output!)).toMatchObject({
-      error: 'unknown_slot',
-      unknown: ['Mittagspause'],
-      slots: ['Mittag', 'Abend'],
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: true,
+      drafts: [
+        {
+          draft: 1,
+          problems: [
+            { field: 'slot', value: 'Mittagspause', fix: expect.stringContaining('Mittag, Abend') },
+          ],
+        },
+        { draft: 2, slot: 'Mittag' },
+      ],
     });
   });
 
@@ -3557,17 +3843,10 @@ describe('ai-agent: answer quality 03.12. (tool errors, text around place cards)
 
 describe('ai-agent: what the model hears about its card (spec 0113)', () => {
   const DB_FAHRT = '6f1c0f5e-0000-4000-8000-0000000000d1';
-  const ticketLine = (name: string, note: string | null = null) => ({
-    ...blank,
-    kind: 'plan',
-    target: 'activity',
-    name,
-    date: '2026-12-14',
-    slot: 'Mittag',
-    time: '13:37',
-    note,
-  });
-  /** Each run of the model calls propose_actions with the next of these lines, then writes. */
+  // Spec 0123: appointments are drafts of propose_drafts; the resolution of spec 0113 is the same.
+  const ticketLine = (name: string, note: string | null = null) =>
+    calendarDraft({ name }, { date: '2026-12-14', slot: 'Mittag', starts_at: '13:35', note });
+  /** Each run of the model calls propose_drafts with the next of these drafts, then writes. */
   const runs = (lines: unknown[][]) => {
     let run = 0;
     return () => {
@@ -3585,15 +3864,15 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
         { type: 'response.created', response: { id: `resp_${run}` } },
         {
           type: 'response.output_item.added',
-          item: { type: 'function_call', name: 'propose_actions', call_id: `call_${run}` },
+          item: { type: 'function_call', name: 'propose_drafts', call_id: `call_${run}` },
         },
         {
           type: 'response.output_item.done',
           item: {
             type: 'function_call',
-            name: 'propose_actions',
+            name: 'propose_drafts',
             call_id: `call_${run}`,
-            arguments: JSON.stringify({ title: 'Bahn', actions, more: null }),
+            arguments: JSON.stringify({ title: 'Bahn', drafts: actions }),
           },
         },
         { type: 'response.completed', response: { id: `resp_${run}` } },
@@ -3613,33 +3892,37 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
     expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
       shown: true,
       entries: 1,
-      lines: [{ line: 1, status: 'linked', id: DB_FAHRT, linked: 'DB Fahrt' }],
+      drafts: [{ draft: 1, status: 'linked', id: DB_FAHRT, target: 'DB Fahrt' }],
     });
     expect(JSON.stringify(all)).toContain('Angenommen');
   });
 
-  it('AC-001: a too long note is never a bare shown:false – field, length, limit, fix', async () => {
+  it('AC-001 (spec 0123, AC-016): a too long note shows the draft with field, length, limit, fix', async () => {
     const note = 'Wagen 12, Platz 15. '.repeat(17).trim();
     const { deps, state } = setup({
       tables: { activities },
       state: { stream: runs([[ticketLine('DB Fahrt', note)]]) },
     });
-    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
-    expect(extrasOf(all)).toEqual([]);
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, edits: true, drafts: true }), deps),
+    );
+    expect(extrasOf(all)).toHaveLength(1);
     const output = JSON.parse(outputsOf(state, 1)[0]!.output!) as Record<string, unknown>;
     expect(output).toMatchObject({
-      shown: false,
-      entries: 0,
-      problems: [
+      shown: true,
+      drafts: [
         {
-          line: 1,
-          name: 'DB Fahrt',
-          field: 'note',
-          value: `${note.length} Zeichen`,
-          problem: `zu lang: ${note.length} Zeichen, höchstens 200`,
+          draft: 1,
+          problems: [
+            {
+              field: 'note',
+              value: `${note.length} Zeichen`,
+              problem: `zu lang: ${note.length} Zeichen, höchstens 120`,
+              fix: expect.stringContaining('notes'),
+            },
+          ],
         },
       ],
-      hint: expect.stringContaining('problems'),
     });
     expect(output).not.toHaveProperty('invalid');
   });
@@ -3653,12 +3936,12 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
     const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
     expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
       shown: false,
-      lines: [{ line: 1, status: 'new', similar: ['DB Fahrt'] }],
+      drafts: [{ draft: 1, status: 'new', similar: ['DB Fahrt'] }],
       hint: expect.stringContaining('unverändert'),
     });
     expect(JSON.parse(outputsOf(state, 2)[0]!.output!)).toMatchObject({
       shown: true,
-      lines: [{ line: 1, status: 'new', note: expect.stringContaining('neu') }],
+      drafts: [{ draft: 1, status: 'new', note: expect.stringContaining('neu') }],
     });
     expect(extrasOf(all)).toHaveLength(1);
   });
@@ -3672,10 +3955,12 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
     client.from = (table) => (table === 'activities' ? { select: failingQuery } : from(table));
     const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
     expect(extrasOf(all)).toHaveLength(1);
-    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+    const output = outputsOf(state, 1)[0]!.output!;
+    expect(JSON.parse(output)).toMatchObject({
       shown: true,
-      lines: [{ line: 1, status: 'new', similar: [] }],
+      drafts: [{ draft: 1, status: 'new' }],
     });
+    expect(output).not.toContain('similar');
     expect(console.error).toHaveBeenCalledWith('ai_agent_targets_failed');
   });
 
@@ -3734,10 +4019,8 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
     });
     await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
     const output = outputsOf(state, 1)[0]!.output!;
-    expect(JSON.parse(output)).toMatchObject({
-      shown: true,
-      lines: [{ status: 'new', similar: [] }],
-    });
+    expect(JSON.parse(output)).toMatchObject({ shown: true, drafts: [{ status: 'new' }] });
+    expect(output).not.toContain('similar');
     expect(output).not.toContain(DB_FAHRT);
   });
 });

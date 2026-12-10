@@ -10,7 +10,6 @@ import {
   DESTRUCTIVE_HINT,
   editableChange,
   editChangeAction,
-  editPlanAction,
   isDeleteKind,
   namedEntity,
   preselected,
@@ -38,7 +37,6 @@ import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 import { AgentChangeEditSheet, type ChangeEditValue } from './agent-change-edit-sheet';
-import { AgentPlanEditSheet, type PlanEdit } from './agent-plan-edit-sheet';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the
 // household's data and a check mark; "n übernehmen" runs the ticked ones one by one through the
@@ -48,9 +46,8 @@ import { AgentPlanEditSheet, type PlanEdit } from './agent-plan-edit-sheet';
 // of a chat from "Verlauf" only shows what was proposed. Security check G3: only rows on screen
 // start ticked, so "n übernehmen" never counts a row nobody saw; "Alle zeigen" ticks the rows it
 // brings in. A change that empties a field or points a link elsewhere is never ticked at first.
-// Spec 0069, AC-088: a plan line has "Ändern" (day and Tageszeit); the edited line is the agent's
-// action with the new values and runs through the same resolve and recheck as any other.
-// Spec 0103: a change line with values that do not fit, one that failed when applied and the rest
+// Spec 0123, AC-023: a plan line (only in chats stored before spec 0123) has no "Ändern" any more;
+// appointments are drafts (agent-draft-card.tsx). Spec 0103: a change line with values that do not fit, one that failed when applied and the rest
 // of a change applied in part have "Ändern" too ("Angaben korrigieren").
 
 type EntryState =
@@ -146,17 +143,13 @@ export function AgentProposalCard(props: {
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
-  const [edits, setEdits] = useState<Record<number, PlanEdit>>({});
   const [changeEdits, setChangeEdits] = useState<Record<number, AgentAction>>({});
   const [editing, setEditing] = useState<number | undefined>();
 
   /** The agent's action, or the person's edit of it. */
   const actionAt = (index: number): AgentAction => {
     const action = proposal.actions[index]!;
-    const changed = changeEdits[index];
-    if (changed) return changed;
-    const edit = edits[index];
-    return edit ? editPlanAction(action, edit) : action;
+    return changeEdits[index] ?? action;
   };
   const entries: ResolvedEntry[] = proposal.actions.map((action, index) =>
     data
@@ -268,17 +261,6 @@ export function AgentProposalCard(props: {
     setBusy(false);
   };
 
-  const finishEdit = (index: number, edit: PlanEdit) => {
-    const entry = resolveAction(
-      editPlanAction(proposal.actions[index]!, edit),
-      agentProposalData(),
-    );
-    setEdits((current) => ({ ...current, [index]: edit }));
-    // What the moved line meets now is what "changed meanwhile" is measured against.
-    setSeen((current) => current.map((value, at) => (at === index ? entry.seen : value)));
-    setState(index, { phase: 'open', selected: !entry.problem });
-    setEditing(undefined);
-  };
   /** Spec 0103: what "Angaben korrigieren" edits – the rest after a partial apply, else the line. */
   const changeBase = (index: number): AgentAction => {
     const state = states[index];
@@ -309,7 +291,6 @@ export function AgentProposalCard(props: {
   const editable = (index: number) => {
     if (props.loaded) return false;
     const state = states[index];
-    if (proposal.actions[index]?.kind === 'plan') return state?.phase === 'open';
     if (!isChange(proposal.actions[index])) return false;
     const entry = entries[index];
     return (
@@ -330,7 +311,6 @@ export function AgentProposalCard(props: {
       testID={`${testID}-entry-${index}-edit`}
     />
   );
-  const edited = editing === undefined ? undefined : actionAt(editing);
   const editingChange = editing !== undefined && isChange(proposal.actions[editing]);
 
   const undoAll = () => {
@@ -593,17 +573,6 @@ export function AgentProposalCard(props: {
           today={data.today}
           check={(values) => checkChangeEdit(editing, values)}
           onDone={(values) => finishChangeEdit(editing, values)}
-          onClose={() => setEditing(undefined)}
-        />
-      ) : null}
-      {edited && editing !== undefined && data && !editingChange ? (
-        <AgentPlanEditSheet
-          title={entries[editing]?.title ?? edited.name}
-          date={edited.date ?? null}
-          slot={edited.slot}
-          slots={data.mealSlots}
-          today={data.today}
-          onDone={(edit) => finishEdit(editing, edit)}
           onClose={() => setEditing(undefined)}
         />
       ) : null}

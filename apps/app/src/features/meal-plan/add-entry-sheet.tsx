@@ -18,7 +18,9 @@ import {
   addEntryDate,
   addEntryReducer,
   addEntryRequest,
+  addEntrySeriesInput,
   addedNotice,
+  draftProblemLine,
   defaultRepeat,
   duplicateEntryState,
   initialAddEntryState,
@@ -32,6 +34,7 @@ import {
   type AddEntryChoice,
   type AddEntryContext,
   type AddEntryTarget,
+  type CalendarDraftSeed,
   type EntryReminder,
   type Id,
   type MealPlanEntry,
@@ -39,7 +42,7 @@ import {
   type SelectionItem,
   variantRows,
 } from '@housekeeping/core';
-import { Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
+import { Notice, Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
 import { View } from 'react-native';
 
@@ -81,6 +84,10 @@ export function AddEntrySheet(props: {
   activityId?: Id;
   /** Spec 0096, REQ-004: "Duplizieren" opens with this entry's values (not for leftovers). */
   duplicateOf?: MealPlanEntry;
+  /** Spec 0123, REQ-005: an agent's draft, "Vorschlag prüfen" (agent-draft-seed.ts). */
+  seed?: CalendarDraftSeed;
+  /** Spec 0123: called once the entry or series is saved. */
+  onSaved?: () => void;
 }) {
   const online = useOnlineOnly();
   const today = useToday();
@@ -111,6 +118,7 @@ export function AddEntrySheet(props: {
   const dragDismiss = useListDragDismiss();
 
   const [state, dispatch] = useReducer(addEntryReducer, undefined, () => {
+    if (props.seed) return props.seed.state;
     const copy = props.duplicateOf;
     const duplicated = copy ? duplicateChoice(copy) : undefined;
     if (copy && duplicated) {
@@ -138,7 +146,9 @@ export function AddEntrySheet(props: {
   const slotName = slots.find((slot) => slot.id === slotId)?.name;
   // Spec 0041, REQ-003: "Rhythmus"; while "Einmalig" it follows the chosen day.
   const repeatDay = date ?? today;
-  const [repeat, setRepeat] = useState<RepeatDraft>(() => defaultRepeat(repeatDay));
+  const [repeat, setRepeat] = useState<RepeatDraft>(
+    () => props.seed?.repeat ?? defaultRepeat(repeatDay),
+  );
   const [repeatFor, setRepeatFor] = useState(repeatDay);
   if (repeatFor !== repeatDay) {
     setRepeatFor(repeatDay);
@@ -166,6 +176,8 @@ export function AddEntrySheet(props: {
   });
   const choose = (next: AddEntryChoice) => {
     dispatch(chooseAction(next));
+    // Spec 0123, AC-020: after "Neu" (or another pick) the draft's values stay in the second step.
+    if (props.seed) dispatch({ type: 'applyDraft', values: props.seed.values, context });
     reminder.reset();
   };
   // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
@@ -178,38 +190,39 @@ export function AddEntrySheet(props: {
     online,
     onChoose: choose,
   });
+  // Spec 0123, AC-020: a new place of the draft starts as "Neu" with its name and address.
+  const [prefilled, setPrefilled] = useState(false);
+  const newPlace = props.seed?.create;
+  if (newPlace && !prefilled) {
+    setPrefilled(true);
+    if (newPlace.kind === 'activity') {
+      create.activityForm.setName(newPlace.name);
+      if (newPlace.address) create.activityForm.setAddress(newPlace.address);
+      if (newPlace.description) create.activityForm.setDescription(newPlace.description);
+    } else {
+      create.restaurantForm.setName(newPlace.name);
+      if (newPlace.address) create.restaurantForm.setAddress(newPlace.address);
+      if (newPlace.cuisine) create.restaurantForm.setCuisine(newPlace.cuisine);
+    }
+  }
 
   const save = () => {
     if (!choice || online.disabled) return;
     dispatch({ type: 'save' });
     const request = addEntryRequest(state, defaultEaterIds());
     if (!request) return;
-    const target = request.input.activityId
-      ? { activityId: request.input.activityId }
-      : request.input.recipeId
-        ? { recipeId: request.input.recipeId }
-        : request.input.restaurantId
-          ? { restaurantId: request.input.restaurantId }
-          : undefined;
-    if (rule && date && target) {
+    // Spec 0123, decision 7: the series as "n übernehmen" writes it, with the Notiz.
+    const series =
+      rule && date ? addEntrySeriesInput(request, rule, date, repeat.until) : undefined;
+    if (rule && date && series) {
       try {
-        createActivitySeries({
-          ...target,
-          rule,
-          startsOn: date,
-          endsOn: repeat.until,
-          slotId: request.input.slotId,
-          startsAt: request.input.startsAt,
-          endsAt: request.input.endsAt,
-          note: request.input.note,
-          eaterIds: request.input.eaterIds,
-          guests: request.input.guests ?? 0,
-        });
+        createActivitySeries(series);
       } catch (caught) {
         dispatch({ type: 'fail', error: errorMessage(caught, FAILED_MESSAGE) });
         return;
       }
       takeFromSelection(pickOf(choice));
+      props.onSaved?.();
       props.onClose();
       toast.show({ message: `„${request.title}“ ${seriesRuleLabel(rule, date)} eingeplant` });
       return;
@@ -232,6 +245,7 @@ export function AddEntrySheet(props: {
       return;
     }
     takeFromSelection(pickOf(choice));
+    props.onSaved?.();
     props.onClose();
     toast.show({ message: addedNotice(request.title, request.input.date, today) });
   };
@@ -327,7 +341,7 @@ export function AddEntrySheet(props: {
     <Sheet
       visible
       onClose={props.onClose}
-      title={addSheetTitle(date, slotName, slotChosen)}
+      title={props.seed ? 'Vorschlag prüfen' : addSheetTitle(date, slotName, slotChosen)}
       testID="add-entry-sheet"
       size="l"
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
@@ -348,6 +362,13 @@ export function AddEntrySheet(props: {
         <Text variant="small" color="warn" style={{ marginBottom: 8 }}>
           {online.hint}
         </Text>
+      ) : null}
+      {props.seed && props.seed.problems.length > 0 ? (
+        <View style={{ gap: 4, marginBottom: 12 }} testID="add-entry-draft-problems">
+          {props.seed.problems.map((problem) => (
+            <Notice key={`${problem.field}:${problem.problem}`} text={draftProblemLine(problem)} />
+          ))}
+        </View>
       ) : null}
       {creating ? (
         <AddEntryCreateBody state={state} dispatch={dispatch} create={create} onChoose={choose} />

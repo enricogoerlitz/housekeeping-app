@@ -3,7 +3,19 @@
 // written: applying is the app's, through its own commands); `show_images` asks Serper for Google
 // images; `draft_recipe` runs the draft pipeline of ai-recipe-draft (same schema, same catalog,
 // same link readers with their rules) and reads only, under the person's RLS. Every argument of
-// the model is checked in core agent-proposals.ts first.
+// the model is checked in core agent-proposals.ts first. Spec 0123: `propose_drafts` checks and
+// resolves calendar entry drafts (core agent-drafts.ts); the app saves them in its own dialog.
+import {
+  DRAFTS_EXAMPLE,
+  DRAFTS_TOOL,
+  draftsFeedback,
+  draftTargetKinds,
+  heldDrafts,
+  linkedDrafts,
+  linkedIds,
+  parseDrafts,
+  resolveDrafts,
+} from '../_shared/agent-drafts.gen.ts';
 import {
   AGENT_PROPOSAL_LIMITS,
   DRAFT_ARGS_MISSING,
@@ -65,6 +77,7 @@ import { configuredProviders } from '../_shared/web-search.ts';
 export const CARD_TOOLS = new Set([
   'propose_actions',
   'propose_changes',
+  DRAFTS_TOOL,
   'make_image',
   'show_images',
   'show_entities',
@@ -141,7 +154,9 @@ export interface CardContext {
    */
   made: { image: boolean; images: boolean; draftImage: boolean };
   /** Spec 0069, AC-086: the household's Tageszeiten a plan line must name. */
-  slots: readonly { name: string; sort: number }[];
+  slots: readonly { id?: string; name: string; sort: number }[];
+  /** Spec 0123, REQ-003: the household's members a draft's people and cook name. */
+  members: readonly { id: string; name: string }[];
   /** Spec 0103: the app shows fields to fix; without it they are left out. */
   edits: boolean;
   /**
@@ -168,14 +183,14 @@ const RESEND =
 
 /** Spec 0113, REQ-002: a card held back because a target is not clear yet. */
 const HOLD =
-  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (lines). ambiguous: nimm den gemeinten Namen aus candidates genau so, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), schick die Zeile mit genau diesem Namen und schreib Einzelheiten in time und note; ist wirklich Neues gemeint, schick sie unverändert noch einmal. Immer die ganze Karte in einem Aufruf.';
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (lines). ambiguous: nimm den gemeinten Namen aus candidates genau so, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), schick die Zeile mit genau diesem Namen; ist wirklich Neues gemeint, schick sie unverändert noch einmal. Immer die ganze Karte in einem Aufruf.';
 
 const byLine = (a: { line?: number }, b: { line?: number }) => (a.line ?? 0) - (b.line ?? 0);
 
 /** Spec 0103, AC-016: why a whole call gave nothing, and the way that works. */
 const INVALID_CHANGE = {
   not_creatable:
-    'Neu anlegen geht hier nur für restaurant, activity, article, recurring, chore und trip. Einen Termin schlägst du mit propose_actions plan vor, ein Rezept mit draft_recipe.',
+    'Neu anlegen geht hier nur für restaurant, activity, article, recurring, chore und trip. Einen Termin schlägst du mit propose_drafts vor, ein Rezept mit draft_recipe.',
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
 
@@ -239,6 +254,8 @@ async function runActionsTool(
   const parsed = parseProposalArgs(call.args, {
     id: call.callId,
     deletesAllowed: deleteWished(context.message),
+    // Spec 0123, AC-007: appointments are drafts now.
+    allowPlan: false,
   });
   const refusal = slotRefusal(parsed.proposal.actions, context.slots);
   if (refusal) return json(refusal);
@@ -282,12 +299,79 @@ async function runActionsTool(
   });
 }
 
-/** propose_actions, propose_changes, fill_week and make_image: the card and what the model hears. */
+/** Spec 0123, AC-006: nothing of the call was usable; the problems say how each draft fits. */
+const DRAFTS_RESEND =
+  'Nichts gezeigt: kein Kalender-Entwurf war brauchbar. Korrigier die Entwürfe aus problems nach fix und schick alle noch einmal in einem Aufruf, aufgebaut wie example; frag die Person nur, wenn der fix eine Angabe von ihr braucht.';
+
+/** Spec 0123, REQ-003: held back once because a target is not clear yet. */
+const DRAFTS_HOLD =
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (drafts). ambiguous: nimm den gemeinten Namen aus candidates genau so in target.name, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), nimm genau diesen Namen in target.name, ohne activity- oder restaurant-Entwurf; ist wirklich Neues gemeint, schick den Aufruf unverändert noch einmal. Ein Rezept, das es nicht gibt: erst draft_recipe, oder target.kind text. Immer alle Entwürfe in einem Aufruf.';
+
+/** Spec 0123, REQ-004: nothing is saved; the person checks each draft in the app's dialog. */
+const DRAFTS_SHOWN =
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag in einem Satz, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol die Einträge nicht.';
+
+/**
+ * propose_drafts (spec 0123): each draft checked on its own, target, people, cook and Tageszeit
+ * resolved in the chat's household (read as the person) before anything is shown. A draft with
+ * problems is shown all the same; the card keeps only ids the check linked (AC-012).
+ */
+async function runDraftsTool(
+  call: { callId: string; args: string },
+  context: CardContext,
+): Promise<string> {
+  const parsed = parseDrafts(call.args);
+  const problems = parsed.problems.length > 0 ? { problems: parsed.problems } : {};
+  if (parsed.drafts.length === 0)
+    return json({
+      shown: false,
+      entries: 0,
+      ...problems,
+      hint: DRAFTS_RESEND,
+      example: DRAFTS_EXAMPLE,
+    });
+  const kinds = draftTargetKinds(parsed.drafts);
+  const rows =
+    kinds.length > 0
+      ? await context.targets(kinds)
+      : { recipe: [], restaurant: [], activity: [], chore: [] };
+  const resolved = resolveDrafts(parsed.drafts, {
+    rows: { recipe: rows.recipe, restaurant: rows.restaurant, activity: rows.activity },
+    members: context.members,
+    slots: context.slots,
+  });
+  const drafts = draftsFeedback(parsed.drafts, resolved);
+  const held = heldDrafts(resolved, context.accepted);
+  if (held.length > 0) {
+    for (const key of held) context.accepted.add(key);
+    return json({ shown: false, entries: 0, drafts, ...problems, hint: DRAFTS_HOLD });
+  }
+  const shown = context.emit({
+    kind: 'drafts',
+    id: call.callId,
+    ...(parsed.title ? { title: parsed.title } : {}),
+    drafts: linkedDrafts(parsed.drafts, linkedIds(resolved)),
+  });
+  if (!shown)
+    return json({
+      shown: false,
+      entries: 0,
+      drafts,
+      hint: 'Diese App zeigt die Entwürfe nicht: nenne die Termine im Text, die Person trägt sie selbst ein.',
+    });
+  return json({ shown: true, entries: resolved.length, drafts, ...problems, note: DRAFTS_SHOWN });
+}
+
+/**
+ * propose_actions, propose_changes, propose_drafts, fill_week and make_image: the card and what the
+ * model hears.
+ */
 export async function runCardTool(
   call: { name: string; callId: string; args: string },
   context: CardContext,
 ): Promise<string> {
   if (call.name === 'propose_actions') return await runActionsTool(call, context);
+  if (call.name === DRAFTS_TOOL) return await runDraftsTool(call, context);
   if (call.name === 'propose_changes') {
     const parsed = parseChangeProposal(call.args, call.callId);
     if (parsed.invalid)
