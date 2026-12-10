@@ -17,6 +17,13 @@ export function daysAgoLabel(days: number): string {
   return `vor ${days} Tagen`;
 }
 
+/** "heute", "morgen", "in 12 Tagen" for a day `days` ahead (spec 0122, "Geplant"). */
+export function daysAheadLabel(days: number): string {
+  if (days <= 0) return 'heute';
+  if (days === 1) return 'morgen';
+  return `in ${days} Tagen`;
+}
+
 /** Where it takes place, for one line: "Eisstadion Hohenschönhausen" or the address. */
 export function activityPlaceLine(activity: Activity): string | undefined {
   return activity.placeName || activity.address || undefined;

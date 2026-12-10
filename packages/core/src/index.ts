@@ -31,6 +31,7 @@ export * from './chore-reasons';
 export * from './chore-form';
 export * from './ratings';
 export * from './visit-ratings';
+export * from './planned-visits';
 export * from './chore-history';
 export * from './overview';
 export * from './recap';

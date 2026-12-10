@@ -388,6 +388,17 @@ Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3 Besuche“); gespeichert w
 - **Abgrenzung:** Eine _Reservierung_ ist die Uhrzeit an einem Restaurant-Eintrag (Spec 0021), kein
   Besuch und kein Ersatz dafür.
 
+### Geplant
+
+Der Abschnitt über den [Besuchen](#besuch) eines Rezepts, Restaurants oder einer Aktivität mit den
+kommenden Malen im Kalender (Spec 0122): jeder einzelne Eintrag ab morgen und je
+[Serie](#serie) nur ihr nächster Termin ab heute, mit „Serie, <Rhythmus>“. Ein Tipp öffnet den
+Eintrag bzw. Termin im Kalender. Abgeleitet wie die Besuche, nichts wird gespeichert.
+
+- **Im Code:** `plannedVisits` (`PlannedVisit`) in `packages/core`
+- **Nicht verwenden:** Zukünftige Besuche, Termine (für die Liste), Vorschau
+- **Abgrenzung:** _Vorgemerkt_ (Eintrag ohne Tag) gehört nicht dazu.
+
 ### Besuchsbewertung
 
 Die Sterne (0,5 bis 5) einer Person für genau ein Mal: einen Kalendereintrag mit Rezept, Restaurant
