@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 
 import { isAppleTouchBrowser } from './field-autofill';
 import { expectKeyboard } from './keyboard';
+import { finePointer } from './pointer';
 import { focusQuietly } from './sheet-focus';
 
 /**
@@ -190,15 +191,15 @@ export function focusAfterChange(
 }
 
 /**
- * A page whose field takes the cursor as it opens (spec 0117, REQ-012: a new chat of the agent).
- * Opened by a tap that called `openKeyboardNow`, the field takes over its keyboard. On iPhone and
- * iPad without such a tap (an address typed, the browser's way back) it stays without the cursor:
- * iOS opens the keyboard only for a focus within a tap, and a field with a cursor but no keyboard
- * lets Safari push the whole page up when it is tapped. Elsewhere it takes the cursor.
+ * A page whose field takes the cursor as it opens (spec 0117, REQ-012: a new chat of the agent),
+ * only with a mouse or a trackpad (spec 0121). On a phone the keyboard comes only with a tap, so it
+ * rose while the page slid in, the field ran across the screen with both, iOS left the caret where
+ * the field stood mid-slide, and the way back took an open keyboard along; there the field waits
+ * for a tap.
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
 export function focusOnArrival(input: unknown): void {
-  if (typeof document === 'undefined' || handOverKeyboard(input)) return;
-  if (!isAppleTouchBrowser(navigator)) focusQuietly(input);
+  if (typeof document === 'undefined' || !finePointer()) return;
+  focusQuietly(input);
 }

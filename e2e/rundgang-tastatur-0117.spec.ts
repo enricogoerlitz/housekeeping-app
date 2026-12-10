@@ -220,15 +220,6 @@ test('AC-006: a tap on an ingredient in the read view opens its window without t
   await expect(tid(page, 'ingredient-sheet')).toBeHidden();
 });
 
-test('AC-016: "AI Agent" tapped under "Verwalten" brings the keyboard with the tap, the new chat has the cursor', async ({
-  page,
-}) => {
-  await fakeAgent(page);
-  await open(page, '/verwalten');
-  expect(await focusInTap(page, tid(page, 'manage-entry-agent'))).toContain('keyboard');
-  await expect(tid(page, 'agent-input')).toBeFocused();
-});
-
 test('AC-017: an iPhone opening a new chat without a tap (the browser’s Back) leaves the field without the cursor', async ({
   page,
 }) => {

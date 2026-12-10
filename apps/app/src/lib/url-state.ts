@@ -41,7 +41,6 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
-import { useKeyboardForNewChat } from '@/features/ai-agent/new-chat-keyboard';
 import {
   backStackTransition,
   holdPageLeftBack,
@@ -336,7 +335,6 @@ export function useActiveSection(): Origin | undefined {
 export function usePressSection(): (section: Origin) => void {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
-  const keyboardForNewChat = useKeyboardForNewChat();
   const today = useToday();
   return useCallback(
     (section: Origin) => {
@@ -358,10 +356,9 @@ export function usePressSection(): (section: Origin) => void {
         pageTransition({ back: true, from: current.href, to: action.href }) === 'pop'
       )
         leaveToStartPage();
-      keyboardForNewChat(action.href);
       router.navigate(action.href as never);
     },
-    [router, reducedMotion, keyboardForNewChat, today],
+    [router, reducedMotion, today],
   );
 }
 
@@ -429,11 +426,7 @@ export function useOriginBack(
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
   const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack, href } = plan;
-  const keyboardForNewChat = useKeyboardForNewChat();
   const back = useCallback(() => {
-    // Spec 0117, REQ-012: back to a new chat of the agent.
-    const target = historyBack ? opener?.href : href;
-    if (target) keyboardForNewChat(target);
     // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
     backStackTransition();
     if (!historyBack) {
@@ -443,7 +436,7 @@ export function useOriginBack(
       router.navigate(href as never);
     } else if (isWeb) window.history.back();
     else router.back();
-  }, [historyBack, href, router, opener, keyboardForNewChat]);
+  }, [historyBack, href, router]);
   const leave = useCallback(() => {
     // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
     // re-renders the lists below; the stack's own slide lost its frames to that and jumped.

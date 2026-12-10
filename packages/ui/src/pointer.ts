@@ -26,6 +26,9 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = () => media()?.matches ?? false;
 
+/** True while a mouse or a trackpad is the main pointer; outside React (spec 0121). */
+export const finePointer = snapshot;
+
 /** True while a mouse or a trackpad is the main pointer (`hover: hover` and `pointer: fine`). */
 export function useFinePointer(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
