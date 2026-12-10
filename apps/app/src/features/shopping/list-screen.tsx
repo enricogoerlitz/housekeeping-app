@@ -208,6 +208,7 @@ export function ListScreen() {
   const run = useShoppingRun();
   const offline = useOffline();
   const keyboard = useKeyboard();
+  const theme = useTheme();
   const assistant = useAssistant();
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
@@ -416,54 +417,53 @@ export function ListScreen() {
     />
   );
 
-  const header = (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        paddingTop: 8,
-        paddingBottom: 12,
-      }}
-    >
-      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        {/* One list per household (ADR-0012): a fixed title, nothing to switch. */}
-        <Text
-          variant={isPhone ? 'title' : 'display'}
-          heading
-          numberOfLines={1}
-          testID="screen-title"
-        >
-          Einkaufsliste
+  const headlineLine =
+    headline.dishes.length > 0 ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${headline.label}. Gerichte zeigen`}
+        onPress={() => setShowDishes(true)}
+        style={{ minHeight: 24, alignSelf: 'flex-start' }}
+        testID="list-headline-button"
+      >
+        <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
+          {`${headline.label} ›`}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            {headline.dishes.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${headline.label}. Gerichte zeigen`}
-                onPress={() => setShowDishes(true)}
-                style={{ minHeight: 24, alignSelf: 'flex-start' }}
-                testID="list-headline-button"
-              >
-                <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
-                  {`${headline.label} ›`}
-                </Text>
-              </Pressable>
-            ) : (
-              <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
-                {headline.label}
-              </Text>
-            )}
-          </View>
-          {/* Phones: beside the dishes, so "Einkaufsliste" keeps its room (spec 0119, REQ-011). */}
-          {isPhone ? <View style={{ marginVertical: -10, marginRight: -8 }}>{more}</View> : null}
+      </Pressable>
+    ) : (
+      <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
+        {headline.label}
+      </Text>
+    );
+
+  const header = (
+    <View style={{ gap: 6, paddingTop: 8, paddingBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          {/* One list per household (ADR-0012): a fixed title, nothing to switch. */}
+          <Text
+            variant={isPhone ? 'title' : 'display'}
+            heading
+            numberOfLines={1}
+            testID="screen-title"
+          >
+            Einkaufsliste
+          </Text>
+          {isPhone ? null : headlineLine}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {isPhone ? null : more}
+          <StartPageActions />
         </View>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {isPhone ? null : more}
-        <StartPageActions />
-      </View>
+      {/* Phones: "⋯" at the end of the line with the dishes, so "Einkaufsliste" keeps its room
+          (spec 0069, AC-015) without a button row (spec 0119, REQ-011). */}
+      {isPhone ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{headlineLine}</View>
+          <View style={{ marginVertical: -10, marginRight: -8 }}>{more}</View>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -521,7 +521,10 @@ export function ListScreen() {
   // Above "Was fehlt?" at the right; nothing to buy, or typing, and it is not there.
   const fab =
     isPhone && open.length > 0 && !keyboard.open ? (
-      <View pointerEvents="box-none" style={{ alignItems: 'flex-end', paddingBottom: 12 }}>
+      <View
+        pointerEvents="box-none"
+        style={{ alignItems: 'flex-end', paddingBottom: 12, paddingRight: theme.shape.gutter }}
+      >
         <View style={{ width: FAB_SIZE, height: FAB_SIZE }}>
           <Fab
             icon="shopping-basket"

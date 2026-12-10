@@ -5,6 +5,13 @@ datum: 2026-12-10
 
 # 0108 — Einkaufsgang gemeinsam und gespeichert
 
+> **Teilweise ersetzt durch Spec 0119 (10.12.2026, Enricos Korrektur):** „Fertig“ schließt
+> „Einkaufen“ nur; der Einkaufsgang endet mit „Einkauf beenden“ (oben auf der Einkaufsliste, ⋯ in
+> „Einkaufen“), mit Rückfrage. „Fertig“ beendet ihn nur mit, wenn nichts mehr offen und nichts ein
+> andermal ist. Damit gelten nicht mehr wörtlich: REQ-002 („endet nur mit ‚Fertig‘“), AC-008,
+> AC-009 und AC-010 (dort heißt es jetzt „Einkauf beenden“ statt „Fertig“) und Entscheidung 5
+> („Rückgängig“ nach „Fertig“ entfällt).
+
 **Quelle:** Enrico, 10.12.2026: Der Einkaufsgang soll nicht mehr nur auf dem Gerät leben. Fortschritt,
 „Im Wagen“ und „ein andermal“ bleiben beim Verlassen, Neuladen und Gerätewechsel erhalten; es gibt
 **einen** Einkaufsgang je Einkaufsliste (= Haushalt) für alle Mitglieder; er endet nur mit „Fertig“.

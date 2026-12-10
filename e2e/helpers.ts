@@ -123,6 +123,20 @@ export async function chooseTime(page: Page, id: string, time: string | undefine
   if (minute !== '') await tid(page, `${id}-minute`).selectOption(minute);
 }
 
+/**
+ * "+ Aus Kalender …" (spec 0119, REQ-011): a button on wider screens and on an empty list, in ⋯ of
+ * the list on phones.
+ */
+export async function openFromPlan(page: Page): Promise<void> {
+  const button = tid(page, 'list-from-plan');
+  if (await button.isVisible()) {
+    await button.click();
+    return;
+  }
+  await tid(page, 'list-more').click();
+  await tid(page, 'list-more-from-plan').click();
+}
+
 /** The time a time field shows: "19:30", or "" for "–". */
 export async function expectTime(page: Page, id: string, time: string): Promise<void> {
   const [hour = '', minute = ''] = time === '' ? [] : time.split(':');

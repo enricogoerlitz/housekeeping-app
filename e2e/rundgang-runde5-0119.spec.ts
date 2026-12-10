@@ -14,6 +14,7 @@ import {
   only,
   openInHousehold,
   rpc,
+  setNetwork,
   supabaseFetch,
   test,
   tid,
@@ -217,6 +218,45 @@ test('spec 0119 AC-027, AC-028, AC-032, AC-034: "Fertig" ends only when nothing 
   await expect(tid(page, 'pantry-check-sheet')).toBeVisible();
 });
 
+test('spec 0119 AC-005, AC-029: offline, ending only ends the gang; the checked ones stay', async ({
+  page,
+}) => {
+  await emptyList();
+  const ids = await listItems('Runde5 Kaffee', 'Runde5 Tee');
+  await openInHousehold(page, household);
+  await page.goto('/liste');
+  await tid(page, 'start-shopping').click();
+  await expect(tid(page, 'shopping-progress')).toHaveText('0/2', SYNC);
+  await expect.poll(serverRuns, SYNC).toBe(1);
+  await setNetwork(page.context(), false);
+  await tid(page, `sm-item-${ids['Runde5 Kaffee']}-check`).click();
+  await tid(page, 'shopping-close').click();
+  // AC-005: the question says what happens without network.
+  await tid(page, 'list-end-run').click();
+  await expect(tid(page, 'confirm-end-run-message')).toHaveText(
+    'Ohne Netz bleiben die Abgehakten unter „Erledigt“. Der Einkauf endet für alle.',
+  );
+  await tid(page, 'confirm-end-run-confirm').click();
+  await expect(tid(page, 'list-run')).toHaveCount(0);
+  await expect(tid(page, 'done-toggle')).toContainText('Erledigt (1)');
+  // With network the end reaches the server; nothing was cleared.
+  await setNetwork(page.context(), true);
+  await expect.poll(serverRuns, SYNC).toBe(0);
+  await expect(tid(page, 'done-toggle')).toContainText('Erledigt (1)');
+
+  // AC-029: offline, everything checked → "Fertig" ends the gang, nothing is cleared.
+  await tid(page, 'start-shopping').click();
+  await expect(tid(page, 'shopping-progress')).toHaveText('0/1', SYNC);
+  await expect.poll(serverRuns, SYNC).toBe(1);
+  await setNetwork(page.context(), false);
+  await tid(page, `sm-item-${ids['Runde5 Tee']}-check`).click();
+  await tid(page, 'shopping-close').click();
+  await expect(tid(page, 'list-run')).toHaveCount(0);
+  await setNetwork(page.context(), true);
+  await expect.poll(serverRuns, SYNC).toBe(0);
+  await expect(tid(page, 'done-toggle')).toContainText('Erledigt (2)', SYNC);
+});
+
 test('spec 0119 AC-007: a Rhythmus keeps the Notiz on every Termin', async ({ page }) => {
   const id = await planned({
     kind: 'activity',
@@ -310,7 +350,7 @@ test('spec 0119 AC-017, AC-021, AC-022: 10:00 moves to "Vormittag"; nothing jump
     .poll(async () => (await rowOf('meal_plan_entries', id, 'slot_id'))?.slot_id, SYNC)
     .toBe(slotNamed('Vormittag'));
 
-  await until.dispatchEvent('pointerdown');
+  await until.click();
   await expect(until).toHaveValue('11');
   await expect(tid(page, 'entry-time-until-minute')).toHaveValue('00');
   await tid(page, 'entry-done').click();

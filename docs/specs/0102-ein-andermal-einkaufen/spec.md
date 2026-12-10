@@ -10,6 +10,10 @@ datum: 2026-12-07
 > endet nur mit „Fertig“. Damit gelten nicht mehr: das Nicht-Ziel „mit anderen teilen“, AC-003
 > (zweiter Teil: Nadja sieht „Milch“ weiter), AC-008 (Verlassen beendet), Entscheidung 1 und 2 und
 > der Abschnitt „Daten“.
+>
+> **Teilweise ersetzt durch Spec 0119 (10.12.2026):** „Fertig“ schließt nur, beendet wird mit
+> „Einkauf beenden“ und ohne Hinweis mit „Rückgängig“. AC-006 gilt für die Rückfrage von „Einkauf
+> beenden“ („… 4 Posten bleiben“) statt für einen Hinweis nach „Fertig“.
 
 **Quelle:** Enrico, 07.12.2026 („In der Einkaufsansicht → bei den drei Punkten: ‚Ein andermal
 einkaufen‘ – wird nur aus der aktuellen Einkaufssicht genommen, aber nicht von der Liste; also lokal

@@ -576,7 +576,8 @@ AC-050).
 
 Die Ansicht der Einkaufsliste im Laden: sortiert nach der Laufreihenfolge des gewählten Markts,
 optimiert zum Abhaken mit einer Hand. In der Oberfläche „Einkaufen“, auf dem Handy als Vollbild
-mit „Fertig“ (Spec 0005, D5).
+mit „Fertig“ (Spec 0005, D5), das nur schließt (Spec 0119); geöffnet auf dem Handy über den runden
+Knopf mit dem Einkaufssymbol.
 
 - **Im Code:** `ShoppingMode`
 - **Siehe auch:** [Einkaufsgang](#einkaufsgang)
@@ -584,8 +585,9 @@ mit „Fertig“ (Spec 0005, D5).
 ### Einkaufsgang
 
 Der Einkauf eines Haushalts im Laden, gemeinsam für alle Mitglieder: Wer „Einkaufen“ öffnet,
-tritt dem laufenden bei oder startet einen. Verlassen, Neuladen und Gerätewechsel beenden ihn nicht;
-er endet nur mit „Fertig“, für alle (Spec 0108). Höchstens einer je Haushalt. Fortschritt („3/15“)
+tritt dem laufenden bei oder startet einen. Verlassen, Neuladen, Gerätewechsel und „Fertig“ beenden
+ihn nicht; er endet mit „Einkauf beenden“, für alle, oder mit „Fertig“, wenn nichts mehr offen ist
+(Spec 0108, 0119). Höchstens einer je Haushalt. Fortschritt („3/15“)
 und „Im Wagen“ zählen nur, was offen ist oder seit seinem Beginn abgehakt wurde; Erledigtes vom
 letzten Mal zählt nicht (Spec 0025, REQ-013). Was „ein andermal“ ist, bleibt für ihn aus den
 Bereichen und auf der Einkaufsliste und endet mit ihm (Spec 0102, 0108).
