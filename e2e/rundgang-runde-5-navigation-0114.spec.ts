@@ -155,6 +155,35 @@ test('REQ-003, AC-004: a page opened from a notice\'s entry window lies over it,
   await expect(tid(page, 'entry-sheet')).toBeVisible();
 });
 
+test.describe('REQ-007: "Alle Einträge ›" opens the history as a page over it (V-09)', () => {
+  test('AC-009: from the Übersicht, "‹ Übersicht" leads back to the open window', async ({
+    page,
+  }) => {
+    await open(page, '/');
+    const bad = seedIds['chore-bad'];
+    await tid(page, `today-chore-${bad}`).getByText('Bad putzen').click();
+    await expect(tid(page, 'chore-sheet')).toBeVisible();
+    await page.waitForTimeout(400);
+    await tid(page, 'chore-entries').click();
+    await expect(page).toHaveURL(new RegExp(`/aufgabe-verlauf\\?aufgabe=${bad}`));
+    const history = tid(page, 'chore-history-screen');
+    await expect(history).toBeVisible();
+    await expect(history.getByText('Bad putzen').first()).toBeVisible();
+    await expect(page.locator('[data-testid="chore-sheet"]:visible')).toHaveCount(0);
+    await expect(tid(page, 'back')).toContainText('Übersicht');
+    await tid(page, 'back').click();
+    await expect(tid(page, 'today-screen')).toBeVisible();
+    await expect(tid(page, 'chore-sheet')).toBeVisible();
+    await expect(tid(page, 'chore-sheet')).toContainText('Bad putzen');
+  });
+
+  test('AC-010: a chore without entries says so', async ({ page }) => {
+    await open(page, `/aufgabe-verlauf?aufgabe=${seedIds['chore-matratze']}`);
+    await expect(tid(page, 'chore-history-none')).toBeVisible();
+    await expect(tid(page, 'chore-history-none')).toContainText('Noch keine Einträge');
+  });
+});
+
 test.describe('REQ-013: one way out of the editor (R-17)', () => {
   test('AC-017, AC-018: "Abbrechen" left, "Speichern" right, no back; cancelled "‹ Erleben" again', async ({
     page,

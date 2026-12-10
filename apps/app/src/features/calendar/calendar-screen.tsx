@@ -47,10 +47,11 @@ import {
   useFinePointer,
   useTheme,
 } from '@housekeeping/ui';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type HostInstance } from 'react-native';
 
+import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { TripSheet } from '@/features/trips/trip-sheet';
 import { TripWindowHost, useTripWindow } from '@/features/trips/trip-window';
@@ -111,7 +112,6 @@ function defaultSelected(monthStart: ISODate, today: ISODate): ISODate {
  */
 export function CalendarScreen() {
   const data = useCalendarData();
-  const router = useRouter();
   const tripWindow = useTripWindow('kalender');
   const finePointer = useFinePointer();
   const online = useOnlineOnly();
@@ -119,6 +119,7 @@ export function CalendarScreen() {
   const { isPhone, isWide, bp, width } = useBreakpoint();
   const focused = useIsFocused();
   const picks = useSelectionItems();
+  const showChoreEntries = useShowChoreEntries();
   const { today } = data;
   // From 1100 px the calendar fills the window's height (spec 0021, REQ-001).
   const {
@@ -815,18 +816,14 @@ export function CalendarScreen() {
               suspended={!focused}
             />
           ) : null}
-          {openChore && focused ? (
+          {openChore ? (
             <ChoreSheet
               key={openChore.id}
               chore={openChore}
               onClose={() => setOpenChore(undefined)}
-              // „Alle Einträge ›“: the history of „Haushalt“ filtered by the chore (spec 0026, AC-025).
-              onShowEntries={() =>
-                router.navigate({
-                  pathname: '/haushalt',
-                  params: { ansicht: 'verlauf', 'nur-aufgabe': openChore.id },
-                })
-              }
+              // Spec 0114, REQ-007 (V-09): the chore's history as a page over the calendar.
+              onShowEntries={() => showChoreEntries(openChore.id)}
+              suspended={!focused}
             />
           ) : null}
           {pantryCheck && focused ? (

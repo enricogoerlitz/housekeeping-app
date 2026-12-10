@@ -26,6 +26,7 @@ import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -109,8 +110,8 @@ export function NoticeBell() {
 
 /** The window of a notice's entry or chore, where it has one of its own. */
 function TargetSheet(props: { target: NotificationTarget; onClose: () => void }) {
-  const router = useRouter();
   const chores = useChores();
+  const showEntries = useShowChoreEntries();
   // Spec 0114, REQ-003 (R-04): like the calendar's, the window stays open under a page opened from
   // it, hidden while that page is on top (spec 0106, REQ-002).
   const focused = useIsFocused();
@@ -131,13 +132,9 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
     <ChoreSheet
       chore={chore}
       onClose={props.onClose}
-      onShowEntries={() => {
-        props.onClose();
-        router.navigate({
-          pathname: '/haushalt',
-          params: { ansicht: 'verlauf', 'nur-aufgabe': chore.id },
-        });
-      }}
+      // Spec 0114, REQ-007 (V-09): the chore's history as a page over the one the bell is on.
+      onShowEntries={() => showEntries(chore.id)}
+      suspended={!focused}
     />
   );
 }

@@ -140,6 +140,7 @@ export default function TabsLayout() {
             <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten' }} />
             <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent' }} />
             <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder' }} />
+            <Tabs.Screen name="aufgabe-verlauf" options={{ title: 'Verlauf' }} />
             <Tabs.Screen name="feedback" options={{ title: 'Feedback' }} />
             <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
           </Tabs>
