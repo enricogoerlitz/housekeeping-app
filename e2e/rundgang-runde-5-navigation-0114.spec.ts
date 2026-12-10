@@ -141,3 +141,33 @@ test.describe('REQ-013: one way out of the editor (R-17)', () => {
     await expect(tid(page, 'back-label')).toHaveText('Erleben');
   });
 });
+
+test('REQ-014, AC-019, AC-020: leafing "Wie war\'s?" keeps the card\'s height and ‹ › in their places (V-30)', async ({
+  page,
+}) => {
+  await open(page, '/');
+  const next = tid(page, 'today-recap-next');
+  const previous = tid(page, 'today-recap-previous');
+  const card = tid(page, 'today-recap');
+  await next.scrollIntoViewIfNeeded();
+  // From the first card with "Passt so" (the taller kind) on: at the end of the page a shorter
+  // card pulled everything above it down (iPhone, review 4).
+  for (let tap = 0; tap < 5 && !(await card.getByText('Passt so').isVisible()); tap += 1)
+    await next.click();
+  const at = async () => {
+    const [n, p, c] = await Promise.all([
+      next.boundingBox(),
+      previous.boundingBox(),
+      card.boundingBox(),
+    ]);
+    return [n?.x, n?.y, p?.x, p?.y, c?.height].map((value) => Math.round(value ?? 0)).join(',');
+  };
+  const places = new Set([await at()]);
+  for (let tap = 0; tap < 10; tap += 1) {
+    await next.click();
+    await page.waitForTimeout(250);
+    places.add(await at());
+  }
+  await expect(tid(page, 'today-recap-position')).toHaveText(/^1\d von /);
+  expect([...places]).toEqual([...places].slice(0, 1));
+});
