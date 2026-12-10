@@ -83,6 +83,7 @@ import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { PlannedWindowPageProvider } from '@/features/shell/visits';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useSettings } from '@/lib/settings';
@@ -159,10 +160,13 @@ export function RecipesScreen() {
   // swipe has none.
   const preview = useTabPreview();
   return (
-    <View style={{ flex: 1 }}>
-      <ErlebenView />
-      {preview ? null : <SelectionFab page="rezepte" />}
-    </View>
+    // Spec 0125: a "Geplant" row beside the list opens its window in the address of "Erleben".
+    <PlannedWindowPageProvider value="rezepte">
+      <View style={{ flex: 1 }}>
+        <ErlebenView />
+        {preview ? null : <SelectionFab page="rezepte" />}
+      </View>
+    </PlannedWindowPageProvider>
   );
 }
 

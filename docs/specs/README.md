@@ -129,6 +129,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0120](0120-vorschau-fixes/spec.md)                         | Vorschau-Fixes: Einkaufen und Sterne                                   | umgesetzt   |
 | [0121](0121-agent-fokus/spec.md)                            | AI Agent: kein Fokus beim Hineinnavigieren am Handy                    | umgesetzt   |
 | [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
+| [0125](0125-geplant-als-fenster/spec.md)                    | Geplant: der Kalendereintrag als Fenster über der Seite                | umgesetzt   |
+| [0126](0126-serie-bearbeiten-wie-eintrag/spec.md)           | „Serie bearbeiten“ sieht aus wie das Fenster eines Eintrags            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
