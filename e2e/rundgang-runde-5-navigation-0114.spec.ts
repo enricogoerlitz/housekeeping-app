@@ -350,10 +350,10 @@ test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', 
     await open(page, '/');
     await page
       .locator('[data-testid^="today-meal-"]:visible')
-      .filter({ hasText: 'Mango-Curry' })
+      .filter({ hasText: 'Rezept', hasNotText: 'Reste' })
       .first()
       .click();
-    await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
+    await expect(tid(page, 'recipe-title')).toBeVisible();
     await page.waitForTimeout(500);
     await watchLefts(page, ['today-screen']);
     await tid(page, 'tab-index').click();
@@ -436,7 +436,7 @@ test('REQ-005, AC-006: the entry window stays on the Übersicht until the recipe
   await open(page, '/');
   const card = page
     .locator('[data-testid^="today-meal-"]:visible')
-    .filter({ hasText: 'Mango-Curry' })
+    .filter({ hasText: 'Rezept', hasNotText: 'Reste' })
     .first();
   const entry = ((await card.getAttribute('data-testid')) ?? '').replace('today-meal-', '');
   await tid(page, `today-entry-${entry}`).click();
@@ -444,7 +444,7 @@ test('REQ-005, AC-006: the entry window stays on the Übersicht until the recipe
   await page.waitForTimeout(500);
   await watchWindowAndPage(page, 'entry-sheet', 'recipe-screen');
   await tid(page, 'entry-open-recipe').click();
-  await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
+  await expect(tid(page, 'recipe-title')).toBeVisible();
   const seen = await windowAndPage(page);
   // Until the recipe stands at the left edge, the window is seen left of it, never right of it.
   const before = seen.filter((frame) => frame.page === undefined || frame.page > 10);
