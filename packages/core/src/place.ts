@@ -1,4 +1,8 @@
+import { periodContains, periodStart } from './calendar';
+import type { ISODate } from './types';
 import {
+  calendarFromParams,
+  readPageParams,
   SECTION_START,
   sectionOfOrigin,
   sectionOfPath,
@@ -86,15 +90,29 @@ export function sectionHref(state: PlaceState, section: Origin): string {
 }
 
 /** What a tap on a section in the tab bar or the sidebar does (spec 0057, REQ-002). */
-export type TabPress = { kind: 'top' } | { kind: 'open'; href: string };
+export type TabPress = { kind: 'top' } | { kind: 'today' } | { kind: 'open'; href: string };
 
 /**
  * A tap on `section`: on its start page as last left (no window, no detail) the page scrolls to
- * the top; anywhere else the start page opens as last left (REQ-005).
+ * the top; anywhere else the start page opens as last left (REQ-005). The calendar away from the
+ * period of `today` goes to it instead, in week, month and year (spec 0114, REQ-015).
  */
-export function tabPressAction(state: PlaceState, section: Origin): TabPress {
+export function tabPressAction(state: PlaceState, section: Origin, today?: ISODate): TabPress {
   const href = sectionHref(state, section);
-  return state.current?.href === href ? { kind: 'top' } : { kind: 'open', href };
+  if (state.current?.href !== href) return { kind: 'open', href };
+  if (section === 'kalender' && today !== undefined && !calendarShowsToday(href, today))
+    return { kind: 'today' };
+  return { kind: 'top' };
+}
+
+function calendarShowsToday(href: string, today: ISODate): boolean {
+  const raw: Record<string, string> = {};
+  for (const pair of (href.split('?')[1] ?? '').split('&')) {
+    const [name = '', value = ''] = pair.split('=');
+    if (name !== '') raw[decodeURIComponent(name)] = decodeURIComponent(value);
+  }
+  const { view, day } = calendarFromParams(readPageParams('kalender', raw).values, today);
+  return periodContains(view, periodStart(view, day), today);
 }
 
 /**

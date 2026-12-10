@@ -41,6 +41,7 @@ function loadStackTransition() {
       markPageLeaving: () => undefined,
       nextEdgeSwipe: (state) => state,
       slidePageCopyOut: () => false,
+      slidePageIn: () => undefined,
       systemSwipeNavigation: () => false,
     },
     'expo-router/js-stack': {
@@ -96,13 +97,16 @@ function slideRange(options) {
   return move.outputRange;
 }
 
-test('AC-001, AC-004: a page above the tab bar slides in, the page left moves a third', () => {
+test('AC-001, AC-004, spec 0114 AC-012: a page above the tab bar slides in by frames, not by the tabs', () => {
   const { followTabs, phoneTabOptions } = loadStackTransition();
   followTabs('index', '/');
   const shown = followTabs('verwalten', '/verwalten');
   assert.equal(shown.kind, 'push');
-  assert.deepEqual(slideRange(phoneTabOptions(false, 'verwalten', shown)), ['100%', '0%', '100%']);
-  assert.deepEqual(slideRange(phoneTabOptions(false, 'index', shown)), ['-30%', '0%', '-30%']);
+  // The page and the page left move in their own layers (page-exit.ts, `slidePageIn`); the tabs
+  // change at once and both stay drawn.
+  assert.equal(phoneTabOptions(false, 'verwalten', shown).transitionSpec.config.duration, 0);
+  assert.equal(slideRange(phoneTabOptions(false, 'verwalten', shown)), undefined);
+  assert.equal(slideRange(phoneTabOptions(false, 'index', shown)), undefined);
   // A tab outside the change rests unseen.
   assert.equal(slideRange(phoneTabOptions(false, 'kalender', shown)), undefined);
 });

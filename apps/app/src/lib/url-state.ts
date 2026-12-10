@@ -5,6 +5,7 @@ import {
   openerOf,
   originBackPlan,
   originFor as originForPlace,
+  pageTransition,
   pageParamsBefore,
   pageQuery,
   placeAfter,
@@ -17,6 +18,7 @@ import {
   type PlaceState,
   type WindowEntry,
 } from '@housekeeping/core';
+import { useToday } from '@housekeeping/api';
 import {
   Redirect,
   useGlobalSearchParams,
@@ -33,13 +35,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
 import { useKeyboardForNewChat } from '@/features/ai-agent/new-chat-keyboard';
-import { backStackTransition, holdPageLeftBack } from '@/features/shell/stack-transition';
+import {
+  backStackTransition,
+  holdPageLeftBack,
+  leaveToStartPage,
+} from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -330,17 +337,53 @@ export function usePressSection(): (section: Origin) => void {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const keyboardForNewChat = useKeyboardForNewChat();
+  const today = useToday();
   return useCallback(
     (section: Origin) => {
-      const action = tabPressAction(place, section);
-      if (action.kind === 'top') scrollShownToTop(!reducedMotion);
-      else {
-        keyboardForNewChat(action.href);
-        router.navigate(action.href as never);
+      const action = tabPressAction(place, section, today);
+      // Spec 0114, REQ-015: in the calendar away from today, its "Heute".
+      if (action.kind === 'today' && calendarToToday) {
+        calendarToToday();
+        return;
       }
+      if (action.kind !== 'open') {
+        scrollShownToTop(!reducedMotion);
+        return;
+      }
+      // Spec 0114, REQ-010 (R-18): the active tab again, on a page above its start page: back to it
+      // like "Zurück", the page sliding out to the right.
+      const current = place.current;
+      if (
+        current?.section === section &&
+        pageTransition({ back: true, from: current.href, to: action.href }) === 'pop'
+      )
+        leaveToStartPage();
+      keyboardForNewChat(action.href);
+      router.navigate(action.href as never);
     },
-    [router, reducedMotion, keyboardForNewChat],
+    [router, reducedMotion, keyboardForNewChat, today],
   );
+}
+
+let calendarToToday: (() => void) | undefined;
+
+/**
+ * The calendar's "Heute" for the tab bar while the calendar is shown (spec 0114, REQ-015): a tap
+ * on "Kalender" there, away from today's period, goes to it the same way.
+ */
+export function useCalendarTabToday(toToday: () => void, shown: boolean): void {
+  const latest = useRef(toToday);
+  useEffect(() => {
+    latest.current = toToday;
+  });
+  useEffect(() => {
+    if (!shown) return undefined;
+    const own = () => latest.current();
+    calendarToToday = own;
+    return () => {
+      if (calendarToToday === own) calendarToToday = undefined;
+    };
+  }, [shown]);
 }
 
 /**
@@ -356,6 +399,11 @@ export interface OriginBack {
   /** "‹ Übersicht": the name of the origin. */
   label: string;
   back: () => void;
+  /**
+   * Like `back`, after the page's content was deleted (spec 0114, REQ-001): where `back` would add
+   * an entry, the page's own entry is replaced, so the browser's Back never shows it again.
+   */
+  leave: () => void;
 }
 
 /**
@@ -396,7 +444,15 @@ export function useOriginBack(
     } else if (isWeb) window.history.back();
     else router.back();
   }, [historyBack, href, router, opener, keyboardForNewChat]);
-  return { section: plan.section, label: plan.label, back };
+  const leave = useCallback(() => {
+    // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
+    // re-renders the lists below; the stack's own slide lost its frames to that and jumped.
+    leaveToStartPage();
+    if (!historyBack) router.replace(href as never);
+    else if (isWeb) window.history.back();
+    else router.back();
+  }, [historyBack, href, router]);
+  return { section: plan.section, label: plan.label, back, leave };
 }
 
 /**

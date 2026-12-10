@@ -22,6 +22,8 @@ export interface RecipeFrameProps {
   /** Without one, the bar shows the back arrow alone. */
   backLabel?: string;
   right?: ReactNode;
+  /** In place of "Zurück" on the page (the editor's "Abbrechen", spec 0114, REQ-013). */
+  leading?: ReactNode;
   /** Left of `right`; on phones they make room for the small title of the bar. */
   rightAtTop?: ReactNode;
   /** The page's swipe through the list it was opened from (spec 0034, REQ-008). */
@@ -75,6 +77,7 @@ export function RecipeFrame(props: RecipeFrameProps) {
           titleOnScroll
           backLabel={props.backLabel}
           onBack={props.onBack}
+          leading={props.leading}
           right={props.right}
           rightAtTop={props.rightAtTop}
           testID="recipe-bar-title"

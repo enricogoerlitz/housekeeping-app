@@ -31,6 +31,7 @@ import {
   ARRIVE,
   Badge,
   Button,
+  handOverWindow,
   IconButton,
   List,
   ListRow,
@@ -139,6 +140,9 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const [place, setPlace] = useState<{ touched?: string; shown?: string; index: number }>({
     index: 0,
   });
+  // Spec 0114, REQ-014 (V-30): the card keeps the height of the tallest one shown so far, so
+  // leafing never pulls the page (and ‹ › with it) when a shorter card follows at its end.
+  const [tallest, setTallest] = useState(0);
 
   const items = recapItems({
     entries,
@@ -286,7 +290,15 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
       >
         <List>
           {/* One entry at a time: the next fades in at its place, the old one does not linger. */}
-          <Animated.View key={id} entering={ARRIVE}>
+          <Animated.View
+            key={id}
+            entering={ARRIVE}
+            style={{ minHeight: tallest }}
+            onLayout={(event) => {
+              const { height } = event.nativeEvent.layout;
+              if (height > tallest) setTallest(height);
+            }}
+          >
             <RecapRow
               item={item}
               today={props.today}
@@ -319,6 +331,8 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
             onSave={(stars, comment) => saveOpened(opened, stars, comment)}
             onClose={() => setOpened(undefined)}
             onOpenEntry={() => {
+              // Spec 0114, REQ-008 (V-29): the entry's window grows out of this one.
+              if (opened.kind !== 'trip') handOverWindow();
               setOpened(undefined);
               openEntry(opened);
             }}

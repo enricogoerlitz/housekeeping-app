@@ -10,7 +10,11 @@ import type { PageEditor } from './use-page-editor';
  * pen (AC-001), greyed out offline with the hint (AC-007); in the edit mode "Abbrechen" and
  * "Speichern" (AC-003, AC-005).
  */
-export function EditControls(props: { editor: PageEditor }) {
+export function EditControls(props: {
+  editor: PageEditor;
+  /** Only one of the edit mode's buttons, for a bar that puts them apart (spec 0114, REQ-013). */
+  only?: 'cancel' | 'save';
+}) {
   const { editor } = props;
   const online = useOnlineOnly();
   if (!editor.draft) {
@@ -26,25 +30,33 @@ export function EditControls(props: { editor: PageEditor }) {
       />
     );
   }
+  const cancel = (
+    <Button
+      label="Abbrechen"
+      variant="ghost"
+      size="sm"
+      disabled={editor.saving}
+      onPress={editor.cancel}
+      testID="recipe-edit-cancel"
+    />
+  );
+  const save = (
+    <Button
+      label={editor.saving ? 'Speichert …' : 'Speichern'}
+      icon="check"
+      size="sm"
+      disabled={editor.saving || online.disabled}
+      hint={online.hint}
+      onPress={editor.save}
+      testID="recipe-edit-save"
+    />
+  );
+  if (props.only === 'cancel') return cancel;
+  if (props.only === 'save') return save;
   return (
     <Row gap={8}>
-      <Button
-        label="Abbrechen"
-        variant="ghost"
-        size="sm"
-        disabled={editor.saving}
-        onPress={editor.cancel}
-        testID="recipe-edit-cancel"
-      />
-      <Button
-        label={editor.saving ? 'Speichert …' : 'Speichern'}
-        icon="check"
-        size="sm"
-        disabled={editor.saving || online.disabled}
-        hint={online.hint}
-        onPress={editor.save}
-        testID="recipe-edit-save"
-      />
+      {cancel}
+      {save}
     </Row>
   );
 }

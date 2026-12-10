@@ -1111,6 +1111,11 @@ export interface ScreenHeaderProps {
   rightAtTop?: ReactNode;
   /** Shows a back arrow on the left. */
   onBack?: () => void;
+  /**
+   * In place of "Zurück" in a bar with `titleOnScroll`, e.g. the editor's "Abbrechen": one way out
+   * (spec 0114, REQ-013).
+   */
+  leading?: ReactNode;
   /** Names where "Zurück" leads, e.g. "Kalender": shown as "‹ Kalender" above the title. */
   backLabel?: string;
   /**
@@ -1438,18 +1443,24 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
         style={{ flexDirection: 'row', alignItems: 'center', gap: TITLE_BAR_GAP, minHeight: 44 }}
       >
         <View>
-          {props.onBack ? (
-            props.backLabel ? (
-              // BackLink aligns itself to the start; the wrapper centres it in the row.
-              <View>
-                <BackLink label={props.backLabel} onPress={props.onBack} />
-              </View>
-            ) : (
-              <View style={{ marginLeft: -8 }}>
-                <IconButton icon="arrow-left" label="Zurück" onPress={props.onBack} testID="back" />
-              </View>
-            )
-          ) : null}
+          {props.leading ??
+            (props.onBack ? (
+              props.backLabel ? (
+                // BackLink aligns itself to the start; the wrapper centres it in the row.
+                <View>
+                  <BackLink label={props.backLabel} onPress={props.onBack} />
+                </View>
+              ) : (
+                <View style={{ marginLeft: -8 }}>
+                  <IconButton
+                    icon="arrow-left"
+                    label="Zurück"
+                    onPress={props.onBack}
+                    testID="back"
+                  />
+                </View>
+              )
+            ) : null)}
         </View>
         {fading ?? title ?? <View key="spacer" style={{ flex: 1 }} />}
         <View>

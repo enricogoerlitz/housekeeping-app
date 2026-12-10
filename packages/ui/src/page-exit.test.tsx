@@ -10,6 +10,7 @@ import {
   markPageLeaving,
   pageRestoring,
   slidePageCopyOut,
+  slidePageIn,
 } from './page-exit';
 
 const copies = () => document.body.querySelectorAll('[data-page-exit]');
@@ -171,5 +172,49 @@ describe('the page left under a page sliding in (spec 0088, decision 4)', () => 
     expect(leavingPage()).toBe(scene);
     vi.advanceTimersByTime(500);
     expect(leavingPage()).toBeUndefined();
+  });
+});
+
+describe('a page of another section slides in by frames (spec 0114, REQ-009, R-08)', () => {
+  beforeEach(() => {
+    glides.length = 0;
+    heldAnimations.on = false;
+    heldAnimations.pending.length = 0;
+  });
+  afterEach(() => {
+    finishAnimations();
+    heldAnimations.on = false;
+    document.body.innerHTML = '';
+  });
+
+  function scenes(): { page: HTMLElement; under: HTMLElement } {
+    document.body.innerHTML = `<div id="page"></div><div id="under"></div>`;
+    const page = document.getElementById('page');
+    const under = document.getElementById('under');
+    if (!page || !under) throw new Error('scenes missing');
+    return { page, under };
+  }
+
+  it('AC-012: starts at the right edge before the first picture, then glides in by frames', () => {
+    const { page, under } = scenes();
+    heldAnimations.on = true;
+    slidePageIn({ page, under, reducedMotion: false });
+    expect(glides).toEqual([{ duration: 300 }]);
+    expect(page.style.transform).toBe('translateX(0%)');
+    expect(under.style.transform).toBe('translateX(-30%)');
+    finishAnimations();
+    expect(page.style.transform).toBe('');
+    expect(under.style.transform).toBe('');
+  });
+
+  it('with reduced motion it fades in over the page left, which stays', () => {
+    const { page, under } = scenes();
+    heldAnimations.on = true;
+    slidePageIn({ page, under, reducedMotion: true });
+    expect(glides).toEqual([{ duration: 200 }]);
+    expect(page.style.opacity).toBe('1');
+    expect(under.style.transform).toBe('');
+    finishAnimations();
+    expect(page.style.opacity).toBe('');
   });
 });

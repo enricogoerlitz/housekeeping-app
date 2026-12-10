@@ -337,6 +337,12 @@ export const PAGE_PARAMS = {
     fenster: one(oneOf(['umbenennen'])),
     von: Von,
   },
+  // Spec 0114, REQ-007: the history of one chore as a page over the one its window was open on.
+  'aufgabe-verlauf': {
+    aufgabe: one(Uuid),
+    verlauf: one(Uuid),
+    von: Von,
+  },
   feedback: {
     filter: one(oneOf(['neu', 'angenommen', 'abgelehnt', 'erledigt'])),
     feedback: one(Uuid),

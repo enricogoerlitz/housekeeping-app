@@ -8,6 +8,7 @@ import {
   nextEdgeSwipe,
   PHONE_MAX_WIDTH,
   slidePageCopyOut,
+  slidePageIn,
   systemSwipeNavigation,
 } from '@housekeeping/ui';
 import { CardStyleInterpolators, type StackNavigationOptions } from 'expo-router/js-stack';
@@ -165,13 +166,52 @@ export function holdPageLeftBack(): void {
   holdPageCopy(document);
 }
 
-/** After the router showed the next page: the copy slides out for a way back between tabs. */
-export function settlePageLeftBack(shown: TabMove, reducedMotion: boolean): void {
+let toStartPage = false;
+
+/**
+ * Spec 0114, REQ-010 (R-18): the active tab tapped again on a page above its start page leads back
+ * like "Zurück": the page slides out to the right over the start page, as on iOS, whether that page
+ * is the tab's own (its stack changes at once under the copy) or one of another section.
+ */
+export function leaveToStartPage(): void {
+  backStackTransition();
+  skipStackTransition();
+  holdPageLeftBack();
+  toStartPage = true;
+}
+
+/**
+ * The layer of a tab's page: the box with its background that is drawn above or below the others
+ * (the tabs' common parent holds every tab's layer).
+ */
+function tabLayer(name: string | undefined): HTMLElement | null {
+  if (name === undefined || typeof document === 'undefined') return null;
+  let node: HTMLElement | null = document.querySelector(`[data-testid="scene-${name}"]`);
+  while (node?.parentElement) {
+    if (node.parentElement.querySelectorAll('[data-testid^="scene-"]').length > 1) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * After the router showed the next page (`fresh`: the move to it is new). A page of another
+ * section or outside the tab bar slides in by frames (spec 0114, REQ-009, R-08); a way back lets the copy of the
+ * page left slide out; on any other change of the address the copy goes before it is drawn
+ * (decision 2).
+ */
+export function settleTabMove(shown: TabMove, fresh: boolean, reducedMotion: boolean): void {
+  if (fresh && shown.kind === 'push') {
+    const page = tabLayer(shown.to);
+    if (page) slidePageIn({ page, under: tabLayer(shown.from), reducedMotion });
+  }
+  const slide = (fresh && shown.kind === 'pop') || toStartPage;
+  toStartPage = false;
   const under =
     typeof document === 'undefined'
       ? null
       : document.querySelector(`[data-testid="scene-${shown.to}"]`);
-  if (shown.kind === 'pop' && slidePageCopyOut({ reducedMotion, under })) return;
+  if (slide && slidePageCopyOut({ reducedMotion, under })) return;
   dropPageCopy();
 }
 
@@ -197,62 +237,24 @@ const forStill: TabInterpolator = ({ current }) => ({
 });
 /** The tab shown, as it is. */
 const forShown: TabInterpolator = () => ({ sceneStyle: {} });
-/** The page shown slides in from the right over the page left (REQ-001, REQ-002). */
-const forSlideIn: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    transform: [
-      {
-        translateX: current.progress.interpolate({
-          inputRange: [-1, 0, 1],
-          outputRange: ['100%', '0%', '100%'],
-        }),
-      },
-    ],
-  },
-});
-/** With reduced motion it fades in over the page left, which stays (REQ-003, AC-009). */
-const forFadeIn: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
-  },
-});
-/**
- * The page left under a page sliding in moves a third to the left, like iOS (REQ-002, U-26), and
- * is drawn until the motion ends.
- */
-const forParallaxOut: TabInterpolator = ({ current }) => ({
-  sceneStyle: {
-    opacity: current.progress.interpolate(HIDDEN_AT_REST),
-    transform: [
-      {
-        translateX: current.progress.interpolate({
-          inputRange: [-1, 0, 1],
-          outputRange: ['-30%', '0%', '-30%'],
-        }),
-      },
-    ],
-  },
-});
 /** The interpolator of the tab `name` in the move `shown` (spec 0088). */
-function tabInterpolator(name: string, shown: TabMove, reducedMotion: boolean): TabInterpolator {
-  if (name === shown.to) {
-    if (shown.kind === 'push') return reducedMotion ? forFadeIn : forSlideIn;
-    // A cut, or a way back (the copy of the page left moves it, `settlePageLeftBack`): drawn from
-    // the first frame. Hidden at its resting place there, the first frame of Safari's Back was
-    // empty: the tab left had already gone (spec 0088, AC-025, N-20).
-    return forShown;
-  }
-  if (name === shown.from && shown.kind === 'push')
-    return reducedMotion ? forStill : forParallaxOut;
+function tabInterpolator(name: string, shown: TabMove): TabInterpolator {
+  // The tab shown is drawn from the first frame: hidden at its resting place there, the first
+  // frame of Safari's Back was empty, the tab left having gone (spec 0088, AC-025, N-20). It and
+  // the tab left under it move by frames in the page's own layers (`settleTabMove`, spec 0114, REQ-009), and
+  // the tab left stays drawn under it until the next change.
+  if (name === shown.to) return forShown;
+  if (name === shown.from && shown.kind === 'push') return forShown;
   return forStill;
 }
 
 /** The options of the tab `name` on a phone on the web, in the move `shown`. */
 export function phoneTabOptions(reducedMotion: boolean, name: string, shown: TabMove): TabOptions {
-  const spec = decidedLate(reducedMotion ? FADE : SLIDE, false);
+  // A page sliding in moves by frames itself (`settleTabMove`): the tabs only change at once.
+  const spec = shown.kind === 'push' ? INSTANT : decidedLate(reducedMotion ? FADE : SLIDE, false);
   return {
     transitionSpec: spec as TabOptions['transitionSpec'],
-    sceneStyleInterpolator: tabInterpolator(name, shown, reducedMotion),
+    sceneStyleInterpolator: tabInterpolator(name, shown),
   };
 }
 
