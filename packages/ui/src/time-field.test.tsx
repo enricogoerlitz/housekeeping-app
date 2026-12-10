@@ -167,15 +167,26 @@ describe('TimeField with "bis" (spec 0096, REQ-001, REQ-002)', () => {
 
   it('spec 0119 AC-022: touching the empty hour of "bis" sets it an hour after the time', () => {
     const { onUntil, onChange } = renderRange(undefined);
-    fireEvent.pointerDown(screen.getByTestId('time-until-hour'));
+    const hour = screen.getByTestId('time-until-hour');
+    fireEvent.pointerDown(hour);
+    fireEvent.focus(hour);
     expect(onUntil).toHaveBeenCalledWith('11:00');
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('spec 0119: tabbing onto the empty hour of "bis" does not preset it', () => {
+    const { onUntil } = renderRange(undefined);
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    fireEvent.focus(screen.getByTestId('time-until-hour'));
+    expect(onUntil).not.toHaveBeenCalled();
+  });
+
   it('spec 0119: a "bis" already set or the hour of the time are not preset when touched', () => {
     const { onUntil, onChange } = renderRange('12:00');
-    fireEvent.pointerDown(screen.getByTestId('time-until-hour'));
-    fireEvent.pointerDown(screen.getByTestId('time-hour'));
+    for (const testID of ['time-until-hour', 'time-hour']) {
+      fireEvent.pointerDown(screen.getByTestId(testID));
+      fireEvent.focus(screen.getByTestId(testID));
+    }
     expect(onUntil).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
   });

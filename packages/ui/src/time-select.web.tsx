@@ -7,6 +7,15 @@ import type { CSSProperties } from 'react';
 import { useTheme } from './theme-context';
 import type { TimeSelectProps } from './time-select-props';
 
+// Whether the last input was a key rather than a tap or click, so a focus by Tab does not count as
+// opening. iOS does not reliably send pointerdown before a select's focus, so the keyboard is the
+// signal.
+let keyboardFocus = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', () => (keyboardFocus = true), true);
+  document.addEventListener('pointerdown', () => (keyboardFocus = false), true);
+}
+
 /** @public Metro resolves the import of the native twin to this file on the web. */
 export function TimeSelect(props: TimeSelectProps) {
   const theme = useTheme();
@@ -34,8 +43,11 @@ export function TimeSelect(props: TimeSelectProps) {
       value={props.value}
       disabled={props.disabled}
       onChange={(event) => props.onChange(event.target.value)}
-      // Before the iPhone's wheel opens, so it opens at the value set here.
-      onPointerDown={props.onOpen}
+      // On focus, not on pointerdown: a change there keeps iOS from opening its wheel on the first
+      // tap, while on focus the wheel opens at the value set here. Tabbing past leaves it as it is.
+      onFocus={() => {
+        if (!keyboardFocus) props.onOpen?.();
+      }}
       data-testid={props.testID}
       style={style}
     >
