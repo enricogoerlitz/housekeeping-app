@@ -60,7 +60,7 @@ async function recordTops(page: Page, selector: string, text = '') {
         const node = [...document.querySelectorAll(sel)].find(
           (element) =>
             !element.closest('[inert]') &&
-            (element.textContent ?? '').includes(words as string) &&
+            (element.textContent ?? '').includes(words) &&
             !!element.closest('[data-testid^="tab-swipe-preview"]') === beside,
         );
         return node ? node.getBoundingClientRect().top : null;
@@ -71,7 +71,7 @@ async function recordTops(page: Page, selector: string, text = '') {
       };
       requestAnimationFrame(loop);
     },
-    [selector, text],
+    [selector, text] as const,
   );
   return () =>
     page.evaluate(() => {

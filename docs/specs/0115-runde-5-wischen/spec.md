@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-10
 ---
 
@@ -132,17 +132,41 @@ liegt nur im Speicher der laufenden App.
 
 ## Umsetzung
 
-- [ ] 1. R-01: Aufhellen bei jedem Tabwechsel (AC-001, AC-002)
-- [ ] 2. R-05: keine klebenden Köpfe neben dem Raster (AC-003, AC-004)
-- [ ] 3. R-06: Jahr als ein Wischbereich, Nachbar mit Reisen, nur seitlich abgeschnitten (AC-005–AC-007)
-- [ ] 4. R-15: Platz für „Heute ›“ (AC-008)
-- [ ] 5. V-10: `restoreKey` für `Screen`, „Anstehend“ (AC-009, AC-010)
-- [ ] 6. V-23: Avatare in der Vorschau prüfen (AC-011)
-- [ ] 7. V-24: Wochentagszeile über dem Wischbereich (AC-012)
-- [ ] 8. V-25: Scrollziel Tagesblock (AC-013, AC-014)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, e2e
+- [x] 1. R-01: Aufhellen bei jedem Tabwechsel (AC-001, AC-002)
+- [x] 2. R-05: keine klebenden Köpfe neben dem Raster (AC-003, AC-004)
+- [x] 3. R-06: Jahr als ein Wischbereich, Nachbar mit Reisen, nur seitlich abgeschnitten (AC-005–AC-007)
+- [x] 4. R-15: Platz für „Heute ›“ (AC-008)
+- [x] 5. V-10: `restoreKey` für `Screen`, „Anstehend“ (AC-009, AC-010)
+- [x] 6. V-23: Avatare in der Vorschau prüfen (AC-011)
+- [x] 7. V-24: Wochentagszeile über dem Wischbereich (AC-012)
+- [x] 8. V-25: Scrollziel Tagesblock (AC-013, AC-014)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, e2e
       `rundgang-wischen-runde5-0115` gegen den eigenen Server, Simulator vorher/nachher
 
 ## Nachweis
 
-(folgt)
+Gebaut am 10.12.2026 auf `feat/0115-runde-5-wischen`, geprüft gegen den eigenen Dev-Server (Port
+8122, gemeinsame lokale Datenbank, nichts geschrieben) und im iPhone-Simulator (iPhone 18 Pro,
+iOS 27.2, Safari). Belege unter `tmp/0115/` (nicht eingecheckt).
+
+- Unit rot zuerst: `tab-swipe-area.test.tsx` AC-001/AC-002 rot (Deckkraft 0,35 statt 1), AC-005
+  rot (`overflow-y: clip`); `shell.test.tsx` „Screen restoreKey“ AC-009 rot (2 von 3: `scrollTop`
+  0 statt 300 bzw. 240). Danach `tab-swipe-area` 57/57, `shell` 76/76 grün.
+- e2e rot zuerst (`rundgang-wischen-runde5-0115`, Handy 390 × 844): AC-003 (Kopf 52 px tief im
+  Block), AC-004 (Kopf springt 42 px), AC-005 („Urlaub & Reisen“ stand still), AC-006 (Nachbar
+  war der ganze Kalender), AC-007 (Nachbarjahr unter dem Raster abgeschnitten), AC-008 (Titel
+  8 px versetzt), AC-009 (152 px statt ganz unten), AC-012 (zwei Wochentagszeilen), AC-013
+  (18 px weniger Luft als der Montag) rot; AC-011 (V-23) schon grün. Danach 10/10 grün.
+- Verwandte e2e einzeln grün: `rundgang-kalender-wischen-0034` 7, `rundgang-uebergaenge-wischen-0089`
+  19, `rundgang-wischen-0034` 4, `rundgang-wischen-schnell-0034` 2, `rundgang-tagesleiste-wischen-0034`
+  2, `rundgang-uebersicht-wischen-oben-0034` 2, `rundgang-erleben-wischen-0087` 4. Nicht gelaufen:
+  `rundgang-kalender-0021` und `rundgang-haushalt` (schreiben bzw. setzen die Datenbank zurück).
+- Simulator vorher/nachher (Videos, Einzelbilder): R-01 Übersicht mit „Bewegung reduzieren“ blieb
+  dauerhaft grau, jetzt nach 1,5 s hell, Kalender-Woche ebenso; R-05 Tagesköpfe unten im Block und
+  Sprung, jetzt oben und ruhig; R-06 nur das Raster glitt, jetzt das ganze Jahr samt Reisen, ohne
+  Sprung; R-15 Titel bleibt auf seiner Höhe; V-24 eine Wochentagszeile, sie steht still; V-25
+  Heute-Karte ganz mit Luft (hell und dunkel); V-10 „Anstehend“ kommt unten zurück, auch in der
+  Vorschau. Hell und dunkel geprüft, Bewegung reduzieren und Erscheinungsbild zurückgesetzt.
+- AC-014 (Montag): unveränderter Weg (Ziel = erster Tag → Seitenanfang), am 10.12. (Donnerstag)
+  nicht im Lauf prüfbar.
+- `pnpm format:check && pnpm check && pnpm build:web` grün (Web-Build mit `.env` über `scripts/with-env.mjs`).
