@@ -473,6 +473,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     >
       {split ? (
         <ListDetail
+          detailKey={selectedId}
           list={restaurantList}
           detail={
             <RestaurantDetail

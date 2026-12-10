@@ -107,6 +107,7 @@ export function SettingsScreen() {
       style={{ flex: 1, paddingBottom: 0 }}
     >
       <ListDetail
+        detailKey={chosen}
         list={
           <ScrollColumn>
             <Stack gap={16}>

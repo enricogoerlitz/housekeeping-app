@@ -54,7 +54,7 @@ test('AC-001 / AC-003: "Neue Zutat" starts with the article, then "Menge"; witho
   await expect(tid(page, 'recipe-ingredients')).toContainText('1 Prise Muskatnuss');
 });
 
-test('AC-004 / AC-005 / AC-007: "Zutat bearbeiten" from the read view opens the edit mode with the row (spec 0037)', async ({
+test('AC-004 / AC-005 / AC-007: "Zutat bearbeiten" from the read view edits the row and saves at once (spec 0037; spec 0107, AC-014)', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
@@ -66,7 +66,8 @@ test('AC-004 / AC-005 / AC-007: "Zutat bearbeiten" from the read view opens the 
   await expect(page.getByText('für 4 Portionen')).toBeVisible();
   await tid(page, 'ingredient-amount').fill('200 g');
   await tid(page, 'ingredient-save').click();
-  await tid(page, 'recipe-edit-save').click();
+  // Spec 0107, REQ-004: no edit mode any more; the window saves.
+  await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
   await expect(tid(page, `ingredient-amount-${LINSEN}`)).toHaveText('200 g');
   await expect(toastMessage(page)).toHaveText('Gespeichert');
 });

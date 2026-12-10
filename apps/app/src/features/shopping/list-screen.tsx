@@ -42,6 +42,7 @@ import {
   Text,
   toast,
   useBreakpoint,
+  useListDragDismiss,
   useToastAvoid,
   useTheme,
   type MenuOption,
@@ -200,6 +201,8 @@ export function ListScreen() {
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
   const { isPhone, isWide } = useBreakpoint();
+  // A finger moving the list puts the keyboard of "Was fehlt?" away (spec 0107, REQ-002).
+  const dragDismiss = useListDragDismiss();
   // A toast ("Milch steht auf der Liste", "3 gekauft …") stands above "Was fehlt?", not on it.
   const composer = useRef<HostInstance>(null);
   useToastAvoid(composer);
@@ -621,8 +624,10 @@ export function ListScreen() {
         </View>
       }
     >
-      {actions}
-      <Stack gap={0}>{body}</Stack>
+      <View {...dragDismiss}>
+        {actions}
+        <Stack gap={0}>{body}</Stack>
+      </View>
       {editing ? (
         <ItemSheet
           key={editing.itemId}

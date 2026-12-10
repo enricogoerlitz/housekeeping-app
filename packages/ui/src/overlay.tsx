@@ -105,6 +105,11 @@ export interface SheetProps {
    * to; meanwhile it is hidden at once and back at once, without sliding.
    */
   suspended?: boolean;
+  /**
+   * What the window shows, e.g. the article of "Artikel 1 von 3" (spec 0107, REQ-005): another one
+   * starts at the top, the same one changing keeps its place.
+   */
+  contentKey?: string;
   testID?: string;
 }
 
@@ -517,6 +522,13 @@ export function Sheet(props: SheetProps) {
   });
   const panel = useRef<HostInstance>(null);
   const content = useRef<ScrollViewInstance>(null);
+  // Spec 0107, REQ-005: the next entry in the same window starts at the top.
+  const shownKey = useRef(props.contentKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === props.contentKey) return;
+    shownKey.current = props.contentKey;
+    content.current?.scrollTo({ y: 0, animated: false });
+  }, [props.contentKey]);
   // Spec 0091, N-17: where the content was scrolled while the keyboard was open; growing as it goes,
   // the window cuts that place and the content glides there instead of jumping.
   const typedScroll = useRef<number | undefined>(undefined);

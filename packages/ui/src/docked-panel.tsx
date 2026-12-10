@@ -72,7 +72,15 @@ export interface DockedPanelProps {
   onStateChange?: (state: DockedPanelState) => void;
   /** Gets the focus back when the panel closes, e.g. the day that opened it (spec 0016, AC-024). */
   returnFocusRef?: RefObject<{ focus: () => void } | null>;
-  /** The panel; ✕ is `${testID}-close`, the phone handle `${testID}-handle`. */
+  /**
+   * What the panel shows, e.g. the day (spec 0107, REQ-005): another one starts at the top, the
+   * same one changing keeps its place.
+   */
+  contentKey?: string;
+  /**
+   * The panel; ✕ is `${testID}-close`, the phone handle `${testID}-handle`, the scrolling part
+   * `${testID}-scroll`.
+   */
   testID?: string;
 }
 
@@ -174,6 +182,9 @@ function SidePanel(props: DockedPanelProps) {
     >
       <PanelHeader {...props} />
       <ScrollView
+        // Another day builds a new scroll area, so it starts at the top (spec 0107, REQ-005).
+        key={props.contentKey}
+        testID={props.testID ? `${props.testID}-scroll` : undefined}
         keyboardShouldPersistTaps="handled"
         style={[{ flex: 1 }, WEB_SCROLL]}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}
@@ -444,6 +455,8 @@ function PhonePanel(props: PhonePanelProps) {
           <PanelHeader {...props} />
         </View>
         <ScrollView
+          key={props.contentKey}
+          testID={props.testID ? `${props.testID}-scroll` : undefined}
           keyboardShouldPersistTaps="handled"
           style={[{ flex: 1 }, WEB_SCROLL]}
           contentContainerStyle={{

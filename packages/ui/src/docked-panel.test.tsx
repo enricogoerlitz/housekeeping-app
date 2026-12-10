@@ -377,3 +377,18 @@ describe('DockedPanel beside the content from 1100 px', () => {
     expect(focus).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('DockedPanel contentKey (spec 0107, REQ-005)', () => {
+  it.each([
+    ['beside the content', 1280],
+    ['on phones', 390],
+  ])('AC-021: another day %s starts at the top; the same day keeps its place', (_, width) => {
+    setWindow(width, 800);
+    const { rerender } = renderPanel({ contentKey: '2026-12-10' });
+    screen.getByTestId('panel-scroll').scrollTop = 400;
+    rerender({ contentKey: '2026-12-10', header: <Text>geändert</Text> });
+    expect(screen.getByTestId('panel-scroll').scrollTop).toBe(400);
+    rerender({ contentKey: '2026-12-11' });
+    expect(screen.getByTestId('panel-scroll').scrollTop).toBe(0);
+  });
+});

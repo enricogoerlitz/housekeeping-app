@@ -89,6 +89,15 @@ export function originRows(item: ShoppingItem): OriginRow[] {
 }
 
 /**
+ * The muted line under an item in "Einkaufen" (spec 0107, REQ-001): the origins of `originRows`,
+ * "Lasagne (Mo) · Pancakes (Di)"; undefined for an item only "von Hand".
+ */
+export function originLine(item: ShoppingItem): string | undefined {
+  const labels = originRows(item).map((row) => row.label);
+  return labels.length > 0 ? labels.join(' · ') : undefined;
+}
+
+/**
  * The hint under "Zusatz" when the change replaces what a recipe brought (spec 0025, AC-015,
  * AC-016): "Ersetzt den Zusatz „Fior di Latte“ aus Lasagne (Mo)", "Entfernt den Zusatz …" when it
  * is cleared. Undefined when no recipe Zusatz changes.

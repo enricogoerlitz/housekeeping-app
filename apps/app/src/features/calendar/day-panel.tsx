@@ -84,6 +84,8 @@ export function DayPanel(props: DayPanelProps) {
   return (
     <DockedPanel
       open={props.open}
+      // Another day starts at the top (spec 0107, REQ-005).
+      contentKey={date}
       state={dragging ? 'collapsed' : undefined}
       onClose={props.onClose}
       label="Tages-Fenster"
