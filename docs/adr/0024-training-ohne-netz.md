@@ -37,8 +37,9 @@ löschen.
 Gegeben und nicht Teil dieser Entscheidung (Enrico, 10.12.2026):
 
 - **Ein Training ist ein Dokument:** eine Tabelle `workouts`; Übungen und Sätze liegen als JSON in
-  der Zeile, geprüft mit Zod, mit einer eigenen ID je Übung und je Satz. Kataloge (Sportarten,
-  später Übungen und Geräte) sind eigene Tabellen.
+  der Zeile, geprüft mit Zod, mit einer eigenen ID je Übung und je Satz. Sportarten sind vorerst
+  eine feste Liste im Code mit stabilen Schlüsseln; das Training speichert den Schlüssel. Spätere
+  Kataloge (Übungen, Geräte) sind eigene Tabellen.
 - **Je Training gewinnt der letzte Stand.** Kein Zusammenführen einzelner Felder oder Sätze.
 - **Eine App, eine Datenbank, ein Code.** Sport läuft unter `/sport/**` als eigener Web-Build
   derselben App unter `sport.kuschel-nest.de` ([ADR-0025](0025-auslieferung-von-sport.md)).
@@ -79,7 +80,7 @@ Löschen gewinnt.
 ### 2. Warteschlange und Nachreichen
 
 - Zwei neue Eintragsarten in derselben Warteschlange: `saveWorkout` (das ganze Dokument: `id`,
-  `householdId`, `memberId`, `sportTypeId`, `name`, `date`, `durationS`, `note`, `exercises`,
+  `householdId`, `memberId`, `sportKey`, `name`, `date`, `durationS`, `note`, `exercises`,
   `editedAt`, optional `restore`) und `deleteWorkout` (`id`, `householdId`, `editedAt`).
 - **Ein Weg für alles:** Auch online geht jede Änderung an einem Training durch die Warteschlange;
   mit Netz wird sofort gesendet. Es gibt keinen zweiten Online-Weg über `apply_changes`;
@@ -101,6 +102,9 @@ Löschen gewinnt.
   gespeicherte Einträge ein Update überstehen.
 
 ### 3. Konfliktregel
+
+**Entschieden** (Enrico, 10.12.2026): Es gewinnt der zuletzt **geänderte** Stand nach der Uhr des
+Geräts, gekappt auf die Serverzeit `now()`.
 
 | Stand auf dem Server                               | Eintrag vom Gerät                      | Ergebnis                                             |
 | -------------------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
@@ -127,8 +131,11 @@ Löschen gewinnt.
   anderer Geräte.
 - „Rückgängig“ ist das einzige Wiederanlegen einer gelöschten ID und nur im Hinweis direkt nach dem
   Löschen erreichbar.
-- Kaskaden, die ein Training mitlöschen (Haushalt gelöscht, Mitglied verlässt den Haushalt – siehe
-  Spec 0111, Entscheidung 5), schreiben ihre Grabsteine wie jede andere Löschung.
+- Wird der Haushalt gelöscht, gehen seine Trainings mit und bekommen Grabsteine wie jede andere
+  Löschung.
+- **Verlässt jemand den Haushalt, bleiben seine Trainings** (Enrico, 10.12.2026): Der Server leert nur
+  `member_id`, die Zeile bekommt ein neues `updated_at` und kommt so auf alle Geräte. Ein Training ohne
+  Person ist nur noch löschbar, von jedem Mitglied; `save_workout` lehnt es ab (Spec 0111, REQ-009).
 
 ### 5. Fehlerwege
 
@@ -139,6 +146,7 @@ Löschen gewinnt.
 | dauerhafter Fehler (4xx: ungültiges Dokument, kein Mitglied, fremde ID) | Eintrag wird **nicht** still verworfen: Er bleibt als „abgelehnt“ auf dem Gerät, das Training zeigt „Nicht gespeichert“ mit „Verwerfen“; eine neue Änderung daran sendet erneut |
 | gespeicherter Eintrag passt nicht mehr ins Schema (nach einem Update)   | wie heute: beim Lesen verworfen und gezählt (`parseStoredQueue`), protokolliert nur den Code                                                                                    |
 | Abmelden mit ungesendeten Trainings                                     | Warnung mit Anzahl wie heute (`signOutWarning`); bestätigt, gehen sie verloren                                                                                                  |
+| Person des Trainings ist inzwischen ausgetreten                         | Server lehnt das Speichern ab → „Nicht gespeichert“ mit „Verwerfen“; Löschen geht weiter                                                                                        |
 | Mitgliedschaft verloren, während Einträge warten                        | Server antwortet `not_member` → abgelehnt; der Haushalt verschwindet ohnehin aus dem Cache, die abgelehnten Einträge dieses Haushalts werden mit ihm entfernt                   |
 | Sport vom Home-Bildschirm gelöscht (iPhone) oder Website-Daten gelöscht | dessen Speicher und ungesendete Trainings sind weg (Grenze des Browsers)                                                                                                        |
 
@@ -222,6 +230,11 @@ Warteschlange (B) verdoppelt den heikelsten Code.
   gelöschtes Training wieder anlegen. Es ist sichtbar und wieder löschbar.
 - Ein offline erfasstes Training wartet im Speicher von Sport; Housekeeping auf demselben Gerät
   sieht es erst nach dem Senden und dem Abgleich.
+- Wartende Einträge tragen den **Sportart-Schlüssel**, keine ID. Ziehen die Sportarten später in eine
+  Tabelle, müssen solche Einträge gültig bleiben. Das bleibt klein, weil Schlüssel nie umbenannt oder
+  neu vergeben werden: Die Tabelle übernimmt dieselben Schlüssel, und der Server löst den Schlüssel
+  beim Speichern auf (Spec 0111, Entscheidung 6). Ohne stabile Schlüssel müsste die Warteschlange
+  Einträge umschreiben (wie `remapQueue`).
 
 **Folgearbeiten** (Spec 0111, Umsetzung): Umbenennung als eigener PR; Eintragsarten und
 Zusammenfassen in `packages/core`; RPCs mit pgTAP für jede Zeile der Konflikttabelle und jeden

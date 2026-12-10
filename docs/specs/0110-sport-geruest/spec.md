@@ -9,7 +9,8 @@ datum: 2026-12-10
 10.12.2026 (Abschnitt 18: Phase 0 = Gerüst, Theme „Volt“, Link in den Einstellungen, einfaches
 Trainings-Log; **eine Expo-App, ein Code, eine Datenbank, zwei Web-Builds**), Prüfung
 `tmp/sport-plan/PLAN.md` (Punkte 2, 3, 9, 12–14, 20, 27, 30). Entscheidung zur Auslieferung:
-[ADR-0025](../../adr/0025-auslieferung-von-sport.md). **Kritischer Pfad:** ja: Infrastruktur und
+[ADR-0025](../../adr/0025-auslieferung-von-sport.md). 0110 und 0111 gehen **zusammen in die nächste
+Veröffentlichung** (Enrico, 10.12.2026). **Kritischer Pfad:** ja: Infrastruktur und
 Auslieferung (zwei weitere Static Web Apps, Pipeline, CSP), Anmeldung (neue Herkunft in den
 Rücksprung-Adressen).
 

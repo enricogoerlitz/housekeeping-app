@@ -1602,11 +1602,12 @@ Steht nicht in der Theme-Auswahl von Zuhause; Limette ist Fläche mit dunkler Sc
 
 ### Sportart
 
-Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol. Gilt für den ganzen
-Haushalt; jeder Haushalt beginnt mit 18 aus dem Startkatalog, weitere legt man im Blatt „Training
-eintragen“ an (Spec 0111).
+Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol. Vorerst eine feste
+Liste von 18 Sportarten im Code mit stabilen Schlüsseln, für alle Haushalte gleich; eigene kommen mit
+einer späteren Phase (Spec 0111).
 
-- **Im Code:** `SportType`, `sport_types`, `Workout.sportTypeId`/`workouts.sport_type_id`
+- **Im Code:** `SPORT_TYPES` (`packages/core`), `Workout.sportKey`/`workouts.sport_key`, z. B.
+  `strength`, `running`, `tennis`
 - **Nicht verwenden:** Kategorie, Disziplin, Typ
 - **Abgrenzung:** Die [Aktivitätsart](#aktivitätsart) „Sport“ ordnet eine Aktivität im Kalender ein;
   die Sportart ein Training.
@@ -1621,7 +1622,7 @@ gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
 - **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`)
 - **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log
 - **Abgrenzung:** Die Seite mit allen Trainings heißt „Trainings“, nicht „Verlauf“ (der gehört zum
-  Haushaltsplan).
+  Haushaltsplan). Verlässt jemand den Haushalt, bleiben seine Trainings mit „Ehemaliges Mitglied“.
 
 ### Übung (im Training)
 

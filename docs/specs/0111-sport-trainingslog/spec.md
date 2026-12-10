@@ -9,8 +9,8 @@ datum: 2026-12-10
 Person“; Offline vollständig von Anfang an, Entscheidung 18 bestätigt; ein Training = ein Dokument,
 letzter Stand gewinnt). Konzept `docs/product/sport/README.md`, Entwürfe `phone-heute.png`,
 `desk-heute.png`. Entscheidung zum Offline-Weg: [ADR-0024](../../adr/0024-training-ohne-netz.md).
-Baut auf Spec 0110. **Kritischer Pfad:** ja: Migration, RLS, Sync und Offline-Warteschlange,
-Löschen.
+Baut auf Spec 0110; 0110 und 0111 gehen **zusammen in die nächste Veröffentlichung** (Enrico,
+10.12.2026). **Kritischer Pfad:** ja: Migration, RLS, Sync und Offline-Warteschlange, Löschen.
 
 ## Ziel
 
@@ -25,7 +25,7 @@ Netz da ist, und dann sehen es alle im Haushalt. Gelöst, wenn Enrico im Flugmod
   Dokument hat das Feld `exercises` schon, es bleibt in dieser Spec leer.
 - Planen, Kalender-Bezug, „gemeinsam trainieren“, ein Training für zwei Personen auf einmal.
 - Personen-Filter „Alle · Nur ich · Nadja“, Duell, Auswertung.
-- Sportarten umbenennen, löschen oder sortieren; Übungs- und Gerätekatalog.
+- Eigene Sportarten anlegen, Sportarten umbenennen, löschen oder sortieren; Übungs- und Gerätekatalog.
 - Zusammenführen gleichzeitiger Änderungen zweier Geräte am selben Training (der jüngere Stand
   gewinnt ganz, ADR-0024).
 
@@ -68,19 +68,20 @@ vollständig.
 - AC-009: Angenommen Enrico ist auf „Heute“ · Wenn er den Chip „Laufen“ tippt · Dann öffnet das Blatt
   mit „Laufen“ gewählt
 
-**REQ-003 — Sportarten.** Jeder Haushalt hat die 18 Sportarten aus dem Startkatalog mit Symbol,
-bestehende und neue Haushalte. Im Blatt legt „+ Neue Sportart“ eine weitere an (Name eindeutig je
-Haushalt, Groß-/Kleinschreibung und Leerzeichen egal). Offline: offline lesend – Anlegen einer
-Sportart braucht Netz, weil sie ein Katalog-Eintrag ist (ADR-0024 deckt nur Trainings ab).
+**REQ-003 — Sportarten als feste Liste.** Zur Wahl stehen die 18 Sportarten aus dem Startkatalog
+mit Name und Symbol, fest im Code (`packages/core`) mit stabilen Schlüsseln; das Training speichert den
+Schlüssel. Eigene Sportarten gibt es in dieser Phase nicht. Ein Schlüssel, den diese App-Version nicht
+kennt (von einer neueren Version), wird als „Sonstiges“ angezeigt und beim Ändern unverändert
+zurückgeschickt. Offline: offline vollständig (die Liste ist Teil der App).
 
-- AC-010: Angenommen ein neu angelegter Haushalt · Wenn ich das Blatt öffne · Dann stehen
-  „Krafttraining“, „Laufen“ und 16 weitere Sportarten zur Wahl
-- AC-011: Angenommen online · Wenn ich „+ Neue Sportart“ „Padel“ anlege · Dann ist „Padel“ gewählt
-  Und bei Nadja nach dem Abgleich wählbar
-- AC-012: Angenommen „Tennis“ gibt es · Wenn ich „ tennis “ anlegen will · Dann wird „Tennis“ gewählt
-  statt einer zweiten Sportart
-- AC-013: Angenommen offline · Wenn ich das Blatt öffne · Dann ist „+ Neue Sportart“ deaktiviert mit
-  „Offline – zum Bearbeiten brauchst du Netz“ Und alle anderen Felder gehen
+- AC-010: Angenommen ein beliebiger Haushalt · Wenn ich das Blatt öffne · Dann stehen
+  „Krafttraining“, „Laufen“ und 16 weitere Sportarten zur Wahl Und es gibt kein „+ Neue Sportart“
+- AC-011: Angenommen ein Training mit dem Schlüssel `padel`, den diese Version nicht kennt · Wenn ich
+  es in der Liste ansehe und die Dauer ändere · Dann steht es mit Name und Symbol von „Sonstiges“ da
+  Und gespeichert wird weiter `padel`
+- AC-012: Angenommen der Server kennt `padel` nicht · Wenn ein Training mit `padel` ankommt · Dann
+  lehnt er ab (pgTAP)
+- AC-013: Angenommen offline · Wenn ich das Blatt öffne · Dann sind alle 18 Sportarten wählbar
 
 ### Anzeigen
 
@@ -100,8 +101,10 @@ des Haushalts; die Seite „Trainings“ (`/sport/trainings`) alle, neueste zuer
 ### Ändern und Löschen
 
 **REQ-005 — Training ändern.** Ein Tipp auf die Zeile öffnet das Blatt mit den Werten, „Speichern“
-schreibt das ganze Training neu. Jedes Mitglied darf jedes Training des Haushalts ändern. Je Training
-gewinnt der zuletzt geänderte Stand (ADR-0024). Offline: offline vollständig.
+schreibt das ganze Training neu. Jedes Mitglied darf jedes Training des Haushalts ändern (außer
+Trainings ehemaliger Mitglieder, REQ-009). Je Training gewinnt der zuletzt **geänderte** Stand nach
+der Uhr des Geräts, gekappt auf die Serverzeit (ADR-0024; entschieden von Enrico, 10.12.2026).
+Offline: offline vollständig.
 
 - AC-017: Angenommen „Oberkörper · 58 min“ · Wenn Enrico offline die Dauer auf 62 ändert · Dann steht
   sofort „62 min“ mit „Wird gesendet“ Und nach dem Senden ohne den Hinweis
@@ -148,19 +151,19 @@ Mindestversion wartet das Senden. Offline: offline vollständig.
 
 ### Nur der eigene Haushalt
 
-**REQ-008 — Mandant, Anmeldung, gültige Daten.** Trainings und Sportarten sieht und ändert nur, wer
-Mitglied des Haushalts ist. Der Server nimmt nur gültige Trainings an. Offline: entfällt (Regel des
+**REQ-008 — Mandant, Anmeldung, gültige Daten.** Trainings sieht und ändert nur, wer Mitglied des
+Haushalts ist. Der Server nimmt nur gültige Trainings an. Offline: entfällt (Regel des
 Servers).
 
 - AC-030: Angenommen ein Training von Enricos Haushalt · Wenn ein Mitglied eines anderen Haushalts es
   liest, speichert oder löscht · Dann sieht es nichts Und nichts ändert sich (pgTAP)
-- AC-031: Angenommen abgemeldet (`anon`) · Wenn `workouts`, `sport_types`, `save_workout` oder
-  `delete_workout` aufgerufen werden · Dann ist das verweigert (pgTAP)
+- AC-031: Angenommen abgemeldet (`anon`) · Wenn `workouts`, `save_workout` oder `delete_workout`
+  aufgerufen werden · Dann ist das verweigert (pgTAP)
 - AC-032: Angenommen die Kennung eines Trainings aus einem anderen Haushalt · Wenn ich ein Training
   mit dieser Kennung für meinen Haushalt speichere · Dann ändert sich das fremde Training nicht Und der
   Eintrag gilt als abgelehnt (pgTAP)
-- AC-033: Angenommen ein Training · Wenn Person, Sportart oder Haushalt nicht zusammenpassen (Person
-  kein Mitglied, Sportart eines anderen Haushalts) · Dann lehnt der Server ab (pgTAP)
+- AC-033: Angenommen ein neues oder geändertes Training · Wenn die Person kein Mitglied des Haushalts
+  ist oder der Sportart-Schlüssel nicht in der Liste steht · Dann lehnt der Server ab (pgTAP)
 - AC-034: Angenommen ein Training mit Dauer 0, Name über 80 Zeichen, Notiz über 2 000 Zeichen,
   `exercises` kein Array oder mit 51 Übungen, oder über 64 KB · Wenn es gespeichert wird · Dann lehnt
   der Server ab (pgTAP) Und das Zod-Schema in `packages/core` ebenso (Unit)
@@ -169,6 +172,26 @@ Servers).
 - AC-036: Angenommen ein Training wird gespeichert, geändert und gelöscht · Wenn ein zweites Gerät
   abgleicht · Dann bekommt es jeden Stand und die Löschung über den Delta-Sync (Trigger für
   `updated_at` und Grabstein, pgTAP und Vertragstest)
+
+### Ehemalige Mitglieder
+
+**REQ-009 — Trainings bleiben, wenn jemand den Haushalt verlässt.** Verlässt jemand den Haushalt
+(oder wird entfernt), bleiben seine Trainings stehen, ohne Bezug zur Person, und zeigen „Ehemaliges
+Mitglied“ statt des Namens. Jedes aktuelle Mitglied darf ein solches Training löschen (mit
+„Rückgängig“), aber nicht mehr ändern – wie Kommentare ehemaliger Mitglieder (Spec 0109). Offline:
+offline vollständig (Löschen); die Person-Leerung macht der Server.
+
+- AC-037: Angenommen Nadja hat „Laufen · 45 min“ eingetragen · Wenn sie den Haushalt verlässt · Dann
+  steht das Training bei Enrico nach dem Abgleich mit „Ehemaliges Mitglied · Sa 05.12. · 45 min“
+- AC-038: Angenommen ein Training eines ehemaligen Mitglieds · Wenn Enrico es antippt · Dann öffnet es
+  nur zum Lesen Und im „⋯“ gibt es nur „Löschen“
+- AC-039: Angenommen ein Training eines ehemaligen Mitglieds · Wenn Enrico es offline löscht · Dann
+  verschwindet es sofort Und nach dem Senden auf allen Geräten
+- AC-040: Angenommen Enricos Gerät hat offline eine Änderung an Nadjas Training · Wenn Nadja inzwischen
+  ausgetreten ist und das Gerät sendet · Dann lehnt der Server ab Und das Training zeigt „Nicht
+  gespeichert“ mit „Verwerfen“ (pgTAP + Unit)
+- AC-041: Angenommen ein Training eines ehemaligen Mitglieds · Wenn ein Mitglied es über
+  `save_workout` ändern oder einer Person zuordnen will · Dann lehnt der Server ab (pgTAP)
 
 ## Entscheidungen
 
@@ -186,13 +209,27 @@ Servers).
    Reed“), Übungszahl, Distanz, Bestwerte – sie kommen mit ihren Phasen.
 4. **Mittelknopf ⊕ statt ▶:** Ohne Trainingsmodus öffnet er „Training eintragen“; mit dem
    Trainingsmodus wird er „Start“.
-5. OFFEN: **Mitglied verlässt den Haushalt.** Annahme: seine Trainings gehen mit (wie Abwesenheiten
-   und Besuchsbewertungen; Fremdschlüssel `(household_id, member_id)` `on delete cascade`, Grabsteine
-   je Training).
-6. OFFEN: **Sportarten als Tabelle jetzt.** Annahme: `sport_types` mit Startwerten wie
-   `activity_kinds` (Alternative: feste Liste im Code, später mit Datenmigration in eine Tabelle).
-   Sportart löschen gibt es in dieser Spec nicht; der Fremdschlüssel ist `on delete restrict`, die
-   Katalog-Phase entscheidet neu.
+5. **Mitglied verlässt den Haushalt** (Enrico, 10.12.2026): Die Trainings bleiben. Der Fremdschlüssel
+   `(household_id, member_id)` auf die Mitgliedschaft leert beim Austritt nur `member_id`
+   (`on delete set null (member_id)`); das ändert die Zeile, also kommt sie mit neuem `updated_at` über
+   den Delta-Sync auf alle Geräte. `member_id` ist danach leer, und die Oberfläche zeigt „Ehemaliges
+   Mitglied“. Ein Training ohne Person ist nur noch löschbar, von jedem Mitglied – wie Kommentare
+   ehemaliger Mitglieder (Spec 0109). Neue Trainings brauchen immer ein aktuelles Mitglied. Folge: Die
+   Trainingsdaten (Gesundheitsnähe) bleiben im Haushalt, siehe „Risiken“.
+6. **Sportarten als feste Liste im Code** (Enrico, 10.12.2026), keine Tabelle in dieser Phase.
+   `SPORT_TYPES` in `packages/core` mit 18 stabilen Schlüsseln (`strength`, `cardio`, `functional`,
+   `mat`, `mobility`, `running`, `cycling`, `swimming`, `hiking`, `walking`, `bouldering`, `climbing`,
+   `tennis`, `table_tennis`, `badminton`, `yoga`, `class`, `other`), je mit deutschem Namen und Symbol
+   aus `startkatalog.md`. Die Spalte `workouts.sport_key` prüft der Server gegen dieselbe Liste
+   (Check in der Migration, ein Test hält beide gleich). **Ein Schlüssel wird nie umbenannt oder neu
+   vergeben.** Eine neue Sportart ist eine Migration (Check erweitern) plus App-Version; ältere Apps
+   zeigen sie als „Sonstiges“ und schicken den Schlüssel unverändert zurück.
+   **Späterer Umzug in eine Tabelle (Katalog-Phase):** Risiko sind Einträge, die dann noch offline in
+   Warteschlangen warten und einen Schlüssel statt einer ID tragen. Weil die Schlüssel stabil sind,
+   bleibt der Umzug klein: Die Tabelle bekommt je Haushalt die 18 Zeilen mit genau diesen Schlüsseln,
+   `workouts` behält `sport_key` als Verweis `(household_id, sport_key)` (oder bekommt eine ID, die der
+   Server beim Speichern aus dem Schlüssel ableitet). Ein alter Eintrag mit Schlüssel bleibt so
+   gültig; es gibt kein Umschreiben auf dem Gerät.
 7. **Datum** ist das Kalenderdatum des Geräts (`date`), keine Uhrzeit. Der Server erlaubt höchstens
    „morgen“ nach seiner Uhr, damit Zeitzonen nicht stören; die App lässt nur bis heute wählen.
 8. **Dauer** wird in Sekunden gespeichert (`duration_s`, 60 bis 86 400), damit spätere Timer genau
@@ -202,41 +239,42 @@ Servers).
 
 ## Daten
 
-- **Neu `sport_types`** (Sportart): `id`, `household_id`, `name`, `name_key` (eindeutig je
-  Haushalt), `icon` (feste Auswahl), `sort`, `created_at`, `updated_at`. Startwerte (18, aus
-  `startkatalog.md`) für alle bestehenden Haushalte in der Migration und per Trigger für neue.
-  Anlegen über `apply_changes` (Allowlist `insert`: `id`, `household_id`, `name`, `name_key`,
-  `icon`), kein Ändern und Löschen.
-- **Neu `workouts`** (Trainingseinheit): `id` (vom Gerät), `household_id`, `member_id`,
-  `sport_type_id`, `name` (null oder 1–80 Zeichen), `date`, `duration_s`, `note` (null oder bis
+- **Sportarten:** keine Tabelle; feste Liste `SPORT_TYPES` in `packages/core` (Entscheidung 6).
+- **Neu `workouts`** (Trainingseinheit): `id` (vom Gerät), `household_id`, `member_id` (leer nach
+  Austritt, Entscheidung 5), `sport_key` (Check gegen die Liste), `name` (null oder 1–80 Zeichen), `date`, `duration_s`, `note` (null oder bis
   2 000), `exercises jsonb not null default '[]'` (Array, höchstens 50, Zeile höchstens 64 KB),
   `edited_at` (vom Gerät, gekappt), `created_at`, `updated_at` (Trigger). Index
   `(household_id, date desc)`. Nicht in der Allowlist von `apply_changes`; geschrieben nur über
   `save_workout(p_household_id, p_workout, p_restore)` und `delete_workout(p_household_id, p_id,
 p_edited_at)` (`security invoker`).
-- Beide Tabellen: RLS mit getrennten Policies für select/insert/update/delete, Grants nur für
+- RLS mit getrennten Policies für select/insert/update/delete, Grants nur für
   `authenticated` und nur was gebraucht wird, Lösch-Trigger in `deleted_records`, Realtime-Signal,
   `sync_pull`. Cache-Version + 1.
 - **Personenbezogen:** Trainings einer Person (Dauer, Sportart, Notiz) sind für den Haushalt
-  sichtbar (Enrico, 09.12.). Verlässt jemand den Haushalt: siehe Entscheidung 5.
+  sichtbar (Enrico, 09.12.). Verlässt jemand den Haushalt, bleiben sie ohne Personenbezug
+  (Entscheidung 5); was in Name und Notiz steht, bleibt wie geschrieben.
 - **Auf dem Gerät:** Einträge `saveWorkout`/`deleteWorkout` in der Offline-Warteschlange (Schlüssel
   `queue`), abgelehnte mit Markierung.
 
 ## Risiken
 
-| Risiko                                                       | Gegenmaßnahme                                                   | Test                                                              |
-| ------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Mitglied eines fremden Haushalts liest oder ändert Trainings | RLS je Operation; RPCs `security invoker` prüfen Mitgliedschaft | pgTAP (AC-030)                                                    |
-| Abgemeldet erreicht Tabellen oder RPCs                       | keine Grants für `anon`                                         | pgTAP (AC-031)                                                    |
-| Geräte-ID trifft fremdes Training und überschreibt es        | Upsert nur bei passendem Haushalt, sonst abgelehnt              | pgTAP (AC-032)                                                    |
-| Person oder Sportart aus anderem Haushalt                    | zusammengesetzte Fremdschlüssel `(household_id, …)`             | pgTAP (AC-033)                                                    |
-| Ungültiges oder riesiges Dokument                            | Zod im Gerät; Prüfungen und Größengrenze in der Datenbank       | Unit + pgTAP (AC-034)                                             |
-| Veralteter Offline-Stand überschreibt neueren                | Vergleich `edited_at`, gekappt auf `now()`                      | pgTAP + Unit (AC-018, AC-019, AC-035)                             |
-| Gelöschtes Training kommt durch alten Eintrag zurück         | Grabstein sperrt, nur `restore` legt wieder an                  | pgTAP (AC-022), Unit (AC-021, AC-023)                             |
-| Abgelehntes Training geht still verloren                     | bleibt als „Nicht gespeichert“ mit „Verwerfen“                  | Unit `core` (AC-026)                                              |
-| Umbenennung bricht Einkaufen oder Packen                     | eigener PR ohne Verhaltensänderung, Schlüssel `queue` bleibt    | alle bisherigen Tests grün; gespeicherte Einträge lesbar (AC-029) |
-| Ungesendetes geht beim Abmelden verloren                     | Warnung mit Anzahl                                              | Unit (AC-027)                                                     |
-| Sync verpasst Änderungen oder Löschungen                     | `updated_at`-Trigger, Lösch-Trigger, `sync_pull`, Vertragstest  | pgTAP + `contract.integration.test.ts` (AC-036)                   |
+| Risiko                                                                | Gegenmaßnahme                                                                                   | Test                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Mitglied eines fremden Haushalts liest oder ändert Trainings          | RLS je Operation; RPCs `security invoker` prüfen Mitgliedschaft                                 | pgTAP (AC-030)                                                    |
+| Abgemeldet erreicht Tabellen oder RPCs                                | keine Grants für `anon`                                                                         | pgTAP (AC-031)                                                    |
+| Geräte-ID trifft fremdes Training und überschreibt es                 | Upsert nur bei passendem Haushalt, sonst abgelehnt                                              | pgTAP (AC-032)                                                    |
+| Person aus anderem Haushalt, unbekannter Sportart-Schlüssel           | Fremdschlüssel `(household_id, member_id)`; Check auf die Liste                                 | pgTAP (AC-012, AC-033)                                            |
+| Trainingsdaten (gesundheitsnah) bleiben nach dem Austritt im Haushalt | bewusst entschieden (Enrico, 10.12.); ohne Personenbezug, jedes Mitglied kann sie löschen       | pgTAP + Unit (AC-037 bis AC-039)                                  |
+| Austritt bricht Sync oder lässt Person sichtbar                       | Leeren per Fremdschlüssel ändert `updated_at`; Anzeige „Ehemaliges Mitglied“                    | pgTAP + Unit (AC-037)                                             |
+| Veralteter Eintrag ändert Training eines ehemaligen Mitglieds         | `save_workout` lehnt ab, wenn die gespeicherte Person leer ist oder die gesendete kein Mitglied | pgTAP (AC-040, AC-041)                                            |
+| Liste im Code und Check in der Datenbank laufen auseinander           | Test vergleicht beide; Schlüssel nie umbenennen                                                 | Unit + pgTAP (AC-011, AC-012)                                     |
+| Ungültiges oder riesiges Dokument                                     | Zod im Gerät; Prüfungen und Größengrenze in der Datenbank                                       | Unit + pgTAP (AC-034)                                             |
+| Veralteter Offline-Stand überschreibt neueren                         | Vergleich `edited_at`, gekappt auf `now()`                                                      | pgTAP + Unit (AC-018, AC-019, AC-035)                             |
+| Gelöschtes Training kommt durch alten Eintrag zurück                  | Grabstein sperrt, nur `restore` legt wieder an                                                  | pgTAP (AC-022), Unit (AC-021, AC-023)                             |
+| Abgelehntes Training geht still verloren                              | bleibt als „Nicht gespeichert“ mit „Verwerfen“                                                  | Unit `core` (AC-026)                                              |
+| Umbenennung bricht Einkaufen oder Packen                              | eigener PR ohne Verhaltensänderung, Schlüssel `queue` bleibt                                    | alle bisherigen Tests grün; gespeicherte Einträge lesbar (AC-029) |
+| Ungesendetes geht beim Abmelden verloren                              | Warnung mit Anzahl                                                                              | Unit (AC-027)                                                     |
+| Sync verpasst Änderungen oder Löschungen                              | `updated_at`-Trigger, Lösch-Trigger, `sync_pull`, Vertragstest                                  | pgTAP + `contract.integration.test.ts` (AC-036)                   |
 
 ## Umsetzung
 
@@ -244,21 +282,21 @@ p_edited_at)` (`security invoker`).
 - [ ] 1. PR ohne Verhaltensänderung: Laden-Warteschlange → Offline-Warteschlange
       (`offline-queue.ts`, `OfflineQueueEntry`, Engine), Schlüssel `queue` bleibt; alle Tests grün
       (AC-029)
-- [ ] 2. Migration (Skill `db-change`): `sport_types` mit Startwerten und Trigger, `workouts`, RLS,
-      Grants, Trigger, `sync_pull`, Allowlist; pgTAP rot zuerst (AC-010 bis AC-012, AC-030 bis
-      AC-036)
+- [ ] 2. Migration (Skill `db-change`): `workouts` mit Check auf die Sportart-Schlüssel, Fremdschlüssel
+      zur Mitgliedschaft mit `on delete set null (member_id)`, RLS, Grants, Trigger, `sync_pull`;
+      pgTAP rot zuerst (AC-012, AC-030 bis AC-037, AC-040, AC-041)
 - [ ] 3. RPCs `save_workout`/`delete_workout` mit der Regeltabelle aus ADR-0024; pgTAP je Zeile
       (AC-018 bis AC-022, AC-032, AC-035)
-- [ ] 4. `packages/core`: `WorkoutSchema`, Eintragsarten, Zusammenfassen, Überlagerung, „abgelehnt“,
+- [ ] 4. `packages/core`: `SPORT_TYPES` mit Test gegen den Check der Migration, `WorkoutSchema`, Eintragsarten, Zusammenfassen, Überlagerung, „abgelehnt“,
       `unsentChangeCount`; Unit-Tests rot zuerst (AC-021, AC-023, AC-026, AC-027, AC-034)
 - [ ] 5. `packages/api`: Senden, Antworten `saved`/`stale`/`deleted`, Hooks; Cache-Version (AC-024,
       AC-025, AC-028)
-- [ ] 6. Blatt „Training eintragen“ mit Sportart, Name, Datum, Dauer, Person, Notiz, „+ Neue
-      Sportart“ (AC-001 bis AC-007, AC-011 bis AC-013)
+- [ ] 6. Blatt „Training eintragen“ mit Sportart, Name, Datum, Dauer, Person, Notiz (AC-001 bis
+      AC-007, AC-010, AC-011, AC-013)
 - [ ] 7. Tab-Leiste mit Mittelknopf ⊕ (kleine Erweiterung von `TabBar` in `packages/ui`), Seitenleiste,
       Schnellstart-Chips (AC-008, AC-009)
-- [ ] 8. „Zuletzt“ auf „Heute“, Seite „Trainings“, Ändern, Löschen mit „Rückgängig“ (AC-014 bis
-      AC-017, AC-020)
+- [ ] 8. „Zuletzt“ auf „Heute“, Seite „Trainings“, Ändern, Löschen mit „Rückgängig“, ehemalige
+      Mitglieder (AC-014 bis AC-017, AC-020, AC-037 bis AC-039)
 - [ ] 9. `docs/architecture/sync.md` Nachtrag, `AGENTS.md` Regel 4, `.claude/rules/31-sync.md`,
       Glossar „Offline-Warteschlange“; ADR-0024 auf `angenommen`
 - [ ] 10. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
