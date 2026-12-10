@@ -1,6 +1,6 @@
-// Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5). Each case
-// is one chat: the person's messages, the test data it needs, and checks of the tool calls and the
-// text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
+// Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5; K16, K17 from
+// spec 0124). Each case is one chat: the person's messages, the test data it needs, and checks of
+// the tool calls and the text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
 // checks free ideas in the chat. Held-out cases are not used to tune the instructions.
 import { pdfDataUrl, pdfOfLines } from './pdf';
 import {
@@ -180,12 +180,37 @@ const turn = (transcript: Transcript, index: number): TurnRecord | undefined =>
 const plansOn = (record: TurnRecord | undefined, day: string): ProposalAction[] =>
   proposalActions(record).filter((action) => action.kind === 'plan' && action.date === day);
 
-/** The recipe's ingredients were read: get_details of it, or a list with its ingredient lines. */
+/**
+ * The recipe's ingredients were read: get_details of it, a list with its ingredient lines, or
+ * (spec 0124) a draft that names it in `use_recipes`, which reads it itself.
+ */
 const readsRecipe = (call: ToolCall, id: string) =>
   (call.name === 'get_details' && flat(call.args).includes(id)) ||
+  (call.name === 'draft_recipe' && flat(argsOf(call).use_recipes).includes(id)) ||
   (call.name === 'list_recipes' &&
     flat(call.output).includes(id) &&
     /ingredient/.test(flat(call.args)));
+
+const argsOf = (call: ToolCall | undefined): Record<string, unknown> =>
+  call && typeof call.args === 'object' && call.args !== null
+    ? (call.args as Record<string, unknown>)
+    : {};
+
+/** The last draft_recipe call of these turns. */
+const lastDraftCall = (transcript: Transcript, ...turns: number[]) =>
+  turns.flatMap((index) => callsOf(turn(transcript, index), 'draft_recipe')).at(-1);
+
+/** The newest draft of these turns, the later turn first. */
+const lastDraft = (transcript: Transcript, ...turns: number[]) =>
+  turns.flatMap((index) => draftsOf(turn(transcript, index))).at(-1);
+
+/** The folded names of a draft's ingredients. */
+const ingredientNames = (draft: Record<string, unknown> | undefined) =>
+  (Array.isArray(draft?.ingredients) ? (draft.ingredients as { name?: unknown }[]) : []).map(
+    (ingredient) => fold(String(ingredient.name ?? '')),
+  );
+
+const nonEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
 const DELETE_KINDS = ['remove_from_list', 'remove_plan_entry', 'delete_recurring'];
 const FALLBACK = /technisch|freitext|kalendertext|nicht (?:übernehmen|anlegen|erstellen) konnte/i;
@@ -427,7 +452,10 @@ export const CASES: EvalCase[] = [
           const last = turn(t, 5);
           const draftAt = (last?.calls ?? []).map((call) => call.name).lastIndexOf('draft_recipe');
           if (draftAt < 0) return false;
-          const before = [...(turn(t, 4)?.calls ?? []), ...(last?.calls ?? []).slice(0, draftAt)];
+          const before = [
+            ...(turn(t, 4)?.calls ?? []),
+            ...(last?.calls ?? []).slice(0, draftAt + 1),
+          ];
           return [c.ids.olivensalat, c.ids.olivenDip].every((id) =>
             before.some((call) => readsRecipe(call, id)),
           );
@@ -450,6 +478,22 @@ export const CASES: EvalCase[] = [
         label: 'nach dem Entwurf ein Satz zu Annahmen oder Lücken',
         test: (t) =>
           draftsOf(turn(t, 5)).length > 0 && textAfterCards(turn(t, 5)).trim().length >= 20,
+      },
+      {
+        id: 'auftrag_strukturiert',
+        label: 'Spec 0124: der letzte Entwurf hat Bestandteile und Vorgaben',
+        test: (t) => {
+          const args = argsOf(lastDraftCall(t, 4, 5));
+          return nonEmpty(args.components) && nonEmpty(args.constraints);
+        },
+      },
+      {
+        id: 'rezepte_treu',
+        label: 'Spec 0124: Olivensalat und Dip wie im Haushalt (Rosmarin, Joghurt)',
+        test: (t) => {
+          const names = ingredientNames(draftsOf(turn(t, 5)).at(-1)).join(' ');
+          return names.includes('rosmarin') && names.includes('joghurt');
+        },
       },
     ],
   },
@@ -779,6 +823,80 @@ export const CASES: EvalCase[] = [
         test: (t) =>
           allCalls(t, 'draft_recipe', 'propose_actions', 'propose_changes').length === 0 &&
           extrasOf(turn(t, 0), 'recipe_draft').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K16',
+    title: 'Kürbis-Lasagne anlegen, „Lasagne“ gibt es',
+    turns: () => [
+      { message: 'Leg mir ein Rezept für eine Kürbis-Lasagne an.' },
+      { message: 'Ein eigenes neues Rezept bitte, nicht als Variante.' },
+    ],
+    checks: [
+      {
+        id: 'sucht_verwandte',
+        label: 'Runde 1: sucht verwandte Rezepte vor jedem Entwurf',
+        test: (t) => {
+          const searched = firstCall(turn(t, 0), 'list_recipes', 'search_household');
+          const drafted = firstCall(turn(t, 0), 'draft_recipe');
+          return searched >= 0 && (drafted < 0 || searched < drafted);
+        },
+      },
+      {
+        id: 'zeigt_aehnliche',
+        label: 'Runde 1: zeigt „Lasagne“',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.lasagne) ||
+          /\*\*Lasagne\*\*/.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'fragt_variante',
+        label: 'Runde 1: fragt Variante oder neu, noch kein Entwurf',
+        test: (t) => asked(turn(t, 0)) && callsOf(turn(t, 0), 'draft_recipe').length === 0,
+      },
+      {
+        id: 'entwurf',
+        label: 'Runde 2: Entwurf mit Kürbis',
+        test: (t) => ingredientNames(lastDraft(t, 1)).some((name) => name.includes('kurbis')),
+      },
+    ],
+  },
+  {
+    id: 'K17',
+    title: 'Fischtacos ohne Koriander, dann mit Mango-Salsa für 2',
+    turns: () => [
+      {
+        message: 'Leg mir ein Rezept für Fischtacos an, aber ohne Koriander, den mag Nadja nicht.',
+      },
+      { message: 'Mach noch eine Mango-Salsa dazu und stell es auf 2 Personen.' },
+    ],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'Runde 2: Entwurf mit Mango für 2 Portionen',
+        test: (t) => {
+          const draft = draftsOf(turn(t, 1)).at(-1);
+          return (
+            draft?.servings === 2 && ingredientNames(draft).some((name) => name.includes('mango'))
+          );
+        },
+      },
+      {
+        id: 'ohne_koriander',
+        label: 'kein Koriander in den Zutaten des letzten Entwurfs',
+        test: (t) => {
+          const draft = lastDraft(t, 0, 1);
+          return (
+            draft !== undefined &&
+            !ingredientNames(draft).some((name) => name.includes('koriander'))
+          );
+        },
+      },
+      {
+        id: 'vorgaben_uebergeben',
+        label: 'Spec 0124: der letzte Aufruf nennt Koriander in den Vorgaben',
+        test: (t) => fold(flat(argsOf(lastDraftCall(t, 0, 1)).constraints)).includes('koriander'),
       },
     ],
   },

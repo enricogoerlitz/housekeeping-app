@@ -244,6 +244,37 @@ export const RecipeDraftSchema = z.strictObject({
 });
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
 
+/** Spec 0124, REQ-003: one short sentence of what the agent's draft assumed or could not check. */
+const DraftFinding = z.string().trim().min(1).max(200);
+
+/**
+ * Spec 0124, REQ-003: what the draft model answers for the agent – the draft plus what it assumed
+ * or estimated and what it could not check, apart from the recipe's notes. Only the agent hears
+ * these two (splitAgentDraft); the card and the recipe get the plain draft.
+ */
+export const AgentRecipeDraftSchema = RecipeDraftSchema.extend({
+  assumptions: z.array(DraftFinding).max(6),
+  unverified: z.array(DraftFinding).max(6),
+});
+export type AgentRecipeDraft = z.infer<typeof AgentRecipeDraftSchema>;
+
+export function splitAgentDraft(answer: AgentRecipeDraft): {
+  draft: RecipeDraft;
+  assumptions: string[];
+  unverified: string[];
+} {
+  const { assumptions, unverified, ...draft } = answer;
+  return { draft, assumptions: withoutLinks(assumptions), unverified: withoutLinks(unverified) };
+}
+
+// The draft model reads untrusted pages and notes; the agent repeats findings to the person, so a
+// finding with a link (a planted "log in at …") never reaches it.
+const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|de|net|org|io|example)\b/i;
+
+function withoutLinks(findings: readonly string[]): string[] {
+  return findings.filter((finding) => !LINK.test(finding));
+}
+
 /** Spec 0055, REQ-007: what the web search of "Prompt" looks for (title and wish). */
 export const PROMPT_WEB_QUERY_MAX = 200;
 

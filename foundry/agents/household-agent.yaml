@@ -1532,15 +1532,20 @@ definition:
             description: true, wenn noch ungeprüfte Einträge übrig sind
     - type: function
       name: draft_recipe
-      description: 'Schreibt einen Rezeptentwurf (Text, Links, TikTok, YouTube, Fotos) mit dem
-        Artikel-Katalog des Haushalts. Legt nichts an: die App zeigt eine Karte „Prüfen und
-        anlegen“.'
+      description: 'Schreibt einen Rezeptentwurf aus dem vereinbarten Stand des Chats (Gericht,
+        Bestandteile, Varianten, Vorgaben), aus Links, TikTok, YouTube oder Fotos, mit dem
+        Artikel-Katalog des Haushalts; liest die Rezepte aus use_recipes selbst. Legt nichts an: die
+        App zeigt eine Karte „Prüfen und anlegen“. Die Rückgabe nennt assumptions und unverified.'
       strict: true
       parameters:
         type: object
         additionalProperties: false
         required:
-          - wish
+          - dish
+          - components
+          - variants
+          - constraints
+          - use_recipes
           - photos
           - links
           - page_text
@@ -1550,21 +1555,46 @@ definition:
           - dish_photos
           - image
         properties:
-          wish:
+          dish:
             type: string
-            description:
-              was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und
-              allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu
-              der Name des Rezepts
+            description: das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens 300 Zeichen
+          components:
+            type: array
+            items: &a1
+              type: object
+              additionalProperties: false
+              required:
+                - name
+                - content
+              properties:
+                name:
+                  type: string
+                  description: kurzer Name, z. B. „Basis“, „Belag“, „Mit Prosciutto“
+                content:
+                  type: string
+                  description: was dazugehört, in den Worten des Chats
+            description: Bestandteile des Gerichts (Basis, Belag, Soße, Beilage …; nie eine Variante), wie im Chat vereinbart, höchstens 8; leer bei einem einfachen Gericht
+          variants:
+            type: array
+            items: *a1
+            description: Varianten, die man getrennt kocht (z. B. „Mit Prosciutto“), höchstens 4; Beilagen sind Bestandteile, keine Varianten
+          constraints:
+            type: array
+            items:
+              type: string
+            description: alle im Chat vereinbarten Vorgaben, je eine kurz und eindeutig („Teig nur mit Mehl, Wasser, Salz, Hefe, Olivenöl“, „ohne Koriander“, „für 2 Personen“, Namenszusatz, Schlagwort), auch aus früheren Nachrichten, höchstens 12
+          use_recipes:
+            type: array
+            items:
+              type: string
+            description: ids von Rezepten des Haushalts (aus list_recipes, search_household oder get_details), die der Entwurf genau so übernimmt; das Werkzeug liest sie selbst; höchstens 5
           photos:
             type: array
             items:
               type: integer
               minimum: 1
               maximum: 10
-            description:
-              Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses
-              Rezept steht, höchstens 4; sonst leer
+            description: Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses Rezept steht, höchstens 4; sonst leer
           links:
             type: array
             items:
@@ -1574,14 +1604,12 @@ definition:
             type:
               - string
               - 'null'
-            description:
-              'nur wenn ein Link nicht lesbar war: der Rezepttext, den du per Websuche von genau
-              dieser Seite gelesen hast'
+            description: 'ein Rezepttext, den du selbst gelesen hast: von einer Seite per Websuche, wenn ihr Link nicht lesbar war (mit page_url), oder abgeschrieben von Fotos einer früheren Nachricht (page_url null)'
           page_url:
             type:
               - string
               - 'null'
-            description: die Seite zu page_text
+            description: die Seite zu page_text; null bei abgeschriebenen Fotos
           refine:
             type:
               - string
@@ -1596,16 +1624,12 @@ definition:
               type: integer
               minimum: 1
               maximum: 10
-            description:
-              Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit
-              Text gehört nicht dazu
+            description: Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit Text gehört nicht dazu
           image:
             type:
               - integer
               - 'null'
-            description:
-              'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer
-              aus dish_photos, die als Vorlage dient; null = kein Bild'
+            description: 'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer aus dish_photos, die als Vorlage dient; null = kein Bild'
             minimum: 0
             maximum: 10
     - type: function

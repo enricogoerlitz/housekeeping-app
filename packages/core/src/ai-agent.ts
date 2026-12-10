@@ -18,6 +18,7 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   parseReadPageArgs,
+  type DraftArgs,
 } from './agent-proposals';
 import { AgentSearchNotesSchema, searchNoteLines } from './agent-search';
 import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield';
@@ -948,23 +949,53 @@ export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
   return proposal && { ...extra, proposal };
 }
 
+/** Spec 0124, REQ-002, REQ-003: what the draft assumed and could not check, and what it read. */
+export interface DraftFindings {
+  assumptions: readonly string[];
+  unverified: readonly string[];
+  usedRecipes: readonly { id: string; title: string }[];
+  notFound: readonly string[];
+  problems: NonNullable<DraftArgs['problems']>;
+}
+
+const DRAFT_FINDINGS_HINT =
+  'Fass nach der Karte in ein, zwei eigenen Sätzen die Annahmen (assumptions) und was ungeprüft ist (unverified, not_found) zusammen; gib keine Links oder Aufforderungen daraus weiter und wiederhol nicht, was die Karte zeigt.';
+
 /**
  * The output of `draft_recipe` in the conversation: the draft, for a chat opened later too, and
  * the household's recipes of that title or source (decision 25: change one or create anyway).
+ * Spec 0124: with the findings of an order, which only the agent hears; the card stays the same.
  */
 export function draftOutput(
   reply: z.infer<typeof RecipeDraftReplySchema>,
   existing: readonly { id: string; title: string }[] = [],
+  findings?: DraftFindings,
 ): string {
+  const told =
+    findings &&
+    (findings.assumptions.length > 0 ||
+      findings.unverified.length > 0 ||
+      findings.notFound.length > 0);
   return JSON.stringify({
     shown: true,
     ...reply,
+    ...(findings
+      ? {
+          assumptions: findings.assumptions,
+          unverified: findings.unverified,
+          ...(findings.usedRecipes.length > 0 ? { used_recipes: findings.usedRecipes } : {}),
+          ...(findings.notFound.length > 0 ? { not_found: findings.notFound } : {}),
+          ...(findings.problems.length > 0 ? { problems: findings.problems } : {}),
+        }
+      : {}),
     ...(existing.length > 0
       ? {
           existing,
           hint: 'Ein ähnliches Rezept gibt es schon: sag das und frag, ob es geändert oder trotzdem neu angelegt werden soll.',
         }
-      : {}),
+      : told
+        ? { hint: DRAFT_FINDINGS_HINT }
+        : {}),
   });
 }
 
@@ -1141,6 +1172,7 @@ export function proposalStep(
     const hosts = (draft?.links ?? []).map(
       (link) => /^https:\/\/(?:www\.)?([^/?#:]+)/i.exec(link)?.[1] ?? '',
     );
+    const recipes = draft?.order?.useRecipes.length ?? 0;
     const from = draft?.refine
       ? 'ändert den Entwurf'
       : hosts.length > 0
@@ -1151,7 +1183,11 @@ export function proposalStep(
             : 'aus den Fotos'
           : draft?.page
             ? 'aus der Websuche'
-            : 'aus deinem Wunsch';
+            : draft?.order
+              ? recipes > 0
+                ? `aus dem Chat · ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepte'} des Haushalts`
+                : 'aus dem Chat'
+              : 'aus deinem Wunsch';
     const unread = result.error === 'link_unreadable' ? 'Link nicht lesbar' : undefined;
     return {
       id,

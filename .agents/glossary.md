@@ -1525,6 +1525,18 @@ schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0
 - **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
 - **Nicht verwenden:** Formular, Fragebogen, Quiz
 
+### Rezeptentwurf (Agent)
+
+Ein neues Rezept, das der Agent als Karte vorschlägt; „Prüfen und anlegen“ öffnet es im
+Bearbeitungsmodus der Rezeptseite, erst „Speichern“ legt es an (Spec 0067). Seit Spec 0124 entsteht er
+aus dem Gericht, seinen **Bestandteilen** (Basis, Belag, Beilage …), Varianten, den im Chat
+vereinbarten **Vorgaben** und Rezepten des Haushalts, die er genau übernimmt. Was der Entwurf annimmt
+oder nicht prüfen konnte, sagt der Agent danach im Text, nicht in den Notizen des Rezepts.
+
+- **Im Code:** `draft_recipe`, `DraftArgs` (`dish`, `components`, `variants`, `constraints`,
+  `use_recipes`), `AgentRecipeDraftSchema` (`assumptions`, `unverified`), `AgentRecipeDraftCard`
+- **Nicht verwenden:** Auftrag (für die Karte), Sammlung (für ein Gericht aus mehreren Rezepten)
+
 ### Bezugspunkt (KI-Agent)
 
 Wo der KI-Agent sucht: der aktuelle Standort des Geräts (Standard), ein gewählter Ort (Adresse oder
