@@ -42,14 +42,12 @@ describe('useKeyboardGlide', () => {
   beforeEach(() => {
     keyboard = CLOSED;
     layoutTop = 700;
-    animate
-      .mockReset()
-      .mockImplementation(() => ({
-        cancel: vi.fn(),
-        pause: vi.fn(),
-        play: vi.fn(),
-        onfinish: null,
-      }));
+    animate.mockReset().mockImplementation(() => ({
+      cancel: vi.fn(),
+      pause: vi.fn(),
+      play: vi.fn(),
+      onfinish: null,
+    }));
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate'];
     Object.defineProperty(document.documentElement, 'clientHeight', {
       configurable: true,

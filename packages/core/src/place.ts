@@ -103,7 +103,9 @@ export function tabPressAction(state: PlaceState, section: Origin): TabPress {
  */
 export function opensNewAgentChat(href: string): boolean {
   const [path, query = ''] = href.split('?');
-  return path === SECTION_START.agent && !new URLSearchParams(query).has('chat');
+  return (
+    path === SECTION_START.agent && !query.split('&').some((pair) => pair.split('=')[0] === 'chat')
+  );
 }
 
 /**

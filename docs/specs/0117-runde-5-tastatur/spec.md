@@ -197,5 +197,10 @@ Keine. Entfällt: –
   176, ohne Etappen (`v36a`→`v36b`); R-25 Inhalt sofort an Ort, Feld nie unter der Tastatur
   (`r25a`→`r25b`); V-17 keine Tastatur aus der Ansicht (`v17a`); R-10 ˅ in „Menge“ grau statt tot,
   „Rezept bearbeiten“ ˅/˄ beide Richtungen; REQ-011 `lc1` (vorher: Feld steht 3 Bilder, springt
-  247 pt, rückt nach) → `lc5` (nachher: ein Zug, keine zweite Bewegung); REQ-012 `ag3` (Tastatur
-  kommt mit dem Tipp auf „AI Agent“).
+  247 pt, rückt nach) → `lc5` hell und `lc6` dunkel (nachher: das Feld steht noch ~4 Bilder bei
+  120 Hz, dann ein Zug, keine zweite Bewegung, wenn die Leiste kommt); AI Agent `ak2` (vorher: rückt
+  nach dem Rendern noch 14 pt) → `ak3` dunkel (nachher: an seinem Platz in einem Schritt, sobald
+  Safari die Seite zeigt, kein Nachrücken); REQ-012 `ag3` (Tastatur kommt mit dem Tipp auf
+  „AI Agent“).
+- Verwandte e2e (eigene Konfiguration): `rundgang-tastatur-0117`, `rundgang-agent-fokus-0117`,
+  `rundgang-fokus-fenster`, `rundgang-agent-tastatur-mikro-1204` – 26 bestanden, 2 übersprungen.
