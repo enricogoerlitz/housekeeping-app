@@ -65,6 +65,8 @@ export interface RecipeDetailProps {
   recipeId: Id;
   /** "‹ Essen": back to the list, at the same place (AC-015), or to the origin (spec 0019). */
   onBack: () => void;
+  /** After "Löschen": `onBack` without leaving the deleted page in the history (spec 0114). */
+  onLeave?: () => void;
   /** The origin's name on the back link, "Essen" without one. */
   backLabel: string;
   /** Beside the recipe list on wide screens, ✕ calls `onBack` (spec 0038, AC-001). */
@@ -99,6 +101,7 @@ export function RecipeDetail(props: RecipeDetailProps) {
         key={recipe.id}
         collection={recipe}
         onBack={props.onBack}
+        onLeave={props.onLeave}
         backLabel={props.backLabel}
         quick={props.quick}
         onDeleting={setLeaving}
@@ -113,6 +116,7 @@ export function RecipeDetail(props: RecipeDetailProps) {
       // Leaving after "Löschen" it is no draft: it shows as it was (AC-020).
       unsaved={!stored && !leaving}
       onBack={props.onBack}
+      onLeave={props.onLeave}
       backLabel={props.backLabel}
       quick={props.quick}
       onDeleting={setLeaving}
@@ -150,6 +154,7 @@ function RecipeDetailBody(props: {
   /** Only a draft so far (spec 0040): the page is the edit mode, "Speichern" creates it. */
   unsaved: boolean;
   onBack: () => void;
+  onLeave?: () => void;
   backLabel: string;
   quick?: boolean;
   /** true while this page deletes its recipe; false again when the deletion did not start. */
@@ -225,7 +230,11 @@ function RecipeDetailBody(props: {
     });
   };
 
-  const { remove, dialog: deleteDialog } = useDeleteRecipe(recipe, props.onBack, props.onDeleting);
+  const { remove, dialog: deleteDialog } = useDeleteRecipe(
+    recipe,
+    props.onLeave ?? props.onBack,
+    props.onDeleting,
+  );
 
   // "Teilen" (spec 0047, REQ-001): only the link to the page.
   const share = () => void shareTarget({ kind: 'recipe', id: recipe.id });

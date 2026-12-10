@@ -356,6 +356,11 @@ export interface OriginBack {
   /** "‹ Übersicht": the name of the origin. */
   label: string;
   back: () => void;
+  /**
+   * Like `back`, after the page's content was deleted (spec 0114, REQ-001): where `back` would add
+   * an entry, the page's own entry is replaced, so the browser's Back never shows it again.
+   */
+  leave: () => void;
 }
 
 /**
@@ -396,7 +401,16 @@ export function useOriginBack(
     } else if (isWeb) window.history.back();
     else router.back();
   }, [historyBack, href, router, opener, keyboardForNewChat]);
-  return { section: plan.section, label: plan.label, back };
+  const leave = useCallback(() => {
+    if (historyBack) {
+      back();
+      return;
+    }
+    backStackTransition();
+    holdPageLeftBack();
+    router.replace(href as never);
+  }, [back, historyBack, href, router]);
+  return { section: plan.section, label: plan.label, back, leave };
 }
 
 /**

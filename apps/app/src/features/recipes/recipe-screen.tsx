@@ -44,7 +44,12 @@ export function RecipeScreen() {
   return (
     <BrowseSwipeProvider value={swipe}>
       <View style={{ flex: 1 }}>
-        <RecipeDetail recipeId={recipeId} onBack={origin.back} backLabel={origin.label} />
+        <RecipeDetail
+          recipeId={recipeId}
+          onBack={origin.back}
+          onLeave={origin.leave}
+          backLabel={origin.label}
+        />
         <SelectionFab page="rezept" />
       </View>
     </BrowseSwipeProvider>

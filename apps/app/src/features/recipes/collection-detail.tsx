@@ -51,6 +51,8 @@ import { useDeleteRecipe } from './use-delete-recipe';
 export function CollectionDetailBody(props: {
   collection: Recipe;
   onBack: () => void;
+  /** After "Löschen" (spec 0114, REQ-001). */
+  onLeave?: () => void;
   backLabel: string;
   /** Beside the recipe list on wide screens (spec 0038). */
   quick?: boolean;
@@ -83,7 +85,7 @@ export function CollectionDetailBody(props: {
   const back = () => editor.guard(props.onBack);
   const { remove, dialog: deleteDialog } = useDeleteRecipe(
     collection,
-    props.onBack,
+    props.onLeave ?? props.onBack,
     props.onDeleting,
   );
 

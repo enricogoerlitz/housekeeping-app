@@ -1,0 +1,197 @@
+---
+status: freigegeben
+datum: 2026-12-10
+---
+
+# 0114 — Runde 5: Navigation – Seiten, Fenster und Zurück
+
+**Quelle:** UX-Review Runde 4 vom 10.12.2026 (`tmp/ux-review-4/REVIEW.md`), Bereich Navigation:
+offene Punkte R-03, R-04, R-08, R-17, R-18, R-20 aus Runde 3 und die neuen Befunde V-06 bis V-09,
+V-26, V-27 (unsicher), V-29, V-30. Enrico hat alle „sollte“- und „Nice to have“-Befunde
+freigegeben. **Kritischer Pfad:** nein (Bedienung und Darstellung; Löschen nutzt den bestehenden
+Weg, nur die Adresse danach ändert sich).
+
+## Ziel
+
+Auf dem iPhone verhalten sich Seiten und Fenster wie in einer App: Eine Seite gleitet sichtbar
+herein und hinaus, ein offenes Fenster liegt dabei unter der Seite und steht beim Zurück wieder da,
+wie es war. Ein gelöschtes Rezept kommt mit Zurück nicht wieder. Im Bearbeiten gibt es genau einen
+Ausgang.
+
+## Nicht-Ziele
+
+- Kein neues Aussehen der Seiten, Fenster oder Leisten; nur Bewegung, Reihenfolge der Ebenen und
+  die Ausgänge ändern sich.
+- Am Tablet und Desktop ändert sich nichts an den Übergängen (dort gleiten keine Seiten).
+- Safaris Randwischen bleibt Sache von iOS: Die App bewegt dabei nichts selbst (Spec 0034, AC-007).
+
+## Anforderungen
+
+### Rezept löschen
+
+**REQ-001 — Gelöschtes Rezept kommt mit Zurück nicht wieder (R-03).** Wurde ein Rezept über seine
+Adresse geöffnet (`/rezept/<id>`) und dort gelöscht, ersetzt die Seite, zu der es geht, den Eintrag
+des Rezepts im Verlauf; Safaris Zurück zeigt es nicht wieder. Kommt man doch an die Adresse, steht
+„Dieses Rezept gibt es nicht mehr“. Offline: offline lesend (Löschen braucht Netz, wie bisher).
+
+- AC-001: Angenommen „Runde5 Löschtest“ ist über seine Adresse geöffnet · Wenn ich es lösche und
+  Safaris Zurück tippe · Dann ist „Runde5 Löschtest“ nicht zu sehen
+- AC-002: Angenommen „Runde5 Löschtest“ wurde aus „Erleben“ geöffnet und gelöscht · Wenn ich danach
+  Safaris Vorwärts tippe · Dann steht „Dieses Rezept gibt es nicht mehr“ statt des Rezepts
+
+**REQ-002 — Nach dem Löschen gleitet das Rezept hinaus (R-20).** Nach „Löschen“ in der Rückfrage
+gleitet die Rezeptseite mit ihrem Inhalt nach rechts hinaus, sobald die Rückfrage geht, ohne harten
+Schnitt. Offline: offline lesend.
+
+- AC-003: Angenommen „Runde5 Löschtest“ ist aus „Erleben“ geöffnet · Wenn ich „Löschen“ bestätige ·
+  Dann ist die Rezeptseite in mindestens drei Bildern zwischen ganz da und ganz weg zu sehen
+
+### Fenster und Seiten
+
+**REQ-003 — Mitteilung: Seite liegt über dem Eintragsfenster (R-04).** Öffnet „Rezept öffnen“ (oder
+„Aktivität/Restaurant öffnen“) im Fenster eines Eintrags, das aus der Glocke kam, eine Seite, ist
+das Fenster verborgen, solange die Seite obenauf ist, und steht beim Zurück wieder da – wie Spec
+0106, REQ-002. Offline: offline lesend.
+
+- AC-004: Angenommen über die Glocke ist das Fenster eines Rezept-Eintrags offen · Wenn ich „Rezept
+  öffnen“ tippe · Dann ist die Rezeptseite ohne das Fenster zu sehen Und nach „Zurück“ ist das
+  Fenster wieder offen
+
+**REQ-004 — Fenster lässt sich nach dem Zurück wieder herunterziehen (V-06).** Ein Fenster, das
+verborgen war, solange eine Seite obenauf lag (Eintrag, Auswahl, Termin), folgt danach dem Finger
+und geht beim Herunterziehen zu wie ein frisch geöffnetes. Offline: offline vollständig.
+
+- AC-005: Angenommen ein Fenster war verborgen und steht wieder da · Wenn ich es am Griff herunterziehe
+  · Dann folgt es dem Finger Und ist danach zu
+
+**REQ-005 — Beim Öffnen einer Seite bleibt das Fenster, bis die Seite es bedeckt (V-07).** Öffnet
+eine Seite aus einem Fenster (Eintrag, Auswahl), bleibt das Fenster auf der Seite darunter stehen
+und geht mit ihr unter die hereingleitende Seite, statt im ersten Bild zu verschwinden. Offline:
+offline lesend.
+
+- AC-006: Angenommen auf der Übersicht ist das Fenster „Mango-Curry“ offen · Wenn ich „Rezept
+  öffnen“ tippe · Dann ist das Fenster in jedem Bild zu sehen, bis die Rezeptseite es ganz bedeckt
+- AC-007: Angenommen in „Erleben“ ist die Auswahl offen · Wenn ich einen Eintrag öffne · Dann ist
+  die Auswahl in jedem Bild zu sehen, bis die Seite sie ganz bedeckt
+
+**REQ-006 — Beim Zurück liegt die Auswahl unter der abgehenden Seite (V-08).** Geht man aus einer
+Seite, die aus der Auswahl geöffnet wurde, zurück, liegt die Auswahl unter der Seite, die hinausgleitet,
+und steht danach an ihrem Platz – wie das Eintragsfenster (Spec 0106, REQ-002). Offline: offline
+lesend.
+
+- AC-008: Angenommen aus der Auswahl ist ein Rezept geöffnet · Wenn ich „‹ Erleben“ tippe · Dann
+  liegt die Auswahl in keinem Bild über der abgehenden Rezeptseite Und danach ist sie offen
+
+**REQ-007 — „Alle Einträge ›“ öffnet den Verlauf als Seite darüber (V-09).** „Alle Einträge ›“ im
+Fenster einer Aufgabe außerhalb von „Haushalt“ (Übersicht, Kalender, Glocke) öffnet den Verlauf der
+Aufgabe als Seite über der Seite, auf der man war, mit „‹ Übersicht“ (bzw. „‹ Kalender“); zurück
+steht das Fenster der Aufgabe wieder da. In „Haushalt“ selbst bleibt es beim Wechsel in die Ansicht
+„Verlauf“. Offline: offline lesend.
+
+- AC-009: Angenommen auf der Übersicht ist das Fenster „Bad putzen“ offen · Wenn ich „Alle Einträge
+  ›“ tippe · Dann steht der Verlauf von „Bad putzen“ mit „‹ Übersicht“ da Und nach „‹ Übersicht“ ist
+  das Fenster „Bad putzen“ offen
+- AC-010: Angenommen „Bad putzen“ hat keinen Eintrag im Verlauf · Wenn ich „Alle Einträge ›“ tippe ·
+  Dann sagt die Seite, dass es noch keine Einträge gibt
+
+**REQ-008 — „Wie war's?“ › Kalender-Symbol: das Fenster wächst (V-29).** Tippt man im Fenster
+„Wie war's?“ auf das Kalender-Symbol, wächst das Fenster von seiner Oberkante zur Höhe des
+Eintragsfensters, und dessen Inhalt blendet ein, statt in einem Bild getauscht zu werden. Mit
+„Bewegung reduzieren“ steht das Eintragsfenster sofort da. Offline: offline lesend.
+
+- AC-011: Angenommen das Fenster „Wie war's?“ von „Kichererbsen-Eintopf“ ist offen · Wenn ich das
+  Kalender-Symbol tippe · Dann beginnt das Eintragsfenster an der Oberkante des kleinen Fensters und
+  steigt in mehreren Bildern an seinen Platz
+
+### Übergänge zwischen Seiten
+
+**REQ-009 — Seite aus einem anderen Bereich gleitet ganz herein (R-08).** Eine Seite aus einem
+anderen Bereich (z. B. ein Rezept von der Übersicht) oder außerhalb der Tab-Leiste gleitet Bild für
+Bild herein, auch wenn das iPhone die Seite erst aufbauen muss: Man sieht den ganzen Weg vom rechten
+Rand an, keine fremde Seite blitzt auf. Mit „Bewegung reduzieren“ blendet sie ein. Offline: offline
+vollständig.
+
+- AC-012: Angenommen die Übersicht ist offen · Wenn ich eine Karte von „Heute geplant“ tippe · Dann
+  steht die Rezeptseite im ersten gezeichneten Bild am rechten Rand Und gleitet in mehreren Bildern
+  an ihren Platz Und keine dritte Seite ist zu sehen
+
+**REQ-010 — Aktiven Tab erneut tippen führt zurück wie „Zurück“ (R-18).** Tippt man auf einer Seite
+über der Startseite den aktiven Tab, gleitet die Seite nach rechts hinaus über die Startseite – wie
+„Zurück“, nicht wie ein Vorwärts und ohne harten Schnitt. Auf der Startseite selbst scrollt der
+Tipp nach oben wie bisher. Offline: offline vollständig.
+
+- AC-013: Angenommen in „Erleben“ ist ein Rezept offen · Wenn ich „Erleben“ in der Tab-Leiste tippe
+  · Dann gleitet die Rezeptseite nach rechts hinaus Und die Liste kommt nicht von rechts
+- AC-014: Angenommen von der Übersicht ist ein Rezept geöffnet · Wenn ich „Übersicht“ in der
+  Tab-Leiste tippe · Dann gleitet die Rezeptseite nach rechts hinaus über die Übersicht
+
+**REQ-011 — Safaris Zurück im Kalender beginnt sofort (V-26).** Nach „Aktivität öffnen“ aus dem
+Kalender beginnt Safaris Zurück-Knopf die Bewegung ohne sichtbaren Stillstand. Offline: offline
+vollständig.
+
+- AC-015: Angenommen aus dem Kalender ist eine Aktivität geöffnet · Wenn ich Safaris Zurück tippe ·
+  Dann bewegt sich die Seite im zweiten gezeichneten Bild nach dem Tipp schon
+
+**REQ-012 — Sprung zu „Kommentare“ ohne leere Fläche (V-27, unsicher).** Tippt man auf „💬 n“, bleibt
+der Inhalt während des Scrollens sichtbar. Erst nachstellen; nur bauen, wenn es nachstellbar ist.
+Offline: offline vollständig.
+
+- AC-016: Angenommen ein Rezept mit einem Kommentar ist offen · Wenn ich „💬 1“ tippe · Dann zeigt
+  jedes Bild bis zu den Kommentaren Inhalt
+
+### Leisten und Karten
+
+**REQ-013 — Bearbeiten-Leiste mit einem Ausgang (R-17).** Am Handy zeigt die Leiste einer Rezeptseite
+im Bearbeiten-Modus links „Abbrechen“ statt „‹ Zurück“ und rechts „Speichern“; es gibt keinen
+zweiten Ausgang. Außerhalb des Bearbeitens bleibt „‹ Erleben“. Offline: offline lesend.
+
+- AC-017: Angenommen ein Rezept ist am Handy im Bearbeiten-Modus · Dann zeigt die Leiste „Abbrechen“
+  links und „Speichern“ rechts Und keinen Zurück-Pfeil
+- AC-018: Angenommen ich tippe im Bearbeiten-Modus „Abbrechen“ · Dann ist die Seite wieder im
+  Lesemodus Und die Leiste zeigt „‹ Erleben“
+
+**REQ-014 — „Wie war's?“: Pfeile bleiben an ihrem Platz (V-30).** Beim Blättern mit ‹ › bleiben beide
+Pfeile an derselben Stelle, auch wenn die Karten verschieden hoch sind und die Zahl „n von m“
+zweistellig wird. Offline: offline vollständig.
+
+- AC-019: Angenommen „Wie war's?“ hat Karten mit und ohne „Passt so“ und die Seite ist ganz nach
+  unten gescrollt · Wenn ich zehnmal › tippe · Dann steht › jedes Mal an derselben Stelle
+- AC-020: Angenommen „Wie war's?“ zeigt „9 von 17“ · Wenn ich › tippe · Dann steht ‹ bei „10 von
+  17“ an derselben Stelle
+
+## Entscheidungen
+
+1. REQ-005/REQ-006 (V-07, V-08): Ein Fenster liegt als Ebene über der ganzen App (Modal von
+   react-native-web). Statt es umzubauen, liegt während der Bewegung ein Standbild des Fensters in
+   der Seite darunter und bewegt sich mit ihr; das echte Fenster ist verborgen. Gleiche Lösung wie
+   das Standbild eines Fensters, das seine Seite beim Öffnen einer Seite entfernt (Spec 0088,
+   Entscheidung 4).
+2. REQ-007 (V-09): Der Verlauf einer Aufgabe wird eine eigene Seite außerhalb der Tab-Leiste
+   (`/aufgabe-verlauf`), wie „Mitglieder“; sie gleitet herein und nennt ihren Ursprung. Ein Wechsel
+   in den Tab „Haushalt“ hatte keinen Rückweg. Von mir entschieden.
+3. REQ-001 (R-03): Ohne Ursprung im Verlauf ersetzt der Weg nach dem Löschen den Eintrag des
+   Rezepts (`router.replace`) statt einen neuen anzuhängen. Mit Ursprung geht es wie bisher einen
+   Schritt zurück; der Eintrag davor zeigt danach „gibt es nicht mehr“.
+4. REQ-013 (R-17) ersetzt Spec 0088, AC-024 teilweise: Im Bearbeiten-Modus zeigt die Leiste keinen
+   Zurück-Pfeil mehr, „Abbrechen“ steht an seiner Stelle (wie iOS).
+
+## Daten
+
+Keine Schema-Änderung. Gelesen wird wie bisher; REQ-001 löscht über den bestehenden Weg.
+
+## Umsetzung
+
+- [ ] 1. REQ-001: Löschen ersetzt den Eintrag, Test rot (AC-001, AC-002)
+- [ ] 2. REQ-004: Ziehgeste nach dem Wiederanzeigen, Test rot (AC-005)
+- [ ] 3. REQ-003: Glocke hält das Fenster verborgen, Test rot (AC-004)
+- [ ] 4. REQ-013: Bearbeiten-Leiste, Test rot (AC-017, AC-018)
+- [ ] 5. REQ-014: Pfeile fest, Test rot (AC-019, AC-020)
+- [ ] 6. REQ-008: Fenster wächst, Test rot (AC-011)
+- [ ] 7. REQ-005, REQ-006: Standbild des Fensters in der Seite, Test rot (AC-006 bis AC-008)
+- [ ] 8. REQ-009: Hereingleiten Bild für Bild, Test rot (AC-012)
+- [ ] 9. REQ-010: Aktiver Tab führt zurück, Test rot (AC-013, AC-014)
+- [ ] 10. REQ-002: Hinausgleiten nach dem Löschen (AC-003)
+- [ ] 11. REQ-007: Seite „Verlauf der Aufgabe“, Test rot (AC-009, AC-010)
+- [ ] 12. REQ-011, REQ-012: nachstellen, messen, beheben (AC-015, AC-016)
+- [ ] 13. iPhone-Simulator: Videos vorher/nachher, hell und dunkel, „Bewegung reduzieren“
+- [ ] Nachweis: `pnpm format && pnpm check` grün, e2e-Dateien einzeln gegen Port 8121
