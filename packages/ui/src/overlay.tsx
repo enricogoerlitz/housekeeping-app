@@ -143,9 +143,24 @@ const STEP_MS = 300;
 const RESIZE_MS = 250;
 /** A step comes in like a page pushed on iOS; a new place is reached a little more gently. */
 const STEP_CURVE = cubicBezier(0.32, 0.72, 0, 1);
+const RESIZE_CSS = 'cubic-bezier(0.2, 0.6, 0.35, 1)';
 const RESIZE_CURVE = cubicBezier(0.2, 0.6, 0.35, 1);
 /** How far a new step starts beside its place, as a share of the window's width. */
 const STEP_SHIFT = 0.3;
+
+// Spec 0114, REQ-008 (V-29): a window that takes the place of the one removed with it starts at
+// that one's top edge and rises to its own place while its content fades in, instead of the two
+// trading places in one frame ("Wie war's?" › the entry's window). `handOverWindow` arms it for the
+// window removed next; the window mounting right after it takes over.
+const TAKE_OVER_ARMED_MS = 100;
+const TAKE_OVER_MS = 300;
+let takeOverArmed = 0;
+let takenOver: { top: number; until: number } | undefined;
+
+/** The window removed next is replaced by the one opened with it: that one grows from it. */
+export function handOverWindow(): void {
+  takeOverArmed = Date.now() + TAKE_OVER_ARMED_MS;
+}
 
 // Until when a window is still leaving: a toast shown meanwhile waits for it (spec 0090, AC-011).
 let leavingUntil = 0;
@@ -334,6 +349,8 @@ export function Sheet(props: SheetProps) {
         progress.set(1);
         return undefined;
       }
+      const takeOver = takenOver && Date.now() < takenOver.until ? takenOver : undefined;
+      takenOver = undefined;
       // The window it replaces ("Neu" › "Rezept") does not stand beside it as a second sheet
       // (U-27); after the copy of that one is made (a microtask too).
       if (slide) queueMicrotask(hurryLeavingCopies);
@@ -351,13 +368,27 @@ export function Sheet(props: SheetProps) {
         // Opened again while leaving: from where it is.
         const screenBottom = document.documentElement.clientHeight || window.innerHeight;
         const below = Math.max(height, Math.round(screenBottom - placeOf(node)));
-        const from = (1 - progress.get()) * below;
+        const from = takeOver
+          ? Math.max(0, Math.round(takeOver.top - placeOf(node)))
+          : (1 - progress.get()) * below;
         travel.set(height);
         progress.set(1);
         const slideIn = node.animate(
           [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0px)' }],
-          { duration: OPEN_MS, easing: EASE_OUT_CSS },
+          takeOver
+            ? { duration: STEP_MS, easing: RESIZE_CSS }
+            : { duration: OPEN_MS, easing: EASE_OUT_CSS },
         );
+        if (takeOver) {
+          // Its content fades in over the move; the skirt below stays the window's colour.
+          for (const part of Array.from(node.children)) {
+            if (part instanceof HTMLElement && part.getAttribute('aria-hidden') !== 'true')
+              part.animate([{ opacity: 0 }, { opacity: 1 }], {
+                duration: STEP_MS,
+                easing: 'ease-out',
+              });
+          }
+        }
         entrance.current = slideIn;
         slideIn.onfinish = () => {
           if (entrance.current === slideIn) entrance.current = null;
@@ -827,6 +858,24 @@ export function Sheet(props: SheetProps) {
       }
       const flying = flight.current;
       flying?.stop();
+      const panelNode = panel.current as unknown;
+      if (
+        Date.now() < takeOverArmed &&
+        open.current.slide &&
+        !flying &&
+        typeof HTMLElement !== 'undefined' &&
+        panelNode instanceof HTMLElement
+      ) {
+        // The window opened with it takes its place (REQ-008): no copy leaves.
+        takeOverArmed = 0;
+        takenOver = {
+          top: panelNode.getBoundingClientRect().top,
+          until: Date.now() + TAKE_OVER_MS,
+        };
+        exit.current?.cancel();
+        exit.current = null;
+        return;
+      }
       const ms = open.current.slide ? CLOSE_MS : DIALOG_CLOSE_MS;
       markLeaving(flying ? flying.duration * (1 - flying.t) : ms);
       const leaving = exit.current;

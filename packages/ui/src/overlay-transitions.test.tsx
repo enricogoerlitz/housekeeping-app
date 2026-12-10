@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
-import { Sheet, ToastHost, toast } from './overlay';
+import { handOverWindow, Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
 
 function setWindow(width: number, height: number) {
@@ -393,6 +393,70 @@ describe('Coming in on the compositor (U-27)', () => {
     setWindow(1440, 900);
     render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('A window taking over from another (spec 0114, REQ-008, V-29)', () => {
+  const calls: { keyframes: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        calls.push({ keyframes, options });
+        return {
+          playState: 'running',
+          pause: () => undefined,
+          play: () => undefined,
+          cancel: () => undefined,
+        } as unknown as Animation;
+      },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+
+  // Two windows of their own, as "Wie war's?" and the entry's window are.
+  function Swap(props: { big: boolean }) {
+    return (
+      <>
+        {props.big ? null : (
+          <Sheet visible onClose={() => undefined} title="Wie war’s?" size="s" testID="small">
+            <Text>Sterne</Text>
+          </Sheet>
+        )}
+        {props.big ? (
+          <Sheet visible onClose={() => undefined} title="Kürbis-Risotto" size="l" testID="sheet">
+            <Text>Eintrag</Text>
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
+
+  it('AC-011: handed over, the new window starts at the top edge of the one before and rises', () => {
+    setWindow(390, 844);
+    const { rerender } = render(<Swap big={false} />);
+    screen.getByTestId('small').getBoundingClientRect = () =>
+      ({ top: 600, bottom: 844, height: 244, left: 0, right: 390, width: 390 }) as DOMRect;
+    calls.length = 0;
+    handOverWindow();
+    act(() => rerender(<Swap big />));
+    const rise = calls.find((call) => call.keyframes.at(-1)?.transform === 'translateY(0px)');
+    expect(rise?.keyframes[0]?.transform).toBe('translateY(600px)');
+    expect(rise?.options.duration).toBe(300);
+    // Its content fades in meanwhile.
+    expect(calls.some((call) => call.keyframes[0]?.opacity === 0)).toBe(true);
+  });
+
+  it('without the hand-over a window comes up from below the screen, as before', () => {
+    setWindow(390, 844);
+    const { rerender } = render(<Swap big={false} />);
+    calls.length = 0;
+    act(() => rerender(<Swap big />));
+    const rise = calls.find((call) => call.keyframes.at(-1)?.transform === 'translateY(0px)');
+    expect(rise?.options.duration).toBe(250);
   });
 });
 

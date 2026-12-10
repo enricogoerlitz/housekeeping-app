@@ -31,6 +31,7 @@ import {
   ARRIVE,
   Badge,
   Button,
+  handOverWindow,
   IconButton,
   List,
   ListRow,
@@ -330,6 +331,8 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
             onSave={(stars, comment) => saveOpened(opened, stars, comment)}
             onClose={() => setOpened(undefined)}
             onOpenEntry={() => {
+              // Spec 0114, REQ-008 (V-29): the entry's window grows out of this one.
+              if (opened.kind !== 'trip') handOverWindow();
               setOpened(undefined);
               openEntry(opened);
             }}

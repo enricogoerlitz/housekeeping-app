@@ -58,6 +58,7 @@ export { KeepScrollPlace } from './keep-scroll-place';
 export { dropPageCopy, holdPageCopy, markPageLeaving, slidePageCopyOut } from './page-exit';
 export {
   afterSheetLeaves,
+  handOverWindow,
   Sheet,
   toast,
   ToastHost,
