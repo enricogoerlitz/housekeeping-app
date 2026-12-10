@@ -54,4 +54,26 @@ describe('Fab clear of the page’s actions (spec 0116, REQ-011)', () => {
     await settle();
     expect(screen.getByTestId('fab').style.opacity).toBe('1');
   });
+
+  it('spec 0116 AC-016: a button standing inside the registered bar ("Einkaufen" over "Was fehlt?") stays', async () => {
+    function List() {
+      const composer = useRef(null);
+      useToastAvoid(composer);
+      return (
+        <View ref={composer} testID="composer">
+          <Fab icon="shopping-basket" label="Einkaufen" onPress={vi.fn()} testID="fab" />
+        </View>
+      );
+    }
+    render(<List />);
+    place(screen.getByTestId('composer'), 620, 780);
+    place(screen.getByTestId('fab'), 630, 688);
+    act(() => {
+      document.dispatchEvent(new Event('scroll'));
+    });
+    await settle();
+    const fab = screen.getByTestId('fab');
+    expect(fab.style.opacity).toBe('1');
+    expect(fab.style.pointerEvents).toBe('auto');
+  });
 });

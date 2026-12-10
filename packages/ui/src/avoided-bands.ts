@@ -16,12 +16,14 @@ export function useToastAvoid(ref: RefObject<unknown>): void {
   }, [ref]);
 }
 
-/** Where the registered buttons stand on screen now. */
-export function avoidedBands(): Band[] {
+/** Where the registered buttons stand on screen now; without the bar `inside` belongs to. */
+export function avoidedBands(inside?: Node): Band[] {
   const bands: Band[] = [];
   for (const ref of avoided) {
     const node = ref.current;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) continue;
+    // A button of the bar itself ("Einkaufen" over "Was fehlt?") is one of its actions.
+    if (inside && node.contains(inside)) continue;
     // The bar of a page that stays mounted behind the shown one ("Liste", a recipe) covers nothing.
     if (node.closest('[inert]')) continue;
     const rect = node.getBoundingClientRect();
@@ -45,7 +47,7 @@ export function useOnAvoided(ref: RefObject<unknown>): boolean {
       const node = ref.current;
       if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
       const own = node.getBoundingClientRect();
-      setOn(avoidedBands().some((band) => band.top < own.bottom && band.bottom > own.top));
+      setOn(avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top));
     };
     const soon = () => {
       frame ??= requestAnimationFrame(look);
