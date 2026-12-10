@@ -102,15 +102,12 @@ export interface FinishSummary {
   /** Checked before it began, from "Erledigt" (spec 0119, REQ-001). */
   tidied: number;
   remaining: number;
-  /** "3 gekauft · 1 aus „Erledigt“ aufgeräumt · 13 bleiben" (AC-043; spec 0119, AC-001–AC-003). */
-  label: string;
 }
 
 /**
- * What "Fertig" reports: what this Einkaufsgang bought, the older checked items it tidies away
- * and what stays open. All checked items leave the list, also older ones (AC-043), so the hint
- * names both (spec 0119, REQ-001); what is "ein andermal" stays on the list, so it stays too
- * (spec 0102, AC-006).
+ * What ending the Einkaufsgang takes off the list: what it bought and the older checked items from
+ * "Erledigt" (all checked items go, AC-043), and what stays open. What is "ein andermal" stays on
+ * the list, so it stays too (spec 0102, AC-006).
  */
 export function finishSummary(
   run: ShoppingRun | undefined,
@@ -118,29 +115,53 @@ export function finishSummary(
 ): FinishSummary {
   const { done, total } = listProgress(items.filter((item) => inShoppingRun(run, item)));
   const tidied = items.filter((item) => item.checked).length - done;
-  const remaining = total - done;
-  const parts = [
-    ...(done > 0 || tidied === 0 ? [`${done} gekauft`] : []),
-    ...(tidied > 0 ? [`${tidied} aus „Erledigt“ aufgeräumt`] : []),
-    `${remaining} bleiben`,
-  ];
-  return { bought: done, tidied, remaining, label: parts.join(' · ') };
+  return { bought: done, tidied, remaining: total - done };
+}
+
+const ENDS_FOR_ALL = 'Der Einkauf endet für alle.';
+
+export interface EndRunPrompt {
+  /** "Von der Liste gehen: 3 gekauft, 1 aus „Erledigt“. 13 Posten bleiben. Der Einkauf …" */
+  message: string;
+  /** Whether ending clears the checked items: online and only when there are some. */
+  clears: boolean;
 }
 
 /**
- * "Fertig" (spec 0119, REQ-001): online with checked items it clears all of them and reports
- * them; offline nothing is cleared (spec 0108, Entscheidung 5); without checked items nothing
- * happens.
+ * The question of "Einkauf beenden" (spec 0119, REQ-001): it names exactly what the clearing
+ * takes off the list. Offline nothing is cleared (spec 0108, Entscheidung 5), and it says so.
  */
-export type FinishOutcome =
-  { kind: 'nothing' } | { kind: 'offline' } | { kind: 'clear'; label: string };
-
-export function finishOutcome(
+export function endRunPrompt(
   run: ShoppingRun | undefined,
   items: readonly ShoppingItem[],
   offline: boolean,
-): FinishOutcome {
-  if (!items.some((item) => item.checked)) return { kind: 'nothing' };
-  if (offline) return { kind: 'offline' };
-  return { kind: 'clear', label: finishSummary(run, items).label };
+): EndRunPrompt {
+  const anyChecked = items.some((item) => item.checked);
+  if (offline) {
+    return {
+      clears: false,
+      message: anyChecked
+        ? `Ohne Netz bleiben die Abgehakten unter „Erledigt“. ${ENDS_FOR_ALL}`
+        : ENDS_FOR_ALL,
+    };
+  }
+  const { bought, tidied, remaining } = finishSummary(run, items);
+  const gone = [
+    ...(bought > 0 ? [`${bought} gekauft`] : []),
+    ...(tidied > 0 ? [`${tidied} aus „Erledigt“`] : []),
+  ];
+  const parts = [
+    gone.length > 0 ? `Von der Liste gehen: ${gone.join(', ')}.` : 'Abgehakt ist nichts.',
+  ];
+  if (remaining > 0)
+    parts.push(remaining === 1 ? '1 Posten bleibt.' : `${remaining} Posten bleiben.`);
+  return { clears: anyChecked, message: [...parts, ENDS_FOR_ALL].join(' ') };
+}
+
+/**
+ * "Fertig" in "Einkaufen" only closes; it ends the Einkaufsgang too when nothing is left to do:
+ * every item checked, none open, "nicht da" or "ein andermal" (spec 0119, REQ-009).
+ */
+export function finishEndsRun(items: readonly ShoppingItem[]): boolean {
+  return items.every((item) => item.checked);
 }

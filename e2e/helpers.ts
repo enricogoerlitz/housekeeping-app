@@ -890,7 +890,8 @@ export async function fakeSpeech(
 
 // ---------- Supabase API (REST) ----------
 
-const BASE_URL = 'http://127.0.0.1:8790';
+// Another dev server for a scratch run (E2E_BASE_URL), the suite's static server otherwise.
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8790';
 
 function supabaseEnv(): { url: string; key: string } {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
