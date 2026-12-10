@@ -967,6 +967,9 @@ describe('draft_recipe with an order (spec 0124)', () => {
       used: [],
       notFound: [ID_A, ID_B],
     });
+  });
+});
+
 describe('spec 0123: appointments are drafts', () => {
   it('AC-007: the model plans no longer with propose_actions; a stored plan line still reads', () => {
     const raw = args([
