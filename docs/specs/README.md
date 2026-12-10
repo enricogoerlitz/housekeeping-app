@@ -113,6 +113,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0104](0104-runde-0812/spec.md)                             | Runde 08.12.: Leiste, „Wie war's?“, Auswahl, Markierung                | freigegeben |
 | [0105](0105-diktat-geraet/spec.md)                          | Diktat über das Gerät (Azure Speech entfernt, Nachtrag 08.12.)         | freigegeben |
 | [0107](0107-runde-1012-listen/spec.md)                      | Runde 10.12.: Einkaufen, Tastatur, Neuer Chat, Zutat, Seitenspalte     | freigegeben |
+| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | entwurf     |
+| [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -522,10 +522,11 @@ Planeintrag einen Zusatz (höchstens 120 Zeichen) und zeigt ihn überall, wo der
 Freitext des Haushalts an einem Rezept („Notizen“), einem Restaurant („Notiz“, z. B.
 „Trüffelpasta!“), einem Planeintrag (mehrzeilig, z. B. „Schuhe leihen“; im Kalender ein
 Notiz-Symbol, mit der Maus ein Tooltip, Spec 0071) oder einer Reise. An der Reise ist sie die Beschriftung des Streifens und der Titel des Fensters,
-z. B. „Urlaub Mallorca“ (Spec 0010, D22). Optional; gilt für alle Mitglieder, anders als Bewertung
+z. B. „Urlaub Mallorca“ (Spec 0010, D22). An einer [Trainingseinheit](#trainingseinheit) ist sie die freie
+Bemerkung zum Training, z. B. „Aufschlag üben“ (Spec 0111). Optional; gilt für alle Mitglieder, anders als Bewertung
 und Favorit.
 
-- **Im Code:** `notes` an `Recipe`, `Restaurant` und `MealPlanEntry`, `note` an `Trip`
+- **Im Code:** `notes` an `Recipe`, `Restaurant` und `MealPlanEntry`, `note` an `Trip` und `Workout`
 - **Nicht verwenden:** Kommentar, Anmerkung, Beschreibung
 - **Abgrenzung:** Der _Zusatz_ steht an einem Beitrag der Einkaufsliste oder einem Planeintrag, der
   _Hinweis_ an einer Rezeptzutat fürs Kochen; beide heißen nie „Notiz“. Die Beschreibung eines
@@ -1068,6 +1069,7 @@ geht als ein Aufruf.
   `notAvailable`, `add`, `assignArea` und `pack` (Folge: `packBatch`), auf dem Gerät unter dem
   Schlüssel `queue`
 - **Nicht verwenden:** Abhak-Warteschlange (alter Name), Outbox
+- **Wird zu:** [Offline-Warteschlange](#offline-warteschlange), sobald ADR-0024 angenommen ist
 
 ### Überlagerung
 
@@ -1558,3 +1560,92 @@ Bearbeitungsmodus füllt.
 - **Im Code:** `AiChangeButton`, `AiFillSheet` mit `entry: 'page'`, `PageEditor.apply`,
   `revertPageDraft`
 - **Nicht verwenden:** KI-Bearbeiten, Assistent (das ist „Anpassen“, Spec 0003)
+
+### Sport
+
+Der Teil der App für Training: Seiten unter `/sport/**`, eigene Navigation, Theme [Volt](#volt).
+Ausgeliefert als eigener [Web-Build](#web-build) derselben App unter `sport.kuschel-nest.de`
+(Vorschau `test.sport.kuschel-nest.de`); dieselbe Datenbank, derselbe Haushalt, dieselben Daten,
+aber als andere Adresse mit eigener Anmeldung und eigenem lokalen Speicher je Gerät. Erreichbar über
+„Zu Sport“ in den Einstellungen (Spec 0110, ADR-0025).
+
+- **Im Code:** Route `app/sport/`, Feature `features/sport`, Bereich `sport` (`Origin`),
+  `EXPO_PUBLIC_APP_VARIANT=sport`
+- **Nicht verwenden:** zweite App, Sport-App, Modus
+- **Abgrenzung:** Alles andere heißt [Zuhause](#zuhause).
+
+### Web-Build
+
+Eine der zwei Web-Fassungen, die aus derselben App gebaut werden: Housekeeping (`home`, Standard) und
+Sport (`sport`). Der Build legt Name, Symbol, Manifest, Startbilder, Service Worker und Startseite
+fest; der Code ist derselbe. Jede Fassung hat ihre eigene Static Web App je Umgebung (ADR-0025).
+
+- **Im Code:** `EXPO_PUBLIC_APP_VARIANT` (`home` · `sport`)
+- **Nicht verwenden:** zweite App, Mandant, Flavor
+
+### Zuhause
+
+Alles außer [Sport](#sport): Übersicht, Erleben, Kalender, Liste, Haushalt, Agent, ausgeliefert als
+Web-Build `home` unter `house.kuschel-nest.de`. Nur als Gegenstück zu Sport gebraucht, etwa im Link
+„Zu Zuhause“.
+
+- **Im Code:** Route `app/(tabs)/`
+- **Nicht verwenden:** Housekeeping-Modus, Haupt-App
+
+### Volt
+
+Das Theme von Sport: Graphit und Limette, hell und dunkel, folgt der Einstellung Hell/Dunkel/System.
+Steht nicht in der Theme-Auswahl von Zuhause; Limette ist Fläche mit dunkler Schrift (Spec 0110).
+
+- **Im Code:** `volt` (`packages/ui/src/themes/volt.ts`)
+- **Nicht verwenden:** Sport-Theme (als Name)
+
+### Sportart
+
+Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol. Gilt für den ganzen
+Haushalt; jeder Haushalt beginnt mit 18 aus dem Startkatalog, weitere legt man im Blatt „Training
+eintragen“ an (Spec 0111).
+
+- **Im Code:** `SportType`, `sport_types`, `Workout.sportTypeId`/`workouts.sport_type_id`
+- **Nicht verwenden:** Kategorie, Disziplin, Typ
+- **Abgrenzung:** Die [Aktivitätsart](#aktivitätsart) „Sport“ ordnet eine Aktivität im Kalender ein;
+  die Sportart ein Training.
+
+### Trainingseinheit
+
+Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper“), Datum, Dauer,
+[Notiz](#notiz), später Übungen und Sätze. Kurz „Training“. Ein Training ist **ein Dokument**: Übungen
+und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt geänderte Stand, Löschen
+gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+
+- **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`)
+- **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log
+- **Abgrenzung:** Die Seite mit allen Trainings heißt „Trainings“, nicht „Verlauf“ (der gehört zum
+  Haushaltsplan).
+
+### Übung (im Training)
+
+Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen als
+Kopie. Der Übungskatalog des Haushalts kommt mit einer späteren Phase. In Spec 0111 nur im Schema,
+noch ohne Oberfläche.
+
+- **Im Code:** Element von `Workout.exercises` (`{id, name, sets}`)
+- **Nicht verwenden:** Station (das wird ein Abschnitt im Zirkel-Timer)
+
+### Satz
+
+Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht, Zeit oder Strecke. In
+Spec 0111 nur im Schema.
+
+- **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?}`)
+- **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer)
+
+### Offline-Warteschlange
+
+Neuer Name der [Laden-Warteschlange](#laden-warteschlange), sobald ADR-0024 angenommen ist: dieselbe
+geordnete Reihe auf dem Gerät, dazu Trainings speichern und löschen (`saveWorkout`,
+`deleteWorkout`). Trainings gehen auch online über sie.
+
+- **Im Code (vorläufig):** `OfflineQueueEntry` (`packages/core/src/offline-queue.ts`), Schlüssel
+  `queue` unverändert
+- **Nicht verwenden:** Outbox, Sync-Queue
