@@ -5,6 +5,7 @@ import {
   openerOf,
   originBackPlan,
   originFor as originForPlace,
+  pageTransition,
   pageParamsBefore,
   pageQuery,
   placeAfter,
@@ -39,7 +40,11 @@ import {
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
 import { useKeyboardForNewChat } from '@/features/ai-agent/new-chat-keyboard';
-import { backStackTransition, holdPageLeftBack } from '@/features/shell/stack-transition';
+import {
+  backStackTransition,
+  holdPageLeftBack,
+  leaveToStartPage,
+} from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -333,11 +338,20 @@ export function usePressSection(): (section: Origin) => void {
   return useCallback(
     (section: Origin) => {
       const action = tabPressAction(place, section);
-      if (action.kind === 'top') scrollShownToTop(!reducedMotion);
-      else {
-        keyboardForNewChat(action.href);
-        router.navigate(action.href as never);
+      if (action.kind === 'top') {
+        scrollShownToTop(!reducedMotion);
+        return;
       }
+      // Spec 0114, REQ-010 (R-18): the active tab again, on a page above its start page: back to it
+      // like "Zurück", the page sliding out to the right.
+      const current = place.current;
+      if (
+        current?.section === section &&
+        pageTransition({ back: true, from: current.href, to: action.href }) === 'pop'
+      )
+        leaveToStartPage();
+      keyboardForNewChat(action.href);
+      router.navigate(action.href as never);
     },
     [router, reducedMotion, keyboardForNewChat],
   );

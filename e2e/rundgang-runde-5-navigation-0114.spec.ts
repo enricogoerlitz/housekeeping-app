@@ -171,3 +171,78 @@ test('REQ-014, AC-019, AC-020: leafing "Wie war\'s?" keeps the card\'s height an
   await expect(tid(page, 'today-recap-position')).toHaveText(/^1\d von /);
   expect([...places]).toEqual([...places].slice(0, 1));
 });
+
+/** Samples every frame: the left edge of the copy of the page left and of the watched elements. */
+async function watchLefts(page: Page, ids: string[]): Promise<void> {
+  await page.evaluate((watched) => {
+    const state = window as unknown as { __lefts: Record<string, number>[]; __stop: boolean };
+    state.__lefts = [];
+    state.__stop = false;
+    const drawn = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0) return false;
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || Number(style.opacity) === 0) return false;
+      }
+      return true;
+    };
+    const tick = () => {
+      if (state.__stop) return;
+      const frame: Record<string, number> = {};
+      const copy = document.querySelector('[data-page-exit]');
+      if (copy) frame.copy = Math.round(new DOMMatrixReadOnly(getComputedStyle(copy).transform).m41);
+      for (const id of watched) {
+        const element = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(drawn);
+        if (element) frame[id] = Math.round(element.getBoundingClientRect().left);
+      }
+      state.__lefts.push(frame);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, ids);
+}
+
+async function lefts(page: Page): Promise<Record<string, number>[]> {
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const state = window as unknown as { __lefts: Record<string, number>[]; __stop: boolean };
+    state.__stop = true;
+    return state.__lefts;
+  });
+}
+
+test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', () => {
+  test('AC-013: in "Erleben" the recipe slides out to the right, the list does not come from the right', async ({
+    page,
+  }) => {
+    await open(page, '/erleben?suche=Lasagne');
+    await page.getByText('Lasagne', { exact: true }).first().click();
+    await expect(tid(page, 'recipe-title')).toBeVisible();
+    await page.waitForTimeout(500);
+    await watchLefts(page, ['recipes-screen']);
+    await tid(page, 'tab-rezepte').click();
+    await expect(tid(page, 'recipes-screen')).toBeVisible();
+    const seen = await lefts(page);
+    const sliding = seen.filter((frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390);
+    expect(sliding.length).toBeGreaterThanOrEqual(3);
+    expect(seen.filter((frame) => (frame['recipes-screen'] ?? 0) > 50)).toEqual([]);
+  });
+
+  test('AC-014: from the Übersicht the recipe slides out to the right over it', async ({ page }) => {
+    await open(page, '/');
+    await page
+      .locator('[data-testid^="today-meal-"]:visible')
+      .filter({ hasText: 'Mango-Curry' })
+      .first()
+      .click();
+    await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
+    await page.waitForTimeout(500);
+    await watchLefts(page, ['today-screen']);
+    await tid(page, 'tab-index').click();
+    await expect(tid(page, 'today-screen')).toBeVisible();
+    const seen = await lefts(page);
+    const sliding = seen.filter((frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390);
+    expect(sliding.length).toBeGreaterThanOrEqual(3);
+  });
+});
