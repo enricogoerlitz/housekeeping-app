@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Page } from '@playwright/test';
 
 import {
@@ -244,5 +246,152 @@ test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', 
     const seen = await lefts(page);
     const sliding = seen.filter((frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390);
     expect(sliding.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/**
+ * Samples every frame: where the page `page` stands (its left edge, when drawn) and whether the
+ * window `sheet` is drawn, with the part of it that is seen (its left edge to the right end of its
+ * clip, on the screen).
+ */
+async function watchWindowAndPage(page: Page, sheet: string, screen: string): Promise<void> {
+  await page.evaluate(
+    ({ sheetId, screenId }) => {
+      const state = window as unknown as {
+        __seen: { page?: number; sheet?: number }[];
+        __stop: boolean;
+      };
+      state.__seen = [];
+      state.__stop = false;
+      const drawn = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0) return false;
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+          if (Number(style.opacity) === 0) return false;
+        }
+        return true;
+      };
+      const tick = () => {
+        if (state.__stop) return;
+        const frame: { page?: number; sheet?: number } = {};
+        const shown = [...document.querySelectorAll(`[data-testid="${screenId}"]`)].find(drawn);
+        if (shown) frame.page = Math.round(shown.getBoundingClientRect().left);
+        const panel = [...document.querySelectorAll(`[data-testid="${sheetId}"]`)].find(drawn);
+        if (panel) {
+          // The right end of what is seen: the layer's clip, else the panel's right edge.
+          let right = panel.getBoundingClientRect().right;
+          for (let node: Element | null = panel; node; node = node.parentElement) {
+            const clip = getComputedStyle(node).clipPath;
+            const inset = /^inset\(0px (\d+(?:\.\d+)?)px/.exec(clip);
+            if (inset) right = Math.min(right, node.getBoundingClientRect().right - Number(inset[1]));
+          }
+          frame.sheet = Math.round(right);
+        }
+        state.__seen.push(frame);
+        requestAnimationFrame(after);
+      };
+      // Read once every mover of the frame has moved (after its animation frame callbacks).
+      const after = () => setTimeout(tick, 0);
+      requestAnimationFrame(after);
+    },
+    { sheetId: sheet, screenId: screen },
+  );
+}
+
+async function windowAndPage(page: Page): Promise<{ page?: number; sheet?: number }[]> {
+  await page.waitForTimeout(800);
+  return page.evaluate(() => {
+    const state = window as unknown as {
+      __seen: { page?: number; sheet?: number }[];
+      __stop: boolean;
+    };
+    state.__stop = true;
+    return state.__seen;
+  });
+}
+
+test('REQ-005, AC-006: the entry window stays on the Übersicht until the recipe covers it (V-07)', async ({
+  page,
+}) => {
+  await open(page, '/');
+  const card = page
+    .locator('[data-testid^="today-meal-"]:visible')
+    .filter({ hasText: 'Mango-Curry' })
+    .first();
+  const entry = ((await card.getAttribute('data-testid')) ?? '').replace('today-meal-', '');
+  await tid(page, `today-entry-${entry}`).click();
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
+  await page.waitForTimeout(500);
+  await watchWindowAndPage(page, 'entry-sheet', 'recipe-screen');
+  await tid(page, 'entry-open-recipe').click();
+  await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
+  const seen = await windowAndPage(page);
+  // Until the recipe stands at the left edge, the window is seen left of it, never right of it.
+  const before = seen.filter((frame) => frame.page === undefined || frame.page > 10);
+  expect(before.length).toBeGreaterThan(3);
+  expect(before.filter((frame) => frame.sheet === undefined)).toEqual([]);
+  expect(seen.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2)).toEqual([]);
+  // Back, it stands again.
+  await tid(page, 'back').click();
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
+});
+
+test.describe('the "Auswahl" under a page (V-07, V-08)', () => {
+  const made = { recipe: '', item: '', remove: async () => undefined as void };
+  test.beforeAll(async () => {
+    const created = await recipe(`Runde5 Auswahl ${unique()}`);
+    made.recipe = created.id;
+    made.item = randomUUID();
+    const token = await accessToken('enrico');
+    await rpc(token, 'apply_changes', {
+      p_household_id: seedIds['hh-demo'],
+      p_ops: [
+        {
+          kind: 'insert',
+          table: 'selection_items',
+          row: { id: made.item, kind: 'recipe', item_id: made.recipe },
+        },
+      ],
+    });
+    made.remove = async () => {
+      await rpc(token, 'apply_changes', {
+        p_household_id: seedIds['hh-demo'],
+        p_ops: [{ kind: 'delete', table: 'selection_items', id: made.item }],
+      }).catch(() => undefined);
+      await created.remove();
+    };
+  });
+  test.afterAll(async () => {
+    await made.remove();
+  });
+
+  test('AC-007, AC-008: the window stays until the page covers it, and back lies under the page leaving', async ({
+    page,
+  }) => {
+    await open(page, '/erleben');
+    await tid(page, 'selection-fab').tap();
+    await expect(tid(page, 'selection-sheet')).toBeVisible();
+    await page.waitForTimeout(500);
+    await watchWindowAndPage(page, 'selection-sheet', 'recipe-screen');
+    await tid(page, `selection-${made.recipe}`).tap();
+    await expect(tid(page, 'recipe-title')).toBeVisible();
+    const going = await windowAndPage(page);
+    const before = going.filter((frame) => frame.page === undefined || frame.page > 10);
+    expect(before.filter((frame) => frame.sheet === undefined)).toEqual([]);
+    expect(
+      going.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2),
+    ).toEqual([]);
+
+    await watchWindowAndPage(page, 'selection-sheet', 'recipe-screen');
+    await tid(page, 'back').click();
+    await expect(tid(page, 'selection-sheet')).toBeVisible();
+    const back = await windowAndPage(page);
+    // The page leaving slides out over the window: never a frame with the window over it.
+    expect(back.filter((frame) => frame.page !== undefined && frame.page < 380).length).toBeGreaterThan(3);
+    expect(
+      back.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2),
+    ).toEqual([]);
   });
 });

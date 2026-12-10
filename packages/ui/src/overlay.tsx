@@ -47,6 +47,7 @@ import { keyboardLeaving, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
 import { pageRestoring } from './page-exit';
+import { underPage } from './under-page';
 import { glideClamped } from './clamp-glide';
 import { lockPageScroll } from './page-scroll-lock';
 import { scrollableNode } from './scroll-top';
@@ -897,9 +898,31 @@ export function Sheet(props: SheetProps) {
     [],
   );
 
-  return (
+  // Spec 0114, REQ-005 (V-07): a page opened over the window's page slides in over the window too.
+  // Hidden at the tap, the window was gone a frame before the page came; it stays on its page,
+  // moving with it, and is seen only left of the page coming, until that covers it.
+  // REQ-006 (V-08): back, it stands under the page leaving in the same way.
+  const anchor = useRef<HostInstance>(null);
+  const [shownSuspended, setShownSuspended] = useState(props.suspended === true);
+  const [goingUnder, setGoingUnder] = useState(false);
+  const [comingBack, setComingBack] = useState(false);
+  if ((props.suspended === true) !== shownSuspended) {
+    setShownSuspended(props.suspended === true);
+    const shown = mounted && props.visible && slide;
+    setGoingUnder(props.suspended === true && shown);
+    setComingBack(props.suspended !== true && shown);
+  }
+  useLayoutEffect(() => {
+    if (!goingUnder && !comingBack) return undefined;
+    return followPageAbove(anchor.current, layer.current, goingUnder, () => {
+      setGoingUnder(false);
+      setComingBack(false);
+    });
+  }, [goingUnder, comingBack]);
+
+  const modal = (
     <Modal
-      visible={mounted && !props.suspended}
+      visible={mounted && (!props.suspended || goingUnder)}
       transparent
       animationType="none"
       onRequestClose={() => close?.()}
@@ -1129,6 +1152,110 @@ export function Sheet(props: SheetProps) {
       </ToneContext.Provider>
     </Modal>
   );
+  if (Platform.OS !== 'web') return modal;
+  return (
+    <>
+      {/* Moves with the page the window belongs to: fixed inside a moving page, it stands at
+          that page's left edge (REQ-005). */}
+      <View
+        ref={anchor}
+        aria-hidden
+        pointerEvents="none"
+        style={ANCHOR}
+        {...({ dataSet: { sheetAnchor: '' } } as object)}
+      />
+      {modal}
+    </>
+  );
+}
+
+const ANCHOR = { position: 'fixed', left: 0, top: 0, width: 0, height: 0 } as unknown as ViewStyle;
+/** The longest a window waits for the page above to move before it goes or stands as it is. */
+const UNDER_WAIT_MS = 1500;
+
+/**
+ * Moves the window's `layer` with the page of `anchor` frame by frame and clips it at the edge of
+ * the page above (spec 0114, REQ-005, REQ-006); `going`: that page slides in and covers it, else
+ * it slides out and leaves it standing. Calls `done` at the end; the returned function stops it.
+ */
+function followPageAbove(
+  anchor: unknown,
+  layer: unknown,
+  going: boolean,
+  done: () => void,
+): () => void {
+  if (
+    typeof HTMLElement === 'undefined' ||
+    !(anchor instanceof HTMLElement) ||
+    !(layer instanceof HTMLElement) ||
+    typeof requestAnimationFrame === 'undefined'
+  ) {
+    done();
+    return () => undefined;
+  }
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const started = performance.now();
+  let moved = false;
+  let still = 0;
+  let frame = 0;
+  let hidden = false;
+  const clear = () => {
+    layer.style.transform = '';
+    layer.style.clipPath = '';
+    layer.style.pointerEvents = '';
+  };
+  const place = () => {
+    const shift = anchor.getBoundingClientRect().left;
+    const seen = underPage(shift, width);
+    layer.style.pointerEvents = 'none';
+    layer.style.transform = shift < 0 ? `translateX(${shift}px)` : '';
+    layer.style.clipPath =
+      shift < 0 ? `inset(0px ${Math.max(0, width - seen.visible)}px 0px 0px)` : '';
+    return { shift, covered: seen.covered };
+  };
+  // Every time a page moves, in the same frame: the movers write their transforms in their own
+  // animation frame callbacks, before or after a callback of ours; read once a frame, the window
+  // showed a strip right of the page coming, a frame behind it.
+  const watch =
+    typeof MutationObserver === 'undefined'
+      ? undefined
+      : new MutationObserver((records) => {
+          if (records.some((record) => !layer.contains(record.target))) place();
+        });
+  watch?.observe(document.body, { attributes: true, attributeFilter: ['style'], subtree: true });
+  const stop = () => {
+    watch?.disconnect();
+    cancelAnimationFrame(frame);
+  };
+  const ended = (): boolean => {
+    const { shift, covered } = place();
+    if (shift < -0.5) moved = true;
+    still = shift < -0.5 ? 0 : still + 1;
+    const late = performance.now() - started > UNDER_WAIT_MS;
+    // Coming: until the page above covers it. Going back: until its page stands again.
+    if (going) return covered || late;
+    return (moved && still >= 2) || (!moved && still >= 3) || late;
+  };
+  const finish = () => {
+    stop();
+    // Covered, it stays clipped away until it is gone; shown again only when it stands.
+    if (going) hidden = true;
+    else clear();
+    done();
+  };
+  const tick = () => {
+    if (ended()) finish();
+    else frame = requestAnimationFrame(tick);
+  };
+  if (ended()) {
+    finish();
+    return () => undefined;
+  }
+  frame = requestAnimationFrame(tick);
+  return () => {
+    stop();
+    if (!hidden) clear();
+  };
 }
 
 /** How far a phone window's colour goes on below it: more than any keyboard. */
