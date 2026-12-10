@@ -9,7 +9,6 @@ import {
   useAreas,
   useArticlesById,
   useRecipesById,
-  useOffline,
   useShoppingItems,
   useShoppingRun,
   useToday,
@@ -206,7 +205,6 @@ export function ListScreen() {
   const online = useOnlineOnly();
   const shopper = useActiveShopper();
   const run = useShoppingRun();
-  const offline = useOffline();
   const keyboard = useKeyboard();
   const theme = useTheme();
   const assistant = useAssistant();
@@ -482,7 +480,7 @@ export function ListScreen() {
           variant="link"
           accessibilityLabel="Einkauf beenden"
           testID="list-end-run"
-          onPress={() => askToEndRun({ run, items, offline })}
+          onPress={() => askToEndRun()}
         />
       }
     />

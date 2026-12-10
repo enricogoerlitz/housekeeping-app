@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-10
 ---
 
@@ -244,6 +244,7 @@ ist. Offline: offline vollständig („Aus Kalender …“ wie bisher nur online
 | Beenden löscht mehr, als die Frage sagt                   | Frage und Löschen aus derselben Menge (`endRunPrompt`, alle Erledigten) | Core `shopping-mode.test.ts` (AC-001–AC-005)            |
 | Beenden löscht offline oder ohne Erledigte                | `endRunPrompt` löscht nur online und nur mit Erledigten                 | Core (AC-004, AC-005)                                   |
 | Versehentliches Beenden löscht ohne Weg zurück            | Frage vor dem Beenden, „Abbrechen“ lässt alles (Entscheidung 8)         | e2e (AC-006, AC-031)                                    |
+| Während die Frage offen ist, hakt jemand ab oder Netz weg | `endShoppingRunAsAsked` zählt beim „Beenden“ neu; anders → neue Frage   | API `commands-shopping-run` (Risiken, AC-005)           |
 | „Fertig“ beendet still, obwohl noch etwas offen ist       | `finishEndsRun`: nur ohne einen nicht abgehakten Posten                 | Core (AC-027, AC-028)                                   |
 | Fremder Haushalt / abgemeldet beendet einen Einkaufsgang  | bestehende Prüfung in `end_shopping_run`                                | pgTAP `shopping_runs.test.sql` (Spec 0108, AC-016)      |
 | Fremder Haushalt / abgemeldet räumt eine Liste auf        | bestehende Prüfung in `clear_checked_items`                             | pgTAP `store_rpcs.test.sql` (AC-011, AC-005, bestehend) |
@@ -253,18 +254,71 @@ ist. Offline: offline vollständig („Aus Kalender …“ wie bisher nur online
 
 ## Umsetzung
 
-- [ ] 1. V-02: `endRunPrompt` in Core, „Einkauf beenden“ fragt damit (AC-001–AC-006)
-- [ ] 2. V-03: Migration `activity_series_notes`, pgTAP, Core/API/App (AC-007–AC-010)
-- [ ] 3. V-04: Kommentar-Entwurf beim Schließen (AC-011–AC-013)
-- [ ] 4. V-05: „Bewertung gelöscht“ mit „Rückgängig“ samt Kommentar (AC-014–AC-016)
-- [ ] 5. V-20: `slotForTime` in Core, vier Formulare (AC-017–AC-019)
-- [ ] 6. V-21: Kopie übernimmt die gewählten Werte der Auswahllisten (AC-020)
-- [ ] 7. V-32: Platz für ✕, „bis“ startet bei Uhrzeit + 1 h (AC-021–AC-023)
-- [ ] 8. V-42 nachstellen (AC-024)
-- [ ] 9. „Fertig“ schließt nur, `finishEndsRun` (AC-025–AC-029)
-- [ ] 10. „Einkauf beenden“ auf der Liste und im ⋯ von „Einkaufen“ (AC-030–AC-032)
-- [ ] 11. Runder Knopf „Einkaufen“ auf dem Handy, „Aus Kalender …“ im ⋯ (AC-033–AC-036)
-- [ ] 12. Specs 0025, 0102, 0108 und Glossar markieren
-- [ ] Nachweis: `pnpm format && pnpm check` grün, `pnpm exec supabase test db`, e2e eigene Konfiguration
+- [x] 1. V-02: `endRunPrompt` in Core, „Einkauf beenden“ fragt damit (AC-001–AC-006)
+- [x] 2. V-03: Migration `activity_series_notes`, pgTAP, Core/API/App (AC-007–AC-010)
+- [x] 3. V-04: Kommentar-Entwurf beim Schließen (AC-011–AC-013)
+- [x] 4. V-05: „Bewertung gelöscht“ mit „Rückgängig“ samt Kommentar (AC-014–AC-016)
+- [x] 5. V-20: `slotForTime` in Core, vier Formulare (AC-017–AC-019)
+- [x] 6. V-21: Kopie übernimmt die gewählten Werte der Auswahllisten (AC-020)
+- [x] 7. V-32: Platz für ✕, „bis“ startet bei Uhrzeit + 1 h (AC-021–AC-023)
+- [x] 8. V-42 nachstellen (AC-024)
+- [x] 9. „Fertig“ schließt nur, `finishEndsRun` (AC-025–AC-029)
+- [x] 10. „Einkauf beenden“ auf der Liste und im ⋯ von „Einkaufen“ (AC-030–AC-032)
+- [x] 11. Runder Knopf „Einkaufen“ auf dem Handy, „Aus Kalender …“ im ⋯ (AC-033–AC-036)
+- [x] 12. Specs 0025, 0102, 0108 und Glossar markieren
+- [x] Nachweis: `pnpm format && pnpm check` grün, `pnpm exec supabase test db`, e2e eigene Konfiguration
 
 ## Nachweis
+
+- **Rot zuerst, dann grün (Unit, pgTAP):**
+  - Core `shopping-mode.test.ts`: erst 7 rot (V-02-Hinweis), nach Enricos Korrektur 9 rot
+    (`endRunPrompt`, `finishEndsRun` fehlen), danach 29/29 grün.
+  - Core `prep.test.ts` (`slotForTime`) 3 rot, `activity-series.test.ts` (AC-007) 1 rot.
+  - UI `sheet-exit.test.tsx` (V-21) 1 rot, `time-field.test.tsx` (V-32) 5 rot, dazu „Tab belegt
+    nichts vor“ 1 rot, danach 18/18 grün.
+  - API `commands-visits.backend.test.ts` (AC-014: „expected undefined to be ‚Sehr lecker‘“) rot,
+    `commands-activity-series.backend.test.ts` 4 rot, `commands-shopping-run.backend.test.ts`
+    (Beenden wie gefragt, neu zählen) 3 rot, danach 16/16 grün.
+  - pgTAP `activity_series_notes.test.sql`: rot gegen eine Variante ohne Spalte (11/11), danach
+    11/11 grün, `schema_lint` grün.
+- **e2e** (`tmp/0119/pw.config.ts`, Dev-Server Port 8136, ohne Reset, Projekt `phone`, eigene
+  Haushalte „Runde5 …“ bzw. „E2E Einkaufsgang …“, danach gelöscht):
+  - Gegen den alten Code rot: V-02 („0 gekauft · 1 bleiben“), V-03, V-04, V-32 (Versatz x181/y0 →
+    x29/y46). Nach der Korrektur gegen den Stand davor: „Fertig“ schließt nur (AC-025),
+    `list-from-plan` noch da (AC-033), keine Zeile `list-run` (AC-027) und die Zwei-Geräte-Prüfung
+    (AC-031) rot, 3/3.
+  - Danach grün: `rundgang-runde5-0119` 7/7 (AC-001–AC-007, AC-011, AC-014, AC-017, AC-021,
+    AC-022, AC-025–AC-035); `rundgang-einkaufsgang-0108` 2/2 mit Enrico und Nadja auf zwei
+    Geräten: Nadjas „Fertig“ schließt nur, der Einkaufsgang bleibt bei beiden (Server: eine Zeile),
+    Nadjas „Beenden“ auf der Liste beendet ihn für beide; `rundgang-handy` „spec 0119, AC-033“ bei
+    375/390/402 px 3/3; `kommentare-0098`, `reisen-bewerten-0099`, `kalender-bewerten-0079`,
+    `besuche-0079` grün.
+  - Dafür liest `e2e/helpers.ts` die Adresse des zweiten Geräts aus `E2E_BASE_URL` (sonst wie
+    bisher Port 8790).
+  - Nicht gelaufen, weil sie die Demodaten neu laden (`freshSeed`): `rundgang-liste`,
+    `rundgang-einkauf`, `rundgang-dauerposten`, `rundgang-backend-anmeldung` und Spec 0096/0097;
+    angepasst (Hilfsfunktion `openFromPlan`, „Fertig“ ohne Hinweis, Rückfrage beim Beenden).
+- **iPhone-Simulator** (iPhone 17 Pro, Safari, hell und dunkel):
+  - V-21: Video vorher zeigt „– : 00“ und „bis – : 00“ in der ausfahrenden Kopie, nachher 19:30
+    und 22:00 (`tmp/0119/sim/v21-before.mp4`, `v21-after.mp4`).
+  - V-32: mit `pointerdown` belegte der erste Tipp „bis“ vor, öffnete aber das Rad nicht; beim
+    Fokus öffnet das Rad beim ersten Tipp auf „20“ (19:30 + 1 h) (Entscheidung 6).
+  - V-05 dunkel: × zeigt „Bewertung gelöscht · Rückgängig“; V-04: „Du · Sehr lecker“ nach
+    „Speichern“.
+  - Einkaufsliste: runder Knopf über „Was fehlt?“, ⋯ rechts neben den Gerichten mit „Aus
+    Kalender …“, Zeile „Einkauf läuft · 0 von 14 · Beenden“; in „Einkaufen“ ⋯ › „Einkauf beenden …“
+    mit der Rückfrage; „Fertig“ ohne Meldung. Desktop (1440 × 900): Zeile über der unveränderten
+    Knopfzeile.
+- **V-42** nicht nachstellbar: in der Notiz des Heute-Fensters stehen Absätze mit dem Feldeinzug
+  (bewusst, Review 03.12., #39), Aufzählungszeichen hängen einheitlich; im Eintragsfenster ist die
+  Notiz ein reines Textfeld (`tmp/0119/v42-today.png`).
+- **V-13** behoben: auf dem Handy gibt es keine Knopfzeile mehr über der Liste (REQ-011).
+- **Migration** `20261210113558_activity_series_notes` lokal mit `supabase migration up`
+  angewendet (geteilte Datenbank, kein Reset).
+- **Security-Check** (Diff, `security-auditor`): keine Befunde kritisch/hoch/mittel. `apply_changes`
+  ist bis auf „notes“ in den beiden Listen von `activity_series` zeilengleich zur Vorgängerin.
+  Befund „niedrig“: „Beenden“ löschte, was beim Bestätigen abgehakt war, nicht was die Frage
+  nannte; Hinweis: Netz weg zwischen Frage und Bestätigung. Beides behoben mit
+  `endShoppingRunAsAsked` (zählt neu, fragt bei Abweichung erneut), Risiken-Zeile oben.
+- `pnpm format && pnpm check` grün (20/20 Aufgaben; beim ersten Lauf unter Last 2 Zeit-Tests in
+  `photos-remote.backend.test.ts` rot, einzeln 46/46 grün und im zweiten Lauf grün).

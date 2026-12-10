@@ -1,12 +1,13 @@
 import {
   bringBackItem,
-  clearCheckedItems,
+  endRunQuestion,
   endShoppingRun,
+  endShoppingRunAsAsked,
   joinShoppingRun,
   postponeItem,
   useShoppingRun,
 } from '@housekeeping/api';
-import { endRunPrompt, type ShoppingItem, type ShoppingRun } from '@housekeeping/core';
+import type { ShoppingRun } from '@housekeeping/core';
 import { useCallback, useEffect, useRef } from 'react';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -56,27 +57,26 @@ export function useJoinedShoppingRun(focused: boolean): ShoppingRunState {
 /**
  * "Einkauf beenden" (spec 0119, REQ-001, REQ-010): asks first, naming what leaves the list, then
  * ends the Einkaufsgang for everyone (offline too, store queue) and, online, clears every checked
- * item. No "Rückgängig": the question is the one message (Entscheidung 8).
+ * item. No "Rückgängig": the question is the one message (Entscheidung 8). Changed meanwhile
+ * (someone checked, the network went), it asks again with the new count instead.
  */
-export function askToEndRun(args: {
-  run: ShoppingRun | undefined;
-  items: readonly ShoppingItem[];
-  offline: boolean;
-  /** Ends the gang: `endShoppingRun`, or the screen's own `finish` that keeps it from restarting. */
-  end?: () => void;
-  onEnded?: () => void;
-}): void {
-  const prompt = endRunPrompt(args.run, args.items, args.offline);
+export function askToEndRun(
+  args: {
+    /** Ends the gang: `endShoppingRun`, or the screen's own `finish` that keeps it from restarting. */
+    end?: () => void;
+    onEnded?: () => void;
+  } = {},
+): void {
+  const asked = endRunQuestion();
   confirmFirst({
     title: 'Einkauf beenden?',
-    message: prompt.message,
+    message: asked.message,
     confirmLabel: 'Beenden',
     needsNetwork: false,
     testID: 'confirm-end-run',
     onConfirm: () => {
-      (args.end ?? endShoppingRun)();
-      if (prompt.clears) clearCheckedItems();
-      args.onEnded?.();
+      if (endShoppingRunAsAsked(asked.message, args.end)) askToEndRun(args);
+      else args.onEnded?.();
     },
   });
 }

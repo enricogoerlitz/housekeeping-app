@@ -270,7 +270,7 @@ export function ShoppingModeScreen() {
     }
     close();
   };
-  const askToEnd = () => askToEndRun({ run, items, offline, end: endRun, onEnded: close });
+  const askToEnd = () => askToEndRun({ end: endRun, onEnded: close });
 
   const header = (
     <View style={{ gap: 10, paddingTop: 8, paddingBottom: 12 }}>
