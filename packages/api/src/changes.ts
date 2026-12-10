@@ -60,6 +60,8 @@ const TABLE_ORDER = [
   'ai_chats',
   // Spec 0101.
   'saved_prompts',
+  // Spec 0111.
+  'workouts',
   ...Object.keys(COMPOSITE_TABLES),
   'household_members',
 ];
@@ -72,6 +74,8 @@ const RPC_ONLY = new Set([
   'ai_chats',
   // Spec 0108: start_shopping_run, end_shopping_run.
   'shopping_runs',
+  // Spec 0111: save_workout, delete_workout through the offline queue (ADR-0024).
+  'workouts',
 ]);
 const NEVER_SENT = new Set<string>(NEVER_SENT_COLUMNS);
 

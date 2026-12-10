@@ -49,12 +49,15 @@
 // - Spec 0041: a symbol outside ACTIVITY_ICONS (the database refuses it) reads as none; a kind
 //   without a valid one as the default. A rule the database would refuse makes its series
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
+// - Spec 0111: a training (`workouts`) is the document of WorkoutSchema, with null for an empty
+//   name, note or person (former member) both ways; exercises the cache cannot read show as none.
 import {
   APP_VIEWS,
   compareTimestamps,
   normalizeText,
   isActivityIcon,
   SeriesRuleSchema,
+  WorkoutExerciseSchema,
   type Activity,
   type ActivityIcon,
   type ActivityKind,
@@ -93,7 +96,9 @@ import {
   type Store,
   type TableRows,
   type TimeOfDay,
+  type Workout,
 } from '@housekeeping/core';
+import { z } from 'zod';
 
 import type { HouseholdData } from '../store';
 import type { Database, Json, Tables } from './types.gen';
@@ -583,6 +588,20 @@ const shoppingRunRow = (householdId: string, run: ShoppingRun) =>
     created_at: run.startedAt,
   }));
 
+const workoutRow = (householdId: string, workout: Workout) =>
+  single('workouts', householdId, workout, () => ({
+    id: workout.id,
+    household_id: householdId,
+    member_id: workout.memberId,
+    sport_key: workout.sportKey,
+    name: workout.name,
+    date: workout.date,
+    duration_s: workout.durationS,
+    note: workout.note,
+    exercises: json(workout.exercises),
+    edited_at: workout.editedAt,
+  }));
+
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
   single('saved_prompts', householdId, prompt, () => ({
     id: prompt.id,
@@ -794,6 +813,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.packingBagItems.map((item) => packingBagItemRow(householdId, item)),
     ...data.packingListBags.map((bag) => packingListBagRow(householdId, bag)),
     ...data.packingItems.map((item) => packingItemRow(householdId, item)),
+    ...data.workouts.map((workout) => workoutRow(householdId, workout)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -844,6 +864,8 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     packing_items: [],
     feedback: [],
     feedback_votes: [],
+    // Spec 0111: after household_members (foreign key).
+    workouts: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1082,6 +1104,25 @@ function toAiChat(row: Row): AiChat | undefined {
 function toShoppingRun(row: Row): ShoppingRun {
   const r = row as Cached<'shopping_runs'>;
   return { id: r.id, startedAt: r.created_at ?? '' };
+}
+
+const ExercisesSchema = z.array(WorkoutExerciseSchema);
+
+function toWorkout(row: Row): Workout {
+  const r = row as Cached<'workouts'>;
+  return {
+    id: r.id,
+    householdId: r.household_id ?? '',
+    memberId: r.member_id ?? null,
+    sportKey: r.sport_key ?? '',
+    name: r.name ?? null,
+    date: r.date ?? '',
+    durationS: r.duration_s ?? 0,
+    note: r.note ?? null,
+    // ADR-0024, 5: exercises this version cannot read show the training without them.
+    exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
+    editedAt: r.edited_at ?? '',
+  };
 }
 
 function toSavedPrompt(row: Row): SavedPrompt {
@@ -1611,6 +1652,7 @@ export function rowsToHousehold(
       previous?.savedPrompts,
       plain(tables, 'saved_prompts', 'created', toSavedPrompt),
     ),
+    workouts: reuse(previous?.workouts, plain(tables, 'workouts', 'created', toWorkout)),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(
       previous?.choreEvents,

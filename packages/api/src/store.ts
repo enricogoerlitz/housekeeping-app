@@ -32,6 +32,7 @@ import type {
   Store,
   OfflineQueueEntry,
   Trip,
+  Workout,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -78,6 +79,11 @@ export interface HouseholdData {
   /** Taschen der Packlisten and their Packstücke (in creation order). */
   packingListBags: PackingListBag[];
   packingItems: PackingItem[];
+  /**
+   * Spec 0111: the household's Trainingseinheiten (creation order), written only through
+   * save_workout / delete_workout. A former member's training has `memberId` null.
+   */
+  workouts: Workout[];
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).

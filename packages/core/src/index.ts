@@ -128,3 +128,5 @@ export * from './selection';
 export * from './filter-words';
 export * from './shown-chips';
 export * from './saved-prompts';
+export * from './sport-types';
+export * from './workouts';

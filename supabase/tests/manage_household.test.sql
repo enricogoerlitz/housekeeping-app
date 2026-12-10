@@ -325,6 +325,9 @@ insert into public.trip_ratings (household_id, trip_id, member_id, stars) values
 insert into public.saved_prompts (household_id, author_id, title, prompt)
 values (tests.fx('wg'), tests.fx('enrico'), 'Resteessen', 'Was kochen wir aus den Resten?');
 insert into public.shopping_contributions (household_id, item_id) values (tests.fx('wg'), tests.fx('item'));
+-- Spec 0111.
+insert into public.workouts (household_id, member_id, sport_key, date, duration_s, edited_at)
+values (tests.fx('wg'), tests.fx('enrico'), 'running', '2026-12-01', 2700, now());
 insert into public.packing_bags (id, household_id, name, member_id) values (tests.fx('bag'), tests.fx('wg'), 'Kulturbeutel', tests.fx('enrico'));
 insert into public.packing_bag_items (id, household_id, bag_id, name) values (tests.fx('bag_item'), tests.fx('wg'), tests.fx('bag'), 'Zahnbürste');
 insert into public.packing_list_bags (id, household_id, trip_id, bag_id, name, member_id)
