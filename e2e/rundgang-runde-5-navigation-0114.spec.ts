@@ -142,6 +142,45 @@ async function entryFromBell(page: Page): Promise<void> {
   await page.waitForTimeout(400);
 }
 
+test('REQ-011, AC-015: Safari\'s Back from an activity of the calendar moves at once (V-26)', async ({
+  page,
+}) => {
+  for (const key of ['plan-bouldern-1', 'plan-bouldern-2']) {
+    await open(page, `/kalender?eintrag=${seedIds[key]}`);
+    if (await tid(page, 'entry-open-activity').isVisible()) break;
+  }
+  await tid(page, 'entry-open-activity').click();
+  await expect(tid(page, 'activity-detail')).toBeVisible();
+  await settle(page);
+  await page.waitForTimeout(600);
+  // A phone's pace.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.evaluate(() => {
+    const state = window as unknown as { __back: number; __moved: number };
+    state.__back = 0;
+    state.__moved = 0;
+    addEventListener('popstate', () => (state.__back = performance.now()), { capture: true, once: true });
+    const tick = () => {
+      const copy = document.querySelector('[data-page-exit]');
+      const left = copy ? new DOMMatrixReadOnly(getComputedStyle(copy).transform).m41 : 0;
+      if (state.__back > 0 && left > 5) state.__moved = performance.now();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goBack();
+  await expect(tid(page, 'calendar-screen')).toBeVisible();
+  await page.waitForTimeout(1200);
+  const { back, moved } = await page.evaluate(() => {
+    const state = window as unknown as { __back: number; __moved: number };
+    return { back: state.__back, moved: state.__moved };
+  });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  expect(moved).toBeGreaterThan(0);
+  expect(moved - back).toBeLessThan(500);
+});
+
 test('REQ-003, AC-004: a page opened from a notice\'s entry window lies over it, back it stands (R-04)', async ({
   page,
 }) => {

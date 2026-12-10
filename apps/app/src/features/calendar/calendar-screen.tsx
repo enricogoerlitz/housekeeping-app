@@ -103,6 +103,23 @@ function defaultSelected(monthStart: ISODate, today: ISODate): ISODate {
 }
 
 /**
+ * What depends on the calendar being the page on top, apart from the screen (spec 0114, REQ-011,
+ * V-26): read in the whole screen, coming back with Safari's Back re-rendered every day of the
+ * grid before the page left could move.
+ */
+function WhileFocused(props: { children: (focused: boolean) => ReactNode }) {
+  return props.children(useIsFocused());
+}
+
+function FocusedHooks(props: { hideAssistant: boolean; toToday: () => void; focused: boolean }) {
+  // The floating assistant button would cover the lower part of the day window.
+  useHideAssistantButton(props.hideAssistant);
+  // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
+  useCalendarTabToday(props.toToday, props.focused);
+  return null;
+}
+
+/**
  * "Kalender" (spec 0010): week, month and year with ‹ › and "Heute", ▲ Aktivitäten and ⊔ Auf die
  * Einkaufsliste; the household row always shows (spec 0054, REQ-004). View, chosen day (which gives the period), the day window, the entry window
  * and the windows "Reise eintragen" and "Auf die Einkaufsliste" stand in the address (spec 0019,
@@ -117,7 +134,6 @@ export function CalendarScreen() {
   const online = useOnlineOnly();
   const theme = useTheme();
   const { isPhone, isWide, bp, width } = useBreakpoint();
-  const focused = useIsFocused();
   const picks = useSelectionItems();
   const showChoreEntries = useShowChoreEntries();
   const { today } = data;
@@ -166,7 +182,6 @@ export function CalendarScreen() {
   }, [panelDay]);
   // The floating assistant button would cover the lower part of the day window.
   const dayWindowBelow = selected !== undefined && panelPlacement(width) === 'bottom';
-  useHideAssistantButton(dayWindowBelow && focused);
   // The add window keeps its target here until spec 0021 gives it times instead of slots.
   const [adding, setAdding] = useState<AddTarget | undefined>();
   // "Was kochen wir?" (spec 0063): the Wochenkarte, and what it just planned in which week.
@@ -272,8 +287,6 @@ export function CalendarScreen() {
     show(view, periodStart(view, today), today);
     requestScroll();
   };
-  // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
-  useCalendarTabToday(toToday, focused);
 
   // In the year a trip ends at the edge of the year (REQ-007).
   const tripYear = view === 'year' ? Number(start.slice(0, 4)) : undefined;
@@ -794,47 +807,58 @@ export function CalendarScreen() {
               onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
             />
           ) : null}
-          {/* A window stays in the address while a page opened from it is on top (AC-016); it
+          <WhileFocused>
+            {(focused) => (
+              <>
+                <FocusedHooks
+                  hideAssistant={dayWindowBelow && focused}
+                  toToday={toToday}
+                  focused={focused}
+                />
+                {/* A window stays in the address while a page opened from it is on top (AC-016); it
               stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
               REQ-002). */}
-          {openEntry ? (
-            <EntrySheet
-              key={openEntry.id}
-              entryId={openEntry.id}
-              moveFirst={moveFirst}
-              weekDates={weekDates(openEntry.date ?? start)}
-              onClose={() => setOpenEntry(undefined)}
-              suspended={!focused}
-            />
-          ) : null}
-          {params.serie && params.termin ? (
-            <SeriesOccurrenceSheet
-              key={`${params.serie}:${params.termin}`}
-              seriesId={params.serie}
-              on={params.termin}
-              onClose={closeOccurrence}
-              suspended={!focused}
-            />
-          ) : null}
-          {openChore ? (
-            <ChoreSheet
-              key={openChore.id}
-              chore={openChore}
-              onClose={() => setOpenChore(undefined)}
-              // Spec 0114, REQ-007 (V-09): the chore's history as a page over the calendar.
-              onShowEntries={() => showChoreEntries(openChore.id)}
-              suspended={!focused}
-            />
-          ) : null}
-          {pantryCheck && focused ? (
-            <PantryCheckSheet weekDates={shownWeek} onClose={closeWindow} />
-          ) : null}
-          {newTripWindow && focused ? (
-            <TripSheet
-              initialRange={params.tag ? { from: params.tag, to: params.tag } : undefined}
-              onClose={closeWindow}
-            />
-          ) : null}
+                {openEntry ? (
+                  <EntrySheet
+                    key={openEntry.id}
+                    entryId={openEntry.id}
+                    moveFirst={moveFirst}
+                    weekDates={weekDates(openEntry.date ?? start)}
+                    onClose={() => setOpenEntry(undefined)}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {params.serie && params.termin ? (
+                  <SeriesOccurrenceSheet
+                    key={`${params.serie}:${params.termin}`}
+                    seriesId={params.serie}
+                    on={params.termin}
+                    onClose={closeOccurrence}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {openChore ? (
+                  <ChoreSheet
+                    key={openChore.id}
+                    chore={openChore}
+                    onClose={() => setOpenChore(undefined)}
+                    // Spec 0114, REQ-007 (V-09): the chore's history as a page over the calendar.
+                    onShowEntries={() => showChoreEntries(openChore.id)}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {pantryCheck && focused ? (
+                  <PantryCheckSheet weekDates={shownWeek} onClose={closeWindow} />
+                ) : null}
+                {newTripWindow && focused ? (
+                  <TripSheet
+                    initialRange={params.tag ? { from: params.tag, to: params.tag } : undefined}
+                    onClose={closeWindow}
+                  />
+                ) : null}
+              </>
+            )}
+          </WhileFocused>
           {trip?.phase === 'sheet' && range ? (
             <TripSheet
               initialRange={range}
