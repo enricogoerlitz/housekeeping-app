@@ -24,6 +24,10 @@
       "entry": ["src/**/*.web.{ts,tsx}"],
       "includeEntryExports": true,
     },
+    "foundry": {
+      // The eval runner of the household agent runs by hand against the local stack (spec 0112).
+      "entry": ["evals/run.ts"],
+    },
     "e2e": {
       // The static server of the e2e build, started by playwright.config.ts.
       "entry": ["serve.mjs"],
