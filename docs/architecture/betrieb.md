@@ -101,6 +101,13 @@ Sie baut die Vorschau neu auf (frische Beispieldaten, kein Testkonto). Eigene Ch
 prüft noch einmal; der Lauf beginnt direkt mit dem Web-Build. Zum Ausprobieren reicht oft
 der lokale Stand (`pnpm dev`).
 
+### Sammelzweig für größere Themen
+
+Seit 10.12.2026: Ein Thema aus mehreren Specs, das nicht halb fertig auf `develop` landen soll (z. B.
+`feat/ki-agent`, `feat/sport`), sammelt sich auf `feat/<thema>`. Die Spec-PRs gehen dorthin, die
+Checks laufen auch dort, eine Vorschau gibt es erst nach dem Merge nach `develop` (als Merge-Commit).
+Ablauf: Skill `sammelzweig` (`.claude/skills/sammelzweig/SKILL.md`).
+
 **Neustart nach dem Zurücksetzen (seit 27.11.2026).** Der Zeitplaner von `pg_cron` behält die
 Job-Liste, die er beim Start geladen hat, auch über `supabase db reset` hinweg. In der Vorschau lief
 er seit dem 22.11. noch mit längst gelöschten Jobs (`purge_recipe_deletions`,
