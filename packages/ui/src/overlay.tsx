@@ -553,8 +553,10 @@ export function Sheet(props: SheetProps) {
     drag.set(
       withSpring(0, { ...SNAP_BACK, velocity: velocity * 1000, reduceMotion: ReduceMotion.System }),
     );
+  // Spec 0114, AC-005 (V-06): hidden under a page, the window's layer leaves the document; shown
+  // again it is a new element, and the finger is bound to that one.
   useSheetDrag(
-    isPhone && props.visible,
+    isPhone && props.visible && !props.suspended,
     { panel, content },
     {
       onStart: () => {

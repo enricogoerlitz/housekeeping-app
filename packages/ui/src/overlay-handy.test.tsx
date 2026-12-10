@@ -111,6 +111,29 @@ describe('Sheet dragged down on a phone (spec 0033, REQ-001)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('spec 0114, AC-005 (V-06): hidden under a page and shown again, it follows the finger and closes', () => {
+    setWindow(390, 844);
+    const sheet = (suspended: boolean) => (
+      <Sheet
+        visible
+        suspended={suspended}
+        onClose={onClose}
+        title="Kürbis-Risotto"
+        size="m"
+        testID="sheet"
+        actions={{ cancel: { label: 'Abbrechen', onPress: cancel } }}
+      >
+        <Text>Inhalt</Text>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(false));
+    rerender(sheet(true));
+    rerender(sheet(false));
+    stubRect(screen.getByTestId('sheet'), { top: 244, height: HEIGHT });
+    drag(screen.getByTestId('sheet-header'), [100, 200, 340], 50);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('AC-002: pulled down 40 % and back up before letting go, it stays', () => {
     open();
     drag(screen.getByTestId('sheet-header'), [100, 220, 340, 220, 100], 200, 0);
