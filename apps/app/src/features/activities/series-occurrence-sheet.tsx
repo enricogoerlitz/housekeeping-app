@@ -34,6 +34,7 @@ import {
   seriesReminderDraft,
   seriesReminderSave,
   seriesRuleLabel,
+  slotForTime,
   TIME_FIELD_WORDS,
   visitRatedMessage,
   withNote,
@@ -41,6 +42,7 @@ import {
   type ActivitySeries,
   type SeriesReminderDraft,
   type ISODate,
+  type MealSlot,
   type Id,
   type RepeatDraft,
   type TimeOfDay,
@@ -478,6 +480,11 @@ function SeriesReminderFields(props: {
   );
 }
 
+/** Spec 0119, REQ-005: a chosen time takes its Tageszeit along; without one the choice stays. */
+function slotFollowingTime(slots: readonly MealSlot[], time: string | undefined, current: Id): Id {
+  return (time ? slotForTime(slots, time as TimeOfDay) : undefined) ?? current;
+}
+
 function MoveForm(props: {
   series: ActivitySeries;
   on: ISODate;
@@ -537,7 +544,10 @@ function MoveForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -663,7 +673,10 @@ function EditForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),

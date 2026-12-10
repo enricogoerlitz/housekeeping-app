@@ -10,5 +10,7 @@ export interface TimeSelectProps {
   disabled?: boolean;
   /** Lower and narrower (spec 0096, REQ-002): 40 px high; the text stays 16 px. */
   compact?: boolean;
+  /** The finger or mouse goes down on it, before its list opens (spec 0119, REQ-007). */
+  onOpen?: () => void;
   testID?: string;
 }

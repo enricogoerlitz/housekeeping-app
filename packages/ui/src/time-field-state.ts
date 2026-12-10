@@ -51,6 +51,16 @@ export function timeWithMinute(value: string | undefined, minute: string): strin
   return `${hour}:${minute}`;
 }
 
+/**
+ * Where "bis" starts when its empty hour is touched: an hour after the time, past midnight to
+ * the next day's hour (spec 0119, REQ-007); nothing without a time.
+ */
+export function timePlusHour(value: string | undefined): string | undefined {
+  const { hour, minute } = timeFieldParts(value);
+  if (hour === '') return undefined;
+  return `${pad((Number(hour) + 1) % 24)}:${minute}`;
+}
+
 /** ✕ removes an optional time; it shows only when there is one and the field can be edited. */
 export function timeFieldShowsClear(input: {
   value: string | undefined;

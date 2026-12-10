@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   currentShoppingRun,
+  finishOutcome,
   finishSummary,
   inShoppingRun,
   runProgress,
@@ -115,7 +116,19 @@ describe('Einkaufsgang (spec 0025, REQ-013; spec 0108)', () => {
     ]);
   });
 
-  it('AC-043: "Fertig" reports this trip only: "3 gekauft · 13 bleiben"', () => {
+  it('AC-043: "Fertig" counts this trip as bought: "3 gekauft · 13 bleiben"', () => {
+    const rows = [...fifteen.map((row, index) => (index < 3 ? bought(row) : row)), open('butter')];
+    expect(finishSummary(gang, rows)).toEqual({
+      bought: 3,
+      tidied: 0,
+      remaining: 13,
+      label: '3 gekauft · 13 bleiben',
+    });
+  });
+
+  // Spec 0119, REQ-001 (V-02): "Fertig" clears every checked item, also older ones (AC-043), so
+  // the hint names them too; it and the clearing come from the same set.
+  it('spec 0119 AC-002: an older checked item is named: "3 gekauft · 1 aus „Erledigt“ aufgeräumt · 13 bleiben"', () => {
     const rows = [
       ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
       brot,
@@ -123,9 +136,45 @@ describe('Einkaufsgang (spec 0025, REQ-013; spec 0108)', () => {
     ];
     expect(finishSummary(gang, rows)).toEqual({
       bought: 3,
+      tidied: 1,
       remaining: 13,
-      label: '3 gekauft · 13 bleiben',
+      label: '3 gekauft · 1 aus „Erledigt“ aufgeräumt · 13 bleiben',
     });
+  });
+
+  it('spec 0119 AC-001: nothing bought, two older ones: "2 aus „Erledigt“ aufgeräumt · 14 bleiben"', () => {
+    const rows = [...fifteen.slice(1), ...lastTime];
+    expect(finishOutcome(gang, rows, false)).toEqual({
+      kind: 'clear',
+      label: '2 aus „Erledigt“ aufgeräumt · 14 bleiben',
+    });
+  });
+
+  it('spec 0119 AC-001/AC-002: the hint counts exactly the items "Fertig" clears', () => {
+    const rows = [
+      ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
+      ...lastTime,
+      // Checked on this device, not yet at the server: bought in this trip.
+      done('offline-check'),
+    ];
+    const summary = finishSummary(gang, rows);
+    expect(summary.bought + summary.tidied).toBe(rows.filter((row) => row.checked).length);
+  });
+
+  it('spec 0119 AC-004: nothing checked → nothing is cleared and nothing reported', () => {
+    expect(finishOutcome(gang, fifteen, false)).toEqual({ kind: 'nothing' });
+    expect(finishOutcome(gang, fifteen, true)).toEqual({ kind: 'nothing' });
+    expect(finishOutcome(undefined, [], false)).toEqual({ kind: 'nothing' });
+  });
+
+  it('spec 0119 AC-005: offline nothing is cleared, only the hint for later', () => {
+    expect(finishOutcome(gang, [...fifteen, ...lastTime], true)).toEqual({ kind: 'offline' });
+  });
+
+  it('spec 0119: without a gang every checked item is an older one', () => {
+    expect(finishSummary(undefined, [...fifteen, ...lastTime]).label).toBe(
+      '2 aus „Erledigt“ aufgeräumt · 15 bleiben',
+    );
   });
 
   it('AC-044: taking the check out of "Limetten" makes it open again, 2/16', () => {

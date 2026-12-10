@@ -1,6 +1,6 @@
 import { contentsInBook, type RecipeBook } from './collections';
 import { addDays, formatShortDate, weekdayShort } from './dates';
-import type { ISODate, MealPlanEntry, MealSlot, Recipe, TimeOfDay } from './types';
+import type { Id, ISODate, MealPlanEntry, MealSlot, Recipe, TimeOfDay } from './types';
 
 // Vorbereitung (spec 0020, REQ-006, REQ-007): a recipe's Vorlauf shows on the day one has to
 // start at the latest; spec 0051: also an in-app notice for who cooks (notices.ts).
@@ -18,6 +18,18 @@ const FALLBACK_START: TimeOfDay = '08:00';
  */
 export function slotStartTime(slotName: string): TimeOfDay {
   return SLOT_START_TIMES[slotName.trim()] ?? FALLBACK_START;
+}
+
+/**
+ * The Tageszeit a chosen Uhrzeit falls into (spec 0119, REQ-005): the last whose Kochbeginn is
+ * not after it, before the first the first (Vormittag before 8 Uhr). Undefined when a Tageszeit
+ * has a name without a Kochbeginn: then the choice stays as it is.
+ */
+export function slotForTime(slots: readonly MealSlot[], time: TimeOfDay): Id | undefined {
+  const starts = slots.map((slot) => ({ id: slot.id, at: SLOT_START_TIMES[slot.name.trim()] }));
+  if (starts.length === 0 || starts.some((slot) => slot.at === undefined)) return undefined;
+  const ordered = [...starts].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+  return (ordered.filter((slot) => (slot.at ?? '') <= time).at(-1) ?? ordered[0])?.id;
 }
 
 /** The longest Vorlauf the recipe editor allows (RECIPE_LIMITS.leadTimeHoursMax). */

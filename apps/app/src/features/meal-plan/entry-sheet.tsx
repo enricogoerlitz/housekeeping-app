@@ -23,6 +23,7 @@ import {
   seriesRuleLabel,
   type RepeatDraft,
   showsRoute,
+  slotForTime,
   canMarkNotDone,
   canPutRecipeOnList,
   changedEntryFields,
@@ -675,6 +676,15 @@ export function EntrySheet(props: {
               if (remindable && !online.disabled) reminder.followTime(startsAt, next);
               setStartsAt(next);
               setRefused(undefined);
+              // Spec 0119, REQ-005: the Tageszeit follows, saved at once like a tap on its chip.
+              const slotId = next ? slotForTime(household.mealSlots, next) : undefined;
+              if (
+                slotId &&
+                slotId !== entry.slotId &&
+                (entry.date === null || isSelectableMoveDay(bounds, entry.date, slotId))
+              ) {
+                changeSlot(slotId);
+              }
             }}
             hint={
               online.hint ??

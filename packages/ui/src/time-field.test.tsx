@@ -100,6 +100,14 @@ describe('TimeField (spec 0027, REQ-007)', () => {
   it('a required time has no ✕, nor an optional one without a time', () => {
     renderField();
     expect(screen.queryByTestId('time-clear')).toBeNull();
+    expect(screen.queryByTestId('time-clear-space')).toBeNull();
+  });
+
+  it('spec 0119 AC-021: an optional time without a value keeps the place of its ✕', () => {
+    renderField({ optional: true, value: undefined, clearLabel: 'Uhrzeit entfernen' });
+    expect(screen.queryByTestId('time-clear')).toBeNull();
+    const space = screen.getByTestId('time-clear-space');
+    expect(space.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('disabled: both selects greyed out, no ✕, the hint says why', () => {
@@ -155,6 +163,28 @@ describe('TimeField with "bis" (spec 0096, REQ-001, REQ-002)', () => {
     fireEvent.click(screen.getByRole('button', { name: '„bis“ entfernen' }));
     expect(onUntil).toHaveBeenCalledWith(undefined);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('spec 0119 AC-022: touching the empty hour of "bis" sets it an hour after the time', () => {
+    const { onUntil, onChange } = renderRange(undefined);
+    fireEvent.pointerDown(screen.getByTestId('time-until-hour'));
+    expect(onUntil).toHaveBeenCalledWith('11:00');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('spec 0119: a "bis" already set or the hour of the time are not preset when touched', () => {
+    const { onUntil, onChange } = renderRange('12:00');
+    fireEvent.pointerDown(screen.getByTestId('time-until-hour'));
+    fireEvent.pointerDown(screen.getByTestId('time-hour'));
+    expect(onUntil).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('spec 0119 AC-021: ✕ has its place before a time is chosen, so nothing moves', () => {
+    renderRange(undefined);
+    expect(screen.queryByTestId('time-until-clear')).toBeNull();
+    expect(screen.getByTestId('time-until-clear-space')).toBeTruthy();
+    expect(screen.queryByTestId('time-clear-space')).toBeNull();
   });
 
   it('AC-007: the selects of a range are at most 40 px high', () => {

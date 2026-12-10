@@ -381,6 +381,12 @@ test('AC-044 / AC-047 (0006): a checked item stays struck, then moves to "Im Wag
   page,
 }) => {
   await open(page, '/liste');
+  // Older checked items under "Erledigt" go too, and the hint names them (spec 0119, REQ-001).
+  const doneSection = tid(page, 'done-toggle');
+  const older =
+    (await doneSection.count()) === 0
+      ? 0
+      : Number((await doneSection.innerText()).match(/\((\d+)\)/)?.[1] ?? 0);
   await startShopping(page);
   const progress = (await tid(page, 'shopping-progress').innerText()).match(/(\d+)\/(\d+)/);
   const [done, total] = [Number(progress?.[1]), Number(progress?.[2])];
@@ -397,7 +403,13 @@ test('AC-044 / AC-047 (0006): a checked item stays struck, then moves to "Im Wag
 
   await tid(page, 'shopping-close').click();
   await expect(tid(page, 'screen-title')).toHaveText('Einkaufsliste');
-  await expect(toastMessage(page)).toHaveText(`${done + 1} gekauft · ${total - done - 1} bleiben`);
+  await expect(toastMessage(page)).toHaveText(
+    [
+      `${done + 1} gekauft`,
+      ...(older > 0 ? [`${older} aus „Erledigt“ aufgeräumt`] : []),
+      `${total - done - 1} bleiben`,
+    ].join(' · '),
+  );
   await expect(tid(page, 'toast-action')).toHaveText('Rückgängig');
   await expect(openItem(page, 'Bananen')).toHaveCount(0);
   await tid(page, 'toast-action').click();

@@ -34,6 +34,8 @@ export function TimeSelect(props: TimeSelectProps) {
       value={props.value}
       disabled={props.disabled}
       onChange={(event) => props.onChange(event.target.value)}
+      // Before the iPhone's wheel opens, so it opens at the value set here.
+      onPointerDown={props.onOpen}
       data-testid={props.testID}
       style={style}
     >

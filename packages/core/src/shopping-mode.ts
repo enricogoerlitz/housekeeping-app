@@ -97,22 +97,50 @@ export function runProgress(
 }
 
 export interface FinishSummary {
+  /** Checked in this Einkaufsgang. */
   bought: number;
+  /** Checked before it began, from "Erledigt" (spec 0119, REQ-001). */
+  tidied: number;
   remaining: number;
-  /** "3 gekauft · 13 bleiben" (AC-043). */
+  /** "3 gekauft · 1 aus „Erledigt“ aufgeräumt · 13 bleiben" (AC-043; spec 0119, AC-001–AC-003). */
   label: string;
 }
 
 /**
- * What "Fertig" reports: what this Einkaufsgang bought and what stays open. All checked items leave
- * the list, also older ones, but only this trip's count (AC-043); what is "ein andermal" stays on
- * the list, so it stays too (spec 0102, AC-006).
+ * What "Fertig" reports: what this Einkaufsgang bought, the older checked items it tidies away
+ * and what stays open. All checked items leave the list, also older ones (AC-043), so the hint
+ * names both (spec 0119, REQ-001); what is "ein andermal" stays on the list, so it stays too
+ * (spec 0102, AC-006).
  */
 export function finishSummary(
   run: ShoppingRun | undefined,
   items: readonly ShoppingItem[],
 ): FinishSummary {
   const { done, total } = listProgress(items.filter((item) => inShoppingRun(run, item)));
+  const tidied = items.filter((item) => item.checked).length - done;
   const remaining = total - done;
-  return { bought: done, remaining, label: `${done} gekauft · ${remaining} bleiben` };
+  const parts = [
+    ...(done > 0 || tidied === 0 ? [`${done} gekauft`] : []),
+    ...(tidied > 0 ? [`${tidied} aus „Erledigt“ aufgeräumt`] : []),
+    `${remaining} bleiben`,
+  ];
+  return { bought: done, tidied, remaining, label: parts.join(' · ') };
+}
+
+/**
+ * "Fertig" (spec 0119, REQ-001): online with checked items it clears all of them and reports
+ * them; offline nothing is cleared (spec 0108, Entscheidung 5); without checked items nothing
+ * happens.
+ */
+export type FinishOutcome =
+  { kind: 'nothing' } | { kind: 'offline' } | { kind: 'clear'; label: string };
+
+export function finishOutcome(
+  run: ShoppingRun | undefined,
+  items: readonly ShoppingItem[],
+  offline: boolean,
+): FinishOutcome {
+  if (!items.some((item) => item.checked)) return { kind: 'nothing' };
+  if (offline) return { kind: 'offline' };
+  return { kind: 'clear', label: finishSummary(run, items).label };
 }

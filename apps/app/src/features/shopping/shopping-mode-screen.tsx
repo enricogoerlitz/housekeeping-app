@@ -10,7 +10,7 @@ import {
   useShoppingStore,
 } from '@housekeeping/api';
 import {
-  finishSummary,
+  finishOutcome,
   originLine,
   runProgress,
   shoppingModeGroups,
@@ -264,19 +264,19 @@ export function ShoppingModeScreen() {
   };
 
   // "Fertig" (AC-043): online every checked item leaves the list, also older ones, with
-  // "Rückgängig"; the hint counts this Einkaufsgang. Offline it only leaves "Einkaufen" and the
-  // tidying waits for the network. The Einkaufsgang ends in both cases (spec 0108, REQ-002).
+  // "Rückgängig"; the hint names both, this Einkaufsgang's and the older ones (spec 0119,
+  // REQ-001). Offline it only leaves "Einkaufen" and the tidying waits for the network. The
+  // Einkaufsgang ends in both cases (spec 0108, REQ-002).
   const finish = () => {
-    const summary = finishSummary(run, items);
+    const outcome = finishOutcome(run, items, offline);
     endRun();
-    const anyChecked = items.some((item) => item.checked);
-    if (anyChecked && offline) {
+    if (outcome.kind === 'offline') {
       toast.show({ message: FINISH_OFFLINE_HINT });
-    } else if (anyChecked) {
+    } else if (outcome.kind === 'clear') {
       const restore = snapshot();
       clearCheckedItems();
       toast.show({
-        message: summary.label,
+        message: outcome.label,
         actionLabel: 'Rückgängig',
         // The items come back checked, under the folded "Erledigt": say where (I-12).
         onAction: undoAction(() => {

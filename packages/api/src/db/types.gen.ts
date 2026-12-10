@@ -268,6 +268,7 @@ export type Database = {
           household_id: string;
           id: string;
           note: string | null;
+          notes: string | null;
           recipe_id: string | null;
           reminder_at: string | null;
           reminder_day_offset: number | null;
@@ -290,6 +291,7 @@ export type Database = {
           household_id: string;
           id?: string;
           note?: string | null;
+          notes?: string | null;
           recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;
@@ -311,6 +313,7 @@ export type Database = {
           household_id?: string;
           id?: string;
           note?: string | null;
+          notes?: string | null;
           recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;

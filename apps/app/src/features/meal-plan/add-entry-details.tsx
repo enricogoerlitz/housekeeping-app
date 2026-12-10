@@ -12,6 +12,7 @@ import {
   MAX_ENTRY_NOTES,
   monthPickerStart,
   moveBounds,
+  slotForTime,
   TIME_FIELD_WORDS,
   type AddEntryAction,
   type AddEntryContext,
@@ -334,6 +335,9 @@ export function AddEntryDetails(props: {
             const next = time as TimeOfDay | undefined;
             reminder.followTime(state.startsAt, next);
             dispatch({ type: 'setStartsAt', startsAt: next });
+            // Spec 0119, REQ-005: the Tageszeit follows the chosen time.
+            const timeSlot = next ? slotForTime(slots, next) : undefined;
+            if (timeSlot && timeSlot !== slotId) dispatch({ type: 'chooseSlot', slotId: timeSlot });
           }}
           hint={
             choice.kind === 'restaurant'
