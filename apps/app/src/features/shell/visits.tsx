@@ -33,6 +33,7 @@ import {
   Stack,
   Stars,
   Text,
+  toast,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
@@ -42,7 +43,7 @@ import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react
 import { daysAgoLabel } from '@/features/activities/labels';
 import { CommentField } from '@/features/comments/comment-field';
 
-import { useOnlineOnly } from './offline';
+import { undoAction, useOnlineOnly } from './offline';
 
 // "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
 // 0079, REQ-005): the line "Zuletzt: vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day
@@ -191,6 +192,11 @@ export function VisitStars(props: {
   testID: string;
   style?: StyleProp<ViewStyle>;
   onRated?: (stars: number | null, undo: () => void) => void;
+  /**
+   * The comment typed and not yet saved, undefined once saved or put away: the window saves it
+   * when it closes (spec 0119, REQ-003).
+   */
+  onCommentDraft?: (text: string | undefined) => void;
 }) {
   const { entry, testID } = props;
   const me = useCurrentMember();
@@ -206,6 +212,20 @@ export function VisitStars(props: {
   const rate = (stars: number | null) => {
     const undo = rateVisit(entry, stars);
     props.onRated?.(stars, undo);
+  };
+  // Spec 0119, REQ-004: × takes the stars and the comment at once; "Rückgängig" brings both back.
+  const clear = () => {
+    const undo = rateVisit(entry, null);
+    toast.show({
+      message: 'Bewertung gelöscht',
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(undo),
+    });
+    props.onRated?.(null, undo);
+  };
+  const putAway = () => {
+    setCommenting(false);
+    props.onCommentDraft?.(undefined);
   };
   const ownStars = rows.some((row) => row.editable && row.stars !== undefined);
   const comments = rows.flatMap((row) => {
@@ -237,7 +257,7 @@ export function VisitStars(props: {
                 touchFrame
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => rate(null)}
+                onPress={clear}
                 testID={`${testID}-clear`}
               />
             ) : null}
@@ -274,9 +294,10 @@ export function VisitStars(props: {
           allowEmpty
           onSave={(text) => {
             setVisitComment(entry, text);
-            setCommenting(false);
+            putAway();
           }}
-          onCancel={() => setCommenting(false)}
+          onCancel={putAway}
+          onChangeText={props.onCommentDraft}
           testID={`${testID}-comment-field`}
         />
       ) : null}

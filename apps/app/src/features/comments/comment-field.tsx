@@ -20,6 +20,8 @@ export function CommentField(props: {
   onCancel: () => void;
   /** Saving it empty removes the comment (a visit's); otherwise "Speichern" waits for text. */
   allowEmpty?: boolean;
+  /** Every change of the text, for a window that saves it when it closes (spec 0119, REQ-003). */
+  onChangeText?: (text: string) => void;
   testID: string;
 }) {
   const online = useOnlineOnly();
@@ -45,6 +47,7 @@ export function CommentField(props: {
         onChangeText={(value) => {
           setText(value);
           setError(undefined);
+          props.onChangeText?.(value);
         }}
         multiline
         grow

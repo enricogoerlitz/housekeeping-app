@@ -4,6 +4,7 @@ import {
   removePlanEntry,
   repeatPlanEntry,
   saveEntry,
+  setVisitComment,
   updatePlanEntry,
   useActivitiesById,
   useCurrentMember,
@@ -27,6 +28,7 @@ import {
   canMarkNotDone,
   canPutRecipeOnList,
   changedEntryFields,
+  checkComment,
   checkEntryNote,
   checkEntryNotes,
   MAX_ENTRY_NOTES,
@@ -57,6 +59,7 @@ import {
   canRateVisit,
   isPastVisit,
   notThereHint,
+  VISIT_COMMENT_MAX,
 } from '@housekeeping/core';
 import {
   Button,
@@ -108,7 +111,12 @@ function Label(props: { children: string }) {
 }
 
 /** The names of the fields in "Nicht gespeichert: Was gibt es?" (REQ-009). */
-const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz', notes: 'Notiz' } as const;
+const FIELD_NAMES = {
+  text: 'Was gibt es?',
+  note: 'Zusatz',
+  notes: 'Notiz',
+  comment: 'Kommentar',
+} as const;
 type TypedField = keyof typeof FIELD_NAMES;
 
 /**
@@ -191,6 +199,8 @@ export function EntrySheet(props: {
   const [saving, setSaving] = useState(false);
   // A second ✕ after a hint closes with what is valid (REQ-009, AC-026).
   const hinted = useRef(false);
+  // Spec 0119, REQ-003: a comment typed below the stars and not yet saved; closing saves it.
+  const commentDraft = useRef<string | undefined>(undefined);
   const portions = usePortions(recipe?.kind === 'recipe' ? recipe : undefined, () => ({
     eaterIds: opened.eaterIds,
     guests: opened.guests,
@@ -321,6 +331,19 @@ export function EntrySheet(props: {
     return { fields, invalid };
   };
 
+  /**
+   * The comment draft worth saving (spec 0119, REQ-003): typed, not empty and other than the
+   * saved one; an emptied draft deletes nothing (Entscheidung 3).
+   */
+  const pendingComment = (): { text?: string; invalid?: string } => {
+    const draft = commentDraft.current;
+    if (draft === undefined) return {};
+    const check = checkComment(draft, VISIT_COMMENT_MAX);
+    if (!check.ok) return { invalid: check.error };
+    if (check.value === undefined || check.value === entry.comments?.[me.id]) return {};
+    return { text: check.value };
+  };
+
   const send = (fields: EntryFields, after: () => void) => {
     let saved: Promise<string | undefined>;
     if (gone) {
@@ -362,6 +385,8 @@ export function EntrySheet(props: {
       return;
     }
     const { fields, invalid } = collect();
+    const comment = pendingComment();
+    if (comment.invalid) invalid.comment = comment.invalid;
     const names = (Object.keys(invalid) as TypedField[]).map((field) => FIELD_NAMES[field]);
     if (names.length > 0 && !(how === 'dismiss' && hinted.current)) {
       hinted.current = true;
@@ -369,6 +394,15 @@ export function EntrySheet(props: {
       return;
     }
     const finish = () => {
+      if (comment.text !== undefined) {
+        try {
+          setVisitComment(entry, comment.text);
+        } catch (caught) {
+          setRefused(errorMessage(caught, FAILED_MESSAGE));
+          return;
+        }
+        commentDraft.current = undefined;
+      }
       // Spec 0097, REQ-001: a chosen rhythm is saved like every field, after the others.
       if (repeatAs && !makeSeries()) return;
       props.onClose();
@@ -621,7 +655,14 @@ export function EntrySheet(props: {
         {rated ? (
           <View testID="entry-visit">
             <Label>Wie war’s?</Label>
-            <VisitStars entry={entry} today={today} testID="entry-visit" />
+            <VisitStars
+              entry={entry}
+              today={today}
+              testID="entry-visit"
+              onCommentDraft={(text) => {
+                commentDraft.current = text;
+              }}
+            />
             {notThere ? (
               <Text variant="small" color="muted" testID="entry-visit-hint">
                 {notThereHint(entry)}

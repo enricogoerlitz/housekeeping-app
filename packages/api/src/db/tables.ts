@@ -157,6 +157,8 @@ export const WRITABLE_COLUMNS = {
     // Spec 0096, REQ-001: "bis".
     'ends_at',
     'note',
+    // Spec 0119, REQ-002: the Notiz of every Termin.
+    'notes',
     'eater_ids',
     'guests',
     // Spec 0059, REQ-003: "Erinnern" of every Termin.
@@ -286,6 +288,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'starts_at',
     'ends_at',
     'note',
+    'notes',
     'eater_ids',
     'guests',
     'reminder_day_offset',

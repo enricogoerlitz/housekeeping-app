@@ -151,8 +151,10 @@ function rateOne(
       entryId: adopted,
     };
   }
-  const previous =
-    getData().planEntries.find((candidate) => candidate.id === entry.id)?.ratings?.[me] ?? null;
+  const before = getData().planEntries.find((candidate) => candidate.id === entry.id);
+  const previous = before?.ratings?.[me] ?? null;
+  // Taking the stars back takes the comment too; "Rückgängig" brings it back (spec 0119, REQ-004).
+  const previousComment = previous === null ? undefined : before?.comments?.[me];
   commit(
     {
       path: 'rpc',
@@ -171,7 +173,10 @@ function rateOne(
   return {
     undo: () => {
       const current = getData().planEntries.find((candidate) => candidate.id === entry.id);
-      if (current) rateVisit(current, previous);
+      if (!current) return;
+      if (previous !== null && stars === null && previousComment !== undefined) {
+        rateOne(current, previous, previousComment);
+      } else rateVisit(current, previous);
     },
     entryId: entry.id,
   };
