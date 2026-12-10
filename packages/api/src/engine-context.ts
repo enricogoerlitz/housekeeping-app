@@ -1,11 +1,11 @@
 // The state the sync engine's modules share (spec 0031, REQ-023): backend.ts builds it once per
 // engine and wires the functions the modules call on each other; engine-pull.ts,
-// engine-queue.ts (the outbox), engine-store-queue.ts and engine-persistence.ts work on it.
+// engine-queue.ts (the outbox), engine-offline-queue.ts and engine-persistence.ts work on it.
 import type {
   Changeset,
   HouseholdCache,
   RowOp,
-  StoreQueueEntry,
+  OfflineQueueEntry,
   SyncCache,
   TableRows,
 } from '@housekeeping/core';
@@ -57,7 +57,7 @@ export interface EngineOptions {
   readActiveHouseholdId?: () => string | undefined;
   /** A pull came back without the user's own profile: the account no longer exists. */
   onAccountMissing?: () => void;
-  /** Below the minimum app version: no writes, the store queue waits (spec 0014, AC-025). */
+  /** Below the minimum app version: no writes, the offline queue waits (spec 0014, AC-025). */
   versionGate?: VersionGate;
 }
 
@@ -109,12 +109,12 @@ export interface EngineContext {
   /** The store last chosen in "Einkaufen" per household (spec 0006), stored like the household. */
   storeChoices: Record<string, string | null>;
 
-  // Store queue: waiting entries, the ones being sent (one, or a run of pack entries), and
+  // Offline queue: waiting entries, the ones being sent (one, or a run of pack entries), and
   // answered ones shown until the next pull.
-  queue: StoreQueueEntry[];
-  inFlight: StoreQueueEntry[];
-  settling: { entry: StoreQueueEntry; confirmedAt: number }[];
-  readonly entrySeq: WeakMap<StoreQueueEntry, number>;
+  queue: OfflineQueueEntry[];
+  inFlight: OfflineQueueEntry[];
+  settling: { entry: OfflineQueueEntry; confirmedAt: number }[];
+  readonly entrySeq: WeakMap<OfflineQueueEntry, number>;
   readonly knownCheckSeq: Map<string, number>;
   /** pack_seq of Packstücke as the server answered, newer than the cache until the next pull. */
   readonly knownPackSeq: Map<string, number>;
@@ -157,8 +157,8 @@ export interface EngineContext {
   drain(): Promise<void>;
 }
 
-/** Store-queue entries not answered yet: the ones being sent, then the waiting ones. */
-export const unsent = (ctx: EngineContext): StoreQueueEntry[] =>
+/** Offline-queue entries not answered yet: the ones being sent, then the waiting ones. */
+export const unsent = (ctx: EngineContext): OfflineQueueEntry[] =>
   ctx.inFlight.length > 0 ? [...ctx.inFlight, ...ctx.queue] : ctx.queue;
 
 export const isOffline = (ctx: EngineContext): boolean =>

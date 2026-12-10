@@ -27,7 +27,7 @@ import { TransportError, type Transport } from './transport';
 // Write side: every change to the data goes through a command. The assistant uses the same
 // commands as the screens (see assistant.ts), so there is exactly one implementation per action.
 // Each command is one change sent to the server (ADR-0011): `commit` with the diff path, an own
-// RPC, or the store queue.
+// RPC, or the offline queue.
 
 /** Shows another household; the choice is kept on the device for the next start. */
 export function switchHousehold(householdId: Id): void {

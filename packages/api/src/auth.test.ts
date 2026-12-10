@@ -797,7 +797,7 @@ describe('AC-003: sign-out with the real engine', () => {
     });
   }
 
-  it('AC-003: cache and store queue are empty after sign-out, even with a check waiting offline', async () => {
+  it('AC-003: cache and offline queue are empty after sign-out, even with a check waiting offline', async () => {
     const auth = fakeAuth();
     auth.session = session(ENRICO);
     const environment = offlineEnvironment();
@@ -819,7 +819,7 @@ describe('AC-003: sign-out with the real engine', () => {
     expect(control.getState().status).toBe('signedOut');
   });
 
-  /** Signed in, then offline with `count` checks waiting in the store queue. */
+  /** Signed in, then offline with `count` checks waiting in the offline queue. */
   async function signedInWithWaitingChecks(count: number) {
     const auth = fakeAuth();
     auth.session = session(ENRICO);

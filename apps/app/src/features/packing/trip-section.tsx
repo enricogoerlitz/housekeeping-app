@@ -42,7 +42,7 @@ const bySortThenId = (a: PackingItem, b: PackingItem) =>
 /**
  * One bag of the packing list (AC-016, AC-020 to AC-021, AC-026, AC-031 to AC-036): name, counter
  * "4/9", avatar when it belongs to someone, ⋯ with "Alles einpacken" and "Aus der Packliste
- * entfernen". A tap packs at once (store queue, also offline); 2 s after the last tap packed rows
+ * entfernen". A tap packs at once (offline queue, also offline); 2 s after the last tap packed rows
  * slide into "Gepackt (n)", and rows unpacked there slide back to the open ones (AC-021). A
  * Packstück goes by swiping left on phones or by its ⋯ "Entfernen" everywhere (AC-035).
  */
@@ -108,7 +108,7 @@ export function TripSection(props: { section: PackingSection }) {
         return;
       }
       haptic('check');
-      // The undo is a store-queue action too, so it works offline (AC-027).
+      // The undo is a offline-queue action too, so it works offline (AC-027).
       toast.show({
         message: `„${listBag.name}“ eingepackt`,
         actionLabel: 'Rückgängig',

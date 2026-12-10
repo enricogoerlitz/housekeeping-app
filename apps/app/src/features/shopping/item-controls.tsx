@@ -63,7 +63,7 @@ export function CountStepper(props: {
         icon="plus"
         size={44}
         label={`${props.name} mehr`}
-        // "+" works offline like typing the item in (store queue, spec 0019, AC-030).
+        // "+" works offline like typing the item in (offline queue, spec 0019, AC-030).
         disabled={props.count >= MAX_ITEM_COUNT}
         onPress={() => step(1)}
         testID={`${props.testID}-plus`}

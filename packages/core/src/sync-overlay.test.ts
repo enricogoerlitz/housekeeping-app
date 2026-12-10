@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { StoreQueueEntry } from './store-queue';
+import type { OfflineQueueEntry } from './offline-queue';
 import type { TableRows } from './sync-delta';
 import {
   applyOps,
@@ -75,13 +75,13 @@ describe('applyOps', () => {
 });
 
 describe('visibleTables', () => {
-  it('shows base rows overlaid by the store queue and then by pending changesets', () => {
+  it('shows base rows overlaid by the offline queue and then by pending changesets', () => {
     const shop: TableRows = {
       shopping_items: {
         i1: { id: 'i1', household_id: 'h1', article_id: 'milk', checked: false, check_seq: 0 },
       },
     };
-    const queue: StoreQueueEntry[] = [
+    const queue: OfflineQueueEntry[] = [
       { kind: 'check', itemId: 'i1', checked: true, seenCheckSeq: 0, onList: false },
     ];
     const note: RowOp = {

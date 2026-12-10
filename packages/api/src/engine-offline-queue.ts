@@ -1,4 +1,4 @@
-// The store queue (ADR-0008 addendum, ADR-0013): the offline actions of store mode and packing,
+// The offline queue (ADR-0008 addendum, ADR-0013): the offline actions of store mode and packing,
 // one RPC per action, a run of pack entries as one set_packing_items_packed call. Spec 0108 adds
 // starting, ending and "ein andermal" of the shared Einkaufsgang.
 import {
@@ -8,7 +8,7 @@ import {
   requeue,
   type PackEntry,
   type Row,
-  type StoreQueueEntry,
+  type OfflineQueueEntry,
   type TableRows,
 } from '@housekeeping/core';
 
@@ -18,7 +18,7 @@ import { persistQueue } from './engine-persistence';
 import type { StoreAction } from './store';
 import { isNetworkFailure, isTransient, TransportError, type AddEntry } from './transport';
 
-function toAddEntry(entry: Extract<StoreQueueEntry, { kind: 'add' }>): AddEntry {
+function toAddEntry(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): AddEntry {
   const first = entry.contributions[0];
   return {
     client_item_id: entry.clientItemId,
@@ -38,9 +38,9 @@ function toAddEntry(entry: Extract<StoreQueueEntry, { kind: 'add' }>): AddEntry 
 
 function withSeq(
   ctx: EngineContext,
-  entry: StoreQueueEntry,
-  from: StoreQueueEntry,
-): StoreQueueEntry {
+  entry: OfflineQueueEntry,
+  from: OfflineQueueEntry,
+): OfflineQueueEntry {
   const value = ctx.entrySeq.get(from);
   if (value !== undefined && !ctx.entrySeq.has(entry)) ctx.entrySeq.set(entry, value);
   return entry;
@@ -88,7 +88,7 @@ export function noteSuccess(ctx: EngineContext): void {
 
 function rewriteQueue(
   ctx: EngineContext,
-  rewrite: (entries: StoreQueueEntry[]) => StoreQueueEntry[],
+  rewrite: (entries: OfflineQueueEntry[]) => OfflineQueueEntry[],
 ): void {
   const before = ctx.queue;
   const after = rewrite(before);
@@ -99,16 +99,16 @@ function rewriteQueue(
 }
 
 /**
- * Sends the first store-queue entry, or the run of pack entries at the front as one
+ * Sends the first offline-queue entry, or the run of pack entries at the front as one
  * set_packing_items_packed call (ADR-0013). False when it has to wait (transient failure).
  */
 export async function sendEntry(
   ctx: EngineContext,
-  entry: StoreQueueEntry,
+  entry: OfflineQueueEntry,
   run: readonly PackEntry[],
 ): Promise<boolean> {
   const { transport } = ctx;
-  const sent: StoreQueueEntry[] = run.length > 0 ? [...run] : [entry];
+  const sent: OfflineQueueEntry[] = run.length > 0 ? [...run] : [entry];
   ctx.queue = ctx.queue.slice(sent.length);
   ctx.inFlight = sent;
   void persistQueue(ctx);
@@ -228,7 +228,7 @@ function expectedRow(
 }
 
 export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): void {
-  let entry: StoreQueueEntry;
+  let entry: OfflineQueueEntry;
   let baseRow: Row | undefined;
   if (action.kind === 'check') {
     const { server, expected } = expectedRow(ctx, 'shopping_items', action.itemId);

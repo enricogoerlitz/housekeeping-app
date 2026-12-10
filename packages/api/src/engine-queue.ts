@@ -1,6 +1,6 @@
 // The outbox of the sync engine (ADR-0011): changesets of the commands in one FIFO with the store
 // queue, shown on top of the cache until a pull contains them, and their undo.
-import { packBatch, rejectFrom, type RowOp, type StoreQueueEntry } from '@housekeeping/core';
+import { packBatch, rejectFrom, type RowOp, type OfflineQueueEntry } from '@housekeeping/core';
 
 import { diffHousehold, sendable, withoutPassedReminders } from './changes';
 import {
@@ -11,7 +11,7 @@ import {
   type EngineContext,
   type OutboxCommit,
 } from './engine-context';
-import { noteFailure, noteSuccess, sendEntry } from './engine-store-queue';
+import { noteFailure, noteSuccess, sendEntry } from './engine-offline-queue';
 import { OfflineError, type AppState, type CommitOutcome, type CommitSpec } from './store';
 import { isTransient } from './transport';
 
@@ -62,7 +62,7 @@ async function step(ctx: EngineContext): Promise<boolean> {
   const next = ctx.commits.find((entry) => entry.changeset.status === 'pending');
   const head = ctx.queue[0];
   if (!next && !head) return false;
-  const seqOf = (entry: StoreQueueEntry) => ctx.entrySeq.get(entry) ?? Number.POSITIVE_INFINITY;
+  const seqOf = (entry: OfflineQueueEntry) => ctx.entrySeq.get(entry) ?? Number.POSITIVE_INFINITY;
   if (next && (!head || next.seq < seqOf(head))) {
     await sendCommit(ctx, next);
     return true;
@@ -76,7 +76,7 @@ async function step(ctx: EngineContext): Promise<boolean> {
   return sendEntry(ctx, head, run);
 }
 
-/** Sends outbox and store queue in order until both wait or are empty. */
+/** Sends outbox and offline queue in order until both wait or are empty. */
 export function drain(ctx: EngineContext): Promise<void> {
   if (ctx.drainPromise) {
     ctx.drainAgain = true;

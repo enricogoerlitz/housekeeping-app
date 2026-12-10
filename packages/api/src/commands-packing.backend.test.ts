@@ -1,5 +1,5 @@
 // Commands for Reisetaschen and Packlisten (spec 0012, task 6) against the fake server: each one
-// is one call (apply_changes, or set_packing_items_packed through the store queue); offline only
+// is one call (apply_changes, or set_packing_items_packed through the offline queue); offline only
 // packing works (ADR-0013).
 import { bagItemsOf, orderedBags, type Id } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
@@ -259,7 +259,7 @@ describe('Packliste ergänzen und kürzen (REQ-007)', () => {
 });
 
 describe('Packen (REQ-004 to REQ-006)', () => {
-  it('AC-020: packing one Packstück goes through the store queue', async () => {
+  it('AC-020: packing one Packstück goes through the offline queue', async () => {
     await fx.startEnrico();
     const item = itemsOf(listBag('Strand').id).find((candidate) => !candidate.packed);
     if (!item) throw new Error('fixture');

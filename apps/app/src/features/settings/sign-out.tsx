@@ -5,9 +5,9 @@ import { useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/features/shell/confirm-dialog';
 
 /**
- * „Abmelden“ (spec 0018, REQ-005): with changes still waiting in the store queue it asks first;
+ * „Abmelden“ (spec 0018, REQ-005): with changes still waiting in the offline queue it asks first;
  * otherwise it signs out at once, as before. Asking changes nothing; only „Trotzdem abmelden“
- * runs the unchanged sign-out (session, local data, store queue and kept recipe drafts cleared).
+ * runs the unchanged sign-out (session, local data, offline queue and kept recipe drafts cleared).
  * Works offline.
  */
 export function useSignOut(): { request: () => void; dialog: ReactNode } {

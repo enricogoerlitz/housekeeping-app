@@ -4,7 +4,7 @@
 // is read and nothing is shown or locked (AC-023). The comparison is core's appVersionState.
 //
 // Below the minimum version the sync engine (backend.ts, `VersionGate`) disables writes as when
-// offline and holds the store queue; reads and the delta sync go on (AC-025). The queue also waits
+// offline and holds the offline queue; reads and the delta sync go on (AC-025). The queue also waits
 // while a check is running after the server became reachable, so a version that is no longer
 // supported does not send its waiting store actions before it knows (they could fail for good
 // against a changed database and be lost).
@@ -43,11 +43,11 @@ export async function readMinAppVersion(
   return z.string().parse(data);
 }
 
-/** Lets the sync engine know whether it may write and send the store queue. */
+/** Lets the sync engine know whether it may write and send the offline queue. */
 export interface VersionGate {
   /** Below the minimum version: commands are refused as when offline. */
   writesLocked(): boolean;
-  /** The store queue waits (below the minimum, or until the check after reconnecting answered). */
+  /** The offline queue waits (below the minimum, or until the check after reconnecting answered). */
   queueHeld(): boolean;
   subscribe(listener: () => void): () => void;
 }

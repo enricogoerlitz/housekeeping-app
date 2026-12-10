@@ -30,7 +30,7 @@ import type {
   ShoppingRun,
   ShoppingItem,
   Store,
-  StoreQueueEntry,
+  OfflineQueueEntry,
   Trip,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
@@ -163,7 +163,7 @@ export interface RpcContext<T> {
 export type StoreAction =
   | { kind: 'check'; itemId: string; checked: boolean; onList?: boolean }
   | { kind: 'pack'; householdId: string; itemId: string; packed: boolean }
-  | Exclude<StoreQueueEntry, { kind: 'check' | 'pack' }>;
+  | Exclude<OfflineQueueEntry, { kind: 'check' | 'pack' }>;
 
 /**
  * How a command's change reaches the server (ADR-0011):

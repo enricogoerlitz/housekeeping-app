@@ -56,7 +56,7 @@ export function useJoinedShoppingRun(focused: boolean): ShoppingRunState {
 
 /**
  * "Einkauf beenden" (spec 0119, REQ-001, REQ-010): asks first, naming what leaves the list, then
- * ends the Einkaufsgang for everyone (offline too, store queue) and, online, clears every checked
+ * ends the Einkaufsgang for everyone (offline too, offline queue) and, online, clears every checked
  * item. No "Rückgängig": the question is the one message (Entscheidung 8). Changed meanwhile
  * (someone checked, the network went), it asks again with the new count instead.
  */

@@ -430,7 +430,7 @@ export interface Transport {
     seenUpdatedAt: string | undefined,
     ops: readonly ChangeOp[],
   ): Promise<SavedRecipePage>;
-  // Store queue and list
+  // Offline queue and list
   /** `onList`: checked on "Liste", not in "Einkaufen" (spec 0025, REQ-006). */
   setItemChecked(
     itemId: string,

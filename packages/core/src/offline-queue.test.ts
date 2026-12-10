@@ -12,8 +12,8 @@ import {
   signOutWarning,
   unsentChangeCount,
   type QueuedContribution,
-  type StoreQueueEntry,
-} from './store-queue';
+  type OfflineQueueEntry,
+} from './offline-queue';
 import type { Row, TableRows } from './sync-delta';
 
 function shoppingItem(id: string, articleId: string, rest: Partial<Row> = {}): Row {
@@ -67,7 +67,7 @@ function contribution(id: string, name: string, rest: Partial<QueuedContribution
 function addEntry(
   clientItemId: string,
   contributions: QueuedContribution[],
-): Extract<StoreQueueEntry, { kind: 'add' }> {
+): Extract<OfflineQueueEntry, { kind: 'add' }> {
   return {
     kind: 'add',
     householdId: 'h1',
@@ -82,7 +82,7 @@ const check = (
   checked: boolean,
   seenCheckSeq = 0,
   onList = false,
-): StoreQueueEntry => ({ kind: 'check', itemId, checked, seenCheckSeq, onList });
+): OfflineQueueEntry => ({ kind: 'check', itemId, checked, seenCheckSeq, onList });
 
 describe('enqueue and queueEffect: checking', () => {
   it('AC-021: checking offline is queued and visible at once', () => {
@@ -146,10 +146,10 @@ describe('enqueue and queueEffect: checking', () => {
       i3: shoppingItem('i3', 'bread'),
       i4: shoppingItem('i4', 'eggs'),
     };
-    let queue: StoreQueueEntry[] = [];
+    let queue: OfflineQueueEntry[] = [];
     for (const id of ['i1', 'i3', 'i4']) queue = enqueue(queue, check(id, true), item(tables, id));
 
-    const reloaded = JSON.parse(JSON.stringify(queue)) as StoreQueueEntry[];
+    const reloaded = JSON.parse(JSON.stringify(queue)) as OfflineQueueEntry[];
     const visible = applyQueue(tables, reloaded, 'h1');
     expect(['i1', 'i3', 'i4'].map((id) => item(visible, id)?.checked)).toEqual([true, true, true]);
     expect(reloaded).toEqual(queue);
@@ -205,7 +205,7 @@ describe('checking on "Liste" (spec 0025, REQ-006)', () => {
 describe('enqueue and queueEffect: not available and area', () => {
   it('"nicht da" toggles coalesce like checks', () => {
     const tables = base();
-    const on: StoreQueueEntry = { kind: 'notAvailable', itemId: 'i1', value: true };
+    const on: OfflineQueueEntry = { kind: 'notAvailable', itemId: 'i1', value: true };
     let queue = enqueue([], on, item(tables, 'i1'));
     expect(item(applyQueue(tables, queue, 'h1'), 'i1')?.not_available).toBe(true);
     queue = enqueue(
@@ -321,7 +321,7 @@ describe('queueEffect: adding', () => {
 describe('remapQueue', () => {
   it('rewrites temporary item and article ids to the ones the server returned', () => {
     const untouched = check('i1', true);
-    const queue: StoreQueueEntry[] = [
+    const queue: OfflineQueueEntry[] = [
       check('t1', true),
       { kind: 'notAvailable', itemId: 't1', value: true },
       { kind: 'assignArea', articleId: 'art-t1', areaId: 'a1' },
@@ -340,7 +340,7 @@ describe('remapQueue', () => {
 
 describe('parseStoredQueue', () => {
   it('AC-024: keeps every valid entry of a stored queue, in order', () => {
-    const queue: StoreQueueEntry[] = [
+    const queue: OfflineQueueEntry[] = [
       check('i1', true, 2),
       { kind: 'notAvailable', itemId: 'i1', value: true },
       addEntry('t1', [contribution('k1', 'Milch', { count: 2, unit: 'l', note: 'bio' })]),
@@ -416,7 +416,7 @@ const pack = (
   packed: boolean,
   seenPackSeq = 0,
   householdId = 'h1',
-): Extract<StoreQueueEntry, { kind: 'pack' }> => ({
+): Extract<OfflineQueueEntry, { kind: 'pack' }> => ({
   kind: 'pack',
   householdId,
   itemId,
@@ -437,7 +437,7 @@ describe('enqueue and queueEffect: packing (ADR-0013)', () => {
 
   it('AC-022: five Packstücke packed offline are five entries, visible and kept over a reload', () => {
     const tables = packingTables();
-    let queue: StoreQueueEntry[] = [];
+    let queue: OfflineQueueEntry[] = [];
     const ids = ['p1', 'p2', 'p3', 'p4', 'p5'];
     for (const id of ids) queue = enqueue(queue, pack(id, true), tables.packing_items?.[id]);
     expect(queue).toHaveLength(5);
@@ -544,7 +544,7 @@ describe('requeue (security check 0012: transient failure while sending)', () =>
 
 describe('parseStoredQueue: packing', () => {
   it('a stored queue from before packing reads unchanged', () => {
-    const old: StoreQueueEntry[] = [
+    const old: OfflineQueueEntry[] = [
       check('i1', true, 2),
       { kind: 'notAvailable', itemId: 'i1', value: true },
     ];
@@ -567,8 +567,8 @@ describe('parseStoredQueue: packing', () => {
 });
 
 describe('unsentChangeCount and signOutWarning: sign-out with unsent changes (spec 0018, REQ-005)', () => {
-  it('AC-013: counts every waiting entry of the store queue, store actions and packing', () => {
-    const queue: StoreQueueEntry[] = [
+  it('AC-013: counts every waiting entry of the offline queue, store actions and packing', () => {
+    const queue: OfflineQueueEntry[] = [
       check('i1', true),
       { kind: 'notAvailable', itemId: 'i2', value: true },
       addEntry('t1', [contribution('c1', 'Salz')]),
@@ -598,18 +598,22 @@ describe('unsentChangeCount and signOutWarning: sign-out with unsent changes (sp
   });
 });
 
-// Spec 0108: the Einkaufsgang of the household in the store queue (ADR-0008, Nachtrag 2026-12-10):
+// Spec 0108: the Einkaufsgang of the household in the offline queue (ADR-0008, Nachtrag 2026-12-10):
 // start it (client id, the server joins a running one), "ein andermal" and back, end it with
 // "Fertig". All offline, all merged like the other store actions.
-describe('Einkaufsgang in the store queue (spec 0108)', () => {
-  const startRun = (runId: string, householdId = 'h1'): StoreQueueEntry => ({
+describe('Einkaufsgang in the offline queue (spec 0108)', () => {
+  const startRun = (runId: string, householdId = 'h1'): OfflineQueueEntry => ({
     kind: 'startRun',
     householdId,
     runId,
     startedAt: '2026-12-10T09:00:00.000Z',
   });
-  const endRun = (runId: string): StoreQueueEntry => ({ kind: 'endRun', householdId: 'h1', runId });
-  const later = (itemId: string, value: boolean, runId = 'run-a'): StoreQueueEntry => ({
+  const endRun = (runId: string): OfflineQueueEntry => ({
+    kind: 'endRun',
+    householdId: 'h1',
+    runId,
+  });
+  const later = (itemId: string, value: boolean, runId = 'run-a'): OfflineQueueEntry => ({
     kind: 'later',
     itemId,
     runId,
@@ -684,7 +688,7 @@ describe('Einkaufsgang in the store queue (spec 0108)', () => {
   });
 
   it('AC-013: "Milch" and "Butter" both wait; the same item for two gangs never merges', () => {
-    const queue = [later('i1', true), later('i2', true)].reduce<StoreQueueEntry[]>(
+    const queue = [later('i1', true), later('i2', true)].reduce<OfflineQueueEntry[]>(
       (acc, entry) => enqueue(acc, entry, undefined),
       [],
     );
@@ -696,7 +700,7 @@ describe('Einkaufsgang in the store queue (spec 0108)', () => {
   });
 
   it('starting and ending are never merged away', () => {
-    const queue = [startRun('run-a'), endRun('run-a')].reduce<StoreQueueEntry[]>(
+    const queue = [startRun('run-a'), endRun('run-a')].reduce<OfflineQueueEntry[]>(
       (acc, entry) => enqueue(acc, entry, undefined),
       [],
     );

@@ -133,7 +133,7 @@ function queueAdd(name: string, contribution: ShoppingContribution): AddedItem {
 /**
  * Adds what was typed into the list: "2 Käse (Gouda oder Emmentaler)", "500 g Möhren", "Milch".
  * An article that is already open on the list gets the amount added instead of a second row.
- * Returns null for empty input. Works offline too (store queue).
+ * Returns null for empty input. Works offline too (offline queue).
  */
 export function addShoppingItemFromText(text: string): AddedItem | null {
   if (isOffline()) {
@@ -149,7 +149,7 @@ export function addShoppingItemFromText(text: string): AddedItem | null {
 }
 
 /**
- * Checking works offline too (store queue); such changes are marked until the next sync. On
+ * Checking works offline too (offline queue); such changes are marked until the next sync. On
  * "Liste" (swipe right, "Als erledigt markieren") it is the same store action with `onList`, so it
  * shows no "kauft gerade ein" (spec 0025, REQ-006).
  */
