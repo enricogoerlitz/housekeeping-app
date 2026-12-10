@@ -9,6 +9,7 @@ import { closeConfirm } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
 import { ownAppVersion } from '@/lib/app-version';
 import { authConfig } from '@/lib/auth-config';
+import { bootSplashShown, removeBootSplash } from '@/lib/boot-splash';
 import { clearPageDraftBackups } from '@/lib/page-draft-backup';
 import { useSettings } from '@/lib/settings';
 
@@ -53,6 +54,14 @@ export function AuthGate(props: { children: ReactNode }) {
   // A write the server refused (AC-019): one calm toast, app-wide.
   useEffect(() => onWriteRejected((message) => toast.show({ message })), []);
 
+  // Spec 0118, REQ-009 (R-16): the static splash of index.html stays until the login, the overview
+  // or the hint without a household can show, and fades out over it.
+  const starting =
+    auth.status === 'loading' || (auth.status !== 'signedOut' && !sync.ready && sync.loading);
+  useEffect(() => {
+    if (!starting) removeBootSplash();
+  }, [starting]);
+
   if (auth.status === 'loading') return <Splash />;
   if (auth.status === 'signedOut') return <LoginScreen error={auth.error} />;
   if (!sync.ready) {
@@ -64,8 +73,10 @@ export function AuthGate(props: { children: ReactNode }) {
   return <>{props.children}</>;
 }
 
+/** The app's own "Wird geladen" (e.g. after a sign-out); under the static splash only its colour. */
 function Splash() {
   const theme = useTheme();
+  const bare = bootSplashShown();
   return (
     <View
       testID="auth-splash"
@@ -77,9 +88,11 @@ function Splash() {
         backgroundColor: theme.colors.bg,
       }}
     >
-      <Text variant="heading" color="muted">
-        Housekeeping
-      </Text>
+      {bare ? null : (
+        <Text variant="heading" color="muted">
+          Housekeeping
+        </Text>
+      )}
     </View>
   );
 }

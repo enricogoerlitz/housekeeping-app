@@ -2,7 +2,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { Pressable, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forwardHeaderScroll } from './header-scroll';
+import { fingersDown, forwardHeaderScroll, watchFingers } from './header-scroll';
 import { registerTopScroller } from './scroll-top';
 
 // Spec 0092, REQ-002: a drag on the tabs or the toolbar scrolls the page beneath them.
@@ -258,5 +258,20 @@ describe('forwardHeaderScroll (spec 0092, REQ-002)', () => {
     detach();
     drag(button, 400, 300, -20);
     expect(page.scrollTop).toBe(0);
+  });
+
+  it('spec 0118, REQ-004: a touch event without a finger list (synthetic) counts as a lift, no error', () => {
+    const errors = vi.fn();
+    window.addEventListener('error', errors);
+    const lifted = vi.fn();
+    const stop = watchFingers(lifted);
+    document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(fingersDown()).toBe(true);
+    document.body.dispatchEvent(new Event('touchend', { bubbles: true }));
+    stop();
+    window.removeEventListener('error', errors);
+    expect(errors).not.toHaveBeenCalled();
+    expect(fingersDown()).toBe(false);
+    expect(lifted).toHaveBeenCalledTimes(1);
   });
 });

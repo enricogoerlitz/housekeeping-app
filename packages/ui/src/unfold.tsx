@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type HostInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -41,16 +41,28 @@ function gapAbove(node: HTMLElement): number {
 /**
  * Shows `children` while `open`, gliding them open and closed. Folded it takes no room and no gap.
  */
-export function Unfold(props: { open: boolean; children: ReactNode; testID?: string }) {
+export function Unfold(props: {
+  open: boolean;
+  children: ReactNode;
+  testID?: string;
+  /** Mounts folded and glides open at once: a row that comes back into a list that stands. */
+  arrive?: boolean;
+}) {
   const reduced = useReducedMotion();
-  const [shown, setShown] = useState(props.open);
-  if (props.open && !shown) setShown(true);
+  const [armed, setArmed] = useState(!props.arrive);
+  // One tick after mounting, so the folded first frame is painted before it opens.
+  useEffect(() => {
+    if (armed) return;
+    queueMicrotask(() => setArmed(true));
+  }, [armed]);
+  const open = props.open && armed;
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
   const outer = useRef<HostInstance>(null);
   const inner = useRef<HostInstance>(null);
   const first = useRef(true);
   const look = useRef<Look | null>(null);
   const stop = useRef<(() => void) | null>(null);
-  const { open } = props;
   useLayoutEffect(() => {
     if (first.current) {
       first.current = false;

@@ -8,7 +8,8 @@ import {
   headShift,
   swapKeyframes,
   toolbarOffset,
-  toolbarSnap,
+  headerSnap,
+  pageEnd,
 } from './header-motion';
 
 describe('headShift (spec 0086, REQ-002)', () => {
@@ -63,47 +64,81 @@ describe('toolbarOffset (spec 0086, REQ-002; spec 0071)', () => {
   });
 });
 
-describe('toolbarSnap (spec 0092, REQ-005, REQ-008)', () => {
+describe('headerSnap (spec 0092, REQ-005, REQ-008; spec 0104; spec 0118)', () => {
   // Big part 60 high, already under the bar (head 60); toolbar 90 high; scrolled 400 of 2000.
+  function snap(
+    shift: number,
+    head: number,
+    toolbar: number,
+    y: number,
+    up: boolean,
+    end: number,
+    more: { max?: number } = {},
+  ) {
+    return headerSnap({
+      shift,
+      head,
+      toolbar,
+      y,
+      up,
+      end,
+      max: more.max ?? 60,
+    });
+  }
+
   it('AC-011: last scrolled up, a toolbar partly out comes out whole', () => {
-    expect(toolbarSnap(90, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
-    expect(toolbarSnap(100, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+    expect(snap(90, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+    expect(snap(100, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
   });
 
   it('AC-001 (0104): scrolled up only a little (less than half out), it goes back under the bar', () => {
-    // 90 high, out by 10 and by 40 of 90: a finger that rests and twitches, no wish to see it.
-    expect(toolbarSnap(140, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
-    expect(toolbarSnap(110, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
+    expect(snap(140, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
+    expect(snap(110, 60, 90, 400, true, 2000)).toEqual({ toolbar: 150 });
     // Out by half or more: it comes out whole.
-    expect(toolbarSnap(105, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
+    expect(snap(105, 60, 90, 400, true, 2000)).toEqual({ toolbar: 60 });
   });
 
   it('AC-002 (0104): near the top a little scroll up still brings it out, no empty room', () => {
-    expect(toolbarSnap(140, 60, 90, 140, true, 2000)).toEqual({ toolbar: 60 });
+    expect(snap(140, 60, 90, 140, true, 2000)).toEqual({ toolbar: 60 });
   });
 
   it('AC-012: last scrolled down, it goes under the bar whole', () => {
-    expect(toolbarSnap(70, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
-    expect(toolbarSnap(120, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
+    expect(snap(70, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
+    expect(snap(120, 60, 90, 400, false, 2000)).toEqual({ toolbar: 150 });
   });
 
   it('AC-017: scrolled down near the top, the page scrolls on until the toolbar is gone, nothing comes back', () => {
-    expect(toolbarSnap(120, 60, 90, 120, false, 2000)).toEqual({ scroll: 150 });
-    expect(toolbarSnap(70, 60, 90, 70, false, 2000)).toEqual({ scroll: 150 });
+    expect(snap(120, 60, 90, 120, false, 2000)).toEqual({ scroll: 150 });
+    expect(snap(70, 60, 90, 70, false, 2000)).toEqual({ scroll: 150 });
   });
 
-  it('AC-018: a page too short to scroll that far keeps still', () => {
-    expect(toolbarSnap(120, 60, 90, 120, false, 140)).toBeUndefined();
+  it('AC-003 (0118): a big title left partly under the bar goes under it scrolling down, back out scrolling up', () => {
+    expect(snap(25, 25, 90, 25, false, 2000)).toEqual({ scroll: 60 });
+    expect(snap(25, 25, 0, 25, false, 2000)).toEqual({ scroll: 60 });
+    expect(snap(40, 40, 90, 40, true, 2000)).toEqual({ scroll: 0 });
+  });
+
+  it('AC-005 (0118): a page that ends before the toolbar is gone springs back to its top from the first half of its way', () => {
+    // Restaurants: no big part, toolbar 112, page ends at 96.
+    expect(snap(20, 0, 112, 20, false, 96, { max: 0 })).toEqual({ scroll: 0 });
+    // A big title on a page that ends before it is under the bar.
+    expect(snap(15, 15, 0, 15, false, 40)).toEqual({ scroll: 0 });
+  });
+
+  it('AC-005 (0118): further on the toolbar comes out whole instead, so the last rows stay in sight', () => {
+    expect(snap(60, 0, 112, 60, false, 96, { max: 0 })).toEqual({ toolbar: 0 });
+    expect(snap(30, 30, 0, 30, false, 40)).toEqual({ scroll: 40 });
   });
 
   it('AC-013: whole, gone, at the top, during the bounce or without a toolbar it stays', () => {
     for (const up of [true, false]) {
-      expect(toolbarSnap(60, 60, 90, 400, up, 2000)).toBeUndefined();
-      expect(toolbarSnap(150, 60, 90, 400, up, 2000)).toBeUndefined();
-      expect(toolbarSnap(0, 0, 90, 0, up, 2000)).toBeUndefined();
-      expect(toolbarSnap(30, 30, 90, 30, up, 2000)).toBeUndefined();
-      expect(toolbarSnap(-20, -20, 90, -20, up, 2000)).toBeUndefined();
-      expect(toolbarSnap(70, 60, 0, 400, up, 2000)).toBeUndefined();
+      expect(snap(60, 60, 90, 400, up, 2000)).toBeUndefined();
+      expect(snap(150, 60, 90, 400, up, 2000)).toBeUndefined();
+      expect(snap(0, 0, 90, 0, up, 2000)).toBeUndefined();
+      expect(snap(60, 60, 90, 60, up, 2000)).toBeUndefined();
+      expect(snap(-20, -20, 90, -20, up, 2000)).toBeUndefined();
+      expect(snap(70, 60, 0, 400, up, 2000)).toBeUndefined();
+      expect(snap(30, 30, 90, 30, up, 2000, { max: 0 })).toBeUndefined();
     }
   });
 });
@@ -155,5 +190,18 @@ describe('swapKeyframes (spec 0086, REQ-004)', () => {
     const { out, in: enter } = swapKeyframes(true);
     expect(JSON.stringify([out, enter])).not.toContain('blur');
     expect(enter.to).toMatchObject({ opacity: 1 });
+  });
+});
+
+describe('pageEnd (spec 0118, REQ-002)', () => {
+  it('AC-004: the bounce below the end counts as the end, so springing back scrolls nothing', () => {
+    expect(pageEnd(218, 96)).toBe(96);
+    expect(pageEnd(96, 96)).toBe(96);
+    expect(pageEnd(40, 96)).toBe(40);
+  });
+
+  it('above the top and without a known end the offset stays as it is', () => {
+    expect(pageEnd(-30, 96)).toBe(-30);
+    expect(pageEnd(300, undefined)).toBe(300);
   });
 });

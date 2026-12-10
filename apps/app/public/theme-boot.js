@@ -28,6 +28,8 @@
   const color = family[mode];
   document.documentElement.style.backgroundColor = color;
   document.documentElement.style.colorScheme = mode;
+  // Spec 0118, REQ-009: the static splash stands on this colour until the app fades it out.
+  document.documentElement.style.setProperty('--boot-bg', color);
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     meta.setAttribute('content', color);
     meta.removeAttribute('media');

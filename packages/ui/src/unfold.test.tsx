@@ -53,6 +53,32 @@ describe('Unfold (spec 0090, REQ-015, U-31)', () => {
     expect(screen.getByTestId('unfold').style.height).toBe('');
   });
 
+  it('AC-023: a row that comes back (arrive) mounts folded and glides open; AC-022: leaving closes in 200 ms', async () => {
+    heldAnimations.on = true;
+    const { rerender } = await act(async () =>
+      render(
+        <Unfold open arrive testID="row">
+          <Text>Milch</Text>
+        </Unfold>,
+      ),
+    );
+    expect(glides).toContainEqual({ duration: 260 });
+    expect(screen.getByTestId('row').style.overflow).toBe('hidden');
+    act(() => finishAnimations());
+    glides.length = 0;
+    heldAnimations.on = true;
+    act(() =>
+      rerender(
+        <Unfold open={false} arrive testID="row">
+          <Text>Milch</Text>
+        </Unfold>,
+      ),
+    );
+    expect(glides).toContainEqual({ duration: 200 });
+    act(() => finishAnimations());
+    expect(screen.queryByTestId('row')).toBeNull();
+  });
+
   it('AC-027: the text of an ⓘ glides open', () => {
     render(
       <InfoHint label="Welche Einheiten?" testID="units">
