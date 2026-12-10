@@ -96,7 +96,9 @@ https://test.house.kuschel-nest.de sehen will, startet sie von Hand:
 gh workflow run preview.yml --ref develop
 ```
 
-Sie baut die Vorschau neu auf (frische Beispieldaten, kein Testkonto). Zum Ausprobieren reicht oft
+Sie baut die Vorschau neu auf (frische Beispieldaten, kein Testkonto). Eigene Checks hat sie seit
+10.12.2026 nicht mehr: `develop` bekommt nur PRs mit grünen Checks, und jeder Push auf `develop`
+prüft noch einmal; der Lauf beginnt direkt mit dem Web-Build. Zum Ausprobieren reicht oft
 der lokale Stand (`pnpm dev`).
 
 **Neustart nach dem Zurücksetzen (seit 27.11.2026).** Der Zeitplaner von `pg_cron` behält die

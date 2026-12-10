@@ -2,10 +2,12 @@
 # only (since 22.11.2026; develop collects merged work), it delivers the state of develop to the
 # Static Web App "Vorschau" and to the Supabase project "Vorschau" — never to production.
 #
-#   checks → web-bauen → supabase-vorschau → web-vorschau → pruefen
+#   web-bauen → supabase-vorschau → web-vorschau → pruefen
 #
-# - Red checks or a red web build: nothing is reset or delivered, the preview keeps its state
-#   (AC-070). The environment preview allows only develop (AC-071).
+# - No own checks job (changed 10.12.2026, Enrico): develop only receives squash merges after the
+#   PR checks are green, and every push to develop runs checks.yml again. A red web build still
+#   stops the run before anything is reset or delivered (AC-070). Only develop is built, and the
+#   environment preview allows only develop (AC-069, AC-071).
 # - One run at a time; a newer run waits and replaces any run still waiting (AC-069).
 # - The preview project is reset on every run (`db reset --remote --no-seed`, the one place the
 #   check "Konventionen" allows it, AC-010), then gets the preview seed without test accounts and
@@ -31,18 +33,10 @@ defaults:
     shell: bash
 
 jobs:
-  checks:
-    name: Checks
-    # Only develop is delivered to the preview; everything else needs this job.
-    if: github.ref == 'refs/heads/develop'
-    uses: ./.github/workflows/checks.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   web-bauen:
     name: Web bauen
-    needs: checks
+    # Only develop is delivered to the preview; this stops a run from another branch first.
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -90,7 +84,7 @@ jobs:
 
   supabase-vorschau:
     name: Supabase Vorschau
-    needs: [checks, web-bauen]
+    needs: web-bauen
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: preview
@@ -200,7 +194,7 @@ jobs:
 
   web-vorschau:
     name: Web Vorschau
-    needs: [checks, web-bauen, supabase-vorschau]
+    needs: [web-bauen, supabase-vorschau]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -258,7 +252,7 @@ jobs:
 
   pruefen:
     name: Prüfung nach der Auslieferung
-    needs: [checks, web-vorschau]
+    needs: web-vorschau
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: preview
