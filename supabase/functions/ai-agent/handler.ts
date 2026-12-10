@@ -76,6 +76,7 @@ import {
   runEntitiesTool,
   runImagesTool,
   runPhotosTool,
+  targetRows,
   type CardContext,
 } from './proposals.ts';
 import { changeHandover, dropOlderHandovers, writeHandover } from './handover.ts';
@@ -123,7 +124,13 @@ const ENTRY_READS = new Set([
   'search_household',
 ]);
 /** Cards the model tries again when nothing was shown. */
-const RETRIED = new Set(['propose_changes', 'show_entities']);
+const RETRIED = new Set(['show_entities']);
+/**
+ * Spec 0113, REQ-002: the model always hears how its card went (linked, new, problems) and may
+ * say in a sentence what it assumed or left open; replaces "no further model run" of spec 0067,
+ * AC-017.
+ */
+const FEEDBACK = new Set(['propose_actions', 'propose_changes']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
@@ -861,6 +868,8 @@ async function streamTurn(
     made: { image: false, images: false, draftImage: false },
     slots: base.mealSlots,
     edits: input.edits === true,
+    targets: (kinds) => targetRows(client, chat.household_id, kinds),
+    accepted: new Set(),
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
   const lastMatches = new Map<string, readonly ToolEntity[]>();
@@ -955,7 +964,11 @@ async function streamTurn(
     const answered = (call: FunctionCall, output: string, ok = !failedOutput(output)) => {
       if (!ok) shown.failed = true;
       return (
-        (RETRIED.has(call.name) && !output.includes('"shown":true')) || !ok ? again : outputs
+        FEEDBACK.has(call.name) ||
+        (RETRIED.has(call.name) && !output.includes('"shown":true')) ||
+        !ok
+          ? again
+          : outputs
       ).push({
         type: 'function_call_output',
         call_id: call.callId,
@@ -994,7 +1007,7 @@ async function streamTurn(
       } else if (call.name === SURVEY_TOOL) {
         answered(call, runSurveyTool(call, emit, input.surveys === true));
       } else if (CARD_TOOLS.has(call.name)) {
-        answered(call, runCardTool(call, cardContext));
+        answered(call, await runCardTool(call, cardContext));
       } else {
         dataCalls.push(call);
       }

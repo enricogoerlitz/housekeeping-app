@@ -1,6 +1,8 @@
 import {
   rateVisit,
   setVisitComment,
+  useActivitySeries,
+  useActivitySeriesExceptions,
   useCollectionRecipes,
   useCurrentMember,
   useMembers,
@@ -14,7 +16,9 @@ import {
   daysBetween,
   formatLongDate,
   memberRatingRows,
+  plannedVisits,
   ratedTargetId,
+  seriesRuleLabel,
   VISIT_COMMENT_MAX,
   visitHistory,
   type Id,
@@ -33,16 +37,17 @@ import {
   Stack,
   Stars,
   Text,
+  toast,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useState, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { daysAgoLabel } from '@/features/activities/labels';
-import { CommentField } from '@/features/comments/comment-field';
+import { daysAgoLabel, daysAheadLabel } from '@/features/activities/labels';
+import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 
-import { useOnlineOnly } from './offline';
+import { undoAction, useOnlineOnly } from './offline';
 
 // "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
 // 0079, REQ-005): the line "Zuletzt: vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day
@@ -98,23 +103,32 @@ export function VisitsLine(props: { label: string; onPress?: () => void; testID:
   );
 }
 
-/**
- * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
- * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
- * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
- * those stars are the collection's.
- */
-export function VisitList({
-  ref,
-  ...props
-}: {
+type VisitListProps = {
   ref?: Ref<ComponentRef<typeof View>>;
   kind: RatableKind;
   itemId: Id;
   title: string;
   empty: string;
   testID: string;
-}) {
+};
+
+/** "Geplant" above the visits (spec 0122); `ref` stays on the visits, where "Zuletzt …" jumps to. */
+export function VisitList(props: VisitListProps) {
+  return (
+    <>
+      <PlannedList kind={props.kind} itemId={props.itemId} testID={`${props.testID}-planned`} />
+      <VisitHistory {...props} />
+    </>
+  );
+}
+
+/**
+ * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
+ * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
+ * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
+ * those stars are the collection's.
+ */
+function VisitHistory({ ref, ...props }: VisitListProps) {
   const router = useRouter();
   const theme = useTheme();
   const today = useToday();
@@ -180,9 +194,73 @@ export function VisitList({
 }
 
 /**
+ * "Geplant" (spec 0122): the coming times above the visits, every single entry from tomorrow on and
+ * only the next Termin of each series, marked "Serie, wöchentlich Di". A row opens the calendar in
+ * its week with the window of that entry or Termin, as a tap in the calendar does (REQ-003).
+ * Nothing planned, no section (Entscheidung 2).
+ */
+function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
+  const router = useRouter();
+  const today = useToday();
+  const entries = usePlanEntries();
+  const collectionRecipes = useCollectionRecipes();
+  const seriesList = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  const recipesById = useRecipesById();
+  const planned = plannedVisits(
+    props.kind,
+    props.itemId,
+    entries,
+    collectionRecipes,
+    seriesList,
+    exceptions,
+    today,
+  );
+  if (planned.length === 0) return null;
+  return (
+    <Section title="Geplant" testID={props.testID}>
+      <List>
+        {planned.map(({ entry, series }, index) => {
+          const date = entry.date ?? today;
+          const own = ratedTargetId(entry) === props.itemId;
+          const collection = own ? undefined : recipesById[entry.recipeId ?? '']?.title;
+          const open = () =>
+            router.navigate({
+              pathname: '/kalender',
+              params:
+                series && entry.series
+                  ? { tag: date, serie: series.id, termin: entry.series.on }
+                  : { tag: date, eintrag: entry.id },
+            });
+          return (
+            <ListRow
+              key={entry.id}
+              testID={`${props.testID}-${index}`}
+              leading={<Icon name={series ? 'repeat' : 'calendar-days'} size={20} color="muted" />}
+              title={formatLongDate(date)}
+              subtitle={[
+                daysAheadLabel(daysBetween(today, date)),
+                entry.startsAt,
+                series ? `Serie, ${seriesRuleLabel(series.rule, series.startsOn)}` : undefined,
+                collection ? `mit „${collection}“` : undefined,
+                entry.note,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              trailing={<Icon name="chevron-right" size={18} color="muted" />}
+              onPress={open}
+            />
+          );
+        })}
+      </List>
+    </Section>
+  );
+}
+
+/**
  * Everyone's stars of one time: "Du" to set, the others' only when they rated. The same stars in
  * "Besuche" and in the windows of the calendar (spec 0079, REQ-007); `onRated` hears each own
- * rating with its "Rückgängig". After the own stars "Kommentar" opens a field right below; the
+ * rating. After the own stars "Kommentar" opens a field right below; the
  * comments of everyone stand under the stars (spec 0098, REQ-001).
  */
 export function VisitStars(props: {
@@ -190,13 +268,19 @@ export function VisitStars(props: {
   today: ISODate;
   testID: string;
   style?: StyleProp<ViewStyle>;
-  onRated?: (stars: number | null, undo: () => void) => void;
+  onRated?: (stars: number | null) => void;
+  /**
+   * The comment typed and not yet saved, undefined once saved or put away: the window saves it
+   * when it closes (spec 0119, REQ-003).
+   */
+  onCommentDraft?: (text: string | undefined) => void;
 }) {
   const { entry, testID } = props;
   const me = useCurrentMember();
   const members = useMembers();
   const online = useOnlineOnly();
   const [commenting, setCommenting] = useState(false);
+  const { input: commentInput, openComment } = useOpenComment(() => setCommenting(true));
   const counted = Object.fromEntries(countedVisitRatings(entry, props.today));
   const rows = memberRatingRows(counted, members, me.id).filter((row) =>
     row.editable ? canRateVisit(entry, me.id, props.today) : row.stars !== undefined,
@@ -204,8 +288,22 @@ export function VisitStars(props: {
   if (rows.length === 0) return null;
   const day = formatLongDate(entry.date ?? props.today);
   const rate = (stars: number | null) => {
-    const undo = rateVisit(entry, stars);
-    props.onRated?.(stars, undo);
+    rateVisit(entry, stars);
+    props.onRated?.(stars);
+  };
+  // Spec 0119, REQ-004: × takes the stars and the comment at once; "Rückgängig" brings both back.
+  const clear = () => {
+    const undo = rateVisit(entry, null);
+    toast.show({
+      message: 'Bewertung gelöscht',
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(undo),
+    });
+    props.onRated?.(null);
+  };
+  const putAway = () => {
+    setCommenting(false);
+    props.onCommentDraft?.(undefined);
   };
   const ownStars = rows.some((row) => row.editable && row.stars !== undefined);
   const comments = rows.flatMap((row) => {
@@ -237,7 +335,7 @@ export function VisitStars(props: {
                 touchFrame
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => rate(null)}
+                onPress={clear}
                 testID={`${testID}-clear`}
               />
             ) : null}
@@ -249,7 +347,7 @@ export function VisitStars(props: {
                 size="sm"
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => setCommenting(true)}
+                onPress={openComment}
                 testID={`${testID}-comment`}
               />
             ) : null}
@@ -274,9 +372,11 @@ export function VisitStars(props: {
           allowEmpty
           onSave={(text) => {
             setVisitComment(entry, text);
-            setCommenting(false);
+            putAway();
           }}
-          onCancel={() => setCommenting(false)}
+          onCancel={putAway}
+          onChangeText={props.onCommentDraft}
+          inputRef={commentInput}
           testID={`${testID}-comment-field`}
         />
       ) : null}

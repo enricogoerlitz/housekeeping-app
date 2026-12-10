@@ -9,7 +9,6 @@ import {
   useBreakpoint,
   useKeyboard,
   useTheme,
-  type NavItem,
 } from '@housekeeping/ui';
 import { Tabs, useIsFocused, usePathname, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
@@ -26,9 +25,10 @@ import { navFor } from '@/features/shell/nav-items';
 import {
   followTabs,
   phoneTabOptions,
-  settlePageLeftBack,
+  settleTabMove,
   type TabMove,
 } from '@/features/shell/stack-transition';
+import { FULL_SCREEN_PAGES, rememberBar, TabBarCopy } from '@/features/shell/tab-bar-copy';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -46,9 +46,6 @@ const KEY_OF_SECTION = Object.fromEntries(
   Object.entries(SECTION_OF_KEY).map(([key, section]) => [section, key]),
 ) as Partial<Record<Origin, string>>;
 
-/** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
-const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
-
 export default function TabsLayout() {
   useSearchIndexAtStart();
   const { isPhone } = useBreakpoint();
@@ -65,10 +62,7 @@ export default function TabsLayout() {
   useLayoutEffect(() => {
     // A copy of the page left by a way back slides out over the tab it goes back to; on any other
     // change of the address it goes before it is drawn (decision 2).
-    settlePageLeftBack(
-      settled.current === shown ? { ...shown, kind: 'cut' } : shown,
-      reducedMotion,
-    );
+    settleTabMove(shown, settled.current !== shown, reducedMotion);
     settled.current = shown;
   }, [shown, pathname, reducedMotion]);
   // No network: not the version lock, which disables editing too but has its own hint.
@@ -146,6 +140,7 @@ export default function TabsLayout() {
             <Tabs.Screen name="dauerposten" options={{ title: 'Dauerposten' }} />
             <Tabs.Screen name="ki-agent" options={{ title: 'AI Agent' }} />
             <Tabs.Screen name="mitglieder" options={{ title: 'Haushalt & Mitglieder' }} />
+            <Tabs.Screen name="aufgabe-verlauf" options={{ title: 'Verlauf' }} />
             <Tabs.Screen name="feedback" options={{ title: 'Feedback' }} />
             <Tabs.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
           </Tabs>
@@ -170,39 +165,27 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
+  // Spec 0117, REQ-011: the room the bar gets back once the keyboard went and the app rendered; the
+  // floating field sinks straight there (`useKeyboardGlide`).
+  const roomToCome =
+    keyboard.open && !keyboard.expected && !covers
+      ? ({ dataSet: { keyboardRoom: String(TAB_BAR_HEIGHT + bottom) } } as object)
+      : undefined;
   return (
     // The scene's name, for the copy of the page left (spec 0088) and for tests.
-    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
+    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`} {...roomToCome}>
       <View style={{ flex: 1 }}>{props.children}</View>
       {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. */}
       {(!keyboard.open || keyboard.expected) && !covers ? (
         <View style={{ height: TAB_BAR_HEIGHT + bottom }} />
       ) : null}
-      {barLeaves && shownBar ? (
-        <View
-          pointerEvents="none"
-          aria-hidden
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
-        >
-          <TabBar
-            items={shownBar.items}
-            activeKey={shownBar.activeKey}
-            onSelect={() => undefined}
-          />
-        </View>
-      ) : null}
+      {barLeaves ? <TabBarCopy /> : null}
     </View>
   );
 }
 
 /** The tab under a page without the tab bar sliding in: the bar leaves with it (spec 0088). */
 const BarLeavesWith = createContext<string | undefined>(undefined);
-
-/** The tab bar as last shown, for the page it leaves with (spec 0088, AC-005). */
-let shownBar: { items: NavItem[]; activeKey: string } | undefined;
-const rememberBar = (bar: { items: NavItem[]; activeKey: string }) => {
-  shownBar = bar;
-};
 
 function Navigation(props: BottomTabBarProps) {
   const { isPhone } = useBreakpoint();

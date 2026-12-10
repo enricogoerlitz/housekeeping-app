@@ -18,19 +18,19 @@ ST=sthousekeepingbkpger
 
 ## Stand der Einrichtung (21.11.2026)
 
-| Teil                     | Stand                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Zweige                   | `develop` ist der Standard-Zweig; `main` ist immer auslieferbar                                                                                                                                                                                                                                                                                                              |
-| GitHub-Umgebungen        | `preview` (nur Zweig `develop`), `production`, `backup`, `restore-test` (je nur Zweig `main`)                                                                                                                                                                                                                                                                                |
-| Static Web Apps          | `swa-housekeeping-app-prd` (Produktion) und `swa-housekeeping-app-preview` (Vorschau), beide Tarif Free in **East US 2** (West Europe am 21.11.2026 erneut abgelehnt; dort liegen nur App-Dateien), beide ohne Staging-Umgebungen (`Disabled`)                                                                                                                               |
-| Web-Adressen             | Produktion `https://house.kuschel-nest.de` (Variable `PRODUCTION_WEB_ORIGIN`), Vorschau `https://test.house.kuschel-nest.de` (Variable `PREVIEW_WEB_ORIGIN`)                                                                                                                                                                                                                 |
-| Alte Adressen            | `https://brave-bush-089e7a80f.6.azurestaticapps.net` (Produktion) und die `azurestaticapps.net`-Adresse der Vorschau: leitet um (Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN`), siehe [Eigene Domain als Standard](#eigene-domain-als-standard)                                                                                                           |
-| Storage für Sicherungen  | `sthousekeepingbkpger` in **Germany West Central** (West Europe abgelehnt), Container `backups`, Unveränderlichkeit 30 Tage (**noch nicht gesperrt**, siehe [unten](#unveränderlichkeit-sperren)), Lebenszyklus aus `infra/azure/backup-lifecycle.json`                                                                                                                      |
-| Eigene Rollen            | „Housekeeping SWA Deploy Token Reader“ (je an einer SWA), „Housekeeping Backup Writer“ (am Container); Vorlagen in `infra/azure/`                                                                                                                                                                                                                                            |
-| Identitäten (Azure)      | `id-housekeeping-web-prd`, `id-housekeeping-web-preview`, `id-housekeeping-backup`, `id-housekeeping-restore` in Germany West Central, je mit föderierten Anmeldedaten für genau eine GitHub-Umgebung                                                                                                                                                                        |
-| Budget                   | 10 € im Monat, E-Mail bei 80 % und 100 %                                                                                                                                                                                                                                                                                                                                     |
-| GitHub-Variablen gesetzt | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID` (je Umgebung), `SWA_NAME` (je Umgebung), `SWA_RESOURCE_GROUP`, `BACKUP_STORAGE_ACCOUNT`, `PRODUCTION_WEB_ORIGIN`, `PREVIEW_WEB_ORIGIN`                                                                                                                                                                         |
-| Noch offen               | `SUPABASE_PROJECT_REF` (je Umgebung) und Runbook B5: die Supabase-CLI ist noch nicht angemeldet, beides macht Enrico. Dazu C1 bis C11 (Secrets, Google, Sicherung) und B7 (Rulesets). Spec 0027: eigene Domain als Standard in beiden Static Web Apps und die Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN` (Enrico, [unten](#eigene-domain-als-standard)) |
+| Teil                     | Stand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zweige                   | `develop` ist der Standard-Zweig; `main` ist immer auslieferbar                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| GitHub-Umgebungen        | `preview` (nur Zweig `develop`), `production`, `backup`, `restore-test` (je nur Zweig `main`)                                                                                                                                                                                                                                                                                                                                                                                            |
+| Static Web Apps          | `swa-housekeeping-app-prd` (Produktion) und `swa-housekeeping-app-preview` (Vorschau), beide Tarif Free in **East US 2** (West Europe am 21.11.2026 erneut abgelehnt; dort liegen nur App-Dateien), beide ohne Staging-Umgebungen (`Disabled`); für Sport (ADR-0025, Spec 0110) `swa-housekeeping-sport-prd` (`polite-island-0eab9ab0f.8.azurestaticapps.net`) und `swa-housekeeping-sport-preview` (`calm-flower-044426d0f.4.azurestaticapps.net`), ebenso eingerichtet seit 10.12.2026 |
+| Web-Adressen             | Produktion `https://house.kuschel-nest.de` (Variable `PRODUCTION_WEB_ORIGIN`), Vorschau `https://test.house.kuschel-nest.de` (Variable `PREVIEW_WEB_ORIGIN`)                                                                                                                                                                                                                                                                                                                             |
+| Alte Adressen            | `https://brave-bush-089e7a80f.6.azurestaticapps.net` (Produktion) und die `azurestaticapps.net`-Adresse der Vorschau: leitet um (Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN`), siehe [Eigene Domain als Standard](#eigene-domain-als-standard)                                                                                                                                                                                                                       |
+| Storage für Sicherungen  | `sthousekeepingbkpger` in **Germany West Central** (West Europe abgelehnt), Container `backups`, Unveränderlichkeit 30 Tage (**noch nicht gesperrt**, siehe [unten](#unveränderlichkeit-sperren)), Lebenszyklus aus `infra/azure/backup-lifecycle.json`                                                                                                                                                                                                                                  |
+| Eigene Rollen            | „Housekeeping SWA Deploy Token Reader“ (je an einer SWA), „Housekeeping Backup Writer“ (am Container); Vorlagen in `infra/azure/`                                                                                                                                                                                                                                                                                                                                                        |
+| Identitäten (Azure)      | `id-housekeeping-web-prd`, `id-housekeeping-web-preview`, `id-housekeeping-backup`, `id-housekeeping-restore` in Germany West Central, je mit föderierten Anmeldedaten für genau eine GitHub-Umgebung                                                                                                                                                                                                                                                                                    |
+| Budget                   | 10 € im Monat, E-Mail bei 80 % und 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| GitHub-Variablen gesetzt | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID` (je Umgebung), `SWA_NAME` und `SPORT_SWA_NAME` (je Umgebung), `PRODUCTION_SPORT_WEB_ORIGIN`, `PREVIEW_SPORT_WEB_ORIGIN`, `SWA_RESOURCE_GROUP`, `BACKUP_STORAGE_ACCOUNT`, `PRODUCTION_WEB_ORIGIN`, `PREVIEW_WEB_ORIGIN`                                                                                                                                                                                                     |
+| Noch offen               | `SUPABASE_PROJECT_REF` (je Umgebung) und Runbook B5: die Supabase-CLI ist noch nicht angemeldet, beides macht Enrico. Dazu C1 bis C11 (Secrets, Google, Sicherung) und B7 (Rulesets). Spec 0027: eigene Domain als Standard in beiden Static Web Apps und die Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN` (Enrico, [unten](#eigene-domain-als-standard))                                                                                                             |
 
 ## Zweige und Schutz
 
@@ -96,8 +96,17 @@ https://test.house.kuschel-nest.de sehen will, startet sie von Hand:
 gh workflow run preview.yml --ref develop
 ```
 
-Sie baut die Vorschau neu auf (frische Beispieldaten, kein Testkonto). Zum Ausprobieren reicht oft
+Sie baut die Vorschau neu auf (frische Beispieldaten, kein Testkonto). Eigene Checks hat sie seit
+10.12.2026 nicht mehr: `develop` bekommt nur PRs mit grünen Checks, und jeder Push auf `develop`
+prüft noch einmal; der Lauf beginnt direkt mit dem Web-Build. Zum Ausprobieren reicht oft
 der lokale Stand (`pnpm dev`).
+
+### Sammelzweig für größere Themen
+
+Seit 10.12.2026: Ein Thema aus mehreren Specs, das nicht halb fertig auf `develop` landen soll (z. B.
+`feat/ki-agent`, `feat/sport`), sammelt sich auf `feat/<thema>`. Die Spec-PRs gehen dorthin, die
+Checks laufen auch dort, eine Vorschau gibt es erst nach dem Merge nach `develop` (als Merge-Commit).
+Ablauf: Skill `sammelzweig` (`.claude/skills/sammelzweig/SKILL.md`).
 
 **Neustart nach dem Zurücksetzen (seit 27.11.2026).** Der Zeitplaner von `pg_cron` behält die
 Job-Liste, die er beim Start geladen hat, auch über `supabase db reset` hinweg. In der Vorschau lief
@@ -197,6 +206,11 @@ macht Enrico:
 1. Azure-Portal → `swa-housekeeping-app-prd` → „Benutzerdefinierte Domänen“ → `house.kuschel-nest.de`
    → „Als Standard festlegen“.
 2. Dasselbe in `swa-housekeeping-app-preview` mit `test.house.kuschel-nest.de`.
+   Für Sport genauso: `swa-housekeeping-sport-prd` mit `sport.kuschel-nest.de` und
+   `swa-housekeeping-sport-preview` mit `test.sport.kuschel-nest.de` (CNAME beim Domain-Anbieter auf
+   die jeweilige `azurestaticapps.net`-Adresse, Domain in der SWA hinzufügen, dann als Standard
+   festlegen). Die alten Sport-Adressen kommen danach in `PRODUCTION_SPORT_OLD_WEB_ORIGIN` bzw.
+   `PREVIEW_SPORT_OLD_WEB_ORIGIN`.
 3. Die alten Adressen als GitHub-Variablen setzen (keine Secrets):
    `gh variable set PRODUCTION_OLD_WEB_ORIGIN --env production --body https://brave-bush-089e7a80f.6.azurestaticapps.net -R "$R"`
    und `gh variable set PREVIEW_OLD_WEB_ORIGIN --env preview --body https://victorious-island-00341950f.3.azurestaticapps.net -R "$R"`.
@@ -546,6 +560,28 @@ pnpm foundry:agents:local                       # → „household-agent-local V
 In der `.env`: `FOUNDRY_PROJECT_ENDPOINT` wie oben, `FOUNDRY_HOUSEHOLD_AGENT=household-agent-local`,
 `FOUNDRY_HOUSEHOLD_AGENT_VERSION` leer (neueste) oder die genannte Nummer. Danach den lokalen Stack aus
 einer Shell mit geladener `.env` neu starten (`supabase/functions/README.md`).
+
+**Testfälle des Agenten (Spec 0112).** Vor und nach jeder Änderung an Anweisung, Werkzeugen oder
+Reasoning-Stufe läuft der Katalog `foundry/evals/cases.ts` (K1–K15) gegen den **lokalen** Agenten, über die
+Edge Function `ai-agent` wie in der App. Voraussetzungen: lokaler Stack läuft mit geseedetem Testhaushalt
+(`pnpm db:reset` nur, wenn er fehlt), `household-agent-local` ist aktuell (`pnpm foundry:agents:local`), in der
+`.env` stehen `FOUNDRY_PROJECT_ENDPOINT` und `FOUNDRY_API_KEY`.
+
+```sh
+pnpm foundry:evals                          # alle Fälle, je 3 Läufe, 3 gleichzeitig
+pnpm foundry:evals --cases K1,K4 --runs 1   # einzelne Fälle
+pnpm foundry:evals --label nachher          # Name der Ergebnisdatei
+pnpm foundry:evals --cleanup                # Testdaten und Chats eines abgebrochenen Laufs löschen
+```
+
+Der Runner meldet sich als lokale Testperson an, legt die Testdaten der Fälle an (Rezepte, „DB Fahrt“),
+schickt die Nachrichten, liest die Werkzeugaufrufe aus der Foundry-Conversation, löscht danach Chats und
+Testdaten und schreibt eine Tabelle (bestanden je Fall, Prüfungen, Aufrufe, Sekunden bis zum ersten Text)
+sowie alle Mitschriften nach `tmp/agent-evals/` (nicht im Repo). Er spricht nur `127.0.0.1`/`localhost` an,
+nie eine Cloud. PDFs der Fälle sind erfundene Beispieldaten aus `foundry/evals/cases.ts`. Mit `*` markierte
+Fälle sind zurückgehalten: an ihnen wird die Anweisung nicht getunt. Die Zahlen gehören in den „Nachweis“ der
+Agent-Spec. `--functions <url>` zeigt auf eine zweite lokale Edge Runtime, etwa für Functions aus einem
+anderen Arbeitsbaum.
 
 **Einrichtung für die Pipeline (einmal; Stand 28.11.2026).** App `enrico-n8n-testing` im Tenant
 „PCG Labs“ (`d941a86d-6c69-4fa3-8181-3c23e0cba0fc`), appId `1c054502-acf1-4df4-b308-6bda44643088`,

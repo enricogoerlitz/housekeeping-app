@@ -378,6 +378,7 @@ export function ArticlesScreen() {
       style={{ flex: 1, paddingTop: 0, paddingBottom: 0 }}
     >
       <ListDetail
+        detailKey={selected?.id}
         list={list}
         detail={
           selected ? (

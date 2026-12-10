@@ -123,6 +123,20 @@ export async function chooseTime(page: Page, id: string, time: string | undefine
   if (minute !== '') await tid(page, `${id}-minute`).selectOption(minute);
 }
 
+/**
+ * "+ Aus Kalender …" (spec 0119, REQ-011): a button on wider screens and on an empty list, in ⋯ of
+ * the list on phones.
+ */
+export async function openFromPlan(page: Page): Promise<void> {
+  const button = tid(page, 'list-from-plan');
+  if (await button.isVisible()) {
+    await button.click();
+    return;
+  }
+  await tid(page, 'list-more').click();
+  await tid(page, 'list-more-from-plan').click();
+}
+
 /** The time a time field shows: "19:30", or "" for "–". */
 export async function expectTime(page: Page, id: string, time: string): Promise<void> {
   const [hour = '', minute = ''] = time === '' ? [] : time.split(':');
@@ -395,8 +409,9 @@ export async function switchHousehold(page: Page, householdId: string): Promise<
 export async function openInHousehold(
   page: Page,
   household: { id: string; name: string },
+  who: Account = 'enrico',
 ): Promise<void> {
-  await login(page);
+  if (signedIn.get(page) !== who) await login(page, who);
   const active = page.locator(`:text-is("${household.name}")${ACTIVE}`).first();
   await expect(async () => {
     await page.goto(`/?haushalt=${household.id}`);
@@ -405,6 +420,21 @@ export async function openInHousehold(
     await page.goto('/');
     await expect(active).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 40_000 });
+}
+
+/**
+ * Spec 0108: ends the household's Einkaufsgang at the server, so a test starts a fresh one (it
+ * outlives leaving "Einkaufen" and would carry checks of an earlier test).
+ */
+export async function endShoppingRuns(householdId: string = seedIds['hh-demo']): Promise<void> {
+  const token = await accessToken('enrico');
+  const response = await supabaseFetch(
+    `/rest/v1/shopping_runs?select=id&household_id=eq.${householdId}`,
+    { token },
+  );
+  for (const run of (await response.json()) as { id: string }[]) {
+    await rpc(token, 'end_shopping_run', { p_household_id: householdId, p_run_id: run.id });
+  }
 }
 
 /** Deletes a household `createTestHousehold` made, its photos first. */
@@ -874,7 +904,8 @@ export async function fakeSpeech(
 
 // ---------- Supabase API (REST) ----------
 
-const BASE_URL = 'http://127.0.0.1:8790';
+// Another dev server for a scratch run (E2E_BASE_URL), the suite's static server otherwise.
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8790';
 
 function supabaseEnv(): { url: string; key: string } {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;

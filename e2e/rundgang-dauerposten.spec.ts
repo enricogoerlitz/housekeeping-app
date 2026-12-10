@@ -12,6 +12,7 @@ import {
   test,
   tid,
   toastMessage,
+  openFromPlan,
 } from './helpers';
 import { seedIds } from './seed-ids';
 import type { Page } from '@playwright/test';
@@ -153,7 +154,7 @@ test('AC-023 / AC-024: "Regelmäßig" in "+ Aus Kalender …", not preselected; 
   await tid(page, 'recurring-paused').click();
   await tid(page, 'recurring-save').click();
   await open(page, '/liste');
-  await tid(page, 'list-from-plan').click();
+  await openFromPlan(page);
   const block = tid(page, 'pick-recurring');
   await expect(block).toContainText('Reis 2×');
   const reis = block.locator('[data-testid^="pick-recurring-"][role="button"]').filter({

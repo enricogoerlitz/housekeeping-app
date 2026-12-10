@@ -57,6 +57,12 @@ export function fadeOutCopy(
   while (layer.parentElement && layer.parentElement !== document.body) layer = layer.parentElement;
   if (layer.parentElement !== document.body) return;
   const copy = layer.cloneNode(true) as HTMLElement;
+  // A clone keeps typed text but not the option chosen in a select: the time would read "– : 00"
+  // while it leaves (spec 0119, REQ-006).
+  const chosen = [...layer.querySelectorAll('select')].map((select) => select.selectedIndex);
+  copy.querySelectorAll('select').forEach((select, index) => {
+    select.selectedIndex = chosen[index] ?? select.selectedIndex;
+  });
   const next = layer.nextSibling;
   // A clone starts at the top of every scroll area: the places are taken now, while laid out.
   const scrolled: [number, number][] = [];

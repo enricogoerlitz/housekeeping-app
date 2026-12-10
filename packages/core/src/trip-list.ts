@@ -1,4 +1,4 @@
-import { dateRangeLabel, monthName, monthTitle } from './calendar';
+import { dateRangeLabel, monthName, monthShortName, monthTitle } from './calendar';
 import { weekdayShort } from './dates';
 import { tripDays } from './packing';
 import { splitUpcomingPast, type TripStripe } from './trips';
@@ -159,11 +159,21 @@ export function toggleTripYear(periods: readonly string[], year: TripPeriodYear)
 
 const periodLabel = (period: string) => (isYear(period) ? period : monthTitle(`${period}-01`));
 
-/** The button: "Alle Zeiträume", "2026", "März 2026", "2025, 2026", "3 Zeiträume". */
+/** The button: "Alle Zeiträume", "2026", "März 2026", "2025, 2026", "Dez 2026 · ganz 2027", "3 Zeiträume". */
 export function tripPeriodLabel(periods: readonly string[]): string {
   const list = normalized(periods);
   if (list.length === 0) return 'Alle Zeiträume';
   if (list.length > 2) return `${list.length} Zeiträume`;
+  // Mixed years and months (V-38): short month + year, whole years as "ganz 2027".
+  if (list.some(isYear) && list.some((period) => !isYear(period))) {
+    return list
+      .map((period) =>
+        isYear(period)
+          ? `ganz ${period}`
+          : `${monthShortName(Number(period.slice(5, 7)) - 1)} ${period.slice(0, 4)}`,
+      )
+      .join(' · ');
+  }
   return list.map(periodLabel).join(', ');
 }
 

@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  bringBackItem,
   currentShoppingRun,
-  extendShoppingRun,
+  endRunPrompt,
+  finishEndsRun,
   finishSummary,
-  postponeItem,
-  readShoppingRun,
+  inShoppingRun,
   runProgress,
   shoppingModeGroups,
-  ShoppingRunSchema,
   splitLater,
-  startShoppingRun,
 } from './shopping-mode';
 import { articlesById } from './test-fixtures';
-import type { Area, Article, Id, ShoppingItem, Store } from './types';
+import type { Area, Article, Id, ShoppingItem, ShoppingRun, Store } from './types';
 
 function item(
   partial: Partial<ShoppingItem> & Pick<ShoppingItem, 'id' | 'articleId'>,
@@ -84,189 +81,230 @@ describe('shoppingModeGroups', () => {
   });
 });
 
-describe('Einkaufsgang (spec 0025, REQ-013)', () => {
+// Spec 0108: one Einkaufsgang per household, shared and synced (shopping_runs). Its items are not
+// stored: an item belongs to it while open, or when it was checked since the start (checked_at).
+// "Ein andermal" is the item's mark of this gang (shopping_items.later_run_id).
+const START = '2026-12-10T09:00:00.000Z';
+const gang: ShoppingRun = { id: 'run-1', startedAt: START };
+
+describe('Einkaufsgang (spec 0025, REQ-013; spec 0108)', () => {
   const open = (id: string) => item({ id, articleId: 'art-milch' });
-  const done = (id: string) => item({ id, articleId: 'art-milch', checked: true });
+  const done = (id: string, checkedAt?: string) =>
+    item({ id, articleId: 'art-milch', checked: true, ...(checkedAt ? { checkedAt } : {}) });
+  const bought = (row: ShoppingItem, checkedAt = '2026-12-10T09:05:00.000Z') => ({
+    ...row,
+    checked: true,
+    checkedAt,
+  });
   const fifteen = Array.from({ length: 15 }, (_, index) => open(`i-${index}`));
-  const lastTime = [done('brot'), done('butter')];
+  const brot = done('brot', '2026-12-09T18:00:00.000Z');
+  const lastTime = [brot, done('butter', '2026-12-09T18:01:00.000Z')];
 
   it('AC-042: starts with what is open; checked items from last time do not count', () => {
-    const run = startShoppingRun('h', [...fifteen, ...lastTime]);
-    expect(runProgress(run, [...fifteen, ...lastTime])).toMatchObject({ done: 0, total: 15 });
-    expect(runProgress(run, [...fifteen, ...lastTime]).inCart).toEqual([]);
+    expect(runProgress(gang, [...fifteen, ...lastTime])).toMatchObject({ done: 0, total: 15 });
+    expect(runProgress(gang, [...fifteen, ...lastTime]).inCart).toEqual([]);
   });
 
   it('AC-042: 3 checked → 3/15; "Butter" added again → open, 3/16', () => {
-    const run = startShoppingRun('h', [...fifteen, ...lastTime]);
-    const checked = fifteen.map((row, index) => (index < 3 ? { ...row, checked: true } : row));
-    expect(runProgress(run, [...checked, ...lastTime])).toMatchObject({ done: 3, total: 15 });
-    const withButter = [...checked, done('brot'), open('butter')];
-    const extended = extendShoppingRun(run, withButter);
-    expect(runProgress(extended, withButter)).toMatchObject({ done: 3, total: 16 });
-    expect(runProgress(extended, withButter).inCart.map((row) => row.id)).toEqual([
+    const checked = fifteen.map((row, index) => (index < 3 ? bought(row) : row));
+    expect(runProgress(gang, [...checked, ...lastTime])).toMatchObject({ done: 3, total: 15 });
+    const withButter = [...checked, brot, open('butter')];
+    expect(runProgress(gang, withButter)).toMatchObject({ done: 3, total: 16 });
+    expect(runProgress(gang, withButter).inCart.map((row) => row.id)).toEqual([
       'i-0',
       'i-1',
       'i-2',
     ]);
   });
 
-  it('AC-042: extending without anything new keeps the same run', () => {
-    const run = startShoppingRun('h', fifteen);
-    expect(extendShoppingRun(run, fifteen)).toBe(run);
+  it('AC-043: ending counts this trip as bought: 3 bought, 13 remain', () => {
+    const rows = [...fifteen.map((row, index) => (index < 3 ? bought(row) : row)), open('butter')];
+    expect(finishSummary(gang, rows)).toEqual({ bought: 3, tidied: 0, remaining: 13 });
   });
 
-  it('AC-043: "Fertig" reports this trip only: "3 gekauft · 13 bleiben"', () => {
-    const run = startShoppingRun('h', [...fifteen, ...lastTime]);
+  // Spec 0119, REQ-001 (V-02): ending clears every checked item, also older ones (AC-043), so the
+  // question names them too; it and the clearing come from the same set.
+  const ENDS = 'Der Einkauf endet für alle.';
+
+  it('spec 0119 AC-002: an older checked item is named: "3 gekauft, 1 aus „Erledigt“"', () => {
     const rows = [
-      ...fifteen.map((row, index) => (index < 3 ? { ...row, checked: true } : row)),
-      done('brot'),
+      ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
+      brot,
       open('butter'),
     ];
-    expect(finishSummary(extendShoppingRun(run, rows), rows)).toEqual({
-      bought: 3,
-      remaining: 13,
-      label: '3 gekauft · 13 bleiben',
+    expect(finishSummary(gang, rows)).toEqual({ bought: 3, tidied: 1, remaining: 13 });
+    expect(endRunPrompt(gang, rows, false)).toEqual({
+      clears: true,
+      message: `Von der Liste gehen: 3 gekauft, 1 aus „Erledigt“. 13 Posten bleiben. ${ENDS}`,
     });
+  });
+
+  it('spec 0119 AC-001: nothing bought, two older ones: "2 aus „Erledigt“ · 14 Posten bleiben"', () => {
+    const rows = [...fifteen.slice(1), ...lastTime];
+    expect(endRunPrompt(gang, rows, false)).toEqual({
+      clears: true,
+      message: `Von der Liste gehen: 2 aus „Erledigt“. 14 Posten bleiben. ${ENDS}`,
+    });
+  });
+
+  it('spec 0119 AC-003: only this trip, one left: "3 gekauft. 1 Posten bleibt."', () => {
+    const rows = fifteen.slice(0, 4).map((row, index) => (index < 3 ? bought(row) : row));
+    expect(endRunPrompt(gang, rows, false).message).toBe(
+      `Von der Liste gehen: 3 gekauft. 1 Posten bleibt. ${ENDS}`,
+    );
+    expect(endRunPrompt(gang, rows.slice(0, 3), false).message).toBe(
+      `Von der Liste gehen: 3 gekauft. ${ENDS}`,
+    );
+  });
+
+  it('spec 0119 AC-001/AC-002: the question counts exactly the items ending clears', () => {
+    const rows = [
+      ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
+      ...lastTime,
+      // Checked on this device, not yet at the server: bought in this trip.
+      done('offline-check'),
+    ];
+    const summary = finishSummary(gang, rows);
+    expect(summary.bought + summary.tidied).toBe(rows.filter((row) => row.checked).length);
+  });
+
+  it('spec 0119 AC-004: nothing checked → nothing is cleared, the question says so', () => {
+    expect(endRunPrompt(gang, fifteen.slice(1), false)).toEqual({
+      clears: false,
+      message: `Abgehakt ist nichts. 14 Posten bleiben. ${ENDS}`,
+    });
+    expect(endRunPrompt(undefined, [], false)).toEqual({
+      clears: false,
+      message: `Abgehakt ist nichts. ${ENDS}`,
+    });
+  });
+
+  it('spec 0119 AC-005: offline nothing is cleared and the question says the checked ones stay', () => {
+    expect(endRunPrompt(gang, [...fifteen, ...lastTime], true)).toEqual({
+      clears: false,
+      message: `Ohne Netz bleiben die Abgehakten unter „Erledigt“. ${ENDS}`,
+    });
+    expect(endRunPrompt(gang, fifteen, true)).toEqual({ clears: false, message: ENDS });
+  });
+
+  it('spec 0119: without a gang every checked item is an older one', () => {
+    expect(finishSummary(undefined, [...fifteen, ...lastTime])).toEqual({
+      bought: 0,
+      tidied: 2,
+      remaining: 15,
+    });
+  });
+
+  // Spec 0119, REQ-009: "Fertig" closes; it ends the gang only when nothing is left to do.
+  it('spec 0119 AC-027: everything checked → "Fertig" ends the gang too', () => {
+    expect(finishEndsRun(fifteen.map((row) => bought(row)))).toBe(true);
+    expect(finishEndsRun([...fifteen.map((row) => bought(row)), ...lastTime])).toBe(true);
+    expect(finishEndsRun([])).toBe(true);
+  });
+
+  it('spec 0119 AC-025/AC-028: something open, "nicht da" or "ein andermal" → the gang goes on', () => {
+    const rows = fifteen.map((row, index) => (index === 0 ? row : bought(row)));
+    expect(finishEndsRun(rows)).toBe(false);
+    expect(
+      finishEndsRun(rows.map((row) => (row.checked ? row : { ...row, notAvailable: true }))),
+    ).toBe(false);
+    expect(
+      finishEndsRun(rows.map((row) => (row.checked ? row : { ...row, laterRunId: gang.id }))),
+    ).toBe(false);
   });
 
   it('AC-044: taking the check out of "Limetten" makes it open again, 2/16', () => {
-    const rows = fifteen.map((row, index) => (index < 3 ? { ...row, checked: true } : row));
-    const run = extendShoppingRun(startShoppingRun('h', fifteen), [...rows, open('butter')]);
+    const rows = fifteen.map((row, index) => (index < 3 ? bought(row) : row));
     const unchecked = rows.map((row) => (row.id === 'i-2' ? { ...row, checked: false } : row));
-    expect(runProgress(run, [...unchecked, open('butter')])).toMatchObject({ done: 2, total: 16 });
-  });
-
-  it('AC-042: a reload reads the stored run of the same household back', () => {
-    const stored = JSON.stringify({ householdId: 'h', itemIds: ['i-0', 'i-1'] });
-    expect(readShoppingRun(stored, 'h')).toEqual({ householdId: 'h', itemIds: ['i-0', 'i-1'] });
-  });
-
-  it('a stored run of another household, broken or missing, is not read back', () => {
-    expect(readShoppingRun(JSON.stringify({ householdId: 'x', itemIds: [] }), 'h')).toBeUndefined();
-    expect(readShoppingRun('{"householdId":', 'h')).toBeUndefined();
-    expect(
-      readShoppingRun(JSON.stringify({ householdId: 'h', itemIds: [1] }), 'h'),
-    ).toBeUndefined();
-    expect(readShoppingRun(null, 'h')).toBeUndefined();
-    expect(readShoppingRun('', 'h')).toBeUndefined();
-  });
-
-  it('AC-042: the current run is the run extended by what is open now', () => {
-    const run = startShoppingRun('h', fifteen);
-    expect(currentShoppingRun(run, 'h', fifteen)).toBe(run);
-    expect(currentShoppingRun(run, 'h', [...fifteen, open('butter')]).itemIds).toHaveLength(16);
-  });
-
-  it('switching the household starts a new run with its open items', () => {
-    const run = startShoppingRun('h', fifteen);
-    expect(currentShoppingRun(run, 'other', [open('salz'), done('brot')])).toEqual({
-      householdId: 'other',
-      itemIds: ['salz'],
+    expect(runProgress(gang, [...unchecked, open('butter')])).toMatchObject({
+      done: 2,
+      total: 16,
     });
+  });
+
+  it('spec 0108 Entscheidung 2: open, checked since the start or checked offline belong to it', () => {
+    expect(inShoppingRun(gang, open('a'))).toBe(true);
+    expect(inShoppingRun(gang, done('a', START))).toBe(true);
+    expect(inShoppingRun(gang, done('a', '2026-12-10T08:59:59.999Z'))).toBe(false);
+    // Checked on this device and not yet at the server: no checked_at yet.
+    expect(inShoppingRun(gang, done('a'))).toBe(true);
+  });
+
+  it('spec 0108 AC-001: before the gang exists, it counts as starting now', () => {
+    expect(runProgress(undefined, [...fifteen, ...lastTime])).toMatchObject({
+      done: 0,
+      total: 15,
+    });
+    expect(splitLater(undefined, fifteen)).toEqual({ today: fifteen, later: [] });
   });
 
   it('an item removed meanwhile no longer counts', () => {
-    const run = startShoppingRun('h', fifteen);
-    expect(runProgress(run, fifteen.slice(1))).toMatchObject({ done: 0, total: 14 });
+    expect(runProgress(gang, fifteen.slice(1))).toMatchObject({ done: 0, total: 14 });
   });
 
-  it('a stored run is input: parsed, never cast', () => {
-    expect(ShoppingRunSchema.safeParse({ householdId: 'h', itemIds: ['a'] }).success).toBe(true);
-    expect(ShoppingRunSchema.safeParse({ householdId: 'h', itemIds: 'a' }).success).toBe(false);
+  it('spec 0108 AC-002: the running gang is the one of the household; the oldest when two show', () => {
+    const later: ShoppingRun = { id: 'run-2', startedAt: '2026-12-10T09:30:00.000Z' };
+    expect(currentShoppingRun([])).toBeUndefined();
+    expect(currentShoppingRun([gang])).toBe(gang);
+    expect(currentShoppingRun([later, gang])).toBe(gang);
   });
 });
 
-describe('Ein andermal einkaufen (spec 0102)', () => {
+describe('Ein andermal einkaufen (spec 0102; spec 0108)', () => {
   const open = (id: string) => item({ id, articleId: 'art-milch' });
-  const five = ['milch', 'butter', 'brot', 'salz', 'mehl'].map(open);
+  const names = ['milch', 'butter', 'brot', 'salz', 'mehl'];
+  const five = names.map(open);
   const ids = (rows: readonly ShoppingItem[]) => rows.map((row) => row.id);
+  const postponed = (...later: string[]) =>
+    five.map((row) => (later.includes(row.id) ? { ...row, laterRunId: gang.id } : row));
+  const checkedAt = '2026-12-10T09:05:00.000Z';
 
   it('AC-001: "Milch" leaves the rows of this trip and stays on the list', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    const { today, later } = splitLater(run, five);
+    const { today, later } = splitLater(gang, postponed('milch'));
     expect(ids(today)).toEqual(['butter', 'brot', 'salz', 'mehl']);
     expect(ids(later)).toEqual(['milch']);
-    expect(five).toHaveLength(5);
   });
 
-  it('AC-001: postponing twice keeps one entry; the run is otherwise unchanged', () => {
-    const run = startShoppingRun('h', five);
-    const once = postponeItem(run, 'milch');
-    expect(postponeItem(once, 'milch')).toBe(once);
-    expect(once.itemIds).toEqual(run.itemIds);
-    expect(once.laterIds).toEqual(['milch']);
-  });
-
-  it('AC-002 / AC-012: bringing "Milch" back puts it into the rows again', () => {
-    const run = postponeItem(postponeItem(startShoppingRun('h', five), 'milch'), 'butter');
-    const back = bringBackItem(run, 'milch');
-    expect(ids(splitLater(back, five).later)).toEqual(['butter']);
-    expect(ids(splitLater(back, five).today)).toContain('milch');
-    expect(bringBackItem(back, 'gibt-es-nicht')).toBe(back);
-  });
-
-  it('AC-005: a postponed item does not count in the progress: 1/5 → 1/4', () => {
-    const rows = five.map((row) => (row.id === 'brot' ? { ...row, checked: true } : row));
-    const run = startShoppingRun('h', five);
-    expect(runProgress(run, rows)).toMatchObject({ done: 1, total: 5 });
-    expect(runProgress(postponeItem(run, 'milch'), rows)).toMatchObject({ done: 1, total: 4 });
-  });
-
-  it('AC-006: "Fertig" counts a postponed item under "bleiben": "1 gekauft · 4 bleiben"', () => {
-    const rows = five.map((row) => (row.id === 'brot' ? { ...row, checked: true } : row));
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    expect(finishSummary(run, rows).label).toBe('1 gekauft · 4 bleiben');
-  });
-
-  it('AC-007: a reload reads the postponed items back; an old run without them still reads', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    expect(readShoppingRun(JSON.stringify(run), 'h')).toEqual(run);
-    expect(readShoppingRun(JSON.stringify({ householdId: 'h', itemIds: ['milch'] }), 'h')).toEqual({
-      householdId: 'h',
-      itemIds: ['milch'],
+  it('AC-005, AC-006: a postponed item does not count in the progress: 1/5 → 1/4', () => {
+    const check = (rows: ShoppingItem[]) =>
+      rows.map((row) => (row.id === 'brot' ? { ...row, checked: true, checkedAt } : row));
+    expect(runProgress(gang, check(five))).toMatchObject({ done: 1, total: 5 });
+    expect(runProgress(gang, check(postponed('milch')))).toMatchObject({ done: 1, total: 4 });
+    expect(finishSummary(gang, check(postponed('milch')))).toMatchObject({
+      bought: 1,
+      remaining: 4,
     });
-    expect(
-      readShoppingRun(JSON.stringify({ householdId: 'h', itemIds: [], laterIds: [3] }), 'h'),
-    ).toBeUndefined();
   });
 
-  it('AC-007: extending the run keeps the postponed items', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    const extended = extendShoppingRun(run, [...five, open('eier')]);
-    expect(extended.laterIds).toEqual(['milch']);
-  });
-
-  it('AC-008: a new Einkaufsgang starts without postponed items', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    expect(splitLater(startShoppingRun('h', five), five).later).toEqual([]);
-    expect(currentShoppingRun(run, 'other', five).laterIds).toBeUndefined();
+  it('spec 0108 AC-008: a mark of an ended gang means nothing in the next one', () => {
+    const next: ShoppingRun = { id: 'run-2', startedAt: '2026-12-11T09:00:00.000Z' };
+    expect(splitLater(next, postponed('milch')).later).toEqual([]);
   });
 
   it('AC-009: checked by Nadja, a postponed item is bought: in the cart and counted', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    const rows = five.map((row) => (row.id === 'milch' ? { ...row, checked: true } : row));
-    expect(ids(splitLater(run, rows).later)).toEqual([]);
-    expect(ids(splitLater(run, rows).today)).toContain('milch');
-    expect(runProgress(run, rows)).toMatchObject({ done: 1, total: 5 });
-    expect(ids(runProgress(run, rows).inCart)).toEqual(['milch']);
+    const rows = postponed('milch').map((row) =>
+      row.id === 'milch' ? { ...row, checked: true, checkedAt } : row,
+    );
+    expect(ids(splitLater(gang, rows).later)).toEqual([]);
+    expect(ids(splitLater(gang, rows).today)).toContain('milch');
+    expect(runProgress(gang, rows)).toMatchObject({ done: 1, total: 5 });
+    expect(ids(runProgress(gang, rows).inCart)).toEqual(['milch']);
   });
 
   it('AC-010: deleted from the list, a postponed item counts nowhere', () => {
-    const run = postponeItem(startShoppingRun('h', five), 'milch');
-    const rows = five.filter((row) => row.id !== 'milch');
-    expect(splitLater(run, rows).later).toEqual([]);
-    expect(finishSummary(run, rows).label).toBe('0 gekauft · 4 bleiben');
+    const rows = postponed('milch').filter((row) => row.id !== 'milch');
+    expect(splitLater(gang, rows).later).toEqual([]);
+    expect(finishSummary(gang, rows)).toMatchObject({ bought: 0, remaining: 4 });
   });
 
   it('AC-011 / AC-013: the postponed items keep their list order; none without postponing', () => {
-    const run = postponeItem(postponeItem(startShoppingRun('h', five), 'salz'), 'milch');
-    expect(ids(splitLater(run, five).later)).toEqual(['milch', 'salz']);
-    expect(splitLater(startShoppingRun('h', five), five)).toEqual({ today: five, later: [] });
+    expect(ids(splitLater(gang, postponed('salz', 'milch')).later)).toEqual(['milch', 'salz']);
+    expect(splitLater(gang, five)).toEqual({ today: five, later: [] });
   });
 
   it('AC-014: all open items postponed leaves no rows for today', () => {
-    const run = five.reduce((acc, row) => postponeItem(acc, row.id), startShoppingRun('h', five));
-    expect(splitLater(run, five).today).toEqual([]);
-    expect(runProgress(run, five)).toMatchObject({ done: 0, total: 0 });
+    const rows = postponed(...names);
+    expect(splitLater(gang, rows).today).toEqual([]);
+    expect(runProgress(gang, rows)).toMatchObject({ done: 0, total: 0 });
   });
 });

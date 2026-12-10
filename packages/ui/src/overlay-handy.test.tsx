@@ -9,7 +9,8 @@ import { Menu } from './choice';
 import { TextField } from './controls';
 import { expectKeyboard, useKeyboard } from './keyboard';
 import { HANDOVER_MS, openKeyboardNow } from './keyboard-proxy';
-import { Sheet, ToastHost, toast, useToastAvoid } from './overlay';
+import { useToastAvoid } from './avoided-bands';
+import { Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
 
 function setWindow(width: number, height: number) {
@@ -109,6 +110,29 @@ describe('Sheet dragged down on a phone (spec 0033, REQ-001)', () => {
     drag(screen.getByTestId('sheet-header'), [100, 200, 340], 50);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('spec 0114, AC-005 (V-06): hidden under a page and shown again, it follows the finger and closes', () => {
+    setWindow(390, 844);
+    const sheet = (suspended: boolean) => (
+      <Sheet
+        visible
+        suspended={suspended}
+        onClose={onClose}
+        title="Kürbis-Risotto"
+        size="m"
+        testID="sheet"
+        actions={{ cancel: { label: 'Abbrechen', onPress: cancel } }}
+      >
+        <Text>Inhalt</Text>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(false));
+    rerender(sheet(true));
+    rerender(sheet(false));
+    stubRect(screen.getByTestId('sheet'), { top: 244, height: HEIGHT });
+    drag(screen.getByTestId('sheet-header'), [100, 200, 340], 50);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it('AC-002: pulled down 40 % and back up before letting go, it stays', () => {
@@ -523,6 +547,45 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(layer()).toBe('380px');
   });
 
+  it("spec 0117, AC-007 (V-15): a tall window glides onto the reported keyboard evenly, not with the tap's quick start", () => {
+    setWindow(390, 844);
+    const tall = (height: number) => {
+      const panel = screen.getByTestId('sheet') as HTMLElement & {
+        __reactLayoutHandler?: (event: {
+          nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+        }) => void;
+      };
+      act(() => {
+        panel.__reactLayoutHandler?.({
+          nativeEvent: { layout: { x: 0, y: 844 - height, width: 390, height } },
+        });
+      });
+    };
+    const view = openSheet();
+    tall(700);
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    report(464);
+    const layerStyle = screen.getByTestId('sheet-layer').style;
+    const panel = screen.getByTestId('sheet').style;
+    // WebKit reports the keyboard when it is almost up: a curve that does most of the way in the
+    // first two frames was seen as a jump of 58–165 pt.
+    expect(layerStyle.transitionTimingFunction).toBe('cubic-bezier(0.25, 0.1, 0.25, 1)');
+    expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(2000));
+    view.unmount();
+
+    // A small window rides up with the tap, the keyboard just starting: as before.
+    openSheet();
+    tall(200);
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(screen.getByTestId('sheet-layer').style.transitionTimingFunction).toBe(
+      'cubic-bezier(0.23, 1, 0.32, 1)',
+    );
+  });
+
   it('spec 0091, AC-028 (N-16): a small window rides up with the tap already', () => {
     setWindow(390, 844);
     openSheet();
@@ -554,43 +617,19 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(document.activeElement).toBe(title);
   });
 
-  it('AC-024: opened in the tap that asked for the keyboard, the window waits out of sight until the keyboard is there, then slides in one move (Dauerposten, 27.11.)', () => {
+  it('spec 0116 AC-006 (R-09): opened in the tap that asked for the keyboard, the window slides in at once and does not wait for the keyboard', () => {
     setWindow(390, 844);
     act(() => openKeyboardNow());
     const view = openSheet();
-    const panel = () => screen.getByTestId('sheet').style.transform;
-    act(() => vi.advanceTimersByTime(150));
     view.rerender(
       <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
         <TextField label="Titel" autoFocus testID="title" />
       </Sheet>,
     );
-    // iOS brings the keyboard up meanwhile and the page stalls: the window has not started and
-    // is out of sight, also where the keyboard has not come yet.
-    expect(panel()).toBe('translateY(844px)');
-    expect(screen.getByTestId('sheet').style.opacity).toBe('0');
-    expect(document.activeElement).not.toBe(screen.getByTestId('title'));
-    report(464);
-    view.rerender(
-      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
-        <TextField label="Titel" autoFocus testID="title" />
-      </Sheet>,
-    );
-    expect(panel()).toBe('translateY(0px)');
-    expect(screen.getByTestId('sheet').style.opacity).toBe('1');
-  });
-
-  it('AC-024: the keyboard late, the window slides in after 400 ms all the same', () => {
-    setWindow(390, 844);
-    act(() => openKeyboardNow());
-    const view = openSheet();
-    act(() => vi.advanceTimersByTime(450));
-    view.rerender(
-      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
-        <TextField label="Titel" autoFocus testID="title" />
-      </Sheet>,
-    );
+    // The keyboard is not reported yet: the window is on its way all the same, to its place on it.
     expect(screen.getByTestId('sheet').style.transform).toBe('translateY(0px)');
+    expect(screen.getByTestId('sheet').style.opacity).toBe('1');
+    expect(document.activeElement).not.toBe(screen.getByTestId('title'));
   });
 
   it('AC-008: the visible area moved down by 120 px, the window ends at its bottom edge', () => {

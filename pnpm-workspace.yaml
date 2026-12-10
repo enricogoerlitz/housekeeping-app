@@ -19,7 +19,11 @@ allowBuilds:
 # workbox-build 7.4.1, its latest) and GHSA-g3hv-75wg-m249 (minimatch >=7 <11.0.1, through
 # @expo/fingerprint and glob). Only the affected ranges move up, within their API (globSync,
 # minimatch()); minimatch 3 and 5 (eslint, jake) are outside the advisory and stay. 11.0.10 also
-# closes GHSA-3924-r96c-gp9w (minimatch >=11.0.6 <=11.0.9, low).
+# closes GHSA-3924-r96c-gp9w (minimatch >=11.0.6 <=11.0.9, low). css-what <8.1.0 (three medium
+# advisories, 10.12.2026) comes only through css-select 5 of react-native-svg 15.16 (its latest);
+# css-what 8 keeps the parse/stringify API css-select uses and is ESM, which Metro bundles and
+# Node 24 can require.
 overrides:
   'glob@>=9.0.0 <14.0.2': ^14.0.6
   'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  'css-what@<8.1.0': ^8.1.0

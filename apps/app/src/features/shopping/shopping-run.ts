@@ -1,74 +1,82 @@
-import { useActiveHouseholdId } from '@housekeeping/api';
 import {
   bringBackItem,
-  currentShoppingRun,
+  endRunQuestion,
+  endShoppingRun,
+  endShoppingRunAsAsked,
+  joinShoppingRun,
   postponeItem,
-  readShoppingRun,
-  startShoppingRun,
-  type ShoppingItem,
-  type ShoppingRun,
-} from '@housekeeping/core';
-import { useCallback, useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+  useShoppingRun,
+} from '@housekeeping/api';
+import type { ShoppingRun } from '@housekeeping/core';
+import { useCallback, useEffect, useRef } from 'react';
 
-// Spec 0025, REQ-013 (Decision 9): an Einkaufsgang starts when "Einkaufen" opens, survives a
-// reload of the page and ends with "Fertig" or leaving it. It lives in this tab's session storage:
-// only item ids, gone with the tab, and removed when the screen goes. The items "ein andermal"
-// (spec 0102) live in it, so they end with it.
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 
-const KEY = 'housekeeping.shopping-run';
+// Spec 0108: the Einkaufsgang belongs to the household, not to this screen. Opening "Einkaufen"
+// joins the running one or starts one; leaving keeps it. "Einkauf beenden" ends it for everyone,
+// "Fertig" only when nothing is left to do (spec 0119, REQ-009, REQ-010).
 
-function storage(): Storage | undefined {
-  if (Platform.OS !== 'web') return undefined;
-  try {
-    return globalThis.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-function readRun(householdId: string): ShoppingRun | undefined {
-  try {
-    return readShoppingRun(storage()?.getItem(KEY), householdId);
-  } catch {
-    return undefined;
-  }
-}
-
-function writeRun(run: ShoppingRun | undefined): void {
-  try {
-    if (run) storage()?.setItem(KEY, JSON.stringify(run));
-    else storage()?.removeItem(KEY);
-  } catch {
-    // Without storage (private mode) the Einkaufsgang still counts until the page reloads.
-  }
-}
+/** A start the server keeps refusing must not loop (spec 0108, Risiken). */
+const MAX_STARTS = 3;
 
 export interface ShoppingRunState {
-  run: ShoppingRun;
-  /** "Ein andermal einkaufen" (spec 0102, AC-001): only on this device, offline too. */
+  /** Undefined only for the moment before the start is in the cache. */
+  run: ShoppingRun | undefined;
+  /** "Ein andermal einkaufen" (spec 0102, AC-001), for every member; offline too. */
   postpone: (itemId: string) => void;
-  /** "Rückgängig" / "Doch heute einkaufen" (AC-002, AC-012). */
+  /** "Rückgängig" / "Doch heute einkaufen" (spec 0102, AC-002, AC-012). */
   bringBack: (itemId: string) => void;
+  /** Ends the gang; this screen does not start a new one before it is left. */
+  finish: () => void;
+}
+
+export function useJoinedShoppingRun(focused: boolean): ShoppingRunState {
+  const run = useShoppingRun();
+  const finished = useRef(false);
+  const starts = useRef(0);
+
+  useEffect(() => {
+    if (!focused) {
+      finished.current = false;
+      starts.current = 0;
+      return;
+    }
+    // Also when someone else pressed "Fertig" while this screen is open: shopping goes on.
+    if (run || finished.current || starts.current >= MAX_STARTS) return;
+    starts.current += 1;
+    joinShoppingRun();
+  }, [focused, run]);
+
+  const finish = useCallback(() => {
+    finished.current = true;
+    endShoppingRun();
+  }, []);
+  return { run, postpone: postponeItem, bringBack: bringBackItem, finish };
 }
 
 /**
- * The Einkaufsgang of "Einkaufen": started with the open items (or read back after a reload);
- * items that are open later join it (added, reopened, AC-042). Leaving the screen ends it.
+ * "Einkauf beenden" (spec 0119, REQ-001, REQ-010): asks first, naming what leaves the list, then
+ * ends the Einkaufsgang for everyone (offline too, store queue) and, online, clears every checked
+ * item. No "Rückgängig": the question is the one message (Entscheidung 8). Changed meanwhile
+ * (someone checked, the network went), it asks again with the new count instead.
  */
-export function useShoppingRun(items: readonly ShoppingItem[]): ShoppingRunState {
-  const householdId = useActiveHouseholdId();
-  const [run, setRun] = useState<ShoppingRun>(
-    () => readRun(householdId) ?? startShoppingRun(householdId, items),
-  );
-  const current = currentShoppingRun(run, householdId, items);
-  if (current !== run) setRun(current);
-
-  useEffect(() => {
-    writeRun(run);
-  }, [run]);
-  useEffect(() => () => writeRun(undefined), []);
-  const postpone = useCallback((itemId: string) => setRun((r) => postponeItem(r, itemId)), []);
-  const bringBack = useCallback((itemId: string) => setRun((r) => bringBackItem(r, itemId)), []);
-  return { run: current, postpone, bringBack };
+export function askToEndRun(
+  args: {
+    /** Ends the gang: `endShoppingRun`, or the screen's own `finish` that keeps it from restarting. */
+    end?: () => void;
+    onEnded?: () => void;
+  } = {},
+): void {
+  const asked = endRunQuestion();
+  confirmFirst({
+    title: 'Einkauf beenden?',
+    message: asked.message,
+    confirmLabel: 'Beenden',
+    needsNetwork: false,
+    testID: 'confirm-end-run',
+    onConfirm: () => {
+      if (endShoppingRunAsAsked(asked.message, args.end)) askToEndRun(args);
+      else args.onEnded?.();
+    },
+  });
 }

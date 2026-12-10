@@ -28,6 +28,8 @@ export const ID_TABLES = [
   'recurring_items',
   // Spec 0070: the selection.
   'selection_items',
+  // Spec 0108: the household's running Einkaufsgang, written only through its RPCs.
+  'shopping_runs',
   'shopping_items',
   'shopping_contributions',
   'packing_bags',
@@ -155,6 +157,8 @@ export const WRITABLE_COLUMNS = {
     // Spec 0096, REQ-001: "bis".
     'ends_at',
     'note',
+    // Spec 0119, REQ-002: the Notiz of every Termin.
+    'notes',
     'eater_ids',
     'guests',
     // Spec 0059, REQ-003: "Erinnern" of every Termin.
@@ -250,6 +254,8 @@ export const WRITABLE_COLUMNS = {
   notification_settings: [],
   // Spec 0066: written only by ai-agent through its RPCs (RPC_ONLY in changes.ts).
   ai_chats: [],
+  // Spec 0108: started and ended only through start_shopping_run and end_shopping_run.
+  shopping_runs: [],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -282,6 +288,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'starts_at',
     'ends_at',
     'note',
+    'notes',
     'eater_ids',
     'guests',
     'reminder_day_offset',

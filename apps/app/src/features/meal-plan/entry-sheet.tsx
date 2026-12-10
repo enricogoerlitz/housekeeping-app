@@ -4,6 +4,7 @@ import {
   removePlanEntry,
   repeatPlanEntry,
   saveEntry,
+  setVisitComment,
   updatePlanEntry,
   useActivitiesById,
   useCurrentMember,
@@ -23,8 +24,11 @@ import {
   seriesRuleLabel,
   type RepeatDraft,
   showsRoute,
+  slotForTime,
   canMarkNotDone,
+  canPutRecipeOnList,
   changedEntryFields,
+  checkComment,
   checkEntryNote,
   checkEntryNotes,
   MAX_ENTRY_NOTES,
@@ -41,6 +45,7 @@ import {
   planEntryPhoto,
   reminderAfterStart,
   startOfWeek,
+  storedVariants,
   TIME_FIELD_WORDS,
   variantRows,
   weekDates,
@@ -54,8 +59,10 @@ import {
   canRateVisit,
   isPastVisit,
   notThereHint,
+  VISIT_COMMENT_MAX,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   ChoiceChips,
@@ -83,6 +90,7 @@ import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
+import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
 
 import { EntryPhoto } from './entry-photo';
@@ -103,7 +111,12 @@ function Label(props: { children: string }) {
 }
 
 /** The names of the fields in "Nicht gespeichert: Was gibt es?" (REQ-009). */
-const FIELD_NAMES = { text: 'Was gibt es?', note: 'Zusatz', notes: 'Notiz' } as const;
+const FIELD_NAMES = {
+  text: 'Was gibt es?',
+  note: 'Zusatz',
+  notes: 'Notiz',
+  comment: 'Kommentar',
+} as const;
 type TypedField = keyof typeof FIELD_NAMES;
 
 /**
@@ -123,6 +136,11 @@ export function EntrySheet(props: {
   onClose: () => void;
   /** "Verschieben" first: the screen reader's way to move an entry (spec 0016, platforms). */
   moveFirst?: boolean;
+  /**
+   * The page of its recipe, restaurant or activity stands above (spec 0106, REQ-002): the window
+   * stays open, hidden at once and back at once, with what was typed.
+   */
+  suspended?: boolean;
 }) {
   const entries = usePlanEntries();
   const recipesById = useRecipesById();
@@ -137,6 +155,8 @@ export function EntrySheet(props: {
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
   const [routeOpen, setRouteOpen] = useState(false);
+  // Spec 0106, REQ-003: "Auf die Liste" shows the recipe's pantry check in place of the window.
+  const [toList, setToList] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const moveEntry = useMoveEntry();
@@ -174,11 +194,21 @@ export function EntrySheet(props: {
   const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>(opened.endsAt);
   // Spec 0096, REQ-004: "Duplizieren" shows "Hinzufügen" with this entry in place of the window.
   const [duplicating, setDuplicating] = useState(false);
+  // Spec 0116, REQ-010 (V-31): this window leaves first, then "Hinzufügen" comes; swapped at once,
+  // a copy of this one stood over it for a moment and was cut off.
+  const [handingOver, setHandingOver] = useState(false);
+  const startDuplicate = () => {
+    setHandingOver(true);
+    // Once the window has started leaving (the page drew it closed).
+    requestAnimationFrame(() => afterSheetLeaves(() => setDuplicating(true)));
+  };
   const [errors, setErrors] = useState<Partial<Record<TypedField, string>>>({});
   const [refused, setRefused] = useState<string>();
   const [saving, setSaving] = useState(false);
   // A second ✕ after a hint closes with what is valid (REQ-009, AC-026).
   const hinted = useRef(false);
+  // Spec 0119, REQ-003: a comment typed below the stars and not yet saved; closing saves it.
+  const commentDraft = useRef<string | undefined>(undefined);
   const portions = usePortions(recipe?.kind === 'recipe' ? recipe : undefined, () => ({
     eaterIds: opened.eaterIds,
     guests: opened.guests,
@@ -243,6 +273,29 @@ export function EntrySheet(props: {
   if (routeOpen && routeTarget) {
     return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
   }
+  // With the portions and variants chosen here, as "Auf die Liste" on the recipe's page.
+  const listRecipe =
+    recipe?.kind === 'recipe'
+      ? {
+          recipeId: recipe.id,
+          portions: portions.state.portions,
+          variants: storedVariants(portions.state),
+        }
+      : undefined;
+  const canGoOnList =
+    listRecipe !== undefined &&
+    recipe !== undefined &&
+    canPutRecipeOnList(recipe, listRecipe.portions, listRecipe.variants);
+  if (toList && listRecipe) {
+    // Spec 0116, REQ-008 (V-22): the entry's window comes back once this one is out of sight;
+    // swapped at once, a copy of it stood over the entry's window and was cut off.
+    return (
+      <PantryCheckSheet
+        recipes={[listRecipe]}
+        onClose={() => afterSheetLeaves(() => setToList(false))}
+      />
+    );
+  }
   if (duplicating) {
     return (
       <AddEntrySheet
@@ -293,6 +346,19 @@ export function EntrySheet(props: {
     return { fields, invalid };
   };
 
+  /**
+   * The comment draft worth saving (spec 0119, REQ-003): typed, not empty and other than the
+   * saved one; an emptied draft deletes nothing (Entscheidung 3).
+   */
+  const pendingComment = (): { text?: string; invalid?: string } => {
+    const draft = commentDraft.current;
+    if (draft === undefined) return {};
+    const check = checkComment(draft, VISIT_COMMENT_MAX);
+    if (!check.ok) return { invalid: check.error };
+    if (check.value === undefined || check.value === entry.comments?.[me.id]) return {};
+    return { text: check.value };
+  };
+
   const send = (fields: EntryFields, after: () => void) => {
     let saved: Promise<string | undefined>;
     if (gone) {
@@ -334,6 +400,8 @@ export function EntrySheet(props: {
       return;
     }
     const { fields, invalid } = collect();
+    const comment = pendingComment();
+    if (comment.invalid) invalid.comment = comment.invalid;
     const names = (Object.keys(invalid) as TypedField[]).map((field) => FIELD_NAMES[field]);
     if (names.length > 0 && !(how === 'dismiss' && hinted.current)) {
       hinted.current = true;
@@ -341,6 +409,15 @@ export function EntrySheet(props: {
       return;
     }
     const finish = () => {
+      if (comment.text !== undefined) {
+        try {
+          setVisitComment(entry, comment.text);
+        } catch (caught) {
+          setRefused(errorMessage(caught, FAILED_MESSAGE));
+          return;
+        }
+        commentDraft.current = undefined;
+      }
       // Spec 0097, REQ-001: a chosen rhythm is saved like every field, after the others.
       if (repeatAs && !makeSeries()) return;
       props.onClose();
@@ -362,8 +439,8 @@ export function EntrySheet(props: {
       setErrors(invalid);
       return;
     }
-    if (Object.keys(fields).length === 0) setDuplicating(true);
-    else send(fields, () => setDuplicating(true));
+    if (Object.keys(fields).length === 0) startDuplicate();
+    else send(fields, startDuplicate);
   };
 
   /** Enter saves one field at once (REQ-009); the window stays open. */
@@ -502,7 +579,8 @@ export function EntrySheet(props: {
 
   return (
     <Sheet
-      visible
+      visible={!handingOver}
+      suspended={props.suspended}
       onClose={() => close('dismiss')}
       title={title}
       testID="entry-sheet"
@@ -534,16 +612,31 @@ export function EntrySheet(props: {
           </Text>
         ) : null}
         {entry.recipeId && entry.kind === 'recipe' ? (
-          <Button
-            label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
-            icon="book-open"
-            variant="secondary"
-            testID="entry-open-recipe"
-            // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
-            onPress={() => {
-              if (entry.recipeId) openRecipe(entry.recipeId);
-            }}
-          />
+          <Row gap={10} align="center">
+            <Button
+              label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
+              icon="book-open"
+              variant="secondary"
+              testID="entry-open-recipe"
+              // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
+              onPress={() => {
+                if (entry.recipeId) openRecipe(entry.recipeId);
+              }}
+            />
+            {canGoOnList ? (
+              // Spec 0116, REQ-009 (V-43): a button like "Rezept öffnen" beside it, as "Route"
+              // beside "Restaurant öffnen".
+              <Button
+                icon="shopping-basket"
+                label="Auf die Liste"
+                variant="secondary"
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={() => setToList(true)}
+                testID="entry-to-list"
+              />
+            ) : null}
+          </Row>
         ) : null}
         {activity || restaurant ? (
           <Row gap={10} wrap>
@@ -579,7 +672,14 @@ export function EntrySheet(props: {
         {rated ? (
           <View testID="entry-visit">
             <Label>Wie war’s?</Label>
-            <VisitStars entry={entry} today={today} testID="entry-visit" />
+            <VisitStars
+              entry={entry}
+              today={today}
+              testID="entry-visit"
+              onCommentDraft={(text) => {
+                commentDraft.current = text;
+              }}
+            />
             {notThere ? (
               <Text variant="small" color="muted" testID="entry-visit-hint">
                 {notThereHint(entry)}
@@ -634,6 +734,15 @@ export function EntrySheet(props: {
               if (remindable && !online.disabled) reminder.followTime(startsAt, next);
               setStartsAt(next);
               setRefused(undefined);
+              // Spec 0119, REQ-005: the Tageszeit follows, saved at once like a tap on its chip.
+              const slotId = next ? slotForTime(household.mealSlots, next) : undefined;
+              if (
+                slotId &&
+                slotId !== entry.slotId &&
+                (entry.date === null || isSelectableMoveDay(bounds, entry.date, slotId))
+              ) {
+                changeSlot(slotId);
+              }
             }}
             hint={
               online.hint ??

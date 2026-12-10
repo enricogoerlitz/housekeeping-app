@@ -7,6 +7,7 @@ import {
   minuteOptions,
   timeFieldParts,
   timeFieldShowsClear,
+  timePlusHour,
   timeSelectLabel,
   timeWithHour,
   timeWithMinute,
@@ -48,6 +49,9 @@ export interface TimeFieldProps {
   testID?: string;
 }
 
+/** IconButton's own size: ✕ and the place kept for it. */
+const CLEAR_SIZE = 40;
+
 /** Hour, ":", minute and ✕ of one time. */
 function TimeSelects(props: {
   name: string;
@@ -59,6 +63,8 @@ function TimeSelects(props: {
   editable: boolean;
   clearLabel: string;
   compact: boolean;
+  /** Touching the empty hour sets this time first ("bis": an hour after the time). */
+  preset?: string;
   id: (part: string) => string | undefined;
 }) {
   const parts = timeFieldParts(props.value);
@@ -72,6 +78,11 @@ function TimeSelects(props: {
         onChange={(hour) => props.onChange(timeWithHour(props.value, hour))}
         disabled={!props.editable}
         compact={props.compact}
+        onOpen={
+          props.preset !== undefined && !hasHour && props.editable
+            ? () => props.onChange(props.preset)
+            : undefined
+        }
         testID={props.id('hour')}
       />
       <Text color="muted">:</Text>
@@ -94,6 +105,14 @@ function TimeSelects(props: {
           label={props.clearLabel}
           onPress={() => props.onChange(undefined)}
           testID={props.id('clear')}
+        />
+      ) : props.optional && props.editable ? (
+        // The place of ✕ before a time is chosen, so nothing moves when it comes (spec 0119,
+        // REQ-007).
+        <View
+          aria-hidden
+          style={{ width: CLEAR_SIZE, height: CLEAR_SIZE }}
+          testID={props.id('clear-space')}
         />
       ) : null}
     </View>
@@ -148,6 +167,7 @@ export function TimeField(props: TimeFieldProps) {
               editable={editable}
               clearLabel={until.clearLabel}
               compact
+              preset={timePlusHour(props.value)}
               id={(part) => id(`until-${part}`)}
             />
           </View>

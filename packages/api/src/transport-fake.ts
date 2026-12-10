@@ -105,6 +105,9 @@ type RpcName =
   | 'add_shopping_contributions'
   | 'assign_article_area'
   | 'set_packing_items_packed'
+  | 'start_shopping_run'
+  | 'end_shopping_run'
+  | 'set_shopping_item_later'
   | 'clear_checked_items'
   | 'clear_shopping_list'
   | 'adjust_item_count'
@@ -336,6 +339,13 @@ const REFERENCES: {
     onDelete: 'set null',
   },
   { table: 'shopping_items', column: 'article_id', target: 'articles', onDelete: 'restrict' },
+  // Spec 0108: ending the Einkaufsgang clears its "ein andermal" marks.
+  {
+    table: 'shopping_items',
+    column: 'later_run_id',
+    target: 'shopping_runs',
+    onDelete: 'set null',
+  },
   { table: 'recurring_items', column: 'article_id', target: 'articles', onDelete: 'cascade' },
   { table: 'chore_events', column: 'chore_id', target: 'chores', onDelete: 'set null' },
   { table: 'articles', column: 'area_id', target: 'areas', onDelete: 'set null' },
@@ -2328,10 +2338,10 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries')
             keepVisitRatings(userId, householdId, tables, op.id);
-          // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete.
-          if (op.table === 'item_comments' && tables.item_comments?.[op.id]?.author_id !== userId) {
-            continue;
-          }
+          // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
+          // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
+          const author = tables.item_comments?.[op.id]?.author_id;
+          if (op.table === 'item_comments' && author !== userId && author !== null) continue;
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -3328,6 +3338,53 @@ export function createFakeServer(): FakeServer {
         run(userId, 'set_packing_items_packed', () =>
           setPackingItemsPacked(userId, householdId, changes),
         ),
+
+      // Spec 0108: one Einkaufsgang per household; starting joins the running one.
+      startShoppingRun: (requestedHouseholdId, runId) =>
+        run(userId, 'start_shopping_run', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => {
+            const running = Object.values(tables.shopping_runs ?? {})[0];
+            if (running) {
+              return [tables, { run_id: running.id, started_at: String(running.created_at) }];
+            }
+            const taken = [...data.values()].some((rows) => rows.shopping_runs?.[runId]);
+            if (taken) throw new TransportError('permanent', 'run_id_taken', 409);
+            const time = now();
+            return [
+              withRow(tables, 'shopping_runs', { id: runId, created_at: time }),
+              { run_id: runId, started_at: time },
+            ];
+          });
+        }),
+
+      endShoppingRun: (requestedHouseholdId, runId) =>
+        run(userId, 'end_shopping_run', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => {
+            if (!tables.shopping_runs?.[runId]) return [tables, false];
+            return [withoutRows(tables, 'shopping_runs', [runId]), true];
+          });
+        }),
+
+      setItemLater: (requestedItemId, runId, later) =>
+        run(userId, 'set_shopping_item_later', () => {
+          const resolved = resolveStoreItem(userId, requestedItemId);
+          if (!resolved) return null;
+          const { householdId, itemId } = resolved;
+          return transaction(householdId, (tables) => {
+            const item = tables.shopping_items?.[itemId];
+            if (!item) return [tables, null];
+            if (later ? !tables.shopping_runs?.[runId] : item.later_run_id !== runId) {
+              return [tables, null];
+            }
+            const next = { ...item, later_run_id: later ? runId : null };
+            return [
+              withRow(tables, 'shopping_items', next),
+              { item_id: itemId, later_run_id: later ? runId : null },
+            ];
+          });
+        }),
 
       assignArticleArea: (articleId, areaId) =>
         run(userId, 'assign_article_area', () => {

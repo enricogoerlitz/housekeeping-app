@@ -136,7 +136,11 @@ test('a recipe created in the calendar takes a photo along', async ({ page }) =>
   await tid(page, 'new-recipe-title').fill(title);
   await tid(page, 'add-entry-recipe-form-photo').click();
   const chooser = page.waitForEvent('filechooser');
-  await tid(page, 'add-entry-recipe-form-photo-window-file').click();
+  // A tap like the iPhone's: the window came with the keyboard, its address field has the
+  // cursor (spec 0116, REQ-004). A mouse click moves the focus before it lets go, the window then
+  // gives the keyboard's room back under the pointer, and the release lands beside the button; a
+  // finger lets go first.
+  await tid(page, 'add-entry-recipe-form-photo-window-file').tap();
   await (await chooser).setFiles(new URL('fixtures/eislaufen-gps.jpg', import.meta.url).pathname);
   await expect(tid(page, 'add-entry-recipe-form-photo-window-preview-new')).toBeVisible({
     timeout: 15_000,

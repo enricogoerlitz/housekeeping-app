@@ -16,18 +16,22 @@ import {
   RECAP_DAYS,
   recapDayLabel,
   recapEarlierLabel,
+  recapEntryWindow,
   recapItems,
   recapStackIndex,
   tripKindLabel,
   tripRecapKicker,
   type ISODate,
   type RecapItem,
+  type RecapVisit,
   visitRatedMessage,
+  weekDates,
 } from '@housekeeping/core';
 import {
   ARRIVE,
   Badge,
   Button,
+  handOverWindow,
   IconButton,
   List,
   ListRow,
@@ -45,15 +49,20 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { RatingCommentSheet } from '@/features/comments/rating-comment-sheet';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useTripWindow } from '@/features/trips/trip-window';
 
 /** Big enough that each half of a star is a comfortable target (AC-017). */
 const STAR_SIZE = 30;
 const FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
+/** The width the title leaves for "Eintrag öffnen" in the card's corner (44 pt and a gap). */
+const ENTRY_ROOM = 40;
 
 const rowId = (item: RecapItem) => (item.kind === 'trip' ? `trip:${item.trip.id}` : item.entry.id);
 
@@ -63,12 +72,11 @@ function recapDetail(item: RecapItem, today: ISODate): string {
   return `${kindBadge(item.kind).label} · ${recapDayLabel(item.entry.date ?? today, today)}`;
 }
 
-/** Rates a row: a visit (also a Termin of a series) or a trip (spec 0099); returns "Rückgängig". */
-function rateRow(item: RecapItem, stars: number, comment?: string): () => void {
-  if (item.kind === 'trip') return rateTrip(item.trip.id, stars, comment);
-  return comment === undefined
-    ? rateVisit(item.entry, stars)
-    : rateVisitWithComment(item.entry, stars, comment);
+/** Rates a row: a visit (also a Termin of a series) or a trip (spec 0099). */
+function rateRow(item: RecapItem, stars: number, comment?: string): void {
+  if (item.kind === 'trip') rateTrip(item.trip.id, stars, comment);
+  else if (comment === undefined) rateVisit(item.entry, stars);
+  else rateVisitWithComment(item.entry, stars, comment);
 }
 
 /**
@@ -97,6 +105,33 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   // Spec 0098, REQ-002: a tap on the picture or the name opens stars and comment in a window.
   const [opened, setOpened] = useState<RecapItem>();
   const focused = useIsFocused();
+  // Spec 0106, REQ-001: "Eintrag öffnen" shows the visit's window over the Übersicht, a trip's in
+  // the address like everywhere. The window stays when its row leaves (rated in it).
+  const [entryOf, setEntryOf] = useState<RecapVisit>();
+  const tripWindow = useTripWindow('uebersicht');
+  const openEntry = (target: RecapItem) => {
+    if (target.kind === 'trip') tripWindow.open(target.trip.id);
+    else setEntryOf(target);
+  };
+  const shownEntry = entryOf ? recapEntryWindow(entryOf) : undefined;
+  const entryWindow =
+    shownEntry?.kind === 'series' ? (
+      <SeriesOccurrenceSheet
+        key={`${shownEntry.seriesId}:${shownEntry.on}`}
+        seriesId={shownEntry.seriesId}
+        on={shownEntry.on}
+        onClose={() => setEntryOf(undefined)}
+        suspended={!focused}
+      />
+    ) : shownEntry?.kind === 'entry' ? (
+      <EntrySheet
+        key={shownEntry.entryId}
+        entryId={shownEntry.entryId}
+        weekDates={weekDates(entryOf?.entry.date ?? props.today)}
+        onClose={() => setEntryOf(undefined)}
+        suspended={!focused}
+      />
+    ) : null;
   // The value a row shows while its window runs, and after saving until the row has left, so it
   // never flickers back to the old stars.
   const [values, setValues] = useState<Record<string, number>>({});
@@ -104,6 +139,9 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const [place, setPlace] = useState<{ touched?: string; shown?: string; index: number }>({
     index: 0,
   });
+  // Spec 0114, REQ-014 (V-30): the card keeps the height of the tallest one shown so far, so
+  // leafing never pulls the page (and ‹ › with it) when a shorter card follows at its end.
+  const [tallest, setTallest] = useState(0);
 
   const items = recapItems({
     entries,
@@ -126,13 +164,10 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
         const stars = values[id];
         if (!item || stars === undefined) continue;
         try {
-          const undo = rateRow(item, stars);
+          rateRow(item, stars);
           // The card leaves after its window: the hint says what was saved (review 03.12., 17).
-          toast.show({
-            message: visitRatedMessage(stars, item.title),
-            actionLabel: 'Rückgängig',
-            onAction: undoAction(undo),
-          });
+          // No „Rückgängig“: the stars stay changeable in the entry (spec 0120, REQ-003).
+          toast.show({ message: visitRatedMessage(stars, item.title) });
         } catch (error) {
           toast.show({
             message: error instanceof OfflineError ? (online.hint ?? FAILED) : FAILED,
@@ -164,7 +199,14 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   const ids = check.rows.map(rowId);
   const index = recapStackIndex(ids, [place.touched, place.shown], place.index);
   const item = check.rows[index];
-  if (item === undefined) return null;
+  // The window keeps its place among the children when the last row leaves, so it stays open.
+  if (item === undefined)
+    return (
+      <>
+        {null}
+        {entryWindow}
+      </>
+    );
   const id = rowId(item);
   if (place.shown !== id || place.index !== index) setPlace({ ...place, shown: id, index });
 
@@ -195,14 +237,10 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     });
   };
   const saveOpened = (target: RecapItem, stars: number, comment: string) => {
-    const undo = rateRow(target, stars, comment);
+    rateRow(target, stars, comment);
     setValues((current) => withoutKey(current, rowId(target)));
     setOpened(undefined);
-    toast.show({
-      message: visitRatedMessage(stars, target.title),
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
+    toast.show({ message: visitRatedMessage(stars, target.title) });
   };
   const count = ids.length;
   // Leafing works offline too (AC-008); the last leads to the first (AC-004).
@@ -212,69 +250,90 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   };
 
   return (
-    <Section
-      title="Wie war’s?"
-      testID="today-recap"
-      action={
-        count > 1 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-            <Text variant="small" color="muted" testID="today-recap-position">
-              {`${index + 1} von ${count}`}
-            </Text>
-            <IconButton
-              icon="chevron-left"
-              label="Vorheriger Eintrag"
-              size={32}
-              touchFrame
-              onPress={() => leaf(-1)}
-              testID="today-recap-previous"
-            />
-            <IconButton
-              icon="chevron-right"
-              label="Nächster Eintrag"
-              size={32}
-              touchFrame
-              onPress={() => leaf(1)}
-              testID="today-recap-next"
-            />
-          </View>
-        ) : undefined
-      }
-    >
-      <List>
-        {/* One entry at a time: the next fades in at its place, the old one does not linger. */}
-        <Animated.View key={id} entering={ARRIVE}>
-          <RecapRow
-            item={item}
-            today={props.today}
-            stars={values[id] ?? 0}
-            disabled={online.disabled}
-            hint={online.hint}
-            onStars={(stars) => onStars(item, stars)}
-            onKeep={
-              item.kind === 'trip' || item.stars === undefined
-                ? undefined
-                : () => onStars(item, item.stars ?? 0)
-            }
-            onNotDone={item.kind === 'trip' ? undefined : () => notDone(item)}
-            onOpen={() => {
-              touch(item);
-              setOpened(item);
+    <>
+      <Section
+        title="Wie war’s?"
+        testID="today-recap"
+        action={
+          count > 1 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+              <Text variant="small" color="muted" testID="today-recap-position">
+                {`${index + 1} von ${count}`}
+              </Text>
+              <IconButton
+                icon="chevron-left"
+                label="Vorheriger Eintrag"
+                size={32}
+                touchFrame
+                onPress={() => leaf(-1)}
+                testID="today-recap-previous"
+              />
+              <IconButton
+                icon="chevron-right"
+                label="Nächster Eintrag"
+                size={32}
+                touchFrame
+                onPress={() => leaf(1)}
+                testID="today-recap-next"
+              />
+            </View>
+          ) : undefined
+        }
+      >
+        <List>
+          {/* One entry at a time: the next fades in at its place, the old one does not linger. */}
+          <Animated.View
+            key={id}
+            entering={ARRIVE}
+            style={{ minHeight: tallest }}
+            onLayout={(event) => {
+              const { height } = event.nativeEvent.layout;
+              if (height > tallest) setTallest(height);
             }}
+          >
+            <RecapRow
+              item={item}
+              today={props.today}
+              stars={values[id] ?? 0}
+              disabled={online.disabled}
+              hint={online.hint}
+              onStars={(stars) => onStars(item, stars)}
+              onKeep={
+                item.kind === 'trip' || item.stars === undefined
+                  ? undefined
+                  : () => onStars(item, item.stars ?? 0)
+              }
+              onNotDone={item.kind === 'trip' ? undefined : () => notDone(item)}
+              onOpen={() => {
+                touch(item);
+                setOpened(item);
+              }}
+              onEntry={() => {
+                touch(item);
+                openEntry(item);
+              }}
+            />
+          </Animated.View>
+        </List>
+        {opened ? (
+          <RatingCommentSheet
+            title={opened.title}
+            detail={recapDetail(opened, props.today)}
+            stars={values[rowId(opened)]}
+            onSave={(stars, comment) => saveOpened(opened, stars, comment)}
+            onClose={() => setOpened(undefined)}
+            onOpenEntry={() => {
+              // Spec 0114, REQ-008 (V-29): the entry's window grows out of this one.
+              if (opened.kind !== 'trip') handOverWindow();
+              setOpened(undefined);
+              openEntry(opened);
+            }}
+            testID="recap-sheet"
           />
-        </Animated.View>
-      </List>
-      {opened ? (
-        <RatingCommentSheet
-          title={opened.title}
-          detail={recapDetail(opened, props.today)}
-          stars={values[rowId(opened)]}
-          onSave={(stars, comment) => saveOpened(opened, stars, comment)}
-          onClose={() => setOpened(undefined)}
-          testID="recap-sheet"
-        />
-      ) : null}
-    </Section>
+        ) : null}
+      </Section>
+      {entryWindow}
+    </>
   );
 }
 
@@ -319,6 +378,8 @@ function RecapRow(props: {
   onKeep?: () => void;
   onNotDone?: () => void;
   onOpen: () => void;
+  /** "Eintrag öffnen" top right (spec 0106, REQ-001). */
+  onEntry: () => void;
 }) {
   const { item } = props;
   const theme = useTheme();
@@ -337,93 +398,108 @@ function RecapRow(props: {
   return (
     // Vorschau-Feedback 07.12.: the whole card opens the window; the stars, "Passt so" and "Nicht
     // gemacht" keep their own taps. The name stays the button for keyboard and screen reader.
-    <Pressable
-      accessible={false}
-      onPress={props.onOpen}
-      testID={`recap-${id}-card`}
-      style={(state) => [
-        { borderRadius: theme.shape.radius.control },
-        hover((state as { hovered?: boolean }).hovered)
-          ? { backgroundColor: theme.colors.surfaceSunken }
-          : null,
-        { opacity: state.pressed ? 0.85 : 1 },
-      ]}
-    >
-      <ListRow
-        testID={`recap-${id}`}
-        leading={
-          <View testID={`recap-${id}-picture`}>
-            {item.kind === 'trip' ? (
-              <Photo placeholderIcon="luggage" width={56} height={56} />
-            ) : (
-              <EntryPicture entry={item.entry} width={56} height={56} />
-            )}
-          </View>
-        }
-        title={
-          <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-open`}>
-            <Text variant="rowTitle" numberOfLines={2}>
-              {item.title}
-            </Text>
-          </OpenArea>
-        }
-        subtitle={
-          <View style={{ gap: 6, marginTop: 4 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Badge label={badge.label} icon={badge.icon} testID={`recap-${id}-kind`} />
-              <Text variant="caption" color="muted" numberOfLines={1} testID={`recap-${id}-day`}>
-                {day}
-              </Text>
+    <View>
+      <Pressable
+        accessible={false}
+        onPress={props.onOpen}
+        testID={`recap-${id}-card`}
+        style={(state) => [
+          { borderRadius: theme.shape.radius.control },
+          hover((state as { hovered?: boolean }).hovered)
+            ? { backgroundColor: theme.colors.surfaceSunken }
+            : null,
+          { opacity: state.pressed ? 0.85 : 1 },
+        ]}
+      >
+        <ListRow
+          testID={`recap-${id}`}
+          leading={
+            <View testID={`recap-${id}-picture`}>
+              {item.kind === 'trip' ? (
+                <Photo placeholderIcon="luggage" width={56} height={56} />
+              ) : (
+                <EntryPicture entry={item.entry} width={56} height={56} />
+              )}
             </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                columnGap: 8,
-              }}
-            >
-              <Stars
-                value={props.stars}
-                onChange={props.onStars}
-                disabled={props.disabled}
-                hint={props.hint}
-                label={`Deine Bewertung für ${item.title}`}
-                size={STAR_SIZE}
-                testID={`recap-${id}-stars`}
-              />
-              {earlier && props.onKeep ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text variant="caption" color="muted" testID={`recap-${id}-earlier`}>
-                    {earlier}
-                  </Text>
+          }
+          title={
+            // Room on the right for "Eintrag öffnen" over the card's corner.
+            <View style={{ paddingRight: ENTRY_ROOM }}>
+              <OpenArea label={openLabel} onPress={props.onOpen} testID={`recap-${id}-open`}>
+                <Text variant="rowTitle" numberOfLines={2}>
+                  {item.title}
+                </Text>
+              </OpenArea>
+            </View>
+          }
+          subtitle={
+            <View style={{ gap: 6, marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Badge label={badge.label} icon={badge.icon} testID={`recap-${id}-kind`} />
+                <Text variant="caption" color="muted" numberOfLines={1} testID={`recap-${id}-day`}>
+                  {day}
+                </Text>
+              </View>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  columnGap: 8,
+                }}
+              >
+                <Stars
+                  value={props.stars}
+                  onChange={props.onStars}
+                  disabled={props.disabled}
+                  hint={props.hint}
+                  label={`Deine Bewertung für ${item.title}`}
+                  size={STAR_SIZE}
+                  testID={`recap-${id}-stars`}
+                />
+                {earlier && props.onKeep ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text variant="caption" color="muted" testID={`recap-${id}-earlier`}>
+                      {earlier}
+                    </Text>
+                    <Button
+                      label="Passt so"
+                      variant="link"
+                      size="sm"
+                      disabled={props.disabled}
+                      hint={props.hint}
+                      onPress={props.onKeep}
+                      testID={`recap-${id}-keep`}
+                    />
+                  </View>
+                ) : null}
+                {props.onNotDone ? (
                   <Button
-                    label="Passt so"
+                    label="Nicht gemacht"
                     variant="link"
                     size="sm"
                     disabled={props.disabled}
                     hint={props.hint}
-                    onPress={props.onKeep}
-                    testID={`recap-${id}-keep`}
+                    onPress={props.onNotDone}
+                    testID={`recap-${id}-not-done`}
                   />
-                </View>
-              ) : null}
-              {props.onNotDone ? (
-                <Button
-                  label="Nicht gemacht"
-                  variant="link"
-                  size="sm"
-                  disabled={props.disabled}
-                  hint={props.hint}
-                  onPress={props.onNotDone}
-                  testID={`recap-${id}-not-done`}
-                />
-              ) : null}
+                ) : null}
+              </View>
             </View>
-          </View>
-        }
-      />
-    </Pressable>
+          }
+        />
+      </Pressable>
+      {/* Spec 0106, REQ-001: never inside the card's press area (no button in a button), as on
+          the cards of "Heute geplant". */}
+      <View style={{ position: 'absolute', top: 4, right: 4 }}>
+        <IconButton
+          icon="calendar-days"
+          label="Eintrag öffnen"
+          onPress={props.onEntry}
+          testID={`recap-${id}-entry`}
+        />
+      </View>
+    </View>
   );
 }

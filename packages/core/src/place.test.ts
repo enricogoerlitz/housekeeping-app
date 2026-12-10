@@ -328,6 +328,60 @@ describe('tabPressAction (spec 0057, REQ-002)', () => {
   });
 });
 
+describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
+  const TODAY = '2026-12-10';
+  const at = (params: Record<string, string>) => placeAfter(EMPTY_PLACE, '/kalender', params);
+
+  it('AC-021: in the calendar, away from the week of today, the tab goes to today', () => {
+    expect(tabPressAction(at({ tag: '2026-12-24' }), 'kalender', TODAY)).toEqual({
+      kind: 'today',
+    });
+    expect(tabPressAction(at({ tag: '2026-11-30' }), 'kalender', TODAY)).toEqual({
+      kind: 'today',
+    });
+  });
+
+  it('AC-022: at the period of today it scrolls to the top as before (R-18)', () => {
+    expect(tabPressAction(at({}), 'kalender', TODAY)).toEqual({ kind: 'top' });
+    expect(tabPressAction(at({ tag: '2026-12-13' }), 'kalender', TODAY)).toEqual({ kind: 'top' });
+    expect(tabPressAction(at({ ansicht: 'monat', tag: '2026-12-01' }), 'kalender', TODAY)).toEqual({
+      kind: 'top',
+    });
+  });
+
+  it('AC-023: month and year away from today go to today as well', () => {
+    expect(tabPressAction(at({ ansicht: 'monat', tag: '2027-02-01' }), 'kalender', TODAY)).toEqual({
+      kind: 'today',
+    });
+    expect(tabPressAction(at({ ansicht: 'jahr', tag: '2025-01-01' }), 'kalender', TODAY)).toEqual({
+      kind: 'today',
+    });
+  });
+
+  it('AC-024: from another section it opens the calendar where it was left, not at today', () => {
+    const overview = placeAfter(at({ tag: '2026-12-24' }), '/', {});
+    expect(tabPressAction(overview, 'kalender', TODAY)).toEqual({
+      kind: 'open',
+      href: '/kalender?tag=2026-12-24',
+    });
+  });
+
+  it('AC-024: a window open in the calendar closes first, the period stays', () => {
+    const open = at({ tag: '2026-12-24', fenster: 'neu-reise' });
+    expect(tabPressAction(open, 'kalender', TODAY)).toEqual({
+      kind: 'open',
+      href: '/kalender?tag=2026-12-24',
+    });
+  });
+
+  it('without a day given, the calendar is not asked', () => {
+    expect(tabPressAction(at({ tag: '2026-12-24' }), 'kalender')).toEqual({ kind: 'top' });
+    expect(tabPressAction(placeAfter(EMPTY_PLACE, '/erleben', {}), 'essen', TODAY)).toEqual({
+      kind: 'top',
+    });
+  });
+});
+
 describe('originBackPlan from a collection (spec 0088, REQ-008)', () => {
   const collection = placeAfter(EMPTY_PLACE, `/rezept/${LASAGNE}`, { id: LASAGNE });
 

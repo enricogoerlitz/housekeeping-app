@@ -53,14 +53,96 @@ export interface HeaderPull {
  */
 export function pageScrollOf(
   source: unknown,
-): { end: number; scrollTo: (y: number) => void } | undefined {
+): { end: number; scrollTo: (y: number, reduced: boolean) => void } | undefined {
   if (!(source instanceof Element)) return undefined;
   const page = pageScroller(source);
   if (!page) return undefined;
   return {
     end: Math.max(0, page.scrollHeight - page.clientHeight),
-    // `scroll`: React Native Web puts its own `scrollTo(y, x, animated)` on a ScrollView's node.
-    scrollTo: (y) => page.scroll({ top: y, behavior: 'smooth' }),
+    scrollTo: (y, reduced) => settlePage(page, y, reduced),
+  };
+}
+
+/** How long the page glides to where the header settles (spec 0118, REQ-004), ms. */
+const SETTLE_MS = 300;
+
+let settling: { frame: number } | undefined;
+
+function stopSettling() {
+  if (settling) cancelAnimationFrame(settling.frame);
+  settling = undefined;
+}
+
+/**
+ * The page glides to `y` (ease-out); a finger that lands stops it where it is, and with reduced
+ * motion it stands there at once (spec 0118, REQ-004). Not `scroll({ behavior: 'smooth' })`: WebKit
+ * goes on under a finger and then jumps back once it moves (R-11).
+ */
+function settlePage(page: HTMLElement, y: number, reduced: boolean) {
+  stopSettling();
+  if (reduced) {
+    page.scrollTop = y;
+    return;
+  }
+  const from = page.scrollTop;
+  let start: number | undefined;
+  const state = { frame: 0 };
+  const frame = (time: number) => {
+    start ??= time;
+    const progress = Math.min(1, (time - start) / SETTLE_MS);
+    page.scrollTop = from + (y - from) * (1 - (1 - progress) ** 3);
+    if (progress < 1 && settling === state) state.frame = requestAnimationFrame(frame);
+    else if (settling === state) settling = undefined;
+  };
+  settling = state;
+  state.frame = requestAnimationFrame(frame);
+}
+
+// Spec 0118, REQ-004 (R-11): the header settles only once no finger is on the page. The fingers
+// are counted on the whole page; the cancel that ends a press under a dragging finger
+// (`cancelPress`) is no lift.
+let fingers = 0;
+const lifts = new Set<() => void>();
+
+/** Fingers still down; a synthetic event (e.g. `new Event('touchend')`) carries no list. */
+const touching = (event: TouchEvent): number =>
+  (event.touches as TouchList | undefined)?.length ?? 0;
+
+function onFingerDown(event: TouchEvent) {
+  fingers = Math.max(1, touching(event));
+  stopSettling();
+}
+
+function onFingerUp(event: TouchEvent) {
+  if ((event as TouchEvent & { pressCancel?: boolean }).pressCancel) return;
+  fingers = touching(event);
+  if (fingers === 0) for (const lifted of [...lifts]) lifted();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('touchstart', onFingerDown, { capture: true, passive: true });
+  window.addEventListener('touchend', onFingerUp, { capture: true, passive: true });
+  window.addEventListener('touchcancel', onFingerUp, { capture: true, passive: true });
+}
+
+/**
+ * Whether a finger is on the page now.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function fingersDown(): boolean {
+  return fingers > 0;
+}
+
+/**
+ * Calls `lifted` whenever the last finger leaves the page; returns the stop.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function watchFingers(lifted: () => void): () => void {
+  lifts.add(lifted);
+  return () => {
+    lifts.delete(lifted);
   };
 }
 
@@ -74,6 +156,7 @@ function cancelPress(event: TouchEvent) {
   // touch history finds no active touch for the one it counts.
   Object.defineProperty(cancel, 'touches', { value: [] });
   Object.defineProperty(cancel, 'changedTouches', { value: event.changedTouches });
+  Object.defineProperty(cancel, 'pressCancel', { value: true });
   event.target?.dispatchEvent(cancel);
 }
 

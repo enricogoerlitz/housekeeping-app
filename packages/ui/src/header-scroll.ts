@@ -19,6 +19,14 @@ export function useHeaderScroll(
 
 export function pageScrollOf(
   _source: unknown,
-): { end: number; scrollTo: (y: number) => void } | undefined {
+): { end: number; scrollTo: (y: number, reduced: boolean) => void } | undefined {
   return undefined;
+}
+
+export function fingersDown(): boolean {
+  return false;
+}
+
+export function watchFingers(_lifted: () => void): () => void {
+  return () => undefined;
 }

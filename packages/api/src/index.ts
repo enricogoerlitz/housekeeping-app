@@ -13,6 +13,7 @@ export * from './commands-collections';
 export * from './commands-recipe-page';
 export * from './commands-plan';
 export * from './commands-shopping';
+export * from './commands-shopping-run';
 export * from './commands-chores';
 export * from './commands-restaurants';
 export * from './commands-activities';

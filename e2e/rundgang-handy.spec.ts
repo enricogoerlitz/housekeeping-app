@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { contentReady, expect, open, routeUrl, settle, test, tid } from './helpers';
+import { contentReady, expect, open, routeUrl, settle, test, tid, openFromPlan } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0029 — phone polish. Runs once in spec 0028 with the full suite; here it is only
@@ -41,7 +41,7 @@ test.describe('sheets from below (REQ-001)', () => {
     page,
   }) => {
     await open(page, '/liste');
-    await tid(page, 'list-from-plan').click();
+    await openFromPlan(page);
     const scrim = page.locator('[data-testid="pantry-check-sheet-scrim"]');
     const box = await scrim.boundingBox();
     expect(box?.y).toBe(0);
@@ -53,7 +53,7 @@ test.describe('sheets from below (REQ-001)', () => {
 
   test('AC-002: closing slides the sheet down before it is gone', async ({ page }) => {
     await open(page, '/liste');
-    await tid(page, 'list-from-plan').click();
+    await openFromPlan(page);
     await expectSheetUp(page);
     await tid(page, 'pantry-check-sheet-close').click();
     await expect(page.locator('[data-testid="pantry-check-sheet"]')).toHaveCount(0);
@@ -157,18 +157,18 @@ test.describe('store mode on the phone (review 0003, feedback 1)', () => {
 });
 
 for (const width of [375, 390, 402])
-  test(`spec 0069, AC-015: at ${width} px "⋯" of the list stands in the row of "Einkaufen" and "+ Aus Kalender …"`, async ({
+  test(`spec 0119, AC-033: at ${width} px "Einkaufen" is the round button above "Was fehlt?", "⋯" stays in the header`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 780 });
     await open(page, '/liste');
-    const middle = async (id: string) => {
-      const box = await tid(page, id).boundingBox();
-      return (box?.y ?? 0) + (box?.height ?? 0) / 2;
-    };
-    const row = await middle('start-shopping');
-    expect(Math.abs((await middle('list-from-plan')) - row)).toBeLessThan(6);
-    expect(Math.abs((await middle('list-more')) - row)).toBeLessThan(6);
+    const fab = await tid(page, 'start-shopping').boundingBox();
+    const input = await tid(page, 'smart-input').boundingBox();
+    expect((fab?.y ?? 0) + (fab?.height ?? 0)).toBeLessThanOrEqual(input?.y ?? 0);
+    expect((fab?.x ?? 0) + (fab?.width ?? 0)).toBeLessThanOrEqual(width - 8);
     const more = await tid(page, 'list-more').boundingBox();
     expect((more?.x ?? 0) + (more?.width ?? 0)).toBeLessThanOrEqual(width - 8);
+    // "Einkaufsliste" keeps its room (spec 0069, AC-015).
+    const title = tid(page, 'screen-title');
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   });

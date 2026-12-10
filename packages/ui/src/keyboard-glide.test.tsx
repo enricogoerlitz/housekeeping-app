@@ -42,7 +42,12 @@ describe('useKeyboardGlide', () => {
   beforeEach(() => {
     keyboard = CLOSED;
     layoutTop = 700;
-    animate.mockReset().mockImplementation(() => ({ cancel: vi.fn(), onfinish: null }));
+    animate.mockReset().mockImplementation(() => ({
+      cancel: vi.fn(),
+      pause: vi.fn(),
+      play: vi.fn(),
+      onfinish: null,
+    }));
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate'];
     Object.defineProperty(document.documentElement, 'clientHeight', {
       configurable: true,
@@ -143,6 +148,117 @@ describe('useKeyboardGlide', () => {
     view.rerender(<Footer />);
     expect(animate).not.toHaveBeenCalled();
     expect(view.getByTestId('footer').style.transform).toBe('');
+  });
+
+  // Spec 0117, REQ-011 (Enrico 10.12.: "die input box flimmert unten"): the keyboard of "Was
+  // fehlt?" going, the field sinks with it in one movement.
+  describe('spec 0117: the keyboard going', () => {
+    const finish = () =>
+      (animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null }).onfinish?.();
+    const glideObject = () =>
+      animate.mock.results.at(-1)?.value as { pause: ReturnType<typeof vi.fn> };
+
+    /** The footer on the list: its page gets the tab bar's room (64) back once the app renders. */
+    function onList() {
+      keyboard = OPEN;
+      layoutTop = 450;
+      const view = render(<Footer />);
+      const footer = view.getByTestId('footer');
+      footer.parentElement?.setAttribute('data-keyboard-room', '64');
+      return { view, footer };
+    }
+
+    it('AC-013: held at its start until Safari shows the new page (the second frame), then quick enough to catch the keyboard', () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16));
+      try {
+        const { footer } = onList();
+        layoutTop = 700;
+        layoutListener?.(CLOSED);
+        const glide = animate.mock.results.at(-1)?.value as {
+          pause: ReturnType<typeof vi.fn>;
+          play: ReturnType<typeof vi.fn>;
+          playState: string;
+        };
+        glide.playState = 'paused';
+        expect(glide.pause).toHaveBeenCalled();
+        expect(drawn(footer)).toBe(-250);
+        vi.advanceTimersByTime(20);
+        expect(glide.play).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(16);
+        expect(glide.play).toHaveBeenCalledTimes(1);
+        expect(lastGlide().timing).toMatchObject({ duration: 100, easing: 'ease-out' });
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('AC-013: it sinks straight to where it stands once the tab bar is back, no second movement', () => {
+      const { view, footer } = onList();
+      // The page dropped --app-height; the tab bar and its room come with the next render.
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(-250px)' },
+        { transform: 'translateY(-64px)' },
+      ]);
+      finish();
+      expect(drawn(footer)).toBe(-64);
+      animate.mockClear();
+      footer.parentElement?.removeAttribute('data-keyboard-room');
+      keyboard = CLOSED;
+      layoutTop = 636;
+      view.rerender(<Footer />);
+      expect(animate).not.toHaveBeenCalled();
+      expect(footer.style.transform).toBe('');
+    });
+
+    it('AC-013: room a field inside it gets back (the edge below the agent input) counts too, no settling after the render', () => {
+      const { footer } = onList();
+      const field = document.createElement('div');
+      field.setAttribute('data-keyboard-room', '14');
+      footer.appendChild(field);
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(-250px)' },
+        { transform: 'translateY(-78px)' },
+      ]);
+    });
+
+    it('AC-013: the tab bar back while it still sinks, it goes on in the time left, not slowly from the start', () => {
+      const { view, footer } = onList();
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      const running = animate.mock.results.at(-1)?.value as { currentTime: number };
+      running.currentTime = 50;
+      footer.parentElement?.removeAttribute('data-keyboard-room');
+      keyboard = CLOSED;
+      layoutTop = 636;
+      view.rerender(<Footer />);
+      // Drawn at 700 − 250 = 450, now 186 above its new place.
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(-186px)' },
+        { transform: 'translateY(0px)' },
+      ]);
+      expect(lastGlide().timing).toMatchObject({ duration: 50, easing: 'ease-out' });
+      expect(glideObject().pause).not.toHaveBeenCalled();
+    });
+
+    it('AC-013: with reduced motion it stands at once where the tab bar leaves it room', () => {
+      reducedMotion.value = true;
+      const { view, footer } = onList();
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      expect(animate).not.toHaveBeenCalled();
+      expect(drawn(footer)).toBe(-64);
+      footer.parentElement?.removeAttribute('data-keyboard-room');
+      keyboard = CLOSED;
+      layoutTop = 636;
+      view.rerender(<Footer />);
+      expect(footer.style.transform).toBe('');
+    });
   });
 
   it('AC-069: with reduced motion it stands where the layout puts it at once', () => {

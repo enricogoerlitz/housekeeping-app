@@ -4,6 +4,7 @@
 // exceptions happen together or not at all.
 import {
   addDays,
+  checkEntryNotes,
   planSeriesEdit,
   seriesPlanEntries,
   seriesDraftProblem,
@@ -39,11 +40,25 @@ function checkDraft(
 
 const trimmedNote = (note: string | undefined) => note?.trim() || undefined;
 
+/** The Notiz of a series as a plan entry's (spec 0119, REQ-002); throws the field's hint. */
+function cleanNotes(notes: string | undefined): string | undefined {
+  if (notes === undefined) return undefined;
+  const check = checkEntryNotes(notes);
+  if (!check.ok) throw new Error(check.error);
+  return check.value;
+}
+
 /** "Einplanen" with a rhythm: a new series (AC-006, AC-007). Throws the form's hint. */
 export function createActivitySeries(draft: SeriesDraft): Id {
   checkDraft(draft);
+  const notes = cleanNotes(draft.notes);
   return commit({ path: 'diff' }, () => {
-    const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };
+    const series: ActivitySeries = {
+      ...draft,
+      id: newId(),
+      note: trimmedNote(draft.note),
+      ...(notes === undefined ? {} : { notes }),
+    };
     updateData((data) => ({ ...data, activitySeries: [...data.activitySeries, series] }));
     return series.id;
   });
@@ -129,7 +144,7 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
 
 /** What the form of "Serie bearbeiten" may change on the Termin that becomes single. */
 export type SingleChanges = Partial<
-  Pick<MealPlanEntry, 'slotId' | 'startsAt' | 'endsAt' | 'note' | 'eaterIds' | 'guests'>
+  Pick<MealPlanEntry, 'slotId' | 'startsAt' | 'endsAt' | 'note' | 'notes' | 'eaterIds' | 'guests'>
 >;
 
 /**
@@ -157,6 +172,7 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
     seriesPlanEntries([{ ...series, endsOn: endsOld }], kept, series.startsOn, endsOld).length > 0;
   const gone = own.filter((exception) => !kept.includes(exception));
   const note = changes.note === undefined ? termin.note : changes.note.trim() || undefined;
+  const notes = changes.notes === undefined ? termin.notes : cleanNotes(changes.notes);
   const eaterIds = changes.eaterIds ?? termin.eaterIds;
   const guests = changes.guests ?? termin.guests;
   const split =
@@ -183,6 +199,7 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
         id: newId(),
         slotId,
         note,
+        notes,
         eaterIds,
         guests,
         startsAt: timed ? ('startsAt' in changes ? changes.startsAt : plain.startsAt) : undefined,
@@ -238,8 +255,12 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === id);
   if (!series) throw new Error(NO_FUTURE);
-  const clean: SeriesChanges =
-    'note' in changes ? { ...changes, note: trimmedNote(changes.note) } : changes;
+  const clean: SeriesChanges = {
+    ...changes,
+    ...('note' in changes ? { note: trimmedNote(changes.note) } : {}),
+    // Spec 0119, REQ-002: an emptied Notiz removes it.
+    ...('notes' in changes ? { notes: cleanNotes(changes.notes) } : {}),
+  };
   checkDraft({ ...series, ...clean });
   const plan = planSeriesEdit(series, data.activitySeriesExceptions, clean, today);
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
@@ -314,6 +335,8 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     ...(entry.startsAt ? { startsAt: entry.startsAt } : {}),
     ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
     note: entry.note,
+    // Spec 0119, REQ-002: the Notiz goes along with the entry.
+    ...(entry.notes ? { notes: entry.notes } : {}),
     eaterIds: entry.eaterIds,
     guests: entry.guests,
   };

@@ -12,7 +12,9 @@ name: Checks
 
 on:
   pull_request:
-    branches: [develop, main]
+    # feat/**: collect branches (skill `sammelzweig`) get the same checks; they have no branch
+    # protection, so the merging agent must wait for green.
+    branches: [develop, main, 'feat/**']
     # edited: a corrected title or a new base reruns "Konventionen".
     types: [opened, synchronize, reopened, edited]
   push:
@@ -179,9 +181,22 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Turbo's local cache across runs (10.12.2026): a package whose files, dependencies' files
+      # (transit tasks in turbo.json) and root configs did not change replays its lint, typecheck
+      # and test result instead of running again. ui and api tests take most of the time and rarely
+      # change in an app PR. A PR reads the cache of develop; GitHub never lets it write there.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
       - run: pnpm format:check
       - run: pnpm check
+      # The web build never hits (GITHUB_SHA is part of its hash); read-only keeps its 10 MB
+      # output out of the cache.
       - run: pnpm build:web
+        env:
+          TURBO_CACHE: local:r
 
   database:
     name: Datenbank (pgTAP)

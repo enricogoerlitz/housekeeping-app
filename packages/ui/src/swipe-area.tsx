@@ -23,6 +23,14 @@ export interface SwipeAreaProps {
   canSwipe?: (step: 1 | -1) => boolean;
   /** false while something else owns the finger, e.g. a drag out of the area. */
   enabled?: boolean;
+  /**
+   * Spec 0116, REQ-012 (R-07): the items beside this one, drawn next to it while a finger moves
+   * it. `page` names the item shown; after a swipe the area keeps the neighbour in place until
+   * `page` has changed, so the old item never comes back for a moment.
+   */
+  neighbours?: { page: string | number; render: (step: 1 | -1) => ReactNode };
+  /** Above the moving item and standing still with it (the day window's week strip). */
+  header?: ReactNode;
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -49,6 +57,8 @@ const PAGE_GAP = 24;
 const PAGE_BOUNDS = { min: 200, max: 320 };
 const BACK_MS = 200;
 const FADE_IN_MS = 150;
+/** A swipe whose item never changes (onSwipe did nothing) shows the item again after this. */
+const ARRIVAL_WAIT_MS = 1000;
 /** Share of the finger's way the content follows past the first or last item. */
 const EDGE_GIVE = 0.25;
 
@@ -69,14 +79,28 @@ export function SwipeArea(props: SwipeAreaProps) {
   // the next item comes in from the other side. Written straight to the element: no render per
   // move. The handlers are created once; they reach the latest props through `latest`.
   const content = useRef<HostInstance>(null);
-  const latest = useRef({ onSwipe: props.onSwipe, canSwipe: props.canSwipe, reduced });
+  const latest = useRef({
+    onSwipe: props.onSwipe,
+    canSwipe: props.canSwipe,
+    reduced,
+    paged: props.neighbours !== undefined,
+  });
   useLayoutEffect(() => {
-    latest.current = { onSwipe: props.onSwipe, canSwipe: props.canSwipe, reduced };
+    latest.current = {
+      onSwipe: props.onSwipe,
+      canSwipe: props.canSwipe,
+      reduced,
+      paged: props.neighbours !== undefined,
+    };
   });
   const motion = useRef<{ stop: () => void; commit?: () => void } | null>(null);
   // While a finger swipes, the rows inside go without their own fade-out when their item is
   // swiped away: the pages move instead (U-33, the old rows faded over the new ones).
   const [swiping, setSwiping] = useState(false);
+  // How far a neighbour stands from the item: measured when a swipe takes the finger.
+  const [span, setSpan] = useState(FALLBACK_WIDTH + PAGE_GAP);
+  // Set from the end of a paged swipe until the new item is drawn (spec 0116, REQ-012).
+  const arriving = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set from a swipe's release until the click the browser sends after it: the content followed
   // the pointer, so a mouse swipe ends on the button it started on, which would take it as a tap.
   const released = useRef(false);
@@ -158,6 +182,39 @@ export function SwipeArea(props: SwipeAreaProps) {
       finish,
     );
   };
+  // Spec 0116, REQ-012 (R-07): with its neighbours drawn beside it, the item and the neighbour
+  // glide on together at the finger's speed and the item changes only once the neighbour stands
+  // in its place. Nothing renders while they glide, so a slow redraw cannot eat their frames.
+  const turn = (step: 1 | -1, vx: number) => {
+    const from = place.current;
+    const to = -step * (width() + PAGE_GAP);
+    const arrive = () => {
+      motion.current = null;
+      if (arriving.current) clearTimeout(arriving.current);
+      arriving.current = setTimeout(shown, ARRIVAL_WAIT_MS);
+      latest.current.onSwipe(step);
+    };
+    const flight = dragAway(
+      { remaining: Math.abs(to - from), velocity: Math.abs(vx) },
+      PAGE_BOUNDS,
+    );
+    run(
+      {
+        duration: flight.duration,
+        easing: cubicBezier(flight.x1, flight.y1, 0.6, 1),
+        onFrame: (share) => paint(from + (to - from) * share),
+        onDone: arrive,
+      },
+      arrive,
+    );
+  };
+  /** The new item is drawn (or never comes): it stands in place, the neighbours go. */
+  const shown = () => {
+    if (arriving.current) clearTimeout(arriving.current);
+    arriving.current = null;
+    paint(0);
+    setSwiping(false);
+  };
   const settle = () => {
     // Swiped again while the pages still glide: the new item stands at once (spec 0034).
     const running = motion.current;
@@ -182,6 +239,7 @@ export function SwipeArea(props: SwipeAreaProps) {
       onMoveShouldSetPanResponder: (_event, gesture) => claims(gesture.dx, gesture.dy),
       onPanResponderGrant: () => {
         settle();
+        setSpan(width() + PAGE_GAP);
         setSwiping(true);
       },
       onPanResponderMove: (_event, gesture) => {
@@ -199,8 +257,9 @@ export function SwipeArea(props: SwipeAreaProps) {
           released.current = false;
         }, 0);
         const step = swipeStep(gesture.dx, gesture.vx);
-        if (step !== 0 && allowed(step)) leave(step, gesture.vx);
-        else back();
+        if (step === 0 || !allowed(step)) back();
+        else if (latest.current.paged && !latest.current.reduced) turn(step, gesture.vx);
+        else leave(step, gesture.vx);
       },
       onPanResponderTerminate: () => back(),
     });
@@ -208,9 +267,16 @@ export function SwipeArea(props: SwipeAreaProps) {
   useEffect(
     () => () => {
       motion.current?.stop();
+      if (arriving.current) clearTimeout(arriving.current);
     },
     [],
   );
+  const page = props.neighbours?.page;
+  // The new item is drawn: it takes the neighbour's place in the same frame.
+  useLayoutEffect(() => {
+    if (arriving.current) shown();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shown only reaches refs and a setter
+  }, [page]);
   useEffect(() => {
     const element = node();
     if (!element) return;
@@ -223,14 +289,45 @@ export function SwipeArea(props: SwipeAreaProps) {
     element.addEventListener('click', swallow, true);
     return () => element.removeEventListener('click', swallow, true);
   }, []);
+  const neighbours = swiping && props.neighbours ? props.neighbours : null;
   return (
     <View {...responder.panHandlers} testID={props.testID} style={[WEB_PAN_Y, WEB_CLIP_X]}>
+      {props.header}
       <View
         ref={content}
         testID={props.testID ? `${props.testID}-content` : undefined}
         style={props.style}
       >
-        <RowExitsContext.Provider value={!swiping}>{props.children}</RowExitsContext.Provider>
+        <RowExitsContext.Provider value={!swiping}>
+          {props.children}
+          {neighbours
+            ? ([-1, 1] as const)
+                .filter((step) => props.canSwipe?.(step) ?? true)
+                .map((step) => (
+                  <View
+                    key={step}
+                    ref={makeInert}
+                    aria-hidden
+                    pointerEvents="none"
+                    testID={
+                      props.testID ? `${props.testID}-${step === 1 ? 'next' : 'prev'}` : undefined
+                    }
+                    style={[
+                      props.style,
+                      {
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        transform: [{ translateX: step * span }],
+                      },
+                    ]}
+                  >
+                    {neighbours.render(step)}
+                  </View>
+                ))
+            : null}
+        </RowExitsContext.Provider>
       </View>
     </View>
   );
@@ -238,6 +335,13 @@ export function SwipeArea(props: SwipeAreaProps) {
 
 /** Until the content is laid out: about a phone's width. */
 const FALLBACK_WIDTH = 390;
+
+/** A neighbour beside the item is only a picture of it: no focus, no taps, no reader. */
+function makeInert(element: unknown) {
+  if (typeof HTMLElement !== 'undefined' && element instanceof HTMLElement) {
+    element.setAttribute('inert', '');
+  }
+}
 
 /** An inert copy of the content as it stands, laid over it, for the item leaving (U-33). */
 function stillCopy(element: HTMLElement): HTMLElement | null {

@@ -533,6 +533,25 @@ describe('pages under "Verwalten" (spec 0031, REQ-036)', () => {
   );
 });
 
+describe('the history of a chore as a page (spec 0114, REQ-007)', () => {
+  it('AC-009: reads the chore, an opened entry and its origin', () => {
+    expect(
+      readPageParams('aufgabe-verlauf', { aufgabe: LASAGNE, verlauf: LASAGNE, von: 'uebersicht' }),
+    ).toEqual({ values: { aufgabe: LASAGNE, verlauf: LASAGNE, von: 'uebersicht' }, invalid: [] });
+  });
+
+  it('drops an id that is none', () => {
+    expect(readPageParams('aufgabe-verlauf', { aufgabe: 'bad' })).toEqual({
+      values: {},
+      invalid: ['aufgabe'],
+    });
+  });
+
+  it('belongs to no section of the tab bar', () => {
+    expect(sectionOfPath('/aufgabe-verlauf')).toBe('verwalten');
+  });
+});
+
 describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
   it('AC-005: invalid parts of `zeitraum` are dropped, a list without valid parts is removed', () => {
     expect(readPageParams('reisen', { zeitraum: '2026,xyz' })).toEqual({

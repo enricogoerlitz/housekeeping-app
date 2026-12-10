@@ -69,6 +69,7 @@ test('AC-067: "+" with the cursor in the field keeps it there while the picker i
 
 test('AC-068: "+" without the cursor in the field never puts it there', async ({ page }) => {
   const input = await openAgent(page);
+  // On a touch phone a new chat opens without the cursor (spec 0121, REQ-001, AC-005).
   await expect(input).not.toBeFocused();
   const chooser = page.waitForEvent('filechooser');
   await tid(page, 'agent-attach').tap();
@@ -98,6 +99,9 @@ test('AC-070, AC-071: the ring comes when the microphone really listens and goes
     transcript: 'Zwei Rezepte mit Linsen',
   });
   const input = await openAgent(page);
+  // Without the cursor (a touch phone opens a new chat without it, spec 0121, REQ-001): its ring
+  // is the calm one.
+  await expect(input).not.toBeFocused();
   const calm = await ring(input);
   expect(calm).not.toBe(LISTENING);
   await tid(page, 'agent-input-mic').tap();

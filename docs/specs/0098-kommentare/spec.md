@@ -112,14 +112,15 @@ Haushalt oder beim Austritt des Mitglieds (Autor wird leer, Text bleibt – wie 
 
 ## Risiken
 
-| Risiko                                      | Gegenmaßnahme                                        | Test                  |
-| ------------------------------------------- | ---------------------------------------------------- | --------------------- |
-| Fremder Haushalt liest oder schreibt        | RLS über Mitgliedschaft, `apply_changes`             | pgTAP `item_comments` |
-| Mitglied ändert fremden Kommentar           | RLS update/delete nur `author_id = auth.uid()`       | pgTAP                 |
-| Autor wird gefälscht                        | Trigger setzt `author_id := auth.uid()`, kein Patch  | pgTAP                 |
-| Kommentar ohne Bewertung / fremde Bewertung | `set_visit_comment` nur auf eigene vorhandene Sterne | pgTAP `visit_ratings` |
-| Abgemeldet                                  | keine Grants für `anon`                              | pgTAP                 |
-| Steuer-/Richtungszeichen, zu lang           | Check-Constraints wie Notiz                          | pgTAP, Unit-Test      |
+| Risiko                                      | Gegenmaßnahme                                           | Test                  |
+| ------------------------------------------- | ------------------------------------------------------- | --------------------- |
+| Fremder Haushalt liest oder schreibt        | RLS über Mitgliedschaft, `apply_changes`                | pgTAP `item_comments` |
+| Mitglied ändert fremden Kommentar           | RLS update/delete nur `author_id = auth.uid()`          | pgTAP                 |
+| Kommentar Ausgetretener bleibt unlöschbar   | Spec 0109: jedes Mitglied löscht ihn (`author_id` leer) | pgTAP, Spec 0109      |
+| Autor wird gefälscht                        | Trigger setzt `author_id := auth.uid()`, kein Patch     | pgTAP                 |
+| Kommentar ohne Bewertung / fremde Bewertung | `set_visit_comment` nur auf eigene vorhandene Sterne    | pgTAP `visit_ratings` |
+| Abgemeldet                                  | keine Grants für `anon`                                 | pgTAP                 |
+| Steuer-/Richtungszeichen, zu lang           | Check-Constraints wie Notiz                             | pgTAP, Unit-Test      |
 
 ## Umsetzung
 

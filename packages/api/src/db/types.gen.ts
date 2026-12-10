@@ -268,6 +268,7 @@ export type Database = {
           household_id: string;
           id: string;
           note: string | null;
+          notes: string | null;
           recipe_id: string | null;
           reminder_at: string | null;
           reminder_day_offset: number | null;
@@ -290,6 +291,7 @@ export type Database = {
           household_id: string;
           id?: string;
           note?: string | null;
+          notes?: string | null;
           recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;
@@ -311,6 +313,7 @@ export type Database = {
           household_id?: string;
           id?: string;
           note?: string | null;
+          notes?: string | null;
           recipe_id?: string | null;
           reminder_at?: string | null;
           reminder_day_offset?: number | null;
@@ -2168,6 +2171,7 @@ export type Database = {
           created_at: string;
           household_id: string;
           id: string;
+          later_run_id: string | null;
           not_available: boolean;
           updated_at: string;
         };
@@ -2182,6 +2186,7 @@ export type Database = {
           created_at?: string;
           household_id: string;
           id?: string;
+          later_run_id?: string | null;
           not_available?: boolean;
           updated_at?: string;
         };
@@ -2195,6 +2200,7 @@ export type Database = {
           created_at?: string;
           household_id?: string;
           id?: string;
+          later_run_id?: string | null;
           not_available?: boolean;
           updated_at?: string;
         };
@@ -2217,6 +2223,43 @@ export type Database = {
             foreignKeyName: 'shopping_items_household_id_fkey';
             columns: ['household_id'];
             isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shopping_items_later_run_fkey';
+            columns: ['household_id', 'later_run_id'];
+            isOneToOne: false;
+            referencedRelation: 'shopping_runs';
+            referencedColumns: ['household_id', 'id'];
+          },
+        ];
+      };
+      shopping_runs: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shopping_runs_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: true;
             referencedRelation: 'households';
             referencedColumns: ['id'];
           },
@@ -2524,6 +2567,7 @@ export type Database = {
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
       end_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: undefined };
+      end_shopping_run: { Args: { p_household_id: string; p_run_id: string }; Returns: boolean };
       forget_ai_chat_deletions: { Args: { household_id: string; ids: string[] }; Returns: number };
       invite_member: { Args: { email: string; household_id: string }; Returns: string };
       merge_areas: { Args: { p_source_id: string; p_target_id: string }; Returns: number };
@@ -2546,6 +2590,22 @@ export type Database = {
           p_stars: number;
           p_target_id: string;
         };
+        Returns: undefined;
+      };
+      rate_occurrence_with_comment: {
+        Args: {
+          p_comment: string;
+          p_entry_id: string;
+          p_household_id: string;
+          p_kind: string;
+          p_ops: Json;
+          p_stars: number;
+          p_target_id: string;
+        };
+        Returns: undefined;
+      };
+      rate_visit_with_comment: {
+        Args: { comment: string; entry_id: string; kind: string; stars: number; target_id: string };
         Returns: undefined;
       };
       record_ai_chat_turn: {
@@ -2624,6 +2684,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      set_shopping_item_later: {
+        Args: { p_item_id: string; p_later: boolean; p_run_id: string };
+        Returns: Json;
+      };
       set_shopping_item_not_available: {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
@@ -2637,6 +2701,7 @@ export type Database = {
         Args: { entry_id: string; kind: string; stars: number; target_id: string };
         Returns: undefined;
       };
+      start_shopping_run: { Args: { p_household_id: string; p_run_id: string }; Returns: Json };
       store_search_embeddings: {
         Args: { p_household_id: string; p_items: Json; p_model: string };
         Returns: number;

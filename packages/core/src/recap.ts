@@ -36,6 +36,20 @@ export interface RecapTrip {
 
 export type RecapItem = RecapVisit | RecapTrip;
 
+/** The window "Eintrag öffnen" opens for a row of "Wie war's?" (spec 0106, REQ-001). */
+export type RecapEntryWindow =
+  | { kind: 'entry'; entryId: Id }
+  /** A Termin of a series has no plan entry of its own: the window of the Termin (spec 0041). */
+  | { kind: 'series'; seriesId: Id; on: ISODate }
+  | { kind: 'trip'; tripId: Id };
+
+export function recapEntryWindow(item: RecapItem): RecapEntryWindow {
+  if (item.kind === 'trip') return { kind: 'trip', tripId: item.trip.id };
+  const { series } = item.entry;
+  if (series) return { kind: 'series', seriesId: series.seriesId, on: series.on };
+  return { kind: 'entry', entryId: item.entry.id };
+}
+
 type Rated = Pick<Recipe, 'id' | 'ratings' | 'ratedFrom'>;
 
 interface RecapInput {

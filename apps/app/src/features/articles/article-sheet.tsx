@@ -633,6 +633,8 @@ export function ArticleSheet(
       footer={editor.actions ? editor.windowFooter : editor.footer}
       actions={editor.actions}
       step={editor.step}
+      // "Artikel 2 von 3" starts at the top (spec 0107, REQ-005).
+      contentKey={props.articleId}
       testID="article-sheet"
     >
       {/* Fresh fields for the next article: its switch does not slide over from the last one. */}

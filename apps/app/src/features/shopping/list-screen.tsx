@@ -10,6 +10,7 @@ import {
   useArticlesById,
   useRecipesById,
   useShoppingItems,
+  useShoppingRun,
   useToday,
   type DictatedItem,
 } from '@housekeeping/api';
@@ -18,6 +19,7 @@ import {
   groupItems,
   itemCount,
   listHeadline,
+  runProgress,
   summarizeItem,
   weekDates,
   type Article,
@@ -28,6 +30,7 @@ import {
   Button,
   CheckRow,
   EmptyState,
+  Fab,
   GhostRow,
   GroupLabel,
   Icon,
@@ -42,6 +45,8 @@ import {
   Text,
   toast,
   useBreakpoint,
+  useKeyboard,
+  useListDragDismiss,
   useToastAvoid,
   useTheme,
   type MenuOption,
@@ -66,6 +71,7 @@ import { CountStepper, removeAfterAsking } from './item-controls';
 import { checkOnList, ItemSheet } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
 import { PantryCheckSheet } from './pantry-check-sheet';
+import { askToEndRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 
 function PendingDot(props: { itemId: string }) {
@@ -183,10 +189,12 @@ interface Dictation {
   items: { index: number; item: DictatedItem }[];
 }
 
-type MoreAction = 'clear-done' | 'clear-list' | 'recurring';
+type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 
 /** A menu's fade-out (react-native-web's Modal: 250 ms) and the focus it hands back are over. */
 const MENU_GONE_MS = 400;
+/** The round buttons of the app (`Fab`) are this wide. */
+const FAB_SIZE = 58;
 
 export function ListScreen() {
   const items = useShoppingItems();
@@ -196,10 +204,15 @@ export function ListScreen() {
   const today = useToday();
   const online = useOnlineOnly();
   const shopper = useActiveShopper();
+  const run = useShoppingRun();
+  const keyboard = useKeyboard();
+  const theme = useTheme();
   const assistant = useAssistant();
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
   const { isPhone, isWide } = useBreakpoint();
+  // A finger moving the list puts the keyboard of "Was fehlt?" away (spec 0107, REQ-002).
+  const dragDismiss = useListDragDismiss();
   // A toast ("Milch steht auf der Liste", "3 gekauft …") stands above "Was fehlt?", not on it.
   const composer = useRef<HostInstance>(null);
   useToastAvoid(composer);
@@ -336,6 +349,17 @@ export function ListScreen() {
   };
 
   const moreOptions: MenuOption<MoreAction>[] = [
+    // Phones: "+ Aus Kalender …" has no button row any more (spec 0119, REQ-011).
+    ...(isPhone
+      ? [
+          {
+            value: 'from-plan' as const,
+            label: 'Aus Kalender …',
+            disabled: online.disabled,
+            hint: online.hint,
+          },
+        ]
+      : []),
     {
       value: 'clear-done',
       label: 'Erledigt leeren',
@@ -356,6 +380,7 @@ export function ListScreen() {
     if (action === 'recurring')
       openManageEntry({ pathname: '/dauerposten', params: { von: 'liste' } });
     else if (online.disabled) return;
+    else if (action === 'from-plan') setPantryCheck(true);
     else if (action === 'clear-done') clearDone();
     else if (items.length > 0) setConfirmClear(true);
   };
@@ -390,80 +415,126 @@ export function ListScreen() {
     />
   );
 
-  const header = (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        paddingTop: 8,
-        paddingBottom: 12,
-      }}
-    >
-      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        {/* One list per household (ADR-0012): a fixed title, nothing to switch. */}
-        <Text
-          variant={isPhone ? 'title' : 'display'}
-          heading
-          numberOfLines={1}
-          testID="screen-title"
-        >
-          Einkaufsliste
+  const headlineLine =
+    headline.dishes.length > 0 ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${headline.label}. Gerichte zeigen`}
+        onPress={() => setShowDishes(true)}
+        style={{ minHeight: 24, alignSelf: 'flex-start' }}
+        testID="list-headline-button"
+      >
+        <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
+          {`${headline.label} ›`}
         </Text>
-        {headline.dishes.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${headline.label}. Gerichte zeigen`}
-            onPress={() => setShowDishes(true)}
-            style={{ minHeight: 24, alignSelf: 'flex-start' }}
-            testID="list-headline-button"
+      </Pressable>
+    ) : (
+      <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
+        {headline.label}
+      </Text>
+    );
+
+  const header = (
+    <View style={{ gap: 6, paddingTop: 8, paddingBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          {/* One list per household (ADR-0012): a fixed title, nothing to switch. */}
+          <Text
+            variant={isPhone ? 'title' : 'display'}
+            heading
+            numberOfLines={1}
+            testID="screen-title"
           >
-            <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
-              {`${headline.label} ›`}
-            </Text>
-          </Pressable>
-        ) : (
-          <Text variant="small" color="muted" numberOfLines={2} testID="list-headline">
-            {headline.label}
+            Einkaufsliste
           </Text>
-        )}
+          {isPhone ? null : headlineLine}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {isPhone ? null : more}
+          <StartPageActions />
+        </View>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {/* On phones "⋯" goes to the end of the button row, so "Einkaufsliste" keeps its room. */}
-        {isPhone ? null : more}
-        <StartPageActions />
-      </View>
+      {/* Phones: "⋯" at the end of the line with the dishes, so "Einkaufsliste" keeps its room
+          (spec 0069, AC-015) without a button row (spec 0119, REQ-011). */}
+      {isPhone ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{headlineLine}</View>
+          <View style={{ marginVertical: -10, marginRight: -8 }}>{more}</View>
+        </View>
+      ) : null}
     </View>
   );
 
-  const actions = (
+  // The running Einkaufsgang stands on top with "Beenden" (spec 0119, REQ-010), who shops too
+  // when it is someone else (spec 0108, AC-018); without one, the hint alone as before.
+  const progress = runProgress(run, items);
+  const runLine = run ? (
+    <Notice
+      icon="shopping-basket"
+      text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
+      testID={shopper ? 'list-active-shopper' : 'list-run'}
+      action={
+        <Button
+          label="Beenden"
+          size="sm"
+          variant="link"
+          accessibilityLabel="Einkauf beenden"
+          testID="list-end-run"
+          onPress={() => askToEndRun()}
+        />
+      }
+    />
+  ) : shopper ? (
+    <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
+  ) : null;
+
+  // Phones: "Einkaufen" is the round button under the thumb, no button row (spec 0119, REQ-011).
+  const actions = isPhone ? (
+    runLine ? (
+      <View style={{ marginBottom: 6 }}>{runLine}</View>
+    ) : null
+  ) : (
     <Stack gap={10} style={{ marginBottom: 6 }}>
-      {shopper ? (
-        <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
-      ) : null}
-      {/* Spec 0069, AC-015: "⋯" stays in the row; only on very narrow phones the buttons stack. */}
-      <Row gap={6} align="flex-start">
-        <Row gap={8} wrap style={{ flex: 1 }}>
-          <Button
-            label="Einkaufen"
-            icon="shopping-basket"
-            disabled={open.length === 0}
-            testID="start-shopping"
-            onPress={() => router.push('/einkaufen')}
-          />
-          <Button
-            label="+ Aus Kalender …"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="list-from-plan"
-            onPress={() => setPantryCheck(true)}
-          />
-        </Row>
-        {isPhone ? <View style={{ marginTop: 5, marginRight: -8 }}>{more}</View> : null}
+      {runLine}
+      <Row gap={8} wrap>
+        <Button
+          label="Einkaufen"
+          icon="shopping-basket"
+          disabled={open.length === 0}
+          testID="start-shopping"
+          onPress={() => router.push('/einkaufen')}
+        />
+        <Button
+          label="+ Aus Kalender …"
+          variant="secondary"
+          disabled={online.disabled}
+          hint={online.hint}
+          testID="list-from-plan"
+          onPress={() => setPantryCheck(true)}
+        />
       </Row>
     </Stack>
   );
+
+  // Above "Was fehlt?" at the right; nothing to buy, or typing, and it is not there.
+  const fab =
+    isPhone && open.length > 0 && !keyboard.open ? (
+      <View
+        pointerEvents="box-none"
+        style={{ alignItems: 'flex-end', paddingBottom: 12, paddingRight: theme.shape.gutter }}
+      >
+        <View style={{ width: FAB_SIZE, height: FAB_SIZE }}>
+          <Fab
+            icon="shopping-basket"
+            label="Einkaufen"
+            right={0}
+            bottom={0}
+            testID="start-shopping"
+            onPress={() => router.push('/einkaufen')}
+          />
+        </View>
+      </View>
+    ) : null;
 
   const live =
     speech.status !== 'idle' ? (
@@ -535,14 +606,26 @@ export function ListScreen() {
 
   let body: ReactNode;
   if (open.length === 0 && done.length === 0 && !dictation && !live) {
-    // "Einkaufen" and "+ Aus Kalender …" stay above it; the field "Was fehlt?" is below (AC-013).
+    // The field "Was fehlt?" is below (AC-013); "+ Aus Kalender …" stands above it on wider
+    // screens, on phones here, where it is the next step (spec 0119, REQ-011).
     body = (
       <EmptyState
         icon="shopping-basket"
         title="Die Liste ist leer"
-        text="Tipp unten ein, was fehlt – oder hol dir die Zutaten mit „+ Aus Kalender …“."
+        text="Tipp unten ein, was fehlt – oder hol dir die Zutaten aus dem Kalender."
         testID="list-empty"
-      />
+      >
+        {isPhone ? (
+          <Button
+            label="Aus Kalender …"
+            variant="secondary"
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="list-from-plan"
+            onPress={() => setPantryCheck(true)}
+          />
+        ) : null}
+      </EmptyState>
     );
   } else {
     const [left, right] = balance(groups);
@@ -604,7 +687,8 @@ export function ListScreen() {
       // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
       footerFloats
       footer={
-        <View ref={composer}>
+        <View ref={composer} pointerEvents="box-none">
+          {fab}
           <SmartComposer
             inputRef={field}
             onDictate={features.ai && speech.available ? dictate : undefined}
@@ -621,8 +705,10 @@ export function ListScreen() {
         </View>
       }
     >
-      {actions}
-      <Stack gap={0}>{body}</Stack>
+      <View {...dragDismiss}>
+        {actions}
+        <Stack gap={0}>{body}</Stack>
+      </View>
       {editing ? (
         <ItemSheet
           key={editing.itemId}

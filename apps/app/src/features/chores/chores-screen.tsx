@@ -230,6 +230,7 @@ export function ChoresScreen() {
   } else if (tab === 'all') {
     body = (
       <ListDetail
+        detailKey={openChore?.id}
         list={
           <AllChores
             chores={chores}
@@ -260,6 +261,7 @@ export function ChoresScreen() {
   } else {
     body = (
       <ListDetail
+        detailKey={openEvent?.id}
         list={
           <ChoreHistory
             selectedId={openEvent?.id}
@@ -295,6 +297,8 @@ export function ChoresScreen() {
       testID="chores-screen"
       tone="haushalt"
       scroll={fills}
+      // „Anstehend“ keeps its place like „Alle“ (spec 0115, REQ-005).
+      restoreKey={tab === 'upcoming' ? 'chores-upcoming' : undefined}
       style={fills ? undefined : { flex: 1, paddingBottom: 0 }}
       header={
         <ScreenHeader

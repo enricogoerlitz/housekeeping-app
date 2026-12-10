@@ -2,8 +2,15 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TextField } from './controls';
-import { focusAfterChange, HANDOVER_MS, handOverKeyboard, openKeyboardNow } from './keyboard-proxy';
+import {
+  focusAfterChange,
+  focusOnArrival,
+  HANDOVER_MS,
+  handOverKeyboard,
+  openKeyboardNow,
+} from './keyboard-proxy';
 import { Sheet } from './overlay';
+import { pointer } from '../test/setup';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
 const userAgent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
@@ -188,5 +195,36 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     act(() => vi.advanceTimersByTime(1000));
     // Closed, nothing opens the keyboard again for a field nobody tapped.
     expect(focused()).not.toBe(screen.getByTestId('trip-note'));
+  });
+});
+
+describe('focusOnArrival (spec 0121; spec 0117, REQ-012)', () => {
+  afterEach(() => {
+    pointer.fine = false;
+  });
+
+  it('AC-001: on an iPhone the field of a page just opened stays without the cursor', () => {
+    asIPhone();
+    focusOnArrival(field);
+    expect(focused()).toBe(document.body);
+  });
+
+  it('AC-001: on an iPhone it takes no keyboard a tap held for it either', () => {
+    // No tap leading to the agent asks for one any more; one still held is not taken over mid-slide.
+    asIPhone();
+    openKeyboardNow();
+    focusOnArrival(field);
+    expect(focused()).not.toBe(field);
+  });
+
+  it('AC-005: on an Android phone (touch) the field stays without the cursor', () => {
+    focusOnArrival(field);
+    expect(focused()).toBe(document.body);
+  });
+
+  it('AC-007: with a mouse or a trackpad the field takes the cursor', () => {
+    pointer.fine = true;
+    focusOnArrival(field);
+    expect(focused()).toBe(field);
   });
 });

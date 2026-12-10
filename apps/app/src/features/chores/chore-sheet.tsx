@@ -429,11 +429,17 @@ function useChoreDetail(props: ChoreDetailProps): {
 }
 
 /** The opened chore as a window (phones, and „Anstehend“ on wide screens). */
-export function ChoreSheet(props: ChoreDetailProps) {
+export function ChoreSheet(
+  props: ChoreDetailProps & {
+    /** Hidden while a page opened from it is on top (spec 0114, REQ-007; spec 0106, REQ-002). */
+    suspended?: boolean;
+  },
+) {
   const detail = useChoreDetail(props);
   return (
     <Sheet
       visible
+      suspended={props.suspended}
       onClose={props.onClose}
       title={detail.title}
       footer={detail.footer}

@@ -24,6 +24,8 @@ import {
   type PageScrollControl,
 } from './shell';
 import { scrollShownToTop } from './scroll-top';
+import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
+import { TabPreviewContext } from './tab-preview';
 import { AreaToneContext, ThemeProvider } from './theme-context';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
@@ -545,12 +547,46 @@ describe('Screen (spec 0005, REQ-002)', () => {
     }
   });
 
+  /** A scroll area whose offset a test reads and the settling page writes (spec 0118, REQ-004). */
+  function scrollable(area: HTMLElement, height: number) {
+    let top = 0;
+    const written: number[] = [];
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: height });
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+    Object.defineProperty(area, 'offsetHeight', { configurable: true, value: 700 });
+    Object.defineProperty(area, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+        written.push(value);
+      },
+    });
+    return {
+      written,
+      scrollTo: (y: number, rest = 200) => {
+        top = y;
+        act(() => {
+          fireEvent.scroll(area);
+          vi.advanceTimersByTime(rest);
+        });
+      },
+    };
+  }
+
+  /** A finger on the page, or its lift (spec 0118, REQ-004). */
+  function finger(type: 'touchstart' | 'touchend') {
+    const event = new Event(type, { bubbles: true });
+    const point = { clientX: 100, clientY: 300 };
+    Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+    Object.defineProperty(event, 'changedTouches', { value: [point] });
+    act(() => {
+      document.body.dispatchEvent(event);
+    });
+  }
+
   it('spec 0092, AC-017: phones: scrolled down near the top, the page scrolls on until the toolbar is gone', () => {
     const probe = measurable();
-    const scrolls: { top?: number; behavior?: string }[] = [];
-    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-    const scroll0 = proto.scroll;
-    proto.scroll = (options: { top?: number; behavior?: string }) => scrolls.push(options);
     try {
       const page = () => (
         <Screen header={header} toolbar={<Text>Suche</Text>}>
@@ -560,18 +596,83 @@ describe('Screen (spec 0005, REQ-002)', () => {
       const view = render(page());
       measureChrome(120, 60);
       layout(screen.getByText('Suche'), 50);
-      const area = scrollArea(screen.getByText('Inhalt'));
-      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
-      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
       const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
       // 40 of the toolbar's 50 under the bar, 10 short of where it is gone (60 + 50).
-      scrollTo(area, 100);
+      area.scrollTo(100);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       view.rerender(page());
-      expect(scrolls).toEqual([{ top: 110, behavior: 'smooth' }]);
+      expect(area.written.at(-1)).toBe(110);
       // It never came back over the content.
       expect(toolbar.style.transform).toBe('translateY(-100px)');
     } finally {
-      proto.scroll = scroll0;
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-001: phones: the big title left partly under the bar goes under it, scrolled back up it comes out whole', () => {
+    const probe = measurable();
+    try {
+      render(
+        <Screen header={header}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      measureChrome(120, 60);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
+      area.scrollTo(25, 700);
+      expect(area.written.at(-1)).toBe(60);
+      area.scrollTo(80);
+      area.scrollTo(40, 700);
+      expect(area.written.at(-1)).toBe(0);
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-006: phones: while a finger rests on the page nothing settles; its lift does', () => {
+    const probe = measurable();
+    try {
+      render(
+        <Screen header={header}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      measureChrome(120, 60);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
+      finger('touchstart');
+      area.scrollTo(25, 1000);
+      expect(area.written).toEqual([]);
+      finger('touchend');
+      act(() => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(area.written.at(-1)).toBe(60);
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-004: phones: springing back from below the end does not bring the toolbar out', () => {
+    const probe = measurable();
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 1300);
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      // The end is at 600; the bounce goes to 680 and springs back.
+      for (const y of [300, 500, 600, 680, 640, 600]) area.scrollTo(y, 20);
+      view.rerender(page());
+      expect(toolbar.style.transform).toBe('translateY(-110px)');
+    } finally {
       probe.restore();
     }
   });
@@ -881,6 +982,31 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(screen.getByTestId('content')).toBe(before);
     view.rerender(page(swipe));
     expect(screen.getByTestId('content')).toBe(before);
+  });
+
+  it('spec 0106, REQ-004: a swipe that pages periods leaves the view tabs alone', () => {
+    const seen: { motion: unknown; ahead: number }[] = [];
+    function Tabs() {
+      seen.push({
+        motion: useContext(TabSwipeMotionContext),
+        ahead: useContext(TabArrivalContext),
+      });
+      return <Text>Woche</Text>;
+    }
+    const swipe = { index: 1, count: 3, onStep: () => undefined };
+    const { rerender } = render(
+      <Screen header={header} tabs={<Tabs />} tabSwipe={{ ...swipe, pages: true }}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    // The tabs' line neither follows the period swipe nor marks a tab for it.
+    expect(seen.at(-1)).toEqual({ motion: undefined, ahead: 0 });
+    rerender(
+      <Screen header={header} tabs={<Tabs />} tabSwipe={swipe}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    expect(seen.at(-1)?.motion).toMatchObject({ count: 3 });
   });
 
   it('spec 0056, AC-037: the page never starts lower than the header', () => {
@@ -1298,6 +1424,49 @@ describe('TabBar', () => {
     const bar = screen.getByRole('tablist');
     expect(bar.style.paddingBottom).toBe('42px');
     expect(bar.style.height).toBe('104px');
+  });
+});
+
+describe('Screen restoreKey (spec 0115, REQ-005, V-10)', () => {
+  const page = (restoreKey?: string) => (
+    <Screen header={header} restoreKey={restoreKey}>
+      <Text>Anstehend</Text>
+    </Screen>
+  );
+
+  it('AC-009: a page that scrolls itself starts where it was left under the same key', () => {
+    const first = render(page('test-anstehend'));
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 300);
+    first.unmount();
+    render(page('test-anstehend'));
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(300);
+  });
+
+  it('AC-010: without a key, or never scrolled, it starts at the top', () => {
+    const first = render(page());
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 300);
+    first.unmount();
+    const second = render(page());
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(0);
+    second.unmount();
+    render(page('test-never'));
+    expect(scrollArea(screen.getByText('Anstehend')).scrollTop).toBe(0);
+  });
+
+  it('AC-009: beside a swipe the page stands at its place and tells the swipe where it starts', () => {
+    const first = render(page('test-beside'));
+    scrollTo(scrollArea(screen.getByText('Anstehend')), 240);
+    first.unmount();
+    const onStart = vi.fn();
+    render(
+      <TabPreviewContext.Provider value={{ top: 0, inset: 100, onStart }}>
+        {page('test-beside')}
+      </TabPreviewContext.Provider>,
+    );
+    let scroller: HTMLElement | null = screen.getByText('Anstehend');
+    while (scroller && scroller.scrollTop === 0) scroller = scroller.parentElement;
+    expect(scroller?.scrollTop).toBe(240);
+    expect(onStart).toHaveBeenCalledWith(240);
   });
 });
 

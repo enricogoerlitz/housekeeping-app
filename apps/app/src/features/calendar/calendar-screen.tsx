@@ -47,10 +47,11 @@ import {
   useFinePointer,
   useTheme,
 } from '@housekeeping/ui';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type HostInstance } from 'react-native';
 
+import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { TripSheet } from '@/features/trips/trip-sheet';
 import { TripWindowHost, useTripWindow } from '@/features/trips/trip-window';
@@ -63,7 +64,7 @@ import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
 import { useHideAssistantButton } from '@/lib/assistant';
-import { PagePreview, usePageParams } from '@/lib/url-state';
+import { PagePreview, useCalendarTabToday, usePageParams } from '@/lib/url-state';
 
 import { EntryLine } from './calendar-parts';
 import { useCalendarData } from './calendar-data';
@@ -76,12 +77,15 @@ import {
 } from './calendar-drag';
 import { useFillHeight } from './calendar-fill';
 import { DayPanel } from './day-panel';
-import { MonthView } from './month-view';
+import { MonthView, WeekdayHeads } from './month-view';
 import { useEntryTitle, useMoveEntry } from './move-entry';
 import { PlannedLaterStrip } from './planned-later-strip';
 import { WeekMenuLine, WeekMenuSheet } from './week-menu';
 import { WeekView } from './week-view';
 import { YearView } from './year-view';
+
+/** Takes its room, shows nothing. */
+const HIDDEN = { opacity: 0 } as const;
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: 'week', label: 'Woche' },
@@ -99,6 +103,23 @@ function defaultSelected(monthStart: ISODate, today: ISODate): ISODate {
 }
 
 /**
+ * What depends on the calendar being the page on top, apart from the screen (spec 0114, REQ-011,
+ * V-26): read in the whole screen, coming back with Safari's Back re-rendered every day of the
+ * grid before the page left could move.
+ */
+function WhileFocused(props: { children: (focused: boolean) => ReactNode }) {
+  return props.children(useIsFocused());
+}
+
+function FocusedHooks(props: { hideAssistant: boolean; toToday: () => void; focused: boolean }) {
+  // The floating assistant button would cover the lower part of the day window.
+  useHideAssistantButton(props.hideAssistant);
+  // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
+  useCalendarTabToday(props.toToday, props.focused);
+  return null;
+}
+
+/**
  * "Kalender" (spec 0010): week, month and year with ‹ › and "Heute", ▲ Aktivitäten and ⊔ Auf die
  * Einkaufsliste; the household row always shows (spec 0054, REQ-004). View, chosen day (which gives the period), the day window, the entry window
  * and the windows "Reise eintragen" and "Auf die Einkaufsliste" stand in the address (spec 0019,
@@ -108,14 +129,13 @@ function defaultSelected(monthStart: ISODate, today: ISODate): ISODate {
  */
 export function CalendarScreen() {
   const data = useCalendarData();
-  const router = useRouter();
   const tripWindow = useTripWindow('kalender');
   const finePointer = useFinePointer();
   const online = useOnlineOnly();
   const theme = useTheme();
   const { isPhone, isWide, bp, width } = useBreakpoint();
-  const focused = useIsFocused();
   const picks = useSelectionItems();
+  const showChoreEntries = useShowChoreEntries();
   const { today } = data;
   // From 1100 px the calendar fills the window's height (spec 0021, REQ-001).
   const {
@@ -162,7 +182,6 @@ export function CalendarScreen() {
   }, [panelDay]);
   // The floating assistant button would cover the lower part of the day window.
   const dayWindowBelow = selected !== undefined && panelPlacement(width) === 'bottom';
-  useHideAssistantButton(dayWindowBelow && focused);
   // The add window keeps its target here until spec 0021 gives it times instead of slots.
   const [adding, setAdding] = useState<AddTarget | undefined>();
   // "Was kochen wir?" (spec 0063): the Wochenkarte, and what it just planned in which week.
@@ -416,14 +435,21 @@ export function CalendarScreen() {
             {prev}
             <View style={{ flex: 1, minWidth: 0, height: 44, justifyContent: 'center' }}>
               {phoneLabel.today ? (
-                <Text
-                  variant="smallStrong"
-                  testID="calendar-title"
-                  numberOfLines={1}
-                  style={{ textAlign: 'center' }}
-                >
-                  {phoneLabel.label}
-                </Text>
+                // The line of "Heute ›" keeps its room, so the title stays at its height when it
+                // comes or goes with a swipe (spec 0115, REQ-004).
+                <View style={{ alignItems: 'center' }}>
+                  <Text
+                    variant="smallStrong"
+                    testID="calendar-title"
+                    numberOfLines={1}
+                    style={{ textAlign: 'center' }}
+                  >
+                    {phoneLabel.label}
+                  </Text>
+                  <View aria-hidden importantForAccessibility="no-hide-descendants" style={HIDDEN}>
+                    <Text variant="caption">Heute ›</Text>
+                  </View>
+                </View>
               ) : (
                 <Pressable
                   testID="week-today"
@@ -526,21 +552,26 @@ export function CalendarScreen() {
   const parkedCellWidth =
     parkedWidth > 0 ? (parkedWidth - (parkedColumns - 1) * PARKED_GAP) / parkedColumns : undefined;
 
+  const laterStripOnly = (
+    <PlannedLaterStrip
+      data={data}
+      entries={later}
+      expanded={laterOpen}
+      onToggle={() => setLaterOpen(!laterOpen)}
+      onOpenEntry={setOpenEntry}
+    />
+  );
   const laterStrip = (
     <View onLayout={(event) => measureBelow(event.nativeEvent.layout.height)}>
-      <PlannedLaterStrip
-        data={data}
-        entries={later}
-        expanded={laterOpen}
-        onToggle={() => setLaterOpen(!laterOpen)}
-        onOpenEntry={setOpenEntry}
-      />
+      {laterStripOnly}
     </View>
   );
 
   // The grid of the period starting at `from`: the shown one, or its neighbour drawn beside it
   // during a swipe (spec 0034, REQ-013), which marks no chosen day and registers no day cell.
   const noDayCell = () => undefined;
+  // Phones: the month's row of weekdays stands over the swiping grid, not in it.
+  const weekdaysAbove = view === 'month' && isPhone && !isWide;
   const grid = (from: ISODate, shown: boolean): ReactNode => {
     if (view === 'week')
       return (
@@ -569,6 +600,7 @@ export function CalendarScreen() {
           registerDay={shown ? registerDay : noDayCell}
           wide={isWide}
           longWeekdays={bp === 'desktop'}
+          weekdays={!weekdaysAbove}
           height={gridHeight}
           onAdd={onAdd}
           onOpenEntry={setOpenEntry}
@@ -590,7 +622,8 @@ export function CalendarScreen() {
         }}
         onOpenStripe={openStripe}
         gridSwipe={shown ? periodSwipe : undefined}
-        belowGrid={shown ? laterStrip : undefined}
+        // Also in the neighbouring year beside a swipe, which shows as it will (spec 0115, REQ-003).
+        belowGrid={shown ? laterStrip : laterStripOnly}
         height={gridHeight}
         fillsWindow={bp === 'desktop'}
         scrollMonth={shown ? day : from}
@@ -599,45 +632,38 @@ export function CalendarScreen() {
       />
     );
   };
-  // Phones: a swipe in the grid pages like ‹ ›, with the neighbouring period beside the grid
-  // while the finger moves it (spec 0034, REQ-013).
-  const periodSwipe: TabSwipe | undefined = isPhone
-    ? {
-        ...tabSwipe(
-          [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
-          start,
-          (next) => {
-            setSwiped(next);
-            show(view, next);
-          },
-          (next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>,
-        ),
-        onCommit: (step) =>
-          arrival.set(
-            `${view}|${start}`,
-            step === 0 ? undefined : `${view}|${shiftPeriod(view, start, step)}`,
-          ),
-      }
-    : undefined;
-  const viewSwipe: TabSwipe = {
-    ...tabSwipe(VIEWS, view, changeView, (next) => (
-      <PagePreview
-        page="kalender"
-        params={periodParams(next, switchView(view, next, start, today, selected), day)}
-      >
-        <CalendarScreen />
-      </PagePreview>
-    )),
-    onCommit: (step) => {
-      const next = VIEWS[VIEWS.findIndex((option) => option.value === view) + step]?.value;
+  // Phones: a swipe pages like ‹ ›, with the neighbouring period beside it while the finger
+  // moves it (spec 0034, REQ-013): in the grid the grid beside the grid; anywhere else the whole
+  // calendar of that period beside the page (spec 0106, REQ-004). The view changes only by tabs.
+  const periodSwipeWith = (preview: (next: ISODate) => ReactNode): TabSwipe => ({
+    ...tabSwipe(
+      [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
+      start,
+      (next) => {
+        setSwiped(next);
+        show(view, next);
+      },
+      preview,
+    ),
+    onCommit: (step) =>
       arrival.set(
         `${view}|${start}`,
-        step === 0 || !next
-          ? undefined
-          : `${next}|${switchView(view, next, start, today, selected)}`,
-      );
-    },
-  };
+        step === 0 ? undefined : `${view}|${shiftPeriod(view, start, step)}`,
+      ),
+  });
+  const periodSwipe: TabSwipe | undefined = isPhone
+    ? periodSwipeWith((next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>)
+    : undefined;
+  const pageSwipe: TabSwipe | undefined = isPhone
+    ? {
+        ...periodSwipeWith((next) => (
+          <PagePreview page="kalender" params={periodParams(view, next, day)}>
+            <CalendarScreen />
+          </PagePreview>
+        )),
+        pages: true,
+      }
+    : undefined;
 
   return (
     <DragProvider
@@ -684,11 +710,10 @@ export function CalendarScreen() {
               </GlideHeight>
             </View>
           }
-          // Phones: a swipe outside the grid changes the view Woche ↔ Monat ↔ Jahr like the tabs;
-          // in the grid it pages (CalendarSwipe takes it first; spec 0034, REQ-006).
-          // The neighbour view stands beside the content while the finger moves it (spec 0034,
-          // REQ-007): the calendar as that view would show it, without windows.
-          tabSwipe={viewSwipe}
+          // Phones: a swipe outside the grid pages too (spec 0106, REQ-004, in place of the view
+          // change of spec 0034, REQ-006); the grid takes its own swipe first. Beside the content
+          // the calendar as the next period would show it, without windows (spec 0034, REQ-007).
+          tabSwipe={pageSwipe}
           aside={
             <DayPanel
               data={data}
@@ -709,11 +734,19 @@ export function CalendarScreen() {
           }
         >
           <View ref={(node) => markFill(node)} onLayout={onFillLayout} />
-          {/* In the year only the months page (inside YearView); "Vorgemerkt" and "Reisen" below
-              them change the view like the room under month and week (spec 0034, REQ-006). */}
-          <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
-            {grid(start, true)}
-          </PeriodSwipe>
+          {/* In the year only the months swipe with the grid beside them (inside YearView);
+              "Vorgemerkt" and "Reisen" below them page with the whole calendar (spec 0106). */}
+          {weekdaysAbove ? (
+            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid.
+            <View>
+              <WeekdayHeads />
+              <PeriodSwipe swipe={periodSwipe}>{grid(start, true)}</PeriodSwipe>
+            </View>
+          ) : (
+            <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
+              {grid(start, true)}
+            </PeriodSwipe>
+          )}
           {view === 'month' ? laterStrip : null}
           {view === 'week' ? (
             <ParkedTarget>
@@ -774,47 +807,58 @@ export function CalendarScreen() {
               onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
             />
           ) : null}
-          {/* A window stays in the address while a page opened from it is on top (AC-016). */}
-          {openEntry && focused ? (
-            <EntrySheet
-              key={openEntry.id}
-              entryId={openEntry.id}
-              moveFirst={moveFirst}
-              weekDates={weekDates(openEntry.date ?? start)}
-              onClose={() => setOpenEntry(undefined)}
-            />
-          ) : null}
-          {params.serie && params.termin && focused ? (
-            <SeriesOccurrenceSheet
-              key={`${params.serie}:${params.termin}`}
-              seriesId={params.serie}
-              on={params.termin}
-              onClose={closeOccurrence}
-            />
-          ) : null}
-          {openChore && focused ? (
-            <ChoreSheet
-              key={openChore.id}
-              chore={openChore}
-              onClose={() => setOpenChore(undefined)}
-              // „Alle Einträge ›“: the history of „Haushalt“ filtered by the chore (spec 0026, AC-025).
-              onShowEntries={() =>
-                router.navigate({
-                  pathname: '/haushalt',
-                  params: { ansicht: 'verlauf', 'nur-aufgabe': openChore.id },
-                })
-              }
-            />
-          ) : null}
-          {pantryCheck && focused ? (
-            <PantryCheckSheet weekDates={shownWeek} onClose={closeWindow} />
-          ) : null}
-          {newTripWindow && focused ? (
-            <TripSheet
-              initialRange={params.tag ? { from: params.tag, to: params.tag } : undefined}
-              onClose={closeWindow}
-            />
-          ) : null}
+          <WhileFocused>
+            {(focused) => (
+              <>
+                <FocusedHooks
+                  hideAssistant={dayWindowBelow && focused}
+                  toToday={toToday}
+                  focused={focused}
+                />
+                {/* A window stays in the address while a page opened from it is on top (AC-016); it
+              stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
+              REQ-002). */}
+                {openEntry ? (
+                  <EntrySheet
+                    key={openEntry.id}
+                    entryId={openEntry.id}
+                    moveFirst={moveFirst}
+                    weekDates={weekDates(openEntry.date ?? start)}
+                    onClose={() => setOpenEntry(undefined)}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {params.serie && params.termin ? (
+                  <SeriesOccurrenceSheet
+                    key={`${params.serie}:${params.termin}`}
+                    seriesId={params.serie}
+                    on={params.termin}
+                    onClose={closeOccurrence}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {openChore ? (
+                  <ChoreSheet
+                    key={openChore.id}
+                    chore={openChore}
+                    onClose={() => setOpenChore(undefined)}
+                    // Spec 0114, REQ-007 (V-09): the chore's history as a page over the calendar.
+                    onShowEntries={() => showChoreEntries(openChore.id)}
+                    suspended={!focused}
+                  />
+                ) : null}
+                {pantryCheck && focused ? (
+                  <PantryCheckSheet weekDates={shownWeek} onClose={closeWindow} />
+                ) : null}
+                {newTripWindow && focused ? (
+                  <TripSheet
+                    initialRange={params.tag ? { from: params.tag, to: params.tag } : undefined}
+                    onClose={closeWindow}
+                  />
+                ) : null}
+              </>
+            )}
+          </WhileFocused>
           {trip?.phase === 'sheet' && range ? (
             <TripSheet
               initialRange={range}

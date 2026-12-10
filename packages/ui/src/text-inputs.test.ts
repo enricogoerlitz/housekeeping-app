@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 // app has to be a `TextField`: no raw `TextInput`, `<input>` or `<textarea>` anywhere else.
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const ROOTS = ['packages/ui/src', 'apps/app/src'];
+// apps/app/src is checked by apps/app/scripts/text-inputs.test.mjs (own package, own CI cache).
+const ROOTS = ['packages/ui/src'];
 
 function sources(dir: string): string[] {
   return readdirSync(path.join(repo, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -20,7 +21,7 @@ function sources(dir: string): string[] {
 }
 
 describe('text inputs (spec 0033, REQ-005)', () => {
-  it('AC-014: every text field of the app is a TextField', () => {
+  it('AC-014: every text field of the design system is a TextField', () => {
     const raw = ROOTS.flatMap(sources).filter((file) =>
       /<TextInput\b|<input\b|<textarea\b|createElement\(['"](input|textarea)['"]\)/.test(
         readFileSync(path.join(repo, file), 'utf8'),

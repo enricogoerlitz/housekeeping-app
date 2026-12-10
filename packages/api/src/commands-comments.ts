@@ -3,6 +3,7 @@
 // item_comments (apply_changes; the server sets the author, only she changes or deletes them).
 import {
   canChangeComment,
+  canDeleteComment,
   checkComment,
   ITEM_COMMENT_MAX,
   VISIT_COMMENT_MAX,
@@ -90,9 +91,14 @@ export function updateItemComment(id: Id, text: string): void {
   );
 }
 
-/** "Löschen" of an own comment (AC-010), after the question in the app. */
+/**
+ * "Löschen" of an own comment (AC-010) or one of a member who left (spec 0109, AC-001), after the
+ * question in the app.
+ */
 export function deleteItemComment(id: Id): void {
-  ownComment(id);
+  const comment = getData().itemComments.find((candidate) => candidate.id === id);
+  if (!comment) throw new Error(GONE);
+  if (!canDeleteComment(comment, getState().currentMemberId)) throw new Error(NOT_YOURS);
   commit({ path: 'diff', maxDeletes: { item_comments: 1 } }, () =>
     updateData((data) => ({
       ...data,

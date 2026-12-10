@@ -12,6 +12,11 @@ export interface ListDetailProps {
   list: ReactNode;
   /** What is chosen in the list; undefined shows the placeholder. */
   detail?: ReactNode;
+  /**
+   * Which entry the detail shows, e.g. its id (spec 0107, REQ-005): another one starts at the top
+   * of the column, the same one changing keeps its place.
+   */
+  detailKey?: string;
   /** Placeholder while nothing is chosen, e.g. "Wähl eine Aufgabe aus". */
   placeholder: { icon: IconName; title: string; text?: string };
   /** Widest list column in points; it takes 40 % of the width below that. Default 400. */
@@ -37,6 +42,8 @@ export function ListDetail(props: ListDetailProps) {
         {props.list}
       </View>
       <ScrollView
+        // Another entry builds a new column, so it starts at the top (spec 0107, REQ-005).
+        key={props.detailKey}
         testID={id('detail')}
         style={{ flex: 1, minWidth: 0 }}
         contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}

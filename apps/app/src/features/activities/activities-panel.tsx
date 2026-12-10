@@ -511,6 +511,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     >
       {split ? (
         <ListDetail
+          detailKey={selectedId}
           list={
             <ScrollColumn>
               {offlineHint}

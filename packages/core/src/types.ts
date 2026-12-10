@@ -391,6 +391,8 @@ export interface ActivitySeries {
   endsAt?: TimeOfDay;
   /** "Zusatz", like on a plan entry. */
   note?: string;
+  /** "Notiz" (Markdown) of every Termin, like on a plan entry (spec 0119, REQ-002). */
+  notes?: string;
   /** "Wer ist dabei?" (REQ-005). */
   eaterIds: Id[];
   guests: number;
@@ -446,9 +448,22 @@ export interface ShoppingItem {
   notAvailable?: boolean;
   /** Checked on "Liste", not in store mode (spec 0025, REQ-006): no "kauft gerade ein". */
   checkedOnList?: boolean;
+  /** "Ein andermal" in this Einkaufsgang (spec 0108; shopping_items.later_run_id). */
+  laterRunId?: Id;
   /** Changed offline and not yet confirmed by the server (shown as a small dot). */
   pendingSync?: boolean;
   createdAt: string;
+}
+
+/**
+ * The Einkaufsgang ("ShoppingRun", glossary) of the household (spec 0108): one at a time, shared by
+ * every member and device, from opening "Einkaufen" until "Fertig". Its items are not stored: an
+ * item counts while open or once checked since `startedAt` (core `inShoppingRun`).
+ */
+export interface ShoppingRun {
+  id: Id;
+  /** shopping_runs.created_at; on this device until the server answered, the device's time. */
+  startedAt: string;
 }
 
 /** The rhythm of a Dauerposten (spec 0060, Decision 4): the series rules without "jährlich". */

@@ -25,10 +25,12 @@ import {
   ComposerBar,
   READING_WIDTH,
   focusAfterChange,
+  focusOnArrival,
   glassStyle,
   IconButton,
   LoadingLines,
   Menu,
+  openKeyboardNow,
   useChatScroll,
   useDropAndPaste,
   useFinePointer,
@@ -52,7 +54,7 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { View, type HostInstance, type TextInput } from 'react-native';
 
 import { FAB_RIGHT_WIDE, FAB_SIZE, SelectionFab } from '@/features/selection/selection-fab';
@@ -476,11 +478,28 @@ function AgentPage(props: { chatId: Id | undefined }) {
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  // Spec 0107, REQ-003: "Neuer Chat" puts the cursor into the field within the tap, so iOS opens
+  // the keyboard too.
+  const startNewChat = () => focusAfterChange(newChat, () => input.current);
   const openChat = (chatId: Id) => {
     address.replace({ chat: chatId });
     if (chatId !== chat.chatId) setBadges(undefined);
   };
   const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
+  // Spec 0117, REQ-012: whenever the page opens with a new, empty chat (tab, menu, link, back),
+  // the field takes the cursor – with a mouse or a trackpad only (spec 0121, `focusOnArrival`).
+  // Not when a chat empties while the page stays (spec 0107, REQ-003).
+  const shown = useIsFocused();
+  const fresh = !inChat && chat.load.status === 'idle' && !online.disabled;
+  const [wasShown, setWasShown] = useState(false);
+  const [arrivals, setArrivals] = useState(0);
+  if (shown !== wasShown) {
+    setWasShown(shown);
+    if (shown && fresh) setArrivals(arrivals + 1);
+  }
+  useEffect(() => {
+    if (arrivals > 0) focusOnArrival(input.current);
+  }, [arrivals]);
   // Spec 0075, AC-086/AC-087: the searches right above the field of a new chat, until one of them
   // or a topic stands in the field (nothing twice); with files the message goes to the agent.
   const startSearches =
@@ -527,7 +546,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
           <IconButton
             icon="message-square-plus"
             label="Neuer Chat"
-            onPress={newChat}
+            onPress={startNewChat}
             testID="agent-new"
           />
         ) : (
@@ -536,7 +555,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             icon="message-square-plus"
             size="sm"
             variant="secondary"
-            onPress={newChat}
+            onPress={startNewChat}
             testID="agent-new"
           />
         )
@@ -632,6 +651,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
     dragging ||
     tooLong ||
     attachError !== undefined;
+  // Spec 0069 (Gemini): on wide screens the field floats with room below it.
+  // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
+  // corners of the installed app (the safe area and its gap, `useBottomInset`).
+  const edgeBelow = isPhone ? bottom + 4 : 16;
   const composer = (
     <ComposerBar testID="agent-composer" dense floating>
       <View
@@ -639,14 +662,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
         testID="agent-composer-field"
         pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
+        // Spec 0117, REQ-011: the edge below comes back with the closed keyboard; the field sinks
+        // straight above it instead of settling once more after the render.
+        {...(keyboard.open && !keyboard.expected
+          ? ({ dataSet: { keyboardRoom: String(edgeBelow) } } as object)
+          : undefined)}
         style={{
           width: '100%',
           maxWidth: READING_WIDTH,
           alignSelf: 'center',
-          // Spec 0069 (Gemini): on wide screens the field floats with room below it.
-          // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
-          // corners of the installed app (the safe area and its gap, `useBottomInset`).
-          paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
+          paddingBottom: keyboard.open ? 0 : edgeBelow,
           gap: 8,
           opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
@@ -882,7 +907,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
             onAnswer={answerSurvey}
             onSurveyTyping={setInSurvey}
             onOpenAttachment={attachmentPreview.open}
-            onSaveAsPrompt={(message) => setPrompts({ kind: 'form', text: message })}
+            onSaveAsPrompt={(message) => {
+              // Spec 0117, REQ-001: the title takes the keyboard of this tap once the window stands.
+              openKeyboardNow();
+              setPrompts({ kind: 'form', text: message });
+            }}
             onEdit={!disabled && !occupied && !atLimit ? startEdit : undefined}
             onRetry={
               !disabled && !occupied && !atLimit
@@ -897,10 +926,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
           <SavedPromptsSheet
             start={prompts}
             onInsert={(prompt) => {
-              // AC-003, AC-004: into the field, never sent; on a computer the cursor follows.
-              setText((current) => insertSavedPrompt(current, prompt));
-              setPrompts(undefined);
-              if (finePointer) afterSheetLeaves(() => input.current?.focus());
+              // AC-003, AC-004: into the field, never sent; the cursor follows to its end. On a
+              // phone within the tap, so iOS brings the keyboard (spec 0117, REQ-004).
+              const insert = () => {
+                setText((current) => insertSavedPrompt(current, prompt));
+                setPrompts(undefined);
+              };
+              if (finePointer) {
+                insert();
+                afterSheetLeaves(() => input.current?.focus());
+              } else focusAfterChange(insert, () => input.current);
             }}
             onClose={() => setPrompts(undefined)}
           />

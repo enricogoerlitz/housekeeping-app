@@ -1,9 +1,22 @@
 import { checkComment } from '@housekeeping/core';
-import { Button, Row, Stack, TextField } from '@housekeeping/ui';
-import { useState } from 'react';
+import { Button, focusAfterChange, Row, Stack, TextField } from '@housekeeping/ui';
+import { useRef, useState, type ComponentRef, type Ref } from 'react';
+import type { TextInput } from 'react-native';
 
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+
+/**
+ * "Kommentar" shows the field and gives it the cursor within the tap (spec 0117, REQ-005): in an
+ * open window its `autoFocus` comes too late, and iOS showed the cursor without the keyboard.
+ */
+export function useOpenComment(open: () => void): {
+  input: Ref<ComponentRef<typeof TextInput>>;
+  openComment: () => void;
+} {
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  return { input, openComment: () => focusAfterChange(open, () => input.current) };
+}
 
 /**
  * A comment typed right where it belongs (spec 0098): several lines, "Abbrechen" and "Speichern".
@@ -20,6 +33,10 @@ export function CommentField(props: {
   onCancel: () => void;
   /** Saving it empty removes the comment (a visit's); otherwise "Speichern" waits for text. */
   allowEmpty?: boolean;
+  /** Every change of the text, for a window that saves it when it closes (spec 0119, REQ-003). */
+  onChangeText?: (text: string) => void;
+  /** The field, for `useOpenComment`. */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
   testID: string;
 }) {
   const online = useOnlineOnly();
@@ -45,11 +62,13 @@ export function CommentField(props: {
         onChangeText={(value) => {
           setText(value);
           setError(undefined);
+          props.onChangeText?.(value);
         }}
         multiline
         grow
         growLines={8}
         autoFocus
+        inputRef={props.inputRef}
         error={shownError}
         testID={`${props.testID}-input`}
       />

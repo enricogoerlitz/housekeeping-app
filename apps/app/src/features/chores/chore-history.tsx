@@ -101,6 +101,8 @@ export function ChoreHistory(props: {
   header?: ReactElement;
   filter: HistoryFilter;
   onFilter: (filter: HistoryFilter) => void;
+  /** The page of one chore (spec 0114, REQ-007): no filters, its own empty state. */
+  only?: { empty: ReactElement };
 }) {
   const allEvents = useChoreEvents();
   const membersById = useMembersById();
@@ -219,17 +221,19 @@ export function ChoreHistory(props: {
       keyExtractor={(item) => item.key}
       renderItem={renderItem}
       isGroupHeader={(item) => item.type === 'month'}
-      restoreKey="chore-history"
+      restoreKey={props.only ? 'chore-history-page' : 'chore-history'}
       ListHeaderComponent={
         <Stack gap={0}>
           {props.header}
-          {allEvents.length > 0 ? (
+          {allEvents.length > 0 && !props.only ? (
             <HistoryFilters filter={filter} onFilter={props.onFilter} />
           ) : null}
         </Stack>
       }
       ListEmptyComponent={
-        filtered && allEvents.length > 0 ? (
+        props.only ? (
+          props.only.empty
+        ) : filtered && allEvents.length > 0 ? (
           <EmptyState
             icon="list-filter"
             title="Keine Einträge für diese Auswahl"

@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { phoneStackOptions } from './stack-transition';
+import { StackCardRoom } from './tab-bar-copy';
 
 /**
  * The stack inside one tab (spec 0005, REQ-001): detail pages open on top of the tab's first page,
@@ -24,6 +25,10 @@ export function AreaStack() {
           ...phoneStackOptions(reducedMotion),
           cardStyle: { backgroundColor: theme.colors.bg },
         }}
+        // Spec 0118, REQ-006: the tab bar leaves with the page under "Einkaufen" and "Kochen".
+        screenLayout={({ route, children }) => (
+          <StackCardRoom route={route}>{children}</StackCardRoom>
+        )}
       />
     );
   }

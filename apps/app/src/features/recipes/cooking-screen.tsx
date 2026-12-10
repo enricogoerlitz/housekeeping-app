@@ -169,33 +169,43 @@ function Cooking(props: {
   useTimerChime(timers, now);
   const cooked = useCookedToday(recipe, variant?.id, props.servings, props.onLeave);
 
-  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
-  const stepPart = step ? (
-    <SwipeArea
-      onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
-      // Before the first and after the last step the page only gives a little (spec 0090).
-      canSwipe={(direction) => index + direction >= 0 && index + direction < steps.length}
-      testID="cook-step-swipe"
-    >
+  // One step's page; the steps beside it stand next to it while a finger moves it (spec 0116,
+  // REQ-012, R-07).
+  const stepPage = (at: number) => {
+    const shown = steps[at];
+    if (!shown) return null;
+    return (
       <Stack gap={20} style={{ maxWidth: READING_WIDTH }}>
         <Text variant="smallStrong" color="accent" testID="cook-step-index">
-          Schritt {index + 1} von {steps.length}
+          Schritt {at + 1} von {steps.length}
         </Text>
         {/* The step is reading text in the font of the controls, no heading (AC-037). */}
         <Text variant={twoColumns ? 'readingLarge' : 'reading'} selectable testID="cook-step-text">
-          {step.text}
+          {shown.text}
         </Text>
-        {step.timerMinutes ? (
+        {shown.timerMinutes ? (
           <StepTimerControl
-            stepId={step.id}
-            stepNumber={index + 1}
-            minutes={step.timerMinutes}
+            stepId={shown.id}
+            stepNumber={at + 1}
+            minutes={shown.timerMinutes}
             timers={timers}
             now={now}
             onChange={setTimers}
           />
         ) : null}
       </Stack>
+    );
+  };
+  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
+  const stepPart = step ? (
+    <SwipeArea
+      onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
+      // Before the first and after the last step the page only gives a little (spec 0090).
+      canSwipe={(direction) => index + direction >= 0 && index + direction < steps.length}
+      neighbours={{ page: index, render: (direction) => stepPage(index + direction) }}
+      testID="cook-step-swipe"
+    >
+      {stepPage(index)}
     </SwipeArea>
   ) : (
     <EmptyState

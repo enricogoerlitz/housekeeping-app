@@ -133,3 +133,32 @@ unverändert.
   verworfen.
 - Alles andere auf der Liste (Menge „Von Hand“, ✕ an einer Herkunft, Entfernen, Leeren, Zusatz)
   bleibt online.
+
+## Nachtrag 2026-12-10 — Training ohne Netz (vorgeschlagen)
+
+[ADR-0024](0024-training-ohne-netz.md) schlägt den dritten Offline-Fall vor: Trainingseinheiten in
+Sport anlegen, ändern und löschen, je Training als ganzes Dokument mit vom Gerät vergebener ID über
+dieselbe Warteschlange, die dafür „Offline-Warteschlange“ heißt. Je Training gewinnt der zuletzt
+geänderte Stand, Löschen gewinnt. Gilt erst, wenn ADR-0024 angenommen ist (mit Spec 0111).
+
+## Nachtrag 2026-12-10 — Gemeinsamer Einkaufsgang (Spec 0108)
+
+Der Einkaufsgang lebte bisher nur im Tab (Sitzungsspeicher) und endete beim Verlassen. Spec 0108
+legt ihn je Haushalt in die Datenbank (`shopping_runs`, Marke „ein andermal“ in
+`shopping_items.later_run_id`). Weil er gerade im Laden ohne Netz beginnt und endet, kommen **drei
+Laden-Aktionen** hinzu, je eine RPC:
+
+| Aktion                                        | RPC                       | Konfliktregel                                                                                                                                             |
+| --------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Einkaufsgang starten (Öffnen von „Einkaufen“) | `start_shopping_run`      | beitreten oder anlegen: die Kennung des Geräts gilt nur, wenn keiner läuft; sonst schreibt das Gerät seine wartenden Einträge auf die laufende Kennung um |
+| „Ein andermal“ / zurück                       | `set_shopping_item_later` | je Posten gesetzt oder nicht, zuletzt angekommen gewinnt; nur für den laufenden Einkaufsgang; zurück löscht nur die eigene Marke; Abhaken gewinnt         |
+| „Fertig“                                      | `end_shopping_run`        | idempotent, nur der genannte Einkaufsgang; die Marken enden mit ihm (`on delete set null`)                                                                |
+
+- Betrachtet und verworfen: der Einkaufsgang nur online (im Laden fehlt oft das Netz, Start und
+  „ein andermal“ wären dann gesperrt) und eine Liste der Posten-Kennungen am Einkaufsgang (zwei
+  Geräte würden sich gegenseitig überschreiben).
+- Das Aufräumen der Abgehakten bei „Fertig“ bleibt online (Spec 0003, Entscheidung 6).
+- Weitere Offline-Aktionen brauchen wie bisher eine Spec und einen weiteren Nachtrag.
+- Spec 0119 (10.12.2026): Beendet wird mit „Einkauf beenden“ (Einkaufsliste oben, ⋯ in
+  „Einkaufen“); „Fertig“ schließt nur und beendet bloß mit, wenn nichts mehr offen ist. Dieselbe
+  Laden-Aktion `end_shopping_run`, keine neue.

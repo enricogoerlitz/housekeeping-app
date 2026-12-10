@@ -158,6 +158,7 @@ export function PackingBagsScreen() {
         <BagsList onSelect={select} />
       ) : (
         <ListDetail
+          detailKey={selected?.id}
           list={
             <ScrollColumn>
               <BagsList selectedId={selected?.id} onSelect={select} />

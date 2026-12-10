@@ -121,6 +121,9 @@ const COLUMNS: Record<string, string[]> = {
   ],
   chores: ['id', 'title', 'next_due_on', 'last_done_on', 'next_assignee_id'],
   chore_events: ['id', 'chore_id', 'kind', 'done_on', 'done_by', 'title'],
+  // Spec 0108.
+  shopping_runs: ['id'],
+  shopping_items: ['id', 'later_run_id'],
 };
 
 /** The rows of the household, with its own ids (household, me, slots) named alike on both sides. */
@@ -417,6 +420,46 @@ describe.skipIf(!enabled)(
       expect(record.afterDelete.chore_events).toMatchObject([{ id: eventId, chore_id: null }]);
       expect(record.restored).toEqual({ ok: true });
       expect(record.afterRestore.chore_events).toMatchObject([{ id: eventId, chore_id: choreId }]);
+    });
+
+    it('spec 0108: start joins the running gang, "ein andermal" per item, "Fertig" clears the marks', async () => {
+      const articleId = crypto.randomUUID();
+      const itemId = crypto.randomUUID();
+      const first = crypto.randomUUID();
+      const second = crypto.randomUUID();
+      const record = await sameOnBoth(async (side) => {
+        const h = side.householdId;
+        await side.me.applyChanges(h, [
+          insert('articles', { id: articleId, household_id: h, name: 'Milch', name_key: 'milch' }),
+          insert('shopping_items', { id: itemId, household_id: h, article_id: articleId }),
+        ]);
+        const runId = (call: Promise<{ run_id: string }>) =>
+          outcome(call.then((answer) => answer.run_id));
+        return {
+          strangerStart: await outcome(side.stranger.startShoppingRun(h, first)),
+          started: await runId(side.me.startShoppingRun(h, first)),
+          joined: await runId(side.me.startShoppingRun(h, second)),
+          strangerLater: await outcome(side.stranger.setItemLater(itemId, first, true)),
+          otherGang: await outcome(side.me.setItemLater(itemId, second, true)),
+          later: await outcome(side.me.setItemLater(itemId, first, true)),
+          backOther: await outcome(side.me.setItemLater(itemId, second, false)),
+          running: await rowsOf(side),
+          strangerEnd: await outcome(side.stranger.endShoppingRun(h, first)),
+          ended: await outcome(side.me.endShoppingRun(h, first)),
+          again: await outcome(side.me.endShoppingRun(h, first)),
+          afterEnd: await rowsOf(side),
+        };
+      });
+      expect(record.strangerStart).toEqual({ error: 'not_member' });
+      expect(record.joined).toEqual({ ok: first });
+      expect(record.strangerLater).toEqual({ ok: null });
+      expect(record.otherGang).toEqual({ ok: null });
+      expect(record.later).toEqual({ ok: { item_id: itemId, later_run_id: first } });
+      expect(record.running.shopping_items).toEqual([{ id: itemId, later_run_id: first }]);
+      expect(record.ended).toEqual({ ok: true });
+      expect(record.again).toEqual({ ok: false });
+      expect(record.afterEnd.shopping_runs).toEqual([]);
+      expect(record.afterEnd.shopping_items).toEqual([{ id: itemId, later_run_id: null }]);
     });
   },
 );

@@ -6,7 +6,6 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import {
   Modal,
@@ -47,6 +46,7 @@ import { keyboardLeaving, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import { handOverKeyboard, holdHandOver } from './keyboard-proxy';
 import { pageRestoring } from './page-exit';
+import { underPage } from './under-page';
 import { glideClamped } from './clamp-glide';
 import { lockPageScroll } from './page-scroll-lock';
 import { scrollableNode } from './scroll-top';
@@ -65,6 +65,7 @@ import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
 import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
 import { isUnfolding } from './unfold';
 import { useTitleFit } from './use-title-fit';
+import { avoidedBands } from './avoided-bands';
 import { createToastStore, type ToastState } from './toast-state';
 import { TopLayer } from './top-layer';
 
@@ -105,6 +106,11 @@ export interface SheetProps {
    * to; meanwhile it is hidden at once and back at once, without sliding.
    */
   suspended?: boolean;
+  /**
+   * What the window shows, e.g. the article of "Artikel 1 von 3" (spec 0107, REQ-005): another one
+   * starts at the top, the same one changing keeps its place.
+   */
+  contentKey?: string;
   testID?: string;
 }
 
@@ -138,9 +144,25 @@ const STEP_MS = 300;
 const RESIZE_MS = 250;
 /** A step comes in like a page pushed on iOS; a new place is reached a little more gently. */
 const STEP_CURVE = cubicBezier(0.32, 0.72, 0, 1);
+const RESIZE_CSS = 'cubic-bezier(0.2, 0.6, 0.35, 1)';
 const RESIZE_CURVE = cubicBezier(0.2, 0.6, 0.35, 1);
 /** How far a new step starts beside its place, as a share of the window's width. */
 const STEP_SHIFT = 0.3;
+
+// Spec 0114, REQ-008 (V-29): a window that takes the place of the one removed with it starts at
+// that one's top edge and rises to its own place while its content fades in, instead of the two
+// trading places in one frame ("Wie war's?" › the entry's window). `handOverWindow` arms it for the
+// window removed next; the window mounting right after it takes over.
+// Generous: a busy phone renders the swap well after the tap; only the next removal takes it.
+const TAKE_OVER_ARMED_MS = 1000;
+const TAKE_OVER_MS = 1000;
+let takeOverArmed = 0;
+let takenOver: { top: number; until: number } | undefined;
+
+/** The window removed next is replaced by the one opened with it: that one grows from it. */
+export function handOverWindow(): void {
+  takeOverArmed = Date.now() + TAKE_OVER_ARMED_MS;
+}
 
 // Until when a window is still leaving: a toast shown meanwhile waits for it (spec 0090, AC-011).
 let leavingUntil = 0;
@@ -190,10 +212,17 @@ export function afterSheetLeaves(then: () => void): void {
     else then();
   }, 0);
 }
-/** How long a window opened by the tap's keyboard waits for it (spec 0044, AC-024). */
-const KEYBOARD_WAIT_MS = 400;
+/**
+ * How far a phone window's slide goes on at most per drawn frame (spec 0116, REQ-004): Safari draws
+ * nothing for ~100 ms while iOS brings up a keyboard, and the slide goes on from where it was seen.
+ */
+const ENTRANCE_STEP_MS = 25;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_OUT_CSS = 'cubic-bezier(0.23, 1, 0.32, 1)';
+/**
+ * The phone window's slide in (spec 0116, REQ-005, V-45): the curve of an iOS sheet. The steeper
+ * EASE_OUT had it 85 % of its way in on the first frame drawn.
+ */
+const ENTRANCE_CSS = 'cubic-bezier(0.32, 0.72, 0, 1)';
 /** LEAVE_CURVE (glide.ts) for the compositor. */
 const LEAVE_CSS = 'cubic-bezier(0.4, 0, 0.2, 1)';
 /**
@@ -231,11 +260,37 @@ function inLaterWindow(node: unknown, panel: unknown): boolean {
   return (own.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
+// Spec 0116, REQ-007: which windows are open, in opening order; a window under a later one is
+// covered.
+let openWindows: symbol[] = [];
+const coverListeners = new Set<() => void>();
+function setOpenWindows(next: symbol[]) {
+  openWindows = next;
+  for (const listener of [...coverListeners]) listener();
+}
+function useCovered(visible: boolean): boolean {
+  const [id] = useState(() => Symbol('window'));
+  useLayoutEffect(() => {
+    if (!visible) return undefined;
+    setOpenWindows([...openWindows, id]);
+    return () => setOpenWindows(openWindows.filter((open) => open !== id));
+  }, [visible, id]);
+  return useSyncExternalStore(
+    (listener) => {
+      coverListeners.add(listener);
+      return () => coverListeners.delete(listener);
+    },
+    () => openWindows.includes(id) && openWindows.at(-1) !== id,
+    () => false,
+  );
+}
+
 /**
  * A bottom sheet on phones and a centred dialog on wider screens. On phones the scrim fades while
  * only the sheet slides up; with reduced motion, and from tablet width on, both only fade. The
  * window stays mounted until it has faded out.
  */
+
 export function Sheet(props: SheetProps) {
   const theme = useTheme();
   const { isPhone, width, height } = useBreakpoint();
@@ -247,15 +302,24 @@ export function Sheet(props: SheetProps) {
   // Leaving at the tap with the keyboard open, the window keeps its place on the keyboard while
   // both go down; the flight takes it from there (spec 0090, U-06).
   const [frozen, setFrozen] = useState<typeof keyboardNow | null>(null);
-  const keyboard = frozen ?? keyboardNow;
+  // Spec 0116, REQ-007 (R-22): under a window opened on top ("Entwurf verwerfen?") and while it
+  // goes, a window keeps the keyboard it last had as the top one: the tap that opened the question
+  // took the cursor, and the window slid down behind it as the keyboard went.
+  const covered = useCovered(props.visible);
+  const ownKeyboard = useRef(keyboardNow);
+  if (props.visible && !covered) ownKeyboard.current = keyboardNow;
+  const keyboard = frozen ?? ownKeyboard.current;
   // Spec 0091, N-16: a window taller than the room above a keyboard only expected (a field tapped
   // in it) stays whole until the keyboard comes; riding up at once it had to shorten with the tap,
   // and the part below the field stood empty until the keyboard covered it.
   const [restingHeight, setRestingHeight] = useState<number>();
   const keyboardRoom = keyboard.visibleHeight - (insets.top + TOP_GAP_TYPING);
-  const tallForExpected =
-    keyboard.expected === true && restingHeight !== undefined && restingHeight > keyboardRoom;
+  const tall = restingHeight !== undefined && restingHeight > keyboardRoom;
+  const tallForExpected = keyboard.expected === true && tall;
   const typing = isPhone && keyboard.open && !tallForExpected;
+  // Opened in the tap that asks for the keyboard (spec 0116, REQ-004): read when it starts.
+  const awaitsKeyboard = useRef(false);
+  awaitsKeyboard.current = isPhone && keyboard.expected === true;
   const fixedFrame = sheetFrame(
     props.size,
     { width, height: sheetWindowHeight(height, keyboard) },
@@ -278,20 +342,9 @@ export function Sheet(props: SheetProps) {
   const [mounted, setMounted] = useState(props.visible);
   // Mounted at once on opening; unmounted only once the fade-out has finished.
   if (props.visible && !mounted) setMounted(true);
-  // Spec 0044, AC-024: opened in the tap that asked for the keyboard, the window waits out of
-  // sight until the keyboard is there, at most KEYBOARD_WAIT_MS. iOS stalls the page while it
-  // brings the keyboard up: a window already sliding stood still half way for about 100 ms and then
-  // jumped to the top ("Dauerposten anlegen", 27.11.). Started after it, the window and the
-  // keyboard move in one go, as for a window that mounts after an address change.
-  const waitsForKeyboard = isPhone && keyboard.expected === true;
-  const [started, setStarted] = useState(false);
-  if (props.visible && !started && !waitsForKeyboard) setStarted(true);
-  if (!props.visible && started) setStarted(false);
-  useEffect(() => {
-    if (!props.visible || started) return undefined;
-    const late = setTimeout(() => setStarted(true), KEYBOARD_WAIT_MS);
-    return () => clearTimeout(late);
-  }, [props.visible, started]);
+  // Spec 0116, REQ-004 (R-09): opened in the tap that asks for the keyboard, the window slides in
+  // at once and arrives with the keyboard. Waiting for it (spec 0044, AC-024) let the keyboard come
+  // ~0.37 s first and the window after it; its slide goes by drawn frames instead (below).
   const progress = useSharedValue(0);
   // The sheet's own height once measured; until then the screen height keeps it out of sight.
   const travel = useSharedValue(height);
@@ -322,11 +375,17 @@ export function Sheet(props: SheetProps) {
   };
   useEffect(() => {
     if (props.visible) {
-      if (!started) return undefined;
       // Spec 0088, REQ-004: back on its page, the window stands at once, as it was left.
       if (pageRestoring()) {
         cancelAnimation(progress);
         progress.set(1);
+        return undefined;
+      }
+      const takeOver = takenOver && Date.now() < takenOver.until ? takenOver : undefined;
+      takenOver = undefined;
+      // Opened again while it leaves on the compositor: it comes back from where it is seen.
+      if (exit.current) {
+        comeBack();
         return undefined;
       }
       // The window it replaces ("Neu" › "Rezept") does not stand beside it as a second sheet
@@ -346,22 +405,49 @@ export function Sheet(props: SheetProps) {
         // Opened again while leaving: from where it is.
         const screenBottom = document.documentElement.clientHeight || window.innerHeight;
         const below = Math.max(height, Math.round(screenBottom - placeOf(node)));
-        const from = (1 - progress.get()) * below;
+        const from = takeOver
+          ? Math.max(0, Math.round(takeOver.top - placeOf(node)))
+          : (1 - progress.get()) * below;
         travel.set(height);
         progress.set(1);
+        const duration = takeOver ? STEP_MS : OPEN_MS;
         const slideIn = node.animate(
           [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0px)' }],
-          { duration: OPEN_MS, easing: EASE_OUT_CSS },
+          { duration, easing: takeOver ? RESIZE_CSS : ENTRANCE_CSS },
         );
+        if (takeOver) {
+          // Its content fades in over the move; the skirt below stays the window's colour.
+          for (const part of Array.from(node.children)) {
+            if (part instanceof HTMLElement && part.getAttribute('aria-hidden') !== 'true')
+              part.animate([{ opacity: 0 }, { opacity: 1 }], {
+                duration: STEP_MS,
+                easing: 'ease-out',
+              });
+          }
+        }
         entrance.current = slideIn;
         slideIn.onfinish = () => {
           if (entrance.current === slideIn) entrance.current = null;
         };
-        // It waits below, at its start, until the page draws again: while iOS brings up the
-        // keyboard, Safari draws nothing, and a slide started in the tap had run out unseen by
-        // then (iPhone simulator, U-27).
+        // Without a keyboard coming it runs on the compositor, smooth while the page builds the
+        // window. With one coming it goes on by drawn frames, at most ENTRANCE_STEP_MS each (spec
+        // 0116, REQ-004): while iOS brings up the keyboard Safari draws nothing for ~100 ms,
+        // twice, and a slide by the clock had run out unseen by then (the window stood there at
+        // once, the keyboard ~0.37 s before it, R-09).
+        if (!awaitsKeyboard.current) return endEntrance;
         slideIn.pause();
-        const play = requestAnimationFrame(() => slideIn.play());
+        let shown = 0;
+        let last: number | undefined;
+        let play = requestAnimationFrame(function step(now) {
+          shown = Math.min(
+            duration,
+            shown + (last === undefined ? 0 : Math.min(now - last, ENTRANCE_STEP_MS)),
+          );
+          last = now;
+          slideIn.currentTime = shown;
+          if (shown < duration) play = requestAnimationFrame(step);
+          else slideIn.finish();
+        });
         return () => {
           cancelAnimationFrame(play);
           endEntrance();
@@ -373,12 +459,22 @@ export function Sheet(props: SheetProps) {
       return undefined;
     }
     if (flight.current) return undefined;
-    const leaving = exit.current;
+    // Closed by its page, it leaves on the compositor as after ✕ (REQ-002); never shown (it waited
+    // for the keyboard), it simply goes.
+    const leaving = exit.current ?? (progress.get() > 0 ? startExit() : null);
     if (leaving) {
-      leaving.onfinish = () => {
+      const gone = () => {
+        // Spec 0116, REQ-001 (V-01): gone, it no longer counts as leaving: opened again and closed
+        // by its page, it waited for this finished flight for good and covered the page. Opened
+        // again, it slides in from below the screen, not from where it stood (AC-002).
+        if (exit.current === leaving) exit.current = null;
+        progress.set(0);
         setMounted(false);
         setFrozen(null);
       };
+      // A page slower to close it than its flight (a long re-render): it is out already.
+      if (leaving.playState === 'finished') gone();
+      else leaving.onfinish = gone;
       return undefined;
     }
     cancelAnimation(progress);
@@ -392,7 +488,7 @@ export function Sheet(props: SheetProps) {
       onDone: () => setMounted(false),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- endEntrance only reaches refs
-  }, [props.visible, started, progress, closeMs, slide, travel]);
+  }, [props.visible, progress, closeMs, slide, travel]);
 
   useEffect(() => {
     if (props.visible) windowOpened();
@@ -449,24 +545,24 @@ export function Sheet(props: SheetProps) {
       withTiming(1, { duration: OPEN_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }),
     );
   };
-  const leaveNow = (then: () => void) => {
+  // Spec 0116, REQ-002 (R-19, R-21): on a phone the window leaves on the compositor whoever closes
+  // it, ✕ or its page (a household chosen, an entry saved). Gliding by frames, it stood still half
+  // way while the page re-rendered in one long task, and jumped on after it.
+  const startExit = (): Animation | null => {
     const node = panel.current as unknown;
     if (
       !slide ||
-      exit.current ||
       typeof HTMLElement === 'undefined' ||
       !(node instanceof HTMLElement) ||
       typeof node.animate !== 'function' ||
       typeof requestAnimationFrame === 'undefined'
-    ) {
-      then();
-      return;
-    }
+    )
+      return null;
     endEntrance();
     if (typing) {
       // The keyboard goes with the window from the tap on; the window rides down from its place on
       // it instead of first dropping to the bottom (U-06).
-      setFrozen(keyboardNow);
+      setFrozen(keyboard);
       const active = document.activeElement;
       if (active instanceof HTMLElement && node.contains(active)) active.blur();
     }
@@ -485,6 +581,14 @@ export function Sheet(props: SheetProps) {
     exit.current = leaving;
     exitStarted.current = performance.now();
     markLeaving(CLOSE_MS);
+    return leaving;
+  };
+  const leaveNow = (then: () => void) => {
+    const leaving = exit.current ? null : startExit();
+    if (!leaving) {
+      then();
+      return;
+    }
     requestAnimationFrame(() =>
       setTimeout(() => {
         // Kept only when the page says so by opening a question (N-07); a page slow to close it
@@ -517,6 +621,13 @@ export function Sheet(props: SheetProps) {
   });
   const panel = useRef<HostInstance>(null);
   const content = useRef<ScrollViewInstance>(null);
+  // Spec 0107, REQ-005: the next entry in the same window starts at the top.
+  const shownKey = useRef(props.contentKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === props.contentKey) return;
+    shownKey.current = props.contentKey;
+    content.current?.scrollTo({ y: 0, animated: false });
+  }, [props.contentKey]);
   // Spec 0091, N-17: where the content was scrolled while the keyboard was open; growing as it goes,
   // the window cuts that place and the content glides there instead of jumping.
   const typedScroll = useRef<number | undefined>(undefined);
@@ -541,11 +652,23 @@ export function Sheet(props: SheetProps) {
     drag.set(
       withSpring(0, { ...SNAP_BACK, velocity: velocity * 1000, reduceMotion: ReduceMotion.System }),
     );
+  // Spec 0114, AC-005 (V-06): hidden under a page, the window's layer leaves the document; shown
+  // again it is a new element, and the finger is bound to that one.
   useSheetDrag(
-    isPhone && props.visible,
+    isPhone && props.visible && !props.suspended,
     { panel, content },
     {
       onStart: () => {
+        // Spec 0116, REQ-006 (R-24): taken with the keyboard open, the keyboard goes at once while
+        // the window keeps its place on it under the finger. Kept up, the keyboard stood until the
+        // finger lifted, the window slid under it and showed again below it as it went.
+        if (typing && !frozen) {
+          setFrozen(keyboard);
+          const node = panel.current as unknown;
+          const active = document.activeElement;
+          if (node instanceof Node && active instanceof HTMLElement && node.contains(active))
+            active.blur();
+        }
         endEntrance();
         cancelAnimation(drag);
         flight.current?.stop();
@@ -555,12 +678,16 @@ export function Sheet(props: SheetProps) {
       onRelease: (dy, velocity, sheetHeight) => {
         const offset = sheetDragOffset(dy);
         if (sheetDragRelease({ offset, height: sheetHeight, velocity }) === 'stay') {
+          // Without the keyboard now it glides down to its place (followPlace).
+          setFrozen(null);
           snapBack(velocity);
           return;
         }
         if (slide) {
+          // On the keyboard's place (frozen as the drag began) it flies past the screen's edge.
+          const onKeyboard = typing ? keyboard.inset : 0;
           // Spec 0090, REQ-003: it flies on at the finger's speed and leaves by this flight alone.
-          const to = Math.max(offset, sheetHeight);
+          const to = Math.max(offset, sheetHeight + onKeyboard);
           const away = dragAway({ remaining: to - offset, velocity });
           const easing = cubicBezier(away.x1, away.y1, 0.6, 1);
           markLeaving(away.duration);
@@ -581,6 +708,7 @@ export function Sheet(props: SheetProps) {
               if (flight.current !== current) return;
               flight.current = null;
               // The page may keep the window open (a question first, AC-004): it comes back.
+              setFrozen(null);
               if (live.current.visible) snapBack();
               else setMounted(false);
             },
@@ -740,7 +868,7 @@ export function Sheet(props: SheetProps) {
     };
   }, []);
   useEffect(() => {
-    if (!props.visible || !started) return;
+    if (!props.visible) return;
     let settle: ReturnType<typeof setTimeout> | undefined;
     let reclaim: ((event: FocusEvent) => void) | undefined;
     // A field of its own (a search field with autoFocus) took the focus as the window mounted.
@@ -793,7 +921,7 @@ export function Sheet(props: SheetProps) {
       if (reclaim) document.removeEventListener('focusin', reclaim, true);
       reclaim = undefined;
     };
-  }, [props.visible, started]);
+  }, [props.visible]);
 
   // Removed by its page while open: a copy fades out in its place (spec 0029, REQ-001).
   const layer = useRef<HostInstance>(null);
@@ -813,6 +941,24 @@ export function Sheet(props: SheetProps) {
       }
       const flying = flight.current;
       flying?.stop();
+      const panelNode = panel.current as unknown;
+      if (
+        Date.now() < takeOverArmed &&
+        open.current.slide &&
+        !flying &&
+        typeof HTMLElement !== 'undefined' &&
+        panelNode instanceof HTMLElement
+      ) {
+        // The window opened with it takes its place (REQ-008): no copy leaves.
+        takeOverArmed = 0;
+        takenOver = {
+          top: panelNode.getBoundingClientRect().top,
+          until: Date.now() + TAKE_OVER_MS,
+        };
+        exit.current?.cancel();
+        exit.current = null;
+        return;
+      }
       const ms = open.current.slide ? CLOSE_MS : DIALOG_CLOSE_MS;
       markLeaving(flying ? flying.duration * (1 - flying.t) : ms);
       const leaving = exit.current;
@@ -834,9 +980,31 @@ export function Sheet(props: SheetProps) {
     [],
   );
 
-  return (
+  // Spec 0114, REQ-005 (V-07): a page opened over the window's page slides in over the window too.
+  // Hidden at the tap, the window was gone a frame before the page came; it stays on its page,
+  // moving with it, and is seen only left of the page coming, until that covers it.
+  // REQ-006 (V-08): back, it stands under the page leaving in the same way.
+  const anchor = useRef<HostInstance>(null);
+  const [shownSuspended, setShownSuspended] = useState(props.suspended === true);
+  const [goingUnder, setGoingUnder] = useState(false);
+  const [comingBack, setComingBack] = useState(false);
+  if ((props.suspended === true) !== shownSuspended) {
+    setShownSuspended(props.suspended === true);
+    const shown = mounted && props.visible && slide;
+    setGoingUnder(props.suspended === true && shown);
+    setComingBack(props.suspended !== true && shown);
+  }
+  useLayoutEffect(() => {
+    if (!goingUnder && !comingBack) return undefined;
+    return followPageAbove(anchor.current, layer.current, goingUnder, () => {
+      setGoingUnder(false);
+      setComingBack(false);
+    });
+  }, [goingUnder, comingBack]);
+
+  const modal = (
     <Modal
-      visible={mounted && !props.suspended}
+      visible={mounted && (!props.suspended || goingUnder)}
       transparent
       animationType="none"
       onRequestClose={() => close?.()}
@@ -863,7 +1031,7 @@ export function Sheet(props: SheetProps) {
                   },
                   // Only while the keyboard is there (spec 0044); as it goes the window's top edge
                   // glides by frames instead (followPlace, spec 0090, U-30).
-                  typing && !reduced ? KEYBOARD_GLIDE : null,
+                  typing && !reduced ? keyboardGlide('padding-bottom', tall) : null,
                 ]}
               >
                 <Animated.View
@@ -927,7 +1095,7 @@ export function Sheet(props: SheetProps) {
                           boxShadow: upwardShadow(c.shadowRaised),
                         }
                       : null,
-                    typing && !reduced ? HEIGHT_GLIDE : null,
+                    typing && !reduced ? keyboardGlide('max-height, height', tall) : null,
                     sheetStyle,
                   ]}
                 >
@@ -1066,6 +1234,110 @@ export function Sheet(props: SheetProps) {
       </ToneContext.Provider>
     </Modal>
   );
+  if (Platform.OS !== 'web') return modal;
+  return (
+    <>
+      {/* Moves with the page the window belongs to: fixed inside a moving page, it stands at
+          that page's left edge (REQ-005). */}
+      <View
+        ref={anchor}
+        aria-hidden
+        pointerEvents="none"
+        style={ANCHOR}
+        {...({ dataSet: { sheetAnchor: '' } } as object)}
+      />
+      {modal}
+    </>
+  );
+}
+
+const ANCHOR = { position: 'fixed', left: 0, top: 0, width: 0, height: 0 } as unknown as ViewStyle;
+/** The longest a window waits for the page above to move before it goes or stands as it is. */
+const UNDER_WAIT_MS = 1500;
+
+/**
+ * Moves the window's `layer` with the page of `anchor` frame by frame and clips it at the edge of
+ * the page above (spec 0114, REQ-005, REQ-006); `going`: that page slides in and covers it, else
+ * it slides out and leaves it standing. Calls `done` at the end; the returned function stops it.
+ */
+function followPageAbove(
+  anchor: unknown,
+  layer: unknown,
+  going: boolean,
+  done: () => void,
+): () => void {
+  if (
+    typeof HTMLElement === 'undefined' ||
+    !(anchor instanceof HTMLElement) ||
+    !(layer instanceof HTMLElement) ||
+    typeof requestAnimationFrame === 'undefined'
+  ) {
+    done();
+    return () => undefined;
+  }
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const started = performance.now();
+  let moved = false;
+  let still = 0;
+  let frame = 0;
+  let hidden = false;
+  const clear = () => {
+    layer.style.transform = '';
+    layer.style.clipPath = '';
+    layer.style.pointerEvents = '';
+  };
+  const place = () => {
+    const shift = anchor.getBoundingClientRect().left;
+    const seen = underPage(shift, width);
+    layer.style.pointerEvents = 'none';
+    layer.style.transform = shift < 0 ? `translateX(${shift}px)` : '';
+    layer.style.clipPath =
+      shift < 0 ? `inset(0px ${Math.max(0, width - seen.visible)}px 0px 0px)` : '';
+    return { shift, covered: seen.covered };
+  };
+  // Every time a page moves, in the same frame: the movers write their transforms in their own
+  // animation frame callbacks, before or after a callback of ours; read once a frame, the window
+  // showed a strip right of the page coming, a frame behind it.
+  const watch =
+    typeof MutationObserver === 'undefined'
+      ? undefined
+      : new MutationObserver((records) => {
+          if (records.some((record) => !layer.contains(record.target))) place();
+        });
+  watch?.observe(document.body, { attributes: true, attributeFilter: ['style'], subtree: true });
+  const stop = () => {
+    watch?.disconnect();
+    cancelAnimationFrame(frame);
+  };
+  const ended = (): boolean => {
+    const { shift, covered } = place();
+    if (shift < -0.5) moved = true;
+    still = shift < -0.5 ? 0 : still + 1;
+    const late = performance.now() - started > UNDER_WAIT_MS;
+    // Coming: until the page above covers it. Going back: until its page stands again.
+    if (going) return covered || late;
+    return (moved && still >= 2) || (!moved && still >= 3) || late;
+  };
+  const finish = () => {
+    stop();
+    // Covered, it stays clipped away until it is gone; shown again only when it stands.
+    if (going) hidden = true;
+    else clear();
+    done();
+  };
+  const tick = () => {
+    if (ended()) finish();
+    else frame = requestAnimationFrame(tick);
+  };
+  if (ended()) {
+    finish();
+    return () => undefined;
+  }
+  frame = requestAnimationFrame(tick);
+  return () => {
+    stop();
+    if (!hidden) clear();
+  };
 }
 
 /** How far a phone window's colour goes on below it: more than any keyboard. */
@@ -1245,34 +1517,26 @@ const NO_PAN = (Platform.OS === 'web' ? { touchAction: 'none' } : null) as ViewS
 
 /**
  * On the web: a phone window glides onto the keyboard as it comes and down as it goes, instead
- * of jumping there (spec 0044, REQ-002); the same easing as the window's own slide.
+ * of jumping there (spec 0044, REQ-002); the same easing as the window's own slide. Its height
+ * (`max-height, height`) glides the same way, so its top edge stays put while the keyboard grows
+ * or shrinks (the suggestion bar coming as a field takes over from the hidden one). Before, the
+ * height changed at once and only the place glided: the window dropped by the difference, the page
+ * flashed through above it, and it slid back up (iPhone click-through 27.11., B-02).
+ *
+ * A window taller than the room above the keyboard waits for WebKit to report it (spec 0091,
+ * REQ-015), which comes when the keyboard is almost up: with the slide's quick start it covered
+ * most of the way in two frames and was seen as a jump (spec 0117, V-15). It glides evenly.
  */
-const KEYBOARD_GLIDE = (
-  Platform.OS === 'web'
-    ? {
-        transitionProperty: 'padding-bottom',
-        transitionDuration: `${OPEN_MS}ms`,
-        transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
-      }
-    : null
-) as ViewStyle | null;
-
-/**
- * On the web: the window's height glides along with its place on the keyboard, the same way, so
- * its top edge stays put while the keyboard grows or shrinks (the suggestion bar coming as a field
- * takes over from the hidden one). Before, the height changed at once and only the place glided:
- * the window dropped by the difference, the page flashed through above it, and it slid back up
- * (iPhone click-through 27.11., B-02).
- */
-const HEIGHT_GLIDE = (
-  Platform.OS === 'web'
-    ? {
-        transitionProperty: 'max-height, height',
-        transitionDuration: `${OPEN_MS}ms`,
-        transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
-      }
-    : null
-) as ViewStyle | null;
+function keyboardGlide(property: string, tall: boolean): ViewStyle | null {
+  if (Platform.OS !== 'web') return null;
+  return {
+    transitionProperty: property,
+    transitionDuration: `${OPEN_MS}ms`,
+    transitionTimingFunction: tall ? CATCH_UP_CSS : 'cubic-bezier(0.23, 1, 0.32, 1)',
+  } as ViewStyle;
+}
+/** Even, like the content rising with the tap (`RISE` in keyboard.web.ts). */
+const CATCH_UP_CSS = 'cubic-bezier(0.25, 0.1, 0.25, 1)';
 
 /** On the web: a scrolling panel keeps its scroll to itself (spec 0019, REQ-009). */
 const OVERSCROLL_CONTAIN = { overscrollBehavior: 'contain' } as object;
@@ -1281,9 +1545,8 @@ const OVERSCROLL_CONTAIN = { overscrollBehavior: 'contain' } as object;
 
 const store = createToastStore();
 
-// Buttons of the page the toast must not cover, e.g. "Einplanen" (spec 0033, REQ-009).
-// Where they stood as the toast appeared: a store, so React (and its compiler) sees the change.
-const avoided = new Set<RefObject<unknown>>();
+// Where the buttons the toast must not cover (avoided-bands.ts, spec 0033, REQ-009) stood as it
+// appeared: a store, so React (and its compiler) sees the change.
 interface Obstacles {
   avoid: Band[];
   /** Everything to press on screen (decision 12): the toast goes to the top rather than on it. */
@@ -1339,29 +1602,6 @@ export function useToastClearance(height: number | undefined): void {
     setClearance(height);
     return () => setClearance(undefined);
   }, [height]);
-}
-
-/** Keeps the toast off this view (in window coordinates when the toast appears) while mounted. */
-export function useToastAvoid(ref: RefObject<unknown>): void {
-  useEffect(() => {
-    avoided.add(ref);
-    return () => {
-      avoided.delete(ref);
-    };
-  }, [ref]);
-}
-
-function avoidedBands(): Band[] {
-  const bands: Band[] = [];
-  for (const ref of avoided) {
-    const node = ref.current;
-    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) continue;
-    // The bar of a page that stays mounted behind the shown one ("Liste", a recipe) covers nothing.
-    if (node.closest('[inert]')) continue;
-    const rect = node.getBoundingClientRect();
-    if (rect.height > 0) bands.push({ top: rect.top, bottom: rect.bottom });
-  }
-  return bands;
 }
 
 const PRESSABLE =

@@ -31,12 +31,13 @@ import {
   Text,
   useTheme,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useChoreCheckWindow } from '@/features/chores/chore-check-list';
 import { flexibleBarLabel } from '@/features/chores/chore-row';
+import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { DoneSheet } from '@/features/chores/done-sheet';
@@ -223,8 +224,11 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
  * REQ-002): the overview stays on its day.
  */
 function OpenedChore(props: { choreId: Id | undefined; onClose: () => void }) {
-  const router = useRouter();
   const chores = useChores();
+  const showEntries = useShowChoreEntries();
+  // Spec 0114, REQ-007 (V-09): „Alle Einträge ›“ opens the chore's history as a page over the
+  // overview; the window stays open under it and stands again on "‹ Übersicht".
+  const focused = useIsFocused();
   const chore = chores.find((one) => one.id === props.choreId);
   if (!chore) return null;
   return (
@@ -232,14 +236,8 @@ function OpenedChore(props: { choreId: Id | undefined; onClose: () => void }) {
       key={chore.id}
       chore={chore}
       onClose={props.onClose}
-      // „Alle Einträge ›“: the history of „Haushalt“ filtered by the chore (spec 0026, AC-025).
-      onShowEntries={() => {
-        props.onClose();
-        router.navigate({
-          pathname: '/haushalt',
-          params: { ansicht: 'verlauf', 'nur-aufgabe': chore.id },
-        });
-      }}
+      onShowEntries={() => showEntries(chore.id)}
+      suspended={!focused}
     />
   );
 }

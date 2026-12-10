@@ -112,6 +112,23 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0103](0103-agent-vorschlaege-bearbeiten/spec.md)           | Vorschläge des AI Agents korrigieren statt Sackgasse                   | freigegeben |
 | [0104](0104-runde-0812/spec.md)                             | Runde 08.12.: Leiste, „Wie war's?“, Auswahl, Markierung                | freigegeben |
 | [0105](0105-diktat-geraet/spec.md)                          | Diktat über das Gerät (Azure Speech entfernt, Nachtrag 08.12.)         | freigegeben |
+| [0106](0106-runde-1012-kalender/spec.md)                    | Runde 10.12.: Kalender – „Wie war's?“, Fenster bleibt, Liste, Wischen  | freigegeben |
+| [0107](0107-runde-1012-listen/spec.md)                      | Runde 10.12.: Einkaufen, Tastatur, Neuer Chat, Zutat, Seitenspalte     | freigegeben |
+| [0108](0108-einkaufsgang-gemeinsam/spec.md)                 | Einkaufsgang gemeinsam und gespeichert                                 | umgesetzt   |
+| [0109](0109-kommentare-ehemaliger/spec.md)                  | Kommentare ehemaliger Mitglieder löschbar                              | umgesetzt   |
+| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | entwurf     |
+| [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
+| [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
+| [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |
+| [0114](0114-runde-5-navigation/spec.md)                     | Runde 5: Navigation – Seiten, Fenster und Zurück                       | umgesetzt   |
+| [0115](0115-runde-5-wischen/spec.md)                        | Runde 5: Wischen                                                       | freigegeben |
+| [0116](0116-runde-5-blaetter/spec.md)                       | Runde 5: Blätter und Dialoge                                           | umgesetzt   |
+| [0117](0117-runde-5-tastatur/spec.md)                       | Runde 5: Tastatur und Fokus                                            | umgesetzt   |
+| [0118](0118-runde-5-kopf-listen/spec.md)                    | Runde 5: Kopf, Leisten, Listen, Start                                  | umgesetzt   |
+| [0119](0119-runde-5-funktion/spec.md)                       | Runde 5: Einkaufen, Kalendereintrag, Bewertung                         | umgesetzt   |
+| [0120](0120-vorschau-fixes/spec.md)                         | Vorschau-Fixes: Einkaufen und Sterne                                   | umgesetzt   |
+| [0121](0121-agent-fokus/spec.md)                            | AI Agent: kein Fokus beim Hineinnavigieren am Handy                    | umgesetzt   |
+| [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

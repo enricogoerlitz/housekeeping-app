@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 
 import { isAppleTouchBrowser } from './field-autofill';
 import { expectKeyboard } from './keyboard';
+import { finePointer } from './pointer';
 import { focusQuietly } from './sheet-focus';
 
 /**
@@ -187,4 +188,18 @@ export function focusAfterChange(
     return;
   }
   if (!handOverKeyboard(input)) focusQuietly(input);
+}
+
+/**
+ * A page whose field takes the cursor as it opens (spec 0117, REQ-012: a new chat of the agent),
+ * only with a mouse or a trackpad (spec 0121). On a phone the keyboard comes only with a tap, so it
+ * rose while the page slid in, the field ran across the screen with both, iOS left the caret where
+ * the field stood mid-slide, and the way back took an open keyboard along; there the field waits
+ * for a tap.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function focusOnArrival(input: unknown): void {
+  if (typeof document === 'undefined' || !finePointer()) return;
+  focusQuietly(input);
 }

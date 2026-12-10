@@ -686,23 +686,24 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
 
 
 
-insert into public.shopping_items (id, household_id, article_id, checked, checked_at, checked_by, not_available, checked_on_list, created_at, check_seq) values
-  ('2de4faa7-ac5c-5fd9-aabc-5c9229bfb4bf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4549e98f-c1ff-5ea2-a2a7-8f95b276275d', false, null, null, false, false, now() + make_interval(days => 0, secs => -14400.000000), 0),
-  ('8c030590-3c2f-5851-bab0-be766b9f5dd2', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '25684a7f-5363-588e-b8c0-73b56c537f22', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999999), 0),
-  ('826e2d4b-4621-5fd6-9976-8884564d604e', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '5b8728a1-4c8b-503b-844d-0e9b9232eac8', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999998), 0),
-  ('b4ed9143-f442-5a33-b771-39299fa178b1', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '76a4b3e4-18d1-529c-81cb-d3ba52e16efa', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999997), 0),
-  ('72e0844b-cea2-5b10-befe-5c7a49322893', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '6f105b7d-c847-56a7-85a0-fca676e3116d', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999996), 0),
-  ('93463673-a1d7-52de-8f8c-2c1d07080a2f', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'ab7a7b22-807a-542c-9c0e-ad4f40b4074c', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999995), 0),
-  ('aea9cb96-93e0-5e4f-b167-55caa6524ace', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '5dfa57c9-1b9b-5e86-b209-baa9db37fec0', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999994), 0),
-  ('a8622420-940e-5997-b289-d2fa7b2302cf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'f132c4b9-c58b-5bac-9736-1b2033d02feb', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999993), 0),
-  ('5c912693-ed37-5ef1-9b95-1a3643641132', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4e743d0e-bbee-50bc-b216-8a16482b5773', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999992), 0),
-  ('6f0659e7-89db-52ff-af3a-c82fa2f4fdd7', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'c13c1883-c14c-5505-8607-6a1360d55587', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999991), 0),
-  ('7536d79e-0c18-54b9-83b3-ef527a289349', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'c48586f8-bfb9-57fe-845e-8d9c84d262ed', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999990), 0),
-  ('312ec174-9255-5bbf-b1d4-fbdeb2ed8a01', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '3981358b-986c-57df-9375-eec48efb2dfa', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999989), 0),
-  ('13e58405-8330-5575-8899-a1d6df65f835', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '49a93770-708e-52d7-98c5-300ede5aa3a8', true, now() + make_interval(days => 0, secs => -14400.000000), '64399031-c98c-5692-9e99-923924bfff3d', false, false, now() + make_interval(days => 0, secs => -14399.999988), 1),
-  ('36a11b70-5ae0-5da1-bf58-49ac769eae16', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '79467150-a370-54ea-8655-91562764af83', true, now() + make_interval(days => 0, secs => -14400.000000), '64399031-c98c-5692-9e99-923924bfff3d', false, false, now() + make_interval(days => 0, secs => -14399.999987), 1),
-  ('7b944b03-17eb-5e6b-a1a8-21f2beb188b4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'b12af3c3-f223-52e7-a7ae-569ddb7d6648', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999986), 0),
-  ('592665bb-e34c-5a37-b982-476a96c459b4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '3cfa83c3-59c1-50ea-84d5-1da073019101', false, null, null, false, false, now() + make_interval(days => 0, secs => -14399.999985), 0);
+
+insert into public.shopping_items (id, household_id, article_id, checked, checked_at, checked_by, not_available, checked_on_list, later_run_id, created_at, check_seq) values
+  ('2de4faa7-ac5c-5fd9-aabc-5c9229bfb4bf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4549e98f-c1ff-5ea2-a2a7-8f95b276275d', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14400.000000), 0),
+  ('8c030590-3c2f-5851-bab0-be766b9f5dd2', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '25684a7f-5363-588e-b8c0-73b56c537f22', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999999), 0),
+  ('826e2d4b-4621-5fd6-9976-8884564d604e', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '5b8728a1-4c8b-503b-844d-0e9b9232eac8', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999998), 0),
+  ('b4ed9143-f442-5a33-b771-39299fa178b1', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '76a4b3e4-18d1-529c-81cb-d3ba52e16efa', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999997), 0),
+  ('72e0844b-cea2-5b10-befe-5c7a49322893', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '6f105b7d-c847-56a7-85a0-fca676e3116d', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999996), 0),
+  ('93463673-a1d7-52de-8f8c-2c1d07080a2f', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'ab7a7b22-807a-542c-9c0e-ad4f40b4074c', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999995), 0),
+  ('aea9cb96-93e0-5e4f-b167-55caa6524ace', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '5dfa57c9-1b9b-5e86-b209-baa9db37fec0', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999994), 0),
+  ('a8622420-940e-5997-b289-d2fa7b2302cf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'f132c4b9-c58b-5bac-9736-1b2033d02feb', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999993), 0),
+  ('5c912693-ed37-5ef1-9b95-1a3643641132', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4e743d0e-bbee-50bc-b216-8a16482b5773', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999992), 0),
+  ('6f0659e7-89db-52ff-af3a-c82fa2f4fdd7', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'c13c1883-c14c-5505-8607-6a1360d55587', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999991), 0),
+  ('7536d79e-0c18-54b9-83b3-ef527a289349', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'c48586f8-bfb9-57fe-845e-8d9c84d262ed', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999990), 0),
+  ('312ec174-9255-5bbf-b1d4-fbdeb2ed8a01', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '3981358b-986c-57df-9375-eec48efb2dfa', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999989), 0),
+  ('13e58405-8330-5575-8899-a1d6df65f835', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '49a93770-708e-52d7-98c5-300ede5aa3a8', true, now() + make_interval(days => 0, secs => -14400.000000), '64399031-c98c-5692-9e99-923924bfff3d', false, false, null, now() + make_interval(days => 0, secs => -14399.999988), 1),
+  ('36a11b70-5ae0-5da1-bf58-49ac769eae16', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '79467150-a370-54ea-8655-91562764af83', true, now() + make_interval(days => 0, secs => -14400.000000), '64399031-c98c-5692-9e99-923924bfff3d', false, false, null, now() + make_interval(days => 0, secs => -14399.999987), 1),
+  ('7b944b03-17eb-5e6b-a1a8-21f2beb188b4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'b12af3c3-f223-52e7-a7ae-569ddb7d6648', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999986), 0),
+  ('592665bb-e34c-5a37-b982-476a96c459b4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '3cfa83c3-59c1-50ea-84d5-1da073019101', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999985), 0);
 
 insert into public.shopping_contributions (id, household_id, item_id, source, count, qty, unit, note, created_at) values
   ('cc5bc405-6af7-5442-aa7f-ae13858a3d23', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '2de4faa7-ac5c-5fd9-aabc-5c9229bfb4bf', jsonb_set('{"kind":"recipe","recipeId":"59df6a7a-0604-567e-87a0-e6449db65331","entryId":"afa0be01-a382-59a8-a474-80a2ab369b8d"}'::jsonb, '{label}', to_jsonb('Lasagne (' || (array['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])[extract(isodow from ((now() at time zone 'Europe/Berlin')::date + 0))::int] || ')')), 1, null, null, null, now() + make_interval(days => -120, secs => 0.000000)),
@@ -1360,6 +1361,7 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
 
 
 
@@ -2519,6 +2521,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
   ('0be0cae9-4f85-53c1-a7bd-9ef7a23c1444', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 28), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8d3f3e76-ca87-5e8e-96ce-ef07c895ad5e', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 3, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000140)),
   ('fafca275-12a1-55d9-a606-175043aa91fd', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 29), 'e5c1894d-a4d8-57d7-963f-c60f11a4ae3d', 'activity', null, null, '325f241c-44a1-51f7-b691-7abb1dd9eb92', null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000141)),
   ('47eb9f1c-7f95-5544-98b1-aff62cb129c8', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 30), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8eaf377e-dc48-59fb-a3f2-5c2e0d8d60bf', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000142));
+
 
 
 

@@ -55,13 +55,19 @@ export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';
 export { KeepScrollPlace } from './keep-scroll-place';
-export { dropPageCopy, holdPageCopy, markPageLeaving, slidePageCopyOut } from './page-exit';
+export {
+  dropPageCopy,
+  holdPageCopy,
+  markPageLeaving,
+  slidePageCopyOut,
+  slidePageIn,
+} from './page-exit';
 export {
   afterSheetLeaves,
+  handOverWindow,
   Sheet,
   toast,
   ToastHost,
-  useToastAvoid,
   useToastClearance,
   type SheetAction,
   type SheetActions,
@@ -72,7 +78,7 @@ export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
 export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
-export { focusAfterChange, openKeyboardNow } from './keyboard-proxy';
+export { focusAfterChange, focusOnArrival, openKeyboardNow } from './keyboard-proxy';
 export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';
 export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
@@ -88,8 +94,15 @@ export { panelPlacement } from './docked-panel-state';
 export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
+export { useToastAvoid } from './avoided-bands';
 export { CHECK_WINDOW_MS } from './check-window';
-export { ARRIVE, useCheckWindow, RowTransition, type CheckWindowState } from './check';
+export {
+  ARRIVE,
+  useCheckWindow,
+  RowExitsContext,
+  RowTransition,
+  type CheckWindowState,
+} from './check';
 export { announce } from './announce';
 export { SearchOrCreate, type SearchOrCreateHit } from './search-or-create';
 export { SwipeToRemove } from './swipe-row';

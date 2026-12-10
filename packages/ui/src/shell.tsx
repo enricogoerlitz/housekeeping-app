@@ -32,8 +32,15 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useOnAvoided } from './avoided-bands';
 import { BlurSwap } from './blur-swap';
-import { pageScrollOf, useHeaderScroll, type HeaderPull } from './header-scroll';
+import {
+  fingersDown,
+  pageScrollOf,
+  useHeaderScroll,
+  watchFingers,
+  type HeaderPull,
+} from './header-scroll';
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
@@ -56,8 +63,9 @@ import {
   compactTitleAt,
   compactTitleShown,
   headShift,
+  headerSnap,
+  pageEnd,
   toolbarOffset,
-  toolbarSnap,
 } from './header-motion';
 
 export const TAB_BAR_HEIGHT = 62;
@@ -270,8 +278,31 @@ export interface ScreenProps {
    * it is painted, header and toolbar glide to their place.
    */
   topKey?: string;
+  /**
+   * A page that scrolls itself remembers its place under this key while the app runs, as
+   * `InfiniteList` does: shown again, also by a swipe and beside one, it starts there (spec 0115,
+   * REQ-005). Ignored with `scroll={false}`.
+   */
+  restoreKey?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+}
+
+// The places of pages that scroll themselves, per `restoreKey`, while the app runs.
+const pagePlaces = new Map<string, number>();
+
+/** Where the scroll area of `view` stands; `fallback` where it has no element (native). */
+function scrolledTo(view: unknown, fallback: number): number {
+  const node = scrollableNode(view);
+  return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement
+    ? node.scrollTop
+    : fallback;
+}
+
+/** Scrolls at once (react-native-web's own `scrollTo` reads `{ top }` as "to 0, animated"). */
+function scrollNodeTo(node: unknown, top: number): void {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+  node.scrollTop = top;
 }
 
 /**
@@ -305,6 +336,11 @@ export function Screen(props: ScreenProps) {
   const [scrolledNarrow, setCollapsed] = useState(false);
   const collapsed = scrolledNarrow || compact;
   const reduced = useReducedMotion();
+  // For the header settling after a timer (spec 0118, REQ-004): the setting at that time.
+  const reducedNow = useRef(reduced);
+  useLayoutEffect(() => {
+    reducedNow.current = reduced;
+  });
   // A page that mounts anew after a tab swipe starts in the frame of the one it replaces.
   const [arrived] = useState(arrivingChrome);
   // `expanded`: header and tabs as they stand at rest; `narrow`: the bar that stays (status bar
@@ -404,36 +440,61 @@ export function Screen(props: ScreenProps) {
   // Before the scroll worklet, which captures it when it is made.
   const [snap] = useState(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A settle that waits for the finger on the page to lift (spec 0118, REQ-004).
+    let waiting = false;
     const settle = () => {
+      // Spec 0118, REQ-004 (R-11): never under a resting finger; its lift settles (`lifted`).
+      if (fingersDown()) {
+        waiting = true;
+        return;
+      }
+      waiting = false;
       // Spec 0092, REQ-008 (N-06): near the top the page scrolls on instead of the toolbar coming
-      // back over the content.
+      // back over the content; spec 0118, REQ-001 (R-26): no big title stays half under the bar.
       const page = pageScrollOf(chromeNode.current);
-      const target = toolbarSnap(
-        toolbarShift.get(),
-        shift.get(),
-        toolbarMax.get(),
-        scrollY.get(),
-        scrolledUp.get(),
-        page?.end ?? 0,
-      );
+      const target = headerSnap({
+        shift: toolbarShift.get(),
+        head: shift.get(),
+        toolbar: toolbarMax.get(),
+        y: scrollY.get(),
+        up: scrolledUp.get(),
+        end: page?.end ?? 0,
+        max: bigMax.get(),
+      });
       if (target === undefined) return;
-      if ('scroll' in target) page?.scrollTo(target.scroll);
+      if ('scroll' in target) page?.scrollTo(target.scroll, reducedNow.current);
       else toolbarShift.set(withTiming(target.toolbar, SNAP));
     };
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(settle, SNAP_AFTER_MS);
+    };
     return {
-      later: () => {
-        clearTimeout(timer);
-        timer = setTimeout(settle, SNAP_AFTER_MS);
+      later,
+      lifted: () => {
+        if (waiting) later();
       },
       cancel: () => clearTimeout(timer),
     };
   });
   useEffect(() => snap.cancel, [snap]);
+  // Spec 0118, REQ-004: the last finger leaving the page settles what waited for it.
+  useEffect(() => (overlay ? watchFingers(snap.lifted) : undefined), [overlay, snap]);
+  /** Whether anything of the header can be left half under the bar. */
+  const settles = () => {
+    'worklet';
+    return toolbarMax.get() > 0 || bigMax.get() > 0;
+  };
   const onPageScroll = (y: number) => {
     'worklet';
     const delta = y - scrollY.get();
-    // Nothing moved (the event after a page was put back to its top): a glide keeps running.
-    if (delta === 0) return;
+    // Nothing moved (the event after a page was put back to its top): a glide keeps running. The
+    // bounce below the end moves nothing either, but the header settles only once it is over
+    // (spec 0118, REQ-002).
+    if (delta === 0) {
+      if (overlay && settles()) scheduleOnRN(snap.later);
+      return;
+    }
     scrollY.set(y);
     scrolledUp.set(delta < 0);
     if (hasLargeTitle.get()) scheduleOnRN(largeTitle.check);
@@ -457,7 +518,7 @@ export function Screen(props: ScreenProps) {
       }
       // Spec 0092, REQ-005: a timer that restarts with every event; the web app runs this on the
       // page's own thread, so it is no hop per frame.
-      if (toolbarMax.get() > 0) scheduleOnRN(snap.later);
+      if (settles()) scheduleOnRN(snap.later);
     }
   };
   // Spec 0089, REQ-006 (Enrico: „Ich will den Scroll nicht verlieren!“): a list that starts at its
@@ -504,13 +565,40 @@ export function Screen(props: ScreenProps) {
     },
     props.scroll !== false && !preview,
   );
+  // Spec 0115, REQ-005: shown with a `restoreKey`, the page starts where it was left; beside a
+  // swipe it stands there too and tells the swipe, so header and toolbar glide to that place.
+  const restoreKey = props.scroll === false ? undefined : props.restoreKey;
+  const previewScroll = useRef<ScrollViewInstance>(null);
+  const restorePlace = useEffectEvent((key: string) => {
+    const start = pagePlaces.get(key) ?? 0;
+    if (start > 0) {
+      if (preview) {
+        scrollNodeTo(scrollableNode(previewScroll.current), start);
+        preview.onStart?.(start);
+      } else {
+        scrollNodeTo(scrollableNode(scrollView.current), start);
+        // Header and toolbar where the page now stands, before the first frame.
+        placeAt(scrolledTo(scrollView.current, start));
+      }
+    }
+  });
+  const keepPlace = useEffectEvent((key: string) => {
+    if (!preview) pagePlaces.set(key, scrollY.get());
+  });
+  // Once per key the page shows with; later places come with its scroll events.
+  useLayoutEffect(() => {
+    if (!restoreKey) return undefined;
+    restorePlace(restoreKey);
+    return () => keepPlace(restoreKey);
+  }, [restoreKey]);
   // Spec 0034, REQ-015: a tab reached by a swipe starts at its top, where its neighbour was drawn
   // beside the content; before it is painted, so no frame shows the old scroll position. Header
   // and toolbar stand as at the top at once instead of a frame later with the scroll event.
   // Spec 0086, AC-012: big part and toolbar that were moved up glide back instead of jumping.
+  // A page with a `restoreKey` stays at its remembered place (spec 0115, REQ-005).
   const arriveAtTop = () => {
     const view = scrollView.current;
-    if (!view) return;
+    if (!view || restoreKey) return;
     view.scrollTo({ y: 0, animated: false });
     scrollY.set(0);
     glideHome();
@@ -583,7 +671,9 @@ export function Screen(props: ScreenProps) {
   }, [props.topKey]);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      onPageScroll(event.contentOffset.y);
+      // Spec 0118, REQ-002 (V-11): the bounce below the end is no scroll up.
+      const end = event.contentSize.height - event.layoutMeasurement.height;
+      onPageScroll(pageEnd(event.contentOffset.y, end > 0 ? end : undefined));
     },
   });
   // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them; pulled past the
@@ -619,14 +709,24 @@ export function Screen(props: ScreenProps) {
       compact ? { ...previous, now, compact: now } : { ...previous, now, expanded: now },
     );
   };
+  // Spec 0118, REQ-005 (R-13): a list that started at its remembered place before the big part
+  // and its title were measured is placed again with their sizes, so the small title shows.
+  const placeAgainNow = useRef(placeAgain);
+  useLayoutEffect(() => {
+    placeAgainNow.current = placeAgain;
+  });
   const [reports] = useState(() => ({
     onBar: (height: number) =>
       setChrome((previous) => (previous.bar === height ? previous : { ...previous, bar: height })),
     onBig: (height: number) => {
       bigMax.set(height);
       setChrome((previous) => (previous.big === height ? previous : { ...previous, big: height }));
+      placeAgainNow.current();
     },
-    onTitle: (top: number, height: number) => labelAt.set(compactTitleAt(top, height)),
+    onTitle: (top: number, height: number) => {
+      labelAt.set(compactTitleAt(top, height));
+      placeAgainNow.current();
+    },
   }));
   // Spec 0089, REQ-007: in the browser `onLayout` reports only after the first frame was painted,
   // which showed the page empty under its header (or the toolbar hidden behind it) for a frame.
@@ -750,6 +850,7 @@ export function Screen(props: ScreenProps) {
             // A scroller of its own, so a page that opens at a place (the calendar at today)
             // stands there; nobody touches it.
             <ScrollView
+              ref={previewScroll}
               style={{ flex: 1, marginTop: preview.top }}
               contentContainerStyle={{ paddingTop: previewInset }}
               showsVerticalScrollIndicator={false}
@@ -792,10 +893,13 @@ export function Screen(props: ScreenProps) {
     );
   }
   // Spec 0089: header, tabs and toolbar learn the swipe's target and follow its content.
-  const motion = props.tabSwipe ? { ...swipeMotion, count: props.tabSwipe.count } : undefined;
+  // A swipe that pages periods leaves the view tabs alone (spec 0106, REQ-004).
+  const tabsFollow = props.tabSwipe !== undefined && !props.tabSwipe.pages;
+  const motion =
+    props.tabSwipe && tabsFollow ? { ...swipeMotion, count: props.tabSwipe.count } : undefined;
   const followSwipe = (node: ReactNode) => (
     <TabSwipeMotionContext.Provider value={motion}>
-      <TabArrivalContext.Provider value={ahead}>{node}</TabArrivalContext.Provider>
+      <TabArrivalContext.Provider value={tabsFollow ? ahead : 0}>{node}</TabArrivalContext.Provider>
     </TabSwipeMotionContext.Provider>
   );
   const toolbar =
@@ -1008,6 +1112,11 @@ export interface ScreenHeaderProps {
   rightAtTop?: ReactNode;
   /** Shows a back arrow on the left. */
   onBack?: () => void;
+  /**
+   * In place of "Zurück" in a bar with `titleOnScroll`, e.g. the editor's "Abbrechen": one way out
+   * (spec 0114, REQ-013).
+   */
+  leading?: ReactNode;
   /** Names where "Zurück" leads, e.g. "Kalender": shown as "‹ Kalender" above the title. */
   backLabel?: string;
   /**
@@ -1335,18 +1444,24 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
         style={{ flexDirection: 'row', alignItems: 'center', gap: TITLE_BAR_GAP, minHeight: 44 }}
       >
         <View>
-          {props.onBack ? (
-            props.backLabel ? (
-              // BackLink aligns itself to the start; the wrapper centres it in the row.
-              <View>
-                <BackLink label={props.backLabel} onPress={props.onBack} />
-              </View>
-            ) : (
-              <View style={{ marginLeft: -8 }}>
-                <IconButton icon="arrow-left" label="Zurück" onPress={props.onBack} testID="back" />
-              </View>
-            )
-          ) : null}
+          {props.leading ??
+            (props.onBack ? (
+              props.backLabel ? (
+                // BackLink aligns itself to the start; the wrapper centres it in the row.
+                <View>
+                  <BackLink label={props.backLabel} onPress={props.onBack} />
+                </View>
+              ) : (
+                <View style={{ marginLeft: -8 }}>
+                  <IconButton
+                    icon="arrow-left"
+                    label="Zurück"
+                    onPress={props.onBack}
+                    testID="back"
+                  />
+                </View>
+              )
+            ) : null)}
         </View>
         {fading ?? title ?? <View key="spacer" style={{ flex: 1 }} />}
         <View>
@@ -1738,14 +1853,26 @@ export interface FabProps {
 export function Fab(props: FabProps) {
   const theme = useTheme();
   const c = theme.colors;
+  // Spec 0116, REQ-011 (V-28): on the page's main actions ("Einplanen · Auf die Liste") it steps
+  // aside until they are scrolled away.
+  const self = useRef(null);
+  const aside = useOnAvoided(self);
   return (
     <Pressable
+      ref={self}
       testID={props.testID ?? 'assistant-open'}
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      aria-hidden={aside || undefined}
+      tabIndex={aside ? -1 : undefined}
       onPress={props.onPress}
       style={(state) => [
         {
+          opacity: aside ? 0 : state.pressed ? 0.8 : 1,
+          pointerEvents: aside ? 'none' : 'auto',
+          ...(Platform.OS === 'web'
+            ? { transitionProperty: 'opacity', transitionDuration: '150ms' }
+            : null),
           position: 'absolute',
           right: props.right ?? 16,
           bottom: props.bottom ?? 16,
@@ -1755,7 +1882,6 @@ export function Fab(props: FabProps) {
           backgroundColor: c.fabBg,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: state.pressed ? 0.8 : 1,
           boxShadow: '0px 6px 18px rgba(0,0,0,0.22), 0px 1px 3px rgba(0,0,0,0.18)',
         },
         keyboardFocusRing(theme, (state as { focused?: boolean }).focused),

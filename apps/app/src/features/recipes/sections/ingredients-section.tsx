@@ -65,7 +65,7 @@ import { View } from 'react-native';
 import { ArticleSheet } from '@/features/articles/article-sheet';
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
-import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { features } from '@/lib/features';
 
 import {
@@ -100,9 +100,9 @@ const ROW_LABELS: ReorderListLabels = {
 /**
  * Zutaten (REQ-008) with the portions stepper (display only, AC-028) and the variant choice. Read:
  * the ingredients without group, then each group with its subgroups, each to fold (spec 0023,
- * REQ-004; spec 0077, REQ-002); "Ist
- * alle" and ⋯ "Zutat bearbeiten" (opens the edit mode with the row, spec 0037), "Artikel
- * bearbeiten", "Entfernen" per ingredient; "+ Zutat" and "Mehrere einfügen" save at once (spec
+ * REQ-004; spec 0077, REQ-002); a tap on an ingredient and ⋯ "Zutat bearbeiten" edit just it and
+ * save at once (spec 0107, REQ-004), "Ist alle", "Artikel bearbeiten", "Entfernen" per
+ * ingredient; "+ Zutat" and "Mehrere einfügen" save at once (spec
  * 0056, REQ-001, REQ-002; replaces spec 0037, AC-002). In the edit mode: the rows by variant and group
  * (Nachklick 27.11., N-01) with ≡, Menge, Artikel and ⋯, a tap on a row opens it (spec 0095,
  * REQ-007), groups with a ⋯ of their own (spec 0077; "Zutat hinzufügen", spec 0095),
@@ -170,6 +170,9 @@ function IngredientsRead(props: {
   const [adding, setAdding] = useState<
     { kind: 'row' | 'paste'; base: IngredientsDraft } | undefined
   >();
+  // Spec 0107, REQ-004: a tap on an ingredient (or ⋯ "Zutat bearbeiten") edits just it in its
+  // window and saves at once; the page stays in the read view.
+  const [editing, setEditing] = useState<{ key: Id; base: IngredientsDraft } | undefined>();
   // ⋯ → "Artikel bearbeiten" (spec 0007, AC-007) and, from there, "Zusammenführen" (REQ-007).
   const [articleFor, setArticleFor] = useState<Id | undefined>();
   const [merging, setMerging] = useState<{ sourceId: Id; targetId: Id } | undefined>();
@@ -183,11 +186,15 @@ function IngredientsRead(props: {
   const factor = props.servings / recipe.servings;
   const nameOf = (ingredient: RecipeIngredient) => articlesById[ingredient.articleId]?.name ?? '';
 
-  // ⋯ → "Zutat bearbeiten" opens the edit mode with the window (spec 0037, AC-002); the window's
-  // field gets the keyboard with the tap (spec 0033, REQ-006).
+  // Offline the tap says why instead (replaces spec 0037, AC-002: no edit mode any more). Spec
+  // 0117, REQ-006: the window opens without the keyboard; from the read view one mostly looks at
+  // the amount, and the keyboard rose over the page before the window came (V-17).
   const edit = (ingredient: RecipeIngredient) => {
-    openKeyboardNow();
-    editor.start({ kind: 'ingredient', key: ingredient.id });
+    if (online.disabled) {
+      toast.show({ message: online.hint ?? OFFLINE_EDIT_HINT });
+      return;
+    }
+    setEditing({ key: ingredient.id, base: editor.stored().ingredients });
   };
   const add = (kind: 'row' | 'paste') => {
     openKeyboardNow();
@@ -195,14 +202,14 @@ function IngredientsRead(props: {
   };
   // The rows that can be saved go at once; orange ones open the edit mode afterwards (AC-008).
   // A hint (offline) keeps the window open with what was typed (AC-003).
-  const saveAdded = (next: IngredientsDraft, base: IngredientsDraft) => {
+  const saveAdded = (next: IngredientsDraft, base: IngredientsDraft, close: () => void) => {
     const { section, open } = readViewSave(next, articles);
     const hint = editor.saveNow(section, {
       open,
       saved: section.rows.length - base.rows.length,
     });
     if (hint) toast.show({ message: hint });
-    else setAdding(undefined);
+    else close();
   };
   // ⋯ → "Entfernen" asks first; "Rückgängig" afterwards is gone (spec 0036, Entscheidung 1).
   const remove = (ingredient: RecipeIngredient) => {
@@ -302,6 +309,8 @@ function IngredientsRead(props: {
                   <ListRow
                     key={ingredient.id}
                     testID={`ingredient-${ingredient.id}`}
+                    onPress={() => edit(ingredient)}
+                    hint={online.hint}
                     title={<IngredientTitle ingredient={ingredient} />}
                     accessibilityLabel={[
                       ingredientLine(
@@ -323,7 +332,7 @@ function IngredientsRead(props: {
                         {ingredient.amount ? scaleAmount(ingredient.amount, factor).text : ''}
                       </Text>
                     }
-                    trailing={
+                    controls={
                       <Row gap={0}>
                         {/* ⋯ last in the row (review 03.12., finding 35). */}
                         <IconButton
@@ -398,13 +407,25 @@ function IngredientsRead(props: {
           draft={adding.base}
           servingsNote={`für ${servingsLabel(recipe.servings)}`}
           savesAtOnce
-          onApply={(next) => saveAdded(next, adding.base)}
+          onApply={(next) => saveAdded(next, adding.base, () => setAdding(undefined))}
           onClose={() => setAdding(undefined)}
+        />
+      ) : null}
+      {editing ? (
+        <IngredientSheet
+          draft={editing.base}
+          rowKey={editing.key}
+          servingsNote={`für ${servingsLabel(recipe.servings)}`}
+          savesAtOnce
+          onApply={(next) => saveAdded(next, editing.base, () => setEditing(undefined))}
+          onClose={() => setEditing(undefined)}
         />
       ) : null}
       {adding?.kind === 'paste' ? (
         <IngredientsPasteSheet
-          onPaste={(rows) => saveAdded(addPastedRows(adding.base, rows), adding.base)}
+          onPaste={(rows) =>
+            saveAdded(addPastedRows(adding.base, rows), adding.base, () => setAdding(undefined))
+          }
           onClose={() => setAdding(undefined)}
         />
       ) : null}

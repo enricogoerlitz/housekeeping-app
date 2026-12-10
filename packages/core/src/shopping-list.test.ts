@@ -10,6 +10,7 @@ import {
   listHeadline,
   manualAmountText,
   noteChangeHint,
+  originLine,
   originRows,
   MAX_ITEM_COUNT,
   recipeSource,
@@ -375,6 +376,22 @@ describe('activeShopper', () => {
     };
     expect(activeShopper([onList, open('brot')], members, enrico.id, NOW)).toBeUndefined();
   });
+
+  it('spec 0108 AC-018: with the Einkaufsgang it counts like the progress beside it: "1 von 2"', () => {
+    const run = { id: 'run-1', startedAt: '2026-11-20T17:30:00.000Z' };
+    const items = [
+      checkedBy('milch', nadja.id, '2026-11-20T17:59:30.000Z'),
+      // Bought last time: not in this Einkaufsgang.
+      checkedBy('butter', vera.id, '2026-11-20T09:00:00.000Z'),
+      { ...open('brot'), laterRunId: run.id },
+      open('eier'),
+    ];
+    expect(activeShopper(items, members, enrico.id, NOW, run)).toMatchObject({
+      done: 1,
+      total: 2,
+      label: 'Nadja kauft gerade ein · 1 von 2',
+    });
+  });
 });
 
 describe('resolveShoppingStore', () => {
@@ -466,5 +483,33 @@ describe('originRows (spec 0025, AC-010)', () => {
     expect(originRows(moehren)).toEqual([
       { label: 'Lasagne (Mo)', amount: '2×', contributionIds: ['l', 'l2'] },
     ]);
+  });
+});
+
+describe('originLine (spec 0107, REQ-001)', () => {
+  it('AC-001: the origins of the item window in one line, joined with " · "', () => {
+    const milk = item([fromPlan('l', 'Lasagne', 'Mo'), fromPlan('p', 'Pancakes', 'Di')]);
+    expect(originLine(milk)).toBe('Lasagne (Mo) · Pancakes (Di)');
+  });
+
+  it('AC-002: an item only "von Hand" has no line', () => {
+    expect(originLine(item([manual('h', 2)]))).toBeUndefined();
+    expect(originLine(item([]))).toBeUndefined();
+  });
+
+  it('AC-004: the order of the window, each origin once, "von Hand" left out, "regelmäßig" in', () => {
+    const milk = item([
+      fromPlan('l', 'Lasagne', 'Mo'),
+      manual('h1'),
+      fromPlan('l2', 'Lasagne', 'Mo'),
+      manual('h2'),
+      { id: 'r', source: { kind: 'recurring', recurringItemId: 'rec-1', on: '2026-12-10' } },
+    ]);
+    expect(originLine(milk)).toBe('Lasagne (Mo) · regelmäßig');
+    expect(originLine(milk)).toBe(
+      originRows(milk)
+        .map((row) => row.label)
+        .join(' · '),
+    );
   });
 });

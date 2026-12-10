@@ -13,9 +13,9 @@ import { Button, Icon, IconButton, Row, Stack, Stars, Text, toast } from '@house
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { CommentField } from '@/features/comments/comment-field';
+import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 import { errorMessage } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 /**
  * "Bewertung" in the trip window (spec 0099, REQ-001): the average and per person of the trip the
@@ -30,6 +30,7 @@ export function TripRatings(props: { trip: Trip }) {
   const today = useToday();
   const online = useOnlineOnly();
   const [commenting, setCommenting] = useState(false);
+  const { input: commentInput, openComment } = useOpenComment(() => setCommenting(true));
   if (trip.draft) return null;
   const people = members.filter((member) =>
     trip.members.some((person) => person.memberId === member.id),
@@ -45,7 +46,15 @@ export function TripRatings(props: { trip: Trip }) {
   if (!onTrip && rows.length === 0) return null;
   const rate = (stars: number | null) => {
     try {
-      rateTrip(trip.id, stars);
+      const undo = rateTrip(trip.id, stars);
+      // Spec 0119, REQ-004: × takes stars and comment; "Rückgängig" brings both back.
+      if (stars === null) {
+        toast.show({
+          message: 'Bewertung gelöscht',
+          actionLabel: 'Rückgängig',
+          onAction: undoAction(undo),
+        });
+      }
     } catch (caught) {
       toast.show({ message: errorMessage(caught) });
     }
@@ -105,7 +114,7 @@ export function TripRatings(props: { trip: Trip }) {
                   size="sm"
                   disabled={online.disabled}
                   hint={online.hint}
-                  onPress={() => setCommenting(true)}
+                  onPress={openComment}
                   testID="trip-rating-comment"
                 />
               ) : null}
@@ -121,6 +130,7 @@ export function TripRatings(props: { trip: Trip }) {
                   setCommenting(false);
                 }}
                 onCancel={() => setCommenting(false)}
+                inputRef={commentInput}
                 testID="trip-rating-comment-field"
               />
             ) : comment ? (

@@ -88,6 +88,54 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     expect(told).toBe(1);
   });
 
+  it('spec 0116 AC-005 (R-21): behind a leaving window the change runs under the copy at once, and the fade waits for the window', async () => {
+    let gate: (() => void) | undefined;
+    let household = 'Enrico & Nadja';
+    function Page() {
+      const anchor = useRef(null);
+      const [, redraw] = useState(0);
+      return (
+        <Screen testID="page">
+          <Pressable
+            ref={anchor}
+            testID="go"
+            onPress={() =>
+              crossfadeScreen(
+                anchor.current,
+                () => {
+                  household = 'Test';
+                  redraw((n) => n + 1);
+                },
+                undefined,
+                (then) => {
+                  gate = then;
+                },
+              )
+            }
+          >
+            <Text>{household}</Text>
+          </Pressable>
+        </Screen>
+      );
+    }
+    render(<Page />);
+    heldAnimations.on = true;
+    act(() => screen.getByTestId('go').click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    // Changed underneath while the window still leaves; the copy shows the old page meanwhile.
+    expect(screen.getByText('Test')).toBeTruthy();
+    expect(document.querySelector('[data-crossfade]')?.textContent).toContain('Enrico & Nadja');
+    expect(glides).not.toContainEqual({ duration: 260 });
+    // Once the window is out, the copy fades without waiting any more.
+    act(() => gate?.());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(glides).toContainEqual({ duration: 260 });
+  });
+
   it('outside a page it just changes', () => {
     let changed = false;
     crossfadeScreen(null, () => {

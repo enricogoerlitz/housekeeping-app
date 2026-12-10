@@ -15,6 +15,7 @@ import {
   IconButton,
   Text,
   TextField,
+  useFinePointer,
 } from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ScrollView, View, type TextInput } from 'react-native';
@@ -91,6 +92,10 @@ export function SmartComposer(props: {
   // stays open on the iPhone (code review 03.12.; spec 0055, REQ-001).
   const ownField = useRef<ComponentRef<typeof TextInput>>(null);
   const field = props.inputRef ?? ownField;
+  // Spec 0107, REQ-002: with the cursor in the empty field a touch screen shows "Tastatur
+  // schließen" where "Hinzufügen" stands; a computer has no keyboard on the screen to close.
+  const [focused, setFocused] = useState(false);
+  const finePointer = useFinePointer();
 
   const parsed = parseSmartInput(text);
   const suggestions = parsed
@@ -98,6 +103,8 @@ export function SmartComposer(props: {
     : [];
   const amount = parsed ? amountText(parsed) : undefined;
   const empty = text.trim() === '';
+  const closesKeyboard = empty && focused && !finePointer;
+  const submitTestID = props.submitTestID ?? 'smart-submit';
 
   const send = (line: string, checkSimilar: boolean) => {
     const typed = parseSmartInput(line);
@@ -194,6 +201,8 @@ export function SmartComposer(props: {
         returnKeyType="done"
         blurOnSubmit={false}
         onSubmitEditing={() => submit(text, false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         error={error}
         round
         testID={props.inputTestID ?? 'smart-input'}
@@ -217,14 +226,24 @@ export function SmartComposer(props: {
                 onPress={props.onDictate}
               />
             ) : null}
-            <IconButton
-              icon="plus"
-              label="Hinzufügen"
-              variant="filled"
-              disabled={empty}
-              testID={props.submitTestID ?? 'smart-submit'}
-              onPress={() => submit(text, true)}
-            />
+            {closesKeyboard ? (
+              <IconButton
+                icon="chevron-down"
+                label="Tastatur schließen"
+                variant="soft"
+                testID={submitTestID.replace(/submit$/, 'dismiss')}
+                onPress={() => field.current?.blur()}
+              />
+            ) : (
+              <IconButton
+                icon="plus"
+                label="Hinzufügen"
+                variant="filled"
+                disabled={empty}
+                testID={submitTestID}
+                onPress={() => submit(text, true)}
+              />
+            )}
           </View>
         }
       />

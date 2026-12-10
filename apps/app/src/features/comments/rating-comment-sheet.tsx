@@ -1,5 +1,5 @@
 import { checkComment, VISIT_COMMENT_MAX } from '@housekeeping/core';
-import { Sheet, Stack, Stars, Text, TextField } from '@housekeeping/ui';
+import { IconButton, Row, Sheet, Stack, Stars, Text, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
@@ -24,6 +24,11 @@ export function RatingCommentSheet(props: {
   /** Saves; throws with the message to show. */
   onSave: (stars: number, comment: string) => void;
   onClose: () => void;
+  /**
+   * "Eintrag öffnen" top right (spec 0106, REQ-001): the window closes first, asking before it
+   * drops what was typed.
+   */
+  onOpenEntry?: () => void;
   testID: string;
 }) {
   const online = useOnlineOnly();
@@ -65,14 +70,28 @@ export function RatingCommentSheet(props: {
       testID={props.testID}
     >
       <Stack gap={16}>
-        <Stack gap={2}>
-          <Text variant="bodyStrong" numberOfLines={2} testID={`${props.testID}-name`}>
-            {props.title}
-          </Text>
-          <Text variant="small" color="muted">
-            {props.detail}
-          </Text>
-        </Stack>
+        <Row gap={8} align="flex-start">
+          <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="bodyStrong" numberOfLines={2} testID={`${props.testID}-name`}>
+              {props.title}
+            </Text>
+            <Text variant="small" color="muted">
+              {props.detail}
+            </Text>
+          </Stack>
+          {props.onOpenEntry ? (
+            <IconButton
+              icon="calendar-days"
+              label="Eintrag öffnen"
+              variant="soft"
+              onPress={() => {
+                const open = props.onOpenEntry;
+                if (open) discardFirst(dirty, open);
+              }}
+              testID={`${props.testID}-entry`}
+            />
+          ) : null}
+        </Row>
         <Stars
           value={stars}
           onChange={(value) => {

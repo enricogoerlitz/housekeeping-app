@@ -25,6 +25,8 @@ import {
   planEntryCalendarEvent,
   calendarSlotIndex,
   canRateVisit,
+  checkEntryNotes,
+  MAX_ENTRY_NOTES,
   isPastVisit,
   notThereHint,
   reminderTextCounter,
@@ -34,6 +36,7 @@ import {
   seriesReminderDraft,
   seriesReminderSave,
   seriesRuleLabel,
+  slotForTime,
   TIME_FIELD_WORDS,
   visitRatedMessage,
   withNote,
@@ -41,6 +44,7 @@ import {
   type ActivitySeries,
   type SeriesReminderDraft,
   type ISODate,
+  type MealSlot,
   type Id,
   type RepeatDraft,
   type TimeOfDay,
@@ -62,11 +66,12 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
@@ -112,7 +117,13 @@ function repeatOf(series: ActivitySeries): RepeatDraft {
  * "Termin verschieben", "Termin absagen" (AC-008), "Serie bearbeiten" for the Termine from today
  * on (AC-009), "Serie löschen" and the activity's page. Every change needs the network.
  */
-export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClose: () => void }) {
+export function SeriesOccurrenceSheet(props: {
+  seriesId: Id;
+  on: ISODate;
+  onClose: () => void;
+  /** A page opened from it stands above (spec 0106, REQ-002): hidden at once, back at once. */
+  suspended?: boolean;
+}) {
   const series = useActivitySeries().find((candidate) => candidate.id === props.seriesId);
   const exceptions = useActivitySeriesExceptions();
   const activity = useActivity(series?.activityId);
@@ -156,15 +167,12 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   );
 
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
-  // of its own (Entscheidung 5), so the window closes and says so, with "Rückgängig".
-  const rated = (stars: number | null, undo: () => void) => {
+  // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
+  // entry keeps its stars changeable (spec 0120, REQ-003).
+  const rated = (stars: number | null) => {
     if (stars === null) return;
     props.onClose();
-    toast.show({
-      message: visitRatedMessage(stars, targetName ?? name),
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
+    toast.show({ message: visitRatedMessage(stars, targetName ?? name) });
   };
 
   const run = (action: () => void, message: string) => {
@@ -198,6 +206,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   return (
     <Sheet
       visible
+      suspended={props.suspended}
       onClose={props.onClose}
       title={mode === 'move' ? 'Termin verschieben' : mode === 'edit' ? 'Serie bearbeiten' : name}
       size="m"
@@ -274,6 +283,21 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
               </Row>
             ) : null}
           </Stack>
+          {series.notes ? (
+            // Spec 0119, REQ-002: the Notiz of the series, as on a plan entry (Markdown).
+            <View testID="occurrence-notes">
+              <Text variant="smallStrong" style={{ marginBottom: 6 }}>
+                Notiz
+              </Text>
+              <AnswerText
+                text={series.notes}
+                streaming={false}
+                note
+                small
+                testID="occurrence-notes-text"
+              />
+            </View>
+          ) : null}
           {termin && isPastVisit(termin, today) ? (
             <View testID="occurrence-visit">
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
@@ -471,6 +495,11 @@ function SeriesReminderFields(props: {
   );
 }
 
+/** Spec 0119, REQ-005: a chosen time takes its Tageszeit along; without one the choice stays. */
+function slotFollowingTime(slots: readonly MealSlot[], time: string | undefined, current: Id): Id {
+  return (time ? slotForTime(slots, time as TimeOfDay) : undefined) ?? current;
+}
+
 function MoveForm(props: {
   series: ActivitySeries;
   on: ISODate;
@@ -530,7 +559,10 @@ function MoveForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -579,6 +611,8 @@ function EditForm(props: {
   const [startsAt, setStartsAt] = useState(series.startsAt);
   const [endsAt, setEndsAt] = useState(series.endsAt);
   const [note, setNote] = useState(series.note ?? '');
+  const [notes, setNotes] = useState(series.notes ?? '');
+  const [notesError, setNotesError] = useState<string | undefined>();
   const [eaterIds, setEaterIds] = useState(series.eaterIds);
   const [guests, setGuests] = useState(series.guests);
   const [reminder, setReminder] = useState(() => seriesReminderDraft(series.reminder));
@@ -587,9 +621,22 @@ function EditForm(props: {
 
   const save = () => {
     const rule = repeatRule(repeat);
+    const notesCheck = checkEntryNotes(notes);
+    if (!notesCheck.ok) {
+      setNotesError(notesCheck.error);
+      return;
+    }
     if (!rule) {
       try {
-        singleFromSeries(series.id, props.on, { slotId, startsAt, endsAt, note, eaterIds, guests });
+        singleFromSeries(series.id, props.on, {
+          slotId,
+          startsAt,
+          endsAt,
+          note,
+          notes,
+          eaterIds,
+          guests,
+        });
       } catch (caught) {
         setError(errorMessage(caught, FAILED_MESSAGE));
         return;
@@ -614,6 +661,8 @@ function EditForm(props: {
           startsAt,
           endsAt,
           note,
+          // Spec 0119, REQ-002: only a changed Notiz goes along.
+          ...(notes === (series.notes ?? '') ? {} : { notes }),
           eaterIds,
           guests,
           reminder: checked.reminder,
@@ -656,7 +705,10 @@ function EditForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -679,6 +731,21 @@ function EditForm(props: {
         onChangeText={setNote}
         maxLength={120}
         testID="series-edit-note"
+      />
+      <TextField
+        label="Notiz"
+        value={notes}
+        onChangeText={(value) => {
+          setNotes(value);
+          setNotesError(undefined);
+        }}
+        maxLength={MAX_ENTRY_NOTES}
+        multiline
+        grow
+        growLines={12}
+        error={notesError}
+        hint="Mit Markdown: **fett**, *kursiv*, - Liste. Gilt für jeden Termin der Serie."
+        testID="series-edit-notes"
       />
       <SeriesReminderFields
         value={reminder}

@@ -27,3 +27,8 @@ export function focusAfterChange(
   change();
   setTimeout(() => (field() as { focus?: () => void } | null)?.focus?.(), 0);
 }
+
+/** A page whose field takes the cursor as it opens: not on a touch screen (spec 0121). */
+export function focusOnArrival(_input: unknown): void {
+  return undefined;
+}

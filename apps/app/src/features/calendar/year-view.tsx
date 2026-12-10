@@ -62,8 +62,8 @@ export interface YearViewProps {
   onOpenMonth: (monthStart: ISODate) => void;
   onOpenStripe: (stripe: TripStripe) => void;
   /**
-   * Phones: a sideways swipe over the months pages the year, with the neighbouring year beside
-   * them (spec 0034, REQ-013); under them it is left to the view tabs (REQ-006).
+   * Phones: a sideways swipe anywhere on the year pages it, with the neighbouring year beside it
+   * (spec 0034, REQ-013): months, "Vorgemerkt" and the trips glide as one (spec 0115, REQ-003).
    */
   gridSwipe: TabSwipe | undefined;
   /** Under the grid, before the year's trips: the strip "Vorgemerkt" (spec 0016, REQ-003). */
@@ -125,8 +125,8 @@ export function YearView(props: YearViewProps) {
   });
 
   return (
-    <View testID="year-view">
-      <PeriodSwipe swipe={props.gridSwipe}>
+    <PeriodSwipe swipe={props.gridSwipe} tall>
+      <View testID="year-view">
         <View style={{ gap: ROW_GAP }}>
           {rows.map((row) => (
             <View key={row[0]} style={{ flexDirection: 'row', gap: 10, minHeight: rowHeight }}>
@@ -152,56 +152,56 @@ export function YearView(props: YearViewProps) {
             </View>
           ))}
         </View>
-      </PeriodSwipe>
-      {props.belowGrid}
-      <View style={{ marginTop: 24 }}>
-        <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
-          {stripes.length === 0 ? (
-            <Text color="muted" testID="year-trips-empty">
-              {`Nichts eingetragen für ${props.year}`}
-            </Text>
-          ) : (
-            <List>
-              {stripes.map((stripe) => (
-                <ListRow
-                  key={stripe.key}
-                  title={[
-                    stripe.household ? 'Ganzer Haushalt' : undefined,
-                    dateRangeLabel(stripe.from, stripe.to),
-                    stripeLabel(stripe),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  subtitle={
-                    [
-                      stripe.household ? undefined : stripeWho(stripe, data.membersById),
-                      stripe.draft ? 'Entwurf' : undefined,
+        {props.belowGrid}
+        <View style={{ marginTop: 24 }}>
+          <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
+            {stripes.length === 0 ? (
+              <Text color="muted" testID="year-trips-empty">
+                {`Nichts eingetragen für ${props.year}`}
+              </Text>
+            ) : (
+              <List>
+                {stripes.map((stripe) => (
+                  <ListRow
+                    key={stripe.key}
+                    title={[
+                      stripe.household ? 'Ganzer Haushalt' : undefined,
+                      dateRangeLabel(stripe.from, stripe.to),
+                      stripeLabel(stripe),
                     ]
                       .filter(Boolean)
-                      .join(' · ') || undefined
-                  }
-                  leading={<StripeBadges stripe={stripe} members={data.members} />}
-                  trailing={
-                    data.hasPackingList(stripe) ? (
-                      <View testID={`year-trip-${stripe.tripId}-bag`}>
-                        <Icon name="luggage" size={16} color="muted" />
-                      </View>
-                    ) : undefined
-                  }
-                  accessibilityLabel={stripeA11y(
-                    stripe,
-                    data.membersById,
-                    data.hasPackingList(stripe),
-                  )}
-                  onPress={() => props.onOpenStripe(stripe)}
-                  testID={`year-trip-${stripe.tripId}`}
-                />
-              ))}
-            </List>
-          )}
-        </Section>
+                      .join(' · ')}
+                    subtitle={
+                      [
+                        stripe.household ? undefined : stripeWho(stripe, data.membersById),
+                        stripe.draft ? 'Entwurf' : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
+                    leading={<StripeBadges stripe={stripe} members={data.members} />}
+                    trailing={
+                      data.hasPackingList(stripe) ? (
+                        <View testID={`year-trip-${stripe.tripId}-bag`}>
+                          <Icon name="luggage" size={16} color="muted" />
+                        </View>
+                      ) : undefined
+                    }
+                    accessibilityLabel={stripeA11y(
+                      stripe,
+                      data.membersById,
+                      data.hasPackingList(stripe),
+                    )}
+                    onPress={() => props.onOpenStripe(stripe)}
+                    testID={`year-trip-${stripe.tripId}`}
+                  />
+                ))}
+              </List>
+            )}
+          </Section>
+        </View>
       </View>
-    </View>
+    </PeriodSwipe>
   );
 }
 

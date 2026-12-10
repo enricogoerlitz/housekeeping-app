@@ -2,7 +2,6 @@ import {
   clearCheckedItems,
   setItemChecked,
   setItemNotAvailable,
-  snapshot,
   useAreas,
   useArticlesById,
   useOffline,
@@ -10,7 +9,9 @@ import {
   useShoppingStore,
 } from '@housekeeping/api';
 import {
-  finishSummary,
+  endRunPrompt,
+  finishEndsRun,
+  originLine,
   runProgress,
   shoppingModeGroups,
   splitLater,
@@ -28,6 +29,7 @@ import {
   IconButton,
   Menu,
   ProgressBar,
+  RowExitsContext,
   RowTransition,
   Screen,
   Sheet,
@@ -40,6 +42,7 @@ import {
   WIDE_GUTTER,
   expandableA11y,
   useBottomInset,
+  useListDragDismiss,
   useWakeLock,
   Unfold,
 } from '@housekeeping/ui';
@@ -48,18 +51,19 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
-import { undoAction } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
-import { useShoppingRun } from './shopping-run';
+import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
 
-/** Decision 6 of spec 0003: clearing is a write, so offline "Fertig" only leaves the mode. */
-const FINISH_OFFLINE_HINT = 'Abgehakte räumen wir auf, sobald du Netz hast';
 // "Einkaufen" is one column at reading width on every screen (spec 0005, D5).
 const SHOPPING_MAX_WIDTH = 760;
+/** A little more than the 200 ms fold, then the row has left the group's list for good. */
+const LEAVE_CLEAR_MS = 400;
+/** Space between the rows of an area. */
+const ROW_GAP = 8;
 
 function SmRow(props: {
   item: ShoppingItem;
@@ -82,6 +86,8 @@ function SmRow(props: {
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const note = summary.notes.join(', ');
+  // Which dishes it is for, as "Posten" lists them under "Herkunft" (spec 0107, REQ-001).
+  const origins = originLine(item);
   return (
     <View
       testID={`sm-item-${item.id}`}
@@ -121,6 +127,11 @@ function SmRow(props: {
               </Text>
             ) : null}
           </Text>
+          {origins ? (
+            <Text variant="small" color="muted" numberOfLines={1} testID={`sm-origins-${item.id}`}>
+              {origins}
+            </Text>
+          ) : null}
         </Pressable>
         {props.onAssignArea ? (
           <Button
@@ -185,8 +196,7 @@ function SmRow(props: {
  * the walking order on this device (D26). A tap checks at once (server or store queue) and the
  * row stays struck through; 2 s after the last tap the checked rows slide to "Im Wagen" (AC-044).
  * Everything here works offline (ADR-0008 addendum): checking, "nicht da", adding, assigning an
- * area; only clearing on "Fertig" waits for the network. "Ein andermal" never leaves the device
- * (spec 0102).
+ * area, "ein andermal" and ending the Einkaufsgang; only clearing on ending waits for the network.
  */
 export function ShoppingModeScreen() {
   const router = useRouter();
@@ -201,7 +211,8 @@ export function ShoppingModeScreen() {
   const { isWide } = useBreakpoint();
   // The screen stays on while shopping, the normal lock time returns on leaving (spec 0034,
   // REQ-010).
-  useWakeLock(useIsFocused());
+  const focused = useIsFocused();
+  useWakeLock(focused);
   // Above the home bar with its gap (spec 0029, REQ-002).
   const bottomEdge = useBottomInset();
   // Without the tab bar the toast stands above the input bar (spec 0019, AC-024).
@@ -212,6 +223,8 @@ export function ShoppingModeScreen() {
   const [choosingStore, setChoosingStore] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [laterOpen, setLaterOpen] = useState(false);
+  // A finger moving the list puts the keyboard of "+ Posten hinzufügen" away (spec 0107, REQ-002).
+  const dragDismiss = useListDragDismiss();
 
   const check = useCheckWindow<ShoppingItem>({
     items,
@@ -226,23 +239,60 @@ export function ShoppingModeScreen() {
       `${articlesById[item.articleId]?.name ?? 'Posten'} ${checked ? 'abgehakt' : 'wieder offen'}`,
   });
 
-  // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013).
-  const { run, postpone, bringBack } = useShoppingRun(items);
+  // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013); it is the
+  // household's, shared by every member and kept until it is ended (spec 0108; spec 0119).
+  const { run, postpone, bringBack, finish: endRun } = useJoinedShoppingRun(focused);
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
   // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
-  const { today, later } = splitLater(run, check.rows);
-  const groups = shoppingModeGroups(today, articlesById, areas, store);
+  const { later } = splitLater(run, check.rows);
+  // A row sent "ein andermal" stays in its group while it folds shut (V-39); one that comes back
+  // mounts folded and glides open. Both clear after the glide.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [arriving, setArriving] = useState<ReadonlySet<string>>(new Set());
+  // In the list's own order, so the leaving row folds at its place.
+  const laterIds = new Set(later.map((item) => item.id));
+  const groups = shoppingModeGroups(
+    check.rows.filter((item) => !laterIds.has(item.id) || leaving.has(item.id)),
+    articlesById,
+    areas,
+    store,
+  );
   const inCart = progress.inCart.filter((item) => !shownIds.has(item.id));
   if (later.length === 0 && laterOpen) setLaterOpen(false);
 
+  const mark = (set: typeof leaving, id: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
   const postponeRow = (item: ShoppingItem) => {
     postpone(item.id);
+    setArriving((current) => mark(current, item.id, false));
+    setLeaving((current) => mark(current, item.id, true));
+    setTimeout(() => setLeaving((current) => mark(current, item.id, false)), LEAVE_CLEAR_MS);
     toast.show({
       message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ ein andermal`,
       actionLabel: 'Rückgängig',
-      onAction: () => bringBack(item.id),
+      onAction: () => comeBack(item.id),
     });
+  };
+  // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
+  // through the store queue, offline too; the row returns to its place in its area.
+  const notHere = (item: ShoppingItem) => {
+    setItemNotAvailable(item.id, true);
+    toast.show({
+      message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ unter „Woanders kaufen“`,
+      actionLabel: 'Rückgängig',
+      onAction: () => setItemNotAvailable(item.id, false),
+    });
+  };
+  const comeBack = (id: string) => {
+    setLeaving((current) => mark(current, id, false));
+    setArriving((current) => mark(current, id, true));
+    setTimeout(() => setArriving((current) => mark(current, id, false)), LEAVE_CLEAR_MS);
+    bringBack(id);
   };
 
   const close = () => {
@@ -250,29 +300,18 @@ export function ShoppingModeScreen() {
     else router.replace('/liste');
   };
 
-  // "Fertig" (AC-043): online every checked item leaves the list, also older ones, with
-  // "Rückgängig"; the hint counts this Einkaufsgang. Offline it only leaves "Einkaufen" and the
-  // tidying waits for the network.
+  // "Fertig" only closes; the Einkaufsgang goes on for everyone, nothing is cleared and no message
+  // follows (spec 0119, REQ-009). With nothing left to do it ends the gang too, as "Einkauf
+  // beenden" would, without asking; the clearing stays online (spec 0108, Entscheidung 5).
+  const endsRun = finishEndsRun(items);
   const finish = () => {
-    const summary = finishSummary(run, items);
-    const anyChecked = items.some((item) => item.checked);
-    if (anyChecked && offline) {
-      toast.show({ message: FINISH_OFFLINE_HINT });
-    } else if (anyChecked) {
-      const restore = snapshot();
-      clearCheckedItems();
-      toast.show({
-        message: summary.label,
-        actionLabel: 'Rückgängig',
-        // The items come back checked, under the folded "Erledigt": say where (I-12).
-        onAction: undoAction(() => {
-          restore();
-          toast.show({ message: 'Wieder da – abgehakt unter „Erledigt“', duration: 3000 });
-        }),
-      });
+    if (endsRun) {
+      endRun();
+      if (endRunPrompt(run, items, offline).clears) clearCheckedItems();
     }
     close();
   };
+  const askToEnd = () => askToEndRun({ end: endRun, onEnded: close });
 
   const header = (
     <View style={{ gap: 10, paddingTop: 8, paddingBottom: 12 }}>
@@ -286,12 +325,26 @@ export function ShoppingModeScreen() {
         >
           Einkaufen
         </Text>
+        {/* Ending is a choice of its own, beside the way out (spec 0119, REQ-010). */}
+        <Menu<'end'>
+          trigger="icon"
+          icon="ellipsis"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Einkauf"
+          options={[{ value: 'end', label: 'Einkauf beenden …' }]}
+          onChange={askToEnd}
+          testID="shopping-more"
+        />
         {/* Full screen on phones, so "Fertig" is the way out (spec 0005, D5). */}
         <Button
           label="Fertig"
           variant="secondary"
           size="sm"
-          hint={offline ? FINISH_OFFLINE_HINT : 'Abgehakte entfernen und Einkaufen verlassen'}
+          hint={
+            endsRun
+              ? 'Einkauf beenden und Einkaufen verlassen'
+              : 'Einkaufen verlassen, der Einkauf läuft weiter'
+          }
           testID="shopping-close"
           onPress={finish}
         />
@@ -368,33 +421,45 @@ export function ShoppingModeScreen() {
         checked={check.isChecked(item)}
         article={articlesById[item.articleId]}
         onToggle={() => check.toggle(item)}
-        onToday={() => bringBack(item.id)}
+        onToday={() => comeBack(item.id)}
       />
     </RowTransition>
   );
 
-  const renderRow = (item: ShoppingItem, groupKey?: string) => {
+  const renderRow = (item: ShoppingItem, groupKey?: string, groupArrives = false) => {
     const checked = check.isChecked(item);
+    const row = (
+      <SmRow
+        item={item}
+        checked={checked}
+        article={articlesById[item.articleId]}
+        onToggle={() => check.toggle(item)}
+        onNotHere={
+          !checked && !item.notAvailable && groupKey !== undefined ? () => notHere(item) : undefined
+        }
+        onBackHere={
+          item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
+        }
+        onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
+        onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
+        onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
+      />
+    );
+    if (groupKey === undefined) return <RowTransition key={item.id}>{row}</RowTransition>;
+    // Spec 0118, REQ-008 (V-39): a row sent "ein andermal" folds shut at its place and then goes
+    // without the leave of a checked row; one that comes back glides open. A group that arrives
+    // as a whole carries its rows with it; they must not glide on their own.
+    // Spec 0120, REQ-001: the space under the row folds with it. A gap of the list would stay
+    // around the empty wrapper and close only when it unmounts, a second jump of the rows below.
+    const leaves = leaving.has(item.id);
     return (
-      <RowTransition key={item.id}>
-        <SmRow
-          item={item}
-          checked={checked}
-          article={articlesById[item.articleId]}
-          onToggle={() => check.toggle(item)}
-          onNotHere={
-            !checked && !item.notAvailable && groupKey !== undefined
-              ? () => setItemNotAvailable(item.id, true)
-              : undefined
-          }
-          onBackHere={
-            item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
-          }
-          onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
-          onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
-          onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
-        />
-      </RowTransition>
+      <RowExitsContext.Provider key={item.id} value={!leaves}>
+        <RowTransition>
+          <Unfold open={!leaves} arrive={arriving.has(item.id) && !groupArrives}>
+            <View style={{ paddingBottom: ROW_GAP }}>{row}</View>
+          </Unfold>
+        </RowTransition>
+      </RowExitsContext.Provider>
     );
   };
 
@@ -408,70 +473,90 @@ export function ShoppingModeScreen() {
       maxWidth={SHOPPING_MAX_WIDTH}
       clearFab={false}
     >
-      {items.length === 0 ? (
-        <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-empty">
-          Auf der Einkaufsliste steht nichts.
-        </Text>
-      ) : null}
-      {groups.length === 0 && later.length > 0 ? (
-        <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-later-empty">
-          Für diesen Einkauf steht nichts mehr an.
-        </Text>
-      ) : null}
-      {groups.map((group) => (
-        <View key={group.key} testID={`sm-group-${group.key}`}>
-          <GroupLabel>
-            {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
-          </GroupLabel>
-          <View style={{ gap: 8 }}>{group.items.map((item) => renderRow(item, group.key))}</View>
-        </View>
-      ))}
-      {inCart.length > 0 ? (
-        <View testID="sm-done" style={{ marginTop: 12 }}>
-          <Pressable
-            testID="sm-done-toggle"
-            accessibilityRole="button"
-            {...expandableA11y(`Im Wagen (${inCart.length})`, cartOpen, Platform.OS, {
-              expanded: 'aufgeklappt',
-              collapsed: 'eingeklappt',
-            })}
-            onPress={() => setCartOpen(!cartOpen)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+      <View {...dragDismiss}>
+        {items.length === 0 ? (
+          <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-empty">
+            Auf der Einkaufsliste steht nichts.
+          </Text>
+        ) : null}
+        {groups.length === 0 && later.length > 0 ? (
+          <Text
+            color="muted"
+            style={{ marginTop: 24 }}
+            align="center"
+            testID="shopping-later-empty"
           >
-            <Icon name={cartOpen ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
-            <Text variant="groupLabel" heading>
-              {`Im Wagen (${inCart.length})`}
-            </Text>
-          </Pressable>
-          <Unfold open={cartOpen}>
-            <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
-          </Unfold>
-        </View>
-      ) : null}
-      {later.length > 0 ? (
-        <View testID="sm-later" style={{ marginTop: 12 }}>
-          <Pressable
-            testID="sm-later-toggle"
-            accessibilityRole="button"
-            {...expandableA11y(`${later.length} ein andermal`, laterOpen, Platform.OS, {
-              expanded: 'aufgeklappt',
-              collapsed: 'eingeklappt',
-            })}
-            onPress={() => setLaterOpen(!laterOpen)}
-            style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44 }}
-          >
-            <Text variant="small" color="muted">
-              {`${later.length} ein andermal · `}
-              <Text variant="small" color="accent">
-                {laterOpen ? 'Ausblenden' : 'Zeigen'}
+            Für diesen Einkauf steht nichts mehr an.
+          </Text>
+        ) : null}
+        {groups.map((group) => {
+          const staying = group.items.filter((item) => !leaving.has(item.id));
+          // A group whose rows all arrive (it was gone) glides open as a whole.
+          const arrives = group.items.every((item) => arriving.has(item.id));
+          return (
+            <Unfold
+              key={group.key}
+              open={staying.length > 0}
+              arrive={arrives}
+              testID={`sm-group-${group.key}`}
+            >
+              <GroupLabel>
+                {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
+              </GroupLabel>
+              {/* Each row brings its space below; the last one's stands in for the group's gap. */}
+              <View style={{ marginBottom: -ROW_GAP }}>
+                {group.items.map((item) => renderRow(item, group.key, arrives))}
+              </View>
+            </Unfold>
+          );
+        })}
+        {inCart.length > 0 ? (
+          <View testID="sm-done" style={{ marginTop: 12 }}>
+            <Pressable
+              testID="sm-done-toggle"
+              accessibilityRole="button"
+              {...expandableA11y(`Im Wagen (${inCart.length})`, cartOpen, Platform.OS, {
+                expanded: 'aufgeklappt',
+                collapsed: 'eingeklappt',
+              })}
+              onPress={() => setCartOpen(!cartOpen)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+            >
+              <Icon name={cartOpen ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
+              <Text variant="groupLabel" heading>
+                {`Im Wagen (${inCart.length})`}
               </Text>
-            </Text>
-          </Pressable>
-          <Unfold open={laterOpen}>
-            <View style={{ gap: 8 }}>{later.map(renderLaterRow)}</View>
-          </Unfold>
-        </View>
-      ) : null}
+            </Pressable>
+            <Unfold open={cartOpen}>
+              <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
+            </Unfold>
+          </View>
+        ) : null}
+        {later.length > 0 ? (
+          <View testID="sm-later" style={{ marginTop: 12 }}>
+            <Pressable
+              testID="sm-later-toggle"
+              accessibilityRole="button"
+              {...expandableA11y(`${later.length} ein andermal`, laterOpen, Platform.OS, {
+                expanded: 'aufgeklappt',
+                collapsed: 'eingeklappt',
+              })}
+              onPress={() => setLaterOpen(!laterOpen)}
+              style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44 }}
+            >
+              <Text variant="small" color="muted">
+                {`${later.length} ein andermal · `}
+                <Text variant="small" color="accent">
+                  {laterOpen ? 'Ausblenden' : 'Zeigen'}
+                </Text>
+              </Text>
+            </Pressable>
+            <Unfold open={laterOpen}>
+              <View style={{ gap: 8 }}>{later.map(renderLaterRow)}</View>
+            </Unfold>
+          </View>
+        ) : null}
+      </View>
       {areaFor ? (
         <ElsewhereSheet
           item={areaFor}

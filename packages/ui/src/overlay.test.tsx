@@ -75,6 +75,8 @@ describe('Sheet (AC-029)', () => {
         <Text>Inhalt</Text>
       </Sheet>
     );
+    // Without motion; a sliding page takes it along first (spec 0114, below).
+    reducedMotion.value = true;
     const { rerender } = render(sheet(false));
     heldAnimations.on = true;
     try {
@@ -87,8 +89,38 @@ describe('Sheet (AC-029)', () => {
       expect(heldAnimations.pending).toHaveLength(0);
     } finally {
       heldAnimations.on = false;
+      reducedMotion.value = false;
       finishAnimations();
     }
+  });
+
+  it('spec 0114, AC-006 (V-07): suspended on a phone, it goes with its page and only once the page above covers it', async () => {
+    const sheet = (suspended: boolean) => (
+      <Sheet visible suspended={suspended} onClose={() => undefined} title="Eintrag" size="m">
+        <Text>Inhalt</Text>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(false));
+    const anchor = document.querySelector('[data-sheet-anchor]');
+    if (!anchor) throw new Error('anchor missing');
+    let left = 0;
+    anchor.getBoundingClientRect = () => ({ left }) as DOMRect;
+    rerender(sheet(true));
+    // The page above has not moved yet: the window stands.
+    expect(screen.getByRole('heading', { name: 'Eintrag' })).toBeTruthy();
+    const frame = () =>
+      act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+    // Its page moved a sixth of the width: the page above stands half way, the window under it.
+    left = -Math.round(document.documentElement.clientWidth * 0.15) || -1;
+    await frame();
+    expect(screen.getByRole('heading', { name: 'Eintrag' })).toBeTruthy();
+    // Its page a third to the left: the page above covers the screen, the window goes.
+    left = -10000;
+    await frame();
+    await frame();
+    expect(screen.queryByRole('heading', { name: 'Eintrag' })).toBeNull();
   });
 });
 
@@ -719,5 +751,29 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
       </>,
     );
     expect(bottomOf()).toBe('74px');
+  });
+});
+
+describe('Sheet contentKey (spec 0107, REQ-005)', () => {
+  const show = (contentKey: string, text: string) => (
+    <Sheet
+      visible
+      onClose={() => undefined}
+      title="Artikel"
+      size="m"
+      contentKey={contentKey}
+      testID="sheet"
+    >
+      <Text>{text}</Text>
+    </Sheet>
+  );
+
+  it('AC-021: the next entry in the same window starts at the top; the same one keeps its place', () => {
+    const view = render(show('zwiebeln', 'Zwiebeln'));
+    screen.getByTestId('sheet-content').scrollTop = 300;
+    view.rerender(show('zwiebeln', 'Zwiebeln (geändert)'));
+    expect(screen.getByTestId('sheet-content').scrollTop).toBe(300);
+    view.rerender(show('knoblauch', 'Knoblauch'));
+    expect(screen.getByTestId('sheet-content').scrollTop).toBe(0);
   });
 });

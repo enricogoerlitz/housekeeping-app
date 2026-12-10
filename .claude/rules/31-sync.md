@@ -27,7 +27,10 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
 - **Writes are online.** They go straight to Supabase (API or RPC), followed by a delta sync. When
   offline, write actions are disabled with a clear hint. They are never queued silently.
 - **Offline writes exist only in store mode and for packing**: check/uncheck ("checking wins"),
-  "not here", add item, assign area (ADR-0008 addendum); packing / unpacking a packing item, also
+  "not here", add item, assign area (ADR-0008 addendum); starting the household's Einkaufsgang,
+  "ein andermal" and back, ending it ("Einkauf beenden", or "Fertig" with nothing left open; spec
+  0108, spec 0119, ADR-0008 addendum 2026-12-10);
+  packing / unpacking a packing item, also
   "Alles einpacken" and "Für die Rückreise zurücksetzen" (ADR-0013, "checking wins" via
   `pack_seq`). They go through the store queue, one RPC per action; a contiguous run of packing
   entries of one household goes as one `set_packing_items_packed` call. Adding another offline

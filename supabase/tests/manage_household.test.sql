@@ -274,7 +274,7 @@ select is((select count(*)::int from public.households where id in (tests.fx('ho
 -- Fill "WG Köln": a row in every table that holds household data, photos in the storage.
 insert into fx (key) values ('slot'), ('area'), ('article'), ('store'), ('recipe'), ('collection'),
   ('restaurant'), ('activity'), ('trip'), ('feedback'), ('chore'), ('event'), ('entry'),
-  ('item'), ('bag'), ('bag_item'), ('list_bag'), ('packing_item'), ('series');
+  ('item'), ('bag'), ('bag_item'), ('list_bag'), ('packing_item'), ('series'), ('run');
 update public.households set meal_slots = jsonb_build_array(jsonb_build_object('id', tests.fx('slot'), 'name', 'Abend', 'sort', 0))
 where id = tests.fx('wg');
 insert into public.areas (id, household_id, name) values (tests.fx('area'), tests.fx('wg'), 'Obst');
@@ -314,7 +314,9 @@ values (tests.fx('entry'), tests.fx('wg'), current_date + 1, tests.fx('slot'), '
 insert into public.visit_ratings (household_id, entry_id, member_id, stars) values (tests.fx('wg'), tests.fx('entry'), tests.fx('enrico'), 4);
 insert into public.recurring_items (household_id, article_id, rule, starts_on)
 values (tests.fx('wg'), tests.fx('article'), '{"type": "monthly", "day": 1}', '2026-12-01');
-insert into public.shopping_items (id, household_id, article_id) values (tests.fx('item'), tests.fx('wg'), tests.fx('article'));
+insert into public.shopping_runs (id, household_id) values (tests.fx('run'), tests.fx('wg'));
+insert into public.shopping_items (id, household_id, article_id, later_run_id)
+values (tests.fx('item'), tests.fx('wg'), tests.fx('article'), tests.fx('run'));
 insert into public.ai_chats (household_id, conversation_id, title) values (tests.fx('wg'), 'conv_wg_koeln', 'Brunch');
 insert into public.selection_items (household_id, kind, item_id) values (tests.fx('wg'), 'recipe', tests.fx('recipe'));
 insert into public.item_comments (household_id, recipe_id, author_id, text)
