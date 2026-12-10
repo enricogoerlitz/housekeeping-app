@@ -95,8 +95,9 @@ kommt „Hinzufügen“ mit dem Eintrag. Offline: offline lesend.
 
 **REQ-011 — Der Auswahl-Knopf verdeckt keine Aktionen (V-28).** Steht der schwebende Knopf über einer
 angemeldeten Aktionszeile („Einplanen · Auf die Liste“ von Rezept und Sammlung), tritt er beiseite
-(unsichtbar, nimmt keine Tipps); ist die Zeile weggescrollt, ist er wieder da. Offline: offline
-vollständig.
+(unsichtbar, nimmt keine Tipps); ist die Zeile weggescrollt, ist er wieder da. Ein Knopf, der selbst
+in der angemeldeten Leiste steht („Einkaufen“ über „Was fehlt?“, Spec 0119), bleibt. Offline:
+offline vollständig.
 
 - AC-016: Angenommen ein Rezept in der Auswahl · Wenn „Einplanen · Auf die Liste“ unter dem schwebenden Knopf steht · Dann ist der Knopf unsichtbar und nimmt keine Tipps
 - AC-017: Angenommen der Knopf ist beiseite getreten · Wenn die Zeile weggescrollt ist · Dann ist er wieder da
@@ -206,4 +207,7 @@ Keine Änderung. Gelesen und geschrieben wird über die bestehenden Wege.
     (`v37-after3`).
   - V-16: 4 Läufe ohne Befund.
   - Hell und dunkel geprüft (Fenster des Eintrags mit „Auf die Liste“, Tagesfenster `r07-dark`).
+- Nach dem Rebase auf 0117–0119: `rundgang-kopf-listen-0118` AC-008 rot, weil der „Einkaufen“-Knopf
+  (0119) in der angemeldeten Leiste „Was fehlt?“ steht und vor sich selbst beiseite trat. Unit-Test
+  (`avoided-bands.test.tsx`, Knopf in der eigenen Leiste) rot, dann grün; AC-008 danach grün.
 - `pnpm format && pnpm check` grün.
