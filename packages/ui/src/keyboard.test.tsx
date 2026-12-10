@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectKeyboard, useKeyboard } from './keyboard';
 
+/** The keyboard going and the field gliding along (simulator, 10.12.). */
+const KEYBOARD_GOING_MS = 200;
+
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
 const userAgent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
 const asIPhone = () =>
@@ -196,6 +199,59 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     frames();
     expect(document.documentElement.style.getPropertyValue('--app-height')).toBe('464px');
     expect(area.scrollTop).toBe(700 - 212);
+  });
+
+  it('spec 0117, AC-008 (V-36): a tapped field at the end of the page is put above the coming keyboard at once, with room below until the page is short enough', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(100, 700);
+    // Scrolled to its end (1544 − 744 = 800), the field at 1500 stands at 700.
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 1544 });
+    area.scrollTop = 800;
+    const content = document.createElement('div');
+    area.prepend(content);
+    field.getBoundingClientRect = () => {
+      const at = 1500 - area.scrollTop;
+      return { top: at, bottom: at + 44 } as DOMRect;
+    };
+    act(() => field.focus());
+    // The upper third (212) lies beyond the end even then; the page, as high as the visible area
+    // once the keyboard is reported (464 − 100), scrolls to 1544 − 364 = 1180, the field at 320.
+    expect(area.scrollTop).toBe(1180);
+    expect(content.style.marginBottom).toBe('380px');
+    keyboardTo(464);
+    frames();
+    expect(area.scrollTop).toBe(1180);
+  });
+
+  it('spec 0117, AC-010 (R-10): as a tapped field takes the focus, the fields out of view once the keyboard is up take no hits, so iOS leaves ˄ ˅ off for them; a frame later they do again', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(100, 700);
+    const at = (top: number) => {
+      const neighbour = document.createElement('input');
+      neighbour.getBoundingClientRect = () =>
+        ({ top: top - area.scrollTop, bottom: top + 44 - area.scrollTop }) as DOMRect;
+      area.append(neighbour);
+      return neighbour;
+    };
+    const above = at(150);
+    const near = at(800);
+    const covered = at(1200);
+    act(() => field.focus());
+    // The field goes to 212; above it 150 − 488 lies under the header, 1200 − 488 under the keyboard
+    // (expected from 464 on), 800 − 488 stays in view.
+    expect([above, near, covered].map((neighbour) => neighbour.style.pointerEvents)).toEqual([
+      'none',
+      '',
+      'none',
+    ]);
+    frames();
+    expect([above, near, covered].map((neighbour) => neighbour.style.pointerEvents)).toEqual([
+      '',
+      '',
+      '',
+    ]);
   });
 
   it('AC-021: elsewhere a tapped field changes nothing before the keyboard is there', () => {
@@ -400,6 +456,38 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
+  it('spec 0117, AC-009 (R-25): a field at the end of a tall window waiting for the keyboard is put in place at once, with room until the window is short', () => {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    // 744 high: taller than the 452 above the expected keyboard, it waits for it (spec 0091, N-16).
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { area, field } = scrollArea(160, 0, panel);
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+    area.scrollTop = 1316;
+    const content = document.createElement('div');
+    area.prepend(content);
+    field.getBoundingClientRect = () => {
+      const at = 1900 - area.scrollTop;
+      return { top: at, bottom: at + 44 } as DOMRect;
+    };
+    const smooth = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: smooth });
+    act(() => field.focus());
+    // Not a smooth scroll, which iOS holds while it brings the keyboard up and then runs in
+    // steps: in place at once, as far as the window, 452 high on the keyboard, can scroll.
+    expect(smooth).not.toHaveBeenCalled();
+    expect(area.scrollTop).toBe(2000 - (684 - 292));
+    expect(content.style.marginBottom).toBe('292px');
+    // The window glides onto the keyboard after its report: the room stays until it is short.
+    act(() => vi.advanceTimersByTime(800));
+    expect(content.style.marginBottom).toBe('292px');
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+  });
+
   it('AC-005: a field tapped in a window lets the window ride up with the keyboard from the tap on, the page keeps its height', () => {
     asIPhone();
     function Expected() {
@@ -452,7 +540,28 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     act(() => vi.advanceTimersByTime(0));
     expect(appHeight()).toBe('');
     expect(view.getByTestId('open').textContent).toBe('true');
-    frames();
+    // Spec 0117, AC-014: once the keyboard has gone, see below.
+    act(() => vi.advanceTimersByTime(KEYBOARD_GOING_MS));
+    expect(view.getByTestId('open').textContent).toBe('false');
+  });
+
+  it('spec 0117, AC-014 (REQ-011): the app renders only once the keyboard has gone: rendering while it went held the frames, and the field stood still and then jumped', () => {
+    asIPhone();
+    function Open() {
+      return <span data-testid="open">{String(useKeyboard().open)}</span>;
+    }
+    const view = render(<Open />);
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => button.focus());
+    // Two frames and more: the keyboard still goes, the field glides along.
+    act(() => vi.advanceTimersByTime(160));
+    expect(view.getByTestId('open').textContent).toBe('true');
+    act(() => vi.advanceTimersByTime(KEYBOARD_GOING_MS - 160));
     expect(view.getByTestId('open').textContent).toBe('false');
   });
 });

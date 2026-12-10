@@ -38,6 +38,7 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
+import { useKeyboardForNewChat } from '@/features/ai-agent/new-chat-keyboard';
 import { backStackTransition, holdPageLeftBack } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -328,13 +329,17 @@ export function useActiveSection(): Origin | undefined {
 export function usePressSection(): (section: Origin) => void {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const keyboardForNewChat = useKeyboardForNewChat();
   return useCallback(
     (section: Origin) => {
       const action = tabPressAction(place, section);
       if (action.kind === 'top') scrollShownToTop(!reducedMotion);
-      else router.navigate(action.href as never);
+      else {
+        keyboardForNewChat(action.href);
+        router.navigate(action.href as never);
+      }
     },
-    [router, reducedMotion],
+    [router, reducedMotion, keyboardForNewChat],
   );
 }
 
@@ -376,7 +381,11 @@ export function useOriginBack(
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
   const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack, href } = plan;
+  const keyboardForNewChat = useKeyboardForNewChat();
   const back = useCallback(() => {
+    // Spec 0117, REQ-012: back to a new chat of the agent.
+    const target = historyBack ? opener?.href : href;
+    if (target) keyboardForNewChat(target);
     // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
     backStackTransition();
     if (!historyBack) {
@@ -386,7 +395,7 @@ export function useOriginBack(
       router.navigate(href as never);
     } else if (isWeb) window.history.back();
     else router.back();
-  }, [historyBack, href, router]);
+  }, [historyBack, href, router, opener, keyboardForNewChat]);
   return { section: plan.section, label: plan.label, back };
 }
 

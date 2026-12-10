@@ -167,9 +167,15 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
+  // Spec 0117, REQ-011: the room the bar gets back once the keyboard went and the app rendered; the
+  // floating field sinks straight there (`useKeyboardGlide`).
+  const roomToCome =
+    keyboard.open && !keyboard.expected && !covers
+      ? ({ dataSet: { keyboardRoom: String(TAB_BAR_HEIGHT + bottom) } } as object)
+      : undefined;
   return (
     // The scene's name, for the copy of the page left (spec 0088) and for tests.
-    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
+    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`} {...roomToCome}>
       <View style={{ flex: 1 }}>{props.children}</View>
       {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. */}
       {(!keyboard.open || keyboard.expected) && !covers ? (

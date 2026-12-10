@@ -2,7 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TextField } from './controls';
-import { focusAfterChange, HANDOVER_MS, handOverKeyboard, openKeyboardNow } from './keyboard-proxy';
+import {
+  focusAfterChange,
+  focusOnArrival,
+  HANDOVER_MS,
+  handOverKeyboard,
+  openKeyboardNow,
+} from './keyboard-proxy';
 import { Sheet } from './overlay';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
@@ -188,5 +194,27 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     act(() => vi.advanceTimersByTime(1000));
     // Closed, nothing opens the keyboard again for a field nobody tapped.
     expect(focused()).not.toBe(screen.getByTestId('trip-note'));
+  });
+});
+
+describe('focusOnArrival (spec 0117, REQ-012)', () => {
+  it('AC-016: a page opened by a tap that asked for the keyboard gives its field the keyboard', () => {
+    asIPhone();
+    openKeyboardNow();
+    const proxy = focused() as HTMLInputElement;
+    focusOnArrival(field);
+    expect(focused()).toBe(field);
+    expect(proxy.isConnected).toBe(false);
+  });
+
+  it('AC-017: on an iPhone without such a tap the field stays without the cursor (no keyboard would come)', () => {
+    asIPhone();
+    focusOnArrival(field);
+    expect(focused()).toBe(document.body);
+  });
+
+  it('AC-018: on the computer the field takes the cursor', () => {
+    focusOnArrival(field);
+    expect(focused()).toBe(field);
   });
 });

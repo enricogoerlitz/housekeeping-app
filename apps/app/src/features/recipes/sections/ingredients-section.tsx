@@ -186,14 +186,14 @@ function IngredientsRead(props: {
   const factor = props.servings / recipe.servings;
   const nameOf = (ingredient: RecipeIngredient) => articlesById[ingredient.articleId]?.name ?? '';
 
-  // The window's field gets the keyboard with the tap (spec 0033, REQ-006). Offline the tap says
-  // why instead (replaces spec 0037, AC-002: no edit mode any more).
+  // Offline the tap says why instead (replaces spec 0037, AC-002: no edit mode any more). Spec
+  // 0117, REQ-006: the window opens without the keyboard; from the read view one mostly looks at
+  // the amount, and the keyboard rose over the page before the window came (V-17).
   const edit = (ingredient: RecipeIngredient) => {
     if (online.disabled) {
       toast.show({ message: online.hint ?? OFFLINE_EDIT_HINT });
       return;
     }
-    openKeyboardNow();
     setEditing({ key: ingredient.id, base: editor.stored().ingredients });
   };
   const add = (kind: 'row' | 'paste') => {

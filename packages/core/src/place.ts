@@ -98,6 +98,15 @@ export function tabPressAction(state: PlaceState, section: Origin): TabPress {
 }
 
 /**
+ * Spec 0117, REQ-012: an address of the agent without a chat shows a new, empty chat, whose field
+ * takes the cursor as the page opens; the tap that goes there opens the keyboard for it.
+ */
+export function opensNewAgentChat(href: string): boolean {
+  const [path, query = ''] = href.split('?');
+  return path === SECTION_START.agent && !new URLSearchParams(query).has('chat');
+}
+
+/**
  * The `von` for a detail page of section `own` opened from here: the current section when it is
  * another one, so the page names it and leads back to it (REQ-006).
  */

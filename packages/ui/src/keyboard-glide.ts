@@ -19,6 +19,26 @@ const SINKING = 'cubic-bezier(0.4, 0, 0.2, 1)';
  * so the field rises evenly instead of running ahead of it (simulator, 05.12.).
  */
 const LIFT = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as const;
+/**
+ * Going (the field lost the cursor): the keyboard sinks in about 125 ms, slow at both ends
+ * (simulator frames, 10.12.). Safari shows the page with its new height only about 60 ms after
+ * the tap, with the next frame but one: a glide started at once had run half its time unseen
+ * there and jumped, one held for a frame started late and the list showed between field and
+ * keyboard. Held until then, it catches up with the keyboard in the time left (spec 0117,
+ * REQ-011).
+ */
+const LEAVE = { duration: 100, easing: 'ease-out' } as const;
+
+/**
+ * The room below the page that comes back only once the app has rendered for the closed keyboard
+ * (the tab bar, marked `data-keyboard-room` by the page around it): the field sinks straight to
+ * where it stands then, not first to the bottom and then up again (spec 0117, REQ-011).
+ */
+function comingRoom(element: HTMLElement, now: KeyboardState): number {
+  if (now.open) return 0;
+  const room = Number(element.closest('[data-keyboard-room]')?.getAttribute('data-keyboard-room'));
+  return Number.isFinite(room) ? room : 0;
+}
 
 /**
  * The ancestors that would cut the node off while it is drawn away from its place show what lies
@@ -44,6 +64,8 @@ interface GlideMemory {
   /** The shift it stands with when no glide runs. */
   shift: number;
   glide: Animation | undefined;
+  /** The glide runs with the keyboard going (spec 0117, REQ-011). */
+  leaving: boolean;
   reclip: (() => void) | undefined;
 }
 
@@ -93,15 +115,21 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   // Nothing new: a glide goes on, a lift stays. Resting, a change of its own (the field grew a
   // line) is followed at once; only the keyboard makes it glide.
   if (before === now && (!moved || (!seen.glide && seen.shift === 0))) return;
+  // The keyboard going, the tab bar came back while the field still sinks: on to the same place
+  // in the time left, without starting over slowly.
+  const leftOfLeave =
+    seen.leaving && seen.glide ? LEAVE.duration - Number(seen.glide.currentTime ?? 0) : 0;
   seen.glide?.cancel();
   seen.glide = undefined;
-  if (reduced) {
+  seen.leaving = false;
+  const room = comingRoom(element, now);
+  if (reduced && room === 0) {
     rest(element, seen);
     return;
   }
-  const target = Math.round(wanted(now, box.bottom - shift));
+  const target = Math.round((reduced ? 0 : wanted(now, box.bottom - shift)) - room);
   const from = Math.round(drawn - top);
-  if (from === target || typeof element.animate !== 'function') {
+  if (reduced || from === target || typeof element.animate !== 'function') {
     if (target === 0) rest(element, seen);
     else {
       seen.shift = target;
@@ -116,17 +144,28 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   // iOS draws the cursor where the layout puts the field, not where it is drawn: it stood
   // alone below or above the field while it moved (spec 0091, U-28). Hidden until it is home.
   element.style.caretColor = 'transparent';
+  const going = !now.open && (before.open || leftOfLeave > 0);
   const glide = element.animate(
     [{ transform: `translateY(${from}px)` }, { transform: `translateY(${target}px)` }],
     now.expected === true && target < from
       ? { ...LIFT, fill: 'forwards' }
-      : { duration: KEYBOARD_GLIDE_MS, easing: target < from ? RISING : SINKING, fill: 'forwards' },
+      : leftOfLeave > 0
+        ? { duration: leftOfLeave, easing: 'ease-out', fill: 'forwards' }
+        : going
+          ? { ...LEAVE, fill: 'forwards' }
+          : {
+              duration: KEYBOARD_GLIDE_MS,
+              easing: target < from ? RISING : SINKING,
+              fill: 'forwards',
+            },
   );
   seen.glide = glide;
-  startNextFrame(glide);
+  seen.leaving = going;
+  if (leftOfLeave <= 0) startNextFrame(glide, going ? 2 : 1);
   glide.onfinish = () => {
     if (seen.glide !== glide) return;
     seen.glide = undefined;
+    seen.leaving = false;
     if (target === 0) rest(element, seen);
     else {
       seen.shift = target;
@@ -149,6 +188,7 @@ export function useKeyboardGlide() {
     top: undefined,
     shift: 0,
     glide: undefined,
+    leaving: false,
     reclip: undefined,
   });
 
