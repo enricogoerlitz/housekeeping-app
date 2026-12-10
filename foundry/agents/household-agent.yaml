@@ -15,7 +15,7 @@ definition:
   kind: prompt
   model: gpt-5.6-luna-hk
   reasoning:
-    effort: low
+    effort: medium
   tools:
     - type: web_search
       search_context_size: medium
@@ -1315,8 +1315,9 @@ definition:
       name: propose_actions
       description:
         'Schlägt vor: auf die Liste, Aufgabe erledigt, Kalender-Eintrag, unfertiges Rezept
-        ausarbeiten, Löschen. Ändert nichts: die App zeigt eine Karte, die Person übernimmt. Als
-        letzter Schritt nach deinem Text.'
+        ausarbeiten, Löschen. Ändert nichts: die App zeigt eine Karte, die Person übernimmt. Du
+        bekommst je Zeile zurück, ob das Ziel verknüpft (linked), mehrdeutig (ambiguous) oder neu
+        (new) ist, dazu problems mit field, problem und fix.'
       strict: true
       parameters:
         type: object
@@ -1422,8 +1423,8 @@ definition:
       name: propose_changes
       description:
         Schlägt Änderungen beliebiger Felder vorhandener Einträge oder neue Einträge vor (eine
-        Art je Aufruf). Die App zeigt sie als Karte zum Übernehmen; nichts wird geändert. Als
-        letzter Schritt aufrufen.
+        Art je Aufruf). Die App zeigt sie als Karte zum Übernehmen; nichts wird geändert. Du
+        bekommst problems mit field, problem und fix zurück.
       strict: true
       parameters:
         type: object
@@ -1851,8 +1852,8 @@ definition:
             description: ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)
     - type: function
       name: show_survey
-      description: Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen. Nur wenn die
-        Antwort wirklich davon abhängt. Als letzter Schritt; die Antworten kommen als nächste
+      description: Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen, wenn die
+        Antwort davon abhängt. Danach endet deine Antwort; die Antworten kommen als nächste
         Nachricht.
       strict: true
       parameters:

@@ -3,14 +3,18 @@ import { z } from 'zod';
 
 import {
   AgentFieldChangeSchema,
+  type AgentProblem,
   CHANGE_ENTITIES,
   CHANGE_LIMITS,
   CHANGE_PARAMETERS,
+  changeProblems,
   parseChangeEntries,
   type RefusedChange,
 } from './agent-changes.gen.ts';
 import { parseRhythm } from './agent-rhythm.gen.ts';
+import { matchTarget, type TargetMatch, type TargetRow } from './agent-target.gen.ts';
 import { matchMealSlot } from './meal-slot-match.gen.ts';
+import { normalizeText } from './text.gen.ts';
 
 // Spec 0067 "Housekeeping-Agent", step B (REQ-009 – REQ-012): the tools through which the agent
 // proposes instead of writing. `propose_actions` lists changes the app shows as a collect card and
@@ -519,16 +523,96 @@ export function slotRefusal(
   };
 }
 
+/** Spec 0113, REQ-001: the model's name of a field of `propose_actions`. */
+const MODEL_FIELD: Record<string, string> = { everyWeeks: 'every_weeks' };
+
+/** How a field of `propose_actions` fits, in the model's words (spec 0113, REQ-001). */
+const ACTION_FIX: Record<string, string> = {
+  kind: `eins von: ${MODEL_ACTION_KINDS.join(', ')}`,
+  target: 'recipe, restaurant, activity oder text',
+  name: 'Titel oder Name genau wie in den Daten, höchstens 200 Zeichen',
+  date: 'Tag als JJJJ-MM-TT, null = vorgemerkt',
+  slot: 'Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“, oder null',
+  time: 'Uhrzeit als HH:MM, oder null',
+  address: 'Adresse aus einer Quelle, höchstens 300 Zeichen',
+  note: 'Kürz den Zusatz aufs Wichtigste, höchstens 200 Zeichen; Einzelheiten nennst du im Text.',
+};
+
+const ACTION_FORMAT: Record<string, string> = {
+  date: 'kein Tag wie 2026-12-14',
+  time: 'keine Uhrzeit wie 18:30',
+  kind: 'diese Art gibt es nicht',
+  target: 'dieses Ziel gibt es nicht',
+};
+
+/** A value as the model hears it back: long texts only by their length. */
+function shownValue(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const text = typeof value === 'string' ? oneLine(value) : JSON.stringify(value);
+  return text.length > 60 ? `${text.length} Zeichen` : text;
+}
+
+/** Why an entry of `propose_actions` dropped out, field by field. */
+function actionProblems(
+  candidate: Record<string, unknown>,
+  issues: readonly { code: string; path: PropertyKey[]; maximum?: unknown }[],
+  line: number,
+): AgentProblem[] {
+  const name = typeof candidate.name === 'string' ? oneLine(candidate.name).slice(0, 200) : '';
+  const seen = new Set<string>();
+  return issues.flatMap((issue) => {
+    const key = String(issue.path[0] ?? 'actions');
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const raw = candidate[key];
+    const max = issue.code === 'too_big' ? Number(issue.maximum) : undefined;
+    const length = typeof raw === 'string' ? oneLine(raw).length : 0;
+    const value = max !== undefined ? `${length} Zeichen` : shownValue(raw);
+    return [
+      {
+        line,
+        ...(name ? { name } : {}),
+        field: MODEL_FIELD[key] ?? key,
+        ...(value !== undefined ? { value } : {}),
+        problem:
+          max !== undefined
+            ? `zu lang: ${length} Zeichen, höchstens ${max}`
+            : issue.code === 'too_small'
+              ? 'leer'
+              : (ACTION_FORMAT[key] ?? 'passt nicht'),
+        fix: ACTION_FIX[key] ?? (max !== undefined ? `höchstens ${max}` : 'siehe Beschreibung'),
+      },
+    ];
+  });
+}
+
+/** A kind's needed field that is missing (NEEDS), in the model's words. */
+const MISSING: Partial<Record<AgentActionKind, { field: string; fix: string }>> = {
+  plan: { field: 'target', fix: 'recipe, restaurant, activity oder text' },
+  remove_plan_entry: { field: 'date', fix: 'der Tag des Eintrags als JJJJ-MM-TT' },
+};
+
 export function parseProposalArgs(
   raw: string,
   options: { id: string; deletesAllowed: boolean },
-): { proposal: AgentProposal; dropped: number; deletesDropped: number } {
+): {
+  proposal: AgentProposal;
+  dropped: number;
+  deletesDropped: number;
+  /** Spec 0113, REQ-001: why each dropped entry dropped out. */
+  problems: AgentProblem[];
+  /** The model's line (1-based) of each entry of the card. */
+  lines: number[];
+} {
   const args = record(json(raw));
   const entries = Array.isArray(args.actions) ? args.actions : [];
   const actions: AgentAction[] = [];
+  const problems: AgentProblem[] = [];
+  const lines: number[] = [];
   let dropped = 0;
   let deletesDropped = 0;
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
+    const line = index + 1;
     const value = record(entry);
     const candidate = Object.fromEntries(
       Object.entries({
@@ -553,8 +637,21 @@ export function parseProposalArgs(
     if (candidate.id !== undefined && !z.uuid().safeParse(candidate.id).success)
       delete candidate.id;
     const parsed = AgentActionSchema.safeParse(candidate);
-    if (!parsed.success || NEEDS[parsed.data.kind]?.(parsed.data) === false) {
+    if (!parsed.success) {
       dropped += 1;
+      problems.push(...actionProblems(candidate, parsed.error.issues, line));
+      continue;
+    }
+    if (NEEDS[parsed.data.kind]?.(parsed.data) === false) {
+      dropped += 1;
+      const missing = MISSING[parsed.data.kind];
+      problems.push({
+        line,
+        name: parsed.data.name,
+        field: missing?.field ?? 'kind',
+        problem: missing ? 'fehlt' : 'geht hier nicht',
+        fix: missing?.fix ?? ACTION_FIX.kind!,
+      });
       continue;
     }
     if (isDeleteKind(parsed.data.kind) && !options.deletesAllowed) {
@@ -563,9 +660,17 @@ export function parseProposalArgs(
     }
     if (actions.length >= AGENT_PROPOSAL_LIMITS.actions) {
       dropped += 1;
+      problems.push({
+        line,
+        name: parsed.data.name,
+        field: 'actions',
+        problem: `mehr als ${AGENT_PROPOSAL_LIMITS.actions} Einträge in einer Karte`,
+        fix: 'Setz more: true; den Rest schlägst du in einer zweiten Karte vor.',
+      });
       continue;
     }
     actions.push(parsed.data);
+    lines.push(line);
   }
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   // AC-023: a full card always offers the next pass.
@@ -579,7 +684,134 @@ export function parseProposalArgs(
     },
     dropped,
     deletesDropped,
+    problems,
+    lines,
   };
+}
+
+// ---------- Spec 0113, REQ-002: names resolved before the model answers ----------
+
+/** The household's rows a line can name, as `{ id, name }` (recipes and chores by title). */
+export type TargetRows = Record<
+  'recipe' | 'restaurant' | 'activity' | 'chore',
+  readonly TargetRow[]
+>;
+export type TargetKind = keyof TargetRows;
+
+export interface LineFeedback {
+  line: number;
+  kind: AgentActionKind;
+  name: string;
+  status: TargetMatch['status'];
+  id?: string;
+  /** The entry's name as the household writes it. */
+  linked?: string;
+  candidates?: string[];
+  similar?: string[];
+  /** What happens when the person takes it over. */
+  note?: string;
+}
+
+/** Which kind of row a line names; undefined for list lines, text and deletes. */
+type Targeted = Pick<AgentAction, 'kind' | 'target'> & { entity?: AgentAction['entity'] };
+
+const CREATED: readonly TargetKind[] = ['restaurant', 'activity', 'chore'];
+
+function targetOf(action: Targeted): TargetKind | undefined {
+  if (action.kind === 'create_entry') return CREATED.find((kind) => kind === action.entity);
+  if (action.kind === 'chore_done') return 'chore';
+  if (action.kind === 'work_out') return 'recipe';
+  if (action.kind === 'plan' && action.target && action.target !== 'text') return action.target;
+  return undefined;
+}
+
+/** The kinds of rows the lines need, each once, in their order. */
+export function targetKinds<T extends Targeted>(actions: readonly T[]): TargetKind[] {
+  return [...new Set(actions.flatMap((action) => targetOf(action) ?? []))];
+}
+
+const NEW_NOTE: Record<TargetKind, string> = {
+  recipe: '',
+  restaurant: 'wird beim Übernehmen neu angelegt',
+  activity: 'wird beim Übernehmen neu angelegt',
+  chore: 'wird als neue Aufgabe „bei Bedarf“ angelegt und erledigt',
+};
+
+type LineAction = Targeted & Pick<AgentAction, 'name'> & { id?: string };
+
+/**
+ * Spec 0113, REQ-002: each line's target in the household (agent-target.ts, the app's rule). A
+ * recipe that is not there leaves the card with a problem (the app could not plan it). A new place
+ * or chore near existing ones, or one of several, holds the whole card once, so the model takes
+ * the meant one or asks; sent again unchanged (`accepted` holds its key) it counts as new. The
+ * same holds for a place or chore to create (`propose_changes`); one that exists is not created twice.
+ */
+export function resolveLines<T extends LineAction>(
+  actions: readonly T[],
+  rows: TargetRows,
+  accepted: ReadonlySet<string>,
+  lineOf: readonly number[] = actions.map((_, index) => index + 1),
+): {
+  actions: T[];
+  lines: LineFeedback[];
+  problems: AgentProblem[];
+  hold: boolean;
+  /** Keys of the lines that held the card. */
+  held: string[];
+} {
+  const kept: T[] = [];
+  const lines: LineFeedback[] = [];
+  const problems: AgentProblem[] = [];
+  const held: string[] = [];
+  actions.forEach((action, index) => {
+    const kind = targetOf(action);
+    const line = lineOf[index] ?? index + 1;
+    if (!kind) {
+      kept.push(action);
+      return;
+    }
+    const match = matchTarget(rows[kind], action);
+    const base = { line, kind: action.kind, name: action.name };
+    if (match.status === 'linked') {
+      lines.push({ ...base, status: 'linked', id: match.id, linked: match.name });
+      if (action.kind === 'create_entry')
+        problems.push({
+          line,
+          name: action.name,
+          field: 'name',
+          value: action.name,
+          problem: 'gibt es schon',
+          fix: `Nicht neu anlegen: nimm den vorhandenen Eintrag „${match.name}“ (id ${match.id}).`,
+        });
+      else kept.push(action);
+      return;
+    }
+    const near = match.status === 'ambiguous' ? match.candidates : match.similar;
+    const feedback: LineFeedback =
+      match.status === 'ambiguous'
+        ? { ...base, status: 'ambiguous', candidates: match.candidates }
+        : { ...base, status: 'new', similar: match.similar };
+    lines.push(feedback);
+    if (kind === 'recipe') {
+      problems.push({
+        line,
+        name: action.name,
+        field: 'name',
+        value: action.name,
+        problem: 'kein Rezept heißt genau so',
+        fix:
+          near.length > 0
+            ? `Gemeint ist vielleicht: ${near.join(', ')}. Ist es eindeutig, nimm genau diesen Namen; sonst frag die Person.`
+            : 'Schlag das Rezept zuerst mit draft_recipe vor, oder plane es mit target text.',
+      });
+      return;
+    }
+    const key = `${kind}:${normalizeText(action.name)}`;
+    if (near.length > 0 && !accepted.has(key)) held.push(key);
+    else feedback.note = NEW_NOTE[kind];
+    kept.push(action);
+  });
+  return { actions: kept, lines, problems, hold: held.length > 0, held };
 }
 
 /** The arguments of `propose_changes` as a card (spec 0069, REQ-006), what was refused besides. */
@@ -589,10 +821,13 @@ export function parseChangeProposal(
 ): {
   proposal: AgentProposal;
   refused: RefusedChange[];
+  /** Spec 0113, REQ-001: the refused values as the model hears them. */
+  problems: AgentProblem[];
   invalid?: 'not_creatable' | 'unknown_entity';
 } {
   const args = record(json(raw));
   const { entries, refused, invalid } = parseChangeEntries(args);
+  const entity = CHANGE_ENTITIES.find((candidate) => candidate === args.entity);
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   const more = args.more === true || refused.some((entry) => entry.reason === 'too_many');
   return {
@@ -603,6 +838,7 @@ export function parseChangeProposal(
       ...(more && entries.length > 0 ? { more: true as const } : {}),
     },
     refused,
+    problems: entity ? changeProblems(entity, entries, refused) : [],
     ...(invalid ? { invalid } : {}),
   };
 }

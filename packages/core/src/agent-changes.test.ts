@@ -4,6 +4,7 @@ import {
   CHANGE_ENTITIES,
   CHANGE_FIELDS,
   CHANGE_LIMITS,
+  changeProblems,
   checkChangeValue,
   parseChangeEntries,
 } from './agent-changes';
@@ -237,5 +238,61 @@ describe('spec 0103 follow-up: German days in "Angaben korrigieren"', () => {
     expect(change('trip', [['from_on', '20.12.2026']]).entries[0]?.fields).toEqual([
       { field: 'from_on', value: '2026-12-20' },
     ]);
+  });
+});
+
+describe('spec 0113: what the model hears about refused values', () => {
+  it('AC-002: a too long Zusatz names field, length, limit and where the rest goes', () => {
+    const raw = {
+      mode: 'change',
+      entity: 'calendar',
+      entries: [
+        {
+          id: '0b0c2b6c-4a43-4f6e-9a8e-7d3f2a1b9c01',
+          name: 'DB Fahrt',
+          fields: [
+            { field: 'note', value: 'Wagen 12, Platz 15. '.repeat(10).trim() },
+            { field: 'starts_at', value: '13:37' },
+          ],
+        },
+      ],
+    };
+    const { entries, refused } = parseChangeEntries(raw);
+    expect(changeProblems('calendar', entries, refused)).toEqual([
+      {
+        name: 'DB Fahrt',
+        field: 'note',
+        value: '199 Zeichen',
+        problem: 'zu lang: 199 Zeichen, höchstens 120',
+        fix: 'kürzer, höchstens 120 Zeichen; Längeres gehört in notes',
+      },
+    ]);
+  });
+
+  it('AC-002: unknown fields, a missing id and a wrong value each say how it fits', () => {
+    const { entries, refused } = parseChangeEntries({
+      mode: 'change',
+      entity: 'recipe',
+      entries: [
+        { id: null, name: 'Lasagne', fields: [{ field: 'servings', value: '3' }] },
+        {
+          id: '0b0c2b6c-4a43-4f6e-9a8e-7d3f2a1b9c02',
+          name: 'Pancakes',
+          fields: [
+            { field: 'Spinat', value: '450 g' },
+            { field: 'servings', value: 'drei' },
+          ],
+        },
+      ],
+    });
+    const problems = changeProblems('recipe', entries, refused);
+    expect(problems.map(({ name, field, problem }) => `${name} ${field} ${problem}`)).toEqual([
+      'Lasagne id fehlt',
+      'Pancakes Spinat gibt es bei recipe nicht',
+      'Pancakes servings Eine Zahl von 1 bis 100',
+    ]);
+    expect(problems[1]?.fix).toContain('ingredient_amount');
+    expect(problems[2]).toMatchObject({ value: 'drei', fix: expect.stringContaining('1 bis 100') });
+    expect(problems.every((problem) => problem.fix.length > 0)).toBe(true);
   });
 });

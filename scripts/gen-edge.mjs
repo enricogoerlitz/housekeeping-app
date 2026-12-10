@@ -28,8 +28,16 @@ const copies = [
     siblings: {
       './agent-changes': './agent-changes.gen.ts',
       './agent-rhythm': './agent-rhythm.gen.ts',
+      './agent-target': './agent-target.gen.ts',
       './meal-slot-match': './meal-slot-match.gen.ts',
+      './text': './text.gen.ts',
     },
+  },
+  {
+    source: 'packages/core/src/agent-target.ts',
+    target: 'supabase/functions/_shared/agent-target.gen.ts',
+    allowedImports: [],
+    siblings: { './text': './text.gen.ts' },
   },
   {
     source: 'packages/core/src/meal-slot-match.ts',

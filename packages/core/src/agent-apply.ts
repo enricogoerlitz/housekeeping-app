@@ -1,5 +1,6 @@
 import { resolveChange, type ChangeCommand } from './agent-change-apply';
 import { isDeleteKind, type AgentAction } from './agent-proposals';
+import { findTarget } from './agent-target';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, weekdayShort, weekdayLong } from './dates';
@@ -119,17 +120,12 @@ export interface ResolvedEntry {
 
 const same = (a: string, b: string) => normalizeText(a) === normalizeText(b);
 
-function byIdOrName<T extends { id: Id }>(
+/** Spec 0113, REQ-002: the same rule the agent hears about before it answers (agent-target.ts). */
+const byIdOrName = <T extends { id: Id }>(
   rows: readonly T[],
   action: AgentAction,
   name: (row: T) => string,
-): T | undefined {
-  if (action.id) {
-    const hit = rows.find((row) => row.id === action.id);
-    if (hit) return hit;
-  }
-  return rows.find((row) => same(name(row), action.name));
-}
+): T | undefined => findTarget(rows, action, name);
 
 // Spec 0069, AC-089: every line of a card the same way ("Sa 5.12."), never "morgen" beside "So 6.12.".
 function dayText(date: ISODate | null | undefined): string {

@@ -16,10 +16,14 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   personLinks,
+  resolveLines,
   slotRefusal,
+  targetKinds,
   withoutFieldProblems,
   type AgentEntityRef,
   type AgentListSource,
+  type TargetKind,
+  type TargetRows,
 } from '../_shared/agent-proposals.gen.ts';
 import { isAppText } from '../_shared/agent-shield.gen.ts';
 import {
@@ -137,6 +141,13 @@ export interface CardContext {
   slots: readonly { name: string; sort: number }[];
   /** Spec 0103: the app shows fields to fix; without it they are left out. */
   edits: boolean;
+  /**
+   * Spec 0113, REQ-002: the household's rows the lines of a card can name, read as the person in
+   * the chat's household.
+   */
+  targets: (kinds: readonly TargetKind[]) => Promise<TargetRows>;
+  /** Lines that held a card once in this answer: sent again unchanged they count as new. */
+  accepted: Set<string>;
 }
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -148,6 +159,16 @@ const NOTHING_CHANGED =
 const TO_FIX =
   'Die Person korrigiert die Werte aus refused selbst in der Karte. Schlag sie nicht noch einmal vor, außer sie bittet darum.';
 
+/** Spec 0113, REQ-001: nothing was shown; the problems say how each line fits. */
+const RESEND =
+  'Nichts gezeigt. Korrigier die Felder aus problems nach fix und schick die Karte noch einmal; frag die Person nur, wenn der fix eine Angabe von ihr braucht.';
+
+/** Spec 0113, REQ-002: a card held back because a target is not clear yet. */
+const HOLD =
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (lines). ambiguous: nimm den gemeinten Namen aus candidates genau so, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), schick die Zeile mit genau diesem Namen und schreib Einzelheiten in time und note; ist wirklich Neues gemeint, schick sie unverändert noch einmal. Immer die ganze Karte in einem Aufruf.';
+
+const byLine = (a: { line?: number }, b: { line?: number }) => (a.line ?? 0) - (b.line ?? 0);
+
 /** Spec 0103, AC-016: why a whole call gave nothing, and the way that works. */
 const INVALID_CHANGE = {
   not_creatable:
@@ -155,38 +176,150 @@ const INVALID_CHANGE = {
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
 
-/** propose_actions and make_image: the card in the app and what the model hears back. */
-export function runCardTool(
+const TARGET_TABLE = {
+  recipe: { table: 'recipes', name: 'title' },
+  restaurant: { table: 'restaurants', name: 'name' },
+  activity: { table: 'activities', name: 'name' },
+  chore: { table: 'chores', name: 'title' },
+} as const;
+
+/**
+ * Spec 0113, REQ-002: ids and names of the rows a card's lines can name – read as the person, in
+ * the chat's household only (RLS and the filter), so no other household's name ever reaches the
+ * model. A read that fails leaves its kind empty: every line of it is then "new".
+ */
+export async function targetRows(
+  client: UserClient,
+  householdId: string,
+  kinds: readonly TargetKind[],
+): Promise<TargetRows> {
+  const rows: Record<TargetKind, { id: string; name: string }[]> = {
+    recipe: [],
+    restaurant: [],
+    activity: [],
+    chore: [],
+  };
+  await Promise.all(
+    kinds.map(async (kind) => {
+      const { table, name } = TARGET_TABLE[kind];
+      const { data, error } = await client
+        .from(table)
+        .select(`id,${name}`)
+        .eq('household_id', householdId)
+        .limit(2000);
+      if (error || !Array.isArray(data)) {
+        console.error('ai_agent_targets_failed');
+        return;
+      }
+      rows[kind] = (data as Record<string, unknown>[]).flatMap((row) =>
+        typeof row.id === 'string' && typeof row[name] === 'string'
+          ? [{ id: row.id, name: row[name] }]
+          : [],
+      );
+    }),
+  );
+  return rows;
+}
+
+const DELETES_REFUSED =
+  'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.';
+
+/**
+ * propose_actions (spec 0113): checked line by line, each target resolved in the household before
+ * anything is shown. The model hears per line what it is linked to or that it is new, and per
+ * dropped line the field, the problem and the fix – never a bare `shown: false`.
+ */
+async function runActionsTool(
+  call: { callId: string; args: string },
+  context: CardContext,
+): Promise<string> {
+  const parsed = parseProposalArgs(call.args, {
+    id: call.callId,
+    deletesAllowed: deleteWished(context.message),
+  });
+  const refusal = slotRefusal(parsed.proposal.actions, context.slots);
+  if (refusal) return json(refusal);
+  const kinds = targetKinds(parsed.proposal.actions);
+  const rows: TargetRows =
+    kinds.length > 0
+      ? await context.targets(kinds)
+      : { recipe: [], restaurant: [], activity: [], chore: [] };
+  const resolved = resolveLines(parsed.proposal.actions, rows, context.accepted, parsed.lines);
+  const problems = [...parsed.problems, ...resolved.problems].sort(byLine);
+  const deletes =
+    parsed.deletesDropped > 0
+      ? { deletes_refused: parsed.deletesDropped, deletes_hint: DELETES_REFUSED }
+      : {};
+  const feedback = {
+    ...(resolved.lines.length > 0 ? { lines: resolved.lines } : {}),
+    ...(problems.length > 0 ? { problems } : {}),
+    ...deletes,
+  };
+  if (resolved.hold) {
+    for (const key of resolved.held) context.accepted.add(key);
+    return json({ shown: false, entries: 0, ...feedback, hint: HOLD });
+  }
+  const { more: _more, ...card } = parsed.proposal;
+  const actions = resolved.actions;
+  if (actions.length > 0)
+    context.emit({
+      kind: 'proposal',
+      proposal: { ...card, actions, ...(parsed.proposal.more ? { more: true as const } : {}) },
+    });
+  return json({
+    shown: actions.length > 0,
+    entries: actions.length,
+    ...feedback,
+    ...(actions.length > 0
+      ? { note: NOTHING_CHANGED }
+      : {
+          hint:
+            problems.length > 0 ? RESEND : 'Die Karte war leer: schick mindestens einen Eintrag.',
+        }),
+  });
+}
+
+/** propose_actions, propose_changes, fill_week and make_image: the card and what the model hears. */
+export async function runCardTool(
   call: { name: string; callId: string; args: string },
   context: CardContext,
-): string {
-  if (call.name === 'propose_actions') {
-    const { proposal, dropped, deletesDropped } = parseProposalArgs(call.args, {
-      id: call.callId,
-      deletesAllowed: deleteWished(context.message),
-    });
-    const refusal = slotRefusal(proposal.actions, context.slots);
-    if (refusal) return json(refusal);
-    if (proposal.actions.length > 0) context.emit({ kind: 'proposal', proposal });
-    return json({
-      shown: proposal.actions.length > 0,
-      entries: proposal.actions.length,
-      ...(dropped > 0 ? { invalid: dropped } : {}),
-      ...(deletesDropped > 0
-        ? {
-            deletes_refused: deletesDropped,
-            hint: 'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.',
-          }
-        : {}),
-      note: NOTHING_CHANGED,
-    });
-  }
+): Promise<string> {
+  if (call.name === 'propose_actions') return await runActionsTool(call, context);
   if (call.name === 'propose_changes') {
-    const { proposal: made, refused, invalid } = parseChangeProposal(call.args, call.callId);
-    if (invalid) return json({ shown: false, error: invalid, hint: INVALID_CHANGE[invalid] });
+    const parsed = parseChangeProposal(call.args, call.callId);
+    if (parsed.invalid)
+      return json({ shown: false, error: parsed.invalid, hint: INVALID_CHANGE[parsed.invalid] });
     // Spec 0103, AC-006: an app that cannot fix values gets the card without them.
-    const proposal = context.edits ? made : withoutFieldProblems(made);
-    if (!proposal) return json({ shown: false, refused });
+    let proposal = context.edits ? parsed.proposal : withoutFieldProblems(parsed.proposal);
+    // Spec 0113, AC-009: a place or chore to create is resolved like a line of propose_actions.
+    const kinds = proposal ? targetKinds(proposal.actions) : [];
+    const resolved =
+      proposal && kinds.length > 0
+        ? resolveLines(proposal.actions, await context.targets(kinds), context.accepted)
+        : undefined;
+    const problems = [...parsed.problems, ...(resolved?.problems ?? [])];
+    const lines = resolved && resolved.lines.length > 0 ? { lines: resolved.lines } : {};
+    if (resolved?.hold) {
+      for (const key of resolved.held) context.accepted.add(key);
+      return json({
+        shown: false,
+        entries: 0,
+        ...lines,
+        ...(problems.length > 0 ? { problems } : {}),
+        hint: HOLD,
+      });
+    }
+    if (proposal && resolved)
+      proposal =
+        resolved.actions.length > 0 ? { ...proposal, actions: resolved.actions } : undefined;
+    if (!proposal)
+      return json({
+        shown: false,
+        entries: 0,
+        ...lines,
+        ...(problems.length > 0 ? { problems } : {}),
+        hint: problems.length > 0 ? RESEND : 'Die Karte war leer: schick mindestens einen Eintrag.',
+      });
     if (!context.emit({ kind: 'proposal', proposal }))
       return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
     const toFix = proposal.actions.reduce(
@@ -196,7 +329,8 @@ export function runCardTool(
     return json({
       shown: true,
       entries: proposal.actions.length,
-      ...(refused.length > 0 ? { refused } : {}),
+      ...lines,
+      ...(problems.length > 0 ? { problems } : {}),
       ...(toFix > 0 ? { to_fix: toFix, hint: TO_FIX } : {}),
       note: NOTHING_CHANGED,
     });

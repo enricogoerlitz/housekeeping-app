@@ -15,7 +15,9 @@ import {
   parseProposalArgs,
   personLinks,
   parseReadPageArgs,
+  resolveLines,
   slotRefusal,
+  targetKinds,
 } from './agent-proposals';
 import { proposalStep } from './ai-agent';
 
@@ -580,5 +582,245 @@ describe('the Tageszeit of a card (spec 0069, REQ-030)', () => {
       expect(json).not.toContain('Abendessen');
       expect(json).toContain('Tageszeit genau wie im Kontext');
     }
+  });
+});
+
+describe('spec 0113: what the model hears about its card', () => {
+  const ticket =
+    'Start 13:37 Berlin Hbf, Ankunft 18:55 Cloppenburg. ' + 'Wagen 12, Platz 15. '.repeat(15);
+
+  it('AC-001: a line with a too long note names the field, its length and the limit', () => {
+    const { proposal, dropped, problems } = parseProposalArgs(
+      args([
+        action({
+          kind: 'plan',
+          target: 'activity',
+          name: 'DB Fahrt',
+          date: '2026-12-14',
+          time: '13:37',
+          note: ticket,
+        }),
+        action({ kind: 'add_to_list', name: '2 Milch' }),
+      ]),
+      { id: 'c', deletesAllowed: false },
+    );
+    expect(proposal.actions.map((entry) => entry.name)).toEqual(['2 Milch']);
+    expect(dropped).toBe(1);
+    expect(problems).toEqual([
+      {
+        line: 1,
+        name: 'DB Fahrt',
+        field: 'note',
+        value: `${ticket.trim().length} Zeichen`,
+        problem: `zu lang: ${ticket.trim().length} Zeichen, höchstens 200`,
+        fix: expect.stringContaining('höchstens 200 Zeichen'),
+      },
+    ]);
+  });
+
+  it('AC-001: a missing target, a bad day and a bad time each say how it fits', () => {
+    const { problems } = parseProposalArgs(
+      args([
+        action({ kind: 'plan', name: 'Kino', date: '2026-12-11' }),
+        action({ kind: 'plan', target: 'text', name: 'Kino', date: '11.12.2026' }),
+        action({ kind: 'plan', target: 'activity', name: 'Kino', time: '20 Uhr' }),
+      ]),
+      { id: 'c', deletesAllowed: false },
+    );
+    expect(problems.map(({ line, field, problem }) => `${line} ${field} ${problem}`)).toEqual([
+      '1 target fehlt',
+      '2 date kein Tag wie 2026-12-14',
+      '3 time keine Uhrzeit wie 18:30',
+    ]);
+    expect(problems.every((entry) => entry.fix.length > 0)).toBe(true);
+  });
+
+  it('AC-001: more than 20 entries are named, not only counted', () => {
+    const many = Array.from({ length: 22 }, (_, index) =>
+      action({ kind: 'add_to_list', name: `${index + 1} Äpfel` }),
+    );
+    const { problems } = parseProposalArgs(args(many), { id: 'c', deletesAllowed: false });
+    expect(
+      problems.map(({ line, name, field, problem }) => ({ line, name, field, problem })),
+    ).toEqual([
+      {
+        line: 21,
+        name: '21 Äpfel',
+        field: 'actions',
+        problem: 'mehr als 20 Einträge in einer Karte',
+      },
+      {
+        line: 22,
+        name: '22 Äpfel',
+        field: 'actions',
+        problem: 'mehr als 20 Einträge in einer Karte',
+      },
+    ]);
+    expect(problems[0]?.fix).toContain('more');
+  });
+});
+
+describe('spec 0113: names resolved before the model answers', () => {
+  const rows = {
+    recipe: [
+      { id: 'r1', name: 'Mango-Curry' },
+      { id: 'r2', name: 'Grünes Thai-Curry' },
+      { id: 'r3', name: 'Kichererbsen-Curry' },
+      { id: 'r4', name: 'Lasagne' },
+    ],
+    restaurant: [{ id: 'p1', name: 'Pho Saigon' }],
+    activity: [
+      { id: 'a1', name: 'DB Fahrt' },
+      { id: 'a2', name: 'Bouldern' },
+    ],
+    chore: [{ id: 'c1', name: 'Bad putzen' }],
+  };
+  const plan = (target: 'recipe' | 'restaurant' | 'activity' | 'text', name: string) => ({
+    kind: 'plan' as const,
+    target,
+    name,
+    date: '2026-12-16',
+  });
+
+  it('AC-009: a new activity to create near an existing one holds the card once; an existing name is not created twice', () => {
+    const create = (entity: 'activity' | 'chore' | 'recipe', name: string) => ({
+      kind: 'create_entry' as const,
+      entity,
+      name,
+      fields: [],
+    });
+    const first = resolveLines(
+      [
+        create('activity', 'Hinfahrt Berlin'),
+        create('chore', 'Bad putzen'),
+        create('recipe', 'Lasagne'),
+      ],
+      rows,
+      new Set(),
+    );
+    expect(targetKinds([create('activity', 'x'), create('recipe', 'y')])).toEqual(['activity']);
+    expect(first.hold).toBe(true);
+    expect(first.actions.map((action) => action.name)).toEqual(['Hinfahrt Berlin', 'Lasagne']);
+    expect(first.lines).toEqual([
+      {
+        line: 1,
+        kind: 'create_entry',
+        name: 'Hinfahrt Berlin',
+        status: 'new',
+        similar: ['DB Fahrt'],
+      },
+      {
+        line: 2,
+        kind: 'create_entry',
+        name: 'Bad putzen',
+        status: 'linked',
+        id: 'c1',
+        linked: 'Bad putzen',
+      },
+    ]);
+    expect(first.problems).toEqual([
+      {
+        line: 2,
+        name: 'Bad putzen',
+        field: 'name',
+        value: 'Bad putzen',
+        problem: 'gibt es schon',
+        fix: 'Nicht neu anlegen: nimm den vorhandenen Eintrag „Bad putzen“ (id c1).',
+      },
+    ]);
+    const again = resolveLines([create('activity', 'Hinfahrt Berlin')], rows, new Set(first.held));
+    expect(again.hold).toBe(false);
+    expect(again.lines[0]).toMatchObject({
+      status: 'new',
+      note: 'wird beim Übernehmen neu angelegt',
+    });
+  });
+
+  it('AC-004: linked lines name the household entry; the card is shown', () => {
+    const resolved = resolveLines(
+      [
+        plan('activity', 'db fahrt'),
+        plan('recipe', 'Lasagne'),
+        { kind: 'add_to_list', name: 'Milch' },
+      ],
+      rows,
+      new Set(),
+    );
+    expect(resolved.hold).toBe(false);
+    expect(resolved.actions).toHaveLength(3);
+    expect(resolved.lines).toEqual([
+      { line: 1, kind: 'plan', name: 'db fahrt', status: 'linked', id: 'a1', linked: 'DB Fahrt' },
+      { line: 2, kind: 'plan', name: 'Lasagne', status: 'linked', id: 'r4', linked: 'Lasagne' },
+    ]);
+    expect(resolved.problems).toEqual([]);
+  });
+
+  it('AC-005: a recipe of three near names is no line; the model hears the candidates', () => {
+    const resolved = resolveLines([plan('recipe', 'Curry')], rows, new Set());
+    expect(resolved.actions).toEqual([]);
+    expect(resolved.lines).toEqual([
+      {
+        line: 1,
+        kind: 'plan',
+        name: 'Curry',
+        status: 'ambiguous',
+        candidates: ['Mango-Curry', 'Grünes Thai-Curry', 'Kichererbsen-Curry'],
+      },
+    ]);
+    expect(resolved.problems).toEqual([
+      {
+        line: 1,
+        name: 'Curry',
+        field: 'name',
+        value: 'Curry',
+        problem: 'kein Rezept heißt genau so',
+        fix: expect.stringContaining('Mango-Curry, Grünes Thai-Curry, Kichererbsen-Curry'),
+      },
+    ]);
+  });
+
+  it('AC-006: a new place near an existing one holds the card once; sent again it is new', () => {
+    const lines = [plan('activity', 'DB Hinfahrt Berlin → Cloppenburg')];
+    const first = resolveLines(lines, rows, new Set());
+    expect(first).toMatchObject({
+      hold: true,
+      lines: [{ line: 1, status: 'new', similar: ['DB Fahrt'] }],
+      held: ['activity:db hinfahrt berlin → cloppenburg'],
+    });
+    const again = resolveLines(lines, rows, new Set(first.held));
+    expect(again).toMatchObject({ hold: false, held: [] });
+    expect(again.actions).toHaveLength(1);
+    expect(again.lines[0]).toMatchObject({ status: 'new', note: expect.stringContaining('neu') });
+  });
+
+  it('AC-006: something new without near names is shown at once and said to be new', () => {
+    const resolved = resolveLines(
+      [plan('activity', 'Kino'), { kind: 'chore_done', name: 'Altglas wegbringen' }],
+      rows,
+      new Set(),
+    );
+    expect(resolved.hold).toBe(false);
+    expect(resolved.lines).toEqual([
+      expect.objectContaining({
+        line: 1,
+        status: 'new',
+        similar: [],
+        note: expect.stringContaining('neu'),
+      }),
+      expect.objectContaining({
+        line: 2,
+        status: 'new',
+        similar: [],
+        note: expect.stringContaining('Aufgabe'),
+      }),
+    ]);
+  });
+
+  it('AC-006: which rows the lines need, nothing for list lines', () => {
+    expect(targetKinds([plan('recipe', 'x'), { kind: 'chore_done', name: 'y' }])).toEqual([
+      'recipe',
+      'chore',
+    ]);
+    expect(targetKinds([{ kind: 'add_to_list', name: 'Milch' }, plan('text', 'Oma')])).toEqual([]);
   });
 });
