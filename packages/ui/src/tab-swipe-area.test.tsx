@@ -1024,6 +1024,66 @@ describe('spec 0089: the target is known when the finger lets go', () => {
     expect(dim()).toBe(1);
   });
 
+  it('spec 0115, AC-001 (R-01): with reduced motion the new tab always ends at full strength, also when another area took the arrival', () => {
+    vi.useFakeTimers();
+    reducedMotion.value = true;
+    const onStep = vi.fn();
+    // The overview: another area (the Tagesleiste's) changes with the day and comes first.
+    const page = (day: string, week: string) => (
+      <>
+        <TabSwipeArea swipe={{ index: 1, count: 3, key: week, onStep: () => undefined }}>
+          <Text>{week}</Text>
+        </TabSwipeArea>
+        <TabSwipeArea swipe={{ index: 1, count: 3, key: day, onStep }}>
+          <Text>{`Tag ${day}`}</Text>
+        </TabSwipeArea>
+      </>
+    );
+    const seen = () => {
+      let opacity = 1;
+      for (let node = screen.getByText(/^Tag /).parentElement; node; node = node.parentElement) {
+        if (node.style.opacity) opacity *= Number(node.style.opacity);
+      }
+      return opacity;
+    };
+    const { rerender } = render(page('Sa', 'W1'));
+    drag(screen.getByText('Tag Sa'), LEFT);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(onStep).toHaveBeenCalledWith(1);
+    rerender(page('So', 'W2'));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(seen()).toBe(1);
+  });
+
+  it('spec 0115, AC-002 (R-01): with reduced motion a new tab that took long to draw still brightens', () => {
+    vi.useFakeTimers();
+    reducedMotion.value = true;
+    const { onStep, rerender, days } = renderDays();
+    const seen = () => {
+      let opacity = 1;
+      for (let node = screen.getByText(/^Tag /).parentElement; node; node = node.parentElement) {
+        if (node.style.opacity) opacity *= Number(node.style.opacity);
+      }
+      return opacity;
+    };
+    drag(screen.getByText('Tag 1'), LEFT);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(onStep).toHaveBeenCalledWith(1);
+    // Drawing the new day took longer than the arrival waits (a slow phone).
+    vi.setSystemTime(Date.now() + 1500);
+    rerender(days('Tag 2'));
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(seen()).toBe(1);
+  });
+
   it('AC-026 (N-02): swiped on and tapped back, the view tabs mark the shown tab', () => {
     heldAnimations.on = true;
     const options = [

@@ -572,12 +572,7 @@ export function TabSwipeArea(props: {
     if (reduced) {
       offset.set(0);
       opacity.set(1);
-      // Dimmed since the release; two frames on the new tab was drawn and painted dim, now it
-      // brightens.
-      let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => setDimmed(false));
-      });
-      return () => cancelAnimationFrame(frame);
+      return;
     }
     offset.set(pending.step * width.get() * ARRIVE_SHARE);
     opacity.set(0);
@@ -585,6 +580,19 @@ export function TabSwipeArea(props: {
     opacity.set(withTiming(1, { ...TIMING, duration: ARRIVE_MS }));
   });
   useLayoutEffect(() => arrive(), [shown]);
+  // Reduced motion: dimmed since the release. Two frames after the new tab was drawn and painted
+  // dim it brightens, whichever way it arrived: on the overview another area took the arrival, or
+  // drawing it took longer than the arrival waits, and the day stayed dim for good (spec 0115,
+  // REQ-001).
+  const brightFor = useRef(shown);
+  useEffect(() => {
+    if (brightFor.current === shown) return undefined;
+    brightFor.current = shown;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setDimmed(false));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
 
   const style = useAnimatedStyle(() => ({
     opacity: opacity.get(),
