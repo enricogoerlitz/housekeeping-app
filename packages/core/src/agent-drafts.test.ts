@@ -347,6 +347,29 @@ describe('propose_drafts (spec 0123, REQ-002)', () => {
     });
   });
 
+  it('AC-010: a new place near several existing ones stays new with them as similar names', () => {
+    const near = {
+      ...household,
+      rows: {
+        ...household.rows,
+        activity: [
+          { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'DB Fahrt' },
+          { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'DB Fahrt Rückweg' },
+        ],
+      },
+    };
+    const parsed = parseDrafts(
+      args(
+        { ...activity, activity: { name: 'DB Hinfahrt', address: null, description: null } },
+        onRef('2026-12-14'),
+      ),
+    );
+    expect(resolveDrafts(parsed.drafts, near)[0]?.target).toMatchObject({
+      status: 'new',
+      similar: ['DB Fahrt', 'DB Fahrt Rückweg'],
+    });
+  });
+
   it('AC-011: people, cook and Tageszeit resolved; unknown ones are problems with the names', () => {
     const parsed = parseDrafts(
       args(

@@ -708,16 +708,23 @@ function resolveTarget(
         : [],
     };
   if (!name) return { target: { status: 'open', kind }, problems: [], assumed: [] };
-  if (match.status === 'ambiguous')
+  // A place only near several others (not named exactly like them) is new: the person may create
+  // it; the hold of the edge function asks the model once (decision 3).
+  const similar = match.status === 'ambiguous' ? match.candidates : match.similar;
+  const onlyNear =
+    match.status === 'ambiguous' &&
+    kind !== 'recipe' &&
+    similar.some((candidate) => normalizeText(candidate) !== normalizeText(name));
+  if (match.status === 'ambiguous' && !onlyNear)
     return {
-      target: { status: 'ambiguous', kind, name, candidates: match.candidates },
+      target: { status: 'ambiguous', kind, name, candidates: similar },
       problems: [],
       assumed: [],
     };
   if (kind === 'recipe') {
-    if (match.similar.length > 0)
+    if (similar.length > 0)
       return {
-        target: { status: 'ambiguous', kind, name, candidates: match.similar },
+        target: { status: 'ambiguous', kind, name, candidates: similar },
         problems: [],
         assumed: [],
       };
@@ -741,7 +748,7 @@ function resolveTarget(
       name,
       ...(wanted.ref && place ? { ref: wanted.ref } : {}),
       create: create ?? { name },
-      similar: match.similar,
+      similar,
     },
     problems: [],
     assumed: [],
