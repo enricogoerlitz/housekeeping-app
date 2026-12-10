@@ -112,6 +112,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0103](0103-agent-vorschlaege-bearbeiten/spec.md)           | Vorschläge des AI Agents korrigieren statt Sackgasse                   | freigegeben |
 | [0104](0104-runde-0812/spec.md)                             | Runde 08.12.: Leiste, „Wie war's?“, Auswahl, Markierung                | freigegeben |
 | [0105](0105-diktat-geraet/spec.md)                          | Diktat über das Gerät (Azure Speech entfernt, Nachtrag 08.12.)         | freigegeben |
+| [0106](0106-runde-1012-kalender/spec.md)                    | Runde 10.12.: Kalender – „Wie war's?“, Fenster bleibt, Liste, Wischen  | freigegeben |
 | [0107](0107-runde-1012-listen/spec.md)                      | Runde 10.12.: Einkaufen, Tastatur, Neuer Chat, Zutat, Seitenspalte     | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

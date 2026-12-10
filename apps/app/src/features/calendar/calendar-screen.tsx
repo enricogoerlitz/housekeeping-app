@@ -599,45 +599,38 @@ export function CalendarScreen() {
       />
     );
   };
-  // Phones: a swipe in the grid pages like ‹ ›, with the neighbouring period beside the grid
-  // while the finger moves it (spec 0034, REQ-013).
-  const periodSwipe: TabSwipe | undefined = isPhone
-    ? {
-        ...tabSwipe(
-          [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
-          start,
-          (next) => {
-            setSwiped(next);
-            show(view, next);
-          },
-          (next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>,
-        ),
-        onCommit: (step) =>
-          arrival.set(
-            `${view}|${start}`,
-            step === 0 ? undefined : `${view}|${shiftPeriod(view, start, step)}`,
-          ),
-      }
-    : undefined;
-  const viewSwipe: TabSwipe = {
-    ...tabSwipe(VIEWS, view, changeView, (next) => (
-      <PagePreview
-        page="kalender"
-        params={periodParams(next, switchView(view, next, start, today, selected), day)}
-      >
-        <CalendarScreen />
-      </PagePreview>
-    )),
-    onCommit: (step) => {
-      const next = VIEWS[VIEWS.findIndex((option) => option.value === view) + step]?.value;
+  // Phones: a swipe pages like ‹ ›, with the neighbouring period beside it while the finger
+  // moves it (spec 0034, REQ-013): in the grid the grid beside the grid; anywhere else the whole
+  // calendar of that period beside the page (spec 0106, REQ-004). The view changes only by tabs.
+  const periodSwipeWith = (preview: (next: ISODate) => ReactNode): TabSwipe => ({
+    ...tabSwipe(
+      [-1, 0, 1].map((step) => ({ value: shiftPeriod(view, start, step) })),
+      start,
+      (next) => {
+        setSwiped(next);
+        show(view, next);
+      },
+      preview,
+    ),
+    onCommit: (step) =>
       arrival.set(
         `${view}|${start}`,
-        step === 0 || !next
-          ? undefined
-          : `${next}|${switchView(view, next, start, today, selected)}`,
-      );
-    },
-  };
+        step === 0 ? undefined : `${view}|${shiftPeriod(view, start, step)}`,
+      ),
+  });
+  const periodSwipe: TabSwipe | undefined = isPhone
+    ? periodSwipeWith((next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>)
+    : undefined;
+  const pageSwipe: TabSwipe | undefined = isPhone
+    ? {
+        ...periodSwipeWith((next) => (
+          <PagePreview page="kalender" params={periodParams(view, next, day)}>
+            <CalendarScreen />
+          </PagePreview>
+        )),
+        pages: true,
+      }
+    : undefined;
 
   return (
     <DragProvider
@@ -684,11 +677,10 @@ export function CalendarScreen() {
               </GlideHeight>
             </View>
           }
-          // Phones: a swipe outside the grid changes the view Woche ↔ Monat ↔ Jahr like the tabs;
-          // in the grid it pages (CalendarSwipe takes it first; spec 0034, REQ-006).
-          // The neighbour view stands beside the content while the finger moves it (spec 0034,
-          // REQ-007): the calendar as that view would show it, without windows.
-          tabSwipe={viewSwipe}
+          // Phones: a swipe outside the grid pages too (spec 0106, REQ-004, in place of the view
+          // change of spec 0034, REQ-006); the grid takes its own swipe first. Beside the content
+          // the calendar as the next period would show it, without windows (spec 0034, REQ-007).
+          tabSwipe={pageSwipe}
           aside={
             <DayPanel
               data={data}
@@ -709,8 +701,8 @@ export function CalendarScreen() {
           }
         >
           <View ref={(node) => markFill(node)} onLayout={onFillLayout} />
-          {/* In the year only the months page (inside YearView); "Vorgemerkt" and "Reisen" below
-              them change the view like the room under month and week (spec 0034, REQ-006). */}
+          {/* In the year only the months swipe with the grid beside them (inside YearView);
+              "Vorgemerkt" and "Reisen" below them page with the whole calendar (spec 0106). */}
           <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
             {grid(start, true)}
           </PeriodSwipe>
@@ -774,22 +766,26 @@ export function CalendarScreen() {
               onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
             />
           ) : null}
-          {/* A window stays in the address while a page opened from it is on top (AC-016). */}
-          {openEntry && focused ? (
+          {/* A window stays in the address while a page opened from it is on top (AC-016); it
+              stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
+              REQ-002). */}
+          {openEntry ? (
             <EntrySheet
               key={openEntry.id}
               entryId={openEntry.id}
               moveFirst={moveFirst}
               weekDates={weekDates(openEntry.date ?? start)}
               onClose={() => setOpenEntry(undefined)}
+              suspended={!focused}
             />
           ) : null}
-          {params.serie && params.termin && focused ? (
+          {params.serie && params.termin ? (
             <SeriesOccurrenceSheet
               key={`${params.serie}:${params.termin}`}
               seriesId={params.serie}
               on={params.termin}
               onClose={closeOccurrence}
+              suspended={!focused}
             />
           ) : null}
           {openChore && focused ? (

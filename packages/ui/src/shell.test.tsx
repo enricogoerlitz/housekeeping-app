@@ -24,6 +24,7 @@ import {
   type PageScrollControl,
 } from './shell';
 import { scrollShownToTop } from './scroll-top';
+import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { AreaToneContext, ThemeProvider } from './theme-context';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
@@ -881,6 +882,31 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(screen.getByTestId('content')).toBe(before);
     view.rerender(page(swipe));
     expect(screen.getByTestId('content')).toBe(before);
+  });
+
+  it('spec 0106, REQ-004: a swipe that pages periods leaves the view tabs alone', () => {
+    const seen: { motion: unknown; ahead: number }[] = [];
+    function Tabs() {
+      seen.push({
+        motion: useContext(TabSwipeMotionContext),
+        ahead: useContext(TabArrivalContext),
+      });
+      return <Text>Woche</Text>;
+    }
+    const swipe = { index: 1, count: 3, onStep: () => undefined };
+    const { rerender } = render(
+      <Screen header={header} tabs={<Tabs />} tabSwipe={{ ...swipe, pages: true }}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    // The tabs' line neither follows the period swipe nor marks a tab for it.
+    expect(seen.at(-1)).toEqual({ motion: undefined, ahead: 0 });
+    rerender(
+      <Screen header={header} tabs={<Tabs />} tabSwipe={swipe}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    expect(seen.at(-1)?.motion).toMatchObject({ count: 3 });
   });
 
   it('spec 0056, AC-037: the page never starts lower than the header', () => {

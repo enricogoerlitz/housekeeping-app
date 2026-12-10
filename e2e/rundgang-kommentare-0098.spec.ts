@@ -74,11 +74,12 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     // AC-006, AC-007: a tap on "Mario" opens stars and comment; "Speichern" stays grey without
     // stars, then rates and comments in one go and the entry leaves the stack.
     await expect(tid(page, `recap-${visited}`)).toBeVisible(SYNC);
-    // Vorschau-Feedback 07.12.: the free space of the card opens the window too.
+    // Vorschau-Feedback 07.12.: the free space of the card opens the window too (the bottom left
+    // corner; the top right holds "Eintrag öffnen" since spec 0106).
     const card = tid(page, `recap-${visited}-card`);
     const box = await card.boundingBox();
     if (!box) throw new Error('card');
-    await page.mouse.click(box.x + box.width - 12, box.y + 12);
+    await page.mouse.click(box.x + 12, box.y + box.height - 6);
     await expect(tid(page, 'recap-sheet')).toBeVisible();
     await expect(tid(page, 'recap-sheet-save')).toHaveAttribute('aria-disabled', 'true');
     await tid(page, 'recap-sheet-stars-4').click();

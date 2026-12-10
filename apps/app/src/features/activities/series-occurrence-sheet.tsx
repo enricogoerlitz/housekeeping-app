@@ -112,7 +112,13 @@ function repeatOf(series: ActivitySeries): RepeatDraft {
  * "Termin verschieben", "Termin absagen" (AC-008), "Serie bearbeiten" for the Termine from today
  * on (AC-009), "Serie löschen" and the activity's page. Every change needs the network.
  */
-export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClose: () => void }) {
+export function SeriesOccurrenceSheet(props: {
+  seriesId: Id;
+  on: ISODate;
+  onClose: () => void;
+  /** A page opened from it stands above (spec 0106, REQ-002): hidden at once, back at once. */
+  suspended?: boolean;
+}) {
   const series = useActivitySeries().find((candidate) => candidate.id === props.seriesId);
   const exceptions = useActivitySeriesExceptions();
   const activity = useActivity(series?.activityId);
@@ -198,6 +204,7 @@ export function SeriesOccurrenceSheet(props: { seriesId: Id; on: ISODate; onClos
   return (
     <Sheet
       visible
+      suspended={props.suspended}
       onClose={props.onClose}
       title={mode === 'move' ? 'Termin verschieben' : mode === 'edit' ? 'Serie bearbeiten' : name}
       size="m"
