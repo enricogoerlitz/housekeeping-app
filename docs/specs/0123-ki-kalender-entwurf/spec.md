@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-10
 ---
 
@@ -179,6 +179,18 @@ Rückmeldung; freie Ideen bleiben Text ohne Entwurf (E5). Der Katalog läuft vor
    Dialog.
 8. Mit Ziel, Tag, Uhrzeit, Zusatz und Notiz liest das Modell beim Kalender nur noch `propose_drafts`;
    `fill_week` prüft seine Tageszeit weiter mit `slotRefusal`.
+9. **Freitext mit dem Namen eines Orts** (AC-025, aus dem Selbsttest): Das Modell plante „DB Fahrt“ als Freitext,
+   obwohl die Aktivität existiert. Ein Freitext, der genau so heißt wie ein Rezept, Restaurant oder eine Aktivität,
+   hält die Karte einmal zurück (`exists`); unverändert noch einmal geschickt, bleibt er Freitext. Dafür liest die
+   Edge Function bei Freitext alle drei Arten.
+10. **Nur ähnlich zu mehreren** (aus dem e2e-Rundgang): Ein neuer Ort, der mehreren vorhandenen nur ähnelt (keiner
+    heißt genau so), ist `new` mit ihnen als `similar` statt `ambiguous` – sonst ließe er sich nicht anlegen.
+    Rezepte bleiben mehrdeutig, denn ein Rezept legt der Entwurf nicht an.
+11. **Ältere Tests umgestellt:** Spec 0069, AC-086 (plan-Zeile in der Sammelkarte) und die Edge-Tests von Spec 0113
+    mit plan-Zeilen prüfen jetzt `propose_drafts`; `e2e/rundgang-agent-planen-tageszeit-1204.spec.ts` (Spec 0069,
+    AC-088, Plan-Blatt) entfällt, ersetzt durch AC-023.
+12. **Halte-Schlüssel** von `propose_drafts` und `propose_actions` teilen sich die Menge eines Turns
+    (Security-Check, Hinweis): bewusst so gelassen – es wird nichts geschrieben, nur die Rückfrage entfällt.
 
 ## Daten
 
@@ -202,15 +214,50 @@ Schreibt nichts. Die App schreibt nur über `addPlanEntry`, `createActivitySerie
 
 ## Umsetzung
 
-- [ ] 1. `agent-drafts.ts`: Modell, Prüfung, Parameter, Drift-Test mit Constraints (AC-001 – AC-004)
-- [ ] 2. Auflösung, Rückmeldung, Zurückhalten, ältere Apps (AC-005 – AC-012, AC-022, AC-025)
-- [ ] 3. Edge Function: `propose_drafts`, plan aus `propose_actions` raus (AC-006 – AC-013)
-- [ ] 4. `agent-draft-seed.ts`: Vorbelegung, „n übernehmen“, Serie (AC-015, AC-019 – AC-021)
-- [ ] 5. Entwurfskarte und `AddEntrySheet` mit `seed`; Plan-Blatt weg (AC-014 – AC-023, AC-026)
-- [ ] 6. Anweisung und YAML, lokaler Agent, Katalog vorher/nachher (AC-024)
-- [ ] 7. Selbsttest Desktop und iPhone-Simulator, hell und dunkel (Bahnticket, freie Ideen)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 1. `agent-drafts.ts`: Modell, Prüfung, Parameter, Drift-Test mit Constraints (AC-001 – AC-004)
+- [x] 2. Auflösung, Rückmeldung, Zurückhalten, ältere Apps (AC-005 – AC-012, AC-022, AC-025)
+- [x] 3. Edge Function: `propose_drafts`, plan aus `propose_actions` raus (AC-006 – AC-013)
+- [x] 4. `agent-draft-seed.ts`: Vorbelegung, „n übernehmen“, Serie (AC-015, AC-019 – AC-021)
+- [x] 5. Entwurfskarte und `AddEntrySheet` mit `seed`; Plan-Blatt weg (AC-014 – AC-023, AC-026)
+- [x] 6. Anweisung und YAML, lokaler Agent, Katalog vorher/nachher (AC-024)
+- [x] 7. Selbsttest Desktop und iPhone-Simulator, hell und dunkel (Bahnticket, freie Ideen)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
 
-(folgt)
+Stand 10.12.2026, Zweig `feat/0123-ki-kalender-entwurf` auf `origin/feat/ki-agent` (mit Spec 0124, 0125, 0126).
+
+- **Rot vor Grün:** core `agent-target` (AC-011, 2 rot), `agent-drafts` (Modul fehlte; später AC-025, 1 rot),
+  `agent-proposals`/`ai-agent-drafts` (5 rot), `agent-draft-seed` (Modul fehlte; später AC-014, dann AC-026 rot),
+  Edge `handler.test.ts` (8 rot; AC-025 rot gegen die alte core-Kopie), foundry `run.test.ts` (2 rot: YAML ohne
+  `propose_drafts`). Danach grün.
+- **Gate:** `pnpm format:check && pnpm check && pnpm build:web` grün (exit 0; core 2966, edge 578, ui 2247,
+  api 1247, foundry 52 Tests; Drift-Test `foundry/src/draft-limits.test.ts` gegen 13 Constraints).
+- **e2e** `rundgang-agent-kalender-entwurf-0123.spec.ts` (AC-015/016/026, AC-019, AC-020) mit eigener Konfiguration
+  gegen Port 8091 ohne Reset: 6/6 (Handy-Viewport und Desktop). `rundgang-agent-planen-tageszeit-1204.spec.ts`
+  entfällt (Entscheidung 11).
+- **Selbsttest** mit echtem lokalem Agent (`household-agent-local` v44) über die Edge Function dieses Zweigs:
+  Desktop (Playwright) und iPhone 18 Pro (Simulator), hell und dunkel. „Plane ‚DB Fahrt‘ am Freitag ein, 7:12 bis
+  11:40, Notiz …“ → Karte „verknüpft“, „Prüfen und einplanen“ öffnet „Vorschlag prüfen“ mit DB Fahrt, 07:10–11:40,
+  Zusatz und Notiz; „Einplanen“ → Zeile „Eingeplant“, Toast. Erster Lauf vor AC-025 plante Freitext „DB Fahrt“ –
+  daraus Entscheidung 9. Freie Ideen („Was könnten wir am Wochenende unternehmen?“): Text, keine Karte
+  (am Handy fragte der Agent nach der Stadt, ebenfalls ohne Karte).
+- **Security-Check** (Diff gegen `feat/ki-agent`): 0 kritisch/hoch/mittel; 1 niedrig behoben (AC-026), 1 Hinweis
+  bewusst gelassen (Entscheidung 12).
+- **Katalog** (`pnpm foundry:evals`, 3 Läufe je Fall, lokaler Agent):
+
+  | Fall                              | vorher (v38, alter Code) | nachher (v42) | nachher auf `feat/ki-agent` mit 0124 (v44) |
+  | --------------------------------- | ------------------------ | ------------- | ------------------------------------------ |
+  | K1 Bahnticket, „DB Fahrt“ gibt es | 0/3                      | 2/3           | 2/3                                        |
+  | K2 Bahnticket ohne „DB Fahrt“     | 0/3                      | übersprungen  | 1/3                                        |
+  | K3* Bahnticket als Reise          | 0/3                      | 0/3           | 1/3                                        |
+  | K7 Bouldern jeden Dienstag        | 0/3                      | 3/3           | 3/3                                        |
+  | K11* Kino am Freitag              | 2/3                      | 3/3           | 3/3                                        |
+  | K14 Zu langer Zusatz              | 2/3                      | 1/3           | 2/3                                        |
+  | K15 Freie Ideen                   | 3/3                      | 3/3           | 3/3                                        |
+  | Gesamt K1–K15                     | 24/45                    | 26/42         | 32/45                                      |
+
+  Auf dem letzten Stand zusätzlich K16 0/3 und K17 3/3 (Spec 0124), gesamt 35/51. K1 #3 hielt die Karte einmal
+  zurück (neuer Name nah an „DB Fahrt“), las die Aktivitäten und endete dann ohne Karte und Text; K2 #2 legte Hin-
+  und Rückfahrt als zwei Aktivitäten an. Dateien: `tmp/agent-evals/vorher-0123-…`, `nachher-0123-…`,
+  `nachher-0123-merged-2026-12-10T21-28-45-228Z.json`.
