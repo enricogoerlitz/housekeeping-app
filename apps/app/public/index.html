@@ -230,7 +230,9 @@
     </style>
     <!-- Spec 0093, REQ-004: until the app shows its first frame (the bundle loads and runs), the
          name and a calm bar. Markthalle colours (DESIGN.md: textMuted, accent); never catches a
-         tap; the app removes it (_layout.tsx). -->
+         tap. Spec 0118, REQ-009: it stands on the theme's background through the app's whole
+         start; name and bar fade in once the first layout settled (V-40), and the app fades it
+         out over its first screen (auth-gate.tsx, lib/boot-splash.ts). -->
     <style id="boot-splash-style">
       #boot-splash {
         position: fixed;
@@ -242,6 +244,8 @@
         justify-content: center;
         gap: 18px;
         pointer-events: none;
+        background-color: var(--boot-bg, #faf6ee);
+        transition: opacity 200ms ease-out;
         color: #6f6152;
         font:
           600 22px/1.2 -apple-system,
@@ -250,6 +254,17 @@
           system-ui,
           sans-serif;
         letter-spacing: -0.01em;
+      }
+      #boot-splash.boot-leave {
+        opacity: 0;
+      }
+      #boot-splash > * {
+        animation: boot-in 200ms ease-out 160ms both;
+      }
+      @keyframes boot-in {
+        from {
+          opacity: 0;
+        }
       }
       #boot-splash .boot-bar {
         width: 112px;
@@ -276,6 +291,7 @@
       }
       @media (prefers-color-scheme: dark) {
         #boot-splash {
+          background-color: var(--boot-bg, #1b1613);
           color: #b5a691;
         }
         #boot-splash .boot-bar {

@@ -45,23 +45,38 @@ export function toolbarOffset(
 }
 
 /**
- * How a toolbar left partly under the bar settles once the scrolling rests (spec 0092, REQ-005,
- * REQ-008), like Safari's bars, the way the page last went: after scrolling up it comes out whole
- * (`toolbar`) once half of it is out (spec 0104), else it goes back; after scrolling down it goes
- * under whole, and near the top, where gone it would leave its empty room in sight, the page
- * scrolls on until it is gone (`scroll`) instead of the toolbar coming back over the content. Undefined when it stands whole or is gone, or the page ends
- * (`end`, its last scroll offset) before that place. `shift` is the toolbar's offset in all, `head`
- * the big part's, `y` the scroll offset.
+ * How the header settles once the scrolling rests and no finger is on the page (spec 0092, REQ-005,
+ * REQ-008; spec 0104; spec 0118), like Safari's bars and iOS's big titles, the way the page last
+ * went (`up`):
+ * - a big title partly under the bar (`y` below `max`, its height): scrolling up the page goes back
+ *   to its top, scrolling down on until the title is under the bar (spec 0118, REQ-001);
+ * - a toolbar partly under the bar: after scrolling up it comes out whole once half of it is out
+ *   (spec 0104), else it goes back; after scrolling down it goes under whole, and near the top,
+ *   where gone it would leave its empty room in sight, the page scrolls on until it is gone.
+ * A page that ends (`end`, its last scroll offset) before that place springs back to its top when
+ * it rests in the first half of its way; further on the toolbar comes out whole, so its last rows
+ * stay in sight (spec 0118, REQ-003). Undefined when everything stands whole or is gone.
+ * `shift` is the toolbar's offset in all, `head` the big part's, `y` the scroll offset.
  */
-export function toolbarSnap(
-  shift: number,
-  head: number,
-  toolbar: number,
-  y: number,
-  up: boolean,
-  end: number,
-): { toolbar: number } | { scroll: number } | undefined {
+export function headerSnap(state: {
+  shift: number;
+  head: number;
+  toolbar: number;
+  y: number;
+  up: boolean;
+  end: number;
+  max: number;
+}): { toolbar: number } | { scroll: number } | undefined {
   'worklet';
+  const { shift, head, toolbar, y, up, end, max } = state;
+  if (y <= 0) return undefined;
+  // Spec 0118, REQ-003 (V-12): a page too short for that springs back from the first half of it.
+  const short = y < end / 2;
+  if (y < max) {
+    if (up) return { scroll: 0 };
+    if (end >= max) return { scroll: max };
+    return { scroll: short ? 0 : end };
+  }
   const hidden = shift - head;
   if (toolbar <= 0 || hidden <= 0 || hidden >= toolbar) return undefined;
   const gone = head + toolbar;
@@ -70,7 +85,17 @@ export function toolbarSnap(
   if (up && (toolbar - hidden >= toolbar / 2 || y < gone)) return { toolbar: head };
   if (up) return { toolbar: gone };
   if (y >= gone) return { toolbar: gone };
-  return end >= gone ? { scroll: gone } : undefined;
+  if (end >= gone) return { scroll: gone };
+  return short ? { scroll: 0 } : { toolbar: head };
+}
+
+/**
+ * The scroll offset the header follows: past the page's end (`end`, its last scroll offset) the
+ * bounce below it counts as the end, so springing back is no scroll up (spec 0118, REQ-002).
+ */
+export function pageEnd(y: number, end: number | undefined): number {
+  'worklet';
+  return end === undefined || y <= end ? y : Math.max(0, end);
 }
 
 /** The shift of the big part from which the small title shows, from the big title's box in it. */

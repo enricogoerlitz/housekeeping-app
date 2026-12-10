@@ -89,7 +89,13 @@ export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
 export { CHECK_WINDOW_MS } from './check-window';
-export { ARRIVE, useCheckWindow, RowTransition, type CheckWindowState } from './check';
+export {
+  ARRIVE,
+  useCheckWindow,
+  RowExitsContext,
+  RowTransition,
+  type CheckWindowState,
+} from './check';
 export { announce } from './announce';
 export { SearchOrCreate, type SearchOrCreateHit } from './search-or-create';
 export { SwipeToRemove } from './swipe-row';

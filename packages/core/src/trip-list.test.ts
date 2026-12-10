@@ -155,7 +155,14 @@ describe('"Zeitraum" as a tree with several choices (spec 0100, REQ-001)', () =>
     expect(tripPeriodLabel(['2026'])).toBe('2026');
     expect(tripPeriodLabel(['2025', '2026'])).toBe('2025, 2026');
     expect(tripPeriodLabel(['2026-03'])).toBe('März 2026');
-    expect(tripPeriodLabel(['2025', '2026-03'])).toBe('2025, März 2026');
+    expect(tripPeriodLabel(['2024', '2025', '2026-03'])).toBe('3 Zeiträume');
+  });
+
+  it('AC-020: a mixed choice reads "Dez 2026 · ganz 2027", chronologically', () => {
+    expect(tripPeriodLabel(['2026-12', '2027'])).toBe('Dez 2026 · ganz 2027');
+    expect(tripPeriodLabel(['2027', '2026-12'])).toBe('Dez 2026 · ganz 2027');
+    expect(tripPeriodLabel(['2025', '2026-03'])).toBe('ganz 2025 · Mär 2026');
+    expect(tripPeriodLabel(['2026-03', '2027'])).toBe('Mär 2026 · ganz 2027');
     expect(tripPeriodLabel(['2024', '2025', '2026-03'])).toBe('3 Zeiträume');
   });
 

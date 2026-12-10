@@ -33,7 +33,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BlurSwap } from './blur-swap';
-import { pageScrollOf, useHeaderScroll, type HeaderPull } from './header-scroll';
+import {
+  fingersDown,
+  pageScrollOf,
+  useHeaderScroll,
+  watchFingers,
+  type HeaderPull,
+} from './header-scroll';
 import { bottomInset } from './bottom-inset';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
@@ -56,8 +62,9 @@ import {
   compactTitleAt,
   compactTitleShown,
   headShift,
+  headerSnap,
+  pageEnd,
   toolbarOffset,
-  toolbarSnap,
 } from './header-motion';
 
 export const TAB_BAR_HEIGHT = 62;
@@ -328,6 +335,11 @@ export function Screen(props: ScreenProps) {
   const [scrolledNarrow, setCollapsed] = useState(false);
   const collapsed = scrolledNarrow || compact;
   const reduced = useReducedMotion();
+  // For the header settling after a timer (spec 0118, REQ-004): the setting at that time.
+  const reducedNow = useRef(reduced);
+  useLayoutEffect(() => {
+    reducedNow.current = reduced;
+  });
   // A page that mounts anew after a tab swipe starts in the frame of the one it replaces.
   const [arrived] = useState(arrivingChrome);
   // `expanded`: header and tabs as they stand at rest; `narrow`: the bar that stays (status bar
@@ -427,36 +439,61 @@ export function Screen(props: ScreenProps) {
   // Before the scroll worklet, which captures it when it is made.
   const [snap] = useState(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A settle that waits for the finger on the page to lift (spec 0118, REQ-004).
+    let waiting = false;
     const settle = () => {
+      // Spec 0118, REQ-004 (R-11): never under a resting finger; its lift settles (`lifted`).
+      if (fingersDown()) {
+        waiting = true;
+        return;
+      }
+      waiting = false;
       // Spec 0092, REQ-008 (N-06): near the top the page scrolls on instead of the toolbar coming
-      // back over the content.
+      // back over the content; spec 0118, REQ-001 (R-26): no big title stays half under the bar.
       const page = pageScrollOf(chromeNode.current);
-      const target = toolbarSnap(
-        toolbarShift.get(),
-        shift.get(),
-        toolbarMax.get(),
-        scrollY.get(),
-        scrolledUp.get(),
-        page?.end ?? 0,
-      );
+      const target = headerSnap({
+        shift: toolbarShift.get(),
+        head: shift.get(),
+        toolbar: toolbarMax.get(),
+        y: scrollY.get(),
+        up: scrolledUp.get(),
+        end: page?.end ?? 0,
+        max: bigMax.get(),
+      });
       if (target === undefined) return;
-      if ('scroll' in target) page?.scrollTo(target.scroll);
+      if ('scroll' in target) page?.scrollTo(target.scroll, reducedNow.current);
       else toolbarShift.set(withTiming(target.toolbar, SNAP));
     };
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(settle, SNAP_AFTER_MS);
+    };
     return {
-      later: () => {
-        clearTimeout(timer);
-        timer = setTimeout(settle, SNAP_AFTER_MS);
+      later,
+      lifted: () => {
+        if (waiting) later();
       },
       cancel: () => clearTimeout(timer),
     };
   });
   useEffect(() => snap.cancel, [snap]);
+  // Spec 0118, REQ-004: the last finger leaving the page settles what waited for it.
+  useEffect(() => (overlay ? watchFingers(snap.lifted) : undefined), [overlay, snap]);
+  /** Whether anything of the header can be left half under the bar. */
+  const settles = () => {
+    'worklet';
+    return toolbarMax.get() > 0 || bigMax.get() > 0;
+  };
   const onPageScroll = (y: number) => {
     'worklet';
     const delta = y - scrollY.get();
-    // Nothing moved (the event after a page was put back to its top): a glide keeps running.
-    if (delta === 0) return;
+    // Nothing moved (the event after a page was put back to its top): a glide keeps running. The
+    // bounce below the end moves nothing either, but the header settles only once it is over
+    // (spec 0118, REQ-002).
+    if (delta === 0) {
+      if (overlay && settles()) scheduleOnRN(snap.later);
+      return;
+    }
     scrollY.set(y);
     scrolledUp.set(delta < 0);
     if (hasLargeTitle.get()) scheduleOnRN(largeTitle.check);
@@ -480,7 +517,7 @@ export function Screen(props: ScreenProps) {
       }
       // Spec 0092, REQ-005: a timer that restarts with every event; the web app runs this on the
       // page's own thread, so it is no hop per frame.
-      if (toolbarMax.get() > 0) scheduleOnRN(snap.later);
+      if (settles()) scheduleOnRN(snap.later);
     }
   };
   // Spec 0089, REQ-006 (Enrico: „Ich will den Scroll nicht verlieren!“): a list that starts at its
@@ -633,7 +670,9 @@ export function Screen(props: ScreenProps) {
   }, [props.topKey]);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      onPageScroll(event.contentOffset.y);
+      // Spec 0118, REQ-002 (V-11): the bounce below the end is no scroll up.
+      const end = event.contentSize.height - event.layoutMeasurement.height;
+      onPageScroll(pageEnd(event.contentOffset.y, end > 0 ? end : undefined));
     },
   });
   // Spec 0092, REQ-002: a drag on tabs or toolbar scrolls the page beneath them; pulled past the
@@ -669,14 +708,24 @@ export function Screen(props: ScreenProps) {
       compact ? { ...previous, now, compact: now } : { ...previous, now, expanded: now },
     );
   };
+  // Spec 0118, REQ-005 (R-13): a list that started at its remembered place before the big part
+  // and its title were measured is placed again with their sizes, so the small title shows.
+  const placeAgainNow = useRef(placeAgain);
+  useLayoutEffect(() => {
+    placeAgainNow.current = placeAgain;
+  });
   const [reports] = useState(() => ({
     onBar: (height: number) =>
       setChrome((previous) => (previous.bar === height ? previous : { ...previous, bar: height })),
     onBig: (height: number) => {
       bigMax.set(height);
       setChrome((previous) => (previous.big === height ? previous : { ...previous, big: height }));
+      placeAgainNow.current();
     },
-    onTitle: (top: number, height: number) => labelAt.set(compactTitleAt(top, height)),
+    onTitle: (top: number, height: number) => {
+      labelAt.set(compactTitleAt(top, height));
+      placeAgainNow.current();
+    },
   }));
   // Spec 0089, REQ-007: in the browser `onLayout` reports only after the first frame was painted,
   // which showed the page empty under its header (or the toolbar hidden behind it) for a frame.

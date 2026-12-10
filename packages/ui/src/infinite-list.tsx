@@ -19,6 +19,7 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 
 import { FOCUS_RING_ROOM } from './controls';
 import { columnsFor, gridRows, type GridRow } from './grid-columns';
+import { pageEnd } from './header-motion';
 import { useListDragDismiss } from './list-drag-dismiss';
 import { revealInScrollParent } from './scroll-reveal';
 import { scrollableNode, useTopScroller } from './scroll-top';
@@ -107,7 +108,11 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
     onScroll: (event) => {
       offset.set(event.contentOffset.y);
       if (target.get() > 0 && event.contentOffset.y >= target.get() - 1) target.set(0);
-      if (pageScroll) pageScroll(event.contentOffset.y);
+      if (pageScroll) {
+        // Spec 0118, REQ-002 (V-11): the bounce below the end is no scroll up for the header.
+        const end = event.contentSize.height - event.layoutMeasurement.height;
+        pageScroll(pageEnd(event.contentOffset.y, end > 0 ? end : undefined));
+      }
     },
   });
 

@@ -29,6 +29,7 @@ import {
   IconButton,
   Menu,
   ProgressBar,
+  RowExitsContext,
   RowTransition,
   Screen,
   Sheet,
@@ -59,6 +60,8 @@ import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
 
 // "Einkaufen" is one column at reading width on every screen (spec 0005, D5).
 const SHOPPING_MAX_WIDTH = 760;
+/** A little more than the 200 ms fold, then the row has left the group's list for good. */
+const LEAVE_CLEAR_MS = 400;
 
 function SmRow(props: {
   item: ShoppingItem;
@@ -240,18 +243,44 @@ export function ShoppingModeScreen() {
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
   // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
-  const { today, later } = splitLater(run, check.rows);
-  const groups = shoppingModeGroups(today, articlesById, areas, store);
+  const { later } = splitLater(run, check.rows);
+  // A row sent "ein andermal" stays in its group while it folds shut (V-39); one that comes back
+  // mounts folded and glides open. Both clear after the glide.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [arriving, setArriving] = useState<ReadonlySet<string>>(new Set());
+  // In the list's own order, so the leaving row folds at its place.
+  const laterIds = new Set(later.map((item) => item.id));
+  const groups = shoppingModeGroups(
+    check.rows.filter((item) => !laterIds.has(item.id) || leaving.has(item.id)),
+    articlesById,
+    areas,
+    store,
+  );
   const inCart = progress.inCart.filter((item) => !shownIds.has(item.id));
   if (later.length === 0 && laterOpen) setLaterOpen(false);
 
+  const mark = (set: typeof leaving, id: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
   const postponeRow = (item: ShoppingItem) => {
     postpone(item.id);
+    setArriving((current) => mark(current, item.id, false));
+    setLeaving((current) => mark(current, item.id, true));
+    setTimeout(() => setLeaving((current) => mark(current, item.id, false)), LEAVE_CLEAR_MS);
     toast.show({
       message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ ein andermal`,
       actionLabel: 'Rückgängig',
-      onAction: () => bringBack(item.id),
+      onAction: () => comeBack(item.id),
     });
+  };
+  const comeBack = (id: string) => {
+    setLeaving((current) => mark(current, id, false));
+    setArriving((current) => mark(current, id, true));
+    setTimeout(() => setArriving((current) => mark(current, id, false)), LEAVE_CLEAR_MS);
+    bringBack(id);
   };
 
   const close = () => {
@@ -380,33 +409,45 @@ export function ShoppingModeScreen() {
         checked={check.isChecked(item)}
         article={articlesById[item.articleId]}
         onToggle={() => check.toggle(item)}
-        onToday={() => bringBack(item.id)}
+        onToday={() => comeBack(item.id)}
       />
     </RowTransition>
   );
 
-  const renderRow = (item: ShoppingItem, groupKey?: string) => {
+  const renderRow = (item: ShoppingItem, groupKey?: string, groupArrives = false) => {
     const checked = check.isChecked(item);
+    const row = (
+      <SmRow
+        item={item}
+        checked={checked}
+        article={articlesById[item.articleId]}
+        onToggle={() => check.toggle(item)}
+        onNotHere={
+          !checked && !item.notAvailable && groupKey !== undefined
+            ? () => setItemNotAvailable(item.id, true)
+            : undefined
+        }
+        onBackHere={
+          item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
+        }
+        onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
+        onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
+        onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
+      />
+    );
+    if (groupKey === undefined) return <RowTransition key={item.id}>{row}</RowTransition>;
+    // Spec 0118, REQ-008 (V-39): a row sent "ein andermal" folds shut at its place and then goes
+    // without the leave of a checked row; one that comes back glides open. A group that arrives
+    // as a whole carries its rows with it; they must not glide on their own.
+    const leaves = leaving.has(item.id);
     return (
-      <RowTransition key={item.id}>
-        <SmRow
-          item={item}
-          checked={checked}
-          article={articlesById[item.articleId]}
-          onToggle={() => check.toggle(item)}
-          onNotHere={
-            !checked && !item.notAvailable && groupKey !== undefined
-              ? () => setItemNotAvailable(item.id, true)
-              : undefined
-          }
-          onBackHere={
-            item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
-          }
-          onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
-          onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
-          onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
-        />
-      </RowTransition>
+      <RowExitsContext.Provider key={item.id} value={!leaves}>
+        <RowTransition>
+          <Unfold open={!leaves} arrive={arriving.has(item.id) && !groupArrives}>
+            {row}
+          </Unfold>
+        </RowTransition>
+      </RowExitsContext.Provider>
     );
   };
 
@@ -436,14 +477,26 @@ export function ShoppingModeScreen() {
             Für diesen Einkauf steht nichts mehr an.
           </Text>
         ) : null}
-        {groups.map((group) => (
-          <View key={group.key} testID={`sm-group-${group.key}`}>
-            <GroupLabel>
-              {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
-            </GroupLabel>
-            <View style={{ gap: 8 }}>{group.items.map((item) => renderRow(item, group.key))}</View>
-          </View>
-        ))}
+        {groups.map((group) => {
+          const staying = group.items.filter((item) => !leaving.has(item.id));
+          // A group whose rows all arrive (it was gone) glides open as a whole.
+          const arrives = group.items.every((item) => arriving.has(item.id));
+          return (
+            <Unfold
+              key={group.key}
+              open={staying.length > 0}
+              arrive={arrives}
+              testID={`sm-group-${group.key}`}
+            >
+              <GroupLabel>
+                {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
+              </GroupLabel>
+              <View style={{ gap: 8 }}>
+                {group.items.map((item) => renderRow(item, group.key, arrives))}
+              </View>
+            </Unfold>
+          );
+        })}
         {inCart.length > 0 ? (
           <View testID="sm-done" style={{ marginTop: 12 }}>
             <Pressable

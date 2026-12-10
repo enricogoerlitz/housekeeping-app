@@ -547,12 +547,46 @@ describe('Screen (spec 0005, REQ-002)', () => {
     }
   });
 
+  /** A scroll area whose offset a test reads and the settling page writes (spec 0118, REQ-004). */
+  function scrollable(area: HTMLElement, height: number) {
+    let top = 0;
+    const written: number[] = [];
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: height });
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+    Object.defineProperty(area, 'offsetHeight', { configurable: true, value: 700 });
+    Object.defineProperty(area, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+        written.push(value);
+      },
+    });
+    return {
+      written,
+      scrollTo: (y: number, rest = 200) => {
+        top = y;
+        act(() => {
+          fireEvent.scroll(area);
+          vi.advanceTimersByTime(rest);
+        });
+      },
+    };
+  }
+
+  /** A finger on the page, or its lift (spec 0118, REQ-004). */
+  function finger(type: 'touchstart' | 'touchend') {
+    const event = new Event(type, { bubbles: true });
+    const point = { clientX: 100, clientY: 300 };
+    Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [point] });
+    Object.defineProperty(event, 'changedTouches', { value: [point] });
+    act(() => {
+      document.body.dispatchEvent(event);
+    });
+  }
+
   it('spec 0092, AC-017: phones: scrolled down near the top, the page scrolls on until the toolbar is gone', () => {
     const probe = measurable();
-    const scrolls: { top?: number; behavior?: string }[] = [];
-    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-    const scroll0 = proto.scroll;
-    proto.scroll = (options: { top?: number; behavior?: string }) => scrolls.push(options);
     try {
       const page = () => (
         <Screen header={header} toolbar={<Text>Suche</Text>}>
@@ -562,18 +596,83 @@ describe('Screen (spec 0005, REQ-002)', () => {
       const view = render(page());
       measureChrome(120, 60);
       layout(screen.getByText('Suche'), 50);
-      const area = scrollArea(screen.getByText('Inhalt'));
-      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
-      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 });
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
       const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
       // 40 of the toolbar's 50 under the bar, 10 short of where it is gone (60 + 50).
-      scrollTo(area, 100);
+      area.scrollTo(100);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       view.rerender(page());
-      expect(scrolls).toEqual([{ top: 110, behavior: 'smooth' }]);
+      expect(area.written.at(-1)).toBe(110);
       // It never came back over the content.
       expect(toolbar.style.transform).toBe('translateY(-100px)');
     } finally {
-      proto.scroll = scroll0;
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-001: phones: the big title left partly under the bar goes under it, scrolled back up it comes out whole', () => {
+    const probe = measurable();
+    try {
+      render(
+        <Screen header={header}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      measureChrome(120, 60);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
+      area.scrollTo(25, 700);
+      expect(area.written.at(-1)).toBe(60);
+      area.scrollTo(80);
+      area.scrollTo(40, 700);
+      expect(area.written.at(-1)).toBe(0);
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-006: phones: while a finger rests on the page nothing settles; its lift does', () => {
+    const probe = measurable();
+    try {
+      render(
+        <Screen header={header}>
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      measureChrome(120, 60);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 2000);
+      finger('touchstart');
+      area.scrollTo(25, 1000);
+      expect(area.written).toEqual([]);
+      finger('touchend');
+      act(() => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(area.written.at(-1)).toBe(60);
+    } finally {
+      probe.restore();
+    }
+  });
+
+  it('spec 0118, AC-004: phones: springing back from below the end does not bring the toolbar out', () => {
+    const probe = measurable();
+    try {
+      const page = () => (
+        <Screen header={header} toolbar={<Text>Suche</Text>}>
+          <Text>Inhalt</Text>
+        </Screen>
+      );
+      const view = render(page());
+      measureChrome(120, 60);
+      layout(screen.getByText('Suche'), 50);
+      const area = scrollable(scrollArea(screen.getByText('Inhalt')), 1300);
+      const toolbar = screen.getByText('Suche').parentElement!.parentElement!;
+      // The end is at 600; the bounce goes to 680 and springs back.
+      for (const y of [300, 500, 600, 680, 640, 600]) area.scrollTo(y, 20);
+      view.rerender(page());
+      expect(toolbar.style.transform).toBe('translateY(-110px)');
+    } finally {
       probe.restore();
     }
   });

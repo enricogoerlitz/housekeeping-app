@@ -9,7 +9,6 @@ import {
   useBreakpoint,
   useKeyboard,
   useTheme,
-  type NavItem,
 } from '@housekeeping/ui';
 import { Tabs, useIsFocused, usePathname, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
@@ -29,6 +28,7 @@ import {
   settlePageLeftBack,
   type TabMove,
 } from '@/features/shell/stack-transition';
+import { FULL_SCREEN_PAGES, rememberBar, TabBarCopy } from '@/features/shell/tab-bar-copy';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -45,9 +45,6 @@ const SECTION_OF_KEY: Record<string, Origin> = {
 const KEY_OF_SECTION = Object.fromEntries(
   Object.entries(SECTION_OF_KEY).map(([key, section]) => [section, key]),
 ) as Partial<Record<Origin, string>>;
-
-/** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
-const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
 
 export default function TabsLayout() {
   useSearchIndexAtStart();
@@ -178,31 +175,13 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
       {(!keyboard.open || keyboard.expected) && !covers ? (
         <View style={{ height: TAB_BAR_HEIGHT + bottom }} />
       ) : null}
-      {barLeaves && shownBar ? (
-        <View
-          pointerEvents="none"
-          aria-hidden
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
-        >
-          <TabBar
-            items={shownBar.items}
-            activeKey={shownBar.activeKey}
-            onSelect={() => undefined}
-          />
-        </View>
-      ) : null}
+      {barLeaves ? <TabBarCopy /> : null}
     </View>
   );
 }
 
 /** The tab under a page without the tab bar sliding in: the bar leaves with it (spec 0088). */
 const BarLeavesWith = createContext<string | undefined>(undefined);
-
-/** The tab bar as last shown, for the page it leaves with (spec 0088, AC-005). */
-let shownBar: { items: NavItem[]; activeKey: string } | undefined;
-const rememberBar = (bar: { items: NavItem[]; activeKey: string }) => {
-  shownBar = bar;
-};
 
 function Navigation(props: BottomTabBarProps) {
   const { isPhone } = useBreakpoint();
