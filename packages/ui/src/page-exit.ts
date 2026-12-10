@@ -286,3 +286,37 @@ export function leavingPage(): Element | undefined {
     ? leaving.element
     : undefined;
 }
+
+/**
+ * Spec 0114, REQ-009 (R-08): a page of another section (a tab with its page on top) slides in from
+ * the right over the page left, which moves a third to the left, by frames (glide.ts): timed, it
+ * ran on while the iPhone drew the page coming, and only its end was seen. The page stands at the
+ * right edge from the first picture; with reduced motion it fades in over the page left.
+ */
+export function slidePageIn(options: {
+  page: HTMLElement;
+  under?: HTMLElement | null;
+  reducedMotion: boolean;
+}): void {
+  const { page, under, reducedMotion } = options;
+  const timing = reducedMotion ? FADE : SLIDE;
+  if (reducedMotion) page.style.opacity = '0';
+  else page.style.transform = 'translateX(100%)';
+  glide({
+    duration: timing.duration,
+    easing: timing.easing,
+    onFrame: (share) => {
+      if (reducedMotion) {
+        page.style.opacity = String(share);
+        return;
+      }
+      page.style.transform = `translateX(${(1 - share) * 100}%)`;
+      if (under) under.style.transform = `translateX(${-30 * share}%)`;
+    },
+    onDone: () => {
+      page.style.transform = '';
+      page.style.opacity = '';
+      if (under) under.style.transform = '';
+    },
+  });
+}

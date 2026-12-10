@@ -25,7 +25,7 @@ import { navFor } from '@/features/shell/nav-items';
 import {
   followTabs,
   phoneTabOptions,
-  settlePageLeftBack,
+  settleTabMove,
   type TabMove,
 } from '@/features/shell/stack-transition';
 import { FULL_SCREEN_PAGES, rememberBar, TabBarCopy } from '@/features/shell/tab-bar-copy';
@@ -62,10 +62,7 @@ export default function TabsLayout() {
   useLayoutEffect(() => {
     // A copy of the page left by a way back slides out over the tab it goes back to; on any other
     // change of the address it goes before it is drawn (decision 2).
-    settlePageLeftBack(
-      settled.current === shown ? { ...shown, kind: 'cut' } : shown,
-      reducedMotion,
-    );
+    settleTabMove(shown, settled.current !== shown, reducedMotion);
     settled.current = shown;
   }, [shown, pathname, reducedMotion]);
   // No network: not the version lock, which disables editing too but has its own hint.
