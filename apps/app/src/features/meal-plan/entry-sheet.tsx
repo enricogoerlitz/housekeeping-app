@@ -141,6 +141,11 @@ export function EntrySheet(props: {
    * stays open, hidden at once and back at once, with what was typed.
    */
   suspended?: boolean;
+  /**
+   * The recipe, restaurant or activity whose page the window stands over (spec 0125, REQ-002): no
+   * button opens that page again.
+   */
+  over?: Id;
 }) {
   const entries = usePlanEntries();
   const recipesById = useRecipesById();
@@ -242,6 +247,8 @@ export function EntrySheet(props: {
       : undefined;
   // Spec 0047, REQ-004: the photo on top, only where there is one.
   const photo = planEntryPhoto(entry, { recipesById, restaurantsById, activitiesById });
+  /** True for the item whose page the window stands over (spec 0125, REQ-002). */
+  const ownPage = (id: Id | undefined) => id !== undefined && id === props.over;
   const timed = entry.kind === 'restaurant' || entry.kind === 'activity';
   const eats = entry.kind === 'recipe' || entry.kind === 'restaurant';
   // "Route" only with a map link (spec 0036, AC-018; before plan Decision 11: or an address).
@@ -611,18 +618,20 @@ export function EntrySheet(props: {
             {online.hint}
           </Text>
         ) : null}
-        {entry.recipeId && entry.kind === 'recipe' ? (
+        {entry.recipeId && entry.kind === 'recipe' && (!ownPage(entry.recipeId) || canGoOnList) ? (
           <Row gap={10} align="center">
-            <Button
-              label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
-              icon="book-open"
-              variant="secondary"
-              testID="entry-open-recipe"
-              // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
-              onPress={() => {
-                if (entry.recipeId) openRecipe(entry.recipeId);
-              }}
-            />
+            {ownPage(entry.recipeId) ? null : (
+              <Button
+                label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
+                icon="book-open"
+                variant="secondary"
+                testID="entry-open-recipe"
+                // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
+                onPress={() => {
+                  if (entry.recipeId) openRecipe(entry.recipeId);
+                }}
+              />
+            )}
             {canGoOnList ? (
               // Spec 0116, REQ-009 (V-43): a button like "Rezept öffnen" beside it, as "Route"
               // beside "Restaurant öffnen".
@@ -638,9 +647,11 @@ export function EntrySheet(props: {
             ) : null}
           </Row>
         ) : null}
-        {activity || restaurant ? (
+        {(activity && !ownPage(activity.id)) ||
+        (restaurant && !ownPage(restaurant.id)) ||
+        routeTarget ? (
           <Row gap={10} wrap>
-            {activity ? (
+            {ownPage(activity?.id ?? restaurant?.id) ? null : activity ? (
               <Button
                 label="Aktivität öffnen"
                 icon="mountain"

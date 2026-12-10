@@ -21,6 +21,7 @@ import {
   seriesRuleLabel,
   VISIT_COMMENT_MAX,
   visitHistory,
+  weekDates,
   type Id,
   type ISODate,
   type MealPlanEntry,
@@ -40,12 +41,23 @@ import {
   toast,
   useTheme,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
-import { useState, type ComponentRef, type Ref, type RefObject } from 'react';
+import { useIsFocused, useRouter } from 'expo-router';
+import {
+  createContext,
+  useContext,
+  useState,
+  type ComponentRef,
+  type Ref,
+  type RefObject,
+} from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { daysAgoLabel, daysAheadLabel } from '@/features/activities/labels';
+import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { CommentField, useOpenComment } from '@/features/comments/comment-field';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
+import { useAddressedId, useMissingObject } from '@/lib/addressed';
+import { usePageParams } from '@/lib/url-state';
 
 import { undoAction, useOnlineOnly } from './offline';
 
@@ -112,12 +124,75 @@ type VisitListProps = {
   testID: string;
 };
 
+/**
+ * The page whose address holds the window a "Geplant" row opens (spec 0125, Entscheidung 2): the
+ * page of the recipe, restaurant or activity, or "Erleben" with it beside the list. Beside the
+ * agent's chat `LocalPageParams` holds it instead, whatever this says.
+ */
+export type PlannedWindowPage = 'rezept' | 'restaurant' | 'aktivitaet' | 'rezepte';
+const PlannedWindowPageContext = createContext<PlannedWindowPage>('rezept');
+export const PlannedWindowPageProvider = PlannedWindowPageContext.Provider;
+
+/**
+ * The address of the "Geplant" window. Every page of `PlannedWindowPage` reads `eintrag`, `serie`
+ * and `termin` alike, so one of them stands for all (url-params, `PLANNED_WINDOW`).
+ */
+function usePlannedWindowAddress() {
+  return usePageParams(useContext(PlannedWindowPageContext) as 'rezept');
+}
+
 /** "Geplant" above the visits (spec 0122); `ref` stays on the visits, where "Zuletzt …" jumps to. */
 export function VisitList(props: VisitListProps) {
   return (
     <>
       <PlannedList kind={props.kind} itemId={props.itemId} testID={`${props.testID}-planned`} />
       <VisitHistory {...props} />
+      <PlannedWindow itemId={props.itemId} />
+    </>
+  );
+}
+
+/**
+ * The window of a "Geplant" row over the page (spec 0125, REQ-001): the calendar's own window of
+ * the entry or of the series' Termin, in the page's address, so Back closes it and the page stays.
+ * It lives beside the list, as an entry moved out of "Geplant" keeps its window (REQ-003). A page
+ * opened from it stands above: it stays open, hidden, and is back with Back (spec 0106).
+ */
+function PlannedWindow(props: { itemId: Id }) {
+  const address = usePlannedWindowAddress();
+  const { eintrag, serie, termin } = address.params;
+  const entries = usePlanEntries();
+  const today = useToday();
+  const focused = useIsFocused();
+  const entry = entries.find((candidate) => candidate.id === eintrag);
+  // An unknown entry gives a hint and no window; one removed while open just closes (AC-005,
+  // AC-010), as in the calendar (spec 0019, AC-052).
+  const found = useAddressedId('planEntries', eintrag);
+  useMissingObject(eintrag, found !== 'missing', 'Diesen Eintrag gibt es nicht mehr', () =>
+    address.close({ eintrag: undefined }),
+  );
+  return (
+    <>
+      {entry ? (
+        <EntrySheet
+          key={entry.id}
+          entryId={entry.id}
+          weekDates={weekDates(entry.date ?? today)}
+          onClose={() => address.close({ eintrag: undefined })}
+          suspended={!focused}
+          over={props.itemId}
+        />
+      ) : null}
+      {serie && termin ? (
+        <SeriesOccurrenceSheet
+          key={`${serie}:${termin}`}
+          seriesId={serie}
+          on={termin}
+          onClose={() => address.close({ serie: undefined, termin: undefined })}
+          suspended={!focused}
+          over={props.itemId}
+        />
+      ) : null}
     </>
   );
 }
@@ -195,12 +270,12 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
 
 /**
  * "Geplant" (spec 0122): the coming times above the visits, every single entry from tomorrow on and
- * only the next Termin of each series, marked "Serie, wöchentlich Di". A row opens the calendar in
- * its week with the window of that entry or Termin, as a tap in the calendar does (REQ-003).
+ * only the next Termin of each series, marked "Serie, wöchentlich Di". A row opens the window of
+ * that entry or Termin over the page (spec 0125, REQ-001).
  * Nothing planned, no section (Entscheidung 2).
  */
 function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
-  const router = useRouter();
+  const address = usePlannedWindowAddress();
   const today = useToday();
   const entries = usePlanEntries();
   const collectionRecipes = useCollectionRecipes();
@@ -224,14 +299,13 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
           const date = entry.date ?? today;
           const own = ratedTargetId(entry) === props.itemId;
           const collection = own ? undefined : recipesById[entry.recipeId ?? '']?.title;
+          // Spec 0125, REQ-001: the window over this page, not the calendar.
           const open = () =>
-            router.navigate({
-              pathname: '/kalender',
-              params:
-                series && entry.series
-                  ? { tag: date, serie: series.id, termin: entry.series.on }
-                  : { tag: date, eintrag: entry.id },
-            });
+            address.open(
+              series && entry.series
+                ? { serie: series.id, termin: entry.series.on }
+                : { eintrag: entry.id },
+            );
           return (
             <ListRow
               key={entry.id}

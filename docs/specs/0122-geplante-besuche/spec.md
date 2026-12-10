@@ -72,7 +72,9 @@ Serie fehlt. Quelle: Wunsch („bei serie wäre es ja u.u. unendlich“). Offlin
 - AC-010: Angenommen neben der Serie steht „Bouldern“ einzeln am 12.12. und am 19.12. im Kalender ·
   Dann zeigt „Geplant“ drei Zeilen: 12.12., 15.12. (Serie), 19.12.
 
-**REQ-003 — Ein Tipp öffnet den Kalendereintrag.** Ein Tipp auf eine Zeile in „Geplant“ öffnet den
+**REQ-003 — Ein Tipp öffnet den Kalendereintrag.** Abgelöst durch
+[Spec 0125](../0125-geplant-als-fenster/spec.md): das Fenster öffnet über der Seite, ohne in den
+Kalender zu wechseln. Bisher: Ein Tipp auf eine Zeile in „Geplant“ öffnet den
 Kalender in der Woche des Tages mit dem Fenster dieses Eintrags, wie ein Tipp im Kalender selbst
 (Handy: Blatt von unten, Desktop: Fenster an der Seite); bei einer Serie das Fenster ihres Termins.
 Quelle: Wunsch. Offline: offline vollständig (das Fenster liest aus dem Cache; Ändern darin wie
@@ -99,7 +101,7 @@ bisher nur online).
    dem Wiederholen-Symbol des Kalenders; die Zeile darunter „morgen“/„in 8 Tagen“ statt „vor 8
    Tagen“, Uhrzeit, „Serie, <Rhythmus>“ (`seriesRuleLabel`), „mit „Sammlung““ und Zusatz. Keine
    Sterne: bewertet wird, was war.
-4. **Sprung über die Adresse:** `/kalender?tag=<Tag>&eintrag=<id>` (wie die Benachrichtigungen,
+4. (Abgelöst durch Spec 0125, Entscheidung 1.) **Sprung über die Adresse:** `/kalender?tag=<Tag>&eintrag=<id>` (wie die Benachrichtigungen,
    Spec 0051) bzw. `&serie=<id>&termin=<Tag der Regel>` (Spec 0041). Kein neues Fenster.
 5. **Suchweite einer Serie:** der nächste Termin wird bis 800 Tage voraus gesucht (wie
    „Serie bearbeiten“, reicht für jährlich und „alle 52 Wochen“); weiter entfernt gilt als keiner.

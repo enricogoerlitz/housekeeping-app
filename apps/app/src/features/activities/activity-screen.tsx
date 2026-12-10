@@ -5,6 +5,7 @@ import { useAddressedId } from '@/lib/addressed';
 import { BrowseSwipeProvider, browseSwipe } from '@/lib/browse-order';
 import { PagePreview, useOriginBack, usePageParams } from '@/lib/url-state';
 import { SelectionFab } from '@/features/selection/selection-fab';
+import { PlannedWindowPageProvider } from '@/features/shell/visits';
 
 import { ActivityDetail } from './activity-detail';
 
@@ -46,21 +47,23 @@ export function ActivityScreen() {
     </PagePreview>
   ));
   return (
-    <BrowseSwipeProvider value={swipe}>
-      <View style={{ flex: 1 }}>
-        <ActivityDetail
-          activityId={activityId}
-          onBack={origin.back}
-          backLabel={origin.label}
-          window={params.fenster === 'auswahl' ? undefined : params.fenster}
-          onWindow={(window) =>
-            window ? address.open({ fenster: window }) : address.close({ fenster: undefined })
-          }
-          onDeleted={origin.back}
-          onOpen={openOther}
-        />
-        <SelectionFab page="aktivitaet" />
-      </View>
-    </BrowseSwipeProvider>
+    <PlannedWindowPageProvider value="aktivitaet">
+      <BrowseSwipeProvider value={swipe}>
+        <View style={{ flex: 1 }}>
+          <ActivityDetail
+            activityId={activityId}
+            onBack={origin.back}
+            backLabel={origin.label}
+            window={params.fenster === 'auswahl' ? undefined : params.fenster}
+            onWindow={(window) =>
+              window ? address.open({ fenster: window }) : address.close({ fenster: undefined })
+            }
+            onDeleted={origin.back}
+            onOpen={openOther}
+          />
+          <SelectionFab page="aktivitaet" />
+        </View>
+      </BrowseSwipeProvider>
+    </PlannedWindowPageProvider>
   );
 }
