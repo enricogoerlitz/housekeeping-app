@@ -651,6 +651,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
     dragging ||
     tooLong ||
     attachError !== undefined;
+  // Spec 0069 (Gemini): on wide screens the field floats with room below it.
+  // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
+  // corners of the installed app (the safe area and its gap, `useBottomInset`).
+  const edgeBelow = isPhone ? bottom + 4 : 16;
   const composer = (
     <ComposerBar testID="agent-composer" dense floating>
       <View
@@ -658,14 +662,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
         testID="agent-composer-field"
         pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
+        // Spec 0117, REQ-011: the edge below comes back with the closed keyboard; the field sinks
+        // straight above it instead of settling once more after the render.
+        {...(keyboard.open && !keyboard.expected
+          ? ({ dataSet: { keyboardRoom: String(edgeBelow) } } as object)
+          : undefined)}
         style={{
           width: '100%',
           maxWidth: READING_WIDTH,
           alignSelf: 'center',
-          // Spec 0069 (Gemini): on wide screens the field floats with room below it.
-          // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
-          // corners of the installed app (the safe area and its gap, `useBottomInset`).
-          paddingBottom: keyboard.open ? 0 : isPhone ? bottom + 4 : 16,
+          paddingBottom: keyboard.open ? 0 : edgeBelow,
           gap: 8,
           opacity: inSurvey && keyboard.open ? 0 : 1,
         }}

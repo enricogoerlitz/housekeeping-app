@@ -216,6 +216,19 @@ describe('useKeyboardGlide', () => {
       expect(footer.style.transform).toBe('');
     });
 
+    it('AC-013: room a field inside it gets back (the edge below the agent input) counts too, no settling after the render', () => {
+      const { footer } = onList();
+      const field = document.createElement('div');
+      field.setAttribute('data-keyboard-room', '14');
+      footer.appendChild(field);
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(-250px)' },
+        { transform: 'translateY(-78px)' },
+      ]);
+    });
+
     it('AC-013: the tab bar back while it still sinks, it goes on in the time left, not slowly from the start', () => {
       const { view, footer } = onList();
       layoutTop = 700;

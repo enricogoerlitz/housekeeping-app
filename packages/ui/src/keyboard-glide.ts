@@ -30,14 +30,21 @@ const LIFT = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as co
 const LEAVE = { duration: 100, easing: 'ease-out' } as const;
 
 /**
- * The room below the page that comes back only once the app has rendered for the closed keyboard
- * (the tab bar, marked `data-keyboard-room` by the page around it): the field sinks straight to
- * where it stands then, not first to the bottom and then up again (spec 0117, REQ-011).
+ * The room that comes back only once the app has rendered for the closed keyboard, each part
+ * marked `data-keyboard-room`: the tab bar below the page (by the page around the node) and an
+ * edge below the field (inside the node, the agent input's): the field sinks straight to where it
+ * stands then, not first to the bottom and then up again (spec 0117, REQ-011).
  */
 function comingRoom(element: HTMLElement, now: KeyboardState): number {
   if (now.open) return 0;
-  const room = Number(element.closest('[data-keyboard-room]')?.getAttribute('data-keyboard-room'));
-  return Number.isFinite(room) ? room : 0;
+  const marked = [
+    element.closest('[data-keyboard-room]'),
+    ...element.querySelectorAll('[data-keyboard-room]'),
+  ];
+  return marked.reduce((sum, node) => {
+    const room = Number(node?.getAttribute('data-keyboard-room'));
+    return Number.isFinite(room) ? sum + room : sum;
+  }, 0);
 }
 
 /**

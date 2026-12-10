@@ -100,13 +100,13 @@ unter Safaris schwebender Adressleiste (über der Tastatur) erreicht die Seite n
   oben tippe · Dann löst der erste Tipp ihn aus (Simulator)
 
 **REQ-011 — Tastatur schließen ohne Flimmern (Enrico 10.12.; Spec 0107, REQ-002).** Geht die
-Tastatur von „Was fehlt?“ (˅, Wischen, ✓), sinkt das Feld in einem Zug an seine Stelle über der
-Leiste: kein Stehenbleiben bis zum Sprung, keine zweite Bewegung, wenn die Leiste zurückkommt.
-Offline: offline vollständig.
+Tastatur von „Was fehlt?“ (˅, Wischen, ✓) oder vom Eingabefeld des AI Agent, sinkt das Feld in
+einem Zug an seine Stelle über der Leiste: kein Stehenbleiben bis zum Sprung, keine zweite
+Bewegung, wenn die Leiste und der Rand unter dem Feld zurückkommen. Offline: offline vollständig.
 
 - AC-013: Angenommen der Cursor in „Was fehlt?“ am iPhone · Wenn ich „Tastatur schließen“ tippe ·
   Dann gleitet das Feld in einer Bewegung an die Stelle über der Leiste Und bewegt sich nicht mehr,
-  wenn die Leiste erscheint
+  wenn die Leiste erscheint (beim AI Agent auch nicht, wenn der Rand unter dem Feld zurückkommt)
 - AC-014: Angenommen die Tastatur geht · Dann rendert die App erst, wenn sie weg ist (200 ms)
 
 ### AI Agent
@@ -147,8 +147,10 @@ nur online (das Feld ist offline gesperrt; dann kein Cursor und keine Tastatur).
    ~50 ms nach dem Tipp; das Feld stand bis dahin, sprang dann ~250 pt, und als die App die Leiste
    wieder zeigte, rückte es noch einmal. Jetzt: das Feld wartet zwei Bilder und gleitet dann in
    100 ms (ease-out) mit der Tastatur; es zielt gleich auf seine Stelle über der Leiste
-   (`data-keyboard-room` von `BarRoom`); die App rendert erst nach 200 ms, damit nichts die Bilder
-   aufhält. Grenze: die ~50 ms, bis Safari die neue Seite zeigt, bleiben.
+   (`data-keyboard-room` von `BarRoom`, beim AI Agent dazu der Rand unter dem Feld, der erst mit
+   dem Rendern zurückkam und das Feld noch ~14 pt rücken ließ); die App rendert erst nach 200 ms,
+   damit nichts die Bilder aufhält. Grenze: die ~50 ms (Liste) bzw. ~90 ms (AI Agent), bis Safari
+   die neue Seite zeigt, bleiben – vorher steht das Feld.
 7. REQ-012: Der Tipp (Leiste, Seitenleiste, Verwalten, „Zurück“ der App) öffnet die Tastatur, wenn
    das Ziel ein neuer Chat ist (`opensNewAgentChat`); die Seite gibt sie beim Erscheinen ans Feld
    (`focusOnArrival`). Ersetzt Spec 0107, Nicht-Ziel 3 und Entscheidung 4. Ohne Tipp (Adresse,
@@ -169,7 +171,8 @@ Keine. Entfällt: –
 - [x] 2. Zutat aus der Ansicht ohne Tastatur (AC-006)
 - [x] 3. `overlay.tsx`: Kurve hoher Fenster (AC-007); `keyboard.web.ts`: Seitenende, hohes Fenster,
       ˄ ˅ (AC-008–AC-010); Unit-Tests rot zuerst
-- [x] 4. Tastatur schließen: `keyboard-glide.ts`, `keyboard.web.ts`, `BarRoom` (AC-013, AC-014);
+- [x] 4. Tastatur schließen: `keyboard-glide.ts`, `keyboard.web.ts`, `BarRoom`, Rand des AI Agent
+      (AC-013, AC-014);
       Unit-Tests rot zuerst; Bildfolge vorher/nachher
 - [x] 5. Neuer Chat mit Cursor: `opensNewAgentChat` (core), `focusOnArrival` (ui), Tipp-Wege
       und Agent-Seite (AC-015–AC-018); e2e `rundgang-tastatur-0117`, `rundgang-agent-fokus-0117`
@@ -182,7 +185,8 @@ Keine. Entfällt: –
   aufgerufen), AC-010 (`['', '', '']` statt `['none', '', 'none']`), AC-014 (App sofort statt nach
   dem Gehen); `overlay-handy.test.tsx` AC-007 (`cubic-bezier(0.23, 1, 0.32, 1)`);
   `keyboard-glide.test.tsx` AC-013 (Halt fehlte, Ziel `0px` statt `-64px`, reduzierte Bewegung
-  `0` statt `-64`); `keyboard-proxy.test.tsx` AC-016–AC-018 (`focusOnArrival` fehlte);
+  `0` statt `-64`, Rand des AI Agent `-64px` statt `-78px`; der Test „weiter in der Restzeit“ kam
+  nach der Umsetzung); `keyboard-proxy.test.tsx` AC-016–AC-018 (`focusOnArrival` fehlte);
   `place.test.ts` AC-015 (`opensNewAgentChat is not a function`). Danach alle grün.
 - Rot → grün, e2e (eigene Konfiguration, Port 8124, ohne DB-Reset): AC-001–AC-004, AC-006 rot
   (kein Fokus im Tipp bzw. Tastatur in der Ansicht), AC-005 rot im Eintragsfenster
