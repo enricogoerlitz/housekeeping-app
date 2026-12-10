@@ -269,7 +269,7 @@ export interface ItemGroup {
  * their default sort, then "Ohne Bereich"; items whose area is hidden in the store go to a final
  * group "Woanders kaufen". Without a store: areas by default sort, then "Ohne Bereich".
  * Items without an article or with an unknown area count as "Ohne Bereich".
- * Empty groups are omitted. Inside a group items keep their creation order.
+ * Empty groups are omitted. Inside a group items keep their creation order, then their id.
  */
 export function groupItems(
   items: ShoppingItem[],
@@ -281,7 +281,11 @@ export function groupItems(
   const hiddenAreaIds = new Set(store?.hiddenAreaIds ?? []);
 
   const itemsByKey = new Map<string, ShoppingItem[]>();
-  const byCreation = [...items].sort((a, b) => createdTime(a) - createdTime(b));
+  // Items added in one call share their created_at; the id keeps them in place when the cache
+  // moves a changed one (spec 0120, AC-005).
+  const byCreation = [...items].sort(
+    (a, b) => createdTime(a) - createdTime(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
   for (const item of byCreation) {
     const areaId = articlesById[item.articleId]?.areaId;
     const area = areaId === undefined ? undefined : areasById.get(areaId);

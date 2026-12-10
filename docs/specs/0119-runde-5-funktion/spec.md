@@ -198,7 +198,8 @@ ist. Offline: offline vollständig („Aus Kalender …“ wie bisher nur online
    löscht.
 4. **V-05: Rückgängig statt Rückfrage.** Sterne setzen und ändern geht in der App ohne Rückfrage mit
    „Rückgängig“ („Wie war’s?“, Termin bewerten); eine Rückfrage für ein × wäre ein Umweg-Klick.
-   „Rückgängig“ bringt den Kommentar mit, also geht nichts verloren.
+   „Rückgängig“ bringt den Kommentar mit, also geht nichts verloren. Seit Spec 0120, REQ-003
+   zeigen Setzen und Ändern der Sterne kein „Rückgängig“ mehr; das × bleibt so.
 5. **V-20:** Grenzen aus `slotStartTime` (Vormittag 8, Mittag 11, Abend 17), keine neuen Zahlen;
    vor 8 Uhr Vormittag. Ergänzt Spec 0085, Entscheidung 3: eine vorhandene Uhrzeit sortiert weiter
    nur innerhalb ihrer Tageszeit; nur das Wählen einer Uhrzeit wählt die Tageszeit mit.

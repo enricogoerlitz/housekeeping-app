@@ -260,7 +260,7 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
 /**
  * Everyone's stars of one time: "Du" to set, the others' only when they rated. The same stars in
  * "Besuche" and in the windows of the calendar (spec 0079, REQ-007); `onRated` hears each own
- * rating with its "Rückgängig". After the own stars "Kommentar" opens a field right below; the
+ * rating. After the own stars "Kommentar" opens a field right below; the
  * comments of everyone stand under the stars (spec 0098, REQ-001).
  */
 export function VisitStars(props: {
@@ -268,7 +268,7 @@ export function VisitStars(props: {
   today: ISODate;
   testID: string;
   style?: StyleProp<ViewStyle>;
-  onRated?: (stars: number | null, undo: () => void) => void;
+  onRated?: (stars: number | null) => void;
   /**
    * The comment typed and not yet saved, undefined once saved or put away: the window saves it
    * when it closes (spec 0119, REQ-003).
@@ -288,8 +288,8 @@ export function VisitStars(props: {
   if (rows.length === 0) return null;
   const day = formatLongDate(entry.date ?? props.today);
   const rate = (stars: number | null) => {
-    const undo = rateVisit(entry, stars);
-    props.onRated?.(stars, undo);
+    rateVisit(entry, stars);
+    props.onRated?.(stars);
   };
   // Spec 0119, REQ-004: × takes the stars and the comment at once; "Rückgängig" brings both back.
   const clear = () => {
@@ -299,7 +299,7 @@ export function VisitStars(props: {
       actionLabel: 'Rückgängig',
       onAction: undoAction(undo),
     });
-    props.onRated?.(null, undo);
+    props.onRated?.(null);
   };
   const putAway = () => {
     setCommenting(false);

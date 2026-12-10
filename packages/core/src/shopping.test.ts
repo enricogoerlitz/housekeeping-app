@@ -449,6 +449,18 @@ describe('groupItems', () => {
     expect(groups.find((group) => group.key === 'none')?.items.map((i) => i.id)).toEqual(['weg']);
   });
 
+  it('spec 0120, AC-005: items added at the same moment keep their places when one changes', () => {
+    // "Aus Kalender …" adds them in one call: one created_at. The cache puts a changed row last.
+    const at = '2026-11-20T09:00:00.000Z';
+    const brot = item({ id: 'brot', articleId: 'art-spuelmittel', createdAt: at });
+    const eier = item({ id: 'eier', articleId: 'art-spuelmittel', createdAt: at });
+    const milch = item({ id: 'milch', articleId: 'art-spuelmittel', createdAt: at });
+    const before = summary(groupItems([brot, eier, milch], localArticles, areas));
+    const changed = { ...eier, notAvailable: false };
+    expect(summary(groupItems([brot, milch, changed], localArticles, areas))).toEqual(before);
+    expect(summary(groupItems([changed, milch, brot], localArticles, areas))).toEqual(before);
+  });
+
   it('AC-034: "Getränke" moved to the front of the walking order comes first', () => {
     const reordered = { ...rewe, areaOrder: ['area-getraenke', 'area-kuehl', 'area-obst'] };
     expect(groupItems(items, localArticles, areas, reordered)[0]?.title).toBe('Getränke');

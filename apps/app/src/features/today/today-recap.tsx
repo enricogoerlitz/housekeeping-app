@@ -72,12 +72,11 @@ function recapDetail(item: RecapItem, today: ISODate): string {
   return `${kindBadge(item.kind).label} · ${recapDayLabel(item.entry.date ?? today, today)}`;
 }
 
-/** Rates a row: a visit (also a Termin of a series) or a trip (spec 0099); returns "Rückgängig". */
-function rateRow(item: RecapItem, stars: number, comment?: string): () => void {
-  if (item.kind === 'trip') return rateTrip(item.trip.id, stars, comment);
-  return comment === undefined
-    ? rateVisit(item.entry, stars)
-    : rateVisitWithComment(item.entry, stars, comment);
+/** Rates a row: a visit (also a Termin of a series) or a trip (spec 0099). */
+function rateRow(item: RecapItem, stars: number, comment?: string): void {
+  if (item.kind === 'trip') rateTrip(item.trip.id, stars, comment);
+  else if (comment === undefined) rateVisit(item.entry, stars);
+  else rateVisitWithComment(item.entry, stars, comment);
 }
 
 /**
@@ -165,13 +164,10 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
         const stars = values[id];
         if (!item || stars === undefined) continue;
         try {
-          const undo = rateRow(item, stars);
+          rateRow(item, stars);
           // The card leaves after its window: the hint says what was saved (review 03.12., 17).
-          toast.show({
-            message: visitRatedMessage(stars, item.title),
-            actionLabel: 'Rückgängig',
-            onAction: undoAction(undo),
-          });
+          // No „Rückgängig“: the stars stay changeable in the entry (spec 0120, REQ-003).
+          toast.show({ message: visitRatedMessage(stars, item.title) });
         } catch (error) {
           toast.show({
             message: error instanceof OfflineError ? (online.hint ?? FAILED) : FAILED,
@@ -241,14 +237,10 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     });
   };
   const saveOpened = (target: RecapItem, stars: number, comment: string) => {
-    const undo = rateRow(target, stars, comment);
+    rateRow(target, stars, comment);
     setValues((current) => withoutKey(current, rowId(target)));
     setOpened(undefined);
-    toast.show({
-      message: visitRatedMessage(stars, target.title),
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
+    toast.show({ message: visitRatedMessage(stars, target.title) });
   };
   const count = ids.length;
   // Leafing works offline too (AC-008); the last leads to the first (AC-004).
