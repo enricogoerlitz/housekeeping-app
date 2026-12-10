@@ -547,6 +547,28 @@ In der `.env`: `FOUNDRY_PROJECT_ENDPOINT` wie oben, `FOUNDRY_HOUSEHOLD_AGENT=hou
 `FOUNDRY_HOUSEHOLD_AGENT_VERSION` leer (neueste) oder die genannte Nummer. Danach den lokalen Stack aus
 einer Shell mit geladener `.env` neu starten (`supabase/functions/README.md`).
 
+**Testfälle des Agenten (Spec 0112).** Vor und nach jeder Änderung an Anweisung, Werkzeugen oder
+Reasoning-Stufe läuft der Katalog `foundry/evals/cases.ts` (K1–K15) gegen den **lokalen** Agenten, über die
+Edge Function `ai-agent` wie in der App. Voraussetzungen: lokaler Stack läuft mit geseedetem Testhaushalt
+(`pnpm db:reset` nur, wenn er fehlt), `household-agent-local` ist aktuell (`pnpm foundry:agents:local`), in der
+`.env` stehen `FOUNDRY_PROJECT_ENDPOINT` und `FOUNDRY_API_KEY`.
+
+```sh
+pnpm foundry:evals                          # alle Fälle, je 3 Läufe, 3 gleichzeitig
+pnpm foundry:evals --cases K1,K4 --runs 1   # einzelne Fälle
+pnpm foundry:evals --label nachher          # Name der Ergebnisdatei
+pnpm foundry:evals --cleanup                # Testdaten und Chats eines abgebrochenen Laufs löschen
+```
+
+Der Runner meldet sich als lokale Testperson an, legt die Testdaten der Fälle an (Rezepte, „DB Fahrt“),
+schickt die Nachrichten, liest die Werkzeugaufrufe aus der Foundry-Conversation, löscht danach Chats und
+Testdaten und schreibt eine Tabelle (bestanden je Fall, Prüfungen, Aufrufe, Sekunden bis zum ersten Text)
+sowie alle Mitschriften nach `tmp/agent-evals/` (nicht im Repo). Er spricht nur `127.0.0.1`/`localhost` an,
+nie eine Cloud. PDFs der Fälle sind erfundene Beispieldaten aus `foundry/evals/cases.ts`. Mit `*` markierte
+Fälle sind zurückgehalten: an ihnen wird die Anweisung nicht getunt. Die Zahlen gehören in den „Nachweis“ der
+Agent-Spec. `--functions <url>` zeigt auf eine zweite lokale Edge Runtime, etwa für Functions aus einem
+anderen Arbeitsbaum.
+
 **Einrichtung für die Pipeline (einmal; Stand 28.11.2026).** App `enrico-n8n-testing` im Tenant
 „PCG Labs“ (`d941a86d-6c69-4fa3-8181-3c23e0cba0fc`), appId `1c054502-acf1-4df4-b308-6bda44643088`,
 Rolle „Foundry User“ auf dem Projekt `n8n`, Variablen in `preview` und `production` gesetzt. Namen

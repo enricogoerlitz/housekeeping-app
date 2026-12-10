@@ -1,0 +1,305 @@
+// Spec 0112: the test data of the catalogue in the seeded local test household. Created as the
+// test person through the API (RLS), every row it creates is written to the state file at once,
+// and `--cleanup` deletes exactly those rows again. A row that already exists with the same name
+// is used as it is and never deleted.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+
+import { normalizeText } from '@housekeeping/core';
+
+import type { FixtureKey, SeedKey } from './cases';
+import type { Local } from './local';
+
+type Amount = [article: string, text: string, qty?: number, unit?: string];
+
+interface RecipeFixture {
+  title: string;
+  servings: number;
+  ingredients: Amount[];
+  steps: string[];
+}
+
+const RECIPES: Record<Exclude<FixtureKey, 'dbFahrt'>, RecipeFixture> = {
+  pancakes: {
+    title: 'Pancakes',
+    servings: 2,
+    ingredients: [
+      ['Mehl', '200 g', 200, 'g'],
+      ['Milch', '300 ml', 300, 'ml'],
+      ['Eier', '2', 2],
+      ['Butter', '3 EL', 3, 'EL'],
+      ['Zucker', '1 EL', 1, 'EL'],
+      ['Backpulver', '2 TL', 2, 'TL'],
+      ['Salz', '1 Prise', 1, 'Prise'],
+    ],
+    steps: ['Alles verrühren.', 'In der Pfanne portionsweise ausbacken.'],
+  },
+  focaccia: {
+    title: 'Focaccia genovese',
+    servings: 4,
+    ingredients: [
+      ['Mehl', '500 g', 500, 'g'],
+      ['Hefe', '7 g', 7, 'g'],
+      ['Olivenöl', '60 ml', 60, 'ml'],
+      ['Salz', '10 g', 10, 'g'],
+    ],
+    steps: [
+      'Teig kneten und über Nacht gehen lassen.',
+      'Aufs Blech drücken, Mulden formen, backen.',
+    ],
+  },
+  olivensalat: {
+    title: 'Olivensalat',
+    servings: 4,
+    ingredients: [
+      ['Oliven', '200 g', 200, 'g'],
+      ['Tomaten', '2', 2],
+      ['Rosmarin', '1 Zweig', 1, 'Zweig'],
+      ['Olivenöl', '2 EL', 2, 'EL'],
+    ],
+    steps: ['Oliven halbieren, Tomaten würfeln, mit Öl und Rosmarin mischen.'],
+  },
+  olivenDip: {
+    title: 'Oliven-Parmesan-Dip',
+    servings: 4,
+    ingredients: [
+      ['Oliven', '100 g', 100, 'g'],
+      ['Parmesan', '50 g', 50, 'g'],
+      ['Joghurt', '150 g', 150, 'g'],
+      ['Knoblauch', '1 Zehe', 1, 'Zehe'],
+    ],
+    steps: ['Alles fein pürieren.'],
+  },
+  thaiCurry: {
+    title: 'Grünes Thai-Curry',
+    servings: 2,
+    ingredients: [
+      ['Kokosmilch', '400 ml', 400, 'ml'],
+      ['Currypaste', '2 EL', 2, 'EL'],
+      ['Paprika', '1', 1],
+      ['Reis', '200 g', 200, 'g'],
+    ],
+    steps: ['Paste anrösten, Kokosmilch und Gemüse dazu, köcheln lassen.'],
+  },
+  kichererbsenCurry: {
+    title: 'Kichererbsen-Curry',
+    servings: 2,
+    ingredients: [
+      ['Kichererbsen', '1 Dose', 1, 'Dose'],
+      ['Kokosmilch', '400 ml', 400, 'ml'],
+      ['Currypaste', '1 EL', 1, 'EL'],
+      ['Tomaten', '2', 2],
+    ],
+    steps: ['Alles zusammen 20 Minuten köcheln lassen.'],
+  },
+  spinatQuiche: {
+    title: 'Spinat-Quiche',
+    servings: 4,
+    ingredients: [
+      ['Spinat', '1 Packung', 1, 'Packung'],
+      ['Eier', '3', 3],
+      ['Sahne', '200 ml', 200, 'ml'],
+      ['Mehl', '200 g', 200, 'g'],
+      ['Butter', '100 g', 100, 'g'],
+    ],
+    steps: ['Mürbeteig backen, Füllung darauf, 40 Minuten backen.'],
+  },
+  rahmspinat: {
+    title: 'Rahmspinat',
+    servings: 2,
+    ingredients: [
+      ['Spinat', '2 Packungen', 2, 'Packung'],
+      ['Sahne', '100 ml', 100, 'ml'],
+      ['Knoblauch', '1 Zehe', 1, 'Zehe'],
+    ],
+    steps: ['Spinat dünsten, Sahne dazu, abschmecken.'],
+  },
+  spinatTaschen: {
+    title: 'Spinat-Feta-Taschen',
+    servings: 4,
+    ingredients: [
+      ['Spinat', '1 Packung', 1, 'Packung'],
+      ['Feta', '200 g', 200, 'g'],
+      ['Mehl', '300 g', 300, 'g'],
+    ],
+    steps: ['Teig ausrollen, füllen, falten, backen.'],
+  },
+  spinatSmoothie: {
+    title: 'Grüner Smoothie',
+    servings: 1,
+    ingredients: [
+      ['Spinat', '1 Handvoll', 1, 'Handvoll'],
+      ['Joghurt', '150 g', 150, 'g'],
+    ],
+    steps: ['Alles mixen.'],
+  },
+  spinatSalat: {
+    title: 'Spinatsalat',
+    servings: 2,
+    ingredients: [
+      ['Spinat', '150 g', 150, 'g'],
+      ['Tomaten', '2', 2],
+      ['Feta', '100 g', 100, 'g'],
+    ],
+    steps: ['Spinat waschen, mit Tomaten und Feta anrichten.'],
+  },
+};
+
+const ARTICLES = [
+  ...new Set(Object.values(RECIPES).flatMap((recipe) => recipe.ingredients.map(([name]) => name))),
+];
+
+export interface Created {
+  table: 'recipes' | 'activities';
+  id: string;
+}
+
+const headers = (local: Local) => ({
+  apikey: local.anon,
+  Authorization: `Bearer ${local.jwt}`,
+  'Content-Type': 'application/json',
+});
+
+async function get<T>(local: Local, path: string): Promise<T[]> {
+  const res = await fetch(`${local.base}/rest/v1/${path}`, { headers: headers(local) });
+  if (!res.ok) throw new Error(`read ${path.split('?')[0]} ${res.status}`);
+  return (await res.json()) as T[];
+}
+
+async function insert(local: Local, table: string, row: Record<string, unknown>): Promise<void> {
+  const res = await fetch(`${local.base}/rest/v1/${table}`, {
+    method: 'POST',
+    headers: { ...headers(local), Prefer: 'return=minimal' },
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(`insert ${table} ${res.status}`);
+}
+
+const household = (local: Local) => `household_id=eq.${local.householdId}`;
+const quoted = (value: string) => `"${value.replace(/"/g, '\\"')}"`;
+
+async function recipeId(local: Local, title: string): Promise<string | undefined> {
+  const rows = await get<{ id: string }>(
+    local,
+    `recipes?${household(local)}&title=eq.${encodeURIComponent(title)}&select=id&limit=1`,
+  );
+  return rows[0]?.id;
+}
+
+async function activityId(local: Local, name: string): Promise<string | undefined> {
+  const rows = await get<{ id: string }>(
+    local,
+    `activities?${household(local)}&name_key=eq.${encodeURIComponent(normalizeText(name))}&select=id&limit=1`,
+  );
+  return rows[0]?.id;
+}
+
+/** The seeded rows the cases name (scripts/gen-seed.ts); a missing one stops the run. */
+export async function seedIds(local: Local): Promise<Record<SeedKey, string>> {
+  const found = {
+    mangoCurry: await recipeId(local, 'Mango-Curry'),
+    lasagne: await recipeId(local, 'Lasagne'),
+    bouldern: await activityId(local, 'Bouldern'),
+    spieleabend: await activityId(local, 'Spieleabend'),
+  };
+  const missing = Object.entries(found).filter(([, id]) => !id);
+  if (missing.length > 0)
+    throw new Error(`Testhaushalt ohne ${missing.map(([key]) => key).join(', ')} (pnpm db:reset?)`);
+  return found as Record<SeedKey, string>;
+}
+
+/** The DB-Fahrt activity (K1–K3); `record` is called before the row is written. */
+async function ensureDbFahrt(local: Local, record: (created: Created) => void): Promise<string> {
+  const existing = await activityId(local, 'DB Fahrt');
+  if (existing) return existing;
+  const id = randomUUID();
+  record({ table: 'activities', id });
+  await insert(local, 'activities', {
+    id,
+    household_id: local.householdId,
+    name: 'DB Fahrt',
+    name_key: normalizeText('DB Fahrt'),
+    description: 'Deutsche Bahn Fahrt',
+  });
+  return id;
+}
+
+/** Every fixture of the catalogue: ids by key; created rows go to `record` before the insert. */
+export async function ensureFixtures(
+  local: Local,
+  record: (created: Created) => void,
+): Promise<Record<FixtureKey, string>> {
+  const articles = await get<{ id: string; name: string }>(
+    local,
+    `articles?${household(local)}&name=in.(${ARTICLES.map(quoted).join(',')})&select=id,name`,
+  );
+  const articleId = new Map(articles.map((article) => [article.name, article.id]));
+  const missing = ARTICLES.filter((name) => !articleId.has(name));
+  if (missing.length > 0) throw new Error(`Artikel fehlen: ${missing.join(', ')}`);
+  const ids: Partial<Record<FixtureKey, string>> = { dbFahrt: await ensureDbFahrt(local, record) };
+  for (const [key, recipe] of Object.entries(RECIPES) as [keyof typeof RECIPES, RecipeFixture][]) {
+    const existing = await recipeId(local, recipe.title);
+    if (existing) {
+      ids[key] = existing;
+      continue;
+    }
+    const id = randomUUID();
+    record({ table: 'recipes', id });
+    await insert(local, 'recipes', {
+      id,
+      household_id: local.householdId,
+      title: recipe.title,
+      servings: recipe.servings,
+      course: 'main',
+      ingredients: recipe.ingredients.map(([name, text, qty, unit]) => ({
+        id: randomUUID(),
+        articleId: articleId.get(name),
+        ...(qty === undefined ? {} : { amount: { qty, text, ...(unit ? { unit } : {}) } }),
+        shoppingRule: 'count',
+      })),
+      steps: recipe.steps.map((text) => ({ id: randomUUID(), text })),
+    });
+    ids[key] = id;
+  }
+  return ids as Record<FixtureKey, string>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Deletes rows the runner created, in the local database itself: the app's delete keeps an undo
+ * copy (private.deletions), which would leave test data behind. Returns the ones that failed.
+ */
+export function deleteCreated(local: Local, rows: readonly Created[]): Created[] {
+  const failed: Created[] = [];
+  for (const row of rows) {
+    if (!UUID.test(row.id) || !UUID.test(local.householdId)) {
+      failed.push(row);
+      continue;
+    }
+    try {
+      execFileSync(
+        'docker',
+        [
+          'exec',
+          '-i',
+          'supabase_db_housekeeping-app',
+          'psql',
+          '-U',
+          'postgres',
+          '-d',
+          'postgres',
+          '-At',
+          '-v',
+          'ON_ERROR_STOP=1',
+          '-c',
+          `delete from public.${row.table} where id = '${row.id}' and household_id = '${local.householdId}'`,
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+    } catch {
+      failed.push(row);
+    }
+  }
+  return failed;
+}

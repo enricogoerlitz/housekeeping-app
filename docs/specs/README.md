@@ -118,6 +118,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0109](0109-kommentare-ehemaliger/spec.md)                  | Kommentare ehemaliger Mitglieder löschbar                              | umgesetzt   |
 | [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | entwurf     |
 | [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
+| [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
