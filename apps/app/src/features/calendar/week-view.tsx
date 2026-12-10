@@ -20,13 +20,11 @@ import {
   Icon,
   Text,
   space,
-  stickyTopStyle,
-  useStickyTop,
   useHover,
   useTheme,
 } from '@housekeeping/ui';
 import { useState } from 'react';
-import { Platform, Pressable, View, type HostInstance } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 import type { AddTarget } from '@/features/meal-plan/add-entry-sheet';
@@ -41,7 +39,7 @@ import {
 } from './calendar-parts';
 import type { CalendarData } from './calendar-data';
 import { DayHeadTarget, RangeMark, SlotTarget, TripSource, useLiftedKind } from './calendar-drag';
-import { useScrollTo } from './calendar-scroll';
+import { usePeriodSticky, useScrollTo } from './calendar-scroll';
 
 export interface WeekViewProps {
   data: CalendarData;
@@ -75,17 +73,11 @@ export function WeekView(props: WeekViewProps) {
   return props.wide ? <WeekGrid {...props} /> : <WeekList {...props} />;
 }
 
-function DayHead(props: {
-  date: ISODate;
-  today: ISODate;
-  upper?: boolean;
-  register?: (node: HostInstance | null) => void;
-}) {
+function DayHead(props: { date: ISODate; today: ISODate; upper?: boolean }) {
   const isToday = props.date === props.today;
   const label = dayMonthLabel(props.date);
   return (
     <View
-      ref={(node) => props.register?.(node)}
       // In a narrow column "Heute" goes below the date, which stays on one line.
       style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}
       testID={`day-${props.date}`}
@@ -172,7 +164,7 @@ function RowLabel(props: { children: string; lines?: number }) {
 
 function WeekGrid(props: WeekViewProps) {
   const theme = useTheme();
-  const stickyTop = useStickyTop();
+  const sticky = usePeriodSticky();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -214,7 +206,7 @@ function WeekGrid(props: WeekViewProps) {
         style={{
           flexDirection: 'row',
           gap: 4,
-          ...stickyTopStyle(Platform.OS, theme.colors.bg, stickyTop),
+          ...sticky(theme.colors.bg),
         }}
         onLayout={(event) => setDayRowHeight(event.nativeEvent.layout.height)}
       >
@@ -372,7 +364,7 @@ function StripeBar(props: { stripe: TripStripe; on: boolean; data: CalendarData 
 function WeekList(props: WeekViewProps) {
   const theme = useTheme();
   // Spec 0092, REQ-007: below the tabs and the week's line, which stay over the list.
-  const stickyTop = useStickyTop();
+  const sticky = usePeriodSticky();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -392,6 +384,7 @@ function WeekList(props: WeekViewProps) {
     target: props.scrollDay,
     first,
     swiped: props.swiped,
+    alignWithFirst: true,
   });
 
   return (
@@ -408,6 +401,9 @@ function WeekList(props: WeekViewProps) {
               <StripeBars stripes={weekStripes} date={date} data={data} />
             ) : null}
             <View
+              // Spec 0115, REQ-008: the whole block is the scroll target, so today's card shows
+              // with its top and the room above it that Monday has at the top of the page.
+              ref={(node) => registerDay(date, node)}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -421,19 +417,8 @@ function WeekList(props: WeekViewProps) {
             >
               {/* Spec 0030, AC-002: the day's head stays at the top until the next day pushes it
                   out; on the day's own colour. */}
-              <View
-                style={stickyTopStyle(
-                  Platform.OS,
-                  date === data.today ? theme.colors.accentSoft : theme.colors.bg,
-                  stickyTop,
-                )}
-              >
-                <DayHead
-                  date={date}
-                  today={data.today}
-                  upper
-                  register={(node) => registerDay(date, node)}
-                />
+              <View style={sticky(date === data.today ? theme.colors.accentSoft : theme.colors.bg)}>
+                <DayHead date={date} today={data.today} upper />
               </View>
               {labelled.map((stripe) => (
                 <TripStripeView

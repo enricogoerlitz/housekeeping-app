@@ -65,6 +65,11 @@ export interface MonthViewProps {
   wide: boolean;
   /** Desktop (from 1100 px): the weekday heads are written out (spec 0030, AC-004). */
   longWeekdays?: boolean;
+  /**
+   * Phones: false when the row of weekdays stands over the swiping grid instead (spec 0115,
+   * REQ-007), so it neither swipes along nor comes twice with the neighbouring month.
+   */
+  weekdays?: boolean;
   /** Desktop: the grid's room in px down to "Vorgemerkt" (spec 0021, REQ-001); else natural. */
   height?: number;
   /** "+" of a desktop day (spec 0021, REQ-003). */
@@ -108,9 +113,9 @@ export function MonthView(props: MonthViewProps) {
 
 /**
  * The row of weekdays over the grid; it stays at the top while the month scrolls (spec 0030,
- * REQ-001), so it must be a direct child of the whole grid.
+ * REQ-001), so it must be a direct child of the whole grid (on phones: of the grid and its swipe).
  */
-function WeekdayHeads(props: { long?: boolean; onHeight?: (height: number) => void }) {
+export function WeekdayHeads(props: { long?: boolean; onHeight?: (height: number) => void }) {
   const theme = useTheme();
   const stickyTop = useStickyTop();
   return (
@@ -236,7 +241,7 @@ function MonthPhone(props: MonthViewProps) {
 
   return (
     <View style={{ marginBottom: 22 }} testID="month-phone">
-      <WeekdayHeads />
+      {props.weekdays === false ? null : <WeekdayHeads />}
       {weeks.map((week) => (
         <WeekRowTarget key={week[0]} dates={week}>
           <View style={{ flexDirection: 'row' }}>

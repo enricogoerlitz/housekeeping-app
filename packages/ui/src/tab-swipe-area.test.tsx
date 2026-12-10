@@ -466,6 +466,25 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(area?.style.overflow).toBe('clip');
   });
 
+  it('spec 0115, AC-005 (R-06): a tall area clips only sideways, so a taller neighbour shows whole', () => {
+    const onStep = vi.fn();
+    render(
+      <TabSwipeArea
+        tall
+        swipe={{ index: 0, count: 2, onStep, preview: () => <Text>Nächstes Jahr</Text> }}
+      >
+        <Button label="Dieses Jahr" onPress={() => undefined} />
+      </TabSwipeArea>,
+    );
+    hold(screen.getByRole('button', { name: 'Dieses Jahr' }), HALF);
+    let moving: HTMLElement | null = screen.getByRole('button', { name: 'Dieses Jahr' });
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    const area = moving?.parentElement;
+    expect(area?.style.overflowX).toBe('clip');
+    expect(area?.style.overflowY).not.toBe('clip');
+    expect(area?.style.overflow).not.toBe('clip');
+  });
+
   it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {
     const onStep = vi.fn();
     const preview = vi.fn(() => <Text>Dezember</Text>);

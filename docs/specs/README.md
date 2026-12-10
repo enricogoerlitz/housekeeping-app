@@ -120,6 +120,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
 | [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
 | [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |
+| [0115](0115-runde-5-wischen/spec.md)                        | Runde 5: Wischen                                                       | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -72,6 +72,10 @@ const NO_FRAME: TabPreviewFrame = { top: 0, inset: 0 };
 // inside (the calendar's weekdays and day heads) jumped to stick to it while a neighbour showed.
 // `clip` cuts off the same without being one; React Native's types do not name it.
 const CLIP = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
+// Spec 0115, REQ-003: only at the sides; `clip` allows the other direction to stay visible.
+const CLIP_SIDEWAYS = (
+  Platform.OS === 'web' ? { overflowX: 'clip', overflowY: 'visible' } : { overflow: 'hidden' }
+) as ViewStyle;
 
 /** The test id of the neighbour `step` tabs away: "prev" and "next" right beside the content. */
 const paneName = (step: number): string =>
@@ -148,6 +152,11 @@ export function TabSwipeArea(props: {
    * neighbours draw their own in its place.
    */
   over?: ReactNode;
+  /**
+   * Nothing stands below the area (the calendar's whole year): a neighbour taller than the content
+   * shows whole, cut off only at the sides (spec 0115, REQ-003).
+   */
+  tall?: boolean;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -638,7 +647,8 @@ export function TabSwipeArea(props: {
     <View
       {...responder.handlers}
       style={[
-        { flex: 1, overflow: showing ? CLIP : undefined, marginHorizontal: -gutter },
+        { flex: 1, marginHorizontal: -gutter },
+        showing ? (props.tall ? CLIP_SIDEWAYS : { overflow: CLIP }) : null,
         reduced ? dissolve(dimmed) : null,
       ]}
     >

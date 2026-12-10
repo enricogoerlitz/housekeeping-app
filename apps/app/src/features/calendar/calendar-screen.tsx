@@ -76,12 +76,15 @@ import {
 } from './calendar-drag';
 import { useFillHeight } from './calendar-fill';
 import { DayPanel } from './day-panel';
-import { MonthView } from './month-view';
+import { MonthView, WeekdayHeads } from './month-view';
 import { useEntryTitle, useMoveEntry } from './move-entry';
 import { PlannedLaterStrip } from './planned-later-strip';
 import { WeekMenuLine, WeekMenuSheet } from './week-menu';
 import { WeekView } from './week-view';
 import { YearView } from './year-view';
+
+/** Takes its room, shows nothing. */
+const HIDDEN = { opacity: 0 } as const;
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: 'week', label: 'Woche' },
@@ -416,14 +419,21 @@ export function CalendarScreen() {
             {prev}
             <View style={{ flex: 1, minWidth: 0, height: 44, justifyContent: 'center' }}>
               {phoneLabel.today ? (
-                <Text
-                  variant="smallStrong"
-                  testID="calendar-title"
-                  numberOfLines={1}
-                  style={{ textAlign: 'center' }}
-                >
-                  {phoneLabel.label}
-                </Text>
+                // The line of "Heute ›" keeps its room, so the title stays at its height when it
+                // comes or goes with a swipe (spec 0115, REQ-004).
+                <View style={{ alignItems: 'center' }}>
+                  <Text
+                    variant="smallStrong"
+                    testID="calendar-title"
+                    numberOfLines={1}
+                    style={{ textAlign: 'center' }}
+                  >
+                    {phoneLabel.label}
+                  </Text>
+                  <View aria-hidden importantForAccessibility="no-hide-descendants" style={HIDDEN}>
+                    <Text variant="caption">Heute ›</Text>
+                  </View>
+                </View>
               ) : (
                 <Pressable
                   testID="week-today"
@@ -526,21 +536,26 @@ export function CalendarScreen() {
   const parkedCellWidth =
     parkedWidth > 0 ? (parkedWidth - (parkedColumns - 1) * PARKED_GAP) / parkedColumns : undefined;
 
+  const laterStripOnly = (
+    <PlannedLaterStrip
+      data={data}
+      entries={later}
+      expanded={laterOpen}
+      onToggle={() => setLaterOpen(!laterOpen)}
+      onOpenEntry={setOpenEntry}
+    />
+  );
   const laterStrip = (
     <View onLayout={(event) => measureBelow(event.nativeEvent.layout.height)}>
-      <PlannedLaterStrip
-        data={data}
-        entries={later}
-        expanded={laterOpen}
-        onToggle={() => setLaterOpen(!laterOpen)}
-        onOpenEntry={setOpenEntry}
-      />
+      {laterStripOnly}
     </View>
   );
 
   // The grid of the period starting at `from`: the shown one, or its neighbour drawn beside it
   // during a swipe (spec 0034, REQ-013), which marks no chosen day and registers no day cell.
   const noDayCell = () => undefined;
+  // Phones: the month's row of weekdays stands over the swiping grid, not in it.
+  const weekdaysAbove = view === 'month' && isPhone && !isWide;
   const grid = (from: ISODate, shown: boolean): ReactNode => {
     if (view === 'week')
       return (
@@ -569,6 +584,7 @@ export function CalendarScreen() {
           registerDay={shown ? registerDay : noDayCell}
           wide={isWide}
           longWeekdays={bp === 'desktop'}
+          weekdays={!weekdaysAbove}
           height={gridHeight}
           onAdd={onAdd}
           onOpenEntry={setOpenEntry}
@@ -590,7 +606,8 @@ export function CalendarScreen() {
         }}
         onOpenStripe={openStripe}
         gridSwipe={shown ? periodSwipe : undefined}
-        belowGrid={shown ? laterStrip : undefined}
+        // Also in the neighbouring year beside a swipe, which shows as it will (spec 0115, REQ-003).
+        belowGrid={shown ? laterStrip : laterStripOnly}
         height={gridHeight}
         fillsWindow={bp === 'desktop'}
         scrollMonth={shown ? day : from}
@@ -703,9 +720,17 @@ export function CalendarScreen() {
           <View ref={(node) => markFill(node)} onLayout={onFillLayout} />
           {/* In the year only the months swipe with the grid beside them (inside YearView);
               "Vorgemerkt" and "Reisen" below them page with the whole calendar (spec 0106). */}
-          <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
-            {grid(start, true)}
-          </PeriodSwipe>
+          {weekdaysAbove ? (
+            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid.
+            <View>
+              <WeekdayHeads />
+              <PeriodSwipe swipe={periodSwipe}>{grid(start, true)}</PeriodSwipe>
+            </View>
+          ) : (
+            <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
+              {grid(start, true)}
+            </PeriodSwipe>
+          )}
           {view === 'month' ? laterStrip : null}
           {view === 'week' ? (
             <ParkedTarget>
