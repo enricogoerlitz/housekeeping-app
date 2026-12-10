@@ -1364,45 +1364,51 @@ const appendedOutputs = (state: FoundryState) =>
   ).items;
 
 describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
-  it('AC-017: propose_actions becomes a card; nothing is written, no further model run', async () => {
+  it('AC-017 (spec 0113 AC-003): propose_actions becomes a card; nothing is written, the model hears the lines', async () => {
+    let run = 0;
     const { deps, state, client } = setup({
       state: {
         stream: () =>
-          sse([
-            { type: 'response.created', response: { id: 'resp_p' } },
-            { type: 'response.output_item.added', item: { type: 'message' } },
-            { type: 'response.output_text.delta', delta: 'Hier ist alles zum Übernehmen.' },
-            { type: 'response.output_item.done', item: { type: 'message' } },
-            {
-              type: 'response.output_item.added',
-              item: { type: 'function_call', name: 'propose_actions', call_id: 'call_p' },
-            },
-            {
-              type: 'response.output_item.done',
-              item: {
-                type: 'function_call',
-                name: 'propose_actions',
-                call_id: 'call_p',
-                arguments: JSON.stringify({
-                  title: 'Für heute',
-                  actions: [
-                    { ...blank, kind: 'add_to_list', name: 'Milch' },
-                    { ...blank, kind: 'add_to_list', name: 'Eier' },
-                    { ...blank, kind: 'chore_done', name: 'Bad putzen' },
-                    {
-                      ...blank,
-                      kind: 'plan',
-                      target: 'recipe',
-                      name: 'Mango-Curry',
-                      date: '2026-12-02',
-                      slot: 'Abendessen',
-                    },
-                  ],
-                }),
-              },
-            },
-            { type: 'response.completed', response: { id: 'resp_p' } },
-          ]),
+          (run += 1) > 1
+            ? sse([
+                { type: 'response.created', response: { id: 'resp_q' } },
+                { type: 'response.completed', response: { id: 'resp_q' } },
+              ])
+            : sse([
+                { type: 'response.created', response: { id: 'resp_p' } },
+                { type: 'response.output_item.added', item: { type: 'message' } },
+                { type: 'response.output_text.delta', delta: 'Hier ist alles zum Übernehmen.' },
+                { type: 'response.output_item.done', item: { type: 'message' } },
+                {
+                  type: 'response.output_item.added',
+                  item: { type: 'function_call', name: 'propose_actions', call_id: 'call_p' },
+                },
+                {
+                  type: 'response.output_item.done',
+                  item: {
+                    type: 'function_call',
+                    name: 'propose_actions',
+                    call_id: 'call_p',
+                    arguments: JSON.stringify({
+                      title: 'Für heute',
+                      actions: [
+                        { ...blank, kind: 'add_to_list', name: 'Milch' },
+                        { ...blank, kind: 'add_to_list', name: 'Eier' },
+                        { ...blank, kind: 'chore_done', name: 'Bad putzen' },
+                        {
+                          ...blank,
+                          kind: 'plan',
+                          target: 'recipe',
+                          name: 'Mango-Curry',
+                          date: '2026-12-02',
+                          slot: 'Abendessen',
+                        },
+                      ],
+                    }),
+                  },
+                },
+                { type: 'response.completed', response: { id: 'resp_p' } },
+              ]),
       },
     });
     const all = await events(
@@ -1413,10 +1419,18 @@ describe('ai-agent: proposals (spec 0067, REQ-009)', () => {
     );
     const [extra] = extrasOf(all);
     expect(extra?.kind === 'proposal' && extra.proposal.actions).toHaveLength(4);
-    expect(calls(state, 'POST', '/responses')).toHaveLength(1);
-    const [output] = appendedOutputs(state);
+    // Spec 0113 AC-003 replaces "no further model run": the model hears the resolved lines.
+    expect(calls(state, 'POST', '/responses')).toHaveLength(2);
+    const [output] = outputsOf(state, 1);
     expect(output?.call_id).toBe('call_p');
-    expect(JSON.parse(output!.output)).toMatchObject({ shown: true, entries: 4 });
+    expect(JSON.parse(output!.output!)).toMatchObject({
+      shown: true,
+      entries: 4,
+      lines: [
+        { line: 3, kind: 'chore_done', status: 'linked', id: 'c-bath', linked: 'Bad putzen' },
+        { line: 4, kind: 'plan', status: 'linked', id: 'r-curry', linked: 'Mango-Curry' },
+      ],
+    });
     expect(writes(client)).toEqual([]);
     // A card tool has no step row.
     expect(all.some((event) => event.type === 'step')).toBe(false);
@@ -2991,10 +3005,10 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
         ],
       },
     ]);
-    expect(JSON.parse(appendedOutputs(state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
       shown: true,
       entries: 1,
-      refused: [{ name: 'Lasagne', field: 'household_id', reason: 'unknown_field' }],
+      problems: [{ name: 'Lasagne', field: 'household_id', problem: 'gibt es bei recipe nicht' }],
     });
     expect(writes(client)).toEqual([]);
   });
@@ -3009,7 +3023,7 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     expect(extrasOf(all)).toEqual([]);
     expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
       shown: false,
-      refused: [{ name: 'Lasagne', reason: 'id_missing' }],
+      problems: [{ name: 'Lasagne', field: 'id', problem: 'fehlt' }],
     });
   });
 
@@ -3049,11 +3063,13 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     expect(proposals(all)[0]?.actions[0]?.fields).toEqual([
       { field: 'servings', value: 'drei', problem: 'Eine Zahl von 1 bis 100' },
     ]);
-    expect(JSON.parse(appendedOutputs(fixing.state)[0]!.output)).toMatchObject({
+    expect(JSON.parse(outputsOf(fixing.state, 1)[0]!.output!)).toMatchObject({
       shown: true,
       entries: 1,
       to_fix: 1,
-      refused: [{ name: 'Lasagne', field: 'servings', reason: 'invalid_value' }],
+      problems: [
+        { name: 'Lasagne', field: 'servings', value: 'drei', problem: 'Eine Zahl von 1 bis 100' },
+      ],
     });
     // AC-006: an app without "edits" gets no line it cannot show; the model hears why.
     const before = setup({ state: { stream: toolTurn([wrong()]) } });
@@ -3062,7 +3078,9 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     ).toEqual([]);
     expect(JSON.parse(outputsOf(before.state, 1)[0]!.output!)).toMatchObject({
       shown: false,
-      refused: [{ name: 'Lasagne', field: 'servings', reason: 'invalid_value' }],
+      problems: [
+        { name: 'Lasagne', field: 'servings', value: 'drei', problem: 'Eine Zahl von 1 bis 100' },
+      ],
     });
   });
 
@@ -3534,5 +3552,192 @@ describe('ai-agent: answer quality 03.12. (tool errors, text around place cards)
     expect(outputsOf(state, 1)[0]?.output).toContain('cid=123');
     expect(calls(state, 'POST', '/conversations/conv_old/items')).toHaveLength(0);
     expect(runs(state)).toHaveLength(2);
+  });
+});
+
+describe('ai-agent: what the model hears about its card (spec 0113)', () => {
+  const DB_FAHRT = '6f1c0f5e-0000-4000-8000-0000000000d1';
+  const ticketLine = (name: string, note: string | null = null) => ({
+    ...blank,
+    kind: 'plan',
+    target: 'activity',
+    name,
+    date: '2026-12-14',
+    slot: 'Mittag',
+    time: '13:37',
+    note,
+  });
+  /** Each run of the model calls propose_actions with the next of these lines, then writes. */
+  const runs = (lines: unknown[][]) => {
+    let run = 0;
+    return () => {
+      run += 1;
+      const actions = lines[run - 1];
+      if (!actions)
+        return sse([
+          { type: 'response.created', response: { id: `resp_${run}` } },
+          { type: 'response.output_item.added', item: { type: 'message' } },
+          { type: 'response.output_text.delta', delta: 'Angenommen: Mittag.' },
+          { type: 'response.output_item.done', item: { type: 'message' } },
+          { type: 'response.completed', response: { id: `resp_${run}` } },
+        ]);
+      return sse([
+        { type: 'response.created', response: { id: `resp_${run}` } },
+        {
+          type: 'response.output_item.added',
+          item: { type: 'function_call', name: 'propose_actions', call_id: `call_${run}` },
+        },
+        {
+          type: 'response.output_item.done',
+          item: {
+            type: 'function_call',
+            name: 'propose_actions',
+            call_id: `call_${run}`,
+            arguments: JSON.stringify({ title: 'Bahn', actions, more: null }),
+          },
+        },
+        { type: 'response.completed', response: { id: `resp_${run}` } },
+      ]);
+    };
+  };
+  const activities = [{ household_id: HOUSEHOLD_ID, id: DB_FAHRT, name: 'DB Fahrt' }];
+
+  it('AC-003: the card is shown and the model runs again with the linked line', async () => {
+    const { deps, state } = setup({
+      tables: { activities },
+      state: { stream: runs([[ticketLine('db fahrt')]]) },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(extrasOf(all)).toHaveLength(1);
+    expect(calls(state, 'POST', '/responses')).toHaveLength(2);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: true,
+      entries: 1,
+      lines: [{ line: 1, status: 'linked', id: DB_FAHRT, linked: 'DB Fahrt' }],
+    });
+    expect(JSON.stringify(all)).toContain('Angenommen');
+  });
+
+  it('AC-001: a too long note is never a bare shown:false – field, length, limit, fix', async () => {
+    const note = 'Wagen 12, Platz 15. '.repeat(17).trim();
+    const { deps, state } = setup({
+      tables: { activities },
+      state: { stream: runs([[ticketLine('DB Fahrt', note)]]) },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    const output = JSON.parse(outputsOf(state, 1)[0]!.output!) as Record<string, unknown>;
+    expect(output).toMatchObject({
+      shown: false,
+      entries: 0,
+      problems: [
+        {
+          line: 1,
+          name: 'DB Fahrt',
+          field: 'note',
+          value: `${note.length} Zeichen`,
+          problem: `zu lang: ${note.length} Zeichen, höchstens 200`,
+        },
+      ],
+      hint: expect.stringContaining('problems'),
+    });
+    expect(output).not.toHaveProperty('invalid');
+  });
+
+  it('AC-006: a new name near an existing one holds the card once; sent again it is shown', async () => {
+    const line = ticketLine('DB Hinfahrt Berlin → Cloppenburg');
+    const { deps, state } = setup({
+      tables: { activities },
+      state: { stream: runs([[line], [line]]) },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      lines: [{ line: 1, status: 'new', similar: ['DB Fahrt'] }],
+      hint: expect.stringContaining('unverändert'),
+    });
+    expect(JSON.parse(outputsOf(state, 2)[0]!.output!)).toMatchObject({
+      shown: true,
+      lines: [{ line: 1, status: 'new', note: expect.stringContaining('neu') }],
+    });
+    expect(extrasOf(all)).toHaveLength(1);
+  });
+
+  it('a failing read of the targets shows the card with the line as new; only a code is logged', async () => {
+    const { deps, state, client } = setup({
+      tables: { activities },
+      state: { stream: runs([[ticketLine('DB Fahrt')]]) },
+    });
+    const from = client.from;
+    client.from = (table) => (table === 'activities' ? { select: failingQuery } : from(table));
+    const all = await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    expect(extrasOf(all)).toHaveLength(1);
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: true,
+      lines: [{ line: 1, status: 'new', similar: [] }],
+    });
+    expect(console.error).toHaveBeenCalledWith('ai_agent_targets_failed');
+  });
+
+  it('AC-009: an activity to create near an existing one is held once, then shown', async () => {
+    const create = {
+      title: 'Bahn',
+      mode: 'create',
+      entity: 'activity',
+      entries: [{ id: null, name: 'Hinfahrt Berlin', fields: [] }],
+      more: null,
+    };
+    let run = 0;
+    const { deps, state } = setup({
+      tables: { activities },
+      state: {
+        stream: () => {
+          run += 1;
+          return run > 2
+            ? sse([
+                { type: 'response.created', response: { id: 'resp_e' } },
+                { type: 'response.completed', response: { id: 'resp_e' } },
+              ])
+            : sse([
+                { type: 'response.created', response: { id: `resp_${run}` } },
+                {
+                  type: 'response.output_item.done',
+                  item: {
+                    type: 'function_call',
+                    name: 'propose_changes',
+                    call_id: `call_${run}`,
+                    arguments: JSON.stringify(create),
+                  },
+                },
+                { type: 'response.completed', response: { id: `resp_${run}` } },
+              ]);
+        },
+      },
+    });
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, edits: true }), deps),
+    );
+    expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      lines: [{ line: 1, status: 'new', similar: ['DB Fahrt'] }],
+    });
+    expect(JSON.parse(outputsOf(state, 2)[0]!.output!)).toMatchObject({ shown: true, entries: 1 });
+    expect(extrasOf(all)).toHaveLength(1);
+  });
+
+  it('AC-007: a name of another household is never linked nor named', async () => {
+    const { deps, state } = setup({
+      tables: {
+        activities: [{ household_id: FOREIGN_HOUSEHOLD, id: DB_FAHRT, name: 'DB Fahrt' }],
+      },
+      state: { stream: runs([[ticketLine('DB Fahrt')]]) },
+    });
+    await events(await handler(send({ chatId: CHAT_ID, full: true }), deps));
+    const output = outputsOf(state, 1)[0]!.output!;
+    expect(JSON.parse(output)).toMatchObject({
+      shown: true,
+      lines: [{ status: 'new', similar: [] }],
+    });
+    expect(output).not.toContain(DB_FAHRT);
   });
 });

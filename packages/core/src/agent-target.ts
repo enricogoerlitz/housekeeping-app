@@ -1,0 +1,88 @@
+import { normalizeText } from './text';
+
+// Spec 0113, REQ-002: how a name of the agent finds a row of the household. `findTarget` is the
+// app's rule when it applies a proposal (agent-apply.ts: the id the agent read, else the exact
+// name); `matchTarget` tells the model the same before it answers, and names near rows when there
+// is no exact one, so it can take the meant one or ask. Copied into the edge functions by
+// `pnpm gen:edge`, so it imports nothing but text.ts.
+
+export interface TargetRow {
+  id: string;
+  name: string;
+}
+
+export type TargetMatch =
+  | { status: 'linked'; id: string; name: string }
+  | { status: 'ambiguous'; candidates: string[] }
+  | { status: 'new'; similar: string[] };
+
+/** Near names named at most (a survey shows up to six answers). */
+const MAX_CANDIDATES = 6;
+
+/** Words that make no two names alike. */
+const FILLER = new Set([
+  'und',
+  'mit',
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'des',
+  'ein',
+  'eine',
+  'von',
+  'fuer',
+  'zum',
+  'zur',
+  'aus',
+  'auf',
+  'bei',
+  'nach',
+]);
+
+/** The app's rule: the id the agent read, else the first row of exactly that name. */
+export function findTarget<T extends { id: string }>(
+  rows: readonly T[],
+  query: { id?: string; name: string },
+  nameOf: (row: T) => string,
+): T | undefined {
+  if (query.id) {
+    const hit = rows.find((row) => row.id === query.id);
+    if (hit) return hit;
+  }
+  const name = normalizeText(query.name);
+  return rows.find((row) => normalizeText(nameOf(row)) === name);
+}
+
+const words = (value: string) =>
+  normalizeText(value)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 3 && !FILLER.has(word));
+
+/** One word of a name is in a word of the other ("fahrt" in "hinfahrt", "curry" in "curry"). */
+function alike(a: readonly string[], b: readonly string[]): boolean {
+  return a.some((x) => b.some((y) => x.includes(y) || y.includes(x)));
+}
+
+export function matchTarget(
+  rows: readonly TargetRow[],
+  query: { id?: string; name: string },
+): TargetMatch {
+  const byId = query.id ? rows.find((row) => row.id === query.id) : undefined;
+  if (byId) return { status: 'linked', id: byId.id, name: byId.name };
+  const name = normalizeText(query.name);
+  // Exactly the rows findTarget could take; it takes the first of several.
+  const exact = rows.filter((row) => normalizeText(row.name) === name);
+  if (exact.length === 1) return { status: 'linked', id: exact[0]!.id, name: exact[0]!.name };
+  if (exact.length > 1)
+    return {
+      status: 'ambiguous',
+      candidates: exact.slice(0, MAX_CANDIDATES).map((row) => row.name),
+    };
+  const own = words(query.name);
+  const near = rows.filter((row) => alike(own, words(row.name))).map((row) => row.name);
+  return near.length > 1
+    ? { status: 'ambiguous', candidates: near.slice(0, MAX_CANDIDATES) }
+    : { status: 'new', similar: near };
+}

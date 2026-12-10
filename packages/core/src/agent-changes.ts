@@ -470,6 +470,19 @@ export interface CheckedChange {
   fields: AgentFieldChange[];
 }
 
+/**
+ * Spec 0113, REQ-001: what the model hears about a value that does not fit – which field, what
+ * is wrong, how it fits. `line` is the entry's place in the model's call (1-based).
+ */
+export interface AgentProblem {
+  line?: number;
+  name?: string;
+  field: string;
+  value?: string;
+  problem: string;
+  fix: string;
+}
+
 /** What the model hears about a value that was left out. */
 export interface RefusedChange {
   name: string;
@@ -555,4 +568,83 @@ export function parseChangeEntries(raw: unknown): {
       });
   }
   return { entries, refused: refused.slice(0, 20) };
+}
+
+/**
+ * Spec 0113, REQ-001: each refused value of `propose_changes` as the model hears it – the field,
+ * what is wrong (for a long text its length and the limit) and how it fits. Never a bare count.
+ */
+export function changeProblems(
+  entity: ChangeEntity,
+  entries: readonly CheckedChange[],
+  refused: readonly RefusedChange[],
+): AgentProblem[] {
+  const table = CHANGE_FIELDS[entity];
+  return refused.map(({ name, field: key, reason }): AgentProblem => {
+    switch (reason) {
+      case 'id_missing':
+        return {
+          name,
+          field: 'id',
+          problem: 'fehlt',
+          fix: 'die id aus einem Werkzeug-Ergebnis (list_…, calendar); Neues mit mode create',
+        };
+      case 'nothing_to_change':
+        return {
+          name,
+          field: 'fields',
+          problem: 'kein Feld mit neuem Wert',
+          fix: `mindestens eins von: ${Object.keys(table).join(', ')}`,
+        };
+      case 'too_many':
+        return {
+          name,
+          field: 'entries',
+          problem: `mehr als ${CHANGE_LIMITS.entries} Einträge in einer Karte`,
+          fix: 'Setz more: true; den Rest schlägst du in einer zweiten Karte vor.',
+        };
+      case 'unknown_field':
+        return {
+          name,
+          field: key ?? 'field',
+          problem: `gibt es bei ${entity} nicht`,
+          fix: `Felder: ${Object.keys(table).join(', ')}`,
+        };
+      case 'invalid_value': {
+        const field = key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
+        const shown = entries
+          .find((entry) => entry.name === name)
+          ?.fields.find((entry) => entry.field === key && entry.problem !== undefined);
+        if (!field || !shown)
+          return {
+            name,
+            field: key ?? 'fields',
+            problem: `mehr als ${CHANGE_LIMITS.fields} Felder`,
+            fix: 'Rest in einem zweiten Eintrag desselben Namens',
+          };
+        const { check } = field;
+        if (check.type === 'text' && shown.value.length > check.max) {
+          const longer = Object.hasOwn(table, `${key}s`) ? table[`${key}s`] : undefined;
+          return {
+            name,
+            field: key!,
+            value: `${shown.value.length} Zeichen`,
+            problem: `zu lang: ${shown.value.length} Zeichen, höchstens ${check.max}`,
+            fix: `kürzer, höchstens ${check.max} Zeichen${
+              longer?.check.type === 'text' && longer.check.max > check.max
+                ? `; Längeres gehört in ${key}s`
+                : ''
+            }`,
+          };
+        }
+        return {
+          name,
+          field: key!,
+          value: shown.value.length > 60 ? `${shown.value.length} Zeichen` : shown.value,
+          problem: shown.problem ?? 'passt nicht',
+          fix: field.hint ?? shown.problem ?? field.label,
+        };
+      }
+    }
+  });
 }
