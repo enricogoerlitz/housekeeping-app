@@ -47,6 +47,8 @@ export function Unfold(props: {
   testID?: string;
   /** Mounts folded and glides open at once: a row that comes back into a list that stands. */
   arrive?: boolean;
+  /** Once it has folded shut (spec 0116, REQ-013: a deleted comment then leaves its list). */
+  onClosed?: () => void;
 }) {
   const reduced = useReducedMotion();
   const [armed, setArmed] = useState(!props.arrive);
@@ -63,6 +65,14 @@ export function Unfold(props: {
   const first = useRef(true);
   const look = useRef<Look | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  const onClosed = useRef(props.onClosed);
+  useLayoutEffect(() => {
+    onClosed.current = props.onClosed;
+  });
+  const gone = () => {
+    setShown(false);
+    onClosed.current?.();
+  };
   useLayoutEffect(() => {
     if (first.current) {
       first.current = false;
@@ -78,20 +88,21 @@ export function Unfold(props: {
     if (!web) {
       if (open) return undefined;
       // No element to glide: it goes on the next frame.
-      return glide({ duration: 0, onFrame: () => undefined, onDone: () => setShown(false) });
+      return glide({ duration: 0, onFrame: () => undefined, onDone: gone });
     }
     if (!look.current) {
-      // Starting from rest: folded (opening) or as it stands (closing).
-      paint(node, { height: 0, lift: 0, opacity: 0 });
+      // Starting from rest: folded (opening) or as it stands (closing). Closing, it never goes
+      // flat to be measured: Safari would pull a page scrolled to its end up at once (spec 0116,
+      // REQ-013, V-37). Its gap does not depend on its own height.
+      if (open) paint(node, { height: 0, lift: 0, opacity: 0 });
       const gap = gapAbove(node);
       look.current = open
         ? { height: 0, lift: -gap, opacity: 0 }
         : { height: content.offsetHeight, lift: 0, opacity: 1 };
-      if (!open) paint(node, null);
       paint(node, look.current);
     }
     const from = look.current;
-    paint(node, { ...from, height: 0, lift: 0 });
+    paint(node, { ...from, lift: 0 });
     const gap = gapAbove(node);
     const to: Look = open
       ? { height: content.offsetHeight, lift: 0, opacity: 1 }
@@ -121,7 +132,7 @@ export function Unfold(props: {
         look.current = null;
         stop.current = null;
         if (open) paint(node, null);
-        else setShown(false);
+        else gone();
       },
     });
     stop.current = () => {

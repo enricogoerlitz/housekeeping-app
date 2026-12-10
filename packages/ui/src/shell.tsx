@@ -32,6 +32,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useOnAvoided } from './avoided-bands';
 import { BlurSwap } from './blur-swap';
 import {
   fingersDown,
@@ -1852,14 +1853,26 @@ export interface FabProps {
 export function Fab(props: FabProps) {
   const theme = useTheme();
   const c = theme.colors;
+  // Spec 0116, REQ-011 (V-28): on the page's main actions ("Einplanen · Auf die Liste") it steps
+  // aside until they are scrolled away.
+  const self = useRef(null);
+  const aside = useOnAvoided(self);
   return (
     <Pressable
+      ref={self}
       testID={props.testID ?? 'assistant-open'}
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      aria-hidden={aside || undefined}
+      tabIndex={aside ? -1 : undefined}
       onPress={props.onPress}
       style={(state) => [
         {
+          opacity: aside ? 0 : state.pressed ? 0.8 : 1,
+          pointerEvents: aside ? 'none' : 'auto',
+          ...(Platform.OS === 'web'
+            ? { transitionProperty: 'opacity', transitionDuration: '150ms' }
+            : null),
           position: 'absolute',
           right: props.right ?? 16,
           bottom: props.bottom ?? 16,
@@ -1869,7 +1882,6 @@ export function Fab(props: FabProps) {
           backgroundColor: c.fabBg,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: state.pressed ? 0.8 : 1,
           boxShadow: '0px 6px 18px rgba(0,0,0,0.22), 0px 1px 3px rgba(0,0,0,0.18)',
         },
         keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
