@@ -31,6 +31,8 @@ import {
   Stack,
   Text,
   TextField,
+  Unfold,
+  afterSheetLeaves,
   useTheme,
 } from '@housekeeping/ui';
 import { useState, type ComponentRef, type Ref } from 'react';
@@ -155,34 +157,52 @@ export function ItemComments({
   itemId: Id;
   testID: string;
 }) {
-  const lines = useItemCommentLines(props.kind, props.itemId);
+  const live = useItemCommentLines(props.kind, props.itemId);
   const theme = useTheme();
+  // Spec 0116, REQ-013 (V-37): a deleted comment stays where it stood while its question leaves,
+  // then folds away, so the page behind the question keeps still and then glides, never jumps.
+  const [kept, setKept] = useState<{ lines: CommentLine[]; going?: string }>();
+  const lines = kept?.lines ?? live;
+  const deleting = (key: string) => {
+    setKept({ lines });
+    afterSheetLeaves(() => setKept({ lines, going: key }));
+  };
   return (
     <View ref={ref}>
       <Section title="Kommentare" testID={props.testID}>
         <Stack gap={20}>
           <NewComment kind={props.kind} itemId={props.itemId} testID={`${props.testID}-new`} />
-          {lines.length === 0 ? (
-            <Text color="muted" testID={`${props.testID}-empty`}>
-              Noch keine Kommentare.
-            </Text>
-          ) : (
-            // Vorschau-Feedback 07.12.: room and a hairline between the comments.
-            <View>
-              {lines.map((line, index) => (
+          {/* Vorschau-Feedback 07.12.: room and a hairline between the comments. The last one
+              folding away makes room for "Noch keine Kommentare." in the same move. */}
+          <View>
+            <Unfold open={live.length === 0 && (!kept || kept.going !== undefined)}>
+              <Text color="muted" testID={`${props.testID}-empty`}>
+                Noch keine Kommentare.
+              </Text>
+            </Unfold>
+            {lines.map((line, index) => (
+              <Unfold
+                key={line.key}
+                open={kept?.going !== line.key}
+                onClosed={() => setKept(undefined)}
+              >
                 <View
-                  key={line.key}
                   style={{
                     paddingVertical: 14,
                     borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
                     borderTopColor: theme.colors.border,
                   }}
                 >
-                  <CommentRow line={line} testID={`${props.testID}-${index}`} />
+                  <CommentRow
+                    line={line}
+                    onDeleting={() => deleting(line.key)}
+                    onKept={() => setKept(undefined)}
+                    testID={`${props.testID}-${index}`}
+                  />
                 </View>
-              ))}
-            </View>
-          )}
+              </Unfold>
+            ))}
+          </View>
         </Stack>
       </Section>
     </View>
@@ -241,7 +261,14 @@ function NewComment(props: { kind: RatableKind; itemId: Id; testID: string }) {
 
 type RowAction = 'edit' | 'delete';
 
-function CommentRow(props: { line: CommentLine; testID: string }) {
+function CommentRow(props: {
+  line: CommentLine;
+  /** The comment is about to be deleted: it stays until its question has left. */
+  onDeleting: () => void;
+  /** Deleting it failed: it stays as it is. */
+  onKept: () => void;
+  testID: string;
+}) {
   const { line } = props;
   const me = useCurrentMember();
   const membersById = useMembersById();
@@ -276,9 +303,11 @@ function CommentRow(props: { line: CommentLine; testID: string }) {
       confirmLabel: 'Löschen',
       testID: 'confirm-delete-comment',
       onConfirm: () => {
+        props.onDeleting();
         try {
           deleteItemComment(comment.id);
         } catch (caught) {
+          props.onKept();
           return errorMessage(caught);
         }
         return undefined;

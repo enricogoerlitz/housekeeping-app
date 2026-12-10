@@ -63,9 +63,7 @@ export interface DayPanelProps {
  * grid (AC-008).
  */
 export function DayPanel(props: DayPanelProps) {
-  const theme = useTheme();
   const { width } = useBreakpoint();
-  const online = useOnlineOnly();
   const { data, date } = props;
   const content = daySheetContent({
     date,
@@ -74,8 +72,6 @@ export function DayPanel(props: DayPanelProps) {
     slots: data.slots,
     stripes: data.stripes,
   });
-  // The day's chores always stand here, whatever the month's household row (spec 0021, AC-012).
-  const chores = data.householdRow(date, date)[date] ?? [];
   const bottom = panelPlacement(width) === 'bottom';
   // While something is dragged the panel shrinks to its header line, so the grid is free; an
   // entry from the panel goes onto a day of the grid (spec 0016, AC-008).
@@ -107,98 +103,128 @@ export function DayPanel(props: DayPanelProps) {
       <SwipeArea
         enabled={bottom && !dragging}
         onSwipe={(step) => props.onChooseDay(addDays(date, step))}
+        // Spec 0116, REQ-012 (R-07): the neighbour day stands beside the day while it is
+        // dragged, and the week strip stays where it is.
+        neighbours={{
+          page: date,
+          render: (step) => <DayBody {...props} date={addDays(date, step)} />,
+        }}
+        header={
+          <View style={{ paddingBottom: space.m }}>
+            <WeekStrip
+              week={content.week}
+              selected={date}
+              today={data.today}
+              onChoose={props.onChooseDay}
+            />
+          </View>
+        }
         style={{ gap: space.m }}
         testID="day-panel-swipe"
       >
-        <WeekStrip
-          week={content.week}
-          selected={date}
-          today={data.today}
-          onChoose={props.onChooseDay}
-        />
-        {online.hint ? (
-          <Text variant="small" color="warn" testID="day-panel-offline">
-            {online.hint}
-          </Text>
-        ) : null}
-        {content.stripes.length > 0 ? (
-          <View style={{ gap: space.xs }}>
-            {content.stripes.map((stripe) => (
-              <TripStripeView
-                key={stripe.key}
-                stripe={stripe}
-                data={data}
-                onPress={props.onOpenStripe}
-                testID={`day-panel-stripe-${stripe.tripId}`}
-              />
-            ))}
-          </View>
-        ) : null}
-        {chores.length > 0 ? (
-          <View testID="day-panel-chores">
-            <HouseholdDay items={chores} data={data} onOpenChore={props.onOpenChore} />
-          </View>
-        ) : null}
-        {content.empty ? (
-          <Text color="muted" testID="day-panel-empty">
-            {content.emptyText}
-          </Text>
-        ) : null}
-        {content.slots.map(({ slot, entries }) => (
-          <View key={slot.id} testID={`day-panel-slot-${slot.id}`}>
-            <Text variant="groupLabel" color="muted" heading>
-              {slot.name}
-            </Text>
-            {entries.map((entry) => (
-              <EntryLine
-                key={entry.id}
-                entry={entry}
-                data={data}
-                withReminder
-                onPress={props.onOpenEntry}
-              />
-            ))}
-            <AddLine
-              label={`Hinzufügen: ${slot.name}`}
-              disabled={online.disabled}
-              hint={online.hint}
-              testID={`day-panel-add-${slot.id}`}
-              onPress={() => props.onAdd({ date, slotId: slot.id, slotChosen: true })}
-            />
-          </View>
-        ))}
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: space.s,
-            paddingTop: space.m,
-            borderTopWidth: 1,
-            borderTopColor: theme.colors.border,
-          }}
-        >
-          <Button
-            label="Urlaub oder Reise"
-            icon="calendar-off"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="day-panel-trip"
-            onPress={() => props.onNewTrip(date)}
-          />
-          <Button
-            label="Woche anzeigen ›"
-            variant="ghost"
-            testID="day-panel-week"
-            onPress={() => props.onShowWeek(date)}
-          />
-        </View>
+        <DayBody {...props} />
       </SwipeArea>
     </DockedPanel>
   );
 }
 
-/** Mo to So of the day's week; each day at least 44 × 44 pt, the shown one filled (REQ-006). */
+/** What the day window shows of one day below the week strip; also the neighbour while swiping. */
+function DayBody(props: DayPanelProps) {
+  const theme = useTheme();
+  const online = useOnlineOnly();
+  const { data, date } = props;
+  const content = daySheetContent({
+    date,
+    entries: data.dayEntries(date),
+    slots: data.slots,
+    stripes: data.stripes,
+  });
+  // The day's chores always stand here, whatever the month's household row (spec 0021, AC-012).
+  const chores = data.householdRow(date, date)[date] ?? [];
+
+  return (
+    <>
+      {online.hint ? (
+        <Text variant="small" color="warn" testID="day-panel-offline">
+          {online.hint}
+        </Text>
+      ) : null}
+      {content.stripes.length > 0 ? (
+        <View style={{ gap: space.xs }}>
+          {content.stripes.map((stripe) => (
+            <TripStripeView
+              key={stripe.key}
+              stripe={stripe}
+              data={data}
+              onPress={props.onOpenStripe}
+              testID={`day-panel-stripe-${stripe.tripId}`}
+            />
+          ))}
+        </View>
+      ) : null}
+      {chores.length > 0 ? (
+        <View testID="day-panel-chores">
+          <HouseholdDay items={chores} data={data} onOpenChore={props.onOpenChore} />
+        </View>
+      ) : null}
+      {content.empty ? (
+        <Text color="muted" testID="day-panel-empty">
+          {content.emptyText}
+        </Text>
+      ) : null}
+      {content.slots.map(({ slot, entries }) => (
+        <View key={slot.id} testID={`day-panel-slot-${slot.id}`}>
+          <Text variant="groupLabel" color="muted" heading>
+            {slot.name}
+          </Text>
+          {entries.map((entry) => (
+            <EntryLine
+              key={entry.id}
+              entry={entry}
+              data={data}
+              withReminder
+              onPress={props.onOpenEntry}
+            />
+          ))}
+          <AddLine
+            label={`Hinzufügen: ${slot.name}`}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID={`day-panel-add-${slot.id}`}
+            onPress={() => props.onAdd({ date, slotId: slot.id, slotChosen: true })}
+          />
+        </View>
+      ))}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: space.s,
+          paddingTop: space.m,
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
+        }}
+      >
+        <Button
+          label="Urlaub oder Reise"
+          icon="calendar-off"
+          variant="secondary"
+          disabled={online.disabled}
+          hint={online.hint}
+          testID="day-panel-trip"
+          onPress={() => props.onNewTrip(date)}
+        />
+        <Button
+          label="Woche anzeigen ›"
+          variant="ghost"
+          testID="day-panel-week"
+          onPress={() => props.onShowWeek(date)}
+        />
+      </View>
+    </>
+  );
+}
+
 function WeekStrip(props: {
   week: ISODate[];
   selected: ISODate;

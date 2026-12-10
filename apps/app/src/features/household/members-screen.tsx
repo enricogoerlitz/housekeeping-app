@@ -157,10 +157,11 @@ export function HouseholdList(props: {
                 tell();
                 return;
               }
-              // In a window: the page behind changes once the window is gone (spec 0090, REQ-010),
-              // and the toast comes as it fades over (N-18).
+              // In a window: the page behind changes under a copy of itself while the window
+              // goes, and the copy fades as soon as the window is out (spec 0090, REQ-010; spec
+              // 0116, REQ-003). The toast comes as it fades over (N-18).
               props.onSwitched();
-              afterSheetLeaves(() => crossfadeScreen(props.pageAnchor?.current, switchNow, tell));
+              crossfadeScreen(props.pageAnchor?.current, switchNow, tell, afterSheetLeaves);
             }}
             testID={`${prefix}-${data.household.id}`}
           />

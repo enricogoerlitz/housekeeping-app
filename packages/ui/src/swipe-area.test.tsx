@@ -232,3 +232,74 @@ describe('SwipeArea follows the finger (spec 0090, REQ-009)', () => {
     expect(onSwipe).not.toHaveBeenCalled();
   });
 });
+
+describe('SwipeArea with its neighbours beside it (spec 0116, REQ-012, R-07)', () => {
+  const content = () => screen.getByTestId('area-content');
+  const offset = () => Number(/translateX\((-?[\d.]+)px\)/.exec(content().style.transform)?.[1]);
+
+  function Pages(props: { onSwipe: (step: 1 | -1) => void; page: number }) {
+    return (
+      <SwipeArea
+        onSwipe={props.onSwipe}
+        neighbours={{
+          page: props.page,
+          render: (step) => <Text>{`Tag ${props.page + step}`}</Text>,
+        }}
+        header={<Text>Wochenleiste</Text>}
+        testID="area"
+      >
+        <Button label={`Tag ${props.page}`} onPress={() => undefined} />
+      </SwipeArea>
+    );
+  }
+
+  it('spec 0116 AC-018: while the finger moves the day, the next day stands beside it', () => {
+    render(<Pages onSwipe={vi.fn()} page={5} />);
+    const area = screen.getByRole('button', { name: 'Tag 5' });
+    mouse(area, 'mousedown', 300);
+    mouse(area, 'mousemove', 285);
+    mouse(area, 'mousemove', 220);
+    const next = screen.getByTestId('area-next');
+    expect(next.textContent).toBe('Tag 6');
+    expect(next.getAttribute('aria-hidden')).toBe('true');
+    expect(next.hasAttribute('inert')).toBe(true);
+    expect(screen.getByTestId('area-prev').textContent).toBe('Tag 4');
+    mouse(area, 'mouseup', 220);
+  });
+
+  it('spec 0116 AC-019: let go, the day and its neighbour glide on together; the day changes where the neighbour stands', () => {
+    const onSwipe = vi.fn();
+    const { rerender } = render(<Pages onSwipe={onSwipe} page={5} />);
+    heldAnimations.on = true;
+    try {
+      drag(screen.getByRole('button', { name: 'Tag 5' }), [
+        [300, 100],
+        [285, 100],
+        [150, 100],
+      ]);
+      // No new day under the gliding pages: the old one and its neighbour move on together.
+      expect(onSwipe).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-swipe-leaving]')).toBeNull();
+      act(() => finishAnimations());
+      expect(onSwipe).toHaveBeenCalledWith(1);
+      // Until the new day is drawn, the neighbour keeps its place: the old day does not come back.
+      expect(offset()).toBe(-(390 + 24));
+      rerender(<Pages onSwipe={onSwipe} page={6} />);
+      expect(offset()).toBe(0);
+      expect(screen.getByRole('button', { name: 'Tag 6' })).toBeTruthy();
+      expect(screen.queryByTestId('area-next')).toBeNull();
+    } finally {
+      heldAnimations.on = false;
+    }
+  });
+
+  it('spec 0116 AC-020: the week strip above stands still while the day moves', () => {
+    render(<Pages onSwipe={vi.fn()} page={5} />);
+    const area = screen.getByRole('button', { name: 'Tag 5' });
+    mouse(area, 'mousedown', 300);
+    mouse(area, 'mousemove', 285);
+    mouse(area, 'mousemove', 220);
+    expect(content().contains(screen.getByText('Wochenleiste'))).toBe(false);
+    mouse(area, 'mouseup', 220);
+  });
+});

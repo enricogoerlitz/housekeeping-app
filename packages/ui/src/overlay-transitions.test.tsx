@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
+import { expectKeyboard } from './keyboard';
 import { handOverWindow, Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
 
@@ -157,6 +158,34 @@ describe('Dragged away (REQ-003)', () => {
     expect(away?.duration).toBeGreaterThanOrEqual(220);
     expect(away?.duration).toBeLessThanOrEqual(350);
     expect(screen.queryByTestId('sheet')).not.toBeNull();
+    act(() => finishAnimations());
+    expect(screen.queryByTestId('sheet')).toBeNull();
+  });
+
+  it('spec 0116 AC-009 (R-24): dragged away with the keyboard open, it keeps its place on the keyboard and flies out past it, while the keyboard goes at once', () => {
+    const viewport = window.visualViewport as unknown as EventTarget & { visible?: number };
+    const { rerender, Page } = open();
+    viewport.visible = 464;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const layer = () => screen.getByTestId('sheet-layer').style.paddingBottom;
+    expect(layer()).toBe('380px');
+    heldAnimations.on = true;
+    glides.length = 0;
+    const header = screen.getByTestId('sheet-header');
+    touch(header, 'touchstart', { y: 100 }, 1000);
+    touch(header, 'touchmove', { y: 200 }, 1050);
+    touch(header, 'touchmove', { y: 300 }, 1100);
+    touch(header, 'touchend', null, 1110);
+    act(() => rerender(<Page visible={false} />));
+    // The keyboard is gone meanwhile: the window does not drop to the bottom of the screen and
+    // show again there, it flies on from its place on the keyboard.
+    viewport.visible = undefined;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(layer()).toBe('380px');
     act(() => finishAnimations());
     expect(screen.queryByTestId('sheet')).toBeNull();
   });
@@ -354,6 +383,7 @@ describe('Coming in on the compositor (U-27)', () => {
           playState: 'running',
           pause: () => undefined,
           play: () => undefined,
+          finish: () => undefined,
           cancel: () => {
             call.cancelled = true;
           },
@@ -373,7 +403,71 @@ describe('Coming in on the compositor (U-27)', () => {
     );
     expect(slide?.keyframes.at(-1)?.transform).toBe('translateY(0px)');
     expect(slide?.options.duration).toBe(250);
-    expect(slide?.options.easing).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+    // Spec 0116, AC-008 (V-45): the curve of an iOS sheet, not one 85 % in on the first frame.
+    expect(slide?.options.easing).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
+  });
+
+  it('spec 0116 AC-007 (R-09): with the keyboard coming the slide goes on by drawn frames, at most 25 ms each, so a stall of the page does not leave it run out unseen', () => {
+    setWindow(390, 844);
+    act(() => expectKeyboard(1500));
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const times: number[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value() {
+        const animation = {
+          playState: 'paused',
+          pause: () => undefined,
+          play: () => undefined,
+          finish: () => undefined,
+          cancel: () => undefined,
+          set currentTime(value: number) {
+            times.push(value);
+          },
+        };
+        return animation as unknown as Animation;
+      },
+    });
+    try {
+      render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
+      const run = (now: number) => {
+        const next = frames.splice(0);
+        for (const frame of next) frame(now);
+      };
+      run(1000);
+      run(1016);
+      // Safari draws nothing for 150 ms while the keyboard comes.
+      run(1166);
+      run(1182);
+      expect(times.slice(-4)).toEqual([0, 16, 41, 57]);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it('spec 0116 AC-007: without a keyboard coming the slide runs on the compositor by itself', () => {
+    setWindow(390, 844);
+    let paused = false;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return {
+          playState: 'running',
+          pause: () => {
+            paused = true;
+          },
+          play: () => undefined,
+          finish: () => undefined,
+          cancel: () => undefined,
+        } as unknown as Animation;
+      },
+    });
+    render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
+    expect(paused).toBe(false);
   });
 
   it('AC-025: closed while it slides in, the slide hands over to the closing glide', () => {
@@ -466,23 +560,33 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     options: KeyframeAnimationOptions;
     cancelled: boolean;
   }[] = [];
+  const animations: Animation[] = [];
   beforeEach(() => {
     calls.length = 0;
+    animations.length = 0;
     Object.defineProperty(HTMLElement.prototype, 'animate', {
       configurable: true,
       value(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
         const call = { keyframes, options, cancelled: false };
         calls.push(call);
-        return {
+        const finished: (() => void)[] = [];
+        const animation = {
+          finished,
+          addEventListener: (type: string, listener: () => void) => {
+            if (type === 'finish') finished.push(listener);
+          },
           playState: 'running',
           currentTime: 0,
           effect: { getKeyframes: () => keyframes, getTiming: () => options },
           pause: () => undefined,
           play: () => undefined,
+          finish: () => undefined,
           cancel: () => {
             call.cancelled = true;
           },
         } as unknown as Animation;
+        animations.push(animation);
+        return animation;
       },
     });
   });
@@ -582,6 +686,176 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     expect(copy).not.toBeNull();
     // The copy carries the same flight on: a second exit animation, on the copy.
     expect(exits()).toHaveLength(2);
+  });
+
+  // Spec 0116, REQ-001 (V-01): "Haushalt wechseln" closed with ✕, opened again and closed by its
+  // page (a household chosen) stayed on the screen for good and the page took no taps.
+  function SwitchPage() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Pressable testID="opener" onPress={() => setOpen(true)} />
+        <Pressable testID="chosen" onPress={() => setOpen(false)} />
+        <Sheet
+          visible={open}
+          onClose={() => setOpen(false)}
+          title="Haushalt"
+          size="m"
+          testID="sheet"
+        />
+      </>
+    );
+  }
+  const finishExit = () =>
+    act(() => {
+      const at = calls.findLastIndex(
+        (call) => call.options.easing === 'cubic-bezier(0.4, 0, 0.2, 1)',
+      );
+      const leaving = animations[at] as
+        { finished: (() => void)[]; onfinish?: (() => void) | null } | undefined;
+      // As the browser does: the listeners, then the handler.
+      for (const listener of leaving?.finished ?? []) listener();
+      leaving?.onfinish?.();
+    });
+
+  it('spec 0116 AC-001 (V-01): after ✕ and opening again, a window closed by its page goes', async () => {
+    setWindow(390, 844);
+    render(<SwitchPage />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
+    finishExit();
+    expect(screen.queryByTestId('sheet')).toBeNull();
+    act(() => screen.getByTestId('opener').click());
+    expect(screen.queryByTestId('sheet')).not.toBeNull();
+    act(() => screen.getByTestId('chosen').click());
+    await frames();
+    finishExit();
+    expect(screen.queryByTestId('sheet')).toBeNull();
+  });
+
+  it('spec 0116 AC-001 (V-01): a page slower to close it than its flight still sees it go', async () => {
+    setWindow(390, 844);
+    function SlowPage() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Sheet
+          visible={open}
+          onClose={() => {
+            const at = calls.findLastIndex(
+              (call) => call.options.easing === 'cubic-bezier(0.4, 0, 0.2, 1)',
+            );
+            Object.assign(animations[at] as object, { playState: 'finished' });
+            setOpen(false);
+          }}
+          title="Haushalt"
+          size="m"
+          testID="sheet"
+        />
+      );
+    }
+    render(<SlowPage />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
+    expect(screen.queryByTestId('sheet')).toBeNull();
+  });
+
+  it('spec 0116 AC-004 (R-21, R-19): closed by its page, the window leaves on the compositor too, and goes once out', async () => {
+    setWindow(390, 844);
+    render(<SwitchPage />);
+    act(() => screen.getByTestId('chosen').click());
+    expect(exits()).toHaveLength(1);
+    expect(exits()[0]?.options.duration).toBe(300);
+    expect(screen.queryByTestId('sheet')).not.toBeNull();
+    finishExit();
+    expect(screen.queryByTestId('sheet')).toBeNull();
+  });
+
+  it('spec 0116 AC-004 (R-14): closed by its page with the keyboard open, it rides down from its place on the keyboard', async () => {
+    setWindow(390, 844);
+    const viewport = window.visualViewport as unknown as EventTarget & { visible?: number };
+    render(<SwitchPage />);
+    viewport.visible = 464;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const layer = () => screen.getByTestId('sheet-layer').style.paddingBottom;
+    expect(layer()).toBe('380px');
+    act(() => screen.getByTestId('chosen').click());
+    viewport.visible = undefined;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0116 AC-010 (R-22): a question opened over a window with the keyboard open leaves that window where it stood, also as both go', () => {
+    setWindow(390, 844);
+    const viewport = window.visualViewport as unknown as EventTarget & { visible?: number };
+    function Draft(props: { asking: boolean; open: boolean }) {
+      return (
+        <>
+          <Sheet
+            visible={props.open}
+            onClose={() => undefined}
+            title="Rezept"
+            size="m"
+            testID="sheet"
+          >
+            <Text>Entwurf</Text>
+          </Sheet>
+          <Sheet
+            visible={props.asking}
+            onClose={() => undefined}
+            title="Entwurf verwerfen?"
+            size="s"
+            testID="question"
+          />
+        </>
+      );
+    }
+    const view = render(<Draft asking={false} open />);
+    viewport.visible = 464;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const layer = () => screen.getByTestId('sheet-layer').style.paddingBottom;
+    expect(layer()).toBe('380px');
+    act(() => view.rerender(<Draft asking open />));
+    // The tap on "Abbrechen" took the cursor: the keyboard goes while the question comes.
+    viewport.visible = undefined;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(layer()).toBe('380px');
+    // "Verwerfen": both go, the window from where it stood.
+    act(() => view.rerender(<Draft asking={false} open={false} />));
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0116 AC-002 (V-01): opened again after ✕, the window slides in from below the screen again', async () => {
+    setWindow(390, 844);
+    render(<SwitchPage />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
+    finishExit();
+    calls.length = 0;
+    animations.length = 0;
+    act(() => screen.getByTestId('opener').click());
+    const slideIn = calls.find((call) => call.options.easing === 'cubic-bezier(0.32, 0.72, 0, 1)');
+    expect(slideIn).toBeDefined();
+    expect(slideIn?.keyframes[0]?.transform).not.toBe('translateY(0px)');
+  });
+
+  it('spec 0116 AC-003 (V-01): opened again while it still leaves, it comes back from where it is and stays', async () => {
+    setWindow(390, 844);
+    render(<SwitchPage />);
+    act(() => screen.getByTestId('sheet-close').click());
+    await frames();
+    act(() => screen.getByTestId('opener').click());
+    expect(exits()[0]?.cancelled).toBe(true);
+    finishExit();
+    await frames();
+    expect(screen.queryByTestId('sheet')).not.toBeNull();
   });
 });
 

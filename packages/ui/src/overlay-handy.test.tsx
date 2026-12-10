@@ -9,7 +9,8 @@ import { Menu } from './choice';
 import { TextField } from './controls';
 import { expectKeyboard, useKeyboard } from './keyboard';
 import { HANDOVER_MS, openKeyboardNow } from './keyboard-proxy';
-import { Sheet, ToastHost, toast, useToastAvoid } from './overlay';
+import { useToastAvoid } from './avoided-bands';
+import { Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
 
 function setWindow(width: number, height: number) {
@@ -616,43 +617,19 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(document.activeElement).toBe(title);
   });
 
-  it('AC-024: opened in the tap that asked for the keyboard, the window waits out of sight until the keyboard is there, then slides in one move (Dauerposten, 27.11.)', () => {
+  it('spec 0116 AC-006 (R-09): opened in the tap that asked for the keyboard, the window slides in at once and does not wait for the keyboard', () => {
     setWindow(390, 844);
     act(() => openKeyboardNow());
     const view = openSheet();
-    const panel = () => screen.getByTestId('sheet').style.transform;
-    act(() => vi.advanceTimersByTime(150));
     view.rerender(
       <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
         <TextField label="Titel" autoFocus testID="title" />
       </Sheet>,
     );
-    // iOS brings the keyboard up meanwhile and the page stalls: the window has not started and
-    // is out of sight, also where the keyboard has not come yet.
-    expect(panel()).toBe('translateY(844px)');
-    expect(screen.getByTestId('sheet').style.opacity).toBe('0');
-    expect(document.activeElement).not.toBe(screen.getByTestId('title'));
-    report(464);
-    view.rerender(
-      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
-        <TextField label="Titel" autoFocus testID="title" />
-      </Sheet>,
-    );
-    expect(panel()).toBe('translateY(0px)');
-    expect(screen.getByTestId('sheet').style.opacity).toBe('1');
-  });
-
-  it('AC-024: the keyboard late, the window slides in after 400 ms all the same', () => {
-    setWindow(390, 844);
-    act(() => openKeyboardNow());
-    const view = openSheet();
-    act(() => vi.advanceTimersByTime(450));
-    view.rerender(
-      <Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet">
-        <TextField label="Titel" autoFocus testID="title" />
-      </Sheet>,
-    );
+    // The keyboard is not reported yet: the window is on its way all the same, to its place on it.
     expect(screen.getByTestId('sheet').style.transform).toBe('translateY(0px)');
+    expect(screen.getByTestId('sheet').style.opacity).toBe('1');
+    expect(document.activeElement).not.toBe(screen.getByTestId('title'));
   });
 
   it('AC-008: the visible area moved down by 120 px, the window ends at its bottom edge', () => {

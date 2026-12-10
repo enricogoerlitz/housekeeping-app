@@ -6,6 +6,8 @@ const PHOTOS_MS = 400;
 const CROSSFADE_CURVE = cubicBezier(0.25, 0.1, 0.25, 1);
 /** How long the copy waits at most for its own photos. */
 const DECODE_MS = 150;
+/** As long, while a window still leaves over the page (spec 0116, R-21): about its flight. */
+const LEAVING_DECODE_MS = 280;
 
 /**
  * Changes what a page shows with a crossfade (spec 0090, REQ-010, U-37): an inert copy of the page
@@ -18,17 +20,35 @@ export function crossfadeScreen(
   change: () => void,
   /** Runs as the fade starts, e.g. the toast that names the change (spec 0090, N-18). */
   onFade?: () => void,
+  /**
+   * Spec 0116, REQ-003 (R-21): called at once with the fade; for a change made behind a window
+   * that leaves now (`afterSheetLeaves`). The page changes under its copy while the window goes,
+   * and the copy fades as soon as the window is out: before, the page stood still for about
+   * 0.3 s after it, while the copy's photos were drawn and the new page rendered.
+   */
+  fadeAfter?: (then: () => void) => void,
 ): void {
   const page =
     typeof Element !== 'undefined' && anchor instanceof Element
       ? anchor.closest('[data-screen]')
       : null;
   if (typeof document === 'undefined' || !(page instanceof HTMLElement)) {
-    change();
-    onFade?.();
+    // No page to copy: the change waits for the window, as before (REQ-010).
+    const now = () => {
+      change();
+      onFade?.();
+    };
+    if (fadeAfter) fadeAfter(now);
+    else now();
     return;
   }
   const root = page;
+  let windowGone = fadeAfter === undefined;
+  let fadeWhenGone: (() => void) | undefined;
+  fadeAfter?.(() => {
+    windowGone = true;
+    fadeWhenGone?.();
+  });
   const box = page.getBoundingClientRect();
   const copy = page.cloneNode(true) as HTMLElement;
   // A clone starts at the top of every scroll area: the places are taken now.
@@ -65,16 +85,26 @@ export function crossfadeScreen(
   const photos = [...copy.querySelectorAll('img')].filter(
     (image) => typeof image.decode === 'function',
   );
+  // Behind a leaving window the change waits for one drawn frame: the window's flight is on the
+  // compositor by then, and the long re-render does not hold it at its start (REQ-002).
+  const begin = () => {
+    if (fadeAfter && typeof requestAnimationFrame !== 'undefined')
+      requestAnimationFrame(() => setTimeout(swap, 0));
+    else swap();
+  };
   if (photos.length === 0) {
-    swap();
+    begin();
     return;
   }
   copy.style.opacity = '0';
   const decoded = Promise.all(photos.map((image) => image.decode().catch(() => undefined)));
-  const late = new Promise((resolve) => setTimeout(resolve, DECODE_MS));
+  // Behind a leaving window there is time: its photos are drawn before the copy shows (R-21).
+  const late = new Promise((resolve) =>
+    setTimeout(resolve, fadeAfter ? LEAVING_DECODE_MS : DECODE_MS),
+  );
   void Promise.race([decoded, late]).then(() => {
     copy.style.opacity = '1';
-    swap();
+    begin();
   });
 
   function swap() {
@@ -93,6 +123,10 @@ export function crossfadeScreen(
       });
     };
     const waitForPhotos = () => {
+      if (!windowGone) {
+        fadeWhenGone = waitForPhotos;
+        return;
+      }
       const loading = [...root.querySelectorAll('img')].some((image) => !image.complete);
       if (
         !loading ||

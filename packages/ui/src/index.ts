@@ -68,7 +68,6 @@ export {
   Sheet,
   toast,
   ToastHost,
-  useToastAvoid,
   useToastClearance,
   type SheetAction,
   type SheetActions,
@@ -95,6 +94,7 @@ export { panelPlacement } from './docked-panel-state';
 export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
+export { useToastAvoid } from './avoided-bands';
 export { CHECK_WINDOW_MS } from './check-window';
 export {
   ARRIVE,

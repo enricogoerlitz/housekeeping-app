@@ -62,10 +62,10 @@ import {
   VISIT_COMMENT_MAX,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   ChoiceChips,
-  IconButton,
   Row,
   Sheet,
   Stack,
@@ -194,6 +194,14 @@ export function EntrySheet(props: {
   const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>(opened.endsAt);
   // Spec 0096, REQ-004: "Duplizieren" shows "Hinzufügen" with this entry in place of the window.
   const [duplicating, setDuplicating] = useState(false);
+  // Spec 0116, REQ-010 (V-31): this window leaves first, then "Hinzufügen" comes; swapped at once,
+  // a copy of this one stood over it for a moment and was cut off.
+  const [handingOver, setHandingOver] = useState(false);
+  const startDuplicate = () => {
+    setHandingOver(true);
+    // Once the window has started leaving (the page drew it closed).
+    requestAnimationFrame(() => afterSheetLeaves(() => setDuplicating(true)));
+  };
   const [errors, setErrors] = useState<Partial<Record<TypedField, string>>>({});
   const [refused, setRefused] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -279,7 +287,14 @@ export function EntrySheet(props: {
     recipe !== undefined &&
     canPutRecipeOnList(recipe, listRecipe.portions, listRecipe.variants);
   if (toList && listRecipe) {
-    return <PantryCheckSheet recipes={[listRecipe]} onClose={() => setToList(false)} />;
+    // Spec 0116, REQ-008 (V-22): the entry's window comes back once this one is out of sight;
+    // swapped at once, a copy of it stood over the entry's window and was cut off.
+    return (
+      <PantryCheckSheet
+        recipes={[listRecipe]}
+        onClose={() => afterSheetLeaves(() => setToList(false))}
+      />
+    );
   }
   if (duplicating) {
     return (
@@ -424,8 +439,8 @@ export function EntrySheet(props: {
       setErrors(invalid);
       return;
     }
-    if (Object.keys(fields).length === 0) setDuplicating(true);
-    else send(fields, () => setDuplicating(true));
+    if (Object.keys(fields).length === 0) startDuplicate();
+    else send(fields, startDuplicate);
   };
 
   /** Enter saves one field at once (REQ-009); the window stays open. */
@@ -564,7 +579,7 @@ export function EntrySheet(props: {
 
   return (
     <Sheet
-      visible
+      visible={!handingOver}
       suspended={props.suspended}
       onClose={() => close('dismiss')}
       title={title}
@@ -609,10 +624,12 @@ export function EntrySheet(props: {
               }}
             />
             {canGoOnList ? (
-              <IconButton
+              // Spec 0116, REQ-009 (V-43): a button like "Rezept öffnen" beside it, as "Route"
+              // beside "Restaurant öffnen".
+              <Button
                 icon="shopping-basket"
                 label="Auf die Liste"
-                variant="soft"
+                variant="secondary"
                 disabled={online.disabled}
                 hint={online.hint}
                 onPress={() => setToList(true)}

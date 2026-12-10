@@ -122,6 +122,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |
 | [0114](0114-runde-5-navigation/spec.md)                     | Runde 5: Navigation – Seiten, Fenster und Zurück                       | umgesetzt   |
 | [0115](0115-runde-5-wischen/spec.md)                        | Runde 5: Wischen                                                       | freigegeben |
+| [0116](0116-runde-5-blaetter/spec.md)                       | Runde 5: Blätter und Dialoge                                           | umgesetzt   |
 | [0117](0117-runde-5-tastatur/spec.md)                       | Runde 5: Tastatur und Fokus                                            | umgesetzt   |
 | [0118](0118-runde-5-kopf-listen/spec.md)                    | Runde 5: Kopf, Leisten, Listen, Start                                  | umgesetzt   |
 | [0119](0119-runde-5-funktion/spec.md)                       | Runde 5: Einkaufen, Kalendereintrag, Bewertung                         | umgesetzt   |
