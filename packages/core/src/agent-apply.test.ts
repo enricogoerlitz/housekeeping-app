@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyLabel,
-  editPlanAction,
   imageTarget,
   isWorkOut,
   namedEntity,
@@ -400,32 +399,6 @@ describe('the Tageszeit of a plan line (spec 0069, REQ-030)', () => {
     expect(entry.command).toMatchObject({ type: 'plan', slotId: 'slot-mittag' });
     expect(resolveAction(plan('Abendbrot'), data()).command).toMatchObject({
       slotId: 'slot-abend',
-    });
-  });
-
-  it('AC-088: a line edited in the card resolves through the same path', () => {
-    const broken = plan('Brunch');
-    expect(resolveAction(broken, data()).problem).toBe('Diese Tageszeit gibt es nicht');
-    const fixed = editPlanAction(broken, { date: '2026-12-03', slot: 'Abendessen' });
-    expect(fixed).toMatchObject({ kind: 'plan', name: 'Mango-Curry', date: '2026-12-03' });
-    const entry = resolveAction(fixed, data());
-    expect(entry.problem).toBeUndefined();
-    expect(entry.detail).toBe('Do 3.12. · Abendessen');
-    expect(entry.command).toEqual({
-      type: 'plan',
-      date: '2026-12-03',
-      slotId: 'slot-abend',
-      target: { kind: 'recipe', recipeId: mangoCurry.id },
-    });
-    // "Ohne Tag vormerken": no day, and the time of a visit stays.
-    const later = editPlanAction(
-      act({ kind: 'plan', target: 'restaurant', name: 'Trattoria Da Enzo', time: '19:00' }),
-      { date: null, slot: 'Mittagessen' },
-    );
-    expect(later.date).toBeUndefined();
-    expect(resolveAction(later, data())).toMatchObject({
-      detail: 'vorgemerkt · Mittagessen · 19:00 Uhr',
-      command: { date: null, slotId: 'slot-mittag', startsAt: '19:00' },
     });
   });
 

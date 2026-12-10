@@ -1314,10 +1314,10 @@ definition:
     - type: function
       name: propose_actions
       description:
-        'Schlägt vor: auf die Liste, Aufgabe erledigt, Kalender-Eintrag, unfertiges Rezept
-        ausarbeiten, Löschen. Ändert nichts: die App zeigt eine Karte, die Person übernimmt. Du
-        bekommst je Zeile zurück, ob das Ziel verknüpft (linked), mehrdeutig (ambiguous) oder neu
-        (new) ist, dazu problems mit field, problem und fix.'
+        'Schlägt vor: auf die Liste, Aufgabe erledigt, unfertiges Rezept ausarbeiten, Löschen.
+        Termine nicht: die schlägst du mit propose_drafts vor. Ändert nichts: die App zeigt eine
+        Karte, die Person übernimmt. Du bekommst je Zeile zurück, ob das Ziel verknüpft (linked),
+        mehrdeutig (ambiguous) oder neu (new) ist, dazu problems mit field, problem und fix.'
       strict: true
       parameters:
         type: object
@@ -1344,26 +1344,21 @@ definition:
                 - id
                 - name
                 - date
-                - slot
-                - time
-                - address
-                - note
               properties:
                 kind:
                   type: string
                   enum:
                     - add_to_list
                     - chore_done
-                    - plan
                     - work_out
                     - remove_from_list
                     - remove_plan_entry
                     - delete_recurring
                   description:
-                    'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan:
-                    Kalender-Eintrag · work_out: unfertiges Rezept mit KI ausarbeiten ·
-                    remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf
-                    ausdrücklichen Wunsch'
+                    'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out:
+                    unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry /
+                    delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du mit
+                    propose_drafts vor.'
                 target:
                   type:
                     - string
@@ -1374,7 +1369,7 @@ definition:
                     - activity
                     - text
                     - null
-                  description: 'bei plan und work_out: worum es geht'
+                  description: 'bei work_out: recipe; bei remove_plan_entry: worum es geht'
                 id:
                   type:
                     - string
@@ -1384,34 +1379,12 @@ definition:
                   type: string
                   description:
                     'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder
-                    Name genau wie in den Daten; bei plan mit target text der Text'
+                    Name genau wie in den Daten'
                 date:
                   type:
                     - string
                     - 'null'
-                  description: Tag JJJJ-MM-TT (plan, remove_plan_entry); null = vorgemerkt
-                slot:
-                  type:
-                    - string
-                    - 'null'
-                  description:
-                    Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach
-                    Uhrzeit, sonst die letzte
-                time:
-                  type:
-                    - string
-                    - 'null'
-                  description: Uhrzeit HH:MM, nur bei Restaurant und Aktivität
-                address:
-                  type:
-                    - string
-                    - 'null'
-                  description: Adresse eines neuen Orts, nur aus einer Quelle
-                note:
-                  type:
-                    - string
-                    - 'null'
-                  description: Zusatz, kurz
+                  description: Tag JJJJ-MM-TT des Eintrags (remove_plan_entry), sonst null
           more:
             type:
               - boolean
@@ -1530,6 +1503,244 @@ definition:
               - boolean
               - 'null'
             description: true, wenn noch ungeprüfte Einträge übrig sind
+    - type: function
+      name: propose_drafts
+      description:
+        'Schlägt Kalendereinträge als Entwürfe vor (form calendar_entry), eine neue Aktivität oder
+        ein neues Restaurant als eigenen Entwurf mit ref, auf den target.ref zeigt. Ändert nichts:
+        die Person prüft jeden Entwurf im Dialog der App und trägt ihn dort ein. Du bekommst je
+        Entwurf status (linked, new, ambiguous, open), problems mit field, problem und fix, open
+        und assumed zurück.'
+      strict: true
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+          - title
+          - drafts
+        properties:
+          title:
+            description: kurzer Titel der Karte, z. B. „Bahnfahrten“
+            type:
+              - string
+              - 'null'
+          drafts:
+            type: array
+            description: höchstens 20 Entwürfe; neue Aktivitäten und Restaurants zuerst, mit ref
+            items:
+              type: object
+              additionalProperties: false
+              required:
+                - ref
+                - form
+                - calendar_entry
+                - activity
+                - restaurant
+              properties:
+                ref:
+                  type:
+                    - string
+                    - 'null'
+                  description:
+                    'kurzer Verweis wie „a1“, nur bei activity und restaurant: darauf zeigt target.ref
+                    eines calendar_entry; sonst null'
+                form:
+                  type: string
+                  enum:
+                    - calendar_entry
+                    - activity
+                    - restaurant
+                  description: welches Formular dieser Entwurf füllt
+                calendar_entry:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: Kalendereintrag (bei form calendar_entry, sonst null)
+                      required:
+                        - target
+                        - date
+                        - slot
+                        - starts_at
+                        - ends_at
+                        - note
+                        - notes
+                        - people
+                        - guests
+                        - cook
+                        - repeat
+                      properties:
+                        target:
+                          type: object
+                          additionalProperties: false
+                          description: was eingeplant wird
+                          required:
+                            - kind
+                            - name
+                            - id
+                            - ref
+                          properties:
+                            kind:
+                              type: string
+                              enum:
+                                - recipe
+                                - restaurant
+                                - activity
+                                - text
+                              description: recipe, restaurant, activity, oder text für einen Freitext-Eintrag
+                            name:
+                              description:
+                                Name genau wie in den Daten (die App sucht ihn); bei text der Text des Eintrags; null,
+                                wenn ref gesetzt ist
+                              type:
+                                - string
+                                - 'null'
+                            id:
+                              type:
+                                - string
+                                - 'null'
+                              description: id aus einem Werkzeug-Ergebnis, nur ein Hinweis; sonst null
+                            ref:
+                              type:
+                                - string
+                                - 'null'
+                              description:
+                                ref eines activity- oder restaurant-Entwurfs dieses Aufrufs, der neu angelegt wird;
+                                sonst null
+                        date:
+                          type:
+                            - string
+                            - 'null'
+                          description: Tag JJJJ-MM-TT; null = vormerken (ohne Tag)
+                        slot:
+                          description: Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach Uhrzeit
+                          type:
+                            - string
+                            - 'null'
+                        starts_at:
+                          type:
+                            - string
+                            - 'null'
+                          description:
+                            von, HH:MM in 5-Minuten-Schritten (nur restaurant, activity); eine genaue Zeit wie 7:12
+                            zusätzlich in notes
+                        ends_at:
+                          type:
+                            - string
+                            - 'null'
+                          description: bis, HH:MM in 5-Minuten-Schritten (nur restaurant, activity)
+                        note:
+                          description:
+                            Zusatz, steht im Kalender hinter dem Namen, höchstens 120 Zeichen; Einzelheiten in
+                            notes
+                          type:
+                            - string
+                            - 'null'
+                        notes:
+                          description: Notiz, mehrere Zeilen, höchstens 1000 Zeichen (Reservierung, Gleis, Wagen, Platz …)
+                          type:
+                            - string
+                            - 'null'
+                        people:
+                          type: array
+                          description:
+                            wer dabei ist bzw. mitisst, Namen wie in household_values (members); leer = alle, die
+                            an dem Tag zu Hause sind
+                          items:
+                            description: Name eines Mitglieds
+                            type: string
+                        guests:
+                          type:
+                            - integer
+                            - 'null'
+                          description: Gäste zusätzlich, 0 bis 100; null = keine
+                        cook:
+                          description: 'nur recipe: wer kocht, Name eines Mitglieds'
+                          type:
+                            - string
+                            - 'null'
+                        repeat:
+                          anyOf:
+                            - type: object
+                              additionalProperties: false
+                              description: Rhythmus; null = einmalig
+                              required:
+                                - kind
+                                - every
+                                - weekdays
+                                - until
+                              properties:
+                                kind:
+                                  type: string
+                                  enum:
+                                    - weekly
+                                    - monthly
+                                    - yearly
+                                  description: weekly, monthly (am Tag von date) oder yearly
+                                every:
+                                  type:
+                                    - integer
+                                    - 'null'
+                                  description: 'nur weekly: alle n Wochen (1 bis 52); sonst null'
+                                weekdays:
+                                  type: array
+                                  description: 'nur weekly: Wochentage 1 = Mo … 7 = So; leer = der Wochentag von date'
+                                  items:
+                                    type: integer
+                                until:
+                                  type:
+                                    - string
+                                    - 'null'
+                                  description: letzter Tag JJJJ-MM-TT; null = ohne Ende
+                            - type: 'null'
+                    - type: 'null'
+                activity:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: neue Aktivität (bei form activity, sonst null)
+                      required:
+                        - name
+                        - address
+                        - description
+                      properties:
+                        name:
+                          description: Name, höchstens 120 Zeichen
+                          type: string
+                        address:
+                          description: Adresse aus einer Quelle; sonst null
+                          type:
+                            - string
+                            - 'null'
+                        description:
+                          description: Beschreibung, kurz; sonst null
+                          type:
+                            - string
+                            - 'null'
+                    - type: 'null'
+                restaurant:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: neues Restaurant (bei form restaurant, sonst null)
+                      required:
+                        - name
+                        - address
+                        - cuisine
+                      properties:
+                        name:
+                          description: Name des Restaurants
+                          type: string
+                        address:
+                          description: Adresse aus einer Quelle; sonst null
+                          type:
+                            - string
+                            - 'null'
+                        cuisine:
+                          description: Küche, z. B. „Italienisch“; sonst null
+                          type:
+                            - string
+                            - 'null'
+                    - type: 'null'
     - type: function
       name: draft_recipe
       description: 'Schreibt einen Rezeptentwurf aus dem vereinbarten Stand des Chats (Gericht,

@@ -1466,6 +1466,19 @@ die ersten zwölf Zeilen und „Alle n zeigen“.
   `runAgentCommand`, `AgentProposalCard`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
 
+### Entwurfskarte (Agent)
+
+Die Karte eines Kalender-Entwurfs des Agenten (Spec 0123): je Entwurf eine Zeile mit Ziel, Tag, Zeiten und
+Status („verknüpft“, „neu“, offene Probleme). Eine Zeile öffnet mit „Prüfen und einplanen“ (neues Ziel: „Prüfen
+und anlegen“) den echten Dialog „Hinzufügen“ mit dem Titel „Vorschlag prüfen“; mehrere fehlerfreie Zeilen gehen
+mit „n übernehmen“, jede Zeile hat „Ändern“. Ein Entwurf ist kein Schreibweg: gespeichert wird nur über den
+Dialog bzw. dieselben Befehle. Eine neue Aktivität oder ein neues Restaurant hängt per Verweis (`ref`) am
+Kalender-Entwurf.
+
+- **Im Code:** `propose_drafts`, `CalendarEntryDraftSchema`, `checkCalendarDraft`, `resolveDrafts`,
+  `calendarDraftSeed`, `AgentDraftCard`, Fähigkeit `drafts`
+- **Nicht verwenden:** Plan-Zeile (das ist die alte Sammelkarte), Vorlage, Formularvorschlag
+
 ### Ansicht (Normal / KI zuerst)
 
 Die Wahl je Person unter Einstellungen → Darstellung (Spec 0067): „Normal“ mit „Haushalt“ in der

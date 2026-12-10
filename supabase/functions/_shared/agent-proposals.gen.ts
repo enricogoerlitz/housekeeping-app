@@ -11,6 +11,7 @@ import {
   parseChangeEntries,
   type RefusedChange,
 } from './agent-changes.gen.ts';
+import { draftsParameters } from './agent-drafts.gen.ts';
 import { parseRhythm } from './agent-rhythm.gen.ts';
 import { matchTarget, type TargetMatch, type TargetRow } from './agent-target.gen.ts';
 import { matchMealSlot } from './meal-slot-match.gen.ts';
@@ -23,11 +24,14 @@ import { normalizeText } from './text.gen.ts';
 // asks the app for one AI photo and `show_images` shows Google images to pick from. Everything the
 // model sends is untrusted: every field is checked on its own, an entry that fails drops out, and a
 // delete is only kept when the person's own message asks for it (AC-020). Copied into the edge
-// functions by `pnpm gen:edge`, so it imports nothing but zod, agent-changes.ts and agent-rhythm.ts.
+// functions by `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-changes.ts,
+// agent-drafts.ts, agent-rhythm.ts). Spec 0123: appointments are drafts of `propose_drafts`; a
+// `plan` line exists only in chats stored before it and for an app from before it.
 
 export const AGENT_PROPOSAL_TOOLS = [
   'propose_actions',
   'propose_changes',
+  'propose_drafts',
   'draft_recipe',
   'make_image',
   'show_images',
@@ -39,11 +43,13 @@ export const AGENT_PROPOSAL_TOOLS = [
 ] as const;
 export type AgentProposalTool = (typeof AGENT_PROPOSAL_TOOLS)[number];
 
-/** What the agent lists with `propose_actions`; every other change is `propose_changes`. */
+/**
+ * What the agent lists with `propose_actions`; every other change is `propose_changes`, an
+ * appointment is `propose_drafts` (spec 0123).
+ */
 const MODEL_ACTION_KINDS = [
   'add_to_list',
   'chore_done',
-  'plan',
   'work_out',
   'remove_from_list',
   'remove_plan_entry',
@@ -213,33 +219,26 @@ const PART_JSON = {
 const ACTION_JSON = {
   type: 'object',
   additionalProperties: false,
-  required: ['kind', 'target', 'id', 'name', 'date', 'slot', 'time', 'address', 'note'],
+  required: ['kind', 'target', 'id', 'name', 'date'],
   properties: {
     kind: {
       type: 'string',
       enum: [...MODEL_ACTION_KINDS],
       description:
-        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan: Kalender-Eintrag · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch',
+        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du mit propose_drafts vor.',
     },
     target: {
       type: ['string', 'null'],
       enum: [...AGENT_ACTION_TARGETS, null],
-      description: 'bei plan und work_out: worum es geht',
+      description: 'bei work_out: recipe; bei remove_plan_entry: worum es geht',
     },
     id: nullable('string', 'die id aus einem Werkzeug-Ergebnis, sonst null'),
     name: {
       type: 'string',
       description:
-        'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten; bei plan mit target text der Text',
+        'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten',
     },
-    date: nullable('string', 'Tag JJJJ-MM-TT (plan, remove_plan_entry); null = vorgemerkt'),
-    slot: nullable(
-      'string',
-      'Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach Uhrzeit, sonst die letzte',
-    ),
-    time: nullable('string', 'Uhrzeit HH:MM, nur bei Restaurant und Aktivität'),
-    address: nullable('string', 'Adresse eines neuen Orts, nur aus einer Quelle'),
-    note: nullable('string', 'Zusatz, kurz'),
+    date: nullable('string', 'Tag JJJJ-MM-TT des Eintrags (remove_plan_entry), sonst null'),
   },
 } as const;
 
@@ -262,6 +261,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
     },
   },
   propose_changes: CHANGE_PARAMETERS,
+  propose_drafts: draftsParameters(),
   change_recipe: {
     type: 'object',
     additionalProperties: false,
@@ -644,7 +644,11 @@ const MISSING: Partial<Record<AgentActionKind, { field: string; fix: string }>> 
 
 export function parseProposalArgs(
   raw: string,
-  options: { id: string; deletesAllowed: boolean },
+  /**
+   * `allowPlan: false` (spec 0123, AC-007): a live call; its `plan` lines drop out with the hint
+   * to `propose_drafts`. A chat stored before spec 0123 still reads them (the default).
+   */
+  options: { id: string; deletesAllowed: boolean; allowPlan?: boolean },
 ): {
   proposal: AgentProposal;
   dropped: number;
@@ -690,6 +694,18 @@ export function parseProposalArgs(
     if (!parsed.success) {
       dropped += 1;
       problems.push(...actionProblems(candidate, parsed.error.issues, line));
+      continue;
+    }
+    if (parsed.data.kind === 'plan' && options.allowPlan === false) {
+      dropped += 1;
+      problems.push({
+        line,
+        name: parsed.data.name,
+        field: 'kind',
+        value: 'plan',
+        problem: 'gibt es hier nicht mehr',
+        fix: 'Termine schlägst du mit propose_drafts vor (form calendar_entry).',
+      });
       continue;
     }
     if (NEEDS[parsed.data.kind]?.(parsed.data) === false) {

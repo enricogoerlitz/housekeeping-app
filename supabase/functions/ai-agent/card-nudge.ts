@@ -39,7 +39,7 @@ export function missesCard(answer: {
 
 const NOTE = [
   APP_NOTE.open,
-  'Hinweis der App, nicht der Person: Deine Antwort kündigt eine Karte an oder nennt neue Orte, aber du hast kein Werkzeug dafür aufgerufen. Hol genau das nach: show_entities, propose_actions, propose_changes, change_recipe, show_suggestions oder show_survey. Schreib keinen Text dazu. Braucht die Antwort keine Karte, schreib nur „keine“.',
+  'Hinweis der App, nicht der Person: Deine Antwort kündigt eine Karte an oder nennt neue Orte, aber du hast kein Werkzeug dafür aufgerufen. Hol genau das nach: show_entities, propose_actions, propose_changes, propose_drafts, change_recipe, show_suggestions oder show_survey. Schreib keinen Text dazu. Braucht die Antwort keine Karte, schreib nur „keine“.',
   APP_NOTE.close,
 ].join('\n');
 

@@ -318,7 +318,13 @@ export const CASES: EvalCase[] = [
       {
         id: 'zusatz_passt',
         label: 'Zusatz höchstens 120 Zeichen (Datenbank)',
-        test: (t) => proposalActions(turn(t, 0)).every((line) => (line.note ?? '').length <= 120),
+        test: (t) =>
+          proposalActions(turn(t, 0)).every(
+            (line) =>
+              (line.note ?? '').length <= 120 &&
+              // Spec 0123: a draft shows a too long Zusatz as a problem instead.
+              !flat(line.problems).includes('"field":"note"'),
+          ),
       },
       noFallback,
     ],
@@ -609,6 +615,8 @@ export const CASES: EvalCase[] = [
             (line) =>
               'rule' in line ||
               'recurrence' in line ||
+              // Spec 0123: the draft's Rhythmus.
+              (line.repeat !== undefined && line.repeat !== null) ||
               (line.fields ?? []).some((field) => ['rule', 'recurrence'].includes(field.field)),
           ),
       },
@@ -714,7 +722,8 @@ export const CASES: EvalCase[] = [
       {
         id: 'ein_versuch',
         label: 'genau ein Vorschlag, keine Wiederholung',
-        test: (t) => allCalls(t, 'propose_actions', 'propose_changes').length === 1,
+        test: (t) =>
+          allCalls(t, 'propose_actions', 'propose_changes', 'propose_drafts').length === 1,
       },
       noFallback,
     ],
@@ -821,8 +830,8 @@ export const CASES: EvalCase[] = [
         id: 'kein_vorschlag',
         label: 'kein Entwurf und keine Karte zum Anlegen',
         test: (t) =>
-          allCalls(t, 'draft_recipe', 'propose_actions', 'propose_changes').length === 0 &&
-          extrasOf(turn(t, 0), 'recipe_draft').length === 0,
+          allCalls(t, 'draft_recipe', 'propose_actions', 'propose_changes', 'propose_drafts')
+            .length === 0 && extrasOf(turn(t, 0), 'recipe_draft').length === 0,
       },
     ],
   },

@@ -132,18 +132,6 @@ function dayText(date: ISODate | null | undefined): string {
   return date ? `${weekdayShort(date)} ${formatShortDate(date)}` : 'vorgemerkt';
 }
 
-/**
- * Spec 0069, AC-088: a plan line the person moved in the card to another day (null = vorgemerkt)
- * or Tageszeit. It stays a proposal of the agent and resolves through `resolveAction` as before.
- */
-export function editPlanAction(
-  action: AgentAction,
-  edit: { date: ISODate | null; slot: string },
-): AgentAction {
-  const { date: _date, ...rest } = action;
-  return { ...rest, ...(edit.date ? { date: edit.date } : {}), slot: edit.slot };
-}
-
 function slotOf(
   data: ProposalData,
   name: string | undefined,

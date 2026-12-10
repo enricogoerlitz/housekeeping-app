@@ -27,7 +27,19 @@ const copies = [
     allowedImports: ['zod'],
     siblings: {
       './agent-changes': './agent-changes.gen.ts',
+      './agent-drafts': './agent-drafts.gen.ts',
       './agent-rhythm': './agent-rhythm.gen.ts',
+      './agent-target': './agent-target.gen.ts',
+      './meal-slot-match': './meal-slot-match.gen.ts',
+      './text': './text.gen.ts',
+    },
+  },
+  {
+    // Spec 0123: the drafts of `propose_drafts`, checked and resolved by the function too.
+    source: 'packages/core/src/agent-drafts.ts',
+    target: 'supabase/functions/_shared/agent-drafts.gen.ts',
+    allowedImports: ['zod'],
+    siblings: {
       './agent-target': './agent-target.gen.ts',
       './meal-slot-match': './meal-slot-match.gen.ts',
       './text': './text.gen.ts',
@@ -83,6 +95,7 @@ const copies = [
     allowedImports: ['zod'],
     // Spec 0067: the agent's contract uses other copies; Deno imports them by their file.
     siblings: {
+      './agent-drafts': './agent-drafts.gen.ts',
       './agent-handover': './agent-handover.gen.ts',
       './agent-proposals': './agent-proposals.gen.ts',
       './agent-search': './agent-search.gen.ts',

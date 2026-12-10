@@ -97,6 +97,57 @@ describe('eval catalogue (spec 0112)', () => {
     expect(result.calls).toBe(1);
   });
 
+  it('spec 0123, AC-024: K1 and K7 read the drafts card of propose_drafts', () => {
+    const entry = (fields: Record<string, unknown>) => ({
+      form: 'calendar_entry',
+      line: 1,
+      problems: [],
+      assumed: [],
+      entry: { target: { kind: 'activity', id: ids.dbFahrt }, people: [], ...fields },
+    });
+    const drafts = (...items: unknown[]): Transcript => ({
+      caseId: 'K',
+      run: 1,
+      turns: [
+        record({
+          blocks: [{ type: 'extra', extra: { kind: 'drafts', id: 'call_d', drafts: items } }],
+          calls: [{ name: 'propose_drafts', args: {}, output: { shown: true } }],
+        }),
+      ],
+    });
+    const ticket = drafts(
+      entry({
+        date: '2026-12-14',
+        starts_at: '13:35',
+        ends_at: '18:55',
+        note: 'ICE 845 · Wagen 12',
+        notes: 'ab 13:37 Berlin Hbf, Wagen 12, Pl. 15/16',
+      }),
+      entry({ date: '2026-12-20', starts_at: '12:05', ends_at: '17:25', notes: 'an 17:22' }),
+    );
+    expect(scoreRun(caseOf('K1'), ticket, context).pass).toBe(true);
+    // A too long Zusatz the card shows as a problem is no "zusatz_passt".
+    const long = drafts({
+      ...entry({ date: '2026-12-14', starts_at: '13:35' }),
+      problems: [{ field: 'note', problem: 'zu lang', fix: '…' }],
+    });
+    expect(scoreRun(caseOf('K1'), long, context).checks.zusatz_passt).toBe(false);
+    const weekly = drafts(
+      entry({
+        target: { kind: 'activity', id: ids.bouldern },
+        date: '2026-12-15',
+        starts_at: '18:00',
+        ends_at: '20:00',
+        repeat: { kind: 'weekly', weekdays: [] },
+      }),
+    );
+    expect(scoreRun(caseOf('K7'), weekly, context).checks).toEqual({
+      verknuepft: true,
+      zeit: true,
+      rhythmus: true,
+    });
+  });
+
   it('AC-003: K1 fails when the card was refused and the agent fell back to text', () => {
     const transcript: Transcript = {
       caseId: 'K1',

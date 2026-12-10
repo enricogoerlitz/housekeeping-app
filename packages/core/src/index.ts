@@ -114,6 +114,8 @@ export * from './agent-household-search';
 export * from './search-index';
 export * from './search-index-text';
 export * from './agent-proposals';
+export * from './agent-drafts';
+export * from './agent-draft-seed';
 export * from './agent-rhythm';
 export * from './agent-changes';
 export * from './agent-change-apply';

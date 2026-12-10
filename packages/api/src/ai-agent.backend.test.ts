@@ -55,6 +55,8 @@ describe('sendAgentMessage', () => {
         full: true,
         // Spec 0103, AC-006: the app shows the fields to fix.
         edits: true,
+        // Spec 0123, AC-022: the app shows the drafts card.
+        drafts: true,
       }),
     ]);
     expect((sent[0] as { timeZone: string }).timeZone).toMatch(/\w/);

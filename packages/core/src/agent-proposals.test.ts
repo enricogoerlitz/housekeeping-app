@@ -23,6 +23,7 @@ import {
   slotRefusal,
   targetKinds,
 } from './agent-proposals';
+import { draftsParameters } from './agent-drafts';
 import { proposalStep } from './ai-agent';
 
 const empty = {
@@ -581,7 +582,7 @@ describe('the Tageszeit of a card (spec 0069, REQ-030)', () => {
   });
 
   it('AC-087: the tool descriptions say "exactly as in the context", not "Abendessen"', () => {
-    for (const tool of ['propose_actions', 'fill_week'] as const) {
+    for (const tool of ['propose_drafts', 'fill_week'] as const) {
       const json = JSON.stringify(agentProposalParameters(tool));
       expect(json).not.toContain('Abendessen');
       expect(json).toContain('Tageszeit genau wie im Kontext');
@@ -966,5 +967,36 @@ describe('draft_recipe with an order (spec 0124)', () => {
       used: [],
       notFound: [ID_A, ID_B],
     });
+  });
+});
+
+describe('spec 0123: appointments are drafts', () => {
+  it('AC-007: the model plans no longer with propose_actions; a stored plan line still reads', () => {
+    const raw = args([
+      action({ kind: 'add_to_list', name: 'Milch' }),
+      action({ kind: 'plan', target: 'activity', name: 'DB Fahrt', date: '2026-12-11' }),
+    ]);
+    const live = parseProposalArgs(raw, { id: 'c', deletesAllowed: false, allowPlan: false });
+    expect(live.proposal.actions.map((entry) => entry.kind)).toEqual(['add_to_list']);
+    expect(live.problems).toEqual([
+      {
+        line: 2,
+        name: 'DB Fahrt',
+        field: 'kind',
+        value: 'plan',
+        problem: 'gibt es hier nicht mehr',
+        fix: 'Termine schlägst du mit propose_drafts vor (form calendar_entry).',
+      },
+    ]);
+    const stored = parseProposalArgs(raw, { id: 'c', deletesAllowed: false });
+    expect(stored.proposal.actions.map((entry) => entry.kind)).toEqual(['add_to_list', 'plan']);
+  });
+
+  it('AC-004: propose_drafts carries the generated parameters; propose_actions offers no plan', () => {
+    expect(AGENT_PROPOSAL_TOOLS).toContain('propose_drafts');
+    expect(agentProposalParameters('propose_drafts')).toEqual(draftsParameters());
+    const kinds = JSON.stringify(agentProposalParameters('propose_actions'));
+    expect(kinds).not.toContain('"plan"');
+    expect(kinds).not.toContain('"time"');
   });
 });

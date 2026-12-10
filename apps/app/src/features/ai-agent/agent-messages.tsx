@@ -21,6 +21,7 @@ import { AnswerText } from './agent-answer-text';
 import { AgentEntities } from './agent-entities';
 import { AgentImageCard, AgentImagesRow } from './agent-image-cards';
 import { AgentPlaceCards } from './agent-place-cards';
+import { AgentDraftCard } from './agent-draft-card';
 import { AgentProposalCard } from './agent-proposal-card';
 import { AgentRecipeChangeCard } from './agent-recipe-change-card';
 import { AgentWeekFillCard } from './agent-week-fill-card';
@@ -235,6 +236,8 @@ function AnswerExtra(props: {
           testID={id}
         />
       );
+    case 'drafts':
+      return <AgentDraftCard extra={extra} loaded={props.loaded} testID={id} />;
     case 'recipe_change':
       return <AgentRecipeChangeCard extra={extra} testID={id} />;
     case 'week_fill':

@@ -110,6 +110,7 @@ const CARD_ONLY = new Set([
   'show_suggestions',
   'propose_actions',
   'propose_changes',
+  'propose_drafts',
   'make_image',
   'show_entities',
   'change_recipe',
@@ -130,7 +131,7 @@ const RETRIED = new Set(['show_entities']);
  * say in a sentence what it assumed or left open; replaces "no further model run" of spec 0067,
  * AC-017.
  */
-const FEEDBACK = new Set(['propose_actions', 'propose_changes']);
+const FEEDBACK = new Set(['propose_actions', 'propose_changes', 'propose_drafts']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
@@ -428,7 +429,7 @@ async function truncateFrom(
 
 type Shows = Pick<
   Extract<AgentRequest, { action: 'load' }>,
-  'blocks' | 'surveys' | 'full' | 'edits' | 'handover'
+  'blocks' | 'surveys' | 'full' | 'edits' | 'drafts' | 'handover'
 >;
 
 /** What the app that asks can show. */
@@ -438,6 +439,7 @@ const messageOptions = (shows: Shows) => ({
   stepKey: agentStepKey,
   ...(shows.full ? { full: true } : {}),
   ...(shows.edits ? { edits: true } : {}),
+  ...(shows.drafts ? { drafts: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -867,6 +869,7 @@ async function streamTurn(
     },
     made: { image: false, images: false, draftImage: false },
     slots: base.mealSlots,
+    members: base.members,
     edits: input.edits === true,
     targets: (kinds) => targetRows(client, chat.household_id, kinds),
     accepted: new Set(),

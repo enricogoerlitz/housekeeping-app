@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+import {
+  AgentDraftSchema,
+  DRAFT_LIMITS,
+  DRAFTS_TOOL,
+  legacyDraftActions,
+  linkedDrafts,
+  linkedIdsOfFeedback,
+  parseDrafts,
+} from './agent-drafts';
 import { AgentHandoverSchema, continuedInOf, HandoverTextsSchema } from './agent-handover';
 import {
   AGENT_IMAGE_SUBJECTS,
@@ -29,8 +38,8 @@ import { RecipeDraftReplySchema } from './ai-contract';
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
-// agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-drafts.ts,
+// agent-proposals.ts, agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -362,6 +371,11 @@ const FullSchema = z.literal(true).optional();
  * function leaves them out, because an app from before spec 0103 reads the fields strictly.
  */
 const EditsSchema = z.literal(true).optional();
+/**
+ * Spec 0123, REQ-006: the app shows the drafts card (`propose_drafts`). Without it the function
+ * sends the drafts as plan lines of a collect card, as an app from before spec 0123 knows them.
+ */
+const DraftsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -406,6 +420,7 @@ export const AgentSendRequestSchema = z
     regenerate: z.literal(true).optional(),
     full: FullSchema,
     edits: EditsSchema,
+    drafts: DraftsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -442,6 +457,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     page: z.strictObject({ before: ItemId.optional() }).optional(),
     full: FullSchema,
     edits: EditsSchema,
+    drafts: DraftsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -910,6 +926,16 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
   }),
   /** Spec 0069, REQ-027: questions of the agent; the next message of the person answers them. */
   z.strictObject({ kind: z.literal('survey'), survey: AgentSurveySchema }),
+  /**
+   * Spec 0123, REQ-004: drafts of calendar entries (with the places they create), checked by the
+   * function; the app resolves them against its cache and opens its own dialog with them.
+   */
+  z.strictObject({
+    kind: z.literal('drafts'),
+    id: z.string().min(1).max(200),
+    title: z.string().max(60).optional(),
+    drafts: z.array(AgentDraftSchema).min(1).max(DRAFT_LIMITS.drafts),
+  }),
   /** REQ-011: Google images to pick one from. */
   z.strictObject({
     kind: z.literal('images'),
@@ -927,12 +953,23 @@ const LEGACY_EXTRAS = 10;
 
 /**
  * An extra as the app reads it: from before spec 0069 (`full`) the legacy one, from before spec
- * 0103 (`edits`) without the fields to fix; undefined when nothing of it is left.
+ * 0103 (`edits`) without the fields to fix, from before spec 0123 (`drafts`) drafts as plan lines;
+ * undefined when nothing of it is left.
  */
 export function extraForApp(
   extra: AgentExtra,
-  app: { full?: boolean; edits?: boolean },
+  app: { full?: boolean; edits?: boolean; drafts?: boolean },
 ): AgentExtra | undefined {
+  if (extra.kind === 'drafts' && !app.drafts) {
+    const actions = legacyDraftActions(extra.drafts);
+    if (actions.length === 0) return undefined;
+    const proposal = {
+      id: extra.id,
+      ...(extra.title ? { title: extra.title } : {}),
+      actions,
+    };
+    return extraForApp({ kind: 'proposal', proposal }, app);
+  }
   if (!app.full) return legacyExtra(extra);
   if (app.edits || extra.kind !== 'proposal') return extra;
   const proposal = withoutFieldProblems(extra.proposal);
@@ -1065,6 +1102,20 @@ export function extraOfCall(
   if (name === 'propose_changes') {
     const { proposal } = parseChangeProposal(args, callId);
     return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
+  }
+  if (name === DRAFTS_TOOL) {
+    // Spec 0123: held back or nothing usable (`shown: false`) showed no card then either.
+    const heard = record(jsonOf(output));
+    if (heard?.shown !== true) return undefined;
+    const { title, drafts } = parseDrafts(args);
+    return drafts.length > 0
+      ? {
+          kind: 'drafts',
+          id: callId,
+          ...(title ? { title } : {}),
+          drafts: linkedDrafts(drafts, linkedIdsOfFeedback(heard.drafts)),
+        }
+      : undefined;
   }
   if (name === 'make_image') {
     const image = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.prompt);
@@ -1481,6 +1532,8 @@ export function messagesFromItems(
     full?: boolean;
     /** Spec 0103: see EditsSchema. */
     edits?: boolean;
+    /** Spec 0123: see DraftsSchema. */
+    drafts?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
