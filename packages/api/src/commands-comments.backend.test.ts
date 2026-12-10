@@ -285,6 +285,26 @@ describe('spec 0098 REQ-003: comments at the item', () => {
     expect(fx.server.row(H, 'item_comments', 'c-nadja')?.text).toBe('Lecker');
   });
 
+  it('spec 0109 AC-001: a comment of a member who left is deleted by Enrico, also at the server', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    fx.server.insertRows(H, {
+      item_comments: [
+        { id: 'c-left', household_id: H, recipe_id: 'rec-lasagne', author_id: null, text: 'Alt' },
+      ],
+    });
+    await fx.settle(nadja);
+    expect(comments()).toMatchObject([{ id: 'c-left', authorId: '' }]);
+    expect(() => updateItemComment('c-left', 'Neu')).toThrow(
+      'Nur wer ihn geschrieben hat, kann den Kommentar ändern.',
+    );
+    deleteItemComment('c-left');
+    expect(comments()).toEqual([]);
+    await fx.settle(nadja);
+    expect(fx.server.rows(H, 'item_comments')).toEqual([]);
+    expect(fx.nadjaData(nadja).itemComments).toEqual([]);
+  });
+
   it('the author cannot be forged, a comment has one item and some text', async () => {
     await fx.startEnrico();
     const transport = fx.server.transport(ENRICO);

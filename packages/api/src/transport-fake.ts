@@ -2328,10 +2328,10 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries')
             keepVisitRatings(userId, householdId, tables, op.id);
-          // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete.
-          if (op.table === 'item_comments' && tables.item_comments?.[op.id]?.author_id !== userId) {
-            continue;
-          }
+          // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
+          // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
+          const author = tables.item_comments?.[op.id]?.author_id;
+          if (op.table === 'item_comments' && author !== userId && author !== null) continue;
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }

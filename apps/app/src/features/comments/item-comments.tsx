@@ -12,6 +12,7 @@ import {
 } from '@housekeeping/api';
 import {
   canChangeComment,
+  canDeleteComment,
   checkComment,
   formatStars,
   ITEM_COMMENT_MAX,
@@ -141,7 +142,8 @@ export function RatingWithComments(props: {
 /**
  * "Kommentare" at the bottom of a recipe, restaurant or activity (spec 0098, REQ-003, REQ-004):
  * "Kommentar schreiben", then every comment of the household, its own and those of its visits,
- * newest first. Own comments have ⋯ with "Bearbeiten" and "Löschen" (with a question). Offline
+ * newest first. Own comments have ⋯ with "Bearbeiten" and "Löschen" (with a question), those of a
+ * member who left only "Löschen" (spec 0109). Offline
  * everything reads from the cache; writing is grey with the hint.
  */
 export function ItemComments({
@@ -246,6 +248,12 @@ function CommentRow(props: { line: CommentLine; testID: string }) {
   const online = useOnlineOnly();
   const [editing, setEditing] = useState(false);
   const own = line.comment !== undefined && canChangeComment(line.comment, me.id);
+  // Spec 0109: one of a member who left every member may delete, nobody edit.
+  const deletable = line.comment !== undefined && canDeleteComment(line.comment, me.id);
+  const actions: { value: RowAction; label: string }[] = [
+    ...(own ? [{ value: 'edit' as const, label: 'Bearbeiten' }] : []),
+    ...(deletable ? [{ value: 'delete' as const, label: 'Löschen' }] : []),
+  ];
   const author =
     line.authorId === me.id ? me.name : (membersById[line.authorId]?.name ?? 'Ehemaliges Mitglied');
   const meta = [
@@ -286,18 +294,15 @@ function CommentRow(props: { line: CommentLine; testID: string }) {
         <Text variant="small" color="muted" style={{ flex: 1 }} testID={`${props.testID}-meta`}>
           {meta}
         </Text>
-        {own && !editing ? (
+        {actions.length > 0 && !editing ? (
           <Menu<RowAction>
             trigger="icon"
             icon="ellipsis"
             label="Mehr"
-            accessibilityLabel="Mehr zu deinem Kommentar"
+            accessibilityLabel={own ? 'Mehr zu deinem Kommentar' : 'Mehr zum Kommentar'}
             disabled={online.disabled}
             hint={online.hint}
-            options={[
-              { value: 'edit', label: 'Bearbeiten' },
-              { value: 'delete', label: 'Löschen' },
-            ]}
+            options={actions}
             onChange={onAction}
             testID={`${props.testID}-more`}
           />

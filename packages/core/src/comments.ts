@@ -26,9 +26,18 @@ export function checkComment(input: string, max: number): FieldCheck {
   return { ok: true, value };
 }
 
-/** Only the author changes or deletes a comment (AC-011); nobody one of a member who left. */
+/** Only the author edits a comment (AC-011); nobody one of a member who left (spec 0109, AC-003). */
 export function canChangeComment(comment: Pick<ItemComment, 'authorId'>, memberId: Id): boolean {
   return comment.authorId !== '' && comment.authorId === memberId;
+}
+
+/**
+ * Deleting: the own comment by its author (spec 0098, AC-010, AC-011), one of a member who left by
+ * every current member (spec 0109, AC-001), as item_comments_delete allows.
+ */
+export function canDeleteComment(comment: Pick<ItemComment, 'authorId'>, memberId: Id): boolean {
+  if (memberId === '') return false;
+  return comment.authorId === '' || comment.authorId === memberId;
 }
 
 function dateLabel(date: ISODate, today: ISODate): string {
@@ -92,7 +101,9 @@ export function itemCommentLines(input: {
         authorId: comment.authorId,
         text: comment.text,
         when: commentTimeLabel(comment.createdAt, today, timeZone),
-        edited: Date.parse(comment.updatedAt) > Date.parse(comment.createdAt),
+        // Leaving empties the author and so moves updated_at; that is no edit (spec 0109).
+        edited:
+          comment.authorId !== '' && Date.parse(comment.updatedAt) > Date.parse(comment.createdAt),
         comment,
       },
     });
