@@ -22,7 +22,7 @@ import {
   useTheme,
   type IconName,
 } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -111,6 +111,9 @@ export function NoticeBell() {
 function TargetSheet(props: { target: NotificationTarget; onClose: () => void }) {
   const router = useRouter();
   const chores = useChores();
+  // Spec 0114, REQ-003 (R-04): like the calendar's, the window stays open under a page opened from
+  // it, hidden while that page is on top (spec 0106, REQ-002).
+  const focused = useIsFocused();
   const { target } = props;
   if (target.screen === 'calendar' && target.entryId !== undefined)
     return (
@@ -118,6 +121,7 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
         entryId={target.entryId}
         weekDates={weekDates(target.day)}
         onClose={props.onClose}
+        suspended={!focused}
       />
     );
   const chore =

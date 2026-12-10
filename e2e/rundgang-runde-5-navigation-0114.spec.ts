@@ -92,3 +92,31 @@ test.describe('REQ-001: a deleted recipe does not come back (R-03)', () => {
     }
   });
 });
+
+/** The entry window of the bell's first notice of a recipe entry, on the Übersicht. */
+async function entryFromBell(page: Page): Promise<void> {
+  await open(page, '/');
+  await tid(page, 'notices-bell').click();
+  const notice = page
+    .locator(
+      '[data-testid="notice-prep"], [data-testid="notice-cook"], [data-testid="notice-entryReminder"]',
+    )
+    .first();
+  await expect(notice).toBeVisible();
+  await notice.locator('[data-testid^="notice-open-"]').click();
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+test('REQ-003, AC-004: a page opened from a notice\'s entry window lies over it, back it stands (R-04)', async ({
+  page,
+}) => {
+  await entryFromBell(page);
+  await tid(page, 'entry-open-recipe').click();
+  await expect(tid(page, 'recipe-title')).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(page.locator('[data-testid="entry-sheet"]:visible')).toHaveCount(0);
+  await tid(page, 'back').click();
+  await expect(tid(page, 'today-screen')).toBeVisible();
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
+});
