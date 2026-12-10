@@ -140,7 +140,7 @@ select is((select count(*)::int from public.shopping_items where household_id = 
   'AC-008: the list itself stays as it is');
 select is(public.end_shopping_run(tests.fx('home'), tests.fx('run_e')), false,
   'AC-009: ending it again (sent twice, or by both) is harmless');
-select is(tests.later('milch', 'run_e', true), null, 'AC-010: "ein andermal" for an ended gang does nothing');
+select is(tests.later('milch', 'run_e', true), null, 'AC-017: "ein andermal" for an ended gang does nothing');
 select throws_ok(format('select public.start_shopping_run(%L, %L)', tests.fx('home'), tests.fx('run_b')),
   '23505', 'run_id_taken', 'AC-016: the id of another household''s gang neither joins nor changes it');
 select is((tests.start('home', 'run_next')) ->> 'run_id', tests.fx('run_next')::text,

@@ -1,5 +1,6 @@
 import {
   ACTIVE,
+  endShoppingRuns,
   expect,
   freshSeed,
   goOffline,
@@ -136,6 +137,8 @@ test('AC-036 / AC-038: one area picker; "Liegt woanders …" moves an item', asy
 test('AC-042 / AC-044: the Einkaufsgang counts only this trip and survives a reload', async ({
   page,
 }) => {
+  // Spec 0108: the household's Einkaufsgang outlives earlier tests; this one starts fresh.
+  await endShoppingRuns();
   await open(page, '/liste');
   await tid(page, 'start-shopping').click();
   await expect(tid(page, 'shopping-progress')).toHaveText(/^0\/\d+$/);

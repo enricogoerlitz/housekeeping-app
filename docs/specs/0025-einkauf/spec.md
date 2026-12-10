@@ -381,7 +381,8 @@ Alle nach Enricos Regel „Empfehlung nehmen“ (Claude, 22.11.2026).
     API-Rollen übernimmt.
 19. Beim Bau: Der Einkaufsgang liegt im Sitzungsspeicher des Tabs (nur Posten-Kennungen); Neuladen
     behält ihn, Verlassen von „Einkaufen“ löscht ihn. „Fertig“ räumt alle erledigten Posten ab,
-    sobald es welche gibt.
+    sobald es welche gibt. **Ersetzt durch Spec 0108:** Der Einkaufsgang gehört dem Haushalt, liegt
+    in `shopping_runs` und endet nur mit „Fertig“.
 20. Beim Bau: `create_store` ohne Vorlage legt die Bereiche in ihrer Reihenfolge an, nichts
     ausgeblendet (wie bisher, Spec 0007 AC-043); „Ohne Bereich“ im Wähler ist auch offline
     wählbar (Laden-Aktion).

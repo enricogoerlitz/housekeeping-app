@@ -583,12 +583,16 @@ mit „Fertig“ (Spec 0005, D5).
 
 ### Einkaufsgang
 
-Ein Einkauf im Laden von „Einkaufen“ öffnen bis „Fertig“ oder Verlassen. Er übersteht ein
-Neuladen. Fortschritt („3/15“) und „Im Wagen“ zählen nur, was beim Start offen war oder unterwegs
-dazukam; Erledigtes vom letzten Mal zählt nicht (Spec 0025, REQ-013). Was „ein andermal“ ist,
-bleibt für ihn aus den Bereichen und auf der Einkaufsliste (Spec 0102; im Code `laterIds`).
+Der Einkauf eines Haushalts im Laden, gemeinsam für alle Mitglieder: Wer „Einkaufen“ öffnet,
+tritt dem laufenden bei oder startet einen. Verlassen, Neuladen und Gerätewechsel beenden ihn nicht;
+er endet nur mit „Fertig“, für alle (Spec 0108). Höchstens einer je Haushalt. Fortschritt („3/15“)
+und „Im Wagen“ zählen nur, was offen ist oder seit seinem Beginn abgehakt wurde; Erledigtes vom
+letzten Mal zählt nicht (Spec 0025, REQ-013). Was „ein andermal“ ist, bleibt für ihn aus den
+Bereichen und auf der Einkaufsliste und endet mit ihm (Spec 0102, 0108).
 
-- **Im Code:** `ShoppingRun` (nicht `ShoppingTrip`: `trip` heißt nur die Reise)
+- **Im Code:** `ShoppingRun` (Tabelle `shopping_runs`, Beginn `created_at`); „ein andermal“ ist
+  `ShoppingItem.laterRunId` (`shopping_items.later_run_id`). Nicht `ShoppingTrip`: `trip` heißt nur
+  die Reise
 - **Nicht verwenden:** Trip, Tour, Einkaufstour, Einkaufsreise
 - **Abgrenzung:** Eine _Reise_ ist ein Zeitraum, in dem Personen unterwegs sind.
 

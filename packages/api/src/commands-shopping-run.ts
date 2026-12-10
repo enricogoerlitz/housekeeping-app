@@ -41,5 +41,9 @@ export function bringBackItem(itemId: Id): void {
 export function endShoppingRun(): void {
   const running = currentShoppingRun(getData().shoppingRuns);
   if (!running) return;
-  queueStoreAction({ kind: 'endRun', householdId: getState().activeHouseholdId, runId: running.id });
+  queueStoreAction({
+    kind: 'endRun',
+    householdId: getState().activeHouseholdId,
+    runId: running.id,
+  });
 }

@@ -395,8 +395,9 @@ export async function switchHousehold(page: Page, householdId: string): Promise<
 export async function openInHousehold(
   page: Page,
   household: { id: string; name: string },
+  who: Account = 'enrico',
 ): Promise<void> {
-  await login(page);
+  if (signedIn.get(page) !== who) await login(page, who);
   const active = page.locator(`:text-is("${household.name}")${ACTIVE}`).first();
   await expect(async () => {
     await page.goto(`/?haushalt=${household.id}`);
@@ -405,6 +406,21 @@ export async function openInHousehold(
     await page.goto('/');
     await expect(active).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 40_000 });
+}
+
+/**
+ * Spec 0108: ends the household's Einkaufsgang at the server, so a test starts a fresh one (it
+ * outlives leaving "Einkaufen" and would carry checks of an earlier test).
+ */
+export async function endShoppingRuns(householdId: string = seedIds['hh-demo']): Promise<void> {
+  const token = await accessToken('enrico');
+  const response = await supabaseFetch(
+    `/rest/v1/shopping_runs?select=id&household_id=eq.${householdId}`,
+    { token },
+  );
+  for (const run of (await response.json()) as { id: string }[]) {
+    await rpc(token, 'end_shopping_run', { p_household_id: householdId, p_run_id: run.id });
+  }
 }
 
 /** Deletes a household `createTestHousehold` made, its photos first. */
