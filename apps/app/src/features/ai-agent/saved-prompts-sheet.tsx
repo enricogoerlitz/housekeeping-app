@@ -20,6 +20,7 @@ import {
   ChipBar,
   CreateButton,
   EmptyState,
+  focusAfterChange,
   List,
   ListRow,
   Menu,
@@ -30,8 +31,8 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -89,6 +90,14 @@ export function SavedPromptsSheet(props: {
     props.start.kind === 'list' ? { kind: 'list' } : formStep(undefined, props.start.text, false),
   );
   const [filter, setFilter] = useState('all');
+  // Spec 0117, REQ-003: the form of a step takes the cursor within the tap ("Neuer Prompt",
+  // "Bearbeiten"); the window is open already, its `autoFocus` came too late for iOS.
+  const titleInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const toForm = (next: FormStep) =>
+    focusAfterChange(
+      () => setStep(next),
+      () => titleInput.current,
+    );
   const nameOf = (memberId: string) => membersById[memberId]?.name ?? '';
 
   if (step.kind === 'form') {
@@ -151,6 +160,7 @@ export function SavedPromptsSheet(props: {
             placeholder="z. B. Wochenplan vegetarisch"
             error={form.errors.title}
             autoFocus
+            inputRef={titleInput}
             returnKeyType="next"
             testID="agent-prompt-form-title"
           />
@@ -175,7 +185,7 @@ export function SavedPromptsSheet(props: {
     );
   }
 
-  const openNew = () => setStep(formStep(undefined, '', true));
+  const openNew = () => toForm(formStep(undefined, '', true));
   const filters = savedPromptFilters(
     members.map((member) => member.id),
     me,
@@ -314,7 +324,7 @@ export function SavedPromptsSheet(props: {
                       ]}
                       onChange={(action) =>
                         action === 'edit'
-                          ? setStep(formStep(prompt, prompt.prompt, true))
+                          ? toForm(formStep(prompt, prompt.prompt, true))
                           : remove(prompt)
                       }
                       testID={`agent-prompt-${prompt.id}-more`}

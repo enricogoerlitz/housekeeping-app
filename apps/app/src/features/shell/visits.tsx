@@ -41,7 +41,7 @@ import { useState, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { daysAgoLabel } from '@/features/activities/labels';
-import { CommentField } from '@/features/comments/comment-field';
+import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 
 import { undoAction, useOnlineOnly } from './offline';
 
@@ -203,6 +203,7 @@ export function VisitStars(props: {
   const members = useMembers();
   const online = useOnlineOnly();
   const [commenting, setCommenting] = useState(false);
+  const { input: commentInput, openComment } = useOpenComment(() => setCommenting(true));
   const counted = Object.fromEntries(countedVisitRatings(entry, props.today));
   const rows = memberRatingRows(counted, members, me.id).filter((row) =>
     row.editable ? canRateVisit(entry, me.id, props.today) : row.stars !== undefined,
@@ -269,7 +270,7 @@ export function VisitStars(props: {
                 size="sm"
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => setCommenting(true)}
+                onPress={openComment}
                 testID={`${testID}-comment`}
               />
             ) : null}
@@ -298,6 +299,7 @@ export function VisitStars(props: {
           }}
           onCancel={putAway}
           onChangeText={props.onCommentDraft}
+          inputRef={commentInput}
           testID={`${testID}-comment-field`}
         />
       ) : null}

@@ -258,8 +258,8 @@ export function Sheet(props: SheetProps) {
   // and the part below the field stood empty until the keyboard covered it.
   const [restingHeight, setRestingHeight] = useState<number>();
   const keyboardRoom = keyboard.visibleHeight - (insets.top + TOP_GAP_TYPING);
-  const tallForExpected =
-    keyboard.expected === true && restingHeight !== undefined && restingHeight > keyboardRoom;
+  const tall = restingHeight !== undefined && restingHeight > keyboardRoom;
+  const tallForExpected = keyboard.expected === true && tall;
   const typing = isPhone && keyboard.open && !tallForExpected;
   const fixedFrame = sheetFrame(
     props.size,
@@ -875,7 +875,7 @@ export function Sheet(props: SheetProps) {
                   },
                   // Only while the keyboard is there (spec 0044); as it goes the window's top edge
                   // glides by frames instead (followPlace, spec 0090, U-30).
-                  typing && !reduced ? KEYBOARD_GLIDE : null,
+                  typing && !reduced ? keyboardGlide('padding-bottom', tall) : null,
                 ]}
               >
                 <Animated.View
@@ -939,7 +939,7 @@ export function Sheet(props: SheetProps) {
                           boxShadow: upwardShadow(c.shadowRaised),
                         }
                       : null,
-                    typing && !reduced ? HEIGHT_GLIDE : null,
+                    typing && !reduced ? keyboardGlide('max-height, height', tall) : null,
                     sheetStyle,
                   ]}
                 >
@@ -1257,34 +1257,26 @@ const NO_PAN = (Platform.OS === 'web' ? { touchAction: 'none' } : null) as ViewS
 
 /**
  * On the web: a phone window glides onto the keyboard as it comes and down as it goes, instead
- * of jumping there (spec 0044, REQ-002); the same easing as the window's own slide.
+ * of jumping there (spec 0044, REQ-002); the same easing as the window's own slide. Its height
+ * (`max-height, height`) glides the same way, so its top edge stays put while the keyboard grows
+ * or shrinks (the suggestion bar coming as a field takes over from the hidden one). Before, the
+ * height changed at once and only the place glided: the window dropped by the difference, the page
+ * flashed through above it, and it slid back up (iPhone click-through 27.11., B-02).
+ *
+ * A window taller than the room above the keyboard waits for WebKit to report it (spec 0091,
+ * REQ-015), which comes when the keyboard is almost up: with the slide's quick start it covered
+ * most of the way in two frames and was seen as a jump (spec 0117, V-15). It glides evenly.
  */
-const KEYBOARD_GLIDE = (
-  Platform.OS === 'web'
-    ? {
-        transitionProperty: 'padding-bottom',
-        transitionDuration: `${OPEN_MS}ms`,
-        transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
-      }
-    : null
-) as ViewStyle | null;
-
-/**
- * On the web: the window's height glides along with its place on the keyboard, the same way, so
- * its top edge stays put while the keyboard grows or shrinks (the suggestion bar coming as a field
- * takes over from the hidden one). Before, the height changed at once and only the place glided:
- * the window dropped by the difference, the page flashed through above it, and it slid back up
- * (iPhone click-through 27.11., B-02).
- */
-const HEIGHT_GLIDE = (
-  Platform.OS === 'web'
-    ? {
-        transitionProperty: 'max-height, height',
-        transitionDuration: `${OPEN_MS}ms`,
-        transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
-      }
-    : null
-) as ViewStyle | null;
+function keyboardGlide(property: string, tall: boolean): ViewStyle | null {
+  if (Platform.OS !== 'web') return null;
+  return {
+    transitionProperty: property,
+    transitionDuration: `${OPEN_MS}ms`,
+    transitionTimingFunction: tall ? CATCH_UP_CSS : 'cubic-bezier(0.23, 1, 0.32, 1)',
+  } as ViewStyle;
+}
+/** Even, like the content rising with the tap (`RISE` in keyboard.web.ts). */
+const CATCH_UP_CSS = 'cubic-bezier(0.25, 0.1, 0.25, 1)';
 
 /** On the web: a scrolling panel keeps its scroll to itself (spec 0019, REQ-009). */
 const OVERSCROLL_CONTAIN = { overscrollBehavior: 'contain' } as object;

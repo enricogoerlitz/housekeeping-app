@@ -13,7 +13,7 @@ import { Button, Icon, IconButton, Row, Stack, Stars, Text, toast } from '@house
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { CommentField } from '@/features/comments/comment-field';
+import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 import { errorMessage } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
@@ -30,6 +30,7 @@ export function TripRatings(props: { trip: Trip }) {
   const today = useToday();
   const online = useOnlineOnly();
   const [commenting, setCommenting] = useState(false);
+  const { input: commentInput, openComment } = useOpenComment(() => setCommenting(true));
   if (trip.draft) return null;
   const people = members.filter((member) =>
     trip.members.some((person) => person.memberId === member.id),
@@ -113,7 +114,7 @@ export function TripRatings(props: { trip: Trip }) {
                   size="sm"
                   disabled={online.disabled}
                   hint={online.hint}
-                  onPress={() => setCommenting(true)}
+                  onPress={openComment}
                   testID="trip-rating-comment"
                 />
               ) : null}
@@ -129,6 +130,7 @@ export function TripRatings(props: { trip: Trip }) {
                   setCommenting(false);
                 }}
                 onCancel={() => setCommenting(false)}
+                inputRef={commentInput}
                 testID="trip-rating-comment-field"
               />
             ) : comment ? (

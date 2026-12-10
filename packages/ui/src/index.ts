@@ -72,7 +72,7 @@ export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
 export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
-export { focusAfterChange, openKeyboardNow } from './keyboard-proxy';
+export { focusAfterChange, focusOnArrival, openKeyboardNow } from './keyboard-proxy';
 export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';
 export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';

@@ -188,3 +188,17 @@ export function focusAfterChange(
   }
   if (!handOverKeyboard(input)) focusQuietly(input);
 }
+
+/**
+ * A page whose field takes the cursor as it opens (spec 0117, REQ-012: a new chat of the agent).
+ * Opened by a tap that called `openKeyboardNow`, the field takes over its keyboard. On iPhone and
+ * iPad without such a tap (an address typed, the browser's way back) it stays without the cursor:
+ * iOS opens the keyboard only for a focus within a tap, and a field with a cursor but no keyboard
+ * lets Safari push the whole page up when it is tapped. Elsewhere it takes the cursor.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function focusOnArrival(input: unknown): void {
+  if (typeof document === 'undefined' || handOverKeyboard(input)) return;
+  if (!isAppleTouchBrowser(navigator)) focusQuietly(input);
+}

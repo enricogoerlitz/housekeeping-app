@@ -523,6 +523,45 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(layer()).toBe('380px');
   });
 
+  it("spec 0117, AC-007 (V-15): a tall window glides onto the reported keyboard evenly, not with the tap's quick start", () => {
+    setWindow(390, 844);
+    const tall = (height: number) => {
+      const panel = screen.getByTestId('sheet') as HTMLElement & {
+        __reactLayoutHandler?: (event: {
+          nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+        }) => void;
+      };
+      act(() => {
+        panel.__reactLayoutHandler?.({
+          nativeEvent: { layout: { x: 0, y: 844 - height, width: 390, height } },
+        });
+      });
+    };
+    const view = openSheet();
+    tall(700);
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    report(464);
+    const layerStyle = screen.getByTestId('sheet-layer').style;
+    const panel = screen.getByTestId('sheet').style;
+    // WebKit reports the keyboard when it is almost up: a curve that does most of the way in the
+    // first two frames was seen as a jump of 58–165 pt.
+    expect(layerStyle.transitionTimingFunction).toBe('cubic-bezier(0.25, 0.1, 0.25, 1)');
+    expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(2000));
+    view.unmount();
+
+    // A small window rides up with the tap, the keyboard just starting: as before.
+    openSheet();
+    tall(200);
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(screen.getByTestId('sheet-layer').style.transitionTimingFunction).toBe(
+      'cubic-bezier(0.23, 1, 0.32, 1)',
+    );
+  });
+
   it('spec 0091, AC-028 (N-16): a small window rides up with the tap already', () => {
     setWindow(390, 844);
     openSheet();
