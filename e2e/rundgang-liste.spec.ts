@@ -346,9 +346,9 @@ test('AC-035 / AC-036 (0006): "Liste leeren …" asks first; "Abbrechen" keeps i
   await tid(page, 'list-more').click();
   await tid(page, 'list-more-clear-list').click();
   await expect(tid(page, 'clear-list-sheet')).toContainText('Einkaufsliste leeren?');
-  // Spec 0025, AC-019: open and checked items named apart.
+  // Spec 0025, AC-019: open and checked items named apart (after AC-010 one checked is left).
   await expect(tid(page, 'clear-list-text')).toHaveText(
-    /^\d+ offene und \d+ erledigte Posten werden entfernt, auch die aus dem Kalender\.$/,
+    /^\d+ offene und (1 erledigter|\d+ erledigte) Posten werden entfernt, auch die aus dem Kalender\.$/,
   );
   const total = ((await tid(page, 'clear-list-text').innerText()).match(/\d+/g) ?? [])
     .map(Number)
