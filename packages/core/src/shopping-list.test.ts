@@ -376,6 +376,22 @@ describe('activeShopper', () => {
     };
     expect(activeShopper([onList, open('brot')], members, enrico.id, NOW)).toBeUndefined();
   });
+
+  it('spec 0108 AC-018: with the Einkaufsgang it counts like the progress beside it: "1 von 2"', () => {
+    const run = { id: 'run-1', startedAt: '2026-11-20T17:30:00.000Z' };
+    const items = [
+      checkedBy('milch', nadja.id, '2026-11-20T17:59:30.000Z'),
+      // Bought last time: not in this Einkaufsgang.
+      checkedBy('butter', vera.id, '2026-11-20T09:00:00.000Z'),
+      { ...open('brot'), laterRunId: run.id },
+      open('eier'),
+    ];
+    expect(activeShopper(items, members, enrico.id, NOW, run)).toMatchObject({
+      done: 1,
+      total: 2,
+      label: 'Nadja kauft gerade ein · 1 von 2',
+    });
+  });
 });
 
 describe('resolveShoppingStore', () => {

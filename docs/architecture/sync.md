@@ -619,6 +619,21 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
   zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).
 
+## Nachtrag Spec 0108 — Gemeinsamer Einkaufsgang
+
+- `shopping_runs` ist eine Haushaltstabelle (`ID_TABLES`, höchstens eine Zeile je Haushalt) mit
+  Löschspur, nur lesbar; geschrieben nur über `start_shopping_run` und `end_shopping_run`
+  (`RPC_ONLY`). `shopping_items.later_run_id` setzt nur `set_shopping_item_later` (`NEVER_SENT`).
+  Im Gerät `HouseholdData.shoppingRuns` (`useShoppingRun`), Beginn = `created_at`.
+- Alle drei gehen über die Laden-Warteschlange (`startRun`, `endRun`, `later`; ADR-0008, Nachtrag
+  2026-12-10), also auch offline. Ein offline gestarteter Einkaufsgang trägt die Kennung des Geräts;
+  hat der Server schon einen, antwortet er mit dessen Kennung, und die wartenden Einträge werden
+  umgeschrieben (`remapQueue`).
+- Beenden löscht die Zeile (Löschspur); `on delete set null` leert die Marken und setzt `updated_at`
+  der Posten, sodass alle Geräte es im Abgleich bekommen.
+- Cache-Form: neue Tabelle und neue Spalte, ältere Geräte legen ganze Zeilen ab; kein neuer
+  `CACHE_VERSION`.
+
 ## Nachtrag Spec 0101 — Gespeicherte Prompts
 
 - `saved_prompts` ist eine normale Haushaltstabelle (`ID_TABLES`) mit Löschspur und wird über `apply_changes`

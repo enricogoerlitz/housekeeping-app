@@ -37,6 +37,8 @@ import {
   MergeAreasResultSchema,
   NotAvailableResultSchema,
   PackResultSchema,
+  LaterResultSchema,
+  StartRunResultSchema,
   RawPullResultSchema,
   RemovedRecipeVideoSchema,
   RestoredRecipeSchema,
@@ -348,6 +350,19 @@ export function createSupabaseTransport(
       parsed(PackResultSchema, 'set_packing_items_packed', {
         p_household_id: householdId,
         p_changes: changes,
+      }),
+    startShoppingRun: (householdId, runId) =>
+      parsed(StartRunResultSchema, 'start_shopping_run', {
+        p_household_id: householdId,
+        p_run_id: runId,
+      }),
+    endShoppingRun: (householdId, runId) =>
+      parsed(z.boolean(), 'end_shopping_run', { p_household_id: householdId, p_run_id: runId }),
+    setItemLater: (itemId, runId, later) =>
+      parsed(LaterResultSchema, 'set_shopping_item_later', {
+        p_item_id: itemId,
+        p_run_id: runId,
+        p_later: later,
       }),
     addShoppingContributions: (householdId, entries) =>
       parsed(AddResultSchema, 'add_shopping_contributions', {

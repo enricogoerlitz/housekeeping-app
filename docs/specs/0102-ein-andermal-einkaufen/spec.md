@@ -5,6 +5,12 @@ datum: 2026-12-07
 
 # 0102 — Ein andermal einkaufen
 
+> **Teilweise ersetzt durch Spec 0108 (10.12.2026):** „Ein andermal“ gilt jetzt für den gemeinsamen
+> Einkaufsgang des Haushalts, ist in der Datenbank gespeichert und bei allen Mitgliedern sichtbar; es
+> endet nur mit „Fertig“. Damit gelten nicht mehr: das Nicht-Ziel „mit anderen teilen“, AC-003
+> (zweiter Teil: Nadja sieht „Milch“ weiter), AC-008 (Verlassen beendet), Entscheidung 1 und 2 und
+> der Abschnitt „Daten“.
+
 **Quelle:** Enrico, 07.12.2026 („In der Einkaufsansicht → bei den drei Punkten: ‚Ein andermal
 einkaufen‘ – wird nur aus der aktuellen Einkaufssicht genommen, aber nicht von der Liste; also lokal
 lösen, ohne DB würde ich sagen.“). **Kritischer Pfad:** nein (nur auf dem Gerät, keine Daten in der

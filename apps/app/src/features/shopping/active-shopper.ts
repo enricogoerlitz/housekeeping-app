@@ -1,4 +1,9 @@
-import { useCurrentMemberId, useMembers, useShoppingItems } from '@housekeeping/api';
+import {
+  useCurrentMemberId,
+  useMembers,
+  useShoppingItems,
+  useShoppingRun,
+} from '@housekeeping/api';
 import { activeShopper, type ActiveShopper } from '@housekeeping/core';
 import { useEffect, useState } from 'react';
 
@@ -15,11 +20,15 @@ function useNow(): string {
   return now;
 }
 
-/** "Nadja kauft gerade ein · 7 von 14" (Offene Frage 1 A): another member checked recently. */
+/**
+ * "Nadja kauft gerade ein · 7 von 14" (Offene Frage 1 A): another member checked recently. It
+ * counts the running Einkaufsgang like the progress in "Einkaufen" (spec 0108, AC-018).
+ */
 export function useActiveShopper(): ActiveShopper | undefined {
   const items = useShoppingItems();
   const members = useMembers();
   const me = useCurrentMemberId();
+  const run = useShoppingRun();
   const now = useNow();
-  return activeShopper(items, members, me, now);
+  return activeShopper(items, members, me, now, run);
 }

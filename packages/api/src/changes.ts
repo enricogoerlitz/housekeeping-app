@@ -43,6 +43,8 @@ const TABLE_ORDER = [
   'item_comments',
   // Spec 0060: a Dauerposten after its article.
   'recurring_items',
+  // Spec 0108: the Einkaufsgang before the items that point to it.
+  'shopping_runs',
   'shopping_items',
   'shopping_contributions',
   'chores',
@@ -68,6 +70,8 @@ const RPC_ONLY = new Set([
   'household_members',
   // Spec 0066: only ai-agent writes them (create_ai_chat, record_ai_chat_turn, delete_ai_chat).
   'ai_chats',
+  // Spec 0108: start_shopping_run, end_shopping_run.
+  'shopping_runs',
 ]);
 const NEVER_SENT = new Set<string>(NEVER_SENT_COLUMNS);
 

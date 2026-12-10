@@ -73,6 +73,10 @@ insert into lint_private_functions_for_authenticated values
   ('private.media_household_id(text)'), -- used by the storage.objects policies (spec 0004)
   ('private.video_household_id(text)'), -- the same for household-videos (spec 0043)
   ('private.set_feedback_vote(uuid,boolean)'),
+  -- Spec 0108: the shared Einkaufsgang, each checks the membership.
+  ('private.start_shopping_run(uuid,uuid)'),
+  ('private.end_shopping_run(uuid,uuid)'),
+  ('private.set_shopping_item_later(uuid,uuid,boolean)'),
   ('private.set_shopping_item_checked(uuid,boolean,integer,boolean)'),
   ('private.set_shopping_item_not_available(uuid,boolean)'),
   ('private.add_shopping_contributions(uuid,jsonb)'),

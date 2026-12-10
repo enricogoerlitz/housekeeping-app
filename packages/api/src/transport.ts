@@ -248,6 +248,19 @@ export const PackResultSchema = z.array(
 );
 export type PackResult = z.infer<typeof PackResultSchema>;
 
+/**
+ * start_shopping_run (spec 0108): the running Einkaufsgang of the household, the caller's or the
+ * one it joined.
+ */
+export const StartRunResultSchema = z.object({ run_id: z.string(), started_at: z.string() });
+export type StartRunResult = z.infer<typeof StartRunResultSchema>;
+
+/** set_shopping_item_later (spec 0108): the item's mark; null when the item or gang is gone. */
+export const LaterResultSchema = z
+  .object({ item_id: z.string(), later_run_id: z.string().nullable() })
+  .nullable();
+export type LaterResult = z.infer<typeof LaterResultSchema>;
+
 /** already_done (spec 0011, AC-031): who booked the chore that day, and when. */
 export const AlreadyDoneDetailSchema = z.object({ done_by: z.string(), done_at: z.string() });
 
@@ -434,6 +447,15 @@ export interface Transport {
    * pack_seq, ADR-0013); 1–200 changes. `not_member` for a foreign household.
    */
   setPackingItemsPacked(householdId: string, changes: readonly PackChange[]): Promise<PackResult>;
+  /**
+   * Spec 0108: opening "Einkaufen" starts the household's Einkaufsgang with the client id or joins
+   * the running one; `not_member` for a foreign household, `run_id_taken` for a foreign id.
+   */
+  startShoppingRun(householdId: string, runId: string): Promise<StartRunResult>;
+  /** "Fertig" (spec 0108): ends this gang; false when it had ended already. */
+  endShoppingRun(householdId: string, runId: string): Promise<boolean>;
+  /** "Ein andermal" (later) or back for one item in one gang (spec 0108). */
+  setItemLater(itemId: string, runId: string, later: boolean): Promise<LaterResult>;
   clearCheckedItems(householdId: string): Promise<ClearedItems>;
   /** "Liste leeren": every item, open and checked, returned for the undo. */
   clearShoppingList(householdId: string): Promise<ClearedItems>;
@@ -719,6 +741,9 @@ export function switchable(inner: Transport): SwitchableTransport {
     addShoppingContributions: guard(inner.addShoppingContributions.bind(inner)),
     assignArticleArea: guard(inner.assignArticleArea.bind(inner)),
     setPackingItemsPacked: guard(inner.setPackingItemsPacked.bind(inner)),
+    startShoppingRun: guard(inner.startShoppingRun.bind(inner)),
+    endShoppingRun: guard(inner.endShoppingRun.bind(inner)),
+    setItemLater: guard(inner.setItemLater.bind(inner)),
     clearCheckedItems: guard(inner.clearCheckedItems.bind(inner)),
     clearShoppingList: guard(inner.clearShoppingList.bind(inner)),
     adjustItemCount: guard(inner.adjustItemCount.bind(inner)),

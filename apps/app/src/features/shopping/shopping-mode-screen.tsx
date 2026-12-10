@@ -54,7 +54,7 @@ import { undoAction } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
-import { useShoppingRun } from './shopping-run';
+import { useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
 
@@ -210,7 +210,8 @@ export function ShoppingModeScreen() {
   const { isWide } = useBreakpoint();
   // The screen stays on while shopping, the normal lock time returns on leaving (spec 0034,
   // REQ-010).
-  useWakeLock(useIsFocused());
+  const focused = useIsFocused();
+  useWakeLock(focused);
   // Above the home bar with its gap (spec 0029, REQ-002).
   const bottomEdge = useBottomInset();
   // Without the tab bar the toast stands above the input bar (spec 0019, AC-024).
@@ -237,8 +238,9 @@ export function ShoppingModeScreen() {
       `${articlesById[item.articleId]?.name ?? 'Posten'} ${checked ? 'abgehakt' : 'wieder offen'}`,
   });
 
-  // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013).
-  const { run, postpone, bringBack } = useShoppingRun(items);
+  // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013); it is the
+  // household's, shared by every member and kept until "Fertig" (spec 0108).
+  const { run, postpone, bringBack, finish: endRun } = useJoinedShoppingRun(focused);
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
   // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
@@ -263,9 +265,10 @@ export function ShoppingModeScreen() {
 
   // "Fertig" (AC-043): online every checked item leaves the list, also older ones, with
   // "Rückgängig"; the hint counts this Einkaufsgang. Offline it only leaves "Einkaufen" and the
-  // tidying waits for the network.
+  // tidying waits for the network. The Einkaufsgang ends in both cases (spec 0108, REQ-002).
   const finish = () => {
     const summary = finishSummary(run, items);
+    endRun();
     const anyChecked = items.some((item) => item.checked);
     if (anyChecked && offline) {
       toast.show({ message: FINISH_OFFLINE_HINT });
