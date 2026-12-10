@@ -39,6 +39,8 @@ export const NEVER_SENT_COLUMNS = [
   'postponed_from',
   'postponed_by',
   'postponed_at',
+  // Spec 0108: "ein andermal" goes only through set_shopping_item_later.
+  'later_run_id',
 ] as const;
 
 const NEVER_SENT = new Set<string>(NEVER_SENT_COLUMNS);

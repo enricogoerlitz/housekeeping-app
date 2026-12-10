@@ -597,3 +597,133 @@ describe('unsentChangeCount and signOutWarning: sign-out with unsent changes (sp
     expect(signOutWarning(0)).toBeUndefined();
   });
 });
+
+// Spec 0108: the Einkaufsgang of the household in the store queue (ADR-0008, Nachtrag 2026-12-10):
+// start it (client id, the server joins a running one), "ein andermal" and back, end it with
+// "Fertig". All offline, all merged like the other store actions.
+describe('Einkaufsgang in the store queue (spec 0108)', () => {
+  const startRun = (runId: string, householdId = 'h1'): StoreQueueEntry => ({
+    kind: 'startRun',
+    householdId,
+    runId,
+    startedAt: '2026-12-10T09:00:00.000Z',
+  });
+  const endRun = (runId: string): StoreQueueEntry => ({ kind: 'endRun', householdId: 'h1', runId });
+  const later = (itemId: string, value: boolean, runId = 'run-a'): StoreQueueEntry => ({
+    kind: 'later',
+    itemId,
+    runId,
+    later: value,
+  });
+  const running = (runId = 'run-a'): TableRows => ({
+    ...base(),
+    shopping_runs: {
+      [runId]: { id: runId, household_id: 'h1', created_at: '2026-12-10T08:00:00.000Z' },
+    },
+  });
+  const mark = (tables: TableRows, id: string) => item(tables, id)?.later_run_id ?? null;
+
+  it('AC-001: starting shows the gang at once with the client id', () => {
+    const after = queueEffect(startRun('run-a'), base(), 'h1');
+    expect(after.shopping_runs?.['run-a']).toMatchObject({
+      id: 'run-a',
+      household_id: 'h1',
+      created_at: '2026-12-10T09:00:00.000Z',
+    });
+  });
+
+  it('AC-002: a gang that runs already is joined, not doubled; another household is untouched', () => {
+    const tables = running('run-x');
+    expect(queueEffect(startRun('run-a'), tables, 'h1')).toBe(tables);
+    expect(queueEffect(startRun('run-a', 'h2'), base(), 'h1')).toEqual(base());
+  });
+
+  it('AC-011: "ein andermal" marks the item for this gang; back clears it', () => {
+    const marked = queueEffect(later('i1', true), running(), 'h1');
+    expect(mark(marked, 'i1')).toBe('run-a');
+    expect(mark(queueEffect(later('i1', false), marked, 'h1'), 'i1')).toBeNull();
+  });
+
+  it('AC-017: without the gang or the item nothing changes; back for another gang keeps the mark', () => {
+    expect(queueEffect(later('i1', true), base(), 'h1')).toEqual(base());
+    expect(queueEffect(later('gone', true), running(), 'h1')).toEqual(running());
+    const marked = queueEffect(later('i1', true), running(), 'h1');
+    expect(mark(queueEffect(later('i1', false, 'run-old'), marked, 'h1'), 'i1')).toBe('run-a');
+  });
+
+  it('AC-009: "Fertig" ends the gang and its marks, not those of another gang', () => {
+    let tables = queueEffect(later('i1', true), running(), 'h1');
+    tables = {
+      ...tables,
+      shopping_items: {
+        ...tables.shopping_items,
+        i3: shoppingItem('i3', 'bread', { later_run_id: 'run-old' }),
+      },
+    };
+    const after = queueEffect(endRun('run-a'), tables, 'h1');
+    expect(after.shopping_runs?.['run-a']).toBeUndefined();
+    expect(mark(after, 'i1')).toBeNull();
+    expect(mark(after, 'i3')).toBe('run-old');
+    expect(queueEffect(endRun('run-gone'), running(), 'h1')).toEqual(running());
+  });
+
+  it('AC-003: a gang started offline takes the marks queued behind it', () => {
+    const queue = [startRun('run-a'), later('i1', true), check('i2', false, 3)];
+    const after = applyQueue(base(), queue, 'h1');
+    expect(after.shopping_runs?.['run-a']).toBeDefined();
+    expect(mark(after, 'i1')).toBe('run-a');
+  });
+
+  it('AC-012: "ein andermal" and "Rückgängig" offline cancel out; nothing is sent', () => {
+    const tables = running();
+    const queued = enqueue([], later('i1', true), item(tables, 'i1'));
+    expect(queued).toEqual([later('i1', true)]);
+    expect(enqueue(queued, later('i1', false), item(tables, 'i1'))).toEqual([]);
+    const marked = { ...shoppingItem('i1', 'milk'), later_run_id: 'run-a' };
+    expect(enqueue([], later('i1', true), marked)).toEqual([]);
+  });
+
+  it('AC-013: "Milch" and "Butter" both wait; the same item for two gangs never merges', () => {
+    const queue = [later('i1', true), later('i2', true)].reduce<StoreQueueEntry[]>(
+      (acc, entry) => enqueue(acc, entry, undefined),
+      [],
+    );
+    expect(queue).toHaveLength(2);
+    expect(enqueue([later('i1', true, 'run-a')], later('i1', false, 'run-b'), undefined)).toEqual([
+      later('i1', true, 'run-a'),
+      later('i1', false, 'run-b'),
+    ]);
+  });
+
+  it('starting and ending are never merged away', () => {
+    const queue = [startRun('run-a'), endRun('run-a')].reduce<StoreQueueEntry[]>(
+      (acc, entry) => enqueue(acc, entry, undefined),
+      [],
+    );
+    expect(queue).toEqual([startRun('run-a'), endRun('run-a')]);
+  });
+
+  it('AC-004: two gangs started offline become one: the queued marks move to the running gang', () => {
+    const queue = remapQueue([startRun('run-b'), later('i1', true, 'run-b'), endRun('run-b')], {
+      'run-b': 'run-a',
+    });
+    expect(queue).toEqual([startRun('run-a'), later('i1', true, 'run-a'), endRun('run-a')]);
+    expect(mark(applyQueue(running(), queue.slice(1, 2), 'h1'), 'i1')).toBe('run-a');
+  });
+
+  it('an item added offline and then postponed follows the server id', () => {
+    expect(remapQueue([later('tmp', true)], { tmp: 'i9' })).toEqual([later('i9', true)]);
+  });
+
+  it('AC-012: "Rückgängig" while "ein andermal" is on its way cancels it on a retry', () => {
+    expect(requeue([later('i1', true)], [later('i1', false)])).toEqual([]);
+  });
+
+  it('a stored queue with the new entries is read back; a broken one is dropped', () => {
+    const stored = [startRun('run-a'), later('i1', true), endRun('run-a')];
+    expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
+    expect(
+      parseStoredQueue([{ kind: 'later', itemId: 'i1', later: true }, { kind: 'endRun' }]),
+    ).toEqual({ entries: [], dropped: 2 });
+  });
+});

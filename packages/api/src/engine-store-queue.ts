@@ -1,5 +1,6 @@
 // The store queue (ADR-0008 addendum, ADR-0013): the offline actions of store mode and packing,
-// one RPC per action, a run of pack entries as one set_packing_items_packed call.
+// one RPC per action, a run of pack entries as one set_packing_items_packed call. Spec 0108 adds
+// starting, ending and "ein andermal" of the shared Einkaufsgang.
 import {
   applyQueue,
   enqueue,
@@ -136,6 +137,14 @@ export async function sendEntry(
       await transport.setItemNotAvailable(entry.itemId, entry.value);
     } else if (entry.kind === 'assignArea') {
       await transport.assignArticleArea(entry.articleId, entry.areaId);
+    } else if (entry.kind === 'startRun') {
+      // Someone else started first: this device joins that gang, its queued marks follow.
+      const answer = await transport.startShoppingRun(entry.householdId, entry.runId);
+      if (answer.run_id !== entry.runId) ids[entry.runId] = answer.run_id;
+    } else if (entry.kind === 'endRun') {
+      await transport.endShoppingRun(entry.householdId, entry.runId);
+    } else if (entry.kind === 'later') {
+      await transport.setItemLater(entry.itemId, entry.runId, entry.later);
     } else if (entry.kind === 'pack') {
       const answer = await transport.setPackingItemsPacked(
         entry.householdId,
@@ -229,7 +238,7 @@ export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): voi
     );
     entry = { ...action, onList: action.onList ?? false, seenCheckSeq: seen };
     baseRow = expected;
-  } else if (action.kind === 'notAvailable') {
+  } else if (action.kind === 'notAvailable' || action.kind === 'later') {
     entry = action;
     baseRow = expectedRow(ctx, 'shopping_items', action.itemId).expected;
   } else if (action.kind === 'assignArea') {

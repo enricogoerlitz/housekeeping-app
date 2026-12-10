@@ -735,6 +735,7 @@ export function buildBulkHousehold(today: ISODate): HouseholdData {
     aiChats: [],
     selectionItems: [],
     savedPrompts: [],
+    shoppingRuns: [],
     itemComments: [],
     chores: [],
     choreEvents: [],

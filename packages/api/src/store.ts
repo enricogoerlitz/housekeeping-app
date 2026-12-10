@@ -27,6 +27,7 @@ import type {
   Restaurant,
   RowOp,
   SavedPrompt,
+  ShoppingRun,
   ShoppingItem,
   Store,
   StoreQueueEntry,
@@ -56,6 +57,8 @@ export interface HouseholdData {
   /** Spec 0098: comments at recipes, restaurants and activities, in creation order. */
   itemComments: ItemComment[];
   items: ShoppingItem[];
+  /** Spec 0108: the household's running Einkaufsgang (at most one; empty when none runs). */
+  shoppingRuns: ShoppingRun[];
   /** Spec 0060: "Dauerposten" in creation order. */
   recurringItems: RecurringItem[];
   /** Spec 0066: the household's KI-Agent chats, last used first. */

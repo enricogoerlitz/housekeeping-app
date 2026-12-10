@@ -28,6 +28,8 @@ export const ID_TABLES = [
   'recurring_items',
   // Spec 0070: the selection.
   'selection_items',
+  // Spec 0108: the household's running Einkaufsgang, written only through its RPCs.
+  'shopping_runs',
   'shopping_items',
   'shopping_contributions',
   'packing_bags',
@@ -250,6 +252,8 @@ export const WRITABLE_COLUMNS = {
   notification_settings: [],
   // Spec 0066: written only by ai-agent through its RPCs (RPC_ONLY in changes.ts).
   ai_chats: [],
+  // Spec 0108: started and ended only through start_shopping_run and end_shopping_run.
+  shopping_runs: [],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();

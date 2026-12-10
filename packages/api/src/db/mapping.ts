@@ -88,6 +88,7 @@ import {
   type ShoppingContribution,
   type ShoppingItem,
   type ShoppingRule,
+  type ShoppingRun,
   type SmallRow,
   type Store,
   type TableRows,
@@ -379,6 +380,7 @@ function itemRows(householdId: string, item: ShoppingItem): HouseholdRows {
         checked_by: item.checkedBy ?? null,
         not_available: item.notAvailable ?? false,
         checked_on_list: item.checkedOnList ?? false,
+        later_run_id: item.laterRunId ?? null,
         ...(item.createdAt ? { created_at: item.createdAt } : {}),
       } satisfies Cached<'shopping_items'>,
     ],
@@ -572,6 +574,14 @@ const aiChatRow = (householdId: string, chat: AiChat) =>
   }));
 
 // Spec 0101: a removed author (author_id null) is '' in the domain, like feedback.
+/** Spec 0108: the start of an Einkaufsgang is its row's created_at. */
+const shoppingRunRow = (householdId: string, run: ShoppingRun) =>
+  single('shopping_runs', householdId, run, () => ({
+    id: run.id,
+    household_id: householdId,
+    created_at: run.startedAt,
+  }));
+
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
   single('saved_prompts', householdId, prompt, () => ({
     id: prompt.id,
@@ -769,6 +779,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.activitySeriesExceptions.map((exception) => seriesExceptionRow(householdId, exception)),
     ...data.planEntries.map((entry) => planRow(householdId, entry)),
     ...data.itemComments.map((comment) => itemCommentRow(householdId, comment)),
+    ...data.shoppingRuns.map((run) => shoppingRunRow(householdId, run)),
     ...data.items.map((item) => itemRows(householdId, item)),
     ...data.recurringItems.map((item) => recurringItemRow(householdId, item)),
     ...data.aiChats.map((chat) => aiChatRow(householdId, chat)),
@@ -809,6 +820,8 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     visit_ratings: [],
     // Spec 0098: after recipes, restaurants, activities (foreign keys).
     item_comments: [],
+    // Spec 0108: before the items whose later_run_id points to it.
+    shopping_runs: [],
     shopping_items: [],
     shopping_contributions: [],
     // After articles (foreign key), spec 0060.
@@ -1064,6 +1077,11 @@ function toAiChat(row: Row): AiChat | undefined {
   };
 }
 
+function toShoppingRun(row: Row): ShoppingRun {
+  const r = row as Cached<'shopping_runs'>;
+  return { id: r.id, startedAt: r.created_at ?? '' };
+}
+
 function toSavedPrompt(row: Row): SavedPrompt {
   const r = row as Cached<'saved_prompts'>;
   return {
@@ -1165,6 +1183,7 @@ function toItem(row: Row, contributions: Row[], pending: boolean): ShoppingItem 
     checkedBy: opt(r.checked_by),
     notAvailable: r.not_available ? true : undefined,
     ...(r.checked_on_list === true ? { checkedOnList: true } : {}),
+    ...(r.later_run_id ? { laterRunId: r.later_run_id } : {}),
     ...(pending ? { pendingSync: true } : {}),
     createdAt: r.created_at ?? '',
   };
@@ -1560,6 +1579,10 @@ export function rowsToHousehold(
       }),
     ),
     items: reuse(previous?.items, items),
+    shoppingRuns: reuse(
+      previous?.shoppingRuns,
+      plain(tables, 'shopping_runs', 'created', toShoppingRun),
+    ),
     itemComments: reuse(
       previous?.itemComments,
       plain(tables, 'item_comments', 'created', toItemComment),

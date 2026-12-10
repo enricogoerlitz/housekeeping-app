@@ -1,6 +1,7 @@
 import {
   averageRatings,
   collectionContents,
+  currentShoppingRun,
   householdTime,
   resolveShoppingStore,
   type Activity,
@@ -91,6 +92,9 @@ export const useActivitySeries = () => useDataSelector((data) => data.activitySe
 export const useActivitySeriesExceptions = () =>
   useDataSelector((data) => data.activitySeriesExceptions);
 export const useShoppingItems = () => useDataSelector((data) => data.items);
+/** Spec 0108: the household's running Einkaufsgang, or undefined. */
+export const useShoppingRun = () =>
+  useDataSelector((data) => currentShoppingRun(data.shoppingRuns));
 /** Spec 0060: "Dauerposten" in creation order. */
 export const useRecurringItems = () => useDataSelector((data) => data.recurringItems);
 /** Spec 0070, REQ-002: the shared selection. */
