@@ -31,6 +31,7 @@ import {
   useTheme,
   type IconName,
 } from '@housekeeping/ui';
+import { useIsFocused } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -139,6 +140,8 @@ export function TodayMeals(props: TodayMealsProps) {
   const planEntries = usePlanEntries();
   const [routeFor, setRouteFor] = useState<RouteTarget | undefined>();
   const [entryFor, setEntryFor] = useState<MealPlanEntry | undefined>();
+  // Spec 0106, REQ-002: under the page of its recipe the window waits hidden, not over it.
+  const focused = useIsFocused();
   const allLabel = plannedAllLabel(props.entries.length);
   const titleOf = (entry: MealPlanEntry) =>
     plannedTitle(entry, recipesById, planEntries, restaurantsById, activitiesById);
@@ -318,6 +321,7 @@ export function TodayMeals(props: TodayMealsProps) {
           seriesId={entryFor.series.seriesId}
           on={entryFor.series.on}
           onClose={() => setEntryFor(undefined)}
+          suspended={!focused}
         />
       ) : entryFor ? (
         <EntrySheet
@@ -325,6 +329,7 @@ export function TodayMeals(props: TodayMealsProps) {
           entryId={entryFor.id}
           weekDates={weekDates(entryFor.date ?? props.shown)}
           onClose={() => setEntryFor(undefined)}
+          suspended={!focused}
         />
       ) : null}
     </Section>

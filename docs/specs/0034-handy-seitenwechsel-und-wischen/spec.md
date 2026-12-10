@@ -87,7 +87,9 @@ vorigen Tag. Quelle: H-01. Offline: offline vollständig.
 - AC-012: Angenommen in der Übersicht scrollt eine Zeile waagerecht (Essen des Tages) · Wenn ich
   darin wische · Dann scrollt die Zeile, der Tag bleibt
 
-**REQ-006 — Kalender: Ansicht wischen.** In der freien Fläche unter dem Raster (Monat, Jahr) und unter
+**REQ-006 — Kalender: Ansicht wischen.** _Ersetzt durch Spec 0106, REQ-004 (10.12.2026): Wischen
+blättert überall den Zeitraum, die Ansicht wechselt nur über die Tabs; AC-013 und AC-025 gelten
+nicht mehr._ In der freien Fläche unter dem Raster (Monat, Jahr) und unter
 „Vorgemerkt“ (Woche) wechselt Wischen die Ansicht Woche ↔ Monat ↔ Jahr; im Raster wechselt Wischen
 weiter den Zeitraum. Im Jahr zählt nur die Fläche der zwölf Monate als Raster; „Vorgemerkt“ und
 „Reisen“ darunter wechseln die Ansicht (Welle 2). Quelle: H-03. Offline: offline vollständig.

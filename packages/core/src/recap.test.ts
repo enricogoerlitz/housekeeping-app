@@ -4,6 +4,7 @@ import {
   notDoneMessage,
   recapDayLabel,
   recapEarlierLabel,
+  recapEntryWindow,
   recapItems,
   recapStackIndex,
 } from './recap';
@@ -288,5 +289,36 @@ describe('recapStackIndex (spec 0057, REQ-001)', () => {
 
   it('AC-007: nothing open gives no position', () => {
     expect(recapStackIndex([], ['b'], 1)).toBe(-1);
+  });
+});
+
+describe('spec 0106, REQ-001: the window "Eintrag öffnen" opens from "Wie war\'s?"', () => {
+  it('AC-001: a plan entry opens its own window', () => {
+    const [row] = recap([entry({ id: 'e1', recipeId: 'lasagne' })], { recipes: [lasagne] });
+    if (!row) throw new Error('row');
+    expect(recapEntryWindow(row)).toEqual({ kind: 'entry', entryId: 'e1' });
+  });
+
+  it('AC-004: a Termin of a series opens the window of the Termin, on the day its rule gives', () => {
+    const termin = entry({
+      id: 'series:yoga:2026-11-20',
+      date: '2026-11-21',
+      recipeId: 'lasagne',
+      series: { seriesId: 'yoga', on: '2026-11-20' },
+    });
+    const [row] = recap([termin], { recipes: [lasagne] });
+    if (!row) throw new Error('row');
+    expect(recapEntryWindow(row)).toEqual({ kind: 'series', seriesId: 'yoga', on: '2026-11-20' });
+  });
+
+  it('AC-003: a trip opens its trip window', () => {
+    const trip = {
+      kind: 'trip' as const,
+      trip: { id: 'mallorca', from: '2026-11-14', to: '2026-11-20', members: [] },
+      targetId: 'mallorca',
+      title: 'Mallorca',
+      date: '2026-11-20',
+    };
+    expect(recapEntryWindow(trip)).toEqual({ kind: 'trip', tripId: 'mallorca' });
   });
 });

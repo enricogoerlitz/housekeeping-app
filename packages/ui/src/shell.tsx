@@ -792,10 +792,13 @@ export function Screen(props: ScreenProps) {
     );
   }
   // Spec 0089: header, tabs and toolbar learn the swipe's target and follow its content.
-  const motion = props.tabSwipe ? { ...swipeMotion, count: props.tabSwipe.count } : undefined;
+  // A swipe that pages periods leaves the view tabs alone (spec 0106, REQ-004).
+  const tabsFollow = props.tabSwipe !== undefined && !props.tabSwipe.pages;
+  const motion =
+    props.tabSwipe && tabsFollow ? { ...swipeMotion, count: props.tabSwipe.count } : undefined;
   const followSwipe = (node: ReactNode) => (
     <TabSwipeMotionContext.Provider value={motion}>
-      <TabArrivalContext.Provider value={ahead}>{node}</TabArrivalContext.Provider>
+      <TabArrivalContext.Provider value={tabsFollow ? ahead : 0}>{node}</TabArrivalContext.Provider>
     </TabSwipeMotionContext.Provider>
   );
   const toolbar =

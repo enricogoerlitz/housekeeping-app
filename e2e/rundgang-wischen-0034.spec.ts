@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { contentReady, expect, open, settle, test, tid } from './helpers';
 
 // Spec 0034 — swiping on the phone: the neighbour tab beside the content (REQ-007) and the room
-// under the months of the year (REQ-006). Read-only; the feel of the gesture is checked on the
+// under the months of the year (REQ-006, since spec 0106 paging there too). Read-only; the feel of the gesture is checked on the
 // iPhone.
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
@@ -60,15 +60,20 @@ test.describe('REQ-007: the neighbour tab beside the content', () => {
 });
 
 test.describe('REQ-006: the year view', () => {
-  test('AC-025: a swipe on "Reisen" chooses "Monat", the year stays', async ({ page }) => {
+  // Spec 0106, REQ-004 replaced AC-025 ("Monat" chosen): under the months the swipe pages too.
+  test('spec 0106, AC-014: a swipe on "Reisen" pages the year, the view stays', async ({
+    page,
+  }) => {
     await open(page, '/kalender?ansicht=jahr');
     await contentReady(page);
+    const year = Number(await tid(page, 'calendar-title').textContent());
     await tid(page, 'year-trips').scrollIntoViewIfNeeded();
     await settle(page);
     const trips = await tid(page, 'year-trips').boundingBox();
     const release = await hold(page, 100, (trips?.y ?? 0) + 10, HALF_RIGHT);
     await release();
-    await expect(page).toHaveURL(/ansicht=monat/);
+    await expect(tid(page, 'calendar-title')).toHaveText(String(year - 1));
+    await expect(page).toHaveURL(/ansicht=jahr/);
   });
 
   test('AC-026: a swipe over the months pages the year, the view stays', async ({ page }) => {

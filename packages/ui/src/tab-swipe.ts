@@ -139,6 +139,11 @@ export interface TabSwipe {
    * new page would take the touch from under it (Nachtrag 04.12.2026).
    */
   replaces?: boolean;
+  /**
+   * The swipe pages through periods, not through the screen's view tabs (the calendar, spec 0106,
+   * REQ-004): the tabs' line neither follows it nor marks a tab for it.
+   */
+  pages?: boolean;
 }
 
 /**

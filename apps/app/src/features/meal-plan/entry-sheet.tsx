@@ -24,6 +24,7 @@ import {
   type RepeatDraft,
   showsRoute,
   canMarkNotDone,
+  canPutRecipeOnList,
   changedEntryFields,
   checkEntryNote,
   checkEntryNotes,
@@ -41,6 +42,7 @@ import {
   planEntryPhoto,
   reminderAfterStart,
   startOfWeek,
+  storedVariants,
   TIME_FIELD_WORDS,
   variantRows,
   weekDates,
@@ -59,6 +61,7 @@ import {
   Button,
   Chip,
   ChoiceChips,
+  IconButton,
   Row,
   Sheet,
   Stack,
@@ -83,6 +86,7 @@ import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
+import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
 
 import { EntryPhoto } from './entry-photo';
@@ -123,6 +127,11 @@ export function EntrySheet(props: {
   onClose: () => void;
   /** "Verschieben" first: the screen reader's way to move an entry (spec 0016, platforms). */
   moveFirst?: boolean;
+  /**
+   * The page of its recipe, restaurant or activity stands above (spec 0106, REQ-002): the window
+   * stays open, hidden at once and back at once, with what was typed.
+   */
+  suspended?: boolean;
 }) {
   const entries = usePlanEntries();
   const recipesById = useRecipesById();
@@ -137,6 +146,8 @@ export function EntrySheet(props: {
   const openRestaurant = useOpenRestaurant();
   const openActivity = useOpenActivity();
   const [routeOpen, setRouteOpen] = useState(false);
+  // Spec 0106, REQ-003: "Auf die Liste" shows the recipe's pantry check in place of the window.
+  const [toList, setToList] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const moveEntry = useMoveEntry();
@@ -242,6 +253,22 @@ export function EntrySheet(props: {
 
   if (routeOpen && routeTarget) {
     return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
+  }
+  // With the portions and variants chosen here, as "Auf die Liste" on the recipe's page.
+  const listRecipe =
+    recipe?.kind === 'recipe'
+      ? {
+          recipeId: recipe.id,
+          portions: portions.state.portions,
+          variants: storedVariants(portions.state),
+        }
+      : undefined;
+  const canGoOnList =
+    listRecipe !== undefined &&
+    recipe !== undefined &&
+    canPutRecipeOnList(recipe, listRecipe.portions, listRecipe.variants);
+  if (toList && listRecipe) {
+    return <PantryCheckSheet recipes={[listRecipe]} onClose={() => setToList(false)} />;
   }
   if (duplicating) {
     return (
@@ -503,6 +530,7 @@ export function EntrySheet(props: {
   return (
     <Sheet
       visible
+      suspended={props.suspended}
       onClose={() => close('dismiss')}
       title={title}
       testID="entry-sheet"
@@ -534,16 +562,29 @@ export function EntrySheet(props: {
           </Text>
         ) : null}
         {entry.recipeId && entry.kind === 'recipe' ? (
-          <Button
-            label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
-            icon="book-open"
-            variant="secondary"
-            testID="entry-open-recipe"
-            // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
-            onPress={() => {
-              if (entry.recipeId) openRecipe(entry.recipeId);
-            }}
-          />
+          <Row gap={10} align="center">
+            <Button
+              label={recipe?.kind === 'collection' ? 'Sammlung öffnen' : 'Rezept öffnen'}
+              icon="book-open"
+              variant="secondary"
+              testID="entry-open-recipe"
+              // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
+              onPress={() => {
+                if (entry.recipeId) openRecipe(entry.recipeId);
+              }}
+            />
+            {canGoOnList ? (
+              <IconButton
+                icon="shopping-basket"
+                label="Auf die Liste"
+                variant="soft"
+                disabled={online.disabled}
+                hint={online.hint}
+                onPress={() => setToList(true)}
+                testID="entry-to-list"
+              />
+            ) : null}
+          </Row>
         ) : null}
         {activity || restaurant ? (
           <Row gap={10} wrap>
