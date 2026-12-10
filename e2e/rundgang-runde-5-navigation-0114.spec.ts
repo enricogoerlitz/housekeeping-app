@@ -120,3 +120,24 @@ test('REQ-003, AC-004: a page opened from a notice\'s entry window lies over it,
   await expect(tid(page, 'today-screen')).toBeVisible();
   await expect(tid(page, 'entry-sheet')).toBeVisible();
 });
+
+test.describe('REQ-013: one way out of the editor (R-17)', () => {
+  test('AC-017, AC-018: "Abbrechen" left, "Speichern" right, no back; cancelled "‹ Erleben" again', async ({
+    page,
+  }) => {
+    await open(page, '/erleben');
+    await open(page, `/rezept/${seedIds['rec-lasagne']}`);
+    await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');
+    await tid(page, 'recipe-edit').click();
+    const cancel = tid(page, 'recipe-edit-cancel');
+    const save = tid(page, 'recipe-edit-save');
+    await expect(cancel).toBeVisible();
+    await expect(page.locator(`[data-testid="back"]${ACTIVE}`)).toHaveCount(0);
+    const [left, right] = await Promise.all([cancel.boundingBox(), save.boundingBox()]);
+    expect(left?.x ?? 999).toBeLessThan(60);
+    expect(right?.x ?? 0).toBeGreaterThan(250);
+    await cancel.click();
+    await expect(tid(page, 'recipe-edit')).toBeVisible();
+    await expect(tid(page, 'back-label')).toHaveText('Erleben');
+  });
+});

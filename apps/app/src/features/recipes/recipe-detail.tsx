@@ -197,6 +197,7 @@ function RecipeDetailBody(props: {
   // Spec 0071, REQ-006: a draft that is not saved yet keeps its photo for "Speichern".
   const photo = useRecipePhoto(recipe, editor.unsaved ? { pending: editor.choosePhoto } : {});
   const editing = editor.draft !== undefined;
+  const phoneEditing = editing && isPhone && !props.quick;
   // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
   const visitsSection: SectionRef = useRef(null);
   const jumpToVisits = useVisitsJump(visitsSection);
@@ -382,11 +383,13 @@ function RecipeDetailBody(props: {
       quick={props.quick}
       // Spec 0088, AC-024 (N-15): beside "Abbrechen" and "Speichern" a phone's bar had room only
       // for "Nudels…" or less; the editor shows the title in its own field, the bar shows none.
-      // The back is only the arrow there: "Zurück" asks first while editing anyway.
-      title={editing && isPhone ? '' : recipe.title}
-      backLabel={editing ? undefined : props.backLabel}
+      title={phoneEditing ? '' : recipe.title}
+      backLabel={props.backLabel}
       onBack={back}
-      right={headerRight}
+      // Spec 0114, REQ-013 (R-17): one way out of the editor, as on iOS: "Abbrechen" on the left
+      // in place of "Zurück", "Speichern" on the right.
+      leading={phoneEditing ? <EditControls editor={editor} only="cancel" /> : undefined}
+      right={phoneEditing ? <EditControls editor={editor} only="save" /> : headerRight}
       rightAtTop={headerAtTop}
       swipe={swipe}
     >

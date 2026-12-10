@@ -579,7 +579,7 @@ test.describe('round 2, on a touch phone', () => {
     await tid(page, 'entry-done').click();
   });
 
-  test('AC-024: in the editor a phone bar shows no cut title, "Zurück" only as the arrow', async ({
+  test('AC-024: in the editor a phone bar shows no cut title (no back: spec 0114, AC-017)', async ({
     page,
   }) => {
     await open(page, `/rezept/${seedIds['rec-nudelsalat']}`);
@@ -615,7 +615,8 @@ test.describe('round 2, on a touch phone', () => {
         return state.__bars;
       }),
     ).toEqual([]);
-    await expect(tid(page, 'back')).toHaveAccessibleName('Zurück');
+    // Spec 0114, REQ-013 (R-17): no back beside "Abbrechen" any more, it stands in its place.
+    await expect(page.locator('[data-testid="back"]:visible')).toHaveCount(0);
     await tid(page, 'recipe-edit-cancel').click();
     await expect(tid(page, 'recipe-edit')).toBeVisible();
   });

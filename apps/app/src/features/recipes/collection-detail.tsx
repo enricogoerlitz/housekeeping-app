@@ -75,6 +75,7 @@ export function CollectionDetailBody(props: {
   const photo = useRecipePhoto(collection);
   const editor = usePageEditor(collection);
   const editing = editor.draft !== undefined;
+  const phoneEditing = editing && isPhone && !props.quick;
   // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
   const visitsSection: SectionRef = useRef(null);
   const jumpToVisits = useVisitsJump(visitsSection);
@@ -222,7 +223,9 @@ export function CollectionDetailBody(props: {
       title={collection.title}
       backLabel={props.backLabel}
       onBack={back}
-      right={headerRight}
+      // Spec 0114, REQ-013: as on the recipe's page, one way out of the editor.
+      leading={phoneEditing ? <EditControls editor={editor} only="cancel" /> : undefined}
+      right={phoneEditing ? <EditControls editor={editor} only="save" /> : headerRight}
       rightAtTop={headerAtTop}
       swipe={swipe}
     >
