@@ -11,6 +11,7 @@ import {
 } from '@housekeeping/api';
 import {
   finishSummary,
+  originLine,
   runProgress,
   shoppingModeGroups,
   splitLater,
@@ -40,6 +41,7 @@ import {
   WIDE_GUTTER,
   expandableA11y,
   useBottomInset,
+  useListDragDismiss,
   useWakeLock,
   Unfold,
 } from '@housekeeping/ui';
@@ -82,6 +84,8 @@ function SmRow(props: {
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const note = summary.notes.join(', ');
+  // Which dishes it is for, as "Posten" lists them under "Herkunft" (spec 0107, REQ-001).
+  const origins = originLine(item);
   return (
     <View
       testID={`sm-item-${item.id}`}
@@ -121,6 +125,11 @@ function SmRow(props: {
               </Text>
             ) : null}
           </Text>
+          {origins ? (
+            <Text variant="small" color="muted" numberOfLines={1} testID={`sm-origins-${item.id}`}>
+              {origins}
+            </Text>
+          ) : null}
         </Pressable>
         {props.onAssignArea ? (
           <Button
@@ -212,6 +221,8 @@ export function ShoppingModeScreen() {
   const [choosingStore, setChoosingStore] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [laterOpen, setLaterOpen] = useState(false);
+  // A finger moving the list puts the keyboard of "+ Posten hinzufügen" away (spec 0107, REQ-002).
+  const dragDismiss = useListDragDismiss();
 
   const check = useCheckWindow<ShoppingItem>({
     items,
@@ -408,70 +419,77 @@ export function ShoppingModeScreen() {
       maxWidth={SHOPPING_MAX_WIDTH}
       clearFab={false}
     >
-      {items.length === 0 ? (
-        <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-empty">
-          Auf der Einkaufsliste steht nichts.
-        </Text>
-      ) : null}
-      {groups.length === 0 && later.length > 0 ? (
-        <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-later-empty">
-          Für diesen Einkauf steht nichts mehr an.
-        </Text>
-      ) : null}
-      {groups.map((group) => (
-        <View key={group.key} testID={`sm-group-${group.key}`}>
-          <GroupLabel>
-            {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
-          </GroupLabel>
-          <View style={{ gap: 8 }}>{group.items.map((item) => renderRow(item, group.key))}</View>
-        </View>
-      ))}
-      {inCart.length > 0 ? (
-        <View testID="sm-done" style={{ marginTop: 12 }}>
-          <Pressable
-            testID="sm-done-toggle"
-            accessibilityRole="button"
-            {...expandableA11y(`Im Wagen (${inCart.length})`, cartOpen, Platform.OS, {
-              expanded: 'aufgeklappt',
-              collapsed: 'eingeklappt',
-            })}
-            onPress={() => setCartOpen(!cartOpen)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+      <View {...dragDismiss}>
+        {items.length === 0 ? (
+          <Text color="muted" style={{ marginTop: 24 }} align="center" testID="shopping-empty">
+            Auf der Einkaufsliste steht nichts.
+          </Text>
+        ) : null}
+        {groups.length === 0 && later.length > 0 ? (
+          <Text
+            color="muted"
+            style={{ marginTop: 24 }}
+            align="center"
+            testID="shopping-later-empty"
           >
-            <Icon name={cartOpen ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
-            <Text variant="groupLabel" heading>
-              {`Im Wagen (${inCart.length})`}
-            </Text>
-          </Pressable>
-          <Unfold open={cartOpen}>
-            <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
-          </Unfold>
-        </View>
-      ) : null}
-      {later.length > 0 ? (
-        <View testID="sm-later" style={{ marginTop: 12 }}>
-          <Pressable
-            testID="sm-later-toggle"
-            accessibilityRole="button"
-            {...expandableA11y(`${later.length} ein andermal`, laterOpen, Platform.OS, {
-              expanded: 'aufgeklappt',
-              collapsed: 'eingeklappt',
-            })}
-            onPress={() => setLaterOpen(!laterOpen)}
-            style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44 }}
-          >
-            <Text variant="small" color="muted">
-              {`${later.length} ein andermal · `}
-              <Text variant="small" color="accent">
-                {laterOpen ? 'Ausblenden' : 'Zeigen'}
+            Für diesen Einkauf steht nichts mehr an.
+          </Text>
+        ) : null}
+        {groups.map((group) => (
+          <View key={group.key} testID={`sm-group-${group.key}`}>
+            <GroupLabel>
+              {group.key === 'elsewhere' ? `${group.title} (${group.items.length})` : group.title}
+            </GroupLabel>
+            <View style={{ gap: 8 }}>{group.items.map((item) => renderRow(item, group.key))}</View>
+          </View>
+        ))}
+        {inCart.length > 0 ? (
+          <View testID="sm-done" style={{ marginTop: 12 }}>
+            <Pressable
+              testID="sm-done-toggle"
+              accessibilityRole="button"
+              {...expandableA11y(`Im Wagen (${inCart.length})`, cartOpen, Platform.OS, {
+                expanded: 'aufgeklappt',
+                collapsed: 'eingeklappt',
+              })}
+              onPress={() => setCartOpen(!cartOpen)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+            >
+              <Icon name={cartOpen ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
+              <Text variant="groupLabel" heading>
+                {`Im Wagen (${inCart.length})`}
               </Text>
-            </Text>
-          </Pressable>
-          <Unfold open={laterOpen}>
-            <View style={{ gap: 8 }}>{later.map(renderLaterRow)}</View>
-          </Unfold>
-        </View>
-      ) : null}
+            </Pressable>
+            <Unfold open={cartOpen}>
+              <View style={{ gap: 8 }}>{inCart.map((item) => renderRow(item))}</View>
+            </Unfold>
+          </View>
+        ) : null}
+        {later.length > 0 ? (
+          <View testID="sm-later" style={{ marginTop: 12 }}>
+            <Pressable
+              testID="sm-later-toggle"
+              accessibilityRole="button"
+              {...expandableA11y(`${later.length} ein andermal`, laterOpen, Platform.OS, {
+                expanded: 'aufgeklappt',
+                collapsed: 'eingeklappt',
+              })}
+              onPress={() => setLaterOpen(!laterOpen)}
+              style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44 }}
+            >
+              <Text variant="small" color="muted">
+                {`${later.length} ein andermal · `}
+                <Text variant="small" color="accent">
+                  {laterOpen ? 'Ausblenden' : 'Zeigen'}
+                </Text>
+              </Text>
+            </Pressable>
+            <Unfold open={laterOpen}>
+              <View style={{ gap: 8 }}>{later.map(renderLaterRow)}</View>
+            </Unfold>
+          </View>
+        ) : null}
+      </View>
       {areaFor ? (
         <ElsewhereSheet
           item={areaFor}

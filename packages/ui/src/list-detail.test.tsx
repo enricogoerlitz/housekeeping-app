@@ -66,3 +66,32 @@ describe('ListDetail (spec 0005, concept 2.11)', () => {
     expect(container.textContent).toBe('ListeLeer');
   });
 });
+
+describe('ListDetail detailKey (spec 0107, REQ-005)', () => {
+  const show = (detailKey: string, text: string) => (
+    <ListDetail
+      testID="ld"
+      list={<Text>Liste</Text>}
+      detail={<Text>{text}</Text>}
+      detailKey={detailKey}
+      placeholder={placeholder}
+    />
+  );
+
+  it('AC-017: another entry starts at the top of the detail column', () => {
+    setWindowWidth(1280);
+    const view = render(show('lasagne', 'Lasagne'));
+    screen.getByTestId('ld-detail').scrollTop = 600;
+    view.rerender(show('linsensuppe', 'Linsensuppe'));
+    expect(screen.getByTestId('ld-detail').scrollTop).toBe(0);
+    expect(screen.getByTestId('ld-detail').textContent).toBe('Linsensuppe');
+  });
+
+  it('AC-020: the same entry changing keeps the place', () => {
+    setWindowWidth(1280);
+    const view = render(show('lasagne', 'Lasagne'));
+    screen.getByTestId('ld-detail').scrollTop = 600;
+    view.rerender(show('lasagne', 'Lasagne (geändert)'));
+    expect(screen.getByTestId('ld-detail').scrollTop).toBe(600);
+  });
+});

@@ -721,3 +721,27 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     expect(bottomOf()).toBe('74px');
   });
 });
+
+describe('Sheet contentKey (spec 0107, REQ-005)', () => {
+  const show = (contentKey: string, text: string) => (
+    <Sheet
+      visible
+      onClose={() => undefined}
+      title="Artikel"
+      size="m"
+      contentKey={contentKey}
+      testID="sheet"
+    >
+      <Text>{text}</Text>
+    </Sheet>
+  );
+
+  it('AC-021: the next entry in the same window starts at the top; the same one keeps its place', () => {
+    const view = render(show('zwiebeln', 'Zwiebeln'));
+    screen.getByTestId('sheet-content').scrollTop = 300;
+    view.rerender(show('zwiebeln', 'Zwiebeln (geändert)'));
+    expect(screen.getByTestId('sheet-content').scrollTop).toBe(300);
+    view.rerender(show('knoblauch', 'Knoblauch'));
+    expect(screen.getByTestId('sheet-content').scrollTop).toBe(0);
+  });
+});

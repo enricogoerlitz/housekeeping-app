@@ -250,6 +250,7 @@ export function StoresScreen() {
         <AreasView creating={creating === 'area'} onCreatingChange={creatingChange('area')} />
       ) : split ? (
         <ListDetail
+          detailKey={selected?.id}
           list={
             <ScrollColumn>
               <StoresList

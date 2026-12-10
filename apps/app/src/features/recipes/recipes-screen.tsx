@@ -686,6 +686,7 @@ function ErlebenView() {
     >
       {split ? (
         <ListDetail
+          detailKey={selectedId}
           list={recipeList}
           detail={
             <RecipeDetail

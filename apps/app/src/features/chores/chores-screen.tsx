@@ -230,6 +230,7 @@ export function ChoresScreen() {
   } else if (tab === 'all') {
     body = (
       <ListDetail
+        detailKey={openChore?.id}
         list={
           <AllChores
             chores={chores}
@@ -260,6 +261,7 @@ export function ChoresScreen() {
   } else {
     body = (
       <ListDetail
+        detailKey={openEvent?.id}
         list={
           <ChoreHistory
             selectedId={openEvent?.id}

@@ -476,6 +476,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
     clearDraftPhoto();
     address.replace({ chat: undefined });
   };
+  // Spec 0107, REQ-003: "Neuer Chat" puts the cursor into the field within the tap, so iOS opens
+  // the keyboard too.
+  const startNewChat = () => focusAfterChange(newChat, () => input.current);
   const openChat = (chatId: Id) => {
     address.replace({ chat: chatId });
     if (chatId !== chat.chatId) setBadges(undefined);
@@ -527,7 +530,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
           <IconButton
             icon="message-square-plus"
             label="Neuer Chat"
-            onPress={newChat}
+            onPress={startNewChat}
             testID="agent-new"
           />
         ) : (
@@ -536,7 +539,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             icon="message-square-plus"
             size="sm"
             variant="secondary"
-            onPress={newChat}
+            onPress={startNewChat}
             testID="agent-new"
           />
         )

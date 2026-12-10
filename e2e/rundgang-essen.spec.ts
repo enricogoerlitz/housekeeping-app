@@ -37,6 +37,8 @@ function ingredientRows(scope: Locator): Locator {
       ':not([data-testid^="ingredient-prep-note-"])',
       ':not([data-testid^="ingredient-empty-"])',
       ':not([data-testid^="ingredient-shopping-note-"])',
+      // The row's press area since spec 0107, REQ-004 (a tap edits the ingredient).
+      ':not([data-testid$="-open"])',
       ACTIVE,
     ].join(''),
   );
