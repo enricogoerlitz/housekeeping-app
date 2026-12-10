@@ -2,6 +2,7 @@
 // "Einkaufen" starts with.
 import { weekdayShort } from './dates';
 import { listProgress, originLabel, summarizeItem } from './shopping';
+import { runProgress } from './shopping-mode';
 import type {
   ContributionSource,
   Id,
@@ -11,6 +12,7 @@ import type {
   Recipe,
   ShoppingContribution,
   ShoppingItem,
+  ShoppingRun,
   Store,
 } from './types';
 
@@ -308,14 +310,17 @@ export interface ActiveShopper {
 /**
  * Another member who checked an item in "Einkaufen" within the last SHOPPER_ACTIVE_MINUTES,
  * derived from checkedAt/checkedBy alone (no presence, no store); a check made on "Liste" does not
- * count (spec 0025, AC-025). The most recent one wins; the progress is that of the whole list.
- * "Fertig" removes the checked items, so the hint goes with them.
+ * count (spec 0025, AC-025). The most recent one wins. While an Einkaufsgang runs, the progress is
+ * that of the Einkaufsgang, the same as beside it in "Einkaufen" (spec 0108, AC-018: one number,
+ * one meaning); without one, that of the whole list. "Fertig" removes the checked items, so the
+ * hint goes with them.
  */
 export function activeShopper(
   items: readonly ShoppingItem[],
   members: readonly Member[],
   currentMemberId: Id,
   now: string,
+  run?: ShoppingRun,
 ): ActiveShopper | undefined {
   const nowTime = Date.parse(now);
   if (Number.isNaN(nowTime)) return undefined;
@@ -338,7 +343,7 @@ export function activeShopper(
   }
   if (latest === undefined) return undefined;
 
-  const { done, total } = listProgress([...items]);
+  const { done, total } = run ? runProgress(run, items) : listProgress([...items]);
   return {
     member: latest.member,
     done,

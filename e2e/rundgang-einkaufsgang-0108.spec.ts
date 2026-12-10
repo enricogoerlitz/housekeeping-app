@@ -91,7 +91,7 @@ async function serverRuns(): Promise<{ id: string }[]> {
   return (await response.json()) as { id: string }[];
 }
 
-test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011: one gang for both, kept until "Fertig"', async ({
+test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011 / AC-018: one gang for both, kept until "Fertig"', async ({
   page,
   browser,
 }) => {
@@ -122,6 +122,10 @@ test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011: one gang for both, ke
     await openInHousehold(nadja.page, household, 'nadja');
     await startShopping(nadja.page);
     await expect(tid(nadja.page, 'shopping-progress')).toHaveText('1/2', SYNC);
+    // AC-018: one number, one meaning: "kauft gerade ein" counts the Einkaufsgang, too.
+    await expect(tid(nadja.page, 'shopping-active-shopper')).toHaveText(
+      'Enrico (Test) kauft gerade ein · 1 von 2',
+    );
     await expect(tid(nadja.page, 'sm-later-toggle')).toHaveText('1 ein andermal · Zeigen');
     expect(await serverRuns()).toHaveLength(1);
 

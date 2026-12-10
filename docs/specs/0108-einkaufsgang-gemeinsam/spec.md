@@ -63,6 +63,9 @@ und mit Netz beim Server.
 - AC-010: Angenommen Enrico ist in „Einkaufen“ · Wenn Nadja „Fertig“ tippt · Dann endet der
   Einkaufsgang mit dem nächsten Abgleich auch bei Enrico Und Enrico kauft in einem neuen weiter
   („0/1“)
+- AC-018: Angenommen Enrico hat im Einkaufsgang „Gangmilch“ abgehakt und „Gangbrot“ ein andermal
+  gelegt („1/2“) · Wenn Nadja „Einkaufen“ öffnet · Dann steht dort „Enrico (Test) kauft gerade
+  ein · 1 von 2“
 
 **REQ-003 — „Ein andermal“ für alle.** „Ein andermal einkaufen“ (Spec 0102) und „Doch heute
 einkaufen“/„Rückgängig“ gelten für den Einkaufsgang des Haushalts und damit bei allen Mitgliedern.
@@ -114,12 +117,13 @@ im eigenen Haushalt; Ungültiges wird abgewiesen, Verschwundenes ignoriert. Offl
 6. **Beendet jemand anderes** den Einkaufsgang, während ich in „Einkaufen“ bin, startet mein Gerät
    einen neuen; nach meinem eigenen „Fertig“ nicht, bis ich „Einkaufen“ wieder öffne. Höchstens drei
    automatische Starts je Öffnen, damit eine dauerhaft abgelehnte Anfrage keine Schleife wird.
-7. OFFEN: Die Zeile „Enrico kauft gerade ein · 1 von 5“ (Spec 0025) zählt weiter die ganze Liste,
-   der Fortschritt daneben den Einkaufsgang („1/4“). Gebaut wie bisher; ob sie jetzt, wo der
-   Einkaufsgang gemeinsam ist, den Einkaufsgang zählen oder entfallen soll, entscheidet Enrico.
-8. **Ersetzt:** Spec 0025, REQ-013 / Entscheidung 19 (Einkaufsgang im Sitzungsspeicher des Tabs) und
+7. **Ersetzt:** Spec 0025, REQ-013 / Entscheidung 19 (Einkaufsgang im Sitzungsspeicher des Tabs) und
    Spec 0102, AC-003 („Nadja sieht ‚Milch‘ weiter“), AC-008 („Verlassen beendet“), Entscheidung 1–2
    und die Nicht-Ziel-Zeile „mit anderen teilen“.
+8. **„… kauft gerade ein · 1 von 4“ zählt den Einkaufsgang** wie der Fortschritt daneben („1/4“),
+   auf „Einkaufen“ und auf der Liste; ohne laufenden Einkaufsgang wie bisher die ganze Liste. Von
+   Claude entschieden (Koordination, 10.12.), Grund: eine Zahl, eine Bedeutung. Ändert Spec 0006,
+   AC-011 („die ganze Liste“) für die Zeit eines Einkaufsgangs (AC-018).
 
 ## Daten
 
@@ -158,7 +162,7 @@ im eigenen Haushalt; Ungültiges wird abgewiesen, Verschwundenes ignoriert. Offl
 - [x] 3. API: Transport (Supabase, Fake), Mapping, `HouseholdData.shoppingRuns`, `useShoppingRun`,
       `joinShoppingRun`, `postponeItem`, `bringBackItem`, `endShoppingRun`; Vertragstest
 - [x] 4. App: `useJoinedShoppingRun` statt Sitzungsspeicher, „Fertig“ beendet den Einkaufsgang
-      (AC-005–AC-010)
+      (AC-005–AC-010); „kauft gerade ein“ zählt den Einkaufsgang (AC-018)
 - [x] 5. e2e `rundgang-einkaufsgang-0108` (zwei Geräte), `rundgang-ein-andermal-0102` angepasst
 - [x] 6. Doku: ADR-0008 Nachtrag, `31-sync.md`, `sync.md`, Glossar, Spec 0102 und 0025 markiert
 - [x] Nachweis: `pnpm format:check && pnpm check`, `pnpm exec supabase test db`
@@ -187,7 +191,9 @@ im eigenen Haushalt; Ungültiges wird abgewiesen, Verschwundenes ignoriert. Offl
   („1/4“); Nadja am Desktop (1440×900) sieht „1/4“, „Im Wagen (1)“, „1 ein andermal“, hell und
   dunkel. iPhone-Simulator (iPhone 17 Pro, Safari, als Nadja): derselbe Einkaufsgang, „Fertig“
   beendet ihn, „Vollkornbrot“ ist zurück, neuer Einkaufsgang „0/4“; dunkel: ⋯ „Ein andermal
-  einkaufen“, nach Neuladen weiter „1/3“ und „1 ein andermal“. Befund: siehe Entscheidung 8.
+  einkaufen“, nach Neuladen weiter „1/3“ und „1 ein andermal“. Befund: „kauft gerade ein · 1 von 5“ neben „1/4“ → Entscheidung 8, umgesetzt.
+- Entscheidung 8 (AC-018): Core `shopping-list.test.ts` „spec 0108 AC-018“ rot („2 von 4“ statt
+  „1 von 2“), danach grün; e2e `rundgang-einkaufsgang-0108` prüft die Zeile bei Nadja.
 - Security-Check (Diff, `security-auditor`): keine Befunde, zwei Hinweise. `run_id_taken` verrät nur,
   dass eine zufällige Kennung anderswo als Einkaufsgang existiert (nicht ausnutzbar); ein offenes
   „Einkaufen“ startet nach fremdem „Fertig“ neu (gewollt, Entscheidung 6, begrenzt).
