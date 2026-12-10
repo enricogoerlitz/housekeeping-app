@@ -4,7 +4,7 @@
 -- out, someone else's comment, no rating, too long, control characters.
 begin;
 \ir _helpers.psql
-select plan(44);
+select plan(53);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -19,11 +19,13 @@ grant execute on function tests.ops_sql(text, jsonb) to anon, authenticated;
 insert into fx (key, id) values
   ('enrico', tests.create_user('enrico@example.com', 'Enrico')),
   ('nadja', tests.create_user('nadja@example.com', 'Nadja')),
-  ('ben', tests.create_user('ben@example.com', 'Ben'));
+  ('ben', tests.create_user('ben@example.com', 'Ben')),
+  ('lea', tests.create_user('lea@example.com', 'Lea'));
 insert into fx (key, id) values
-  ('home', tests.create_household('Enrico & Nadja', array[tests.fx('enrico'), tests.fx('nadja')])),
+  ('home', tests.create_household('Enrico & Nadja', array[tests.fx('enrico'), tests.fx('nadja'), tests.fx('lea')])),
   ('other', tests.create_household('B', array[tests.fx('ben')]));
-insert into fx (key) values ('slot'), ('lasagne'), ('entry'), ('c_row'), ('mine'), ('hers'), ('other_recipe');
+insert into fx (key) values ('slot'), ('lasagne'), ('entry'), ('c_row'), ('mine'), ('hers'), ('other_recipe'),
+  ('left1'), ('left2');
 
 update public.households
 set meal_slots = jsonb_build_array(jsonb_build_object('id', tests.fx('slot'), 'name', 'Abend', 'sort', 0))
@@ -118,6 +120,39 @@ select is(tests.affected(format('update public.item_comments set text = %L where
   0, 'AC-011: Nadja cannot change Enrico''s comment');
 select is(tests.affected(format('delete from public.item_comments where id = %L', tests.fx('mine'))),
   0, 'AC-011: Nadja cannot delete Enrico''s comment');
+
+-- ===================== Kommentare ehemaliger Mitglieder (spec 0109) =====================
+select tests.authenticate_as(tests.fx('lea'));
+select lives_ok(tests.ops_sql('home', jsonb_build_array(
+  jsonb_build_object('kind', 'insert', 'table', 'item_comments', 'row', jsonb_build_object('id', tests.fx('left1'),
+    'household_id', tests.fx('home'), 'recipe_id', tests.fx('lasagne'), 'text', 'Von Lea')),
+  jsonb_build_object('kind', 'insert', 'table', 'item_comments', 'row', jsonb_build_object('id', tests.fx('left2'),
+    'household_id', tests.fx('home'), 'recipe_id', tests.fx('lasagne'), 'text', 'Auch von Lea')))),
+  'spec 0109: Lea writes two comments at "Lasagne"');
+select tests.clear_authentication();
+delete from public.household_members where household_id = tests.fx('home') and profile_id = tests.fx('lea');
+select is((select count(*)::int from public.item_comments where id in (tests.fx('left1'), tests.fx('left2'))
+  and author_id is null), 2, 'spec 0109 REQ-001: Lea left, her comments stay without an author');
+
+select tests.authenticate_as(tests.fx('ben'));
+select is(tests.affected(format('delete from public.item_comments where id = %L', tests.fx('left1'))),
+  0, 'spec 0109 AC-004: a member of another household cannot delete it');
+select tests.authenticate_as_anon();
+select throws_ok(format('delete from public.item_comments where id = %L', tests.fx('left1')),
+  '42501', null, 'spec 0109 AC-004: a signed-out caller cannot delete it');
+
+select tests.authenticate_as(tests.fx('nadja'));
+select is(tests.affected(format('update public.item_comments set text = %L where id = %L', 'Nadjas Text', tests.fx('left1'))),
+  0, 'spec 0109 AC-003: Nadja cannot edit a comment of a member who left');
+select is(tests.affected(format('delete from public.item_comments where id = %L', tests.fx('left1'))),
+  1, 'spec 0109 AC-001: Nadja deletes Lea''s comment');
+select is(tests.affected(format('delete from public.item_comments where id = %L', tests.fx('mine'))),
+  0, 'spec 0109 AC-002: Enrico''s own comment still not');
+
+select tests.authenticate_as(tests.fx('enrico'));
+select lives_ok(tests.ops_sql('home', jsonb_build_array(jsonb_build_object('kind', 'delete', 'table', 'item_comments',
+  'id', tests.fx('left2')))), 'spec 0109 AC-001: Enrico deletes the other one through apply_changes …');
+select is((select count(*)::int from public.item_comments where id = tests.fx('left2')), 0, 'spec 0109 AC-001: … it is gone');
 
 select * from finish();
 rollback;

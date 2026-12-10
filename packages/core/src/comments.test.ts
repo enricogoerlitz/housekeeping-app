@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canChangeComment,
+  canDeleteComment,
   checkComment,
   commentTimeLabel,
   ITEM_COMMENT_MAX,
@@ -104,6 +105,13 @@ describe('spec 0098 REQ-004: all comments of an item together', () => {
     expect(lines([comment({ id: 'c1' })])[0]?.edited).toBe(false);
   });
 
+  it('spec 0109 REQ-001: leaving touches the comment, it does not count as edited', () => {
+    const [line] = lines([
+      comment({ id: 'c1', authorId: '', updatedAt: '2026-12-08T10:00:00.000Z' }),
+    ]);
+    expect(line?.edited).toBe(false);
+  });
+
   it('a restaurant and an activity collect their own comments', () => {
     const atPlace = itemCommentLines({
       kind: 'restaurant',
@@ -141,6 +149,26 @@ describe('spec 0098 AC-004, AC-011: only the author changes a comment', () => {
     expect(canChangeComment(comment({ id: 'c1' }), enrico.id)).toBe(true);
     expect(canChangeComment(comment({ id: 'c1', authorId: nadja.id }), enrico.id)).toBe(false);
     expect(canChangeComment(comment({ id: 'c1', authorId: '' }), '')).toBe(false);
+  });
+});
+
+describe('spec 0109 REQ-001: a comment of a member who left', () => {
+  it('AC-001: every current member may delete it', () => {
+    expect(canDeleteComment(comment({ id: 'c1', authorId: '' }), enrico.id)).toBe(true);
+    expect(canDeleteComment(comment({ id: 'c1', authorId: '' }), nadja.id)).toBe(true);
+  });
+
+  it('AC-002: an own comment only its author', () => {
+    expect(canDeleteComment(comment({ id: 'c1' }), enrico.id)).toBe(true);
+    expect(canDeleteComment(comment({ id: 'c1', authorId: nadja.id }), enrico.id)).toBe(false);
+  });
+
+  it('AC-003: nobody edits it', () => {
+    expect(canChangeComment(comment({ id: 'c1', authorId: '' }), enrico.id)).toBe(false);
+  });
+
+  it('nobody without a member id deletes anything', () => {
+    expect(canDeleteComment(comment({ id: 'c1', authorId: '' }), '')).toBe(false);
   });
 });
 
