@@ -259,3 +259,7 @@ Zeitmessungen (AC-015) schwanken dann stark.
 ebenfalls grün, setzen aber mit `freshSeed` die gemeinsame lokale Datenbank zurück; sie werden nicht
 erneut gestartet und laufen mit der ganzen Suite vor dem Release. Nicht gelaufen: die übrige
 e2e-Suite (Regel: nur vor dem Release). `pnpm check` und `pnpm format:check` grün.
+
+Nach dem Rebase auf `develop` (mit 0115–0119): `pnpm check` grün, `rundgang-runde-5-navigation-0114`
+16/16, `rundgang-tastatur-0117`, `rundgang-agent-fokus-0117` und `rundgang-uebergaenge-navigation-0088`
+am Handy zusammen 24 grün; die zwei Desktop-Tests von `rundgang-agent-fokus-0117` am Desktop grün.
