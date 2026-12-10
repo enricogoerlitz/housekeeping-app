@@ -548,24 +548,20 @@ describe('preview.yml (Task 7)', () => {
 
   test('AC-069: a run by hand from another branch than develop stops before anything is delivered', () => {
     // The environment "preview" only allows develop as well; this stops earlier and visibly.
-    assert.equal(jobs.checks.if, "github.ref == 'refs/heads/develop'");
+    assert.equal(jobs['web-bauen'].if, "github.ref == 'refs/heads/develop'");
   });
 
   test('AC-069: one run at a time, a waiting run is replaced by a newer push', () => {
     assert.deepEqual(preview.doc.concurrency, { group: 'preview', 'cancel-in-progress': false });
   });
 
-  test('AC-070: the checks come first, everything else needs them', () => {
-    assert.equal(jobs.checks.uses, './.github/workflows/checks.yml');
-    assert.deepEqual(jobs.checks.permissions, { contents: 'read', 'pull-requests': 'read' });
-    for (const [id, job] of Object.entries(jobs)) {
-      if (id !== 'checks') assert.ok(needsOf(job).includes('checks'), id);
-    }
+  test('AC-070 (changed 10.12.2026): no own checks job, develop is checked by its PRs and pushes', () => {
+    assert.equal(jobs.checks, undefined);
+    assert.ok(byFile('checks.yml').doc.on.push.branches.includes('develop'));
   });
 
   test('AC-070: build → Supabase → web → verification, in this order', () => {
     assert.deepEqual(Object.keys(jobs), [
-      'checks',
       'web-bauen',
       'supabase-vorschau',
       'web-vorschau',
