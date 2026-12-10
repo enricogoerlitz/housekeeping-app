@@ -5,7 +5,7 @@
 // the page under stands tells where the edge of the page above is.
 
 /** How far the page under moves while the page above moves the whole width. */
-export const UNDER_SHARE = 0.3;
+const UNDER_SHARE = 0.3;
 
 export interface UnderPage {
   /** The width of the window's layer seen, from its left edge (its own coordinates). */

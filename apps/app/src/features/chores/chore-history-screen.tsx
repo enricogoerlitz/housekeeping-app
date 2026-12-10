@@ -41,12 +41,7 @@ export function ChoreHistoryScreen() {
       scroll={false}
       style={{ flex: 1, paddingBottom: 0 }}
       header={
-        <ScreenHeader
-          title={title}
-          kicker="Verlauf"
-          backLabel={back.label}
-          onBack={back.back}
-        />
+        <ScreenHeader title={title} kicker="Verlauf" backLabel={back.label} onBack={back.back} />
       }
     >
       <ChoreHistory

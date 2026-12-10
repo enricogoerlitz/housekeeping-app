@@ -204,18 +204,52 @@ Keine Schema-Änderung. Gelesen wird wie bisher; REQ-001 löscht über den beste
 
 ## Umsetzung
 
-- [ ] 1. REQ-001: Löschen ersetzt den Eintrag, Test rot (AC-001, AC-002)
-- [ ] 2. REQ-004: Ziehgeste nach dem Wiederanzeigen, Test rot (AC-005)
-- [ ] 3. REQ-003: Glocke hält das Fenster verborgen, Test rot (AC-004)
-- [ ] 4. REQ-013: Bearbeiten-Leiste, Test rot (AC-017, AC-018)
-- [ ] 5. REQ-014: Pfeile fest, Test rot (AC-019, AC-020)
-- [ ] 6. REQ-008: Fenster wächst, Test rot (AC-011)
-- [ ] 7. REQ-005, REQ-006: Fenster folgt der Seite darunter, Test rot (AC-006 bis AC-008)
-- [ ] 8. REQ-009: Hereingleiten Bild für Bild, Test rot (AC-012)
-- [ ] 9. REQ-010: Aktiver Tab führt zurück, Test rot (AC-013, AC-014)
-- [ ] 10. REQ-002: Hinausgleiten nach dem Löschen (AC-003)
-- [ ] 11. REQ-007: Seite „Verlauf der Aufgabe“, Test rot (AC-009, AC-010)
-- [ ] 12. REQ-011, REQ-012: nachstellen, messen, beheben (AC-015, AC-016)
-- [ ] 14. REQ-015: „Kalender“ führt zu heute, Test rot (AC-021 bis AC-024)
-- [ ] 13. iPhone-Simulator: Videos vorher/nachher, hell und dunkel, „Bewegung reduzieren“
-- [ ] Nachweis: `pnpm format && pnpm check` grün, e2e-Dateien einzeln gegen Port 8121
+- [x] 1. REQ-001: Löschen ersetzt den Eintrag, Test rot (AC-001, AC-002)
+- [x] 2. REQ-004: Ziehgeste nach dem Wiederanzeigen, Test rot (AC-005)
+- [x] 3. REQ-003: Glocke hält das Fenster verborgen, Test rot (AC-004)
+- [x] 4. REQ-013: Bearbeiten-Leiste, Test rot (AC-017, AC-018)
+- [x] 5. REQ-014: Pfeile fest, Test rot (AC-019, AC-020)
+- [x] 6. REQ-008: Fenster wächst, Test rot (AC-011)
+- [x] 7. REQ-005, REQ-006: Fenster folgt der Seite darunter, Test rot (AC-006 bis AC-008)
+- [x] 8. REQ-009: Hereingleiten Bild für Bild, Test rot (AC-012)
+- [x] 9. REQ-010: Aktiver Tab führt zurück, Test rot (AC-013, AC-014)
+- [x] 10. REQ-002: Hinausgleiten nach dem Löschen, Test rot (AC-003)
+- [x] 11. REQ-007: Seite „Verlauf der Aufgabe“, Test rot (AC-009, AC-010)
+- [x] 12. REQ-011, REQ-012: nachstellen, messen, beheben (AC-015, AC-016)
+- [x] 13. REQ-015: „Kalender“ führt zu heute, Test rot (AC-021 bis AC-024)
+- [x] 14. iPhone-Simulator: Videos vorher/nachher, hell und dunkel
+- [x] Nachweis: `pnpm format && pnpm check` grün, e2e-Dateien einzeln gegen Port 8121
+
+## Nachweis
+
+Jeder Test lief zuerst rot (ohne die Änderung), dann grün. e2e am Handy (390 × 844, Touch) in
+`e2e/rundgang-runde-5-navigation-0114.spec.ts`, gegen den eigenen Dev-Server ohne Datenbank-Reset.
+
+| REQ                   | Rot                                                                                                                       | Grün                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 001 (R-03)            | AC-001: Zurück zeigte das gelöschte Rezept                                                                                | e2e grün                                                                                                          |
+| 002 (R-20)            | AC-003 bei 6-facher CPU-Drosselung: Sprung 55 → 247 px in einem Bild                                                      | Standbild gleitet in 18 Bildern, größter Schritt 88 px                                                            |
+| 003 (R-04)            | AC-004: Fenster blieb über der Rezeptseite                                                                                | e2e grün                                                                                                          |
+| 004 (V-06)            | Unit-Test `overlay-handy.test.tsx`: Fenster folgte dem Finger nicht                                                       | grün                                                                                                              |
+| 005, 006 (V-07, V-08) | AC-006 bis AC-008: Fenster verschwand im ersten Bild / lag über der abgehenden Seite; `under-page.test.ts` (Modul fehlte) | e2e und Unit grün; das Fenster folgt im selben Bild (MutationObserver statt eines Bilds Verzug)                   |
+| 007 (V-09)            | AC-009: Wechsel nach `/haushalt`; AC-010: keine Seite                                                                     | e2e grün, `url-params.test.ts` grün                                                                               |
+| 008 (V-29)            | Unit `overlay-transitions.test.tsx`: Tausch in einem Bild                                                                 | grün                                                                                                              |
+| 009 (R-08)            | `stack-options.test.mjs`, `page-exit.test.tsx`                                                                            | grün                                                                                                              |
+| 010 (R-18)            | AC-013: Liste kam von rechts                                                                                              | Standbild gleitet nach rechts hinaus                                                                              |
+| 011 (V-26)            | AC-015 bei 4-facher Drosselung: 565–776 ms bis zur ersten Bewegung                                                        | 319–453 ms (unbelastet); der Kalender zeichnet sein Raster beim Zurückkommen nicht mehr neu (Render 379 → 116 ms) |
+| 012 (V-27)            | nicht nachstellbar: zwei Aufnahmen mit 60 Bildern/s, jedes Bild zeigt Inhalt                                              | –                                                                                                                 |
+| 013 (R-17)            | AC-017: Zurück-Pfeil neben „Abbrechen“                                                                                    | e2e grün; 0088 AC-024 angepasst                                                                                   |
+| 014 (V-30)            | AC-019: Karte 147/177 px hoch, › sprang                                                                                   | Karte behält ihre Höhe, Pfeile fest                                                                               |
+| 015 (Wunsch)          | `place.test.ts` AC-021, AC-023; e2e AC-021, AC-023, AC-024                                                                | grün                                                                                                              |
+
+**Simulator (iPhone 18 Pro Max), Bilder in `tmp/0114/vid/`:** V-29 vorher Tausch in einem Bild,
+nachher wächst das Fenster über 6 Bilder (`v29-*`); R-08 nachher 5–6 Gleitbilder (`r08-*`); R-18
+nachher gleitet das Rezept nach rechts hinaus (`r18-*`); V-07 vorher verschwindet das Fenster im
+ersten Bild und liegt beim Zurück über der Seite, nachher geht es mit der Übersicht unter die
+Rezeptseite (`v07-*`); R-20 vorher zwei Bilder, nachher fünf Gleitbilder (`r20-*`); V-09 Seite gleitet
+über die Übersicht, zurück steht das Aufgabenfenster (`v09-*`). Dunkel: Verlaufsseite geprüft.
+„Bewegung reduzieren“: als Unit-Test (Fenster unter einer Seite verschwindet sofort, Spec 0104,
+AC-005). Der Rechner war während der Messungen stark belastet (Last > 140, andere Agenten);
+Zeitmessungen (AC-015) schwanken dann stark.
+
+E2E_RESULTS

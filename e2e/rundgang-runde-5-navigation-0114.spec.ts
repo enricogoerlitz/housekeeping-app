@@ -95,7 +95,9 @@ test.describe('REQ-001: a deleted recipe does not come back (R-03)', () => {
   });
 });
 
-test('REQ-002, AC-003: deleted, the recipe slides out with its content (R-20)', async ({ page }) => {
+test('REQ-002, AC-003: deleted, the recipe slides out with its content (R-20)', async ({
+  page,
+}) => {
   const title = `Runde5 Löschtest ${unique()}`;
   const made = await recipe(title);
   try {
@@ -142,7 +144,7 @@ async function entryFromBell(page: Page): Promise<void> {
   await page.waitForTimeout(400);
 }
 
-test('REQ-011, AC-015: Safari\'s Back from an activity of the calendar moves at once (V-26)', async ({
+test("REQ-011, AC-015: Safari's Back from an activity of the calendar moves at once (V-26)", async ({
   page,
 }) => {
   for (const key of ['plan-bouldern-1', 'plan-bouldern-2']) {
@@ -160,7 +162,10 @@ test('REQ-011, AC-015: Safari\'s Back from an activity of the calendar moves at 
     const state = window as unknown as { __back: number; __moved: number };
     state.__back = 0;
     state.__moved = 0;
-    addEventListener('popstate', () => (state.__back = performance.now()), { capture: true, once: true });
+    addEventListener('popstate', () => (state.__back = performance.now()), {
+      capture: true,
+      once: true,
+    });
     const tick = () => {
       const copy = document.querySelector('[data-page-exit]');
       const left = copy ? new DOMMatrixReadOnly(getComputedStyle(copy).transform).m41 : 0;
@@ -181,7 +186,7 @@ test('REQ-011, AC-015: Safari\'s Back from an activity of the calendar moves at 
   expect(moved - back).toBeLessThan(500);
 });
 
-test('REQ-003, AC-004: a page opened from a notice\'s entry window lies over it, back it stands (R-04)', async ({
+test("REQ-003, AC-004: a page opened from a notice's entry window lies over it, back it stands (R-04)", async ({
   page,
 }) => {
   await entryFromBell(page);
@@ -210,8 +215,13 @@ test.describe('REQ-007: "Alle Einträge ›" opens the history as a page over it
     await expect(history.getByText('Bad putzen').first()).toBeVisible();
     await expect(page.locator('[data-testid="chore-sheet"]:visible')).toHaveCount(0);
     await expect(tid(page, 'back')).toContainText('Übersicht');
+    await page.waitForTimeout(500);
+    await watchLefts(page, ['today-screen']);
     await tid(page, 'back').click();
     await expect(tid(page, 'today-screen')).toBeVisible();
+    // Back like "Zurück": the page slides out to the right over the Übersicht standing still.
+    const seen = await lefts(page);
+    expect(seen.filter((frame) => (frame['today-screen'] ?? 0) > 50)).toEqual([]);
     await expect(tid(page, 'chore-sheet')).toBeVisible();
     await expect(tid(page, 'chore-sheet')).toContainText('Bad putzen');
   });
@@ -293,7 +303,8 @@ async function watchLefts(page: Page, ids: string[]): Promise<void> {
       if (state.__stop) return;
       const frame: Record<string, number> = {};
       const copy = document.querySelector('[data-page-exit]');
-      if (copy) frame.copy = Math.round(new DOMMatrixReadOnly(getComputedStyle(copy).transform).m41);
+      if (copy)
+        frame.copy = Math.round(new DOMMatrixReadOnly(getComputedStyle(copy).transform).m41);
       for (const id of watched) {
         const element = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(drawn);
         if (element) frame[id] = Math.round(element.getBoundingClientRect().left);
@@ -326,12 +337,16 @@ test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', 
     await tid(page, 'tab-rezepte').click();
     await expect(tid(page, 'recipes-screen')).toBeVisible();
     const seen = await lefts(page);
-    const sliding = seen.filter((frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390);
+    const sliding = seen.filter(
+      (frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390,
+    );
     expect(sliding.length).toBeGreaterThanOrEqual(3);
     expect(seen.filter((frame) => (frame['recipes-screen'] ?? 0) > 50)).toEqual([]);
   });
 
-  test('AC-014: from the Übersicht the recipe slides out to the right over it', async ({ page }) => {
+  test('AC-014: from the Übersicht the recipe slides out to the right over it', async ({
+    page,
+  }) => {
     await open(page, '/');
     await page
       .locator('[data-testid^="today-meal-"]:visible')
@@ -344,7 +359,9 @@ test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', 
     await tid(page, 'tab-index').click();
     await expect(tid(page, 'today-screen')).toBeVisible();
     const seen = await lefts(page);
-    const sliding = seen.filter((frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390);
+    const sliding = seen.filter(
+      (frame) => frame.copy !== undefined && frame.copy > 0 && frame.copy < 390,
+    );
     expect(sliding.length).toBeGreaterThanOrEqual(3);
   });
 });
@@ -385,7 +402,8 @@ async function watchWindowAndPage(page: Page, sheet: string, screen: string): Pr
           for (let node: Element | null = panel; node; node = node.parentElement) {
             const clip = getComputedStyle(node).clipPath;
             const inset = /^inset\(0px (\d+(?:\.\d+)?)px/.exec(clip);
-            if (inset) right = Math.min(right, node.getBoundingClientRect().right - Number(inset[1]));
+            if (inset)
+              right = Math.min(right, node.getBoundingClientRect().right - Number(inset[1]));
           }
           frame.sheet = Math.round(right);
         }
@@ -432,7 +450,9 @@ test('REQ-005, AC-006: the entry window stays on the Übersicht until the recipe
   const before = seen.filter((frame) => frame.page === undefined || frame.page > 10);
   expect(before.length).toBeGreaterThan(3);
   expect(before.filter((frame) => frame.sheet === undefined)).toEqual([]);
-  expect(seen.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2)).toEqual([]);
+  expect(
+    seen.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2),
+  ).toEqual([]);
   // Back, it stands again.
   await tid(page, 'back').click();
   await expect(tid(page, 'entry-sheet')).toBeVisible();
@@ -489,7 +509,9 @@ test.describe('the "Auswahl" under a page (V-07, V-08)', () => {
     await expect(tid(page, 'selection-sheet')).toBeVisible();
     const back = await windowAndPage(page);
     // The page leaving slides out over the window: never a frame with the window over it.
-    expect(back.filter((frame) => frame.page !== undefined && frame.page < 380).length).toBeGreaterThan(3);
+    expect(
+      back.filter((frame) => frame.page !== undefined && frame.page < 380).length,
+    ).toBeGreaterThan(3);
     expect(
       back.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2),
     ).toEqual([]);

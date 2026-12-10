@@ -221,7 +221,7 @@ export function ChoreHistory(props: {
       keyExtractor={(item) => item.key}
       renderItem={renderItem}
       isGroupHeader={(item) => item.type === 'month'}
-      restoreKey={props.only ? "chore-history-page" : "chore-history"}
+      restoreKey={props.only ? 'chore-history-page' : 'chore-history'}
       ListHeaderComponent={
         <Stack gap={0}>
           {props.header}
