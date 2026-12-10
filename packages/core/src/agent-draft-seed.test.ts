@@ -229,6 +229,28 @@ describe('the problems in the card and the window (spec 0123, REQ-004)', () => {
     });
   });
 
+  it('AC-026: a row names what "übernehmen" saves beyond day and time: Zusatz, Notiz, new address', () => {
+    expect(draftRow(one(entry({ note: 'ICE 600', notes: 'Wagen 3,\nReihe 12' }))).saves).toBe(
+      'Zusatz „ICE 600“ · Notiz „Wagen 3, Reihe 12“',
+    );
+    const long = draftRow(one(entry({ notes: 'x'.repeat(200) }))).saves ?? '';
+    expect(long).toBe(`Notiz „${'x'.repeat(79)}…“`);
+    const created = draftRow(
+      one(
+        {
+          form: 'activity',
+          ref: 'a1',
+          calendar_entry: null,
+          restaurant: null,
+          activity: { name: 'Zugfahrt Köln', address: 'Köln Hbf', description: 'Mit dem RE' },
+        },
+        entry({ target: { kind: 'activity', name: null, id: null, ref: 'a1' } }),
+      ),
+    );
+    expect(created.saves).toBe('Adresse „Köln Hbf“ · Beschreibung „Mit dem RE“');
+    expect(draftRow(one(entry({}))).saves).toBeUndefined();
+  });
+
   it('AC-016: a too long Zusatz reads "Zusatz zu lang: 330 Zeichen, höchstens 120"', () => {
     const resolved = one(entry({ note: 'x'.repeat(330), people: ['Paula'] }));
     expect(resolved.ready).toBe(false);

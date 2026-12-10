@@ -96,7 +96,7 @@ const entriesOf = () =>
     `/rest/v1/meal_plan_entries?household_id=eq.${household.id}&select=activity_id,date,starts_at,ends_at,note,notes,eater_ids&order=date`,
   );
 
-test('AC-015, AC-016: two ready rows go in at once, the new activity once; "Rückgängig" takes them back', async ({
+test('AC-015, AC-016, AC-026: two ready rows go in at once, the new activity once; "Rückgängig" takes them back', async ({
   page,
 }) => {
   const name = `DB Fahrt ${suffix}`;
@@ -132,6 +132,10 @@ test('AC-015, AC-016: two ready rows go in at once, the new activity once; "Rüc
   ]);
   await expect(tid(page, `${ROW}-row-0`)).toContainText(name);
   await expect(tid(page, `${ROW}-row-0`)).toContainText('07:10–11:40 · neu');
+  // AC-026: what "übernehmen" saves is in the row.
+  await expect(tid(page, `${ROW}-row-0`)).toContainText(
+    'Zusatz „ICE 845“ · Notiz „ab 07:12 Gleis 7“ · Adresse „Berlin Hbf“',
+  );
   // AC-016: the row with a problem is not ticked and says why.
   await expect(tid(page, `${ROW}-row-2-problem-0`)).toHaveText(
     'Zusatz zu lang: 330 Zeichen, höchstens 120',

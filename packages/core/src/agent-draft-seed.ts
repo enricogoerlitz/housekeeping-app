@@ -203,6 +203,21 @@ export interface DraftRow {
   status: 'verknüpft' | 'neu' | 'mehrdeutig' | 'Freitext' | 'offen';
   /** Saving it creates the activity or restaurant first ("Prüfen und anlegen"). */
   creates: boolean;
+  /**
+   * AC-026: what "n übernehmen" saves beyond day and time – Zusatz, Notiz, address and description
+   * of a new place – so no value is saved that nobody saw. Undefined when there is none.
+   */
+  saves?: string;
+}
+
+const SAVES_PREVIEW = 80;
+
+/** One line, at most 80 characters, in quotes. */
+function preview(label: string, value: string | null | undefined): string | undefined {
+  const flat = value?.replace(/\s+/g, ' ').trim();
+  if (!flat) return undefined;
+  const short = flat.length > SAVES_PREVIEW ? `${flat.slice(0, SAVES_PREVIEW - 1)}…` : flat;
+  return `${label} „${short}“`;
 }
 
 const STATUS: Record<ResolvedDraft['target']['status'], DraftRow['status']> = {
@@ -227,6 +242,13 @@ export function draftRow(resolved: ResolvedDraft): DraftRow {
     : resolved.slot?.name;
   const repeat = repeatOf(entry);
   const rule = repeat && entry.date ? repeatRule(repeat) : undefined;
+  const create = target.status === 'new' ? target.create : undefined;
+  const saves = [
+    preview('Zusatz', entry.note),
+    preview('Notiz', entry.notes),
+    preview('Adresse', create?.address),
+    preview('Beschreibung', create?.description),
+  ].filter(Boolean);
   return {
     title,
     detail: [day, time, rule && entry.date ? seriesRuleLabel(rule, entry.date) : undefined]
@@ -234,6 +256,7 @@ export function draftRow(resolved: ResolvedDraft): DraftRow {
       .join(' · '),
     status: STATUS[target.status],
     creates: target.status === 'new',
+    ...(saves.length > 0 ? { saves: saves.join(' · ') } : {}),
   };
 }
 

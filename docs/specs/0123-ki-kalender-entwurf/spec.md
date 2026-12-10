@@ -108,6 +108,9 @@ Chips. Offline: Lesen offline, Übernehmen und Öffnen nur online (Schreiben ist
 
 - AC-014: Angenommen ein Entwurf „DB Fahrt“ am Fr 11.12., 07:10–11:40 · Wenn die Karte steht · Dann zeigt die
   Zeile „DB Fahrt“, „Fr 11.12. · 07:10–11:40“ und „verknüpft“, darunter „Prüfen und einplanen“
+- AC-026: Angenommen ein Entwurf mit Zusatz „ICE 600“ und Notiz „Wagen 3, Reihe 12“ · Wenn die Karte steht · Dann
+  zeigt die Zeile auch „Zusatz „ICE 600“ · Notiz „Wagen 3, Reihe 12““; eine Notiz über 80 Zeichen endet mit „…“, ein
+  neuer Ort zeigt Adresse und Beschreibung. „n übernehmen“ speichert so nichts, was niemand gesehen hat
 - AC-015: Angenommen zwei fehlerfreie Zeilen mit einer neuen Aktivität „DB Fahrt“ · Wenn ich „2 übernehmen“
   tippe · Dann ist „DB Fahrt“ einmal angelegt, beide Einträge stehen im Kalender mit Zeiten, Zusatz und Notiz,
   beide Zeilen sagen „Eingeplant“; Und „Rückgängig“ nimmt die Einträge zurück
@@ -193,15 +196,17 @@ Schreibt nichts. Die App schreibt nur über `addPlanEntry`, `createActivitySerie
 | Lange oder falsche Werte landen in der Datenbank             | Zod-Grenzen gleich den Constraints, Prüfung in Edge und App, App-Befehle prüfen noch einmal | AC-001 – AC-004       |
 | Ungültiger Aufruf bricht die Karte oder die Antwort          | Prüfung je Entwurf, `shown:false` nur mit Grund und Beispiel                                | AC-006                |
 | Ältere App bricht am neuen Extra                             | Fähigkeit `drafts`, sonst plan-Zeilen; Test je Fähigkeit                                    | AC-022                |
+| „n übernehmen“ speichert Notiz oder Adresse, die keiner sah  | die Zeile zeigt Zusatz, Notiz (gekürzt), Adresse und Beschreibung (Security-Check, niedrig) | AC-026                |
+| Freitext statt vorhandener Aktivität („DB Fahrt“)            | Freitext mit genau dem Namen eines Orts hält die Karte einmal zurück, mit `exists`          | AC-025                |
 | Abgemeldet oder fremder Chat                                 | unverändert: `requireMember` vor jedem Lauf (Spec 0066)                                     | bestehende Edge-Tests |
 
 ## Umsetzung
 
 - [ ] 1. `agent-drafts.ts`: Modell, Prüfung, Parameter, Drift-Test mit Constraints (AC-001 – AC-004)
-- [ ] 2. Auflösung, Rückmeldung, Zurückhalten, ältere Apps (AC-005 – AC-012, AC-022)
+- [ ] 2. Auflösung, Rückmeldung, Zurückhalten, ältere Apps (AC-005 – AC-012, AC-022, AC-025)
 - [ ] 3. Edge Function: `propose_drafts`, plan aus `propose_actions` raus (AC-006 – AC-013)
 - [ ] 4. `agent-draft-seed.ts`: Vorbelegung, „n übernehmen“, Serie (AC-015, AC-019 – AC-021)
-- [ ] 5. Entwurfskarte und `AddEntrySheet` mit `seed`; Plan-Blatt weg (AC-014 – AC-023)
+- [ ] 5. Entwurfskarte und `AddEntrySheet` mit `seed`; Plan-Blatt weg (AC-014 – AC-023, AC-026)
 - [ ] 6. Anweisung und YAML, lokaler Agent, Katalog vorher/nachher (AC-024)
 - [ ] 7. Selbsttest Desktop und iPhone-Simulator, hell und dunkel (Bahnticket, freie Ideen)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün

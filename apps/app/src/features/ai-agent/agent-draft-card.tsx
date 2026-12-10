@@ -223,6 +223,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
             <SelectRow
               title={line.title}
               subtitle={`${line.detail} · ${status}`}
+              hint={line.saves}
               selected={state.selected}
               disabled={busy}
               onToggle={() => setState(index, { phase: 'open', selected: !state.selected })}
@@ -258,6 +259,11 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
                   {`${line.detail} · ${status}`}
                 </Text>
+                {line.saves ? (
+                  <Text variant="small" color="muted" testID={`${rowId}-saves`}>
+                    {line.saves}
+                  </Text>
+                ) : null}
               </View>
             </View>
           );
