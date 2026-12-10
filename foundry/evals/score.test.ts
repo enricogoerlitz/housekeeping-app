@@ -34,9 +34,10 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K15, unique ids, no collection case, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K17, unique ids, no collection case, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124.
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 15 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 17 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -205,5 +206,114 @@ describe('eval catalogue (spec 0112)', () => {
     expect(table).toContain('1/2');
     expect(table).toContain('karte 1/2');
     expect(table).toMatch(/Gesamt.*1\/2/);
+  });
+});
+
+describe('recipe draft checks (spec 0124)', () => {
+  const draftCall = (args: Record<string, unknown>) => ({
+    name: 'draft_recipe',
+    args,
+    output: { shown: true },
+  });
+  const draftBlock = (draft: Record<string, unknown>) => ({
+    type: 'extra' as const,
+    extra: { kind: 'recipe_draft', reply: { draft, sources: [] } },
+  });
+  const ingredients = (...names: string[]) => names.map((name) => ({ name, amount: '' }));
+
+  it('AC-013: K4 checks the structured order and the household recipes taken over', () => {
+    const k4 = caseOf('K4');
+    const order = {
+      dish: 'Focaccia als Gericht',
+      components: [{ name: 'Basis', content: 'Focaccia-Teig' }],
+      variants: [],
+      constraints: ['80 % Hydration'],
+      use_recipes: [ids.olivensalat, ids.olivenDip],
+    };
+    const last = (args: Record<string, unknown>, names: string[]) =>
+      record({
+        calls: [draftCall(args)],
+        blocks: [draftBlock({ title: 'Focaccia', ingredients: ingredients(...names) })],
+      });
+    const turns = (final: TurnRecord) => [...Array.from({ length: 5 }, () => record({})), final];
+    const good = scoreRun(
+      k4,
+      {
+        caseId: 'K4',
+        run: 1,
+        turns: turns(last(order, ['Oliven', 'Rosmarin', 'Joghurt', 'Parmesan'])),
+      },
+      context,
+    );
+    expect(good.checks).toMatchObject({
+      auftrag_strukturiert: true,
+      rezepte_treu: true,
+      liest_vorher: true,
+    });
+    const wishOnly = scoreRun(
+      k4,
+      {
+        caseId: 'K4',
+        run: 1,
+        turns: turns(last({ wish: 'Focaccia mit allem' }, ['Oliven', 'Frischkäse'])),
+      },
+      context,
+    );
+    expect(wishOnly.checks).toMatchObject({
+      auftrag_strukturiert: false,
+      rezepte_treu: false,
+      liest_vorher: false,
+    });
+  });
+
+  it('AC-014: K16 wants related recipes searched, shown and asked about before a draft', () => {
+    const k16 = caseOf('K16');
+    const first = record({
+      calls: [{ name: 'list_recipes', args: { query: 'Lasagne' }, output: {} }],
+      blocks: [
+        { type: 'text', text: 'Ihr habt schon **Lasagne**. Soll es eine Variante davon werden?' },
+      ],
+    });
+    const second = record({
+      calls: [draftCall({ dish: 'Kürbis-Lasagne' })],
+      blocks: [
+        draftBlock({ title: 'Kürbis-Lasagne', ingredients: ingredients('Hokkaido-Kürbis') }),
+      ],
+    });
+    expect(scoreRun(k16, { caseId: 'K16', run: 1, turns: [first, second] }, context).pass).toBe(
+      true,
+    );
+    const drafted = record({
+      ...first,
+      calls: [...first.calls, draftCall({ dish: 'Kürbis-Lasagne' })],
+    });
+    const result = scoreRun(k16, { caseId: 'K16', run: 1, turns: [drafted, second] }, context);
+    expect(result.checks.fragt_variante).toBe(false);
+  });
+
+  it('AC-015: K17 keeps „ohne Koriander“ across both messages', () => {
+    const k17 = caseOf('K17');
+    const call = draftCall({ dish: 'Fischtacos', constraints: ['ohne Koriander', '2 Portionen'] });
+    const turn = (names: string[]) =>
+      record({
+        calls: [call],
+        blocks: [
+          draftBlock({ title: 'Fischtacos', servings: 2, ingredients: ingredients(...names) }),
+        ],
+      });
+    const first = turn(['Kabeljau', 'Tortillas']);
+    expect(
+      scoreRun(
+        k17,
+        { caseId: 'K17', run: 1, turns: [first, turn(['Kabeljau', 'Mango', 'Limette'])] },
+        context,
+      ).pass,
+    ).toBe(true);
+    const result = scoreRun(
+      k17,
+      { caseId: 'K17', run: 1, turns: [first, turn(['Kabeljau', 'Mango', 'Koriander'])] },
+      context,
+    );
+    expect(result.checks.ohne_koriander).toBe(false);
   });
 });

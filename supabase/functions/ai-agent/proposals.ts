@@ -6,7 +6,10 @@
 // the model is checked in core agent-proposals.ts first.
 import {
   AGENT_PROPOSAL_LIMITS,
+  DRAFT_ARGS_MISSING,
   deleteWished,
+  draftOrderData,
+  draftRecipes,
   parseChangeArgs,
   parseChangeProposal,
   parseDraftArgs,
@@ -528,7 +531,7 @@ const UNREADABLE_HINT =
   'Lies die Seite mit deiner Websuche und ruf draft_recipe noch einmal mit dem Rezepttext als page_text und page_url auf. Geht das auch nicht, sag es ehrlich und bitte um den Text oder Screenshots – erfinde keine Mengen.';
 
 const PHOTOS_IN_CHAT_HINT =
-  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte knapp daraus in wish (höchstens 1.800 Zeichen) und ruf draft_recipe noch einmal ohne photos auf.';
+  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte daraus als page_text (page_url null) und ruf draft_recipe noch einmal ohne photos auf.';
 const NO_PHOTO_HINT =
   'Dieses Foto gibt es in der Nachricht nicht: zähl nur die Fotos ab 1, in ihrer Reihenfolge.';
 const FOREIGN_LINK_HINT =
@@ -549,6 +552,11 @@ export async function runDraftTool(
     /** The texts of the person's earlier messages in this chat (read only when needed). */
     earlierMessages: () => Promise<string[]>;
     made: CardContext['made'];
+    /**
+     * Spec 0124, REQ-002: the output of `get_details` for these ids, read as the person in the
+     * chat's household (search.ts).
+     */
+    details: (ids: string[]) => Promise<string>;
   },
   stepId: string,
 ): Promise<{ output: string; step: AgentStep; reply?: RecipeDraftReply }> {
@@ -558,7 +566,7 @@ export async function runDraftTool(
     step: proposalStep('draft_recipe', call.args, output, stepId)!,
     ...(reply ? { reply } : {}),
   });
-  if (!args) return done(json({ error: 'invalid_arguments' }));
+  if (!args) return done(json({ error: 'invalid_arguments', problems: DRAFT_ARGS_MISSING }));
   const current = args.refine ? await context.previous(args.refineTitle) : undefined;
   if (args.refine && !current) return done(json({ error: 'no_draft_to_change' }));
   // A page the agent read itself stands in for the same link (one source, not two).
@@ -585,7 +593,14 @@ export async function runDraftTool(
   );
   // Spec 0075, REQ-013: photos of an earlier message or of a question asked again are only in the
   // chat, where the agent sees them; the draft model would invent a recipe without them.
-  if (args.usePhotos && photos.length === 0 && links.length === 0 && !args.page && !current)
+  if (
+    args.usePhotos &&
+    photos.length === 0 &&
+    links.length === 0 &&
+    !args.page &&
+    !args.ownText &&
+    !current
+  )
     return done(json({ error: 'photos_only_in_chat', hint: PHOTOS_IN_CHAT_HINT }));
   if (dropped.length > 0 && links.length === 0 && !args.page && photos.length === 0)
     return done(json({ error: 'link_not_from_person', urls: dropped, hint: FOREIGN_LINK_HINT }));
@@ -599,9 +614,21 @@ export async function runDraftTool(
         hint: UNREADABLE_HINT,
       }),
     );
+  const { order } = args;
+  // Spec 0124, REQ-002: the household's recipes of the order, read like get_details (RLS, the
+  // chat's household); a failed read drafts without them and says so (AC-007).
+  const wanted = order?.useRecipes ?? [];
+  const details = wanted.length > 0 ? await context.details(wanted).catch(() => '') : '';
+  const recipesUnread = wanted.length > 0 && !/"items"/.test(details);
+  const recipes = draftRecipes(wanted, details);
+  const text =
+    order?.dish ||
+    args.wish ||
+    order?.components.map((part) => part.name).join(', ') ||
+    (args.ownText ? 'Rezept aus dem abgeschriebenen Text' : '');
   const request = RecipeDraftRequestSchema.safeParse({
     householdId: input.householdId,
-    text: args.wish.slice(0, RECIPE_DRAFT_LIMITS.text),
+    text: text.slice(0, RECIPE_DRAFT_LIMITS.text),
     links: links.slice(0, RECIPE_DRAFT_LIMITS.links - (args.page ? 1 : 0)),
     photos,
     imagePrompt: true,
@@ -612,6 +639,15 @@ export async function runDraftTool(
     const made = await draftRecipe(deps, client, request.data, {
       read: read.slice(0, request.data.links.length),
       ...(args.page ? { pages: [args.page] } : {}),
+      ...(order || args.ownText
+        ? {
+            agent: {
+              ...(order ? { auftrag: draftOrderData(order) } : {}),
+              recipes: recipes.recipes,
+              ...(args.ownText ? { ownText: args.ownText } : {}),
+            },
+          }
+        : {}),
     });
     const reply = RecipeDraftReplySchema.parse({
       draft: made.draft,
@@ -639,7 +675,19 @@ export async function runDraftTool(
         title: 'Habt ihr schon',
         items: existing.map((recipe) => ({ kind: 'recipe' as const, id: recipe.id })),
       });
-    return done(draftOutput(reply, existing), reply);
+    const findings = made.findings && {
+      assumptions: made.findings.assumptions,
+      unverified: [
+        ...made.findings.unverified,
+        ...(recipesUnread
+          ? [`Rezepte des Haushalts nicht gelesen: ${recipes.notFound.join(', ')}`]
+          : []),
+      ],
+      usedRecipes: recipes.used,
+      notFound: recipes.notFound,
+      problems: args.problems ?? [],
+    };
+    return done(draftOutput(reply, existing, findings), reply);
   } catch (error) {
     if (!(error instanceof HttpError)) console.error('ai_agent_draft_failed');
     return done(json({ error: 'draft_failed' }));

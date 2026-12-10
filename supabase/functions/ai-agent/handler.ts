@@ -1089,6 +1089,20 @@ async function streamTurn(
               earlierMessages: async () =>
                 personMessages(await foundry.items(chat.conversation_id, 'desc', 1)),
               made: cardContext.made,
+              // Spec 0124, REQ-002: the recipes of the order, read exactly as get_details reads.
+              details: async (ids) =>
+                (
+                  await runSearchTool(
+                    deps,
+                    { name: 'get_details', args: JSON.stringify({ ids }) },
+                    {
+                      client,
+                      householdId: chat.household_id,
+                      base,
+                      stepId: stepFor(call.callId),
+                    },
+                  )
+                ).output,
             },
             stepFor(call.callId),
           );
