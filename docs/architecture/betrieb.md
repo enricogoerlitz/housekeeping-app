@@ -23,14 +23,14 @@ ST=sthousekeepingbkpger
 | Zweige                   | `develop` ist der Standard-Zweig; `main` ist immer auslieferbar                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | GitHub-Umgebungen        | `preview` (nur Zweig `develop`), `production`, `backup`, `restore-test` (je nur Zweig `main`)                                                                                                                                                                                                                                                                                                                                                                                            |
 | Static Web Apps          | `swa-housekeeping-app-prd` (Produktion) und `swa-housekeeping-app-preview` (Vorschau), beide Tarif Free in **East US 2** (West Europe am 21.11.2026 erneut abgelehnt; dort liegen nur App-Dateien), beide ohne Staging-Umgebungen (`Disabled`); für Sport (ADR-0025, Spec 0110) `swa-housekeeping-sport-prd` (`polite-island-0eab9ab0f.8.azurestaticapps.net`) und `swa-housekeeping-sport-preview` (`calm-flower-044426d0f.4.azurestaticapps.net`), ebenso eingerichtet seit 10.12.2026 |
-| Web-Adressen             | Produktion `https://house.kuschel-nest.de` (Variable `PRODUCTION_WEB_ORIGIN`), Vorschau `https://test.house.kuschel-nest.de` (Variable `PREVIEW_WEB_ORIGIN`)                                                                                                                                                                                                                                                                                                                             |
-| Alte Adressen            | `https://brave-bush-089e7a80f.6.azurestaticapps.net` (Produktion) und die `azurestaticapps.net`-Adresse der Vorschau: leitet um (Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN`), siehe [Eigene Domain als Standard](#eigene-domain-als-standard)                                                                                                                                                                                                                       |
+| Web-Adressen             | Produktion `https://house.kuschel-nest.de` (Variable `PRODUCTION_WEB_ORIGIN`), Vorschau `https://test.house.kuschel-nest.de` (Variable `PREVIEW_WEB_ORIGIN`); Sport Produktion `https://sport.kuschel-nest.de` (`PRODUCTION_SPORT_WEB_ORIGIN`), Vorschau `https://test.sport.kuschel-nest.de` (`PREVIEW_SPORT_WEB_ORIGIN`), siehe [Sport](#sport-zweiter-web-build)                                                                                                                      |
+| Alte Adressen            | `https://brave-bush-089e7a80f.6.azurestaticapps.net` (Produktion) und die `azurestaticapps.net`-Adresse der Vorschau: leitet um (Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN`), siehe [Eigene Domain als Standard](#eigene-domain-als-standard); Sport: Variablen `PRODUCTION_SPORT_OLD_WEB_ORIGIN`, `PREVIEW_SPORT_OLD_WEB_ORIGIN` noch nicht gesetzt                                                                                                                |
 | Storage für Sicherungen  | `sthousekeepingbkpger` in **Germany West Central** (West Europe abgelehnt), Container `backups`, Unveränderlichkeit 30 Tage (**noch nicht gesperrt**, siehe [unten](#unveränderlichkeit-sperren)), Lebenszyklus aus `infra/azure/backup-lifecycle.json`                                                                                                                                                                                                                                  |
 | Eigene Rollen            | „Housekeeping SWA Deploy Token Reader“ (je an einer SWA), „Housekeeping Backup Writer“ (am Container); Vorlagen in `infra/azure/`                                                                                                                                                                                                                                                                                                                                                        |
 | Identitäten (Azure)      | `id-housekeeping-web-prd`, `id-housekeeping-web-preview`, `id-housekeeping-backup`, `id-housekeeping-restore` in Germany West Central, je mit föderierten Anmeldedaten für genau eine GitHub-Umgebung                                                                                                                                                                                                                                                                                    |
 | Budget                   | 10 € im Monat, E-Mail bei 80 % und 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| GitHub-Variablen gesetzt | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID` (je Umgebung), `SWA_NAME` und `SPORT_SWA_NAME` (je Umgebung), `PRODUCTION_SPORT_WEB_ORIGIN`, `PREVIEW_SPORT_WEB_ORIGIN`, `SWA_RESOURCE_GROUP`, `BACKUP_STORAGE_ACCOUNT`, `PRODUCTION_WEB_ORIGIN`, `PREVIEW_WEB_ORIGIN`                                                                                                                                                                                                     |
-| Noch offen               | `SUPABASE_PROJECT_REF` (je Umgebung) und Runbook B5: die Supabase-CLI ist noch nicht angemeldet, beides macht Enrico. Dazu C1 bis C11 (Secrets, Google, Sicherung) und B7 (Rulesets). Spec 0027: eigene Domain als Standard in beiden Static Web Apps und die Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN` (Enrico, [unten](#eigene-domain-als-standard))                                                                                                             |
+| GitHub-Variablen gesetzt | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID` (je Umgebung), `SWA_NAME` und `SPORT_SWA_NAME` (je Umgebung), `PRODUCTION_SPORT_WEB_ORIGIN` und `PREVIEW_SPORT_WEB_ORIGIN` (bisher nur in der Umgebung, siehe [Sport](#sport-zweiter-web-build)), `SWA_RESOURCE_GROUP`, `BACKUP_STORAGE_ACCOUNT`, `PRODUCTION_WEB_ORIGIN`, `PREVIEW_WEB_ORIGIN`                                                                                                                            |
+| Noch offen               | `SUPABASE_PROJECT_REF` (je Umgebung) und Runbook B5: die Supabase-CLI ist noch nicht angemeldet, beides macht Enrico. Dazu C1 bis C11 (Secrets, Google, Sicherung) und B7 (Rulesets). Spec 0027: eigene Domain als Standard in beiden Static Web Apps und die Variablen `PRODUCTION_OLD_WEB_ORIGIN`, `PREVIEW_OLD_WEB_ORIGIN` (Enrico, [unten](#eigene-domain-als-standard)). Spec 0110: die Variablen aus [Sport](#sport-zweiter-web-build)                                             |
 
 ## Zweige und Schutz
 
@@ -194,7 +194,59 @@ gh run watch "$id" --exit-status
 ```
 
 Das Paket enthält die Supabase-Adresse von damals; nach einem Wechsel des Supabase-Projekts hilft
-das nicht (siehe Notfall, Schritt 6).
+das nicht (siehe Notfall, Schritt 6). Seit Spec 0110 hat jede Veröffentlichung zwei Pakete,
+`web-<Version>.zip` und `web-sport-<Version>.zip`; beide werden geladen und geprüft, bevor etwas
+ausgeliefert wird. Eine Veröffentlichung von vor Sport hat kein Sport-Paket: Dann geht nur
+Housekeeping hinaus, Sport bleibt, wie es ist (Warnung im Lauf), und die Prüfung von Sport entfällt.
+
+## Sport: zweiter Web-Build
+
+[ADR-0025](../adr/0025-auslieferung-von-sport.md), [Spec 0110](../specs/0110-sport-geruest/spec.md):
+Sport ist ein zweiter Web-Build derselben App (gleicher Code, gleiche Datenbank, gleiches
+Supabase-Projekt je Umgebung) mit eigener Static Web App.
+
+| Umgebung   | Housekeeping                         | Sport                                | Static Web App Sport             |
+| ---------- | ------------------------------------ | ------------------------------------ | -------------------------------- |
+| Produktion | `https://house.kuschel-nest.de`      | `https://sport.kuschel-nest.de`      | `swa-housekeeping-sport-prd`     |
+| Vorschau   | `https://test.house.kuschel-nest.de` | `https://test.sport.kuschel-nest.de` | `swa-housekeeping-sport-preview` |
+| Lokal      | `http://localhost:8081`              | `http://localhost:8082`              | –                                |
+
+**Pipeline.** `preview.yml` und `release.yml` bauen im Job „Web bauen“ beide Varianten aus demselben
+Commit (`pnpm build:web`, dann mit `EXPO_PUBLIC_APP_VARIANT=sport`; Ausgabe `apps/app/dist` und
+`apps/app/dist-sport`) und prüfen, dass beide `version.json` dieselbe Version und denselben Commit
+nennen. Schlägt einer der Builds fehl, wird nichts zurückgesetzt und nichts ausgeliefert (AC-030).
+Der Web-Job holt beide Deployment-Tokens (`SWA_NAME`, `SPORT_SWA_NAME`), bevor er etwas hochlädt,
+und liefert dann Housekeeping und Sport je an ihre Static Web App. Die Vorschau prüft vorher, dass
+sie weder das Token von `swa-housekeeping-app-prd` noch das von `swa-housekeeping-sport-prd` lesen
+kann (AC-032). Die Veröffentlichung durchsucht beide Exporte nach Geheimnissen und hängt beide
+Pakete an. `verify.mjs` läuft je Adresse (Version und Commit, CSP mit dem Supabase-Projekt der
+Umgebung, alte Adresse, sobald ihre Variable gesetzt ist).
+
+**Anmeldung und Functions.** `supabase/config.toml` nimmt je Remote die Sport-Adresse und ihr
+`/**` in `additional_redirect_urls` auf (`env(<UMGEBUNG>_SPORT_WEB_ORIGIN)` und
+`…_WILDCARD`, gesetzt vom Job, geprüft von `scripts/ci/supabase-remote.mjs`: nur
+`https://<Host>`); `site_url` bleibt Housekeeping. Lokal kommen `http://localhost:8082` und
+`http://localhost:8082/**` dazu (nach dem Ändern den lokalen Stack neu starten). `ALLOWED_ORIGINS`
+der Edge Functions ist je Umgebung `<Housekeeping-Adresse>,<Sport-Adresse>` (`supabase secrets
+set` in „Supabase Vorschau“ bzw. „Supabase ausliefern“), lokal zusätzlich `http://localhost:8082`.
+
+**Variablen.** Der Job „Web bauen“ hat keine Umgebung und liest deshalb nur Repository-Variablen:
+`PRODUCTION_SPORT_WEB_ORIGIN` und `PREVIEW_SPORT_WEB_ORIGIN` müssen zusätzlich als
+Repository-Variablen gesetzt sein (wie `PRODUCTION_WEB_ORIGIN`), sonst bricht der Build mit „Variable
+für EXPO_PUBLIC_SPORT_WEB_ORIGIN fehlt“ ab. Die Kopien in den Umgebungen stören nicht (gleicher
+Wert). Die alten Adressen erst setzen, wenn die eigene Domain in der Sport-SWA Standard ist
+([unten](#eigene-domain-als-standard)):
+
+```sh
+gh variable set PRODUCTION_SPORT_WEB_ORIGIN --body https://sport.kuschel-nest.de -R "$R"
+gh variable set PREVIEW_SPORT_WEB_ORIGIN --body https://test.sport.kuschel-nest.de -R "$R"
+gh variable set PRODUCTION_SPORT_OLD_WEB_ORIGIN --env production --body https://polite-island-0eab9ab0f.8.azurestaticapps.net -R "$R"
+gh variable set PREVIEW_SPORT_OLD_WEB_ORIGIN --env preview --body https://calm-flower-044426d0f.4.azurestaticapps.net -R "$R"
+```
+
+In der Google Cloud Console bleibt die Rücksprung-URI der Supabase-Callback; die Sport-Adressen
+kommen nur dann zu den „Autorisierten JavaScript-Quellen“, wenn dort heute die Housekeeping-Adressen
+stehen (Spec 0110, Entscheidung 7).
 
 ## Eigene Domain als Standard
 
