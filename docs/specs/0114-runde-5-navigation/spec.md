@@ -159,13 +159,28 @@ zweistellig wird. Offline: offline vollständig.
 - AC-020: Angenommen „Wie war's?“ zeigt „9 von 17“ · Wenn ich › tippe · Dann steht ‹ bei „10 von
   17“ an derselben Stelle
 
+**REQ-015 — „Kalender“ in der Tab-Leiste führt zu heute (Wunsch 10.12.).** Am Handy öffnet der
+erste Tipp auf „Kalender“ aus einem anderen Bereich den Kalender, wie man ihn verlassen hat (Ansicht,
+Woche oder Monat). Steht man schon im Kalender und nicht im Zeitraum von heute, springt der Tipp zu
+heute – genau wie „Heute ›“, mit derselben Bewegung. Steht man schon bei heute, scrollt der Tipp
+nach oben wie bisher. Gilt in Woche, Monat und Jahr. Offline: offline vollständig.
+
+- AC-021: Angenommen der Kalender zeigt die Woche in zwei Wochen · Wenn ich „Kalender“ in der
+  Tab-Leiste tippe · Dann zeigt er die Woche von heute
+- AC-022: Angenommen der Kalender zeigt die Woche von heute · Wenn ich „Kalender“ tippe · Dann
+  bleibt die Woche Und die Seite scrollt nach oben
+- AC-023: Angenommen der Kalender zeigt in der Monatsansicht den Vormonat · Wenn ich „Kalender“
+  tippe · Dann zeigt er den Monat von heute in der Monatsansicht
+- AC-024: Angenommen ich habe den Kalender in der nächsten Woche verlassen und bin auf der Übersicht
+  · Wenn ich „Kalender“ tippe · Dann zeigt er die nächste Woche Und nach einem zweiten Tipp die Woche
+  von heute
+
 ## Entscheidungen
 
 1. REQ-005/REQ-006 (V-07, V-08): Ein Fenster liegt als Ebene über der ganzen App (Modal von
-   react-native-web). Statt es umzubauen, liegt während der Bewegung ein Standbild des Fensters in
-   der Seite darunter und bewegt sich mit ihr; das echte Fenster ist verborgen. Gleiche Lösung wie
-   das Standbild eines Fensters, das seine Seite beim Öffnen einer Seite entfernt (Spec 0088,
-   Entscheidung 4).
+   react-native-web). Statt eines Standbilds bleibt das echte Fenster während der Bewegung offen,
+   folgt Bild für Bild der Seite darunter (ein Anker in dieser Seite) und wird am Rand der Seite
+   darüber abgeschnitten; bedeckt, geht es zu. Ein Standbild hätte Bilder und Eingaben eingefroren.
 2. REQ-007 (V-09): Der Verlauf einer Aufgabe wird eine eigene Seite außerhalb der Tab-Leiste
    (`/aufgabe-verlauf`), wie „Mitglieder“; sie gleitet herein und nennt ihren Ursprung. Ein Wechsel
    in den Tab „Haushalt“ hatte keinen Rückweg. Von mir entschieden.
@@ -174,6 +189,9 @@ zweistellig wird. Offline: offline vollständig.
    Schritt zurück; der Eintrag davor zeigt danach „gibt es nicht mehr“.
 4. REQ-013 (R-17) ersetzt Spec 0088, AC-024 teilweise: Im Bearbeiten-Modus zeigt die Leiste keinen
    Zurück-Pfeil mehr, „Abbrechen“ steht an seiner Stelle (wie iOS).
+5. REQ-015: Monat und Jahr verhalten sich wie die Woche (Zeitraum ≠ heute → heute), damit der Tipp
+   überall dasselbe bedeutet; die Ansicht bleibt. Ein offenes Fenster im Kalender schließt der erste
+   Tipp wie bisher, der Zeitraum bleibt. Von mir entschieden.
 
 ## Daten
 
@@ -187,11 +205,12 @@ Keine Schema-Änderung. Gelesen wird wie bisher; REQ-001 löscht über den beste
 - [ ] 4. REQ-013: Bearbeiten-Leiste, Test rot (AC-017, AC-018)
 - [ ] 5. REQ-014: Pfeile fest, Test rot (AC-019, AC-020)
 - [ ] 6. REQ-008: Fenster wächst, Test rot (AC-011)
-- [ ] 7. REQ-005, REQ-006: Standbild des Fensters in der Seite, Test rot (AC-006 bis AC-008)
+- [ ] 7. REQ-005, REQ-006: Fenster folgt der Seite darunter, Test rot (AC-006 bis AC-008)
 - [ ] 8. REQ-009: Hereingleiten Bild für Bild, Test rot (AC-012)
 - [ ] 9. REQ-010: Aktiver Tab führt zurück, Test rot (AC-013, AC-014)
 - [ ] 10. REQ-002: Hinausgleiten nach dem Löschen (AC-003)
 - [ ] 11. REQ-007: Seite „Verlauf der Aufgabe“, Test rot (AC-009, AC-010)
 - [ ] 12. REQ-011, REQ-012: nachstellen, messen, beheben (AC-015, AC-016)
+- [ ] 14. REQ-015: „Kalender“ führt zu heute, Test rot (AC-021 bis AC-024)
 - [ ] 13. iPhone-Simulator: Videos vorher/nachher, hell und dunkel, „Bewegung reduzieren“
 - [ ] Nachweis: `pnpm format && pnpm check` grün, e2e-Dateien einzeln gegen Port 8121

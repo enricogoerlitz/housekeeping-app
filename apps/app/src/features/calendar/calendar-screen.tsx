@@ -63,7 +63,7 @@ import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
 import { useHideAssistantButton } from '@/lib/assistant';
-import { PagePreview, usePageParams } from '@/lib/url-state';
+import { PagePreview, useCalendarTabToday, usePageParams } from '@/lib/url-state';
 
 import { EntryLine } from './calendar-parts';
 import { useCalendarData } from './calendar-data';
@@ -271,6 +271,8 @@ export function CalendarScreen() {
     show(view, periodStart(view, today), today);
     requestScroll();
   };
+  // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
+  useCalendarTabToday(toToday, focused);
 
   // In the year a trip ends at the edge of the year (REQ-007).
   const tripYear = view === 'year' ? Number(start.slice(0, 4)) : undefined;

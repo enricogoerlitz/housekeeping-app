@@ -18,6 +18,7 @@ import {
   type PlaceState,
   type WindowEntry,
 } from '@housekeeping/core';
+import { useToday } from '@housekeeping/api';
 import {
   Redirect,
   useGlobalSearchParams,
@@ -34,6 +35,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -335,10 +337,16 @@ export function usePressSection(): (section: Origin) => void {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const keyboardForNewChat = useKeyboardForNewChat();
+  const today = useToday();
   return useCallback(
     (section: Origin) => {
-      const action = tabPressAction(place, section);
-      if (action.kind === 'top') {
+      const action = tabPressAction(place, section, today);
+      // Spec 0114, REQ-015: in the calendar away from today, its "Heute".
+      if (action.kind === 'today' && calendarToToday) {
+        calendarToToday();
+        return;
+      }
+      if (action.kind !== 'open') {
         scrollShownToTop(!reducedMotion);
         return;
       }
@@ -353,8 +361,29 @@ export function usePressSection(): (section: Origin) => void {
       keyboardForNewChat(action.href);
       router.navigate(action.href as never);
     },
-    [router, reducedMotion, keyboardForNewChat],
+    [router, reducedMotion, keyboardForNewChat, today],
   );
+}
+
+let calendarToToday: (() => void) | undefined;
+
+/**
+ * The calendar's "Heute" for the tab bar while the calendar is shown (spec 0114, REQ-015): a tap
+ * on "Kalender" there, away from today's period, goes to it the same way.
+ */
+export function useCalendarTabToday(toToday: () => void, shown: boolean): void {
+  const latest = useRef(toToday);
+  useEffect(() => {
+    latest.current = toToday;
+  });
+  useEffect(() => {
+    if (!shown) return undefined;
+    const own = () => latest.current();
+    calendarToToday = own;
+    return () => {
+      if (calendarToToday === own) calendarToToday = undefined;
+    };
+  }, [shown]);
 }
 
 /**

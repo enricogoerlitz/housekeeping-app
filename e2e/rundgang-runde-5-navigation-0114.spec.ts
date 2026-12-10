@@ -395,3 +395,50 @@ test.describe('the "Auswahl" under a page (V-07, V-08)', () => {
     ).toEqual([]);
   });
 });
+
+test.describe('REQ-015: "Kalender" in the tab bar leads back to today', () => {
+  const awayFromToday = async (page: Page) => {
+    await expect(tid(page, 'calendar-today-hint')).toBeVisible();
+  };
+  const atToday = async (page: Page) => {
+    await expect(tid(page, 'calendar-today-hint')).toHaveCount(0);
+    await expect(tid(page, 'calendar-title')).toBeVisible();
+  };
+
+  test('AC-021: in the calendar two weeks ahead, the tab goes to the week of today', async ({
+    page,
+  }) => {
+    await open(page, '/kalender');
+    await atToday(page);
+    await tid(page, 'week-next').click();
+    await tid(page, 'week-next').click();
+    await awayFromToday(page);
+    await tid(page, 'tab-kalender').click();
+    await atToday(page);
+  });
+
+  test('AC-023: in the month view it goes to the month of today', async ({ page }) => {
+    await open(page, '/kalender?ansicht=monat');
+    await tid(page, 'week-prev').click();
+    await awayFromToday(page);
+    await tid(page, 'tab-kalender').click();
+    await atToday(page);
+    await expect(page).toHaveURL(/ansicht=monat/);
+  });
+
+  test('AC-024: from another tab the first tap opens the week left, the second goes to today', async ({
+    page,
+  }) => {
+    await open(page, '/kalender');
+    await tid(page, 'week-next').click();
+    await awayFromToday(page);
+    const left = await tid(page, 'calendar-title').textContent();
+    await tid(page, 'tab-index').click();
+    await expect(tid(page, 'tab-index')).toHaveAttribute('aria-selected', 'true');
+    await tid(page, 'tab-kalender').click();
+    await awayFromToday(page);
+    await expect(tid(page, 'calendar-title')).toHaveText(left ?? '');
+    await tid(page, 'tab-kalender').click();
+    await atToday(page);
+  });
+});
