@@ -193,7 +193,7 @@ function SmRow(props: {
 
 /**
  * "Einkaufen" (spec 0006, REQ-007): full screen, large, one-handed. The store chip on top picks
- * the walking order on this device (D26). A tap checks at once (server or store queue) and the
+ * the walking order on this device (D26). A tap checks at once (server or offline queue) and the
  * row stays struck through; 2 s after the last tap the checked rows slide to "Im Wagen" (AC-044).
  * Everything here works offline (ADR-0008 addendum): checking, "nicht da", adding, assigning an
  * area, "ein andermal" and ending the Einkaufsgang; only clearing on ending waits for the network.
@@ -279,7 +279,7 @@ export function ShoppingModeScreen() {
     });
   };
   // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
-  // through the store queue, offline too; the row returns to its place in its area.
+  // through the offline queue, offline too; the row returns to its place in its area.
   const notHere = (item: ShoppingItem) => {
     setItemNotAvailable(item.id, true);
     toast.show({

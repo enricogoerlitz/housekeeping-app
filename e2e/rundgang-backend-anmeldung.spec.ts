@@ -161,7 +161,7 @@ test('AC-003: signing out with a check waiting offline empties the device and sh
   await tid(page, 'settings-sign-out').click();
   await tid(page, 'sign-out-dialog-confirm').click();
   await expect(tid(page, 'login-screen')).toBeVisible();
-  expect(await cachedKeys(page), 'local cache and store queue').toBe(0);
+  expect(await cachedKeys(page), 'local cache and offline queue').toBe(0);
   const keys = await page.evaluate(() => Object.keys(window.localStorage));
   expect(
     keys.filter((key) => key.startsWith('housekeeping.auth') || key.startsWith('sb-')),

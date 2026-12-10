@@ -116,7 +116,7 @@ describe('version check', () => {
     errors.mockRestore();
   });
 
-  it('AC-023: a read that never answers is given up, the store queue is not held for ever', async () => {
+  it('AC-023: a read that never answers is given up, the offline queue is not held for ever', async () => {
     const versions = create({
       own: '2026.12.4',
       latest: () => new Promise(() => {}),
@@ -161,7 +161,7 @@ describe('version check', () => {
     ).rejects.toThrow();
   });
 
-  it('AC-025: below the minimum version writes are locked and the store queue is held', async () => {
+  it('AC-025: below the minimum version writes are locked and the offline queue is held', async () => {
     const versions = create({ own: '2026.12.4', min: () => Promise.resolve('2026.12.5') });
     versions.start();
     await vi.runAllTimersAsync();
@@ -170,7 +170,7 @@ describe('version check', () => {
     expect(versions.queueHeld()).toBe(true);
   });
 
-  it('AC-025: the store queue waits for the check that follows reaching the server', async () => {
+  it('AC-025: the offline queue waits for the check that follows reaching the server', async () => {
     const latest = controlled();
     const min = controlled();
     const versions = create({ own: '2026.12.4', latest: latest.read, min: min.read });

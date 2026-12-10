@@ -1,4 +1,4 @@
-// Store queue (ADR-0008 addendum, docs/architecture/sync.md): the four store-mode actions that
+// Offline queue (ADR-0008 addendum, docs/architecture/sync.md): the four store-mode actions that
 // work offline, packing (ADR-0013) and the shared Einkaufsgang (spec 0108, ADR-0008 Nachtrag
 // 2026-12-10). Entries are kept on the device, take effect locally at
 // once and are sent later in order: one RPC each, a run of pack entries as one call (packBatch).
@@ -32,10 +32,10 @@ const AddEntrySchema = z
   .refine(namesOneArticle);
 
 /**
- * One entry of the store queue. The queue is stored on the device and read back after a reload
+ * One entry of the offline queue. The queue is stored on the device and read back after a reload
  * or an app update, so a stored entry is input: it is parsed with this schema, never cast.
  */
-export const StoreQueueEntrySchema = z.union([
+export const OfflineQueueEntrySchema = z.union([
   z.object({
     kind: z.literal('check'),
     itemId: z.string().min(1),
@@ -86,8 +86,8 @@ export const StoreQueueEntrySchema = z.union([
 ]);
 
 export type QueuedContribution = z.infer<typeof QueuedContributionSchema>;
-export type StoreQueueEntry = z.infer<typeof StoreQueueEntrySchema>;
-export type PackEntry = Extract<StoreQueueEntry, { kind: 'pack' }>;
+export type OfflineQueueEntry = z.infer<typeof OfflineQueueEntrySchema>;
+export type PackEntry = Extract<OfflineQueueEntry, { kind: 'pack' }>;
 
 /** At most this many changes go in one `set_packing_items_packed` call (ADR-0013). */
 export const PACK_BATCH_LIMIT = 200;
@@ -100,20 +100,26 @@ function namesOneArticle(entry: { contributions: readonly QueuedContribution[] }
  * The stored queue as read from the device: the entries that parse, in order, and how many did
  * not. A lost entry is a lost action, so the caller must tell the user (never drop silently).
  */
-export function parseStoredQueue(stored: unknown): { entries: StoreQueueEntry[]; dropped: number } {
+export function parseStoredQueue(stored: unknown): {
+  entries: OfflineQueueEntry[];
+  dropped: number;
+} {
   if (stored === undefined) return { entries: [], dropped: 0 };
   if (!Array.isArray(stored)) return { entries: [], dropped: 1 };
-  const entries: StoreQueueEntry[] = [];
+  const entries: OfflineQueueEntry[] = [];
   for (const candidate of stored) {
-    const parsed = StoreQueueEntrySchema.safeParse(candidate);
+    const parsed = OfflineQueueEntrySchema.safeParse(candidate);
     if (parsed.success) entries.push(parsed.data);
   }
   return { entries, dropped: stored.length - entries.length };
 }
 
-type ToggleEntry = Extract<StoreQueueEntry, { kind: 'check' | 'notAvailable' | 'pack' | 'later' }>;
+type ToggleEntry = Extract<
+  OfflineQueueEntry,
+  { kind: 'check' | 'notAvailable' | 'pack' | 'later' }
+>;
 
-function targetOf(entry: StoreQueueEntry): string | undefined {
+function targetOf(entry: OfflineQueueEntry): string | undefined {
   if (entry.kind === 'check' || entry.kind === 'notAvailable' || entry.kind === 'pack') {
     return entry.itemId;
   }
@@ -130,7 +136,7 @@ function toggleValue(entry: ToggleEntry): boolean {
   return entry.value;
 }
 
-function baseValue(entry: StoreQueueEntry, base: Row | undefined): unknown {
+function baseValue(entry: OfflineQueueEntry, base: Row | undefined): unknown {
   if (!base) return undefined;
   if (entry.kind === 'check') return base.checked === true;
   if (entry.kind === 'notAvailable') return base.not_available === true;
@@ -140,7 +146,7 @@ function baseValue(entry: StoreQueueEntry, base: Row | undefined): unknown {
   return undefined;
 }
 
-function entryValue(entry: StoreQueueEntry): unknown {
+function entryValue(entry: OfflineQueueEntry): unknown {
   if (entry.kind === 'assignArea') return entry.areaId;
   if (entry.kind === 'add' || entry.kind === 'startRun' || entry.kind === 'endRun') {
     return undefined;
@@ -148,7 +154,7 @@ function entryValue(entry: StoreQueueEntry): unknown {
   return toggleValue(entry);
 }
 
-function assertOneArticle(entry: Extract<StoreQueueEntry, { kind: 'add' }>): void {
+function assertOneArticle(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): void {
   if (!namesOneArticle(entry)) throw new Error('An add entry must name exactly one article.');
 }
 
@@ -164,10 +170,10 @@ function assertOneArticle(entry: Extract<StoreQueueEntry, { kind: 'add' }>): voi
  * The entry that is being sent must already be out of the queue, so it is never merged into.
  */
 export function enqueue(
-  queue: readonly StoreQueueEntry[],
-  entry: StoreQueueEntry,
+  queue: readonly OfflineQueueEntry[],
+  entry: OfflineQueueEntry,
   baseState: Row | undefined,
-): StoreQueueEntry[] {
+): OfflineQueueEntry[] {
   if (entry.kind === 'add') {
     assertOneArticle(entry);
     return [...queue, entry];
@@ -216,10 +222,10 @@ export function enqueue(
  * same Packstück or item twice (security check spec 0012).
  */
 export function requeue(
-  sent: readonly StoreQueueEntry[],
-  queue: readonly StoreQueueEntry[],
-): StoreQueueEntry[] {
-  return [...sent, ...queue].reduce<StoreQueueEntry[]>(
+  sent: readonly OfflineQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
+): OfflineQueueEntry[] {
+  return [...sent, ...queue].reduce<OfflineQueueEntry[]>(
     (merged, entry) => enqueue(merged, entry, undefined),
     [],
   );
@@ -231,9 +237,9 @@ export function requeue(
  * offline, so pack entries stay as they are.
  */
 export function remapQueue(
-  queue: readonly StoreQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
   ids: Readonly<Record<string, string>>,
-): StoreQueueEntry[] {
+): OfflineQueueEntry[] {
   return queue.map((entry) => {
     if (entry.kind === 'check' || entry.kind === 'notAvailable') {
       const itemId = ids[entry.itemId];
@@ -267,7 +273,7 @@ function withRow(tables: TableRows, table: string, row: Row): TableRows {
  * will join it too (start_shopping_run).
  */
 function startRunEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'startRun' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'startRun' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -282,7 +288,7 @@ function startRunEffect(
 
 /** "Fertig" (spec 0108, REQ-002): the gang ends and its marks go with it (on delete set null). */
 function endRunEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'endRun' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'endRun' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -303,7 +309,7 @@ function endRunEffect(
  * "Ein andermal" and back (spec 0108, REQ-003), as set_shopping_item_later: only while the gang
  * runs; back clears only the mark of this gang.
  */
-function laterEffect(entry: Extract<StoreQueueEntry, { kind: 'later' }>, tables: TableRows) {
+function laterEffect(entry: Extract<OfflineQueueEntry, { kind: 'later' }>, tables: TableRows) {
   const item = tables.shopping_items?.[entry.itemId];
   if (!item) return tables;
   if (entry.later) {
@@ -323,7 +329,7 @@ function findArticle(tables: TableRows, nameKey: string): Row | undefined {
 }
 
 function addEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'add' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'add' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -413,7 +419,7 @@ function packEffect(entry: PackEntry, tables: TableRows, householdId: string): T
  * AC-040); an add or pack entry of another household neither.
  */
 export function queueEffect(
-  entry: StoreQueueEntry,
+  entry: OfflineQueueEntry,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -440,10 +446,10 @@ export function queueEffect(
   });
 }
 
-/** All entries applied in order: what the store queue adds to the household's server rows. */
+/** All entries applied in order: what the offline queue adds to the household's server rows. */
 export function applyQueue(
   tables: TableRows,
-  queue: readonly StoreQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
   householdId: string,
 ): TableRows {
   return queue.reduce((rows, entry) => queueEffect(entry, rows, householdId), tables);
@@ -455,7 +461,7 @@ export function applyQueue(
  * most PACK_BATCH_LIMIT, and never the same Packstück twice (the server refuses a call with a
  * repeated id as a whole). Empty when the queue does not start with a pack entry.
  */
-export function packBatch(queue: readonly StoreQueueEntry[]): PackEntry[] {
+export function packBatch(queue: readonly OfflineQueueEntry[]): PackEntry[] {
   const batch: PackEntry[] = [];
   const itemIds = new Set<string>();
   for (const entry of queue) {
@@ -473,7 +479,7 @@ export function packBatch(queue: readonly StoreQueueEntry[]): PackEntry[] {
  * server, store actions and packing alike. Each entry is one action as the person made it, since
  * repeated taps on the same item already collapse in the queue (enqueue).
  */
-export function unsentChangeCount(unsent: readonly StoreQueueEntry[]): number {
+export function unsentChangeCount(unsent: readonly OfflineQueueEntry[]): number {
   return unsent.length;
 }
 

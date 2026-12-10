@@ -53,7 +53,7 @@ export * from './prompt-send';
 export * from './sync-delta';
 export * from './sync-overlay';
 export * from './sync-diff';
-export * from './store-queue';
+export * from './offline-queue';
 export * from './ai-contract';
 export * from './ai-agent';
 export * from './ai-agent-places';

@@ -262,7 +262,7 @@ describe('Jetzt abgleichen (REQ-010)', () => {
     expect(engine.getSyncState().lastSyncedAt).not.toBe(before);
   });
 
-  it('AC-040: what waits in the store queue goes to the server before the pull', async () => {
+  it('AC-040: what waits in the offline queue goes to the server before the pull', async () => {
     await fx.startEnrico();
     const items = getData()
       .items.filter((item) => !item.checked)

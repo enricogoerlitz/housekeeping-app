@@ -21,7 +21,7 @@
 //   events by day, newest first; everything else in creation order. Ties keep the order of the
 //   rows, rows without `created_at` (local, not yet on the server) count as newest.
 // - A removed creator of an activity (`created_by` null) is simply unknown (undefined).
-// - `pendingSync` is client-only: it is set from the store queue, never stored.
+// - `pendingSync` is client-only: it is set from the offline queue, never stored.
 // - Spec 0012: the packed state of a Packstück (`packed`, `packed_at`, `packed_by`, `pack_seq`) is
 //   read and written to rows for the local view, but a diff never sends it (NEVER_SENT_COLUMNS):
 //   only set_packing_items_packed and restore_packing_items write it. `per_day` of a Reisetasche

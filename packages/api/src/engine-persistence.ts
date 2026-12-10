@@ -1,5 +1,5 @@
 // What the sync engine keeps on the device (spec 0003, AC-003, AC-018): the cache under its
-// version and user, the store queue, and the household and store chosen on this device.
+// version and user, the offline queue, and the household and store chosen on this device.
 import { parseStoredQueue, type HouseholdCache, type SyncCache } from '@housekeeping/core';
 
 import { unsent, WRITE_REJECTED_MESSAGE, type EngineContext } from './engine-context';
@@ -86,7 +86,7 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
   if (removed.length > 0) await dropMediaOutside(storage, new Set(Object.keys(next.households)));
 }
 
-/** Reads store queue, household and store choices of this device into the engine. */
+/** Reads offline queue, household and store choices of this device into the engine. */
 async function readDeviceState(ctx: EngineContext): Promise<void> {
   const { storage } = ctx;
   // Kept across cache versions and app updates, so an entry may no longer parse: it is dropped,
