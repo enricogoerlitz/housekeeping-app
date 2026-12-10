@@ -252,4 +252,10 @@ Rezeptseite (`v07-*`); R-20 vorher zwei Bilder, nachher fünf Gleitbilder (`r20-
 AC-005). Der Rechner war während der Messungen stark belastet (Last > 140, andere Agenten);
 Zeitmessungen (AC-015) schwanken dann stark.
 
-E2E_RESULTS
+**e2e einzeln gegen Port 8121 (Handy):** `rundgang-runde-5-navigation-0114` 16/16 grün,
+`rundgang-uebergaenge-navigation-0088` 16/16, `rundgang-runde-0812-0104` 4/4,
+`rundgang-runde-1012-0106` 12/12. `rundgang-uebersicht-0057` (8 grün, 1 übersprungen),
+`rundgang-runde-0712-0095` (9 grün, 1 übersprungen) und `rundgang-haushalt-termine` (9/9) liefen
+ebenfalls grün, setzen aber mit `freshSeed` die gemeinsame lokale Datenbank zurück; sie werden nicht
+erneut gestartet und laufen mit der ganzen Suite vor dem Release. Nicht gelaufen: die übrige
+e2e-Suite (Regel: nur vor dem Release). `pnpm check` und `pnpm format:check` grün.
