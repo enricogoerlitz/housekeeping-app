@@ -1725,6 +1725,26 @@ describe('ai-agent: calendar drafts (spec 0123)', () => {
     expect(extrasOf(all)).toHaveLength(1);
   });
 
+  it('AC-025: a free text named like an activity is held once with it; sent again it shows', async () => {
+    const text = { title: null, drafts: [calendarDraft({ kind: 'text', name: 'DB Fahrt' })] };
+    const { deps, state } = setup({
+      tables: { activities: [{ household_id: HOUSEHOLD_ID, id: ACT_DB, name: 'DB Fahrt' }] },
+      state: {
+        stream: rounds(
+          [{ name: 'propose_drafts', callId: 'call_1', args: text }],
+          [{ name: 'propose_drafts', callId: 'call_2', args: text }],
+        ),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(JSON.parse(outputOf(state, 'call_1'))).toMatchObject({
+      shown: false,
+      drafts: [{ status: 'text', exists: { kind: 'activity', name: 'DB Fahrt' } }],
+    });
+    expect(JSON.parse(outputOf(state, 'call_2'))).toMatchObject({ shown: true });
+    expect(extrasOf(all)).toHaveLength(1);
+  });
+
   it('AC-012: an id of another household links nothing and reaches neither model nor card', async () => {
     const { deps, state } = drafted(
       { title: null, drafts: [calendarDraft({ name: 'DB Fahrt', id: FOREIGN_ACTIVITY })] },

@@ -92,6 +92,10 @@ online.
 - AC-012: Angenommen „DB Fahrt“ gibt es nur in einem fremden Haushalt, und das Modell nennt dessen id · Wenn
   aufgelöst · Dann ist das Ziel `new` ohne ähnliche Namen, und die fremde id steht weder in der Rückmeldung noch
   in der Karte
+- AC-025: Angenommen die Aktivität „DB Fahrt“ gibt es · Wenn ein Freitext-Entwurf „DB Fahrt“ kommt · Dann wird die
+  Karte einmal zurückgehalten, das Modell hört `status: text` mit `exists: {kind: activity, name: „DB Fahrt“}`; Und
+  schickt es ihn unverändert noch einmal, steht die Karte mit dem Freitext da. Ein Freitext „Kino“ ohne solchen
+  Namen steht sofort da
 - AC-013: Angenommen eine Karte mit Kalender-Entwürfen · Wenn sie gezeigt wird · Dann hat die Edge Function nichts
   geschrieben (nur gelesen)
 

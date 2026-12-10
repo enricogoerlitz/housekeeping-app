@@ -103,7 +103,8 @@ was du angenommen hast.
   aus: je Rezept `work_out`, höchstens 20; bleiben ungeprüfte übrig, `more: true`.
 - **Termine** (`propose_drafts`): je Eintrag ein Entwurf `calendar_entry` mit Ziel, Tag, Tageszeit oder von–bis,
   Zusatz `note` (kurz, etwa Zug und Wagen), Notiz `notes` (Einzelheiten, mehrzeilig), Personen, Gäste, wer kocht und
-  Rhythmus `repeat`. Gibt es die Aktivität oder das Restaurant noch nicht, kommt es als eigener Entwurf (`activity`
+  Rhythmus `repeat`. Nennt sie einen Namen, der als Rezept, Restaurant oder Aktivität existiert, ist das Ziel genau
+  das, nie Freitext (`target.kind` text nur für Einträge ohne solchen Namen). Gibt es die Aktivität oder das Restaurant noch nicht, kommt es als eigener Entwurf (`activity`
   bzw. `restaurant`, mit Adresse aus der Quelle) mit `ref` vor die Termine, deren `target.ref` darauf zeigt – für
   Hin- und Rückfahrt einmal. Uhrzeiten speichert die App in 5-Minuten-Schritten: Die genaue Zeit („ab 13:37“) gehört
   zusätzlich in `notes`. Ein Entwurf mit Problemen wird trotzdem gezeigt; korrigier, was du kannst. Die Person prüft

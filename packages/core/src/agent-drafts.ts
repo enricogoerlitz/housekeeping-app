@@ -630,7 +630,8 @@ export type DraftTarget =
       similar: string[];
     }
   | { status: 'ambiguous'; kind: DraftRowKind; name: string; candidates: string[] }
-  | { status: 'text'; text: string }
+  /** `existing`: a row of the household named exactly like the text (AC-025). */
+  | { status: 'text'; text: string; existing?: { kind: DraftRowKind; name: string } }
   /** No target, or a recipe that is not there: the person picks it in the window. */
   | { status: 'open'; kind?: DraftRowKind; name?: string };
 
@@ -661,12 +662,23 @@ export function draftSlotForTime<T extends { name: string; sort: number }>(
   return sorted[hour < 11 ? 0 : hour < 17 ? Math.max(0, last - 1) : last];
 }
 
-/** The kinds of rows the targets of a call need, each once, in their order. */
+const ROW_KINDS: readonly DraftRowKind[] = ['recipe', 'restaurant', 'activity'];
+const KIND_LABEL: Record<DraftRowKind, string> = {
+  recipe: 'Rezept',
+  restaurant: 'Restaurant',
+  activity: 'Aktivität',
+};
+
+/**
+ * The kinds of rows the targets of a call need, each once, in their order. A free text needs all:
+ * it is checked against every name (AC-025).
+ */
 export function draftTargetKinds(drafts: readonly AgentDraft[]): DraftRowKind[] {
   const kinds = drafts.flatMap((draft) => {
     if (!isCalendar(draft)) return [draft.form];
-    const kind = draft.entry.target?.kind;
-    return kind && kind !== 'text' ? [kind] : [];
+    const target = draft.entry.target;
+    if (target?.kind === 'text') return target.name ? ROW_KINDS : [];
+    return target ? [target.kind] : [];
   });
   return [...new Set(kinds)];
 }
@@ -685,10 +697,21 @@ function resolveTarget(
 ): { target: DraftTarget; problems: DraftProblem[]; assumed: string[] } {
   const wanted = draft.entry.target;
   if (!wanted) return { target: { status: 'open' }, problems: [], assumed: [] };
-  if (wanted.kind === 'text')
-    return wanted.name
-      ? { target: { status: 'text', text: wanted.name }, problems: [], assumed: [] }
-      : { target: { status: 'open' }, problems: [], assumed: [] };
+  if (wanted.kind === 'text') {
+    if (!wanted.name) return { target: { status: 'open' }, problems: [], assumed: [] };
+    const text = wanted.name;
+    // Spec 0123, AC-025: a text named exactly like a row is most likely that row (the model fell
+    // back to text); the hold asks once, sent again it stays text.
+    const existing = ROW_KINDS.flatMap((kind) => {
+      const match = matchTarget(household.rows[kind], { name: text });
+      return match.status === 'linked' ? [{ kind, name: match.name }] : [];
+    });
+    return {
+      target: { status: 'text', text, ...(existing.length === 1 ? { existing: existing[0] } : {}) },
+      problems: [],
+      assumed: [],
+    };
+  }
   const kind = wanted.kind;
   const place = wanted.ref ? places.get(wanted.ref) : undefined;
   const create = place ? createOf(place) : undefined;
@@ -824,7 +847,7 @@ export function resolveDrafts(
   });
 }
 
-const holdKey = (kind: DraftRowKind, name: string) => `${kind}:${normalizeText(name)}`;
+const holdKey = (kind: DraftTargetKind, name: string) => `${kind}:${normalizeText(name)}`;
 
 /**
  * Like spec 0113 (decision 3): a target that is not clear yet – several fit, a new name near an
@@ -841,6 +864,7 @@ export function heldDrafts(
       return [holdKey(target.kind, target.name)];
     if (target.status === 'open' && target.kind === 'recipe' && target.name)
       return [holdKey(target.kind, target.name)];
+    if (target.status === 'text' && target.existing) return [holdKey('text', target.text)];
     return [];
   });
   const fresh = [...new Set(keys)].filter((key) => !accepted.has(key));
@@ -888,7 +912,16 @@ export function draftsFeedback(
           : target.status === 'ambiguous'
             ? { target: target.name, status: 'ambiguous', candidates: target.candidates }
             : target.status === 'text'
-              ? { target: target.text, status: 'text' }
+              ? {
+                  target: target.text,
+                  status: 'text',
+                  ...(target.existing
+                    ? {
+                        exists: target.existing,
+                        note: `gibt es als ${KIND_LABEL[target.existing.kind]}: nimm target.kind ${target.existing.kind}, name „${target.existing.name}“; Freitext nur, wenn sie es so will`,
+                      }
+                    : {}),
+                }
               : { status: 'open' }),
       ...(draft.entry.date ? { date: draft.entry.date } : { date: 'vorgemerkt' }),
       ...(entry.slot ? { slot: entry.slot.name } : {}),

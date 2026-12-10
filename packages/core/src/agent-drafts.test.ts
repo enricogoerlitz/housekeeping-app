@@ -347,6 +347,32 @@ describe('propose_drafts (spec 0123, REQ-002)', () => {
     });
   });
 
+  it('AC-025: a free text named exactly like an activity holds once and names it', () => {
+    const parsed = parseDrafts(
+      args(entry({ target: { kind: 'text', name: 'db fahrt', id: null, ref: null } })),
+    );
+    expect(draftTargetKinds(parsed.drafts)).toEqual(['recipe', 'restaurant', 'activity']);
+    const resolved = resolveDrafts(parsed.drafts, household);
+    expect(resolved[0]?.target).toEqual({
+      status: 'text',
+      text: 'db fahrt',
+      existing: { kind: 'activity', name: 'DB Fahrt' },
+    });
+    const held = heldDrafts(resolved, new Set());
+    expect(held).toEqual(['text:db fahrt']);
+    expect(heldDrafts(resolved, new Set(held))).toEqual([]);
+    expect(draftsFeedback(parsed.drafts, resolved)[0]).toMatchObject({
+      status: 'text',
+      exists: { kind: 'activity', name: 'DB Fahrt' },
+    });
+    const other = parseDrafts(
+      args(entry({ target: { kind: 'text', name: 'Kino', id: null, ref: null } })),
+    );
+    const plain = resolveDrafts(other.drafts, household);
+    expect(plain[0]?.target).toEqual({ status: 'text', text: 'Kino' });
+    expect(heldDrafts(plain, new Set())).toEqual([]);
+  });
+
   it('AC-010: a new place near several existing ones stays new with them as similar names', () => {
     const near = {
       ...household,
@@ -455,7 +481,6 @@ describe('propose_drafts (spec 0123, REQ-002)', () => {
       target: { status: 'text', text: 'Kino' },
       ready: true,
     });
-    expect(draftTargetKinds(parsed.drafts)).toEqual([]);
   });
 
   it('the kinds a call needs, each once', () => {
