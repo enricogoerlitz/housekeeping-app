@@ -16,6 +16,7 @@ import {
   switchHousehold,
   test,
   tid,
+  openFromPlan,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
@@ -201,7 +202,7 @@ test.describe('reduced motion (0029, REQ-001)', () => {
   }) => {
     await open(page, '/liste');
     const opening = sampleSheet(page, 'pantry-check-sheet', 400);
-    await tid(page, 'list-from-plan').click();
+    await openFromPlan(page);
     const opened = await opening;
     expect(opened.length).toBeGreaterThan(3);
     expect(opened.every((sample) => unmoved(sample.transform))).toBe(true);
@@ -221,7 +222,7 @@ test('AC-004 (0029): closed and at once opened again (Back, Forward), the window
   page,
 }) => {
   await open(page, '/liste');
-  await tid(page, 'list-from-plan').click();
+  await openFromPlan(page);
   const height = page.viewportSize()?.height ?? 0;
   await expect.poll(() => sheetBottom(page, 'pantry-check-sheet')).toBeCloseTo(height, 0);
   await page.goBack();

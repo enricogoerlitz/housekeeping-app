@@ -6,6 +6,7 @@ import {
   switchRowParts,
   timeFieldParts,
   timeFieldShowsClear,
+  timePlusHour,
   timeSelectLabel,
   timeWithHour,
   timeWithMinute,
@@ -106,5 +107,18 @@ describe('SwitchRow with details (spec 0013, Decision 25)', () => {
         hasDetail: false,
       }),
     ).toEqual({ switchLabel: 'Aufgaben mit Uhrzeit', detailLabel: undefined });
+  });
+});
+
+describe('"bis" starts an hour after the time (spec 0119, REQ-007)', () => {
+  it('AC-022: 19:30 → 20:30; 7:05 → 08:05', () => {
+    expect(timePlusHour('19:30')).toBe('20:30');
+    expect(timePlusHour('07:05')).toBe('08:05');
+  });
+
+  it('AC-023: 23:30 → 00:30; without a time there is nothing to start from', () => {
+    expect(timePlusHour('23:30')).toBe('00:30');
+    expect(timePlusHour(undefined)).toBeUndefined();
+    expect(timePlusHour('7:3')).toBeUndefined();
   });
 });

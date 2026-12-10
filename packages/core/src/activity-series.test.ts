@@ -186,6 +186,20 @@ describe('seriesPlanEntries', () => {
     expect(entries.every(isSeriesEntry)).toBe(true);
     expect(isSeriesEntry({ series: undefined })).toBe(false);
   });
+
+  it('spec 0119 AC-007: every Termin carries the Notiz of its series', () => {
+    const entries = seriesPlanEntries(
+      [{ ...tuesdays, notes: 'Schlittschuhe schleifen' }],
+      [{ id: 'x', seriesId: tuesdays.id, on: '2026-12-08', movedTo: '2026-12-10' }],
+      '2026-12-01',
+      '2026-12-14',
+    );
+    expect(entries.map((entry) => [entry.date, entry.notes])).toEqual([
+      ['2026-12-01', 'Schlittschuhe schleifen'],
+      ['2026-12-10', 'Schlittschuhe schleifen'],
+    ]);
+    expect(seriesPlanEntries([tuesdays], [], '2026-12-01', '2026-12-01')[0]?.notes).toBeUndefined();
+  });
 });
 
 describe('plannedDays (spec 0084)', () => {

@@ -1,8 +1,9 @@
 // Spec 0108: the household's shared Einkaufsgang. Starting, "ein andermal" and "Fertig" are store
 // actions (ADR-0008 addendum of 2026-12-10): they work offline and wait in the store queue.
-import { currentShoppingRun, type Id } from '@housekeeping/core';
+import { currentShoppingRun, endRunPrompt, type EndRunPrompt, type Id } from '@housekeeping/core';
 
-import { getData, getState, newId, nowISO, queueStoreAction } from './store';
+import { clearCheckedItems } from './commands-shopping';
+import { getData, getState, isOffline, newId, nowISO, queueStoreAction } from './store';
 
 /**
  * Opening "Einkaufen" (REQ-001): joins the running gang, else starts one with a client id. Two
@@ -37,7 +38,10 @@ export function bringBackItem(itemId: Id): void {
   markLater(itemId, false);
 }
 
-/** "Fertig" (REQ-002): the only way the gang ends; its "ein andermal" marks go with it. */
+/**
+ * Ends the gang for everyone (REQ-002; spec 0119: "Einkauf beenden", or "Fertig" with nothing left
+ * open); its "ein andermal" marks go with it.
+ */
 export function endShoppingRun(): void {
   const running = currentShoppingRun(getData().shoppingRuns);
   if (!running) return;
@@ -46,4 +50,27 @@ export function endShoppingRun(): void {
     householdId: getState().activeHouseholdId,
     runId: running.id,
   });
+}
+
+/** The question of "Einkauf beenden" for the list as it is now (spec 0119, REQ-001). */
+export function endRunQuestion(): EndRunPrompt {
+  const data = getData();
+  return endRunPrompt(currentShoppingRun(data.shoppingRuns), data.items, isOffline());
+}
+
+/**
+ * "Beenden" in the question of "Einkauf beenden" (spec 0119, REQ-001): ends the gang for everyone
+ * and, online, clears the checked items, but only while the question still says what would happen.
+ * Did someone check meanwhile or the network go, nothing happens and the new question comes back,
+ * so nothing goes that the question did not name.
+ */
+export function endShoppingRunAsAsked(
+  asked: string,
+  end: () => void = endShoppingRun,
+): EndRunPrompt | undefined {
+  const now = endRunQuestion();
+  if (now.message !== asked) return now;
+  end();
+  if (now.clears) clearCheckedItems();
+  return undefined;
 }

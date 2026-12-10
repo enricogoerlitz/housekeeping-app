@@ -2,7 +2,6 @@ import {
   clearCheckedItems,
   setItemChecked,
   setItemNotAvailable,
-  snapshot,
   useAreas,
   useArticlesById,
   useOffline,
@@ -10,7 +9,8 @@ import {
   useShoppingStore,
 } from '@housekeeping/api';
 import {
-  finishSummary,
+  endRunPrompt,
+  finishEndsRun,
   originLine,
   runProgress,
   shoppingModeGroups,
@@ -50,16 +50,13 @@ import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
-import { undoAction } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
-import { useJoinedShoppingRun } from './shopping-run';
+import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
 
-/** Decision 6 of spec 0003: clearing is a write, so offline "Fertig" only leaves the mode. */
-const FINISH_OFFLINE_HINT = 'Abgehakte räumen wir auf, sobald du Netz hast';
 // "Einkaufen" is one column at reading width on every screen (spec 0005, D5).
 const SHOPPING_MAX_WIDTH = 760;
 
@@ -194,8 +191,7 @@ function SmRow(props: {
  * the walking order on this device (D26). A tap checks at once (server or store queue) and the
  * row stays struck through; 2 s after the last tap the checked rows slide to "Im Wagen" (AC-044).
  * Everything here works offline (ADR-0008 addendum): checking, "nicht da", adding, assigning an
- * area; only clearing on "Fertig" waits for the network. "Ein andermal" never leaves the device
- * (spec 0102).
+ * area, "ein andermal" and ending the Einkaufsgang; only clearing on ending waits for the network.
  */
 export function ShoppingModeScreen() {
   const router = useRouter();
@@ -239,7 +235,7 @@ export function ShoppingModeScreen() {
   });
 
   // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013); it is the
-  // household's, shared by every member and kept until "Fertig" (spec 0108).
+  // household's, shared by every member and kept until it is ended (spec 0108; spec 0119).
   const { run, postpone, bringBack, finish: endRun } = useJoinedShoppingRun(focused);
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
@@ -263,30 +259,18 @@ export function ShoppingModeScreen() {
     else router.replace('/liste');
   };
 
-  // "Fertig" (AC-043): online every checked item leaves the list, also older ones, with
-  // "Rückgängig"; the hint counts this Einkaufsgang. Offline it only leaves "Einkaufen" and the
-  // tidying waits for the network. The Einkaufsgang ends in both cases (spec 0108, REQ-002).
+  // "Fertig" only closes; the Einkaufsgang goes on for everyone, nothing is cleared and no message
+  // follows (spec 0119, REQ-009). With nothing left to do it ends the gang too, as "Einkauf
+  // beenden" would, without asking; the clearing stays online (spec 0108, Entscheidung 5).
+  const endsRun = finishEndsRun(items);
   const finish = () => {
-    const summary = finishSummary(run, items);
-    endRun();
-    const anyChecked = items.some((item) => item.checked);
-    if (anyChecked && offline) {
-      toast.show({ message: FINISH_OFFLINE_HINT });
-    } else if (anyChecked) {
-      const restore = snapshot();
-      clearCheckedItems();
-      toast.show({
-        message: summary.label,
-        actionLabel: 'Rückgängig',
-        // The items come back checked, under the folded "Erledigt": say where (I-12).
-        onAction: undoAction(() => {
-          restore();
-          toast.show({ message: 'Wieder da – abgehakt unter „Erledigt“', duration: 3000 });
-        }),
-      });
+    if (endsRun) {
+      endRun();
+      if (endRunPrompt(run, items, offline).clears) clearCheckedItems();
     }
     close();
   };
+  const askToEnd = () => askToEndRun({ end: endRun, onEnded: close });
 
   const header = (
     <View style={{ gap: 10, paddingTop: 8, paddingBottom: 12 }}>
@@ -300,12 +284,26 @@ export function ShoppingModeScreen() {
         >
           Einkaufen
         </Text>
+        {/* Ending is a choice of its own, beside the way out (spec 0119, REQ-010). */}
+        <Menu<'end'>
+          trigger="icon"
+          icon="ellipsis"
+          label="Mehr"
+          accessibilityLabel="Mehr zum Einkauf"
+          options={[{ value: 'end', label: 'Einkauf beenden …' }]}
+          onChange={askToEnd}
+          testID="shopping-more"
+        />
         {/* Full screen on phones, so "Fertig" is the way out (spec 0005, D5). */}
         <Button
           label="Fertig"
           variant="secondary"
           size="sm"
-          hint={offline ? FINISH_OFFLINE_HINT : 'Abgehakte entfernen und Einkaufen verlassen'}
+          hint={
+            endsRun
+              ? 'Einkauf beenden und Einkaufen verlassen'
+              : 'Einkaufen verlassen, der Einkauf läuft weiter'
+          }
           testID="shopping-close"
           onPress={finish}
         />

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   currentShoppingRun,
+  endRunPrompt,
+  finishEndsRun,
   finishSummary,
   inShoppingRun,
   runProgress,
@@ -115,17 +117,100 @@ describe('Einkaufsgang (spec 0025, REQ-013; spec 0108)', () => {
     ]);
   });
 
-  it('AC-043: "Fertig" reports this trip only: "3 gekauft · 13 bleiben"', () => {
+  it('AC-043: ending counts this trip as bought: 3 bought, 13 remain', () => {
+    const rows = [...fifteen.map((row, index) => (index < 3 ? bought(row) : row)), open('butter')];
+    expect(finishSummary(gang, rows)).toEqual({ bought: 3, tidied: 0, remaining: 13 });
+  });
+
+  // Spec 0119, REQ-001 (V-02): ending clears every checked item, also older ones (AC-043), so the
+  // question names them too; it and the clearing come from the same set.
+  const ENDS = 'Der Einkauf endet für alle.';
+
+  it('spec 0119 AC-002: an older checked item is named: "3 gekauft, 1 aus „Erledigt“"', () => {
     const rows = [
       ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
       brot,
       open('butter'),
     ];
-    expect(finishSummary(gang, rows)).toEqual({
-      bought: 3,
-      remaining: 13,
-      label: '3 gekauft · 13 bleiben',
+    expect(finishSummary(gang, rows)).toEqual({ bought: 3, tidied: 1, remaining: 13 });
+    expect(endRunPrompt(gang, rows, false)).toEqual({
+      clears: true,
+      message: `Von der Liste gehen: 3 gekauft, 1 aus „Erledigt“. 13 Posten bleiben. ${ENDS}`,
     });
+  });
+
+  it('spec 0119 AC-001: nothing bought, two older ones: "2 aus „Erledigt“ · 14 Posten bleiben"', () => {
+    const rows = [...fifteen.slice(1), ...lastTime];
+    expect(endRunPrompt(gang, rows, false)).toEqual({
+      clears: true,
+      message: `Von der Liste gehen: 2 aus „Erledigt“. 14 Posten bleiben. ${ENDS}`,
+    });
+  });
+
+  it('spec 0119 AC-003: only this trip, one left: "3 gekauft. 1 Posten bleibt."', () => {
+    const rows = fifteen.slice(0, 4).map((row, index) => (index < 3 ? bought(row) : row));
+    expect(endRunPrompt(gang, rows, false).message).toBe(
+      `Von der Liste gehen: 3 gekauft. 1 Posten bleibt. ${ENDS}`,
+    );
+    expect(endRunPrompt(gang, rows.slice(0, 3), false).message).toBe(
+      `Von der Liste gehen: 3 gekauft. ${ENDS}`,
+    );
+  });
+
+  it('spec 0119 AC-001/AC-002: the question counts exactly the items ending clears', () => {
+    const rows = [
+      ...fifteen.map((row, index) => (index < 3 ? bought(row) : row)),
+      ...lastTime,
+      // Checked on this device, not yet at the server: bought in this trip.
+      done('offline-check'),
+    ];
+    const summary = finishSummary(gang, rows);
+    expect(summary.bought + summary.tidied).toBe(rows.filter((row) => row.checked).length);
+  });
+
+  it('spec 0119 AC-004: nothing checked → nothing is cleared, the question says so', () => {
+    expect(endRunPrompt(gang, fifteen.slice(1), false)).toEqual({
+      clears: false,
+      message: `Abgehakt ist nichts. 14 Posten bleiben. ${ENDS}`,
+    });
+    expect(endRunPrompt(undefined, [], false)).toEqual({
+      clears: false,
+      message: `Abgehakt ist nichts. ${ENDS}`,
+    });
+  });
+
+  it('spec 0119 AC-005: offline nothing is cleared and the question says the checked ones stay', () => {
+    expect(endRunPrompt(gang, [...fifteen, ...lastTime], true)).toEqual({
+      clears: false,
+      message: `Ohne Netz bleiben die Abgehakten unter „Erledigt“. ${ENDS}`,
+    });
+    expect(endRunPrompt(gang, fifteen, true)).toEqual({ clears: false, message: ENDS });
+  });
+
+  it('spec 0119: without a gang every checked item is an older one', () => {
+    expect(finishSummary(undefined, [...fifteen, ...lastTime])).toEqual({
+      bought: 0,
+      tidied: 2,
+      remaining: 15,
+    });
+  });
+
+  // Spec 0119, REQ-009: "Fertig" closes; it ends the gang only when nothing is left to do.
+  it('spec 0119 AC-027: everything checked → "Fertig" ends the gang too', () => {
+    expect(finishEndsRun(fifteen.map((row) => bought(row)))).toBe(true);
+    expect(finishEndsRun([...fifteen.map((row) => bought(row)), ...lastTime])).toBe(true);
+    expect(finishEndsRun([])).toBe(true);
+  });
+
+  it('spec 0119 AC-025/AC-028: something open, "nicht da" or "ein andermal" → the gang goes on', () => {
+    const rows = fifteen.map((row, index) => (index === 0 ? row : bought(row)));
+    expect(finishEndsRun(rows)).toBe(false);
+    expect(
+      finishEndsRun(rows.map((row) => (row.checked ? row : { ...row, notAvailable: true }))),
+    ).toBe(false);
+    expect(
+      finishEndsRun(rows.map((row) => (row.checked ? row : { ...row, laterRunId: gang.id }))),
+    ).toBe(false);
   });
 
   it('AC-044: taking the check out of "Limetten" makes it open again, 2/16', () => {
@@ -185,7 +270,10 @@ describe('Ein andermal einkaufen (spec 0102; spec 0108)', () => {
       rows.map((row) => (row.id === 'brot' ? { ...row, checked: true, checkedAt } : row));
     expect(runProgress(gang, check(five))).toMatchObject({ done: 1, total: 5 });
     expect(runProgress(gang, check(postponed('milch')))).toMatchObject({ done: 1, total: 4 });
-    expect(finishSummary(gang, check(postponed('milch'))).label).toBe('1 gekauft · 4 bleiben');
+    expect(finishSummary(gang, check(postponed('milch')))).toMatchObject({
+      bought: 1,
+      remaining: 4,
+    });
   });
 
   it('spec 0108 AC-008: a mark of an ended gang means nothing in the next one', () => {
@@ -206,7 +294,7 @@ describe('Ein andermal einkaufen (spec 0102; spec 0108)', () => {
   it('AC-010: deleted from the list, a postponed item counts nowhere', () => {
     const rows = postponed('milch').filter((row) => row.id !== 'milch');
     expect(splitLater(gang, rows).later).toEqual([]);
-    expect(finishSummary(gang, rows).label).toBe('0 gekauft · 4 bleiben');
+    expect(finishSummary(gang, rows)).toMatchObject({ bought: 0, remaining: 4 });
   });
 
   it('AC-011 / AC-013: the postponed items keep their list order; none without postponing', () => {

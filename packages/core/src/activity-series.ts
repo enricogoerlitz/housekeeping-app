@@ -190,6 +190,7 @@ export function seriesPlanEntries(
       slotId: occurrence.slotId,
       ...seriesTarget(series),
       note: series.note,
+      ...(series.notes === undefined ? {} : { notes: series.notes }),
       eaterIds: series.eaterIds,
       guests: series.guests,
       // A recipe Termin cooks a portion per person (spec 0071, REQ-007).

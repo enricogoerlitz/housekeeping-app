@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { prepLines, prepStart, prepSummary, slotStartTime, type PrepInput } from './prep';
+import {
+  prepLines,
+  prepStart,
+  prepSummary,
+  slotForTime,
+  slotStartTime,
+  type PrepInput,
+} from './prep';
 import { grillabend, makeRecipe } from './test-fixtures';
 import type { CollectionRecipe, MealPlanEntry, MealSlot, Recipe } from './types';
 
@@ -67,6 +74,32 @@ describe('slotStartTime (Entscheidung 8)', () => {
     expect(slotStartTime('Mittag')).toBe('11:00');
     expect(slotStartTime(' Abend ')).toBe('17:00');
     expect(slotStartTime('Frühstück')).toBe('08:00');
+  });
+});
+
+describe('slotForTime (spec 0119, REQ-005)', () => {
+  const slots: MealSlot[] = [
+    { id: 'abend', name: 'Abend', sort: 2 },
+    { id: 'vormittag', name: 'Vormittag', sort: 0 },
+    { id: 'mittag', name: 'Mittag', sort: 1 },
+  ];
+
+  it('AC-017: 10:00 falls into "Vormittag"', () => {
+    expect(slotForTime(slots, '10:00')).toBe('vormittag');
+  });
+
+  it('AC-018: from 11:00 "Mittag", from 17:00 "Abend"; before 8 Uhr "Vormittag"', () => {
+    expect(slotForTime(slots, '12:30')).toBe('mittag');
+    expect(slotForTime(slots, '11:00')).toBe('mittag');
+    expect(slotForTime(slots, '16:55')).toBe('mittag');
+    expect(slotForTime(slots, '17:00')).toBe('abend');
+    expect(slotForTime(slots, '23:30')).toBe('abend');
+    expect(slotForTime(slots, '06:00')).toBe('vormittag');
+  });
+
+  it('AC-019: a Tageszeit with an unknown name keeps the choice', () => {
+    expect(slotForTime([{ id: 'x', name: 'Brunch', sort: 0 }, ...slots], '10:00')).toBeUndefined();
+    expect(slotForTime([], '10:00')).toBeUndefined();
   });
 });
 

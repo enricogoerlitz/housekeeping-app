@@ -121,6 +121,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
 | [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |
 | [0115](0115-runde-5-wischen/spec.md)                        | Runde 5: Wischen                                                       | freigegeben |
+| [0119](0119-runde-5-funktion/spec.md)                       | Runde 5: Einkaufen, Kalendereintrag, Bewertung                         | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -391,6 +391,8 @@ export interface ActivitySeries {
   endsAt?: TimeOfDay;
   /** "Zusatz", like on a plan entry. */
   note?: string;
+  /** "Notiz" (Markdown) of every Termin, like on a plan entry (spec 0119, REQ-002). */
+  notes?: string;
   /** "Wer ist dabei?" (REQ-005). */
   eaterIds: Id[];
   guests: number;

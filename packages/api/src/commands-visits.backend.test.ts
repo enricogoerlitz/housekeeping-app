@@ -9,7 +9,7 @@ import { H, TODAY, withBackend } from './backend-test-helpers';
 import { createActivitySeries } from './commands-activity-series';
 import { addPlanEntry, removePlanEntry } from './commands-plan';
 import { rateRestaurant } from './commands-restaurants';
-import { markVisitNotDone, rateVisit } from './commands-visits';
+import { markVisitNotDone, rateVisit, rateVisitWithComment } from './commands-visits';
 import { ENRICO, NADJA, SLOT_DINNER } from './seed/demo';
 import { getData, OfflineError, snapshot } from './store';
 
@@ -110,6 +110,43 @@ describe('spec 0079: rating one visit', () => {
     expect(entryOf(id).ratings?.[ENRICO]).toBeUndefined();
     expect(enzo().ratings[ENRICO]).toBeUndefined();
     expect(fx.server.rows(H, 'visit_ratings')).toEqual([]);
+  });
+
+  it('spec 0119 AC-014: × takes stars and comment; "Rückgängig" brings both back in one call', async () => {
+    const id = await visited();
+    rateVisitWithComment(entryOf(id), 4, 'Sehr lecker');
+    await fx.settle();
+    const undo = rateVisit(entryOf(id), null);
+    await fx.settle();
+    expect(entryOf(id).ratings?.[ENRICO]).toBeUndefined();
+    expect(entryOf(id).comments?.[ENRICO]).toBeUndefined();
+    fx.clearCalls();
+    undo();
+    expect(entryOf(id).ratings?.[ENRICO]).toBe(4);
+    expect(entryOf(id).comments?.[ENRICO]).toBe('Sehr lecker');
+    await fx.settle();
+    expect(fx.calls).toEqual([
+      {
+        fn: 'setVisitRating',
+        args: [id, 4, { kind: 'restaurant', id: 'rest-enzo' }, 'Sehr lecker'],
+      },
+    ]);
+    expect(entryOf(id).comments?.[ENRICO]).toBe('Sehr lecker');
+    expect(enzo().ratings[ENRICO]).toBe(4);
+  });
+
+  it('spec 0119 AC-016: "Rückgängig" after the entry was removed meanwhile does nothing', async () => {
+    const id = await visited();
+    rateVisitWithComment(entryOf(id), 4, 'Sehr lecker');
+    await fx.settle();
+    const undo = rateVisit(entryOf(id), null);
+    await fx.settle();
+    removePlanEntry(id);
+    await fx.settle();
+    fx.clearCalls();
+    expect(() => undo()).not.toThrow();
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
   });
 
   it('AC-009, REQ-001: not there, invalid stars or offline: refused before anything is sent', async () => {

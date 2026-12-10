@@ -15,7 +15,7 @@ import { View } from 'react-native';
 
 import { CommentField } from '@/features/comments/comment-field';
 import { errorMessage } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 /**
  * "Bewertung" in the trip window (spec 0099, REQ-001): the average and per person of the trip the
@@ -45,7 +45,15 @@ export function TripRatings(props: { trip: Trip }) {
   if (!onTrip && rows.length === 0) return null;
   const rate = (stars: number | null) => {
     try {
-      rateTrip(trip.id, stars);
+      const undo = rateTrip(trip.id, stars);
+      // Spec 0119, REQ-004: × takes stars and comment; "Rückgängig" brings both back.
+      if (stars === null) {
+        toast.show({
+          message: 'Bewertung gelöscht',
+          actionLabel: 'Rückgängig',
+          onAction: undoAction(undo),
+        });
+      }
     } catch (caught) {
       toast.show({ message: errorMessage(caught) });
     }

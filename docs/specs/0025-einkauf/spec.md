@@ -286,7 +286,9 @@ Quelle: S-03. Offline: vollständig.
   „0/15“, „Im Wagen“ leer · Wenn 3 abhaken · Dann „3/15“ · Wenn „Butter“ hinzufügen · Dann „Butter“
   offen, „3/16“, „Butter“ nirgends erledigt.
 - AC-043: Wenn „Fertig“ (online) · Dann alle erledigten Posten weg (auch „Brot“), Hinweis
-  „3 gekauft · 13 bleiben“.
+  „3 gekauft · 13 bleiben“. **Ersetzt durch Spec 0119, REQ-001 und REQ-009:** „Fertig“ schließt
+  nur; „Einkauf beenden“ räumt alle Erledigten ab und nennt sie vorher in der Rückfrage („Von der
+  Liste gehen: 3 gekauft, 1 aus „Erledigt“. 13 Posten bleiben. …“), ohne „Rückgängig“.
 - AC-044 (Rand): Angenommen „Limetten“ im Wagen · Wenn Haken raus · Dann wieder offen, „2/16“; nach
   Neuladen bleibt die Zählung, nach Verlassen und Öffnen beginnt sie neu.
 

@@ -19,13 +19,15 @@ import {
   supabaseFetch,
   test,
   tid,
+  toastMessage,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0108 "Einkaufsgang gemeinsam und gespeichert": one Einkaufsgang per household, shared by
 // Enrico and Nadja; progress, "Im Wagen" and "ein andermal" survive leaving, a reload and the
-// other device; only "Fertig" ends it. A household of its own with both, deleted afterwards.
+// other device; "Fertig" only closes, "Einkauf beenden" ends it for both (spec 0119, REQ-009,
+// REQ-010). A household of its own with both, deleted afterwards.
 
 only('phone');
 
@@ -91,7 +93,7 @@ async function serverRuns(): Promise<{ id: string }[]> {
   return (await response.json()) as { id: string }[];
 }
 
-test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011 / AC-018: one gang for both, kept until "Fertig"', async ({
+test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011 / AC-018, spec 0119 AC-025 / AC-026 / AC-031: one gang for both, "Fertig" keeps it, "Beenden" ends it for both', async ({
   page,
   browser,
 }) => {
@@ -135,12 +137,26 @@ test('AC-001 / AC-002 / AC-005–AC-008 / AC-010 / AC-011 / AC-018: one gang for
     await page.bringToFront();
     await expect(tid(page, 'shopping-progress')).toHaveText('2/2', SYNC);
 
-    // AC-008 / AC-010: "Fertig" ends it for both: the marks go; Enrico, still in "Einkaufen", goes on
-    // with a new gang.
+    // Spec 0119 AC-025 / AC-026: Nadja's "Fertig" only closes ("Gangbrot" is ein andermal): no
+    // message, the gang goes on for both.
     const [ended] = await serverRuns();
     await nadja.page.bringToFront();
     await tid(nadja.page, 'shopping-close').click();
-    await expect(tid(nadja.page, 'start-shopping')).toBeVisible();
+    await expect(tid(nadja.page, 'list-end-run')).toBeVisible();
+    await expect(toastMessage(nadja.page)).toHaveCount(0);
+    expect((await serverRuns()).map((run) => run.id)).toEqual([ended?.id]);
+    await page.bringToFront();
+    await expect(tid(page, 'shopping-progress')).toHaveText('2/2');
+    await expect(tid(page, 'sm-later-toggle')).toHaveText('1 ein andermal · Zeigen');
+
+    // AC-008 / AC-010, spec 0119 AC-031: "Einkauf beenden" on Nadja's list ends it for both: the
+    // marks go; Enrico, still in "Einkaufen", goes on with a new gang.
+    await nadja.page.bringToFront();
+    await tid(nadja.page, 'list-end-run').click();
+    await expect(tid(nadja.page, 'confirm-end-run-message')).toHaveText(
+      'Von der Liste gehen: 2 gekauft. 1 Posten bleibt. Der Einkauf endet für alle.',
+    );
+    await tid(nadja.page, 'confirm-end-run-confirm').click();
     await page.bringToFront();
     await expect(tid(page, 'sm-later-toggle')).toHaveCount(0, SYNC);
     await expect(smRow(page, BREAD.name)).toBeVisible();

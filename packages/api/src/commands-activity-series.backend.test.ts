@@ -483,3 +483,79 @@ describe('a series becomes single again (spec 0097, REQ-002)', () => {
     expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(0);
   });
 });
+
+describe('the Notiz of a series (spec 0119, REQ-002)', () => {
+  const NOTES = '**Schlittschuhe** schleifen\n- Handschuhe';
+  const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+
+  it('AC-007: a Rhythmus keeps the Notiz: the series and every Termin carry it, also at the server', async () => {
+    await fx.startEnrico();
+    const day = addDays(TODAY, 1);
+    const entryId = addPlanEntry({
+      date: day,
+      slotId: SLOT_DINNER,
+      kind: 'activity',
+      activityId: 'act-bouldern',
+      notes: NOTES,
+      eaterIds: [ENRICO],
+    });
+    await fx.settle();
+    const seriesId = repeatPlanEntry(entryId, {
+      type: 'weekly',
+      every: 1,
+      weekdays: [weekdayOf(day)],
+    });
+    await fx.settle();
+    expect(getData().activitySeries.find((series) => series.id === seriesId)?.notes).toBe(NOTES);
+    expect(fx.server.row(H, 'activity_series', seriesId)?.notes).toBe(NOTES);
+    const termine = seriesPlanEntries(getData().activitySeries, [], day, addDays(day, 7)).filter(
+      (termin) => termin.series?.seriesId === seriesId,
+    );
+    expect(termine.map((termin) => termin.notes)).toEqual([NOTES, NOTES]);
+  });
+
+  it('AC-008: "Serie bearbeiten" changes the Notiz; an empty one removes it', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({ ...weekly(addDays(TODAY, 1)), notes: NOTES });
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)?.notes).toBe(NOTES);
+    editActivitySeries(id, { notes: '  Handschuhe ' }, TODAY);
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)?.notes).toBe('Handschuhe');
+    editActivitySeries(id, { notes: '' }, TODAY);
+    await fx.settle();
+    expect(fx.server.row(H, 'activity_series', id)?.notes).toBeNull();
+  });
+
+  it('AC-009: "Übernehmen" and "Einmalig" give the entry the Notiz', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({ ...weekly(addDays(TODAY, -21)), notes: NOTES });
+    await fx.settle();
+    const [first, second] = seriesPlanEntries(
+      getData().activitySeries,
+      [],
+      addDays(TODAY, 1),
+      addDays(TODAY, 15),
+    );
+    if (!first?.series || !second?.series) throw new Error('fixture');
+    const adopted = adoptOccurrence(id, first.series.on);
+    expect(getData().planEntries.find((entry) => entry.id === adopted)?.notes).toBe(NOTES);
+    await fx.settle();
+    const single = singleFromSeries(id, second.series.on, {});
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', single)?.notes).toBe(NOTES);
+    expect(fx.server.row(H, 'meal_plan_entries', adopted)?.notes).toBe(NOTES);
+  });
+
+  it('AC-010: a Notiz too long or with control characters is refused before anything is sent', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(weekly(addDays(TODAY, 1)));
+    await fx.settle();
+    fx.clearCalls();
+    expect(() => editActivitySeries(id, { notes: 'a'.repeat(1001) }, TODAY)).toThrow();
+    expect(() => editActivitySeries(id, { notes: 'a‮b' }, TODAY)).toThrow();
+    expect(() => createActivitySeries({ ...weekly(TODAY), notes: 'a'.repeat(1001) })).toThrow();
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
+  });
+});

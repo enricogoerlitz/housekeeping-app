@@ -14,6 +14,7 @@ import {
   tid,
   tidPrefix,
   toastMessage,
+  openFromPlan,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
@@ -31,7 +32,7 @@ test('AC-001 / AC-002: "+ Aus Kalender" shows seven days from today, ‹ ends at
   page,
 }) => {
   await open(page, '/liste');
-  await tid(page, 'list-from-plan').click();
+  await openFromPlan(page);
   await expect(tid(page, 'pick-week-prev')).toBeDisabled();
   const first = await tid(page, 'pick-week-title').innerText();
   await expect(tidPrefix(page, 'pick-kw-').first()).toContainText(/^KW \d+ · /);
@@ -114,7 +115,7 @@ test('AC-059: no ✓ in a list row, also not under the mouse (AC-057 rejected, d
 
 test('AC-026: the pantry check opens "Vorrat & Gewürze"', async ({ page }) => {
   await open(page, '/liste');
-  await tid(page, 'list-from-plan').click();
+  await openFromPlan(page);
   await tid(page, 'pick-choose-recipe').click();
   await tid(page, 'pick-recipe-search').fill('Mango');
   await tid(page, `pick-recipe-hit-${seedIds['rec-mango-curry']}`).click();

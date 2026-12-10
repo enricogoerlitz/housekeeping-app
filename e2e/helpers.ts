@@ -123,6 +123,20 @@ export async function chooseTime(page: Page, id: string, time: string | undefine
   if (minute !== '') await tid(page, `${id}-minute`).selectOption(minute);
 }
 
+/**
+ * "+ Aus Kalender …" (spec 0119, REQ-011): a button on wider screens and on an empty list, in ⋯ of
+ * the list on phones.
+ */
+export async function openFromPlan(page: Page): Promise<void> {
+  const button = tid(page, 'list-from-plan');
+  if (await button.isVisible()) {
+    await button.click();
+    return;
+  }
+  await tid(page, 'list-more').click();
+  await tid(page, 'list-more-from-plan').click();
+}
+
 /** The time a time field shows: "19:30", or "" for "–". */
 export async function expectTime(page: Page, id: string, time: string): Promise<void> {
   const [hour = '', minute = ''] = time === '' ? [] : time.split(':');
@@ -890,7 +904,8 @@ export async function fakeSpeech(
 
 // ---------- Supabase API (REST) ----------
 
-const BASE_URL = 'http://127.0.0.1:8790';
+// Another dev server for a scratch run (E2E_BASE_URL), the suite's static server otherwise.
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8790';
 
 function supabaseEnv(): { url: string; key: string } {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;

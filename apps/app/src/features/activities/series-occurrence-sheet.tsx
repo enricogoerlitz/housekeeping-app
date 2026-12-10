@@ -25,6 +25,8 @@ import {
   planEntryCalendarEvent,
   calendarSlotIndex,
   canRateVisit,
+  checkEntryNotes,
+  MAX_ENTRY_NOTES,
   isPastVisit,
   notThereHint,
   reminderTextCounter,
@@ -34,6 +36,7 @@ import {
   seriesReminderDraft,
   seriesReminderSave,
   seriesRuleLabel,
+  slotForTime,
   TIME_FIELD_WORDS,
   visitRatedMessage,
   withNote,
@@ -41,6 +44,7 @@ import {
   type ActivitySeries,
   type SeriesReminderDraft,
   type ISODate,
+  type MealSlot,
   type Id,
   type RepeatDraft,
   type TimeOfDay,
@@ -62,6 +66,7 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -281,6 +286,21 @@ export function SeriesOccurrenceSheet(props: {
               </Row>
             ) : null}
           </Stack>
+          {series.notes ? (
+            // Spec 0119, REQ-002: the Notiz of the series, as on a plan entry (Markdown).
+            <View testID="occurrence-notes">
+              <Text variant="smallStrong" style={{ marginBottom: 6 }}>
+                Notiz
+              </Text>
+              <AnswerText
+                text={series.notes}
+                streaming={false}
+                note
+                small
+                testID="occurrence-notes-text"
+              />
+            </View>
+          ) : null}
           {termin && isPastVisit(termin, today) ? (
             <View testID="occurrence-visit">
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
@@ -478,6 +498,11 @@ function SeriesReminderFields(props: {
   );
 }
 
+/** Spec 0119, REQ-005: a chosen time takes its Tageszeit along; without one the choice stays. */
+function slotFollowingTime(slots: readonly MealSlot[], time: string | undefined, current: Id): Id {
+  return (time ? slotForTime(slots, time as TimeOfDay) : undefined) ?? current;
+}
+
 function MoveForm(props: {
   series: ActivitySeries;
   on: ISODate;
@@ -537,7 +562,10 @@ function MoveForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -586,6 +614,8 @@ function EditForm(props: {
   const [startsAt, setStartsAt] = useState(series.startsAt);
   const [endsAt, setEndsAt] = useState(series.endsAt);
   const [note, setNote] = useState(series.note ?? '');
+  const [notes, setNotes] = useState(series.notes ?? '');
+  const [notesError, setNotesError] = useState<string | undefined>();
   const [eaterIds, setEaterIds] = useState(series.eaterIds);
   const [guests, setGuests] = useState(series.guests);
   const [reminder, setReminder] = useState(() => seriesReminderDraft(series.reminder));
@@ -594,9 +624,22 @@ function EditForm(props: {
 
   const save = () => {
     const rule = repeatRule(repeat);
+    const notesCheck = checkEntryNotes(notes);
+    if (!notesCheck.ok) {
+      setNotesError(notesCheck.error);
+      return;
+    }
     if (!rule) {
       try {
-        singleFromSeries(series.id, props.on, { slotId, startsAt, endsAt, note, eaterIds, guests });
+        singleFromSeries(series.id, props.on, {
+          slotId,
+          startsAt,
+          endsAt,
+          note,
+          notes,
+          eaterIds,
+          guests,
+        });
       } catch (caught) {
         setError(errorMessage(caught, FAILED_MESSAGE));
         return;
@@ -621,6 +664,8 @@ function EditForm(props: {
           startsAt,
           endsAt,
           note,
+          // Spec 0119, REQ-002: only a changed Notiz goes along.
+          ...(notes === (series.notes ?? '') ? {} : { notes }),
           eaterIds,
           guests,
           reminder: checked.reminder,
@@ -663,7 +708,10 @@ function EditForm(props: {
         value={startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
+        onChange={(time) => {
+          setStartsAt(time as TimeOfDay | undefined);
+          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
+        }}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -686,6 +734,21 @@ function EditForm(props: {
         onChangeText={setNote}
         maxLength={120}
         testID="series-edit-note"
+      />
+      <TextField
+        label="Notiz"
+        value={notes}
+        onChangeText={(value) => {
+          setNotes(value);
+          setNotesError(undefined);
+        }}
+        maxLength={MAX_ENTRY_NOTES}
+        multiline
+        grow
+        growLines={12}
+        error={notesError}
+        hint="Mit Markdown: **fett**, *kursiv*, - Liste. Gilt für jeden Termin der Serie."
+        testID="series-edit-notes"
       />
       <SeriesReminderFields
         value={reminder}

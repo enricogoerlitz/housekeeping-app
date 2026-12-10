@@ -159,3 +159,6 @@ Laden-Aktionen** hinzu, je eine RPC:
   Geräte würden sich gegenseitig überschreiben).
 - Das Aufräumen der Abgehakten bei „Fertig“ bleibt online (Spec 0003, Entscheidung 6).
 - Weitere Offline-Aktionen brauchen wie bisher eine Spec und einen weiteren Nachtrag.
+- Spec 0119 (10.12.2026): Beendet wird mit „Einkauf beenden“ (Einkaufsliste oben, ⋯ in
+  „Einkaufen“); „Fertig“ schließt nur und beendet bloß mit, wenn nichts mehr offen ist. Dieselbe
+  Laden-Aktion `end_shopping_run`, keine neue.

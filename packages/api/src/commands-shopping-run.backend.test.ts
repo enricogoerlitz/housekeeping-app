@@ -5,9 +5,12 @@ import { currentShoppingRun, type ShoppingItem } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { H, withBackend } from './backend-test-helpers';
+import { setItemChecked } from './commands-shopping';
 import {
   bringBackItem,
+  endRunQuestion,
   endShoppingRun,
+  endShoppingRunAsAsked,
   joinShoppingRun,
   postponeItem,
 } from './commands-shopping-run';
@@ -30,6 +33,7 @@ const second = (): ShoppingItem => {
   return item;
 };
 const serverRuns = () => fx.server.rows(H, 'shopping_runs');
+const checkedCount = () => getData().items.filter((item) => item.checked).length;
 
 describe('spec 0108 REQ-001: one Einkaufsgang for the household', () => {
   it('AC-001: opening "Einkaufen" starts the gang at once and at the server; Nadja has it too', async () => {
@@ -173,6 +177,54 @@ describe('spec 0108 REQ-002: it ends only with "Fertig"', () => {
     endShoppingRun();
     await fx.settle();
     expect(fx.calls).toEqual([]);
+  });
+});
+
+// Spec 0119, REQ-001: "Einkauf beenden" clears exactly what its question named.
+describe('spec 0119 REQ-001: "Einkauf beenden" as asked', () => {
+  it('AC-002: the question still holds → the gang ends and the checked items go', async () => {
+    const engine = await fx.startEnrico();
+    joinShoppingRun();
+    setItemChecked(first().id, true);
+    await fx.settle(engine);
+    const asked = endRunQuestion();
+    expect(asked.message).toMatch(/^Von der Liste gehen: 1 gekauft/);
+    expect(endShoppingRunAsAsked(asked.message)).toBeUndefined();
+    await fx.settle(engine);
+    expect(serverRuns()).toEqual([]);
+    expect(checkedCount()).toBe(0);
+  });
+
+  it('Risiken: checked meanwhile → nothing happens and the new question comes back', async () => {
+    const engine = await fx.startEnrico();
+    joinShoppingRun();
+    setItemChecked(first().id, true);
+    await fx.settle(engine);
+    const asked = endRunQuestion();
+    // Nadja checks another item while the question is open.
+    setItemChecked(second().id, true);
+    const checked = checkedCount();
+    const again = endShoppingRunAsAsked(asked.message);
+    expect(again?.message).toMatch(/^Von der Liste gehen: 2 gekauft/);
+    await fx.settle(engine);
+    expect(serverRuns()).toHaveLength(1);
+    expect(checkedCount()).toBe(checked);
+  });
+
+  it('AC-005: offline meanwhile → nothing is cleared, the offline question comes back', async () => {
+    const engine = await fx.startEnrico();
+    joinShoppingRun();
+    setItemChecked(first().id, true);
+    await fx.settle(engine);
+    const asked = endRunQuestion();
+    engine.setSimulatedOffline(true);
+    expect(endShoppingRunAsAsked(asked.message)?.message).toMatch(/^Ohne Netz/);
+    expect(run()).toBeDefined();
+    const offline = endRunQuestion();
+    const checked = checkedCount();
+    expect(endShoppingRunAsAsked(offline.message)).toBeUndefined();
+    expect(run()).toBeUndefined();
+    expect(checkedCount()).toBe(checked);
   });
 });
 

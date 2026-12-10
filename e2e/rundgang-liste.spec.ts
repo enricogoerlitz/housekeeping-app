@@ -25,6 +25,7 @@ import {
   tid,
   tidPrefix,
   toastMessage,
+  openFromPlan,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
@@ -115,7 +116,8 @@ test('AC-008 / AC-009 (0006): "Liste" shows groups with − 2× + or "500 g ›"
     await expect(page.locator(`[data-testid="${id}"]${ACTIVE}`), id).toHaveCount(0);
   }
   await expect(tid(page, 'start-shopping')).toBeVisible();
-  await expect(tid(page, 'list-from-plan')).toHaveText(/Aus Kalender/);
+  // Spec 0119, AC-034: on the phone "Aus Kalender …" is in ⋯ while the list has items.
+  await expect(tid(page, 'list-from-plan')).toHaveCount(0);
   await expect(tid(page, 'done-toggle')).toHaveText('Erledigt (2)');
   await expect(tid(page, 'done-toggle')).toHaveAttribute('aria-expanded', 'false');
   await expect(tid(page, 'done-section').locator('[data-testid^="item-"]')).toHaveCount(0);
@@ -381,6 +383,12 @@ test('AC-044 / AC-047 (0006): a checked item stays struck, then moves to "Im Wag
   page,
 }) => {
   await open(page, '/liste');
+  // Older checked items under "Erledigt" go too, and the hint names them (spec 0119, REQ-001).
+  const doneSection = tid(page, 'done-toggle');
+  const older =
+    (await doneSection.count()) === 0
+      ? 0
+      : Number((await doneSection.innerText()).match(/\((\d+)\)/)?.[1] ?? 0);
   await startShopping(page);
   const progress = (await tid(page, 'shopping-progress').innerText()).match(/(\d+)\/(\d+)/);
   const [done, total] = [Number(progress?.[1]), Number(progress?.[2])];
@@ -395,14 +403,27 @@ test('AC-044 / AC-047 (0006): a checked item stays struck, then moves to "Im Wag
   await expect(tid(page, 'sm-done-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(tid(page, 'sm-done').locator('[aria-label="Bananen"]')).toHaveCount(1);
 
+  // Spec 0119, REQ-009: "Fertig" only leaves, without a message; the bananas wait under "Erledigt".
   await tid(page, 'shopping-close').click();
   await expect(tid(page, 'screen-title')).toHaveText('Einkaufsliste');
-  await expect(toastMessage(page)).toHaveText(`${done + 1} gekauft · ${total - done - 1} bleiben`);
-  await expect(tid(page, 'toast-action')).toHaveText('Rückgängig');
-  await expect(openItem(page, 'Bananen')).toHaveCount(0);
-  await tid(page, 'toast-action').click();
+  await expect(toastMessage(page)).toHaveCount(0);
   await showDone(page);
   await expect(doneItem(page, 'Bananen')).toHaveCount(1);
+  // Spec 0119, REQ-001: "Einkauf beenden" names everything it takes off the list (AC-043).
+  const remaining = total - done - 1;
+  await tid(page, 'list-end-run').click();
+  await expect(tid(page, 'confirm-end-run-message')).toHaveText(
+    [
+      `Von der Liste gehen: ${done + 1} gekauft${older > 0 ? `, ${older} aus „Erledigt“` : ''}.`,
+      ...(remaining > 0
+        ? [remaining === 1 ? '1 Posten bleibt.' : `${remaining} Posten bleiben.`]
+        : []),
+      'Der Einkauf endet für alle.',
+    ].join(' '),
+  );
+  await tid(page, 'confirm-end-run-confirm').click();
+  await expect(doneItem(page, 'Bananen')).toHaveCount(0);
+  await expect(openItem(page, 'Bananen')).toHaveCount(0);
 });
 
 test('AC-045 / AC-046 (0006): offline in "Einkaufen" checking and adding work; "Fertig" only leaves', async ({
@@ -418,8 +439,8 @@ test('AC-045 / AC-046 (0006): offline in "Einkaufen" checking and adding work; "
   await tid(page, 'shopping-add-input').press('Enter');
   await expect(shoppingCheck(page, 'Salz')).toHaveCount(1);
   await tid(page, 'shopping-close').click();
-  await expect(toastMessage(page)).toHaveText('Abgehakte räumen wir auf, sobald du Netz hast');
   await expect(tid(page, 'screen-title')).toHaveText('Einkaufsliste');
+  await expect(toastMessage(page)).toHaveCount(0);
 });
 
 test('AC-033 (0001): assigning an area in "Einkaufen" moves an item out of "Ohne Bereich"', async ({
@@ -472,7 +493,7 @@ test('AC-049 / AC-053 (0006), AC-004 (0025): step 1 picks entries of a week, a r
   page,
 }) => {
   await open(page, '/liste');
-  await tid(page, 'list-from-plan').click();
+  await openFromPlan(page);
   const sheet = tid(page, 'pantry-check-sheet');
   await expect(sheet).toContainText('Was soll auf die Liste?');
   // Spec 0025, AC-001: seven days from today, "22.–28. Nov".
@@ -650,7 +671,8 @@ test('AC-006 / AC-013 (0006) / AC-029 (0001): the empty list of "Test", Milch tw
   await expect(tid(page, 'list-empty')).toBeVisible();
   await expect(tid(page, 'list-from-plan')).toBeVisible();
   await expect(tid(page, 'smart-input')).toBeVisible();
-  await expect(tid(page, 'start-shopping')).toBeDisabled();
+  // Spec 0119, AC-035: nothing to buy, no round button "Einkaufen".
+  await expect(tid(page, 'start-shopping')).toHaveCount(0);
   await tid(page, 'list-more').click();
   await expect(tid(page, 'list-more-clear-list')).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
