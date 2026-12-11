@@ -332,6 +332,9 @@ values (tests.fx('wg'), tests.fx('enrico'), 'running', '2026-12-01', 2700, now()
 insert into public.body_profiles (household_id, member_id, height_cm) values (tests.fx('wg'), tests.fx('enrico'), 181.5);
 insert into public.weight_entries (household_id, member_id, measured_on, weight_kg)
 values (tests.fx('wg'), tests.fx('enrico'), '2026-12-01', 82.4);
+-- Spec 0138: goals go with the household.
+insert into public.sport_goals (household_id, member_id, kind, period, target, starts_on)
+values (tests.fx('wg'), tests.fx('enrico'), 'frequency', 'week', 3, '2026-12-07');
 insert into public.packing_bags (id, household_id, name, member_id) values (tests.fx('bag'), tests.fx('wg'), 'Kulturbeutel', tests.fx('enrico'));
 insert into public.packing_bag_items (id, household_id, bag_id, name) values (tests.fx('bag_item'), tests.fx('wg'), tests.fx('bag'), 'Zahnbürste');
 insert into public.packing_list_bags (id, household_id, trip_id, bag_id, name, member_id)

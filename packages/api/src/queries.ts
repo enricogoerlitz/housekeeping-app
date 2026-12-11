@@ -98,6 +98,8 @@ export const useEquipment = () => useDataSelector((data) => data.equipment);
 /** Spec 0133: the household's Körperprofile and Gewichtseinträge (REQ-001, REQ-003). */
 export const useBodyProfiles = () => useDataSelector((data) => data.bodyProfiles);
 export const useWeightEntries = () => useDataSelector((data) => data.weightEntries);
+/** Spec 0138: the household's Ziele (REQ-011, REQ-012). */
+export const useSportGoals = () => useDataSelector((data) => data.sportGoals);
 export const useShoppingItems = () => useDataSelector((data) => data.items);
 /** Spec 0108: the household's running Einkaufsgang, or undefined. */
 export const useShoppingRun = () =>

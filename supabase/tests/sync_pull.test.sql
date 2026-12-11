@@ -87,7 +87,7 @@ select is(
         'notification_settings', 'packing_bag_items', 'packing_bags', 'packing_items', 'packing_list_bags',
         'recipe_favorites', 'recipe_ratings', 'recipes', 'recurring_items', 'restaurant_favorites',
         'restaurant_ratings', 'restaurants', 'saved_prompts', 'selection_items', 'shopping_contributions',
-        'shopping_items', 'shopping_runs', 'sport_types', 'stores', 'trip_members', 'trip_ratings', 'trips',
+        'shopping_items', 'shopping_runs', 'sport_goals', 'sport_types', 'stores', 'trip_members', 'trip_ratings', 'trips',
         'visit_ratings', 'weight_entries', 'workouts'],
   'T6 sync_pull: every synced household table is answered');
 select ok(

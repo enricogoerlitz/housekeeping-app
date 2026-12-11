@@ -47,9 +47,19 @@ export const SPORT_MANAGE_ENTRIES = [
   { key: 'geraete', label: 'Geräte', icon: 'dumbbell', href: '/sport/geraete' },
 ] as const;
 
-/** The pages under „Auswertung“ (spec 0133, REQ-005, Entscheidung 13). */
+/**
+ * The pages under „Auswertung“ (spec 0133, REQ-005, Entscheidung 13; spec 0138, REQ-012), with the
+ * longer title they carry in the phone's settings.
+ */
 export const SPORT_REVIEW_ENTRIES = [
-  { key: 'koerper', label: 'Körper', icon: 'weight', href: '/sport/koerper' },
+  {
+    key: 'koerper',
+    label: 'Körper',
+    settingsLabel: 'Körper und Gewicht',
+    icon: 'weight',
+    href: '/sport/koerper',
+  },
+  { key: 'ziele', label: 'Ziele', settingsLabel: 'Ziele', icon: 'target', href: '/sport/ziele' },
 ] as const;
 
 export const SPORT_SCREENS = [
@@ -62,6 +72,7 @@ export const SPORT_SCREENS = [
   { name: 'uebungen', title: 'Übungen' },
   { name: 'geraete', title: 'Geräte' },
   { name: 'koerper', title: 'Körper' },
+  { name: 'ziele', title: 'Ziele' },
   { name: 'einstellungen', title: 'Einstellungen' },
   // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
   { name: 'timer', title: 'Timer' },

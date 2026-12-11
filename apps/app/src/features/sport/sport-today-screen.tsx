@@ -25,6 +25,7 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { DuelCard, RecentBestsCard } from './duel-card';
+import { TodayGoals } from './goals-screen';
 
 import { sportIcon, useMemberNames } from './sport-labels';
 import {
@@ -156,6 +157,7 @@ export function SportTodayScreen() {
             {quick}
             <TimerSection />
             {bests}
+            <TodayGoals people={people} />
             {recentPart}
           </>
         ) : (
@@ -164,6 +166,7 @@ export function SportTodayScreen() {
               <View style={{ flex: 3, minWidth: 0 }}>{duel}</View>
               <View style={{ flex: 2, minWidth: 0 }}>{bests}</View>
             </View>
+            <TodayGoals people={people} />
             {quick}
             <TimerSection />
             {recent.length === 0 ? (

@@ -1933,15 +1933,93 @@ Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon ein Tab (Spec 
 ### Personen-Filter (Sport)
 
 „Alle · Nur ich · Nadja“ oben auf den Sport-Seiten (Heute, Trainings, Fortschritt, Kalender,
-Aktivität): wessen Trainings und Zahlen dort stehen. Startet auf „Alle“ und bleibt je angemeldeter
+Aktivität, Ziele): wessen Trainings und Zahlen dort stehen. Startet auf „Alle“ und bleibt je angemeldeter
 Person auf dem Gerät gemerkt; mit nur einer Person im Haushalt gibt es ihn nicht (Spec 0137). Im
 Kalender zeigt eine gewählte Person die Einträge, bei denen sie dabei ist oder an denen ein Training
-von ihr hängt (Spec 0136).
+von ihr hängt (Spec 0136). Unter „Ziele“ stehen gemeinsame Ziele immer (Spec 0138).
 
 - **Im Code:** `useSportPeople`, `SportPersonFilterControl`, `sportPersonFilter`, `peopleShown`,
   `filterWorkoutsByPerson`, `entryShownFor`, `useShownWorkouts`, lokale Einstellung
   `sportPersonFilters`
 - **Nicht verwenden:** Personenauswahl, Benutzerfilter, Mein-Modus
+
+### Ziel (Sport)
+
+Was sich eine Person – oder der Haushalt „Gemeinsam“ – in Sport vornimmt, als
+[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel) oder [Leistungsziel](#leistungsziel).
+Alle im Haushalt sehen alle Ziele; ändern darf ein eigenes Ziel nur die Person selbst, ein
+[gemeinsames Ziel](#gemeinsames-ziel) jedes Mitglied. Ein Ziel ist aktiv, bevorstehend, erreicht,
+abgelaufen oder archiviert; erreichte stehen noch 7 Tage auf „Heute“ (Spec 0138).
+
+- **Im Code:** `SportGoal`, Tabelle `sport_goals`, `goalProgress`, `goalState`, `goalTitle`
+  (`packages/core/src/sport/goals.ts`)
+- **Nicht verwenden:** Vorsatz, Challenge, Aufgabe (die gehört zu Zuhause)
+
+### Häufigkeitsziel
+
+Ein [Ziel](#ziel-sport) für die Zahl fertiger Trainings je Kalenderwoche oder -monat, z. B. „3 × pro
+Woche“; zeigt einen Balken mit den Trainings im Zeitraum und ab 2 erfüllten Zeiträumen in Folge die Serie („4 Wochen in
+Folge“, Spec 0138).
+
+- **Im Code:** `kind = 'frequency'`, `goalStreakText`
+- **Nicht verwenden:** Trainingsziel, Wochenziel (allein)
+
+### Mengenziel
+
+Ein [Ziel](#ziel-sport) für eine Summe je Woche, Monat, Quartal oder Jahr: Kilometer aus abgehakten
+Sätzen mit Strecke oder Stunden aus der Dauer der Trainings, z. B. „100 km im Monat“, mit
+[Hochrechnung](#hochrechnung) (Spec 0138).
+
+- **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `workoutDistanceM`
+- **Nicht verwenden:** Volumenziel ([Volumen](#volumen) ist Gewicht × Wiederholungen)
+
+### Leistungsziel
+
+Ein [Ziel](#ziel-sport) für den besten Wert einer Übung bis zu einem Tag, z. B. „Bankdrücken 90 kg
+bis 31.3.“: Gewicht, Wiederholungen oder Zeit, je nach [Erfassungsart](#erfassungsart). Zeigt den
+besten Wert der letzten 12 Wochen und den [Trend](#trend-ziel); unter „Fortschritt“ steht es als
+gestrichelte Ziellinie im Diagramm der Übung (Spec 0138).
+
+- **Im Code:** `kind = 'performance'`, Wert `weight` / `reps` / `time`, `chartGoals`, `GoalLine`
+- **Nicht verwenden:** Rekordziel, PR-Ziel, Bestwertziel
+
+### Gemeinsames Ziel
+
+Ein [Häufigkeits-](#häufigkeitsziel) oder [Mengenziel](#mengenziel) des ganzen Haushalts („Für:
+Gemeinsam“): ein Balken mit einem Abschnitt je Person in ihrer [Personenfarbe](#personenfarbe),
+ohne Rangfolge; jedes Mitglied darf es ändern (Spec 0138).
+
+- **Im Code:** `shared = true`, `member_id` leer, `GoalBar`
+- **Nicht verwenden:** Teamziel, Haushaltsziel
+
+### Hochrechnung
+
+Wohin die Summe eines [Mengenziels](#mengenziel) bis zum Ende des Zeitraums kommt, wenn es so
+weitergeht: Summe ÷ vergangene Tage × Tage des Zeitraums, ab dem zweiten Tag („Hochrechnung ≈ 131
+km“, Spec 0138).
+
+- **Im Code:** `projection`, `projectionText`
+- **Nicht verwenden:** Prognose, Vorhersage
+
+### Trend (Ziel)
+
+Die Schätzung bei einem [Leistungsziel](#leistungsziel), ob es reicht: eine Gerade durch die besten
+Werte je Training der letzten 12 Wochen (mindestens 3 Trainings über mindestens 7 Tage),
+fortgeschrieben bis „Bis“ – „Trend reicht: ≈ 100 kg am 31.3. (geschätzt)“, immer als Schätzung
+beschriftet (Spec 0138).
+
+- **Im Code:** `linearTrend`, `trendText`
+- **Nicht verwenden:** Prognose, Vorhersage, KI-Schätzung
+
+### Ziele (Seite)
+
+Die Seite in Sport mit allen Zielen des Haushalts: „Aktiv“ (laufende und bevorstehende) und
+„Abgeschlossen“ (erreichte, abgelaufene, archivierte und die ehemaliger Mitglieder), mit dem
+[Personen-Filter](#personen-filter-sport) und „Ziel setzen“. Am Desktop in der Seitenleiste unter
+„Auswertung“, am Telefon über „Alle Ziele“ auf „Heute“ und in den Sport-Einstellungen (Spec 0138).
+
+- **Im Code:** `GoalsScreen`, Route `/sport/ziele`, Herkunft `ziele`
+- **Nicht verwenden:** Zielübersicht, Challenges
 
 ### Zirkel-Timer
 

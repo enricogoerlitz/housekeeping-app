@@ -54,6 +54,8 @@ export const ID_TABLES = [
   // Spec 0133: Körperprofile and Gewichtseinträge.
   'body_profiles',
   'weight_entries',
+  // Spec 0138: Ziele.
+  'sport_goals',
 ] as const;
 
 /**
@@ -285,6 +287,20 @@ export const WRITABLE_COLUMNS = {
     'weight_reminder',
   ],
   weight_entries: ['member_id', 'measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
+  // Spec 0138: person, „Gemeinsam“ and kind are set on insert only (Entscheidung 3).
+  sport_goals: [
+    'member_id',
+    'shared',
+    'kind',
+    'period',
+    'metric',
+    'exercise_id',
+    'exercise_name',
+    'target',
+    'starts_on',
+    'ends_on',
+    'archived_on',
+  ],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -343,6 +359,17 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'weight_reminder',
   ],
   weight_entries: ['measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
+  // Spec 0138, Entscheidung 3: a goal keeps its person, „Gemeinsam“ and kind.
+  sport_goals: [
+    'period',
+    'metric',
+    'exercise_id',
+    'exercise_name',
+    'target',
+    'starts_on',
+    'ends_on',
+    'archived_on',
+  ],
 };
 
 /**

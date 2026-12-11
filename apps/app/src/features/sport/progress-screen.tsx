@@ -1,8 +1,17 @@
-import { useSportColors, useToday, useWeightEntries, useWorkouts } from '@housekeeping/api';
 import {
+  useSportColors,
+  useSportGoals,
+  useToday,
+  useWeightEntries,
+  useWorkouts,
+} from '@housekeeping/api';
+import {
+  chartGoals,
+  chartGoalText,
   daysBetween,
   DEFAULT_PROGRESS_WEEKS,
   exerciseSessions,
+  formatGoalValue,
   formatKg,
   formatMetric,
   formatShortDate,
@@ -254,15 +263,20 @@ function ChartCard(props: {
         {metric === 'volume' ? (
           <VolumeChart {...props} />
         ) : (
-          <LinesChart {...props} entries={entries} colors={colors} first={first} />
+          <LinesChart {...props} entries={entries} colors={colors} first={first} today={today} />
         )}
       </Stack>
     </Surface>
   );
 }
 
-/** One line per person, the newest value big with its change in the range (AC-025, AC-030). */
+/**
+ * One line per person, the newest value big with its change in the range (AC-025, AC-030); spec
+ * 0138, REQ-013: a dashed line per running Leistungsziel and its line with the trend below.
+ */
 function LinesChart(props: {
+  exercise: ProgressExercise;
+  today: string;
   sessions: ExerciseSession[];
   shown: Id[];
   names: Record<string, string>;
@@ -277,7 +291,20 @@ function LinesChart(props: {
       points: metricSeries(props.sessions, memberId, props.metric, props.entries),
     }))
     .filter((line) => line.points.length > 0);
-  const values = lines.flatMap((line) => line.points.map((point) => point.value));
+  const allWorkouts = useWorkouts();
+  const allGoals = useSportGoals();
+  const goals = chartGoals(
+    allGoals,
+    allWorkouts,
+    props.exercise,
+    props.metric,
+    props.shown,
+    props.today,
+  );
+  const values = [
+    ...lines.flatMap((line) => line.points.map((point) => point.value)),
+    ...goals.map((goal) => goal.target),
+  ];
   const dates = lines.flatMap((line) => line.points.map((point) => point.date)).sort();
   const short = (value: number) =>
     props.metric === 'relative'
@@ -324,6 +351,12 @@ function LinesChart(props: {
         })}
       </Row>
       <LineChart
+        goals={goals.map((goal) => ({
+          key: goal.id,
+          value: goal.target,
+          color: goal.memberId ? props.colors[goal.memberId] : undefined,
+          label: `Ziel ${formatGoalValue(goal.target, goal.metric)}`,
+        }))}
         series={lines.map((line) => ({
           key: line.memberId,
           color: props.colors[line.memberId],
@@ -344,9 +377,21 @@ function LinesChart(props: {
             const lastValue = line.points[line.points.length - 1]?.value ?? 0;
             return `${props.names[line.memberId] ?? ''} von ${formatMetric(firstValue, props.metric)} auf ${formatMetric(lastValue, props.metric)}`;
           })
-          .join('; ')}`}
+          .join('; ')}${goals
+          .map((goal) => `; Ziel ${formatGoalValue(goal.target, goal.metric)}`)
+          .join('')}`}
         testID="progress-chart"
       />
+      {goals.map((goal) => (
+        <Row key={goal.id} gap={6} align="center">
+          {props.shown.length > 1 && goal.memberId ? (
+            <PersonDot color={props.colors[goal.memberId] ?? ''} />
+          ) : null}
+          <Text variant="small" color="muted" testID={`progress-goal-${goal.id}`}>
+            {chartGoalText(goal, allWorkouts, props.today)}
+          </Text>
+        </Row>
+      ))}
     </Stack>
   );
 }

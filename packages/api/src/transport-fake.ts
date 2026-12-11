@@ -1082,10 +1082,63 @@ function checkBodyRow(table: string, row: Row, tables: TableRows): void {
   }
 }
 
+/** RLS of sport_goals (spec 0138, Entscheidung 3): an own goal of the caller, or a shared one. */
+const goalWritable = (row: Row, userId: string) =>
+  row.shared === true ? row.member_id == null : row.member_id === userId;
+
+/** The checks of sport_goals (spec 0138, Entscheidung 4): what each kind carries, its limits. */
+function checkGoalRow(table: string, row: Row): void {
+  if (table !== 'sport_goals') return;
+  const target = typeof row.target === 'number' ? row.target : NaN;
+  const whole = Number.isInteger(target);
+  const none = (value: unknown) => value == null;
+  const date = (value: unknown) =>
+    none(value) || (String(value) >= '2000-01-01' && String(value) <= '2100-12-31');
+  let shape = false;
+  if (row.kind === 'frequency') {
+    shape =
+      (row.period === 'week' || row.period === 'month') &&
+      none(row.metric) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      whole &&
+      target >= 1 &&
+      target <= (row.period === 'week' ? 14 : 60);
+  } else if (row.kind === 'amount') {
+    shape =
+      ['week', 'month', 'quarter', 'year'].includes(String(row.period)) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      ((row.metric === 'km' && target >= 1 && target <= 9999) ||
+        (row.metric === 'hours' && target >= 0.5 && target <= 2000));
+  } else if (row.kind === 'performance') {
+    const name = typeof row.exercise_name === 'string' ? row.exercise_name : '';
+    shape =
+      none(row.period) &&
+      !none(row.exercise_id) &&
+      name.trim() !== '' &&
+      [...name].length <= 60 &&
+      !none(row.ends_on) &&
+      ((row.metric === 'weight' && target >= 1 && target <= 1000) ||
+        (row.metric === 'reps' && whole && target >= 1 && target <= 999) ||
+        (row.metric === 'time' && whole && target >= 1 && target <= 86_400));
+  }
+  const valid =
+    shape &&
+    (row.shared !== true || (none(row.member_id) && row.kind !== 'performance')) &&
+    date(row.starts_on) &&
+    !none(row.starts_on) &&
+    date(row.ends_on) &&
+    date(row.archived_on) &&
+    (none(row.ends_on) || String(row.ends_on) >= String(row.starts_on));
+  if (!valid) throw new TransportError('permanent', '23514', 400);
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
   checkBodyRow(table, row, tables);
+  checkGoalRow(table, row);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -2458,6 +2511,10 @@ export function createFakeServer(): FakeServer {
           if (BODY_TABLES.has(op.table) && op.row.member_id !== userId) {
             throw new TransportError('permanent', '42501', 403);
           }
+          // sport_goals_insert (spec 0138, Entscheidung 3).
+          if (op.table === 'sport_goals' && !goalWritable(op.row, userId)) {
+            throw new TransportError('permanent', '42501', 403);
+          }
           const defaults =
             op.table === 'shopping_items'
               ? {
@@ -2503,7 +2560,17 @@ export function createFakeServer(): FakeServer {
                             }
                           : op.table === 'weight_entries'
                             ? { body_fat_pct: null, waist_cm: null }
-                            : {};
+                            : op.table === 'sport_goals'
+                              ? {
+                                  shared: false,
+                                  period: null,
+                                  metric: null,
+                                  exercise_id: null,
+                                  exercise_name: null,
+                                  ends_on: null,
+                                  archived_on: null,
+                                }
+                              : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2560,7 +2627,9 @@ export function createFakeServer(): FakeServer {
             (op.table === 'notification_settings' && row.member_id !== userId) ||
             (op.table === 'item_comments' && row.author_id !== userId) ||
             // body_profiles_update, weight_entries_update (spec 0133): only the person herself.
-            (BODY_TABLES.has(op.table) && row.member_id !== userId)
+            (BODY_TABLES.has(op.table) && row.member_id !== userId) ||
+            // sport_goals_update (spec 0138): the own goal, or a shared one.
+            (op.table === 'sport_goals' && !goalWritable(row, userId))
           ) {
             throw new TransportError('permanent', 'row_not_found', 404);
           }
@@ -2610,6 +2679,8 @@ export function createFakeServer(): FakeServer {
           // body_profiles_delete, weight_entries_delete (spec 0133): own rows and former members'.
           const person = tables[op.table]?.[op.id]?.member_id;
           if (BODY_TABLES.has(op.table) && person !== userId && person !== null) continue;
+          // sport_goals_delete (spec 0138): own, shared and former members' goals.
+          if (op.table === 'sport_goals' && person !== userId && person !== null) continue;
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -4306,7 +4377,8 @@ export function createFakeServer(): FakeServer {
             }
             // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
             // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
-            for (const table of ['workouts', 'body_profiles', 'weight_entries']) {
+            // Spec 0138, Entscheidung 16: her goals too.
+            for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
               for (const row of Object.values(next[table] ?? {})) {
                 if (row.member_id === profileId) {
                   next = withRow(next, table, { ...row, member_id: null });
