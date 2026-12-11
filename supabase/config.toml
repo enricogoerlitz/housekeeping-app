@@ -169,7 +169,7 @@ site_url = "http://localhost:8081"
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 # Local web app (Expo dev server), the Sport build (spec 0110, `pnpm web:sport` on port 8082) and the
-# e2e server.
+# e2e servers of both builds (8790 Housekeeping, 8791 Sport).
 additional_redirect_urls = [
   "http://localhost:8081",
   "http://localhost:8081/**",
@@ -179,6 +179,8 @@ additional_redirect_urls = [
   "http://127.0.0.1:8081/**",
   "http://127.0.0.1:8790",
   "http://127.0.0.1:8790/**",
+  "http://127.0.0.1:8791",
+  "http://127.0.0.1:8791/**",
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600

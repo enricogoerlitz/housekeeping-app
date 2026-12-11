@@ -9,7 +9,9 @@ export type ThemeId =
   | 'zitrus'
   | 'salbei'
   | 'lavendel'
-  | 'espresso';
+  | 'espresso'
+  /** Spec 0110: Sport's own theme, never in the picker of Zuhause. */
+  | 'volt';
 export type ColorMode = 'light' | 'dark';
 /** Colour worlds of the app areas. Only the theme "Frisch" shows them (see `areaTone`). */
 export type Tone = 'essen' | 'plan' | 'liste' | 'haushalt' | 'ki';

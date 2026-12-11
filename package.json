@@ -10,6 +10,7 @@
     "ios": "pnpm --filter @housekeeping/app ios",
     "android": "pnpm --filter @housekeeping/app android",
     "web": "node scripts/with-env.mjs pnpm --filter @housekeeping/app web",
+    "web:sport": "EXPO_PUBLIC_APP_VARIANT=sport node scripts/with-env.mjs pnpm --filter @housekeeping/app exec expo start --web --port 8082",
     "build:web": "turbo run build:web",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

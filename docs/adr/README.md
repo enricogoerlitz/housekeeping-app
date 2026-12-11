@@ -30,4 +30,4 @@ neue abgelöst.
 | [0022](0022-einbettungen-nachziehen.md)                               | Vektoren der Agent-Suche nachziehen (Hash, Reservierung) statt beim Speichern oder per Job                                    | angenommen          |
 | [0023](0023-start-der-web-app.md)                                     | Start aus der gespeicherten Sitzung, Auth-Limit 10 s; Service Worker mit einem Speicher über Versionen                        | angenommen          |
 | [0024](0024-training-ohne-netz.md)                                    | Training ohne Netz: Dokument je Training mit Geräte-ID über die Offline-Warteschlange, letzter Stand gewinnt, Löschen gewinnt | vorgeschlagen       |
-| [0025](0025-auslieferung-von-sport.md)                                | Sport als zweiter Web-Build derselben App unter sport.kuschel-nest.de, eigene Static Web Apps                                 | vorgeschlagen       |
+| [0025](0025-auslieferung-von-sport.md)                                | Sport als zweiter Web-Build derselben App unter sport.kuschel-nest.de, eigene Static Web Apps                                 | angenommen          |

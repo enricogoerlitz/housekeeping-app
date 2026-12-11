@@ -1537,6 +1537,25 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
     expect(screen.getByRole('tab', { name: 'Heute' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  // Spec 0110, AC-002: Sport's sidebar names "Kuschel-Nest" and "Sport", a heading, no ▾.
+  it('0110 AC-002: a brand without a press is a heading with its caption and no button', () => {
+    render(
+      <Sidebar
+        brand="Kuschel-Nest"
+        brandCaption="Sport"
+        brandIcon="dumbbell"
+        brandLabel="Kuschel-Nest Sport"
+        items={items}
+        activeKey="today"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Kuschel-Nest')).toBeTruthy();
+    expect(screen.getByText('Sport')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kuschel-Nest Sport' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Kuschel-Nest Sport' })).toBeTruthy();
+  });
+
   it('without groups and footer only the household and the areas', () => {
     render(
       <ThemeProvider themeId="klar" mode="dark">

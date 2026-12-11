@@ -90,6 +90,12 @@ describe('AC-040: committed cloud sections', () => {
     assert.ok(local.includes('"http://localhost:8082/**"'), local);
   });
 
+  test('spec 0110, AC-031: the e2e server of the sport build (port 8791) may be a redirect target', () => {
+    const local = parsed.auth.additional_redirect_urls;
+    assert.ok(local.includes('"http://127.0.0.1:8791"'), local);
+    assert.ok(local.includes('"http://127.0.0.1:8791/**"'), local);
+  });
+
   for (const [environment, prefix] of Object.entries(ENVIRONMENTS)) {
     const section = (name) => parsed[`remotes.${environment}${name ? `.${name}` : ''}`];
 

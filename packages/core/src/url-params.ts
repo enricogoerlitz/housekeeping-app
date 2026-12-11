@@ -78,6 +78,8 @@ export const ORIGINS = [
   'reisen',
   // Spec 0067: the agent, a tab in "KI zuerst".
   'agent',
+  // Spec 0110, REQ-002: Sport, `/sport` and every address below it.
+  'sport',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -711,6 +713,7 @@ export const SECTION_START: Record<Origin, string> = {
   verwalten: '/verwalten',
   reisen: '/reisen',
   agent: '/ki-agent',
+  sport: '/sport',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -730,6 +733,8 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/einkaufen', 'liste'],
   ['/haushalt', 'haushalt'],
   ['/reisen', 'reisen'],
+  // Only below `/sport/` (its start page is exact above): `/sportverein` is no Sport page.
+  ['/sport/', 'sport'],
 ];
 
 /**

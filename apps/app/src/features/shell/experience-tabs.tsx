@@ -55,6 +55,8 @@ export interface ExperienceTabsProps {
   renderAboveBar?: (activeKey: string) => ReactNode;
   /** True when the offline note must not show for the route segments (a page says it itself). */
   hideOfflineNote?: (segments: string[]) => boolean;
+  /** No tab bar on phones (Sport while it has only "Heute", spec 0110, REQ-001). */
+  noPhoneBar?: boolean;
 }
 
 export function ExperienceTabs(props: ExperienceTabsProps) {
@@ -105,7 +107,9 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
             // room free itself, so a page opened without the bar (the agent) slides in over a page
             // that keeps its layout; before, the bar went at the tap and the page behind grew.
             screenLayout={
-              isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
+              isPhone && !props.noPhoneBar
+                ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom>
+                : undefined
             }
             // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
             // from (spec 0005, AC-054).
@@ -239,7 +243,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     });
   }
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
-  if (fullScreen) return null;
+  if (fullScreen || config.noPhoneBar) return null;
   return (
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>

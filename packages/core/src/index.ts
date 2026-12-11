@@ -90,6 +90,7 @@ export * from './reminder-form';
 export const APP_NAME = 'Housekeeping';
 export * from './account';
 export * from './url-params';
+export * from './app-variant';
 export * from './place';
 export * from './web-link';
 export * from './ingredient-groups';

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { getTheme, pickerFamilies, themeFamilies } from './index';
+import { getTheme, isThemeId, pickerFamilies, SPORT_THEME_ID, themeFamilies } from './index';
 
 const ids = (families: { id: string }[]) => families.map((family) => family.id);
 
@@ -89,5 +89,27 @@ describe('pickerFamilies (spec 0058, REQ-007)', () => {
 
   it('an unknown chosen id shows the plain order', () => {
     expect(ids(pickerFamilies('gibt-es-nicht', false))).toEqual(['markthalle', 'klar', 'frisch']);
+  });
+});
+
+// Spec 0110, REQ-003: Sport's own theme "Volt" exists, but never in Zuhause's picker.
+describe('Volt (spec 0110)', () => {
+  it('AC-010: "Volt" is not in the picker and not a storable theme id', () => {
+    expect(ids(themeFamilies)).not.toContain('volt');
+    expect(ids(pickerFamilies('volt', true))).not.toContain('volt');
+    expect(isThemeId('volt')).toBe(false);
+  });
+
+  it('AC-007: Sport gets Volt in both modes, graphite in dark', () => {
+    expect(getTheme(SPORT_THEME_ID, 'dark').id).toBe('volt');
+    expect(getTheme(SPORT_THEME_ID, 'light').mode).toBe('light');
+    expect(getTheme(SPORT_THEME_ID, 'dark').colors.bg).toBe('#0E1013');
+  });
+
+  it('AC-009: lime is a fill with dark text in light mode, never text on the light page', () => {
+    const light = getTheme(SPORT_THEME_ID, 'light').colors;
+    // The accent is ink in light mode (as in "Frisch"); lime is the soft ground under it.
+    expect(light.accent).toBe(light.text);
+    expect(light.accentSoft).toBe('#D4F542');
   });
 });

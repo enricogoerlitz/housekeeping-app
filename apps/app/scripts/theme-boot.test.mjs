@@ -66,3 +66,13 @@ test('AC-025: index.html paints the default theme before any script and loads th
 test('AC-022: the page reaches the screen edges', () => {
   assert.ok(index.includes('viewport-fit=cover'));
 });
+
+// Spec 0110, AC-011: the Sport build paints Volt before its first frame, whatever theme is stored.
+test('AC-011 (0110): the Sport theme-boot.js has the backgrounds of Volt and ignores themeId', () => {
+  const sport = readFileSync(path.join(appDir, 'public-sport/theme-boot.js'), 'utf8');
+  const match = sport.match(/BG = \{ light: '(#[0-9A-Fa-f]{6})', dark: '(#[0-9A-Fa-f]{6})' \}/);
+  assert.ok(match, 'Sport theme-boot.js has Volt colours');
+  assert.equal(match[1].toUpperCase(), themeBg('volt', 'light'));
+  assert.equal(match[2].toUpperCase(), themeBg('volt', 'dark'));
+  assert.doesNotMatch(sport, /themeId/);
+});
