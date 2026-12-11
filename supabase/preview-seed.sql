@@ -1464,6 +1464,7 @@ insert into public.feedback_votes (household_id, feedback_id, member_id, created
 
 
 
+
 -- Household "Test"
 
 insert into public.households (id, name, meal_slots, created_at) values
@@ -1971,6 +1972,7 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
 
 
 
