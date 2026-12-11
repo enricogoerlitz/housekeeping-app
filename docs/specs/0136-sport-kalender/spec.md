@@ -267,7 +267,7 @@ Vorschau-Test prüfen):
     Konzept 10; „Fortschritt“ kam mit Spec 0137). Seitenleiste: „Heute“, „Trainings“, „Kalender“;
     „Fortschritt“ steht dort unter „Auswertung“ (Spec 0137, Entscheidung 13).
 20. **Hantel nur im Sport-Kalender**; der Zuhause-Kalender bleibt unverändert (AC-015).
-21. **Cache-Version 35** (0134 nimmt 34).
+21. **Cache-Version 36** (0134 nahm 34, 0135 nahm 35).
 22. **Datum wie in der App** („Di 8.12.“ über `choreDayLabel`), nicht „Di 08.12.“; AC-026 so
     angepasst.
 23. **Neuer Eintrag ohne Startzeit** (nachträglich ohne Uhrzeit): Tageszeit wie für 18:00, der Eintrag
@@ -303,7 +303,7 @@ null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id
   beim Anlegen), leert Verweise auf Fehlendes oder Fremdes. `sync_pull`, `delete_workout`, RLS
   unverändert.
 - **Dokument** (`WorkoutSchema`): `planEntryId`, `seriesId`, `occurrenceDate` (je `null` als Standard).
-- **Auf dem Gerät:** der Personen-Filter von Spec 0137 (`sportPersonFilters`). Cache-Version 35.
+- **Auf dem Gerät:** der Personen-Filter von Spec 0137 (`sportPersonFilters`). Cache-Version 36.
 - **Personenbezogen:** nichts Neues; der Verweis sagt, an welchem Termin jemand trainiert hat (für den
   Haushalt sichtbar wie das Training selbst).
 
@@ -342,20 +342,19 @@ null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id
 
 ## Nachweis
 
-Stand 11.12.2026, Zweig `feat/0136-sport-kalender` auf `feat/sport` (nach 0134 und 0137).
+Stand 11.12.2026, Zweig `feat/0136-sport-kalender` auf `feat/sport` (nach 0134, 0135 und 0137).
 
 - **Rot, dann grün** (Läufe in `tmp/0136/`): core `calendar-link` (Suite fehlte, dann 22 Tests),
   `linkedEntry`/Beschriftung, Adress-Parameter (2 rot), Tab-Tipp auf heute (`place`), Filter nach
-  Zusammenführung mit 0137 (2 rot, dann 19/19); api `commands-sport-calendar.backend.test.ts` (5 rot);
+  Zusammenführung mit 0137 (2 rot, dann 19/19); Cache-Version 36 nach 0135 (rot „expected 35 to be 36“); api `commands-sport-calendar.backend.test.ts` (5 rot);
   pgTAP `workouts_calendar_link.test.sql` (39 rot, ohne Migration), dann 39/39; e2e AC-017 rot
   (Serien-Termin ohne Hinweis), dann grün.
-- **`pnpm format:check && pnpm check`** grün: core 3204, api 1351 (22 übersprungen), ui 2352, edge
-  576, foundry 40 Tests; Lint und Typen ohne Fehler. **`pnpm build:web`** grün (mit
+- **`pnpm format:check && pnpm check`** grün: core 3241, api 1371 (22 übersprungen), ui 2352, edge
+  583, foundry 44 Tests; Lint und Typen ohne Fehler. **`pnpm build:web`** grün (mit
   `EXPO_PUBLIC_*_WEB_ORIGIN`).
-- **`pnpm exec supabase test db`** (geteilte lokale DB, ohne Reset): 80 von 83 Dateien grün, darunter
+- **`pnpm exec supabase test db`** (geteilte lokale DB, ohne Reset): 82 von 84 Dateien grün, darunter
   `workouts_calendar_link` 39/39. Rot nur durch Migrationen anderer Agenten in der geteilten DB, die
-  nicht auf diesem Zweig liegen (`sport_goals`, `workouts_capture_photos`): `manage_household` 55,
-  `schema_lint` 13, `sync_pull` T6. CI prüft auf frischer DB.
+  nicht auf diesem Zweig liegt (`sport_goals`): `manage_household` 55, `sync_pull` T6. CI prüft auf frischer DB.
 - **e2e** `rundgang-sport-0136.spec.ts` (eigene Konfiguration `tmp/0136/pw.config.ts`, kein Reset):
   6/6 Handy und 6/6 Desktop; `rundgang-sport-fortschritt-0137.spec.ts` mit diesem Stand 3/3 Handy und
   3/3 Desktop; Zuhause `kalender-serie-monat-0084` und `kalender-wischen-0034` 8 grün, 1 übersprungen
