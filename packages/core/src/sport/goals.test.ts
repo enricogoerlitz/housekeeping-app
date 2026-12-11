@@ -27,9 +27,9 @@ import {
   todayGoals,
   trendText,
   windowLabels,
-  workoutDistanceM,
   type SportGoal,
 } from './goals';
+import { trainingDistanceM } from './track';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOUSEHOLD = uuid(1);
@@ -434,11 +434,21 @@ describe('Menge (REQ-008)', () => {
     expect(projectionText(goal(), goalProgress(goal(), [], TODAY))).toBeUndefined();
   });
 
+  it('spec 0139, AC-041: a run of 8,2 km counts 8,2 km, and the hint goes', () => {
+    const g = goal({ kind: 'amount', metric: 'km', period: 'month', target: 100 });
+    const run = training('2026-12-07', { sportKey: 'running', track: { distanceM: 8200 } });
+    expect(goalProgressText(g, goalProgress(g, [run], TODAY), TODAY)).toBe(
+      '8,2 von 100 km · noch 22 Tage',
+    );
+    expect(hasDistance([run])).toBe(true);
+    expect(distanceHint(g, [run], 'active')).toBeUndefined();
+  });
+
   it('AC-026: without any distance in the household, km stay 0 and say so', () => {
     const workouts = [training('2026-12-07')];
     expect(hasDistance(workouts)).toBe(false);
     expect(hasDistance([training('2026-12-07', { exercises: [treadmill(1000)] })])).toBe(true);
-    expect(workoutDistanceM(training('2026-12-07', { exercises: [treadmill(1500)] }))).toBe(1500);
+    expect(trainingDistanceM(training('2026-12-07', { exercises: [treadmill(1500)] }))).toBe(1500);
     const g = goal({ kind: 'amount', metric: 'km', period: 'month', target: 100 });
     expect(goalProgressText(g, goalProgress(g, workouts, TODAY), TODAY)).toBe(
       '0 von 100 km · noch 22 Tage',

@@ -1966,11 +1966,12 @@ Folge“, Spec 0138).
 
 ### Mengenziel
 
-Ein [Ziel](#ziel-sport) für eine Summe je Woche, Monat, Quartal oder Jahr: Kilometer aus abgehakten
-Sätzen mit Strecke oder Stunden aus der Dauer der Trainings, z. B. „100 km im Monat“, mit
+Ein [Ziel](#ziel-sport) für eine Summe je Woche, Monat, Quartal oder Jahr: Kilometer aus der
+[Strecke](#strecke) der Trainings und abgehakten Sätzen mit Strecke oder Stunden aus der Dauer der
+Trainings, z. B. „100 km im Monat“, mit
 [Hochrechnung](#hochrechnung) (Spec 0138).
 
-- **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `workoutDistanceM`
+- **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `trainingDistanceM` (Spec 0139)
 - **Nicht verwenden:** Volumenziel ([Volumen](#volumen) ist Gewicht × Wiederholungen)
 
 ### Leistungsziel
@@ -2080,3 +2081,39 @@ stehen und leert nur den Verweis (Spec 0136).
   `Workout.planEntryId`/`seriesId`/`occurrenceDate`, `WorkoutLinkFields`, `entryLinkFields`,
   `workoutsAtEntry`, `linkedEntry`, `linkTraining`, `planTrainingEntry`
 - **Nicht verwenden:** Kalender-Training, verknüpftes Workout
+
+### Strecke
+
+Die Werte eines Trainings einer Sportart mit Strecke (Laufen, Radfahren, Schwimmen, Wandern,
+Spaziergang): Distanz, Zeit (die Dauer des Trainings), daraus [Pace](#pace) oder Tempo, optional
+[Belastung](#belastung), Puls Ø und max, Höhenmeter, Kalorien, Schritte/min und
+[Teilstrecken](#teilstrecke). Zählt in Kilometer je Woche und in km-Ziele (Spec 0139).
+
+- **Im Code:** `workouts.track` (jsonb), `Workout.track`, `WorkoutTrackSchema`, `TrackView`,
+  `TrackFields`, `trainingDistanceM`, `trackSummary`
+- **Nicht verwenden:** Route, Lauf-Daten, Track (in deutschen Texten)
+
+### Teilstrecke
+
+Ein Stück einer [Strecke](#strecke) mit eigener Distanz und Zeit, z. B. „1 · 1 km · 5:52“; kommt aus
+einem Screenshot der Fitness-App, aus mehreren Mitschrift-Zeilen oder von Hand (Spec 0139).
+
+- **Im Code:** `TrackSplit`, `track.splits`, `splitText`
+- **Nicht verwenden:** Split, Abschnitt (belegt die Tagesleiste), Runde
+
+### Belastung
+
+Wie hart eine [Strecke](#strecke) gelaufen oder gefahren wurde: „G1“, „G2“, „Intervalle“ oder
+„Wettkampf“ (Spec 0139).
+
+- **Im Code:** `track.intensity` (`g1`, `g2`, `intervals`, `race`), `TRACK_INTENSITIES`,
+  `intensityLabel`
+- **Nicht verwenden:** Intensität (in der UI), Zone
+
+### Pace
+
+Minuten je Kilometer einer [Strecke](#strecke), z. B. „5:29 /km“, beim Schwimmen je 100 m; beim
+Radfahren steht stattdessen das Tempo in km/h. Immer aus Distanz und Zeit berechnet (Spec 0139).
+
+- **Im Code:** `trackRate`, `rateKind` (`pace`, `pace100`, `speed`), `TrackRate`, `formRate`
+- **Nicht verwenden:** Geschwindigkeit (für min/km), Schnitt
