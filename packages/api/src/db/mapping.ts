@@ -66,6 +66,7 @@ import {
   isActivityIcon,
   SeriesRuleSchema,
   WorkoutExerciseSchema,
+  WorkoutTrackSchema,
   type Activity,
   type ActivityIcon,
   type ActivityKind,
@@ -714,6 +715,7 @@ const workoutRow = (householdId: string, workout: Workout) =>
     plan_entry_id: workout.planEntryId,
     series_id: workout.seriesId,
     occurrence_date: workout.occurrenceDate,
+    track: workout.track ? json(workout.track) : null,
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
@@ -1375,7 +1377,18 @@ function toWorkout(row: Row): Workout {
     planEntryId: r.plan_entry_id ?? null,
     seriesId: r.series_id && r.occurrence_date ? r.series_id : null,
     occurrenceDate: r.series_id && r.occurrence_date ? r.occurrence_date : null,
+    ...trackOf(r),
   };
+}
+
+/**
+ * Spec 0139: the Strecke; one this version cannot read stays unknown (absent), so a change sends the
+ * document without it and the server keeps it (AC-004).
+ */
+function trackOf(r: Cached<'workouts'>): Pick<Workout, 'track'> {
+  if (r.track == null) return { track: null };
+  const track = WorkoutTrackSchema.safeParse(r.track);
+  return track.success ? { track: track.data } : {};
 }
 
 function toSavedPrompt(row: Row): SavedPrompt {

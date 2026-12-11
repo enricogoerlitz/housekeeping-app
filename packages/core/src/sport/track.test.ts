@@ -28,6 +28,7 @@ import {
   type TrackForm,
 } from './track';
 import { WorkoutTrackSchema } from './track-schema';
+import { finishWorkout } from './training';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOUSEHOLD = uuid(1);
@@ -308,6 +309,23 @@ describe('Felder von „Fertig“ und Blatt (REQ-003, REQ-004)', () => {
         }),
       ),
     ).toEqual({ splits: 'Jede Teilstrecke braucht Distanz und Zeit' });
+  });
+
+  it('AC-015: „Speichern“ finishes the run with its Strecke', () => {
+    const running = training({
+      status: 'running',
+      startedAt: '2026-12-09T07:00:00.000Z',
+      durationS: null,
+      track: null,
+    });
+    const done = finishWorkout(running, {
+      durationS: 1710,
+      note: null,
+      track: { distanceM: 5200 },
+    });
+    expect(done).toMatchObject({ status: 'done', durationS: 1710, track: { distanceM: 5200 } });
+    expect(WorkoutSchema.safeParse(done).success).toBe(true);
+    expect(finishWorkout(running, { durationS: 1710, note: null }).track).toBeNull();
   });
 
   it('AC-017: without distance only the duration', () => {

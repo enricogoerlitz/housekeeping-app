@@ -488,3 +488,73 @@ describe('the list helpers of @housekeeping/api (REQ-002)', () => {
     expect(() => saveWorkout(input())).toThrow();
   });
 });
+
+describe('Strecke (spec 0139)', () => {
+  const track = {
+    distanceM: 8200,
+    intensity: 'g1',
+    avgHr: 148,
+    splits: [{ distanceM: 1000, durationS: 352 }],
+  };
+
+  it('AC-001: a run with its Strecke reaches the server and Nadja', async () => {
+    await start();
+    const saved = saveWorkout(input({ sportKey: 'running', durationS: 2790, track }));
+    expect(saved.track).toEqual(track);
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', saved.id)).toMatchObject({ track });
+    const nadja = await nadjasDevice();
+    const seen = nadja.getState()?.households[SPORT]?.workouts ?? [];
+    expect(seen[0]?.track).toEqual(track);
+  });
+
+  it('AC-021: offline it waits as pending and goes out with the network', async () => {
+    await start();
+    offline();
+    const saved = saveWorkout(
+      input({ sportKey: 'running', durationS: 1710, track: { distanceM: 5200 } }),
+    );
+    expect(visible(saved.id)?.track).toEqual({ distanceM: 5200 });
+    expect(mark(saved.id)).toBe('pending');
+    await online();
+    expect(mark(saved.id)).toBeUndefined();
+    expect(fx.server.row(SPORT, 'workouts', saved.id)).toMatchObject({
+      track: { distanceM: 5200 },
+    });
+  });
+
+  it('AC-004: a document without the key keeps the stored Strecke, the sheet without track input too', async () => {
+    await start([serverRow({ sport_key: 'running', track })]);
+    const stored = visible(uuid(100));
+    expect(stored?.track).toEqual(track);
+    if (!stored) throw new Error('missing');
+    const { track: _ignored, ...older } = stored;
+    queueStoreAction({
+      kind: 'saveWorkout',
+      householdId: SPORT,
+      workout: { ...older, note: 'ältere App', editedAt: new Date().toISOString() },
+    });
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({
+      note: 'ältere App',
+      track,
+    });
+    saveWorkout(input({ id: uuid(100), sportKey: 'running', note: 'Blatt' }));
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({ note: 'Blatt', track });
+  });
+
+  it('AC-019: track null clears the Strecke', async () => {
+    await start([serverRow({ sport_key: 'running', track })]);
+    saveWorkout(input({ id: uuid(100), sportKey: 'strength', track: null }));
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({ track: null });
+    expect(visible(uuid(100))?.track).toBeNull();
+  });
+
+  it('AC-002: an invalid Strecke is refused on the device', async () => {
+    await start();
+    expect(() => saveWorkout(input({ sportKey: 'running', track: { avgHr: 300 } }))).toThrow();
+    expect(sent()).toEqual([]);
+  });
+});

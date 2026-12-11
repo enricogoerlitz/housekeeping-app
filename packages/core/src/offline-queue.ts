@@ -578,6 +578,8 @@ function workoutRow(workout: Workout): Row {
     plan_entry_id: workout.planEntryId,
     series_id: workout.seriesId,
     occurrence_date: workout.occurrenceDate,
+    // Spec 0139: an unknown Strecke (absent) leaves the cached one, as the server does.
+    ...(workout.track !== undefined ? { track: workout.track } : {}),
   };
 }
 

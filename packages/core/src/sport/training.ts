@@ -73,6 +73,7 @@ export function startWorkout(input: StartWorkoutInput): Workout {
     exercises: [],
     editedAt: input.now,
     ...(input.link ?? NO_LINK),
+    track: null,
   };
 }
 
@@ -300,9 +301,16 @@ export function setCapture(workout: Workout, text: string): Workout {
 /** AC-038: finished with its duration and note. */
 export function finishWorkout(
   workout: Workout,
-  values: { durationS: number; note: string | null },
+  /** Spec 0139: `track` sets the Strecke of „Fertig“; absent leaves the training's. */
+  values: { durationS: number; note: string | null; track?: Workout['track'] },
 ): Workout {
-  return { ...workout, status: 'done', durationS: values.durationS, note: values.note };
+  return {
+    ...workout,
+    status: 'done',
+    durationS: values.durationS,
+    note: values.note,
+    ...(values.track !== undefined ? { track: values.track } : {}),
+  };
 }
 
 /** AC-037: the minutes „Fertig“ proposes, from 1 to 1440. */

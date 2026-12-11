@@ -9,6 +9,7 @@ import {
   WorkoutSchema,
   type Workout,
   type WorkoutLinkFields,
+  type WorkoutTrack,
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
@@ -40,6 +41,11 @@ export interface WorkoutInput {
    * absent keeps the training's link.
    */
   link?: WorkoutLinkFields;
+  /**
+   * Spec 0139: the Strecke; null clears it, absent keeps the training's (also one this version
+   * cannot read).
+   */
+  track?: WorkoutTrack | null;
 }
 
 export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
@@ -102,9 +108,17 @@ export function saveWorkout(input: WorkoutInput): Workout {
             occurrenceDate: existing.occurrenceDate,
           }
         : NO_LINK)),
+    ...trackFor(input, existing),
   });
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;
+}
+
+/** Spec 0139: the given Strecke, else the training's; a new one without any has none. */
+function trackFor(input: WorkoutInput, existing: Workout | undefined): Pick<Workout, 'track'> {
+  if (input.track !== undefined) return { track: input.track };
+  if (!existing) return { track: null };
+  return existing.track !== undefined ? { track: existing.track } : {};
 }
 
 /** Enqueues deleteWorkout; returns the doc for „Rückgängig“ (undefined if unknown). Works offline. */
