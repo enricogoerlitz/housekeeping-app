@@ -256,6 +256,7 @@ eintragen“, „Tag“ im Blatt „Bearbeiten“.
   morgen an der neuen Aktivität „Sport2 John Reed“, Nadja plant „Beine“ (Termin vorgewählt), beide
   Zeilen stehen in Sport und Zuhause unter dem Termin; „Termin ändern“ verschiebt „Push“ auf heute an
   „Eislaufen“. Testdaten danach gelöscht.
+- `/security-check` (security-auditor) über den Diff von apps und packages: keine Befunde.
 - e2e (nicht ausgeführt, Regel 11.12.): neu `rundgang-sport-0158.spec.ts`; angepasst
   `rundgang-sport-0136` (Kalender-, Fenster- und Offline-Test entfernt), `-0150` (Kalender-Abschnitt
   entfernt), `-0156` (AC-014 „Zuhause-Kalender“ entfernt), `-0143`, `-0155` (Fenster von Zuhause).
