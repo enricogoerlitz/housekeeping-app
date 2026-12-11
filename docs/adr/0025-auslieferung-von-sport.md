@@ -1,5 +1,5 @@
 ---
-status: vorgeschlagen
+status: angenommen
 datum: 2026-12-10
 autor: agent
 betrifft:
@@ -18,8 +18,8 @@ betrifft:
 
 ## Status
 
-`vorgeschlagen` · ergänzt [ADR-0015](0015-auslieferung-und-betrieb.md). Enrico hat die Richtung am
-10.12.2026 entschieden; wird mit der Freigabe von Spec 0110 angenommen.
+`angenommen` (11.12.2026, mit Spec 0110) · ergänzt [ADR-0015](0015-auslieferung-und-betrieb.md). Enrico
+hat die Richtung am 10.12.2026 entschieden.
 
 ## Kontext
 

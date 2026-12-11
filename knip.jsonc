@@ -12,8 +12,14 @@
       ],
     },
     "apps/app": {
-      // Loaded by index.html and by workbox (finish-web-export.mjs), not imported.
-      "entry": ["public/theme-boot.js", "scripts/sw-template.js"],
+      // Loaded by index.html and by workbox (finish-web-export.mjs), not imported; build-web.mjs
+      // runs finish-web-export.mjs as a step of `build:web` (spec 0110).
+      "entry": [
+        "public/theme-boot.js",
+        "public-sport/theme-boot.js",
+        "scripts/sw-template.js",
+        "scripts/finish-web-export.mjs",
+      ],
     },
     // index.ts of api and ui holds only what the app uses (spec 0031, REQ-022).
     "packages/api": {

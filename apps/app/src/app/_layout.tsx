@@ -1,4 +1,6 @@
+import { variantRedirect } from '@housekeeping/core';
 import {
+  SPORT_THEME_ID,
   ThemeProvider,
   ToastHost,
   getTheme,
@@ -6,7 +8,7 @@ import {
   useTheme,
   useThemeFonts,
 } from '@housekeeping/ui';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, View, type ViewStyle } from 'react-native';
@@ -18,6 +20,7 @@ import { ReturnAfterSignIn } from '@/features/auth/return-path';
 import { ConfirmHost } from '@/features/shell/confirm-dialog';
 import { KnownEntriesHost } from '@/features/shell/known-entries';
 import { PortraitHint } from '@/features/shell/portrait-hint';
+import { APP_VARIANT, IS_SPORT, WEB_ORIGINS } from '@/lib/app-variant';
 import { AssistantProvider } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { SettingsProvider, useSettings } from '@/lib/settings';
@@ -56,7 +59,11 @@ export default function RootLayout() {
  * usually loaded them already), so switching never unmounts the app.
  */
 function Themed(props: { children: ReactNode }) {
-  const { themeId, mode } = useSettings();
+  const settings = useSettings();
+  // Spec 0110, REQ-003: the Sport build is always Volt, following only light, dark or system; the
+  // theme chosen in Housekeeping stays Housekeeping's.
+  const themeId = IS_SPORT ? SPORT_THEME_ID : settings.themeId;
+  const mode = settings.mode;
   const theme = getTheme(themeId, mode);
   const fontsReady = useThemeFonts(theme.fonts);
   const [started, setStarted] = useState(false);
@@ -111,11 +118,31 @@ const TOP_EDGE = {
 
 function Screens() {
   const theme = useTheme();
+  const pathname = usePathname();
+  // Spec 0110, REQ-007 (AC-021, AC-022): Sport shows only /sport/**; Housekeeping sends /sport/** to
+  // Sport's address. In the router, so it works offline from the service worker's store too.
+  const leaving = variantRedirect(APP_VARIANT, pathname, '', WEB_ORIGINS).kind !== 'none';
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}
       />
+      {/* The page of the other build is never seen: an empty page in front until the router left. */}
+      {leaving ? (
+        <View
+          testID="variant-redirect"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: theme.colors.bg,
+          }}
+        >
+          <LeaveFor pathname={pathname} />
+        </View>
+      ) : null}
       {HOME_SCREEN_APP ? (
         <View
           key={theme.colors.bg}
@@ -125,4 +152,17 @@ function Screens() {
       ) : null}
     </View>
   );
+}
+
+/** Sport outside /sport → /sport; Housekeeping on /sport/** → the same path on Sport's address. */
+function LeaveFor(props: { pathname: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    const search = Platform.OS === 'web' ? (globalThis.location?.search ?? '') : '';
+    const target = variantRedirect(APP_VARIANT, props.pathname, search, WEB_ORIGINS);
+    if (target.kind === 'internal') router.replace(target.href as never);
+    else if (target.kind === 'external' && Platform.OS === 'web')
+      globalThis.location?.replace(target.url);
+  }, [props.pathname, router]);
+  return null;
 }

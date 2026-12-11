@@ -8,6 +8,7 @@ node_modules/
 # build and tool output
 .turbo/
 dist/
+dist-sport/
 web-build/
 coverage/
 *.tsbuildinfo

@@ -148,8 +148,11 @@ export function AppSidebar(props: AppSidebarProps) {
   );
 }
 
-/** The avatar at the bottom: the personal settings (spec 0005, AC-055). */
-function ProfileEntry(props: { active: boolean }) {
+/**
+ * The avatar at the bottom: the personal settings (spec 0005, AC-055); Sport's own at
+ * `/sport/einstellungen` (spec 0110, REQ-005).
+ */
+export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellungen' }) {
   const theme = useTheme();
   const member = useCurrentMember();
   const router = useRouter();
@@ -159,7 +162,7 @@ function ProfileEntry(props: { active: boolean }) {
       testID="profile-button"
       accessibilityRole="button"
       accessibilityLabel="Profil und Einstellungen"
-      onPress={() => router.navigate('/einstellungen')}
+      onPress={() => router.navigate(props.href ?? '/einstellungen')}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
         return [

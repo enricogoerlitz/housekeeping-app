@@ -116,7 +116,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0107](0107-runde-1012-listen/spec.md)                      | Runde 10.12.: Einkaufen, Tastatur, Neuer Chat, Zutat, Seitenspalte     | freigegeben |
 | [0108](0108-einkaufsgang-gemeinsam/spec.md)                 | Einkaufsgang gemeinsam und gespeichert                                 | umgesetzt   |
 | [0109](0109-kommentare-ehemaliger/spec.md)                  | Kommentare ehemaliger Mitglieder löschbar                              | umgesetzt   |
-| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | entwurf     |
+| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | umgesetzt   |
 | [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
 | [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
 | [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |

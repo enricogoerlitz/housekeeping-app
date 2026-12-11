@@ -17,7 +17,8 @@
 3. **Ruhe statt Druck.** Kein Rot. Hinweise, Offline und Überfälliges sind orange
    (`warnBg`/`warnText`). Einzige Ausnahme auf Wunsch des Eigentümers: die Zahl offener
    Mitteilungen an der Glocke (`badge`, Spec 0051). Kein Wettbewerb: keine Serien, Ranglisten
-   oder Punkte als Belohnung. „Punkte“ bei Aufgaben messen nur den Aufwand (Spec 0011, 0026).
+   oder Punkte als Belohnung. „Punkte“ bei Aufgaben messen nur den Aufwand (Spec 0011, 0026). Das gilt
+   für Zuhause; Sport hat eigene Grundsätze (Abschnitt 9).
 4. **Fotos sind die Bühne für Essen**, Symbole für alles andere. Keine Emojis als Symbole.
 5. **Nur Tokens.** Feature-Code enthält keine Farbwerte und keine Schriftnamen; die Lint-Regel prüft
    das (Spec 0001, AC-005).
@@ -266,3 +267,31 @@ Eine Handlung sieht überall gleich aus und steht an derselben Stelle.
 | Rückgängig im Hinweis                                                                                                  | Bestätigungsdialoge vor jedem Löschen                        |
 | Symbole aus `icons` (eine Linienstärke je Theme)                                                                       | Emojis als Symbole                                           |
 | Fotos bei Rezepten; Platzhalter mit Kochmütze (Besteck nur bei Restaurants), bei Sammlungen Collage oder Stapel-Symbol | Verpixelte oder fremd gehostete Bilder                       |
+
+## 9. Sport
+
+Sport ist dieselbe App mit eigenem Web-Build und eigener Adresse (Spec 0110, ADR-0025). Bausteine und
+Regeln dieses Dokuments gelten, mit diesen Abweichungen:
+
+1. **Messen ist erwünscht:** Duell, Bestwerte, Serien und der Vergleich mit dem letzten Mal gehören zu
+   Sport – ohne Punkte und ohne Wochensieger. Alle sehen alles; wer nur sich sehen will, filtert. Grundsatz
+   3 („Kein Wettbewerb“) gilt hier nicht.
+2. **Ein Tipp im Training:** alles Häufige einhändig mit einem Tipp; Mitschrift statt Formular.
+3. **Zahlen sind die Bühne:** große, tabellarische Ziffern; Bilder nur bei Geräten.
+4. **Nur Tokens**, wie überall.
+
+**Theme „Volt“** (`volt`, `packages/ui/src/themes/volt.ts`): Graphit und Limette, Systemschrift fett,
+gruppierte Karten, Knöpfe als Pille. Sport nutzt immer Volt und folgt nur Hell/Dunkel/System; Volt steht
+nicht in der Theme-Auswahl von Zuhause und wird nie gespeichert.
+
+| Rolle                 | Hell                  | Dunkel                |
+| --------------------- | --------------------- | --------------------- |
+| `bg`                  | `#F2F2EE`             | `#0E1013`             |
+| `surface`             | `#FFFFFF`             | `#1A1D22`             |
+| `text`                | `#15171B`             | `#F3F4F1`             |
+| `accent` / `onAccent` | `#15171B` / `#FFFFFF` | `#C9F03A` / `#14170A` |
+| `accentSoft`          | `#D4F542`             | `#2B3510`             |
+
+Limette ist Fläche mit dunkler Schrift, nie Schrift auf hellem Grund (Kontrast): hell ist der Akzent
+Graphit, Limette nur als `accentSoft` und im schwebenden Knopf. Symbol: Hantel in Limette auf Graphit
+(`apps/app/public-sport/icons/icon.svg`).

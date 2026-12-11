@@ -108,6 +108,7 @@ export default defineConfig([
   {
     ignores: [
       '**/dist/**',
+      '**/dist-sport/**',
       '**/.expo/**',
       '**/node_modules/**',
       '**/coverage/**',

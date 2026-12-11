@@ -7,6 +7,7 @@ import {
   isThemeId,
   KIND_COLORS,
   themeFamilies,
+  volt,
   type ColorMode,
   type ThemeColors,
 } from './index';
@@ -78,7 +79,8 @@ function seenThrough(surface: string, behind: string): string {
 }
 
 const MODES: ColorMode[] = ['light', 'dark'];
-const cases = themeFamilies.flatMap((family) =>
+// Spec 0110, AC-009: Sport's "Volt" is held to the same pairs, though it is not in the picker.
+const cases = [...themeFamilies, volt].flatMap((family) =>
   MODES.map((mode) => ({ name: `${family.id} ${mode}`, colors: getTheme(family.id, mode).colors })),
 );
 

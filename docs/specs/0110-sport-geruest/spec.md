@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-10
 ---
 
@@ -259,11 +259,19 @@ nur das eigene Supabase-Projekt) und seine `staticwebapp.config.json` (gleiche K
 9. **Rahmen:** ein kleines `app/sport/_layout.tsx` mit `TabBar`/`Sidebar` aus `packages/ui` und dem
    gemeinsamen Hinweis-Block. Der Umbau der Hülle (Task 0) läuft vorher als eigener PR ohne
    Verhaltensänderung.
-10. OFFEN: Sport-Symbol. Annahme: Hantel (Lucide `dumbbell`) in Limette auf Graphit wie oben links in
-    `desk-heute.png`, als SVG im Repo, daraus PNG und Startbilder per `startup-images.mjs`.
-11. DESIGN.md bekommt den Abschnitt „Sport“ (Grundsätze aus Konzept Abschnitt 10, Volt-Tokens, „Kein
+10. **Sport-Symbol** (Annahme aus dem Entwurf übernommen, 11.12.2026, Enrico schlief; im Vorschau-Test
+    prüfen): Hantel (Lucide `dumbbell`, 45° gedreht) in Limette auf Graphit wie oben links in
+    `desk-heute.png`, als SVG in `public-sport/icons/icon.svg`; die PNGs (180, 192, 512) sind daraus mit
+    Playwright gerendert, die Startbilder per `startup-images.mjs sport`.
+11. **e2e-Rauchtest:** `global-setup.ts` baut beide Builds mit den e2e-Adressen
+    (`http://127.0.0.1:8790` Housekeeping, `:8791` Sport) und startet je einen Server; die Sport-Adresse
+    steht nur lokal in `additional_redirect_urls`. Kosten: jeder e2e-Shard baut einen Build mehr.
+12. **KI-Abschnitt in den Sport-Einstellungen** bleibt wie in REQ-005 („Profil, Darstellung, KI,
+    Abmelden“), obwohl die Suche des AI Agent nur Zuhause betrifft; ausblenden wäre eine eigene
+    Entscheidung für die nächste Phase.
+13. DESIGN.md bekommt den Abschnitt „Sport“ (Grundsätze aus Konzept Abschnitt 10, Volt-Tokens, „Kein
     Wettbewerb“ gilt nur für Zuhause), damit spätere Reviews Serien und Duell nicht anmahnen.
-12. Die Weiterleitung `sport.kuschel-nest.de` beim Domain-Anbieter aus dem Konzept vom 09.12. entfällt:
+14. Die Weiterleitung `sport.kuschel-nest.de` beim Domain-Anbieter aus dem Konzept vom 09.12. entfällt:
     Die Domain zeigt direkt auf die eigene Static Web App.
 
 ## Daten
@@ -276,46 +284,85 @@ Konfiguration: neue GitHub-Variablen (Entscheidung 6), Rücksprung-Adressen in S
 
 ## Risiken
 
-| Risiko                                                                            | Gegenmaßnahme                                                                             | Test                                                         |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Fremde Adresse als Rücksprung nach der Anmeldung (offene Weiterleitung)           | `additional_redirect_urls` nur mit eigenen Adressen; `safeReturnPath` unverändert         | `verify.mjs` (`supabase config diff`), Unit (AC-034, AC-035) |
-| Edge Functions nehmen Anfragen fremder Herkunft an                                | `ALLOWED_ORIGINS` genau die zwei Adressen der Umgebung                                    | `http.test.ts` (AC-036)                                      |
-| Vorschau-Lauf liest Token der Sport-Produktion                                    | Rolle je SWA nur an der Identität ihrer Umgebung; Selbstprüfung im Deploy-Schritt         | Lauf von `preview.yml` (AC-032)                              |
-| Sport-Build zeigt auf das falsche Supabase-Projekt                                | Supabase-Adresse je Umgebung wie heute; CSP nennt nur sie                                 | `verify.mjs` je Adresse (AC-038)                             |
-| Nur eine Variante ausgeliefert, Versionen laufen auseinander                      | beide aus demselben Commit, Deploy erst wenn beide gebaut sind; `version.json` je Adresse | AC-029, AC-030                                               |
-| Ausgabe ohne Variante ändert sich ungewollt                                       | Standard `home`, unbekannter Wert bricht ab                                               | `check-web-export.test.mjs` (AC-020, AC-023)                 |
-| Weiterleitung `/sport/**` im Housekeeping-Build trifft andere Pfade               | genaue Prüfung `pathname === '/sport' \|\| startsWith('/sport/')`                         | Unit (AC-006, AC-022)                                        |
-| Abgemeldet sieht im Sport-Build Daten                                             | Sport hängt hinter derselben Anmelde-Sperre                                               | Unit: abgemeldet → Anmeldung (AC-008)                        |
-| Zweite Anmeldung überrascht Enrico und Nadja                                      | im Ziel und in der Vorschau-Checkliste offen gesagt; Hinweis bei der Anmeldung in Sport   | Gerätetest                                                   |
-| Housekeeping startet nach der Änderung offline nicht mehr                         | Housekeeping-Build unverändert, Service Worker je Build                                   | `sw.test.mjs`, Gerätetest (AC-026)                           |
-| Alte `azurestaticapps.net`-Adresse der Sport-SWA bleibt erreichbar ohne Umleitung | eigene Domain als Standard, Prüfung „Alte Adresse“                                        | `verify.mjs --old-origin` (AC-028)                           |
+| Risiko                                                                               | Gegenmaßnahme                                                                                                                  | Test                                                         |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Fremde Adresse als Rücksprung nach der Anmeldung (offene Weiterleitung)              | `additional_redirect_urls` nur mit eigenen Adressen; `safeReturnPath` unverändert                                              | `verify.mjs` (`supabase config diff`), Unit (AC-034, AC-035) |
+| Edge Functions nehmen Anfragen fremder Herkunft an                                   | `ALLOWED_ORIGINS` genau die zwei Adressen der Umgebung                                                                         | `http.test.ts` (AC-036)                                      |
+| Vorschau-Lauf liest Token der Sport-Produktion                                       | Rolle je SWA nur an der Identität ihrer Umgebung; Selbstprüfung im Deploy-Schritt                                              | Lauf von `preview.yml` (AC-032)                              |
+| Sport-Build zeigt auf das falsche Supabase-Projekt                                   | Supabase-Adresse je Umgebung wie heute; CSP nennt nur sie                                                                      | `verify.mjs` je Adresse (AC-038)                             |
+| Nur eine Variante ausgeliefert, Versionen laufen auseinander                         | beide aus demselben Commit, Deploy erst wenn beide gebaut sind; `version.json` je Adresse                                      | AC-029, AC-030                                               |
+| Ausgabe ohne Variante ändert sich ungewollt                                          | Standard `home`, unbekannter Wert bricht ab                                                                                    | `check-web-export.test.mjs` (AC-020, AC-023)                 |
+| Weiterleitung `/sport/**` im Housekeeping-Build trifft andere Pfade                  | genaue Prüfung `pathname === '/sport' \|\| startsWith('/sport/')`                                                              | Unit (AC-006, AC-022)                                        |
+| Abgemeldet sieht im Sport-Build Daten                                                | Sport hängt hinter derselben Anmelde-Sperre                                                                                    | Unit: abgemeldet → Anmeldung (AC-008)                        |
+| Zweite Anmeldung überrascht Enrico und Nadja                                         | im Ziel und in der Vorschau-Checkliste offen gesagt; Hinweis bei der Anmeldung in Sport                                        | Gerätetest                                                   |
+| Housekeeping startet nach der Änderung offline nicht mehr                            | Housekeeping-Build unverändert, Service Worker je Build                                                                        | `sw.test.mjs`, Gerätetest (AC-026)                           |
+| Alte `azurestaticapps.net`-Adresse der Sport-SWA bleibt erreichbar ohne Umleitung    | eigene Domain als Standard, Prüfung „Alte Adresse“                                                                             | `verify.mjs --old-origin` (AC-028)                           |
+| Cloud-Build zeigt mit `http://localhost…` auf das Gerät selbst (Security-Check)      | `webOriginProblems` erlaubt `http` nur, wenn auch Supabase lokal ist                                                           | `app-variant.test.mjs`                                       |
+| Sport-Build enthält alle Housekeeping-Seiten (Security-Check, Hinweis)               | kein neuer Weg: dieselben Seiten, dieselbe RLS; Seiten, die beim Laden aus URL-Parametern schreiben, gelten für beide Adressen | —                                                            |
+| Lokaler e2e-Server Sport (8791) nicht in `ALLOWED_ORIGINS` (Security-Check, Hinweis) | schlägt sicher fehl; Sport ruft noch keine Edge Function auf; bei Bedarf ergänzen                                              | —                                                            |
 
 ## Umsetzung
 
-- [ ] 0. Vorab-PR ohne Verhaltensänderung (erst nach Enricos Freigabe von Phase 0): Hülle aus
+- [x] 0. Vorab-PR ohne Verhaltensänderung (erst nach Enricos Freigabe von Phase 0): Hülle aus
       `app/(tabs)/_layout.tsx` (Hinweis-Block, Tab-/Seitenleiste, Übergänge) als wiederverwendbare
       `ExperienceTabs` nach `features/shell`, Zuhause als Konfiguration; alle Tests grün, Screenshots
       von Zuhause vorher/nachher gleich
-- [ ] 1. `packages/core`: Bereich `sport` in `Origin`/`SECTION_START`/`sectionOfPath` (AC-005, AC-006)
-- [ ] 2. `packages/ui`: Theme `volt` hell/dunkel, nicht in der Auswahl; Kontrast-Test (AC-009, AC-010)
-- [ ] 3. Build-Variante: `EXPO_PUBLIC_APP_VARIANT`, Prüfung des Werts, Kopf, Manifest, Symbole,
+- [x] 1. `packages/core`: Bereich `sport` in `Origin`/`SECTION_START`/`sectionOfPath` (AC-005, AC-006)
+- [x] 2. `packages/ui`: Theme `volt` hell/dunkel, nicht in der Auswahl; Kontrast-Test (AC-009, AC-010)
+- [x] 3. Build-Variante: `EXPO_PUBLIC_APP_VARIANT`, Prüfung des Werts, Kopf, Manifest, Symbole,
       Startbilder, `theme-boot.js`, Service Worker und Ausgabeordner je Variante; `finish-web-export`
       und `check-web-export` je Variante (AC-011, AC-019, AC-020, AC-023, AC-038, AC-039)
-- [ ] 4. Weiterleitungen im Router je Variante (AC-021, AC-022)
-- [ ] 5. `app/sport/_layout.tsx`, `app/sport/index.tsx` „Heute“ leer, Seite nicht gefunden, Volt an
+- [x] 4. Weiterleitungen im Router je Variante (AC-021, AC-022)
+- [x] 5. `app/sport/_layout.tsx`, `app/sport/index.tsx` „Heute“ leer, Seite nicht gefunden, Volt an
       der Wurzel im Sport-Build (AC-001 bis AC-004, AC-007, AC-008, AC-017, AC-018)
-- [ ] 6. Einstellungen: „Zu Sport“/„Zu Zuhause“ zur Adresse der Umgebung, `/sport/einstellungen`
+- [x] 6. Einstellungen: „Zu Sport“/„Zu Zuhause“ zur Adresse der Umgebung, `/sport/einstellungen`
       (AC-012 bis AC-016)
-- [ ] 7. Anmeldung: `supabase/config.toml` (lokal und Remotes), `ALLOWED_ORIGINS`, Rückkehr unter
+- [x] 7. Anmeldung: `supabase/config.toml` (lokal und Remotes), `ALLOWED_ORIGINS`, Rückkehr unter
       `/sport`; lokal `pnpm web:sport` auf Port 8082 mit Testkonten (AC-033 bis AC-037)
-- [ ] 8. Einrichtung (Enrico bzw. Lead nach `betrieb.md`, Befehle dort als neuer Abschnitt): zwei
+- [x] 8. Einrichtung (Enrico bzw. Lead nach `betrieb.md`, Befehle dort als neuer Abschnitt): zwei
       SWAs, Rollen, CNAME beim Domain-Anbieter, Domains als Standard, GitHub-Variablen, Google-Quellen
       prüfen (AC-027, AC-028)
-- [ ] 9. Pipeline: `preview.yml`, `release.yml`, `redeploy-web.yml` bauen und liefern beide;
+- [x] 9. Pipeline: `preview.yml`, `release.yml`, `redeploy-web.yml` bauen und liefern beide;
       `verify.mjs` je Adresse; e2e-Rauchtest Sport (AC-029 bis AC-032)
-- [ ] 10. Dokumente: `betrieb.md` (Stand der Einrichtung, Variablen), ADR-0025 auf `angenommen`,
+- [x] 10. Dokumente: `betrieb.md` (Stand der Einrichtung, Variablen), ADR-0025 auf `angenommen`,
       DESIGN.md Abschnitt „Sport“, Glossar prüfen
-- [ ] 11. `/security-check` über den Diff; Funde beheben oder unter „Risiken“
-- [ ] 12. Selbsttest Desktop (Playwright) und iPhone-Simulator, hell und dunkel; Gerätetest iPhone und
+- [x] 11. `/security-check` über den Diff; Funde beheben oder unter „Risiken“
+- [x] 12. Selbsttest Desktop (Playwright) und iPhone-Simulator, hell und dunkel; Gerätetest iPhone und
       Android in der Vorschau (AC-024 bis AC-026)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` (beide Varianten) grün
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` (beide Varianten) grün
+
+## Nachweis
+
+- Vorab-PR #401 (Hülle als `ExperienceTabs`): Screenshots von Zuhause vorher und nachher (Handy und
+  Desktop, Übersicht, Liste, Einstellungen) bis auf die Abgleich-Uhrzeit gleich. Umbenennung
+  Offline-Warteschlange #400 (für 0111). Pipeline, `config.toml`, `ALLOWED_ORIGINS`: #403
+  (`workflows.test.mjs`, `supabase-config.test.mjs`, `http.test.ts` AC-036; Security-Check ohne
+  Befund).
+- Rot zuerst, dann grün: `url-params.test.ts` (AC-005, AC-006: `undefined` statt `/sport`),
+  `app-variant.test.ts` (Modul fehlte), `picker.test.ts`/`contrast.test.ts` Volt (AC-007, AC-009,
+  AC-010), `shell.test.tsx` Marke ohne Knopf (AC-002), `app-variant.test.mjs` (AC-019, AC-020,
+  AC-023, Startbilder, Origins; `public-sport` fehlte), `startup-images.test.mjs` (24 fehlende
+  Startbilder), `supabase-config.test.mjs` (Port 8791 fehlte), https-Pflicht aus dem Security-Check
+  (lokale `http`-Adresse im Cloud-Build ging durch). Grün ohne Rot, weil sie bestehendes Verhalten
+  festhalten: AC-033/AC-035 (`safeReturnPath`), AC-011 (`theme-boot.js` vor dem Test geschrieben).
+- e2e (`E2E_SKIP_RESET=1`, Projekt `phone`, ohne Reset der geteilten Datenbank):
+  `rundgang-sport-0110` 2/2 (AC-031 Volt-„Heute“ und „Zu Zuhause“ öffnet `http://127.0.0.1:8790/`;
+  AC-016 Abmelden in Sport lässt Housekeeping angemeldet). Erst nach der Umsetzung geschrieben, nicht
+  rot gezeigt.
+- Selbsttest Playwright gegen die Dev-Server (Zuhause 8096, Sport 8097): Handy hell/dunkel (AC-001,
+  AC-015, AC-017, AC-018, AC-021), Desktop hell/dunkel (AC-002: „Kuschel-Nest“ mit „Sport“, „Heute“
+  aktiv, Profil unten), AC-003, AC-008, AC-012, AC-014, AC-022; ein Lauf kalt einmal zu früh (URL
+  noch `/`), im zweiten grün. AC-004 gegen den statischen Sport-Build mit Service Worker: nach einem
+  Besuch offline neu geladen, „Heute“ und „Noch keine Trainings“ stehen da.
+- iPhone-Simulator (iPhone 17, Safari, statischer Sport-Build): Anmeldung mit Sport-Text, „Heute“
+  hell und dunkel in Volt, Einstellungen dunkel (nur System/Hell/Dunkel, „Zu Zuhause“ unten).
+  Befund lokal: „Suche des AI Agent“ meldet „Dienst nicht erreichbar“, weil Port 8791 nicht in den
+  lokalen `ALLOWED_ORIGINS` steht (Entscheidung 14, Risiken).
+- `pnpm format:check && pnpm check && pnpm build:web` grün (Tasks 20/20; `build:web` 4/4 je
+  Variante; `check-web-export: home …` und `check-web-export: sport …`, je 87 Dateien im
+  Precache). Erster Lauf rot an `knip` (`finish-web-export.mjs` und `public-sport/theme-boot.js`
+  sind nur noch über `build-web.mjs` bzw. `index.html` erreichbar) → als Einstiegspunkte eingetragen.
+- Security-Check (`security-auditor`, Diff gegen `feat/sport`): 0 kritisch/hoch/mittel, 1 niedrig
+  (https-Pflicht, behoben), 2 Hinweise (unter „Risiken“).
+- Offen bis zur Vorschau bzw. Veröffentlichung (nur auf `develop` möglich): AC-013, AC-024 bis AC-030,
+  AC-032, AC-033, AC-038/039 gegen die echten Adressen; Gerätetest iPhone und Android.

@@ -1662,7 +1662,12 @@ export interface SidebarProps extends TabBarProps {
   brand: string;
   /** Accessible name of the brand button, e.g. "WG, Haushalt wechseln". */
   brandLabel: string;
+  /** Without it the brand is a heading, not a button, and has no ▾ (Sport, spec 0110). */
   onBrandPress?: () => void;
+  /** A second, muted line under the brand, e.g. "Sport". */
+  brandCaption?: string;
+  /** The brand's icon; a house by default. */
+  brandIcon?: IconName;
   /** Fixed content right below the areas, e.g. the assistant button. */
   belowItems?: ReactNode;
   /** Groups below the areas; only this part scrolls on a low window (spec 0005, AC-053). */
@@ -1696,9 +1701,10 @@ export function Sidebar(props: SidebarProps) {
     >
       <View style={{ paddingHorizontal: 14, gap: 4 }}>
         <Pressable
-          accessibilityRole="button"
+          accessibilityRole={props.onBrandPress ? 'button' : 'header'}
           accessibilityLabel={props.brandLabel}
           onPress={props.onBrandPress}
+          disabled={!props.onBrandPress}
           testID="sidebar-brand"
           style={(state) => {
             const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
@@ -1711,17 +1717,25 @@ export function Sidebar(props: SidebarProps) {
                 paddingHorizontal: 10,
                 marginBottom: 12,
                 borderRadius: theme.shape.radius.control,
-                backgroundColor: hover(hovered) ? c.surfaceSunken : 'transparent',
+                backgroundColor:
+                  props.onBrandPress && hover(hovered) ? c.surfaceSunken : 'transparent',
               },
               keyboardFocusRing(theme, focused),
             ];
           }}
         >
-          <Icon name="house" size={22} color="accent" />
-          <Text variant="cardTitle" numberOfLines={1} style={{ flex: 1 }}>
-            {props.brand}
-          </Text>
-          <Icon name="chevron-down" size={18} color="muted" />
+          <Icon name={props.brandIcon ?? 'house'} size={22} color="accent" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="cardTitle" numberOfLines={1}>
+              {props.brand}
+            </Text>
+            {props.brandCaption ? (
+              <Text variant="caption" color="muted" numberOfLines={1}>
+                {props.brandCaption}
+              </Text>
+            ) : null}
+          </View>
+          {props.onBrandPress ? <Icon name="chevron-down" size={18} color="muted" /> : null}
         </Pressable>
         <View accessibilityRole="tablist" style={{ gap: 4 }}>
           {props.items.map((item) => (

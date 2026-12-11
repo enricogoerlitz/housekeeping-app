@@ -32,6 +32,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { appVariant, variantProblems } from './app-variant.mjs';
+
 /** The CSP directives of the export's <meta>, or undefined when there is none. */
 export function readCsp(html) {
   const meta = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"\s*\/?>/i.exec(
@@ -422,9 +424,24 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     const dist = path.resolve(appDir, args[0] ?? 'dist');
+    const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
+    // Spec 0110, AC-019, AC-020: the head and manifest of the variant built.
+    let variant;
+    try {
+      variant = appVariant(process.env.EXPO_PUBLIC_APP_VARIANT);
+    } catch (error) {
+      report([error.message]);
+    }
+    report(
+      variantProblems({
+        variant,
+        html,
+        manifest: readIfExists(path.join(dist, 'manifest.webmanifest')),
+      }),
+    );
     report(
       checkExport({
-        html: readFileSync(path.join(dist, 'index.html'), 'utf8'),
+        html,
         serviceWorker: readIfExists(path.join(dist, 'sw.js')),
         supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL?.trim(),
         devLogin: process.env.EXPO_PUBLIC_DEV_LOGIN?.trim(),
@@ -434,7 +451,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }),
     );
     console.log(
-      'check-web-export: CSP, service worker, Static Web Apps configuration and version.json are in place; secret scan: patterns.',
+      `check-web-export: ${variant}: head and manifest, CSP, service worker, Static Web Apps configuration and version.json are in place; secret scan: patterns.`,
     );
   }
 }

@@ -345,6 +345,11 @@ describe('safeReturnPath', () => {
       '/kalender?ansicht=monat&tag=2026-12-09',
     );
   });
+  it('0110 AC-033, AC-035: a Sport path is kept, a foreign one under /sport gives nothing', () => {
+    expect(safeReturnPath('/sport/einstellungen')).toBe('/sport/einstellungen');
+    expect(safeReturnPath('//fremd.example/sport')).toBeUndefined();
+    expect(safeReturnPath('https://fremd.example/sport')).toBeUndefined();
+  });
   it('AC-048: foreign hosts, protocol-relative and odd paths give nothing', () => {
     for (const bad of [
       'https://boese.example',
@@ -437,6 +442,17 @@ describe('sectionOfOrigin', () => {
 });
 
 describe('sectionOfPath', () => {
+  // Spec 0110, REQ-002: Sport is its own section, never "Verwalten".
+  it('0110 AC-005: /sport and every address below it belong to the section "sport"', () => {
+    expect(SECTION_START.sport).toBe('/sport');
+    expect(sectionOfPath('/sport')).toBe('sport');
+    expect(sectionOfPath('/sport/einstellungen')).toBe('sport');
+    expect(sectionOfPath('/sport/trainings')).toBe('sport');
+  });
+  it('0110 AC-006: an address that only starts with "sport" is not the section "sport"', () => {
+    expect(sectionOfPath('/sportverein')).not.toBe('sport');
+    expect(sectionOfPath('/sport-x/einstellungen')).not.toBe('sport');
+  });
   it('AC-018: a detail page belongs to its own section without `von`', () => {
     expect(sectionOfPath(`/rezept/${LASAGNE}`)).toBe('essen');
     expect(sectionOfPath(`/restaurant/${LASAGNE}`)).toBe('essen');

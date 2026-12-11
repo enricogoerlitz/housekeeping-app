@@ -6,6 +6,8 @@
 // 3. A static server on 127.0.0.1:8790 — the only e2e origin the edge functions' CORS and the
 //    Supabase redirect URLs allow. A running server is reused only when it serves this export
 //    (serve.mjs `/__e2e`, spec 0031 AC-023); any other stops the setup with its PID.
+// 4. The same for the Sport build (spec 0110, AC-031): `dist-sport` on 127.0.0.1:8791. Both
+//    builds know both e2e addresses, so "Zu Sport" and "Zu Zuhause" stay inside the suite.
 //
 // Environment values come from `.env` (loaded into this process only, never printed) or, in CI,
 // from the job environment. E2E_SKIP_RESET=1 skips the reset; E2E_REBUILD=1 forces the export.
@@ -16,6 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const E2E_PORT = 8790;
+/** The static server of the Sport build (spec 0110, AC-031). */
+export const E2E_SPORT_PORT = 8791;
 /**
  * The version the e2e export is built as (spec 0014): far above every minimum version a migration
  * may set, so no test but rundgang-version ever sees the lock screen (spec 0031, AC-021).
@@ -25,7 +29,12 @@ export const E2E_APP_VERSION = '2099.12.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
 const dist = path.join(repo, 'apps/app/dist');
-const markerFile = path.join(repo, 'tmp/e2e/build-marker.json');
+const distSport = path.join(repo, 'apps/app/dist-sport');
+const markerFiles = {
+  home: path.join(repo, 'tmp/e2e/build-marker.json'),
+  sport: path.join(repo, 'tmp/e2e/build-marker-sport.json'),
+} as const;
+type Variant = keyof typeof markerFiles;
 
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
@@ -53,6 +62,9 @@ function buildInputs(env: NodeJS.ProcessEnv): string {
       env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       env.EXPO_PUBLIC_DEV_LOGIN,
       env.EXPO_PUBLIC_APP_VERSION,
+      env.EXPO_PUBLIC_APP_VARIANT,
+      env.EXPO_PUBLIC_HOME_WEB_ORIGIN,
+      env.EXPO_PUBLIC_SPORT_WEB_ORIGIN,
       git(['rev-parse', 'HEAD']),
       git(['diff', 'HEAD', '--', ...sources]),
       untracked,
@@ -65,7 +77,10 @@ function indexHash(root: string = dist): string | undefined {
   return existsSync(index) ? sha256(readFileSync(index)) : undefined;
 }
 
-function buildIfStale(env: NodeJS.ProcessEnv): void {
+function buildIfStale(env: NodeJS.ProcessEnv, variant: Variant = 'home'): void {
+  const root = variant === 'sport' ? distSport : dist;
+  const markerFile = markerFiles[variant];
+  env = { ...env, EXPO_PUBLIC_APP_VARIANT: variant };
   const inputs = buildInputs(env);
   let marker: { inputs?: string; index?: string } = {};
   try {
@@ -73,21 +88,21 @@ function buildIfStale(env: NodeJS.ProcessEnv): void {
   } catch {
     // No marker yet: build.
   }
-  const current = indexHash();
+  const current = indexHash(root);
   if (!process.env.E2E_REBUILD && current && marker.inputs === inputs && marker.index === current) {
-    console.log('e2e setup: web export is up to date.');
+    console.log(`e2e setup: ${variant} web export is up to date.`);
     return;
   }
-  console.log('e2e setup: exporting the web build with the developer switch …');
+  console.log(`e2e setup: exporting the ${variant} web build with the developer switch …`);
   run('pnpm', ['--filter', '@housekeeping/app', 'build:web'], env);
   mkdirSync(path.dirname(markerFile), { recursive: true });
-  writeFileSync(markerFile, JSON.stringify({ inputs, index: indexHash() }));
+  writeFileSync(markerFile, JSON.stringify({ inputs, index: indexHash(root) }));
 }
 
 /** True when anything answers HTTP on the port. */
-async function serverResponds(): Promise<boolean> {
+async function serverResponds(port: number): Promise<boolean> {
   try {
-    await fetch(`http://127.0.0.1:${E2E_PORT}/`);
+    await fetch(`http://127.0.0.1:${port}/`);
     return true;
   } catch {
     return false;
@@ -137,20 +152,20 @@ export async function serverOnPort(port: number, root: string): Promise<'free' |
 }
 
 /** Starts serve.mjs on the port, or reuses one there that serves this export. */
-async function startServer(): Promise<ChildProcess | undefined> {
-  if ((await serverOnPort(E2E_PORT, dist)) === 'own') {
-    console.log(`e2e setup: reusing the server of this export on port ${E2E_PORT}.`);
+async function startServer(root: string, port: number): Promise<ChildProcess | undefined> {
+  if ((await serverOnPort(port, root)) === 'own') {
+    console.log(`e2e setup: reusing the server of this export on port ${port}.`);
     return undefined;
   }
-  const server = spawn(process.execPath, [path.join(here, 'serve.mjs'), dist, String(E2E_PORT)], {
+  const server = spawn(process.execPath, [path.join(here, 'serve.mjs'), root, String(port)], {
     stdio: 'ignore',
   });
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (await serverResponds()) return server;
+    if (await serverResponds(port)) return server;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   server.kill();
-  throw new Error(`e2e setup: the static server did not start on port ${E2E_PORT}`);
+  throw new Error(`e2e setup: the static server did not start on port ${port}`);
 }
 
 /** Loads the root .env into this process (values never printed) and checks the public values. */
@@ -175,13 +190,19 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   loadEnv();
   resetDatabase();
   // A release version, so the version check runs as in production (rundgang-version.spec.ts).
-  buildIfStale({
+  const env = {
     ...process.env,
     EXPO_PUBLIC_DEV_LOGIN: '1',
     EXPO_PUBLIC_APP_VERSION: E2E_APP_VERSION,
-  });
-  const server = await startServer();
+    EXPO_PUBLIC_HOME_WEB_ORIGIN: `http://127.0.0.1:${E2E_PORT}`,
+    EXPO_PUBLIC_SPORT_WEB_ORIGIN: `http://127.0.0.1:${E2E_SPORT_PORT}`,
+  };
+  buildIfStale(env, 'home');
+  buildIfStale(env, 'sport');
+  const server = await startServer(dist, E2E_PORT);
+  const sportServer = await startServer(distSport, E2E_SPORT_PORT);
   return async () => {
     server?.kill();
+    sportServer?.kill();
   };
 }
