@@ -1,0 +1,113 @@
+// Trainings (spec 0111, ADR-0024): every change goes through the offline queue, online and offline
+// alike, as the whole document with an id from the device. The queue shows it at once ("Wird
+// gesendet"), merges changes per training and keeps a refused one as "Nicht gespeichert" until it
+// is changed again or discarded.
+import { isSportKey, sortWorkouts, WorkoutSchema, type Workout } from '@housekeeping/core';
+import { useMemo } from 'react';
+
+import {
+  discardRejectedWorkout,
+  getData,
+  getState,
+  newId,
+  nowISO,
+  queueStoreAction,
+  useDataSelector,
+} from './store';
+
+export { recentSportKeys, SPORT_TYPES, sportType, type Workout } from '@housekeeping/core';
+
+export interface WorkoutInput {
+  /** Absent: a new training, with an id from the device. */
+  id?: string;
+  memberId: string;
+  sportKey: string;
+  name: string | null;
+  /** YYYY-MM-DD, the device's calendar day. */
+  date: string;
+  durationS: number;
+  note: string | null;
+}
+
+export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
+export type WorkoutListItem = Workout & { sync: WorkoutSyncState };
+
+/**
+ * Current household's trainings with the queue overlay, newest first.
+ * @public The Sport screens (spec 0111, tasks 6 to 8) are built against it; drop the tag when they
+ * use it.
+ */
+export function useWorkouts(): WorkoutListItem[] {
+  const workouts = useDataSelector((data) => data.workouts);
+  const marks = useDataSelector((data) => data.workoutSync);
+  return useMemo(
+    () =>
+      sortWorkouts(workouts).map((workout) => ({ ...workout, sync: marks[workout.id] ?? 'saved' })),
+    [workouts, marks],
+  );
+}
+
+/**
+ * Validates with WorkoutSchema (throws on invalid), keeps existing exercises and an unknown
+ * sportKey unchanged, sets editedAt = now, enqueues saveWorkout. Works offline. Returns the saved
+ * doc.
+ */
+export function saveWorkout(input: WorkoutInput): Workout {
+  const householdId = getState().activeHouseholdId;
+  const data = getData();
+  const existing =
+    input.id === undefined ? undefined : data.workouts.find((workout) => workout.id === input.id);
+  // REQ-009, AC-038: a former member's training can only be deleted.
+  if (existing && existing.memberId === null) {
+    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
+  }
+  // AC-011: only a key this version knows, or the one the training already has.
+  if (!isSportKey(input.sportKey) && existing?.sportKey !== input.sportKey) {
+    throw new Error('Unbekannte Sportart.');
+  }
+  if (!data.household.memberIds.includes(input.memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const workout = WorkoutSchema.parse({
+    id: input.id ?? newId(),
+    householdId,
+    memberId: input.memberId,
+    sportKey: input.sportKey,
+    name: input.name,
+    date: input.date,
+    durationS: input.durationS,
+    note: input.note,
+    exercises: existing?.exercises ?? [],
+    editedAt: nowISO(),
+  });
+  queueStoreAction({ kind: 'saveWorkout', householdId, workout });
+  return workout;
+}
+
+/** Enqueues deleteWorkout; returns the doc for „Rückgängig“ (undefined if unknown). Works offline. */
+export function deleteWorkout(id: string): Workout | undefined {
+  const householdId = getState().activeHouseholdId;
+  const workout = getData().workouts.find((candidate) => candidate.id === id);
+  if (!workout) return undefined;
+  queueStoreAction({ kind: 'deleteWorkout', householdId, id, editedAt: nowISO() });
+  return workout;
+}
+
+/** „Rückgängig“: saveWorkout with restore = true and a fresh editedAt. */
+export function restoreWorkout(workout: Workout): void {
+  const restored = WorkoutSchema.parse({ ...workout, editedAt: nowISO() });
+  queueStoreAction({
+    kind: 'saveWorkout',
+    householdId: restored.householdId,
+    workout: restored,
+    restore: true,
+  });
+}
+
+/**
+ * „Verwerfen“ of a rejected training: drops its rejected entry (the training then shows the server
+ * state or disappears if it never reached the server).
+ */
+export function discardWorkout(id: string): void {
+  discardRejectedWorkout(id);
+}

@@ -923,6 +923,19 @@ function reuse<T>(previous: T[] | undefined, next: T[]): T[] {
   return previous && sameItems(previous, next) ? previous : next;
 }
 
+/** The previous record when it has the same entries, so selectors see no change. */
+function sameRecord<T>(
+  previous: Readonly<Record<string, T>> | undefined,
+  next: Readonly<Record<string, T>>,
+): Readonly<Record<string, T>> {
+  if (!previous) return next;
+  const keys = Object.keys(next);
+  const same =
+    keys.length === Object.keys(previous).length &&
+    keys.every((key) => previous[key] === next[key]);
+  return same ? previous : next;
+}
+
 type Order = 'created' | 'newest' | 'sort' | 'doneOn';
 
 function createdAtOf(row: Row | SmallRow): string | undefined {
@@ -1488,6 +1501,8 @@ export interface RowsToHouseholdOptions {
   pendingItemIds?: ReadonlySet<string>;
   /** The signed-in member: her row of `notification_settings` is `notificationSettings`. */
   memberId?: string;
+  /** Spec 0111: trainings with an unanswered entry in the offline queue (workoutSyncMarks). */
+  workoutSync?: Readonly<Record<string, 'pending' | 'rejected'>>;
 }
 
 /**
@@ -1501,6 +1516,7 @@ export function rowsToHousehold(
   options: RowsToHouseholdOptions = {},
 ): HouseholdData {
   const { previous, pendingItemIds, memberId } = options;
+  const workoutSync = sameRecord(previous?.workoutSync, options.workoutSync ?? {});
   const householdRow = (small.households ?? []).find((row) => row.id === householdId);
   if (!householdRow) throw new Error(`Household ${householdId} is not in the cache`);
   const memberRows = sorted(
@@ -1653,6 +1669,7 @@ export function rowsToHousehold(
       plain(tables, 'saved_prompts', 'created', toSavedPrompt),
     ),
     workouts: reuse(previous?.workouts, plain(tables, 'workouts', 'created', toWorkout)),
+    workoutSync,
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(
       previous?.choreEvents,

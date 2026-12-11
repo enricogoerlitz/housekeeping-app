@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkoutSchema, type Workout } from './workouts';
+import { recentSportKeys, sortWorkouts, WorkoutSchema, type Workout } from './workouts';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -114,5 +114,59 @@ describe('WorkoutSchema (spec 0111, Entscheidung 1)', () => {
     expect(valid({ id: 'kein-uuid' })).toBe(false);
     expect(valid({ householdId: '' })).toBe(false);
     expect(valid({ editedAt: 'gestern' })).toBe(false);
+  });
+});
+
+describe('the list of trainings (spec 0111, REQ-002, REQ-004)', () => {
+  const at = (n: number, date: string, editedAt: string, sportKey = 'strength'): Workout => ({
+    ...workout,
+    id: uuid(n),
+    date,
+    editedAt,
+    sportKey,
+  });
+  const ids = (list: Workout[]) => list.map((entry) => entry.id);
+
+  it('AC-014: newest first by date, then by the last change; the input stays as it is', () => {
+    const older = at(1, '2026-12-07', '2026-12-09T20:00:00.000Z');
+    const morning = at(2, '2026-12-09', '2026-12-09T08:00:00.000Z');
+    const evening = at(3, '2026-12-09', '2026-12-09T19:00:00.000Z');
+    const input = [older, morning, evening];
+    expect(ids(sortWorkouts(input))).toEqual([uuid(3), uuid(2), uuid(1)]);
+    expect(ids(input)).toEqual([uuid(1), uuid(2), uuid(3)]);
+    // The same date and time: by id, so two devices show the same order.
+    const twin = at(4, '2026-12-09', '2026-12-09T19:00:00.000Z');
+    expect(ids(sortWorkouts([evening, twin]))).toEqual(ids(sortWorkouts([twin, evening])));
+    // A Postgres timestamp with microseconds compares by time, not by text.
+    const precise = at(5, '2026-12-09', '2026-12-09T19:00:00.000001+00:00');
+    expect(ids(sortWorkouts([evening, precise]))[0]).toBe(uuid(5));
+    expect(sortWorkouts([])).toEqual([]);
+  });
+
+  it('AC-007: the sport of the newest training comes first, each sport once', () => {
+    const list = [
+      at(1, '2026-12-01', '2026-12-01T10:00:00.000Z', 'running'),
+      at(2, '2026-12-09', '2026-12-09T10:00:00.000Z', 'tennis'),
+      at(3, '2026-12-05', '2026-12-05T10:00:00.000Z', 'running'),
+      at(4, '2026-12-04', '2026-12-04T10:00:00.000Z', 'yoga'),
+    ];
+    expect(recentSportKeys(list)).toEqual(['tennis', 'running', 'yoga']);
+    expect(recentSportKeys(list, 2)).toEqual(['tennis', 'running']);
+    expect(recentSportKeys(list, 5)).toEqual(['tennis', 'running', 'yoga', 'strength', 'cardio']);
+  });
+
+  it('REQ-002: without trainings the first sports of the list; fewer are filled up', () => {
+    expect(recentSportKeys([])).toEqual(['strength', 'cardio', 'functional']);
+    expect(recentSportKeys([at(1, '2026-12-01', '2026-12-01T10:00:00.000Z', 'cardio')])).toEqual([
+      'cardio',
+      'strength',
+      'functional',
+    ]);
+    expect(recentSportKeys([], 0)).toEqual([]);
+  });
+
+  it('AC-011: a key this version does not know is no quick start chip', () => {
+    const list = [at(1, '2026-12-09', '2026-12-09T10:00:00.000Z', 'padel')];
+    expect(recentSportKeys(list)).toEqual(['strength', 'cardio', 'functional']);
   });
 });

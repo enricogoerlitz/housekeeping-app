@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
+import { compareTimestamps } from './sync-delta';
+
 // The Trainingseinheit as one document (spec 0111, Entscheidung 1; ADR-0024): the device checks it
 // before queueing and when reading it back. The limits are the database's
 // (workouts_fields_valid, private.guard_workout in supabase/migrations/…_workouts.sql), so a
@@ -109,3 +112,34 @@ export const WorkoutSchema = z
 export type Workout = z.infer<typeof WorkoutSchema>;
 export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
+
+/**
+ * REQ-004: newest first, by the day of the training, then by its last change; the same day and
+ * time by id, so every device shows the same order. Returns a new array.
+ */
+export function sortWorkouts(workouts: readonly Workout[]): Workout[] {
+  return [...workouts].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      compareTimestamps(b.editedAt, a.editedAt) ||
+      (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+}
+
+/**
+ * REQ-002, AC-007: the sports of the newest trainings, each once, filled up with the first sports
+ * of SPORT_TYPES (no history: the first three). A key this version does not know (AC-011) is no
+ * quick start: it would show and save as "Sonstiges" with a key the server may not take.
+ */
+export function recentSportKeys(workouts: readonly Workout[], limit = 3): SportKey[] {
+  const keys: SportKey[] = [];
+  const candidates = [
+    ...sortWorkouts(workouts).map((workout) => workout.sportKey),
+    ...SPORT_TYPES.map((sport) => sport.key),
+  ];
+  for (const key of candidates) {
+    if (keys.length >= limit) break;
+    if (isSportKey(key) && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}

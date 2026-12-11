@@ -1,5 +1,5 @@
-import { normalizeText, type Row, type RowOp } from '@housekeeping/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeText, type Row, type RowOp, type Workout } from '@housekeeping/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeServer, type FakeServer } from './transport-fake';
 import { TransportError, type AddEntry } from './transport';
@@ -2730,5 +2730,118 @@ describe('fake server: entry reminders (spec 0017, like the database)', () => {
     expect(server.row(H, 'notification_settings', String(own?.id))).toMatchObject({
       acknowledged_notices: [],
     });
+  });
+});
+
+// Spec 0111: the fake emulates the rule table of save_workout and delete_workout (ADR-0024, 3).
+describe('save_workout and delete_workout (spec 0111)', () => {
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const HOME = uuid(1);
+  const OTHER = uuid(2);
+  const ME = uuid(21);
+  const SHE = uuid(22);
+  const FOREIGN = uuid(23);
+  const W = uuid(100);
+  const workout = (change: Partial<Workout> = {}): Workout => ({
+    id: W,
+    householdId: HOME,
+    memberId: ME,
+    sportKey: 'strength',
+    name: 'Oberkörper',
+    date: '2026-12-09',
+    durationS: 3480,
+    note: null,
+    exercises: [],
+    editedAt: '2026-12-09T18:00:00.000Z',
+    ...change,
+  });
+  let sport: FakeServer;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-09T20:00:00Z'));
+    sport = createFakeServer();
+    for (const [id, name] of [
+      [ME, 'Enrico'],
+      [SHE, 'Nadja'],
+      [FOREIGN, 'Fremd'],
+    ] as const) {
+      sport.addProfile({ id, name, email: `${name}@example.com` });
+    }
+    sport.addHousehold({ id: HOME, name: 'Sport' }, [ME, SHE]);
+    sport.addHousehold({ id: OTHER, name: 'Fremd' }, [FOREIGN]);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const save = (change: Partial<Workout> = {}, restore = false, user = ME) =>
+    sport.transport(user).saveWorkout(HOME, workout(change), restore);
+  const refusal = (call: Promise<unknown>) =>
+    call.then(
+      () => 'ok',
+      (error: unknown) => (error instanceof TransportError ? error.code : 'unknown'),
+    );
+
+  it('AC-018, AC-019: created, a later change replaces it, an equal or older one is stale', async () => {
+    expect(await save()).toBe('saved');
+    expect(await save({ durationS: 3600, editedAt: '2026-12-09T19:00:00.000Z' })).toBe('saved');
+    expect(await save({ durationS: 60, editedAt: '2026-12-09T19:00:00.000Z' })).toBe('stale');
+    expect(await save({ durationS: 60, editedAt: '2026-12-09T18:30:00.000Z' })).toBe('stale');
+    expect(sport.row(HOME, 'workouts', W)).toMatchObject({ duration_s: 3600 });
+  });
+
+  it('AC-035: a time in the future is capped to now; a later real change wins afterwards', async () => {
+    await save({ editedAt: '2026-12-09T21:00:00.000Z' });
+    expect(String(sport.row(HOME, 'workouts', W)?.edited_at)).toMatch(/^2026-12-09T20:00:00/);
+    vi.setSystemTime(new Date('2026-12-09T20:30:00Z'));
+    expect(await save({ durationS: 60, editedAt: '2026-12-09T20:30:00.000Z' })).toBe('saved');
+  });
+
+  it('AC-021, AC-022: deleting wins against a save, "Rückgängig" restores the same id', async () => {
+    await save();
+    const nadja = sport.transport(SHE);
+    expect(await nadja.deleteWorkout(HOME, W, '2026-12-09T19:00:00.000Z')).toBe('deleted');
+    expect(await save({ editedAt: '2026-12-09T19:30:00.000Z' })).toBe('deleted');
+    expect(sport.row(HOME, 'workouts', W)).toBeUndefined();
+    expect(await save({ editedAt: '2026-12-09T19:30:00.000Z' }, true)).toBe('saved');
+    expect(sport.row(HOME, 'workouts', W)).toBeDefined();
+    // Deleting what is gone changes nothing and is no error.
+    expect(await nadja.deleteWorkout(HOME, uuid(404), '2026-12-09T19:00:00.000Z')).toBe('deleted');
+  });
+
+  it('AC-030, AC-032: a foreign household is refused; the id of a foreign training stays untouched', async () => {
+    const stranger = sport.transport(FOREIGN);
+    expect(await refusal(save({}, false, FOREIGN))).toBe('not_member');
+    expect(await refusal(stranger.deleteWorkout(HOME, W, '2026-12-09T19:00:00Z'))).toBe(
+      'not_member',
+    );
+    const theirs = workout({ householdId: OTHER, memberId: FOREIGN });
+    expect(await stranger.saveWorkout(OTHER, theirs, false)).toBe('saved');
+    expect(await refusal(save())).toBe('workout_id_taken');
+    await sport.transport(ME).deleteWorkout(HOME, W, '2026-12-09T19:00:00Z');
+    expect(sport.row(OTHER, 'workouts', W)).toMatchObject({ member_id: FOREIGN });
+  });
+
+  it('AC-033, AC-034: an invalid document, an unknown sport or person is refused', async () => {
+    expect(await refusal(save({ durationS: 0 }))).toBe('invalid_workout');
+    expect(await refusal(save({ sportKey: 'padel' }))).toBe('invalid_workout');
+    expect(await refusal(save({ date: '2026-12-11' }))).toBe('invalid_workout');
+    expect(await refusal(save({ householdId: OTHER }))).toBe('invalid_workout');
+    expect(await refusal(save({ memberId: FOREIGN }))).toBe('invalid_member');
+    expect(await refusal(save({ memberId: null }))).toBe('invalid_member');
+    expect(sport.rows(HOME, 'workouts')).toEqual([]);
+  });
+
+  it('AC-037, AC-040, AC-041: a member who leaves keeps her trainings without a person; only deletable', async () => {
+    await save({ memberId: SHE });
+    await sport.transport(SHE).removeMember(HOME, SHE);
+    expect(sport.row(HOME, 'workouts', W)).toMatchObject({ member_id: null });
+    expect(await refusal(save({ editedAt: '2026-12-09T19:00:00.000Z' }))).toBe(
+      'workout_member_left',
+    );
+    await save({ id: uuid(101) });
+    const toHer = { id: uuid(101), memberId: SHE, editedAt: '2026-12-09T19:00:00.000Z' };
+    expect(await refusal(save(toHer))).toBe('invalid_member');
+    await sport.transport(ME).deleteWorkout(HOME, W, '2026-12-09T19:00:00Z');
+    expect(sport.row(HOME, 'workouts', W)).toBeUndefined();
   });
 });
