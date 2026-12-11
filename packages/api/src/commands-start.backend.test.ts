@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
 import { createWorkoutTemplate } from './commands-templates';
+import { addEveryoneToTraining } from './commands-together';
 import { changeTraining, moveTrainingToToday, planTraining } from './commands-training';
 import { deleteWorkout } from './commands-workouts';
 import { getData, getState, OfflineError } from './store';
@@ -76,8 +77,8 @@ describe('Training starten (REQ-001 to REQ-003)', () => {
       date: getState().today,
       memberId: ENRICO,
       exercises: [bench],
-      alsoFor: [NADJA],
     });
+    addEveryoneToTraining(mine.id);
     const hers = getData().workouts.find((workout) => workout.memberId === NADJA);
     expect(hers).toMatchObject({ date: getState().today, groupId: mine.id, name: 'Push' });
     await fx.settle();
@@ -92,15 +93,6 @@ describe('Training starten (REQ-001 to REQ-003)', () => {
         name: null,
         date: getState().today,
         memberId: STRANGER,
-      }),
-    ).toThrow('Diese Person gehört nicht zum Haushalt.');
-    expect(() =>
-      planTraining({
-        sportKey: 'strength',
-        name: null,
-        date: getState().today,
-        memberId: ENRICO,
-        alsoFor: [STRANGER],
       }),
     ).toThrow('Diese Person gehört nicht zum Haushalt.');
     expect(getData().workouts).toEqual([]);

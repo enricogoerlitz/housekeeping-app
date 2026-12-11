@@ -81,6 +81,11 @@ async function openStart(page: Page): Promise<void> {
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
 }
 
+const monthRows = (page: Page, name: string) =>
+  tid(page, 'sport-trainings')
+    .locator('[data-testid^="sport-month-"]')
+    .locator('[data-testid^="workout-"]')
+    .filter({ hasText: name });
 const plannedRows = (page: Page, name: string) =>
   tid(page, 'sport-planned').locator('[data-testid^="workout-"]').filter({ hasText: name });
 
@@ -121,7 +126,8 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
-  await expect(tid(page, 'workout-page')).toContainText('geplant');
+  // Spec 0155, REQ-001: a training of today is never „geplant“.
+  await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText('geplant');
 
   // AC-006: an exercise with three open sets, no value typed, so nothing is ticked.
   await tid(page, 'training-add-exercise').click();
@@ -136,7 +142,7 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   }
   await expect(checks(page, exercise)).toHaveCount(3);
   await expect(checks(page, exercise).first()).toHaveAttribute('aria-checked', 'false');
-  await expect(tid(page, 'workout-page')).toContainText('geplant');
+  await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText('geplant');
 
   // AC-025, AC-023: „Steigern um“ refuses 0 and takes 1,25.
   await page.goto(`${SPORT}/sport/uebungen`);
@@ -153,36 +159,43 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await page.getByRole('button', { name: 'Speichern' }).last().click();
   await expect(tid(page, 'exercise-sheet')).toHaveCount(0);
 
-  // AC-032: „Als Nächstes“ on „Heute“, not under „Zuletzt“; AC-034: „Geplant“ in „Trainings“.
+  // AC-032, AC-034 as changed by spec 0155 (REQ-002, REQ-003): a training of today stands under
+  // „Training heute“ on „Heute“ and under its month in „Trainings“, not under „Geplant“.
   await page.goto(`${SPORT}/sport/trainings`);
-  await expect(plannedRows(page, name)).toHaveCount(1, { timeout: 30_000 });
-  await expect(plannedRows(page, name).first()).toContainText('geplant');
+  await expect(monthRows(page, name)).toHaveCount(1, { timeout: 30_000 });
+  await expect(plannedRows(page, name)).toHaveCount(0);
 
-  // AC-012: Nadja sees Enrico's plan but has no „Starten“.
+  // AC-012: Nadja sees Enrico's training but has no „Los“ for it.
   const nadja = await asNadja(browser, page);
   await nadja.page.goto(`${SPORT}/sport/trainings`);
-  await expect(plannedRows(nadja.page, name)).toHaveCount(1, { timeout: 30_000 });
+  await expect(monthRows(nadja.page, name)).toHaveCount(1, { timeout: 30_000 });
   await nadja.page.goto(`${SPORT}/sport`);
-  await expect(tid(nadja.page, 'sport-upcoming')).toContainText(name, { timeout: 30_000 });
-  await expect(nadja.page.locator('[data-testid^="sport-upcoming-start-"]')).toHaveCount(0);
+  const hers = tid(nadja.page, 'sport-today-now');
+  await expect(hers).toContainText(name, { timeout: 30_000 });
+  const shownToHer = hers.locator('[data-testid^="workout-"]').filter({ hasText: name });
+  const herViewId = ((await shownToHer.first().getAttribute('data-testid')) ?? '').replace(
+    'workout-',
+    '',
+  );
+  await expect(tid(nadja.page, `sport-today-open-${herViewId}`)).toHaveCount(0);
   await nadja.context.close();
 
   await page.goto(`${SPORT}/sport`);
-  await expect(tid(page, 'sport-upcoming')).toContainText(name, { timeout: 30_000 });
+  await expect(tid(page, 'sport-today-now')).toContainText(name, { timeout: 30_000 });
   if (await tid(page, 'sport-recent').count()) {
     await expect(tid(page, 'sport-recent')).not.toContainText(name);
   }
 
-  // AC-009: „Starten“ opens the page (spec 0148: nothing runs); a tick makes it „fertig“.
-  // Spec 0150: other plans of the day may stand there too, so pick this one by its id.
-  const planned = tid(page, 'sport-upcoming')
+  // AC-009: „Los“ opens the page (spec 0148: nothing runs); a tick makes it „fertig“.
+  // Spec 0150: other trainings of the day may stand there too, so pick this one by its id.
+  const planned = tid(page, 'sport-today-now')
     .locator('[data-testid^="workout-"]')
     .filter({ hasText: name });
   const plannedId = ((await planned.first().getAttribute('data-testid')) ?? '').replace(
     'workout-',
     '',
   );
-  await tid(page, `sport-upcoming-start-${plannedId}`).click();
+  await tid(page, `sport-today-open-${plannedId}`).click();
   await expect(tid(page, 'workout-page-header')).toContainText(name);
   await expect(checks(page, exercise)).toHaveCount(3);
   await checks(page, exercise).first().click();

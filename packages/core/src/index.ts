@@ -180,3 +180,4 @@ export * from './workout-capture-contract';
 export * from './sport/calendar-link';
 export * from './sport/together';
 export * from './sport/start';
+export * from './sport/phase';

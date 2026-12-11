@@ -12,6 +12,7 @@ import type {
 import { workoutPerson, workoutTitle } from '../workout-labels';
 import type { SportType } from '../sport-catalog';
 import { sortWorkouts, type Workout } from '../workouts';
+import { workoutPhase, workoutPhaseLabel } from './phase';
 import type { SportPersonFilter } from './progress';
 
 // Spec 0136 "Sport: Kalender und Aktivitäten": a training at a calendar entry, sport in the
@@ -134,11 +135,14 @@ export function linkedEntry(
 export function trainingAtEntryLabel(
   workout: Workout,
   namesById: Record<string, string>,
-  sportTypes: readonly SportType[] = [],
+  sportTypes: readonly SportType[],
+  /** Spec 0155, REQ-001: today's without a tick is „heute“, a missed plan „nicht gemacht“. */
+  today: ISODate,
   /** Spec 0143, AC-033: gone through together with another training („· gemeinsam“). */
   together = false,
 ): string {
-  const state = workout.status === 'planned' ? 'geplant' : 'fertig';
+  const phase = workoutPhase(workout, today);
+  const state = phase === 'done' ? 'fertig' : workoutPhaseLabel(phase);
   const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
   return together ? `${label} · gemeinsam` : label;
 }

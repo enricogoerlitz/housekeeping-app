@@ -97,11 +97,37 @@ export function weekNumbers(
   for (const workout of workouts) {
     if (!counts(workout, memberId) || workout.date < weekStart || workout.date > end) continue;
     trainings += 1;
-    seconds += workout.durationS ?? 0;
+    seconds += trainingSeconds(workout);
     volumeKg += volumeOf(workout.exercises);
     days[isoWeekday(workout.date) - 1] = true;
   }
   return { trainings, minutes: Math.round(seconds / 60), volumeKg, days };
+}
+
+/** Spec 0155, AC-023, AC-024: a spread of ticks this short or long says nothing about the time. */
+const DERIVED_MIN_S = 60;
+const DERIVED_MAX_S = 4 * 60 * 60;
+
+/**
+ * Spec 0155, REQ-009: how long a training counts: its Dauer, else the time from its first to its
+ * last tick (1 min to 4 h; ticks at one moment, e.g. from the Mitschrift, count nothing).
+ */
+export function trainingSeconds(workout: Pick<Workout, 'durationS' | 'exercises'>): number {
+  if (workout.durationS !== null) return workout.durationS;
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const exercise of workout.exercises) {
+    for (const set of exercise.sets) {
+      const at = set.doneAt === undefined ? Number.NaN : Date.parse(set.doneAt);
+      if (Number.isNaN(at)) continue;
+      first = Math.min(first, at);
+      last = Math.max(last, at);
+    }
+  }
+  const seconds = Math.round((last - first) / 1000);
+  return Number.isFinite(seconds) && seconds >= DERIVED_MIN_S && seconds <= DERIVED_MAX_S
+    ? seconds
+    : 0;
 }
 
 /** „1 Training“, „2 Trainings“. */
@@ -362,7 +388,8 @@ export function weekMeasures(
   const km = memberIds.some((memberId) =>
     weekStarts.some((weekStart) => weekKm(workouts, memberId, weekStart) > 0),
   );
-  return km ? ['minutes', 'trainings', 'km'] : ['minutes', 'trainings'];
+  // Spec 0155, AC-025: „Trainings“ first, most trainings carry no Dauer.
+  return km ? ['trainings', 'minutes', 'km'] : ['trainings', 'minutes'];
 }
 
 /** What a chart of an exercise shows (REQ-007). */

@@ -51,9 +51,7 @@ describe('workout labels (spec 0111)', () => {
   it('AC-001: a named training shows its name; only the first line of the note', () => {
     const upper = workout({ name: 'Oberkörper', note: 'Schulter ok\nzweite Zeile' });
     expect(workoutTitle(upper)).toBe('Oberkörper');
-    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe(
-      'Enrico · Mi 9.12. · 58 min · „Schulter ok“',
-    );
+    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe('Enrico · heute · 58 min · „Schulter ok“');
   });
 
   it('AC-011: an unknown sport key is shown as „Sonstiges“', () => {
@@ -120,16 +118,23 @@ describe('workout labels (spec 0111)', () => {
       name: 'Oberkörper',
       exercises: [exercise(1, 'Bankdrücken'), exercise(2, 'Latzug')],
     });
-    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · 2 Übungen · 58 min');
+    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe('Enrico · heute · 2 Übungen · 58 min');
     expect(workoutExerciseNames(upper)).toBe('Bankdrücken · Latzug');
     const one = workout({ exercises: [exercise(1, 'Bankdrücken')] });
-    expect(workoutSubtitle(one, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · 1 Übung · 58 min');
+    expect(workoutSubtitle(one, 'Enrico', TODAY)).toBe('Enrico · heute · 1 Übung · 58 min');
     expect(workoutExerciseNames(workout({}))).toBe('');
   });
 
   it('spec 0148: a done training without a duration shows no minutes', () => {
     const done = workout({ status: 'done', durationS: null });
-    expect(workoutSubtitle(done, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12.');
+    expect(workoutSubtitle(done, 'Enrico', TODAY)).toBe('Enrico · heute');
+  });
+
+  it('0155 AC-002: today’s training without a tick says nothing about a plan', () => {
+    const today = workout({ status: 'planned', durationS: null });
+    expect(workoutSubtitle(today, 'Enrico', TODAY)).toBe('Enrico · heute');
+    const entered = workout({ status: 'planned', durationS: null, date: '2026-12-07' });
+    expect(workoutSubtitle(entered, 'Enrico', TODAY)).toBe('Enrico · Mo 7.12.');
   });
 
   it('spec 0140, AC-034: a planned training says „geplant“', () => {
@@ -142,7 +147,12 @@ describe('workout labels (spec 0111)', () => {
   });
 
   it('spec 0150, AC-021: a plan whose day passed says „nicht gemacht“', () => {
-    const missed = workout({ status: 'planned', durationS: null, date: '2026-12-08' });
-    expect(workoutSubtitle(missed, 'Enrico', TODAY)).toBe('Enrico · Di 8.12. · nicht gemacht');
+    const missed = workout({
+      status: 'planned',
+      durationS: null,
+      date: '2026-12-07',
+      editedAt: '2026-12-06T12:00:00.000Z',
+    });
+    expect(workoutSubtitle(missed, 'Enrico', TODAY)).toBe('Enrico · Mo 7.12. · nicht gemacht');
   });
 });

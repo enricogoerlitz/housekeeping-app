@@ -5,6 +5,7 @@ import { choreDayLabel } from './chore-schedule';
 import { relativeDayLabel } from './dates';
 import type { ISODate } from './types';
 import { sportTypeOf, type SportType } from './sport-catalog';
+import { dayChipLabel, workoutPhase, workoutPhaseLabel } from './sport/phase';
 import { sortWorkouts, type Workout } from './workouts';
 
 /** The person of a training whose member left the household (spec 0111, REQ-009). */
@@ -26,25 +27,32 @@ export function workoutPerson(workout: Workout, namesById: Record<string, string
 
 /**
  * „Nadja · Fr 4.12. · 90 min · „Aufschlag üben““ — only the note's first line. Spec 0132: „· 2
- * Übungen“ before the duration (AC-044); spec 0140: „geplant“; spec 0148: no duration, none.
+ * Übungen“ before the duration (AC-044); spec 0140: „geplant“; spec 0148: no duration, none;
+ * spec 0155, REQ-001: „geplant“ only ahead, „nicht gemacht“ only for a missed plan.
  */
 export function workoutSubtitle(workout: Workout, person: string, today: ISODate): string {
-  const parts = [person, workoutDayLabel(workout, today)];
+  const parts = [person, listDayLabel(workout.date, today)];
   const count = workout.exercises.length;
   if (count > 0) parts.push(count === 1 ? '1 Übung' : `${count} Übungen`);
-  if (workout.status === 'planned') parts.push(workout.date < today ? 'nicht gemacht' : 'geplant');
+  const phase = workoutPhase(workout, today);
+  if (phase === 'planned' || phase === 'missed') parts.push(workoutPhaseLabel(phase));
   else if (workout.durationS !== null) parts.push(`${Math.round(workout.durationS / 60)} min`);
   const note = workout.note?.split('\n')[0]?.trim();
   if (note) parts.push(`„${note}“`);
   return parts.join(' · ');
 }
 
-/** The day of a training; a planned one says „heute“ and „morgen“ (spec 0140, AC-032). */
-export function workoutDayLabel(workout: Workout, today: ISODate): string {
-  const relative = relativeDayLabel(workout.date, today);
-  return workout.status === 'planned' && (relative === 'heute' || relative === 'morgen')
+/** In a row: „heute“, „morgen“, „gestern“, else the date, whatever the state (spec 0155). */
+function listDayLabel(date: ISODate, today: ISODate): string {
+  const relative = relativeDayLabel(date, today);
+  return relative === 'heute' || relative === 'morgen' || relative === 'gestern'
     ? relative
-    : choreDayLabel(workout.date, today);
+    : choreDayLabel(date, today);
+}
+
+/** The day chip of a training's page: „heute · Fr 11.12.“, whatever its state (spec 0155, AC-005). */
+export function workoutDayLabel(workout: Pick<Workout, 'date'>, today: ISODate): string {
+  return dayChipLabel(workout.date, today);
 }
 
 /** The exercises of a training under its row: „Bankdrücken · Latzug“ (spec 0132, AC-044). */

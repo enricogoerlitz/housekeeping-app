@@ -8,6 +8,7 @@ import {
 import {
   choreDayLabel,
   dayPlans,
+  defaultStartChoice,
   EARLIER_SHOWN,
   earlierTrainings,
   sportUsesExercises,
@@ -59,9 +60,9 @@ const sameSource = (a: StartSource, b: StartSource) =>
   a.kind === b.kind && (a.kind === 'empty' || (b.kind !== 'empty' && a.id === b.id));
 
 /**
- * AC-005 to AC-008: the person's plans of the day (preselected), her earlier trainings of the sport
- * and the household's Vorlagen of the sport; earlier ones and Vorlagen only for a sport with
- * exercises.
+ * AC-005 to AC-008: the person's plans of the day, her earlier trainings of the sport and the
+ * household's Vorlagen of the sport; earlier ones and Vorlagen only for a sport with exercises.
+ * Preselected: the plan, else the newest earlier training (spec 0155, REQ-006), else „Leer“.
  */
 export function useStartSources(input: {
   memberId: Id | undefined;
@@ -96,9 +97,8 @@ export function useStartSources(input: {
         ? lists.earlier
         : lists.templates
     ).some((item) => item.id === source.id);
-  const fallback: StartSource = lists.plans[0]
-    ? { kind: 'plan', id: lists.plans[0].id }
-    : { kind: 'empty' };
+  // Spec 0155, AC-016, AC-017: the day's plan, else the last training of the Sportart, else „Leer“.
+  const fallback: StartSource = defaultStartChoice(lists.plans, lists.earlier);
   const chosen = picked && offered(picked) ? picked : fallback;
   return {
     ...lists,
@@ -174,10 +174,12 @@ export function StartSourceList(props: {
     );
   };
   const earlier = allEarlier ? sources.earlier : sources.earlier.slice(0, EARLIER_SHOWN);
+  // Spec 0155, Entscheidung 3: only a day ahead says „geplant“: „Heute: Push“, „Am Do 10.12.: Push“.
+  const day = startDay(props.date, today);
   const planLabel =
-    startDay(props.date, today) === 'today'
-      ? 'Heute geplant'
-      : `Am ${choreDayLabel(props.date, today)} geplant`;
+    day === 'today'
+      ? 'Heute'
+      : `Am ${choreDayLabel(props.date, today)}${day === 'future' ? ' geplant' : ''}`;
   return (
     <Stack gap={8}>
       <GroupLabel>Womit</GroupLabel>

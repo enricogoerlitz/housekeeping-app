@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, test, tid } from './helpers';
+import { expect, sql, test, tid } from './helpers';
 
 // Spec 0150 on the Sport build: one sheet „Training starten“ for today, ahead and a past day, the
 // calendar with trainings and a tap on a day, „Nächstes Mal planen“, „Nicht gemacht“, Heute and
@@ -184,6 +184,12 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const missedId = idOf(page);
+  // Spec 0155, REQ-001: entered afterwards it is „eingetragen“; a plan last changed before its day
+  // is „nicht gemacht“, so the walk-through moves the last change back.
+  await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
+  sql(
+    `update public.workouts set edited_at = edited_at - interval '2 days' where id = '${missedId}'`,
+  );
   await page.goto(`${SPORT}/sport`);
   const missed = tid(page, 'sport-missed');
   await expect(missed).toContainText(`${PREFIX} Alt`);
@@ -192,9 +198,9 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, `sport-missed-delete-${missedId}-cancel`).click();
   await expect(missed).toContainText(`${PREFIX} Alt`);
   await tid(page, `sport-missed-move-${missedId}`).click();
-  await expect(tid(page, 'sport-upcoming')).toContainText(`${PREFIX} Alt`);
-  // AC-025: „Los“ opens my plan of today.
-  await tid(page, `sport-upcoming-start-${missedId}`).click();
+  // Spec 0155, REQ-002: moved to today it stands under „Training heute“; „Los“ opens it (AC-025).
+  await expect(tid(page, 'sport-today-now')).toContainText(`${PREFIX} Alt`);
+  await tid(page, `sport-today-open-${missedId}`).click();
   await expect(page).toHaveURL(new RegExp(missedId));
 
   await removeLeftovers(page);

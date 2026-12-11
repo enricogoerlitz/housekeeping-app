@@ -118,11 +118,18 @@ const KW = `KW ${isoWeekNumber(TODAY)}`;
 
 /**
  * Finished trainings of others' walk-throughs on a shared database (none on a fresh one): their
- * count and minutes for a person from `from` to `to`, so the numbers below stay exact.
+ * count and minutes for a person from `from` to `to`, so the numbers below stay exact. Without a
+ * Dauer a training counts its first to last tick, 1 min to 4 h (spec 0155, REQ-009).
  */
 function others(member: string, from: string, to: string): { trainings: number; minutes: number } {
   const [count = '0', seconds = '0'] = sql(
-    `select count(*), coalesce(sum(duration_s), 0) from public.workouts
+    `select count(*), coalesce(sum(coalesce(w.duration_s, (
+       select case when spread between 60 and 14400 then spread else 0 end from (
+         select round(extract(epoch from max((st ->> 'doneAt')::timestamptz)
+           - min((st ->> 'doneAt')::timestamptz))) as spread
+         from jsonb_array_elements(w.exercises) ex, jsonb_array_elements(ex -> 'sets') st
+         where st ->> 'doneAt' is not null) ticks))), 0)
+     from public.workouts w
      where household_id = '${HOUSEHOLD}' and member_id = '${member}' and status = 'done'
        and date between '${from}' and '${to}' and coalesce(name, '') not like '${PREFIX}%';`,
   ).split('|');
@@ -209,14 +216,15 @@ test('AC-001, AC-006, AC-010, AC-014, AC-018 to AC-020: the duel on „Heute“'
     // AC-019
     const e8 = others(ENRICO, at(-49), TODAY);
     const n8 = others(NADJA, at(-49), TODAY);
-    await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
-      'aria-label',
-      `Minuten je Woche: Enrico (Test) ${minutesText(Math.round(318 + e8.minutes))}, Nadja (Test) ${minutesText(Math.round(110 + n8.minutes))} in 8 Wochen`,
-    );
-    await tid(page, 'sport-today-weeks-measure-trainings').click();
+    // Spec 0155, REQ-009: „Trainings“ first, „Minuten“ on a tap.
     await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
       'aria-label',
       `Trainings je Woche: Enrico (Test) ${6 + e8.trainings} Trainings, Nadja (Test) ${3 + n8.trainings} Trainings in 8 Wochen`,
+    );
+    await tid(page, 'sport-today-weeks-measure-minutes').click();
+    await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
+      'aria-label',
+      `Minuten je Woche: Enrico (Test) ${minutesText(Math.round(318 + e8.minutes))}, Nadja (Test) ${minutesText(Math.round(110 + n8.minutes))} in 8 Wochen`,
     );
   }
 });

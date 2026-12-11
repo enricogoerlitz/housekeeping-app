@@ -3,6 +3,7 @@ import {
   useActivityKindsById,
   useActivitySeries,
   useActivitySeriesExceptions,
+  useCurrentMemberId,
   useHousehold,
   usePlanEntries,
   useSportColors,
@@ -25,15 +26,20 @@ import {
   sportCalendarDays,
   isStartDay,
   startActionLabel,
+  togetherPeopleLabel,
+  togetherRows,
   weekdayHeads,
   weekDates,
   weekRangeLabel,
   withTime,
+  workoutPhase,
+  workoutPhaseLabel,
   workoutsAtEntry,
   workoutTitle,
   type ISODate,
   type MealPlanEntry,
   type SportCalendarDay,
+  type TogetherRow,
 } from '@housekeeping/core';
 import {
   Button,
@@ -68,7 +74,10 @@ import { useTrainingStart, workoutHref } from './training-start';
 import { useEntryName } from './workout-calendar';
 
 type CalendarView = 'week' | 'month';
-type Day = SportCalendarDay<WorkoutListItem, MealPlanEntry>;
+/** Spec 0155, REQ-004: the day's trainings also as rows, one per training group. */
+type Day = SportCalendarDay<WorkoutListItem, MealPlanEntry> & {
+  rows: TogetherRow<WorkoutListItem>[];
+};
 
 /** How many lines a day of the month shows on wider screens before „+2“. */
 const MONTH_LINES = 3;
@@ -245,6 +254,7 @@ function useSportDays(
   const activitiesById = useActivitiesById();
   const kindsById = useActivityKindsById();
   const household = useHousehold();
+  const me = useCurrentMemberId();
   return useMemo(() => {
     const from = dates[0];
     const to = dates[dates.length - 1];
@@ -270,10 +280,14 @@ function useSportDays(
         slotOrder,
       ),
     );
-    return sportCalendarDays(dates, workouts, ordered, shown);
+    return sportCalendarDays(dates, workouts, ordered, shown).map((day) => ({
+      ...day,
+      rows: togetherRows(day.trainings, workouts, me, shown),
+    }));
   }, [
     dates,
     shown,
+    me,
     filter,
     workouts,
     entries,
@@ -295,10 +309,19 @@ function useEntryIcon(): (entry: MealPlanEntry) => ReturnType<typeof activityIco
   };
 }
 
-/** „Enrico · gemacht“, „Nadja · geplant“, „nicht gemacht“ for a plan whose day passed. */
+/**
+ * „gemacht“, „heute“, „geplant“, „nicht gemacht“ or „eingetragen“ (spec 0155, REQ-001, REQ-003):
+ * never „geplant“ for today's training or one entered afterwards.
+ */
 function stateLabel(workout: WorkoutListItem, today: ISODate): string {
-  if (workout.status === 'done') return 'gemacht';
-  return workout.date < today ? 'nicht gemacht' : 'geplant';
+  return workoutPhaseLabel(workoutPhase(workout, today));
+}
+
+/** The person line of a row: „Enrico“, „Enrico + Nadja“, „Nadja · mit Enrico“. */
+function rowPeople(row: TogetherRow<WorkoutListItem>, names: Record<string, string>): string {
+  return row.members.length > 1 || row.hidden.length > 0
+    ? togetherPeopleLabel(row, names)
+    : (names[row.lead.memberId ?? ''] ?? '');
 }
 
 /** Woche (REQ-006): every day with its head (a tap starts there) and what it holds. */
@@ -355,22 +378,27 @@ function WeekList(props: {
                     testID={`sport-calendar-entry-${entry.id}`}
                   />
                 ))}
-                {day.trainings.map((workout) => {
-                  const color = workout.memberId ? colors[workout.memberId] : undefined;
+                {day.rows.map((row) => {
+                  const workout = row.lead;
                   return (
                     <ListRow
                       key={workout.id}
                       title={workoutTitle(workout, sportTypes)}
-                      subtitle={`${names[workout.memberId ?? ''] ?? ''} · ${stateLabel(workout, props.today)}`}
+                      subtitle={`${rowPeople(row, names)} · ${stateLabel(workout, props.today)}`}
                       leading={
-                        color ? (
-                          <PersonDot
-                            color={color}
-                            hollow={workout.status === 'planned'}
-                            size={10}
-                            testID={`sport-calendar-dot-${workout.id}`}
-                          />
-                        ) : undefined
+                        <Row gap={3} align="center">
+                          {row.members.map((member) =>
+                            member.memberId && colors[member.memberId] ? (
+                              <PersonDot
+                                key={member.id}
+                                color={colors[member.memberId] ?? ''}
+                                hollow={member.status === 'planned'}
+                                size={10}
+                                testID={`sport-calendar-dot-${member.id}`}
+                              />
+                            ) : null,
+                          )}
+                        </Row>
                       }
                       onPress={() => router.push(workoutHref(workout.id))}
                       testID={`sport-calendar-training-${workout.id}`}
@@ -431,7 +459,7 @@ function MonthGrid(props: {
             const isToday = day.date === props.today;
             const lines = [
               ...day.entries.map((entry) => ({ kind: 'entry' as const, entry })),
-              ...day.trainings.map((workout) => ({ kind: 'training' as const, workout })),
+              ...day.rows.map((row) => ({ kind: 'training' as const, workout: row.lead, row })),
             ];
             const count = lines.length;
             const action = startActionLabel(day.date, props.today, false);
@@ -531,14 +559,17 @@ function MonthGrid(props: {
                           style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
                           testID={`sport-calendar-training-${line.workout.id}`}
                         >
-                          {line.workout.memberId && colors[line.workout.memberId] ? (
-                            <PersonDot
-                              color={colors[line.workout.memberId] ?? ''}
-                              hollow={line.workout.status === 'planned'}
-                              size={8}
-                              testID={`sport-calendar-dot-${line.workout.id}`}
-                            />
-                          ) : null}
+                          {line.row.members.map((member) =>
+                            member.memberId && colors[member.memberId] ? (
+                              <PersonDot
+                                key={member.id}
+                                color={colors[member.memberId] ?? ''}
+                                hollow={member.status === 'planned'}
+                                size={8}
+                                testID={`sport-calendar-dot-${member.id}`}
+                              />
+                            ) : null,
+                          )}
                           <Text variant="small" numberOfLines={1} style={{ flex: 1 }}>
                             {workoutTitle(line.workout, sportTypes)}
                           </Text>

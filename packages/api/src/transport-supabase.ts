@@ -108,7 +108,7 @@ function classifyStorageError(error: unknown): TransportError {
 
 interface ChannelLike {
   on(type: 'broadcast', filter: { event: string }, handler: () => void): ChannelLike;
-  subscribe(): unknown;
+  subscribe(callback?: (status: string) => void): unknown;
 }
 
 /** The part of supabase-js the transport uses. */
@@ -760,7 +760,13 @@ export function createSupabaseTransport(
         .channel(`household:${householdId}`, { config: { private: true } })
         .on('broadcast', { event: 'changed' }, () => onSignal());
       // Private channels authorise with the session's access token (RLS on realtime.messages).
-      void client.realtime.setAuth().then(() => channel.subscribe());
+      // Spec 0155, REQ-010: once subscribed (also after a reconnect) one catch-up signal, so a
+      // change between loading and subscribing is not missed until the next interval.
+      void client.realtime.setAuth().then(() =>
+        channel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') onSignal();
+        }),
+      );
       return () => {
         void client.removeChannel(channel);
       };

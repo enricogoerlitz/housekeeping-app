@@ -11,6 +11,7 @@ import {
   choreDayLabel,
   nextSeriesEntry,
   nextTimeDay,
+  nextTimeExercises,
   workoutTitle,
   type ISODate,
 } from '@housekeeping/core';
@@ -44,9 +45,17 @@ export function useNextTime(workout: WorkoutListItem): {
   };
 }
 
+/**
+ * Spec 0155, REQ-008 (R-31): the button at the end of the page stands once the training is done;
+ * until then „Nächstes Mal planen“ is in ⋯, so it is never in both places.
+ */
+export function nextTimeAtEnd(workout: Pick<WorkoutListItem, 'status' | 'memberId'>): boolean {
+  return workout.memberId !== null && workout.status === 'done';
+}
+
 /** The button at the end of the page (AC-019); none at a former member's training (AC-020). */
 export function NextTimeButton(props: { workout: WorkoutListItem; onPress: () => void }) {
-  if (props.workout.memberId === null) return null;
+  if (!nextTimeAtEnd(props.workout)) return null;
   return (
     <Row>
       <Button
@@ -100,7 +109,8 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
         date,
         memberId: workout.memberId,
         link: termin.link,
-        exercises: workout.exercises,
+        // Spec 0155, AC-021: only what was done; an exercise without a tick with all its sets.
+        exercises: nextTimeExercises(workout),
       });
       props.onClose();
       router.push(workoutHref(copy.id));
@@ -114,7 +124,7 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
       visible={props.visible}
       onClose={props.onClose}
       title="Nächstes Mal planen"
-      size="m"
+      size="s"
       testID="next-time-sheet"
       actions={{
         primary: {

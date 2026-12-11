@@ -15,6 +15,7 @@ import {
   entryTrainingAction,
   groupPartners,
   isSportCalendarEntry,
+  sportKeysFromText,
   sportTypeOf,
   trainingAtEntryLabel,
   withTime,
@@ -68,11 +69,14 @@ export function useEntryTraining(
   const trainings = useWorkoutsAtEntry(entry);
   const me = useCurrentMemberId();
   const today = useToday();
+  const sportTypes = useSportTypes();
   // Spec 0150, Entscheidung 9: a dumbbell activity without Sportart counts too (S-10).
   if (!entry || entry.date === null || !isSportCalendarEntry(entry, activitiesById, kindsById)) {
     return undefined;
   }
-  const sportKeys = (entry.activityId && activitiesById[entry.activityId]?.sportKeys) || [];
+  const own = (entry.activityId && activitiesById[entry.activityId]?.sportKeys) || [];
+  // Spec 0155, AC-018: without a Sportart of its own, the Termin's name says it („Bouldern“).
+  const sportKeys = own.length > 0 ? own : sportKeysFromText(title, sportTypes);
   const mine = trainings.find((workout) => workout.memberId === me);
   const step = entryTrainingAction(entry.date, today);
   return {
@@ -109,6 +113,7 @@ export function EntryTrainingList(props: {
 }) {
   const names = useMemberNames();
   const workouts = useWorkouts();
+  const today = useToday();
   const theme = useTheme();
   const colors = useSportColors();
   const sportTypes = useSportTypes();
@@ -132,6 +137,7 @@ export function EntryTrainingList(props: {
               workout,
               names,
               sportTypes,
+              today,
               groupPartners(workout, workouts).length > 0,
             )}
             leading={

@@ -6,6 +6,7 @@ import { upcomingWorkouts } from './plan';
 import {
   compactSportKeys,
   dayPlans,
+  defaultStartChoice,
   earlierTrainings,
   isSportCalendarActivity,
   isSportCalendarEntry,
@@ -13,7 +14,9 @@ import {
   missedLabel,
   missedPlans,
   nextTimeDay,
+  nextTimeExercises,
   sportCalendarDays,
+  sportKeysFromText,
   startActionLabel,
   startDay,
 } from './start';
@@ -175,14 +178,20 @@ describe('Nicht gemacht (REQ-009)', () => {
     expect(missedLabel('Oberkörper', '2026-12-10', TODAY)).toBe('Oberkörper (Do 10.12.)');
   });
 
-  it('REQ-009: „Als Nächstes“ leaves out plans whose day passed', () => {
+  it('REQ-009, 0155 AC-007: „Als Nächstes“ is from tomorrow on; today’s stand under „Training heute“', () => {
     const missed = plan(1, { date: '2026-12-16' });
     const today = plan(2, { date: TODAY });
     const ahead = plan(3, { date: '2026-12-20' });
     expect(upcomingWorkouts([ahead, missed, today], [ENRICO], TODAY).map((w) => w.id)).toEqual([
-      today.id,
       ahead.id,
     ]);
+  });
+
+  it('0155 AC-001: a training entered after its day is not missed', () => {
+    const entered = plan(1, { date: '2026-12-16', editedAt: '2026-12-17T12:00:00.000Z' });
+    expect(missedPlans([entered], [ENRICO], TODAY)).toEqual([]);
+    // Nor is it offered as today's plan under „Womit“.
+    expect(dayPlans([entered], ENRICO, TODAY, TODAY)).toEqual([]);
   });
 });
 
@@ -194,6 +203,63 @@ describe('Nächstes Mal planen (REQ-008)', () => {
     expect(nextTimeDay({ date: '2026-12-20' }, TODAY, undefined)).toBe('2026-12-27');
     // A Termin today or before is no „next“ one.
     expect(nextTimeDay({ date: TODAY }, TODAY, TODAY)).toBe('2026-12-24');
+  });
+});
+
+describe('0155: Vorauswahl, Sportart aus dem Namen, nächstes Mal', () => {
+  it('AC-016, AC-017: the day’s plan, else the last earlier training, else „Leer“', () => {
+    const a = plan(1);
+    const b = workout(2);
+    const c = workout(3);
+    expect(defaultStartChoice([a], [b, c])).toEqual({ kind: 'plan', id: a.id });
+    expect(defaultStartChoice([], [b, c])).toEqual({ kind: 'earlier', id: b.id });
+    expect(defaultStartChoice([], [])).toEqual({ kind: 'empty' });
+  });
+
+  it('AC-018: the Sportart from a Termin’s name, by word starts and the household’s names', () => {
+    expect(sportKeysFromText('Bouldern')).toEqual(['bouldering']);
+    expect(sportKeysFromText('Boulderhalle Ostbloc')).toEqual(['bouldering']);
+    expect(sportKeysFromText('Lauftreff & Schwimmen')).toEqual(['running', 'swimming']);
+    expect(sportKeysFromText('Tischtennis')).toEqual(['table_tennis']);
+    expect(sportKeysFromText('Tennis mit Ben')).toEqual(['tennis']);
+    expect(sportKeysFromText('McFit 18:00')).toEqual(['strength']);
+    expect(sportKeysFromText('Kino')).toEqual([]);
+    expect(sportKeysFromText('')).toEqual([]);
+    const own = [
+      {
+        id: 'x',
+        key: 'class',
+        name: 'Zumba-Kurs',
+        icon: 'users' as const,
+        logForm: 'simple' as const,
+        sort: 1,
+      },
+    ];
+    expect(sportKeysFromText('Zumba am Abend', own)).toEqual(['class']);
+  });
+
+  it('AC-021: only the ticked sets of an exercise; one without a tick with all its sets', () => {
+    const source = workout(1, {
+      exercises: [
+        {
+          id: uuid(1001),
+          exerciseId: null,
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          sets: [set(1, true), set(2, true), set(3, false)],
+        },
+        {
+          id: uuid(1002),
+          exerciseId: null,
+          name: 'Dips',
+          logType: 'reps',
+          sets: [set(4, false), set(5, false)],
+        },
+      ],
+    });
+    const copied = nextTimeExercises(source);
+    expect(copied.map((exercise) => exercise.sets.length)).toEqual([2, 2]);
+    expect(copied[0]?.sets.every((one) => one.doneAt !== undefined)).toBe(true);
   });
 });
 

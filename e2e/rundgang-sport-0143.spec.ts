@@ -4,7 +4,7 @@ import { E2E_SPORT_PORT } from './global-setup';
 import { expect, sql, test, tid, TODAY } from './helpers';
 import { seedIds } from './seed-ids';
 
-// Spec 0143 on the Sport build: „Für mich kopieren“, „Auch für Nadja“ with the plan that follows and
+// Spec 0143 on the Sport build: „Für mich kopieren“, planning together (spec 0155: no plan follows) and
 // the bell, and „Gemeinsam trainieren“ with one row per person. Since spec 0148 nothing runs: no
 // rests per person, no „Fertig“ for both, no „Jetzt starten“ in the copy sheet; the copy sits in ⋯
 // on the page of a training.
@@ -179,7 +179,8 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   // trainieren“.
   await page.goto(termin);
   const entry = tid(page, `entry-training-${hers}`);
-  await expect(entry).toContainText(`${legs} · geplant`, { timeout: 30_000 });
+  // Spec 0155, REQ-001: a training of today without a tick is „heute“, not „geplant“.
+  await expect(entry).toContainText(`${legs} · heute`, { timeout: 30_000 });
   await expect(tid(page, `sport-entry-${hers}-copy`)).toBeVisible();
   await expect(tid(page, `sport-entry-${hers}-together`)).toBeVisible();
 
@@ -252,7 +253,7 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await nadja.context.close();
 });
 
-test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke und Für mich kopieren', async ({
+test('AC-010, AC-011, AC-014, AC-016, AC-034: gemeinsam planen, Glocke und Für mich kopieren', async ({
   page,
   browser,
 }) => {
@@ -260,8 +261,8 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   await signIn(page, 'enrico');
   await removeLeftovers(page);
 
-  // AC-014, AC-016: Spec 0150: „Gemeinsam“ in the start sheet is „Auch für Nadja“ (REQ-003), and the
-  // sheet plans a future day („Planen“); there is no „Auch für“ per member in a create form any more.
+  // AC-014, AC-016: „Gemeinsam“ in the start sheet plans for both (spec 0150, REQ-003; since spec
+  // 0155, REQ-005 Nadja joins with her own values, no plan follows), on a future day („Planen“).
   const upper = `${PREFIX} Oberkörper`;
   const bench = `${PREFIX} Bankdrücken`;
   await page.goto(`${SPORT}/sport`);
@@ -286,7 +287,8 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   const plan = idOf(page);
   await expect(tid(page, `workout-page-people-${NADJA_ID}`)).toBeVisible();
 
-  // AC-017: Bankdrücken with 8 × 75 in my plan; Nadja's plan follows with the 8.
+  // Bankdrücken with 8 × 75 in my plan. Spec 0155 (replaces AC-017): Nadja's plan does not follow,
+  // she gets „Mitmachen“ for it.
   await addExercise(page, bench);
   const mineRow = row(page, bench, plan);
   await mineRow.locator('[data-testid^="set-add-"]').click();
@@ -304,7 +306,11 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   await tid(nadja.page, 'notice-plannedForMe').click();
   await expect(tid(nadja.page, 'workout-page')).toBeVisible();
   await expect(card(nadja.page, bench)).toBeVisible({ timeout: 30_000 });
-  await expect(sets(card(nadja.page, bench)).first()).toHaveValue('8');
+  const herPlan = idOf(nadja.page);
+  expect(herPlan).not.toBe(plan);
+  await expect(
+    card(nadja.page, bench).locator(`[data-testid^="group-join-${herPlan}-"]`),
+  ).toBeVisible();
   await expect(tid(nadja.page, `workout-page-people-${ENRICO_ID}`)).toBeVisible();
 
   // AC-010, AC-011: Nadja copies Enrico's plan for herself (⋯ › „Für mich kopieren“): today

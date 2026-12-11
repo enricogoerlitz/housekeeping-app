@@ -253,13 +253,17 @@ describe('Einplanen (REQ-009)', () => {
 });
 
 describe('Als Nächstes (REQ-010)', () => {
-  it('AC-032: planned ones, earliest first, of the people shown, at most five', () => {
+  it('AC-032: planned ones after today, earliest first, of the people shown, at most five', () => {
     const mine = planned({ id: uuid(80), date: '2026-12-16' });
     const hers = planned({ id: uuid(81), date: '2026-12-17', memberId: NADJA });
-    const earlier = planned({ id: uuid(82), date: '2026-12-10' });
+    const earlier = planned({ id: uuid(82), date: '2026-12-11' });
+    // Spec 0155, REQ-002: today's stands under „Training heute“.
+    const today = planned({ id: uuid(83), date: '2026-12-10' });
     const done = workout(1);
     expect(
-      upcomingWorkouts([hers, done, mine, earlier], [ENRICO, NADJA], '2026-12-10').map((w) => w.id),
+      upcomingWorkouts([hers, done, mine, earlier, today], [ENRICO, NADJA], '2026-12-10').map(
+        (w) => w.id,
+      ),
     ).toEqual([uuid(82), uuid(80), uuid(81)]);
     expect(upcomingWorkouts([hers, mine], [ENRICO], '2026-12-10').map((w) => w.id)).toEqual([
       uuid(80),

@@ -153,6 +153,9 @@ test("REQ-005, REQ-003, REQ-012: an exercise's page with its history", async ({ 
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
   await tid(page, phone ? 'tab-starten' : 'sport-add').click();
   await tid(page, 'training-start-sport-strength').click();
+  // A plan of today (another walk-through's on a shared database) is preselected and hides the name.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Push`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();

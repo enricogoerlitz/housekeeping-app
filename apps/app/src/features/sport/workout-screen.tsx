@@ -22,6 +22,7 @@ import {
   usesTrack,
   workoutDayLabel,
   workoutPerson,
+  workoutPhase,
   workoutTitle,
 } from '@housekeeping/core';
 import {
@@ -61,7 +62,7 @@ import { CaptureBar, CapturePhotos, useCaptureDock } from './capture-bar';
 import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
 import { GroupExercises } from './group-training';
-import { NextTimeButton, useNextTime } from './next-time';
+import { NextTimeButton, nextTimeAtEnd, useNextTime } from './next-time';
 import { DurationSheet, useNoteSheet } from './note-sheet';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
@@ -98,6 +99,7 @@ export function WorkoutScreen() {
   const router = useRouter();
   const sportTypes = useSportTypes();
   const names = useMemberNames();
+  const today = useToday();
   const { isPhone } = useBreakpoint();
   // Deleted elsewhere (the menu, another device): back to where the page was opened from.
   const shown = useRef(false);
@@ -121,7 +123,9 @@ export function WorkoutScreen() {
     );
   }
 
-  const planned = workout.status === 'planned';
+  // Spec 0155, REQ-001: „geplant“ only ahead, „nicht gemacht“ only for a missed plan.
+  const phase = workoutPhase(workout, today);
+  const state = phase === 'planned' ? ' · geplant' : phase === 'missed' ? ' · nicht gemacht' : '';
   // Spec 0151, Entscheidung 10: „Enrico · mit Nadja“.
   const along = group.people
     .filter((person) => person.workout.id !== workout.id)
@@ -139,7 +143,7 @@ export function WorkoutScreen() {
         header={
           <ScreenHeader
             title={workoutTitle(workout, sportTypes)}
-            subtitle={`${workoutPerson(workout, names)}${withOthers}${planned ? ' · geplant' : ''}`}
+            subtitle={`${workoutPerson(workout, names)}${withOthers}${state}`}
             subtitleStays
             backLabel={origin.label}
             onBack={origin.back}
@@ -380,8 +384,10 @@ function TrainingActions(props: {
           }))
       : [{ value: `copy:${me}`, label: 'Für mich kopieren' }];
   const options: MenuOption<TrainingAction>[] = [
-    // Spec 0150, REQ-008.
-    ...(readOnly ? [] : [{ value: 'next' as const, label: 'Nächstes Mal planen' }]),
+    // Spec 0150, REQ-008; spec 0155, AC-022: here only while the page has no button for it.
+    ...(readOnly || nextTimeAtEnd(workout)
+      ? []
+      : [{ value: 'next' as const, label: 'Nächstes Mal planen' }]),
     ...(canSaveAsTemplate(workout) && !readOnly
       ? [
           {
