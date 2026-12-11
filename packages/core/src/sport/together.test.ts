@@ -186,6 +186,24 @@ describe('copyWorkoutFor (REQ-002)', () => {
     ]);
   });
 
+  it('AC-009 with spec 0144: the Routen come along as open routes to try (no attempts, no result)', () => {
+    const boulder = training(42, ENRICO, {
+      sportKey: 'bouldering',
+      routes: [
+        { id: uuid(420), grade: '6A', color: 'blue', name: 'Dach', attempts: 3, result: 'top' },
+        { id: uuid(421), attempts: 1 },
+      ],
+    });
+    const copy = copyFor(boulder);
+    expect(copy.routes?.map(({ id: _id, ...route }) => route)).toEqual([
+      { grade: '6A', color: 'blue', name: 'Dach', attempts: 0 },
+      { attempts: 0 },
+    ]);
+    expect(copy.routes?.[0]?.id).not.toBe(uuid(420));
+    // Unknown Routen (absent) stay absent: the server keeps its default.
+    expect(copyFor(enricosPlan).routes).toBeUndefined();
+  });
+
   it('REQ-003: another day leaves the Termin; the same day keeps it', () => {
     expect(copyFor(enricosPlan, { date: '2026-12-19' }).planEntryId).toBeNull();
     expect(copyFor(enricosPlan).planEntryId).toBe(uuid(90));

@@ -66,7 +66,8 @@ Stand keine mitbringt; eine Herkunft, die es im Haushalt nicht gibt, wird zu kei
 dieselben Übungen (Name, Katalog-Bezug, Erfassungsart, Pause) mit gleich vielen Sätzen als **Soll**:
 ein abgehakter Satz gibt sein Ist, sonst sein Soll, sonst seine Werte. Das **Gewicht** kommt aus dem
 Verlauf der Person: aus ihrem letzten Mal derselben Übung, Satz für Satz (fehlt der Satz, ihr letzter);
-hat sie die Übung nie gemacht, bleibt das Gewicht leer. Notiz, Mitschrift, Bilder und Strecke werden
+hat sie die Übung nie gemacht, bleibt das Gewicht leer. Routen (Spec 0144) kommen als offene Routen
+mit (Grad, Farbe, Name; ohne Versuche und Ergebnis). Notiz, Mitschrift, Bilder und Strecke werden
 nicht kopiert. Offline: offline vollständig (aus dem Cache).
 
 - AC-007: Angenommen Enricos Bankdrücken 3 × 8 · 75 und Nadjas letztes Bankdrücken 10 × 30, 10 × 35 ·
@@ -75,7 +76,7 @@ nicht kopiert. Offline: offline vollständig (aus dem Cache).
   Dann steht 3 × Soll 12 ohne Gewicht (Unit)
 - AC-009: Angenommen Enricos fertiges Training mit 8 × 75 abgehakt und einem offenen Satz mit Soll 8 ×
   75 · Dann übernimmt die Kopie das Ist des abgehakten und das Soll des offenen (Unit) Und Notiz und
-  Mitschrift nicht
+  Mitschrift nicht Und Enricos Boulder „6A · Blau · Top“ steht bei Nadja als „6A · Blau“ ohne Versuch
 
 **REQ-003 — „Für mich kopieren“.** Auf der Seite eines Trainings einer anderen Person und am Termin
 (Sport-Kalender) steht „Für mich kopieren“. Das Blatt zeigt, was kommt („4 Übungen · Gewichte aus
@@ -248,7 +249,10 @@ selbst ändere. Offline: offline lesend.
     es nur zufällig unter „Als Nächstes“. Schlüssel `plannedforme:<id>:<Tag>`; weg mit Bestätigen oder
     sobald sie den Plan selbst ändert.
 13. **„Für mich kopieren“ ersetzt „Für mich übernehmen“** (Konzept, offene Frage 6, entschieden).
-14. `CACHE_VERSION` steigt (neue Spalten in `workouts`).
+14. `CACHE_VERSION` steigt auf 41 (neue Spalten in `workouts`; 40 hat Spec 0144).
+15. **Routen beim Kopieren** (Spec 0144): Grad, Farbe und Name kommen mit, Versuche und Ergebnis nicht
+    – sie sind das Ist der anderen Person, die Kopie ist ein Plan. Routen folgen beim Mitplanen
+    (REQ-005) nicht; das Folgen betrifft Übungen und Sätze.
 
 ## Daten
 

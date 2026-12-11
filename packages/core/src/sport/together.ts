@@ -84,8 +84,9 @@ export interface CopyWorkoutInput {
 }
 
 /**
- * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as Soll, with her weights;
- * no note, Mitschrift, pictures or Strecke. On the original's day it keeps its Termin.
+ * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as Soll, with her weights,
+ * and the Routen to try; no note, Mitschrift, pictures or Strecke. On the original's day it keeps
+ * its Termin.
  */
 export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
   const { source } = input;
@@ -111,6 +112,16 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
     exercises: source.exercises.map((exercise) =>
       copiedExercise(exercise, lastTimeOf(input.workouts, probe, exercise), input.newId),
     ),
+    // Spec 0144: the Routen as routes to try: grade, colour and name, no attempts, no result.
+    ...(source.routes === undefined
+      ? {}
+      : {
+          routes: source.routes.map(({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
+            ...route,
+            id: input.newId(),
+            attempts: 0,
+          })),
+        }),
     copiedFromId: source.id,
     ...(input.groupId ? { groupId: input.groupId } : {}),
   };
