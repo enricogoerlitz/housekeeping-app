@@ -159,7 +159,9 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
   await expect(tid(page, 'sport-entry-trainings')).toContainText(`${PREFIX} Gestern · fertig`);
   // AC-024: next week's Termin has neither; since spec 0140 (Entscheidung 11) it plans.
   await page.goto(termin(day(7)));
-  await expect(page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]'),
+  ).toBeVisible();
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Training planen/);
 });
 
@@ -195,7 +197,9 @@ test('AC-017, AC-024: a gone Termin, „starten“ plans ahead and does nothing 
   // AC-017: a Termin of a series that does not exist closes with a word.
   await page.goto(`${SPORT}/sport/kalender?serie=${randomUUID()}&termin=${TODAY}`);
   await expect(page.getByText('Diesen Eintrag gibt es nicht mehr')).toBeVisible();
-  await expect(page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]'),
+  ).toHaveCount(0);
   // `starten=1` ahead of time plans there (spec 0140, Entscheidung 11), it starts nothing.
   // Spec 0150: that is the start sheet on the future day, its head button reads „Planen“.
   await page.goto(`${SPORT}/sport/kalender?serie=${SERIES}&termin=${day(7)}&starten=1`);
@@ -203,10 +207,11 @@ test('AC-017, AC-024: a gone Termin, „starten“ plans ahead and does nothing 
   await expect(tid(page, 'training-start')).toContainText('Planen');
   // At an entry without a Sportart it opens only the window.
   await page.goto(`${SPORT}/sport/kalender?tag=${TODAY}&eintrag=${KINO_ENTRY}&starten=1`);
-  await expect(page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]'),
+  ).toBeVisible();
   await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 });
-
 
 /** The person filter: the menu „Alle ▾“ on phones, the chips on wider screens (spec 0137). */
 async function choosePeople(page: Page, value: string): Promise<void> {
@@ -221,7 +226,6 @@ async function expectPeople(page: Page, value: string, label: string): Promise<v
     await expect(tid(page, `sport-person-filter-${value}`)).toHaveAttribute('aria-checked', 'true');
   }
 }
-
 
 test('AC-032: „Nur ich“ (the filter of spec 0137) stays after reloading', async ({ page }) => {
   const me = seedIds['m-enrico'];

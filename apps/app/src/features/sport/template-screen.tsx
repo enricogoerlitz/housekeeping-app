@@ -42,7 +42,7 @@ import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
-import { useTrainingStart, workoutHref } from './training-start';
+import { useTrainingStart } from './training-start';
 import { BOOK_PAGE_MAX_WIDTH, WorkoutExercises, type TrainingChange } from './workout-exercises';
 
 /** The page of a Vorlage, `/sport/trainings/vorlagen/<id>` (spec 0142, Entscheidung 15). */

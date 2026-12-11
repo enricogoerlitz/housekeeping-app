@@ -69,7 +69,7 @@ export interface EntryTraining {
   sportKey: string | undefined;
 }
 
-export function useEntryTraining(
+function useEntryTraining(
   entry: MealPlanEntry | undefined,
   title: string,
 ): EntryTraining | undefined {
@@ -104,7 +104,7 @@ export function useEntryTraining(
   };
 }
 
-export const ACTION_LABEL: Record<EntryAction, string> = {
+const ACTION_LABEL: Record<EntryAction, string> = {
   start: 'Mein Training starten',
   startPlanned: 'Mein Training starten',
   open: 'Mein Training öffnen',
@@ -113,7 +113,7 @@ export const ACTION_LABEL: Record<EntryAction, string> = {
 };
 
 /** Every training at the entry, each in its person's colour (AC-016, AC-018). */
-export function EntryTrainingList(props: {
+function EntryTrainingList(props: {
   trainings: WorkoutListItem[];
   onOpen: (workout: WorkoutListItem) => void;
   /** Spec 0143, REQ-010: what stands under a training, e.g. „Für mich kopieren“. */
@@ -191,7 +191,7 @@ export function EntryTrainingList(props: {
  * the action and every training; each tap opens Sport (another address, Entscheidung 3), whose
  * calendar does „Mein Training starten“ at once (`starten=1`, AC-019). Nothing without a Sportart.
  */
-export function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; title: string }) {
+function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; title: string }) {
   const training = useEntryTraining(props.entry, props.title);
   const { entry } = props;
   if (!training || !entry) return null;

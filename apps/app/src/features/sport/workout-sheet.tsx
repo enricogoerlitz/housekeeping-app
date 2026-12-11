@@ -4,12 +4,10 @@ import {
   useMembers,
   useSportColors,
   useSportTypes,
-  useToday,
   useWorkouts,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
   durationMinutesError,
   FORMER_MEMBER,
   isSportKey,
@@ -23,7 +21,6 @@ import {
   WORKOUT_NAME_MAX,
   WORKOUT_NOTE_MAX,
   workoutTitle,
-  type ISODate,
 } from '@housekeeping/core';
 import {
   Button,
@@ -38,7 +35,6 @@ import {
 } from '@housekeeping/ui';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
-import { DayChoice } from './day-choice';
 import { sportIcon } from './sport-labels';
 import { TrackFields } from './track-fields';
 
@@ -124,7 +120,6 @@ function EditSheet(props: {
 }) {
   const { existing, workouts } = props;
   const members = useMembers();
-  const today = useToday();
   const sportTypes = useSportTypes();
   const colors = useSportColors();
   const readOnly = existing.memberId === null;

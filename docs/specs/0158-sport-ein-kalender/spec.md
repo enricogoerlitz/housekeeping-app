@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-12
 ---
 
@@ -227,18 +227,35 @@ eintragen“, „Tag“ im Blatt „Bearbeiten“.
 
 ## Umsetzung
 
-- [ ] 1. Core: `trainingIndex` (Trainings je Eintrag, wie `workoutsAtEntry`), `calendarTrainingLine`,
+- [x] 1. Core: `trainingIndex` (Trainings je Eintrag, wie `workoutsAtEntry`), `calendarTrainingLine`,
       `entryChoiceDefault` (Vorwahl, Offline), `moveWorkoutTo` — Tests rot zuerst (AC-006–AC-010,
       AC-014–AC-016, AC-021, AC-022, AC-026–AC-028)
-- [ ] 2. API: `addTrainingEntry` (Aktivität neu, Eintrag, `commitWatched`), `moveTraining`,
+- [x] 2. API: `addTrainingEntry` (Aktivität neu, Eintrag, `commitWatched`), `moveTraining`,
       `copyTraining` mit Verweis (AC-017–AC-020, AC-024, AC-026)
-- [ ] 3. Kalender: `CalendarScreen` unter `/sport/kalender`, Kopf je Variante, Trainingszeilen in
+- [x] 3. Kalender: `CalendarScreen` unter `/sport/kalender`, Kopf je Variante, Trainingszeilen in
       `EntryLine` (AC-001–AC-003, AC-006–AC-009)
-- [ ] 4. Seiten nur in Zuhause aus Sport öffnen (AC-004, AC-005)
-- [ ] 5. Fenster: `EntryTrainingSection` (Zuhause lesend, Sport voll, `starten=1`) (AC-011–AC-013)
-- [ ] 6. Start-Blatt, „Nächstes Mal planen“, „Für mich kopieren“, Vorlage: `EntryChoice` (AC-014–AC-025)
-- [ ] 7. Trainingsseite „Termin ändern“ / „Termin wählen“, „Tag“ aus „Bearbeiten“, „Auf heute
-      verschieben“ (AC-026–AC-028)
-- [ ] 8. Alte Teile entfernen, e2e-Dateien anpassen (nicht ausführen), ältere Specs markieren
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Selbsttest Sport und
+- [x] 4. Seiten nur in Zuhause aus Sport öffnen (AC-004, AC-005)
+- [x] 5. Fenster: `EntryTrainingSection` (Zuhause lesend, Sport voll, `starten=1`) (AC-011–AC-013)
+- [x] 6. Start-Blatt, „Nächstes Mal planen“, „Für mich kopieren“, Vorlage: `EntryChoice` (AC-014–AC-025)
+- [x] 7. Trainingsseite „Termin ändern“ / „Termin wählen“ (auch der Tages-Chip im Kopf), „Tag“ aus
+      „Bearbeiten“, „Auf heute verschieben“ (AC-026–AC-028)
+- [x] 8. Alte Teile entfernen, e2e-Dateien anpassen (nicht ausführen), ältere Specs markieren
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Selbsttest Sport und
       Zuhause, Desktop und iPhone, hell und dunkel
+
+## Nachweis
+
+- Rot zuerst: `packages/core` `calendar-link.test.ts` 10 Fehler (Funktionen fehlten), danach 31 grün;
+  `packages/api` `commands-one-calendar.backend.test.ts` 6 Fehler („addTrainingEntry is not a
+  function“), danach 6 grün. Ersetzte Tests: 0136 AC-027/AC-028 („Neu eintragen“, jetzt
+  `addTrainingEntry`), `sportCalendarDays` und `entryShownFor` (eigene Sport-Kalenderseite) entfernt.
+- `pnpm format:check && pnpm check && pnpm build:web` grün (siehe PR).
+- Selbsttest (Screenshots `tmp/0158/shots/`): Sport Desktop Woche hell und Monat dunkel, Zuhause
+  Desktop Woche hell/dunkel und Monat, Zuhause Handy-Ansicht; iPhone-Simulator Sport dunkel (Woche,
+  Fenster eines Eintrags, Fenster eines Sporttermins mit beiden Trainings). Enrico plant „Push“ für
+  morgen an der neuen Aktivität „Sport2 John Reed“, Nadja plant „Beine“ (Termin vorgewählt), beide
+  Zeilen stehen in Sport und Zuhause unter dem Termin; „Termin ändern“ verschiebt „Push“ auf heute an
+  „Eislaufen“. Testdaten danach gelöscht.
+- e2e (nicht ausgeführt, Regel 11.12.): neu `rundgang-sport-0158.spec.ts`; angepasst
+  `rundgang-sport-0136` (Kalender-, Fenster- und Offline-Test entfernt), `-0150` (Kalender-Abschnitt
+  entfernt), `-0156` (AC-014 „Zuhause-Kalender“ entfernt), `-0143`, `-0155` (Fenster von Zuhause).
