@@ -25,6 +25,8 @@ import {
   updateTargets,
   WORKOUT_EXERCISES_MAX,
   WORKOUT_SETS_MAX,
+  type LastTime,
+  type SetValues,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
@@ -160,26 +162,7 @@ export function WorkoutExercises(props: {
           onClose={() => setEditorVisible(false)}
           onSave={(values, done) => {
             setEditorVisible(false);
-            const { exerciseId, setId } = editing.request;
-            const wasDone = editing.request.done;
-            if (editing.request.plan) {
-              props.onChange((current) =>
-                setId
-                  ? updateTargets(current, exerciseId, setId, values)
-                  : addTargetSet(current, exerciseId, crypto.randomUUID(), values),
-              );
-              return;
-            }
-            props.onChange((current) => {
-              const id = setId ?? crypto.randomUUID();
-              let next = setId
-                ? updateSet(current, exerciseId, id, values)
-                : addSet(current, exerciseId, id, values);
-              if (done !== (setId ? wasDone : false)) {
-                next = toggleSet(next, exerciseId, id, new Date().toISOString());
-              }
-              return next;
-            });
+            props.onChange((current) => applySetEdit(current, editing.request, values, done));
           }}
           onDelete={() => {
             setEditorVisible(false);
@@ -190,6 +173,28 @@ export function WorkoutExercises(props: {
       ) : null}
     </Stack>
   );
+}
+
+/** „Satz bearbeiten“ saved: the Soll of a plan, else the set with its Ist and its tick. */
+export function applySetEdit(
+  current: Workout,
+  request: SetEditorRequest,
+  values: SetValues,
+  done: boolean,
+): Workout {
+  const { exerciseId, setId } = request;
+  if (request.plan) {
+    return setId
+      ? updateTargets(current, exerciseId, setId, values)
+      : addTargetSet(current, exerciseId, crypto.randomUUID(), values);
+  }
+  const id = setId ?? crypto.randomUUID();
+  const next = setId
+    ? updateSet(current, exerciseId, id, values)
+    : addSet(current, exerciseId, id, values);
+  return done !== (setId ? request.done : false)
+    ? toggleSet(next, exerciseId, id, new Date().toISOString())
+    : next;
 }
 
 function ExerciseCard(props: {
@@ -206,17 +211,78 @@ function ExerciseCard(props: {
   const workouts = useWorkouts();
   const catalog = useExercises();
   const today = useToday();
-  const logType = exerciseLogType(exercise);
   const lastTime = useMemo(
     () => lastTimeOf(workouts, workout, exercise),
     [workouts, workout, exercise],
   );
-  const best = useMemo(() => bestSetId(workouts, workout, exercise), [workouts, workout, exercise]);
   const bodyPart = useMemo(() => {
     const own = catalog.find((item) => item.id === exercise.exerciseId);
     const first = own?.bodyParts[0];
     return first ? bodyPartLabel(first) : undefined;
   }, [catalog, exercise.exerciseId]);
+
+  return (
+    <Surface testID={`exercise-${exercise.id}`}>
+      <Stack gap={12}>
+        <Row gap={8}>
+          <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
+            {exercise.name}
+          </Text>
+          {bodyPart ? <Tag label={bodyPart} /> : null}
+          {props.readOnly ? null : (
+            <IconButton
+              icon="trash"
+              label={`${exercise.name} entfernen`}
+              hint="Übung entfernen"
+              variant="plain"
+              size={36}
+              color="muted"
+              onPress={props.onRemove}
+              testID={`exercise-remove-${exercise.id}`}
+            />
+          )}
+        </Row>
+        <ExerciseSets
+          workout={workout}
+          exercise={exercise}
+          mode={props.mode}
+          readOnly={props.readOnly}
+          lastTime={lastTime}
+          onChange={props.onChange}
+          onTicked={props.onTicked}
+          onEdit={props.onEdit}
+        />
+        {lastTime ? (
+          <Text variant="small" color="muted" testID={`exercise-last-${exercise.id}`}>
+            {lastTimeLabel(lastTime, today)}
+          </Text>
+        ) : null}
+      </Stack>
+    </Surface>
+  );
+}
+
+/**
+ * The sets of one exercise in one training as tiles with `+` (spec 0132): in the Trainingsmodus a
+ * tap ticks off or starts the Satz-Countdown, holding edits. Spec 0143: also one person's row in
+ * the Trainingsmodus of several people, each in its own training.
+ */
+export function ExerciseSets(props: {
+  workout: Workout;
+  exercise: WorkoutExercise;
+  mode: ExercisesMode;
+  readOnly: boolean;
+  lastTime: LastTime | undefined;
+  onChange: TrainingChange;
+  onTicked?: (exercise: WorkoutExercise) => void;
+  onEdit: (request: SetEditorRequest) => void;
+  /** Read before „Satz 1: …“, e.g. „Nadja“. */
+  person?: string;
+}) {
+  const { workout, exercise, lastTime } = props;
+  const workouts = useWorkouts();
+  const logType = exerciseLogType(exercise);
+  const best = useMemo(() => bestSetId(workouts, workout, exercise), [workouts, workout, exercise]);
 
   const planning = props.mode === 'plan';
   const edit = (set: WorkoutSet | undefined) =>
@@ -294,62 +360,42 @@ function ExerciseCard(props: {
 
   const fullSets = exercise.sets.length >= WORKOUT_SETS_MAX;
   return (
-    <Surface testID={`exercise-${exercise.id}`}>
-      <Stack gap={12}>
-        <Row gap={8}>
-          <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
-            {exercise.name}
-          </Text>
-          {bodyPart ? <Tag label={bodyPart} /> : null}
-          {props.readOnly ? null : (
-            <IconButton
-              icon="trash"
-              label={`${exercise.name} entfernen`}
-              hint="Übung entfernen"
-              variant="plain"
-              size={36}
-              color="muted"
-              onPress={props.onRemove}
-              testID={`exercise-remove-${exercise.id}`}
-            />
-          )}
-        </Row>
-        <Row gap={8} wrap>
-          {exercise.sets.map((set, index) => (
-            <SetTile
-              key={set.id}
-              set={set}
-              index={index}
-              logType={logType}
-              best={set.id === best}
-              countdown={countdown(set)}
-              timed={
-                logType === 'time' && (set.durationS ?? targetValuesOf(set).durationS) !== undefined
-              }
-              mode={props.mode}
-              readOnly={props.readOnly}
-              onToggle={() => toggle(set)}
-              onEdit={() => edit(set)}
-            />
-          ))}
-          {props.readOnly || fullSets ? null : (
-            <AddSetTile name={exercise.name} onPress={more} testID={`set-add-${exercise.id}`} />
-          )}
-        </Row>
-        {lastTime ? (
-          <Text variant="small" color="muted" testID={`exercise-last-${exercise.id}`}>
-            {lastTimeLabel(lastTime, today)}
-          </Text>
-        ) : null}
-      </Stack>
-    </Surface>
+    <Row gap={8} wrap style={{ flex: 1 }}>
+      {exercise.sets.map((set, index) => (
+        <SetTile
+          key={set.id}
+          set={set}
+          index={index}
+          logType={logType}
+          best={set.id === best}
+          countdown={countdown(set)}
+          timed={
+            logType === 'time' && (set.durationS ?? targetValuesOf(set).durationS) !== undefined
+          }
+          mode={props.mode}
+          readOnly={props.readOnly}
+          person={props.person}
+          onToggle={() => toggle(set)}
+          onEdit={() => edit(set)}
+        />
+      ))}
+      {props.readOnly || fullSets ? null : (
+        <AddSetTile
+          name={props.person ? `${exercise.name} von ${props.person}` : exercise.name}
+          onPress={more}
+          testID={`set-add-${exercise.id}`}
+        />
+      )}
+    </Row>
   );
 }
 
-function Tag(props: { label: string }) {
+/** A small label in a card's head: a body part, or „nur Nadja“ (spec 0143). */
+export function Tag(props: { label: string; testID?: string }) {
   const theme = useTheme();
   return (
     <View
+      testID={props.testID}
       style={{
         backgroundColor: theme.colors.surfaceSunken,
         borderRadius: theme.shape.radius.chip,
@@ -383,6 +429,8 @@ function SetTile(props: {
   timed: boolean;
   mode: ExercisesMode;
   readOnly: boolean;
+  /** Spec 0143: whose set, in the Trainingsmodus of several people. */
+  person?: string;
   onToggle: () => void;
   onEdit: () => void;
 }) {
@@ -400,7 +448,7 @@ function SetTile(props: {
         spoken: `${countdown.phase === 'countdown' ? 'beginnt in' : 'noch'} ${timerClock(countdown.remainingMs)}`,
       }
     : setTileLabel(set, props.logType);
-  const spoken = `Satz ${props.index + 1}: ${label.spoken}${props.best && !countdown ? ', Bestwert' : ''}`;
+  const spoken = `${props.person ? `${props.person}, ` : ''}Satz ${props.index + 1}: ${label.spoken}${props.best && !countdown ? ', Bestwert' : ''}`;
   const hint = !live
     ? 'Satz bearbeiten'
     : countdown

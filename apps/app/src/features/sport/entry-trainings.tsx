@@ -5,6 +5,7 @@ import {
   useSportColors,
   useSportTypes,
   useToday,
+  useWorkouts,
   useWorkoutsAtEntry,
   type WorkoutListItem,
 } from '@housekeeping/api';
@@ -12,14 +13,27 @@ import {
   entryLinkFields,
   entryPrimaryAction,
   entryTrainingAction,
+  groupPartners,
   isSportEntry,
   sportTypeOf,
   trainingAtEntryLabel,
   withTime,
   type MealPlanEntry,
 } from '@housekeeping/core';
-import { Button, Icon, List, ListRow, PersonDot, Row, Stack, Text } from '@housekeeping/ui';
+import {
+  Button,
+  Icon,
+  List,
+  ListRow,
+  PersonDot,
+  Row,
+  Stack,
+  Text,
+  useTheme,
+} from '@housekeeping/ui';
 import type { Href } from 'expo-router';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { openLink } from '@/lib/open-link';
 
@@ -95,9 +109,13 @@ export const ACTION_LABEL: Record<EntryAction, string> = {
 export function EntryTrainingList(props: {
   trainings: WorkoutListItem[];
   onOpen: (workout: WorkoutListItem) => void;
+  /** Spec 0143, REQ-010: what stands under a training, e.g. „Für mich kopieren“. */
+  actions?: (workout: WorkoutListItem) => ReactNode;
   testID: string;
 }) {
   const names = useMemberNames();
+  const workouts = useWorkouts();
+  const theme = useTheme();
   const colors = useSportColors();
   const sportTypes = useSportTypes();
   if (props.trainings.length === 0) {
@@ -109,13 +127,19 @@ export function EntryTrainingList(props: {
   }
   return (
     <List testID={props.testID}>
-      {props.trainings.map((workout) => {
+      {props.trainings.flatMap((workout) => {
         const color = workout.memberId === null ? undefined : colors[workout.memberId];
         const sport = sportTypeOf(workout.sportKey, sportTypes);
-        return (
+        const actions = props.actions?.(workout);
+        const row = (
           <ListRow
             key={workout.id}
-            title={trainingAtEntryLabel(workout, names, sportTypes)}
+            title={trainingAtEntryLabel(
+              workout,
+              names,
+              sportTypes,
+              groupPartners(workout, workouts).length > 0,
+            )}
             leading={
               color ? (
                 <PersonDot color={color} testID={`entry-training-dot-${workout.id}`} />
@@ -134,6 +158,20 @@ export function EntryTrainingList(props: {
             testID={`entry-training-${workout.id}`}
           />
         );
+        return actions
+          ? [
+              row,
+              <View
+                key={`${workout.id}-actions`}
+                style={{
+                  paddingHorizontal: theme.shape.list === 'hairline' ? 0 : 14,
+                  paddingBottom: 10,
+                }}
+              >
+                {actions}
+              </View>,
+            ]
+          : [row];
       })}
     </List>
   );

@@ -20,6 +20,7 @@ import {
   FORMER_MEMBER,
   isSportKey,
   isTrackSport,
+  otherMembers,
   trackFormErrors,
   trackFormOf,
   trackFromForm,
@@ -182,6 +183,8 @@ function WorkoutSheet(props: {
         ? { date: props.request.date, link: props.request.link }
         : undefined,
   });
+  // Spec 0143, REQ-004: „Auch für Nadja“ only when a new training is planned.
+  const [alsoFor, setAlsoFor] = useState<readonly string[]>([]);
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<string | undefined>();
   // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
@@ -220,6 +223,7 @@ function WorkoutSheet(props: {
           // Spec 0142, Entscheidung 10: the Termin chosen on that day, or none.
           link: planChoice.link,
           exercises: choice.resolve(source)?.exercises,
+          alsoFor: alsoFor.filter((id) => id !== memberId),
         });
         props.onClose();
         router.push(`/sport/trainings/${plan.id}` as Href);
@@ -438,6 +442,31 @@ function WorkoutSheet(props: {
                 />
               ))}
             </Row>
+            {newPlan ? (
+              <Row wrap gap={8}>
+                {otherMembers(
+                  members.map((member) => member.id),
+                  memberId,
+                ).map((id) => {
+                  const member = members.find((candidate) => candidate.id === id);
+                  const chosen = alsoFor.includes(id);
+                  return (
+                    <Chip
+                      key={id}
+                      label={`Auch für ${member?.name ?? ''}`}
+                      icon={chosen ? 'check' : 'plus'}
+                      selected={chosen}
+                      onPress={() =>
+                        setAlsoFor((before) =>
+                          chosen ? before.filter((other) => other !== id) : [...before, id],
+                        )
+                      }
+                      testID={`workout-also-for-${id}`}
+                    />
+                  );
+                })}
+              </Row>
+            ) : null}
           </Stack>
         ) : null}
 

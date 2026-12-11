@@ -1,5 +1,6 @@
 import {
   finishTrainingAndPlan,
+  useCurrentMemberId,
   useActivitySeries,
   useActivitySeriesExceptions,
   useEquipment,
@@ -7,6 +8,7 @@ import {
   useSportTypes,
   useToday,
   useWorkouts,
+  type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   adjustSuggestion,
@@ -15,6 +17,8 @@ import {
   durationMinutesError,
   elapsedS,
   exerciseLogType,
+  finishTogetherByDefault,
+  genitive,
   formatDuration,
   trackFormErrors,
   trackFormOf,
@@ -63,6 +67,7 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { firstName, useMemberNames } from './sport-labels';
 import { TrackFields } from './track-fields';
 import { PlanChoice, usePlanChoice, type PlanChoiceState } from './plan-choice';
 
@@ -98,10 +103,24 @@ export function TrainingFinish(props: {
   workout: Workout;
   /** Proposed minutes: the time since the start, or up to the last set (REQ-011). */
   minutes: number | undefined;
+  /** Spec 0143, REQ-009: the other running trainings of the group. */
+  partners?: readonly WorkoutListItem[];
   onBack: () => void;
   onSaved: () => void;
 }) {
   const { workout } = props;
+  const partners = props.partners ?? [];
+  const me = useCurrentMemberId();
+  const names = useMemberNames();
+  // Entscheidung 11: on when I captured for her last; computed once when „Fertig“ opens.
+  const [ending, setEnding] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      partners.map((partner) => [
+        partner.id,
+        finishTogetherByDefault(partner, me, partner.sync === 'pending'),
+      ]),
+    ),
+  );
   const sportTypes = useSportTypes();
   const workouts = useWorkouts();
   const catalog = useExercises();
@@ -158,6 +177,7 @@ export function TrainingFinish(props: {
         durationS,
         note: text,
         ...(values ? { track: values.track } : {}),
+        partners: partners.filter((partner) => ending[partner.id]).map((partner) => partner.id),
         ...(offerPlan && planning
           ? {
               next: {
@@ -408,6 +428,22 @@ export function TrainingFinish(props: {
         maxLength={WORKOUT_NOTE_MAX}
         testID="training-finish-note"
       />
+      {/* Spec 0143, REQ-009: the others of the group end too, if wanted (Entscheidung 11). */}
+      {partners.map((partner) => {
+        const name = firstName(names[partner.memberId ?? ''] ?? '');
+        return (
+          <SwitchRow
+            key={partner.id}
+            label={`${genitive(name)} Training auch beenden`}
+            description={
+              ending[partner.id] ? 'Mit der Zeit bis zum letzten Satz' : `${name} beendet es selbst`
+            }
+            value={ending[partner.id] === true}
+            onValueChange={(on) => setEnding((before) => ({ ...before, [partner.id]: on }))}
+            testID={`training-finish-partner-${partner.id}`}
+          />
+        );
+      })}
     </Stack>
   );
 }

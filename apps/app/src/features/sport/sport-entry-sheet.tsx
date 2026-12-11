@@ -34,6 +34,7 @@ import {
   type EntryTraining,
 } from './entry-trainings';
 import { entryParams, homeCalendarUrl } from './sport-links';
+import { TogetherActions } from './together';
 import { useStartPlanned, useTrainingStart } from './training-start';
 import { useWorkoutSheet } from './workout-sheet';
 
@@ -182,6 +183,12 @@ export function SportEntrySheet(props: {
             <EntryTrainingList
               trainings={training.trainings}
               onOpen={(workout) => router.push(trainingPageHref(workout, me))}
+              // Spec 0143, REQ-010: under every training of another person.
+              actions={(workout) =>
+                workout.memberId !== null && workout.memberId !== me ? (
+                  <TogetherActions workout={workout} testID={`sport-entry-${workout.id}`} />
+                ) : undefined
+              }
               testID="sport-entry-trainings"
             />
             {training.another !== 'none' ? (

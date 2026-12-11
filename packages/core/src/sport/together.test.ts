@@ -11,8 +11,12 @@ import {
   groupPartners,
   joinGroup,
   otherMembers,
+  activePartnerRests,
+  parsePartnerRests,
   partnerFinishDurationS,
   restLines,
+  startPartnerRest,
+  togetherCandidates,
   sameStructure,
 } from './together';
 
@@ -242,6 +246,17 @@ describe('groups (REQ-006)', () => {
     expect(same).toBe(grouped);
   });
 
+  it('REQ-006: „Gemeinsam trainieren“ offers who is not yet there, never at a finished one', () => {
+    const members = [ENRICO, NADJA, uuid(60)];
+    const mine = training(53, ENRICO, { status: 'running', groupId: uuid(73) });
+    const hers = training(54, NADJA, { status: 'running', groupId: uuid(73) });
+    expect(togetherCandidates(mine, [mine, hers], members)).toEqual([uuid(60)]);
+    expect(togetherCandidates(mine, [mine], members)).toEqual([NADJA, uuid(60)]);
+    expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members)).toEqual([]);
+    expect(togetherCandidates({ ...mine, memberId: null }, [mine], members)).toEqual([]);
+    expect(togetherCandidates(mine, [mine], [ENRICO])).toEqual([]);
+  });
+
   it('REQ-006: the partners are the other trainings of the group', () => {
     const mine = training(50, ENRICO, { groupId: uuid(70) });
     const hers = training(51, NADJA, { groupId: uuid(70) });
@@ -397,8 +412,43 @@ describe('Pause je Person (REQ-008)', () => {
 
   it('AC-027: one resting of two says who is next', () => {
     expect(restLines([{ memberId: NADJA, name: 'Nadja', remainingMs: 48_000 }], people)).toEqual([
-      'Pause Nadja 0:48 – dann ist Enrico dran',
+      { memberId: NADJA, text: 'Pause Nadja 0:48 – dann ist Enrico dran' },
     ]);
+  });
+
+  it('AC-029: her rest starts beside mine, replaces her earlier one, ended ones go', () => {
+    const now = 1_000_000;
+    let rests = startPartnerRest([], { memberId: NADJA, workoutId: HOME }, 90, now);
+    expect(rests).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: now + 90_000 }]);
+    rests = startPartnerRest(rests, { memberId: NADJA, workoutId: HOME }, 60, now + 10_000);
+    expect(rests).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: now + 70_000 }]);
+    const other = uuid(9);
+    rests = startPartnerRest(rests, { memberId: other, workoutId: HOME }, 30, now + 80_000);
+    expect(rests.map((rest) => rest.memberId)).toEqual([other]);
+    expect(activePartnerRests(rests, now + 110_000)).toEqual([]);
+    expect(activePartnerRests(rests, now + 100_000)).toHaveLength(1);
+  });
+
+  it('Entscheidung 10: at most 8 rests on the device, the newest kept', () => {
+    let rests: ReturnType<typeof parsePartnerRests> = [];
+    for (let n = 0; n < 10; n += 1) {
+      rests = startPartnerRest(rests, { memberId: uuid(100 + n), workoutId: HOME }, 600, n);
+    }
+    expect(rests).toHaveLength(8);
+    expect(rests[7]?.memberId).toBe(uuid(109));
+  });
+
+  it('stored rests are untrusted: anything malformed is dropped', () => {
+    expect(parsePartnerRests(undefined)).toEqual([]);
+    expect(parsePartnerRests('x')).toEqual([]);
+    expect(
+      parsePartnerRests([
+        { memberId: NADJA, workoutId: HOME, endsAt: 5 },
+        { memberId: 3, workoutId: HOME, endsAt: 5 },
+        { memberId: NADJA, workoutId: HOME, endsAt: Number.NaN },
+        null,
+      ]),
+    ).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: 5 }]);
   });
 
   it('AC-028: both resting, the shorter first, without „dann ist“', () => {
@@ -410,10 +460,13 @@ describe('Pause je Person (REQ-008)', () => {
         ],
         people,
       ),
-    ).toEqual(['Pause Nadja 0:48', 'Pause Enrico 1:10']);
+    ).toEqual([
+      { memberId: NADJA, text: 'Pause Nadja 0:48' },
+      { memberId: ENRICO, text: 'Pause Enrico 1:10' },
+    ]);
     expect(
       restLines([{ memberId: ENRICO, name: 'Enrico', remainingMs: 5_000 }], people.slice(0, 1)),
-    ).toEqual(['Pause Enrico 0:05']);
+    ).toEqual([{ memberId: ENRICO, text: 'Pause Enrico 0:05' }]);
   });
 });
 

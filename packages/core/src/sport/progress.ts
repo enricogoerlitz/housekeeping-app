@@ -178,7 +178,7 @@ export function duelRows(
 }
 
 /** „Nadjas“, „Klaus’“. */
-function genitive(name: string): string {
+export function genitive(name: string): string {
   return /[sßxz]$/i.test(name) ? `${name}’` : `${name}s`;
 }
 

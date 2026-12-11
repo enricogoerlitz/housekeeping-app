@@ -45,6 +45,7 @@ import { WorkoutCalendar } from './workout-calendar';
 import { useTrainingChange } from './training-change';
 import { TemplateNameSheet } from './template-name-sheet';
 import { templateHref } from './template-screen';
+import { GroupLinks, TogetherActions } from './together';
 import { TrackView } from './track-view';
 import { trainingHref, useStartPlanned } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
@@ -226,6 +227,9 @@ export function WorkoutScreen() {
             {`Zuletzt geändert von ${editor}`}
           </Text>
         ) : null}
+        {/* Spec 0143, REQ-010: who trains with it; REQ-003, REQ-006: copy it, train together. */}
+        <GroupLinks workout={workout} />
+        <TogetherActions workout={workout} testID="workout-page" />
         {/* Spec 0139, REQ-009: distance, time, Pace and Teilstrecken of a Strecken-Sportart. */}
         {/* Spec 0140: a planned run has no Strecke yet; it comes with „Fertig“. */}
         {!planned && usesTrack(workout, sportTypes) ? (

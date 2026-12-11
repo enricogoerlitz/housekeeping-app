@@ -152,6 +152,20 @@ export function joinGroup(a: Workout, b: Workout, groupId: string): [Workout, Wo
   return [join(a), join(b)];
 }
 
+/**
+ * REQ-006: who „Gemeinsam trainieren“ offers at a running or planned training: the members without
+ * a training in its group yet. None at a finished one or a former member's.
+ */
+export function togetherCandidates(
+  workout: Workout,
+  workouts: readonly Workout[],
+  memberIds: readonly Id[],
+): Id[] {
+  if (workout.status === 'done' || workout.memberId === null) return [];
+  const there = new Set([workout.memberId, ...groupPartners(workout, workouts).map((w) => w.memberId)]);
+  return memberIds.filter((id) => !there.has(id));
+}
+
 /** AC-016: „Auch für …“ offers every member but the chosen person. */
 export function otherMembers(memberIds: readonly Id[], chosen: Id): Id[] {
   return memberIds.filter((id) => id !== chosen);
@@ -285,16 +299,58 @@ export interface PersonRest {
 export function restLines(
   rests: readonly PersonRest[],
   people: readonly { memberId: Id; name: string }[],
-): string[] {
+): { memberId: Id; text: string }[] {
   const sorted = [...rests].sort((a, b) => a.remainingMs - b.remainingMs);
   const next =
     sorted.length === 1 && people.length === 2
       ? people.find((person) => person.memberId !== sorted[0]!.memberId)
       : undefined;
-  return sorted.map(
-    (rest) =>
-      `Pause ${rest.name} ${timerClock(rest.remainingMs)}${next ? ` – dann ist ${next.name} dran` : ''}`,
-  );
+  return sorted.map((rest) => ({
+    memberId: rest.memberId,
+    text: `Pause ${rest.name} ${timerClock(rest.remainingMs)}${next ? ` – dann ist ${next.name} dran` : ''}`,
+  }));
+}
+
+/** The rest of another person on this device (Entscheidung 10): when it ends, in ms. */
+export interface PartnerRest {
+  memberId: Id;
+  workoutId: Id;
+  endsAt: number;
+}
+
+/** Entscheidung 10: how many rests of others a device keeps. */
+export const PARTNER_RESTS_MAX = 8;
+
+/** The rests still running at `now`. */
+export function activePartnerRests(rests: readonly PartnerRest[], now: number): PartnerRest[] {
+  return rests.filter((rest) => rest.endsAt > now);
+}
+
+/** AC-029: her rest of `restS` from `now`, in place of an earlier one of hers; ended ones go. */
+export function startPartnerRest(
+  rests: readonly PartnerRest[],
+  source: { memberId: Id; workoutId: Id },
+  restS: number,
+  now: number,
+): PartnerRest[] {
+  const kept = activePartnerRests(rests, now).filter((rest) => rest.memberId !== source.memberId);
+  return [...kept, { ...source, endsAt: now + restS * 1000 }].slice(-PARTNER_RESTS_MAX);
+}
+
+/** Stored rests are untrusted (device settings): anything malformed is dropped. */
+export function parsePartnerRests(value: unknown): PartnerRest[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (item): item is PartnerRest =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as PartnerRest).memberId === 'string' &&
+        typeof (item as PartnerRest).workoutId === 'string' &&
+        Number.isFinite((item as PartnerRest).endsAt),
+    )
+    .map(({ memberId, workoutId, endsAt }) => ({ memberId, workoutId, endsAt }))
+    .slice(-PARTNER_RESTS_MAX);
 }
 
 // --- Ending together (REQ-009) ------------------------------------------------------------------
