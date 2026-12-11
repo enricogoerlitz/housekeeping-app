@@ -52,7 +52,6 @@ import {
   Unfold,
 } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -428,34 +427,28 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
             </>
           ) : (
             <>
-              <Row gap={12} align="flex-start">
-                <View style={{ flex: 1 }}>
-                  <TextField
-                    label={kind === 'frequency' ? 'Trainings' : 'Menge'}
-                    placeholder={kind === 'frequency' ? 'z. B. 3' : 'z. B. 100'}
-                    value={target}
-                    onChangeText={changed((value: string) =>
-                      setTarget(value.replace(/[^\d.,]/g, '')),
-                    )}
-                    keyboardType={kind === 'frequency' ? 'number-pad' : 'decimal-pad'}
-                    maxLength={7}
-                    error={target === '' ? undefined : targetCheck.error}
-                    testID="goal-target"
+              <TextField
+                label={kind === 'frequency' ? 'Trainings' : 'Menge'}
+                placeholder={kind === 'frequency' ? 'z. B. 3' : 'z. B. 100'}
+                value={target}
+                onChangeText={changed((value: string) => setTarget(value.replace(/[^\d.,]/g, '')))}
+                keyboardType={kind === 'frequency' ? 'number-pad' : 'decimal-pad'}
+                maxLength={7}
+                error={target === '' ? undefined : targetCheck.error}
+                testID="goal-target"
+              />
+              {kind === 'amount' ? (
+                <Stack gap={8}>
+                  <GroupLabel>Einheit</GroupLabel>
+                  <ChoiceChips
+                    label="Einheit"
+                    options={AMOUNT_METRICS}
+                    value={amountMetric}
+                    onChange={changed(setAmountMetric)}
+                    testID="goal-metric"
                   />
-                </View>
-                {kind === 'amount' ? (
-                  <Stack gap={8}>
-                    <GroupLabel>Einheit</GroupLabel>
-                    <ChoiceChips
-                      label="Einheit"
-                      options={AMOUNT_METRICS}
-                      value={amountMetric}
-                      onChange={changed(setAmountMetric)}
-                      testID="goal-metric"
-                    />
-                  </Stack>
-                ) : null}
-              </Row>
+                </Stack>
+              ) : null}
               {kind === 'amount' && amountMetric === 'km' ? (
                 <Text variant="small" color="muted" testID="goal-km-hint">
                   {KM_HINT}

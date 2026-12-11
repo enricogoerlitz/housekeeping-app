@@ -184,6 +184,7 @@ export function TodayGoals(props: { people: SportPeople }) {
     <Button
       label="Alle Ziele"
       variant="link"
+      size="sm"
       onPress={() => router.push('/sport/ziele' as Href)}
       testID="sport-today-goals-all"
     />
