@@ -643,3 +643,15 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
 - Offline ist die Liste vollständig lesbar; Anlegen, Bearbeiten und Löschen sind deaktiviert.
 - Cache-Form unverändert: die Tabelle ist neu, ihre Zeilen tragen eine `id`, und ältere Geräte legen ganze Zeilen
   ab. Daher kein neuer `CACHE_VERSION`.
+
+## Nachtrag Spec 0146 — Angepinnte Prompts
+
+- `saved_prompt_pins` ist eine Tabelle je Mitglied (`COMPOSITE_TABLES`, Kennung `prompt_id:member_id`) mit
+  Löschspur; geschrieben nur über `set_saved_prompt_pin` (`RPC_ONLY`, `security invoker`, die RLS entscheidet).
+  Die RLS lässt jede Person nur ihre eigenen Zeilen lesen, einfügen und löschen; `sync_pull` liefert also nur die
+  eigenen Pins. Im Gerät `SavedPrompt.pins` (Mitglied → `created_at`).
+- Löschen eines Prompts nimmt seine Pins mit (`on delete cascade`, `CASCADE_CHILDREN`): der Diff sendet nur den
+  Prompt. Die Löschspur eines Pins ist für den ganzen Haushalt lesbar, enthält aber nur die beiden Kennungen.
+- `sync_pull` wurde nicht neu geschrieben: die Migration hängt die Tabelle an die gerade gültige Fassung an
+  (Spec 0146, Entscheidung 8), damit parallele Zweige ihre Tabellen behalten.
+- Offline: lesbar; „Anpinnen“ ist deaktiviert. Cache-Form: neue Tabelle, kein neuer `CACHE_VERSION`.

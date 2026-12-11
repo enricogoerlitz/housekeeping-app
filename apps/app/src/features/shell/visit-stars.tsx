@@ -8,13 +8,13 @@ import {
   type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
-import { Button, IconButton, Row, Stack, Stars, Text, toast } from '@housekeeping/ui';
+import { Button, Row, Stack, Stars, Text } from '@housekeeping/ui';
 import { useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 
-import { undoAction, useOnlineOnly } from './offline';
+import { useOnlineOnly } from './offline';
 
 // A module of its own (spec 0125, Umsetzung): "Besuche" in `visits.tsx` and the windows of the
 // calendar (`EntrySheet`, `SeriesOccurrenceSheet`) both show these stars, and `visits.tsx` opens
@@ -31,7 +31,7 @@ export function VisitStars(props: {
   today: ISODate;
   testID: string;
   style?: StyleProp<ViewStyle>;
-  onRated?: (stars: number | null) => void;
+  onRated?: (stars: number) => void;
   /**
    * The comment typed and not yet saved, undefined once saved or put away: the window saves it
    * when it closes (spec 0119, REQ-003).
@@ -50,19 +50,10 @@ export function VisitStars(props: {
   );
   if (rows.length === 0) return null;
   const day = formatLongDate(entry.date ?? props.today);
-  const rate = (stars: number | null) => {
+  // Spec 0146, REQ-001: the stars change, a set rating is never taken back here (no ×).
+  const rate = (stars: number) => {
     rateVisit(entry, stars);
     props.onRated?.(stars);
-  };
-  // Spec 0119, REQ-004: × takes the stars and the comment at once; "Rückgängig" brings both back.
-  const clear = () => {
-    const undo = rateVisit(entry, null);
-    toast.show({
-      message: 'Bewertung gelöscht',
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
-    props.onRated?.(null);
   };
   const putAway = () => {
     setCommenting(false);
@@ -90,18 +81,6 @@ export function VisitStars(props: {
               size={row.editable ? 24 : 16}
               testID={row.editable ? `${testID}-stars` : `${testID}-member-${row.memberId}`}
             />
-            {row.editable && row.stars !== undefined ? (
-              <IconButton
-                icon="x"
-                label={`Bewertung vom ${day} löschen`}
-                size={32}
-                touchFrame
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={clear}
-                testID={`${testID}-clear`}
-              />
-            ) : null}
             {row.editable && row.stars !== undefined && !commenting ? (
               <Button
                 label="Kommentar"

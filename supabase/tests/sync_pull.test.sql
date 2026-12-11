@@ -85,8 +85,9 @@ select is(
         'collection_recipes', 'feedback', 'feedback_votes', 'item_comments', 'meal_plan_entries',
         'notification_settings', 'packing_bag_items', 'packing_bags', 'packing_items', 'packing_list_bags',
         'recipe_favorites', 'recipe_ratings', 'recipes', 'recurring_items', 'restaurant_favorites',
-        'restaurant_ratings', 'restaurants', 'saved_prompts', 'selection_items', 'shopping_contributions',
-        'shopping_items', 'shopping_runs', 'stores', 'trip_members', 'trip_ratings', 'trips', 'visit_ratings'],
+        'restaurant_ratings', 'restaurants', 'saved_prompt_pins', 'saved_prompts', 'selection_items',
+        'shopping_contributions', 'shopping_items', 'shopping_runs', 'stores', 'trip_members', 'trip_ratings',
+        'trips', 'visit_ratings'],
   'T6 sync_pull: every synced household table is answered');
 select ok(
   (select not (r -> 'households' -> tests.fx('home_a')::text -> 'rows' ? 'shopping_lists')

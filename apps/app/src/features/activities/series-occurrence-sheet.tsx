@@ -261,8 +261,7 @@ export function SeriesOccurrenceSheet(props: {
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
   // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
   // entry keeps its stars changeable (spec 0120, REQ-003).
-  const rated = (stars: number | null) => {
-    if (stars === null) return;
+  const rated = (stars: number) => {
     props.onClose();
     toast.show({ message: visitRatedMessage(stars, targetName ?? name) });
   };

@@ -1586,6 +1586,16 @@ einer eigenen Nachricht legt einen aus ihrem Text an.
 - **Abgrenzung:** Der Reiter _Prompt_ von „Mit KI ausfüllen“ ist ein einmaliger Wunsch, nichts
   Gespeichertes.
 
+### Angepinnter Prompt
+
+Ein gespeicherter Prompt, den ein Mitglied über ⋯ „Anpinnen“ für sich oben in der Prompt-Liste hält
+(Spec 0146): in jedem Filter vor den anderen, der zuletzt angepinnte zuerst, mit Pin-Zeichen. Nur für
+die Person, die ihn angepinnt hat; „Nicht mehr anpinnen“ nimmt ihn zurück.
+
+- **Im Code:** `SavedPrompt.pins`, `saved_prompt_pins`, `set_saved_prompt_pin`, `toggleSavedPromptPin`,
+  `isSavedPromptPinned`
+- **Nicht verwenden:** Favorit, Lesezeichen, oben halten
+
 ### Änderungsansicht
 
 Was ein Vorschlag (Websuche oder KI-Entwurf) an einem vorhandenen Eintrag ändern würde: neue,

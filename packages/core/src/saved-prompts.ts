@@ -1,3 +1,4 @@
+import { compareTimestamps } from './sync-delta';
 import type { Id, SavedPrompt } from './types';
 
 // Spec 0101: prompts of the AI Agent saved under a title, for the whole household.
@@ -55,16 +56,35 @@ export function savedPromptPreview(prompt: string): string {
   return [...prompt.replace(/\s+/g, ' ').trim()].slice(0, PREVIEW_MAX).join('');
 }
 
-/** AC-002: the prompts of a filter chip ('all', 'mine' or a member's id), by title. */
+/** Spec 0146: whether `member` pinned the prompt (pins are per person). */
+export function isSavedPromptPinned(prompt: SavedPrompt, member: Id): boolean {
+  return prompt.pins?.[member] !== undefined;
+}
+
+/**
+ * AC-002: the prompts of a filter chip ('all', 'mine' or a member's id), by title. Spec 0146,
+ * AC-009–AC-011: the ones `me` pinned come first, the latest pin first.
+ */
 export function filterSavedPrompts(
   prompts: readonly SavedPrompt[],
   filter: string,
   me: Id,
 ): SavedPrompt[] {
   const authorId = filter === 'mine' ? me : filter;
+  const byTitle = (a: SavedPrompt, b: SavedPrompt) =>
+    a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
   return prompts
     .filter((prompt) => filter === 'all' || prompt.authorId === authorId)
-    .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' }));
+    .sort((a, b) => {
+      const pinnedA = a.pins?.[me];
+      const pinnedB = b.pins?.[me];
+      if (pinnedA !== undefined && pinnedB !== undefined) {
+        return compareTimestamps(pinnedB, pinnedA) || byTitle(a, b);
+      }
+      if (pinnedA !== undefined) return -1;
+      if (pinnedB !== undefined) return 1;
+      return byTitle(a, b);
+    });
 }
 
 export interface SavedPromptFilter {
