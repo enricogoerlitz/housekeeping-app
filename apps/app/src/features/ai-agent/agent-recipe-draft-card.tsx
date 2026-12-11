@@ -17,7 +17,7 @@ import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useDraftPhoto } from './agent-draft-photo';
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 import {
   IMAGE_FAILED,
   IMAGE_GENERATING,

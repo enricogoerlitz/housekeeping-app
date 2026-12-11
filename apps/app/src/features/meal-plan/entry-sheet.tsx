@@ -96,7 +96,7 @@ import {
 } from '@/features/shell/change-proposal';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { VisitStars } from '@/features/shell/visits';
+import { VisitStars } from '@/features/shell/visit-stars';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
 

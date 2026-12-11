@@ -36,7 +36,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 import { AgentChangeDialog } from './agent-change-dialog';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the

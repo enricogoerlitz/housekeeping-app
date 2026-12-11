@@ -74,7 +74,7 @@ import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { VisitStars } from '@/features/shell/visits';
+import { VisitStars } from '@/features/shell/visit-stars';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
