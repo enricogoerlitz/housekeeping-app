@@ -48,8 +48,13 @@ export function StackCardRoom(props: { route: { name: string }; children: ReactN
   const segments = useSegments() as string[];
   const bottom = useBottomInset();
   const keyboard = useKeyboard();
+  // Only under a page of a stack ("Einkaufen", "Kochen"): the agent as a tab of its own slides in
+  // over the whole tab, whose bar already leaves with it (spec 0088, AC-005); a second copy here
+  // stood above that one and shrank the page by its height (spec 0069, AC-002).
   const under =
-    !coversTabBar(props.route.name) && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '');
+    !coversTabBar(props.route.name) &&
+    FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '') &&
+    segments[segments.length - 2] !== '(tabs)';
   // One tree whatever `under` is: the page must not mount anew.
   return (
     <View style={{ flex: 1 }}>

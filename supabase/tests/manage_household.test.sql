@@ -324,6 +324,8 @@ values (tests.fx('wg'), tests.fx('recipe'), tests.fx('enrico'), 'Mit mehr Käse'
 insert into public.trip_ratings (household_id, trip_id, member_id, stars) values (tests.fx('wg'), tests.fx('trip'), tests.fx('enrico'), 5);
 insert into public.saved_prompts (household_id, author_id, title, prompt)
 values (tests.fx('wg'), tests.fx('enrico'), 'Resteessen', 'Was kochen wir aus den Resten?');
+insert into public.saved_prompt_pins (household_id, prompt_id, member_id)
+select household_id, id, tests.fx('enrico') from public.saved_prompts where household_id = tests.fx('wg');
 insert into public.shopping_contributions (household_id, item_id) values (tests.fx('wg'), tests.fx('item'));
 -- Spec 0111.
 insert into public.workouts (household_id, member_id, sport_key, date, duration_s, edited_at)

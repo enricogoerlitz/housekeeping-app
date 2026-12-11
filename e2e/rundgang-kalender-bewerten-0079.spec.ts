@@ -19,7 +19,8 @@ import { seedIds } from './seed-ids';
 
 // Spec 0079, REQ-007 (Nachtrag 04.12.2026): the stars of a visit in the calendar. The line shows
 // them, the entry window sets, changes and deletes the own ones with the stars of "Besuche", a
-// Termin of a series is rated in its window. Everything happens in a household of its own.
+// Termin of a series is rated in its window. Everything happens in a household of its own. Spec
+// 0146: the own stars are no longer deleted (no ×).
 
 const SYNC = { timeout: 30_000 };
 
@@ -127,11 +128,10 @@ test('AC-012 to AC-015: the stars of "Wie war\'s?" at the entry in the calendar,
     await page.context().setOffline(false);
     await expect(tid(page, 'entry-visit-stars')).not.toHaveAttribute('aria-disabled', 'true', SYNC);
 
-    // REQ-007: the own stars are deleted there too; the line has none any more.
-    await tid(page, 'entry-visit-clear').click();
+    // Spec 0146, REQ-001: no × beside the own stars; the rating stays.
     await expect(tid(page, 'entry-visit-clear')).toHaveCount(0);
     await tid(page, 'entry-done').click();
-    await expect(tid(page, `entry-stars-${visit}`)).toHaveCount(0);
+    await expect(tid(page, `entry-stars-${visit}`)).toHaveText('3,0');
 
     // AC-014: a visit still ahead cannot be rated.
     await page.goto(`/kalender?tag=${day(1)}`);

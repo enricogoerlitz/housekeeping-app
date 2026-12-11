@@ -18,6 +18,7 @@ import {
   normalizeWebsite,
   type Activity,
   type ActivityIcon,
+  type DraftCreate,
   type GeoPoint,
   type Id,
   type PlaceValues,
@@ -37,6 +38,12 @@ import {
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import type { TextInput } from 'react-native';
 
+import { DraftProblems } from '@/features/ai-agent/draft-problems';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -467,14 +474,30 @@ export function ActivityFormSheet(props: {
   webSearch?: string;
   /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
   taken?: WebTake;
+  /** Spec 0127, REQ-005: an agent's draft, "Vorschlag prüfen": name, address and description. */
+  seed?: { create: DraftCreate; problems: readonly string[] };
   onClose: () => void;
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
   onOpenExisting: (activityId: Id) => void;
+  /**
+   * Spec 0128, REQ-003: a change of the AI Agent; `activity` is the stored one with its values put
+   * in, saved as an edit.
+   */
+  proposal?: ChangeProposal;
 }) {
   const online = useOnlineOnly();
   const form = useActivityForm(props.activity, props.webSearch);
   const editing = props.activity;
+  // Spec 0127, AC-021: the draft's values once, as "Neu" of "Hinzufügen" does (spec 0123).
+  const [prefilled, setPrefilled] = useState(false);
+  const draft = props.seed?.create;
+  if (draft && !prefilled) {
+    setPrefilled(true);
+    form.setName(draft.name);
+    if (draft.address) form.setAddress(draft.address);
+    if (draft.description) form.setDescription(draft.description);
+  }
 
   const save = async () => {
     if (online.disabled) return;
@@ -526,6 +549,7 @@ export function ActivityFormSheet(props: {
     // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
     // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
     toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
+    props.proposal?.onSaved();
     props.onSaved?.(id);
     savePhotoChoice(id, values.photo);
   };
@@ -545,8 +569,15 @@ export function ActivityFormSheet(props: {
   return (
     <Sheet
       visible
-      onClose={() => discardFirst(form.dirty, props.onClose)}
-      title={editing ? 'Aktivität bearbeiten' : 'Aktivität anlegen'}
+      // Spec 0127: an agent's draft closes without asking; the card keeps it.
+      onClose={() => (props.seed ? props.onClose() : discardFirst(form.dirty, props.onClose))}
+      title={
+        props.proposal || props.seed
+          ? PROPOSAL_TITLE
+          : editing
+            ? 'Aktivität bearbeiten'
+            : 'Aktivität anlegen'
+      }
       testID="activity-sheet"
       size="m"
       actions={{
@@ -563,6 +594,12 @@ export function ActivityFormSheet(props: {
       }}
     >
       <Stack gap={16}>
+        {props.seed ? (
+          <DraftProblems lines={props.seed.problems} testID="activity-draft-problems" />
+        ) : null}
+        {props.proposal ? (
+          <ChangeProposalNotice proposal={props.proposal} testID="activity-proposal" />
+        ) : null}
         {online.hint ? (
           <Text variant="small" color="warn">
             {online.hint}
@@ -574,7 +611,12 @@ export function ActivityFormSheet(props: {
           form={form}
           // Only a new one starts typing; an existing one opens calm, without the keyboard coming
           // up while the window slides in (Nachklick 27.11., Ruckeln).
-          autoFocus={!editing && props.webSearch === undefined && props.taken === undefined}
+          autoFocus={
+            !editing &&
+            props.webSearch === undefined &&
+            props.taken === undefined &&
+            props.seed === undefined
+          }
           {...(editing ? {} : { nameAction: web.nameButton, onNameSearch: web.searchName })}
           onOpenExisting={(existing) => {
             props.onClose();

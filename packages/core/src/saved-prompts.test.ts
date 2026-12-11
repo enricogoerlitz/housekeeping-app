@@ -4,6 +4,7 @@ import {
   cleanSavedPromptDraft,
   filterSavedPrompts,
   insertSavedPrompt,
+  isSavedPromptPinned,
   savedPromptErrors,
   savedPromptFilters,
   savedPromptPreview,
@@ -34,6 +35,50 @@ describe('saved prompts (spec 0101)', () => {
       'Alter Prompt',
       'Einkauf sortieren',
       'Wochenplan vegetarisch',
+    ]);
+  });
+
+  it('AC-009: pinned prompts come first, the latest pin first, the rest by title (spec 0146)', () => {
+    const alpha = prompt('a', 'P0146 Alpha', 'enrico');
+    const beta = {
+      ...prompt('b', 'P0146 Beta', 'nadja'),
+      pins: { enrico: '2026-12-11T10:05:00Z' },
+    };
+    const gamma = {
+      ...prompt('g', 'P0146 Gamma', 'enrico'),
+      pins: { enrico: '2026-12-11T10:00:00Z' },
+    };
+    expect(filterSavedPrompts([gamma, alpha, beta], 'all', 'enrico').map((p) => p.title)).toEqual([
+      'P0146 Beta',
+      'P0146 Gamma',
+      'P0146 Alpha',
+    ]);
+  });
+
+  it("AC-010: another member's pin does not move the prompt in my list (spec 0146)", () => {
+    const alpha = prompt('a', 'P0146 Alpha', 'enrico');
+    const gamma = {
+      ...prompt('g', 'P0146 Gamma', 'enrico'),
+      pins: { nadja: '2026-12-11T10:00:00Z' },
+    };
+    expect(filterSavedPrompts([gamma, alpha], 'all', 'enrico').map((p) => p.title)).toEqual([
+      'P0146 Alpha',
+      'P0146 Gamma',
+    ]);
+    expect(isSavedPromptPinned(gamma, 'enrico')).toBe(false);
+    expect(isSavedPromptPinned(gamma, 'nadja')).toBe(true);
+  });
+
+  it('AC-011: a pinned prompt stays on top under "Meine" and a member\'s chip (spec 0146)', () => {
+    const mine = { ...prompt('z', 'Zuletzt', 'enrico'), pins: { enrico: '2026-12-11T10:00:00Z' } };
+    const theirs = { ...prompt('y', 'Yoga', 'nadja'), pins: { enrico: '2026-12-11T09:00:00Z' } };
+    expect(filterSavedPrompts([veggie, mine], 'mine', 'enrico').map((p) => p.title)).toEqual([
+      'Zuletzt',
+      'Wochenplan vegetarisch',
+    ]);
+    expect(filterSavedPrompts([sort, theirs], 'nadja', 'enrico').map((p) => p.title)).toEqual([
+      'Yoga',
+      'Einkauf sortieren',
     ]);
   });
 

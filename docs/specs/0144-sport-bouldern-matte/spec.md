@@ -346,7 +346,7 @@ Vorschau-Test prüfen):
   bearbeiten“, „Fertig“, Seite, Trainings, Fortschritt); iPhone-18-Pro-Max-Simulator hell und dunkel
   (Trainingsmodus, „Top“, Grad-Chip, Blatt). Testdaten „Sport0144 …“ danach gelöscht (0 Zeilen).
 - **`/security-check`:** keine Befunde; ein Hinweis: `save_workout`/`guard_workout` bauen auf der
-  Fassung von 0140 auf (Migration `20261211063758`), 0140 muss vor bzw. mit 0144 in `feat/sport`
+  Fassung von 0140 auf (Migration `20261211100810`), 0140 muss vor bzw. mit 0144 in `feat/sport`
   sein, Vorschau-DB per Reset.
 - **`spec-auditor`:** behoben – Routen verschwanden neben Übungen (Entscheidung 19), Pokal bei
   „Fertig“ erschien nie (Entscheidung 18), „Versuch“/„Top“ auch an Projekt/Nicht geschafft (jetzt nur

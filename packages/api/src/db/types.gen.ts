@@ -2202,6 +2202,53 @@ export type Database = {
           },
         ];
       };
+      saved_prompt_pins: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          member_id: string;
+          prompt_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          member_id: string;
+          prompt_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          member_id?: string;
+          prompt_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'saved_prompt_pins_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'saved_prompt_pins_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'saved_prompt_pins_prompt_fkey';
+            columns: ['household_id', 'prompt_id'];
+            isOneToOne: false;
+            referencedRelation: 'saved_prompts';
+            referencedColumns: ['household_id', 'id'];
+          },
+        ];
+      };
       saved_prompts: {
         Row: {
           author_id: string | null;
@@ -3209,6 +3256,7 @@ export type Database = {
         Returns: undefined;
       };
       set_restaurant_rating: { Args: { restaurant_id: string; stars: number }; Returns: undefined };
+      set_saved_prompt_pin: { Args: { pinned: boolean; prompt_id: string }; Returns: undefined };
       set_shopping_item_checked: {
         Args: {
           p_checked: boolean;

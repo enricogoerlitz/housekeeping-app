@@ -5,6 +5,7 @@ import {
   preparePhoto,
 } from '@housekeeping/api';
 import {
+  createPageHandover,
   draftPhotoPlan,
   IMAGE_EDIT_MAX_SIDE,
   type AiImageContext,
@@ -13,9 +14,11 @@ import {
   type PageDraftInput,
   type Recipe,
   type RecipeDraftReply,
+  type RecipeSectionDraft,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
+import type { ChangeProposal } from '@/features/shell/change-proposal';
 import { OFFLINE_EDIT_HINT } from '@/features/shell/offline';
 
 // What "Mit KI ausfüllen" (spec 0040) hands to the recipe page. A new recipe exists only here
@@ -32,6 +35,18 @@ export interface HandedOverDraft {
 
 const unsaved = new Map<Id, Recipe>();
 const drafts = new Map<Id, HandedOverDraft>();
+/** Spec 0128, decision 5: a change the AI Agent proposed, for the page's edit mode. */
+export interface HandedOverChange {
+  /** The sections the change touches, with it put in (core recipeChangeSections). */
+  sections: RecipeSectionDraft[];
+  proposal: ChangeProposal;
+}
+/**
+ * AC-030 (security check, low): only the page opened right now takes it; one no page took is gone
+ * after this, so a later normal open of the recipe never starts in the edit mode.
+ */
+const RECIPE_CHANGE_HANDOVER_MS = 10_000;
+const changes = createPageHandover<HandedOverChange>(RECIPE_CHANGE_HANDOVER_MS);
 /** The title "Gibt es das schon?" was answered for, so "Speichern" does not ask it again. */
 const askedTitles = new Map<Id, string>();
 
@@ -44,6 +59,24 @@ export function handOverNewRecipe(recipe: Recipe, input: PageDraftInput, photo?:
 /** The recipe that exists only as a draft, for its page; undefined once saved or never made. */
 export function unsavedRecipe(recipeId: Id): Recipe | undefined {
   return unsaved.get(recipeId);
+}
+
+/**
+ * Spec 0128, REQ-003: "Ändern" of an agent's recipe change. The page opens its edit mode with the
+ * sections and says above them what the agent changes; only its "Speichern" writes.
+ */
+export function handOverRecipeChange(recipeId: Id, change: HandedOverChange): void {
+  changes.put(recipeId, change);
+}
+
+/** The change waiting for this page, without taking it (the page's first render shows it). */
+export function peekRecipeChange(recipeId: Id): HandedOverChange | undefined {
+  return changes.peek(recipeId);
+}
+
+/** The change handed over for this page, once; call it from an effect, not while rendering. */
+export function takeRecipeChange(recipeId: Id): HandedOverChange | undefined {
+  return changes.take(recipeId);
 }
 
 /** Spec 0076, REQ-008: the question was asked (or had nothing to ask) for this title. */
@@ -67,6 +100,7 @@ export function forgetAllUnsavedRecipes(): void {
   askedTitles.clear();
   unsaved.clear();
   drafts.clear();
+  changes.clear();
   for (const recipeId of [...suggestions.keys()]) dismissPhotoSuggestions(recipeId);
 }
 

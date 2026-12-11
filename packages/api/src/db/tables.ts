@@ -77,6 +77,9 @@ export const COMPOSITE_TABLES = {
   visit_ratings: ['entry_id', 'member_id'],
   // Spec 0099: stars and comment of a trip, written only through set_trip_rating.
   trip_ratings: ['trip_id', 'member_id'],
+  // Spec 0146: a member's pin of a saved prompt, written only through set_saved_prompt_pin and
+  // readable only by herself (RLS).
+  saved_prompt_pins: ['prompt_id', 'member_id'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type IdTable = (typeof ID_TABLES)[number];
@@ -420,6 +423,8 @@ export const CASCADE_CHILDREN: Partial<Record<WritableTable, readonly ChildRefer
   activity_series: [{ table: 'activity_series_exceptions', column: 'series_id' }],
   // Spec 0079: an entry takes its stars along; the server brings them back with "Rückgängig".
   meal_plan_entries: [{ table: 'visit_ratings', column: 'entry_id' }],
+  // Spec 0146: a prompt takes its pins along.
+  saved_prompts: [{ table: 'saved_prompt_pins', column: 'prompt_id' }],
 };
 
 /** `on delete set null`: deleting the parent clears the reference; the diff does not send it. */

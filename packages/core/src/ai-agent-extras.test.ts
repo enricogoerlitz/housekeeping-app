@@ -202,3 +202,61 @@ describe('editing a sent message (spec 0067, preview feedback 28.11.)', () => {
     ).toBe(false);
   });
 });
+
+describe('recipe draft with an order (spec 0124)', () => {
+  const order = {
+    dish: 'Focaccia als vollwertiges Gericht',
+    components: [{ name: 'Basis', content: 'Focaccia-Teig' }],
+    variants: [],
+    constraints: ['80 % Hydration'],
+    use_recipes: ['00000000-0000-4000-8000-000000000001'],
+    photos: [],
+    links: [],
+    page_text: null,
+    page_url: null,
+    refine: null,
+    check_existing: true,
+    dish_photos: [],
+    image: null,
+  };
+
+  it('AC-009: assumptions and unverified go to the agent, the draft and its card stay as before', () => {
+    const text = draftOutput(reply, [], {
+      assumptions: ['Mengen des Belags geschätzt'],
+      unverified: ['Backzeit nicht geprüft'],
+      usedRecipes: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Olivensalat' }],
+      notFound: ['00000000-0000-4000-8000-000000000009'],
+      problems: [],
+    });
+    const value = JSON.parse(text) as Record<string, unknown>;
+    expect(value).toMatchObject({
+      shown: true,
+      draft: reply.draft,
+      assumptions: ['Mengen des Belags geschätzt'],
+      unverified: ['Backzeit nicht geprüft'],
+      used_recipes: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Olivensalat' }],
+      not_found: ['00000000-0000-4000-8000-000000000009'],
+    });
+    expect(String(value.hint)).toMatch(/Annahmen/);
+    expect(JSON.stringify(value.draft)).not.toContain('geschätzt');
+  });
+
+  it('AC-010: a stored chat with such an output shows the same card, with the order in its step', () => {
+    const text = draftOutput(reply, [], {
+      assumptions: ['Mengen geschätzt'],
+      unverified: [],
+      usedRecipes: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Olivensalat' }],
+      notFound: [],
+      problems: [],
+    });
+    const [, answer] = messagesFromItems([
+      user('Erstelle das Rezept'),
+      call('draft_recipe', 'call_d', order),
+      output('call_d', text),
+    ]);
+    expect(answer?.extras).toEqual([{ kind: 'recipe_draft', id: 'call_d', reply }]);
+    expect(answer?.steps.map((step) => [step.label, step.detail])).toEqual([
+      ['Schreibt einen Rezeptentwurf', 'aus dem Chat · 1 Rezept des Haushalts'],
+    ]);
+  });
+});

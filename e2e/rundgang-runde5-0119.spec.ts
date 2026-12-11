@@ -279,7 +279,7 @@ test('spec 0119 AC-007: a Rhythmus keeps the Notiz on every Termin', async ({ pa
   await expect(tid(page, 'occurrence-notes-text')).toContainText('Schlittschuhe schleifen');
 });
 
-test('spec 0119 AC-011, AC-014: "Fertig" saves the typed comment; × with "Rückgängig" brings stars and comment back', async ({
+test('spec 0119 AC-011: "Fertig" saves the typed comment; spec 0146: no × beside the stars', async ({
   page,
 }) => {
   const place = randomUUID();
@@ -311,12 +311,8 @@ test('spec 0119 AC-011, AC-014: "Fertig" saves the typed comment; × with "Rück
 
   await openEntry(page, id, day(-1));
   await expect(tid(page, `entry-visit-comment-${ENRICO}`)).toContainText('Sehr lecker');
-  await tid(page, 'entry-visit-clear').click();
-  await expect(toastMessage(page)).toHaveText('Bewertung gelöscht');
-  await expect(tid(page, `entry-visit-comment-${ENRICO}`)).toHaveCount(0);
-  await tid(page, 'toast-action').click();
-  await expect(tid(page, `entry-visit-comment-${ENRICO}`)).toContainText('Sehr lecker', SYNC);
-  await expect(tid(page, 'entry-visit-clear')).toBeVisible();
+  // Spec 0146, REQ-001 (replaces spec 0119, AC-014): the stars are never deleted here.
+  await expect(tid(page, 'entry-visit-clear')).toHaveCount(0);
 });
 
 test('spec 0119 AC-017, AC-021, AC-022: 10:00 moves to "Vormittag"; nothing jumps; "bis" starts at 11:00', async ({

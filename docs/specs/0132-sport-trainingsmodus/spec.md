@@ -368,7 +368,7 @@ prüfen):
     Start nicht vor 2020 und höchstens einen Tag in der Zukunft. Folge: Eine Grenze wird erst in einer
     Migration, dann in der App erweitert (Security-Check: ein zu großer Wert machte das Dokument auf
     anderen Geräten ungültig).
-34. **Zweite Migration** `20261211030603_workouts_training_guard.sql` für diese Prüfungen und
+34. **Zweite Migration** `20261211100804_workouts_training_guard.sql` für diese Prüfungen und
     `updated_by`; die erste bleibt unverändert.
 35. **Cache-Version 33** (0133 hat 32 genommen). Gewichte formatiert `formatKg` (`formatDecimal` gehört
     zu 0133).
@@ -438,7 +438,7 @@ uuid` (→ `profiles`, `on delete set null`, vom Trigger gesetzt). `duration_s` 
   rot (Spalten, Prüfung, Trigger fehlten: 53 von 64 rot; beim Guard 11 rot), dann grün; die 64-KB-Tests aus 0111
   füllen jetzt ein unbekanntes Feld statt eines zu langen Namens. Gesamt 81 Dateien, 3 674 Tests:
   alle eigenen grün; einzig `schema_lint` Test 13 schlug zuletzt fehl wegen
-  `private.set_equipment_photos` aus einer fremden Migration (`20261211031047_equipment_photos`), die
+  `private.set_equipment_photos` aus einer fremden Migration (`20261211100805_equipment_photos`), die
   ein anderer Agent in die geteilte lokale Datenbank gespielt hat und die nicht auf diesem Zweig
   liegt.
 - **e2e** (`rundgang-sport-0132.spec.ts`, Sport-Dev-Server 8831, `tmp/0132/pw.config.ts`, ohne

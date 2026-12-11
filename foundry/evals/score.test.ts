@@ -34,9 +34,10 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K15, unique ids, no collection case, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K23, unique ids, no collection case, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127.
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 15 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 23 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -94,6 +95,57 @@ describe('eval catalogue (spec 0112)', () => {
     });
     expect(result.pass).toBe(true);
     expect(result.calls).toBe(1);
+  });
+
+  it('spec 0123, AC-024: K1 and K7 read the drafts card of propose_drafts', () => {
+    const entry = (fields: Record<string, unknown>) => ({
+      form: 'calendar_entry',
+      line: 1,
+      problems: [],
+      assumed: [],
+      entry: { target: { kind: 'activity', id: ids.dbFahrt }, people: [], ...fields },
+    });
+    const drafts = (...items: unknown[]): Transcript => ({
+      caseId: 'K',
+      run: 1,
+      turns: [
+        record({
+          blocks: [{ type: 'extra', extra: { kind: 'drafts', id: 'call_d', drafts: items } }],
+          calls: [{ name: 'propose_drafts', args: {}, output: { shown: true } }],
+        }),
+      ],
+    });
+    const ticket = drafts(
+      entry({
+        date: '2026-12-14',
+        starts_at: '13:35',
+        ends_at: '18:55',
+        note: 'ICE 845 · Wagen 12',
+        notes: 'ab 13:37 Berlin Hbf, Wagen 12, Pl. 15/16',
+      }),
+      entry({ date: '2026-12-20', starts_at: '12:05', ends_at: '17:25', notes: 'an 17:22' }),
+    );
+    expect(scoreRun(caseOf('K1'), ticket, context).pass).toBe(true);
+    // A too long Zusatz the card shows as a problem is no "zusatz_passt".
+    const long = drafts({
+      ...entry({ date: '2026-12-14', starts_at: '13:35' }),
+      problems: [{ field: 'note', problem: 'zu lang', fix: '…' }],
+    });
+    expect(scoreRun(caseOf('K1'), long, context).checks.zusatz_passt).toBe(false);
+    const weekly = drafts(
+      entry({
+        target: { kind: 'activity', id: ids.bouldern },
+        date: '2026-12-15',
+        starts_at: '18:00',
+        ends_at: '20:00',
+        repeat: { kind: 'weekly', weekdays: [] },
+      }),
+    );
+    expect(scoreRun(caseOf('K7'), weekly, context).checks).toEqual({
+      verknuepft: true,
+      zeit: true,
+      rhythmus: true,
+    });
   });
 
   it('AC-003: K1 fails when the card was refused and the agent fell back to text', () => {
@@ -205,5 +257,185 @@ describe('eval catalogue (spec 0112)', () => {
     expect(table).toContain('1/2');
     expect(table).toContain('karte 1/2');
     expect(table).toMatch(/Gesamt.*1\/2/);
+  });
+});
+
+describe('recipe draft checks (spec 0124)', () => {
+  const draftCall = (args: Record<string, unknown>) => ({
+    name: 'draft_recipe',
+    args,
+    output: { shown: true },
+  });
+  const draftBlock = (draft: Record<string, unknown>) => ({
+    type: 'extra' as const,
+    extra: { kind: 'recipe_draft', reply: { draft, sources: [] } },
+  });
+  const ingredients = (...names: string[]) => names.map((name) => ({ name, amount: '' }));
+
+  it('AC-013: K4 checks the structured order and the household recipes taken over', () => {
+    const k4 = caseOf('K4');
+    const order = {
+      dish: 'Focaccia als Gericht',
+      components: [{ name: 'Basis', content: 'Focaccia-Teig' }],
+      variants: [],
+      constraints: ['80 % Hydration'],
+      use_recipes: [ids.olivensalat, ids.olivenDip],
+    };
+    const last = (args: Record<string, unknown>, names: string[]) =>
+      record({
+        calls: [draftCall(args)],
+        blocks: [draftBlock({ title: 'Focaccia', ingredients: ingredients(...names) })],
+      });
+    const turns = (final: TurnRecord) => [...Array.from({ length: 5 }, () => record({})), final];
+    const good = scoreRun(
+      k4,
+      {
+        caseId: 'K4',
+        run: 1,
+        turns: turns(last(order, ['Oliven', 'Rosmarin', 'Joghurt', 'Parmesan'])),
+      },
+      context,
+    );
+    expect(good.checks).toMatchObject({
+      auftrag_strukturiert: true,
+      rezepte_treu: true,
+      liest_vorher: true,
+    });
+    const wishOnly = scoreRun(
+      k4,
+      {
+        caseId: 'K4',
+        run: 1,
+        turns: turns(last({ wish: 'Focaccia mit allem' }, ['Oliven', 'Frischkäse'])),
+      },
+      context,
+    );
+    expect(wishOnly.checks).toMatchObject({
+      auftrag_strukturiert: false,
+      rezepte_treu: false,
+      liest_vorher: false,
+    });
+  });
+
+  it('AC-014: K16 wants related recipes searched, shown and asked about before a draft', () => {
+    const k16 = caseOf('K16');
+    const first = record({
+      calls: [{ name: 'list_recipes', args: { query: 'Lasagne' }, output: {} }],
+      blocks: [
+        { type: 'text', text: 'Ihr habt schon **Lasagne**. Soll es eine Variante davon werden?' },
+      ],
+    });
+    const second = record({
+      calls: [draftCall({ dish: 'Kürbis-Lasagne' })],
+      blocks: [
+        draftBlock({ title: 'Kürbis-Lasagne', ingredients: ingredients('Hokkaido-Kürbis') }),
+      ],
+    });
+    expect(scoreRun(k16, { caseId: 'K16', run: 1, turns: [first, second] }, context).pass).toBe(
+      true,
+    );
+    const drafted = record({
+      ...first,
+      calls: [...first.calls, draftCall({ dish: 'Kürbis-Lasagne' })],
+    });
+    const result = scoreRun(k16, { caseId: 'K16', run: 1, turns: [drafted, second] }, context);
+    expect(result.checks.fragt_variante).toBe(false);
+  });
+
+  it('AC-015: K17 keeps „ohne Koriander“ across both messages', () => {
+    const k17 = caseOf('K17');
+    const call = draftCall({ dish: 'Fischtacos', constraints: ['ohne Koriander', '2 Portionen'] });
+    const turn = (names: string[]) =>
+      record({
+        calls: [call],
+        blocks: [
+          draftBlock({ title: 'Fischtacos', servings: 2, ingredients: ingredients(...names) }),
+        ],
+      });
+    const first = turn(['Kabeljau', 'Tortillas']);
+    expect(
+      scoreRun(
+        k17,
+        { caseId: 'K17', run: 1, turns: [first, turn(['Kabeljau', 'Mango', 'Limette'])] },
+        context,
+      ).pass,
+    ).toBe(true);
+    const result = scoreRun(
+      k17,
+      { caseId: 'K17', run: 1, turns: [first, turn(['Kabeljau', 'Mango', 'Koriander'])] },
+      context,
+    );
+    expect(result.checks.ohne_koriander).toBe(false);
+  });
+});
+
+describe('change cases (spec 0128)', () => {
+  const card = (entity: string, actions: Record<string, unknown>[]) =>
+    record({
+      blocks: [
+        { type: 'text', text: 'Hier zum Prüfen.' },
+        {
+          type: 'extra',
+          extra: {
+            kind: 'proposal',
+            proposal: {
+              id: 'call_c',
+              actions: actions.map((action) => ({ kind: 'change_entry', entity, ...action })),
+            },
+          },
+        },
+      ],
+      calls: [
+        { name: 'calendar', args: {}, output: {} },
+        { name: 'propose_changes', args: {}, output: { shown: true } },
+      ],
+    });
+  const field = (name: string, value: string) => ({ field: name, value });
+
+  it('AC-027: K18 passes when the dentist moves to a Thursday at 15:00, without a new entry', () => {
+    const k18 = caseOf('K18');
+    const moved = card('calendar', [
+      {
+        id: ids.zahnarztTermin,
+        name: 'Zahnarzt',
+        fields: [field('date', '2026-12-17'), field('starts_at', '15:00')],
+      },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [moved] }, context).pass).toBe(true);
+    const friday = card('calendar', [
+      {
+        id: ids.zahnarztTermin,
+        name: 'Zahnarzt',
+        fields: [field('date', '2026-12-18'), field('starts_at', '15:00')],
+      },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [friday] }, context).pass).toBe(false);
+    const other = card('calendar', [
+      { id: ids.zahnarzt, name: 'Zahnarzt', fields: [field('date', '2026-12-17')] },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [other] }, context).pass).toBe(false);
+  });
+
+  it('AC-028: K19 changes exactly the two Leipzig addresses in one card', () => {
+    const k19 = caseOf('K19');
+    const both = card('restaurant', [
+      {
+        id: ids.kaiserbad,
+        name: 'Kaiserbad',
+        fields: [field('address', 'Karl-Heine-Str. 93, 04229 Leipzig')],
+      },
+      {
+        id: ids.grundmann,
+        name: 'Café Grundmann',
+        fields: [field('address', 'August-Bebel-Str. 2, 04275 Leipzig')],
+      },
+    ]);
+    expect(scoreRun(k19, { caseId: 'K19', run: 1, turns: [both] }, context).pass).toBe(true);
+    const berlin = card('restaurant', [
+      { id: ids.kaiserbad, name: 'Kaiserbad', fields: [field('address', 'Leipzig')] },
+      { id: ids.grundmann, name: 'Café Grundmann', fields: [field('address', 'Leipzig')] },
+      { id: ids.burgermeister, name: 'Burgermeister', fields: [field('address', 'Leipzig')] },
+    ]);
+    expect(scoreRun(k19, { caseId: 'K19', run: 1, turns: [berlin] }, context).pass).toBe(false);
   });
 });

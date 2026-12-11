@@ -46,6 +46,9 @@
 // - Spec 0099: the stars and comments of a trip (`trip_ratings`) fold into `Trip.ratings` and
 //   `Trip.comments` (none = undefined), written only through set_trip_rating.
 // - Spec 0098: `item_comments` keep creation order; a removed author (`author_id` null) is ''.
+// - Spec 0146: the pins of a saved prompt (`saved_prompt_pins`, only the member's own by RLS) fold
+//   into `SavedPrompt.pins` (member id → `created_at`, none = undefined), written only through
+//   set_saved_prompt_pin. A local pin carries its local time until the server's comes back.
 // - Spec 0041: a symbol outside ACTIVITY_ICONS (the database refuses it) reads as none; a kind
 //   without a valid one as the default. A rule the database would refuse makes its series
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
@@ -743,13 +746,32 @@ const workoutRow = (householdId: string, workout: Workout) =>
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
-  single('saved_prompts', householdId, prompt, () => ({
-    id: prompt.id,
-    household_id: householdId,
-    title: prompt.title,
-    prompt: prompt.prompt,
-    author_id: prompt.authorId || null,
-    ...(prompt.createdAt ? { created_at: prompt.createdAt } : {}),
+  rowsOf(householdId, prompt, () => ({
+    saved_prompts: [
+      {
+        id: prompt.id,
+        household_id: householdId,
+        title: prompt.title,
+        prompt: prompt.prompt,
+        author_id: prompt.authorId || null,
+        ...(prompt.createdAt ? { created_at: prompt.createdAt } : {}),
+      },
+    ],
+    // Spec 0146: the pin's created_at is when it was pinned; only set_saved_prompt_pin writes it.
+    ...(prompt.pins
+      ? {
+          saved_prompt_pins: Object.entries(prompt.pins).map(
+            ([memberId, pinnedAt]) =>
+              ({
+                id: `${prompt.id}:${memberId}`,
+                household_id: householdId,
+                prompt_id: prompt.id,
+                member_id: memberId,
+                created_at: pinnedAt,
+              }) satisfies Cached<'saved_prompt_pins'>,
+          ),
+        }
+      : {}),
   }));
 
 const collectionRecipeRow = (householdId: string, row: CollectionRecipe) =>
@@ -997,7 +1019,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     // Spec 0066.
     ai_chats: [],
     selection_items: [],
-    // Spec 0101.
+    // Spec 0101. Spec 0146: `saved_prompt_pins` only when a prompt has pins (after the prompts).
     saved_prompts: [],
     chores: [],
     chore_events: [],
@@ -1447,7 +1469,7 @@ function routesOf(r: Cached<'workouts'>): Pick<Workout, 'routes'> {
   return routes.success ? { routes: routes.data } : {};
 }
 
-function toSavedPrompt(row: Row): SavedPrompt {
+function toSavedPrompt(row: Row, pins: Row[]): SavedPrompt {
   const r = row as Cached<'saved_prompts'>;
   return {
     id: r.id,
@@ -1455,6 +1477,13 @@ function toSavedPrompt(row: Row): SavedPrompt {
     prompt: r.prompt ?? '',
     authorId: r.author_id ?? '',
     createdAt: r.created_at ?? '',
+    ...(pins.length === 0
+      ? {}
+      : {
+          pins: Object.fromEntries(
+            pins.map((pin) => [String(pin.member_id), String(pin.created_at ?? '')]),
+          ),
+        }),
   };
 }
 
@@ -1906,6 +1935,8 @@ export function rowsToHousehold(
     );
   });
 
+  const promptPins = groupBy(rowsOfTable(tables, 'saved_prompt_pins', 'created'), 'prompt_id');
+
   const ownSettings = Object.values(tables.notification_settings ?? {}).find(
     (row) => memberId !== undefined && row.member_id === memberId,
   );
@@ -1975,7 +2006,10 @@ export function rowsToHousehold(
     ),
     savedPrompts: reuse(
       previous?.savedPrompts,
-      plain(tables, 'saved_prompts', 'created', toSavedPrompt),
+      rowsOfTable(tables, 'saved_prompts', 'created').map((row) => {
+        const rowPins = promptPins.get(row.id) ?? [];
+        return cached(row, rowPins, () => toSavedPrompt(row, rowPins));
+      }),
     ),
     workouts: reuse(previous?.workouts, plain(tables, 'workouts', 'created', toWorkout)),
     workoutSync,

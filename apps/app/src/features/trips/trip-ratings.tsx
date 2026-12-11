@@ -9,13 +9,13 @@ import {
   VISIT_COMMENT_MAX,
   type Trip,
 } from '@housekeeping/core';
-import { Button, Icon, IconButton, Row, Stack, Stars, Text, toast } from '@housekeeping/ui';
+import { Button, Icon, Row, Stack, Stars, Text, toast } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 import { errorMessage } from '@/features/shell/error-message';
-import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useOnlineOnly } from '@/features/shell/offline';
 
 /**
  * "Bewertung" in the trip window (spec 0099, REQ-001): the average and per person of the trip the
@@ -44,17 +44,10 @@ export function TripRatings(props: { trip: Trip }) {
   const average = tripAverage(trip);
   const own = counted[me.id];
   if (!onTrip && rows.length === 0) return null;
-  const rate = (stars: number | null) => {
+  // Spec 0146, REQ-001: the stars change, a set rating is never taken back here (no ×).
+  const rate = (stars: number) => {
     try {
-      const undo = rateTrip(trip.id, stars);
-      // Spec 0119, REQ-004: × takes stars and comment; "Rückgängig" brings both back.
-      if (stars === null) {
-        toast.show({
-          message: 'Bewertung gelöscht',
-          actionLabel: 'Rückgängig',
-          onAction: undoAction(undo),
-        });
-      }
+      rateTrip(trip.id, stars);
     } catch (caught) {
       toast.show({ message: errorMessage(caught) });
     }
@@ -94,18 +87,6 @@ export function TripRatings(props: { trip: Trip }) {
                 size={row.editable ? 24 : 16}
                 testID={row.editable ? 'trip-rating-stars' : `trip-rating-member-${row.memberId}`}
               />
-              {row.editable && own !== undefined ? (
-                <IconButton
-                  icon="x"
-                  label="Bewertung der Reise löschen"
-                  size={32}
-                  touchFrame
-                  disabled={online.disabled}
-                  hint={online.hint}
-                  onPress={() => rate(null)}
-                  testID="trip-rating-clear"
-                />
-              ) : null}
               {row.editable && own !== undefined && !commenting ? (
                 <Button
                   label="Kommentar"

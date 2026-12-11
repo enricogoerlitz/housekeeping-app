@@ -655,3 +655,28 @@ describe('The page of a Vorlage (spec 0142, Entscheidung 15)', () => {
     expect(sectionOfPath(`/sport/trainings/vorlagen/${LASAGNE}`)).toBe('trainings');
   });
 });
+
+describe('the window of a "Geplant" row over its page (spec 0125, REQ-001)', () => {
+  const pages = ['rezept', 'restaurant', 'aktivitaet', 'rezepte'] as const;
+  it.each(pages)('AC-001, AC-003: %s holds an entry or a Termin of a series', (page) => {
+    expect(readPageParams(page, { eintrag: LASAGNE }).values).toEqual({ eintrag: LASAGNE });
+    const termin = readPageParams(page, { serie: LASAGNE, termin: '2026-12-15' });
+    expect(termin.values).toEqual({ serie: LASAGNE, termin: '2026-12-15' });
+    expect(termin.invalid).toEqual([]);
+  });
+  it.each(pages)('AC-005: %s ignores and cleans an id that is no uuid', (page) => {
+    const read = readPageParams(page, { eintrag: 'quatsch', termin: '15.12.' });
+    expect(read.values).toEqual({});
+    expect(read.invalid.sort()).toEqual(['eintrag', 'termin']);
+  });
+  it('Entscheidung 5: a start page forgets the window of a Termin like that of an entry', () => {
+    expect(
+      startPageHref(
+        `/erleben?ansicht=restaurants&restaurant=${LASAGNE}&serie=${LASAGNE}&termin=2026-12-15`,
+      ),
+    ).toBe('/erleben?ansicht=restaurants');
+    expect(startPageHref(`/kalender?tag=2026-12-09&serie=${LASAGNE}&termin=2026-12-15`)).toBe(
+      '/kalender?tag=2026-12-09',
+    );
+  });
+});

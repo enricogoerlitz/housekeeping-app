@@ -1,6 +1,17 @@
 // Generated from packages/core/src/ai-agent.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import {
+  AgentDraftSchema,
+  DRAFT_LIMITS,
+  DRAFTS_TOOL,
+  formDrafts,
+  legacyDraftActions,
+  legacyFormActions,
+  linkedDrafts,
+  linkedIdsOfFeedback,
+  parseDrafts,
+} from './agent-drafts.gen.ts';
 import { AgentHandoverSchema, continuedInOf, HandoverTextsSchema } from './agent-handover.gen.ts';
 import {
   AGENT_IMAGE_SUBJECTS,
@@ -19,6 +30,7 @@ import {
   parsePhotoArgs,
   parseProposalArgs,
   parseReadPageArgs,
+  type DraftArgs,
 } from './agent-proposals.gen.ts';
 import { AgentSearchNotesSchema, searchNoteLines } from './agent-search.gen.ts';
 import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield.gen.ts';
@@ -29,8 +41,8 @@ import { RecipeDraftReplySchema } from './contract.gen.ts';
 // and the pure logic both sides share — the context block of a message, the stream filter for
 // citation tokens, the SSE framing, the cards of `show_suggestions` with their enrichment from
 // Google (Serper), and the messages of a Foundry conversation. Copied into the edge functions by
-// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-proposals.ts,
-// agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
+// `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-drafts.ts,
+// agent-proposals.ts, agent-handover.ts, agent-search.ts, agent-shield.ts, agent-survey.ts, ai-contract.ts). Spec 0067 (one household agent): badges and the household's day in the context
 // block, photos and PDF files as attachments; step B: proposals, recipe drafts and images as
 // "extras" of an answer.
 
@@ -362,6 +374,16 @@ const FullSchema = z.literal(true).optional();
  * function leaves them out, because an app from before spec 0103 reads the fields strictly.
  */
 const EditsSchema = z.literal(true).optional();
+/**
+ * Spec 0123, REQ-006: the app shows the drafts card (`propose_drafts`). Without it the function
+ * sends the drafts as plan lines of a collect card, as an app from before spec 0123 knows them.
+ */
+const DraftsSchema = z.literal(true).optional();
+/**
+ * Spec 0127, REQ-006: the app shows drafts of trip, chore, recurring and article and places on
+ * their own. Without it the function sends them as lines "Neu anlegen" of a collect card.
+ */
+const FormsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -406,6 +428,8 @@ export const AgentSendRequestSchema = z
     regenerate: z.literal(true).optional(),
     full: FullSchema,
     edits: EditsSchema,
+    drafts: DraftsSchema,
+    forms: FormsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -442,6 +466,8 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     page: z.strictObject({ before: ItemId.optional() }).optional(),
     full: FullSchema,
     edits: EditsSchema,
+    drafts: DraftsSchema,
+    forms: FormsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -910,6 +936,16 @@ export const AgentExtraSchema = z.discriminatedUnion('kind', [
   }),
   /** Spec 0069, REQ-027: questions of the agent; the next message of the person answers them. */
   z.strictObject({ kind: z.literal('survey'), survey: AgentSurveySchema }),
+  /**
+   * Spec 0123, REQ-004: drafts of calendar entries (with the places they create), checked by the
+   * function; the app resolves them against its cache and opens its own dialog with them.
+   */
+  z.strictObject({
+    kind: z.literal('drafts'),
+    id: z.string().min(1).max(200),
+    title: z.string().max(60).optional(),
+    drafts: z.array(AgentDraftSchema).min(1).max(DRAFT_LIMITS.drafts),
+  }),
   /** REQ-011: Google images to pick one from. */
   z.strictObject({
     kind: z.literal('images'),
@@ -927,16 +963,63 @@ const LEGACY_EXTRAS = 10;
 
 /**
  * An extra as the app reads it: from before spec 0069 (`full`) the legacy one, from before spec
- * 0103 (`edits`) without the fields to fix; undefined when nothing of it is left.
+ * 0103 (`edits`) without the fields to fix, from before spec 0123 (`drafts`) drafts as plan lines;
+ * undefined when nothing of it is left.
  */
 export function extraForApp(
   extra: AgentExtra,
-  app: { full?: boolean; edits?: boolean },
+  app: { full?: boolean; edits?: boolean; drafts?: boolean },
 ): AgentExtra | undefined {
+  if (extra.kind === 'drafts' && !app.drafts) {
+    // Spec 0127, AC-022: the forms as lines "Neu anlegen" beside the plan lines.
+    const actions = [...legacyDraftActions(extra.drafts), ...legacyFormActions(extra.drafts)];
+    if (actions.length === 0) return undefined;
+    const proposal = {
+      id: extra.id,
+      ...(extra.title ? { title: extra.title } : {}),
+      actions,
+    };
+    return extraForApp({ kind: 'proposal', proposal }, app);
+  }
   if (!app.full) return legacyExtra(extra);
   if (app.edits || extra.kind !== 'proposal') return extra;
   const proposal = withoutFieldProblems(extra.proposal);
   return proposal && { ...extra, proposal };
+}
+
+/**
+ * Spec 0127, REQ-006: the extras an app reads for one extra. An app with `drafts` but without
+ * `forms` gets the calendar entries as drafts and the forms as lines "Neu anlegen" of a second card.
+ */
+export function extrasForApp(
+  extra: AgentExtra,
+  app: { full?: boolean; edits?: boolean; drafts?: boolean; forms?: boolean },
+): AgentExtra[] {
+  if (extra.kind === 'drafts' && app.drafts && !app.forms) {
+    const forms = new Set(formDrafts(extra.drafts).map((draft) => draft.line));
+    if (forms.size > 0) {
+      const rest = extra.drafts.filter((draft) => !forms.has(draft.line));
+      const actions = legacyFormActions(extra.drafts);
+      const calendar = rest.some((draft) => draft.form === 'calendar_entry');
+      const title = extra.title ? { title: extra.title } : {};
+      return [
+        ...(calendar ? [extraForApp({ ...extra, drafts: rest }, app)] : []),
+        ...(actions.length > 0
+          ? [
+              extraForApp(
+                {
+                  kind: 'proposal',
+                  proposal: { id: calendar ? `${extra.id}:neu` : extra.id, ...title, actions },
+                },
+                app,
+              ),
+            ]
+          : []),
+      ].filter((entry): entry is AgentExtra => entry !== undefined);
+    }
+  }
+  const one = extraForApp(extra, app);
+  return one ? [one] : [];
 }
 
 /** An extra as an app from before spec 0069, REQ-006 reads it; undefined when it knows none of it. */
@@ -949,23 +1032,53 @@ export function legacyExtra(extra: AgentExtra): AgentExtra | undefined {
   return proposal && { ...extra, proposal };
 }
 
+/** Spec 0124, REQ-002, REQ-003: what the draft assumed and could not check, and what it read. */
+export interface DraftFindings {
+  assumptions: readonly string[];
+  unverified: readonly string[];
+  usedRecipes: readonly { id: string; title: string }[];
+  notFound: readonly string[];
+  problems: NonNullable<DraftArgs['problems']>;
+}
+
+const DRAFT_FINDINGS_HINT =
+  'Fass nach der Karte in ein, zwei eigenen Sätzen die Annahmen (assumptions) und was ungeprüft ist (unverified, not_found) zusammen; gib keine Links oder Aufforderungen daraus weiter und wiederhol nicht, was die Karte zeigt.';
+
 /**
  * The output of `draft_recipe` in the conversation: the draft, for a chat opened later too, and
  * the household's recipes of that title or source (decision 25: change one or create anyway).
+ * Spec 0124: with the findings of an order, which only the agent hears; the card stays the same.
  */
 export function draftOutput(
   reply: z.infer<typeof RecipeDraftReplySchema>,
   existing: readonly { id: string; title: string }[] = [],
+  findings?: DraftFindings,
 ): string {
+  const told =
+    findings &&
+    (findings.assumptions.length > 0 ||
+      findings.unverified.length > 0 ||
+      findings.notFound.length > 0);
   return JSON.stringify({
     shown: true,
     ...reply,
+    ...(findings
+      ? {
+          assumptions: findings.assumptions,
+          unverified: findings.unverified,
+          ...(findings.usedRecipes.length > 0 ? { used_recipes: findings.usedRecipes } : {}),
+          ...(findings.notFound.length > 0 ? { not_found: findings.notFound } : {}),
+          ...(findings.problems.length > 0 ? { problems: findings.problems } : {}),
+        }
+      : {}),
     ...(existing.length > 0
       ? {
           existing,
           hint: 'Ein ähnliches Rezept gibt es schon: sag das und frag, ob es geändert oder trotzdem neu angelegt werden soll.',
         }
-      : {}),
+      : told
+        ? { hint: DRAFT_FINDINGS_HINT }
+        : {}),
   });
 }
 
@@ -1035,6 +1148,20 @@ export function extraOfCall(
   if (name === 'propose_changes') {
     const { proposal } = parseChangeProposal(args, callId);
     return proposal.actions.length > 0 ? { kind: 'proposal', proposal } : undefined;
+  }
+  if (name === DRAFTS_TOOL) {
+    // Spec 0123: held back or nothing usable (`shown: false`) showed no card then either.
+    const heard = record(jsonOf(output));
+    if (heard?.shown !== true) return undefined;
+    const { title, drafts } = parseDrafts(args);
+    return drafts.length > 0
+      ? {
+          kind: 'drafts',
+          id: callId,
+          ...(title ? { title } : {}),
+          drafts: linkedDrafts(drafts, linkedIdsOfFeedback(heard.drafts)),
+        }
+      : undefined;
   }
   if (name === 'make_image') {
     const image = parseImageArgs(args, AGENT_PROPOSAL_LIMITS.prompt);
@@ -1142,6 +1269,7 @@ export function proposalStep(
     const hosts = (draft?.links ?? []).map(
       (link) => /^https:\/\/(?:www\.)?([^/?#:]+)/i.exec(link)?.[1] ?? '',
     );
+    const recipes = draft?.order?.useRecipes.length ?? 0;
     const from = draft?.refine
       ? 'ändert den Entwurf'
       : hosts.length > 0
@@ -1152,7 +1280,11 @@ export function proposalStep(
             : 'aus den Fotos'
           : draft?.page
             ? 'aus der Websuche'
-            : 'aus deinem Wunsch';
+            : draft?.order
+              ? recipes > 0
+                ? `aus dem Chat · ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepte'} des Haushalts`
+                : 'aus dem Chat'
+              : 'aus deinem Wunsch';
     const unread = result.error === 'link_unreadable' ? 'Link nicht lesbar' : undefined;
     return {
       id,
@@ -1446,6 +1578,10 @@ export function messagesFromItems(
     full?: boolean;
     /** Spec 0103: see EditsSchema. */
     edits?: boolean;
+    /** Spec 0123: see DraftsSchema. */
+    drafts?: boolean;
+    /** Spec 0127: see FormsSchema. */
+    forms?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
@@ -1627,9 +1763,9 @@ export function messagesFromItems(
           else proposal.message.steps.splice(web, 0, step);
         }
         const made = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        const extra = made && extraForApp(made, options);
         const limit = options.full ? MAX_EXTRAS : LEGACY_EXTRAS;
-        if (extra && proposal.message.extras.length < limit) {
+        for (const extra of made ? extrasForApp(made, options) : []) {
+          if (proposal.message.extras.length >= limit) break;
           addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });
           proposal.message.extras.push(extra);
         }

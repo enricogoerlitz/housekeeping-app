@@ -414,8 +414,9 @@ export const CHANGE_PARAMETERS = {
     },
     mode: {
       type: 'string',
-      enum: ['change', 'create'],
-      description: `change: vorhandene ändern · create: neu anlegen (nur ${CREATE_ENTITIES.join(', ')})`,
+      enum: ['change'],
+      description:
+        'change: vorhandene ändern. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant)',
     },
     entity: {
       type: 'string',
@@ -501,7 +502,10 @@ const record = (value: unknown): Record<string, unknown> =>
  * wrong value of a known field stays with its `problem` (spec 0103, REQ-001); `invalid` says why
  * a whole call gives nothing.
  */
-export function parseChangeEntries(raw: unknown): {
+export function parseChangeEntries(
+  raw: unknown,
+  options: { allowCreate?: boolean } = {},
+): {
   entries: CheckedChange[];
   refused: RefusedChange[];
   invalid?: 'not_creatable' | 'unknown_entity';
@@ -512,7 +516,8 @@ export function parseChangeEntries(raw: unknown): {
   const allowed =
     entity &&
     (create
-      ? (CREATE_ENTITIES as readonly ChangeEntity[]).includes(entity)
+      ? options.allowCreate !== false &&
+        (CREATE_ENTITIES as readonly ChangeEntity[]).includes(entity)
       : args.mode === 'change');
   const entries: CheckedChange[] = [];
   const refused: RefusedChange[] = [];
@@ -588,7 +593,7 @@ export function changeProblems(
           name,
           field: 'id',
           problem: 'fehlt',
-          fix: 'die id aus einem Werkzeug-Ergebnis (list_…, calendar); Neues mit mode create',
+          fix: 'die id aus einem Werkzeug-Ergebnis (list_…, calendar); Neues mit propose_drafts',
         };
       case 'nothing_to_change':
         return {

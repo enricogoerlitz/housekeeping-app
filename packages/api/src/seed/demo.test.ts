@@ -1,8 +1,10 @@
 import {
   addDays,
+  cleanSavedPromptDraft,
   normalizeText,
   orderedBags,
   recipeFitsPreference,
+  savedPromptErrors,
   matchSearchOrCreate,
   summarizeItem,
   tripDays,
@@ -313,5 +315,31 @@ describe('spec 0013: times in the sample household', () => {
   it('has no row of notification_settings: the server creates it for every member', () => {
     expect(data().notificationSettings).toBeUndefined();
     expect(testHousehold().notificationSettings).toBeUndefined();
+  });
+});
+
+describe('saved prompts of the demo household (spec 0101)', () => {
+  const titles = [
+    'DB-Tickets importieren',
+    'Flugtickets importieren',
+    'Tickets importieren (Konzert, Park …)',
+    'Hotel oder Ferienwohnung importieren',
+    'Restaurant-Reservierung eintragen',
+    'Termine aus Brief oder Mail',
+    'Rezept aus Foto oder Website',
+  ];
+
+  it('has the seven agent prompts, written by Enrico, in this order', () => {
+    expect(getData().savedPrompts.map((prompt) => prompt.title)).toEqual(titles);
+    expect(getData().savedPrompts.every((prompt) => prompt.authorId === ENRICO)).toBe(true);
+    expect(testHousehold().savedPrompts).toEqual([]);
+  });
+
+  it('keeps every prompt within the check constraints of saved_prompts', () => {
+    for (const { title, prompt } of getData().savedPrompts) {
+      expect(savedPromptErrors({ title, prompt })).toEqual({});
+      expect(cleanSavedPromptDraft({ title, prompt })).toEqual({ title, prompt });
+      expect(prompt.trimEnd().endsWith('Weitere Angaben:')).toBe(true);
+    }
   });
 });

@@ -129,6 +129,13 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0120](0120-vorschau-fixes/spec.md)                         | Vorschau-Fixes: Einkaufen und Sterne                                   | umgesetzt   |
 | [0121](0121-agent-fokus/spec.md)                            | AI Agent: kein Fokus beim Hineinnavigieren am Handy                    | umgesetzt   |
 | [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
+| [0123](0123-ki-kalender-entwurf/spec.md)                    | AI Agent: Kalender-Entwurf im echten Dialog                            | umgesetzt   |
+| [0124](0124-ki-rezept-entwurf/spec.md)                      | AI Agent: Rezeptentwurf sieht, was der Chat weiß                       | umgesetzt   |
+| [0125](0125-geplant-als-fenster/spec.md)                    | Geplant: der Kalendereintrag als Fenster über der Seite                | umgesetzt   |
+| [0126](0126-serie-bearbeiten-wie-eintrag/spec.md)           | „Serie bearbeiten“ sieht aus wie das Fenster eines Eintrags            | umgesetzt   |
+| [0127](0127-ki-weitere-formulare/spec.md)                   | AI Agent: Reise, Aufgabe, Dauerposten und Artikel als Entwurf          | umgesetzt   |
+| [0128](0128-ki-aendern/spec.md)                             | AI Agent: „Ändern“ vorhandener Einträge im echten Dialog               | umgesetzt   |
+| [0129](0129-uebersicht-tab/spec.md)                         | „Übersicht“ in der Tab-Leiste führt zu heute                           | umgesetzt   |
 | [0130](0130-sport-katalog/spec.md)                          | Sport: Katalog mit Sportarten, Übungen, Geräten und Personenfarbe      | umgesetzt   |
 | [0131](0131-sport-timer/spec.md)                            | Sport: Pausen-Timer und Zirkel-Timer                                   | umgesetzt   |
 | [0132](0132-sport-trainingsmodus/spec.md)                   | Sport: Trainingsmodus                                                  | umgesetzt   |
@@ -145,6 +152,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0143](0143-sport-gemeinsam/spec.md)                        | Sport: Für mich kopieren, auch für Nadja, gemeinsam trainieren         | umgesetzt   |
 | [0144](0144-sport-bouldern-matte/spec.md)                   | Sport: Bouldern, Klettern und Matte                                    | umgesetzt   |
 | [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
+| [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
+| [0147](0147-herkunft-in-der-liste/spec.md)                  | Herkunft unter dem Posten auch in der Liste                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

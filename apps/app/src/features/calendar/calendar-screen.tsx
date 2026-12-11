@@ -64,7 +64,7 @@ import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
 import { useHideAssistantButton } from '@/lib/assistant';
-import { PagePreview, useCalendarTabToday, usePageParams } from '@/lib/url-state';
+import { PagePreview, usePageParams, useTabToday } from '@/lib/url-state';
 
 import { useSportCalendar } from './calendar-mode';
 import { EntryLine } from './calendar-parts';
@@ -116,7 +116,7 @@ function FocusedHooks(props: { hideAssistant: boolean; toToday: () => void; focu
   // The floating assistant button would cover the lower part of the day window.
   useHideAssistantButton(props.hideAssistant);
   // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
-  useCalendarTabToday(props.toToday, props.focused);
+  useTabToday('kalender', props.toToday, props.focused);
   return null;
 }
 

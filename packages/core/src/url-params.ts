@@ -146,6 +146,16 @@ const CALENDAR_VIEW_SLUGS = {
 // ---------- The list ----------
 
 /**
+ * The window of a "Geplant" row over the page of its recipe, restaurant or activity (spec 0125,
+ * REQ-001): an entry, or a Termin of a series as in the calendar.
+ */
+const PLANNED_WINDOW = {
+  eintrag: one(Uuid),
+  serie: one(Uuid),
+  termin: one(Day),
+} as const;
+
+/**
  * Every page with the parameters it reads (spec appendix). `id` is the route segment of a detail
  * page; an id that is not a uuid shows "nicht gefunden" (AC-053).
  */
@@ -235,6 +245,7 @@ export const PAGE_PARAMS = {
     aktivitaet: one(Uuid),
     /** The recipe in the quick view beside the list, with its page's portions and variant. */
     rezept: one(Uuid),
+    ...PLANNED_WINDOW,
     portionen: one(PositiveInt),
     variante: one(Uuid),
     link: one(z.string().max(2000)),
@@ -247,6 +258,7 @@ export const PAGE_PARAMS = {
     portionen: one(PositiveInt),
     variante: one(Uuid),
     fenster: one(oneOf(['einplanen', 'sammlung', 'vorratscheck', 'auswahl'])),
+    ...PLANNED_WINDOW,
   },
   kochen: {
     id: one(Uuid),
@@ -260,6 +272,7 @@ export const PAGE_PARAMS = {
     id: one(Uuid),
     von: Von,
     fenster: one(oneOf(['einplanen', 'route', 'bearbeiten', 'auswahl'])),
+    ...PLANNED_WINDOW,
   },
   aktivitaeten: {
     suche: one(Text),
@@ -274,6 +287,7 @@ export const PAGE_PARAMS = {
     id: one(Uuid),
     von: Von,
     fenster: one(oneOf(['einplanen', 'bearbeiten', 'auswahl'])),
+    ...PLANNED_WINDOW,
   },
   liste: {
     posten: one(Uuid),
@@ -831,6 +845,9 @@ export const OBJECT_PARAMS = [
 const OPENING_PARAMS = new Set<string>([
   ...OBJECT_PARAMS,
   'fenster',
+  // A Termin of a series, like `eintrag` (spec 0125, Entscheidung 5).
+  'serie',
+  'termin',
   'zeit',
   // What the recipe in the quick view shows (spec 0038).
   'portionen',

@@ -134,19 +134,19 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
   await expect(tid(page, 'workout-sheet').locator('[data-testid^="workout-sport-"]')).toHaveCount(
     18,
   );
-  await tid(page, 'workout-sport-running').click();
-  await tid(page, 'workout-name').fill('Sport Laufen');
+  await tid(page, 'workout-sport-tennis').click();
+  await tid(page, 'workout-name').fill('Sport Tennis');
   await tid(page, 'workout-minutes-45').click();
   await closeWith(page, 'workout-save');
-  await expect(row(page, 'Sport Laufen')).toContainText('Wird gesendet');
+  await expect(row(page, 'Sport Tennis')).toContainText('Wird gesendet');
 
   // AC-017: changed offline.
-  await openSheetOf(page, 'Sport Laufen');
+  await openSheetOf(page, 'Sport Tennis');
   await tid(page, 'workout-minutes').fill('62');
   await closeWith(page, 'workout-save');
   await expect(tid(page, 'workout-page')).toContainText('62 min');
   await page.locator('[data-testid="back"]:visible').first().click();
-  await expect(row(page, 'Sport Laufen')).toContainText('62 min');
+  await expect(row(page, 'Sport Tennis')).toContainText('62 min');
 
   // AC-023: entered and deleted before sending: nothing goes to the server.
   await openEntry(page);
@@ -159,22 +159,22 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
 
   // AC-024: back online, sent.
   await setNetwork(page.context(), true);
-  await expect(row(page, 'Sport Laufen')).not.toContainText('Wird gesendet', { timeout: 30_000 });
+  await expect(row(page, 'Sport Tennis')).not.toContainText('Wird gesendet', { timeout: 30_000 });
 
   const nadja = await otherDevice(browser);
-  await expect(row(nadja.page, 'Sport Laufen')).toContainText('62 min');
+  await expect(row(nadja.page, 'Sport Tennis')).toContainText('62 min');
   await expect(row(nadja.page, 'Sport Yoga')).toHaveCount(0);
 
   // AC-020: deleted offline, gone on the other device after sending.
   await page.bringToFront();
   await setNetwork(page.context(), false);
-  await deleteVia(page, 'Sport Laufen');
-  await expect(row(page, 'Sport Laufen')).toHaveCount(0);
+  await deleteVia(page, 'Sport Tennis');
+  await expect(row(page, 'Sport Tennis')).toHaveCount(0);
   await setNetwork(page.context(), true);
   await nadja.page.bringToFront();
   await nadja.page.reload();
   await expect(tid(nadja.page, 'sport-today')).toBeVisible({ timeout: 30_000 });
-  await expect(row(nadja.page, 'Sport Laufen')).toHaveCount(0, { timeout: 30_000 });
+  await expect(row(nadja.page, 'Sport Tennis')).toHaveCount(0, { timeout: 30_000 });
   await nadja.context.close();
 });
 

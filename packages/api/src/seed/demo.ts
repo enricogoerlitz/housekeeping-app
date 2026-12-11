@@ -41,6 +41,7 @@ import { starterCatalog } from '../starter/catalog';
 import type { AreaKey } from '../starter/types';
 import type { SeedRecipe } from './types';
 import type { AppState, HouseholdData } from '../store';
+import { demoPromptTexts } from './demo-prompts';
 import { seedRecipes } from './recipes-data';
 
 // The sample households "Enrico & Nadja" and "Test": the source of the local seed
@@ -923,7 +924,13 @@ function buildDemoData(today: ISODate): HouseholdData {
     recurringItems: [],
     aiChats: [],
     selectionItems: [],
-    savedPrompts: [],
+    savedPrompts: demoPromptTexts.map(({ key, title, prompt }, index) => ({
+      id: `prompt-${key}`,
+      title,
+      prompt,
+      authorId: ENRICO,
+      createdAt: `${addDays(today, -(10 - index))}T09:00:00.000Z`,
+    })),
     shoppingRuns: [],
     workouts: [],
     sportTypes: [],

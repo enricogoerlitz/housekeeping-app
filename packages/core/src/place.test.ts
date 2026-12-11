@@ -391,6 +391,52 @@ describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
   });
 });
 
+describe('tabPressAction in the overview (spec 0129, REQ-001, REQ-002)', () => {
+  const TODAY = '2026-12-11';
+  const at = (params: Record<string, string>) => placeAfter(EMPTY_PLACE, '/', params);
+
+  it('AC-001: on another day than today, the tab goes to today', () => {
+    expect(tabPressAction(at({ tag: '2026-12-20' }), 'uebersicht', TODAY)).toEqual({
+      kind: 'today',
+    });
+    expect(tabPressAction(at({ tag: '2026-11-02' }), 'uebersicht', TODAY)).toEqual({
+      kind: 'today',
+    });
+  });
+
+  it("AC-002: within today's seven days, another day still goes to today", () => {
+    expect(tabPressAction(at({ tag: '2026-12-12' }), 'uebersicht', TODAY)).toEqual({
+      kind: 'today',
+    });
+  });
+
+  it('AC-003: at today it scrolls to the top as before', () => {
+    expect(tabPressAction(at({}), 'uebersicht', TODAY)).toEqual({ kind: 'top' });
+    expect(tabPressAction(at({ tag: TODAY }), 'uebersicht', TODAY)).toEqual({ kind: 'top' });
+  });
+
+  it('AC-003: an invalid day shows today, so it scrolls to the top', () => {
+    expect(tabPressAction(at({ tag: 'gestern' }), 'uebersicht', TODAY)).toEqual({ kind: 'top' });
+  });
+
+  it('AC-004: a window open on another day closes first, the day stays', () => {
+    expect(tabPressAction(at({ tag: '2026-12-20', fenster: 'neu' }), 'uebersicht', TODAY)).toEqual({
+      kind: 'open',
+      href: '/?tag=2026-12-20',
+    });
+  });
+
+  it('AC-006: from another section it opens the overview on the day it was left', () => {
+    const calendar = placeAfter(at({ tag: '2026-12-20' }), '/kalender', {});
+    expect(tabPressAction(calendar, 'uebersicht', TODAY)).toEqual({
+      kind: 'open',
+      href: '/?tag=2026-12-20',
+    });
+    const back = placeAfter(calendar, '/', { tag: '2026-12-20' });
+    expect(tabPressAction(back, 'uebersicht', TODAY)).toEqual({ kind: 'today' });
+  });
+});
+
 describe('originBackPlan from a collection (spec 0088, REQ-008)', () => {
   const collection = placeAfter(EMPTY_PLACE, `/rezept/${LASAGNE}`, { id: LASAGNE });
 

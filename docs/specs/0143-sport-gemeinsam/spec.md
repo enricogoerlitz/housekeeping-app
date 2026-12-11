@@ -326,7 +326,7 @@ selbst ändere. Offline: offline lesend.
   Schalter); iPhone-Air-Simulator hell und dunkel (zwei Pausen „Pause Nadja“/„Pause Enrico“
   nebeneinander, Termin „· gemeinsam“).
 - **Prüfungen:** `security-auditor`: zwei niedrige Befunde (Herkunft und Gruppen-uuid bei direktem
-  Tabellenzugriff), behoben mit `20261211114336_workouts_together_guard.sql`. `spec-auditor`:
+  Tabellenzugriff), behoben mit `20261211100814_workouts_together_guard.sql`. `spec-auditor`:
   Rundweg-Test ohne `routes` (behoben), REQ-006 an Nadjas Plan bei laufendem eigenen Training
   (behoben: verbindet jetzt), AC-029 „meine Pause bleibt“ (jetzt im e2e).
 - **Offen:** AC-011 (heute vorgewählt) nur im e2e über „Jetzt starten“ geprüft, kein eigener

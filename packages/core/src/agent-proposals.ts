@@ -10,6 +10,7 @@ import {
   parseChangeEntries,
   type RefusedChange,
 } from './agent-changes';
+import { draftsParameters } from './agent-drafts';
 import { parseRhythm } from './agent-rhythm';
 import { matchTarget, type TargetMatch, type TargetRow } from './agent-target';
 import { matchMealSlot } from './meal-slot-match';
@@ -22,11 +23,14 @@ import { normalizeText } from './text';
 // asks the app for one AI photo and `show_images` shows Google images to pick from. Everything the
 // model sends is untrusted: every field is checked on its own, an entry that fails drops out, and a
 // delete is only kept when the person's own message asks for it (AC-020). Copied into the edge
-// functions by `pnpm gen:edge`, so it imports nothing but zod, agent-changes.ts and agent-rhythm.ts.
+// functions by `pnpm gen:edge`, so it imports nothing but zod and other copies (agent-changes.ts,
+// agent-drafts.ts, agent-rhythm.ts). Spec 0123: appointments are drafts of `propose_drafts`; a
+// `plan` line exists only in chats stored before it and for an app from before it.
 
 export const AGENT_PROPOSAL_TOOLS = [
   'propose_actions',
   'propose_changes',
+  'propose_drafts',
   'draft_recipe',
   'make_image',
   'show_images',
@@ -38,11 +42,13 @@ export const AGENT_PROPOSAL_TOOLS = [
 ] as const;
 export type AgentProposalTool = (typeof AGENT_PROPOSAL_TOOLS)[number];
 
-/** What the agent lists with `propose_actions`; every other change is `propose_changes`. */
+/**
+ * What the agent lists with `propose_actions`; every other change is `propose_changes`, an
+ * appointment is `propose_drafts` (spec 0123).
+ */
 const MODEL_ACTION_KINDS = [
   'add_to_list',
   'chore_done',
-  'plan',
   'work_out',
   'remove_from_list',
   'remove_plan_entry',
@@ -182,36 +188,56 @@ const nullable = (type: string, description: string, extra: Record<string, unkno
   ...extra,
 });
 
+/** Spec 0124, decision 2: what one recipe draft's order may hold. */
+export const DRAFT_ORDER_LIMITS = {
+  dish: 300,
+  components: 8,
+  /** The draft has at most 6 variants, the standard among them. */
+  variants: 4,
+  constraints: 12,
+  /** Characters of one constraint or of the content of a component or variant. */
+  text: 300,
+  name: 60,
+  recipes: 5,
+} as const;
+
+/** A component or a variant of a recipe draft's order (spec 0124). */
+const PART_JSON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['name', 'content'],
+  properties: {
+    name: { type: 'string', description: 'kurzer Name, z. B. „Basis“, „Belag“, „Mit Prosciutto“' },
+    content: {
+      type: 'string',
+      description: 'was dazugehört, in den Worten des Chats',
+    },
+  },
+};
+
 const ACTION_JSON = {
   type: 'object',
   additionalProperties: false,
-  required: ['kind', 'target', 'id', 'name', 'date', 'slot', 'time', 'address', 'note'],
+  required: ['kind', 'target', 'id', 'name', 'date'],
   properties: {
     kind: {
       type: 'string',
       enum: [...MODEL_ACTION_KINDS],
       description:
-        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · plan: Kalender-Eintrag · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch',
+        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du mit propose_drafts vor.',
     },
     target: {
       type: ['string', 'null'],
       enum: [...AGENT_ACTION_TARGETS, null],
-      description: 'bei plan und work_out: worum es geht',
+      description: 'bei work_out: recipe; bei remove_plan_entry: worum es geht',
     },
     id: nullable('string', 'die id aus einem Werkzeug-Ergebnis, sonst null'),
     name: {
       type: 'string',
       description:
-        'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten; bei plan mit target text der Text',
+        'Liste: Menge und Artikel wie getippt („2 Milch“, „500 g Möhren“); sonst Titel oder Name genau wie in den Daten',
     },
-    date: nullable('string', 'Tag JJJJ-MM-TT (plan, remove_plan_entry); null = vorgemerkt'),
-    slot: nullable(
-      'string',
-      'Tageszeit genau wie im Kontext unter „Tageszeiten des Haushalts“; null = nach Uhrzeit, sonst die letzte',
-    ),
-    time: nullable('string', 'Uhrzeit HH:MM, nur bei Restaurant und Aktivität'),
-    address: nullable('string', 'Adresse eines neuen Orts, nur aus einer Quelle'),
-    note: nullable('string', 'Zusatz, kurz'),
+    date: nullable('string', 'Tag JJJJ-MM-TT des Eintrags (remove_plan_entry), sonst null'),
   },
 } as const;
 
@@ -234,6 +260,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
     },
   },
   propose_changes: CHANGE_PARAMETERS,
+  propose_drafts: draftsParameters(),
   change_recipe: {
     type: 'object',
     additionalProperties: false,
@@ -315,7 +342,11 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
     type: 'object',
     additionalProperties: false,
     required: [
-      'wish',
+      'dish',
+      'components',
+      'variants',
+      'constraints',
+      'use_recipes',
       'photos',
       'links',
       'page_text',
@@ -326,10 +357,29 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
       'image',
     ],
     properties: {
-      wish: {
+      dish: {
         type: 'string',
-        description:
-          'was die Person will, in ihren Worten mit allen Angaben (Portionen, vegetarisch …) und allen Vorgaben des Chats (Namenszusatz, Schlagwort, Beilage, Variante); bei Fotos dazu der Name des Rezepts',
+        description: `das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens ${DRAFT_ORDER_LIMITS.dish} Zeichen`,
+      },
+      components: {
+        type: 'array',
+        items: PART_JSON,
+        description: `Bestandteile des Gerichts (Basis, Belag, Soße, Beilage …; nie eine Variante), wie im Chat vereinbart, höchstens ${DRAFT_ORDER_LIMITS.components}; leer bei einem einfachen Gericht`,
+      },
+      variants: {
+        type: 'array',
+        items: PART_JSON,
+        description: `Varianten, die man getrennt kocht (z. B. „Mit Prosciutto“), höchstens ${DRAFT_ORDER_LIMITS.variants}; Beilagen sind Bestandteile, keine Varianten`,
+      },
+      constraints: {
+        type: 'array',
+        items: { type: 'string' },
+        description: `alle im Chat vereinbarten Vorgaben, je eine kurz und eindeutig („Teig nur mit Mehl, Wasser, Salz, Hefe, Olivenöl“, „ohne Koriander“, „für 2 Personen“, Namenszusatz, Schlagwort), auch aus früheren Nachrichten, höchstens ${DRAFT_ORDER_LIMITS.constraints}`,
+      },
+      use_recipes: {
+        type: 'array',
+        items: { type: 'string' },
+        description: `ids von Rezepten des Haushalts (aus list_recipes, search_household oder get_details), die der Entwurf genau so übernimmt; das Werkzeug liest sie selbst; höchstens ${DRAFT_ORDER_LIMITS.recipes}`,
       },
       photos: {
         type: 'array',
@@ -344,9 +394,9 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
       },
       page_text: nullable(
         'string',
-        'nur wenn ein Link nicht lesbar war: der Rezepttext, den du per Websuche von genau dieser Seite gelesen hast',
+        'ein Rezepttext, den du selbst gelesen hast: von einer Seite per Websuche, wenn ihr Link nicht lesbar war (mit page_url), oder abgeschrieben von Fotos einer früheren Nachricht (page_url null)',
       ),
-      page_url: nullable('string', 'die Seite zu page_text'),
+      page_url: nullable('string', 'die Seite zu page_text; null bei abgeschriebenen Fotos'),
       refine: nullable(
         'string',
         'Titel des Entwurfs dieses Chats, den der Wunsch ändert; sonst null',
@@ -593,7 +643,11 @@ const MISSING: Partial<Record<AgentActionKind, { field: string; fix: string }>> 
 
 export function parseProposalArgs(
   raw: string,
-  options: { id: string; deletesAllowed: boolean },
+  /**
+   * `allowPlan: false` (spec 0123, AC-007): a live call; its `plan` lines drop out with the hint
+   * to `propose_drafts`. A chat stored before spec 0123 still reads them (the default).
+   */
+  options: { id: string; deletesAllowed: boolean; allowPlan?: boolean },
 ): {
   proposal: AgentProposal;
   dropped: number;
@@ -639,6 +693,18 @@ export function parseProposalArgs(
     if (!parsed.success) {
       dropped += 1;
       problems.push(...actionProblems(candidate, parsed.error.issues, line));
+      continue;
+    }
+    if (parsed.data.kind === 'plan' && options.allowPlan === false) {
+      dropped += 1;
+      problems.push({
+        line,
+        name: parsed.data.name,
+        field: 'kind',
+        value: 'plan',
+        problem: 'gibt es hier nicht mehr',
+        fix: 'Termine schlägst du mit propose_drafts vor (form calendar_entry).',
+      });
       continue;
     }
     if (NEEDS[parsed.data.kind]?.(parsed.data) === false) {
@@ -817,6 +883,8 @@ export function resolveLines<T extends LineAction>(
 export function parseChangeProposal(
   raw: string,
   id: string,
+  /** Spec 0127, REQ-002: a live call may no longer create; a stored chat still reads its lines. */
+  options: { allowCreate?: boolean } = {},
 ): {
   proposal: AgentProposal;
   refused: RefusedChange[];
@@ -825,7 +893,7 @@ export function parseChangeProposal(
   invalid?: 'not_creatable' | 'unknown_entity';
 } {
   const args = record(json(raw));
-  const { entries, refused, invalid } = parseChangeEntries(args);
+  const { entries, refused, invalid } = parseChangeEntries(args, options);
   const entity = CHANGE_ENTITIES.find((candidate) => candidate === args.entity);
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   const more = args.more === true || refused.some((entry) => entry.reason === 'too_many');
@@ -999,10 +1067,28 @@ export function parseReadPageArgs(raw: string): string | undefined {
   return typeof url === 'string' && url.length <= 2048 && HTTPS.test(url) ? url : undefined;
 }
 
+/** Spec 0124: the structured order of a recipe draft instead of one wish. */
+export interface DraftOrder {
+  dish: string;
+  components: { name: string; content: string }[];
+  variants: { name: string; content: string }[];
+  /** The requirements agreed in the chat; they go before every other rule of the draft. */
+  constraints: string[];
+  /** Ids of the household's recipes the draft takes over; the edge function reads them. */
+  useRecipes: string[];
+}
+
 export interface DraftArgs {
+  /** The free wish of an agent from before spec 0124 (stored chats); empty with an order. */
   wish: string;
+  /** Spec 0124: the order; absent for a call from before it. */
+  order?: DraftOrder;
+  /** Spec 0124, AC-003: what was cut or dropped from the order, with its fix. */
+  problems?: AgentProblem[];
   links: string[];
   page?: { url: string; text: string };
+  /** Spec 0124, decision 5: a recipe text the agent copied from photos of an earlier message. */
+  ownText?: string;
   refine: boolean;
   /** The draft of this chat to change; without one the newest. */
   refineTitle?: string;
@@ -1015,10 +1101,118 @@ export interface DraftArgs {
   image?: number;
 }
 
+/** Spec 0124, AC-002: what the model hears when a call has nothing to draft from. */
+export const DRAFT_ARGS_MISSING: AgentProblem[] = [
+  {
+    field: 'dish',
+    problem: 'fehlt',
+    fix: 'Nenn das Gericht in dish und, was im Chat vereinbart ist, in components, variants und constraints; oder gib Links, Fotos oder page_text.',
+  },
+];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Cut = (value: string, limit: number) => string;
+
+/** One field of the order: too many entries and too long texts become problems (AC-003). */
+function orderList<T>(
+  field: string,
+  raw: unknown,
+  max: number,
+  read: (entry: unknown, cut: Cut) => T | undefined,
+  problems: AgentProblem[],
+): T[] {
+  const entries = Array.isArray(raw) ? raw : [];
+  if (entries.length > max)
+    problems.push({
+      field,
+      value: `${entries.length} Einträge`,
+      problem: `zu viele: ${entries.length}, höchstens ${max}`,
+      fix: `Fass zusammen; nach dem ${max}. Eintrag fehlt der Rest im Entwurf.`,
+    });
+  const cut: Cut = (value, limit) => {
+    const line = oneLine(value);
+    if (line.length > limit)
+      problems.push({
+        field,
+        value: `${line.length} Zeichen`,
+        problem: `zu lang: ${line.length} Zeichen, höchstens ${limit}`,
+        fix: 'Kürz den Eintrag aufs Wesentliche; der Rest ist abgeschnitten.',
+      });
+    return line.slice(0, limit);
+  };
+  return entries.slice(0, max).flatMap((entry) => {
+    const value = read(entry, cut);
+    return value === undefined ? [] : [value];
+  });
+}
+
+const orderPart = (entry: unknown, cut: Cut) => {
+  const { name, content } = record(entry);
+  const named = typeof name === 'string' ? cut(name, DRAFT_ORDER_LIMITS.name) : '';
+  const said = typeof content === 'string' ? cut(content, DRAFT_ORDER_LIMITS.text) : '';
+  if (!named && !said) return undefined;
+  return { name: named || said.slice(0, DRAFT_ORDER_LIMITS.name), content: said };
+};
+
+function parseOrder(args: Record<string, unknown>, problems: AgentProblem[]): DraftOrder {
+  const dish = typeof args.dish === 'string' ? oneLine(args.dish) : '';
+  if (dish.length > DRAFT_ORDER_LIMITS.dish)
+    problems.push({
+      field: 'dish',
+      value: `${dish.length} Zeichen`,
+      problem: `zu lang: ${dish.length} Zeichen, höchstens ${DRAFT_ORDER_LIMITS.dish}`,
+      fix: 'Nur das Gericht in einem Satz; Einzelheiten gehören in components, variants und constraints.',
+    });
+  const { components: maxParts, variants: maxVariants, constraints: maxRules } = DRAFT_ORDER_LIMITS;
+  const components = orderList('components', args.components, maxParts, orderPart, problems);
+  const variants = orderList('variants', args.variants, maxVariants, orderPart, problems);
+  const constraints = orderList(
+    'constraints',
+    args.constraints,
+    maxRules,
+    (entry, cut) =>
+      typeof entry === 'string' && entry.trim() ? cut(entry, DRAFT_ORDER_LIMITS.text) : undefined,
+    problems,
+  );
+  const recipeId = (entry: unknown) => {
+    if (typeof entry === 'string' && UUID.test(entry.trim())) return entry.trim().toLowerCase();
+    problems.push({
+      field: 'use_recipes',
+      value: typeof entry === 'string' ? oneLine(entry).slice(0, 60) : String(entry),
+      problem: 'keine id',
+      fix: 'die id des Rezepts aus list_recipes, search_household oder get_details',
+    });
+    return undefined;
+  };
+  const useRecipes = [
+    ...new Set(
+      orderList('use_recipes', args.use_recipes, DRAFT_ORDER_LIMITS.recipes, recipeId, problems),
+    ),
+  ];
+  return {
+    dish: dish.slice(0, DRAFT_ORDER_LIMITS.dish),
+    components,
+    variants,
+    constraints,
+    useRecipes,
+  };
+}
+
+const ORDER_KEYS = ['dish', 'components', 'variants', 'constraints', 'use_recipes'];
+
 /** The arguments of `draft_recipe`; undefined when there is nothing to draft from. */
 export function parseDraftArgs(raw: string): DraftArgs | undefined {
   const args = record(json(raw));
   const wish = typeof args.wish === 'string' ? oneLine(args.wish).slice(0, 2000) : '';
+  const problems: AgentProblem[] = [];
+  const order = ORDER_KEYS.some((key) => key in args) ? parseOrder(args, problems) : undefined;
+  const ordered =
+    order !== undefined &&
+    (order.dish !== '' ||
+      order.components.length > 0 ||
+      order.variants.length > 0 ||
+      order.useRecipes.length > 0);
   const links = (Array.isArray(args.links) ? args.links : [])
     .filter((link): link is string => typeof link === 'string')
     .map((link) => link.trim())
@@ -1033,6 +1227,8 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
     pageText && HTTPS.test(pageUrl) && pageUrl.length <= 2048
       ? { url: pageUrl, text: pageText }
       : undefined;
+  // Decision 5: without a page it is what the agent copied from photos of an earlier message.
+  const ownText = pageText && pageUrl === '' ? pageText : undefined;
   const refineTitle = typeof args.refine === 'string' ? oneLine(args.refine).slice(0, 200) : '';
   // `true` and `use_photos` are from before spec 0075, REQ-017: stored chats still have them.
   const refine = args.refine === true || refineTitle !== '';
@@ -1049,11 +1245,14 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
   // AC-034: a photo that shows only text is never the template, whatever `image` says.
   const wanted = args.image === 0 ? 0 : number.safeParse(args.image).data;
   const image = wanted && !numbers(args.dish_photos).includes(wanted) ? 0 : wanted;
-  if (!wish && links.length === 0 && !page && !usePhotos) return undefined;
+  if (!wish && !ordered && links.length === 0 && !page && !ownText && !usePhotos) return undefined;
   return {
     wish,
+    ...(ordered ? { order } : {}),
+    ...(problems.length > 0 ? { problems } : {}),
     links,
     ...(page ? { page } : {}),
+    ...(ownText ? { ownText } : {}),
     refine,
     ...(refineTitle ? { refineTitle } : {}),
     usePhotos,
@@ -1061,6 +1260,61 @@ export function parseDraftArgs(raw: string): DraftArgs | undefined {
     checkExisting: args.check_existing !== false,
     ...(image !== undefined ? { image } : {}),
   };
+}
+
+/** Spec 0124, AC-001: the order as the draft model reads it (German keys like its other data). */
+export function draftOrderData(order: DraftOrder) {
+  const parts = (list: DraftOrder['components']) =>
+    list.map((part) => ({ name: part.name, inhalt: part.content }));
+  return {
+    gericht: order.dish,
+    bestandteile: parts(order.components),
+    varianten: parts(order.variants),
+    vorgaben: order.constraints,
+  };
+}
+
+const present = ([, value]: [string, unknown]) =>
+  value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
+
+/**
+ * Spec 0124, REQ-002: the household's recipes of `use_recipes`, from the output of `get_details`
+ * (read as the person, in the chat's household). Only recipes count; a collection, an id the read
+ * did not find (another household's, unknown) and every id of a failed read are `notFound`.
+ */
+export function draftRecipes(
+  ids: readonly string[],
+  detailsOutput: string,
+): {
+  recipes: Record<string, unknown>[];
+  used: { id: string; title: string }[];
+  notFound: string[];
+} {
+  const value = record(json(detailsOutput));
+  const items = Array.isArray(value.items) ? value.items.map(record) : [];
+  const recipes: Record<string, unknown>[] = [];
+  const used: { id: string; title: string }[] = [];
+  const notFound: string[] = [];
+  for (const id of ids) {
+    const item = items.find((entry) => entry.id === id && entry.kind === 'recipe');
+    if (!item || typeof item.title !== 'string') {
+      notFound.push(id);
+      continue;
+    }
+    used.push({ id, title: item.title });
+    const data = {
+      titel: item.title,
+      beschreibung: item.description,
+      portionen: item.servings,
+      varianten: item.variants,
+      zutaten: item.ingredients,
+      schritte: item.steps,
+      vorlauf: item.lead_time,
+      notizen: item.notes,
+    };
+    recipes.push(Object.fromEntries(Object.entries(data).filter(present)));
+  }
+  return { recipes, used, notFound };
 }
 
 /** A link's identity for personLinks: no scheme, lower-case host, no trailing slash. */

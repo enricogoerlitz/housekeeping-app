@@ -25,7 +25,7 @@ zurück, auch ohne Netz. Wer Sterne setzt oder ändert, bekommt keine Rückfrage
 ## Nicht-Ziele
 
 - Eine Rückfrage vor ⊘ („nicht da“): „Rückgängig“ ist schneller und für Enrico „sogar besser“.
-- Das × an den Sternen ändert sich nicht: es löscht Sterne und Kommentar sofort, mit „Bewertung
+- _Abgelöst durch Spec 0146, REQ-001 (auch AC-010): das × gibt es nicht mehr._ Das × an den Sternen ändert sich nicht: es löscht Sterne und Kommentar sofort, mit „Bewertung
   gelöscht“ und „Rückgängig“ (Spec 0119, REQ-004).
 - Eine Bewegung für die Zeile, die nach ⊘ zu „Woanders kaufen“ wandert (bleibt wie bisher).
 - „Rückgängig“ für „Nicht gemacht“ in „Wie war’s?“ bleibt (das löscht den Eintrag aus der Frage).
