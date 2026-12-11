@@ -742,7 +742,7 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   // Only below `/sport/` (its start page is exact above): `/sportverein` is no Sport page.
   ['/sport/trainings/', 'trainings'],
   ['/sport/uebungen/', 'katalog'],
-  ['/sport/geraete', 'katalog'],
+  ['/sport/geraete/', 'katalog'],
   ['/sport/', 'sport'],
 ];
 
@@ -755,6 +755,8 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
 export function sectionOfPath(pathname: string): Origin {
   return (
     sectionOfStartPath(pathname) ??
+    // „Geräte“ shares the section „katalog“ without being its start page (spec 0130).
+    (pathname === '/sport/geraete' ? 'katalog' : undefined) ??
     OWN_SECTION.find(([prefix]) => pathname === prefix || pathname.startsWith(prefix))?.[1] ??
     'verwalten'
   );

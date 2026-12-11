@@ -31,11 +31,14 @@ describe('Personenfarbe (spec 0130, REQ-007)', () => {
     });
   });
 
-  it('AC-027: an own choice wins over the order', () => {
+  it('AC-027: an own choice wins; the others keep their place in the order', () => {
     expect(sportColorsOf([{ id: 'enrico', sportColor: 'orange' }, { id: 'nadja' }])).toEqual({
       enrico: 'orange',
-      nadja: 'lime',
+      nadja: 'blue',
     });
+    expect(
+      sportColorsOf([{ id: 'enrico' }, { id: 'nadja', sportColor: 'blue' }, { id: 'ben' }]),
+    ).toEqual({ enrico: 'lime', nadja: 'blue', ben: 'orange' });
   });
 
   it('more members than colours start over with the palette', () => {

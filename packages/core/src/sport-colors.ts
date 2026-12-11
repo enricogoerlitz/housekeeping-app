@@ -27,8 +27,8 @@ export function sportColorLabel(color: SportColor): string {
 
 /**
  * Every member's colour (AC-025 to AC-027). `members` in the order they joined the household. A
- * chosen colour is kept; the others take the palette in order, skipping every colour already
- * taken, and start over once all are taken.
+ * chosen colour is kept; the others take the colour of their place in the order, or the next free
+ * one after it, and start over once all are taken.
  */
 export function sportColorsOf(
   members: readonly { id: Id; sportColor?: SportColor }[],
@@ -41,13 +41,16 @@ export function sportColorsOf(
       taken.add(member.sportColor);
     }
   }
-  let next = 0;
-  for (const member of members) {
-    if (member.sportColor) continue;
-    const free = SPORT_COLORS.find((color) => !taken.has(color));
-    const color = free ?? SPORT_COLORS[next++ % SPORT_COLORS.length] ?? 'lime';
+  members.forEach((member, index) => {
+    if (member.sportColor) return;
+    // From the member's own place in the palette on, so one person's choice moves no one else.
+    const own = index % SPORT_COLORS.length;
+    const free = SPORT_COLORS.map(
+      (_, step) => SPORT_COLORS[(own + step) % SPORT_COLORS.length] ?? 'lime',
+    ).find((color) => !taken.has(color));
+    const color = free ?? SPORT_COLORS[own] ?? 'lime';
     colors[member.id] = color;
     taken.add(color);
-  }
+  });
   return colors;
 }

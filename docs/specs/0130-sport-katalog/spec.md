@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -222,7 +222,8 @@ prüfen):
    60 Zeichen haben, ein Alias 40, höchstens 20 Aliase und 8 Körperteile.
 9. **Löschen mit Rückfrage, ohne „Rückgängig“**: ein Gerät nimmt beim Löschen den Bezug seiner Übungen
    mit (die Datenbank leert `equipment_id`); ein „Rückgängig“ müsste die Bezüge wieder setzen. Eine
-   Rückfrage nennt die Folgen, wie bei den Aktivitätsarten.
+   Rückfrage nennt die Folgen, wie bei den Aktivitätsarten – auch ohne Übungen am Gerät („Keine
+   Übung nutzt dieses Gerät.“), weil es ohne „Rückgängig“ sonst kein Zurück gibt.
 10. **Spätere Ergänzungen des Startkatalogs** (PLAN Punkt 25) kommen nur als eigene Migration mit
     **neuen** Namen und `on conflict do nothing`; gestrichene Einträge kommen so nicht wieder, weil die
     Migration nur Namen enthält, die es im Katalog dieser Spec nicht gab.
@@ -230,6 +231,8 @@ prüfen):
     Reihenfolge ist je Haushalt, und das Profil hat schon die Zuhause-Farbe des Avatars. Leer heißt
     „Standard nach Reihenfolge“ (`created_at` der Mitgliedschaft, wie der Besitzer, Spec 0042). Palette
     `lime`, `blue`, `orange`, `pink`, `violet`, `cyan`; Werte für hell und dunkel in `packages/ui`.
+    Ohne eigene Wahl bekommt die n-te Person die n-te Farbe, ist die vergeben, die nächste freie danach.
+    So verschiebt die Wahl einer Person die anderen nicht (wählt Enrico „Orange“, bleibt Nadja Blau).
 12. **Nur die Person selbst ändert ihre Farbe** (die strengere der beiden Möglichkeiten). Mitglieder
     haben auf `household_members` kein Update-Recht – sonst könnten sie `created_at` und damit die
     Besitzer-Reihenfolge verschieben. Darum gibt es kein Update-Grant, sondern `set_sport_color`
@@ -275,37 +278,74 @@ prüfen):
 
 ## Risiken
 
-| Risiko                                                         | Gegenmaßnahme                                                                    | Test                   |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------- |
-| Fremder Haushalt liest oder ändert Katalog, Sportarten         | RLS je Operation über `my_household_ids`, Grants nur für `authenticated`         | pgTAP (AC-030)         |
-| Abgemeldet erreicht Tabellen oder `set_sport_color`            | keine Grants für `anon`, `revoke` auf der Funktion                               | pgTAP (AC-031)         |
-| Übung bekommt Gerät eines anderen Haushalts                    | zusammengesetzter Fremdschlüssel `(household_id, equipment_id)`                  | pgTAP (AC-032)         |
-| Mitglied färbt andere um oder verschiebt die Besitzer-Folge    | kein Update-Grant; Definer-RPC schreibt nur `profile_id = auth.uid()` und Spalte | pgTAP (AC-028)         |
-| Sportart-Schlüssel ändern sich, wartende Trainings ungültig    | Sportarten nur lesbar, `key` mit Check, dieselben 18 Schlüssel                   | pgTAP (AC-001, AC-003) |
-| Gerät löschen ändert Trainings oder lässt Übungen hängen       | Trainings ohne Fremdschlüssel (Namenskopie); `set null` mit neuem `updated_at`   | pgTAP (AC-017, AC-019) |
-| Rückgängig der Aktivität verliert die Sportarten               | `restore_activity` liest `sport_keys` aus dem Schnappschuss                      | pgTAP (AC-023)         |
-| Startkatalog doppelt eingespielt oder für neue Haushalte fehlt | `on conflict do nothing`, Trigger auf `households`                               | pgTAP (AC-002, AC-006) |
-| Liste in Migration und Code laufen auseinander                 | Unit-Test vergleicht beide                                                       | Unit (AC-007)          |
-| Ungültige Eingaben (Länge, Steuerzeichen, Schlüssel)           | Checks in der Tabelle, Prüfung im Client vor dem Senden                          | pgTAP, Unit (AC-015)   |
+| Risiko                                                                                                                         | Gegenmaßnahme                                                                                                         | Test                   |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Fremder Haushalt liest oder ändert Katalog, Sportarten                                                                         | RLS je Operation über `my_household_ids`, Grants nur für `authenticated`                                              | pgTAP (AC-030)         |
+| Abgemeldet erreicht Tabellen oder `set_sport_color`                                                                            | keine Grants für `anon`, `revoke` auf der Funktion                                                                    | pgTAP (AC-031)         |
+| Übung bekommt Gerät eines anderen Haushalts                                                                                    | zusammengesetzter Fremdschlüssel `(household_id, equipment_id)`                                                       | pgTAP (AC-032)         |
+| Mitglied färbt andere um oder verschiebt die Besitzer-Folge                                                                    | kein Update-Grant; Definer-RPC schreibt nur `profile_id = auth.uid()` und Spalte                                      | pgTAP (AC-028)         |
+| Sportart-Schlüssel ändern sich, wartende Trainings ungültig                                                                    | Sportarten nur lesbar, `key` mit Check, dieselben 18 Schlüssel                                                        | pgTAP (AC-001, AC-003) |
+| Gerät löschen ändert Trainings oder lässt Übungen hängen                                                                       | Trainings ohne Fremdschlüssel (Namenskopie); `set null` mit neuem `updated_at`                                        | pgTAP (AC-017, AC-019) |
+| Rückgängig der Aktivität verliert die Sportarten                                                                               | `restore_activity` liest `sport_keys` aus dem Schnappschuss                                                           | pgTAP (AC-023)         |
+| Startkatalog doppelt eingespielt oder für neue Haushalte fehlt                                                                 | `on conflict do nothing`, Trigger auf `households`                                                                    | pgTAP (AC-002, AC-006) |
+| Liste in Migration und Code laufen auseinander                                                                                 | Unit-Test vergleicht beide                                                                                            | Unit (AC-007)          |
+| Ungültige Eingaben (Länge, Steuerzeichen, Schlüssel)                                                                           | Checks in der Tabelle, Prüfung im Client vor dem Senden                                                               | pgTAP, Unit (AC-015)   |
+| `name_key` kommt vom Client; ein Mitglied könnte per API im eigenen Haushalt eine zweite „Matte“ mit anderem Schlüssel anlegen | akzeptiert (Security-Check 11.12., Hinweis): kein Rechtegewinn, nur eigener Haushalt; wie Artikel und Aktivitätsarten | –                      |
 
 ## Umsetzung
 
-- [ ] 1. Startkatalog als Daten in `packages/api/src/starter/sport-catalog.ts`, Test gegen die
+- [x] 1. Startkatalog als Daten in `packages/api/src/starter/sport-catalog.ts`, Test gegen die
       Migration (AC-007)
-- [ ] 2. pgTAP `sport_catalog.test.sql` rot, dann Migration `sport_catalog` mit Tabellen, Seeds,
+- [x] 2. pgTAP `sport_catalog.test.sql` rot, dann Migration `sport_catalog` mit Tabellen, Seeds,
       Spalten, `set_sport_color`, `apply_changes`, `restore_activity`, `sync_pull` (AC-001 bis AC-006,
       AC-011, AC-015, AC-017, AC-019, AC-023, AC-024, AC-028, AC-030 bis AC-033)
-- [ ] 3. core: Katalog-Typen, Suche und Dubletten, Personenfarbe, Sportart aus der Tabelle,
+- [x] 3. core: Katalog-Typen, Suche und Dubletten, Personenfarbe, Sportart aus der Tabelle,
       `exerciseId` (AC-004, AC-011, AC-015, AC-019, AC-020, AC-025, AC-026)
-- [ ] 4. api: Tabellen-Register, Mapping, Hooks, Befehle, Fake-Server, Typen, Cache-Version (AC-010,
+- [x] 4. api: Tabellen-Register, Mapping, Hooks, Befehle, Fake-Server, Typen, Cache-Version (AC-010,
       AC-012, AC-013, AC-017, AC-018, AC-021, AC-027)
-- [ ] 5. Oberfläche: Seiten „Übungen“ und „Geräte“, Navigation, Feld „Sportarten“ an der Aktivität,
+- [x] 5. Oberfläche: Seiten „Übungen“ und „Geräte“, Navigation, Feld „Sportarten“ an der Aktivität,
       Farbwahl und Punkte (AC-008 bis AC-018, AC-021, AC-022, AC-025, AC-027, AC-029, AC-034, AC-035)
-- [ ] 6. Glossar: Übung, Trainingsgerät, Erfassungsart, Körperteil, Startkatalog, Personenfarbe;
+- [x] 6. Glossar: Übung, Trainingsgerät, Erfassungsart, Körperteil, Startkatalog, Personenfarbe;
       Sportart angepasst
-- [ ] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 8. Selbsttest: Desktop (Playwright) und iPhone-Simulator, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 8. Selbsttest: Desktop (Playwright) und iPhone-Simulator, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
       grün
 
 ## Nachweis
+
+Stand 11.12.2026, Branch `feat/0130-sport-katalog`:
+
+- **Rot zuerst:** pgTAP `sport_catalog.test.sql` scheiterte an der fehlenden Tabelle
+  `public.exercises`; Vitest in core (Module fehlten, `exerciseId` wurde verworfen), api (Startkatalog,
+  `./commands-sport-catalog` fehlte), ui (`./person-color` fehlte), `url-params` (Bereich `katalog`),
+  `workout-labels` (Name aus der Tabelle) und die stabile Farbfolge (Nadja sprang auf Limette) – je
+  erst rot, dann grün.
+- **Grün:** `pnpm exec supabase test db` – 78 Dateien, 3497 Tests, PASS (davon 106 in
+  `sport_catalog.test.sql`); `pnpm format:check` grün; `pnpm check` 20/20 Tasks grün; `pnpm build:web`
+  grün.
+- **Nachspeisung bestehender Haushalte (AC-001, AC-005):** die drei lokalen Haushalte stammen von vor
+  der Migration und haben nach `supabase migration up --local` je 18 Sportarten, 133 Übungen und 72
+  Geräte (Abfrage auf der lokalen Datenbank). Ein pgTAP-Test kann die einmalige Nachspeisung nicht
+  wiederholen; `seed.sql` legt seine Haushalte erst danach an (über den Trigger).
+- **Selbsttest Desktop (Playwright, 1280 × 860, hell und dunkel, Sport-Build auf 8811):** Seitenleiste
+  „Verwalten“ → „Übungen“ (133, „Bankdrücken“ unter „Brust“ mit „Gewicht × Wdh. · Langhantel“), Suche
+  „bank“ mit „auch: bank“, „bankdrücken“ ohne „anlegen“, neue Übung über „„…“ anlegen“ unter
+  „Schultern“, bearbeiten, löschen mit Hinweis; „Geräte“ („Beinpresse 45°“ unter „Maschine Beine“,
+  „matte“ ohne „anlegen“, Rückfrage an „Langhantel“ mit „9 Übungen behalten ihren Namen und haben
+  danach kein Gerät.“), eigenes Gerät anlegen und löschen; „Meine Farbe“ Orange und zurück auf
+  Standard; Punkt in der Trainingszeile und an den Personen-Chips. Zuhause-Build (8810): Aktivität mit
+  „Krafttraining“ und „Kardio (Geräte)“, Anzeige auf der Seite. Telefon-Ansicht (390 × 844):
+  Einstellungen → „Verwalten“ → „Übungen“ → „‹ Einstellungen“.
+- **iPhone-Simulator (iPhone 17, Safari, hell und dunkel):** Einstellungen mit „Meine Farbe“ und
+  „Verwalten“, „Übungen“, „Übung bearbeiten“ als Blatt, Gerätemenü, „Geräte“ hell. Gefunden und
+  behoben: die Gerätezeile wiederholte die Art der Überschrift (jetzt „Beine · 1 Übung“).
+- **Prüfungen:** `/security-check` (security-auditor): 0 Befunde, 2 Hinweise (einer unter „Risiken“
+  akzeptiert, einer gewollt). `spec-auditor`: 33 von 35 Kriterien belegt; offen AC-001/AC-005
+  (Nachspeisung, siehe oben); behoben: `/sport/geraeteplan` fiel unter „katalog“, Farbfolge stabil
+  (Entscheidung 11); Entscheidung 9 an den Code angeglichen.
+- Testdaten mit „Sport0130“ sind wieder gelöscht.
+
+**Offen / im Vorschau-Test prüfen:** Das Gerätemenü einer Übung ist mit 72 Einträgen lang (gruppiert
+nach Art, ohne Suche); bei Bedarf bekommt es eine Suche. Eigene Sportarten anlegen kommt mit einer
+späteren Phase.

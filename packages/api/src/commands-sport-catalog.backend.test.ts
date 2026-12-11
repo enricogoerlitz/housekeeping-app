@@ -295,7 +295,7 @@ describe('Personenfarbe (REQ-007)', () => {
     ]);
     expect(sportColorsOfHousehold(readSmallTables(), H)).toEqual({
       [ENRICO]: 'orange',
-      [NADJA]: 'lime',
+      [NADJA]: 'blue',
     });
     await setSportColor(null);
     await fx.settle();
