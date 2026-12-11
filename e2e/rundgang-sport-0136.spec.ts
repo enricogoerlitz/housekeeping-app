@@ -8,6 +8,7 @@ import {
   day,
   expect,
   rpc,
+  setNetwork,
   SLOT_DINNER,
   supabaseFetch,
   test,
@@ -151,7 +152,8 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
     'Noch kein Training an diesem Termin',
   );
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
-  await tid(page, 'sport-entry-action').click();
+  // AC-019: the address Zuhause's „Mein Training starten“ opens (`starten=1`) shows the sheet.
+  await page.goto(`${termin(TODAY)}&tag=${TODAY}&starten=1`);
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await expect(tid(page, 'training-start-for')).toHaveText(`Für „${PREFIX} McFit · 18:00“`);
   await tid(page, 'training-start-name').fill(`${PREFIX} Termin`);
@@ -214,7 +216,9 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
   await expect(tid(page, 'sport-entry-action')).toHaveCount(0);
 });
 
-test('AC-019, AC-020, AC-030: „Training“ and „Trainings hier“ in Zuhause', async ({ page }) => {
+test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in Zuhause', async ({
+  page,
+}) => {
   await signIn(page, '', 'today-screen');
   await page.goto(`/kalender?serie=${SERIES}&termin=${TODAY}`);
   await expect(tid(page, 'occurrence-sheet')).toBeVisible();
@@ -231,6 +235,64 @@ test('AC-019, AC-020, AC-030: „Training“ and „Trainings hier“ in Zuhause
   const rows = tid(page, 'activity-trainings').locator('[data-testid^="workout-"]');
   await expect(rows.first()).toContainText(`${PREFIX} Frei`);
   await expect(tid(page, 'activity-trainings')).toContainText(`${PREFIX} Gestern`);
+  // AC-031: without a Sportart there is no „Trainings hier“.
+  await page.goto(`/aktivitaet/${KINO}`);
+  await expect(page.getByText(`${PREFIX} Kino`).first()).toBeVisible();
+  await expect(tid(page, 'activity-trainings')).toHaveCount(0);
+});
+
+test('AC-017, AC-024: a gone Termin, „starten“ does nothing ahead or without a Sportart', async ({
+  page,
+}) => {
+  await signIn(page, SPORT, 'sport-today');
+  // AC-017: a Termin of a series that does not exist closes with a word.
+  await page.goto(`${SPORT}/sport/kalender?serie=${randomUUID()}&termin=${TODAY}`);
+  await expect(page.getByText('Diesen Eintrag gibt es nicht mehr')).toBeVisible();
+  await expect(tid(page, 'sport-entry-sheet')).toHaveCount(0);
+  // `starten=1` ahead of time or at an entry without a Sportart opens only the window.
+  await page.goto(`${SPORT}/sport/kalender?serie=${SERIES}&termin=${day(7)}&starten=1`);
+  await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
+  await page.goto(`${SPORT}/sport/kalender?tag=${TODAY}&eintrag=${KINO_ENTRY}&starten=1`);
+  await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
+});
+
+test('AC-028: offline the question offers only hanging it at a Termin', async ({
+  page,
+  context,
+}) => {
+  const id = randomUUID();
+  await rpc(await accessToken('enrico'), 'save_workout', {
+    p_household_id: HOUSEHOLD,
+    p_workout: {
+      id,
+      household_id: HOUSEHOLD,
+      member_id: seedIds['m-enrico'],
+      sport_key: 'strength',
+      name: `${PREFIX} Offline`,
+      date: TODAY,
+      status: 'done',
+      started_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+      duration_s: 1800,
+      note: null,
+      capture: null,
+      exercises: [],
+      edited_at: new Date().toISOString(),
+    },
+    p_restore: false,
+  });
+  await signIn(page, SPORT, 'sport-today');
+  await page.goto(`${SPORT}/sport/trainings/${id}`);
+  await expect(tid(page, 'workout-calendar-add')).toBeVisible({ timeout: 30_000 });
+  await setNetwork(context, false);
+  await tid(page, 'workout-calendar-add').click();
+  await expect(tid(page, 'workout-calendar-offline')).toHaveText(
+    'Offline – zum Eintragen brauchst du Netz',
+  );
+  await expect(tid(page, `workout-calendar-new-${MCFIT}`)).toBeDisabled();
+  await expect(tid(page, `workout-calendar-attach-${SERIES}:${TODAY}`)).toBeEnabled();
+  await setNetwork(context, true);
 });
 
 test('AC-032: „Nur ich“ stays after reloading', async ({ page }) => {

@@ -149,7 +149,10 @@ select tests.clear_authentication();
 
 -- ===================== Deleting leaves the training (AC-004, AC-005) =====================
 update public.workouts set updated_at = now() - interval '1 hour' where id = tests.fx('w_entry');
+-- A member deletes, as in the app: under RLS, with her auth.uid() in guard_workout.
+select tests.authenticate_as(tests.fx('enrico'));
 delete from public.meal_plan_entries where id = tests.fx('entry');
+select tests.clear_authentication();
 select is((select count(*)::int from public.workouts where id = tests.fx('w_entry') and duration_s = 3600), 1,
   'AC-004: the entry is deleted, the training stays');
 select is(tests.link('w_entry'), '', 'AC-004: … its link is empty');
@@ -157,7 +160,9 @@ select ok((select updated_at > now() - interval '1 minute' from public.workouts 
   'AC-004: … and updated_at moved, so every device gets it');
 select is((select updated_by from public.workouts where id = tests.fx('w_entry')), tests.fx('nadja'),
   'AC-004: … clearing the link is no change of the person who changed it last');
+select tests.authenticate_as(tests.fx('enrico'));
 delete from public.activity_series where id = tests.fx('series');
+select tests.clear_authentication();
 select is((select count(*)::int from public.workouts where id in (tests.fx('w_series'), tests.fx('w_nadja'))
              and series_id is null and occurrence_date is null), 2,
   'AC-005: the series is deleted, both trainings stay without series and day');

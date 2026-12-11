@@ -16,7 +16,7 @@ import {
   withTime,
   type MealPlanEntry,
 } from '@housekeeping/core';
-import { Button, GroupLabel, Icon, Row, Sheet, Stack, Text } from '@housekeeping/ui';
+import { Button, GroupLabel, Icon, Row, Sheet, Stack, Text, toast } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
@@ -97,6 +97,17 @@ export function SportEntrySheet(props: {
         link: training.atEntry.link,
       });
   };
+
+  // AC-017: a Termin of a series that is not there (an unknown entry closes in the calendar).
+  const missing = entry === undefined && !('entryId' in props.opened);
+  const { onClose } = props;
+  const told = useRef(false);
+  useEffect(() => {
+    if (!missing || told.current) return;
+    told.current = true;
+    toast.show({ message: 'Diesen Eintrag gibt es nicht mehr' });
+    onClose();
+  }, [missing, onClose]);
 
   // AC-019: from Zuhause's „Mein Training starten“, once.
   const started = useRef(false);

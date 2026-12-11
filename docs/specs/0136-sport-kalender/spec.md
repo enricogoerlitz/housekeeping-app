@@ -43,7 +43,7 @@ einzelnen Eintrag (`plan_entry_id`) oder einen Termin einer Serie (`series_id` +
 Trainings, jedes gehört einer Person, auch zwei einer Person. Der Verweis ist Teil des Dokuments und
 geht wie jede Änderung durch die Offline-Warteschlange. Offline: offline vollständig.
 
-- AC-001: Angenommen der Serien-Termin „McFit“ am Di 08.12. · Wenn Enrico und Nadja dort je ein
+- AC-001: Angenommen der Serien-Termin „McFit“ am Di 8.12. · Wenn Enrico und Nadja dort je ein
   Training starten · Dann stehen beide Trainings am Termin Und jedes trägt Serie und „2026-12-08“
 - AC-002: Angenommen Enrico ist offline · Wenn er am Termin „McFit“ ein Training startet und
   abschließt · Dann steht es sofort am Termin mit „Wird gesendet“ Und nach dem Netz sieht Nadja es am
@@ -139,7 +139,7 @@ aus Spec 0111 mit Tag, Sportart und Verweis. Künftige Termine haben keinen Knop
 Training von mir, führt „Starten“ wie bisher hinein (Spec 0132, Entscheidung 2). Offline: offline
 vollständig.
 
-- AC-021: Angenommen heute ist Di 08.12. und der Termin „McFit · 18:00“ · Wenn Enrico „Mein Training
+- AC-021: Angenommen heute ist Di 8.12. und der Termin „McFit · 18:00“ · Wenn Enrico „Mein Training
   starten“ und „Starten“ tippt · Dann öffnet der Trainingsmodus Und das Training hängt am Termin
 - AC-022: Angenommen Enricos fertiges Training hängt am Termin · Wenn er den Termin öffnet · Dann
   steht „Mein Training öffnen“ Und „Noch ein Training“
@@ -157,12 +157,12 @@ hängen“, offline möglich), dann „Neu eintragen“ mit den Aktivitäten mit
 (legt einen Eintrag am Tag des Trainings mit Uhrzeit des Starts und mir als „dabei“ an und hängt das
 Training daran; nur online), und „Nein danke“. Ohne Sport-Aktivität und ohne Termin an dem Tag fragt
 sie nicht. Dieselbe Wahl gibt es auf der Seite jedes Trainings ohne Verweis als „Im Kalender
-eintragen“; mit Verweis steht dort „Kalender: McFit · Di 08.12. · 18:00 ›“. Offline: offline
+eintragen“; mit Verweis steht dort „Kalender: McFit · Di 8.12. · 18:00 ›“. Offline: offline
 vollständig fürs Anhängen, nur online fürs neue Eintragen („Offline – zum Eintragen brauchst du
 Netz“).
 
 - AC-026: Angenommen Enrico schließt „Oberkörper“ ohne Termin ab und am Tag steht „McFit · 18:00“ ·
-  Wenn er „An „McFit · 18:00“ hängen“ tippt · Dann steht auf der Seite „Kalender: McFit · Di 08.12. ·
+  Wenn er „An „McFit · 18:00“ hängen“ tippt · Dann steht auf der Seite „Kalender: McFit · Di 8.12. ·
   18:00“
 - AC-027: Angenommen kein Termin an dem Tag, die Aktivität „McFit“ mit „Krafttraining“ · Wenn Enrico
   online „Neu eintragen“ und „McFit“ wählt · Dann steht „McFit“ am Tag des Trainings im Kalender Und
@@ -219,7 +219,7 @@ Filter. Offline: offline vollständig.
 Beim Bauen entschieden (11.12.2026, Enrico nicht erreichbar; Empfehlungen des Agenten, im
 Vorschau-Test prüfen):
 
-1. **Sport-Kalender ist dieselbe Seite** (`CalendarScreen` mit `variant="sport"`), nicht kopiert:
+1. **Sport-Kalender ist dieselbe Seite** (`CalendarScreen` unter dem Kontext `SportCalendarProvider`), nicht kopiert:
    Ansichten, Wischen und Adressen bleiben eine Stelle. Alles, was in Zuhause führt oder Zuhause
    ändert (Hinzufügen, Ziehen, Haushaltszeile, Reisen, Einkaufsliste, Wochenkarte, Auswahl, Blätter
    von Eintrag, Aufgabe und Reise), ist in Sport aus.
@@ -270,6 +270,20 @@ Vorschau-Test prüfen):
     Kalender, dann steht ⊕ in der Mitte (Konzept 10).
 20. **Hantel nur im Sport-Kalender**; der Zuhause-Kalender bleibt unverändert (AC-015).
 21. **Cache-Version 35** (0134 nimmt 34).
+22. **Datum wie in der App** („Di 8.12.“ über `choreDayLabel`), nicht „Di 08.12.“; AC-026 so
+    angepasst.
+23. **Neuer Eintrag ohne Startzeit** (nachträglich ohne Uhrzeit): Tageszeit wie für 18:00, der Eintrag
+    bekommt keine Uhrzeit.
+24. **„Noch ein Training“ ist aus, solange ein Training von mir läuft**: erst beenden, dann das nächste
+    (der Trainingsmodus kennt nur ein laufendes Training).
+25. **Datum im Blatt geändert = kein Verweis**: wer „Nachträglich eintragen“ am Termin auf einen anderen
+    Tag stellt, hängt das Training nicht an den Termin.
+26. **Termin gibt es nicht mehr** (Eintrag oder Serien-Termin gelöscht, Link veraltet): Hinweis „Diesen
+    Eintrag gibt es nicht mehr“, Blatt zu (AC-017).
+27. **Leere Zustände in Sport**: „Nur ich“ ohne eigene Trainings zeigt „Du hast noch keine Trainings“
+    mit „Alle zeigen“ (Heute, Trainings, Aktivität); unbekannte Aktivität zeigt „Aktivität nicht
+    gefunden“.
+28. **Tipp auf den aktiven Tab „Kalender“** springt auf heute, wie in Zuhause (`tabPressAction`).
 
 ## Daten
 
@@ -288,18 +302,19 @@ null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id
 
 ## Risiken
 
-| Risiko                                                                          | Gegenmaßnahme                                                                       | Test                   |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------- |
-| Verweis auf Eintrag/Serie eines fremden Haushalts verrät oder verknüpft         | zusammengesetzter Fremdschlüssel mit `household_id`; `save_workout` leert ihn       | pgTAP (AC-007)         |
-| Fremder Haushalt oder Abgemeldete lesen/setzen Verweise                         | RLS und Grants von 0111 unverändert, neue Spalten in denselben Policies             | pgTAP (AC-010)         |
-| Gelöschter Eintrag lässt ein wartendes Training scheitern („Nicht gespeichert“) | `save_workout` leert fehlende Verweise statt abzulehnen                             | pgTAP (AC-006)         |
-| Löschen von Eintrag/Serie/Aktivität löscht Trainings mit                        | `on delete set null`, nie `cascade`                                                 | pgTAP (AC-004, AC-005) |
-| Ältere App löscht den Verweis beim Speichern                                    | fehlendes Feld = unverändert                                                        | pgTAP (AC-009)         |
-| Halber Zustand bei „Neu eintragen“ (Eintrag ohne Verweis)                       | erst Eintrag bestätigt, dann Training; scheitert das zweite, bleibt nur der Eintrag | Unit (Reihenfolge)     |
-| Neuer Eintrag kommt nach dem Training an, Verweis geht verloren                 | `commitWatched` wartet auf den Server, erst dann die Warteschlange                  | Unit + e2e (AC-027)    |
-| Fester Zuhause-Pfad im Sport-Build leitet auf `/sport` um                       | Sport-Variante ohne Zuhause-Blätter; Zuhause nur über `openLink`                    | e2e (AC-012, AC-013)   |
-| Zuhause-Kalender ändert sich unbemerkt                                          | Variante nur per Prop; bestehende Tests unverändert grün                            | e2e/Unit (AC-015)      |
-| Migration bricht bestehende Zeilen oder wartende Einträge alter Form            | neue Spalten nullbar, fehlende Felder erlaubt                                       | pgTAP (Dokument 0132)  |
+| Risiko                                                                            | Gegenmaßnahme                                                                                                        | Test                   |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Verweis auf Eintrag/Serie eines fremden Haushalts verrät oder verknüpft           | zusammengesetzter Fremdschlüssel mit `household_id`; `save_workout` leert ihn                                        | pgTAP (AC-007)         |
+| Fremder Haushalt oder Abgemeldete lesen/setzen Verweise                           | RLS und Grants von 0111 unverändert, neue Spalten in denselben Policies                                              | pgTAP (AC-010)         |
+| Gelöschter Eintrag lässt ein wartendes Training scheitern („Nicht gespeichert“)   | `save_workout` leert fehlende Verweise statt abzulehnen                                                              | pgTAP (AC-006)         |
+| Löschen von Eintrag/Serie/Aktivität löscht Trainings mit                          | `on delete set null`, nie `cascade`                                                                                  | pgTAP (AC-004, AC-005) |
+| Ältere App löscht den Verweis beim Speichern                                      | fehlendes Feld = unverändert                                                                                         | pgTAP (AC-009)         |
+| Halber Zustand bei „Neu eintragen“ (Eintrag ohne Verweis)                         | erst Eintrag bestätigt, dann Training; scheitert das zweite, bleibt nur der Eintrag                                  | Unit (Reihenfolge)     |
+| Neuer Eintrag kommt nach dem Training an, Verweis geht verloren                   | `commitWatched` wartet auf den Server, erst dann die Warteschlange                                                   | Unit + e2e (AC-027)    |
+| Fester Zuhause-Pfad im Sport-Build leitet auf `/sport` um                         | Sport-Variante ohne Zuhause-Blätter; Zuhause nur über `openLink`                                                     | e2e (AC-012, AC-013)   |
+| Zuhause-Kalender ändert sich unbemerkt                                            | Sport nur per Kontext; bestehende Tests unverändert grün                                                             | e2e/Unit (AC-015)      |
+| Serien-Termin an einem Tag, an dem die Serie nicht stattfindet (Gerät sendet ihn) | nur derselbe Haushalt; die App zeigt ihn nur am echten Termin; bewusst nicht geprüft (Hinweis aus `/security-check`) | –                      |
+| Migration bricht bestehende Zeilen oder wartende Einträge alter Form              | neue Spalten nullbar, fehlende Felder erlaubt                                                                        | pgTAP (Dokument 0132)  |
 
 ## Umsetzung
 
