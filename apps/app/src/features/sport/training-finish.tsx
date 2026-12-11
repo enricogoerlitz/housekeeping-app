@@ -14,6 +14,7 @@ import {
   adjustSuggestion,
   bestSetId,
   canAdjust,
+  choreDayLabel,
   durationMinutesError,
   elapsedS,
   entryLinkFields,
@@ -442,6 +443,7 @@ function usePlanChoice(workout: Workout): PlanChoiceState {
     choose: setPicked,
     link: entry ? entryLinkFields(entry) : NO_LINK,
     description: [
+      choreDayLabel(date, today),
       entry ? withTime(nameOf(entry), entry.startsAt) : 'Ohne Termin',
       fromSeries && entry?.series ? 'nächster Termin der Serie' : undefined,
     ]

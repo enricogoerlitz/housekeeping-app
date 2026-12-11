@@ -245,6 +245,17 @@ Cache) und Starten offline vollständig.
 15. Die Fortschreibung rechnet beim Öffnen von „Fertig“ aus dem lokalen Cache; mit Netz oder ohne
     ist das Ergebnis gleich (reine Funktionen in `packages/core/src/sport/plan.ts`).
 16. `CACHE_VERSION` steigt (neue Spalten an `exercises`, neuer Zustand an `workouts`).
+17. **„Einplanen“ nur mit Vorschlägen:** „Nächstes Mal“ und „Einplanen“ stehen nur bei Sportarten mit
+    Übungen und mindestens einer Übung mit Soll oder abgehaktem Satz; Laufen ohne Übungen plant man
+    über „Für später planen“.
+18. Nach `−`/`+` heißt der Grund „angepasst“ statt „+2,5 kg“, damit die Zahl nicht lügt.
+19. Unter „Einplanen“ steht der gewählte Tag mit Termin („Fr 18.12. · Ohne Termin“); die Tages-Chips
+    (`DateChips`, auch in Aufgaben) rollen einen vorgewählten Tag außerhalb der Sicht einmal hinein.
+20. Ein geplantes Training darf jedes Mitglied ändern und löschen (wie jedes Training, Spec 0111),
+    starten nur die Person selbst (Entscheidung 13).
+21. Die Schnellstart-Chips auf „Heute“ („zuletzt genutzte Sportarten“) übergehen geplante Trainings.
+22. Ein geplantes Training erscheint am Termin, in der Liste der Aktivität und auf seiner Seite mit
+    „geplant“; „Im Kalender eintragen“ hängt es an einen Termin seines Tages.
 
 ## Daten
 
@@ -255,19 +266,23 @@ Cache) und Starten offline vollständig.
   Zeile bleibt gültig.
 - `exercises.progression_step numeric` (leer oder 0,25–1000) und `exercises.progression_rule text not
 null default 'increase'` (`increase` · `hold`), Grants für insert/update. Additiv.
+- `apply_changes`: die Erlaubnisliste von `exercises` nimmt `progression_step` und `progression_rule`
+  auf (insert und patch); sonst unverändert gegenüber dem Stand mit `sport_goals` (Spec 0138).
 - Gelesen: Trainings und Katalog aus dem Cache. Geschrieben: Trainings über die Warteschlange, der
   Katalog über den Diff-Pfad (online). Keine neuen personenbezogenen Daten.
 
 ## Risiken
 
-| Risiko                                                                    | Gegenmaßnahme                                                                                | Test                                             |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Ein Dokument, das das Gerät annimmt, lehnt der Server ab (oder umgekehrt) | Gleiche Grenzen in `WorkoutSchema` und `workout_doc_valid`; Tests auf beiden Seiten          | Unit `workouts.test.ts` AC-002, pgTAP AC-001–003 |
-| Ein Gerät mit altem Stand liest `planned` als „fertig“ ohne Dauer         | Sport sammelt auf `feat/sport`, keine veröffentlichte Version liest Trainings; Cache-Version | `pnpm check`                                     |
-| Geplante Trainings verfälschen Duell, Serien und Bestwerte                | Auswertung zählt nur `done`; „Zuletzt“ filtert geplante                                      | Unit AC-036                                      |
-| Fremder Haushalt oder abgemeldet plant oder liest                         | RLS und `save_workout` wie Spec 0111 (Mitgliedschaft)                                        | pgTAP AC-004                                     |
-| Fertig speichert das Training, aber nicht den Plan (oder umgekehrt)       | Zwei unabhängige Dokumente, beide in der Warteschlange; ein abgelehnter Plan bleibt sichtbar | Unit AC-030                                      |
-| Falscher Katalogwert für den Schritt                                      | Check in der Datenbank, Prüfung im Blatt                                                     | pgTAP AC-025                                     |
+| Risiko                                                                             | Gegenmaßnahme                                                                                                                                             | Test                                             |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Ein Dokument, das das Gerät annimmt, lehnt der Server ab (oder umgekehrt)          | Gleiche Grenzen in `WorkoutSchema` und `workout_doc_valid`; Tests auf beiden Seiten                                                                       | Unit `workouts.test.ts` AC-002, pgTAP AC-001–003 |
+| Ein Gerät mit altem Stand liest `planned` als „fertig“ ohne Dauer                  | Sport sammelt auf `feat/sport`, keine veröffentlichte Version liest Trainings; Cache-Version                                                              | `pnpm check`                                     |
+| Geplante Trainings verfälschen Duell, Serien und Bestwerte                         | Auswertung zählt nur `done`; „Zuletzt“ filtert geplante                                                                                                   | Unit AC-036                                      |
+| Fremder Haushalt oder abgemeldet plant oder liest                                  | RLS und `save_workout` wie Spec 0111 (Mitgliedschaft)                                                                                                     | pgTAP AC-004                                     |
+| Fertig speichert das Training, aber nicht den Plan (oder umgekehrt)                | Zwei unabhängige Dokumente, beide in der Warteschlange; ein abgelehnter Plan bleibt sichtbar                                                              | Unit AC-030                                      |
+| Falscher Katalogwert für den Schritt                                               | Check in der Datenbank, Prüfung im Blatt                                                                                                                  | pgTAP AC-025                                     |
+| `apply_changes` wird von 0138/0139 parallel ersetzt und verliert die neuen Spalten | Migration nach 0138/0139 (Zeitstempel), Funktion vom aktuellen Stand inkl. `sport_goals`; pgTAP schreibt beide Spalten über `apply_changes`               | pgTAP AC-023                                     |
+| „Fertig“ und „Einplanen“ sind zwei Schreibvorgänge statt einer RPC                 | Bewusst: zwei unabhängige Dokumente, jedes für sich gültig; fällt der Plan weg, bleibt das fertige Training richtig (ADR-0024, letzter Stand je Dokument) | Unit AC-030                                      |
 
 ## Umsetzung
 

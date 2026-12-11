@@ -139,6 +139,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0137](0137-sport-heute-fortschritt/spec.md)                | Sport: Heute mit Duell und Fortschritt                                 | umgesetzt   |
 | [0138](0138-sport-ziele/spec.md)                            | Sport: Ziele                                                           | umgesetzt   |
 | [0139](0139-sport-strecke/spec.md)                          | Sport: Strecke und Laufen                                              | umgesetzt   |
+| [0140](0140-sport-soll-ist/spec.md)                         | Sport: Planen mit Soll und Ist, Fortschreibung und Einplanen           | umgesetzt   |
 | [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
 | [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 
