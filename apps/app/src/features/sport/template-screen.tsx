@@ -36,6 +36,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
@@ -162,21 +163,28 @@ export function TemplateScreen() {
   // REQ-008: once the creator left the household, the Vorlage stays without „von …“.
   const creator = template.createdBy === null ? undefined : names[template.createdBy];
 
-  const remove = () => {
-    try {
-      shown.current = false;
-      const undo = deleteWorkoutTemplate(template.id);
-      origin.leave();
-      toast.show({
-        message: `Vorlage „${template.name}“ gelöscht`,
-        actionLabel: 'Rückgängig',
-        onAction: undoAction(undo),
-      });
-    } catch (caught) {
-      shown.current = true;
-      toast.show({ message: errorMessage(caught) });
-    }
-  };
+  // Spec 0152, REQ-009 (AC-025): asks first; only „Löschen“ deletes (then „Rückgängig“ as before).
+  const remove = () =>
+    confirmFirst({
+      title: `„${template.name}“ löschen?`,
+      confirmLabel: 'Löschen',
+      onConfirm: () => {
+        try {
+          shown.current = false;
+          const undo = deleteWorkoutTemplate(template.id);
+          origin.leave();
+          toast.show({
+            message: `Vorlage „${template.name}“ gelöscht`,
+            actionLabel: 'Rückgängig',
+            onAction: undoAction(undo),
+          });
+        } catch (caught) {
+          shown.current = true;
+          toast.show({ message: errorMessage(caught) });
+        }
+      },
+      testID: 'template-delete',
+    });
 
   const plan = () => {
     const day = templatePlanDay(template, workouts, series, exceptions, today);

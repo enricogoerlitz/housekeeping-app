@@ -70,7 +70,8 @@ async function signIn(page: Page, who: 'enrico' | 'nadja' = 'enrico'): Promise<v
 }
 
 async function openGoals(page: Page): Promise<void> {
-  await page.goto(`${SPORT}/sport/ziele`);
+  // Spec 0152, REQ-002: „Ziele“ is a tab of „Fortschritt“.
+  await page.goto(`${SPORT}/sport/fortschritt?reiter=ziele`);
   await expect(tid(page, 'sport-goals')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -78,9 +79,9 @@ function card(page: Page, text: string) {
   return page.getByTestId(CARD).filter({ hasText: text }).first();
 }
 
-/** „Ziel setzen“ on the page: the header button on wide screens, under it on phones. */
+/** „Ziel setzen“: only in the header (spec 0152, REQ-002), a „+“ on phones. */
 function addButton(page: Page) {
-  return tid(page, isPhone(page) ? 'goals-add-inline' : 'goals-add');
+  return tid(page, 'goals-add');
 }
 
 async function save(page: Page): Promise<void> {
@@ -102,19 +103,15 @@ test('AC-033, AC-019, AC-034, AC-035: empty, and the way to „Ziele“', async 
   await expect(tid(page, 'goal-sheet')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tid(page, 'goal-sheet')).toHaveCount(0);
+  // AC-035; spec 0152, REQ-002: „Alle Ziele“ opens the tab „Ziele“ of „Fortschritt“.
+  await tid(page, 'sport-today-goals-all').click();
+  await expect(tid(page, 'sport-goals')).toBeVisible();
+  await expect(tid(page, 'sport-progress-tab-ziele')).toHaveAttribute('aria-selected', 'true');
   if (isPhone(page)) {
-    // AC-035
-    await tid(page, 'sport-today-goals-all').click();
-    await expect(tid(page, 'sport-goals')).toBeVisible();
-    await page.getByRole('button', { name: 'Zurück: Heute' }).click();
-    await expect(tid(page, 'sport-today')).toBeVisible();
-    await tid(page, 'sport-today-goals-all').click();
-    await expect(tid(page, 'sport-goals')).toBeVisible();
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
   } else {
-    // AC-034
-    await tid(page, 'sport-nav-ziele').click();
-    await expect(tid(page, 'sport-goals')).toBeVisible();
-    await expect(tid(page, 'sport-nav-ziele')).toHaveAttribute('aria-current', 'page');
+    // AC-034 (spec 0152, AC-001): „Fortschritt“ in the sidebar, „Ziele“ its tab.
+    await expect(tid(page, 'nav-fortschritt')).toHaveAttribute('aria-selected', 'true');
   }
   // AC-019
   await expect(tid(page, 'goals-empty')).toContainText('Noch keine Ziele');
@@ -126,7 +123,9 @@ test('AC-001, AC-012, AC-018, AC-013, AC-031: a Häufigkeitsziel set, changed, a
 }) => {
   await signIn(page);
   await openGoals(page);
-  await tid(page, 'goals-empty-add').click();
+  // Spec 0152, AC-006: the one „Ziel setzen“ is in the head.
+  await expect(tid(page, 'goals-empty-add')).toHaveCount(0);
+  await addButton(page).click();
   await tid(page, 'goal-kind-frequency').click();
   await expect(tid(page, 'goal-save')).toBeDisabled();
   // AC-002 in the sheet

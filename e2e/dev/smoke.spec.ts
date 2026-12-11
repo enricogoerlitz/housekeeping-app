@@ -233,7 +233,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   // The bell with the notices (spec 0051).
   await tid(page, 'notices-bell').click();
   await expect(tid(page, 'notices-sheet')).toBeVisible();
-  await tid(page, 'notices-close').click();
+  await tid(page, 'notices-sheet-close').click();
   // "Artikel" (spec 0007): search, "Artikel bearbeiten" with its area step, "+ Neu".
   await openManaged(page, 'articles');
   await expect(tid(page, 'articles-screen')).toBeVisible();

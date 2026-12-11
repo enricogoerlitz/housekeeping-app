@@ -94,6 +94,8 @@ der Zeit bis dahin. Offline: offline vollständig.
   Dann steht weiter „0:30“ Und nach „Weiter“ läuft es ab 0:30
 - AC-015: Angenommen die letzte Arbeit · Wenn ich „Überspringen“ tippe · Dann steht „Geschafft“
 
+> Ergänzt durch 0152 (REQ-009): eine Zirkel-Vorlage wird erst nach einem Dialog gelöscht.
+
 **REQ-005 — Vorlagen auf dem Gerät.** Jeder Start eines Zirkels merkt seine Einstellungen als Vorlage
 auf diesem Gerät: mit Namen unter dem Namen (gleicher Name ersetzt), ohne Namen als „8 × 20/10“
 (gleiche Einstellungen ersetzen). Im Blatt stehen die Vorlagen oben, zuletzt benutzte zuerst,
@@ -121,6 +123,8 @@ Offline: offline vollständig.
   beim Entsperren die Phase und Zeit wie ohne Sperre Und spielt die verpassten Töne nicht nach
 - AC-022: Angenommen ein beschädigter gespeicherter Timer · Wenn die App startet · Dann läuft kein
   Timer Und kein Fehler erscheint
+
+> Ergänzt durch 0152 (REQ-011): `/sport/timer` ohne laufenden Timer zeigt das Einrichten des Zirkels mit „Starten“, keinen Verweis auf „Heute“.
 
 **REQ-007 — Vollbild.** Der Timer ist immer dunkel (Volt dunkel), auch bei „Hell“: Phase groß in ihrer
 Farbe (Vorlauf Bernstein, Arbeit Limette, Pause und Rundenpause Blau), große tabellarische Ziffern,

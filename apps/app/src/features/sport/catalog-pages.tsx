@@ -2,6 +2,7 @@ import { useEquipment, useEquipmentImagePending, useExercises, usePhoto } from '
 import {
   bodyPartLabel,
   equipmentGroups,
+  equipmentListView,
   exerciseGroups,
   exerciseSubtitle,
   filterEquipmentByBodyPart,
@@ -11,18 +12,18 @@ import {
   type ListView,
 } from '@housekeeping/core';
 import {
-  Button,
   Chip,
   ChipBar,
   columnsFor,
-  IconButton,
   MediaCard,
   pickImageFile,
   Text,
   toast,
   useBreakpoint,
+  ViewTabs,
 } from '@housekeeping/ui';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -33,17 +34,46 @@ import {
   useRowPhoto,
   useRowTitleLines,
 } from '@/features/shell/list-view';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { OwnPhoto } from '@/features/shell/own-photo';
+import { usePageParams } from '@/lib/url-state';
 
 import { CatalogScreen } from './catalog-screen';
 import { prepareEquipmentPhoto, type EquipmentPhoto } from './equipment-photo';
 import { EquipmentRecognitionSheet } from './equipment-recognition-sheet';
 import { EQUIPMENT_GENERATING, EquipmentSheet } from './equipment-sheet';
+import { exerciseHref } from './exercise-links';
 import { ExerciseSheet } from './exercise-sheet';
 
-/** „Übungen“ (spec 0130, REQ-003): by first Körperteil, „Gewicht × Wdh. · Langhantel“ (AC-008). */
-export function ExercisesScreen() {
+type CatalogTab = 'uebungen' | 'geraete';
+
+/**
+ * „Übungen“ with its tabs „Übungen · Geräte“ (spec 0152, REQ-003, S-05): the tab in the address
+ * (`?reiter=geraete`), so the old page „Geräte“ is a link to it (REQ-004).
+ */
+export function CatalogPage() {
+  const address = usePageParams('uebungen');
+  const tab = address.params.reiter ?? 'uebungen';
+  const tabs = (
+    <ViewTabs<CatalogTab>
+      label="Übungen"
+      value={tab}
+      onChange={(next) => address.replace({ reiter: next === 'uebungen' ? undefined : next })}
+      options={[
+        { value: 'uebungen', label: 'Übungen' },
+        { value: 'geraete', label: 'Geräte' },
+      ]}
+      testID="sport-catalog-tab"
+    />
+  );
+  return tab === 'geraete' ? <EquipmentScreen tabs={tabs} /> : <ExercisesScreen tabs={tabs} />;
+}
+
+/**
+ * „Übungen“ (spec 0130, REQ-003): by first Körperteil, „Gewicht × Wdh. · Langhantel“ (AC-008). A
+ * tap opens the exercise's page with its history (spec 0152, REQ-005, S-11); ✎ there edits.
+ */
+function ExercisesScreen(props: { tabs: ReactNode }) {
+  const router = useRouter();
   const exercises = useExercises();
   const equipment = useEquipment();
   const equipmentById = useMemo(
@@ -64,24 +94,29 @@ export function ExercisesScreen() {
       groups={groups}
       subtitle={(exercise) => exerciseSubtitle(exercise, equipmentById)}
       renderEditor={(editing, close) => <ExerciseSheet editing={editing} onClose={close} />}
+      onOpen={(id) => router.push(exerciseHref(id, true))}
+      tabs={props.tabs}
       testID="sport-exercises"
     />
   );
 }
 
 /**
- * „Geräte“ (spec 0130, REQ-004; spec 0134, REQ-004): the Geräte-Galerie — tiles by Art with the
- * preview of the Gerätebild (else the symbol), the Körperteile and how many exercises use it; above
- * them the Körperteil filter. „Foto“ recognises a device from a photo („Gerät erkannt“). Spec 0145:
- * „Kacheln“ or „Liste“ with the switch of Zuhause, remembered on this device.
+ * „Geräte“ (spec 0130, REQ-004; spec 0134, REQ-004): by Art with the preview of the Gerätebild
+ * (else the symbol), the Körperteile and how many exercises use it; above them the Körperteil
+ * filter. „Per Foto erkennen“ in „Neues Gerät“ recognises a device from a photo („Gerät erkannt“;
+ * spec 0152, REQ-008: no second create button in the head). A list until a device has a photo;
+ * only then „Kacheln“ or „Liste“ with the switch of Zuhause, remembered on this device (spec 0145;
+ * spec 0152, AC-022).
  */
-export function EquipmentScreen() {
+function EquipmentScreen(props: { tabs: ReactNode }) {
   const equipment = useEquipment();
   const exercises = useExercises();
-  const online = useOnlineOnly();
   const [bodyPart, setBodyPart] = useState<BodyPart | undefined>();
   const [photo, setPhoto] = useState<EquipmentPhoto | undefined>();
-  const { view, setView } = useListView('equipment');
+  const listView = useListView('equipment');
+  const anyPhoto = equipment.some((device) => !!device.imagePath);
+  const view = equipmentListView({ equipment: listView.view }, anyPhoto);
   const parts = useMemo(() => galleryBodyParts(equipment), [equipment]);
   const shownPart = bodyPart && parts.includes(bodyPart) ? bodyPart : undefined;
   const groups = useMemo(
@@ -115,7 +150,7 @@ export function EquipmentScreen() {
 
   return (
     <CatalogScreen
-      title="Geräte"
+      title="Übungen"
       singular="Gerät"
       plural="Geräte"
       newLabel="Neues Gerät"
@@ -125,9 +160,6 @@ export function EquipmentScreen() {
       entries={equipment}
       groups={groups}
       subtitle={subtitle}
-      headerAction={
-        <PhotoButton disabled={online.disabled} hint={online.hint} onPress={takePhoto} />
-      }
       filter={
         // The switch at the end of the filter row, as in Zuhause (spec 0038, decision 1).
         <ChipBar
@@ -145,15 +177,37 @@ export function EquipmentScreen() {
               : null
           }
           trailing={
-            <ListViewSwitch value={view} onChange={setView} testID="sport-equipment-view" />
+            anyPhoto ? (
+              <ListViewSwitch
+                value={view}
+                onChange={listView.setView}
+                testID="sport-equipment-view"
+              />
+            ) : null
           }
           testID="sport-equipment-filter"
         />
       }
       renderItems={(items, open) => (
-        <EquipmentItems view={view} items={items} subtitle={subtitle} onOpen={open} />
+        <EquipmentItems
+          view={view}
+          items={items}
+          subtitle={subtitle}
+          onOpen={open}
+          withPhotos={anyPhoto}
+        />
       )}
-      renderEditor={(editing, close) => <EquipmentSheet editing={editing} onClose={close} />}
+      renderEditor={(editing, close) => (
+        <EquipmentSheet
+          editing={editing}
+          onClose={close}
+          onPhoto={() => {
+            close();
+            takePhoto();
+          }}
+        />
+      )}
+      tabs={props.tabs}
       extra={(open) =>
         photo ? (
           <EquipmentRecognitionSheet
@@ -172,32 +226,6 @@ export function EquipmentScreen() {
   );
 }
 
-/** „Foto“ (AC-001, AC-004): on phones a camera symbol beside the „+“, wider a small button. */
-function PhotoButton(props: { disabled: boolean; hint?: string; onPress: () => void }) {
-  const { isPhone } = useBreakpoint();
-  return isPhone ? (
-    <IconButton
-      icon="camera"
-      label="Gerät per Foto erkennen"
-      disabled={props.disabled}
-      hint={props.hint}
-      onPress={props.onPress}
-      testID="sport-equipment-photo"
-    />
-  ) : (
-    <Button
-      label="Foto"
-      icon="camera"
-      size="sm"
-      variant="secondary"
-      disabled={props.disabled}
-      hint={props.hint}
-      onPress={props.onPress}
-      testID="sport-equipment-photo"
-    />
-  );
-}
-
 const GAP = 12;
 const TILE_MIN = 150;
 /** As the rows of Zuhause's lists on the desktop (activities, restaurants). */
@@ -212,6 +240,8 @@ function EquipmentItems(props: {
   items: Equipment[];
   subtitle: (device: Equipment) => string;
   onOpen: (id: string) => void;
+  /** Without any photo the rows carry no placeholder picture (spec 0152, REQ-008). */
+  withPhotos: boolean;
 }) {
   const { isPhone, bp } = useBreakpoint();
   const [width, setWidth] = useState(0);
@@ -248,7 +278,12 @@ function EquipmentItems(props: {
               onOpen={props.onOpen}
             />
           ) : (
-            <EquipmentRow device={device} subtitle={props.subtitle(device)} onOpen={props.onOpen} />
+            <EquipmentRow
+              device={device}
+              subtitle={props.subtitle(device)}
+              onOpen={props.onOpen}
+              withPhoto={props.withPhotos}
+            />
           )}
         </View>
       ))}
@@ -261,6 +296,7 @@ function EquipmentRow(props: {
   device: Equipment;
   subtitle: string;
   onOpen: (id: string) => void;
+  withPhoto: boolean;
 }) {
   const { device } = props;
   const photo = useRowPhoto(56);
@@ -275,15 +311,17 @@ function EquipmentRow(props: {
       selected={false}
       onPress={() => props.onOpen(device.id)}
     >
-      <OwnPhoto
-        photoPath={device.imagePath}
-        name={device.name}
-        placeholderIcon="dumbbell"
-        size="thumb"
-        width={photo}
-        height={photo}
-        testID={id}
-      />
+      {props.withPhoto ? (
+        <OwnPhoto
+          photoPath={device.imagePath}
+          name={device.name}
+          placeholderIcon="dumbbell"
+          size="thumb"
+          width={photo}
+          height={photo}
+          testID={id}
+        />
+      ) : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text variant="rowTitle" numberOfLines={titleLines}>
           {device.name}

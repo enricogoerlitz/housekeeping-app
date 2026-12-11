@@ -446,7 +446,8 @@ describe('sectionOfPath', () => {
   it('0110 AC-005: /sport and every address below it belong to the section "sport"', () => {
     expect(SECTION_START.sport).toBe('/sport');
     expect(sectionOfPath('/sport')).toBe('sport');
-    expect(sectionOfPath('/sport/einstellungen')).toBe('sport');
+    // Spec 0152, AC-003: its settings belong to "verwalten" like Zuhause's.
+    expect(sectionOfPath('/sport/einstellungen')).toBe('verwalten');
   });
   it('0111 REQ-002: „Trainings“ is a section of its own, so its tab is the highlighted one', () => {
     expect(SECTION_START.trainings).toBe('/sport/trainings');
@@ -473,19 +474,8 @@ describe('sectionOfPath', () => {
   it('0130 AC-034: „Übungen“ and „Geräte“ are the section "katalog", no tab of the bar', () => {
     expect(SECTION_START.katalog).toBe('/sport/uebungen');
     expect(sectionOfPath('/sport/uebungen')).toBe('katalog');
-    expect(sectionOfPath('/sport/geraete')).toBe('katalog');
     expect(sectionOfPath('/sport/uebungenplan')).toBe('sport');
     expect(sectionOfPath('/sport/geraetekammer')).toBe('sport');
-  });
-  it('0133 AC-019: „Körper“ is the section "koerper", no tab of the bar', () => {
-    expect(SECTION_START.koerper).toBe('/sport/koerper');
-    expect(sectionOfPath('/sport/koerper')).toBe('koerper');
-    expect(sectionOfPath('/sport/koerperbau')).toBe('sport');
-  });
-  it('0138 AC-034, AC-035: „Ziele“ is the section "ziele", no tab of the bar', () => {
-    expect(SECTION_START.ziele).toBe('/sport/ziele');
-    expect(sectionOfPath('/sport/ziele')).toBe('ziele');
-    expect(sectionOfPath('/sport/zielscheibe')).toBe('sport');
   });
   it('0137 AC-035, AC-036: „Fortschritt“ is the section "fortschritt"', () => {
     expect(SECTION_START.fortschritt).toBe('/sport/fortschritt');

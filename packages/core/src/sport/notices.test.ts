@@ -167,7 +167,7 @@ describe('„Ziel erreicht“ (REQ-004)', () => {
       },
     ]);
     expect(isNoticeKey(notices[0]?.key ?? '')).toBe(true);
-    expect(notificationTargetHref({ screen: 'goals' })).toBe('/sport/ziele');
+    expect(notificationTargetHref({ screen: 'goals' })).toBe('/sport/fortschritt?reiter=ziele');
   });
 
   it('AC-010: seven days long', () => {

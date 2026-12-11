@@ -20,7 +20,8 @@ const DEFAULT_LIST_VIEWS: Record<ListViewArea, ListView> = {
   restaurants: 'list',
   activities: 'list',
   agent: 'tiles',
-  equipment: 'tiles',
+  // Spec 0152, REQ-008 (S-15): tiles without photos carry nothing; the list is the default.
+  equipment: 'list',
 };
 
 const AREAS = Object.keys(DEFAULT_LIST_VIEWS) as ListViewArea[];
@@ -41,6 +42,14 @@ export function parseListViews(value: unknown): ListViews {
 
 export function listViewOf(views: ListViews, area: ListViewArea): ListView {
   return views[area] ?? DEFAULT_LIST_VIEWS[area];
+}
+
+/**
+ * Spec 0152, AC-022: Sport's Geräte as a list until a device has a photo; only then the stored
+ * choice (and with it the switch) counts.
+ */
+export function equipmentListView(views: ListViews, anyPhoto: boolean): ListView {
+  return anyPhoto ? listViewOf(views, 'equipment') : 'list';
 }
 
 /**

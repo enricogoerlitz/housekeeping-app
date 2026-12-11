@@ -11,7 +11,6 @@ import {
   announce,
   BigDigits,
   Button,
-  EmptyState,
   IconButton,
   Row,
   SPORT_THEME_ID,
@@ -37,6 +36,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CircuitSetup } from './circuit-sheet';
 import { useSportTimer, useTimerCue, useTimerNow } from './timer-context';
 
 /**
@@ -155,14 +155,10 @@ function TimerView() {
         )}
       </Row>
       {!run || !texts ? (
-        <EmptyState
-          icon="timer"
-          title="Kein Timer läuft"
-          text="Starte eine Pause oder einen Zirkel auf „Heute“."
-          testID="sport-timer-none"
-        >
-          <Button label="Zu Heute" variant="secondary" onPress={() => router.replace('/sport')} />
-        </EmptyState>
+        // Spec 0152, REQ-011 (AC-028): without a running timer the circuit setup, no dead end.
+        <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>
+          <CircuitSetup />
+        </View>
       ) : (
         // The controls stay at thumb's width on wide screens too; the digits fill the room.
         <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>

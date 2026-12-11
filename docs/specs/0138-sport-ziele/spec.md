@@ -194,6 +194,8 @@ Offline: offline lesend.
 - AC-033: Angenommen keine Ziele · Wenn ich „Heute“ öffne · Dann steht unter „Ziele“ „Noch keine
   Ziele“ mit „Ziel setzen“, das das Blatt öffnet
 
+> Ersetzt durch 0152 (REQ-002, REQ-004): „Ziele“ ist ein Reiter von „Fortschritt“ (`?reiter=ziele`), `/sport/ziele` leitet dorthin; „Ziel setzen“ nur im Kopf.
+
 **REQ-012 — Seite „Ziele“.** Unter `/sport/ziele` stehen „Aktiv“ (aktive und bevorstehende) und
 „Abgeschlossen“ (REQ-006), je Ziel Titel, Person, Balken und Zeile wie auf „Heute“, oben der
 Personen-Filter und „Ziel setzen“. Desktop und Tablet: Seitenleiste, Gruppe „Auswertung“ mit

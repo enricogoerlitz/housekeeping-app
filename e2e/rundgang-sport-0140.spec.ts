@@ -48,10 +48,13 @@ async function removeCatalogLeftovers(page: Page): Promise<void> {
   await expect(tid(page, 'sport-exercises')).toBeVisible({ timeout: 60_000 });
   const leftovers = catalogRows(page).filter({ hasText: PREFIX });
   for (let round = 0; round < 10 && (await leftovers.count()) > 0; round += 1) {
+    // Spec 0152, REQ-005: a tap opens the exercise's page, ✎ edits; deleted, it goes back.
     await leftovers.first().click();
+    await tid(page, 'exercise-page-edit').click();
     await tid(page, 'exercise-delete').click();
     await tid(page, 'exercise-delete-confirm-confirm').click();
     await expect(tid(page, 'exercise-sheet')).toHaveCount(0);
+    await expect(tid(page, 'sport-exercises')).toBeVisible();
   }
   await expect(leftovers).toHaveCount(0, { timeout: 30_000 });
 }
@@ -128,6 +131,7 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   // AC-025, AC-023: „Steigern um“ refuses 0 and takes 1,25.
   await page.goto(`${SPORT}/sport/uebungen`);
   await catalogRows(page).filter({ hasText: exercise }).first().click();
+  await tid(page, 'exercise-page-edit').click();
   await expect(tid(page, 'exercise-progression-step')).toHaveAttribute(
     'placeholder',
     'Standard: 2,5 kg',

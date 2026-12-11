@@ -654,13 +654,70 @@ export function formatMetric(value: number, metric: ProgressMetric): string {
   }
 }
 
-/** AC-025: „8·8·6“ for weight and repetitions, the training's own summary for the others. */
+const repsBased = (logType: ExerciseLogType) => logType === 'weight_reps' || logType === 'reps';
+
+/**
+ * AC-025; spec 0152, AC-029 (S-20): „8 · 8 · 6“ for weight and repetitions, the training's own
+ * summary for the others.
+ */
 export function sessionSetsText(session: ExerciseSession): string {
   const logType = exerciseLogType(session.exercise);
-  if (logType === 'weight_reps' || logType === 'reps') {
-    return session.sets.map((set) => (set.reps === undefined ? '–' : String(set.reps))).join('·');
+  if (repsBased(logType)) {
+    return session.sets.map((set) => (set.reps === undefined ? '–' : String(set.reps))).join(' · ');
   }
   return setsSummary(session.sets, logType);
+}
+
+/** Spec 0152, AC-029: the column's heading, „Wdh. je Satz“ where it lists repetitions. */
+export function sessionSetsLabel(logType: string): string {
+  return repsBased(exerciseLogType({ logType })) ? 'Wdh. je Satz' : 'Sätze';
+}
+
+/** A person's best set of an exercise over all trainings (spec 0152, REQ-005). */
+export interface ExerciseBest {
+  memberId: Id;
+  date: ISODate;
+  /** „80 kg × 8“, „1:30“. */
+  text: string;
+  workoutId: Id;
+}
+
+/** Spec 0152, REQ-005: an exercise's page — its trainings newest first and each person's best. */
+export interface ExerciseHistory {
+  sessions: ExerciseSession[];
+  bests: ExerciseBest[];
+}
+
+/**
+ * Spec 0152, AC-013, AC-016: the trainings of the catalogue exercise of the people shown, all of
+ * them, newest first; only ticked sets of finished trainings count, as in „Fortschritt“. Bests in
+ * the order of `memberIds`, none for a person without the exercise.
+ */
+export function exerciseHistory(
+  workouts: readonly Workout[],
+  exerciseId: Id,
+  memberIds: readonly Id[],
+): ExerciseHistory {
+  const sessions = exerciseSessions(workouts, `id:${exerciseId}`, memberIds, '0000-01-01');
+  const bests: ExerciseBest[] = [];
+  for (const memberId of memberIds) {
+    const own = sessions.filter((session) => session.memberId === memberId);
+    const first = own[0];
+    if (!first) continue;
+    const logType = exerciseLogType(first.exercise);
+    const best = bestOf(
+      own.map((session) => session.best),
+      logType,
+    );
+    const session = own.find((candidate) => candidate.best === best) ?? first;
+    bests.push({
+      memberId,
+      date: session.date,
+      text: bestSetText(best, logType),
+      workoutId: session.workout.id,
+    });
+  }
+  return { sessions: [...sessions].reverse(), bests };
 }
 
 /** AC-025: the best set's weight („77,5“), else its value as in „Neue Bestwerte“. */

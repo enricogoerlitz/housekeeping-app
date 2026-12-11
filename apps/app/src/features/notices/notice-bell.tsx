@@ -196,22 +196,27 @@ function NoticesSheet(props: {
       title="Mitteilungen"
       size="s"
       testID="notices-sheet"
-      actions={{
-        primary: {
-          label: 'Alle bestätigen',
-          icon: 'list-checks',
-          // Acknowledging all leaves nothing to look at: the window closes (spec 0095, REQ-004).
-          onPress: () => {
-            acknowledge(notices.map((notice) => notice.key));
-            props.onClose();
-          },
-          disabled: online.disabled || notices.length === 0,
-          hint: online.hint,
-          testID: 'notices-ack-all',
-        },
-        // A visible way out on phones too, without acknowledging anything (spec 0054, AC-019).
-        cancel: { label: 'Schließen', onPress: props.onClose, testID: 'notices-close' },
-      }}
+      // Spec 0152, REQ-010 (AC-027): nothing due, then only the sheet's ✕ closes it.
+      actions={
+        notices.length === 0
+          ? undefined
+          : {
+              primary: {
+                label: 'Alle bestätigen',
+                icon: 'list-checks',
+                // Acknowledging all leaves nothing to look at: the window closes (spec 0095, REQ-004).
+                onPress: () => {
+                  acknowledge(notices.map((notice) => notice.key));
+                  props.onClose();
+                },
+                disabled: online.disabled,
+                hint: online.hint,
+                testID: 'notices-ack-all',
+              },
+              // A visible way out on phones too, without acknowledging anything (spec 0054, AC-019).
+              cancel: { label: 'Schließen', onPress: props.onClose, testID: 'notices-close' },
+            }
+      }
     >
       <Stack gap={8}>
         {online.hint ? (

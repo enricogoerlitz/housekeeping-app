@@ -183,6 +183,8 @@ die Seite „Körper“ (Spec 0133) öffnet. Offline: offline vollständig.
 
 ### Navigation
 
+> Ersetzt durch 0152 (REQ-001): Seitenleiste ohne Gruppe „Auswertung“, „Fortschritt“ ist einer der fünf Einträge; Handy-Leiste „Heute · Trainings · ⊕ · Kalender · Fortschritt“.
+
 **REQ-011 — „Fortschritt“ finden.** Desktop und Tablet: Seitenleiste, Gruppe „Auswertung“, über
 „Körper“. Handy: Tab „Fortschritt“ in der Leiste „Heute · Trainings · ⊕ · Fortschritt“; „Körper“
 bleibt zusätzlich in den Einstellungen. Adresse `/sport/fortschritt`. Offline: offline vollständig.

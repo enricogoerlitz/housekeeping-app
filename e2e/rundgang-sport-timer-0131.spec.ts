@@ -139,6 +139,7 @@ test('AC-018, AC-036, AC-031: templates and the timer without network', async ({
   await expect(tid(page, 'circuit-sheet')).toContainText('Bei gesperrtem Bildschirm gibt es');
 
   await tid(page, 'circuit-template-remove-bauch').click();
+  await tid(page, 'circuit-template-delete-confirm').click();
   await expect(tid(page, 'circuit-template-bauch')).toHaveCount(0);
   await tid(page, 'circuit-template-tabata').click();
   await tid(page, 'circuit-start').click();

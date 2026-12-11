@@ -238,7 +238,8 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
     await tid(page, 'tab-fortschritt').click();
     await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
   } else {
-    await tid(page, 'sport-nav-fortschritt').click();
+    // Spec 0152, AC-001: one of the five entries of the sidebar.
+    await tid(page, 'nav-fortschritt').click();
   }
   await expect(tid(page, 'sport-progress')).toBeVisible();
   await choosePeople(page, 'all');
@@ -255,7 +256,9 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
     'Gewicht: Enrico (Test) von 70 kg auf 80 kg; Nadja (Test) von 45 kg auf 47,5 kg',
   );
   await expect(tid(page, 'progress-table')).toContainText('Person');
-  await expect(tid(page, 'progress-table')).toContainText('8·8');
+  // Spec 0152, AC-029: „8 · 8“ under „Wdh. je Satz“.
+  await expect(tid(page, 'progress-table')).toContainText('Wdh. je Satz');
+  await expect(tid(page, 'progress-table')).toContainText('8 · 8');
 
   // AC-026
   await tid(page, 'progress-metric-oneRm').click();
@@ -285,5 +288,7 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
   // AC-034
   await expect(tid(page, `progress-body-${ENRICO}`)).toContainText('Enrico (Test) 80 kg');
   await tid(page, 'progress-body-open').click();
+  // Spec 0152, REQ-002: „Körper“ is a tab of „Fortschritt“.
   await expect(tid(page, 'sport-body')).toBeVisible();
+  await expect(page).toHaveURL(/\/sport\/fortschritt\?reiter=koerper$/);
 });

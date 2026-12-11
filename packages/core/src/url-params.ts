@@ -82,16 +82,13 @@ export const ORIGINS = [
   'sport',
   // Spec 0111, REQ-002: „Trainings“ in Sport, its own tab.
   'trainings',
-  // Spec 0130, REQ-009: „Übungen“ and „Geräte“ in Sport, under „Verwalten“ (no tab).
+  // Spec 0152, REQ-003: „Übungen“ in Sport with the tabs „Übungen“ and „Geräte“, in the sidebar
+  // (no tab of the phone's bar).
   'katalog',
-  // Spec 0133, REQ-005: „Körper“ in Sport, under „Auswertung“ (no tab).
-  'koerper',
-  // Spec 0137, REQ-011: „Fortschritt“ in Sport, a tab on phones, under „Auswertung“ on wider screens.
+  // Spec 0152, REQ-002: „Fortschritt“ in Sport with the tabs „Übungen“, „Körper“ and „Ziele“.
   'fortschritt',
   // Spec 0136, REQ-004: „Kalender“ in Sport, its own tab.
   'sportkalender',
-  // Spec 0138, REQ-012: „Ziele“ in Sport, under „Auswertung“ (no tab).
-  'ziele',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -362,8 +359,8 @@ export const PAGE_PARAMS = {
     aus: one(oneOf(['aktivitaeten'])),
   },
   einstellungen: {
-    // Spec 0133: „Körper“ only in Sport's settings.
-    abschnitt: one(oneOf(['profil', 'darstellung', 'ki', 'koerper'])),
+    // Spec 0152, REQ-006: „Erinnerung“ only in Sport's settings.
+    abschnitt: one(oneOf(['profil', 'darstellung', 'ki', 'erinnerung'])),
     fenster: one(oneOf(['profil'])),
   },
   mitglieder: {
@@ -398,6 +395,21 @@ export const PAGE_PARAMS = {
   /** Spec 0142, Entscheidung 15: one Vorlage's page, `/sport/trainings/vorlagen/<id>`. */
   trainingsvorlage: {
     id: one(Uuid),
+  },
+  /** Spec 0152, REQ-002: the tabs of „Fortschritt“, `/sport/fortschritt`. */
+  fortschritt: {
+    reiter: one(oneOf(['uebungen', 'koerper', 'ziele']), 'uebungen'),
+  },
+  /** Spec 0152, REQ-003: the tabs of „Übungen“, `/sport/uebungen`. */
+  uebungen: {
+    reiter: one(oneOf(['uebungen', 'geraete']), 'uebungen'),
+    // Phones open it from „Fortschritt“ or a training; „Zurück“ leads there.
+    von: Von,
+  },
+  /** Spec 0152, REQ-005: one exercise's page with its history, `/sport/uebungen/<id>`. */
+  uebung: {
+    id: one(Uuid),
+    von: Von,
   },
   /** Spec 0136, REQ-009: an activity in Sport, `/sport/kalender/aktivitaet/<id>`. */
   'sport-aktivitaet': {
@@ -769,10 +781,8 @@ export const SECTION_START: Record<Origin, string> = {
   sport: '/sport',
   trainings: '/sport/trainings',
   katalog: '/sport/uebungen',
-  koerper: '/sport/koerper',
   fortschritt: '/sport/fortschritt',
   sportkalender: '/sport/kalender',
-  ziele: '/sport/ziele',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -795,11 +805,10 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   // Only below `/sport/` (its start page is exact above): `/sportverein` is no Sport page.
   ['/sport/trainings/', 'trainings'],
   ['/sport/uebungen/', 'katalog'],
-  ['/sport/geraete/', 'katalog'],
-  ['/sport/koerper/', 'koerper'],
   ['/sport/fortschritt/', 'fortschritt'],
   ['/sport/kalender/', 'sportkalender'],
-  ['/sport/ziele/', 'ziele'],
+  // Spec 0152, AC-003: Sport's settings highlight no tab, like Zuhause's (below "Verwalten").
+  ['/sport/einstellungen', 'verwalten'],
   ['/sport/', 'sport'],
 ];
 
@@ -812,8 +821,6 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
 export function sectionOfPath(pathname: string): Origin {
   return (
     sectionOfStartPath(pathname) ??
-    // „Geräte“ shares the section „katalog“ without being its start page (spec 0130).
-    (pathname === '/sport/geraete' ? 'katalog' : undefined) ??
     OWN_SECTION.find(([prefix]) => pathname === prefix || pathname.startsWith(prefix))?.[1] ??
     'verwalten'
   );
