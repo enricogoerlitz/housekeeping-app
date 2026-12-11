@@ -12,6 +12,7 @@ import type { ColorMode, Theme, ThemeFamily, ThemeId } from './types';
 
 export * from './types';
 export { volt };
+export { TIMER_PHASE_COLORS } from './timer-colors';
 
 /** All selectable themes, in the order shown in the picker. The first one is the default. */
 export const themeFamilies: ThemeFamily[] = [

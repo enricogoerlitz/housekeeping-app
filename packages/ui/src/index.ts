@@ -51,6 +51,7 @@ export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { useWakeLock } from './use-wake-lock';
+export { BigDigits } from './big-digits';
 export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';
