@@ -18,6 +18,9 @@ const workout: Workout = {
   capture: null,
   exercises: [],
   editedAt: '2026-12-09T18:30:00.000Z',
+  planEntryId: null,
+  seriesId: null,
+  occurrenceDate: null,
 };
 
 const exercises = (count: number, name = 'Bankdrücken') =>

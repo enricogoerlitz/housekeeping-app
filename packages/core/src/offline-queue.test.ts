@@ -762,6 +762,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
     capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:30:00.000Z',
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     ...change,
   });
   const save = (id: string, change: Partial<Workout> = {}, restore?: boolean): WorkoutEntry => ({

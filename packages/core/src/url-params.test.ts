@@ -453,6 +453,23 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/trainings')).toBe('trainings');
     expect(sectionOfPath('/sport/trainingsplan')).toBe('sport');
   });
+  it('0136 REQ-004: „Kalender“ in Sport is a section of its own, with the activity page in it', () => {
+    expect(SECTION_START.sportkalender).toBe('/sport/kalender');
+    expect(sectionOfPath('/sport/kalender')).toBe('sportkalender');
+    expect(sectionOfPath('/sport/kalender/aktivitaet/x')).toBe('sportkalender');
+    expect(sectionOfPath('/kalender')).toBe('kalender');
+  });
+  it('0136 REQ-004, REQ-005, AC-019: „Nur Sport“ off, the start at a Termin, eintragen', () => {
+    expect(readPageParams('kalender', { alle: '1', starten: '1' }).values).toMatchObject({
+      alle: '1',
+      starten: '1',
+    });
+    expect(readPageParams('kalender', { alle: 'ja' }).invalid).toEqual(['alle']);
+    expect(readPageParams('trainingseinheit', { eintragen: '1' }).values).toMatchObject({
+      eintragen: '1',
+    });
+    expect(readPageParams('sport-aktivitaet', { id: 'abc' }).invalid).toEqual(['id']);
+  });
   it('0130 AC-034: „Übungen“ and „Geräte“ are the section "katalog", no tab of the bar', () => {
     expect(SECTION_START.katalog).toBe('/sport/uebungen');
     expect(sectionOfPath('/sport/uebungen')).toBe('katalog');

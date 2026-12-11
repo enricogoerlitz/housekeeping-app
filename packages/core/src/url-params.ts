@@ -94,6 +94,8 @@ export const ORIGINS = [
   'koerper',
   // Spec 0137, REQ-011: „Fortschritt“ in Sport, a tab on phones, under „Auswertung“ on wider screens.
   'fortschritt',
+  // Spec 0136, REQ-004: „Kalender“ in Sport, its own tab.
+  'sportkalender',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -181,6 +183,10 @@ export const PAGE_PARAMS = {
     /** The chore window of a chore in the calendar (spec 0021, REQ-016). */
     aufgabe: one(Uuid),
     haushalt: Haushalt,
+    /** Spec 0136, REQ-004: Sport's calendar with every entry, not only sport („Nur Sport“ off). */
+    alle: one(Flag),
+    /** Spec 0136, AC-019: Sport's calendar opens „Training starten“ for the entry or Termin. */
+    starten: one(Flag),
   },
   rezepte: {
     // Spec 0070, REQ-001: "Erleben" with four views.
@@ -374,6 +380,12 @@ export const PAGE_PARAMS = {
   },
   /** Spec 0132, REQ-012: one training's page, `/sport/trainings/<id>`. */
   trainingseinheit: {
+    id: one(Uuid),
+    /** Spec 0136, REQ-008: „Im Kalender eintragen?“ after „Fertig“. */
+    eintragen: one(Flag),
+  },
+  /** Spec 0136, REQ-009: an activity in Sport, `/sport/kalender/aktivitaet/<id>`. */
+  'sport-aktivitaet': {
     id: one(Uuid),
   },
   /** The Web Share target keeps the names the manifest gives it. */
@@ -744,6 +756,7 @@ export const SECTION_START: Record<Origin, string> = {
   katalog: '/sport/uebungen',
   koerper: '/sport/koerper',
   fortschritt: '/sport/fortschritt',
+  sportkalender: '/sport/kalender',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -769,6 +782,7 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/sport/geraete/', 'katalog'],
   ['/sport/koerper/', 'koerper'],
   ['/sport/fortschritt/', 'fortschritt'],
+  ['/sport/kalender/', 'sportkalender'],
   ['/sport/', 'sport'],
 ];
 

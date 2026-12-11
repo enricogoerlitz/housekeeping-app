@@ -1,6 +1,7 @@
 // The Trainingsmodus as pure logic (spec 0132): every change returns the whole new document, which
 // the app saves through the offline queue (ADR-0024). Also what the screens show about it: „Letztes
 // Mal“, Bestwert, the rest when ticking off, the totals of „Fertig“ and the forgotten training.
+import { NO_LINK, type WorkoutLinkFields } from './calendar-link';
 import { choreDayLabel } from '../chore-schedule';
 import { isExerciseLogType, type ExerciseLogType, type SportType } from '../sport-catalog';
 import { normalizeText } from '../text';
@@ -51,6 +52,8 @@ export interface StartWorkoutInput {
   date: ISODate;
   /** ISO time of the start. */
   now: string;
+  /** Spec 0136, REQ-007: the calendar entry it starts at; none by default. */
+  link?: WorkoutLinkFields;
 }
 
 /** AC-001: running, with its start and no duration yet. */
@@ -69,6 +72,7 @@ export function startWorkout(input: StartWorkoutInput): Workout {
     capture: null,
     exercises: [],
     editedAt: input.now,
+    ...(input.link ?? NO_LINK),
   };
 }
 

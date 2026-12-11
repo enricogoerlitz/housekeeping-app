@@ -158,6 +158,7 @@ const SECTION_LABEL: Record<Origin, string> = {
   katalog: 'Übungen',
   koerper: 'Körper',
   fortschritt: 'Fortschritt',
+  sportkalender: 'Kalender',
 };
 
 export interface OriginBackPlan {

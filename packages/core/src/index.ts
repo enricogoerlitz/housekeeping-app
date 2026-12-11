@@ -143,3 +143,4 @@ export * from './sport/progress';
 export * from './sport/units';
 export * from './sport/capture';
 export * from './workout-capture-contract';
+export * from './sport/calendar-link';
