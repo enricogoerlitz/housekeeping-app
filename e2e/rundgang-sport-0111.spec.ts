@@ -1,0 +1,181 @@
+import type { Browser, Page } from '@playwright/test';
+
+import { E2E_SPORT_PORT } from './global-setup';
+import { day, expect, setNetwork, test, tid } from './helpers';
+import { seedIds } from './seed-ids';
+
+// Spec 0111 on the Sport build (global-setup.ts serves it on its own port): entering, seeing,
+// changing and deleting trainings, also offline, and a second device seeing the last state.
+// Trainings are named „Sport …“ and deleted at the end, so the walk-through runs on a shared
+// local database too.
+
+const SPORT = `http://127.0.0.1:${E2E_SPORT_PORT}`;
+const NADJA = seedIds['m-nadja'];
+
+async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
+  await page.goto(`${SPORT}/`);
+  await tid(page, `login-dev-${who}`).click();
+  await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+}
+
+function row(page: Page, name: string, screen = 'sport-today') {
+  return tid(page, screen).locator('[data-testid^="workout-"]').filter({ hasText: name }).first();
+}
+
+async function closeWith(page: Page, button: string): Promise<void> {
+  await tid(page, button).click();
+  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+}
+
+async function removeLeftovers(page: Page): Promise<void> {
+  await page.goto(`${SPORT}/sport/trainings`);
+  await expect(tid(page, 'sport-trainings')).toBeVisible({ timeout: 30_000 });
+  const leftovers = tid(page, 'sport-trainings')
+    .locator('[data-testid^="workout-"]')
+    .filter({ hasText: /^Sport / });
+  for (let round = 0; round < 20 && (await leftovers.count()) > 0; round += 1) {
+    await leftovers.first().click();
+    await closeWith(page, 'workout-delete');
+  }
+  await page.goto(`${SPORT}/sport`);
+  await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+}
+
+async function otherDevice(browser: Browser) {
+  const context = await browser.newContext({
+    locale: 'de-DE',
+    timezoneId: 'Europe/Berlin',
+    serviceWorkers: 'block',
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await signIn(page, 'nadja');
+  return { context, page };
+}
+
+test('AC-008, AC-003, AC-004, AC-005, AC-001: entering a training for Nadja', async ({ page }) => {
+  await signIn(page, 'enrico');
+  await removeLeftovers(page);
+
+  await tid(page, 'tab-eintragen').click();
+  await expect(tid(page, 'workout-sheet')).toBeVisible();
+  // AC-003: no sport, no duration → no saving; 0 minutes neither.
+  await expect(tid(page, 'workout-save')).toBeDisabled();
+  await tid(page, 'workout-sport-strength').click();
+  await tid(page, 'workout-minutes').fill('0');
+  await expect(tid(page, 'workout-save')).toBeDisabled();
+  await tid(page, 'workout-minutes-60').click();
+  await expect(tid(page, 'workout-save')).toBeEnabled();
+  // AC-004: no day after today.
+  await tid(page, 'workout-date-pick').click();
+  await expect(tid(page, `workout-date-calendar-day-${day(0)}`)).toBeEnabled();
+  if (day(1).slice(0, 7) === day(0).slice(0, 7)) {
+    await expect(tid(page, `workout-date-calendar-day-${day(1)}`)).toBeDisabled();
+  }
+  await tid(page, `workout-date-calendar-day-${day(0)}`).click();
+  // AC-005: for Nadja.
+  await tid(page, 'workout-name').fill('Sport Oberkörper');
+  await tid(page, 'workout-minutes').fill('58');
+  await tid(page, `workout-member-${NADJA}`).click();
+  await tid(page, 'workout-note').fill('Schulter ok');
+  await closeWith(page, 'workout-save');
+
+  // AC-001: on top under „Zuletzt“, with person, minutes and note.
+  const saved = row(page, 'Sport Oberkörper');
+  await expect(saved).toContainText('Nadja');
+  await expect(saved).toContainText('58 min');
+  await expect(saved).toContainText('„Schulter ok“');
+  await expect(saved).not.toContainText('Wird gesendet', { timeout: 15_000 });
+
+  // AC-009: the quick start of the sport used last opens the sheet with it chosen.
+  await tid(page, 'sport-quick-strength').click();
+  await expect(tid(page, 'workout-sport-strength')).toHaveAttribute('aria-pressed', 'true');
+  await tid(page, 'workout-sheet').getByRole('button', { name: 'Abbrechen' }).first().click();
+  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+
+  await row(page, 'Sport Oberkörper').click();
+  await closeWith(page, 'workout-delete');
+  await expect(row(page, 'Sport Oberkörper')).toHaveCount(0);
+});
+
+test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second device sees the last state', async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, 'enrico');
+  await removeLeftovers(page);
+  await setNetwork(page.context(), false);
+
+  // AC-013, AC-002: all 18 sports offline; saved at once with „Wird gesendet“.
+  await tid(page, 'tab-eintragen').click();
+  await expect(tid(page, 'workout-sheet').locator('[data-testid^="workout-sport-"]')).toHaveCount(
+    18,
+  );
+  await tid(page, 'workout-sport-running').click();
+  await tid(page, 'workout-name').fill('Sport Laufen');
+  await tid(page, 'workout-minutes-45').click();
+  await closeWith(page, 'workout-save');
+  await expect(row(page, 'Sport Laufen')).toContainText('Wird gesendet');
+
+  // AC-017: changed offline.
+  await row(page, 'Sport Laufen').click();
+  await tid(page, 'workout-minutes').fill('62');
+  await closeWith(page, 'workout-save');
+  await expect(row(page, 'Sport Laufen')).toContainText('62 min');
+
+  // AC-023: entered and deleted before sending: nothing goes to the server.
+  await tid(page, 'tab-eintragen').click();
+  await tid(page, 'workout-sport-yoga').click();
+  await tid(page, 'workout-name').fill('Sport Yoga');
+  await tid(page, 'workout-minutes-30').click();
+  await closeWith(page, 'workout-save');
+  await row(page, 'Sport Yoga').click();
+  await closeWith(page, 'workout-delete');
+  await expect(row(page, 'Sport Yoga')).toHaveCount(0);
+
+  // AC-024: back online, sent.
+  await setNetwork(page.context(), true);
+  await expect(row(page, 'Sport Laufen')).not.toContainText('Wird gesendet', { timeout: 30_000 });
+
+  const nadja = await otherDevice(browser);
+  await expect(row(nadja.page, 'Sport Laufen')).toContainText('62 min');
+  await expect(row(nadja.page, 'Sport Yoga')).toHaveCount(0);
+
+  // AC-020: deleted offline, gone on the other device after sending.
+  await page.bringToFront();
+  await setNetwork(page.context(), false);
+  await row(page, 'Sport Laufen').click();
+  await closeWith(page, 'workout-delete');
+  await expect(row(page, 'Sport Laufen')).toHaveCount(0);
+  await setNetwork(page.context(), true);
+  await nadja.page.bringToFront();
+  await nadja.page.reload();
+  await expect(tid(nadja.page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+  await expect(row(nadja.page, 'Sport Laufen')).toHaveCount(0, { timeout: 30_000 });
+  await nadja.context.close();
+});
+
+test('AC-016, AC-014: no trainings yet, then „Trainings“ with its month', async ({ page }) => {
+  await signIn(page, 'enrico');
+  await removeLeftovers(page);
+  const hasOthers = (await tid(page, 'sport-recent').count()) > 0;
+  if (!hasOthers) {
+    await expect(tid(page, 'sport-today-empty')).toContainText('Noch keine Trainings');
+    await tid(page, 'sport-today-empty-add').click();
+  } else {
+    await tid(page, 'tab-eintragen').click();
+  }
+  await tid(page, 'workout-sport-tennis').click();
+  await tid(page, 'workout-name').fill('Sport Tennis');
+  await tid(page, 'workout-minutes-90').click();
+  await closeWith(page, 'workout-save');
+  await tid(page, 'tab-trainings').click();
+  await expect(tid(page, 'tab-trainings')).toHaveAttribute('aria-selected', 'true');
+  const month = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(
+    new Date(`${day(0)}T12:00:00`),
+  );
+  await expect(tid(page, `sport-month-${month}`)).toContainText('Sport Tennis');
+  await row(page, 'Sport Tennis', 'sport-trainings').click();
+  await closeWith(page, 'workout-delete');
+  await expect(row(page, 'Sport Tennis', 'sport-trainings')).toHaveCount(0);
+});

@@ -4,7 +4,7 @@
 -- tests: foreign household, signed out, invalid input, a former member's training, direct writes.
 begin;
 \ir _helpers.psql
-select plan(104);
+select plan(107);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -198,6 +198,16 @@ select is((select count(*)::int from public.workouts where household_id = tests.
   'AC-030: … nor read its trainings');
 select is(public.delete_workout(tests.fx('other'), tests.fx('w1'), now()), 'deleted',
   'AC-030: deleting a foreign id through her own household finds nothing');
+-- Security check 0111: the direct grants (PostgREST) stop at the household too.
+select throws_ok(format(
+  'insert into public.workouts (id, household_id, member_id, sport_key, date, duration_s, edited_at) '
+  'values (gen_random_uuid(), %L, %L, ''running'', current_date, 600, now())',
+  tests.fx('home'), tests.fx('enrico')),
+  '42501', null, 'AC-030: … nor insert into it directly');
+select is(tests.affected(format('update public.workouts set duration_s = 61 where id = %L', tests.fx('w1'))), 0,
+  'AC-030: … nor change its training directly');
+select is(tests.affected(format('delete from public.workouts where id = %L', tests.fx('w1'))), 0,
+  'AC-030: … nor delete it directly');
 select throws_ok(
   tests.save_sql('other', tests.doc('w1', jsonb_build_object('household_id', tests.fx('other'),
     'member_id', tests.fx('ben'), 'edited_at', now()))),

@@ -12,7 +12,6 @@ import {
   Stack,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
 
 import { ProfileButton } from '@/features/shell/profile-button';
 
@@ -35,7 +34,6 @@ export function SportTodayScreen() {
   const workouts = useWorkouts();
   const names = useMemberNames();
   const sheet = useWorkoutSheet();
-  const router = useRouter();
   const quickStarts = recentSportKeys(workouts);
   const recent = workouts.slice(0, RECENT_COUNT);
   return (
@@ -92,18 +90,7 @@ export function SportTodayScreen() {
             />
           </EmptyState>
         ) : (
-          <Section
-            title="Zuletzt"
-            action={
-              <Button
-                label="Alle"
-                variant="link"
-                onPress={() => router.navigate('/sport/trainings')}
-                testID="sport-recent-all"
-              />
-            }
-            testID="sport-recent"
-          >
+          <Section title="Zuletzt" testID="sport-recent">
             <List>
               {recent.map((workout) => (
                 <WorkoutRow key={workout.id} workout={workout} names={names} />

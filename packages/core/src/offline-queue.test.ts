@@ -826,9 +826,13 @@ describe('trainings in the offline queue (spec 0111)', () => {
     expect(enqueue([rejected(save(W1))], remove(W1), row(W1))).toEqual([remove(W1)]);
   });
 
-  it('AC-021: "Rückgängig" after an unsent deletion leaves only the restored state', () => {
+  it('AC-021: "Rückgängig" after an unsent deletion leaves only the state before, as a plain save', () => {
+    // Security check 0111: this device deleted nothing on the server, so a tombstone there is
+    // another member's deletion, and "delete wins" against it (ADR-0024, 3).
     const restored = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' }, true);
-    expect(queueOf([remove(W1), restored], row(W1))).toEqual([restored]);
+    const plain = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' });
+    expect(queueOf([remove(W1), restored], row(W1))).toEqual([plain]);
+    expect(queueOf([remove(W1), restored], row(W1))[0]).not.toHaveProperty('restore', true);
   });
 
   it('AC-021: a change after an unsent "Rückgängig" still restores (the tombstone may exist)', () => {

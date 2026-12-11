@@ -253,8 +253,20 @@ describe('deleting a training (REQ-006)', () => {
     restoreWorkout(deleted);
     await online();
     expect(sent().map((call) => call.fn)).toEqual(['saveWorkout']);
-    expect(sent()[0]?.args[2]).toBe(true);
+    // Nothing was deleted on the server, so it is a plain save (security check 0111).
+    expect(sent()[0]?.args[2]).toBeFalsy();
     expect(fx.server.row(SPORT, 'workouts', uuid(100))).toBeDefined();
+  });
+
+  it('security check 0111: an unsent "Rückgängig" does not bring back what Nadja deleted meanwhile', async () => {
+    await start([{}]);
+    offline();
+    const deleted = deleteWorkout(uuid(100));
+    if (!deleted) throw new Error('fixture');
+    restoreWorkout(deleted);
+    await fx.server.transport(NADJA).deleteWorkout(SPORT, uuid(100), new Date().toISOString());
+    await online();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toBeUndefined();
   });
 
   it('AC-022: an offline change of a training Nadja deleted meanwhile stays deleted, no error', async () => {

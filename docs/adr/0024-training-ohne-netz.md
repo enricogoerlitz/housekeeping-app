@@ -8,8 +8,8 @@ betrifft:
     0011,
     0013,
     0111,
-    packages/core/src/store-queue.ts,
-    packages/api/src/engine-store-queue.ts,
+    packages/core/src/offline-queue.ts,
+    packages/api/src/engine-offline-queue.ts,
     supabase/migrations,
   ]
 ---

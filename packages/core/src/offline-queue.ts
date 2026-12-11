@@ -201,13 +201,17 @@ function assertOneArticle(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): v
 /**
  * ADR-0024, 2: one entry per training. A new entry takes the place of the training's unsent or
  * refused entry; deleting a training that never reached the server (`baseState` undefined: no
- * server row, nothing confirmed or in flight) leaves nothing to send (AC-023). A save after an
- * unsent "Rückgängig" keeps restoring, since the server may hold the tombstone.
+ * server row, nothing confirmed or in flight) leaves nothing to send (AC-023). "Rückgängig" of a
+ * deletion that never left the device is a plain save: a tombstone on the server is then another
+ * member's deletion, and that one wins (security check 0111). Only when the deletion may have
+ * reached the server (`deleteMaybeSent`, requeue) does it keep restoring, and so does a save after
+ * such an unsent "Rückgängig".
  */
 function enqueueWorkout(
   queue: readonly OfflineQueueEntry[],
   entry: WorkoutEntry,
   baseState: Row | undefined,
+  deleteMaybeSent: boolean,
 ): OfflineQueueEntry[] {
   const id = workoutIdOf(entry);
   const index = queue.findIndex(
@@ -225,6 +229,10 @@ function enqueueWorkout(
   }
   if (previous.kind === 'saveWorkout' && previous.restore === true) {
     return replaced({ ...entry, restore: true });
+  }
+  if (previous.kind === 'deleteWorkout' && entry.restore === true && !deleteMaybeSent) {
+    const { restore: _unsent, ...plain } = entry;
+    return replaced(plain);
   }
   return replaced(entry);
 }
@@ -244,13 +252,15 @@ export function enqueue(
   queue: readonly OfflineQueueEntry[],
   entry: OfflineQueueEntry,
   baseState: Row | undefined,
+  /** requeue: a deletion of this training was sent and may have reached the server. */
+  deleteMaybeSent = false,
 ): OfflineQueueEntry[] {
   if (entry.kind === 'add') {
     assertOneArticle(entry);
     return [...queue, entry];
   }
   if (entry.kind === 'startRun' || entry.kind === 'endRun') return [...queue, entry];
-  if (isWorkoutEntry(entry)) return enqueueWorkout(queue, entry, baseState);
+  if (isWorkoutEntry(entry)) return enqueueWorkout(queue, entry, baseState, deleteMaybeSent);
   const target = targetOf(entry);
 
   let previousIndex = -1;
@@ -300,9 +310,18 @@ export function requeue(
   // A training whose entry was sent may be on the server (the answer got lost): deleting it
   // afterwards must still be sent, so it counts as known.
   const maybeSent = new Set(sent.filter(isWorkoutEntry).map(workoutIdOf));
+  const deletionsMaybeSent = new Set(
+    sent.filter((entry) => entry.kind === 'deleteWorkout').map(workoutIdOf),
+  );
   return [...sent, ...queue].reduce<OfflineQueueEntry[]>((merged, entry) => {
-    const known = isWorkoutEntry(entry) && maybeSent.has(workoutIdOf(entry));
-    return enqueue(merged, entry, known ? { id: workoutIdOf(entry) } : undefined);
+    const id = isWorkoutEntry(entry) ? workoutIdOf(entry) : undefined;
+    const known = id !== undefined && maybeSent.has(id);
+    return enqueue(
+      merged,
+      entry,
+      known ? { id } : undefined,
+      id !== undefined && deletionsMaybeSent.has(id),
+    );
   }, []);
 }
 
