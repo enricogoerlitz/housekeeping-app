@@ -233,8 +233,8 @@ describe('texts', () => {
     expect(captureForm(workout({ sportKey: 'tennis' }), [])).toBe('note');
   });
 
-  it('0149 AC-001, AC-002: the placeholder fits the Sportart', () => {
-    expect(capturePlaceholder('exercises')).toBe('z. B. Bankdrücken 8x60, 8x70');
+  it('0149 AC-001, AC-002: the placeholder fits the Sportart (shorter since 0154, AC-018)', () => {
+    expect(capturePlaceholder('exercises')).toBe('z. B. Bankdrücken 8x60');
     expect(capturePlaceholder('track')).toBe('z. B. 5,2 km 28:30');
     expect(capturePlaceholder('routes')).toBe('z. B. gelb top 3 Versuche');
     expect(capturePlaceholder('note')).toBe('z. B. 90 min, gut gespielt');

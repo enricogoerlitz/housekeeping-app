@@ -44,7 +44,7 @@ import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
 import { useTrainingStart, workoutHref } from './training-start';
-import { WorkoutExercises, type TrainingChange } from './workout-exercises';
+import { BOOK_PAGE_MAX_WIDTH, WorkoutExercises, type TrainingChange } from './workout-exercises';
 
 /** The page of a Vorlage, `/sport/trainings/vorlagen/<id>` (spec 0142, Entscheidung 15). */
 export function templateHref(id: string) {
@@ -139,6 +139,7 @@ export function TemplateScreen() {
     return (
       <Screen
         testID="template-page"
+        maxWidth={BOOK_PAGE_MAX_WIDTH}
         header={<ScreenHeader title="Vorlage" backLabel={origin.label} onBack={origin.back} />}
       >
         <EmptyState
@@ -223,6 +224,8 @@ export function TemplateScreen() {
   return (
     <Screen
       testID="template-page"
+      // Spec 0154, AC-012: as wide and centred as the page of a training.
+      maxWidth={BOOK_PAGE_MAX_WIDTH}
       header={
         <ScreenHeader
           title={template.name}

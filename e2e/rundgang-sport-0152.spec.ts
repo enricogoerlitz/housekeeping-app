@@ -169,7 +169,7 @@ test("REQ-005, REQ-003, REQ-012: an exercise's page with its history", async ({ 
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: 'Bankdrücken' })
     .first();
-  await bench.locator('[data-testid^="set-add-"]').click();
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
   const reps = bench.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
   const kg = bench.locator('[data-testid^="set-"][data-testid$="-weightKg"]').first();
   await reps.fill('8');

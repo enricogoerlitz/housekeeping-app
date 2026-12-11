@@ -92,13 +92,13 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   const bench = page
     .locator('[data-testid^="exercise-"]:visible')
     .filter({ hasText: 'Bankdrücken' });
-  await bench.locator('[data-testid^="set-add-"]').first().click();
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
   await bench.locator('[data-testid$="-reps"]').first().fill('8');
   await bench.locator('[data-testid$="-weightKg"]').first().fill('60');
   await bench.locator('[data-testid$="-weightKg"]').first().blur();
-  await expect(bench.locator('[data-testid^="set-check-"]').first()).toHaveAttribute(
-    'aria-checked',
-    'true',
+  // Spec 0154, REQ-017 (R-42): no ✓; the set's number tells „gemacht“.
+  await expect(bench.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
+    /, gemacht$/,
   );
 
   // AC-005, AC-006: today from the earlier training: same values, open.
@@ -116,10 +116,13 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   const copied = page
     .locator('[data-testid^="exercise-"]:visible')
     .filter({ hasText: 'Bankdrücken' });
-  await expect(copied.locator('[data-testid$="-weightKg"]').first()).toHaveValue('60');
-  await expect(copied.locator('[data-testid^="set-check-"]').first()).toHaveAttribute(
-    'aria-checked',
-    'false',
+  // Spec 0154, REQ-017: an open set of today shows its plan as the placeholder.
+  await expect(copied.locator('[data-testid$="-weightKg"]').first()).toHaveAttribute(
+    'placeholder',
+    '60',
+  );
+  await expect(copied.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
+    /, offen$/,
   );
 
   // REQ-008, AC-019: „Nächstes Mal planen“ from ⋯ copies with open sets.

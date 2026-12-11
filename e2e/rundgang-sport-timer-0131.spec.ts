@@ -182,7 +182,10 @@ test('AC-018, AC-036, AC-031: templates and the timer without network', async ({
 
   await tid(page, 'sport-timer-end').click();
   await tid(page, 'sport-timer-done').click();
-  // Spec 0150: offline, so back through the app: the Trainings tab, the training's row.
+  // Spec 0150: offline, so back through the app: the Trainings tab, the training's row. Spec 0154,
+  // REQ-005: the training's page has no tab bar on the phone, so first back from it.
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  await page.locator('[data-testid="back"]:visible').first().click();
   await tid(page, 'tab-trainings').click();
   await tid(page, 'sport-trainings')
     .locator('[data-testid^="workout-"]')

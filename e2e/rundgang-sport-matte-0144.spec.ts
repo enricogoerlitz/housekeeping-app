@@ -72,7 +72,7 @@ test('AC-030, AC-031, AC-033: Matte without weight, Plank with its countdown', a
   // AC-030: „Wiederholungen“ shows only „Wdh.“; „Zusatzgewicht“ through ⋯ adds the column.
   await addFromCatalog(page, 'Sit-ups');
   const situps = card(page, 'Sit-ups');
-  await situps.locator('[data-testid^="set-add-"]').click();
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
   await expect(field(situps, 0, 'reps')).toBeVisible();
   await expect(field(situps, 0, 'weightKg')).toHaveCount(0);
   const menu = situps.locator('[data-testid^="exercise-more-"]').first();
@@ -87,26 +87,29 @@ test('AC-030, AC-031, AC-033: Matte without weight, Plank with its countdown', a
   // AC-031: „Zeit“ shows only „Zeit“; „5“ is 0:05 (short, so the countdown below is quick).
   await addFromCatalog(page, 'Plank');
   const plank = card(page, 'Plank');
-  await plank.locator('[data-testid^="set-add-"]').click();
-  await expect(field(plank, 0, 'durationS')).toBeFocused();
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
+  await expect(field(plank, 0, 'durationS')).toBeVisible();
   await expect(field(plank, 0, 'weightKg')).toHaveCount(0);
   await expect(plank.locator('[data-testid^="exercise-more-"]').first()).toBeVisible();
   await field(plank, 0, 'durationS').fill('5');
   await field(plank, 0, 'durationS').blur();
   await expect(field(plank, 0, 'durationS')).toHaveValue('0:05');
-  // Typing ticked it; the next set takes 0:05 over and stays open, with ▶.
+  // Spec 0154, REQ-004: a typed time does not tick, it is the target for ▶; the next set takes
+  // 0:05 over and stays open, with ▶ too.
   await plank.locator('[data-testid^="set-add-"]').click();
   await expect(field(plank, 1, 'durationS')).toHaveValue('0:05');
-  const checks = plank.locator('[data-testid^="set-check-"]');
-  await expect(checks.nth(0)).toHaveAttribute('aria-checked', 'true');
-  await expect(checks.nth(1)).toHaveAttribute('aria-checked', 'false');
+  // Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+  const states = plank.locator('[data-testid^="set-state-"]');
+  await expect(states.nth(0)).toHaveAccessibleName(/, offen$/);
+  await expect(states.nth(1)).toHaveAccessibleName(/, offen$/);
+  await expect(plank.locator('[data-testid^="set-play-"]')).toHaveCount(2);
 
   // AC-033: ▶ starts „gleich“, then the countdown; it runs out and ticks, no rest follows.
-  await plank.locator('[data-testid^="set-play-"]').click();
+  await plank.locator('[data-testid^="set-play-"]').nth(1).click();
   const countdown = plank.locator('[data-testid^="set-countdown-"]');
   await expect(countdown).toContainText('gleich');
   await expect(countdown).toHaveText(/^0:0\d$/, { timeout: 10_000 });
-  await expect(checks.nth(1)).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
+  await expect(states.nth(1)).toHaveAccessibleName(/, gemacht$/, { timeout: 15_000 });
   await expect(field(plank, 1, 'durationS')).toHaveValue('0:05');
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
 });

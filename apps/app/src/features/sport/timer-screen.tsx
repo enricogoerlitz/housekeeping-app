@@ -22,7 +22,7 @@ import {
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, {
@@ -350,22 +350,33 @@ function TimerBody(props: {
 
 /**
  * The browser's bars (iPhone status bar, `theme-color`) in the timer's dark while it is shown; the
- * root paints them in the theme again on leaving.
+ * previous colours come back on leaving. Only while the page is focused: the Sport tabs keep a page
+ * mounted after leaving it (spec 0154, R-15). Safari 26 tints its bars from the page background,
+ * which `expo-system-ui` paints on `body`, so `body` turns dark as well.
  */
 export function useDarkBrowserChrome(color: string): void {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
-    const before = metas.map((meta) => meta.getAttribute('content'));
-    const root = document.documentElement.style;
-    const previous = { background: root.backgroundColor, scheme: root.colorScheme };
-    for (const meta of metas) meta.setAttribute('content', color);
-    root.backgroundColor = color;
-    root.colorScheme = 'dark';
-    return () => {
-      metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
-      root.backgroundColor = previous.background;
-      root.colorScheme = previous.scheme;
-    };
-  }, [color]);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+      const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
+      const before = metas.map((meta) => meta.getAttribute('content'));
+      const root = document.documentElement.style;
+      const body = document.body.style;
+      const previous = {
+        background: root.backgroundColor,
+        scheme: root.colorScheme,
+        body: body.backgroundColor,
+      };
+      for (const meta of metas) meta.setAttribute('content', color);
+      root.backgroundColor = color;
+      root.colorScheme = 'dark';
+      body.backgroundColor = color;
+      return () => {
+        metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
+        root.backgroundColor = previous.background;
+        root.colorScheme = previous.scheme;
+        body.backgroundColor = previous.body;
+      };
+    }, [color]),
+  );
 }

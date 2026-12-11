@@ -66,7 +66,8 @@ function card(page: Page, name: string): Locator {
 
 const weights = (exercise: Locator) =>
   exercise.locator('[data-testid^="set-"][data-testid$="-weightKg"]');
-const checks = (exercise: Locator) => exercise.locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
 
 test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight into the table', async ({
   page,
@@ -75,10 +76,11 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   await removeLeftovers(page);
   await start(page, 'strength', `${PREFIX} Kraft`);
 
-  // AC-001: at the bottom, a placeholder of the sport, the button just „Eintragen“.
+  // AC-001: at the bottom, a placeholder of the sport, the button „Eintragen“ (since spec 0154,
+  // AC-018 the round send button inside the field, with a shorter example).
   const capture = tid(page, 'workout-page-capture');
-  await expect(capture).toHaveAttribute('placeholder', 'z. B. Bankdrücken 8x60, 8x70');
-  await expect(tid(page, 'workout-page-capture-enter')).toHaveText('Eintragen');
+  await expect(capture).toHaveAttribute('placeholder', 'z. B. Bankdrücken 8x60');
+  await expect(tid(page, 'workout-page-capture-enter')).toHaveAccessibleName('Eintragen');
   const viewport = page.viewportSize();
   const bar = await tid(page, 'workout-page-composer').boundingBox();
   expect(bar && viewport && bar.y + bar.height).toBeGreaterThan((viewport?.height ?? 0) - 160);
@@ -88,7 +90,9 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   await capture.fill(ENRICOS_TEXT);
   await shot(page, 'mitschrift-getippt');
   await tid(page, 'workout-page-capture-enter').click();
-  await expect(tid(page, 'toast-message')).toHaveText('10 Sätze eingetragen · 1 Wert prüfen');
+  // Spec 0154, AC-019: „1 Wert prüfen“ is a button of the toast.
+  await expect(tid(page, 'toast-message')).toHaveText('10 Sätze eingetragen');
+  await expect(tid(page, 'toast-secondary')).toHaveText('1 Wert prüfen');
   await expect(capture).toHaveValue('');
   await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   const bench = card(page, 'Bankdrücken');
@@ -98,7 +102,7 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   await expect(weights(pullups).nth(3)).toHaveValue('25');
   await expect(weights(pullups).nth(3)).toHaveAttribute('aria-label', /unsicher/);
   await expect(weights(pullups).nth(2)).not.toHaveAttribute('aria-label', /unsicher/);
-  await expect(checks(bench).nth(5)).toHaveAttribute('aria-checked', 'true');
+  await expect(states(bench).nth(5)).toHaveAccessibleName(/, gemacht$/);
   await shot(page, 'mitschrift-eingetragen');
 
   // AC-004: „Rückgängig“ takes the sets away and puts the text back.
@@ -125,7 +129,7 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   await expect(tid(page, 'toast-message')).toHaveText('1 Satz eingetragen');
   await expect(weights(bench)).toHaveCount(7);
   await expect(weights(bench).nth(6)).toHaveValue('95');
-  await expect(checks(bench).nth(6)).toHaveAttribute('aria-checked', 'true');
+  await expect(states(bench).nth(6)).toHaveAccessibleName(/, gemacht$/);
 
   // AC-001: „Im Studio“ keeps the Mitschrift at the bottom.
   await tid(page, 'workout-page-studio').click();

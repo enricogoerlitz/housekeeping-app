@@ -94,6 +94,7 @@ export { Arriving, useArrival } from './tab-arrival';
 export { SwapFade } from './swap-fade';
 export { GlideHeight } from './glide-height';
 export { useFinePointer, useHover } from './pointer';
+export { useTooltip } from './tooltip';
 export { pressedWithFinger } from './press-pointer';
 export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
 export { DockedPanel, type DockedPanelState } from './docked-panel';

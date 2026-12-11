@@ -1,5 +1,5 @@
 import { durationMinutesError, WORKOUT_ITEM_NOTE_MAX } from '@housekeeping/core';
-import { Chip, Row, Sheet, Stack, TextField } from '@housekeeping/ui';
+import { Chip, openKeyboardNow, Row, Sheet, Stack, TextField } from '@housekeeping/ui';
 import { useCallback, useState, type ReactNode } from 'react';
 
 // Spec 0148: the small sheets of a training's page. They write through the offline queue, so they
@@ -51,7 +51,10 @@ export interface NoteRequest {
   save: (text: string | null) => void;
 }
 
-/** One Notiz sheet for a page: `open` shows it for a request, `sheet` goes into the page. */
+/**
+ * One Notiz sheet for a page: `open` shows it for a request, `sheet` goes into the page. Call `open`
+ * inside the tap: on the iPhone the keyboard comes with it (spec 0154, AC-001).
+ */
 export function useNoteSheet(testID: string): {
   open: (request: NoteRequest) => void;
   sheet: ReactNode;
@@ -59,12 +62,14 @@ export function useNoteSheet(testID: string): {
   const [shown, setShown] = useState<{ request: NoteRequest; opening: number }>();
   const [visible, setVisible] = useState(false);
   const open = useCallback((request: NoteRequest) => {
+    openKeyboardNow();
     setShown((before) => ({ request, opening: (before?.opening ?? 0) + 1 }));
     setVisible(true);
   }, []);
   const sheet = shown ? (
     <NoteSheet
-      key={shown.opening}
+      // Spec 0154, AC-002: its own key beside the page's other sheets (Dauer, Nächstes Mal).
+      key={`note-${shown.opening}`}
       visible={visible}
       title={shown.request.title}
       initial={shown.request.initial}

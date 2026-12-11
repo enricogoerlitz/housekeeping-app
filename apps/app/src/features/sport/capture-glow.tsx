@@ -25,6 +25,12 @@ const GLOW_FADE_MS = 1300;
 const GLOW_START = 0.7;
 /** The iPhone keyboard sinks in about 125 ms after „Eintragen“, the page follows a frame later. */
 const KEYBOARD_GONE_MS = 300;
+/**
+ * Spec 0154, AC-020 (R-32): a lit row counts as seen between the page's head and the Mitschrift
+ * with its toast at the bottom; else the page brings it to the middle.
+ */
+const SEEN_TOP = 110;
+const SEEN_BOTTOM = 170;
 
 interface Glow {
   /** The sets the last „Eintragen“ filled or added. */
@@ -32,9 +38,19 @@ interface Glow {
   /** Counts each „Eintragen“, so the same set lights up again. */
   round: number;
   light: (ids: readonly string[]) => void;
+  /** Spec 0154, AC-019: a field with a value read unsure registers here while it is marked. */
+  unsureField: (key: string, node: unknown) => void;
+  /** Brings the first marked field of these sets into sight and puts the cursor in it. */
+  checkUnsure: (ids: readonly string[]) => void;
 }
 
-const GlowContext = createContext<Glow>({ ids: new Set(), round: 0, light: () => undefined });
+const GlowContext = createContext<Glow>({
+  ids: new Set(),
+  round: 0,
+  light: () => undefined,
+  unsureField: () => undefined,
+  checkUnsure: () => undefined,
+});
 
 /** Around the page of a training: the Mitschrift lights up the rows it wrote. */
 export function CaptureGlowProvider(props: { children: ReactNode }) {
@@ -45,13 +61,42 @@ export function CaptureGlowProvider(props: { children: ReactNode }) {
   const light = useCallback((ids: readonly string[]) => {
     setState((before) => ({ ids: new Set(ids), round: before.round + 1 }));
   }, []);
-  const value = useMemo(() => ({ ...state, light }), [state, light]);
+  const fields = useRef(new Map<string, unknown>());
+  // By „<set id>:<field>“, so a set with two marked values keeps both.
+  const unsureField = useCallback((key: string, node: unknown) => {
+    if (node) fields.current.set(key, node);
+    else fields.current.delete(key);
+  }, []);
+  const checkUnsure = useCallback((ids: readonly string[]) => {
+    const entries = [...fields.current];
+    const node = ids
+      .flatMap((id) => entries.filter(([key]) => key.startsWith(`${id}:`)))
+      .map(([, field]) => field)[0];
+    if (!(node instanceof HTMLElement)) return;
+    node.scrollIntoView({ block: 'center' });
+    // In the tap of the toast: the iPhone opens the keyboard for it.
+    node.focus({ preventScroll: true });
+  }, []);
+  const value = useMemo(
+    () => ({ ...state, light, unsureField, checkUnsure }),
+    [state, light, unsureField, checkUnsure],
+  );
   return <GlowContext.Provider value={value}>{props.children}</GlowContext.Provider>;
 }
 
 /** For the Mitschrift: lights up these sets. */
 export function useLightSets(): (ids: readonly string[]) => void {
   return useContext(GlowContext).light;
+}
+
+/** For the Mitschrift's toast: „1 Wert prüfen“ (spec 0154, AC-019). */
+export function useCheckUnsure(): (ids: readonly string[]) => void {
+  return useContext(GlowContext).checkUnsure;
+}
+
+/** For a field of the set table: registers it while its value is marked unsure. */
+export function useUnsureField(): (key: string, node: unknown) => void {
+  return useContext(GlowContext).unsureField;
 }
 
 /**
@@ -78,8 +123,12 @@ function GlowLayer(props: { first: boolean }) {
     if (!props.first || Platform.OS !== 'web') return undefined;
     const timer = setTimeout(() => {
       const node = ref.current as unknown;
-      if (node instanceof HTMLElement) {
-        node.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      if (!(node instanceof HTMLElement)) return;
+      // Spec 0154, AC-020 (R-32): „nearest“ left it under the Mitschrift at the bottom.
+      const box = node.getBoundingClientRect();
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      if (box.top < SEEN_TOP || box.bottom > height - SEEN_BOTTOM) {
+        node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
       }
     }, KEYBOARD_GONE_MS);
     return () => clearTimeout(timer);

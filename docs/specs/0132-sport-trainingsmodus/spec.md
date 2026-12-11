@@ -146,6 +146,8 @@ Offline: offline vollständig.
 letzten anderen Training mit dieser Übung abgehakt hat: „Letztes Mal (Mo 7.12.): 3 × 8 · 72,5 kg“;
 verschiedene Sätze als „8·8·6 · bis 77,5 kg“. Dieselbe Übung heißt gleicher Katalog-Bezug, sonst
 gleicher Name (`normalizeText`). Ohne früheres Training steht nichts. Offline: offline vollständig.
+_Ersetzt durch Spec 0154, REQ-007: unter der Tabelle steht nur „Zuletzt am Mo 7.12.“, die Werte
+stehen je Satz in der Spalte „Zuletzt“._
 
 - AC-025: Angenommen Enrico hat am Mo 7.12. Bankdrücken 3 × 8 mit 72,5 kg abgehakt · Wenn er heute
   „Bankdrücken“ hinzufügt · Dann steht „Letztes Mal (Mo 7.12.): 3 × 8 · 72,5 kg“

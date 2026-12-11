@@ -123,7 +123,9 @@ const row = (page: Page, name: string, workoutId: string): Locator =>
   card(page, name).locator(`[data-testid^="group-row-${workoutId}-"]`);
 const field = (scope: Locator, key: 'reps' | 'weightKg', index = 0) =>
   scope.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(index);
-const checks = (scope: Locator) => scope.locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“, and an open set of
+// today shows its plan as the placeholder.
+const states = (scope: Locator) => scope.locator('[data-testid^="set-state-"]');
 
 /** Milliseconds until `check` passes. */
 async function timed(check: () => Promise<void>): Promise<number> {
@@ -155,9 +157,9 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(tid(page, 'workout-page-people-all')).toHaveAttribute('aria-checked', 'true');
   await expect(row(page, BENCH, MINE)).toContainText('Enrico');
   await expect(row(page, BENCH, hers)).toContainText('Nadja');
-  await expect(field(row(page, BENCH, hers), 'reps')).toHaveValue('10');
-  await expect(field(row(page, BENCH, hers), 'weightKg')).toHaveValue('30');
-  await expect(checks(row(page, BENCH, hers)).first()).toHaveAttribute('aria-checked', 'false');
+  await expect(field(row(page, BENCH, hers), 'reps')).toHaveAttribute('placeholder', '10');
+  await expect(field(row(page, BENCH, hers), 'weightKg')).toHaveAttribute('placeholder', '30');
+  await expect(states(row(page, BENCH, hers)).first()).toHaveAccessibleName(/, offen$/);
 
   // Nadja opens her training: the same view on her phone.
   const nadja = await asNadja(browser, page, hers);
@@ -185,9 +187,9 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
 
   // AC-012: „Mitmachen“ gives me Beinpresse with my 10 × 80, 8 × 90, open.
   await card(page, LEGS).locator(`[data-testid^="group-join-${MINE}-"]`).click();
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).toHaveValue('80');
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).toHaveValue('90');
-  await expect(field(row(page, LEGS, MINE), 'reps', 1)).toHaveValue('8');
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).toHaveAttribute('placeholder', '80');
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).toHaveAttribute('placeholder', '90');
+  await expect(field(row(page, LEGS, MINE), 'reps', 1)).toHaveAttribute('placeholder', '8');
   latency.join = await timed(() =>
     expect(row(nadja.page, LEGS, MINE)).toBeVisible({ timeout: 30_000 }),
   );
@@ -201,10 +203,7 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
       timeout: 30_000,
     }),
   );
-  await expect(checks(row(nadja.page, BENCH, hers)).first()).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(states(row(nadja.page, BENCH, hers)).first()).toHaveAccessibleName(/, gemacht$/);
   await expect(tid(nadja.page, 'workout-page-editor')).toContainText('Zuletzt geändert von Enrico');
 
   // AC-016: at the same moment Nadja types her Beinpresse and Enrico his: both stay.

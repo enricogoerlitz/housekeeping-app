@@ -150,6 +150,10 @@ Bestwerte zählen abgehakte Sätze wie bisher. Eine Regel in core: `ticksOnEntry
 `enterSetValue`. Quelle: Enrico, 11.12.2026 (Befund S-02; ersetzt Plan-Annahme 2 „Sätze aus der
 Tabelle offen“). Offline: offline vollständig.
 
+> Ersetzt durch 0154 (REQ-004) für die Erfassungsart „Zeit“: eine getippte Zeit hakt nicht ab, sie
+> ist die Vorgabe für ▶. Und 0154 (REQ-008): unsichere Werte von „Letztes Mal“ übernimmt „+ Satz“
+> nicht.
+
 - AC-031: Angenommen ein offener Satz 8 × 50 von heute · Wenn ich 55 eintippe · Dann ist er
   8 × 55 und abgehakt; ein geleertes Feld hakt nicht ab
 - AC-032: Angenommen ein geplanter Satz 8 × 50 · Wenn ich das Feld ohne Änderung verlasse · Dann

@@ -40,6 +40,112 @@ export function setValuesOf(set: WorkoutSet): SetValues {
   return values;
 }
 
+// --- The plan of a set (spec 0154, REQ-017, Entscheidung 11) ---------------------------------------
+
+/** Where a done set keeps each value of the plan it had while open. */
+const PLAN_KEYS = {
+  reps: 'planReps',
+  weightKg: 'planWeightKg',
+  durationS: 'planDurationS',
+  distanceM: 'planDistanceM',
+  attempts: 'planAttempts',
+} as const;
+
+const hasValues = (values: SetValues) => Object.keys(values).length > 0;
+
+function storedPlan(set: WorkoutSet): SetValues {
+  const plan: SetValues = {};
+  for (const key of VALUE_KEYS) {
+    const value = set[PLAN_KEYS[key]];
+    if (value !== undefined) plan[key] = value;
+  }
+  return plan;
+}
+
+function withoutPlan(set: WorkoutSet): WorkoutSet {
+  const rest: WorkoutSet = { ...set };
+  for (const key of VALUE_KEYS) delete rest[PLAN_KEYS[key]];
+  return rest;
+}
+
+/**
+ * AC-024: the plan of a set: of an open one its own values, of a done one the values it had while
+ * open; undefined when there is none.
+ */
+export function setPlan(set: WorkoutSet): SetValues | undefined {
+  const plan = set.doneAt === undefined ? setValuesOf(set) : storedPlan(set);
+  return hasValues(plan) ? plan : undefined;
+}
+
+/** `result` done at `now`, with the values `open` had as its plan (only when it had any). */
+export function markSetDone(open: WorkoutSet, result: WorkoutSet, now: string): WorkoutSet {
+  const done: WorkoutSet = { ...withoutPlan(result), doneAt: now };
+  const plan = setValuesOf(open);
+  for (const key of VALUE_KEYS) {
+    const value = plan[key];
+    if (value !== undefined) done[PLAN_KEYS[key]] = value;
+  }
+  return done;
+}
+
+/** AC-030: a done set emptied is open again with the values of its plan. */
+function reopened(set: WorkoutSet): WorkoutSet {
+  const { doneAt: _done, ...open } = withoutPlan(set);
+  for (const key of VALUE_KEYS) delete open[key];
+  return { ...open, ...storedPlan(set) };
+}
+
+/** The set, when the exercise and the set exist. */
+function findSet(workout: Workout, exerciseId: string, setId: string) {
+  const exercise = workout.exercises.find((item) => item.id === exerciseId);
+  const set = exercise?.sets.find((item) => item.id === setId);
+  return exercise && set ? { exercise, set } : undefined;
+}
+
+/**
+ * AC-026, AC-027: an open set done at `now` with `values` (a tap on „Zuletzt“), or with its plan
+ * when undefined (a tap on the plan, „wie geplant“); a done set or nothing to take stays as it is.
+ */
+export function completeSet(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  values: SetValues | undefined,
+  now: string,
+): Workout {
+  const found = findSet(workout, exerciseId, setId);
+  if (!found || found.set.doneAt !== undefined) return workout;
+  const taken = values ?? setValuesOf(found.set);
+  if (!hasValues(taken)) return workout;
+  return mapSet(workout, exerciseId, setId, (set) => {
+    const result: WorkoutSet = { ...set };
+    for (const key of VALUE_KEYS) delete result[key];
+    return markSetDone(set, { ...result, ...setValuesOf({ id: set.id, ...taken }) }, now);
+  });
+}
+
+/** AC-028: „Alle wie geplant“: every open set with a plan done with it; the others stay open. */
+export function allAsPlanned(workout: Workout, exerciseId: string, now: string): Workout {
+  return mapExercise(workout, exerciseId, (exercise) => {
+    const planned = (set: WorkoutSet) => set.doneAt === undefined && setPlan(set) !== undefined;
+    if (!exercise.sets.some(planned)) return exercise;
+    return {
+      ...exercise,
+      sets: exercise.sets.map((set) => (planned(set) ? markSetDone(set, set, now) : set)),
+    };
+  });
+}
+
+/**
+ * Spec 0154, Entscheidung 5: the values of a set to take over as a Vorgabe, without the ones the
+ * Mitschrift read unsure and nobody confirmed.
+ */
+export function sureValuesOf(set: WorkoutSet): SetValues {
+  const values = setValuesOf(set);
+  for (const field of unsureFields(set)) delete values[field];
+  return values;
+}
+
 /** The Erfassungsart of an exercise in a training; one of a newer version shows as the first. */
 export function exerciseLogType(exercise: Pick<WorkoutExercise, 'logType'>): ExerciseLogType {
   return exercise.logType && isExerciseLogType(exercise.logType) ? exercise.logType : 'weight_reps';
@@ -242,6 +348,31 @@ export function addExercise(workout: Workout, choice: ExerciseChoice, id: string
 }
 
 /**
+ * Spec 0154, AC-003, AC-004 (R-05): „Übung hinzufügen“ with as many open sets as the person's last
+ * time, with its sure values (and its „Zusatzgewicht“); never done: one empty open set.
+ */
+export function addExerciseFromLastTime(
+  workout: Workout,
+  choice: ExerciseChoice,
+  workouts: readonly Workout[],
+  newId: () => string,
+): Workout {
+  const added = addExercise(workout, choice, newId());
+  if (added === workout) return workout;
+  const probe = added.exercises[added.exercises.length - 1]!;
+  const lastTime = lastTimeOf(workouts, workout, probe);
+  const sets: WorkoutSet[] = lastTime
+    ? lastTime.sets.slice(0, WORKOUT_SETS_MAX).map((set) => ({ id: newId(), ...sureValuesOf(set) }))
+    : [{ id: newId() }];
+  const exercise: WorkoutExercise = {
+    ...probe,
+    ...(lastTime?.exercise.addedWeight ? { addedWeight: true as const } : {}),
+    sets,
+  };
+  return { ...added, exercises: [...added.exercises.slice(0, -1), exercise] };
+}
+
+/**
  * Spec 0148, AC-029: „Übung hinzufügen“ in a training of several people: each choice the training
  * does not have yet (the same catalogue entry, else the same name). A planned copy may have it
  * already, when my change of the plan it follows reached it first (spec 0143, `followPlan`).
@@ -320,18 +451,19 @@ export function addSet(
   );
 }
 
-/** AC-016: ticks an open set off at `now`, takes a ticked one back. */
+/**
+ * AC-016: ticks an open set off at `now`, takes a ticked one back. Spec 0154, REQ-017: done, its
+ * values are its plan; taken back, it is open with its plan again.
+ */
 export function toggleSet(
   workout: Workout,
   exerciseId: string,
   setId: string,
   now: string,
 ): Workout {
-  return mapSet(workout, exerciseId, setId, (set) => {
-    if (set.doneAt === undefined) return { ...set, doneAt: now };
-    const { doneAt: _taken, ...open } = set;
-    return open;
-  });
+  return mapSet(workout, exerciseId, setId, (set) =>
+    set.doneAt === undefined ? markSetDone(set, set, now) : reopened(set),
+  );
 }
 
 /** AC-017: new values; keeps id, tick and fields of newer versions. */
@@ -367,10 +499,14 @@ export function addNextSet(
 ): Workout {
   const exercise = workout.exercises.find((item) => item.id === exerciseId);
   if (!exercise) return workout;
-  const before =
-    exercise.sets[exercise.sets.length - 1] ?? lastTimeSet(lastTime, exercise.sets.length);
-  return addSet(workout, exerciseId, setId, before ? setValuesOf(before) : {});
+  const previous = exercise.sets[exercise.sets.length - 1];
+  const before = previous
+    ? setValuesOf(previous)
+    : sureOrNothing(lastTimeSet(lastTime, exercise.sets.length));
+  return addSet(workout, exerciseId, setId, before);
 }
+
+const sureOrNothing = (set: WorkoutSet | undefined): SetValues => (set ? sureValuesOf(set) : {});
 
 /** AC-015: the set at `index` of „Letztes Mal“. */
 export function lastTimeSet(lastTime: LastTime | undefined, index: number): WorkoutSet | undefined {
@@ -434,9 +570,10 @@ export function ticksOnEntry(workout: Pick<Workout, 'date'>, today: ISODate): bo
 }
 
 /**
- * AC-031 to AC-033: a value typed in the table (or entered by the Mitschrift): the value, and the
- * set ticked at `now` unless it is ticked already, the value did not change, the field was emptied
- * or the training is a plan (`ticksOnEntry`).
+ * AC-031 to AC-033: a value typed in the table (or entered by the Mitschrift): the value, and an
+ * open set done at `now`, unless the training is a plan (`ticksOnEntry`). Spec 0154, REQ-017: also
+ * when the value equals the plan (the field shows the plan only as a placeholder); the values it
+ * had open become its plan; a done set emptied is open again with its plan (AC-025, AC-030).
  */
 export function enterSetValue(
   workout: Workout,
@@ -447,12 +584,17 @@ export function enterSetValue(
   at: { now: string; today: ISODate },
 ): Workout {
   const changed = setSetField(workout, exerciseId, setId, key, value);
-  if (changed === workout || value === undefined || !ticksOnEntry(workout, at.today)) {
-    return changed;
+  const found = findSet(workout, exerciseId, setId);
+  if (!found || !ticksOnEntry(workout, at.today)) return changed;
+  const { exercise, set: before } = found;
+  if (value === undefined) {
+    const after = findSet(changed, exerciseId, setId)?.set;
+    if (!after || after.doneAt === undefined || hasValues(setValuesOf(after))) return changed;
+    return mapSet(changed, exerciseId, setId, reopened);
   }
-  return mapSet(changed, exerciseId, setId, (set) =>
-    set.doneAt === undefined ? { ...set, doneAt: at.now } : set,
-  );
+  // Spec 0154, AC-005 (Entscheidung 1, 12): the time of a set „Zeit“ is the plan for ▶.
+  if (exerciseLogType(exercise) === 'time' || before.doneAt !== undefined) return changed;
+  return mapSet(changed, exerciseId, setId, (set) => markSetDone(before, set, at.now));
 }
 
 export interface RemovedSet {
@@ -485,6 +627,16 @@ export function restoreSet(workout: Workout, removed: RemovedSet): Workout {
   });
 }
 
+/**
+ * Spec 0154, AC-006: „Rückgängig“ of one set: back as it was, the rest of the training as it is
+ * now; unchanged when the set is gone.
+ */
+export function putBackSet(workout: Workout, exerciseId: string, before: WorkoutSet): Workout {
+  const exercise = workout.exercises.find((item) => item.id === exerciseId);
+  if (!exercise?.sets.some((set) => set.id === before.id)) return workout;
+  return mapSet(workout, exerciseId, before.id, () => before);
+}
+
 /** AC-005: the Notiz of a set; blank removes it. */
 export function setSetNote(
   workout: Workout,
@@ -512,20 +664,6 @@ export function setExerciseNote(
     const { note: _old, ...rest } = exercise;
     return note === undefined ? rest : { ...rest, note };
   });
-}
-
-/** AC-020: „Alle Sätze abhaken“: every open set at `now`; ticked ones keep their time. */
-export function tickAllSets(workout: Workout, exerciseId: string, now: string): Workout {
-  return mapExercise(workout, exerciseId, (exercise) =>
-    exercise.sets.every((set) => set.doneAt !== undefined)
-      ? exercise
-      : {
-          ...exercise,
-          sets: exercise.sets.map((set) =>
-            set.doneAt === undefined ? { ...set, doneAt: now } : set,
-          ),
-        },
-  );
 }
 
 /** AC-020: one place up (-1) or down (1); at the edge the same object. */
@@ -739,8 +877,27 @@ export function lastTimeLabel(lastTime: LastTime, today: ISODate): string {
   return `Letztes Mal (${day}): ${setsSummary(lastTime.sets, exerciseLogType(lastTime.exercise))}`;
 }
 
+/** Spec 0154, AC-010 (R-29.2): under the table only the day; the values stand in „Zuletzt“. */
+export function lastTimeDay(lastTime: LastTime, today: ISODate): string {
+  return `Zuletzt am ${choreDayLabel(lastTime.workout.date, today)}`;
+}
+
+/** Spec 0154, AC-011 (R-08): the cell „Zuletzt“ of a set; a value read unsure carries „?“. */
+export function lastTimeCell(
+  set: WorkoutSet | undefined,
+  logType: string,
+): { text: string; label: string } {
+  if (!set) return { text: '–', label: 'Letztes Mal nichts' };
+  const value = setLabel(set, logType).value;
+  return unsureFields(set).length > 0
+    ? { text: `${value} ?`, label: `Letztes Mal ${value}, unsicher` }
+    : { text: value, label: `Letztes Mal ${value}` };
+}
+
 /** What makes a set better (REQ-007); undefined when the Erfassungsart has no Bestwert. */
 function rank(set: WorkoutSet, logType: ExerciseLogType): number[] | undefined {
+  // Spec 0154, AC-011 (R-08): a value read unsure counts once it is confirmed.
+  if (unsureFields(set).length > 0) return undefined;
   switch (logType) {
     case 'weight_reps':
       return set.weightKg !== undefined && set.reps !== undefined && set.reps > 0

@@ -164,7 +164,7 @@ export function ExerciseScreen() {
         <EmptyState
           icon="person-standing"
           title="Noch nicht trainiert"
-          text="Sobald ein Satz dieser Übung abgehakt ist, stehen hier Bestwert und Verlauf."
+          text="Sobald ein Satz dieser Übung gemacht ist, stehen hier Bestwert und Verlauf."
           testID="exercise-history-empty"
         />
       ) : (

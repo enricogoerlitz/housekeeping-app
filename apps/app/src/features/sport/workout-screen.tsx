@@ -34,6 +34,7 @@ import {
   IconButton,
   Menu,
   Notice,
+  openKeyboardNow,
   Row,
   Screen,
   ScreenHeader,
@@ -49,14 +50,14 @@ import {
   useWakeLock,
   type MenuOption,
 } from '@housekeeping/ui';
-import { Redirect, useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter, type Href } from 'expo-router';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { useOpenerBack, usePageParams } from '@/lib/url-state';
+import { forgetCurrentPlace, useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { CaptureBar, CapturePhotos, useCaptureDock } from './capture-bar';
 import { CaptureGlowProvider } from './capture-glow';
@@ -76,14 +77,12 @@ import { useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './training-start';
 import { WorkoutCalendar } from './workout-calendar';
-import { NoteLine, WorkoutExercises } from './workout-exercises';
+import { BOOK_PAGE_MAX_WIDTH, BOOK_WIDTH, NoteLine, WorkoutExercises } from './workout-exercises';
 import { WorkoutRoutes } from './workout-routes';
 import { useWorkoutSheet } from './workout-sheet';
 
 /** The width of „Im Studio“ on tablets and desktops. */
 const STUDIO_MAX_WIDTH = 760;
-/** On wide screens the page keeps a table's width, so a row reads at one glance. */
-const BOOK_WIDTH = { width: '100%', maxWidth: 880 } as const;
 
 /**
  * The page of one training (spec 0148, REQ-004): today's, planned and past ones alike, in the
@@ -116,6 +115,7 @@ export function WorkoutScreen() {
     return (
       <Screen
         testID="workout-page"
+        maxWidth={BOOK_PAGE_MAX_WIDTH}
         header={<ScreenHeader title="Training" backLabel={origin.label} onBack={origin.back} />}
       >
         <NotFound onBack={() => router.replace('/sport/trainings')} />
@@ -135,6 +135,8 @@ export function WorkoutScreen() {
     <CaptureGlowProvider>
       <Screen
         testID="workout-page"
+        // Spec 0154, AC-012: on wide screens head, content and Mitschrift in one centred column.
+        maxWidth={BOOK_PAGE_MAX_WIDTH}
         // Spec 0149, REQ-001: the Mitschrift at the bottom like a chat line, riding with the keyboard.
         footerFloats
         footer={
@@ -191,7 +193,7 @@ function StudioView() {
   const { isPhone } = useBreakpoint();
   const glide = useKeyboardGlide();
   const bar = useRef<HostInstance>(null);
-  const dock = useCaptureDock(bar, 'edge');
+  const dock = useCaptureDock(bar);
   useDarkBrowserChrome(theme.colors.bg);
   useWakeLock(true);
   const close = () => {
@@ -274,7 +276,8 @@ function StudioView() {
 /** Spec 0149, REQ-001: the Mitschrift at the bottom of the page, the timer bar above it. */
 function CaptureFooter(props: { workout: WorkoutListItem; group: TrainingGroup }) {
   const own = useRef<HostInstance>(null);
-  const dock = useCaptureDock(own, 'tabs');
+  // Spec 0154, REQ-005: the page of a training has no tab bar on the phone.
+  const dock = useCaptureDock(own);
   return (
     <View ref={own} {...dock}>
       <ComposerBar testID="workout-page-composer">
@@ -309,10 +312,24 @@ function joinNames(names: readonly string[]): string {
     : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
 }
 
-/** AC-009: `/sport/training?id=<id>`, the former Trainingsmodus, leads to the training's page. */
+/**
+ * AC-009: `/sport/training?id=<id>`, the former Trainingsmodus, leads to the training's page. Spec
+ * 0154, AC-014 (R-38): it is forgotten as a place first, so the page never leads back to it (after
+ * deleting, back to the address that opened the deleted training again, and the toast was lost).
+ */
 export function TrainingRedirect() {
   const { params } = usePageParams('training');
-  return <Redirect href={params.id ? workoutHref(params.id) : ('/sport/trainings' as Href)} />;
+  const router = useRouter();
+  const href = params.id ? workoutHref(params.id) : ('/sport/trainings' as Href);
+  useEffect(() => {
+    // After the place tracker took this address in (it runs after its children's effects).
+    const frame = requestAnimationFrame(() => {
+      forgetCurrentPlace();
+      router.replace(href);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [href, router]);
+  return null;
 }
 
 function NotFound(props: { onBack: () => void }) {
@@ -465,9 +482,10 @@ function TrainingActions(props: {
         onChange={act}
         testID="workout-page-more"
       />
+      {/* Spec 0154, AC-002: each sheet its own key; two with the same one kept one of them open. */}
       {naming ? (
         <TemplateNameSheet
-          key={naming.opening}
+          key={`name-${naming.opening}`}
           visible={naming.visible}
           title="Als Vorlage speichern"
           initialName={workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name}
@@ -486,12 +504,12 @@ function TrainingActions(props: {
       ) : null}
       {circuit ? (
         <CircuitSheet
-          key={circuit.opening}
+          key={`circuit-${circuit.opening}`}
           visible={circuit.visible}
           onClose={() => setCircuit((before) => before && { ...before, visible: false })}
         />
       ) : null}
-      {nextTime.sheet}
+      <Fragment key="next">{nextTime.sheet}</Fragment>
     </Row>
   );
 }
@@ -579,9 +597,14 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           <Chip
             label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
             icon="clock"
-            onPress={() =>
-              setDurationShown((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }))
-            }
+            onPress={() => {
+              // Spec 0154, AC-001: on the iPhone the keyboard comes with the tap.
+              openKeyboardNow();
+              setDurationShown((before) => ({
+                visible: true,
+                opening: (before?.opening ?? 0) + 1,
+              }));
+            }}
             testID="workout-page-duration"
           />
           {workout.note ? null : (
@@ -662,11 +685,12 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       <CapturePhotos workout={workout} testID="workout-page-capture" />
       {/* Spec 0150, REQ-008: at the end of the page as well as in ⋯. */}
       {studio || readOnly ? null : <NextTimeButton workout={workout} onPress={nextTime.open} />}
-      {nextTime.sheet}
-      {notes.sheet}
+      {/* Spec 0154, AC-002: each sheet its own key („1“ twice kept the Notiz open, R-04). */}
+      <Fragment key="next">{nextTime.sheet}</Fragment>
+      <Fragment key="note">{notes.sheet}</Fragment>
       {duration ? (
         <DurationSheet
-          key={duration.opening}
+          key={`duration-${duration.opening}`}
           visible={duration.visible}
           initial={minutes === undefined ? '' : String(minutes)}
           onSave={(value) => {

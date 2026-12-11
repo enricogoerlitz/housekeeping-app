@@ -127,12 +127,11 @@ async function makeDone(page: Page): Promise<void> {
   const sets = page.locator('[data-testid^="sets-"]:visible').first();
   await sets.locator('[data-testid^="set-add-"]').click();
   const reps = sets.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
-  // „+ Satz“ may take the last time's value over; an unchanged value ticks nothing (AC-032).
-  await reps.fill((await reps.inputValue()) === '8' ? '9' : '8');
+  // Spec 0154, REQ-017: any typed value makes the open set done; no ✓, its number says „gemacht“.
+  await reps.fill('8');
   await reps.blur();
-  await expect(sets.locator('[data-testid^="set-check-"]').first()).toHaveAttribute(
-    'aria-checked',
-    'true',
+  await expect(sets.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
+    /, gemacht$/,
   );
 }
 

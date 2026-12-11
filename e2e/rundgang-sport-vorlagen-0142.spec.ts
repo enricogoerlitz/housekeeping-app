@@ -66,14 +66,16 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-const checks = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“ (nothing in a
+// Vorlage), and an open set of today shows its plan as the placeholder.
+const states = (page: Page, name: string) =>
+  card(page, name).locator('[data-testid^="set-state-"]');
 const rows = (page: Page, name: string) =>
   card(page, name).locator('[data-testid^="set-"][data-testid$="-reps"]');
 const field = (page: Page, name: string, row: number, key: 'reps' | 'weightKg') =>
   card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
 
-/** Types 8 × 75 into the first set of an exercise (a typed value ticks it in a training of today). */
+/** Types 8 × 75 into the first set of an exercise (a typed value makes it done in a training of today). */
 async function typeFirstSet(page: Page, name: string): Promise<void> {
   await field(page, name, 0, 'reps').fill('8');
   await field(page, name, 0, 'weightKg').fill('75');
@@ -100,14 +102,13 @@ async function pickSport(page: Page, key: string): Promise<void> {
   await chip.click();
 }
 
-/** Ticks every set of the exercise, so the training is done, and waits for the queue. */
+/** ⋯ › „Alle wie geplant“ (spec 0154, AC-028), so the training is done, and waits for the queue. */
 async function finish(page: Page): Promise<void> {
-  const boxes = checks(page, EXERCISE);
-  for (let index = 0; index < (await boxes.count()); index += 1) {
-    if ((await boxes.nth(index).getAttribute('aria-checked')) === 'false') {
-      await boxes.nth(index).click();
-    }
-  }
+  const menu = card(page, EXERCISE).locator('[data-testid^="exercise-more-"]').first();
+  const menuId = await menu.getAttribute('data-testid');
+  await menu.click();
+  await tid(page, `${menuId}-allPlanned`).click();
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, gemacht$/);
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 }
 
@@ -155,7 +156,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'exercise-picker-search-input').fill('bank');
   await tid(page, 'exercise-picker').getByText(EXERCISE, { exact: true }).first().click();
   await tid(page, 'exercise-picker-add').click();
-  await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
   await typeFirstSet(page, EXERCISE);
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
@@ -185,7 +186,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(rows(page, EXERCISE)).toHaveCount(3);
   await expect(field(page, EXERCISE, 0, 'reps')).toHaveValue('8');
   await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
-  await expect(checks(page, EXERCISE)).toHaveCount(0);
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/Satz 1$/);
 
   // AC-009: a fourth set in the editor.
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
@@ -235,8 +236,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'sport-templates').locator('[data-testid^="template-start-"]').first().click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
-  await expect(checks(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
-  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
+  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveAttribute('placeholder', '75');
   await finish(page);
 
   // AC-021: a Sportart without exercises has no Vorlagen.
@@ -265,7 +266,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
-  await expect(checks(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
   await finish(page);
 
   // AC-022: the chosen Vorlage goes along into „Planen“ (tomorrow).

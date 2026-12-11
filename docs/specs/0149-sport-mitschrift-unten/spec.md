@@ -45,6 +45,11 @@ offline vollständig, Bilder lesen nur online (REQ-002).
 - AC-002: Angenommen ein Tennis-Training · Wenn ich die Seite öffne · Dann lautet der Platzhalter
   „z. B. 90 min, gut gespielt“; bei einem Lauf „z. B. 5,2 km 28:30“
 
+> Ersetzt durch 0154 (REQ-005, REQ-014): Die Mitschrift ist eine Eingabe wie im KI-Agent (＋ „Bild
+> anhängen“ links, 🎤 und der runde Knopf „Eintragen“ darin, kein Knopf daneben); mit Tastatur
+> wächst sie höchstens auf 3 Zeilen; der Platzhalter für Übungen heißt „z. B. Bankdrücken 8x60“,
+> „Für Nadja: Dips 3x10“ für eine andere Person.
+
 **REQ-002 — „Eintragen“ trägt direkt ein.** Ein Tipp liest den Text (erst die App selbst, den Rest
 und die Bilder die KI, nur online), schreibt alles als **eine** Änderung ins Training und leert das
 Feld. Unten steht „N Sätze eingetragen“ (bei Markierten „· 1 Wert prüfen“) mit „Rückgängig“, das
@@ -52,6 +57,11 @@ Training und Text wie vorher herstellt. Neue und gefüllte Zeilen leuchten kurz 
 etwas, bleibt der Text und es steht „Nichts erkannt“. Offline: Was die App selbst liest, wird
 eingetragen; die übrigen Zeilen bleiben im Feld mit „… liest die KI, sobald wieder Netz da ist.“
 Scheitert die KI, wird der selbst gelesene Teil eingetragen und der Rest bleibt im Feld.
+
+> Ersetzt durch 0154 (REQ-015, REQ-016): Der Toast steht 10 s unten über der Mitschrift,
+> „1 Wert prüfen“ ist ein eigener Knopf darin. Statt „Nichts erkannt“ und der Fehlermeldung als
+> Toast steht über dem Feld „„…“ nicht verstanden – schreib z. B. …“. Braucht eine Zeile die KI,
+> bekommt sie bei Übungen den ganzen Text.
 
 - AC-003: Angenommen „Bankdrücken 3x8 75“ in der Mitschrift · Wenn ich „Eintragen“ tippe · Dann
   stehen drei abgehakte Sätze 8 × 75 kg unter Bankdrücken, das Feld ist leer und es steht „3 Sätze

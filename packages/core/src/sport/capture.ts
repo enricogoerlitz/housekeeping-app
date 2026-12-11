@@ -44,6 +44,7 @@ import {
 } from './track-schema';
 import {
   exerciseLogType,
+  markSetDone,
   sameExercise,
   ticksOnEntry,
   usesExercises,
@@ -184,10 +185,12 @@ export function captureReadingText(lines: number, photos: number): string {
 }
 
 /** Spec 0149, AC-001, AC-002 (S-08): an example that fits the Sportart. */
-export function capturePlaceholder(form: CaptureForm): string {
+export function capturePlaceholder(form: CaptureForm, forPerson?: string): string {
+  // Spec 0154, AC-018 (R-37): one line beside ＋, 🎤 and „Eintragen“ on a phone.
+  if (forPerson) return `Für ${forPerson}: ${PERSON_EXAMPLES[form]}`;
   switch (form) {
     case 'exercises':
-      return 'z. B. Bankdrücken 8x60, 8x70';
+      return 'z. B. Bankdrücken 8x60';
     case 'track':
       return 'z. B. 5,2 km 28:30';
     case 'routes':
@@ -196,6 +199,14 @@ export function capturePlaceholder(form: CaptureForm): string {
       return 'z. B. 90 min, gut gespielt';
   }
 }
+
+/** Shorter still behind „Für Nadja:“. */
+const PERSON_EXAMPLES: Record<CaptureForm, string> = {
+  exercises: 'Dips 3x10',
+  track: '5 km 28:30',
+  routes: 'gelb top',
+  note: '90 min',
+};
 
 // --- Recognising a line (REQ-001) ---------------------------------------------------------------
 
@@ -255,9 +266,10 @@ const TYPO_UNIT = new Set(['g', 'k']);
 
 /**
  * One group of values („3x8 75“); undefined for anything the rules do not know. `many`: the line has
- * several groups, where a group of only „NxM“ is one set N repetitions × M kg (spec 0149, REQ-004).
+ * several groups, where a group of only „NxM“ is one set N repetitions × M kg (spec 0149, REQ-004);
+ * `bareReps`: every group is a whole number, the repetitions of one set (spec 0154).
  */
-function parseGroup(text: string, many: boolean): CaptureSet[] | undefined {
+function parseGroup(text: string, many: boolean, bareReps = false): CaptureSet[] | undefined {
   const tokens = text.split(' ').filter(Boolean);
   const group: Group = { sets: 1, reps: [] };
   const bare: string[] = [];
@@ -355,7 +367,9 @@ function parseGroup(text: string, many: boolean): CaptureSet[] | undefined {
     if (shape && group.reps.length > 0 && group.weightKg === undefined && bare.length === 1) {
       group.weightKg = parseWeight(bare[0]!);
       if (group.weightKg === undefined) return undefined;
-    } else if (!shape && (bare.length >= 2 || group.weightKg !== undefined)) {
+    } else if (!shape && (bare.length >= 2 || group.weightKg !== undefined || bareReps)) {
+      // Spec 0154, AC-021: „Dips 10, 10, 8“: a group of only a whole number among several is one
+      // set of that many repetitions.
       const reps = bare.map(readCount);
       if (reps.some((value) => value === undefined)) return undefined;
       group.reps = reps as number[];
@@ -412,8 +426,10 @@ export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
   const values = normalizeValues(text.slice(start.index));
   const sets: CaptureSet[] = [];
   const groups = values.split(/;|,\s+/);
+  // Spec 0154, AC-021: „Dips 10, 10, 8“, only whole numbers in several groups, are repetitions.
+  const bareReps = groups.length > 1 && groups.every((group) => /^\d{1,3}$/.test(group.trim()));
   for (const group of groups) {
-    const parsed = parseGroup(group.trim(), groups.length > 1);
+    const parsed = parseGroup(group.trim(), groups.length > 1, bareReps);
     if (!parsed) return undefined;
     sets.push(...parsed);
   }
@@ -857,6 +873,24 @@ function joinNote(
   return textValid(joined, max) ? joined : (before ?? undefined);
 }
 
+/**
+ * Spec 0154, AC-022 (Entscheidung 4): what goes to the AI of one person's lines. In a Sportart with
+ * exercises a line the app cannot read goes with the whole text, so a remark („letzter Satz war
+ * schwer“) finds its exercise; the AI's reading then takes the place of the app's (`base` is
+ * empty), which stays the `fallback` offline or when the AI fails. Otherwise only the unread lines
+ * go and join the app's reading.
+ */
+export function captureAiPart(
+  lines: readonly string[],
+  local: { reading: CaptureReading; unread: readonly string[] },
+  form: CaptureForm,
+): { lines: string[]; base: CaptureReading; fallback: CaptureReading } {
+  const whole = form === 'exercises' && local.unread.length > 0 && local.reading.lines.length > 0;
+  return whole
+    ? { lines: [...lines], base: { lines: [], photos: 0, exercises: [] }, fallback: local.reading }
+    : { lines: [...local.unread], base: local.reading, fallback: local.reading };
+}
+
 /** AC-020, AC-028 (spec 0135), spec 0149 REQ-006: the AI's answer joins what the app read. */
 export function mergeAiReading(
   reading: CaptureReading,
@@ -984,13 +1018,14 @@ function writtenSet(base: WorkoutSet, read: CaptureSet, doneAt: string | undefin
     delete kept[key];
   }
   const note = joinNote(base.note, read.note, WORKOUT_ITEM_NOTE_MAX);
-  return {
+  const written: WorkoutSet = {
     ...kept,
     ...read.values,
-    ...(doneAt ? { doneAt } : {}),
     ...(read.unsure && read.unsure.length > 0 ? { unsure: read.unsure.join(' ') } : {}),
     ...(note !== undefined ? { note } : {}),
   };
+  // Spec 0154, REQ-017 (AC-032): what the open set had stays its plan.
+  return doneAt ? markSetDone(base, written, doneAt) : written;
 }
 
 /** AC-009: a weight at an exercise of repetitions only shows the column kg. */

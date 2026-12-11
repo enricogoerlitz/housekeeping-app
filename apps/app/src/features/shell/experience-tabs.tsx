@@ -32,7 +32,12 @@ import {
   settleTabMove,
   type TabMove,
 } from '@/features/shell/stack-transition';
-import { FULL_SCREEN_PAGES, rememberBar, TabBarCopy } from '@/features/shell/tab-bar-copy';
+import {
+  coversBar,
+  FULL_SCREEN_PAGES,
+  rememberBar,
+  TabBarCopy,
+} from '@/features/shell/tab-bar-copy';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useActiveSection, usePressSection } from '@/lib/url-state';
 
@@ -114,11 +119,7 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         value={{ ...insets, top: notesVisible ? 0 : insets.top, left: 0, right: 0 }}
       >
         <BarLeavesWith.Provider
-          value={
-            shown.kind === 'push' && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '')
-              ? shown.from
-              : undefined
-          }
+          value={shown.kind === 'push' && coversBar(segments) ? shown.from : undefined}
         >
           <Tabs
             tabBar={(barProps) => <Navigation {...barProps} config={props} />}
@@ -190,9 +191,7 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   const keyboard = useKeyboard();
   const focused = useIsFocused();
   const segments = useSegments();
-  const covers =
-    FULL_SCREEN_PAGES.has(props.route.name) ||
-    (focused && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? ''));
+  const covers = FULL_SCREEN_PAGES.has(props.route.name) || (focused && coversBar(segments));
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
@@ -250,12 +249,14 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
   };
 
   const page = segments[segments.length - 1] ?? '';
-  const fullScreen = FULL_SCREEN_PAGES.has(page);
+  const fullScreen = coversBar(segments);
   // The bar as shown, for the page it leaves with under a page without it (spec 0088, AC-005).
   useLayoutEffect(() => {
     if (isPhone && !fullScreen) rememberBar({ items: nav, activeKey });
   });
 
+  // Spec 0154, REQ-010 (R-15): „Im Studio“ is dark and whole, also without the sidebar.
+  if (!isPhone && page === 'studio') return null;
   if (!isPhone) {
     return config.renderSidebar({
       items: nav,
