@@ -9,7 +9,7 @@ import { EditRestaurantSheet } from '@/features/restaurants/add-restaurant-sheet
 import type { ChangeProposal } from '@/features/shell/change-proposal';
 import { TripWindow } from '@/features/trips/trip-window';
 
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 
 // Spec 0128, REQ-003: "Prüfen und ändern" and "Ändern" of a change line open the real edit dialog
 // of its kind with the agent's values put in ("Vorschlag prüfen"). Each dialog saves through its

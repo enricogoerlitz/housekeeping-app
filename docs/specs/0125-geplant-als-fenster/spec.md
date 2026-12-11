@@ -96,6 +96,16 @@ das Fenster offen ist, geht das Fenster zu. Quelle: Folge der Rückmeldung. Offl
 5. **Ein nicht mehr vorhandener Eintrag** in der Adresse: Hinweis und kein Fenster, wie im
    Kalender (Spec 0019, AC-052). `serie` und `termin` gehören wie `eintrag` zu den Parametern, die
    eine Startseite beim erneuten Wählen vergisst; das gilt damit auch für den Kalender.
+6. **Keine Modulzyklen** (11.12.2026, e2e des Sammelzweigs: der Dev-Smoke-Test schlug auf
+   Metros „Require cycle“ an): Das Fenster bleibt neben „Geplant“ in `visits.tsx` (REQ-003), die
+   geteilten Teile sind eigene Module ohne Rückweg. `VisitStars` steht in
+   `features/shell/visit-stars.tsx` (die Fenster des Kalenders zeigen die Sterne, `visits.tsx`
+   öffnet die Fenster), und `useAgentOpen`/`OpenTarget` stehen in
+   `features/ai-agent/agent-open-context.tsx`, getrennt vom Betrachter `AgentOpenHost`, der die
+   Seiten von Rezept, Restaurant und Aktivität zeigt (der Text einer Antwort im Fenster braucht
+   nur das Öffnen, nicht den Betrachter). Verworfen: das Fenster eine Ebene höher in den
+   Routen zusammensetzen (neben dem KI-Agent bräuchte `AgentOpenHost` es ebenfalls, der Zyklus
+   bliebe über die Antwort) und ein spätes `require` (verdeckt den Zyklus nur).
 
 ## Daten
 
@@ -129,3 +139,8 @@ Schema-Änderung. Neu in der Adresse von `rezept`, `restaurant`, `aktivitaet` un
   der Seite, Zurück in Safari schließt es und die Seite steht an derselben Stelle; Aktivität dunkel,
   Tipp öffnet den Serien-Termin über der Seite. Testhaushalte „Dialog …“ danach gelöscht.
 - `pnpm format:check && pnpm check && pnpm build:web` grün.
+- **Modulzyklen (Entscheidung 6), 11.12.2026:** CI-e2e 48682759788 (dev) rot mit sechs „Require
+  cycle“ über `visits.tsx`; eine Probe gegen den eigenen Dev-Server (Anmelden, Übersicht) war mit
+  einem absichtlich wieder eingebauten Zyklus rot, nach der Aufteilung grün; ein Import-Graph über
+  `apps/app/src` findet keinen Zyklus mehr. `rundgang-geplant-fenster-0125.spec.ts` lokal Handy
+  und Desktop 7 von 7 grün.

@@ -95,3 +95,7 @@ Keine. Gelesen wird nur die Adresse (`tag`).
   nach unten gescrollt → „Übersicht“ steht oben.
 - Desktop (Playwright, 1440 × 900, hell und dunkel): dieselbe Folge über die Seitenleiste.
 - `pnpm format:check`, `pnpm check`, `pnpm build:web` grün.
+- **Folge für ältere e2e (11.12.2026):** `rundgang-haushalt.spec.ts`, „AC-008 / AC-012 (0011)“
+  tippte nach „‹ Übersicht“ (zurück aus dem Rezept, Spec 0057) noch einmal auf „Übersicht“ und
+  erwartete den gezeigten Tag; dort führt der Tipp jetzt gewollt zu heute (REQ-001). Der Test
+  prüft den Tag jetzt direkt nach „‹ Übersicht“ (Adresse `/?tag=<morgen>` und die Karte).

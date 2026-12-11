@@ -17,7 +17,7 @@ import { Text as NativeText, View, type TextStyle } from 'react-native';
 
 import { openLink } from '@/lib/open-link';
 
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 
 // Spec 0075, REQ-020: the Markdown of an answer in the app's own type and colours. The parsing is
 // `answerBlocks` in packages/core; nothing here ever renders HTML or loads a foreign picture.

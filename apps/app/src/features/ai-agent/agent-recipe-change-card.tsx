@@ -8,7 +8,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 
 // Spec 0067, step C (B's open point): "vegetarische Variante zur bestehenden Lasagne" from the
 // chat. The card names the household's recipe and the wish; "Änderung ansehen" opens the recipe

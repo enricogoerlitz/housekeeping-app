@@ -1,65 +1,34 @@
 import {
-  rateVisit,
-  setVisitComment,
   useActivitySeries,
   useActivitySeriesExceptions,
   useCollectionRecipes,
-  useCurrentMember,
-  useMembers,
   usePlanEntries,
   useRecipesById,
   useToday,
 } from '@housekeeping/api';
 import {
-  canRateVisit,
-  countedVisitRatings,
   daysBetween,
   formatLongDate,
-  memberRatingRows,
   plannedVisits,
   ratedTargetId,
   seriesRuleLabel,
-  VISIT_COMMENT_MAX,
   visitHistory,
   weekDates,
   type Id,
-  type ISODate,
-  type MealPlanEntry,
   type RatableKind,
 } from '@housekeeping/core';
-import {
-  Button,
-  Icon,
-  IconButton,
-  List,
-  ListRow,
-  Row,
-  Section,
-  Stack,
-  Stars,
-  Text,
-  toast,
-  useTheme,
-} from '@housekeeping/ui';
+import { Icon, List, ListRow, Row, Section, Text, useTheme } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import {
-  createContext,
-  useContext,
-  useState,
-  type ComponentRef,
-  type Ref,
-  type RefObject,
-} from 'react';
-import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, type ComponentRef, type Ref, type RefObject } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 
 import { daysAgoLabel, daysAheadLabel } from '@/features/activities/labels';
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
-import { CommentField, useOpenComment } from '@/features/comments/comment-field';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { useAddressedId, useMissingObject } from '@/lib/addressed';
 import { usePageParams } from '@/lib/url-state';
 
-import { undoAction, useOnlineOnly } from './offline';
+import { VisitStars } from './visit-stars';
 
 // "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
 // 0079, REQ-005): the line "Zuletzt: vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day
@@ -328,132 +297,5 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
         })}
       </List>
     </Section>
-  );
-}
-
-/**
- * Everyone's stars of one time: "Du" to set, the others' only when they rated. The same stars in
- * "Besuche" and in the windows of the calendar (spec 0079, REQ-007); `onRated` hears each own
- * rating. After the own stars "Kommentar" opens a field right below; the
- * comments of everyone stand under the stars (spec 0098, REQ-001).
- */
-export function VisitStars(props: {
-  entry: MealPlanEntry;
-  today: ISODate;
-  testID: string;
-  style?: StyleProp<ViewStyle>;
-  onRated?: (stars: number | null) => void;
-  /**
-   * The comment typed and not yet saved, undefined once saved or put away: the window saves it
-   * when it closes (spec 0119, REQ-003).
-   */
-  onCommentDraft?: (text: string | undefined) => void;
-}) {
-  const { entry, testID } = props;
-  const me = useCurrentMember();
-  const members = useMembers();
-  const online = useOnlineOnly();
-  const [commenting, setCommenting] = useState(false);
-  const { input: commentInput, openComment } = useOpenComment(() => setCommenting(true));
-  const counted = Object.fromEntries(countedVisitRatings(entry, props.today));
-  const rows = memberRatingRows(counted, members, me.id).filter((row) =>
-    row.editable ? canRateVisit(entry, me.id, props.today) : row.stars !== undefined,
-  );
-  if (rows.length === 0) return null;
-  const day = formatLongDate(entry.date ?? props.today);
-  const rate = (stars: number | null) => {
-    rateVisit(entry, stars);
-    props.onRated?.(stars);
-  };
-  // Spec 0119, REQ-004: × takes the stars and the comment at once; "Rückgängig" brings both back.
-  const clear = () => {
-    const undo = rateVisit(entry, null);
-    toast.show({
-      message: 'Bewertung gelöscht',
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(undo),
-    });
-    props.onRated?.(null);
-  };
-  const putAway = () => {
-    setCommenting(false);
-    props.onCommentDraft?.(undefined);
-  };
-  const ownStars = rows.some((row) => row.editable && row.stars !== undefined);
-  const comments = rows.flatMap((row) => {
-    const text = row.stars === undefined ? undefined : entry.comments?.[row.memberId];
-    return text === undefined ? [] : [{ row, text }];
-  });
-  return (
-    <Stack gap={4} style={props.style}>
-      <Row gap={20} wrap style={{ rowGap: 0 }}>
-        {rows.map((row) => (
-          <Row key={row.memberId} gap={8} style={{ minHeight: 32 }}>
-            <Text variant="small" color="muted">
-              {row.label}
-            </Text>
-            <Stars
-              value={row.stars ?? 0}
-              onChange={row.editable ? rate : undefined}
-              label={row.editable ? `Deine Bewertung am ${day}` : undefined}
-              disabled={row.editable && online.disabled}
-              hint={row.editable ? online.hint : undefined}
-              size={row.editable ? 24 : 16}
-              testID={row.editable ? `${testID}-stars` : `${testID}-member-${row.memberId}`}
-            />
-            {row.editable && row.stars !== undefined ? (
-              <IconButton
-                icon="x"
-                label={`Bewertung vom ${day} löschen`}
-                size={32}
-                touchFrame
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={clear}
-                testID={`${testID}-clear`}
-              />
-            ) : null}
-            {row.editable && row.stars !== undefined && !commenting ? (
-              <Button
-                label="Kommentar"
-                icon="message-circle"
-                variant="link"
-                size="sm"
-                disabled={online.disabled}
-                hint={online.hint}
-                onPress={openComment}
-                testID={`${testID}-comment`}
-              />
-            ) : null}
-          </Row>
-        ))}
-      </Row>
-      {comments.map(({ row, text }) =>
-        row.editable && commenting ? null : (
-          <Text key={row.memberId} variant="small" testID={`${testID}-comment-${row.memberId}`}>
-            <Text variant="small" color="muted">
-              {`${row.label} · `}
-            </Text>
-            {text}
-          </Text>
-        ),
-      )}
-      {commenting && ownStars ? (
-        <CommentField
-          label={`Dein Kommentar zum ${day}`}
-          initial={entry.comments?.[me.id]}
-          max={VISIT_COMMENT_MAX}
-          allowEmpty
-          onSave={(text) => {
-            setVisitComment(entry, text);
-            putAway();
-          }}
-          onCancel={putAway}
-          onChangeText={props.onCommentDraft}
-          inputRef={commentInput}
-          testID={`${testID}-comment-field`}
-        />
-      ) : null}
-    </Stack>
   );
 }
