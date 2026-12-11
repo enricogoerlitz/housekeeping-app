@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -315,7 +315,7 @@ null (member_id)`, wie Trainings und Körperdaten. Ihre Ziele gelten als abgesch
   Anlegen und Ändern: eigenes oder gemeinsames; Löschen: eigenes, gemeinsames oder ehemaliges),
   Grants nur `authenticated` (Update ohne `member_id`, `shared`, `kind`, `household_id`),
   `attach_sync_triggers`, Indizes `(household_id, updated_at)` und `(household_id, member_id)` (Fremdschlüssel zur
-  Person), `sync_pull`, `apply_changes`. Cache-Version 36 (35 belegt Spec 0135).
+  Person), `sync_pull`, `apply_changes`. Cache-Version 37 (35 und 36 belegen Spec 0135 und 0136).
 - Personenbezug: Ziele sind für den Haushalt sichtbar (Konzept: alle sehen alles), gehen mit dem
   Haushalt, bleiben beim Austritt ohne Person. Kein KI-Zugriff.
 
@@ -330,28 +330,48 @@ null (member_id)`, wie Trainings und Körperdaten. Ihre Ziele gelten als abgesch
 | Ziel eines Ehemaligen geändert oder erfunden            | Policies verlangen Person oder `shared`; Löschen ohne „Rückgängig“                        | pgTAP (AC-039)                        |
 | Ungültige Werte (Bereich, Art, fehlende Übung, Datum)   | Checks in der Tabelle, Prüfung im Gerät vor dem Senden                                    | pgTAP + Unit (AC-002, AC-005, AC-008) |
 | Änderung erreicht andere Geräte nicht                   | `updated_at`- und Lösch-Trigger, `sync_pull`, Austritt als Update                         | pgTAP (AC-038, AC-043)                |
-| Schreiben scheitert (offline, Server lehnt ab)          | online-only mit Hinweis; der Diff nimmt die lokale Änderung zurück, Toast                 | API-Test                              |
+| Schreiben scheitert (offline, Server lehnt ab)          | online-only mit Hinweis; der Diff nimmt die lokale Änderung zurück, Toast                 | API-Test (abgelehntes Schreiben)      |
+| „1,25“ würde still gerundet                             | `numeric(7,2)` mit Check auf eine Nachkommastelle                                         | pgTAP (AC-005)                        |
+| `exercise_id` einer fremden Übung (Security-Hinweis)    | gewollt ohne Fremdschlüssel (Entscheidung 18); nur im Gerät gegen den eigenen Cache       | –                                     |
 | Schätzung wird als Versprechen gelesen                  | immer „≈“ und „(geschätzt)“, erst ab 3 Trainings                                          | Unit (AC-027–AC-029)                  |
 
 ## Umsetzung
 
-- [ ] 1. pgTAP `sport_goals.test.sql` rot, dann Migration `sport_goals` mit Tabelle, Checks, RLS,
+- [x] 1. pgTAP `sport_goals.test.sql` rot, dann Migration `sport_goals` mit Tabelle, Checks, RLS,
       Grants, `apply_changes`, `sync_pull`; `sync_pull`- und `manage_household`-Tests ergänzt
       (AC-002, AC-005, AC-008, AC-011, AC-014, AC-038 bis AC-043)
-- [ ] 2. core `sport/goals.ts`: Typen, Prüfungen, Zeiträume, Titel, Fortschritt, Serie, Hochrechnung,
+- [x] 2. core `sport/goals.ts`: Typen, Prüfungen, Zeiträume, Titel, Fortschritt, Serie, Hochrechnung,
       Trend, Status, Auswahl für „Heute“ und „Fortschritt“ (AC-002 bis AC-032, AC-036 bis AC-038)
-- [ ] 3. api: Tabelle, Mapping, Befehle, Hook, Fake-Server, Typen, Cache-Version (AC-001, AC-012,
+- [x] 3. api: Tabelle, Mapping, Befehle, Hook, Fake-Server, Typen, Cache-Version (AC-001, AC-012,
       AC-013, AC-014, AC-018, AC-039)
-- [ ] 4. ui: `GoalBar`, Ziellinie in `LineChart` (AC-030, AC-036)
-- [ ] 5. Oberfläche: Blatt „Ziel setzen“, Seite „Ziele“, Abschnitt auf „Heute“, Ziellinie unter
+- [x] 4. ui: `GoalBar`, Ziellinie in `LineChart` (AC-030, AC-036)
+- [x] 5. Oberfläche: Blatt „Ziel setzen“, Seite „Ziele“, Abschnitt auf „Heute“, Ziellinie unter
       „Fortschritt“, Navigation (AC-001 bis AC-037)
-- [ ] 6. Glossar: Ziel, Häufigkeitsziel, Mengenziel, Leistungsziel, gemeinsames Ziel, Hochrechnung,
+- [x] 6. Glossar: Ziel, Häufigkeitsziel, Mengenziel, Leistungsziel, gemeinsames Ziel, Hochrechnung,
       Trend (Ziel), Ziele (Seite)
-- [ ] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 8. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel; e2e
+- [x] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 8. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel; e2e
       `rundgang-sport-ziele-0138.spec.ts` mit eigener Konfiguration
-- [ ] Nachweis: `pnpm format && pnpm check`, `pnpm build:web` und `pnpm exec supabase test db` grün
+- [x] Nachweis: `pnpm format && pnpm check`, `pnpm build:web` und `pnpm exec supabase test db` grün
 
 ## Nachweis
 
-Folgt nach dem Bau.
+- Rot → grün: pgTAP `sport_goals.test.sql` 66/66 rot (Tabelle fehlt) → 85/85 grün, davon „1,25 km“
+  erst rot, dann grün mit `numeric(7,2)` und Check; core `sport/goals.test.ts` rot (Modul fehlt) →
+  35 grün, `chartGoalText` und `distanceHint` je erst rot; `url-params.test.ts` rot → grün; api
+  `commands-goals.backend.test.ts` rot → 12 grün; ui `chart-layout`/`charts` 6 rot → 15 grün;
+  `CACHE_VERSION` 37 erst rot (0136 belegt 36). Ausgaben in `tmp/0138/*-red.txt`.
+- `pnpm format && pnpm check` grün (core 3277, api 1383, ui 2358 Tests, Coverage-Schwellen
+  gehalten), `pnpm build:web` grün.
+- `pnpm exec supabase test db` (geteilte lokale DB, ohne Reset): alle Dateien der Spec grün;
+  `schema_lint` Test 13 und `writable_columns` Test 11 scheitern nur an noch nicht gemergten
+  Migrationen anderer Agenten in derselben DB (`workouts_track`, `progression_rule`).
+- e2e `rundgang-sport-ziele-0138.spec.ts` mit eigener Konfiguration (`tmp/0138/pw.config.ts`, Port
+  8891, ohne Reset): 6/6 Handy und 6/6 Desktop; `rundgang-sport-fortschritt-0137` weiter 6/6.
+- Selbsttest: Playwright Desktop und Handy, hell und dunkel (Heute, Ziele, Blatt neu/ändern,
+  Fortschritt mit Ziellinie); iPhone-Simulator (iPhone Air) hell und dunkel: Ziele, Blatt mit
+  Zifferntastatur, „Ziel gesetzt“, Heute. Gefunden und behoben: „Einheit“ stand am Handy schief
+  neben dem Feld (jetzt darunter), „Alle Ziele“ als kleiner Link.
+- `/security-check`: keine Befunde, ein Hinweis (`exercise_id` ohne Fremdschlüssel, gewollt).
+  `spec-auditor`: AC-002/AC-005 angepasst bzw. behoben, Testlücken AC-026 (jetzt `distanceHint` in
+  core) und AC-035 („‹ Heute“ im e2e) geschlossen, Glossar korrigiert.

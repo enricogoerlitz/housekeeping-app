@@ -90,6 +90,9 @@ function training(date: string, values: Partial<Workout> & { minutes?: number } 
     capture: null,
     exercises: [],
     editedAt: `${date}T19:00:00.000Z`,
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     ...rest,
   };
 }
