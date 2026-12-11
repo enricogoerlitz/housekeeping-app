@@ -318,6 +318,8 @@ selbst ändere. Offline: offline lesend.
   `workouts_together` 30/30, alle `workouts*`. Zwei fremde Rote im gemeinsamen lokalen Stand
   (`manage_household` 55, `sync_pull` 4) kommen von `saved_prompt_pins` und `workout_templates`
   anderer Zweige, nicht von 0143.
+- **Gesamt:** `pnpm format:check && pnpm check` grün bis auf zwei Zeit-Tests der Fotos (Spec 0071,
+  unter Last mit e2e parallel); allein und `api` mit Abdeckung erneut 1424/1424 grün.
 - **e2e** gegen den Sport-Server 8931 ohne Reset (`tmp/0143/pw.config.ts`, eigener Haushalt
   „Sport0143 Zuhause“, danach gelöscht): Rechner und Telefon je 2/2 grün.
 - **Selbsttest:** Playwright Rechner hell und Telefon dunkel (Gruppenansicht, Termin mit
