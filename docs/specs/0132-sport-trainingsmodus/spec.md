@@ -5,6 +5,14 @@ datum: 2026-12-11
 
 # 0132 — Sport: Trainingsmodus
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Der Trainingsmodus mit
+> laufender Uhr (REQ-002), Kacheln mit Tippen/Halten und das Blatt „Satz bearbeiten“ (REQ-004), die
+> Pause beim Abhaken (REQ-008), „Fertig“ (REQ-010), „Training vergessen?“ (REQ-011) und der Zustand
+> „läuft“ (REQ-014) gelten nicht mehr. Ein Training ist eine Seite `/sport/trainings/<id>` mit
+> Satz-Tabelle; „Im Studio“ ersetzt den dunklen Vollbild-Modus. Weiter gelten Starten (REQ-001),
+> Übung hinzufügen (REQ-003, jetzt mit Mehrfachauswahl), Einheiten (REQ-005), „Letztes Mal“
+> (REQ-006, jetzt als Spalte), Bestwert (REQ-007, jetzt als Stern) und die Mitschrift (REQ-009).
+
 **Quelle:** Sport-Phase 2 „Trainingsmodus“ (`tmp/sport-plan/PLAN.md`, Abschnitt 3 „Phase 2“ und
 Abschnitt 2 C, Punkte 22, 23, 26, 27, 28, 29); Konzept `docs/product/sport/README.md`, Abschnitte
 4–8, 10 und 15 („Offline im Training“); Entwürfe `phone-training.png`, `phone-fertig.png`,

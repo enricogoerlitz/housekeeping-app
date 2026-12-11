@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -177,11 +177,15 @@ Offline: offline vollständig; Vorlagen speichern nur online.
   steht unter „Bankdrücken“ eine Tabelle „Enrico“ und eine „Nadja“, ohne Pausen
 
 **REQ-012 — Zod ohne Codeerzeugung.** Beim Start beider Apps (Zuhause und Sport) gilt
-`z.config({ jitless: true })`, damit die Content Security Policy keinen `eval`-Fehler meldet.
-Offline: —
+`z.config({ jitless: true })`, bevor das erste Schema entsteht, damit die Content Security Policy
+keinen `eval`-Fehler meldet. Ursache des Fehlers: Zod prüft beim **Anlegen** eines Objekt-Schemas,
+ob es Code erzeugen darf (`new Function`); die Einstellung stand in `packages/api` und lief erst,
+nachdem `@housekeeping/core` seine Schemas schon angelegt hatte. Sie ist jetzt der erste Import von
+`@housekeeping/core`, und `packages/api` lädt core zuerst. Offline: —
 
 - AC-030: Angenommen die App startet im Browser · Wenn Zod das erste Schema prüft · Dann steht
-  kein CSP-Fehler zu `eval` in der Konsole
+  kein CSP-Fehler zu `eval` in der Konsole (Vitest: erster Import von core ist `./zod-config`,
+  `z.config().jitless` ist an)
 
 ## Entscheidungen
 
@@ -208,11 +212,26 @@ Offline: —
 9. **Eintippen = gemacht** (REQ-013) ersetzt Plan-Annahme 2: Sätze aus der Tabelle bleiben nicht
    offen, sobald ein Wert getippt wird. „Alle Sätze abhaken“ und ✓ gibt es nur bis heute.
 10. **Gemeinsam (bis 0151):** je Übung eine Tabelle pro Person mit Name; Felder und ✓ ändern das
-   Training der jeweiligen Person. „Gemeinsam trainieren“ (0143) bleibt im ⋯ nicht; die Aktionen
-   von 0143 („Für Nadja kopieren“) bleiben im ⋯.
+    Training der jeweiligen Person. „Gemeinsam trainieren“ (0143) bleibt im ⋯ nicht; die Aktionen
+    von 0143 („Für Nadja kopieren“) bleiben im ⋯.
 11. **Pausen-Timer** der Timer-Seite (Spec 0131) bleibt als Timer von Hand; er wird nur nicht mehr
     nach Sätzen gestartet und nicht mehr je Übung gemerkt.
-12. Ersetzt: Spec 0132 (Trainingsmodus, Fertig, vergessen, Pausen, Kacheln), 0140 (Soll-Ist,
+12. **Im Studio ist eine eigene Route** `/sport/studio?id=<id>` (Vollbild ohne Leiste wie der
+    Zirkel-Timer), nicht ein Zustand der Seite: „Schließen“ ist dann einfach „zurück“, und ein
+    Neuladen bleibt im Studio.
+13. **„Für Nadja kopieren“** legt die Kopie direkt für die andere Person an (`copyTraining` mit
+    `memberId`; nur Mitglieder des Haushalts, nicht man selbst, „Starten“ nur für sich). Das
+    Kopier-Blatt hat einen Knopf „Kopieren“; „gemeinsam“ gibt es nur für die eigene Kopie am selben
+    Tag.
+14. **Übung hinzufügen im gemeinsamen Training** fügt jede Übung je Person nur einmal ein
+    (`addExercisesOnce`): eine mitgeplante Kopie übernimmt die Übung schon über „Plan folgt“ (Spec
+    0143), sonst stünde sie doppelt da.
+15. **Spalte „Zuletzt“** heißt in der Tabelle kurz „Zuletzt“, der Screenreader liest „Letztes Mal …“.
+16. **Training löschen** gibt es nur noch an einer Stelle: ⋯ auf der Trainingsseite, mit Dialog
+    (Befunde S-06/S-13); das Bearbeiten-Blatt hat keinen Löschen-Knopf mehr.
+17. **Kopf-Chips** Name, Tag und Sportart öffnen das bekannte Blatt „Training bearbeiten“; Dauer und
+    Notiz haben eigene kleine Blätter.
+18. Ersetzt: Spec 0132 (Trainingsmodus, Fertig, vergessen, Pausen, Kacheln), 0140 (Soll-Ist,
     Fortschreibung, Einplanen unter Fertig), 0143 REQ-007/REQ-008 (Pausen der anderen Person),
     0144 AC-033 (Pause nach dem Countdown), 0145 (Kopf eines laufenden Trainings).
 
@@ -220,8 +239,8 @@ Offline: —
 
 - `workouts`: `status in ('planned','done')`; Spalte `started_at` gelöscht; `duration_s` bei jedem
   Status optional; Datum bis UTC-Tag + 366 bei jedem Status. Satz-Schlüssel: `id, reps, weightKg,
-  durationS, distanceM, attempts, doneAt, note`; Übung: `id, exerciseId, name, logType,
-  addedWeight, note, sets`. `target*` und `restS` entfallen (unbekannte Skalare bleiben erlaubt,
+durationS, distanceM, attempts, doneAt, note`; Übung: `id, exerciseId, name, logType,
+addedWeight, note, sets`. `target*` und `restS` entfallen (unbekannte Skalare bleiben erlaubt,
   wie bisher).
 - `workout_templates.exercises`: dieselbe Form, Werte statt Soll.
 - `save_workout` und `guard_workout` ohne `started_at`; sonst unverändert (letzter Stand gewinnt,
@@ -232,28 +251,49 @@ Offline: —
 
 ## Risiken
 
-| Risiko                                                       | Gegenmaßnahme                                                     | Test                                         |
-| ------------------------------------------------------------ | ----------------------------------------------------------------- | -------------------------------------------- |
-| Migration macht eine Zeile ungültig, Constraint bricht       | erst Daten umschreiben, dann Prüfung ersetzen; im selben Schritt   | pgTAP `workouts_trainingsbuch.test.sql`      |
-| Fremder Haushalt schreibt eine Notiz in ein Training         | `save_workout` prüft Mitgliedschaft wie bisher, RLS unverändert   | pgTAP: fremder Haushalt, abgemeldet          |
-| Ungültige Notiz (zu lang, Steuerzeichen) gelangt in die DB   | gleiche Regel in `WorkoutSchema` und `workout_exercises_valid`    | Vitest AC-006, pgTAP                         |
-| Ältere Warteschlangen-Einträge mit `running`/`startedAt`     | Gerät liest alten Eintrag: `status` running → aus Inhalt, Startzeit fällt weg (`WorkoutSchema` preprocess) | Vitest `offline queue … running`             |
-| Status auf zwei Geräten unterschiedlich                      | Status folgt dem Inhalt; letzter Stand gewinnt (ADR-0024)         | Vitest AC-001                                |
+| Risiko                                                     | Gegenmaßnahme                                                                                              | Test                                    |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Migration macht eine Zeile ungültig, Constraint bricht     | erst Daten umschreiben, dann Prüfung ersetzen; im selben Schritt                                           | pgTAP `workouts_trainingsbuch.test.sql` |
+| Fremder Haushalt schreibt eine Notiz in ein Training       | `save_workout` prüft Mitgliedschaft wie bisher, RLS unverändert                                            | pgTAP: fremder Haushalt, abgemeldet     |
+| Ungültige Notiz (zu lang, Steuerzeichen) gelangt in die DB | gleiche Regel in `WorkoutSchema` und `workout_exercises_valid`                                             | Vitest AC-006, pgTAP                    |
+| Ältere Warteschlangen-Einträge mit `running`/`startedAt`   | Gerät liest alten Eintrag: `status` running → aus Inhalt, Startzeit fällt weg (`WorkoutSchema` preprocess) | Vitest `offline queue … running`        |
+| Status auf zwei Geräten unterschiedlich                    | Status folgt dem Inhalt; letzter Stand gewinnt (ADR-0024)                                                  | Vitest AC-001                           |
 
 ## Umsetzung
 
-- [ ] 1. Core: Schema, `settleStatus`, Notizen, Tabelle-Logik (Steigern, + Satz, Löschen mit
+- [x] 1. Core: Schema, `settleStatus`, Notizen, Tabelle-Logik (Steigern, + Satz, Löschen mit
       Rückgängig, alle abhaken, verschieben, Zusatzgewicht), Vorlagen/Plan/Gemeinsam auf Werte
       (AC-001–AC-006, AC-012, AC-015, AC-017–AC-021, AC-028)
-- [ ] 2. Migration + pgTAP (AC-003–AC-008), Typen, Mapping, Cache-Version
-- [ ] 3. Trainingsseite mit Kopf, ⋯, Dauer, Notiz, Löschen-Dialog, Umleitung (AC-009–AC-011)
-- [ ] 4. Satz-Tabelle mit ✓, Feldern, „+ Satz“, Letztes Mal, Stern, ▶, ⋯ (AC-012–AC-021),
+- [x] 2. Migration + pgTAP (AC-003–AC-008), Typen, Mapping, Cache-Version
+- [x] 3. Trainingsseite mit Kopf, ⋯, Dauer, Notiz, Löschen-Dialog, Umleitung (AC-009–AC-011)
+- [x] 4. Satz-Tabelle mit ✓, Feldern, „+ Satz“, Letztes Mal, Stern, ▶, ⋯ (AC-012–AC-021),
       Eintippen = gemacht (AC-031–AC-033)
-- [ ] 5. Ohne Übungen, Routen, Im Studio (AC-022, AC-023)
-- [ ] 6. Übung hinzufügen mit Mehrfachauswahl (AC-024–AC-026)
-- [ ] 7. Entfernen: Uhr, Leiste, Pausen, Fertig, vergessen, Satz-Blatt, Soll (AC-027)
-- [ ] 8. Starten, Vorlagen, Mitschrift, gemeinsam weiter lauffähig (AC-028, AC-029); Zod (AC-030)
-- [ ] 9. e2e `rundgang-sport-0148.spec.ts`; alte e2e angepasst oder gelöscht
-- [ ] 10. Selbsttest Handy (Simulator) und Desktop, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün,
+- [x] 5. Ohne Übungen, Routen, Im Studio (AC-022, AC-023)
+- [x] 6. Übung hinzufügen mit Mehrfachauswahl (AC-024–AC-026)
+- [x] 7. Entfernen: Uhr, Leiste, Pausen, Fertig, vergessen, Satz-Blatt, Soll (AC-027)
+- [x] 8. Starten, Vorlagen, Mitschrift, gemeinsam weiter lauffähig (AC-028, AC-029); Zod (AC-030)
+- [x] 9. e2e `rundgang-sport-0148.spec.ts`; alte e2e angepasst oder gelöscht
+- [x] 10. Selbsttest Handy (Simulator) und Desktop, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün,
       `pnpm exec supabase test db` grün
+
+## Nachweis
+
+Stand 11.12.2026, Branch `feat/0148-trainingsbuch` (Belege in `tmp/0148/`, nicht eingecheckt).
+
+- **Rot vor Grün:** core `trainingsbuch.test.ts` 20 rot (`isWorkoutDone is not a function`),
+  dann Eintippen = gemacht 5 rot (`enterSetValue …`), Gemeinsam hinzufügen 1 rot
+  (`addExercisesOnce …`); `zod-config.test.ts` 1 rot (erster Import nicht `./zod-config`); pgTAP
+  `workouts_trainingsbuch.test.sql` 18/19 rot (`started_at` noch da); api „Für Nadja kopieren“ rot
+  (`Das ist schon dein Training.`); ui `cell-field.test.tsx` rot (`autoComplete` „on“).
+- **Grün:** `pnpm format:check` und `pnpm check` grün (core 96,8 %, api 93,3 %, ui 96,0 % Zeilen);
+  `pnpm build:web` Exit 0; `pnpm exec supabase test db`: 92 Dateien, 4 082 Tests, PASS.
+- **e2e** gegen den eigenen Dev-Server (Port 8821, ohne DB-Reset): `rundgang-sport-0148` 2/2 und
+  alle angepassten Sport-Rundgänge grün (0111, 0132, 0136, 0140, 0143, matte-/routen-0144,
+  ansicht-0145, timer-0131, vorlagen-0142, dazu 0137, 0138, 0133, 0141 Sport-Teil): 44 grün. Rot nur
+  die Tests, die die Zuhause-App auf Port 8790/8791 brauchen (0110, 0136 „in Zuhause“, 0141 „Zuhause’s
+  bell“, dahinter 4 nicht gelaufen); sie brauchen die Zuhause-App, hier lief nur der Sport-Server.
+- **Selbsttest:** Desktop und Handy-Viewport (Playwright) hell und dunkel, „Im Studio“ auf beiden;
+  iPhone Air im Simulator hell und dunkel: Feld antippen öffnet die Zifferntastatur ohne
+  Autofill-Leiste, „55“ eingetippt hakt Satz 3 ab, „+2,5 kg“ verschwindet ohne offene Sätze, ⛶ zeigt
+  das dunkle Studio, „Schließen“ führt zurück, ⋯ › „Training löschen“ fragt und bietet „Rückgängig“.

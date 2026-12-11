@@ -5,6 +5,11 @@ datum: 2026-12-11
 
 # 0144 — Sport: Bouldern, Klettern und Matte
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): AC-033 („dann die Pause“ nach
+> dem Satz-Countdown) gilt nicht mehr: ▶ zählt herunter und hakt ab, danach startet keine Pause.
+> „Fertig“ mit Zusammenfassung (REQ-004) entfällt; „Satz bearbeiten“ (REQ-010) ist durch die Felder
+> der Satz-Tabelle ersetzt.
+
 **Quelle:** Sport-Phase 7, Teil 2 „Bouldern, Klettern und Matte“ (Auftrag vom 11.12.2026; Enrico hat
 die Phasen 0–8 freigegeben und ist beim Bauen nicht erreichbar – Unklares entscheidet der Agent und
 hält es unter „Entscheidungen“ fest). Konzept `docs/product/sport/README.md`, Abschnitte 4

@@ -5,6 +5,12 @@ datum: 2026-12-11
 
 # 0140 — Sport: Planen mit Soll und Ist, Fortschreibung und Einplanen
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Soll und Ist (REQ-001,
+> REQ-004), „Geplant ↔ gemacht“ unter „Fertig“ (REQ-005), die Fortschreibung (REQ-006, REQ-008) und
+> „Einplanen“ unter „Fertig“ (REQ-009) gelten nicht mehr: ein geplanter Satz ist ein Satz mit Werten
+> ohne Haken, der Status folgt dem Inhalt. „Steigern um“ (REQ-007) bleibt und treibt „+2,5 kg“ im
+> Kopf der Übung; Planen (REQ-002) und „Als Nächstes“ (REQ-010) bleiben.
+
 **Quelle:** Sport-Phase 6, Teil 1 (`tmp/sport-plan/PLAN.md`, Abschnitt 3 „Phase 6“, Abschnitt 2
 Punkte 7, 21, 28); Konzept `docs/product/sport/README.md`, Abschnitte 5 (`progression_step`), 6
 („Training anlegen“), 8 („Soll und Ist“, „Woher ein Plan kommt“, „Abarbeiten – Abweichen ist normal“,
