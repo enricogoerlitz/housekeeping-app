@@ -166,6 +166,8 @@ export function TemplateScreen() {
   const remove = () =>
     confirmFirst({
       title: `„${template.name}“ löschen?`,
+      // Spec 0156, REQ-001 (R-16): what stays.
+      message: 'Trainings aus dieser Vorlage bleiben erhalten.',
       confirmLabel: 'Löschen',
       onConfirm: () => {
         try {

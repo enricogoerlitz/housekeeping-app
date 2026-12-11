@@ -809,6 +809,9 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/sport/kalender/', 'sportkalender'],
   // Spec 0152, AC-003: Sport's settings highlight no tab, like Zuhause's (below "Verwalten").
   ['/sport/einstellungen', 'verwalten'],
+  // Spec 0156, AC-010 (R-24): the circuit timer and „Im Studio“ are no part of „Heute“.
+  ['/sport/timer', 'verwalten'],
+  ['/sport/studio', 'verwalten'],
   ['/sport/', 'sport'],
 ];
 

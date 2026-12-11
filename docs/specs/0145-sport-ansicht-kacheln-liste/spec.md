@@ -40,6 +40,7 @@ lesbar neben dem Stift steht.
 ### Geräte-Galerie
 
 > Teilweise ersetzt durch 0152 (REQ-008): Standard ist die Liste; Umschalter und Kacheln gibt es erst, sobald ein Gerät ein Foto hat (AC-001 entfällt).
+> Ersetzt durch 0156 (REQ-002): Die „Liste“ der Geräte ist eine Liste wie „Übungen“, keine Karten in Spalten.
 
 **REQ-001 — „Kacheln“ oder „Liste“ auf „Geräte“.** Am Ende der Körperteil-Filterzeile steht der
 Ansichtsschalter von Zuhause (Symbole „Kacheln“ und „Liste“). „Kacheln“ zeigt die Geräte wie bisher

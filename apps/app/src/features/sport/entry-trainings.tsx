@@ -34,7 +34,7 @@ import {
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 
 import { sportIcon, useMemberNames } from './sport-labels';
 import { entryParams, sportCalendarUrl, sportUrl } from './sport-links';
@@ -181,10 +181,10 @@ export function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; tit
   const { entry } = props;
   if (!training || !entry) return null;
   const openWorkout = (workout: WorkoutListItem) =>
-    openLink(sportUrl(String(workoutHref(workout.id))));
+    openOtherApp(sportUrl(String(workoutHref(workout.id))));
   const act = () => {
     if (training.action === 'open' && training.mine) openWorkout(training.mine);
-    else openLink(sportCalendarUrl({ ...entryParams(entry), starten: '1' }));
+    else openOtherApp(sportCalendarUrl({ ...entryParams(entry), starten: '1' }));
   };
   return (
     <Stack gap={8}>

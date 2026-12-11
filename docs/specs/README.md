@@ -160,6 +160,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0151](0151-sport-gemeinsames-training/spec.md)             | Sport: Gemeinsames Training                                            | umgesetzt   |
 | [0152](0152-sport-navigation-review/spec.md)                | Sport: Navigation und Punkte aus dem Review                            | umgesetzt   |
 | [0153](0153-packliste-viertel/spec.md)                      | „je Tag“ in Viertel-Schritten, hart aufgerundet                        | umgesetzt   |
+| [0156](0156-sport-review-navigation/spec.md)                | Sport: Review-Fixes Navigation, Katalog, Dialoge                       | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

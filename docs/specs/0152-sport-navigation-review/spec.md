@@ -11,6 +11,10 @@ Enrico am 11.12.2026), Befunde S-05, S-06, S-11, S-13, S-14, S-15, S-18, S-19, S
 **Kritischer Pfad:** nein (keine Migration, kein Sync, keine Rechte; Löschen nur mit zusätzlicher
 Rückfrage).
 
+> Teilweise ersetzt durch 0156: „Neues Gerät“ heißt „Gerät anlegen“ (AC-010, AC-023), der Papierkorb
+> der Zirkel-Vorlage ist ⋯ › „Löschen“ (AC-026), am Handy markiert die Übungsseite „Fortschritt“
+> (OFFEN im Nachweis).
+
 ## Ziel
 
 Sport ist auf Handy und Desktop gleich geordnet: fünf Einträge, Inhalte nicht mehr in den

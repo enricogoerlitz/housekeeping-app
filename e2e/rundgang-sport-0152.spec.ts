@@ -109,7 +109,8 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
   await expect(page).toHaveURL(/\/sport\/fortschritt\?reiter=ziele$/, { timeout: 60_000 });
   await page.goto(`${SPORT}/sport/geraete`);
   await expect(page).toHaveURL(/\/sport\/uebungen\?reiter=geraete$/, { timeout: 60_000 });
-  // AC-010, AC-023: „Geräte“ with only „Neues Gerät“ in the head; the photo way is in the sheet.
+  // AC-010, AC-023: „Geräte“ with only „Gerät anlegen“ (spec 0156) in the head; the photo way is in
+  // the sheet.
   await expect(tid(page, 'sport-equipment')).toBeVisible();
   await expect(tid(page, 'sport-equipment-new')).toBeVisible();
   await expect(tid(page, 'sport-equipment-photo')).toHaveCount(0);

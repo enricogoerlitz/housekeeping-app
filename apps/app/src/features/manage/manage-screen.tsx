@@ -15,7 +15,7 @@ import { View } from 'react-native';
 
 import { OTHER_EXPERIENCE } from '@/lib/app-variant';
 import { authConfig } from '@/lib/auth-config';
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 
 import { features } from '@/lib/features';
 import { useOpenerBack, useOriginBack } from '@/lib/url-state';
@@ -56,7 +56,7 @@ export function ManageScreen() {
                 icon={OTHER_EXPERIENCE.icon}
                 variant="secondary"
                 size="sm"
-                onPress={() => openLink(OTHER_EXPERIENCE.url)}
+                onPress={() => openOtherApp(OTHER_EXPERIENCE.url)}
                 testID="experience-switch"
               />
             ) : undefined
