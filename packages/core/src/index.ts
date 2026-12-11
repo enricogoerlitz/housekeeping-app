@@ -142,6 +142,8 @@ export * from './sport/training';
 export * from './sport/progress';
 export * from './sport/goals';
 export * from './sport/units';
+export * from './sport/track-schema';
+export * from './sport/track';
 export * from './sport/capture';
 export * from './workout-capture-contract';
 export * from './sport/calendar-link';

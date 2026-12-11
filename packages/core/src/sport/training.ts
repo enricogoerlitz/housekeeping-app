@@ -410,7 +410,8 @@ const momentOf = (workout: Workout): [string, string] => [
   workout.startedAt ?? workout.editedAt,
 ];
 
-function isEarlier(a: Workout, b: Workout): boolean {
+/** `a` took place before `b` (its day, then its start or last change). */
+export function isEarlier(a: Workout, b: Workout): boolean {
   const [dayA, timeA] = momentOf(a);
   const [dayB, timeB] = momentOf(b);
   return dayA < dayB || (dayA === dayB && Date.parse(timeA) < Date.parse(timeB));
