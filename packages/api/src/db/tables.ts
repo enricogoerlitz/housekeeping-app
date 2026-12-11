@@ -56,6 +56,8 @@ export const ID_TABLES = [
   'weight_entries',
   // Spec 0138: Ziele.
   'sport_goals',
+  // Spec 0142: Vorlagen.
+  'workout_templates',
 ] as const;
 
 /**
@@ -311,6 +313,8 @@ export const WRITABLE_COLUMNS = {
     'ends_on',
     'archived_on',
   ],
+  // Spec 0142: sport and creator are set on insert only, created_by by the server (Entscheidung 5).
+  workout_templates: ['name', 'sport_key', 'exercises', 'created_by'],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -380,6 +384,8 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'ends_on',
     'archived_on',
   ],
+  // Spec 0142, Entscheidung 5: a template keeps its sport and creator.
+  workout_templates: ['name', 'exercises'],
 };
 
 /**

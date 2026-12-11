@@ -39,6 +39,7 @@ import type {
   BodyProfile,
   WeightEntry,
   SportGoal,
+  WorkoutTemplate,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -104,6 +105,8 @@ export interface HouseholdData {
   weightEntries: WeightEntry[];
   /** Spec 0138: the household's Ziele (creation order). */
   sportGoals: SportGoal[];
+  /** Spec 0142: the household's Vorlagen (creation order). */
+  workoutTemplates: WorkoutTemplate[];
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).
