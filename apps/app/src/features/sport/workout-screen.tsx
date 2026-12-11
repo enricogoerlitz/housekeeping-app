@@ -17,6 +17,7 @@ import {
 import {
   Button,
   EmptyState,
+  IconButton,
   Notice,
   Row,
   Screen,
@@ -25,6 +26,7 @@ import {
   Stack,
   Text,
   toast,
+  useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -56,6 +58,7 @@ export function WorkoutScreen() {
   const today = useToday();
   const sheet = useWorkoutSheet();
   const change = useTrainingChange(workout?.id);
+  const { isPhone } = useBreakpoint();
   // Deleted elsewhere (the sheet, another device): back to where the page was opened from.
   const shown = useRef(false);
   const leave = origin.leave;
@@ -109,13 +112,24 @@ export function WorkoutScreen() {
     });
   };
 
-  const edit = (
+  const openSheet = () => sheet.open({ workoutId: workout.id });
+  // Spec 0145, REQ-002: on phones the pencil, as on a restaurant's or an activity's page, so
+  // „Weiter trainieren“ fits beside it.
+  const edit = isPhone ? (
+    <IconButton
+      icon="pencil"
+      size={44}
+      label="Bearbeiten"
+      onPress={openSheet}
+      testID="workout-page-edit"
+    />
+  ) : (
     <Button
       label="Bearbeiten"
       icon="pencil"
       variant="secondary"
       size="sm"
-      onPress={() => sheet.open({ workoutId: workout.id })}
+      onPress={openSheet}
       testID="workout-page-edit"
     />
   );
