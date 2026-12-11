@@ -31,6 +31,7 @@ import {
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
+import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -39,7 +40,7 @@ import { AddEntrySheet, type AddTarget } from '@/features/meal-plan/add-entry-sh
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useHandedHousehold } from '@/lib/addressed';
-import { PagePreview, usePageParams } from '@/lib/url-state';
+import { PagePreview, usePageParams, useTabToday } from '@/lib/url-state';
 import { TripWindowHost } from '@/features/trips/trip-window';
 
 import { DayStrip } from './day-strip';
@@ -94,6 +95,10 @@ export function TodayScreen() {
   // Spec 0041: the Termine of the series on the shown day too.
   const shownEntries = usePlanEntriesWithSeries(shown, shown);
   const show = (date: ISODate) => address.replace({ tag: date === today ? undefined : date });
+  const toToday = () => address.replace({ tag: undefined });
+  // Spec 0129, REQ-001: "Übersicht" in the tab bar or the sidebar, tapped here on another day,
+  // does the same as "Heute".
+  useTabToday('uebersicht', toToday, useIsFocused());
 
   const slots = household.mealSlots;
   const slotOrder = slots.map((slot) => slot.id);
@@ -120,7 +125,7 @@ export function TodayScreen() {
           today={today}
           row={!twoColumns}
           onPage={(steps) => show(shiftOverview(shown, steps))}
-          onToday={() => address.replace({ tag: undefined })}
+          onToday={toToday}
         />
       )}
     </Arriving>
