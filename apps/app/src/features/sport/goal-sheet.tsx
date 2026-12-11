@@ -75,9 +75,9 @@ const AMOUNT_METRICS: { value: GoalMetric; label: string }[] = [
   { value: 'km', label: 'km' },
   { value: 'hours', label: 'Stunden' },
 ];
-/** AC-004: what counts as km until trainings carry a distance (Entscheidung 6). */
+/** AC-004: what counts as km; spec 0139 adds the Strecke of a training (`trainingDistanceM`). */
 const KM_HINT =
-  'Zählt die Strecke abgehakter Sätze, z. B. Laufband oder Rudergerät. Läufe mit Strecke kommen später dazu.';
+  'Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und abgehakte Sätze an Laufband oder Rudergerät.';
 const TARGET_LABEL: Record<PerformanceMetric, string> = {
   weight: 'Zielgewicht in kg',
   reps: 'Wiederholungen',

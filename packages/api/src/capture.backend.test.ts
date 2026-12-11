@@ -305,6 +305,36 @@ describe('entering the proposal (REQ-004)', () => {
   });
 });
 
+describe('Strecke aus dem Vorschlag (spec 0139)', () => {
+  it('AC-029: a chosen Strecke alone is entered and goes to the server; unchosen it changes nothing', async () => {
+    await startEnrico();
+    const started = startTraining({ sportKey: 'running', name: null });
+    await fx.settle();
+    const proposal: CaptureProposal = {
+      lines: [],
+      photos: 0,
+      exercises: [],
+      training: {
+        durationAllowed: false,
+        durationChosen: false,
+        noteChosen: false,
+        track: { distanceM: 5200, avgHr: 152 },
+        trackChosen: false,
+      },
+    };
+    expect(enterCapture(started.id, proposal)).toBeUndefined();
+    const training = proposal.training;
+    if (!training) throw new Error('fixture: no training row');
+    enterCapture(started.id, { ...proposal, training: { ...training, trackChosen: true } });
+    await fx.settle();
+    expect(visible(started.id)?.track).toEqual({ distanceM: 5200, avgHr: 152 });
+    expect(fx.server.row(H, 'workouts', started.id)?.track).toEqual({
+      distanceM: 5200,
+      avgHr: 152,
+    });
+  });
+});
+
 describe('storing the read pictures (REQ-006, AC-025)', () => {
   it('AC-025: only the small version is stored at the training, without a preview; Nadja sees it', async () => {
     await startEnrico();

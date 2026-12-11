@@ -2874,6 +2874,7 @@ export type Database = {
           sport_key: string;
           started_at: string | null;
           status: string;
+          track: Json | null;
           updated_at: string;
           updated_by: string | null;
         };
@@ -2897,6 +2898,7 @@ export type Database = {
           sport_key: string;
           started_at?: string | null;
           status?: string;
+          track?: Json | null;
           updated_at?: string;
           updated_by?: string | null;
         };
@@ -2919,6 +2921,7 @@ export type Database = {
           sport_key?: string;
           started_at?: string | null;
           status?: string;
+          track?: Json | null;
           updated_at?: string;
           updated_by?: string | null;
         };

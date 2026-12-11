@@ -150,6 +150,40 @@ describe('ai-workout-capture (spec 0135, REQ-005, REQ-010)', () => {
     });
   });
 
+  it('spec 0139, AC-027: a run with its Teilstrecken; the instructions ask for them', async () => {
+    const run = {
+      distanceM: 8200,
+      durationS: 2790,
+      avgHeartRate: 148,
+      maxHeartRate: 171,
+      cadence: 168,
+      elevationGainM: 42,
+      kcal: 612,
+      splits: [
+        { distanceM: 1000, durationS: 352 },
+        { distanceM: 1000, durationS: 344 },
+      ],
+    };
+    const { deps, bodies } = setup(() => foundryReply({ exercises: [], run, note: null }));
+    const response = await handler(
+      post({ ...REQUEST, sportKey: 'running', sportName: 'Laufen', text: '', photos: [PHOTO] }),
+      deps,
+    );
+    expect(await json(response)).toEqual({ exercises: [], run });
+    const body = bodies()[0];
+    expect(body?.instructions).toContain('"splits"');
+    expect(body?.instructions).toContain('Teilstrecke');
+    expect(JSON.stringify(body?.text)).toContain('splits');
+    const tooMany = setup(() =>
+      foundryReply({
+        exercises: [],
+        run: { ...run, splits: Array.from({ length: 101 }, () => run.splits[0]) },
+        note: null,
+      }),
+    );
+    expect((await handler(post({ ...REQUEST, photos: [PHOTO] }), tooMany.deps)).status).toBe(503);
+  });
+
   it('AC-035: Foundry down or an answer outside the schema is 503 ai_unavailable', async () => {
     const down = setup(() => new Response('down', { status: 503 }));
     const response = await handler(post(REQUEST), down.deps);

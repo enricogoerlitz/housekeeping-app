@@ -297,6 +297,8 @@ export function workoutDocument(workout: Workout): Record<string, unknown> {
     plan_entry_id: workout.planEntryId,
     series_id: workout.seriesId,
     occurrence_date: workout.occurrenceDate,
+    // Spec 0139, AC-004: unknown (absent) is not sent, so the server keeps the stored Strecke.
+    ...(workout.track !== undefined ? { track: workout.track } : {}),
   };
 }
 

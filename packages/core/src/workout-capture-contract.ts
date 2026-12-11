@@ -20,6 +20,8 @@ export const WORKOUT_CAPTURE_LIMITS = {
   sets: 50,
   /** Characters of the note in an answer. */
   note: 500,
+  /** Teilstrecken of a run in one answer (TRACK_SPLITS_MAX, spec 0139). */
+  splits: 100,
   /** One picture as a data URL (a 1 600 px JPEG is well below 1.5 MB). */
   photoChars: 2_000_000,
 } as const;
@@ -76,6 +78,20 @@ export const CaptureRunSchema = z.strictObject({
   cadence: z.int().min(0).max(400).optional(),
   elevationGainM: z.int().min(0).max(10_000).optional(),
   kcal: z.int().min(0).max(20_000).optional(),
+  /**
+   * Spec 0139, Entscheidung 15: the Teilstrecken of a splits screen, in order (at most 100, as
+   * TRACK_SPLITS_MAX); the app leaves out unusable ones (0 m, 0 s, over 100 km), so one bad
+   * Teilstrecke does not cost the whole answer (AC-030).
+   */
+  splits: z
+    .array(
+      z.strictObject({
+        distanceM: z.number().min(0).max(1_000_000),
+        durationS: z.int().min(0).max(86_400),
+      }),
+    )
+    .max(WORKOUT_CAPTURE_LIMITS.splits)
+    .optional(),
 });
 export type WorkoutCaptureRun = z.infer<typeof CaptureRunSchema>;
 

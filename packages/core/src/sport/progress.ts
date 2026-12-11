@@ -7,6 +7,7 @@ import type { ExerciseLogType } from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
+import { recentTrackBests, trainingDistanceM } from './track';
 import { bestSetId, exerciseLogType, formatVolume, setsSummary } from './training';
 import { formatDuration, formatKg, formatMeters } from './units';
 
@@ -237,6 +238,45 @@ export function recentBests(
     .slice(0, limit);
 }
 
+const newestFirst = (a: { workout: Workout }, b: { workout: Workout }) =>
+  b.workout.date.localeCompare(a.workout.date) ||
+  (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
+    a.workout.startedAt ?? a.workout.editedAt,
+  );
+
+/** One line of „Neue Bestwerte“: a set or a Bestwert of a Strecke (spec 0139, REQ-011). */
+export interface RecentBestItem {
+  key: string;
+  title: string;
+  value: string;
+  workout: Workout;
+  memberId: Id;
+}
+
+/** Spec 0139, AC-038: the Bestwerte of sets and of a Strecke together, newest first. */
+export function recentBestItems(
+  workouts: readonly Workout[],
+  memberIds: readonly Id[],
+  today: ISODate,
+  limit = RECENT_BEST_LIMIT,
+): RecentBestItem[] {
+  const tracks = recentTrackBests(workouts, memberIds, today, RECENT_BEST_DAYS).map((found) => ({
+    key: `${found.workout.id}-${found.best.kind}`,
+    title: found.best.label,
+    value: found.best.value,
+    workout: found.workout,
+    memberId: found.memberId,
+  }));
+  const sets = recentBests(workouts, memberIds, today, Infinity).map((found) => ({
+    key: `${found.workout.id}-${found.exercise.id}`,
+    title: found.exercise.name,
+    value: bestSetText(found.set, found.exercise.logType ?? 'weight_reps'),
+    workout: found.workout,
+    memberId: found.memberId,
+  }));
+  return [...tracks, ...sets].sort(newestFirst).slice(0, limit);
+}
+
 /** „80 kg × 5“, „12 Wdh.“, „1:30“, „5 000 m“. */
 export function bestSetText(set: WorkoutSet, logType: string): string {
   switch (exerciseLogType({ logType })) {
@@ -279,16 +319,45 @@ export function weekLabel(weekStart: ISODate, today: ISODate): string {
   return weekStart === startOfWeek(today) ? 'jetzt' : `KW ${isoWeekNumber(weekStart)}`;
 }
 
-/** AC-032: a person's trainings and minutes per week. */
+/** A person's kilometres of the week, one decimal (spec 0139, REQ-012, Entscheidung 10). */
+function weekKm(workouts: readonly Workout[], memberId: Id, weekStart: ISODate): number {
+  const end = addDays(weekStart, 6);
+  let meters = 0;
+  for (const workout of workouts) {
+    if (!counts(workout, memberId) || workout.date < weekStart || workout.date > end) continue;
+    meters += trainingDistanceM(workout);
+  }
+  return Math.round(meters / 100) / 10;
+}
+
+/** AC-032: a person's trainings, minutes and (spec 0139, AC-039) kilometres per week. */
 export function personWeeks(
   workouts: readonly Workout[],
   memberId: Id,
   weekStarts: readonly ISODate[],
-): { trainings: number; minutes: number }[] {
+): { trainings: number; minutes: number; km: number }[] {
   return weekStarts.map((weekStart) => {
     const week = weekNumbers(workouts, memberId, weekStart);
-    return { trainings: week.trainings, minutes: week.minutes };
+    return {
+      trainings: week.trainings,
+      minutes: week.minutes,
+      km: weekKm(workouts, memberId, weekStart),
+    };
   });
+}
+
+export type WeekMeasure = 'minutes' | 'trainings' | 'km';
+
+/** Spec 0139, AC-039, AC-040: „Kilometer“ only when the people shown have a Strecke in the range. */
+export function weekMeasures(
+  workouts: readonly Workout[],
+  memberIds: readonly Id[],
+  weekStarts: readonly ISODate[],
+): WeekMeasure[] {
+  const km = memberIds.some((memberId) =>
+    weekStarts.some((weekStart) => weekKm(workouts, memberId, weekStart) > 0),
+  );
+  return km ? ['minutes', 'trainings', 'km'] : ['minutes', 'trainings'];
 }
 
 /** What a chart of an exercise shows (REQ-007). */

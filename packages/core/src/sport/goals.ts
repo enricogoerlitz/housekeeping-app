@@ -14,6 +14,7 @@ import { normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise } from '../workouts';
 import type { ProgressMetric } from './progress';
+import { trainingDistanceM } from './track';
 import { exerciseLogType } from './training';
 import { formatDuration, parseDuration } from './units';
 
@@ -321,23 +322,11 @@ export function goalTitle(goal: SportGoal): string {
 // --- Counting ------------------------------------------------------------------------------------
 
 /**
- * The distance of a training in metres (Entscheidung 6): the ticked sets with a distance of its
- * exercises „Strecke/Zeit“. When trainings carry a distance of their own, it is added here.
+ * AC-026: any finished training of the household with a distance: a Strecke or ticked sets
+ * „Strecke/Zeit“ (spec 0139, `trainingDistanceM`).
  */
-export function workoutDistanceM(workout: Workout): number {
-  let meters = 0;
-  for (const exercise of workout.exercises) {
-    if (exerciseLogType(exercise) !== 'distance_time') continue;
-    for (const set of exercise.sets) {
-      if (set.doneAt && set.distanceM !== undefined) meters += set.distanceM;
-    }
-  }
-  return meters;
-}
-
-/** AC-026: any finished training of the household with a distance. */
 export function hasDistance(workouts: readonly Workout[]): boolean {
-  return workouts.some((workout) => workout.status === 'done' && workoutDistanceM(workout) > 0);
+  return workouts.some((workout) => workout.status === 'done' && trainingDistanceM(workout) > 0);
 }
 
 /**
@@ -361,7 +350,7 @@ function counted(goal: SportGoal, workout: Workout): boolean {
 /** What one training adds to a Häufigkeits- or Mengenziel: 1, km or hours. */
 function contribution(goal: SportGoal, workout: Workout): number {
   if (goal.kind === 'frequency') return 1;
-  if (goal.metric === 'km') return workoutDistanceM(workout) / 1000;
+  if (goal.metric === 'km') return trainingDistanceM(workout) / 1000;
   return (workout.durationS ?? 0) / 3600;
 }
 

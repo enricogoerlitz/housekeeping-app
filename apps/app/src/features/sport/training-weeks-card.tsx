@@ -1,27 +1,32 @@
 import { useSportColors, useToday, type WorkoutListItem } from '@housekeeping/api';
 import {
+  formatKm,
   minutesText,
   personWeeks,
   rangeWeekStarts,
   trainingsText,
   weekLabel,
+  weekMeasures,
   type Id,
+  type WeekMeasure,
 } from '@housekeeping/core';
 import { ChoiceChips, PersonDot, Row, Stack, Surface, Text, WeekBars } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-type Measure = 'minutes' | 'trainings';
+const LABELS: Record<WeekMeasure, string> = {
+  minutes: 'Minuten',
+  trainings: 'Trainings',
+  km: 'Kilometer',
+};
 
-const MEASURES: { value: Measure; label: string }[] = [
-  { value: 'minutes', label: 'Minuten' },
-  { value: 'trainings', label: 'Trainings' },
-];
+const kmText = (km: number) => formatKm(Math.round(km * 1000));
 
 /**
  * Bars per week and person (spec 0137): „Trainingszeit · letzte 8 Wochen“ on „Heute“ (REQ-005) and
  * „Trainings je Woche“ on „Fortschritt“ with the sums of the range (REQ-008); „Minuten · Trainings“
- * switches what they count. The running week shows lighter.
+ * switches what they count. The running week shows lighter. Spec 0139, REQ-012: „Kilometer“ joins
+ * when the people shown have a Strecke in the range.
  */
 export function TrainingWeeksCard(props: {
   workouts: readonly WorkoutListItem[];
@@ -35,8 +40,10 @@ export function TrainingWeeksCard(props: {
 }) {
   const today = useToday();
   const colors = useSportColors();
-  const [measure, setMeasure] = useState<Measure>('minutes');
+  const [chosen, setMeasure] = useState<WeekMeasure>('minutes');
   const weekStarts = rangeWeekStarts(today, props.weeks);
+  const measures = weekMeasures(props.workouts, props.shown, weekStarts);
+  const measure = measures.includes(chosen) ? chosen : 'minutes';
   const perPerson = props.shown.map((memberId) => ({
     memberId,
     weeks: personWeeks(props.workouts, memberId, weekStarts),
@@ -50,14 +57,16 @@ export function TrainingWeeksCard(props: {
     memberId: person.memberId,
     trainings: person.weeks.reduce((sum, week) => sum + week.trainings, 0),
     minutes: person.weeks.reduce((sum, week) => sum + week.minutes, 0),
+    km: person.weeks.reduce((sum, week) => sum + week.km, 0),
   }));
-  const label = `${measure === 'minutes' ? 'Minuten' : 'Trainings'} je Woche: ${sums
-    .map(
-      (sum) =>
-        `${props.names[sum.memberId] ?? ''} ${
-          measure === 'minutes' ? minutesText(sum.minutes) : trainingsText(sum.trainings)
-        }`,
-    )
+  const sumText = (sum: (typeof sums)[number]) =>
+    measure === 'minutes'
+      ? minutesText(sum.minutes)
+      : measure === 'km'
+        ? kmText(sum.km)
+        : trainingsText(sum.trainings);
+  const label = `${LABELS[measure]} je Woche: ${sums
+    .map((sum) => `${props.names[sum.memberId] ?? ''} ${sumText(sum)}`)
     .join(', ')} in ${props.weeks} Wochen`;
   return (
     <Surface padding={18} style={{ flexGrow: 1 }} testID={props.testID}>
@@ -76,7 +85,7 @@ export function TrainingWeeksCard(props: {
           </Text>
           <View style={{ maxWidth: '100%' }}>
             <ChoiceChips
-              options={MEASURES}
+              options={measures.map((value) => ({ value, label: LABELS[value] }))}
               value={measure}
               onChange={setMeasure}
               label="Zählen nach"
@@ -90,9 +99,11 @@ export function TrainingWeeksCard(props: {
               <Row key={sum.memberId} gap={6} align="center">
                 <PersonDot color={colors[sum.memberId] ?? ''} />
                 <Text variant="small" testID={`${props.testID}-sum-${sum.memberId}`}>
-                  {`${props.names[sum.memberId] ?? ''} ${trainingsText(sum.trainings)} · ${minutesText(
-                    sum.minutes,
-                  )}`}
+                  {[
+                    `${props.names[sum.memberId] ?? ''} ${trainingsText(sum.trainings)}`,
+                    minutesText(sum.minutes),
+                    ...(measures.includes('km') && sum.km > 0 ? [kmText(sum.km)] : []),
+                  ].join(' · ')}
                 </Text>
               </Row>
             ))}
@@ -101,7 +112,11 @@ export function TrainingWeeksCard(props: {
         <WeekBars
           series={series}
           weeks={weekStarts.map((weekStart) => weekLabel(weekStart, today))}
-          format={(value) => String(Math.round(value))}
+          format={(value) =>
+            measure === 'km'
+              ? String(Math.round(value * 10) / 10).replace('.', ',')
+              : String(Math.round(value))
+          }
           label={label}
           currentLast
           testID={`${props.testID}-bars`}

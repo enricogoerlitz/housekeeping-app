@@ -9,6 +9,7 @@ import {
 import {
   FORMER_MEMBER,
   usesExercises,
+  usesTrack,
   workoutPerson,
   workoutSubtitle,
   workoutTitle,
@@ -34,6 +35,7 @@ import { CaptureSection } from './capture-section';
 import { useMemberNames } from './sport-labels';
 import { WorkoutCalendar } from './workout-calendar';
 import { useTrainingChange } from './training-change';
+import { TrackView } from './track-view';
 import { trainingHref } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
 import { useWorkoutSheet } from './workout-sheet';
@@ -181,6 +183,15 @@ export function WorkoutScreen() {
           <Text variant="small" color="muted" testID="workout-page-editor">
             {`Zuletzt geändert von ${editor}`}
           </Text>
+        ) : null}
+        {/* Spec 0139, REQ-009: distance, time, Pace and Teilstrecken of a Strecken-Sportart. */}
+        {usesTrack(workout, sportTypes) ? (
+          <Section title="Strecke">
+            <TrackView
+              workout={workout}
+              onEdit={readOnly ? undefined : () => sheet.open({ workoutId: workout.id })}
+            />
+          </Section>
         ) : null}
         {workout.note ? (
           <Section title="Notiz">

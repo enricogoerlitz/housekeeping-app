@@ -1,6 +1,7 @@
 import { useSportColors, useSportTypes, useToday, type WorkoutListItem } from '@housekeeping/api';
 import {
   sportTypeOf,
+  trackSummary,
   workoutExerciseNames,
   workoutPerson,
   workoutSubtitle,
@@ -34,6 +35,8 @@ export function WorkoutRow(props: {
   const sport = sportTypeOf(workout.sportKey, sportTypes);
   const subtitle = workoutSubtitle(workout, workoutPerson(workout, props.names), today);
   const exercises = workoutExerciseNames(workout);
+  // Spec 0139, REQ-010: „5,2 km · 5:29 /km“ under the line of a training with a Strecke.
+  const track = trackSummary(workout);
   return (
     <ListRow
       title={workoutTitle(workout, sportTypes)}
@@ -45,6 +48,16 @@ export function WorkoutRow(props: {
               {subtitle}
             </Text>
           </Row>
+          {track ? (
+            <Text
+              variant="small"
+              color="muted"
+              numberOfLines={1}
+              testID={`workout-track-${workout.id}`}
+            >
+              {track}
+            </Text>
+          ) : null}
           {exercises ? (
             <Text
               variant="small"

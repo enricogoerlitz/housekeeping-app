@@ -16,11 +16,14 @@ import {
   mergeAiProposal,
   newCaptureLines,
   parseCaptureLine,
+  parseTrackLine,
+  proposalTrackText,
   proposalSetFields,
   captureProposalSummary,
   runNote,
   stepProposalSet,
   toggleProposalSet,
+  toggleProposalTraining,
   type CaptureProposal,
 } from './capture';
 
@@ -470,5 +473,185 @@ describe('the AI part', () => {
     const off = { ...merged, training: { ...merged.training!, noteChosen: false } };
     expect(applyCaptureProposal(workout(), off, { newId: ids, now: NOW }).note).toBeNull();
     expect(applyCaptureProposal(workout(), merged, { newId: ids, now: NOW }).capture).toBeNull();
+  });
+});
+
+describe('Strecke aus der Mitschrift (spec 0139)', () => {
+  const run = (values: Partial<Workout> = {}) =>
+    workout({
+      sportKey: 'running',
+      name: 'Morgenlauf',
+      status: 'done',
+      durationS: 3600,
+      startedAt: null,
+      ...values,
+    });
+  const local = (lines: string[], training: Workout, track = true) =>
+    localCaptureProposal(lines, catalog, training.exercises, ids, {
+      track,
+      status: training.status,
+    });
+
+  it('AC-023: the spellings of a Strecke line', () => {
+    expect(parseTrackLine('5,2 km 28:30')).toEqual({ distanceM: 5200, durationS: 1710 });
+    expect(parseTrackLine('10 km in 52:10')).toEqual({ distanceM: 10_000, durationS: 3130 });
+    expect(parseTrackLine('5.2km 28:30 min')).toEqual({ distanceM: 5200, durationS: 1710 });
+    expect(parseTrackLine('21,1 km 1:52:03')).toEqual({ distanceM: 21_100, durationS: 6723 });
+    expect(parseTrackLine('8,2 km')).toEqual({ distanceM: 8200 });
+    expect(parseTrackLine('Bankdrücken 3x8 75')).toBeUndefined();
+    expect(parseTrackLine('5 km 28:70')).toBeUndefined();
+    expect(parseTrackLine('0 km 28:30')).toBeUndefined();
+  });
+
+  it('AC-022: one line is the whole Strecke, read without AI', () => {
+    const training = run();
+    const { proposal, unread } = local(['5,2 km 28:30'], training);
+    expect(unread).toEqual([]);
+    expect(proposal.training).toMatchObject({
+      track: { distanceM: 5200 },
+      trackChosen: true,
+      durationS: 1710,
+      durationChosen: true,
+    });
+    expect(proposalTrackText(proposal.training!, 'running')).toBe('5,2 km · 28:30 · 5:29 /km');
+    expect(captureProposalSummary(proposal)).toBe(
+      '1 Zeile → Strecke und Dauer. Antippen zum Ändern.',
+    );
+    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
+    expect(applied.track).toEqual({ distanceM: 5200 });
+    expect(applied.durationS).toBe(1710);
+    expect(applied.capture).toBeNull();
+  });
+
+  it('AC-024: several lines are Teilstrecken with their sum', () => {
+    const { proposal } = local(['1 km 5:52', '1 km 5:44', '1 km 5:38'], run());
+    expect(proposal.training?.track).toEqual({
+      distanceM: 3000,
+      splits: [
+        { distanceM: 1000, durationS: 352 },
+        { distanceM: 1000, durationS: 344 },
+        { distanceM: 1000, durationS: 338 },
+      ],
+    });
+    expect(proposal.training?.durationS).toBe(1034);
+  });
+
+  it('AC-025: in other Sportarten such a line goes to the AI', () => {
+    const { proposal, unread } = local(['5 km 28:30'], workout(), false);
+    expect(unread).toEqual(['5 km 28:30']);
+    expect(proposal.training).toBeUndefined();
+  });
+
+  it('AC-026: a running training takes the distance, not the time', () => {
+    const training = run({ status: 'running', durationS: null, startedAt: '2026-12-11T07:00:00Z' });
+    const { proposal } = local(['5,2 km 28:30'], training);
+    expect(proposal.training).toMatchObject({ durationAllowed: false, durationChosen: false });
+    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
+    expect(applied.track).toEqual({ distanceM: 5200 });
+    expect(applied.durationS).toBeNull();
+  });
+
+  const reply = {
+    exercises: [],
+    run: {
+      distanceM: 8200,
+      durationS: 2790,
+      avgHeartRate: 148,
+      maxHeartRate: 171,
+      elevationGainM: 42,
+      kcal: 612,
+      cadence: 168,
+      splits: [
+        { distanceM: 1000, durationS: 352 },
+        { distanceM: 1000, durationS: 344 },
+        { distanceM: 1000, durationS: 338 },
+      ],
+    },
+  };
+  const context = (track: boolean, photos = 2) => ({
+    lines: [],
+    photos,
+    catalog,
+    training: [],
+    status: 'done' as const,
+    track,
+  });
+
+  it('AC-027: a screenshot fills the Strecke of a run, without a run note', () => {
+    const training = run({ note: 'locker', track: { distanceM: 8000, intensity: 'g1' } });
+    const merged = mergeAiProposal(
+      { lines: [], photos: 0, exercises: [] },
+      reply,
+      context(true),
+      ids,
+    );
+    expect(merged.training?.note).toBeUndefined();
+    expect(proposalTrackText(merged.training!, 'running')).toBe(
+      '8,2 km · 46:30 · 5:40 /km · Puls Ø 148 · 42 Hm · 3 Teilstrecken',
+    );
+    const applied = applyCaptureProposal(training, merged, { newId: ids, now: NOW });
+    expect(applied.track).toEqual({
+      distanceM: 8200,
+      intensity: 'g1',
+      avgHr: 148,
+      maxHr: 171,
+      elevationM: 42,
+      kcal: 612,
+      cadence: 168,
+      splits: reply.run.splits,
+    });
+    expect(applied.durationS).toBe(2790);
+    expect(applied.note).toBe('locker');
+    expect(WorkoutSchema.safeParse(applied).success).toBe(true);
+  });
+
+  it('AC-028: in a Sportart without Strecke it stays duration and note', () => {
+    const merged = mergeAiProposal(
+      { lines: [], photos: 0, exercises: [] },
+      reply,
+      context(false),
+      ids,
+    );
+    expect(merged.training?.track).toBeUndefined();
+    expect(merged.training?.note).toBe(
+      '8,20 km · 46:30 · 5:40 /km · Puls Ø 148 · max 171 · 168 Schritte/min · 42 Hm · 612 kcal',
+    );
+  });
+
+  it('AC-029: an unchosen Strecke leaves the training as it is', () => {
+    const training = run({ track: { distanceM: 8000 } });
+    const merged = mergeAiProposal(
+      { lines: [], photos: 0, exercises: [] },
+      reply,
+      context(true),
+      ids,
+    );
+    const off = toggleProposalTraining(merged, 'track');
+    expect(off.training?.trackChosen).toBe(false);
+    expect(captureProposalSummary(off)).toBe('2 Bilder → Dauer. Antippen zum Ändern.');
+    expect(applyCaptureProposal(training, off, { newId: ids, now: NOW }).track).toEqual({
+      distanceM: 8000,
+    });
+  });
+
+  it('AC-030: unusable Teilstrecken of the AI are left out', () => {
+    const merged = mergeAiProposal(
+      { lines: [], photos: 0, exercises: [] },
+      {
+        exercises: [],
+        run: {
+          distanceM: 0,
+          splits: [
+            { distanceM: 0, durationS: 300 },
+            { distanceM: 1000.4, durationS: 352 },
+            { distanceM: 1000, durationS: 0 },
+            { distanceM: 150_000, durationS: 600 },
+          ],
+        },
+      },
+      context(true, 1),
+      ids,
+    );
+    expect(merged.training?.track).toEqual({ splits: [{ distanceM: 1000, durationS: 352 }] });
   });
 });

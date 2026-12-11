@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { TRACK_MAX_BYTES, WorkoutTrackSchema } from './sport/track-schema';
 import { COUNT_MAX, METERS_MAX, SET_DURATION_MAX_S, WEIGHT_MAX_KG } from './sport/units';
 import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
 import { compareTimestamps } from './sync-delta';
@@ -171,6 +172,12 @@ export const WorkoutSchema = z
       .refine((day) => day >= OCCURRENCE_DATE_MIN && day <= OCCURRENCE_DATE_MAX)
       .nullable()
       .default(null),
+    /**
+     * The Strecke (spec 0139, REQ-001): distance, pulse, Teilstrecken …; its time is `durationS`.
+     * null = none. Absent (a document of an older version, e.g. a stored queue entry) = unknown:
+     * it is sent without the key, and the server keeps the stored Strecke (AC-004).
+     */
+    track: WorkoutTrackSchema.nullable().optional(),
   })
   .refine(
     (workout) =>
@@ -199,7 +206,11 @@ export const WorkoutSchema = z
         utf8Bytes(workout.capture ?? '') <=
       WORKOUT_TEXT_MAX_BYTES,
     { message: 'too_large', path: ['exercises'] },
-  );
+  )
+  .refine((workout) => !workout.track || jsonbTextBytes(workout.track) <= TRACK_MAX_BYTES, {
+    message: 'too_large',
+    path: ['track'],
+  });
 
 export type Workout = z.infer<typeof WorkoutSchema>;
 

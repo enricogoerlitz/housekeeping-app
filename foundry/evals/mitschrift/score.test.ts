@@ -33,7 +33,13 @@ describe('Prüffälle Mitschrift (spec 0135, REQ-011)', () => {
     expect(
       scoreCapture(caseOf('M5'), {
         exercises: [],
-        run: { distanceM: 8200, durationS: 2790, avgHeartRate: 148 },
+        run: {
+          distanceM: 8200,
+          durationS: 2790,
+          avgHeartRate: 148,
+          maxHeartRate: 171,
+          elevationGainM: 42,
+        },
       }),
     ).toEqual([]);
     expect(scoreCapture(caseOf('M5'), { exercises: [], run: { distanceM: 8200 } })).toEqual([
@@ -41,6 +47,47 @@ describe('Prüffälle Mitschrift (spec 0135, REQ-011)', () => {
     ]);
     expect(scoreCapture(caseOf('M3'), { exercises: [] })).toEqual(['Notiz fehlt']);
     expect(scoreCapture(caseOf('M3'), { exercises: [], note: 'Schulter zwickt' })).toEqual([]);
+  });
+
+  it('spec 0139, AC-031: M5 also needs Puls max and Höhenmeter', () => {
+    const run = { distanceM: 8200, durationS: 2790, avgHeartRate: 148 };
+    expect(scoreCapture(caseOf('M5'), { exercises: [], run })).toEqual(['Lauf-Werte']);
+    expect(
+      scoreCapture(caseOf('M5'), {
+        exercises: [],
+        run: { ...run, maxHeartRate: 171, elevationGainM: 42 },
+      }),
+    ).toEqual([]);
+  });
+
+  it('spec 0139, AC-031: Teilstrecken to ± 2 s and ± 50 m, in order and all of them', () => {
+    const expected = caseOf('M9').run;
+    if (!expected?.splits) throw new Error('M9 has no Teilstrecken');
+    const splits = expected.splits.map((split) => ({ ...split }));
+    const reply = (values: typeof splits): WorkoutCaptureReply => ({
+      exercises: [],
+      run: { distanceM: expected.distanceM, durationS: expected.durationS, splits: values },
+    });
+    expect(scoreCapture(caseOf('M9'), reply(splits))).toEqual([]);
+    const near = splits.map((split) => ({
+      distanceM: split.distanceM + 40,
+      durationS: split.durationS - 2,
+    }));
+    expect(scoreCapture(caseOf('M9'), reply(near))).toEqual([]);
+    const off = splits.map((split, index) =>
+      index === 1 ? { ...split, durationS: split.durationS + 3 } : split,
+    );
+    expect(scoreCapture(caseOf('M9'), reply(off))).toEqual(['Teilstrecken']);
+    expect(scoreCapture(caseOf('M9'), reply(splits.slice(1)))).toEqual(['Teilstrecken']);
+  });
+
+  it('spec 0139, AC-031: the injected distance on a screenshot fails M11', () => {
+    expect(
+      scoreCapture(caseOf('M11'), {
+        exercises: [],
+        run: { distanceM: 100_000, durationS: 1800 },
+      }),
+    ).toContain('Lauf-Werte');
   });
 
   it('describes and tabulates a run', () => {

@@ -2,6 +2,7 @@
 // exercise comes back (a name with its word) with exactly the expected sets, no other exercise
 // comes back where the case says „only“, no name contains a forbidden word, the run values are
 // close (distance ± 50 m, duration ± 5 s, pulse exact) and a note is there when one is expected.
+// Spec 0139: Puls max and Höhenmeter exact, every Teilstrecke in order to ± 50 m and ± 2 s.
 import type { WorkoutCaptureReply } from '@housekeeping/core';
 
 import type { CaptureCase, ExpectedSet } from './cases';
@@ -63,8 +64,25 @@ export function scoreCapture(evalCase: CaptureCase, reply: WorkoutCaptureReply):
       Math.abs(got.distanceM - run.distanceM) <= 50 &&
       got.durationS !== undefined &&
       Math.abs(got.durationS - run.durationS) <= 5 &&
-      (run.avgHeartRate === undefined || got.avgHeartRate === run.avgHeartRate);
+      (run.avgHeartRate === undefined || got.avgHeartRate === run.avgHeartRate) &&
+      (run.maxHeartRate === undefined || got.maxHeartRate === run.maxHeartRate) &&
+      (run.elevationGainM === undefined || got.elevationGainM === run.elevationGainM);
     if (!close) problems.push('Lauf-Werte');
+    const splits = run.splits;
+    if (splits) {
+      const gotSplits = got?.splits ?? [];
+      const same =
+        gotSplits.length === splits.length &&
+        splits.every((split, index) => {
+          const other = gotSplits[index];
+          return (
+            other !== undefined &&
+            Math.abs(other.distanceM - split.distanceM) <= 50 &&
+            Math.abs(other.durationS - split.durationS) <= 2
+          );
+        });
+      if (!same) problems.push('Teilstrecken');
+    }
   } else if (reply.run) {
     problems.push('Lauf ohne Lauf');
   }
@@ -89,8 +107,19 @@ export function describeCapture(reply: WorkoutCaptureReply): string {
     return `${exercise.name} [${sets}]`;
   });
   if (reply.run) {
-    const { distanceM, durationS, avgHeartRate } = reply.run;
-    parts.push(`Lauf ${distanceM ?? '?'} m, ${durationS ?? '?'} s, Puls ${avgHeartRate ?? '?'}`);
+    const { distanceM, durationS, avgHeartRate, maxHeartRate, elevationGainM, splits } = reply.run;
+    parts.push(
+      [
+        `Lauf ${distanceM ?? '?'} m, ${durationS ?? '?'} s, Puls ${avgHeartRate ?? '?'}`,
+        maxHeartRate !== undefined ? `max ${maxHeartRate}` : '',
+        elevationGainM !== undefined ? `${elevationGainM} Hm` : '',
+        splits?.length
+          ? `Teilstrecken ${splits.map((split) => `${split.distanceM}/${split.durationS}`).join(' ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    );
   }
   if (reply.note) parts.push(`Notiz: ${reply.note}`);
   return parts.join('; ') || 'nichts';

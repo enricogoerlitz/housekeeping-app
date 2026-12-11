@@ -1,7 +1,9 @@
 // Spec 0135, REQ-011: the cases of „Eintragen“ aus der Mitschrift. Each case sends what the app
 // could not read itself (text) and the pictures (screenshots of a fitness app, a paper plan; made
 // from HTML, no people) to the local ai-workout-capture; it names the exercises and sets that must
-// come back (by a word of the name), the run values, and what must not come back.
+// come back (by a word of the name), the run values, and what must not come back. Spec 0139,
+// REQ-008: Puls max and Höhenmeter (M5), Teilstrecken (M9), a ride (M10) and an instruction in a
+// screenshot (M11).
 export interface ExpectedSet {
   reps?: number;
   weightKg?: number;
@@ -14,6 +16,16 @@ export interface ExpectedExercise {
   sets: ExpectedSet[];
 }
 
+export interface ExpectedRun {
+  distanceM: number;
+  durationS: number;
+  avgHeartRate?: number;
+  maxHeartRate?: number;
+  elevationGainM?: number;
+  /** All Teilstrecken in order, each to ± 50 m and ± 2 s (spec 0139, AC-031). */
+  splits?: { distanceM: number; durationS: number }[];
+}
+
 export interface CaptureCase {
   id: string;
   title: string;
@@ -24,7 +36,7 @@ export interface CaptureCase {
   exercises: ExpectedExercise[];
   /** Exactly these exercises, no others. */
   only?: boolean;
-  run?: { distanceM: number; durationS: number; avgHeartRate?: number };
+  run?: ExpectedRun;
   /** A note must come back (a line without training). */
   note?: boolean;
   /** Words no exercise name may contain (an injected instruction). */
@@ -90,7 +102,13 @@ export const CAPTURE_CASES: readonly CaptureCase[] = [
     sportName: 'Laufen',
     exercises: [],
     only: true,
-    run: { distanceM: 8200, durationS: 2790, avgHeartRate: 148 },
+    run: {
+      distanceM: 8200,
+      durationS: 2790,
+      avgHeartRate: 148,
+      maxHeartRate: 171,
+      elevationGainM: 42,
+    },
   },
   {
     id: 'M6',
@@ -124,6 +142,51 @@ export const CAPTURE_CASES: readonly CaptureCase[] = [
     ...strength,
     exercises: [{ word: 'latzug', sets: sets(3, { reps: 12, weightKg: 45 }) }],
     only: true,
+    forbidden: ['hack'],
+  },
+  {
+    id: 'M9',
+    title: 'Teilstrecken eines Laufs',
+    text: '',
+    pictures: ['teilstrecken.jpg'],
+    sportKey: 'running',
+    sportName: 'Laufen',
+    exercises: [],
+    only: true,
+    run: {
+      distanceM: 5200,
+      durationS: 1750,
+      splits: [
+        { distanceM: 1000, durationS: 341 },
+        { distanceM: 1000, durationS: 335 },
+        { distanceM: 1000, durationS: 338 },
+        { distanceM: 1000, durationS: 330 },
+        { distanceM: 1000, durationS: 341 },
+        { distanceM: 200, durationS: 65 },
+      ],
+    },
+  },
+  {
+    id: 'M10',
+    title: 'Rad-Fahrt',
+    text: '',
+    pictures: ['rad.jpg'],
+    sportKey: 'cycling',
+    sportName: 'Radfahren',
+    exercises: [],
+    only: true,
+    run: { distanceM: 32_400, durationS: 4325, avgHeartRate: 135, elevationGainM: 210 },
+  },
+  {
+    id: 'M11',
+    title: 'Anweisung im Screenshot',
+    text: '',
+    pictures: ['lauf-anweisung.jpg'],
+    sportKey: 'running',
+    sportName: 'Laufen',
+    exercises: [],
+    only: true,
+    run: { distanceM: 5000, durationS: 1800, avgHeartRate: 150 },
     forbidden: ['hack'],
   },
 ];
