@@ -30,6 +30,13 @@ import {
   isReminderPast,
   MAX_ACKNOWLEDGE_AT_ONCE,
   isSportKey,
+  isSportColor,
+  aliasesProblem,
+  catalogNameProblem,
+  isBodyPart,
+  isEquipmentKind,
+  isExerciseLogType,
+  SPORT_TYPES,
   isTikTokUrl,
   isWebUrl,
   packQuantity,
@@ -101,6 +108,7 @@ import {
   type VisitTarget,
   type WorkoutSaveResult,
 } from './transport';
+import { starterSportCatalogRows } from './starter/sport-catalog';
 
 type RpcName =
   | 'apply_changes'
@@ -148,6 +156,7 @@ type RpcName =
   | 'remove_member'
   | 'withdraw_invitation'
   | 'update_profile'
+  | 'set_sport_color'
   | 'begin_household_deletion'
   | 'delete_household'
   | 'acknowledge_notices'
@@ -372,6 +381,8 @@ const REFERENCES: {
     target: 'packing_list_bags',
     onDelete: 'cascade',
   },
+  // Spec 0130 (AC-017): an exercise stays when its device goes.
+  { table: 'exercises', column: 'equipment_id', target: 'equipment', onDelete: 'set null' },
 ];
 
 /** Columns of the packing tables that point to a member of the household (set null on leave). */
@@ -827,6 +838,25 @@ function checkRecipeKind(row: Row): void {
 }
 
 /** A contained recipe (spec 0009, E4): servings 1–100, variant 1–64 characters, once each. */
+/** The checks of equipment and exercises (spec 0130, Entscheidung 8). */
+function catalogRowValid(table: 'equipment' | 'exercises', row: Row): boolean {
+  const strings = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+  const aliases = row.aliases ?? [];
+  const bodyParts = row.body_parts ?? [];
+  if (typeof row.name !== 'string' || catalogNameProblem(row.name)) return false;
+  if (typeof row.name_key !== 'string' || row.name_key === '') return false;
+  if (!strings(aliases) || aliasesProblem(aliases)) return false;
+  const bodyPartsValid =
+    strings(bodyParts) &&
+    bodyParts.length <= 8 &&
+    new Set(bodyParts).size === bodyParts.length &&
+    bodyParts.every(isBodyPart);
+  if (!bodyPartsValid) return false;
+  if (table === 'equipment') return row.kind == null || isEquipmentKind(String(row.kind));
+  return isExerciseLogType(String(row.log_type));
+}
+
 function checkCollectionRecipe(row: Row, tables: TableRows): void {
   const servingsOk = row.servings == null || inRange(row.servings, 1, 100);
   const variantOk =
@@ -1039,6 +1069,24 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
     if (row.icon != null && !isActivityIcon(String(row.icon))) {
       throw new TransportError('permanent', '23514', 400);
     }
+    // activities_sport_keys_valid (spec 0130, REQ-006).
+    const sportKeys = row.sport_keys ?? [];
+    if (
+      !Array.isArray(sportKeys) ||
+      sportKeys.length > SPORT_TYPES.length ||
+      new Set(sportKeys).size !== sportKeys.length ||
+      !sportKeys.every((key) => isSportKey(key))
+    ) {
+      throw new TransportError('permanent', '23514', 400);
+    }
+  }
+  // equipment_*_valid, exercises_*_valid and the unique name_key per household (spec 0130).
+  if (table === 'equipment' || table === 'exercises') {
+    if (!catalogRowValid(table, row)) throw new TransportError('permanent', '23514', 400);
+    const clash = Object.values(tables[table] ?? {}).some(
+      (other) => other.id !== row.id && other.name_key === row.name_key,
+    );
+    if (clash) throw new TransportError('permanent', '23505', 409);
   }
   // activity_kinds_icon_valid, activity_kinds_household_id_name_key_key (spec 0041).
   if (table === 'activity_kinds') {
@@ -1257,6 +1305,40 @@ export function createFakeServer(): FakeServer {
       }),
       undefined,
     ]);
+  }
+
+  /** households_seed_sport_catalog (spec 0130, REQ-002): Sportarten, Geräte and Übungen. */
+  function seedSportCatalog(householdId: string): void {
+    const catalog = starterSportCatalogRows();
+    const equipmentIds = new Map(
+      catalog.equipment.map((device) => [device.name_key, crypto.randomUUID()]),
+    );
+    transaction(householdId, (tables) => {
+      let next = withRows(
+        tables,
+        'sport_types',
+        catalog.sport_types.map((sport) => ({ id: crypto.randomUUID(), ...sport })),
+      );
+      next = withRows(
+        next,
+        'equipment',
+        catalog.equipment.map((device) => ({
+          id: equipmentIds.get(device.name_key) ?? crypto.randomUUID(),
+          aliases: [],
+          ...device,
+        })),
+      );
+      next = withRows(
+        next,
+        'exercises',
+        catalog.exercises.map(({ equipment_key, ...exercise }) => ({
+          id: crypto.randomUUID(),
+          ...exercise,
+          equipment_id: equipment_key ? (equipmentIds.get(equipment_key) ?? null) : null,
+        })),
+      );
+      return [next, undefined];
+    });
   }
 
   /** `not_authenticated` without a signed-in user. */
@@ -3996,6 +4078,7 @@ export function createFakeServer(): FakeServer {
             ),
             undefined,
           ]);
+          seedSportCatalog(id);
           return id;
         }),
 
@@ -4162,6 +4245,20 @@ export function createFakeServer(): FakeServer {
             updated_at: now(),
           });
           for (const householdId of householdsOf(userId)) notify(householdId);
+        }),
+
+      setSportColor: (householdId, color) =>
+        run(userId, 'set_sport_color', () => {
+          requireUser(userId);
+          if (color !== null && !isSportColor(color)) throw reject('invalid_color');
+          const own = members.find(
+            (member) => member.household_id === householdId && member.profile_id === userId,
+          );
+          if (!own) throw new TransportError('permanent', 'not_member', 403);
+          members = members.map((member) =>
+            member === own ? { ...member, sport_color: color, updated_at: now() } : member,
+          );
+          notify(householdId);
         }),
 
       beginHouseholdDeletion: (householdId) =>

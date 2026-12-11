@@ -314,12 +314,36 @@ export const starterExercises: StarterExercise[] = [
     ],
   ),
   // Mobility and Bouldern/Klettern spread over the Körperteile (Entscheidung 5).
-  ...group(['legs'], [['Hüftbeuger dehnen', Z], ['Taube', Z]]),
-  ...group(['back'], [['Kindhaltung', Z], ['Katze-Kuh', W]]),
+  ...group(
+    ['legs'],
+    [
+      ['Hüftbeuger dehnen', Z],
+      ['Taube', Z],
+    ],
+  ),
+  ...group(
+    ['back'],
+    [
+      ['Kindhaltung', Z],
+      ['Katze-Kuh', W],
+    ],
+  ),
   ...group(['shoulders'], [['Schultermobilisation', W]]),
   ...group(['legs'], [['Faszienrolle Beine', Z, 'Faszienrolle']]),
-  ...group(['back'], [['Faszienrolle Rücken', Z, 'Faszienrolle'], ['Brustwirbelsäule rotieren', W]]),
-  ...group(['full_body'], [['Boulder', V, 'Boulderwand'], ['Route', V, 'Kletterwand']]),
+  ...group(
+    ['back'],
+    [
+      ['Faszienrolle Rücken', Z, 'Faszienrolle'],
+      ['Brustwirbelsäule rotieren', W],
+    ],
+  ),
+  ...group(
+    ['full_body'],
+    [
+      ['Boulder', V, 'Boulderwand'],
+      ['Route', V, 'Kletterwand'],
+    ],
+  ),
   ...group(['arms'], [['Hangboard', Z, 'Hangboard']]),
 ];
 

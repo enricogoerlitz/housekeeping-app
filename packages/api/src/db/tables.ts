@@ -47,6 +47,10 @@ export const ID_TABLES = [
   'item_comments',
   // Spec 0111: Trainingseinheiten, written only through save_workout and delete_workout.
   'workouts',
+  // Spec 0130: the sport catalogue; Sportarten are read only.
+  'sport_types',
+  'equipment',
+  'exercises',
 ] as const;
 
 /**
@@ -143,6 +147,8 @@ export const WRITABLE_COLUMNS = {
     'kind_id',
     'icon',
     'remembered',
+    // Spec 0130, REQ-006: "Sportarten".
+    'sport_keys',
   ],
   activity_kinds: ['name', 'name_key', 'icon'],
   // A series keeps its activity (see PATCH_COLUMNS).
@@ -260,6 +266,10 @@ export const WRITABLE_COLUMNS = {
   shopping_runs: [],
   // Spec 0111: saved and deleted only through save_workout and delete_workout (ADR-0024).
   workouts: [],
+  // Spec 0130: Sportarten are read only (Entscheidung 1); devices and exercises are written directly.
+  sport_types: [],
+  equipment: ['name', 'name_key', 'aliases', 'kind', 'body_parts'],
+  exercises: ['name', 'name_key', 'aliases', 'body_parts', 'log_type', 'equipment_id'],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -349,6 +359,8 @@ export const SET_NULL_CHILDREN: Partial<Record<WritableTable, readonly ChildRefe
   packing_bag_items: [{ table: 'packing_items', column: 'bag_item_id' }],
   // Spec 0041, AC-003: deleting a kind keeps its activities, without a kind.
   activity_kinds: [{ table: 'activities', column: 'kind_id' }],
+  // Spec 0130, AC-017: deleting a device keeps its exercises, without a device.
+  equipment: [{ table: 'exercises', column: 'equipment_id' }],
 };
 
 /**

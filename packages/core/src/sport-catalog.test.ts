@@ -43,7 +43,12 @@ const SUPERMAN = exercise({ id: 'e2', name: 'Superman', logType: 'reps', bodyPar
 const LANDMINE = exercise({ id: 'e3', name: 'Landmine Press', bodyParts: ['shoulders', 'core'] });
 const OWN = exercise({ id: 'e4', name: 'Armkreisen', logType: 'time' });
 const BARBELL = device({ id: 'q1', name: 'Langhantel', kind: 'free_weights' });
-const PRESS = device({ id: 'q2', name: 'Beinpresse 45°', kind: 'machine_legs', bodyParts: ['legs'] });
+const PRESS = device({
+  id: 'q2',
+  name: 'Beinpresse 45°',
+  kind: 'machine_legs',
+  bodyParts: ['legs'],
+});
 const OWN_DEVICE = device({ id: 'q3', name: 'Türreck' });
 
 describe('keys of the catalogue (spec 0130, Entscheidungen 5–7)', () => {
@@ -143,7 +148,14 @@ describe('groups of the lists (AC-008, AC-016)', () => {
 describe('Sportarten from the table (REQ-001, Entscheidung 13)', () => {
   const table: SportType[] = [
     { id: 't2', key: 'running', name: 'Joggen', icon: 'footprints', logForm: 'distance', sort: 2 },
-    { id: 't1', key: 'strength', name: 'Krafttraining', icon: 'dumbbell', logForm: 'exercises', sort: 1 },
+    {
+      id: 't1',
+      key: 'strength',
+      name: 'Krafttraining',
+      icon: 'dumbbell',
+      logForm: 'exercises',
+      sort: 1,
+    },
   ];
 
   it('AC-001: a key shows name and symbol of the household table', () => {

@@ -62,6 +62,10 @@ const TABLE_ORDER = [
   'saved_prompts',
   // Spec 0111.
   'workouts',
+  // Spec 0130: a device before the exercises that point to it.
+  'sport_types',
+  'equipment',
+  'exercises',
   ...Object.keys(COMPOSITE_TABLES),
   'household_members',
 ];
@@ -76,6 +80,8 @@ const RPC_ONLY = new Set([
   'shopping_runs',
   // Spec 0111: save_workout, delete_workout through the offline queue (ADR-0024).
   'workouts',
+  // Spec 0130, Entscheidung 1: Sportarten are seeded by the server and never written by members.
+  'sport_types',
 ]);
 const NEVER_SENT = new Set<string>(NEVER_SENT_COLUMNS);
 

@@ -43,6 +43,7 @@ export type Database = {
           photo_path: string | null;
           place_name: string | null;
           remembered: boolean;
+          sport_keys: string[];
           updated_at: string;
           website_url: string | null;
         };
@@ -64,6 +65,7 @@ export type Database = {
           photo_path?: string | null;
           place_name?: string | null;
           remembered?: boolean;
+          sport_keys?: string[];
           updated_at?: string;
           website_url?: string | null;
         };
@@ -84,6 +86,7 @@ export type Database = {
           photo_path?: string | null;
           place_name?: string | null;
           remembered?: boolean;
+          sport_keys?: string[];
           updated_at?: string;
           website_url?: string | null;
         };
@@ -836,6 +839,106 @@ export type Database = {
         };
         Relationships: [];
       };
+      equipment: {
+        Row: {
+          aliases: string[];
+          body_parts: string[];
+          created_at: string;
+          household_id: string;
+          id: string;
+          kind: string | null;
+          name: string;
+          name_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          kind?: string | null;
+          name: string;
+          name_key: string;
+          updated_at?: string;
+        };
+        Update: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          kind?: string | null;
+          name?: string;
+          name_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'equipment_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      exercises: {
+        Row: {
+          aliases: string[];
+          body_parts: string[];
+          created_at: string;
+          equipment_id: string | null;
+          household_id: string;
+          id: string;
+          log_type: string;
+          name: string;
+          name_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          equipment_id?: string | null;
+          household_id: string;
+          id?: string;
+          log_type: string;
+          name: string;
+          name_key: string;
+          updated_at?: string;
+        };
+        Update: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          equipment_id?: string | null;
+          household_id?: string;
+          id?: string;
+          log_type?: string;
+          name?: string;
+          name_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'exercises_equipment_fkey';
+            columns: ['household_id', 'equipment_id'];
+            isOneToOne: false;
+            referencedRelation: 'equipment';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'exercises_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       feedback: {
         Row: {
           author_id: string | null;
@@ -989,6 +1092,7 @@ export type Database = {
           created_at: string;
           household_id: string;
           profile_id: string;
+          sport_color: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -996,12 +1100,14 @@ export type Database = {
           created_at?: string;
           household_id: string;
           profile_id: string;
+          sport_color?: string | null;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
           household_id?: string;
           profile_id?: string;
+          sport_color?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -2265,6 +2371,51 @@ export type Database = {
           },
         ];
       };
+      sport_types: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          icon: string;
+          id: string;
+          key: string;
+          log_form: string;
+          name: string;
+          sort: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          icon: string;
+          id?: string;
+          key: string;
+          log_form: string;
+          name: string;
+          sort: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          icon?: string;
+          id?: string;
+          key?: string;
+          log_form?: string;
+          name?: string;
+          sort?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sport_types_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       stores: {
         Row: {
           area_order: string[];
@@ -2761,6 +2912,7 @@ export type Database = {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
       };
+      set_sport_color: { Args: { p_color: string; p_household_id: string }; Returns: undefined };
       set_trip_rating: {
         Args: { comment: string; stars: number; trip_id: string };
         Returns: undefined;

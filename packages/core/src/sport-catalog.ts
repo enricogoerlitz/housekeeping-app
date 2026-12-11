@@ -187,9 +187,7 @@ function groupBy<T extends { name: string }>(
   return [...groups, rest]
     .map((group) => ({
       ...group,
-      items: entries
-        .filter((entry) => (keyOf(entry) ?? rest.key) === group.key)
-        .sort(byName),
+      items: entries.filter((entry) => (keyOf(entry) ?? rest.key) === group.key).sort(byName),
     }))
     .filter((group) => group.items.length > 0);
 }

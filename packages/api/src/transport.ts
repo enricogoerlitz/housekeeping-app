@@ -657,6 +657,11 @@ export interface Transport {
     dislikes: readonly string[];
   }): Promise<void>;
   /**
+   * Spec 0130 (REQ-007): the caller's own Personenfarbe in a household, null = Standard;
+   * `not_member`, `invalid_color`.
+   */
+  setSportColor(householdId: string, color: string | null): Promise<void>;
+  /**
    * Spec 0027, 0031 (D-12): the last member starts deleting the household: it is closed to new
    * members, and the names of its photos come back for the app to delete. `not_last_member`.
    */
@@ -822,6 +827,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     removeMember: guard(inner.removeMember.bind(inner)),
     withdrawInvitation: guard(inner.withdrawInvitation.bind(inner)),
     updateProfile: guard(inner.updateProfile.bind(inner)),
+    setSportColor: guard(inner.setSportColor.bind(inner)),
     beginHouseholdDeletion: guard(inner.beginHouseholdDeletion.bind(inner)),
     deleteHousehold: guard(inner.deleteHousehold.bind(inner)),
     acknowledgeNotices: guard(inner.acknowledgeNotices.bind(inner)),
