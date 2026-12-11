@@ -590,6 +590,8 @@ export interface Transport {
    * `trip_not_ratable` before its end or for a draft, `not_there` when she was not on it.
    */
   setTripRating(tripId: string, stars: number | null, comment: string | null): Promise<void>;
+  /** Spec 0146: pins (true) or unpins the prompt for the caller; `prompt_not_found`. */
+  setSavedPromptPin(promptId: string, pinned: boolean): Promise<void>;
   /** A Termin of a series becomes a plan entry (`ops` as for applyChanges) and is rated, in one step. */
   rateOccurrence(
     householdId: string,
@@ -764,6 +766,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     setVisitRating: guard(inner.setVisitRating.bind(inner)),
     setVisitComment: guard(inner.setVisitComment.bind(inner)),
     setTripRating: guard(inner.setTripRating.bind(inner)),
+    setSavedPromptPin: guard(inner.setSavedPromptPin.bind(inner)),
     rateOccurrence: guard(inner.rateOccurrence.bind(inner)),
     removeRecipePhoto: guard(inner.removeRecipePhoto.bind(inner)),
     setRecipeCover: guard(inner.setRecipeCover.bind(inner)),

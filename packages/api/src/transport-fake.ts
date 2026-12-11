@@ -155,6 +155,7 @@ type RpcName =
   | 'set_visit_rating'
   | 'set_visit_comment'
   | 'set_trip_rating'
+  | 'set_saved_prompt_pin'
   | 'rate_occurrence'
   | 'remove_recipe_photo'
   | 'set_recipe_cover'
@@ -2426,8 +2427,13 @@ export function createFakeServer(): FakeServer {
           .filter(
             (row) => since === undefined || compareTimestamps(String(row.updated_at), since) > 0,
           )
-          // RLS of notification_settings: only the caller's own row (spec 0013, AC-013).
-          .filter((row) => table !== 'notification_settings' || row.member_id === userId)
+          // RLS of notification_settings (spec 0013, AC-013) and saved_prompt_pins (spec 0146,
+          // AC-010): only the caller's own rows.
+          .filter(
+            (row) =>
+              (table !== 'notification_settings' && table !== 'saved_prompt_pins') ||
+              row.member_id === userId,
+          )
           .map((row) => {
             const copy = { ...row, updated_at: String(row.updated_at) };
             // The database has no id column for composite keys; the client builds it.
@@ -2654,6 +2660,25 @@ export function createFakeServer(): FakeServer {
           ...row,
           comment: ratingComment(comment),
         }),
+        undefined,
+      ];
+    });
+  }
+
+  /**
+   * set_saved_prompt_pin (spec 0146): a prompt of her household, for her; pinning again keeps the
+   * first time, unpinning a prompt she never pinned does nothing.
+   */
+  function setSavedPromptPin(userId: string, promptId: string, pinned: boolean): void {
+    requireUser(userId);
+    const householdId = locate(userId, 'saved_prompts', promptId);
+    if (!householdId) throw new TransportError('permanent', 'prompt_not_found', 404);
+    const id = compositeId('saved_prompt_pins', { prompt_id: promptId, member_id: userId });
+    transaction(householdId, (before) => {
+      if (!pinned) return [withoutRows(before, 'saved_prompt_pins', [id]), undefined];
+      if (before.saved_prompt_pins?.[id]) return [before, undefined];
+      return [
+        withRow(before, 'saved_prompt_pins', { id, prompt_id: promptId, member_id: userId }),
         undefined,
       ];
     });
@@ -4178,6 +4203,8 @@ export function createFakeServer(): FakeServer {
         run(userId, 'set_visit_comment', () => setVisitComment(userId, entryId, comment)),
       setTripRating: (tripId, stars, comment) =>
         run(userId, 'set_trip_rating', () => setTripRating(userId, tripId, stars, comment)),
+      setSavedPromptPin: (promptId, pinned) =>
+        run(userId, 'set_saved_prompt_pin', () => setSavedPromptPin(userId, promptId, pinned)),
       rateOccurrence: (householdId, ops, entryId, stars, target, comment) =>
         run(userId, 'rate_occurrence', () =>
           snapshotOnFailure(() => {

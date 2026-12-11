@@ -82,21 +82,19 @@ test('AC-001 to AC-011: two visits of "Mario", rated on the overview and in "Bes
     await expect(tid(page, 'restaurant-history-2')).toBeVisible();
     await expect(tid(page, 'restaurant-history-2-stars')).toHaveCount(0);
 
-    // REQ-005: the own stars of a time can be deleted again.
-    await tid(page, 'restaurant-history-1-clear').click();
-    await expect(tid(page, 'restaurant-average')).toHaveText('4,0');
+    // Spec 0146, REQ-001: the own stars of a time are not deleted any more (no ×).
     await expect(tid(page, 'restaurant-history-1-clear')).toHaveCount(0);
 
     // REQ-003: the list shows the average.
     await page.goto('/erleben?ansicht=restaurants');
-    await expect(tid(page, `restaurant-${mario}-stars`)).toHaveText('4,0', SYNC);
+    await expect(tid(page, `restaurant-${mario}-stars`)).toHaveText('3,0', SYNC);
 
     // Offline: to read, not to change.
     await page.goto(`/restaurant/${mario}`);
     await expect(tid(page, 'restaurant-history-0-stars')).toBeVisible(SYNC);
     await goOffline(page);
     await expect(tid(page, 'restaurant-history-0-stars')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator(`[data-testid="restaurant-average"]${ACTIVE}`)).toHaveText('4,0');
+    await expect(page.locator(`[data-testid="restaurant-average"]${ACTIVE}`)).toHaveText('3,0');
     await page.context().setOffline(false);
 
     // AC-011: the entry goes with its stars, "Du 4" stays. Deleting asks first and has no
@@ -109,7 +107,8 @@ test('AC-001 to AC-011: two visits of "Mario", rated on the overview and in "Bes
     await expect(tid(page, `entry-${second}`)).toHaveCount(0);
     await page.goto(`/restaurant/${mario}`);
     await expect(tid(page, 'restaurant-stars')).toHaveAttribute('aria-valuenow', '4', SYNC);
-    await expect(tid(page, 'restaurant-average')).toHaveText('4,0');
+    // Spec 0146: the 2 stars of the open time stay (no ×), so 4 and 2 still give 3,0.
+    await expect(tid(page, 'restaurant-average')).toHaveText('3,0');
     await expect(tid(page, 'restaurant-history-2')).toHaveCount(0);
   } finally {
     await page.context().setOffline(false);

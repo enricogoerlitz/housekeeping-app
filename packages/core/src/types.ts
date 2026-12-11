@@ -630,6 +630,11 @@ export interface SavedPrompt {
   /** Who created it, set by the server; '' when that member left the household. */
   authorId: Id;
   createdAt: string;
+  /**
+   * Spec 0146: when a member pinned it, per member id; undefined without pins. The server sends
+   * only the signed-in member's own pin (RLS).
+   */
+  pins?: Readonly<Record<Id, string>>;
 }
 
 // ---------- Feedback ----------
