@@ -251,13 +251,15 @@ addedWeight, note, sets`. `target*` und `restS` entfallen (unbekannte Skalare bl
 
 ## Risiken
 
-| Risiko                                                     | Gegenmaßnahme                                                                                              | Test                                    |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Migration macht eine Zeile ungültig, Constraint bricht     | erst Daten umschreiben, dann Prüfung ersetzen; im selben Schritt                                           | pgTAP `workouts_trainingsbuch.test.sql` |
-| Fremder Haushalt schreibt eine Notiz in ein Training       | `save_workout` prüft Mitgliedschaft wie bisher, RLS unverändert                                            | pgTAP: fremder Haushalt, abgemeldet     |
-| Ungültige Notiz (zu lang, Steuerzeichen) gelangt in die DB | gleiche Regel in `WorkoutSchema` und `workout_exercises_valid`                                             | Vitest AC-006, pgTAP                    |
-| Ältere Warteschlangen-Einträge mit `running`/`startedAt`   | Gerät liest alten Eintrag: `status` running → aus Inhalt, Startzeit fällt weg (`WorkoutSchema` preprocess) | Vitest `offline queue … running`        |
-| Status auf zwei Geräten unterschiedlich                    | Status folgt dem Inhalt; letzter Stand gewinnt (ADR-0024)                                                  | Vitest AC-001                           |
+| Risiko                                                                                                       | Gegenmaßnahme                                                                                              | Test                                    |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Migration macht eine Zeile ungültig, Constraint bricht                                                       | erst Daten umschreiben, dann Prüfung ersetzen; im selben Schritt                                           | pgTAP `workouts_trainingsbuch.test.sql` |
+| Fremder Haushalt schreibt eine Notiz in ein Training                                                         | `save_workout` prüft Mitgliedschaft wie bisher, RLS unverändert                                            | pgTAP: fremder Haushalt, abgemeldet     |
+| Ungültige Notiz (zu lang, Steuerzeichen) gelangt in die DB                                                   | gleiche Regel in `WorkoutSchema` und `workout_exercises_valid`                                             | Vitest AC-006, pgTAP                    |
+| Ältere Warteschlangen-Einträge mit `running`/`startedAt`                                                     | Gerät liest alten Eintrag: `status` running → aus Inhalt, Startzeit fällt weg (`WorkoutSchema` preprocess) | Vitest `offline queue … running`        |
+| Status auf zwei Geräten unterschiedlich                                                                      | Status folgt dem Inhalt; letzter Stand gewinnt (ADR-0024)                                                  | Vitest AC-001                           |
+| Altzeile mit `note`/`addedWeight` in anderer Form lässt die neue Prüfung scheitern (Security-Check, Hinweis) | Sport ist nicht produktiv; vor dem Release in der Vorschau-DB zählen, ob Zeilen den Constraint verletzen   | Migration lief lokal durch              |
+| Zod erzeugt doch Code, wenn ein Schema vor `zod-config` entsteht (Security-Check, Hinweis)                   | `z.config` ist der erste Import von core, api lädt core zuerst; die CSP blockiert `new Function` ohnehin   | Vitest AC-030                           |
 
 ## Umsetzung
 
