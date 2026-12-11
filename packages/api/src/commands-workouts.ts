@@ -5,6 +5,7 @@
 import {
   isSportKey,
   NO_LINK,
+  planDateProblem,
   sortWorkouts,
   WorkoutSchema,
   type Workout,
@@ -83,6 +84,10 @@ export function saveWorkout(input: WorkoutInput): Workout {
   if (!data.household.memberIds.includes(input.memberId)) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
+  // Spec 0140: a planned training stays planned, on a day up to a year ahead.
+  const problem =
+    existing?.status === 'planned' ? planDateProblem(input.date, getState().today) : undefined;
+  if (problem) throw new Error(problem);
   const workout = WorkoutSchema.parse({
     id: input.id ?? newId(),
     householdId,

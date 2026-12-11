@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { recentSportKeys, sortWorkouts, WorkoutSchema, type Workout } from './workouts';
+import {
+  planDateProblem,
+  recentSportKeys,
+  sortWorkouts,
+  WorkoutSchema,
+  type Workout,
+} from './workouts';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -116,6 +122,49 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
   it('the server sets who changed it last; the document may carry it', () => {
     expect(valid({ updatedBy: uuid(3) })).toBe(true);
     expect(valid({ updatedBy: null })).toBe(true);
+  });
+});
+
+describe('WorkoutSchema: a planned training with Soll (spec 0140, REQ-001)', () => {
+  const planned = { status: 'planned', startedAt: null, durationS: null, date: '2026-12-18' };
+  const exercise = (set: Record<string, unknown>) => [
+    {
+      id: uuid(100),
+      name: 'Bankdrücken',
+      logType: 'weight_reps',
+      sets: [{ id: uuid(1000), ...set }],
+    },
+  ];
+
+  it('AC-001: planned without start and duration, with Soll-Sätze and no Ist', () => {
+    expect(valid({ ...planned, exercises: exercise({ targetReps: 8, targetWeightKg: 75 }) })).toBe(
+      true,
+    );
+    expect(
+      valid({ ...planned, exercises: exercise({ targetDurationS: 60, targetDistanceM: 400 }) }),
+    ).toBe(true);
+  });
+
+  it('AC-002: planned with a start or a duration is refused', () => {
+    expect(valid({ ...planned, startedAt: '2026-12-09T18:00:00.000Z' })).toBe(false);
+    expect(valid({ ...planned, durationS: 3600 })).toBe(false);
+  });
+
+  it('AC-002: Soll values within the limits of the Ist', () => {
+    expect(valid({ ...planned, exercises: exercise({ targetReps: 1000 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetReps: 7.5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: -5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: 1000.5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetDurationS: 86_401 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetDistanceM: 100_001 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: '75' }) })).toBe(false);
+  });
+
+  it('AC-002, AC-003: a plan up to a year ahead; other trainings at most until tomorrow', () => {
+    expect(planDateProblem('2026-12-18', '2026-12-11')).toBeUndefined();
+    expect(planDateProblem('2026-12-01', '2026-12-11')).toBeUndefined();
+    expect(planDateProblem('2027-12-11', '2026-12-11')).toBeUndefined();
+    expect(planDateProblem('2027-12-12', '2026-12-11')).toBe('Höchstens ein Jahr im Voraus');
   });
 });
 

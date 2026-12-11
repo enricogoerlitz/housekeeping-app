@@ -38,6 +38,9 @@ import {
   isBodyPart,
   isEquipmentKind,
   isExerciseLogType,
+  isProgressionRule,
+  PROGRESSION_STEP_MAX,
+  PROGRESSION_STEP_MIN,
   SPORT_TYPES,
   isTikTokUrl,
   isWebUrl,
@@ -874,7 +877,13 @@ function catalogRowValid(table: 'equipment' | 'exercises', row: Row): boolean {
     bodyParts.every(isBodyPart);
   if (!bodyPartsValid) return false;
   if (table === 'equipment') return row.kind == null || isEquipmentKind(String(row.kind));
-  return isExerciseLogType(String(row.log_type));
+  // Spec 0140: exercises_progression_step_valid, exercises_progression_rule_valid.
+  const step = row.progression_step;
+  const stepValid =
+    step == null ||
+    (typeof step === 'number' && step >= PROGRESSION_STEP_MIN && step <= PROGRESSION_STEP_MAX);
+  const ruleValid = row.progression_rule == null || isProgressionRule(String(row.progression_rule));
+  return isExerciseLogType(String(row.log_type)) && stepValid && ruleValid;
 }
 
 function checkCollectionRecipe(row: Row, tables: TableRows): void {
@@ -1901,12 +1910,16 @@ export function createFakeServer(): FakeServer {
     restore: boolean,
   ): WorkoutSaveResult {
     memberOf(userId, householdId);
-    const tomorrow = addDays(new Date(Date.now()).toISOString().slice(0, 10), 1);
+    // Spec 0140: a plan up to the UTC day + 366, else at most tomorrow.
+    const latest = addDays(
+      new Date(Date.now()).toISOString().slice(0, 10),
+      workout.status === 'planned' ? 366 : 1,
+    );
     if (
       !WorkoutSchema.safeParse(workout).success ||
       workout.householdId !== householdId ||
       !isSportKey(workout.sportKey) ||
-      workout.date > tomorrow
+      workout.date > latest
     ) {
       throw reject('invalid_workout');
     }
