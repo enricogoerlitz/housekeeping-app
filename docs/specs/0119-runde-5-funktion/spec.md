@@ -84,7 +84,7 @@ leerem Feld. Offline: offline lesend (das Fenster schließt nur, wie bisher).
 - AC-013: Angenommen ich leere den Entwurf eines bestehenden Kommentars oder ändere nichts · Wenn
   „Fertig“ · Dann bleibt der Kommentar, wie er war, und nichts wird gesendet
 
-**REQ-004 — × an den Sternen lässt sich zurücknehmen (V-05).** × löscht Sterne und Kommentar
+**REQ-004 — × an den Sternen lässt sich zurücknehmen (V-05).** _Abgelöst durch Spec 0146, REQ-001: das × gibt es nicht mehr._ × löscht Sterne und Kommentar
 sofort und zeigt „Bewertung gelöscht“ mit „Rückgängig“; „Rückgängig“ bringt beides in einem Aufruf
 zurück. Gilt für Kalendereintrag (Spec 0098) und Reise (Spec 0099). Offline: offline lesend.
 

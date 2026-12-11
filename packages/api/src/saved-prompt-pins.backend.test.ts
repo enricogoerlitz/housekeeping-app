@@ -126,7 +126,7 @@ describe('pinned prompts (spec 0146)', () => {
     ).rejects.toMatchObject({ kind: 'permanent', code: 'prompt_not_found' });
   });
 
-  it('AC-009: a pin maps to a row keyed prompt_id:member_id with its time, and back', async () => {
+  it('a pin maps to a row keyed prompt_id:member_id with its time, and back', async () => {
     prompts();
     await fx.startEnrico();
     const data = getData();

@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -40,8 +40,8 @@ REQ-004 (AC-014–AC-016). Offline: offline lesend (Ändern braucht Netz, wie bi
   Server auch
 - AC-003: Angenommen meine 5 Sterne an der vergangenen Reise „P0146 Ostsee“ · Wenn ich die Reise
   öffne · Dann steht neben meinen Sternen kein × Und 3 Sterne lassen sich setzen
-- AC-004: Angenommen „Besuche“ eines Rezepts mit meiner Bewertung · Dann steht dort kein × Und die
-  Sterne anderer stehen nur zum Ansehen da
+- AC-004: Angenommen „Besuche“ des Restaurants „P0146 Pizza“ mit meiner Bewertung · Dann steht dort
+  kein × Und meine Sterne zeigen den geänderten Wert
 - AC-005: Angenommen ich bin offline · Dann sind meine Sterne ausgegraut mit dem Offline-Hinweis Und
   es gibt kein ×
 
@@ -84,7 +84,10 @@ vollständig (Lesen aus dem Cache).
 1. **Nur das × fällt weg (REQ-001).** Die Sterne selbst kennen kein „0“ (Tippen, Ziehen und Tastatur
    bleiben bei mindestens ½ Stern); die einzigen Lösch-Wege waren das × an `VisitStars` (Kalendereintrag,
    Termin, „Besuche“) und an der Reise. Der Hinweis „Bewertung gelöscht“ mit „Rückgängig“ entfällt mit
-   ihm. Ersetzt Spec 0119, REQ-004, AC-014–AC-016, und Spec 0120, Nicht-Ziel 2.
+   ihm. Ersetzt Spec 0119, REQ-004, AC-014–AC-016, Spec 0120, Nicht-Ziel 2 und AC-010, und in der
+   Oberfläche das Löschen eigener Sterne aus Spec 0079 (REQ-005 „Besuche“, REQ-007 Kalendereintrag)
+   und Spec 0098, AC-003 (Kommentar geht mit den Sternen): die Regeln bleiben im Server, die App
+   bietet den Weg nicht mehr an.
 2. **Server bleibt, wie er ist (REQ-001).** `set_recipe_rating`, `set_visit_rating`, `set_trip_rating`
    u. a. nehmen weiter `null` (nimmt die eigene Bewertung zurück). Das ist in Ordnung: es betrifft nur
    die eigene Zeile des Aufrufers (RLS und `auth.uid()`), und die App braucht es intern – „Rückgängig“
@@ -132,26 +135,60 @@ Daten.
 
 ## Risiken
 
-| Risiko                                                 | Gegenmaßnahme                                            | Test                               |
-| ------------------------------------------------------ | -------------------------------------------------------- | ---------------------------------- |
-| Fremder Haushalt liest oder setzt Pins                 | RLS über `my_household_ids()`, FK (Haushalt, Prompt)     | pgTAP `saved_prompt_pins` (AC-013) |
-| Abgemeldet                                             | keine Grants an `anon`, Funktion nicht für `anon`        | pgTAP, `schema_lint`               |
-| Nadja setzt oder löscht Enricos Pin, liest ihn         | RLS `member_id = auth.uid()` für select, insert, delete  | pgTAP (AC-010, AC-013)             |
-| Prompt eines fremden Haushalts anpinnen                | Funktion findet ihn unter RLS nicht → `prompt_not_found` | pgTAP (AC-013)                     |
-| Ungültige Eingabe (keine Kennung, `pinned` null)       | `invalid_pinned`, `prompt_not_found`                     | pgTAP (AC-014)                     |
-| Pin bleibt nach Löschen des Prompts liegen             | FK `on delete cascade` mit Löschspur                     | pgTAP, Backend-Test (AC-012)       |
-| Zweig `feat/sport` verliert seine `sync_pull`-Tabellen | Anhängen statt Neuschreiben (Entscheidung 8)             | `sync_pull.test.sql`               |
-| Offline-Schreiben                                      | `commit` wirft offline, Menüpunkte ausgegraut            | Backend-Test, e2e (AC-008)         |
+| Risiko                                                            | Gegenmaßnahme                                                                                     | Test                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Fremder Haushalt liest oder setzt Pins                            | RLS über `my_household_ids()`, FK (Haushalt, Prompt)                                              | pgTAP `saved_prompt_pins` (AC-013) |
+| Abgemeldet                                                        | keine Grants an `anon`, Funktion nicht für `anon`                                                 | pgTAP, `schema_lint`               |
+| Nadja setzt oder löscht Enricos Pin, liest ihn                    | RLS `member_id = auth.uid()` für select, insert, delete                                           | pgTAP (AC-010, AC-013)             |
+| Prompt eines fremden Haushalts anpinnen                           | Funktion findet ihn unter RLS nicht → `prompt_not_found`                                          | pgTAP (AC-013)                     |
+| Ungültige Eingabe (keine Kennung, `pinned` null)                  | `invalid_pinned`, `prompt_not_found`                                                              | pgTAP (AC-014)                     |
+| Pin bleibt nach Löschen des Prompts liegen                        | FK `on delete cascade` mit Löschspur                                                              | pgTAP, Backend-Test (AC-012)       |
+| Zweig `feat/sport` verliert seine `sync_pull`-Tabellen            | Anhängen statt Neuschreiben (Entscheidung 8)                                                      | `sync_pull.test.sql`               |
+| Offline-Schreiben                                                 | `commit` wirft offline, Menüpunkte ausgegraut                                                     | Backend-Test, e2e (AC-008)         |
+| Löschspur zeigt Mitgliedern „Prompt:Mitglied“ eines gelösten Pins | hingenommen (Entscheidung 4): nur Kennungen, nur im eigenen Haushalt, wie `notification_settings` | pgTAP (Entscheidung 4)             |
 
 ## Umsetzung
 
-- [ ] 1. Bewertungen: × aus `VisitStars` und `TripRatings`, e2e mit Clear-Klicks angepasst (AC-001–AC-005)
-- [ ] 2. Migration `saved_prompt_pins`, RLS, Grants, `set_saved_prompt_pin`, `sync_pull`, pgTAP (AC-010, AC-012–AC-014)
-- [ ] 3. core: Reihenfolge mit Pins (AC-009, AC-011)
-- [ ] 4. api: Tabelle, Mapping, Fake, `toggleSavedPromptPin`, Backend-Tests (AC-006, AC-007, AC-012, offline)
-- [ ] 5. UI: ⋯ „Anpinnen“/„Nicht mehr anpinnen“, Pin-Zeichen, Hinweis (AC-006–AC-008)
-- [ ] 6. e2e `rundgang-bewertung-prompts-0146` (eigene Konfiguration, ohne Reset)
-- [ ] 7. Glossar, `docs/architecture/sync.md`, `/security-check`, `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
+- [x] 1. Bewertungen: × aus `VisitStars` und `TripRatings`, e2e mit Clear-Klicks angepasst (AC-001–AC-005)
+- [x] 2. Migration `saved_prompt_pins`, RLS, Grants, `set_saved_prompt_pin`, `sync_pull`, pgTAP (AC-010, AC-012–AC-014)
+- [x] 3. core: Reihenfolge mit Pins (AC-009, AC-011)
+- [x] 4. api: Tabelle, Mapping, Fake, `toggleSavedPromptPin`, Backend-Tests (AC-006, AC-007, AC-012, offline)
+- [x] 5. UI: ⋯ „Anpinnen“/„Nicht mehr anpinnen“, Pin-Zeichen, Hinweis (AC-006–AC-008)
+- [x] 6. e2e `rundgang-bewertung-prompts-0146` (eigene Konfiguration, ohne Reset)
+- [x] 7. Glossar, `docs/architecture/sync.md`, `/security-check`, `spec-auditor`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`
 
 ## Nachweis
+
+**Rot → grün (11.12.):**
+
+- pgTAP `supabase/tests/saved_prompt_pins.test.sql`: erst rot (`relation "public.saved_prompt_pins" does not
+exist`, 0 von 32), nach der Migration 33/33 grün (mit dem Fall zur Löschspur, Entscheidung 4).
+- core `src/saved-prompts.test.ts`: erst 3 rot (AC-009–AC-011), dann 14/14 grün.
+- api `src/saved-prompt-pins.backend.test.ts`: erst 7/7 rot (`toggleSavedPromptPin` fehlte), dann 8/8 grün.
+- e2e `rundgang-bewertung-prompts-0146` (eigene Konfiguration `tmp/0146/pw.config.ts`, Dev-Server 8950, ohne
+  Reset) gegen die alte Oberfläche: 3 rot (× `entry-visit-clear` sichtbar; kein `-more-pin`; kein Pin-Zeichen),
+  AC-012/AC-013 (nur Datenbank) grün; mit der neuen Oberfläche Handy und Desktop 8/8 grün.
+- Angepasste ältere e2e (`besuche-0079`, `kalender-bewerten-0079`, `kommentare-0098`, `runde5-0119`,
+  `vorschau-0120`) am Handy grün; `runde5-0119` AC-017 einmal mit 45,99994 statt 46 px rot (Rundung, ohne
+  Bezug zur Änderung), danach 3/3 grün.
+
+**Checks:** `pnpm format:check`, `pnpm check` (inkl. Seed-Prüfung: die Pins ändern den Seed nicht) und
+`pnpm build:web` grün. `pnpm exec supabase test db`: 3317 Tests, 3 rot nur wegen der Tabellen und Funktionen
+des Sammelzweigs `feat/sport`, die in der gemeinsamen lokalen Datenbank liegen (`sync_pull`, `schema_lint` 13,
+`manage_household` 55 nennen nur Sport-Namen); auf frischer Datenbank prüft es die CI.
+
+**Migration lokal:** `supabase migration up` verweigert, weil die Datenbank Migrationen des Sport-Zweigs kennt,
+die dieser Zweig nicht hat; die Migration lief daher in einer Transaktion per `psql` samt Eintrag in
+`supabase_migrations.schema_migrations`. `sync_pull` enthält danach beide Listen (Sport und `saved_prompt_pins`).
+
+**Angesehen:** Playwright Handy 390×844 und Desktop 1440×900, hell und dunkel (Prompt-Liste mit Pins, ⋯-Menü,
+Kalendereintrag und Reise ohne ×; `tmp/0146/shots/`); iPhone Air im Simulator hell und dunkel: anpinnen über ⋯,
+Hinweis, Liste sortiert um, „Besuche“ ohne × (`tmp/0146/sim/`). Testdaten „P0146“ danach gelöscht.
+
+**Prüfungen:** `/security-check` (Agent `security-auditor`): 0 kritisch/hoch/mittel; niedrig: Löschspur zeigt
+Mitgliedern Kennungen gelöster Pins → hingenommen, Risiken-Zeile und pgTAP-Fall; Hinweis: spätere
+`sync_pull`-Neuschreibungen auf `feat/sport` müssen `saved_prompt_pins` übernehmen (Übergabe-Notiz).
+`spec-auditor`: AC-004 und AC-005 waren dünn belegt → AC-004 auf „Besuche“ eines Restaurants geschärft, AC-005
+prüft jetzt den Offline-Hinweis (`aria-description`); Specs 0119 und 0120 tragen den Vermerk „abgelöst durch
+0146“.

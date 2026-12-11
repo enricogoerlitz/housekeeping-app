@@ -129,6 +129,10 @@ test('AC-001, AC-002, AC-003, AC-005: no × beside the own stars; they still cha
     // AC-005: offline the stars are greyed out, still without ×.
     await setNetwork(page.context(), false);
     await expect(tid(page, 'trip-rating-stars')).toHaveAttribute('aria-disabled', 'true');
+    await expect(tid(page, 'trip-rating-stars')).toHaveAttribute(
+      'aria-description',
+      'Offline – zum Bearbeiten brauchst du Netz',
+    );
     await expect(tid(page, 'trip-rating-clear')).toHaveCount(0);
   } finally {
     await page.context().setOffline(false);

@@ -136,7 +136,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0127](0127-ki-weitere-formulare/spec.md)                   | AI Agent: Reise, Aufgabe, Dauerposten und Artikel als Entwurf          | umgesetzt   |
 | [0128](0128-ki-aendern/spec.md)                             | AI Agent: „Ändern“ vorhandener Einträge im echten Dialog               | umgesetzt   |
 | [0129](0129-uebersicht-tab/spec.md)                         | „Übersicht“ in der Tab-Leiste führt zu heute                           | umgesetzt   |
-| [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | freigegeben |
+| [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -4,7 +4,7 @@
 -- prompt takes its pins along (with tombstones); sync_pull sends only the caller's pins.
 begin;
 \ir _helpers.psql
-select plan(32);
+select plan(33);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -105,6 +105,13 @@ select is(
   (select count(*)::int from public.deleted_records
    where table_name = 'saved_prompt_pins' and record_id = tests.fx('rest') || ':' || tests.fx('enrico')),
   1, 'AC-007: removing leaves a tombstone prompt_id:member_id');
+
+select tests.authenticate_as(tests.fx('nadja'));
+select is(
+  (select count(*)::int from public.deleted_records
+   where table_name = 'saved_prompt_pins' and record_id = tests.fx('rest') || ':' || tests.fx('enrico')),
+  1, 'Entscheidung 4: a co-member sees the tombstone of a removed pin (ids only, accepted)');
+select tests.authenticate_as(tests.fx('enrico'));
 
 -- ---------- AC-012: deleting the prompt takes every pin along ----------
 select is(tests.affected(format('delete from public.saved_prompts where id = %L', tests.fx('sort'))), 1,
