@@ -139,6 +139,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0137](0137-sport-heute-fortschritt/spec.md)                | Sport: Heute mit Duell und Fortschritt                                 | umgesetzt   |
 | [0138](0138-sport-ziele/spec.md)                            | Sport: Ziele                                                           | umgesetzt   |
 | [0139](0139-sport-strecke/spec.md)                          | Sport: Strecke und Laufen                                              | umgesetzt   |
+| [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

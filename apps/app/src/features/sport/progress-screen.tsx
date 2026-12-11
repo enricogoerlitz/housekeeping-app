@@ -56,12 +56,11 @@ import { useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { ProfileButton } from '@/features/shell/profile-button';
-
 import { firstName, useMemberNames } from './sport-labels';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
 import { workoutHref } from './training-start';
 import { TrainingWeeksCard } from './training-weeks-card';
+import { SportHeaderActions } from './sport-header-actions';
 
 /** What each chart says on top (REQ-007). */
 const METRIC_TITLES: Record<ProgressMetric, string> = {
@@ -109,7 +108,7 @@ export function ProgressScreen() {
           title="Fortschritt"
           kicker={isPhone ? undefined : 'Auswertung'}
           above={isPhone ? filter : undefined}
-          right={isPhone ? <ProfileButton href="/sport/einstellungen" /> : filter}
+          right={isPhone ? <SportHeaderActions /> : filter}
           testID="sport-progress-header"
         />
       }

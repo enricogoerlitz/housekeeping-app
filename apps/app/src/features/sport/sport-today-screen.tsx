@@ -20,7 +20,6 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 
-import { ProfileButton } from '@/features/shell/profile-button';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
@@ -40,6 +39,7 @@ import { WorkoutRow } from './workout-row';
 import { useTimerNow } from './timer-context';
 import { TrainingWeeksCard } from './training-weeks-card';
 import { finishHref, useTrainingStart } from './training-start';
+import { SportHeaderActions } from './sport-header-actions';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
 const RECENT_COUNT = 5;
@@ -132,7 +132,7 @@ export function SportTodayScreen() {
           }
           right={
             isPhone ? (
-              <ProfileButton href="/sport/einstellungen" />
+              <SportHeaderActions />
             ) : (
               <Row gap={16}>
                 <SportPersonFilterControl people={people} testID="sport-person-filter" />

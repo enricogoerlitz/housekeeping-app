@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WeightEntry } from './body';
-import { acknowledgedAfter, dueNotices, isNoticeKey, type NoticeInput } from './notices';
+import { acknowledgedAfter, isNoticeKey } from './notices';
 import { notificationTargetHref } from './notifications';
+import { sportNotices, type SportNoticeInput } from './sport/notices';
 import { enrico, nadja, trip } from './test-fixtures';
 
-// Spec 0133, REQ-006 and REQ-007: „Gewicht nachtragen?“ once a month, derived on the device.
+// Spec 0133, REQ-006 and REQ-007: „Gewicht nachtragen?“ once a month, derived on the device; since
+// spec 0141 at the bell in Sport (`sportNotices`).
 
 const weight = (
   date: string,
@@ -18,26 +20,19 @@ const weight = (
   weightKg,
 });
 
-function input(partial: Partial<NoticeInput>): NoticeInput {
+function input(partial: Partial<SportNoticeInput>): SportNoticeInput {
   return {
     me: enrico.id,
     today: '2027-01-02',
-    now: '08:00',
-    entries: [],
-    chores: [],
-    book: { recipesById: {}, collectionRecipes: [] },
-    slots: [],
-    restaurantsById: {},
-    activitiesById: {},
-    away: { members: [enrico, nadja], trips: [] },
+    trips: [],
     acknowledged: [],
     weight: { entries: [weight('2026-12-05')], reminder: true },
     ...partial,
   };
 }
 
-const weightNotices = (partial: Partial<NoticeInput>) =>
-  dueNotices(input(partial)).filter((notice) => notice.kind === 'weight');
+const weightNotices = (partial: Partial<SportNoticeInput>) =>
+  sportNotices(input(partial)).filter((notice) => notice.kind === 'weight');
 
 describe('Gewicht nachtragen? (REQ-006)', () => {
   it('AC-021: in a month without an own entry the bell asks, naming the last one', () => {
@@ -107,10 +102,7 @@ describe('Gewicht nachtragen? (REQ-006)', () => {
   });
 
   it('on a trip the bell stays quiet as for everything else', () => {
-    const away = {
-      members: [enrico, nadja],
-      trips: [trip('t1', [enrico.id], '2027-01-01', '2027-01-05')],
-    };
-    expect(weightNotices({ away })).toEqual([]);
+    const trips = [trip('t1', [enrico.id], '2027-01-01', '2027-01-05')];
+    expect(weightNotices({ trips })).toEqual([]);
   });
 });

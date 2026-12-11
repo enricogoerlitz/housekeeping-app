@@ -59,7 +59,9 @@ export type NotificationTarget =
   /** The trip window over "Reisen" (spec 0059, REQ-005). */
   | { screen: 'trip'; tripId: Id }
   /** „Gewicht eintragen“ over the page; its page is „Körper“ in Sport (spec 0133, REQ-006). */
-  | { screen: 'weight' };
+  | { screen: 'weight' }
+  /** The page „Ziele“ in Sport (spec 0141, REQ-004, REQ-005). */
+  | { screen: 'goals' };
 
 /** The address of the target's screen (spec 0051, AC-017). */
 export function notificationTargetHref(target: NotificationTarget): string {
@@ -74,5 +76,7 @@ export function notificationTargetHref(target: NotificationTarget): string {
       return `/reisen?reise=${target.tripId}`;
     case 'weight':
       return '/sport/koerper';
+    case 'goals':
+      return '/sport/ziele';
   }
 }

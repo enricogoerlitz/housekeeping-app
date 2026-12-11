@@ -1,7 +1,9 @@
 import type { Origin } from '@housekeeping/core';
 import { Sidebar, type NavItem, type SidebarGroup } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
+import { View } from 'react-native';
 
+import { SportNoticeBell } from '@/features/notices/notice-bell';
 import { ProfileEntry } from '@/features/shell/app-sidebar';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
@@ -142,10 +144,16 @@ export function SportSidebar(props: ExperienceSidebarProps) {
           {/* Spec 0132, REQ-002; spec 0131, REQ-010: the ways back, above the person. */}
           <TrainingBar />
           <TimerBar />
-          <ProfileEntry
-            active={props.activeRoute === 'einstellungen'}
-            href="/sport/einstellungen"
-          />
+          {/* Spec 0141, REQ-001: the bell beside the person, as in Zuhause's sidebar. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <ProfileEntry
+                active={props.activeRoute === 'einstellungen'}
+                href="/sport/einstellungen"
+              />
+            </View>
+            <SportNoticeBell />
+          </View>
         </>
       }
     />

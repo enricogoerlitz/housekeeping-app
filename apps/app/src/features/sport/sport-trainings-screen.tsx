@@ -12,8 +12,6 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 
-import { ProfileButton } from '@/features/shell/profile-button';
-
 import { useMemberNames } from './sport-labels';
 import {
   PersonEmpty,
@@ -23,6 +21,7 @@ import {
 } from './sport-person-filter';
 import { WorkoutRow } from './workout-row';
 import { useTrainingStart } from './training-start';
+import { SportHeaderActions } from './sport-header-actions';
 
 /**
  * „Trainings“ (spec 0111, REQ-004): every training of the household, newest first, under month
@@ -49,7 +48,7 @@ export function SportTrainingsScreen() {
           }
           right={
             isPhone ? (
-              <ProfileButton href="/sport/einstellungen" />
+              <SportHeaderActions />
             ) : (
               <Row gap={16}>
                 <SportPersonFilterControl people={people} testID="sport-person-filter" />

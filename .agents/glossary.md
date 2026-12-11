@@ -1155,13 +1155,16 @@ Was für die angemeldete Person gerade ansteht, an der Glocke oben gezählt (rot
 ab 10 „9+“) und im Fenster „Mitteilungen“ gelistet (Spec 0051): fällige Erinnerungen an Einträgen,
 Aufgaben mit Uhrzeit ab der Uhrzeit für wer dran ist, heutiger Vorlauf, „Du kochst“ heute,
 Aktivitäten ab 19 Uhr am Vortag, die [Vorwarnung](#vorwarnung) an Aufgaben und am Vorabend einer
-Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059) und einmal im Monat „Gewicht
-nachtragen?“ (Spec 0133). Entsteht auf dem Gerät aus dem lokalen Speicher; während einer eigenen Reise
-gibt es keine. Ein Tipp öffnet den Eintrag, die Aufgabe, die Reise oder das Fenster „Gewicht
-eintragen“.
+Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059). Sport hat eine eigene Glocke
+(Spec 0141) mit den Sport-Mitteilungen: einmal im Monat „Gewicht nachtragen?“ (Spec 0133), ein
+eigenes oder gemeinsames [Ziel](#ziel-sport) „Erreicht am 12.2.“ (7 Tage lang) und „Läuft bald ab“ (die
+letzten 7 Tage eines Ziels ab 28 Tagen Dauer); jeder Bereich zeigt nur seine. Entsteht auf dem Gerät
+aus dem lokalen Speicher; während einer eigenen Reise gibt es keine. Ein Tipp öffnet den Eintrag, die
+Aufgabe, die Reise, das Fenster „Gewicht eintragen“ oder die Seite „Ziele“.
 
-- **Im Code:** `Notice`, `dueNotices` (core `notices.ts`), Arten `NoticeKind`; Glocke `NoticeBell`
-  (`features/notices`), Zähler `WithBadge`
+- **Im Code:** `Notice`, `dueNotices` (Zuhause, core `notices.ts`), `sportNotices` (Sport, core
+  `sport/notices.ts`), Arten `NoticeKind` (`goalReached`, `goalEnding` in Sport); Glocke
+  `NoticeBell` und `SportNoticeBell` (`features/notices`), Zähler `WithBadge`
 - **Nicht verwenden:** Benachrichtigung, Push, Notification (in der Oberfläche)
 
 ### Vorwarnung
