@@ -154,6 +154,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 | [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
 | [0147](0147-herkunft-in-der-liste/spec.md)                  | Herkunft unter dem Posten auch in der Liste                            | umgesetzt   |
+| [0153](0153-packliste-viertel/spec.md)                      | „je Tag“ in Viertel-Schritten, hart aufgerundet                        | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
