@@ -131,3 +131,5 @@ export * from './saved-prompts';
 export * from './sport-types';
 export * from './workouts';
 export * from './workout-labels';
+export * from './sport/interval-timer';
+export * from './sport/timer-templates';

@@ -1650,6 +1650,38 @@ Spec 0111 nur im Schema.
 - **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?}`)
 - **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer)
 
+### Pausen-Timer
+
+Der Countdown für die Pause zwischen zwei Sätzen in Sport: „1:00“, „1:30“, „2:00“ oder „3:00“ mit einem
+Tipp auf „Heute“, im Vollbild mit „−15 s“, „+15 s“ und „Überspringen“, am Ende „Pause vorbei“. Vorerst
+eigenständig, ohne Bezug zu einem Training (Spec 0131).
+
+- **Im Code:** `TimerRun` mit `mode: 'rest'`, `startRestTimer`, `REST_PRESETS_S`
+  (`packages/core/src/sport/interval-timer.ts`)
+- **Nicht verwenden:** Wecker, Alarm, Stoppuhr; Timer im Kochmodus (das ist der Schritt-Timer)
+
+### Zirkel-Timer
+
+Der Timer für ein Zirkeltraining nach Zeit: **Vorlauf** (Countdown vor dem Start, Standard 10 s), dann
+je **Runde** die **Stationen** im Wechsel aus **Arbeit** und **Pause**, nach der letzten Station einer
+Runde die **Rundenpause**; am Ende „Geschafft“ mit Gesamtzeit. Stationen haben optional Namen
+(„Plank“). Sein Stand wird aus Startzeit, Pausen und Uhr berechnet und liegt nur auf dem Gerät
+(Spec 0131).
+
+- **Im Code:** `TimerRun` mit `mode: 'circuit'`, `CircuitConfig` (`rounds`, `stations`, `workS`,
+  `restS`, `roundRestS`, `countdownS`, `stationNames`), `circuitPhases`, `timerState`
+- **Nicht verwenden:** Intervall-Timer (in der Oberfläche), HIIT-Timer, Satz (für eine Station),
+  Übung (für eine Station; die gehört zum Training)
+
+### Timer-Vorlage
+
+Gemerkte Einstellungen eines Zirkel-Timers auf diesem Gerät, z. B. „Tabata“ (8 × 20/10). Jeder Start
+merkt seine Einstellungen; zuletzt benutzte zuerst, höchstens 12. Keine Tabelle, kein Sync: sie liegt
+in den Geräte-Einstellungen (Spec 0131).
+
+- **Im Code:** `TimerTemplate`, `rememberTemplate`, `LocalSettings.timerTemplates`
+- **Nicht verwenden:** Vorlage allein außerhalb des Zirkel-Timers (das Wort ist für Wochen reserviert), Preset
+
 ### Offline-Warteschlange
 
 Die auf dem Gerät gespeicherte, geordnete Reihe von Aktionen, die auch ohne Netz gehen: abhaken,

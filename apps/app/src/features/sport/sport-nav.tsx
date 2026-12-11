@@ -4,6 +4,8 @@ import { Sidebar, type NavItem } from '@housekeeping/ui';
 import { ProfileEntry } from '@/features/shell/app-sidebar';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
+import { TimerBar } from './timer-bar';
+
 // Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · ⊕ ·
 // Trainings“, ⊕ opens „Training eintragen“, the avatar sits in the header. Tablets and desktops:
 // the sidebar „Kuschel-Nest · Sport“ with „Heute“ and „Trainings“ and the person with
@@ -29,6 +31,8 @@ export const SPORT_SCREENS = [
   { name: 'trainings', title: 'Trainings' },
   // Not in the bar: the personal settings behind the avatar, and unknown addresses below /sport.
   { name: 'einstellungen', title: 'Einstellungen' },
+  // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
+  { name: 'timer', title: 'Timer' },
   { name: '[...unbekannt]', title: 'Nicht gefunden' },
 ] as const;
 
@@ -46,7 +50,14 @@ export function SportSidebar(props: ExperienceSidebarProps) {
       brandIcon="dumbbell"
       brandLabel="Kuschel-Nest Sport"
       footer={
-        <ProfileEntry active={props.activeRoute === 'einstellungen'} href="/sport/einstellungen" />
+        <>
+          {/* Spec 0131, REQ-010: the way back to a running timer, above the person. */}
+          <TimerBar />
+          <ProfileEntry
+            active={props.activeRoute === 'einstellungen'}
+            href="/sport/einstellungen"
+          />
+        </>
       }
     />
   );

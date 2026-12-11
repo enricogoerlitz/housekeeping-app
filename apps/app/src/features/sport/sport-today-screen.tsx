@@ -16,6 +16,7 @@ import {
 import { ProfileButton } from '@/features/shell/profile-button';
 
 import { sportIcon, useMemberNames } from './sport-labels';
+import { TimerSection } from './timer-section';
 import { WorkoutRow } from './workout-row';
 import { useWorkoutSheet } from './workout-sheet';
 
@@ -25,7 +26,7 @@ const RECENT_COUNT = 5;
 /**
  * Sport's „Heute“ (spec 0110, REQ-006; spec 0111, REQ-002, REQ-004): the date under the title,
  * quick starts with the three sports used last, „Zuletzt“ with the household's five newest
- * trainings. Phones: the avatar in the header, ⊕ in the tab bar. Wider screens: „Training
+ * trainings; spec 0131, REQ-011: „Timer“ below the quick starts. Phones: the avatar in the header, ⊕ in the tab bar. Wider screens: „Training
  * eintragen“ top right.
  */
 export function SportTodayScreen() {
@@ -74,6 +75,7 @@ export function SportTodayScreen() {
             );
           })}
         </Row>
+        <TimerSection />
         {recent.length === 0 ? (
           <EmptyState
             icon="dumbbell"

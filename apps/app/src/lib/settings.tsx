@@ -3,9 +3,13 @@ import {
   parseFoldedGroups,
   parseListSorts,
   parseListViews,
+  parseTimerRun,
+  parseTimerTemplates,
   type FoldedGroups,
   type ListSorts,
   type ListViews,
+  type TimerRun,
+  type TimerTemplate,
 } from '@housekeeping/core';
 import { DEFAULT_THEME_ID, isThemeId, type ColorMode, type ThemeId } from '@housekeeping/ui';
 import {
@@ -42,6 +46,12 @@ export interface LocalSettings {
   foldedGroups: FoldedGroups;
   /** The entry beside the agent's chat, in px; undefined: the usual width (spec 0075, REQ-016). */
   agentPanelWidth?: number;
+  /** Sport's Zirkel-Timer templates, the one started last first (spec 0131, REQ-005). */
+  timerTemplates: TimerTemplate[];
+  /** Sport's running timer, read back after a reload (spec 0131, REQ-006). */
+  timerRun?: TimerRun;
+  /** „Ton trotz Stummschalter“ (spec 0131, REQ-009): the iPhone's audio session `playback`. */
+  timerSoundWhenMuted: boolean;
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -55,7 +65,11 @@ const defaults: LocalSettings = {
   listViews: {},
   selectionMode: false,
   foldedGroups: {},
+  timerTemplates: parseTimerTemplates(undefined),
+  timerSoundWhenMuted: false,
 };
+
+const withTimerRun = (run: TimerRun | undefined) => (run ? { timerRun: run } : {});
 
 /**
  * Stored values are untrusted: anything unknown falls back to the default, anything retired (the
@@ -85,6 +99,9 @@ function parseSettings(raw: string | null): LocalSettings {
       ...(typeof record.agentPanelWidth === 'number' && Number.isFinite(record.agentPanelWidth)
         ? { agentPanelWidth: record.agentPanelWidth }
         : {}),
+      timerTemplates: parseTimerTemplates(record.timerTemplates),
+      timerSoundWhenMuted: record.timerSoundWhenMuted === true,
+      ...withTimerRun(parseTimerRun(record.timerRun)),
     };
   } catch {
     return defaults;
