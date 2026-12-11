@@ -7,6 +7,7 @@ import {
   chartGoalText,
   checkGoalDraft,
   checkGoalTarget,
+  distanceHint,
   exerciseGoalChoices,
   formatGoalValue,
   goalClosedText,
@@ -439,6 +440,14 @@ describe('Menge (REQ-008)', () => {
     expect(goalProgressText(g, goalProgress(g, workouts, TODAY), TODAY)).toBe(
       '0 von 100 km · noch 22 Tage',
     );
+    expect(distanceHint(g, workouts, 'active')).toBe('Noch keine Strecke erfasst');
+    expect(distanceHint(g, workouts, 'upcoming')).toBeUndefined();
+    expect(
+      distanceHint(g, [training('2026-12-07', { exercises: [treadmill(1000)] })], 'active'),
+    ).toBeUndefined();
+    expect(
+      distanceHint(goal({ kind: 'amount', metric: 'hours', period: 'month' }), workouts, 'active'),
+    ).toBeUndefined();
   });
 });
 

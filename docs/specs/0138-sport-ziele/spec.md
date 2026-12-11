@@ -53,8 +53,9 @@ Person zählt, gleich welche Sportart. Offline: offline lesend (Speichern brauch
   Woche“ und „Speichern“ · Dann steht „3 × pro Woche“ unter „Aktiv“ mit seinem Punkt Und Nadja sieht
   es nach dem Abgleich
 - AC-002: Angenommen das Blatt mit „Häufigkeit“ · Wenn die Anzahl „0“, „15“ (pro Woche), „61“ (pro
-  Monat), „2,5“ oder leer ist · Dann steht unter dem Feld, was erlaubt ist („Zwischen 1 und 14“) Und
-  „Speichern“ ist aus Und der Server lehnt solche Werte ab (Unit, pgTAP)
+  Monat), „2,5“ oder leer ist · Dann steht unter dem Feld, was erlaubt ist („Zwischen 1 und 14“, „Ohne
+  Nachkommastelle“; leer: Hinweis an „Speichern“) Und „Speichern“ ist aus Und der Server lehnt
+  solche Werte ab (Unit, pgTAP)
 
 **REQ-002 — Menge.** „Menge“ ist eine Zahl „km“ oder „Stunden“ je „Woche“, „Monat“, „Quartal“ oder
 „Jahr“, mit demselben Zeitraum wie REQ-001. Stunden zählen die Dauer der Trainings, km die Strecke
@@ -306,14 +307,15 @@ null (member_id)`, wie Trainings und Körperdaten. Ihre Ziele gelten als abgesch
   ehemaligen Mitgliedern), `shared boolean not null default false`, `kind` (`frequency` · `amount` ·
   `performance`), `period` (`week` · `month` · `quarter` · `year`, null bei Leistung), `metric`
   (`km` · `hours` bei Menge, `weight` · `reps` · `time` bei Leistung, sonst null), `exercise_id`,
-  `exercise_name` (nur Leistung), `target numeric(7,1) not null`, `starts_on date not null`,
-  `ends_on date` (Pflicht bei Leistung), `archived_on date`, Zeitstempel.
+  `exercise_name` (nur Leistung), `target numeric(7,2) not null` mit Prüfung auf eine
+  Nachkommastelle (sonst würde „1,25“ still gerundet), `starts_on date not null`, `ends_on date`
+  (Pflicht bei Leistung), `archived_on date`, Zeitstempel.
 - Checks je Art (Entscheidung 4), `ends_on >= starts_on`, Daten 2000–2100, gemeinsam ⇒ ohne Person
   und nicht Leistung, Name 1–60 Zeichen ohne Steuerzeichen. RLS mit vier Policies (Lesen: Haushalt;
   Anlegen und Ändern: eigenes oder gemeinsames; Löschen: eigenes, gemeinsames oder ehemaliges),
   Grants nur `authenticated` (Update ohne `member_id`, `shared`, `kind`, `household_id`),
-  `attach_sync_triggers`, Index `(household_id, updated_at)`, `sync_pull`, `apply_changes`.
-  Cache-Version + 1.
+  `attach_sync_triggers`, Indizes `(household_id, updated_at)` und `(household_id, member_id)` (Fremdschlüssel zur
+  Person), `sync_pull`, `apply_changes`. Cache-Version 36 (35 belegt Spec 0135).
 - Personenbezug: Ziele sind für den Haushalt sichtbar (Konzept: alle sehen alles), gehen mit dem
   Haushalt, bleiben beim Austritt ohne Person. Kein KI-Zugriff.
 

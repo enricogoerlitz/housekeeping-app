@@ -5,7 +5,7 @@
 -- goal, moving a goal to another person, household or to "Gemeinsam".
 begin;
 \ir _helpers.psql
-select plan(84);
+select plan(85);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -148,6 +148,8 @@ select throws_ok(tests.g_sql(jsonb_build_object('kind', 'amount', 'period', 'qua
     'target', 2001)), '23514', null, 'AC-005: 2 001 Stunden is refused');
 select lives_ok(tests.g_sql(jsonb_build_object('kind', 'amount', 'period', 'quarter', 'metric', 'hours',
     'target', 0.5)), 'AC-005: half an hour is allowed');
+select throws_ok(tests.g_sql(jsonb_build_object('kind', 'amount', 'period', 'month', 'metric', 'km',
+    'target', 1.25)), '23514', null, 'AC-005: 1,25 km is refused, not rounded');
 select throws_ok(tests.g_sql(jsonb_build_object('kind', 'amount', 'period', 'month', 'metric', 'weight',
     'target', 100)), '23514', null, 'Entscheidung 4: Menge only in km or hours');
 select throws_ok(tests.g_sql(jsonb_build_object('kind', 'amount', 'period', null, 'metric', 'km', 'target', 100)),

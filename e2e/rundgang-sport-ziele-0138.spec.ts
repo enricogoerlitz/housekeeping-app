@@ -106,7 +106,10 @@ test('AC-033, AC-019, AC-034, AC-035: empty, and the way to „Ziele“', async 
     // AC-035
     await tid(page, 'sport-today-goals-all').click();
     await expect(tid(page, 'sport-goals')).toBeVisible();
-    await expect(page.getByText('Heute', { exact: true }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Zurück: Heute' }).click();
+    await expect(tid(page, 'sport-today')).toBeVisible();
+    await tid(page, 'sport-today-goals-all').click();
+    await expect(tid(page, 'sport-goals')).toBeVisible();
   } else {
     // AC-034
     await tid(page, 'sport-nav-ziele').click();
@@ -174,12 +177,16 @@ test('AC-014, AC-001: Nadja sees Enrico’s goal and may not change it', async (
   const goal = card(page, '4 × pro Woche');
   await expect(goal).toContainText('Enrico');
   await goal.click();
-  await expect(tid(page, 'goal-read-only')).toHaveText('Nur Enrico (Test) kann dieses Ziel ändern.');
+  await expect(tid(page, 'goal-read-only')).toHaveText(
+    'Nur Enrico (Test) kann dieses Ziel ändern.',
+  );
   await expect(tid(page, 'goal-save')).toHaveCount(0);
   await expect(tid(page, 'goal-delete')).toHaveCount(0);
 });
 
-test('AC-004, AC-010, AC-030: a gemeinsames Mengenziel with a part per person', async ({ page }) => {
+test('AC-004, AC-010, AC-030: a gemeinsames Mengenziel with a part per person', async ({
+  page,
+}) => {
   await signIn(page);
   await openGoals(page);
   await addButton(page).click();
@@ -241,5 +248,6 @@ test('AC-015: offline the goals stay readable, changing is off', async ({ page, 
   await card(page, '4 × pro Woche').click();
   await expect(tid(page, 'goal-save')).toBeDisabled();
   await expect(tid(page, 'goal-delete')).toBeDisabled();
+  await expect(tid(page, 'goal-archive')).toBeDisabled();
   await setNetwork(context, true);
 });

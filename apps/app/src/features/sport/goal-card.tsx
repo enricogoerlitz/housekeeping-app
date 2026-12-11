@@ -1,11 +1,11 @@
 import { useSportColors, useToday, useWorkouts } from '@housekeeping/api';
 import {
+  distanceHint,
   FORMER_MEMBER,
   goalClosedText,
   goalProgressText,
   goalStreakText,
   goalTitle,
-  hasDistance,
   isFormerGoal,
   projectionText,
   trendText,
@@ -13,9 +13,6 @@ import {
 } from '@housekeeping/core';
 import { GoalBar, Icon, PersonDot, Row, Stack, Surface, Text } from '@housekeeping/ui';
 import { Pressable, View } from 'react-native';
-
-/** Said under a km goal while no training of the household has a distance (AC-026). */
-const NO_DISTANCE_TEXT = 'Noch keine Strecke erfasst';
 
 /** Whose goal: the person, „Gemeinsam“, or „Ehemaliges Mitglied“ (REQ-004, REQ-014). */
 function goalOwnerText(shown: ShownGoal, names: Record<string, string>): string {
@@ -52,9 +49,7 @@ export function GoalCard(props: {
       : undefined,
     state === 'active' ? projectionText(goal, progress) : undefined,
     state === 'active' ? trendText(goal, progress) : undefined,
-    goal.metric === 'km' && state !== 'upcoming' && !hasDistance(workouts)
-      ? NO_DISTANCE_TEXT
-      : undefined,
+    distanceHint(goal, workouts, state),
   ].filter((line): line is string => line !== undefined);
   const owner = goalOwnerText(props.shown, props.names);
   const ordered = (memberId: string | null) =>

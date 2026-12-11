@@ -29,7 +29,8 @@ create table public.sport_goals (
   exercise_name text constraint sport_goals_exercise_name_valid
     check (char_length(exercise_name) between 1 and 60 and btrim(exercise_name) <> ''
            and exercise_name !~ '[[:cntrl:]]'),
-  target numeric(7,1) not null,
+  -- Two places stored so „1,25“ is refused (AC-005) instead of silently rounded to one.
+  target numeric(7,2) not null constraint sport_goals_target_one_decimal check (target = round(target, 1)),
   starts_on date not null constraint sport_goals_starts_on_valid check (starts_on between '2000-01-01' and '2100-12-31'),
   ends_on date constraint sport_goals_ends_on_valid check (ends_on between '2000-01-01' and '2100-12-31'),
   archived_on date constraint sport_goals_archived_on_valid check (archived_on between '2000-01-01' and '2100-12-31'),

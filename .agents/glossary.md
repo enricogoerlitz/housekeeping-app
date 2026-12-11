@@ -1958,7 +1958,7 @@ abgelaufen oder archiviert; erreichte stehen noch 7 Tage auf „Heute“ (Spec 0
 ### Häufigkeitsziel
 
 Ein [Ziel](#ziel-sport) für die Zahl fertiger Trainings je Kalenderwoche oder -monat, z. B. „3 × pro
-Woche“; zeigt Punkte je Training und ab 2 erfüllten Zeiträumen in Folge die Serie („4 Wochen in
+Woche“; zeigt einen Balken mit den Trainings im Zeitraum und ab 2 erfüllten Zeiträumen in Folge die Serie („4 Wochen in
 Folge“, Spec 0138).
 
 - **Im Code:** `kind = 'frequency'`, `goalStreakText`

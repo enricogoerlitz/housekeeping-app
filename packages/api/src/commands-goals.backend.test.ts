@@ -2,6 +2,7 @@
 // every member; „Rückgängig“ for deleting and archiving; former members' goals are only deleted.
 import { describe, expect, it } from 'vitest';
 
+import { onWriteRejected, WRITE_REJECTED_MESSAGE } from './backend';
 import { H, withBackend } from './backend-test-helpers';
 import {
   archiveSportGoal,
@@ -12,6 +13,7 @@ import {
 } from './commands-goals';
 import { ENRICO, NADJA } from './seed/demo';
 import { getData, getState, OfflineError } from './store';
+import { TransportError } from './transport';
 
 const fx = withBackend();
 
@@ -331,5 +333,24 @@ describe('former members (REQ-014)', () => {
         },
       ]),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('a refused write (Risiken)', () => {
+  it('the server refuses a new goal: it springs back in the cache with the message', async () => {
+    const rejected: string[] = [];
+    const stop = onWriteRejected((message) => rejected.push(message));
+    try {
+      await fx.startEnrico();
+      fx.server.failNext('apply_changes', new TransportError('permanent', '23514', 400));
+      const id = createSportGoal({ ...weekly, startsOn: '2026-12-07' });
+      expect(goals().map((goal) => goal.id)).toEqual([id]);
+      await fx.settle();
+      expect(goals()).toEqual([]);
+      expect(rejected).toEqual([WRITE_REJECTED_MESSAGE]);
+      expect(fx.server.rows(H, 'sport_goals')).toEqual([]);
+    } finally {
+      stop();
+    }
   });
 });

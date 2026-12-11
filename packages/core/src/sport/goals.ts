@@ -340,6 +340,19 @@ export function hasDistance(workouts: readonly Workout[]): boolean {
   return workouts.some((workout) => workout.status === 'done' && workoutDistanceM(workout) > 0);
 }
 
+/**
+ * AC-026 (Entscheidung 6): a started km goal says „Noch keine Strecke erfasst“ while no finished
+ * training of the household has a distance.
+ */
+export function distanceHint(
+  goal: SportGoal,
+  workouts: readonly Workout[],
+  state: GoalState,
+): string | undefined {
+  if (goal.metric !== 'km' || state === 'upcoming' || hasDistance(workouts)) return undefined;
+  return 'Noch keine Strecke erfasst';
+}
+
 /** The finished trainings a goal counts: the person's, or everyone's when shared (AC-022). */
 function counted(goal: SportGoal, workout: Workout): boolean {
   return workout.status === 'done' && (goal.shared || workout.memberId === goal.memberId);
