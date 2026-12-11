@@ -10,7 +10,6 @@ import {
   capturePartsRest,
   capturePlaceholder,
   captureReadingText,
-  captureWaitingText,
   matchCaptureExercise,
   mergeAiReading,
   parseCaptureLine,
@@ -217,11 +216,7 @@ describe('captureLines', () => {
 });
 
 describe('texts', () => {
-  it('AC-021, AC-023: what waits for the AI and what it reads', () => {
-    expect(captureWaitingText(1, 0)).toBe('1 Zeile liest die KI, sobald wieder Netz da ist.');
-    expect(captureWaitingText(1, 2)).toBe(
-      '1 Zeile und 2 Bilder liest die KI, sobald wieder Netz da ist.',
-    );
+  it('AC-023: what the AI reads', () => {
     expect(captureReadingText(1, 2)).toBe('KI liest 1 Zeile und 2 Bilder …');
     expect(captureReadingText(0, 1)).toBe('KI liest 1 Bild …');
   });

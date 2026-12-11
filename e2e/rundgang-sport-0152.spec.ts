@@ -57,18 +57,16 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
     const kalender = await tid(page, 'tab-kalender').boundingBox();
     const fortschritt = await tid(page, 'tab-fortschritt').boundingBox();
     expect(kalender && fortschritt && kalender.x < fortschritt.x).toBe(true);
-    // AC-020: „Zu Zuhause“ in the head.
-    await expect(tid(page, 'experience-switch').first()).toHaveAttribute(
-      'aria-label',
-      'Zu Zuhause',
-    );
+    // AC-020 (spec 0157): no „Zu Zuhause“ in the head any more, only in the settings.
+    await expect(tid(page, 'experience-switch')).toHaveCount(0);
   } else {
     // AC-001: five entries, no „Auswertung“.
     for (const key of ['index', 'trainings', 'kalender', 'fortschritt', 'uebungen']) {
       await expect(tid(page, `nav-${key}`)).toBeVisible();
     }
     await expect(page.getByText('Auswertung', { exact: true })).toHaveCount(0);
-    await expect(tid(page, 'experience-switch')).toHaveAttribute('aria-label', 'Zu Zuhause');
+    // Spec 0157: no switch beside the name in the sidebar.
+    await expect(tid(page, 'experience-switch')).toHaveCount(0);
     // AC-004: „Übungen“ marked while it is open.
     await tid(page, 'nav-uebungen').click();
     await expect(tid(page, 'sport-exercises')).toBeVisible();

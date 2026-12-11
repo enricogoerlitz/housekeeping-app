@@ -67,6 +67,8 @@ ist einzeilig, mit Tastatur wächst sie höchstens auf 3 Zeilen, ohne auf 5; das
 bleibt über der Mitschrift erreichbar. Ein Toast steht auf jeder Sport-Seite über der Timer-Leiste.
 Offline: offline vollständig.
 
+> Ersetzt durch 0157 (REQ-004: die Mitschrift unten entfällt, damit auch ihre Höhe.)
+
 - AC-007: Angenommen das iPhone · Wenn ich ein Training öffne · Dann gibt es keine Tab-Leiste und
   „Nächstes Mal planen“ lässt sich über die Mitschrift scrollen
 - AC-008: Angenommen ein laufender Zirkel-Timer auf „Heute“ am Handy · Wenn ein Toast kommt · Dann
@@ -136,6 +138,8 @@ des KI-Agent: links ＋ „Bild anhängen“, der Text, 🎤 und rechts darin de
 Text ist der Knopf grau, auch im Dunkelmodus nicht grünlich. Der Platzhalter „Für Nadja: …“ passt
 in eine Zeile. Offline: offline vollständig.
 
+> Ersetzt durch 0157 (REQ-005: statt der Eingabe unten das Blatt „Mit KI ausfüllen“.)
+
 - AC-018: Angenommen die Trainingsseite · Wenn ich die Mitschrift sehe · Dann ist sie eine Eingabe
   mit ＋, Text, 🎤 und dem Knopf „Eintragen“ darin, ohne Knopf daneben
 
@@ -143,6 +147,8 @@ in eine Zeile. Offline: offline vollständig.
 der Mitschrift; „1 Wert prüfen“ ist ein Knopf, der zum gelben Wert scrollt und ihn zum Ändern
 öffnet. Die erste eingetragene Zeile kommt in Sicht über der Mitschrift. Offline: offline
 vollständig.
+
+> Ersetzt durch 0157 (REQ-005: der Toast kommt nach „Ausfüllen“, das Blatt schließt.)
 
 - AC-019: Angenommen „bank 8x25g“ eingetragen · Wenn ich im Toast „1 Wert prüfen“ tippe · Dann steht
   das gelbe Feld mit dem Cursor in Sicht
@@ -176,6 +182,8 @@ die Felder eines gemachten Satzes leert, macht ihn wieder offen mit seinem Plan.
 nach heute (Plan) und in Vorlagen sind die Felder der Plan, die Spalte zeigt „Zuletzt“, nichts
 wird gemacht. Ersetzt 0148, REQ-005/REQ-013 (Spalte ✓, „Alle Sätze abhaken“). Offline: offline
 vollständig.
+
+> Ersetzt durch 0157 (REQ-001, REQ-003: kein Plan als Platzhalter in den Feldern (sie bleiben leer, der Plan steht in der Spalte) und kein „+2,5 kg“.)
 
 - AC-024: Angenommen heute Bankdrücken, Satz 3 offen mit Plan 8 × 82,5 · Wenn ich die Übung sehe ·
   Dann gibt es kein ✓, die Spalte heißt „Plan“ und zeigt „8 × 82,5“, die Felder sind leer mit „8“

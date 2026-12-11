@@ -80,21 +80,23 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await removeLeftovers(page);
   await start(page, `${PREFIX} Erstes`);
 
-  // AC-018: one composer: ＋, the text and the round „Eintragen“ inside, no button beside it.
-  const capture = tid(page, 'workout-page-capture');
-  const enter = tid(page, 'workout-page-capture-enter');
-  await expect(enter).toHaveAccessibleName('Eintragen');
-  await expect(tid(page, 'workout-page-capture-attach')).toHaveAccessibleName('Bild anhängen');
+  // AC-018 (spec 0157): the composer is a sheet behind the header button „Mit KI ausfüllen“:
+  // the text, „Bild anhängen“ and „Ausfüllen“.
+  const capture = tid(page, 'capture-sheet-text');
+  const enter = tid(page, 'capture-sheet-submit');
+  const open = () => tid(page, 'workout-page-capture-open').click();
+  await open();
+  await expect(enter).toHaveAccessibleName('Ausfüllen');
+  await expect(tid(page, 'capture-sheet-attach')).toHaveAccessibleName('Bild anhängen');
   await expect(capture).toHaveAttribute('placeholder', 'z. B. Bankdrücken 8x60');
-  const pill = await capture.locator('xpath=ancestor::*[@data-testid][1]').boundingBox();
-  const button = await enter.boundingBox();
-  expect(pill && button && button.x + button.width <= pill.x + pill.width + 1).toBe(true);
-  await expect(page.getByRole('button', { name: 'Eintragen', exact: true })).toHaveCount(1);
+  await shot(page, 'mitschrift-leer');
+  await tid(page, 'capture-sheet-cancel').click();
+  await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   // AC-007: no tab bar on the phone.
   if (isPhone(page)) await expect(tid(page, 'tab-starten')).toHaveCount(0);
-  await shot(page, 'mitschrift-leer');
 
   // AC-021: „Dips 10, 10, 8“ is three sets, read by the app itself.
+  await open();
   await capture.fill('Dips 10, 10, 8');
   await enter.click();
   await expect(tid(page, 'toast-message')).toHaveText('3 Sätze eingetragen');
@@ -105,6 +107,7 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   );
 
   // AC-019: an unsure value: „1 Wert prüfen“ in the toast puts the cursor into it.
+  await open();
   await capture.fill('Bankdrücken 8x25g');
   await enter.click();
   await expect(tid(page, 'toast-message')).toHaveText('1 Satz eingetragen');
@@ -114,19 +117,21 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await expect(weight).toBeInViewport();
   await weight.blur();
 
-  // AC-023: the AI fails: the line it should read stands above the field, the text stays.
+  // AC-023: the AI fails: the sheet stays open, the line it should read stands in it, the text stays.
   await page.route('**/functions/v1/ai-workout-capture', (route) =>
     fulfilFunction(route, 500, { error: 'internal' }),
   );
+  await open();
   await capture.fill('Dips zehn mal');
   await enter.click();
-  await expect(tid(page, 'workout-page-capture-problem')).toHaveText(
+  await expect(tid(page, 'capture-sheet-problem')).toHaveText(
     '„Dips zehn mal“ nicht verstanden – schreib z. B. Bankdrücken 8x60',
   );
   await expect(capture).toHaveValue('Dips zehn mal');
   await shot(page, 'mitschrift-nicht-verstanden');
   await capture.fill('');
-  await expect(tid(page, 'workout-page-capture-problem')).toHaveCount(0);
+  await expect(tid(page, 'capture-sheet-problem')).toHaveCount(0);
+  await tid(page, 'capture-sheet-cancel').click();
 
   // AC-005: a Zeitsatz typed in stays open and keeps its ▶.
   await tid(page, 'training-add-exercise').click();
@@ -149,9 +154,9 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await tid(page, 'exercise-picker-add').click();
   const dips = card(page, 'Dips');
   await expect(reps(dips)).toHaveCount(3);
-  // AC-024: open sets of today: empty fields, the plan as the placeholder, the column „Plan“.
+  // AC-024: open sets of today: empty fields (spec 0157: no plan as the placeholder any more).
   await expect(reps(dips).nth(2)).toHaveValue('');
-  await expect(reps(dips).nth(2)).toHaveAttribute('placeholder', '8');
+  await expect(reps(dips).nth(2)).not.toHaveAttribute('placeholder', '8');
   await expect(states(dips).first()).toHaveAccessibleName(/, offen$/);
   await expect(dips.locator('[data-testid$="-reference"]')).toHaveText('Plan');
   // AC-026: a tap on the plan takes it over as done.
@@ -211,15 +216,8 @@ test('REQ-009, REQ-010: centred on the desktop, „Im Studio“ without the side
   await removeLeftovers(page);
   await start(page, `${PREFIX} Desktop`);
 
-  // AC-012: the column (from the name chip to „⋯“) has the same room left and right of it in the
-  // page beside the sidebar, which the bar of the Mitschrift spans.
-  const area = await tid(page, 'workout-page-composer').boundingBox();
-  const first = await tid(page, 'workout-page-name').boundingBox();
-  const end = await tid(page, 'workout-page-more').boundingBox();
-  if (!area || !first || !end) throw new Error('page not measured');
-  const left = first.x - area.x;
-  const right = area.x + area.width - (end.x + end.width);
-  expect(Math.abs(left - right)).toBeLessThan(24);
+  // AC-012: the bar of the Mitschrift is gone (spec 0157), so there is no bar to measure the
+  // centred column against; the check is dropped.
 
   // AC-013: „Im Studio“ has no sidebar; „Schließen“ brings it back.
   await tid(page, 'workout-page-studio').click();

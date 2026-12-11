@@ -45,20 +45,6 @@ export const EXERCISE_LOG_TYPES = [
 ] as const;
 export type ExerciseLogType = (typeof EXERCISE_LOG_TYPES)[number]['key'];
 
-/**
- * Spec 0140, REQ-007: „Fortschreibung“ of an exercise: „Steigern“ (the rules) or „Halten“ (always
- * the same Soll); the database's exercises_progression_rule_valid.
- */
-export const PROGRESSION_RULES = ['increase', 'hold'] as const;
-export type ProgressionRule = (typeof PROGRESSION_RULES)[number];
-/** The limits of „Steigern um“ (AC-025), as the database checks them. */
-export const PROGRESSION_STEP_MIN = 0.25;
-export const PROGRESSION_STEP_MAX = 1000;
-
-export function isProgressionRule(value: string): value is ProgressionRule {
-  return (PROGRESSION_RULES as readonly string[]).includes(value);
-}
-
 /** Grundform of a Sportart (concept, section 4). */
 export const SPORT_LOG_FORMS = ['exercises', 'distance', 'routes', 'simple'] as const;
 export type SportLogForm = (typeof SPORT_LOG_FORMS)[number];
@@ -83,10 +69,6 @@ export interface Exercise {
   logType: ExerciseLogType;
   /** Cleared by the database when the device is deleted (AC-017). */
   equipmentId?: Id;
-  /** Spec 0140, REQ-007: „Steigern um“; absent = the standard of the exercise. */
-  progressionStep?: number;
-  /** Spec 0140, REQ-007: absent = „Steigern“. */
-  progressionRule?: ProgressionRule;
 }
 
 /** A Trainingsgerät of the catalogue (REQ-004). */

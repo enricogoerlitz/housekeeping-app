@@ -18,14 +18,7 @@ import {
   type WorkoutExercise,
   type WorkoutSet,
 } from '../workouts';
-import {
-  COUNT_MAX,
-  formatKg,
-  formatDuration,
-  formatMeters,
-  SET_DURATION_MAX_S,
-  WEIGHT_MAX_KG,
-} from './units';
+import { formatKg, formatDuration, formatMeters } from './units';
 
 /** The values of a set, without its id, its tick and fields of newer versions. */
 export type SetValues = Pick<
@@ -682,46 +675,6 @@ export function toggleAddedWeight(workout: Workout, exerciseId: string): Workout
   return mapExercise(workout, exerciseId, (exercise) => {
     const { addedWeight, ...rest } = exercise;
     return addedWeight ? rest : { ...rest, addedWeight: true };
-  });
-}
-
-/** The value „+2,5 kg“ raises per Erfassungsart; undefined: no button (Entscheidung 5). */
-const RAISED: Partial<Record<ExerciseLogType, { key: keyof SetValues; max: number }>> = {
-  weight_reps: { key: 'weightKg', max: WEIGHT_MAX_KG },
-  reps: { key: 'reps', max: COUNT_MAX },
-  time: { key: 'durationS', max: SET_DURATION_MAX_S },
-};
-
-/** AC-019: „+2,5 kg“, „+1 Wdh.“, „+5 s“; undefined where nothing is raised. */
-export function raiseLabel(logType: string, step: number): string | undefined {
-  switch (exerciseLogType({ logType })) {
-    case 'weight_reps':
-      return `+${formatKg(step)} kg`;
-    case 'reps':
-      return `+${step} Wdh.`;
-    case 'time':
-      return `+${step} s`;
-    default:
-      return undefined;
-  }
-}
-
-/** AC-019: every open set with a value raised by `step`, none beyond its limit. */
-export function raiseOpenSets(workout: Workout, exerciseId: string, step: number): Workout {
-  return mapExercise(workout, exerciseId, (exercise) => {
-    const raised = RAISED[exerciseLogType(exercise)];
-    if (!raised) return exercise;
-    const { key, max } = raised;
-    let changed = false;
-    const sets = exercise.sets.map((set) => {
-      const value = set[key];
-      if (set.doneAt !== undefined || value === undefined) return set;
-      const next = Math.round((value + step) * 100) / 100;
-      if (next > max) return set;
-      changed = true;
-      return { ...set, [key]: next };
-    });
-    return changed ? { ...exercise, sets } : exercise;
   });
 }
 

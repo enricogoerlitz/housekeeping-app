@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -190,30 +190,52 @@ die Warteschlange (`save_workout`); `ai-workout-capture` bekommt dieselbe Anfrag
 
 ## Risiken
 
-| Risiko                                                       | Gegenmaßnahme                                                            | Test                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------- |
-| Blatt umgeht die bisherigen Prüfungen beim Lesen             | dieselbe Lese-Logik und Edge Function, nur verschoben; Zeilen nur Daten  | bestehende Vitest- und Handler-Tests  |
-| Offline: Knopf tut so, als ginge es                          | Knopf grau mit Hinweis; „Ausfüllen“ prüft `online.disabled` noch einmal  | Vitest Zustand des Blatts (AC-011)    |
-| Fehler beim Lesen trägt halb ein oder verliert die Eingabe   | Eigene Lesung trägt ein, Rest und Bilder bleiben im Blatt; Rückgängig    | Vitest AC-016, AC-017, AC-020         |
-| Fremder Haushalt, abgemeldet                                 | unverändert: `requireMember`, `save_workout` mit Mitgliedschaft, RLS     | bestehende pgTAP                      |
-| Migration bricht ältere App-Stände             | Sport nicht produktiv; Vertrags-Kopf, Cache-Stand steigt                 | `scripts/ci/migrations.mjs`, pgTAP    |
+| Risiko                                                     | Gegenmaßnahme                                                           | Test                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------ |
+| Blatt umgeht die bisherigen Prüfungen beim Lesen           | dieselbe Lese-Logik und Edge Function, nur verschoben; Zeilen nur Daten | bestehende Vitest- und Handler-Tests |
+| Offline: Knopf tut so, als ginge es                        | Knopf grau mit Hinweis; „Ausfüllen“ prüft `online.disabled` noch einmal | Vitest Zustand des Blatts (AC-011)   |
+| Fehler beim Lesen trägt halb ein oder verliert die Eingabe | Eigene Lesung trägt ein, Rest und Bilder bleiben im Blatt; Rückgängig   | Vitest AC-016, AC-017, AC-020        |
+| Fremder Haushalt, abgemeldet                               | unverändert: `requireMember`, `save_workout` mit Mitgliedschaft, RLS    | bestehende pgTAP                     |
+| Migration bricht ältere App-Stände                         | Sport nicht produktiv; Vertrags-Kopf, Cache-Stand steigt                | `scripts/ci/migrations.mjs`, pgTAP   |
 
 ## Umsetzung
 
-- [ ] 1. Core: Anzeige einer Zelle (Wert, kein Platzhalter; Zeitsatz) als reine Funktion, rot zuerst
+- [x] 1. Core: Anzeige einer Zelle (Wert, kein Platzhalter; Zeitsatz) als reine Funktion, rot zuerst
       (AC-004–AC-009); `raiseLabel`, `raiseOpenSets` und ihre Tests weg (AC-001, AC-002)
-- [ ] 2. Core: Zustand des Blatts (bereit, offline, liest, Fehler), rot zuerst (AC-011, AC-016–AC-018,
+- [x] 2. Core: Zustand des Blatts (bereit, offline, liest, Fehler), rot zuerst (AC-011, AC-016–AC-018,
       AC-020); `captureWaitingText` und Warte-Logik weg
-- [ ] 3. Katalog ohne „Steigern um“/„Fortschreibung“, Migration mit dem Skill `db-change` (AC-003)
-- [ ] 4. Satz-Tabelle und Übungskopf ohne Platzhalter und „+2,5 kg“ (AC-001–AC-009)
-- [ ] 5. ✨ im Kopf, Blatt „Mit KI ausfüllen“, Leiste unten und im Studio weg, Timer-Leiste bleibt
+- [x] 3. Katalog ohne „Steigern um“/„Fortschreibung“, Migration mit dem Skill `db-change` (AC-003)
+- [x] 4. Satz-Tabelle und Übungskopf ohne Platzhalter und „+2,5 kg“ (AC-001–AC-009)
+- [x] 5. ✨ im Kopf, Blatt „Mit KI ausfüllen“, Leiste unten und im Studio weg, Timer-Leiste bleibt
       (AC-010–AC-021)
-- [ ] 6. Wechsel aus Kopf und Seitenleiste, Einstellungen prüfen (AC-022–AC-026)
-- [ ] 7. „Ersetzt durch 0157“ in 0140, 0148, 0149, 0151, 0152, 0154, 0156; Glossar
+- [x] 6. Wechsel aus Kopf und Seitenleiste, Einstellungen prüfen (AC-022–AC-026)
+- [x] 7. „Ersetzt durch 0157“ in 0140, 0148, 0149, 0151, 0152, 0154, 0156; Glossar
       („Mitschrift“, „Eintragen“, „Steigern um“, „Sport“)
-- [ ] 8. e2e anpassen, nicht ausführen: 0110, 0132, 0148, 0149, 0151, 0152, 0154, 0155, 0156,
-      routen-0144
-- [ ] 9. Selbsttest Sport am Desktop (Playwright-Skript) und im Simulator, hell und dunkel; Zuhause
+- [x] 8. e2e anpassen, nicht ausführen: 0110, 0132, 0148, 0149, 0151, 0152, 0154, 0155, 0156,
+      routen-0144, vorlagen-0142, 0140, 0150
+- [x] 9. Selbsttest Sport am Desktop (Playwright-Skript) und im Simulator, hell und dunkel; Zuhause
       Kopf und Seitenleiste am Desktop
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
       und `pnpm exec supabase test db` grün
+
+## Nachweis
+
+- **Rot → grün (Vitest):** `packages/core/src/sport/feinschliff-0157.test.ts` erst 7 von 7 rot
+  (`setFieldShown` fehlte, AC-004–AC-009), dann 4 von 4 rot (`captureCanFill`,
+  `captureNotUnderstood`, AC-011, AC-014–AC-018), danach 11 von 11 grün. Entfernt, weil das
+  Verhalten bewusst wegfällt: AC-019 aus `trainingsbuch.test.ts` („+2,5 kg“), die Tests zu
+  Standard-Schritt und „Steigern um“ in `plan.test.ts`, der Wartetext in `capture.test.ts`, die
+  Schritt-Tests in `commands-plan-training.backend.test.ts`; `backend.test.ts` erwartet
+  `CACHE_VERSION` 44. Sport in core: 24 Dateien, 533 Tests grün; api: 1465 grün.
+- **pgTAP:** `workouts_plan.test.sql` mit `hasnt_column` erst 2 von 27 rot, nach
+  `supabase migration up` grün (inkl. `apply_changes` ohne die Spalten und fremder Haushalt).
+- **Selbsttest Desktop (Playwright-Skript, einzelne Seiten), hell und dunkel:** Kopf mit „Mit KI
+  ausfüllen“, keine Mitschrift unten, kein „+2,5 kg“, offene Sätze mit leeren Feldern und Plan in
+  der Spalte, Plank zeigt „1:00“ mit ▶; Blatt „Dips 10, 10, 8“ → Blatt zu, drei Sätze, Toast
+  „3 Sätze eingetragen · Rückgängig“; Einstellungen „Zu Zuhause“ über „Version dev“; Zuhause:
+  Seitenleiste nur mit dem Haushalt, „Zu Sport“ in den Einstellungen.
+- **Selbsttest iPhone Air (Simulator, Safari), hell und dunkel:** ✨ neben ⛶ und ⋯, Blatt mit
+  „Abbrechen“/„Ausfüllen“, Feld, 🎤, „Bild anhängen“; Heute nur mit Bild im Kopf.
+- **e2e:** nicht ausgeführt (Regel vom 11.12.); angepasst: 0110, 0132, 0140, 0148, 0149, 0150,
+  0151, 0152, 0154, 0155, 0156, routen-0144, vorlagen-0142.
+- `pnpm format:check && pnpm check` grün, `pnpm build:web` Exit 0.

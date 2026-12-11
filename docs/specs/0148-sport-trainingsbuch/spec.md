@@ -104,6 +104,8 @@ Offline: offline vollständig.
 Übung löschen (mit Dialog). Im Kopf der Übung erhöht „+2,5 kg“ bzw. „+1 Wdh.“ alle offenen Sätze um
 den Schritt der Übung (Spec 0140, „Steigern um“). Offline: offline vollständig.
 
+> Ersetzt durch 0157 (REQ-001: kein Knopf „+2,5 kg“ / „+1 Wdh.“ mehr (AC-019 und Entscheidung 5 entfallen).)
+
 - AC-017: Angenommen drei Sätze · Wenn ich ⋯ › „Satz löschen“ an Satz 2 wähle · Dann ist er weg;
   „Rückgängig“ setzt ihn an seine Stelle zurück
 - AC-018: Angenommen eine Übung · Wenn ich ⋯ › „Übung löschen“ wähle · Dann fragt ein Dialog;

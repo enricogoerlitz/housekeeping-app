@@ -16,12 +16,13 @@ import {
 } from '@housekeeping/api';
 import {
   captureAiPart,
+  captureCanFill,
   captureEnteredText,
   captureForm,
+  captureNotUnderstood,
   capturePartsRest,
   capturePlaceholder,
   captureReadingText,
-  captureWaitingText,
   mergeAiReading,
   groupPartners,
   readCaptureLocally,
@@ -31,36 +32,28 @@ import {
   WORKOUT_CAPTURE_MAX,
   WORKOUT_CAPTURE_PHOTOS_MAX,
   type CaptureEntered,
-  type CaptureForm,
   type CaptureReading,
 } from '@housekeeping/core';
 import {
+  Button,
   Icon,
   IconButton,
+  LoadingLines,
   Photo,
   pickImageFiles,
   ScrollRow,
   Section,
+  Sheet,
+  Stack,
   Text,
   toast,
   useBreakpoint,
+  useFinePointer,
   useImageDropAndPaste,
-  useBottomInset,
-  useKeyboard,
   useTheme,
-  useToastClearance,
-  useTooltip,
 } from '@housekeeping/ui';
-import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import {
-  Platform,
-  View,
-  type HostInstance,
-  type LayoutChangeEvent,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 
 import { DictationField } from '@/features/shell/dictation-field';
 import { errorMessage } from '@/features/shell/error-message';
@@ -74,83 +67,81 @@ import { useTrainingChange } from './training-change';
 
 /** The draft is saved this long after the last keystroke (spec 0132, Entscheidung 18). */
 const CAPTURE_SAVE_DELAY_MS = 1000;
-/**
- * The field grows to about five lines, then scrolls (spec 0149, REQ-001); with the keyboard to three,
- * so the table above keeps its room (spec 0154, REQ-005, R-07).
- */
-const GROW_LINES = 5;
-const GROW_LINES_TYPING = 3;
 /** Spec 0154, AC-019 (R-10): ten sets take longer than five seconds to look over. */
 const ENTERED_TOAST_MS = 10_000;
 const TILE = 56;
 const STORED_TILE = 72;
+const NAME = 'Mit KI ausfüllen';
 
 /**
- * Spec 0149, REQ-001: the bar with the Mitschrift at the bottom of a page. `ref` is the view around
- * it, which takes the returned props.
- * - It rides on the keyboard only for its own field. Typing into a value of the table it would lie
- *   on that row: then it stays out of sight until the keyboard goes.
- * - The toast („3 Sätze eingetragen · Rückgängig“) stands above it, also right after the keyboard
- *   went. Neither the page of a training nor „Im Studio“ has a tab bar (spec 0154, REQ-005).
+ * ✨ „Mit KI ausfüllen“ in the head of a training's page (spec 0157, REQ-004): the symbol on phones,
+ * with its text from tablet width, quiet like „Mit KI ändern“ of a recipe; greyed out offline,
+ * because the AI needs the network. It opens the sheet for `workout`, the training it writes for
+ * (spec 0151, REQ-005: the person in the filter, else mine; `forPerson` names her).
  */
-export function useCaptureDock(ref: RefObject<HostInstance | null>): {
-  style: StyleProp<ViewStyle>;
-  pointerEvents: 'box-none' | 'none';
-  onLayout: (event: LayoutChangeEvent) => void;
-} {
-  const keyboard = useKeyboard();
-  const bottomEdge = useBottomInset();
-  const focused = useIsFocused();
-  const [height, setHeight] = useState<number | undefined>();
-  useToastClearance(focused && height !== undefined ? height - bottomEdge : undefined);
-  const [typingElsewhere, setTypingElsewhere] = useState(false);
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const look = () => {
-      const node = ref.current as unknown;
-      const field = document.activeElement;
-      const typing =
-        field instanceof HTMLInputElement ||
-        field instanceof HTMLTextAreaElement ||
-        (field instanceof HTMLElement && field.isContentEditable);
-      setTypingElsewhere(typing && node instanceof HTMLElement && !node.contains(field));
-    };
-    look();
-    document.addEventListener('focusin', look);
-    document.addEventListener('focusout', look);
-    return () => {
-      document.removeEventListener('focusin', look);
-      document.removeEventListener('focusout', look);
-    };
-  }, [ref]);
-  const away = keyboard.open && typingElsewhere;
-  return {
-    style: away ? { opacity: 0 } : null,
-    pointerEvents: away ? 'none' : 'box-none',
-    onLayout: (event) => setHeight(event.nativeEvent.layout.height),
-  };
+export function CaptureButton(props: {
+  workout: WorkoutListItem;
+  forPerson?: string;
+  iconSize: number;
+}) {
+  const online = useOnlineOnly();
+  const { isPhone } = useBreakpoint();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {isPhone ? (
+        <IconButton
+          icon="sparkles"
+          label={NAME}
+          variant="soft"
+          size={props.iconSize}
+          disabled={online.disabled}
+          hint={online.hint}
+          onPress={() => setOpen(true)}
+          testID="workout-page-capture-open"
+        />
+      ) : (
+        <View>
+          <Button
+            label={NAME}
+            icon="sparkles"
+            variant="ghost"
+            size="sm"
+            disabled={online.disabled}
+            hint={online.hint}
+            onPress={() => setOpen(true)}
+            testID="workout-page-capture-open"
+          />
+        </View>
+      )}
+      {open ? (
+        <CaptureSheet
+          // A sheet per training: its draft and pictures stay with it.
+          key={props.workout.id}
+          workout={props.workout}
+          forPerson={props.forPerson}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
 }
 
 /**
- * The Mitschrift at the bottom of a training's page and „Im Studio“ (spec 0149, REQ-001, REQ-002):
- * a chat line that grows to five lines (three with the keyboard); since spec 0154, REQ-014 (R-41)
- * the composer of the KI-Agent: ＋ for a picture, the text, 🎤 and the round „Eintragen“ inside one
- * pill. New pictures as tiles above it, on the desktop also pasted or dropped. „Eintragen“ reads
- * the text (the app itself, then the AI for the rest and the pictures, online) and writes it
- * straight into `workout`; the text leaves the field, a toast offers „Rückgängig“. Offline the
- * lines the app cannot read stay and wait for the AI. Until then the text is a draft saved with
- * the training.
- *
- * Spec 0151, REQ-005: `workout` is the training it writes for (in a shared training the person in
- * the filter, else mine); a line „Nadja: …“ goes to Nadja's training of the group, which she gets
- * when she has none. `forPerson`: „Für Nadja: …“ in the field.
+ * The sheet „Mit KI ausfüllen“ (spec 0157, REQ-005), built like the recipe's: the text with 🎤,
+ * pictures with ＋, on the desktop also pasted or dropped, „Ausfüllen“ and „Abbrechen“. It reads as
+ * the Mitschrift did (spec 0149, 0154): the app first, the AI for the rest and the pictures, and
+ * writes straight into `workout`; „Nadja: …“ goes to Nadja's training of the group. Done, the sheet
+ * closes and a toast offers „Rückgängig“; what nobody could read stays in the sheet with the reason.
+ * Until then text and pictures are a draft kept with the training (REQ-006, Entscheidung 2).
  */
-export function CaptureBar(props: {
+function CaptureSheet(props: {
   workout: WorkoutListItem;
   forPerson?: string;
-  testID: string;
+  onClose: () => void;
 }) {
-  const { workout, testID } = props;
+  const { workout } = props;
+  const testID = 'capture-sheet';
   const members = useMembers();
   const names = useMemberNames();
   const workouts = useWorkouts();
@@ -160,8 +151,8 @@ export function CaptureBar(props: {
   const sportTypes = useSportTypes();
   const light = useLightSets();
   const checkUnsure = useCheckUnsure();
-  const keyboard = useKeyboard();
   const { isPhone } = useBreakpoint();
+  const finePointer = useFinePointer();
   const images = useCaptureImages(workout.id);
   const form = captureForm(workout, sportTypes);
   const [text, setText] = useState(workout.capture ?? '');
@@ -189,7 +180,7 @@ export function CaptureBar(props: {
     if (value === undefined) return;
     changeRef.current((current) => setCapture(current, value));
   }, []);
-  // Leaving saves what was typed last.
+  // Closing saves what was typed last.
   useEffect(() => flush, [flush]);
 
   const typing = (value: string) => {
@@ -227,15 +218,16 @@ export function CaptureBar(props: {
       }),
     }));
   }, [text, people, me, images.length, catalog, trainingOf, form, workout.sportKey]);
-  const offline = online.offline;
   const unread = parts.reduce((sum, part) => sum + part.local.unread.length, 0);
-  const hasLocal = parts.some((part) => part.local.reading.lines.length > 0);
-  const forAi = unread > 0 || images.length > 0;
-  const enterable = !reading && (hasLocal || (forAi && !offline));
-  const waiting = offline && forAi;
+  const canFill = captureCanFill({
+    readable: parts.some((part) => part.local.reading.lines.length > 0),
+    forAi: unread > 0 || images.length > 0,
+    reading,
+    offline: online.disabled,
+  });
 
-  const enter = async () => {
-    if (!enterable) return;
+  const fill = async () => {
+    if (!canFill) return;
     flush();
     const imageIds = images.map((image) => image.id);
     const entries: { memberId: string; reading: CaptureReading; rest: string[] }[] = [];
@@ -246,7 +238,7 @@ export function CaptureBar(props: {
       const photos = own ? imageIds : [];
       let read = part.local.reading;
       let rest = part.local.unread;
-      if ((rest.length > 0 || photos.length > 0) && !offline && !failed) {
+      if ((rest.length > 0 || photos.length > 0) && !failed) {
         setReading(true);
         // Spec 0154, AC-022: with a line it cannot read alone, the AI gets the whole text.
         const ai = captureAiPart(part.lines, part.local, form);
@@ -263,9 +255,9 @@ export function CaptureBar(props: {
           rest = [];
           if (own) readImages = photos;
         } catch (error) {
-          // REQ-002: what the app read itself goes in all the same; the rest stays in the field.
+          // AC-016, AC-020: what the app read itself goes in all the same; the rest stays here.
           read = ai.fallback;
-          setProblem(notUnderstood(rest, form) ?? errorMessage(error));
+          setProblem(captureNotUnderstood(rest, form) ?? errorMessage(error));
           failed = true;
         } finally {
           setReading(false);
@@ -286,22 +278,25 @@ export function CaptureBar(props: {
       return;
     }
     if (!result) {
-      if (!failed)
+      if (!failed) {
         setProblem(
-          notUnderstood(
+          captureNotUnderstood(
             parts.flatMap((part) => part.lines),
             form,
           ),
         );
+      }
       return;
     }
     setText(restText ?? '');
+    // AC-017: what nobody could read stays in the sheet; all read, it closes.
+    if (restText === null && !failed) props.onClose();
     const setIds = result.entered.flatMap((part) => part.entered.setIds);
     light(setIds);
     const undo = result.undo;
     const unsure = result.entered.reduce((sum, part) => sum + part.entered.unsure, 0);
-    // Spec 0154, REQ-015 (R-10): ten seconds, at the bottom above the Mitschrift; „1 Wert prüfen“
-    // leads to the yellow value.
+    // Spec 0154, REQ-015 (R-10): ten seconds at a fixed place; „1 Wert prüfen“ leads to the
+    // yellow value.
     toast.show({
       message: enteredMessage(result.entered, me, names),
       actionLabel: 'Rückgängig',
@@ -326,7 +321,7 @@ export function CaptureBar(props: {
   const dictation = usePromptDictation({
     value: text,
     onChangeText: typing,
-    onSend: () => void enter(),
+    onSend: () => void fill(),
   });
 
   const storedPhotos = workout.capturePhotos ?? [];
@@ -352,105 +347,94 @@ export function CaptureBar(props: {
   );
   const canAttach = room > 0 && !reading;
   const pick = () => pickImageFiles((files) => void attach(files.slice(0, Math.max(room, 0))));
-  const desktop = Platform.OS === 'web' && !isPhone;
+  // Like the recipe's sheet: on the desktop also dropped and pasted (spec 0049, REQ-009).
+  const desktop = Platform.OS === 'web' && !isPhone && finePointer;
   const dragging = useImageDropAndPaste(desktop && canAttach, (file) => {
     void attach([file]);
   });
 
-  const hint = reading
-    ? captureReadingText(unread, images.length)
-    : problem
-      ? problem
-      : waiting
-        ? captureWaitingText(unread, images.length)
-        : dragging
-          ? 'Zum Anhängen hier loslassen'
-          : undefined;
-  const enterLabel = reading ? 'Liest …' : 'Eintragen';
-  const { onTarget, hoverProps, tooltip } = useTooltip(enterLabel, `${testID}-enter`, true);
-
   return (
-    <View style={{ gap: 8 }} testID={`${testID}-bar`}>
-      {images.length > 0 ? (
-        <ScrollRow gap={8} testID={`${testID}-images`}>
-          {images.map((image, index) => (
-            <NewTile
-              key={image.id}
-              image={image}
-              index={index}
-              disabled={reading}
-              onRemove={() => void removeCaptureImage(workout.id, image.id)}
-              testID={testID}
-            />
-          ))}
-        </ScrollRow>
-      ) : null}
-      {hint ? (
-        <Text
-          variant="small"
-          color={problem && !reading ? 'warn' : dragging ? 'accent' : 'muted'}
-          testID={problem && !reading ? `${testID}-problem` : `${testID}-hint`}
-        >
-          {hint}
-        </Text>
-      ) : null}
-      <DictationField
-        accessibilityLabel="Mitschrift"
-        placeholder={capturePlaceholder(form, props.forPerson)}
-        value={text}
-        onChangeText={typing}
-        onBlur={flush}
-        dictation={dictation}
-        multiline
-        grow
-        growLines={keyboard.open ? GROW_LINES_TYPING : GROW_LINES}
-        round
-        composer
-        maxLength={WORKOUT_CAPTURE_MAX}
-        // Gym shorthand is no German word: iOS made „Dips“ into „Duos“ (simulator, 11.12.).
-        autoCorrect={false}
-        editable={!reading}
-        testID={testID}
-        left={
-          <IconButton
-            icon="plus"
-            label="Bild anhängen"
-            hint={
-              desktop
-                ? `Oder Screenshots hierher ziehen oder mit ${pasteKeys()} einfügen`
-                : undefined
-            }
-            variant="plain"
-            disabled={!canAttach || preparing}
-            onPress={pick}
-            testID={`${testID}-attach`}
+    <Sheet
+      visible
+      size="m"
+      title={NAME}
+      onClose={props.onClose}
+      actions={{
+        primary: {
+          label: reading ? 'Wird ausgefüllt …' : 'Ausfüllen',
+          icon: 'sparkles',
+          onPress: dictation.send,
+          disabled: online.disabled || reading || (!canFill && !dictation.pending),
+          hint: online.hint,
+          testID: `${testID}-submit`,
+        },
+        cancel: { label: 'Abbrechen', onPress: props.onClose, testID: `${testID}-cancel` },
+      }}
+      testID={testID}
+    >
+      <Stack gap={12}>
+        <DictationField
+          label="Was hast du gemacht?"
+          placeholder={capturePlaceholder(form, props.forPerson)}
+          value={text}
+          onChangeText={typing}
+          onBlur={flush}
+          dictation={dictation}
+          multiline
+          maxLength={WORKOUT_CAPTURE_MAX}
+          // Gym shorthand is no German word: iOS made „Dips“ into „Duos“ (simulator, 11.12.).
+          autoCorrect={false}
+          editable={!reading}
+          hint="Text oder Screenshots, z. B. aus Apple Fitness – die KI trägt es ins Training ein."
+          testID={`${testID}-text`}
+        />
+        {reading ? (
+          <LoadingLines
+            label={captureReadingText(unread, images.length)}
+            lines={3}
+            testID={`${testID}-busy`}
           />
-        }
-        trailing={
-          <View ref={onTarget} {...hoverProps}>
-            <IconButton
-              icon="send"
-              label={enterLabel}
-              // R-37: greyed out it is the quiet circle, not a faded green one.
-              variant={enterable ? 'filled' : 'soft'}
-              disabled={!enterable && !dictation.pending}
-              hint={
-                enterable
-                  ? undefined
-                  : reading
-                    ? 'Die KI liest noch'
-                    : waiting
-                      ? captureWaitingText(unread, images.length)
-                      : 'Schreib erst, was du gemacht hast'
-              }
-              onPress={dictation.send}
-              testID={`${testID}-enter`}
+        ) : problem ? (
+          <Text variant="small" color="warn" testID={`${testID}-problem`}>
+            {problem}
+          </Text>
+        ) : null}
+        {images.length > 0 ? (
+          <ScrollRow gap={8} testID={`${testID}-images`}>
+            {images.map((image, index) => (
+              <NewTile
+                key={image.id}
+                image={image}
+                index={index}
+                disabled={reading}
+                onRemove={() => void removeCaptureImage(workout.id, image.id)}
+                testID={testID}
+              />
+            ))}
+          </ScrollRow>
+        ) : null}
+        <Stack gap={4}>
+          <View style={{ alignItems: 'flex-start' }}>
+            <Button
+              label="Bild anhängen"
+              icon="plus"
+              variant="secondary"
+              size="sm"
+              disabled={!canAttach || preparing}
+              onPress={pick}
+              testID={`${testID}-attach`}
             />
-            {tooltip}
           </View>
-        }
-      />
-    </View>
+          {desktop ? (
+            <Text variant="small" color={dragging ? 'accent' : 'muted'} testID={`${testID}-drop`}>
+              {dragging
+                ? 'Zum Anhängen hier loslassen'
+                : `Oder Screenshots hierher ziehen oder mit ${pasteKeys()} einfügen`}
+            </Text>
+          ) : null}
+        </Stack>
+      </Stack>
+    </Sheet>
   );
 }
 
@@ -471,17 +455,6 @@ function enteredMessage(
       return alone ? text : `${firstName(names[part.memberId] ?? '')}: ${text}`;
     })
     .join(' · ');
-}
-
-/**
- * Spec 0154, AC-023 (R-11): „„Dips zehn“ nicht verstanden – schreib z. B. Bankdrücken 8x60“ for the
- * first line nobody could read.
- */
-function notUnderstood(lines: readonly string[], form: CaptureForm): string | undefined {
-  const line = lines.find((one) => one.trim() !== '')?.trim();
-  if (!line) return undefined;
-  const shown = line.length > 40 ? `${line.slice(0, 39)}…` : line;
-  return `„${shown}“ nicht verstanden – schreib ${capturePlaceholder(form)}`;
 }
 
 function NewTile(props: {

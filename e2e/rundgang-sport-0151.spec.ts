@@ -124,7 +124,7 @@ const row = (page: Page, name: string, workoutId: string): Locator =>
 const field = (scope: Locator, key: 'reps' | 'weightKg', index = 0) =>
   scope.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(index);
 // Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“, and an open set of
-// today shows its plan as the placeholder.
+// today shows its plan as the placeholder (spec 0157: no placeholder any more, the fields stay empty).
 const states = (scope: Locator) => scope.locator('[data-testid^="set-state-"]');
 
 /** Milliseconds until `check` passes. */
@@ -157,8 +157,10 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(tid(page, 'workout-page-people-all')).toHaveAttribute('aria-checked', 'true');
   await expect(row(page, BENCH, MINE)).toContainText('Enrico');
   await expect(row(page, BENCH, hers)).toContainText('Nadja');
-  await expect(field(row(page, BENCH, hers), 'reps')).toHaveAttribute('placeholder', '10');
-  await expect(field(row(page, BENCH, hers), 'weightKg')).toHaveAttribute('placeholder', '30');
+  await expect(field(row(page, BENCH, hers), 'reps')).toHaveValue('');
+  await expect(field(row(page, BENCH, hers), 'reps')).not.toHaveAttribute('placeholder', '10');
+  await expect(field(row(page, BENCH, hers), 'weightKg')).toHaveValue('');
+  await expect(field(row(page, BENCH, hers), 'weightKg')).not.toHaveAttribute('placeholder', '30');
   await expect(states(row(page, BENCH, hers)).first()).toHaveAccessibleName(/, offen$/);
 
   // Nadja opens her training: the same view on her phone.
@@ -187,9 +189,18 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
 
   // AC-012: „Mitmachen“ gives me Beinpresse with my 10 × 80, 8 × 90, open.
   await card(page, LEGS).locator(`[data-testid^="group-join-${MINE}-"]`).click();
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).toHaveAttribute('placeholder', '80');
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).toHaveAttribute('placeholder', '90');
-  await expect(field(row(page, LEGS, MINE), 'reps', 1)).toHaveAttribute('placeholder', '8');
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).toHaveValue('');
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).not.toHaveAttribute(
+    'placeholder',
+    '80',
+  );
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).toHaveValue('');
+  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).not.toHaveAttribute(
+    'placeholder',
+    '90',
+  );
+  await expect(field(row(page, LEGS, MINE), 'reps', 1)).toHaveValue('');
+  await expect(field(row(page, LEGS, MINE), 'reps', 1)).not.toHaveAttribute('placeholder', '8');
   latency.join = await timed(() =>
     expect(row(nadja.page, LEGS, MINE)).toBeVisible({ timeout: 30_000 }),
   );
@@ -233,12 +244,13 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(page.getByRole('menuitem', { name: 'Nach oben' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // AC-018: the Mitschrift writes for Nadja.
-  const capture = tid(page, 'workout-page-capture');
+  // AC-018: the Mitschrift writes for Nadja (spec 0157: in the capture sheet).
+  const capture = tid(page, 'capture-sheet-text');
+  await tid(page, 'workout-page-capture-open').click();
   await expect(capture).toHaveAttribute('placeholder', /^Für Nadja: /);
   await capture.fill(`${BENCH} 1x10 35`);
-  await tid(page, 'workout-page-capture-enter').click();
-  await expect(capture).toHaveValue('');
+  await tid(page, 'capture-sheet-submit').click();
+  await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   await expect(
     herCards.filter({ hasText: BENCH }).locator('[data-testid$="-weightKg"]'),
   ).toHaveCount(2);
@@ -248,9 +260,10 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
 
   // AC-017, AC-019: „Alle“: my line for me, „Nadja: …“ for her, the toast names both.
   await tid(page, 'workout-page-people-all').click();
+  await tid(page, 'workout-page-capture-open').click();
   await expect(capture).toHaveAttribute('placeholder', /^z\. B\./);
   await capture.fill(`${BENCH} 1x8 80\nNadja: ${BENCH} 1x8 37,5`);
-  await tid(page, 'workout-page-capture-enter').click();
+  await tid(page, 'capture-sheet-submit').click();
   await expect(
     page.getByText(/Enrico: 1 Satz eingetragen · Nadja: 1 Satz eingetragen/),
   ).toBeVisible();

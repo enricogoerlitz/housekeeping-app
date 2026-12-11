@@ -962,8 +962,6 @@ export type Database = {
           log_type: string;
           name: string;
           name_key: string;
-          progression_rule: string;
-          progression_step: number | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -977,8 +975,6 @@ export type Database = {
           log_type: string;
           name: string;
           name_key: string;
-          progression_rule?: string;
-          progression_step?: number | null;
           updated_at?: string;
         };
         Update: {
@@ -991,8 +987,6 @@ export type Database = {
           log_type?: string;
           name?: string;
           name_key?: string;
-          progression_rule?: string;
-          progression_step?: number | null;
           updated_at?: string;
         };
         Relationships: [

@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
-import { createExercise, updateExercise } from './commands-sport-catalog';
 import { changeTraining, planTraining, startPlannedTraining } from './commands-training';
 import { getData, getState } from './store';
 
@@ -129,46 +128,5 @@ describe('starting a planned training (REQ-003)', () => {
     });
     expect(() => startPlannedTraining(hers.id)).toThrow('Nur eigene Trainings');
     expect(visible(hers.id)!.status).toBe('planned');
-  });
-});
-
-describe('step and rule of an exercise (REQ-007)', () => {
-  it('AC-023, AC-024: the catalogue keeps them and sends them to the server', async () => {
-    await start();
-    const id = createExercise({
-      name: 'Sport0140 Bank',
-      logType: 'weight_reps',
-      bodyParts: ['chest'],
-      aliases: [],
-      progressionStep: 1.25,
-      progressionRule: 'hold',
-    });
-    await fx.settle();
-    expect(fx.server.row(SPORT, 'exercises', id)).toMatchObject({
-      progression_step: 1.25,
-      progression_rule: 'hold',
-    });
-    updateExercise(id, { progressionStep: undefined, progressionRule: 'increase' });
-    await fx.settle();
-    expect(fx.server.row(SPORT, 'exercises', id)).toMatchObject({
-      progression_step: null,
-      progression_rule: 'increase',
-    });
-    expect(getData().exercises.find((exercise) => exercise.id === id)?.progressionRule).not.toBe(
-      'hold',
-    );
-  });
-
-  it('AC-025: a step out of range is refused before anything is sent', async () => {
-    await start();
-    expect(() =>
-      createExercise({
-        name: 'Sport0140 Kurz',
-        logType: 'weight_reps',
-        bodyParts: [],
-        aliases: [],
-        progressionStep: 0,
-      }),
-    ).toThrow('Zwischen 0,25 und 1000');
   });
 });

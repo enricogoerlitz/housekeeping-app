@@ -1,4 +1,4 @@
-import { useEquipment, useExercises, useToday, useWorkouts } from '@housekeeping/api';
+import { useExercises, useToday, useWorkouts } from '@housekeeping/api';
 import {
   addExerciseFromLastTime,
   allAsPlanned,
@@ -8,9 +8,6 @@ import {
   lastTimeOf,
   moveExercise,
   offersExtraWeight,
-  progressionSettings,
-  raiseLabel,
-  raiseOpenSets,
   removeExercise,
   setExerciseNote,
   setPlan,
@@ -55,7 +52,7 @@ type ExerciseAction = 'note' | 'allPlanned' | 'editPlan' | 'addedWeight' | 'up' 
 
 /**
  * The exercises of a training (spec 0148, REQ-005, REQ-006, REQ-009): one card per exercise with
- * its head (name, body part, „+2,5 kg“, ⋯), its Notiz and its set table; „Übung hinzufügen“ below.
+ * its head (name, body part, ⋯), its Notiz and its set table; „Übung hinzufügen“ below.
  * `ticks` for a training up to today (REQ-013); a plan or a Vorlage has no ✓. `readOnly` for a
  * former member's training (spec 0132, AC-047) or a Vorlage offline.
  */
@@ -210,7 +207,7 @@ function editExerciseNote(props: {
 }
 
 /**
- * „+2,5 kg“ and ⋯ of one exercise in one training (REQ-006): Notiz, „Alle wie geplant“ and „Plan
+ * ⋯ of one exercise in one training (REQ-006): Notiz, „Alle wie geplant“ and „Plan
  * ändern“ (spec 0154, REQ-017),
  * Zusatzgewicht, nach oben/unten (with `position`), Übung löschen after the dialog. Spec 0151: also
  * one person's table in a training of several (`person`: „… bei Nadja löschen?“), without moving.
@@ -227,13 +224,7 @@ export function ExerciseTools(props: {
   onChange: TrainingChange;
   onNote: (request: NoteRequest) => void;
 }) {
-  const { workout, exercise, person } = props;
-  const catalog = useExercises();
-  const equipment = useEquipment();
-  // AC-019: „+2,5 kg“ with the step of the exercise (spec 0140), when an open set has a value.
-  const step = progressionSettings(exercise, catalog, equipment).step;
-  const raise = step === undefined ? undefined : raiseLabel(exercise.logType ?? '', step);
-  const raised = step === undefined ? workout : raiseOpenSets(workout, exercise.id, step);
+  const { exercise, person } = props;
   const weightOffered = offersExtraWeight(exerciseLogType(exercise));
   const of = person ? ` bei ${person}` : '';
 
@@ -276,16 +267,6 @@ export function ExerciseTools(props: {
   const open = exercise.sets.filter((set) => set.doneAt === undefined);
   return (
     <>
-      {!raise || raised === workout ? null : (
-        <Button
-          label={raise}
-          variant="secondary"
-          size="sm"
-          accessibilityLabel={`Offene Sätze von ${exercise.name}${of} um ${raise.slice(1)} erhöhen`}
-          onPress={() => props.onChange((current) => raiseOpenSets(current, exercise.id, step!))}
-          testID={`exercise-raise-${exercise.id}`}
-        />
-      )}
       <Menu<ExerciseAction>
         trigger="icon"
         icon="ellipsis"

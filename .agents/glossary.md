@@ -1921,14 +1921,12 @@ wurde (ein Nachtrag, dessen Sätze noch keinen Haken haben).
 
 ### Steigern um
 
-**Steigern um** ist der Schritt einer Übung im Katalog (leer = Standard: 2,5 kg, Beine und
-Kreuzheben 5 kg, Kurzhantel 1 kg, +1 Wdh., +5 s). Der Knopf im Kopf einer Übung („+2,5 kg“,
-„+1 Wdh.“) erhöht damit alle offenen Sätze; gesteigert wird nur von Hand (Spec 0140, Spec 0148).
+**Entfallen mit Spec 0157.** War der Schritt einer Übung im Katalog, mit dem der Knopf „+2,5 kg“
+im Kopf einer Übung alle offenen Sätze erhöhte (Spec 0140, Spec 0148). Knopf, Feld und Spalten
+gibt es nicht mehr; ein höherer Plan wird in der Tabelle mit „Plan ändern“ eingetragen.
 
-- **Im Code:** `progressionSettings`, `defaultProgressionStep`, `raiseOpenSets`;
-  `exercises.progression_step` (`Exercise.progressionStep`)
-- **Nicht verwenden:** Progression (in der Oberfläche), Steigerungsautomatik, KI-Vorschlag;
-  Fortschreibung (der automatische Vorschlag fürs nächste Mal entfiel mit Spec 0148)
+- **Im Code:** — (vorher `progressionSettings`, `raiseOpenSets`, `exercises.progression_step`)
+- **Nicht verwenden:** Progression, Steigerungsautomatik, Fortschreibung
 
 ### Vorlage (Training)
 
@@ -1991,23 +1989,23 @@ seit seinem Tag nicht mehr geändert (Spec 0155). Es steht auf „Heute“ unter
 
 ### Mitschrift
 
-Freier Text unten auf der [Trainingsseite](#trainingsseite) und „Im Studio“, wie die Eingabezeile
-eines Chats, den ich nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder
-(Screenshots, Foto vom Zettel); bis zum „Eintragen“ als Entwurf gespeichert, eine Sekunde nach dem
-letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen. „[Eintragen](#eintragen-mitschrift)“
-schreibt daraus Übungen und Sätze ins Training, der Text verlässt das Feld (Spec 0149, vorher 0135);
-gelesene Bilder bleiben nur als kleine Fassung mit ✓ unten auf der Seite.
+Freier Text im Blatt „Mit KI ausfüllen“ der [Trainingsseite](#trainingsseite) (✨ im Kopf, seit
+Spec 0157; vorher eine Eingabe unten auf der Seite), z. B. „rudern 3x12 50“, dazu angehängte Bilder
+(Screenshots, etwa aus Apple Fitness); bis zum „Ausfüllen“ als Entwurf beim Training gespeichert,
+eine Sekunde nach dem letzten Tippen und beim Schließen, höchstens 4 000 Zeichen.
+„[Eintragen](#eintragen-mitschrift)“ schreibt daraus Übungen und Sätze ins Training (Spec 0149,
+vorher 0135); gelesene Bilder bleiben nur als kleine Fassung mit ✓ unten auf der Seite.
 
 - **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`), Bilder
-  `Workout.capturePhotos` (`workouts.capture_photos`), `CaptureBar`
+  `Workout.capturePhotos` (`workouts.capture_photos`), `CaptureButton`, `CaptureSheet`
 - **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log, Zettel, Logbuch
 - **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
 
 ### Eintragen (Mitschrift)
 
 Den Text und die Bilder der [Mitschrift](#mitschrift) direkt ins Training schreiben, ohne Vorschau:
-Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne Netz), den Rest und die Bilder liest
-die KI (nur online). Offene geplante Sätze derselben Übung werden der Reihe nach gefüllt und
+Die App liest übliche Zeilen selbst („bank 3x8 75“), den Rest und die Bilder liest die KI; der
+Knopf „Ausfüllen“ geht nur online (Spec 0157). Offene geplante Sätze derselben Übung werden der Reihe nach gefüllt und
 abgehakt, der Rest wird abgehakt angehängt, neue Übungen kommen dazu. Unsicher gelesene Werte
 („8x25g“) stehen gelb und werden durch Antippen bestätigt. Ein Toast „10 Sätze eingetragen ·
 Rückgängig“ nimmt alles zurück, auch den Text (Spec 0149).

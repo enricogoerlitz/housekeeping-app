@@ -69,31 +69,35 @@ const weights = (exercise: Locator) =>
 // Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
 const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
 
-test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight into the table', async ({
+// Spec 0157: the Mitschrift is a sheet behind a header button; opens it and fills in the text.
+async function fillWithAi(page: Page, text: string) {
+  await tid(page, 'workout-page-capture-open').click();
+  await tid(page, 'capture-sheet-text').fill(text);
+  await tid(page, 'capture-sheet-submit').click();
+}
+
+test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the table', async ({
   page,
 }) => {
   await signIn(page);
   await removeLeftovers(page);
   await start(page, 'strength', `${PREFIX} Kraft`);
 
-  // AC-001: at the bottom, a placeholder of the sport, the button „Eintragen“ (since spec 0154,
-  // AC-018 the round send button inside the field, with a shorter example).
-  const capture = tid(page, 'workout-page-capture');
-  await expect(capture).toHaveAttribute('placeholder', 'z. B. Bankdrücken 8x60');
-  await expect(tid(page, 'workout-page-capture-enter')).toHaveAccessibleName('Eintragen');
-  const viewport = page.viewportSize();
-  const bar = await tid(page, 'workout-page-composer').boundingBox();
-  expect(bar && viewport && bar.y + bar.height).toBeGreaterThan((viewport?.height ?? 0) - 160);
+  // AC-001 (spec 0157): a header button opens the sheet with a placeholder of the sport and the
+  // button „Ausfüllen“; no bar at the bottom any more.
+  const capture = tid(page, 'capture-sheet-text');
   await expect(tid(page, 'capture-sheet')).toHaveCount(0);
+  await tid(page, 'workout-page-capture-open').click();
+  await expect(capture).toHaveAttribute('placeholder', 'z. B. Bankdrücken 8x60');
+  await expect(tid(page, 'capture-sheet-submit')).toHaveAccessibleName('Ausfüllen');
 
-  // AC-003, AC-010: Enrico's text: ten ticked sets, 25 kg yellow, the field empty, a toast.
+  // AC-003, AC-010: Enrico's text: ten ticked sets, 25 kg yellow, the sheet closed, a toast.
   await capture.fill(ENRICOS_TEXT);
   await shot(page, 'mitschrift-getippt');
-  await tid(page, 'workout-page-capture-enter').click();
+  await tid(page, 'capture-sheet-submit').click();
   // Spec 0154, AC-019: „1 Wert prüfen“ is a button of the toast.
   await expect(tid(page, 'toast-message')).toHaveText('10 Sätze eingetragen');
   await expect(tid(page, 'toast-secondary')).toHaveText('1 Wert prüfen');
-  await expect(capture).toHaveValue('');
   await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   const bench = card(page, 'Bankdrücken');
   const pullups = card(page, 'Klimmzüge');
@@ -108,10 +112,11 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   // AC-004: „Rückgängig“ takes the sets away and puts the text back.
   await tid(page, 'toast-action').click();
   await expect(card(page, 'Bankdrücken')).toHaveCount(0);
+  await tid(page, 'workout-page-capture-open').click();
   await expect(capture).toHaveValue(ENRICOS_TEXT);
 
   // AC-013: entered again, a tap into the yellow field and leaving it confirms 25 kg.
-  await tid(page, 'workout-page-capture-enter').click();
+  await tid(page, 'capture-sheet-submit').click();
   await expect(weights(pullups)).toHaveCount(4);
   const marked = weights(pullups).nth(3);
   await marked.scrollIntoViewIfNeeded();
@@ -124,29 +129,31 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift at the bottom writes straight 
   // AC-007: open sets are filled first: „+ Satz“ makes an open one, the Mitschrift fills it.
   await bench.locator('[data-testid^="set-add-"]').click();
   await expect(weights(bench)).toHaveCount(7);
-  await capture.fill('Bankdrücken 5x95');
-  await tid(page, 'workout-page-capture-enter').click();
+  await fillWithAi(page, 'Bankdrücken 5x95');
   await expect(tid(page, 'toast-message')).toHaveText('1 Satz eingetragen');
   await expect(weights(bench)).toHaveCount(7);
   await expect(weights(bench).nth(6)).toHaveValue('95');
   await expect(states(bench).nth(6)).toHaveAccessibleName(/, gemacht$/);
 
-  // AC-001: „Im Studio“ keeps the Mitschrift at the bottom.
+  // AC-001 (spec 0157): „Im Studio“ has no Mitschrift; the text goes in on the training page.
   await tid(page, 'workout-page-studio').click();
   await expect(tid(page, 'studio')).toBeVisible();
-  await tid(page, 'studio-capture').fill('Kniebeuge 3x5 100');
-  await tid(page, 'studio-capture-enter').click();
-  await expect(tid(page, 'toast-message')).toHaveText('3 Sätze eingetragen');
-  await expect(weights(card(page, 'Kniebeuge'))).toHaveCount(3);
-  await shot(page, 'studio-mitschrift');
+  await expect(
+    tid(page, 'studio').locator('[data-testid="workout-page-capture-open"]'),
+  ).toHaveCount(0);
   await tid(page, 'studio-close').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
+  await fillWithAi(page, 'Kniebeuge 3x5 100');
+  await expect(tid(page, 'toast-message')).toHaveText('3 Sätze eingetragen');
+  await expect(weights(card(page, 'Kniebeuge'))).toHaveCount(3);
+  await shot(page, 'mitschrift-kniebeuge');
 
   // AC-002, AC-017: Tennis has its own placeholder; the text is Dauer and Notiz.
   await start(page, 'tennis', `${PREFIX} Tennis`);
+  await tid(page, 'workout-page-capture-open').click();
   await expect(capture).toHaveAttribute('placeholder', 'z. B. 90 min, gut gespielt');
   await capture.fill('90 min Doppel, gut gespielt');
-  await tid(page, 'workout-page-capture-enter').click();
+  await tid(page, 'capture-sheet-submit').click();
   await expect(tid(page, 'toast-message')).toHaveText('Dauer und Notiz eingetragen');
   await expect(tid(page, 'workout-page-duration')).toContainText('90 min');
   await expect(tid(page, 'workout-page-note')).toContainText('Doppel, gut gespielt');

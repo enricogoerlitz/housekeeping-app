@@ -40,6 +40,8 @@ Handy schiebt sie mit nach oben. Der Platzhalter passt zur Sportart: Übungen �
 gut gespielt“ (S-08). Ohne Bearbeitungsrecht (ehemaliges Mitglied) gibt es sie nicht. Offline:
 offline vollständig, Bilder lesen nur online (REQ-002).
 
+> Ersetzt durch 0157 (REQ-004, REQ-005: keine Mitschrift unten (auch nicht „Im Studio“); ✨ „Mit KI ausfüllen“ im Kopf öffnet ein Blatt.)
+
 - AC-001: Angenommen ein Krafttraining · Wenn ich die Seite öffne · Dann steht unten das Feld
   „Mitschrift“ mit Platzhalter „z. B. Bankdrücken 8x60, 8x70“ und dem Knopf „Eintragen“
 - AC-002: Angenommen ein Tennis-Training · Wenn ich die Seite öffne · Dann lautet der Platzhalter
@@ -57,6 +59,8 @@ Training und Text wie vorher herstellt. Neue und gefüllte Zeilen leuchten kurz 
 etwas, bleibt der Text und es steht „Nichts erkannt“. Offline: Was die App selbst liest, wird
 eingetragen; die übrigen Zeilen bleiben im Feld mit „… liest die KI, sobald wieder Netz da ist.“
 Scheitert die KI, wird der selbst gelesene Teil eingetragen und der Rest bleibt im Feld.
+
+> Ersetzt durch 0157 (Entscheidung 6: ohne Netz ist „Mit KI ausfüllen“ grau, offline wird nichts eingetragen.)
 
 > Ersetzt durch 0154 (REQ-015, REQ-016): Der Toast steht 10 s unten über der Mitschrift,
 > „1 Wert prüfen“ ist ein eigener Knopf darin. Statt „Nichts erkannt“ und der Fehlermeldung als

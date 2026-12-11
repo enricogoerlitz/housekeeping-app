@@ -236,8 +236,12 @@ test('REQ-005 to REQ-007: marks, the switch, ⊕', async ({ page, context }) => 
     await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
   }
 
-  // AC-013: „Zu Zuhause“ in the same tab.
-  await tid(page, 'experience-switch').click();
-  await page.waitForURL((address) => !address.href.startsWith(SPORT), { timeout: 30_000 });
-  expect(context.pages()).toHaveLength(1);
+  // AC-013 (spec 0157): „Zu Zuhause“ is only in the settings, not in the head or the sidebar.
+  await expect(tid(page, 'experience-switch')).toHaveCount(0);
+  await page.goto(`${SPORT}/sport/einstellungen`);
+  await tid(page, 'settings-other-experience').click();
+  // It may open in a new tab or the same one: some tab of the context has left Sport.
+  await expect
+    .poll(() => context.pages().some((tab) => !tab.url().startsWith(SPORT)), { timeout: 30_000 })
+    .toBe(true);
 });

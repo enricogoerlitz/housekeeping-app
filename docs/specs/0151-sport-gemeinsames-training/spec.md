@@ -70,6 +70,8 @@ Alle Sätze abhaken, Zusatzgewicht, Übung löschen für diese Person) und „Le
 Eine Person zeigt nur ihr Training wie ein Einzeltraining (mit nach oben/unten). „Übung hinzufügen“
 legt in „Alle“ die Übung für mich an, sonst für die gewählte Person. Offline: offline vollständig.
 
+> Ersetzt durch 0157 (REQ-001: die Karte hat kein „+2,5 kg“ mehr.)
+
 - AC-006: Angenommen ein gemeinsames Training von Enrico und Nadja mit Bankdrücken bei beiden · Wenn
   ich es öffne · Dann steht „Alle“ gewählt und unter Bankdrücken eine Tabelle „Enrico“ und eine
   „Nadja“ mit Farbpunkt

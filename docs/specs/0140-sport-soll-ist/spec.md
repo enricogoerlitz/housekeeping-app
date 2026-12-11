@@ -150,6 +150,8 @@ Soll (extra) wird mit ihrem Ist wieder vorgeschlagen („wie heute“). Offline:
 oder „Halten“ (immer dasselbe Soll). Beides gilt für alle im Haushalt. Offline: nur online (der
 Katalog ist eine Online-Schreibung, Spec 0130).
 
+> Ersetzt durch 0157 (REQ-002: „Steigern um“ und „Fortschreibung“ entfallen mit „+2,5 kg“, die Spalten auch.)
+
 - AC-023: Angenommen Bankdrücken mit „Steigern um“ 1,25 · Wenn es erreicht ist · Dann ist der
   Vorschlag +1,25 kg (Unit)
 - AC-024: Angenommen Latzug mit „Halten“ · Wenn es erreicht oder zweimal verfehlt ist · Dann bleibt

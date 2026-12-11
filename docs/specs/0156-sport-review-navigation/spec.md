@@ -97,6 +97,8 @@ der installierten App bleibt es wie bisher. Der Kalenderknopf heißt „Zuhause-
 „Im Zuhause-Kalender öffnen“); der Wechsler bleibt nur das Haus-Symbol. Offline: lädt die andere
 Adresse aus ihrem Cache oder gar nicht (wie bisher).
 
+> Ersetzt durch 0157 (REQ-007: der Wechsel steht nur noch in den Einstellungen.)
+
 - AC-013: Angenommen Sport im Browser · Wenn ich „Zu Zuhause“ tippe · Dann öffnet Zuhause im selben
   Tab und es gibt keinen zweiten Tab
 - AC-014: Angenommen der Kalender am Handy · Wenn der Kopf steht · Dann heißt der Knopf

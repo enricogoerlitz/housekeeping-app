@@ -8,7 +8,7 @@
 -- ahead, a foreign household, signed out, invalid catalogue values.
 begin;
 \ir _helpers.psql
-select plan(35);
+select plan(27);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -23,7 +23,7 @@ insert into fx (key, id) values
 insert into fx (key, id) values
   ('home', tests.create_household('Sport0140 Zuhause', array[tests.fx('enrico'), tests.fx('nadja')])),
   ('other', tests.create_household('Sport0140 Fremd', array[tests.fx('ben')]));
-insert into fx (key) values ('plan'), ('far'), ('bad'), ('direct'), ('done'), ('foreign'), ('ex'), ('ex2');
+insert into fx (key) values ('plan'), ('far'), ('bad'), ('direct'), ('done'), ('foreign'), ('ex');
 
 -- Bankdrücken with three planned sets 8 × 75 (values, no doneAt).
 create function tests.soll(p_set jsonb default '{}') returns jsonb language sql stable
@@ -125,42 +125,20 @@ select tests.clear_authentication();
 select throws_ok(tests.save_sql('home', tests.planned('foreign')),
   '42501', null, 'AC-004: signed out nobody plans a training');
 
--- ===================== Step and rule per exercise (REQ-007) =====================
+-- ===================== Spec 0157, REQ-002: no step and rule per exercise =====================
+select hasnt_column('public', 'exercises', 'progression_step',
+  'Spec 0157, AC-003: „Steigern um“ is gone with „+2,5 kg“');
+select hasnt_column('public', 'exercises', 'progression_rule',
+  'Spec 0157, AC-003: … and so is „Fortschreibung“');
 select tests.authenticate_as(tests.fx('enrico'));
-select col_default_is('public', 'exercises', 'progression_rule', 'increase',
-  'Entscheidung 4: an exercise increases by default');
-insert into public.exercises (id, household_id, name, name_key, log_type, progression_step, progression_rule)
-values (tests.fx('ex'), tests.fx('home'), 'Sport0140 Bank', 'sport0140 bank', 'weight_reps', 1.25, 'hold');
-select is((select (e.progression_step, e.progression_rule)::text from public.exercises e where e.id = tests.fx('ex')),
-  (1.25, 'hold')::text, 'AC-023, AC-024: a member sets the step and the rule of an exercise');
-select is(tests.affected(format('update public.exercises set progression_step = null, progression_rule = %L where id = %L',
-    'increase', tests.fx('ex'))), 1, 'AC-023: … and changes them back to the standard');
--- The app writes the catalogue on the diff path: apply_changes must let both columns through.
 select lives_ok(format('select public.apply_changes(%L, %L)', tests.fx('home'), jsonb_build_array(
     jsonb_build_object('kind', 'insert', 'table', 'exercises', 'row', jsonb_build_object(
-      'id', tests.fx('ex2'), 'name', 'Sport0140 Kniebeuge', 'name_key', 'sport0140 kniebeuge',
-      'aliases', '{}'::text[], 'body_parts', array['legs'], 'log_type', 'weight_reps',
-      'progression_step', 2.5, 'progression_rule', 'hold')))),
-  'AC-023: the app creates an exercise with step and rule through apply_changes');
-select is((select (e.progression_step, e.progression_rule)::text from public.exercises e where e.id = tests.fx('ex2')),
-  (2.5, 'hold')::text, 'AC-023: … with both values');
-select lives_ok(format('select public.apply_changes(%L, %L)', tests.fx('home'), jsonb_build_array(
-    jsonb_build_object('kind', 'patch', 'table', 'exercises', 'id', tests.fx('ex2'), 'changes',
-      jsonb_build_object('progression_step', 1.25, 'progression_rule', 'increase')))),
-  'AC-023: the app changes step and rule through apply_changes');
-select is((select (e.progression_step, e.progression_rule)::text from public.exercises e where e.id = tests.fx('ex2')),
-  (1.25, 'increase')::text, 'AC-023: … to the new values');
-select throws_ok(format('update public.exercises set progression_step = 0 where id = %L', tests.fx('ex')),
-  '23514', null, 'AC-025: a step of 0 is refused');
-select throws_ok(format('update public.exercises set progression_step = -1 where id = %L', tests.fx('ex')),
-  '23514', null, 'AC-025: a step of −1 is refused');
-select throws_ok(format('update public.exercises set progression_step = 1001 where id = %L', tests.fx('ex')),
-  '23514', null, 'AC-025: a step of 1001 is refused');
-select throws_ok(format('update public.exercises set progression_rule = %L where id = %L', 'auto', tests.fx('ex')),
-  '23514', null, 'AC-025: an unknown rule is refused');
+      'id', tests.fx('ex'), 'name', 'Sport0157 Kniebeuge', 'name_key', 'sport0157 kniebeuge',
+      'aliases', '{}'::text[], 'body_parts', array['legs'], 'log_type', 'weight_reps')))),
+  'Spec 0157, AC-003: the app still creates an exercise through apply_changes');
 select tests.authenticate_as(tests.fx('ben'));
-select is(tests.affected(format('update public.exercises set progression_step = 5 where id = %L', tests.fx('ex'))), 0,
-  'AC-025: a member of another household cannot change the step');
+select is(tests.affected(format('update public.exercises set name = %L where id = %L', 'X', tests.fx('ex'))),
+  0, 'Spec 0157: a member of another household cannot change the exercise');
 
 select * from finish();
 rollback;

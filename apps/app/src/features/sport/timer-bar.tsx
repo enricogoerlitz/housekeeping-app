@@ -3,6 +3,7 @@ import {
   Icon,
   keyboardFocusRing,
   Text,
+  useBottomInset,
   useBreakpoint,
   useTheme,
   useToastAvoid,
@@ -13,8 +14,8 @@ import { Pressable, View, type HostInstance } from 'react-native';
 
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
 
-// Spec 0149, REQ-001: a page with the Mitschrift at its bottom shows the bar above it itself, so
-// the bar over the tab bar does not lie on the field.
+// Spec 0149, REQ-001; spec 0157, REQ-004: a training's page has no tab bar on phones, so it shows
+// the bar at its bottom itself.
 let hosts = 0;
 const hostListeners = new Set<() => void>();
 function setHosts(next: number) {
@@ -38,7 +39,7 @@ export function TimerBar() {
   return isPhone && takenOver ? null : <TimerPill />;
 }
 
-/** On phones the bar above the Mitschrift of the shown page instead of over the tab bar (spec 0149). */
+/** On phones the bar at the bottom of a training's page, which has no tab bar (spec 0157). */
 export function HostedTimerBar() {
   const { isPhone } = useBreakpoint();
   // Only while its page is shown: a page left open under another tab takes nothing over.
@@ -58,10 +59,11 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isPhone } = useBreakpoint();
-  // Spec 0154, AC-008 (R-34): a toast stands above the bar over the tab bar, not on it. Hosted
-  // above the Mitschrift, the bar is part of the room the toast keeps clear anyway.
+  // Spec 0154, AC-008 (R-34): a toast stands above the bar, not on it; hosted at the bottom of a
+  // training's page too (spec 0157, AC-013).
   const own = useRef<HostInstance>(null);
   useToastAvoid(own);
+  const bottomEdge = useBottomInset();
   const run = timer.run;
   const now = useTimerNow(run !== undefined);
   if (!run || pathname === TIMER_PATH) return null;
@@ -69,10 +71,14 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const finished = timerState(run, now).finished;
   return (
     <View
-      ref={hosted ? undefined : own}
+      ref={own}
       style={
         isPhone
-          ? { paddingHorizontal: hosted ? 0 : theme.shape.gutter, paddingBottom: 8 }
+          ? {
+              paddingHorizontal: theme.shape.gutter,
+              paddingBottom: hosted ? bottomEdge + 8 : 8,
+              paddingTop: hosted ? 8 : 0,
+            }
           : undefined
       }
     >

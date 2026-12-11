@@ -110,9 +110,11 @@ async function enterYesterday(page: Page, name: string, capture: string): Promis
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const id = idOf(page);
-  await tid(page, 'workout-page-capture').fill(capture);
-  await tid(page, 'workout-page-capture-enter').click();
-  await expect(tid(page, 'workout-page-capture')).toHaveValue('');
+  // Spec 0157: through the capture sheet, which closes after a full success.
+  await tid(page, 'workout-page-capture-open').click();
+  await tid(page, 'capture-sheet-text').fill(capture);
+  await tid(page, 'capture-sheet-submit').click();
+  await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   // REQ-001: an entered training is never „geplant“; the chip says „gestern · …“.
   await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText(
     /geplant|nicht gemacht/,

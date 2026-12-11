@@ -15,6 +15,7 @@ import {
   removeSetWithUndo,
   restoreSet,
   setCountdownView,
+  setFieldShown,
   setFieldText,
   setLabel,
   setPlan,
@@ -80,8 +81,8 @@ function columns(large: boolean) {
  * The set table of one exercise in one training (spec 0148, REQ-005, REQ-006, REQ-013): per set its
  * number (a star for a new Bestwert), its plan or „Zuletzt“, a field per value, ⋯ with Notiz and
  * „Satz löschen“; below „+ Satz“. A typed value is saved on leaving the field. Spec 0154, REQ-017
- * (R-42): no ✓; in a training up to today (`ticks`) an open set's fields are empty with its plan
- * as the placeholder, typing a value or tapping the plan (or „Zuletzt“) makes it done, and a done
+ * (R-42): no ✓; in a training up to today (`ticks`) an open set's fields are empty (spec 0157,
+ * REQ-003: no grey plan inside), typing a value or tapping the plan (or „Zuletzt“) makes it done, a done
  * set keeps its plan beside it; in a plan or a Vorlage the fields are the plan. Spec 0143: also one
  * person's table in a training of several people (`person`).
  */
@@ -240,12 +241,11 @@ export function SetTable(props: {
         const last = lastTimeCell(before, logType);
         // Spec 0149, REQ-005: values the Mitschrift read unsure stand yellow until confirmed.
         const unsure = unsureFields(set);
-        // REQ-017: its plan (strong) or „Zuletzt“ (grey); an open set's fields hold the plan only
-        // as a placeholder, except in „Plan ändern“ and for a set „Zeit“ (Entscheidung 12).
+        // REQ-017: its plan (strong) or „Zuletzt“ (grey) stands only in this column; an open set's
+        // fields are empty (spec 0157, REQ-003), except in „Plan ändern“ and for a set „Zeit“.
         const plan = props.ticks ? setPlan(set) : undefined;
         const planText = plan ? setLabel({ id: set.id, ...plan }, logType).value : undefined;
         const lastValues = before ? sureValuesOf(before) : undefined;
-        const shownAsPlan = !props.ticks || timed || (planning && !done);
         const takes =
           props.ticks && !props.readOnly && !done && !planning && !view
             ? plan
@@ -339,17 +339,15 @@ export function SetTable(props: {
               ) : (
                 fields.map((field, column) => {
                   const marked = unsure.some((key) => key === field.key);
-                  // Spec 0154 (R-08): an unsure value of last time is no Vorgabe.
-                  const hint =
-                    before && !unsureFields(before).some((key) => key === field.key)
-                      ? setFieldText(field.key, before[field.key])
-                      : undefined;
-                  const own = setFieldText(field.key, set[field.key]);
-                  const empty = !done && !shownAsPlan;
                   return (
                     <View key={field.key} style={{ width: width.field }}>
                       <CellField
-                        value={empty ? '' : own}
+                        // Spec 0157, REQ-003: values only, no grey plan or „Zuletzt“ inside.
+                        value={setFieldShown(set, field.key, {
+                          ticks: props.ticks,
+                          timed,
+                          planning,
+                        })}
                         onCommit={(typed) => enter(set, field, typed)}
                         marked={marked && !props.readOnly}
                         onConfirm={() =>
@@ -361,7 +359,6 @@ export function SetTable(props: {
                           marked ? ', unsicher gelesen – antippen zum Bestätigen' : ''
                         }`}
                         keyboard={field.keyboard}
-                        placeholder={(empty && own) || hint || undefined}
                         ref={
                           marked && !props.readOnly
                             ? (node: unknown) => unsureField(`${set.id}:${field.key}`, node)

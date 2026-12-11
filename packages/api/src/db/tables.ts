@@ -279,17 +279,7 @@ export const WRITABLE_COLUMNS = {
   // Spec 0130: Sportarten are read only (Entscheidung 1); devices and exercises are written directly.
   sport_types: [],
   equipment: ['name', 'name_key', 'aliases', 'kind', 'body_parts'],
-  exercises: [
-    'name',
-    'name_key',
-    'aliases',
-    'body_parts',
-    'log_type',
-    'equipment_id',
-    // Spec 0140, REQ-007.
-    'progression_step',
-    'progression_rule',
-  ],
+  exercises: ['name', 'name_key', 'aliases', 'body_parts', 'log_type', 'equipment_id'],
   // Spec 0133: the person (member_id) is set on insert only; RLS demands the caller (Entscheidung 2).
   body_profiles: [
     'member_id',
