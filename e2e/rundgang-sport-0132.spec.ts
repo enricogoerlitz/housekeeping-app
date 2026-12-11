@@ -210,7 +210,7 @@ test('AC-001 to AC-003, AC-006, AC-008, AC-011, AC-014 to AC-018, AC-020, AC-031
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('55 min');
   await expect(tid(page, 'workout-page-note')).toHaveText('Schulter ok');
-  await expect(tid(page, 'workout-page-capture')).toHaveText('rudern 3x12 50');
+  await expect(tid(page, 'workout-page-capture')).toHaveValue('rudern 3x12 50');
 
   // AC-045: on the page a tap opens „Satz bearbeiten“.
   await tiles(page, 'Bankdrücken').first().click();
@@ -277,7 +277,7 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await expect(row(nadja.page, name)).toContainText(exercise);
   await row(nadja.page, name).click();
   await expect(tiles(nadja.page, exercise).first()).toContainText('8 × 40');
-  await expect(tid(nadja.page, 'workout-page-capture')).toHaveText('landmine 1x8 40');
+  await expect(tid(nadja.page, 'workout-page-capture')).toHaveValue('landmine 1x8 40');
 
   // AC-046: Nadja changes a set of Enrico's training; Enrico's page names her.
   await tiles(nadja.page, exercise).first().click();

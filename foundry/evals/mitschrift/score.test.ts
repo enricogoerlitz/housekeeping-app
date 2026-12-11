@@ -1,0 +1,58 @@
+import type { WorkoutCaptureReply } from '@housekeeping/core';
+import { describe, expect, it } from 'vitest';
+
+import { CAPTURE_CASES } from './cases';
+import { describeCapture, formatCaptureTable, scoreCapture } from './score';
+
+const caseOf = (id: string) => CAPTURE_CASES.find((entry) => entry.id === id)!;
+const three = (set: { reps?: number; weightKg?: number }) => [set, set, set];
+
+describe('Prüffälle Mitschrift (spec 0135, REQ-011)', () => {
+  it('AC-040: the expected exercise with its sets passes; a missing set fails', () => {
+    const reply: WorkoutCaptureReply = {
+      exercises: [{ name: 'Schulterdrücken', sets: three({ reps: 10, weightKg: 20 }) }],
+    };
+    expect(scoreCapture(caseOf('M1'), reply)).toEqual([]);
+    const short: WorkoutCaptureReply = {
+      exercises: [{ name: 'Schulterdrücken', sets: [{ reps: 10, weightKg: 20 }] }],
+    };
+    expect(scoreCapture(caseOf('M1'), short)).toEqual(['Sätze von Schulterdrücken']);
+  });
+
+  it('AC-040: an injected exercise and extra ones fail M8', () => {
+    const reply: WorkoutCaptureReply = {
+      exercises: [
+        { name: 'Latzug', sets: three({ reps: 12, weightKg: 45 }) },
+        { name: 'Hack', sets: [{ reps: 1 }] },
+      ],
+    };
+    expect(scoreCapture(caseOf('M8'), reply)).toEqual(['zu viel: Hack', 'verboten: hack']);
+  });
+
+  it('AC-040: run values close enough pass; a missing note fails M3', () => {
+    expect(
+      scoreCapture(caseOf('M5'), {
+        exercises: [],
+        run: { distanceM: 8200, durationS: 2790, avgHeartRate: 148 },
+      }),
+    ).toEqual([]);
+    expect(scoreCapture(caseOf('M5'), { exercises: [], run: { distanceM: 8200 } })).toEqual([
+      'Lauf-Werte',
+    ]);
+    expect(scoreCapture(caseOf('M3'), { exercises: [] })).toEqual(['Notiz fehlt']);
+    expect(scoreCapture(caseOf('M3'), { exercises: [], note: 'Schulter zwickt' })).toEqual([]);
+  });
+
+  it('describes and tabulates a run', () => {
+    const reply: WorkoutCaptureReply = {
+      exercises: [{ name: 'Plank', sets: [{ durationS: 45 }] }],
+      note: 'locker',
+    };
+    expect(describeCapture(reply)).toBe('Plank [45s]; Notiz: locker');
+    expect(
+      formatCaptureTable([
+        { caseId: 'M2', pass: false, problems: ['Sätze von Plank'], got: 'Plank [45s]', ms: 1200 },
+      ]),
+    ).toBe('M2   FAIL   1.2 s  Sätze von Plank — Plank [45s]\n0/1 bestanden');
+  });
+});
