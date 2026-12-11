@@ -1900,14 +1900,15 @@ Training mit eigenen Gewichten, verbunden über die **Gruppe**. Die
 
 ### Geplantes Training
 
-Ein Training, in dem noch kein Satz abgehakt ist, z. B. bewusst vorher mit „Training planen“
-angelegt: an einem Tag bis ein Jahr im Voraus, optional an einem Termin. Seine Sätze sind offene
-Sätze mit Werten. Es steht unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und
-zählt nicht in Duell, Serien und Fortschritt (Spec 0140). Wird gemacht, sobald ein Satz abgehakt ist
-(Spec 0148).
+Ein Training, in dem noch kein Satz abgehakt ist, z. B. im Blatt [„Training starten“](#training-starten-blatt)
+für einen anderen Tag angelegt oder mit [„Nächstes Mal planen“](#nächstes-mal-planen): an einem Tag
+bis ein Jahr im Voraus, optional an einem Termin. Seine Sätze sind offene Sätze mit Werten. Es steht
+unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in Duell, Serien
+und Fortschritt (Spec 0140). Wird gemacht, sobald ein Satz abgehakt ist (Spec 0148). Ist sein Tag
+vorbei, ist es [nicht gemacht](#nicht-gemacht) (Spec 0150).
 
 - **Im Code:** `Workout` mit `status: 'planned'`; `startableWorkouts`, `upcomingWorkouts`
-  (`packages/core/src/sport/plan.ts`); `planTraining`
+  (`packages/core/src/sport/plan.ts`); `dayPlans` (`start.ts`); `planTraining`
 - **Nicht verwenden:** Trainingsplan (kommt als Vorlage), Entwurf, Vorlage (eine Vorlage ist kein
   Training mit Tag)
 
@@ -1926,25 +1927,59 @@ Kreuzheben 5 kg, Kurzhantel 1 kg, +1 Wdh., +5 s). Der Knopf im Kopf einer Übung
 
 Ein gespeicherter Ablauf eines Trainings ohne Tag, z. B. „Oberkörper A“: Name, Sportart und Übungen
 mit Sätzen und ihren Werten. Entsteht mit „Als Vorlage speichern“ aus einem fertigen oder geplanten
-Training, gehört dem Haushalt, merkt, wer sie gespeichert hat, und steht in „Trainings“ unter „Pläne“
-→ „Vorlagen“. Aus ihr wird „Eingeplant“ (ein [geplantes Training](#geplantes-training)) oder „Jetzt
-starten“ (ein Training von heute mit offenen Sätzen, Spec 0148); im Start- und im
-Planen-Blatt steht sie als Chip. „Zuletzt benutzt“ ist das neueste Training gleicher Sportart und
-gleichen Namens. Nur online änderbar (Spec 0142).
+Training oder mit „Vorlage anlegen“, gehört dem Haushalt, merkt, wer sie gespeichert hat, und steht
+in „Trainings“ unter „Vorlagen“ (Spec 0150). Aus ihr wird „Eingeplant“ (ein
+[geplantes Training](#geplantes-training)) oder „Jetzt starten“ (ein Training von heute mit offenen
+Sätzen, Spec 0148); im Blatt „Training starten“ steht sie unter [„Womit“](#womit). „Zuletzt
+benutzt“ ist das neueste Training gleicher Sportart und gleichen Namens. Nur online änderbar
+(Spec 0142).
 
 - **Im Code:** `WorkoutTemplate`, `workout_templates`, `templateFromWorkout`, `planExercises`,
-  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `changeWorkoutTemplate`
+  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `createWorkoutTemplate`,
+  `changeWorkoutTemplate`
 - **Nicht verwenden:** Trainingsplan, Preset, Routine; „Vorlage“ allein nur in Sport (sonst ist das
   Wort für Wochen reserviert); nicht verwechseln mit der [Timer-Vorlage](#timer-vorlage)
 
-### Wie letztes Mal
+### Training starten (Blatt)
 
-Chip im Start- und im Planen-Blatt: übernimmt die Übungen des letzten fertigen Trainings derselben
-Person und Sportart (an einem Termin zuerst das letzte an derselben Aktivität) als offene Sätze mit
-den Werten von damals (Spec 0148). Fehlt, wenn es kein solches Training gibt (Spec 0142).
+Das eine Blatt, aus dem in Sport jedes Training entsteht (⊕, „Training starten“, Tag im Kalender,
+Termin, Vorlage): Für (Ich · Nadja · Gemeinsam), Tag (Heute · Morgen · Gestern · Datum), Sportart und
+[„Womit“](#womit). Der Knopf im Kopf heißt „Starten“ (heute), „Planen“ (später), „Eintragen“
+(vergangen) oder „Öffnen“ (Plan eines anderen Tages) und öffnet immer die Trainingsseite
+(Spec 0150).
 
-- **Im Code:** `likeLastTime`, `PlanSource` (`kind: 'last'`)
-- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“), Letztes Training laden
+- **Im Code:** `useTrainingStart().open(sportKey?, atEntry?, { date, template })`,
+  `TrainingStartProvider` (`training-start.tsx`); `startActionLabel` (`packages/core/src/sport/start.ts`)
+- **Nicht verwenden:** Training planen (eigenes Blatt), Nachträglich eintragen, Für später planen
+
+### Womit
+
+Die Auswahl im Blatt [„Training starten“](#training-starten-blatt), womit das neue Training beginnt:
+der Plan des Tages (vorgewählt), ein früheres Training (je Name das neueste, „Alle früheren …“), eine
+[Vorlage](#vorlage-training) oder „Leer“. Übernommen werden Übungen und Werte als offene Sätze, ohne
+Steigerung (Spec 0150).
+
+- **Im Code:** `StartSource`, `useStartSources`, `StartSourceList` (`template-choice.tsx`);
+  `dayPlans`, `earlierTrainings` (`start.ts`)
+- **Nicht verwenden:** Wie letztes Mal (entfiel mit Spec 0150), Quelle, Basis
+
+### Nächstes Mal planen
+
+Im ⋯ und am Ende einer Trainingsseite: legt eine Kopie des Trainings an einem gewählten Tag als
+[geplantes Training](#geplantes-training) an (offene Sätze, gleiche Werte, keine Steigerung);
+vorgeschlagen ist der nächste Termin der Serie, sonst eine Woche später (Spec 0150).
+
+- **Im Code:** `nextTimeDay` (`start.ts`), `useNextTime`, `NextTimeSheet` (`next-time.tsx`)
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
+
+### Nicht gemacht
+
+Ein [geplantes Training](#geplantes-training), dessen Tag vorbei ist, ohne abgehakten Satz. Es steht
+auf „Heute“ unter „Nicht gemacht“ mit „Auf heute verschieben“ und „Löschen“, in der Liste mit
+„nicht gemacht“ (Spec 0150).
+
+- **Im Code:** `missedPlans`, `missedLabel` (`start.ts`); `moveTrainingToToday`
+- **Nicht verwenden:** Überfällig, verpasst (in der Oberfläche)
 
 ### Mitschrift
 
@@ -2178,13 +2213,14 @@ gespeichert“ mit „Verwerfen“ stehen.
 
 ### Sport-Kalender
 
-Der Kalender in Sport (`/sport/kalender`): dieselbe Seite wie der [Kalender](#kalender) in Zuhause,
-nur lesend, mit dem Schalter „Nur Sport“ (Einträge und Termine von Aktivitäten mit
-[Sportart](#sportart)). Ein Eintrag öffnet in Sport ein eigenes Blatt; geändert wird in Zuhause
-(„In Zuhause bearbeiten ↗“, Spec 0136).
+Der Kalender in Sport (`/sport/kalender`), eine eigene Seite mit „Woche“ und „Monat“: Trainings
+(gemacht voller Punkt, geplant Ring, in der Personenfarbe) und Sporttermine aus Zuhause (Aktivität
+mit [Sportart](#sportart) oder Hantel-Symbol). Ein Tag öffnet das Blatt „Training starten“ mit
+diesem Tag, ein Training seine Seite, ein Termin ein eigenes Blatt; geändert wird der Termin in
+Zuhause („In Zuhause bearbeiten ↗“, Spec 0136, Spec 0150).
 
-- **Im Code:** `SportCalendarScreen`, `SportCalendarProvider`/`useSportCalendar` (`calendar-mode.tsx`),
-  `SportEntrySheet`; Abschnitt `sportkalender`; Adresse `alle=1` schaltet „Nur Sport“ aus
+- **Im Code:** `SportCalendarScreen` (`sport-calendar.tsx`), `sportCalendarDays`,
+  `isSportCalendarEntry` (`start.ts`), `SportEntrySheet`
 - **Nicht verwenden:** Trainingskalender, Sportplan
 
 ### Training am Termin

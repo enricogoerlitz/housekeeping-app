@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, test, tid } from './helpers';
+import { expect, isPhone, test, tid } from './helpers';
 
 // Spec 0148 on the Sport build: the training as a Trainingsbuch. One page for every training, sets
 // as a table with fields typed straight in („Eintippen = gemacht“), ✓ that starts nothing, ⋯ at set
@@ -9,6 +9,25 @@ import { expect, test, tid } from './helpers';
 // at the end, so the walk-through runs on a shared local database too.
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
+
+/**
+ * Spec 0150: opens „Training starten“ – the ⊕ of the tab bar on the phone, the button in the head of
+ * Heute or Trainings on wider screens.
+ */
+async function openStart(page: Page): Promise<void> {
+  if (isPhone(page)) {
+    await tid(page, 'tab-starten').click();
+  } else if (await tid(page, 'sport-trainings-add').isVisible()) {
+    await tid(page, 'sport-trainings-add').click();
+  } else {
+    if (!(await tid(page, 'sport-add').isVisible())) {
+      await page.goto(`${SPORT}/sport`);
+      await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
+    }
+    await tid(page, 'sport-add').click();
+  }
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+}
 const PREFIX = 'Sport0148';
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -43,9 +62,14 @@ async function deleteTraining(page: Page): Promise<void> {
 }
 
 async function start(page: Page, sport: string, name: string): Promise<void> {
-  await tid(page, 'tab-starten').click();
+  await openStart(page);
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await tid(page, `training-start-sport-${sport}`).click();
+  // Spec 0150: the sport chip may sit behind „Mehr …“ on the phone; „Leer“ starts without a plan.
+  const chip = tid(page, `training-start-sport-${sport}`);
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+  const empty = tid(page, 'training-start-empty');
+  if (await empty.isVisible()) await empty.click();
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -106,15 +130,17 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await bench.locator('[data-testid^="set-add-"]').click();
   await expect(field(bench, 0, 'reps')).toBeFocused();
   // AC-031: typed values tick the set at once (today's training).
-  await field(bench, 0, 'reps').fill('10');
-  await field(bench, 0, 'weightKg').fill('20');
+  // Spec 0150: values no earlier training of the shared database has (a typed value equal to the
+  // „Zuletzt“ one it starts with would not count as changed, AC-032).
+  await field(bench, 0, 'reps').fill('12');
+  await field(bench, 0, 'weightKg').fill('22');
   await field(bench, 0, 'weightKg').blur();
   await expect(checks(bench).nth(0)).toHaveAttribute('aria-checked', 'true');
 
-  // AC-012: the next set takes over 10 × 20, open, until a value changes.
+  // AC-012: the next set takes over 12 × 22, open, until a value changes.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 1, 'reps')).toHaveValue('10');
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('20');
+  await expect(field(bench, 1, 'reps')).toHaveValue('12');
+  await expect(field(bench, 1, 'weightKg')).toHaveValue('22');
   await expect(checks(bench).nth(1)).toHaveAttribute('aria-checked', 'false');
   // AC-032: leaving the field unchanged keeps it open.
   await field(bench, 1, 'reps').blur();

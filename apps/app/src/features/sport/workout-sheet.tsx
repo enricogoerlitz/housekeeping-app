@@ -1,8 +1,6 @@
 import {
   discardWorkout,
-  planTraining,
   saveWorkout,
-  useCurrentMemberId,
   useMembers,
   useSportColors,
   useSportTypes,
@@ -13,12 +11,9 @@ import {
 import {
   addDays,
   durationMinutesError,
-  emptyTrackForm,
-  PLAN_DAYS_AHEAD,
   FORMER_MEMBER,
   isSportKey,
   isTrackSport,
-  otherMembers,
   trackFormErrors,
   trackFormOf,
   trackFromForm,
@@ -28,9 +23,7 @@ import {
   WORKOUT_NAME_MAX,
   WORKOUT_NOTE_MAX,
   workoutTitle,
-  type Id,
   type ISODate,
-  type WorkoutLinkFields,
 } from '@housekeeping/core';
 import {
   Button,
@@ -43,47 +36,30 @@ import {
   Text,
   TextField,
 } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
-import { DateChips } from '@/features/chores/date-chips';
-
-import { PlanChoice, usePlanChoice } from './plan-choice';
+import { DayChoice } from './day-choice';
 import { sportIcon } from './sport-labels';
-import {
-  TemplateChips,
-  useSourceName,
-  useTemplateChoice,
-  type PlanSource,
-} from './template-choice';
 import { TrackFields } from './track-fields';
 
-/** What opens the sheet: a training to change, or a new one with a sport already chosen. */
+/**
+ * What opens the sheet: a training to change. Spec 0150: every new training comes from „Training
+ * starten“ (REQ-001), so this sheet only changes one that is there.
+ */
 export interface WorkoutSheetRequest {
-  workoutId?: string;
-  sportKey?: string;
-  /** Spec 0136, AC-023: a new training at a Termin: its day, and its link while that day stays. */
-  date?: ISODate;
-  link?: WorkoutLinkFields;
-  /** Spec 0140, REQ-002: „Training planen“: a new planned training, its page opens after it. */
-  plan?: boolean;
-  /** Spec 0142, REQ-004, REQ-006: the Vorlage or „Wie letztes Mal“ chosen before, and a name. */
-  source?: PlanSource;
-  name?: string;
-  /** Spec 0142, Entscheidung 10: the series whose Termin the day's Termine offer first. */
-  seriesId?: Id | null;
+  workoutId: string;
 }
 
 const WorkoutSheetContext = createContext<{ open: (request: WorkoutSheetRequest) => void }>({
   open: () => undefined,
 });
 
-/** Opens „Training eintragen“ from anywhere in Sport: ⊕, the quick starts, a row (REQ-002). */
+/** Opens „Training bearbeiten“ from the page of a training (its name, day and Sportart). */
 export function useWorkoutSheet(): { open: (request: WorkoutSheetRequest) => void } {
   return useContext(WorkoutSheetContext);
 }
 
-/** Holds the one training sheet of Sport; the pages and the tab bar open it. */
+/** Holds the one training sheet of Sport; the pages open it. */
 export function WorkoutSheetProvider(props: { children: ReactNode }) {
   // The last request stays while the sheet slides out; each opening starts with fresh fields.
   const [shown, setShown] = useState<{ request: WorkoutSheetRequest; opening: number }>();
@@ -116,9 +92,9 @@ export function WorkoutSheetProvider(props: { children: ReactNode }) {
 const QUICK_MINUTES = [30, 45, 60, 90] as const;
 
 /**
- * „Training eintragen“ (REQ-001, REQ-005, REQ-006): Sportart, Name, Datum, Dauer, Person, Notiz.
- * Saving and deleting go through the offline queue, so the sheet works without network and never
- * shows an offline hint. A former member's training opens read-only with „Löschen“ only (REQ-009).
+ * „Training bearbeiten“ (spec 0111, REQ-001, REQ-005, REQ-006): Sportart, Name, Tag, Dauer or
+ * Strecke, Person, Notiz of a training that is there. Saving goes through the offline queue, so the
+ * sheet works without network. A former member's training opens read-only (REQ-009).
  */
 function WorkoutSheet(props: {
   visible: boolean;
@@ -126,108 +102,66 @@ function WorkoutSheet(props: {
   onClose: () => void;
 }) {
   const workouts = useWorkouts();
-  const members = useMembers();
-  const me = useCurrentMemberId();
-  const today = useToday();
-  const sportTypes = useSportTypes();
-  const colors = useSportColors();
   const existing: WorkoutListItem | undefined = workouts.find(
     (workout) => workout.id === props.request.workoutId,
   );
-  const readOnly = existing !== undefined && existing.memberId === null;
-  // Spec 0140, REQ-002: a planned training's day lies ahead (spec 0148: its Dauer is optional).
-  const planned = existing ? existing.status === 'planned' : props.request.plan === true;
-  const router = useRouter();
+  if (!existing) return null;
+  return (
+    <EditSheet
+      visible={props.visible}
+      existing={existing}
+      workouts={workouts}
+      onClose={props.onClose}
+    />
+  );
+}
 
-  const [sportKey, setSportKey] = useState<string | undefined>(
-    existing?.sportKey ?? props.request.sportKey,
-  );
-  const [name, setName] = useState(existing?.name ?? props.request.name ?? '');
-  const [date, setDate] = useState<ISODate>(existing?.date ?? props.request.date ?? today);
+function EditSheet(props: {
+  visible: boolean;
+  existing: WorkoutListItem;
+  workouts: readonly WorkoutListItem[];
+  onClose: () => void;
+}) {
+  const { existing, workouts } = props;
+  const members = useMembers();
+  const today = useToday();
+  const sportTypes = useSportTypes();
+  const colors = useSportColors();
+  const readOnly = existing.memberId === null;
+  const [sportKey, setSportKey] = useState(existing.sportKey);
+  const [name, setName] = useState(existing.name ?? '');
+  const [date, setDate] = useState<ISODate>(existing.date);
   const [minutes, setMinutes] = useState(
-    existing?.durationS ? String(Math.round(existing.durationS / 60)) : '',
+    existing.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
-  const [memberId, setMemberId] = useState(existing?.memberId ?? me);
-  // Spec 0142: a new plan takes over a Vorlage or „Wie letztes Mal“ of the chosen person
-  // (REQ-006, AC-027) and offers the Termine of its day (Entscheidung 10).
-  const newPlan = planned && !existing;
-  const [source, setSource] = useState<PlanSource | undefined>(props.request.source);
-  const choice = useTemplateChoice({
-    sportKey: newPlan ? sportKey : undefined,
-    memberId: memberId ?? undefined,
-    link: props.request.link,
-  });
-  const sourceName = useSourceName(
-    name,
-    setName,
-    props.request.source ? props.request.name : undefined,
-  );
-  const chooseSource = (next: PlanSource | undefined) => {
-    setSource(next);
-    sourceName.follow(choice.resolve(next)?.name ?? null);
-  };
-  const planChoice = usePlanChoice({
-    initialDate: props.request.date ?? today,
-    seriesId:
-      props.request.seriesId ??
-      props.request.link?.seriesId ??
-      choice.resolve(source)?.seriesId ??
-      null,
-    preset:
-      props.request.date && props.request.link
-        ? { date: props.request.date, link: props.request.link }
-        : undefined,
-  });
-  // Spec 0143, REQ-004: „Auch für Nadja“ only when a new training is planned.
-  const [alsoFor, setAlsoFor] = useState<readonly string[]>([]);
-  const [note, setNote] = useState(existing?.note ?? '');
+  const [memberId, setMemberId] = useState(existing.memberId);
+  const [note, setNote] = useState(existing.note ?? '');
   const [error, setError] = useState<string | undefined>();
   // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
-  const [form, setForm] = useState(() => (existing ? trackFormOf(existing) : emptyTrackForm('')));
-  const track = sportKey !== undefined && isTrackSport(sportKey, sportTypes);
-  // Spec 0148, Entscheidung 3: the Dauer of a training already there is optional.
-  const trackErrors = trackFormErrors(form, !existing);
-
+  const [form, setForm] = useState(() => trackFormOf(existing));
+  const track = isTrackSport(sportKey, sportTypes);
+  // Spec 0148, Entscheidung 3: the Dauer is optional.
+  const trackErrors = trackFormErrors(form, false);
   // Recently used first, then the rest of the list (REQ-001, AC-007); a key of a newer app
   // version stays choosable on its own training (AC-011).
   const sportKeys = useMemo(() => {
     const keys: string[] = recentSportKeys(workouts, SPORT_TYPES.length);
-    if (existing && !isSportKey(existing.sportKey)) keys.unshift(existing.sportKey);
+    if (!isSportKey(existing.sportKey)) keys.unshift(existing.sportKey);
     return keys;
   }, [workouts, existing]);
-
-  // Spec 0140: a new plan has no duration nor Strecke yet; spec 0148: an existing training may
-  // have none (Entscheidung 3), a new entry needs one.
-  const durationError = newPlan
-    ? undefined
-    : track
-      ? Object.values(trackErrors).find(Boolean)
-      : existing && minutes.trim() === ''
-        ? undefined
-        : durationMinutesError(minutes);
-  const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
+  const durationError = track
+    ? Object.values(trackErrors).find(Boolean)
+    : minutes.trim() === ''
+      ? undefined
+      : durationMinutesError(minutes);
+  const canSave = !readOnly && durationError === undefined;
 
   const save = () => {
-    if (!canSave || sportKey === undefined) return;
-    const values = track && !newPlan ? trackFromForm(form, existing?.track) : undefined;
+    if (!canSave || memberId === null) return;
+    const values = track ? trackFromForm(form, existing.track) : undefined;
     try {
-      if (newPlan) {
-        const plan = planTraining({
-          sportKey,
-          name: name.trim() === '' ? null : name.trim(),
-          date: planChoice.date,
-          memberId,
-          // Spec 0142, Entscheidung 10: the Termin chosen on that day, or none.
-          link: planChoice.link,
-          exercises: choice.resolve(source)?.exercises,
-          alsoFor: alsoFor.filter((id) => id !== memberId),
-        });
-        props.onClose();
-        router.push(`/sport/trainings/${plan.id}` as Href);
-        return;
-      }
       saveWorkout({
-        id: existing?.id,
+        id: existing.id,
         memberId,
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
@@ -238,11 +172,8 @@ function WorkoutSheet(props: {
             ? null
             : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
-        // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
-        link:
-          existing === undefined && date === props.request.date ? props.request.link : undefined,
         // AC-019: another Sportart without Strecke drops it.
-        ...(values ? { track: values.track } : existing?.track ? { track: null } : {}),
+        ...(values ? { track: values.track } : existing.track ? { track: null } : {}),
       });
       props.onClose();
     } catch (caught) {
@@ -252,19 +183,11 @@ function WorkoutSheet(props: {
     }
   };
 
-  const title = readOnly
-    ? workoutTitle(existing, sportTypes)
-    : existing
-      ? 'Training bearbeiten'
-      : planned
-        ? 'Training planen'
-        : 'Training eintragen';
-
   return (
     <Sheet
       visible={props.visible}
       onClose={props.onClose}
-      title={title}
+      title={readOnly ? workoutTitle(existing, sportTypes) : 'Training bearbeiten'}
       size="l"
       testID="workout-sheet"
       actions={
@@ -272,17 +195,17 @@ function WorkoutSheet(props: {
           ? undefined
           : {
               primary: {
-                label: existing ? 'Speichern' : planned ? 'Planen' : 'Eintragen',
+                label: 'Speichern',
                 onPress: save,
                 disabled: !canSave,
-                hint: sportKey === undefined ? 'Wähl eine Sportart' : (durationError ?? undefined),
+                hint: durationError ?? undefined,
                 testID: 'workout-save',
               },
             }
       }
     >
       <Stack gap={20}>
-        {existing?.sync === 'rejected' ? (
+        {existing.sync === 'rejected' ? (
           <Notice
             icon="circle-alert"
             text="Nicht gespeichert: Der Server hat diese Änderung abgelehnt."
@@ -319,25 +242,13 @@ function WorkoutSheet(props: {
                   icon={sportIcon(sport.icon)}
                   selected={sportKey === key}
                   disabled={readOnly}
-                  onPress={() => {
-                    if (key !== sportKey) chooseSource(undefined);
-                    setSportKey(key);
-                  }}
+                  onPress={() => setSportKey(key)}
                   testID={`workout-sport-${key}`}
                 />
               );
             })}
           </Row>
         </Stack>
-
-        {newPlan ? (
-          <TemplateChips
-            choice={choice}
-            value={source}
-            onChange={chooseSource}
-            testIDPrefix="workout"
-          />
-        ) : null}
 
         <TextField
           label="Name (optional)"
@@ -349,32 +260,26 @@ function WorkoutSheet(props: {
           testID="workout-name"
         />
 
-        {newPlan ? (
+        {readOnly ? null : (
           <Stack gap={8}>
-            <GroupLabel>Datum</GroupLabel>
-            <PlanChoice plan={planChoice} days={14} testIDPrefix="workout-plan" />
-          </Stack>
-        ) : (
-          <Stack gap={8}>
-            <GroupLabel>Datum</GroupLabel>
-            <DateChips
+            <GroupLabel>Tag</GroupLabel>
+            {/* Spec 0148, Entscheidung 2: any day up to a year ahead; the status follows the content. */}
+            <DayChoice
               today={today}
-              past={!planned}
-              days={planned ? 14 : 7}
-              // Entscheidung 14: a plan from today on; one already overdue keeps its day.
-              min={
-                planned ? (existing && existing.date < today ? existing.date : today) : undefined
-              }
-              max={planned ? addDays(today, PLAN_DAYS_AHEAD) : today}
               value={date}
-              onChange={(value) => setDate(value ?? today)}
-              disabled={readOnly}
+              onChange={setDate}
+              quick={[
+                { date: today, label: 'Heute' },
+                { date: addDays(today, 1), label: 'Morgen' },
+                { date: addDays(today, -1), label: 'Gestern' },
+              ]}
+              past
               testIDPrefix="workout-date"
             />
           </Stack>
         )}
 
-        {newPlan ? null : track && sportKey !== undefined ? (
+        {track ? (
           <TrackFields
             form={form}
             errors={trackErrors}
@@ -386,7 +291,7 @@ function WorkoutSheet(props: {
         ) : (
           <Stack gap={8}>
             <TextField
-              label={existing ? 'Dauer in Minuten (optional)' : 'Dauer in Minuten'}
+              label="Dauer in Minuten (optional)"
               placeholder="z. B. 45"
               value={minutes}
               onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
@@ -421,40 +326,11 @@ function WorkoutSheet(props: {
                   label={member.name}
                   dot={colors[member.id]}
                   selected={memberId === member.id}
-                  onPress={() => {
-                    // AC-027: „Wie letztes Mal“ is the chosen person's last training.
-                    if (member.id !== memberId && source?.kind === 'last') chooseSource(undefined);
-                    setMemberId(member.id);
-                  }}
+                  onPress={() => setMemberId(member.id)}
                   testID={`workout-member-${member.id}`}
                 />
               ))}
             </Row>
-            {newPlan ? (
-              <Row wrap gap={8}>
-                {otherMembers(
-                  members.map((member) => member.id),
-                  memberId,
-                ).map((id) => {
-                  const member = members.find((candidate) => candidate.id === id);
-                  const chosen = alsoFor.includes(id);
-                  return (
-                    <Chip
-                      key={id}
-                      label={`Auch für ${member?.name ?? ''}`}
-                      icon={chosen ? 'check' : 'plus'}
-                      selected={chosen}
-                      onPress={() =>
-                        setAlsoFor((before) =>
-                          chosen ? before.filter((other) => other !== id) : [...before, id],
-                        )
-                      }
-                      testID={`workout-also-for-${id}`}
-                    />
-                  );
-                })}
-              </Row>
-            ) : null}
           </Stack>
         ) : null}
 

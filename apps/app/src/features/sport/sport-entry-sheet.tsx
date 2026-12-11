@@ -8,19 +8,21 @@ import {
   usePlanEntries,
   useRecipesById,
   useRestaurantsById,
+  useWorkoutsAtActivity,
 } from '@housekeeping/api';
 import {
   formatPickerDate,
   peopleLabel,
   seriesPlanEntries,
   withTime,
+  type Id,
+  type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
 import { Button, GroupLabel, Icon, Row, Sheet, Stack, Text, toast } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
-import type { OpenedEntry } from '@/features/calendar/calendar-mode';
 import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
 import { openLink } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
@@ -35,7 +37,9 @@ import {
 import { entryParams, homeCalendarUrl } from './sport-links';
 import { TogetherActions } from './together';
 import { useStartPlanned, useTrainingStart, workoutHref } from './training-start';
-import { useWorkoutSheet } from './workout-sheet';
+
+/** The entry or Termin in the address. */
+export type OpenedEntry = { entryId: Id } | { seriesId: Id; on: ISODate };
 
 /** The entry or Termin in the address, as the calendar shows it; undefined when gone. */
 function useOpenedEntry(opened: OpenedEntry): MealPlanEntry | undefined {
@@ -76,15 +80,18 @@ export function SportEntrySheet(props: {
   const me = useCurrentMemberId();
   const start = useTrainingStart();
   const startPlanned = useStartPlanned();
-  const workoutSheet = useWorkoutSheet();
   const address = usePageParams('kalender');
   const name = entry
     ? entryTitle(entry, recipesById, entries, restaurantsById, activitiesById)
     : '';
   const training = useEntryTraining(entry, name);
+  // Spec 0150, REQ-007 (S-10): „Aktivität“ only where there are trainings, no empty page.
+  const atActivity = useWorkoutsAtActivity(
+    entry?.kind === 'activity' ? entry.activityId : undefined,
+  );
 
   // A page opened from here stands above the window (it stays in the address, spec 0106); the
-  // sheets „Training starten“ and „Training eintragen“ take its place.
+  // sheet „Training starten“ takes its place, with the Termin's day and link (spec 0150, REQ-007).
   const run = (training: EntryTraining, kind: EntryAction) => {
     if (kind === 'open') {
       if (training.mine) router.push(workoutHref(training.mine.id));
@@ -95,15 +102,7 @@ export function SportEntrySheet(props: {
       return;
     }
     props.onClose();
-    if (kind === 'start') start.open(training.sportKey, training.atEntry);
-    else
-      workoutSheet.open({
-        sportKey: training.sportKey,
-        date: training.atEntry.date,
-        link: training.atEntry.link,
-        // Spec 0140, AC-007: a Termin ahead plans the training there.
-        plan: kind === 'plan',
-      });
+    start.open(training.sportKey, training.atEntry);
   };
 
   // AC-017: a Termin of a series that is not there (an unknown entry closes in the calendar).
@@ -159,7 +158,7 @@ export function SportEntrySheet(props: {
       suspended={props.suspended}
       onClose={props.onClose}
       title={name}
-      size="m"
+      size="s"
       testID="sport-entry-sheet"
       actions={primary ? { primary, cancel: null } : undefined}
     >
@@ -205,7 +204,7 @@ export function SportEntrySheet(props: {
           </Stack>
         ) : null}
         <Row wrap gap={8}>
-          {entry.kind === 'activity' && entry.activityId ? (
+          {entry.kind === 'activity' && entry.activityId && atActivity.length > 0 ? (
             <Button
               label="Aktivität"
               icon="chevron-right"

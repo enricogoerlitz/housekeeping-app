@@ -62,6 +62,7 @@ import { CaptureBar, CapturePhotos, useCaptureDock } from './capture-bar';
 import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
 import { GroupExercises } from './group-training';
+import { NextTimeButton, useNextTime } from './next-time';
 import { DurationSheet, useNoteSheet } from './note-sheet';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
@@ -296,7 +297,7 @@ function NotFound(props: { onBack: () => void }) {
   );
 }
 
-type TrainingAction = 'template' | 'timer' | 'delete' | `copy:${string}`;
+type TrainingAction = 'next' | 'template' | 'timer' | 'delete' | `copy:${string}`;
 
 /**
  * ⛶ and ⋯ of the page (REQ-004): „Im Studio“; „Als Vorlage speichern“ (online, spec 0142),
@@ -320,6 +321,7 @@ function TrainingActions(props: {
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
   const [naming, setNaming] = useState<{ visible: boolean; opening: number }>();
   const [circuit, setCircuit] = useState<{ visible: boolean; opening: number }>();
+  const nextTime = useNextTime(workout);
   const title = workoutTitle(workout, sportTypes);
 
   const copies: MenuOption<TrainingAction>[] = readOnly
@@ -333,6 +335,8 @@ function TrainingActions(props: {
           }))
       : [{ value: `copy:${me}`, label: 'Für mich kopieren' }];
   const options: MenuOption<TrainingAction>[] = [
+    // Spec 0150, REQ-008.
+    ...(readOnly ? [] : [{ value: 'next' as const, label: 'Nächstes Mal planen' }]),
     ...(canSaveAsTemplate(workout) && !readOnly
       ? [
           {
@@ -369,6 +373,7 @@ function TrainingActions(props: {
 
   const act = (action: TrainingAction) => {
     if (action === 'delete') remove();
+    else if (action === 'next') nextTime.open();
     else if (action === 'template') {
       setNaming((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }));
     } else if (action === 'timer') {
@@ -429,6 +434,7 @@ function TrainingActions(props: {
           onClose={() => setCircuit((before) => before && { ...before, visible: false })}
         />
       ) : null}
+      {nextTime.sheet}
     </Row>
   );
 }
@@ -446,6 +452,7 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
   const sheet = useWorkoutSheet();
   const change = useTrainingChange(workout.id);
   const notes = useNoteSheet('workout-note-sheet');
+  const nextTime = useNextTime(workout);
   const [duration, setDurationShown] = useState<{ visible: boolean; opening: number }>();
   const readOnly = workout.memberId === null;
   const sport = sportTypeOf(workout.sportKey, sportTypes);
@@ -588,6 +595,9 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
       ) : null}
       {/* Spec 0149, REQ-008: the pictures the Mitschrift read. */}
       <CapturePhotos workout={workout} testID="workout-page-capture" />
+      {/* Spec 0150, REQ-008: at the end of the page as well as in ⋯. */}
+      {studio || readOnly ? null : <NextTimeButton workout={workout} onPress={nextTime.open} />}
+      {nextTime.sheet}
       {notes.sheet}
       {duration ? (
         <DurationSheet

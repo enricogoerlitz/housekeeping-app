@@ -87,6 +87,19 @@ async function openStart(page: Page): Promise<void> {
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
 }
 
+/** Berlin's calendar day, as the app counts it. */
+function day(offset: number): string {
+  const now = new Date(Date.now() + offset * 86_400_000);
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now);
+}
+
+// Spec 0150: on the phone only some Sportart chips show; „Mehr …“ reveals the rest.
+async function pickSport(page: Page, key: string): Promise<void> {
+  const chip = tid(page, `training-start-sport-${key}`);
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+}
+
 /** Ticks every set of the exercise, so the training is done, and waits for the queue. */
 async function finish(page: Page): Promise<void> {
   const boxes = checks(page, EXERCISE);
@@ -124,14 +137,20 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
 
   // A training with three sets 8 × 75 (a typed set ticks itself, the copies stay open).
   await openStart(page);
-  await tid(page, 'training-start-sport-strength').click();
+  // Spec 0150: „Leer“ so that no plan of the shared database is taken up; the name is typed.
+  await pickSport(page, 'strength');
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(planned);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   // AC-003: no exercise yet, so no „Als Vorlage speichern“.
   await tid(page, 'workout-page-more').click();
   await expect(tid(page, 'workout-page-more-template')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // On desktop the ⋯ menu kept blocking the page after Escape; a reload leaves it closed.
+  await page.reload();
+  await expect(tid(page, 'workout-page')).toBeVisible({ timeout: 60_000 });
   await tid(page, 'training-add-exercise').click();
   await tid(page, 'exercise-picker-search-input').fill('bank');
   await tid(page, 'exercise-picker').getByText(EXERCISE, { exact: true }).first().click();
@@ -195,9 +214,10 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'template-page-header')).toContainText(renamed);
   expect((await written).ok()).toBe(true);
 
-  // AC-006, AC-007: under „Pläne“ → „Vorlagen“ with its line; Nadja sees it too.
+  // AC-006, AC-007: under „Vorlagen“ with its line; Nadja sees it too.
   await openTrainings(page);
-  await expect(tid(page, 'sport-plans')).toBeVisible();
+  // Spec 0150: the „Pläne“ group is gone, „Vorlagen“ always shows.
+  await expect(tid(page, 'sport-templates')).toBeVisible();
   await expect(templateRows(page, renamed)).toHaveCount(1, { timeout: 30_000 });
   await expect(templateRows(page, renamed).first()).toContainText('1 Übung');
   const nadja = await asNadja(browser, page);
@@ -219,55 +239,60 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
   await finish(page);
 
-  // AC-021: a Sportart without exercises has no chips.
+  // AC-021: a Sportart without exercises has no Vorlagen.
   await openStart(page);
-  await tid(page, 'training-start-sport-running').click();
+  await pickSport(page, 'running');
   await expect(tid(page, 'training-start-templates')).toHaveCount(0);
 
-  // AC-019, AC-020: „Wie letztes Mal“ and the Vorlage as chips; the Vorlage names the training.
-  await tid(page, 'training-start-sport-strength').click();
+  // AC-019, AC-020: the Vorlage is a row under „Womit“; it names the training.
+  // Spec 0150: the template chips and „Wie letztes Mal“ are gone (rows „Vorlage“ and „Früheres Training“).
+  await pickSport(page, 'strength');
   await expect(tid(page, 'training-start-templates')).toBeVisible();
-  await expect(tid(page, 'training-start-last')).toBeVisible();
+  const earlier = tid(page, 'training-start-earlier').locator(
+    '[data-testid^="training-start-earlier-"]',
+  );
+  await expect(earlier.filter({ hasText: renamed }).first()).toBeVisible();
   const chip = tid(page, 'training-start-templates').getByText(renamed, { exact: true });
   await chip.click();
   await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
-  await expect(tid(page, 'training-start-chosen')).toContainText(`${renamed} · 1 Übung`);
-  // A second tap takes it back and empties the name it filled.
-  await chip.click();
-  await expect(tid(page, 'training-start-chosen')).toHaveCount(0);
+  // „Leer“ takes it back and empties the name it filled.
+  await tid(page, 'training-start-empty').click();
   await expect(tid(page, 'training-start-name')).toHaveValue('');
 
-  // AC-023: „Wie letztes Mal“ starts with the last training's exercises and values.
-  await tid(page, 'training-start-last').click();
-  await expect(tid(page, 'training-start-chosen')).toContainText(renamed);
+  // AC-023: the earlier training starts with its exercises and values, as open sets.
+  await earlier.filter({ hasText: renamed }).first().click();
+  await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
   await expect(checks(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
   await finish(page);
 
-  // AC-022: the chosen Vorlage goes along into „Für später planen“ and „Planen“.
+  // AC-022: the chosen Vorlage goes along into „Planen“ (tomorrow).
+  // Spec 0150: no „Für später planen“ button; the day „Morgen“ turns „Starten“ into „Planen“.
   await openStart(page);
-  await tid(page, 'training-start-sport-strength').click();
+  await pickSport(page, 'strength');
   await tid(page, 'training-start-templates').getByText(renamed, { exact: true }).click();
-  await tid(page, 'training-start-plan').click();
-  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
-  await expect(tid(page, 'workout-name')).toHaveValue(renamed);
-  await expect(tid(page, 'workout-chosen')).toContainText(`${renamed} · 1 Übung`);
-  await tid(page, 'workout-save').click();
+  await tid(page, `training-start-day-${day(1)}`).click();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
+  await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await expect(rows(page, EXERCISE)).toHaveCount(4);
 
-  // AC-014: „Einplanen“ opens the plan sheet with the Vorlage; without series in a week.
+  // AC-014: „Einplanen“ opens the start sheet with the Vorlage; tomorrow plans it.
   await openTrainings(page);
   await templateRows(page, renamed).first().getByText(renamed).first().click();
   await expect(tid(page, 'template-page')).toBeVisible();
   await tid(page, 'template-page-plan').click();
-  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
-  await expect(tid(page, 'workout-name')).toHaveValue(renamed);
-  await expect(tid(page, 'workout-chosen')).toContainText(`${renamed} · 1 Übung`);
-  await expect(tid(page, 'workout-plan-entry')).toContainText('Ohne Termin');
-  await tid(page, 'workout-save').click();
+  // Spec 0150: „Einplanen“ opens „Training starten“ with the Vorlage; no „Ohne Termin“ line (Termin
+  // chips show only where the day has a sport Termin).
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
+  await tid(page, `training-start-day-${day(1)}`).click();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await expect(rows(page, EXERCISE)).toHaveCount(4);

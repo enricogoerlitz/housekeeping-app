@@ -62,6 +62,13 @@ describe('Personenfarben (spec 0130, REQ-007)', () => {
     expect(getTheme('klar', 'light').mode).toBe('light');
   });
 
+  it('spec 0150, AC-014: a hollow dot is a ring in the colour, for a planned training', () => {
+    render(<PersonDot color="blue" hollow testID="dot" />);
+    const dot = getComputedStyle(screen.getByTestId('dot'));
+    expect(dot.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(dot.borderTopColor).toBe(hexToRgb(personColor('blue', 'light')));
+  });
+
   it('PersonDot: nothing for an unknown colour', () => {
     render(<PersonDot color="red" testID="dot" />);
     expect(screen.queryByTestId('dot')).toBeNull();

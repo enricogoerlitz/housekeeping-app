@@ -65,7 +65,7 @@ weg. Offline: nur online (Knopf aus mit „Offline – zum Bearbeiten brauchst d
 - AC-005: Angenommen ich bin offline · Wenn ich „Als Vorlage speichern“ ansehe · Dann ist „Speichern“
   aus mit „Offline – zum Bearbeiten brauchst du Netz“ (e2e-Muster der Ziele, Unit der Sperre)
 
-**REQ-002 — Vorlagen unter „Pläne“.** „Trainings“ zeigt einen Abschnitt „Pläne“ mit „Geplant“ (die
+**REQ-002 — Vorlagen unter „Pläne“.** _Ersetzt durch Spec 0150, REQ-011: „Geplant“ einmal, Abschnitt „Vorlagen“ immer sichtbar mit „Vorlage anlegen“._ „Trainings“ zeigt einen Abschnitt „Pläne“ mit „Geplant“ (die
 geplanten Trainings von 0140) und „Vorlagen“: je Vorlage Symbol der Sportart, Name, „6 Übungen ·
 zuletzt Mo 7.12.“ und „Jetzt starten“ (▶). Zuletzt benutzte zuerst, nie benutzte danach nach Name.
 Vorlagen gehören dem Haushalt und stehen bei jedem Personen-Filter. Offline: offline lesend (aus dem
@@ -99,7 +99,7 @@ gesperrt mit dem Offline-Hinweis; Lesen geht).
 - AC-013: Angenommen eine Vorlage, die es nicht mehr gibt · Wenn ich ihre Adresse öffne · Dann steht
   „Vorlage nicht gefunden“ mit „Zu den Trainings“
 
-**REQ-004 — Aus der Vorlage einplanen.** „Einplanen“ auf der Seite der Vorlage öffnet das
+**REQ-004 — Aus der Vorlage einplanen.** _Ersetzt durch Spec 0150, REQ-001: „Einplanen“ öffnet das Start-Blatt mit Vorlage und Tag._ „Einplanen“ auf der Seite der Vorlage öffnet das
 Planen-Blatt von 0140 mit Sportart, Name und der Vorlage vorgewählt. Der Tag ist wie bei „Einplanen“
 in 0140 vorgewählt: der nächste Termin der Serie, an der zuletzt nach dieser Vorlage trainiert wurde,
 sonst in einer Woche. Das Planen-Blatt zeigt die Sport-Termine des gewählten Tags als „Termin“ mit
@@ -129,7 +129,7 @@ Training von mir, öffnet es und nichts Neues entsteht. Offline: offline vollst�
 
 ### Start- und Planen-Blatt
 
-**REQ-006 — Vorlage wählen.** Im Start-Blatt und im Planen-Blatt (neues geplantes Training) steht
+**REQ-006 — Vorlage wählen.** _Ersetzt durch Spec 0150, REQ-002: Vorlagen stehen unter „Womit“._ Im Start-Blatt und im Planen-Blatt (neues geplantes Training) steht
 nach der Sportart „Vorlage“ mit Chips: „Wie letztes Mal“ (REQ-007) und die Vorlagen der gewählten
 Sportart, zuletzt benutzte zuerst. Ein Chip wählt, ein zweiter Tipp hebt die Wahl auf; darunter steht,
 was kommt („Oberkörper A · 6 Übungen“). Der Name wird mit dem der Vorlage vorbelegt, solange ich keinen

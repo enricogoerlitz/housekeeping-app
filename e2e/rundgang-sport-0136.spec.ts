@@ -141,19 +141,21 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
 }) => {
   await signIn(page, SPORT, 'sport-today');
   await page.goto(`${SPORT}/sport/kalender`);
-  await expect(tid(page, 'calendar-screen')).toBeVisible({ timeout: 60_000 });
-  const mcfit = tid(page, `entry-${SERIES}:${TODAY}`).first();
+  // Spec 0150: Sport's calendar is its own page (`sport-calendar`), not Zuhause's calendar.
+  await expect(tid(page, 'sport-calendar')).toBeVisible({ timeout: 60_000 });
+  const mcfit = tid(page, `sport-calendar-entry-${SERIES}:${TODAY}`).first();
   // AC-011: only sport.
   await expect(mcfit).toBeVisible();
-  await expect(tid(page, `entry-${KINO_ENTRY}`)).toHaveCount(0);
+  await expect(tid(page, `sport-calendar-entry-${KINO_ENTRY}`)).toHaveCount(0);
   // AC-013: nothing of Zuhause.
   await expect(page.locator('[data-testid^="add-"]')).toHaveCount(0);
   await expect(tid(page, 'household-row')).toHaveCount(0);
   await expect(tid(page, 'plan-to-list')).toHaveCount(0);
   await expect(tid(page, 'planned-later')).toHaveCount(0);
-  // AC-012: „Nur Sport“ off shows the rest, without a training section.
-  await tid(page, 'sport-calendar-only-sport').click();
-  await tid(page, `entry-${KINO_ENTRY}`).first().click();
+  // Spec 0150: no „Nur Sport“ switch any more; an entry without a Sportart is not in Sport's
+  // calendar, its address still opens the window with only „In Zuhause bearbeiten“.
+  await expect(tid(page, 'sport-calendar-only-sport')).toHaveCount(0);
+  await page.goto(`${SPORT}/sport/kalender?tag=${TODAY}&eintrag=${KINO_ENTRY}`);
   await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
   await expect(tid(page, 'sport-entry-home')).toBeVisible();
   await expect(tid(page, 'sport-entry-trainings-empty')).toHaveCount(0);
@@ -161,14 +163,20 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
 
   // AC-018, AC-021: start at today's Termin.
   await page.goto(termin(TODAY));
-  await expect(tid(page, 'sport-entry-trainings-empty')).toHaveText(
-    'Noch kein Training an diesem Termin',
-  );
+  // Spec 0150: a shared database may hold another agent's plan of today (it hangs at the Termin),
+  // so only this walk-through's own trainings are asserted absent.
+  await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
+  await expect(
+    page.locator('[data-testid^="entry-training-"]').filter({ hasText: PREFIX }),
+  ).toHaveCount(0);
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
   // AC-019: the address Zuhause's „Mein Training starten“ opens (`starten=1`) shows the sheet.
   await page.goto(`${termin(TODAY)}&tag=${TODAY}&starten=1`);
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await expect(tid(page, 'training-start-for')).toHaveText(`Für „${PREFIX} McFit · 18:00“`);
+  // Spec 0150: „Womit“ preselects the day's plan (no Name field then); „Leer“ starts blank.
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Termin`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -181,7 +189,13 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
   // Still „geplant“ (nothing ticked): the action is labelled as starting my planned one.
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
   await page.goto(`${SPORT}/sport/kalender`);
-  await expect(tid(page, `entry-training-${SERIES}:${TODAY}`).first()).toBeVisible();
+  // Spec 0150: the calendar lists trainings by their own id, beside the Termin.
+  await expect(
+    page
+      .locator('[data-testid^="sport-calendar-training-"]')
+      .filter({ hasText: `${PREFIX} Termin` })
+      .first(),
+  ).toBeVisible();
 
   // AC-022: done by content, then „Noch ein Training“; a Termin's training asks nothing.
   await page.goto(termin(TODAY));
@@ -201,6 +215,11 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
   await expect(tid(page, 'sport-trainings')).toBeVisible();
   await tid(page, isPhone(page) ? 'tab-starten' : 'sport-trainings-add').click();
   await tid(page, 'training-start-sport-strength').click();
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  // Spec 0150 (REQ-004): today's McFit is preselected for Krafttraining; „Ohne Termin“ keeps it free.
+  await tid(page, 'training-start-entry-none').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Frei`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -218,11 +237,17 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
   await page.goto(termin(YESTERDAY));
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Training eintragen/);
   await tid(page, 'sport-entry-action').click();
-  await expect(tid(page, 'workout-sheet')).toBeVisible();
-  await tid(page, 'workout-name').fill(`${PREFIX} Gestern`);
-  await tid(page, 'workout-minutes-45').click();
-  await tid(page, 'workout-save').click();
-  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+  // Spec 0150: the action opens the start sheet on that day (head button „Eintragen“), then the
+  // training page; there is no create form with Dauer any more.
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start')).toContainText('Eintragen');
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(`${PREFIX} Gestern`);
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  await makeDone(page);
   await page.goto(termin(YESTERDAY));
   await expect(tid(page, 'sport-entry-trainings')).toContainText(`${PREFIX} Gestern · fertig`);
   // AC-024: next week's Termin has neither; since spec 0140 (Entscheidung 11) it plans.
@@ -265,9 +290,10 @@ test('AC-017, AC-024: a gone Termin, „starten“ plans ahead and does nothing 
   await expect(page.getByText('Diesen Eintrag gibt es nicht mehr')).toBeVisible();
   await expect(tid(page, 'sport-entry-sheet')).toHaveCount(0);
   // `starten=1` ahead of time plans there (spec 0140, Entscheidung 11), it starts nothing.
+  // Spec 0150: that is the start sheet on the future day, its head button reads „Planen“.
   await page.goto(`${SPORT}/sport/kalender?serie=${SERIES}&termin=${day(7)}&starten=1`);
-  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
-  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
   // At an entry without a Sportart it opens only the window.
   await page.goto(`${SPORT}/sport/kalender?tag=${TODAY}&eintrag=${KINO_ENTRY}&starten=1`);
   await expect(tid(page, 'sport-entry-sheet')).toBeVisible();

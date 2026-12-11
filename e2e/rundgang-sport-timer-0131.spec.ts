@@ -1,14 +1,35 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, test, tid } from './helpers';
+import { expect, isPhone, test, tid } from './helpers';
 
 // Spec 0131 on the Sport build: the Pausen-Timer and the Zirkel-Timer, their bar, a reload, offline.
 // The timer lives only on the device; nothing is written to the database. Playwright's clock moves
-// time, so a whole Tabata runs in a moment. Since spec 0148 a rest starts only by hand (the chips on
-// „Heute“); ticking a set starts none.
+// time, so a whole Tabata runs in a moment. Since spec 0148 ticking a set starts no rest. Spec 0150:
+// the „Timer“ section on „Heute“ (rest chips, „Zirkel“) is gone; the circuit is opened from a
+// training's ⋯ › „Zirkel-Timer“. The rest chips have no entry any more, so the rest test is dropped.
+// Trainings made for it are named „Sport0131 …“ and deleted at the end (shared local database).
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
+
+/**
+ * Spec 0150: opens „Training starten“ – the ⊕ of the tab bar on the phone, the button in the head of
+ * Heute or Trainings on wider screens.
+ */
+async function openStart(page: Page): Promise<void> {
+  if (isPhone(page)) {
+    await tid(page, 'tab-starten').click();
+  } else if (await tid(page, 'sport-trainings-add').isVisible()) {
+    await tid(page, 'sport-trainings-add').click();
+  } else {
+    if (!(await tid(page, 'sport-add').isVisible())) {
+      await page.goto(`${SPORT}/sport`);
+      await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
+    }
+    await tid(page, 'sport-add').click();
+  }
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+}
 
 async function signIn(page: Page): Promise<void> {
   await page.clock.install();
@@ -17,43 +38,48 @@ async function signIn(page: Page): Promise<void> {
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
 }
 
+const PREFIX = 'Sport0131';
+
+/** Deletes the walk-through's trainings from „Trainings“. */
+async function removeLeftovers(page: Page): Promise<void> {
+  await page.goto(`${SPORT}/sport/trainings`);
+  await expect(tid(page, 'sport-trainings')).toBeVisible({ timeout: 60_000 });
+  const leftovers = tid(page, 'sport-trainings')
+    .locator('[data-testid^="workout-"]')
+    .filter({ hasText: PREFIX });
+  for (let round = 0; round < 10 && (await leftovers.count()) > 0; round += 1) {
+    await leftovers.first().click();
+    await tid(page, 'workout-page-more').click();
+    await tid(page, 'workout-page-more-delete').click();
+    await tid(page, 'workout-delete-confirm').click();
+    await expect(tid(page, 'sport-trainings')).toBeVisible();
+  }
+}
+
+// Spec 0150: a training to open the circuit from (Sport „Kraft“, started empty).
+async function startTraining(page: Page): Promise<string> {
+  await openStart(page);
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  const chip = tid(page, 'training-start-sport-strength');
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(`${PREFIX} Zirkel`);
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  return page.url();
+}
+
+/** The training's ⋯ › „Zirkel-Timer“: the circuit sheet (or the timer page while one runs). */
+async function openCircuit(page: Page): Promise<void> {
+  await tid(page, 'workout-page-more').click();
+  await tid(page, 'workout-page-more-timer').click();
+}
+
 const clock = (page: Page) => tid(page, 'sport-timer-clock');
 const phase = (page: Page) => tid(page, 'sport-timer-phase');
-
-test('AC-035, AC-001 to AC-004, AC-033: a rest with one tap', async ({ page }) => {
-  await signIn(page);
-  const section = tid(page, 'sport-timer-section');
-  for (const label of ['1:00', '1:30', '2:00', '3:00', 'Zirkel'])
-    await expect(section.getByText(label, { exact: true })).toBeVisible();
-  await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
-
-  await tid(page, 'sport-rest-90').click();
-  await expect(page).toHaveURL(`${SPORT}/sport/timer`);
-  await expect(phase(page)).toHaveText('Pause');
-  await expect(clock(page)).toHaveText('1:30');
-  await page.clock.runFor(1000);
-  await expect(clock(page)).toHaveText('1:29');
-
-  await page.clock.runFor(29_000);
-  await expect(clock(page)).toHaveText('1:00');
-  await tid(page, 'sport-timer-plus').click();
-  await expect(clock(page)).toHaveText('1:15');
-  await tid(page, 'sport-timer-minus').click();
-  await expect(clock(page)).toHaveText('1:00');
-
-  await page.clock.runFor(50_000);
-  await expect(clock(page)).toHaveText('0:10');
-  await tid(page, 'sport-timer-minus').click();
-  await expect(phase(page)).toHaveText('Pause vorbei');
-
-  await tid(page, 'sport-timer-again').click();
-  await expect(clock(page)).toHaveText('1:30');
-  await tid(page, 'sport-timer-skip').click();
-  await expect(phase(page)).toHaveText('Pause vorbei');
-  await tid(page, 'sport-timer-done').click();
-  await expect(tid(page, 'sport-today')).toBeVisible();
-  await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
-});
 
 test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit', async ({
   page,
@@ -61,8 +87,10 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   // Appearance „Hell“: the timer is dark all the same (AC-023).
   await page.emulateMedia({ colorScheme: 'light' });
   await signIn(page);
+  const training = await startTraining(page);
 
-  await tid(page, 'sport-circuit').click();
+  // Spec 0150: the sheet opens from the training's ⋯ (no „Zirkel“ chip on „Heute“).
+  await openCircuit(page);
   const sheet = tid(page, 'circuit-sheet');
   await expect(sheet).toBeVisible();
   // The first opening: the templates of the concept, „Tabata“ first.
@@ -113,7 +141,8 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   await tid(page, 'sport-timer-done').click();
 
   // The template started last comes first.
-  await tid(page, 'sport-circuit').click();
+  await page.goto(training);
+  await openCircuit(page);
   const first = sheet.locator('[data-testid^="circuit-template-"]').first();
   await expect(first).toContainText('Bauch');
 
@@ -128,12 +157,14 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   await expect(tid(page, 'sport-timer-total')).toHaveText('4:00');
   await tid(page, 'sport-timer-done').click();
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
+  await removeLeftovers(page);
 });
 
 test('AC-018, AC-036, AC-031: templates and the timer without network', async ({ page }) => {
   await signIn(page);
+  await startTraining(page);
   await page.context().setOffline(true);
-  await tid(page, 'sport-circuit').click();
+  await openCircuit(page);
   // No `navigator.audioSession` in Chromium: no switch, but the word on the locked screen.
   await expect(tid(page, 'circuit-sound-muted')).toHaveCount(0);
   await expect(tid(page, 'circuit-sheet')).toContainText('Bei gesperrtem Bildschirm gibt es');
@@ -149,7 +180,15 @@ test('AC-018, AC-036, AC-031: templates and the timer without network', async ({
 
   await tid(page, 'sport-timer-end').click();
   await tid(page, 'sport-timer-done').click();
-  await tid(page, 'sport-circuit').click();
+  // Spec 0150: offline, so back through the app: the Trainings tab, the training's row.
+  await tid(page, 'tab-trainings').click();
+  await tid(page, 'sport-trainings')
+    .locator('[data-testid^="workout-"]')
+    .filter({ hasText: PREFIX })
+    .first()
+    .click();
+  await openCircuit(page);
   await expect(tid(page, 'circuit-template-bauch')).toHaveCount(0);
   await page.context().setOffline(false);
+  await removeLeftovers(page);
 });

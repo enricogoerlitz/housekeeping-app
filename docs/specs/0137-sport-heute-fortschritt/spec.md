@@ -38,6 +38,8 @@ seine Zahlen sieht.
 
 ### Heute
 
+_Reihenfolge von „Heute“ ersetzt durch Spec 0150, REQ-010: Nicht gemacht, Als Nächstes, Training starten, Woche und Duell, Zuletzt; Bestwerte und Ziele nur mit Inhalt._
+
 **REQ-001 — Duell der Woche.** „Heute“ zeigt für die laufende Woche (Montag bis Sonntag nach dem
 Kalendertag des Geräts) je gezeigter Person in ihrer Personenfarbe: Zahl der fertigen Trainings,
 Minuten, Volumen (nur wenn größer 0) und ein Tagesraster Mo–So, in dem Tage mit Training gefüllt

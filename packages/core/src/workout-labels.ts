@@ -32,7 +32,7 @@ export function workoutSubtitle(workout: Workout, person: string, today: ISODate
   const parts = [person, workoutDayLabel(workout, today)];
   const count = workout.exercises.length;
   if (count > 0) parts.push(count === 1 ? '1 Übung' : `${count} Übungen`);
-  if (workout.status === 'planned') parts.push('geplant');
+  if (workout.status === 'planned') parts.push(workout.date < today ? 'nicht gemacht' : 'geplant');
   else if (workout.durationS !== null) parts.push(`${Math.round(workout.durationS / 60)} min`);
   const note = workout.note?.split('\n')[0]?.trim();
   if (note) parts.push(`„${note}“`);

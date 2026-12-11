@@ -96,15 +96,14 @@ test.beforeAll(() => {
 });
 test.afterAll(removeData);
 
-test('AC-033, AC-019, AC-034, AC-035: empty, and the way to „Ziele“', async ({ page }) => {
+test('AC-019, AC-034: empty, and the way to „Ziele“', async ({ page }) => {
   await signIn(page);
-  await expect(tid(page, 'sport-today-goals-empty')).toHaveText('Noch keine Ziele');
-  await tid(page, 'sport-today-goals-add').click();
-  await expect(tid(page, 'goal-sheet')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(tid(page, 'goal-sheet')).toHaveCount(0);
-  // AC-035; spec 0152, REQ-002: „Alle Ziele“ opens the tab „Ziele“ of „Fortschritt“.
-  await tid(page, 'sport-today-goals-all').click();
+  // Spec 0150, REQ-010: without goals „Heute“ shows no „Ziele“ card (no „Noch keine Ziele“, no
+  // „Ziel setzen“ there), so AC-033 and AC-035 on „Heute“ are gone.
+  await expect(tid(page, 'sport-today-goals')).toHaveCount(0);
+  // Spec 0152, REQ-002: „Ziele“ is a tab of „Fortschritt“.
+  await tid(page, isPhone(page) ? 'tab-fortschritt' : 'nav-fortschritt').click();
+  await tid(page, 'sport-progress-tab-ziele').click();
   await expect(tid(page, 'sport-goals')).toBeVisible();
   await expect(tid(page, 'sport-progress-tab-ziele')).toHaveAttribute('aria-selected', 'true');
   if (isPhone(page)) {

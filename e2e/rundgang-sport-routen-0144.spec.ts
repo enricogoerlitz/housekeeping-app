@@ -37,7 +37,12 @@ async function removeLeftovers(page: Page): Promise<void> {
 async function start(page: Page, sport: string, name: string): Promise<void> {
   await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await tid(page, `training-start-sport-${sport}`).click();
+  // Spec 0150: the sport chip may sit behind „Mehr …“ on the phone; „Leer“ starts without a plan.
+  const chip = tid(page, `training-start-sport-${sport}`);
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+  const empty = tid(page, 'training-start-empty');
+  if (await empty.isVisible()) await empty.click();
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();

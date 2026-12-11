@@ -189,16 +189,23 @@ test('AC-001, AC-006, AC-010, AC-014, AC-018 to AC-020: the duel on „Heute“'
     // AC-020: one column, no bars.
     await expect(tid(page, 'sport-today-weeks')).toHaveCount(0);
     const duelBox = await duel.boundingBox();
-    const timerBox = await tid(page, 'sport-timer-section').boundingBox();
-    expect(timerBox!.y).toBeGreaterThan(duelBox!.y);
-  } else {
-    // AC-018: duel and Bestwerte in one row, the training time beside „Zuletzt“.
-    const duelBox = await duel.boundingBox();
-    const bestsBox = await bests.boundingBox();
-    expect(Math.abs(duelBox!.y - bestsBox!.y)).toBeLessThan(4);
-    const weeksBox = await tid(page, 'sport-today-weeks').boundingBox();
+    // Spec 0150, REQ-010: the timer section is gone; „Training starten“ stands above the duel and
+    // „Zuletzt“ below it.
+    await expect(tid(page, 'sport-timer-section')).toHaveCount(0);
+    const quickBox = await tid(page, 'sport-quick').boundingBox();
+    expect(quickBox!.y).toBeLessThan(duelBox!.y);
     const recentBox = await tid(page, 'sport-recent').boundingBox();
-    expect(recentBox!.x).toBeGreaterThan(weeksBox!.x + weeksBox!.width - 4);
+    expect(recentBox!.y).toBeGreaterThan(duelBox!.y);
+  } else {
+    // AC-018: the duel with the training time beside it in one row.
+    // Spec 0150, REQ-010: Bestwerte and „Zuletzt“ now stand below the row, no longer beside it.
+    const duelBox = await duel.boundingBox();
+    const weeksBox = await tid(page, 'sport-today-weeks').boundingBox();
+    expect(Math.abs(duelBox!.y - weeksBox!.y)).toBeLessThan(4);
+    expect(weeksBox!.x).toBeGreaterThan(duelBox!.x + duelBox!.width - 4);
+    const bestsBox = await bests.boundingBox();
+    expect(bestsBox!.y).toBeGreaterThan(duelBox!.y + duelBox!.height - 4);
+    await expect(tid(page, 'sport-timer-section')).toHaveCount(0);
     // AC-019
     const e8 = others(ENRICO, at(-49), TODAY);
     const n8 = others(NADJA, at(-49), TODAY);

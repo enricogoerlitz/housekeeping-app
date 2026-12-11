@@ -1,5 +1,6 @@
 import {
   useActivitiesById,
+  useActivityKindsById,
   useCurrentMemberId,
   useSportColors,
   useSportTypes,
@@ -13,7 +14,7 @@ import {
   entryPrimaryAction,
   entryTrainingAction,
   groupPartners,
-  isSportEntry,
+  isSportCalendarEntry,
   sportTypeOf,
   trainingAtEntryLabel,
   withTime,
@@ -42,7 +43,7 @@ import { workoutHref, type StartAtEntry } from './training-start';
 /**
  * What an entry or Termin offers for my training (spec 0136, REQ-007): start today, open mine,
  * enter one afterwards; spec 0140: plan one ahead, start my planned one today. Only for an activity
- * with a Sportart (AC-020).
+ * with a Sportart or the dumbbell (AC-020; spec 0150, Entscheidung 9).
  */
 export type EntryAction = 'start' | 'startPlanned' | 'open' | 'log' | 'plan';
 
@@ -63,10 +64,14 @@ export function useEntryTraining(
   title: string,
 ): EntryTraining | undefined {
   const activitiesById = useActivitiesById();
+  const kindsById = useActivityKindsById();
   const trainings = useWorkoutsAtEntry(entry);
   const me = useCurrentMemberId();
   const today = useToday();
-  if (!entry || entry.date === null || !isSportEntry(entry, activitiesById)) return undefined;
+  // Spec 0150, Entscheidung 9: a dumbbell activity without Sportart counts too (S-10).
+  if (!entry || entry.date === null || !isSportCalendarEntry(entry, activitiesById, kindsById)) {
+    return undefined;
+  }
   const sportKeys = (entry.activityId && activitiesById[entry.activityId]?.sportKeys) || [];
   const mine = trainings.find((workout) => workout.memberId === me);
   const step = entryTrainingAction(entry.date, today);

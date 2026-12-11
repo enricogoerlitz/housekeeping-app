@@ -258,14 +258,16 @@ describe('Als Nächstes (REQ-010)', () => {
     const hers = planned({ id: uuid(81), date: '2026-12-17', memberId: NADJA });
     const earlier = planned({ id: uuid(82), date: '2026-12-10' });
     const done = workout(1);
-    expect(upcomingWorkouts([hers, done, mine, earlier], [ENRICO, NADJA]).map((w) => w.id)).toEqual(
-      [uuid(82), uuid(80), uuid(81)],
-    );
-    expect(upcomingWorkouts([hers, mine], [ENRICO]).map((w) => w.id)).toEqual([uuid(80)]);
+    expect(
+      upcomingWorkouts([hers, done, mine, earlier], [ENRICO, NADJA], '2026-12-10').map((w) => w.id),
+    ).toEqual([uuid(82), uuid(80), uuid(81)]);
+    expect(upcomingWorkouts([hers, mine], [ENRICO], '2026-12-10').map((w) => w.id)).toEqual([
+      uuid(80),
+    ]);
     const many = Array.from({ length: 7 }, (_, index) =>
       planned({ id: uuid(300 + index), date: `2026-12-2${index}` }),
     );
-    expect(upcomingWorkouts(many, [ENRICO])).toHaveLength(5);
+    expect(upcomingWorkouts(many, [ENRICO], '2026-12-10')).toHaveLength(5);
   });
 
   it('AC-036: planned trainings do not count in the week of the Duell', () => {

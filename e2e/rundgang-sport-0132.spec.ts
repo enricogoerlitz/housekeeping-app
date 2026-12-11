@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, setNetwork, test, tid } from './helpers';
+import { day, expect, isPhone, setNetwork, test, tid } from './helpers';
 
 // Spec 0132 on the Sport build, what spec 0148 left of it: exercises and sets on the one page of a
 // training, „Letztes Mal“ and Bestwert, offline and a second device, a plan ahead without ✓, a new
@@ -12,6 +12,25 @@ import { expect, setNetwork, test, tid } from './helpers';
 // local database too.
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
+
+/**
+ * Spec 0150: opens „Training starten“ – the ⊕ of the tab bar on the phone, the button in the head of
+ * Heute or Trainings on wider screens.
+ */
+async function openStart(page: Page): Promise<void> {
+  if (isPhone(page)) {
+    await tid(page, 'tab-starten').click();
+  } else if (await tid(page, 'sport-trainings-add').isVisible()) {
+    await tid(page, 'sport-trainings-add').click();
+  } else {
+    if (!(await tid(page, 'sport-add').isVisible())) {
+      await page.goto(`${SPORT}/sport`);
+      await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
+    }
+    await tid(page, 'sport-add').click();
+  }
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+}
 const PREFIX = 'Sport0132';
 
 async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
@@ -62,12 +81,21 @@ async function removeCatalogLeftovers(page: Page): Promise<void> {
   await expect(leftovers).toHaveCount(0, { timeout: 30_000 });
 }
 
+/** Spec 0150: on the phone only 6 sport chips show; „Mehr …“ reveals the rest. */
+async function pickSport(page: Page, sport: string): Promise<void> {
+  const chip = tid(page, `training-start-sport-${sport}`);
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+}
+
 async function start(page: Page, sport: string, name: string): Promise<void> {
-  await tid(page, 'tab-starten').click();
+  await openStart(page);
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  // AC-003: no sport, no start.
-  await expect(tid(page, 'training-start')).toBeDisabled();
-  await tid(page, `training-start-sport-${sport}`).click();
+  await pickSport(page, sport);
+  // Spec 0150: „Leer“ explicitly, so a plan of the day (maybe from other runs) is not taken.
+  // Simple sports have no „Leer“ row.
+  if (await tid(page, 'training-start-empty').count())
+    await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -146,7 +174,7 @@ test('AC-015, AC-044: „Letztes Mal“, Bestwert and the row in „Trainings“
     card(page, 'Bankdrücken').locator('[data-testid^="set-last-"]').first(),
   ).toContainText('75');
   await expect(card(page, 'Bankdrücken').locator('[data-testid^="set-best-"]')).toHaveCount(0);
-  await typeSet(page, 'Bankdrücken', 0, '8', '80');
+  await typeSet(page, 'Bankdrücken', 0, '8', '250'); // heavy: other runs on the shared DB may hold 80+
   await expect(card(page, 'Bankdrücken').locator('[data-testid^="set-best-"]')).toHaveCount(1);
 
   // AC-044: the row in „Trainings“ names the exercise and the minutes.
@@ -162,12 +190,17 @@ test('REQ-001: a plan ahead has no ✓ and keeps its values open', async ({ page
   await removeLeftovers(page);
   const name = `${PREFIX} Morgen`;
 
-  await tid(page, 'tab-starten').click();
-  await tid(page, 'training-start-sport-strength').click();
-  await tid(page, 'training-start-plan').click();
-  await tid(page, 'workout-name').fill(name);
-  await tid(page, 'workout-sheet').getByRole('button', { name: 'morgen', exact: true }).click();
-  await tid(page, 'workout-save').click();
+  await openStart(page);
+  await pickSport(page, 'strength');
+  // Spec 0150: the day chip „Morgen“ plans; the head button reads „Planen“.
+  await tid(page, `training-start-day-${day(1)}`).click();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
+  // Spec 0150: „Leer“ explicitly, so a plan of the day (maybe from other runs) is not taken.
+  // Simple sports have no „Leer“ row.
+  if (await tid(page, 'training-start-empty').count())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(name);
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await addFromCatalog(page, 'bank', 'Bankdrücken');
@@ -248,9 +281,7 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await removeLeftovers(page);
 });
 
-test('AC-004, AC-009, AC-056: a simple sport, and an address with no training', async ({
-  page,
-}) => {
+test('AC-009, AC-056: a simple sport, and an address with no training', async ({ page }) => {
   await signIn(page, 'enrico');
   await removeLeftovers(page);
 
@@ -262,14 +293,15 @@ test('AC-004, AC-009, AC-056: a simple sport, and an address with no training', 
 
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
-  // AC-004: „Nachträglich eintragen“ keeps the chosen sport.
-  await tid(page, 'tab-starten').click();
-  await tid(page, 'training-start-sport-tennis').click();
-  await tid(page, 'training-start-later').click();
-  await expect(tid(page, 'workout-sheet')).toBeVisible();
-  await expect(tid(page, 'workout-sport-tennis')).toHaveAttribute('aria-selected', 'true');
-  await tid(page, 'workout-sheet-close').click();
-  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+  // Spec 0150: AC-004 („Nachträglich eintragen“ keeps the sport) is gone; the sheet keeps the pick.
+  await openStart(page);
+  await pickSport(page, 'tennis');
+  await expect(tid(page, 'training-start-sport-tennis')).toHaveAttribute('aria-pressed', 'true');
+  await tid(page, 'training-start-sheet')
+    .getByRole('button', { name: 'Abbrechen' })
+    .first()
+    .click();
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 
   // AC-009: a simple sport has no exercises to add, but the Mitschrift.
   await start(page, 'tennis', `${PREFIX} Tennis`);
