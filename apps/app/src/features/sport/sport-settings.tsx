@@ -145,7 +145,7 @@ export function SportBodySection() {
         ) : null}
         <SwitchRow
           label="Monatlich ans Gewicht erinnern"
-          description="„Gewicht nachtragen?“ an der Glocke in Zuhause, wenn du im Monat noch nichts eingetragen hast."
+          description="„Gewicht nachtragen?“ an der Glocke in Sport, wenn du im Monat noch nichts eingetragen hast."
           value={own?.weightReminder ?? true}
           onValueChange={remind}
           disabled={online.disabled}

@@ -141,6 +141,7 @@ export * from './sport/set-form';
 export * from './sport/training';
 export * from './sport/progress';
 export * from './sport/goals';
+export * from './sport/notices';
 export * from './sport/units';
 export * from './sport/track-schema';
 export * from './sport/track';

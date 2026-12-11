@@ -5,11 +5,9 @@ import {
   choreMemberIds,
   type ChoreAway,
 } from './chore-schedule';
-import { formatDecimal, weightHistory, type WeightEntry } from './body';
 import type { RecipeBook } from './collections';
 import {
   addDays,
-  dayInMonth,
   daysBetween,
   formatShortDate,
   parseISODate,
@@ -36,10 +34,20 @@ import type {
 // derived from the local cache alone (works offline), on the household's clock. Five kinds
 // (Decision 2), and since spec 0059 the Vorwarnung of a chore (`deadline`) and packing on the eve
 // of a trip (`packing`); a notice disappears when it is acknowledged, done or its day is over.
-// Spec 0133: „Gewicht nachtragen?“ once a month (`weight`).
+// Spec 0133: „Gewicht nachtragen?“ once a month (`weight`); since spec 0141 it shows at Sport's own
+// bell with the goals (`sportNotices`, sport/notices.ts), and this bell is Zuhause's alone.
 
 export type NoticeKind =
-  'entryReminder' | 'chore' | 'prep' | 'cook' | 'activity' | 'deadline' | 'packing' | 'weight';
+  | 'entryReminder'
+  | 'chore'
+  | 'prep'
+  | 'cook'
+  | 'activity'
+  | 'deadline'
+  | 'packing'
+  | 'weight'
+  | 'goalReached'
+  | 'goalEnding';
 
 export interface Notice {
   /** `<kind>:<id>[:<more>]:<day>` (Decision 5); what an acknowledgement stores. */
@@ -75,24 +83,16 @@ export interface NoticeInput {
   acknowledged: readonly string[];
   /** The packing lists of the trips (spec 0059, REQ-005); none = no packing notices. */
   packing?: { listBags: readonly PackingListBag[]; items: readonly PackingItem[] };
-  /**
-   * Spec 0133, REQ-006: the household's Gewichtseinträge and whether `me` wants the monthly
-   * reminder (REQ-007); none = no weight notice.
-   */
-  weight?: { entries: readonly WeightEntry[]; reminder: boolean };
 }
 
 /** How far ahead the bell needs the Termine of the series (spec 0059, Decision 2). */
 export const SERIES_NOTICE_DAYS = 30;
 
-/** „Gewicht nachtragen?“ not before this many days after the last entry (spec 0133, Entscheidung 8). */
-export const WEIGHT_REMINDER_MIN_DAYS = 28;
-
 /** Activities of tomorrow show from this time on (spec 0013, "Aktivitäten am Vortag"). */
 const ACTIVITY_EVE: TimeOfDay = '19:00';
 /** Packing on the eve of a trip shows from this time on (spec 0059, REQ-005). */
 const PACKING_EVE: TimeOfDay = '18:00';
-const START_OF_DAY: TimeOfDay = '00:00';
+export const START_OF_DAY: TimeOfDay = '00:00';
 /** Acknowledgements of days more than this many days ago fall away (Decision 8). */
 export const ACKNOWLEDGED_KEEP_DAYS = 14;
 /** At most this many acknowledgements per person and household (Decision 7). */
@@ -275,12 +275,14 @@ export function dueNotices(input: NoticeInput): Notice[] {
   }
 
   notices.push(...packingNotices(input));
-  const weight = weightNotice(input);
-  if (weight) notices.push(weight);
+  return openNotices(notices, input.acknowledged);
+}
 
-  const acknowledged = new Set(input.acknowledged);
+/** Without the acknowledged ones, newest first, then by title (both bells, spec 0141). */
+export function openNotices(notices: readonly Notice[], acknowledged: readonly string[]): Notice[] {
+  const done = new Set(acknowledged);
   return notices
-    .filter((notice) => !acknowledged.has(notice.key))
+    .filter((notice) => !done.has(notice.key))
     .sort((a, b) =>
       a.since === b.since ? a.title.localeCompare(b.title, 'de') : a.since < b.since ? 1 : -1,
     );
@@ -356,30 +358,4 @@ function packingNotices(input: NoticeInput): Notice[] {
       },
     ];
   });
-}
-
-/**
- * Spec 0133, REQ-006: „Gewicht nachtragen?“ for `me` when she weighed before, not yet this month
- * and not in the last 28 days, unless switched off (REQ-007). The key carries the month and its
- * last day, so an acknowledgement holds until the month is over (Entscheidung 8).
- */
-function weightNotice(input: NoticeInput): Notice | undefined {
-  const { weight, today, me } = input;
-  if (!weight?.reminder) return;
-  const last = weightHistory(weight.entries, me).at(-1);
-  if (!last) return;
-  const month = today.slice(0, 7);
-  if (last.date.slice(0, 7) >= month) return;
-  const first = `${month}-01`;
-  const earliest = addDays(last.date, WEIGHT_REMINDER_MIN_DAYS);
-  const start = earliest > first ? earliest : first;
-  if (start > today) return;
-  return {
-    key: `weight:${month}:${dayInMonth(today, 0, 31)}`,
-    kind: 'weight',
-    title: 'Gewicht nachtragen?',
-    detail: `Zuletzt ${formatDecimal(last.weightKg)} kg · ${formatShortDate(last.date)}`,
-    target: { screen: 'weight' },
-    since: `${start} ${START_OF_DAY}`,
-  };
 }

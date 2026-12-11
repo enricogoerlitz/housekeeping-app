@@ -16,13 +16,13 @@ import { View } from 'react-native';
 
 import { SportCalendarProvider, type SportCalendarMode } from '@/features/calendar/calendar-mode';
 import { CalendarScreen } from '@/features/calendar/calendar-screen';
-import { ProfileButton } from '@/features/shell/profile-button';
 import { openLink } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
 import { SportEntrySheet } from './sport-entry-sheet';
 import { homeCalendarUrl } from './sport-links';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
+import { SportHeaderActions } from './sport-header-actions';
 
 /**
  * „Kalender“ in Sport (spec 0136, REQ-004): Zuhause's calendar page, reading only, with „Nur Sport“
@@ -78,7 +78,7 @@ export function SportCalendarScreen() {
             onPress={() => openLink(homeCalendarUrl({ ansicht, tag }))}
             testID="sport-calendar-home"
           />
-          {isPhone ? <ProfileButton href="/sport/einstellungen" /> : null}
+          {isPhone ? <SportHeaderActions /> : null}
         </>
       ),
       entrySheet: (opened, onClose, suspended) => (

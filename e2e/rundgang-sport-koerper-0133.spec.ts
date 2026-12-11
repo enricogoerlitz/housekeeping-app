@@ -5,7 +5,7 @@ import { day, expect, isPhone, setNetwork, sql, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0133 „Körperdaten und Gewicht“ on the Sport build, and „Gewicht nachtragen?“ behind the bell
-// of Zuhause. The demo household has no body data; this file creates Enrico's and removes all of the
+// of Sport (spec 0141). The demo household has no body data; this file creates Enrico's and removes all of the
 // household's again, so it runs on a shared local database too. E2E_SPORT_URL points it at another
 // Sport server (the self-test of the spec).
 
@@ -54,9 +54,7 @@ test('AC-021, AC-022: „Gewicht nachtragen?“ behind the bell opens the input'
     `insert into public.weight_entries (household_id, member_id, measured_on, weight_kg)
      values ('${HOUSEHOLD}', '${ENRICO}', '${day(-40)}', 80);`,
   );
-  await page.goto('/');
-  await tid(page, 'login-dev-enrico').click();
-  await expect(tid(page, 'today-screen')).toBeVisible({ timeout: 30_000 });
+  await signIn(page, 'enrico');
   await tid(page, 'notices-bell').click();
   const notice = tid(page, 'notices-sheet').getByText('Gewicht nachtragen?');
   await expect(notice).toBeVisible();

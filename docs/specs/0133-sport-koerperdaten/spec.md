@@ -215,7 +215,9 @@ prüfen):
 9. **Glocke nur in Zuhause, wie bisher.** Sport hat keine Glocke; die Mitteilungen von Zuhause führen
    auf Seiten von Zuhause. „Gewicht nachtragen?“ öffnet sein Blatt über der Seite, auf der die Glocke
    ist, darum braucht es keine Sport-Seite. OFFEN: Soll Sport eine eigene Glocke bekommen (nur für
-   Sport-Mitteilungen)? Annahme: nein, bis Enrico es im Vorschau-Test wünscht.
+   Sport-Mitteilungen)? Annahme: nein, bis Enrico es im Vorschau-Test wünscht. **Abgelöst durch
+   [Spec 0141](../0141-sport-glocke/spec.md):** Sport hat eine eigene Glocke, „Gewicht nachtragen?“
+   steht nur noch dort.
 10. **Erinnerung erst nach dem ersten Eintrag** (Standard an): wer Sport nicht nutzt, bekommt in
     Zuhause keine Mitteilung über ein Gewicht, das sie nie eingetragen hat.
 11. **Schalter in `body_profiles.weight_reminder`** statt in `notification_settings`: dessen Zeile

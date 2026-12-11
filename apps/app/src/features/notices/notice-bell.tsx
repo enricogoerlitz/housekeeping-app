@@ -34,6 +34,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { WeightSheet } from '@/features/sport/weight-sheet';
 
 import { useDueNotices } from './use-due-notices';
+import { useSportNotices } from './use-sport-notices';
 
 // Spec 0051 "Mitteilungen": the bell with the red number (REQ-003) and the window with what is
 // due now (REQ-004). Reading works offline; acknowledging is an online write.
@@ -70,15 +71,27 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
   deadline: 'timer',
   packing: 'luggage',
   weight: 'weight',
+  goalReached: 'trophy',
+  goalEnding: 'target',
 };
+
+/** Zuhause's bell (spec 0051): its notices, without Sport's (spec 0141, REQ-002). */
+export function NoticeBell() {
+  return <Bell notices={useDueNotices()} />;
+}
+
+/** Sport's own bell (spec 0141, REQ-001): the same bell with Sport's notices, in Volt. */
+export function SportNoticeBell() {
+  return <Bell notices={useSportNotices()} />;
+}
 
 /**
  * The bell in a header or the sidebar; a tap opens "Mitteilungen". On phones it shows only while
  * something is due, the header has little room (spec 0070, AC-043); "Alle bestätigen" closes the
  * window (spec 0095, REQ-004).
  */
-export function NoticeBell() {
-  const notices = useDueNotices();
+function Bell(props: { notices: Notice[] }) {
+  const { notices } = props;
   const [open, setOpen] = useState(false);
   // Spec 0088, REQ-007: an entry or a chore opens its window over the page the bell is on.
   const [shown, setShown] = useState<NotificationTarget | undefined>();
