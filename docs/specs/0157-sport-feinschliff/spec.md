@@ -239,3 +239,4 @@ die Warteschlange (`save_workout`); `ai-workout-capture` bekommt dieselbe Anfrag
 - **e2e:** nicht ausgeführt (Regel vom 11.12.); angepasst: 0110, 0132, 0140, 0148, 0149, 0150,
   0151, 0152, 0154, 0155, 0156, routen-0144, vorlagen-0142.
 - `pnpm format:check && pnpm check` grün, `pnpm build:web` Exit 0.
+- `/security-check` (Migration, Blatt, Wechsel): keine Befunde; `apply_changes` ist bis auf die zwei Schlüssel unverändert.
