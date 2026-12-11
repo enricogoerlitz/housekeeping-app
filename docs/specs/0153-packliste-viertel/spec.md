@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -146,15 +146,31 @@ letzte Zeile der Tabelle.
 
 ## Umsetzung
 
-- [ ] 1. Migration mit Typen, Prüfungen und `ceil` in den drei Funktionen; Typen neu erzeugen
-      (AC-006–AC-010, AC-015–AC-019)
-- [ ] 2. Core: `packQuantity` rundet auf, `formatPackingCount`, `isPackingPerDay`, getippte
-      Zeile, Prüfungen in `planEditPackingItem` (AC-006–AC-008, AC-012–AC-014)
-- [ ] 3. API: `updatePackingBagItem` prüft Viertel; Fake-Transport wie die Datenbank
-      (AC-015–AC-017)
-- [ ] 4. UI: `Stepper` mit `step`, beide Fenster, Summe unter „je Tag“ (AC-001–AC-005, AC-011)
-- [ ] 5. `docs/architecture/sync.md` („je Tag“ rechnet der Server) nachziehen
-- [ ] 6. Selbsttest Desktop (Playwright, `tmp/0153/`) und iPhone 17, hell und dunkel
-- [ ] 7. `/security-check` über den Diff
-- [ ] Nachweis: `pnpm format && pnpm check` grün, `node scripts/with-env.mjs pnpm build:web`
-      Exit 0, `pnpm exec supabase test db` grün
+- [x] 1. Migration mit Typen, Prüfungen und `ceil` in den drei Funktionen (AC-006–AC-010,
+      AC-015–AC-019); `types.gen.ts` bleibt, `numeric` ist dort wie `smallint` ein `number`
+- [x] 2. Core: `packQuantity` rundet auf, `formatPackingCount`, `isPerDayCount`,
+      `packingCountProblem`, `perDaySwitchCount`, `perDayDescription`, getippte Zeile
+      (AC-001–AC-003, AC-005–AC-008, AC-011–AC-015)
+- [x] 3. API: `updatePackingBagItem` prüft Viertel; Fake-Transport wie die Datenbank
+      (AC-010, AC-012, AC-015–AC-017)
+- [x] 4. UI: `Stepper` mit `step`, beide Fenster, Summe unter „je Tag“ (AC-001–AC-005, AC-011)
+- [x] 5. `docs/architecture/sync.md` („je Tag“ rechnet der Server) nachgezogen
+- [x] 6. Selbsttest Desktop und Handy-Breite (Playwright, `tmp/0153/`, hell und dunkel) und
+      iPhone 17 im Simulator (Safari, hell und dunkel)
+- [x] 7. `/security-check` über den Diff (siehe Risiken)
+- [x] Nachweis (11.12.2026)
+
+**Nachweis.** Rot zuerst: pgTAP `packing_quarter_per_day` scheiterte vor der Migration an den
+Spaltentypen (`smallint` statt `numeric(5,2)`) und am Einfügen von 0,5 je Tag
+(`packing_items_per_day_quantity_valid`); Vitest `packing-quarter.test.ts` 17 von 20 rot,
+`packing-quarter.backend.test.ts` 5 von 5 rot. Danach grün: pgTAP 30/30 und die übrigen
+Packlisten-Tests (339 in 6 Dateien, Vergleiche mit `quantity::int`), Vitest 20/20 und 5/5,
+`pnpm format && pnpm check` grün, `node scripts/with-env.mjs pnpm build:web` Exit 0,
+`node scripts/ci/migrations.mjs --base origin/develop` ok. `pnpm exec supabase test db` gesamt: rot
+nur in sechs Sport-Dateien (`workouts*`, `workout_templates`, `schema_lint`), weil die geteilte lokale
+Datenbank die Migration `20261211144310_workouts_trainingsbuch` eines anderen Zweigs trägt –
+unabhängig von dieser Spec. Selbsttest: Playwright 8/8 (Handy und Desktop, hell und dunkel:
+1 → 0,75 → 0,5 je Tag „zusammen 3“, 0,25 mit ausgeschaltetem „−“, „je Tag“ aus → „1×“, Speichern →
+„Pack0153 Pullover 3×“; Reisetasche „· 0,25 je Tag“); iPhone 17: 0,5 je Tag „zusammen 3“ gespeichert,
+Liste „3×“, Datenbank `quantity 3, per_day_quantity 0.50`. Testdaten „Pack0153“ gelöscht, Migration
+in der geteilten lokalen Datenbank wieder zurückgenommen.
