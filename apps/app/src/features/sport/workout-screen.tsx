@@ -50,7 +50,7 @@ import {
   useWakeLock,
   type MenuOption,
 } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -195,7 +195,8 @@ function StudioView() {
   const bar = useRef<HostInstance>(null);
   const dock = useCaptureDock(bar);
   useDarkBrowserChrome(theme.colors.bg);
-  useWakeLock(true);
+  // The Sport tabs keep the Studio mounted after „Schließen“; keep the screen on only while it is in front.
+  useWakeLock(useIsFocused());
   const close = () => {
     if (router.canGoBack()) router.back();
     else router.replace(params.id ? workoutHref(params.id) : ('/sport/trainings' as Href));
