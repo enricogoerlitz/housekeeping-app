@@ -61,7 +61,9 @@ export type NotificationTarget =
   /** „Gewicht eintragen“ over the page; its page is „Körper“ in Sport (spec 0133, REQ-006). */
   | { screen: 'weight' }
   /** The page „Ziele“ in Sport (spec 0141, REQ-004, REQ-005). */
-  | { screen: 'goals' };
+  | { screen: 'goals' }
+  /** The page of a training in Sport (spec 0143, REQ-011). */
+  | { screen: 'workout'; workoutId: Id };
 
 /** The address of the target's screen (spec 0051, AC-017). */
 export function notificationTargetHref(target: NotificationTarget): string {
@@ -78,5 +80,7 @@ export function notificationTargetHref(target: NotificationTarget): string {
       return '/sport/koerper';
     case 'goals':
       return '/sport/ziele';
+    case 'workout':
+      return `/sport/trainings/${target.workoutId}`;
   }
 }

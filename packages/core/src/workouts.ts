@@ -206,6 +206,18 @@ export const WorkoutSchema = z
      * cannot read) = unknown: it is sent without the key, and the server keeps the stored ones.
      */
     routes: z.array(WorkoutRouteSchema).max(ROUTES_MAX).optional(),
+    /**
+     * Spec 0143, REQ-001: the trainings with the same group are gone through together
+     * („Gemeinsam trainieren“). Absent or null = none; the server keeps a stored group then
+     * (Entscheidung 2).
+     */
+    groupId: z.uuid().nullable().optional(),
+    /** Spec 0143: the training this one was copied from („Für mich kopieren“, „Auch für Nadja“). */
+    copiedFromId: z.uuid().nullable().optional(),
+  })
+  .refine((workout) => workout.copiedFromId !== workout.id, {
+    message: 'own_copy',
+    path: ['copiedFromId'],
   })
   .refine(
     (workout) =>

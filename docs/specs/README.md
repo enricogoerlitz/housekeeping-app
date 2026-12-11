@@ -142,6 +142,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0140](0140-sport-soll-ist/spec.md)                         | Sport: Planen mit Soll und Ist, Fortschreibung und Einplanen           | umgesetzt   |
 | [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
 | [0142](0142-sport-vorlagen/spec.md)                         | Sport: Vorlagen und „Wie letztes Mal“                                  | umgesetzt   |
+| [0143](0143-sport-gemeinsam/spec.md)                        | Sport: Für mich kopieren, auch für Nadja, gemeinsam trainieren         | freigegeben |
 | [0144](0144-sport-bouldern-matte/spec.md)                   | Sport: Bouldern, Klettern und Matte                                    | umgesetzt   |
 | [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 

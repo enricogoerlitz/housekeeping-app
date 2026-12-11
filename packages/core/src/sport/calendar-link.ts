@@ -135,10 +135,13 @@ export function trainingAtEntryLabel(
   workout: Workout,
   namesById: Record<string, string>,
   sportTypes: readonly SportType[] = [],
+  /** Spec 0143, AC-033: gone through together with another training („· gemeinsam“). */
+  together = false,
 ): string {
   const state =
     workout.status === 'running' ? 'läuft' : workout.status === 'planned' ? 'geplant' : 'fertig';
-  return `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
+  const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
+  return together ? `${label} · gemeinsam` : label;
 }
 
 /** REQ-009: the trainings at entries and Termine of an activity, newest first. */

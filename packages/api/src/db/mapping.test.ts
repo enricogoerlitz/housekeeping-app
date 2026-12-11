@@ -336,6 +336,8 @@ describe('mapping between domain and rows', () => {
       occurrence_date: null,
       track: null,
       routes: [],
+      group_id: null,
+      copied_from_id: null,
     });
     const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
     expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);
@@ -385,6 +387,39 @@ describe('mapping between domain and rows', () => {
       seriesId: null,
       occurrenceDate: null,
     });
+  });
+
+  it('spec 0143: group and origin of a training survive a round trip; none is null', () => {
+    const { data, members } = demo();
+    const together = {
+      id: '00000000-0000-4000-8000-000000000004',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-08',
+      status: 'planned' as const,
+      startedAt: null,
+      durationS: null,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-08T19:00:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      track: null,
+      groupId: '00000000-0000-4000-8000-000000000030',
+      copiedFromId: '00000000-0000-4000-8000-000000000031',
+    };
+    const rows = householdToRows({ ...data, workouts: [together] });
+    expect(rows.workouts?.[0]).toMatchObject({
+      group_id: together.groupId,
+      copied_from_id: together.copiedFromId,
+    });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([together]);
   });
 
   it('spec 0139: the Strecke survives a round trip; an unreadable one stays unknown', () => {

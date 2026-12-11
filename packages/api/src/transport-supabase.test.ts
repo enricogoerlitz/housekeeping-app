@@ -234,6 +234,9 @@ describe('supabase transport', () => {
       plan_entry_id: null,
       series_id: null,
       occurrence_date: null,
+      // Spec 0143: null keeps the stored group and origin.
+      group_id: null,
+      copied_from_id: null,
     };
     expect(await transport.saveWorkout('h1', workout, false)).toBe('saved');
     expect(await transport.saveWorkout('h1', workout, true)).toBe('stale');

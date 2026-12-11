@@ -737,6 +737,9 @@ const workoutRow = (householdId: string, workout: Workout) =>
     track: workout.track ? json(workout.track) : null,
     // Spec 0144: unknown Routen (absent) go out as none in a full row; the queue never sends them.
     routes: json(workout.routes ?? []),
+    // Spec 0143: the group it is gone through with, and where it was copied from.
+    group_id: workout.groupId ?? null,
+    copied_from_id: workout.copiedFromId ?? null,
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
@@ -1418,6 +1421,9 @@ function toWorkout(row: Row): Workout {
     occurrenceDate: r.series_id && r.occurrence_date ? r.occurrence_date : null,
     ...trackOf(r),
     ...routesOf(r),
+    // Spec 0143, REQ-001: absent = none.
+    ...(r.group_id ? { groupId: r.group_id } : {}),
+    ...(r.copied_from_id ? { copiedFromId: r.copied_from_id } : {}),
   };
 }
 
