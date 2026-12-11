@@ -4,6 +4,7 @@
 // ending. Pure: every change returns whole documents, which the app saves through the offline
 // queue (ADR-0024).
 import type { Id, ISODate } from '../types';
+import type { WorkoutLinkFields } from './calendar-link';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { WORKOUT_EXERCISES_MAX } from '../workouts';
 import {
@@ -73,6 +74,8 @@ export interface CopyWorkoutInput {
   newId: () => string;
   /** „Gemeinsam trainieren“: the group of both. */
   groupId?: string | null;
+  /** Spec 0158, REQ-008: the Termin of the copy on another day. */
+  link?: WorkoutLinkFields;
 }
 
 /**
@@ -93,13 +96,14 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
       date: input.date,
       now: input.now,
       link:
-        input.date === source.date
+        input.link ??
+        (input.date === source.date
           ? {
               planEntryId: source.planEntryId,
               seriesId: source.seriesId,
               occurrenceDate: source.occurrenceDate,
             }
-          : undefined,
+          : undefined),
     }),
     exercises: source.exercises.map((exercise) =>
       copiedExercise(exercise, lastTimeOf(input.workouts, probe, exercise), input.newId),
