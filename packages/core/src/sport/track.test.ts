@@ -54,6 +54,9 @@ function training(values: Partial<Workout> = {}): Workout {
     capture: null,
     exercises: [],
     editedAt: `${values.date ?? TODAY}T08:00:00.000Z`,
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     track: { distanceM: 8200 },
     ...values,
   };
