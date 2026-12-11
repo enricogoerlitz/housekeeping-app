@@ -81,6 +81,23 @@ export function newWorkout(input: NewWorkoutInput): Workout {
 }
 
 /**
+ * Spec 0148 (in place of the running training): the person's training of that day, the one changed
+ * last when there are several; „Training starten“ and „Gemeinsam trainieren“ build on it.
+ */
+export function workoutOfDay<T extends Workout>(
+  workouts: readonly T[],
+  memberId: string | undefined,
+  date: ISODate,
+): T | undefined {
+  let newest: T | undefined;
+  for (const workout of workouts) {
+    if (workout.memberId !== memberId || workout.date !== date) continue;
+    if (!newest || Date.parse(workout.editedAt) > Date.parse(newest.editedAt)) newest = workout;
+  }
+  return newest;
+}
+
+/**
  * Spec 0148, Entscheidung 1: done as soon as a set is ticked or a Route has an attempt; without
  * exercises also when a duration or a distance is entered.
  */

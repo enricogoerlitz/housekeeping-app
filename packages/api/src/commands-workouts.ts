@@ -7,6 +7,7 @@ import {
   NO_LINK,
   planDateProblem,
   sortWorkouts,
+  settleStatus,
   WorkoutSchema,
   type Workout,
   type WorkoutLinkFields,
@@ -84,43 +85,43 @@ export function saveWorkout(input: WorkoutInput): Workout {
   if (!data.household.memberIds.includes(input.memberId)) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
-  // Spec 0140: a planned training stays planned, on a day up to a year ahead.
-  const problem =
-    existing?.status === 'planned' ? planDateProblem(input.date, getState().today) : undefined;
+  // Spec 0148, Entscheidung 2: a day up to a year ahead at every status.
+  const problem = planDateProblem(input.date, getState().today);
   if (problem) throw new Error(problem);
-  const workout = WorkoutSchema.parse({
-    id: input.id ?? newId(),
-    householdId,
-    memberId: input.memberId,
-    sportKey: input.sportKey,
-    name: input.name,
-    date: input.date,
-    // Spec 0132: a running training stays running with its start, sets and Mitschrift.
-    status: existing?.status ?? 'done',
-    startedAt: existing?.startedAt ?? null,
-    durationS: input.durationS,
-    note: input.note,
-    capture: existing?.capture ?? null,
-    exercises: existing?.exercises ?? [],
-    editedAt: nowISO(),
-    // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
-    updatedBy: existing?.updatedBy ?? null,
-    ...(input.link ??
-      (existing
-        ? {
-            planEntryId: existing.planEntryId,
-            seriesId: existing.seriesId,
-            occurrenceDate: existing.occurrenceDate,
-          }
-        : NO_LINK)),
-    ...trackFor(input, existing),
-    // Spec 0144: the sheet keeps the training's Routen (also unknown ones); a new one has none.
-    ...(existing
-      ? existing.routes !== undefined
-        ? { routes: existing.routes }
-        : {}
-      : { routes: [] }),
-  });
+  const workout = WorkoutSchema.parse(
+    settleStatus({
+      id: input.id ?? newId(),
+      householdId,
+      memberId: input.memberId,
+      sportKey: input.sportKey,
+      name: input.name,
+      date: input.date,
+      // Spec 0148: the status follows the content (settleStatus below); sets and Mitschrift stay.
+      status: existing?.status ?? 'done',
+      durationS: input.durationS,
+      note: input.note,
+      capture: existing?.capture ?? null,
+      exercises: existing?.exercises ?? [],
+      editedAt: nowISO(),
+      // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
+      updatedBy: existing?.updatedBy ?? null,
+      ...(input.link ??
+        (existing
+          ? {
+              planEntryId: existing.planEntryId,
+              seriesId: existing.seriesId,
+              occurrenceDate: existing.occurrenceDate,
+            }
+          : NO_LINK)),
+      ...trackFor(input, existing),
+      // Spec 0144: the sheet keeps the training's Routen (also unknown ones); a new one has none.
+      ...(existing
+        ? existing.routes !== undefined
+          ? { routes: existing.routes }
+          : {}
+        : { routes: [] }),
+    }),
+  );
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;
 }

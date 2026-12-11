@@ -4,10 +4,12 @@
 import {
   addExercise,
   addSet,
-  finishWorkout,
   setCapture,
+  setDuration,
+  setWorkoutNote,
   toggleSet,
   type Workout,
+  type WorkoutExercise,
 } from '@housekeeping/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -62,13 +64,13 @@ async function online() {
 }
 
 describe('starting a training (REQ-001)', () => {
-  it('AC-001: a started training runs at once and reaches the server running', async () => {
+  it('AC-001: a started training is a planned one of today and reaches the server', async () => {
     await start();
     const started = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
     expect(started).toMatchObject({
       householdId: SPORT,
       memberId: ENRICO,
-      status: 'running',
+      status: 'planned',
       durationS: null,
       name: 'Oberkörper',
       date: getState().today,
@@ -76,22 +78,53 @@ describe('starting a training (REQ-001)', () => {
     expect(visible(started.id)).toEqual(started);
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', started.id)).toMatchObject({
-      status: 'running',
-      started_at: started.startedAt,
+      status: 'planned',
       duration_s: null,
       updated_by: ENRICO,
     });
   });
 
-  it('AC-002: with a running training of mine, starting leads into it and adds nothing', async () => {
+  it('0148 AC-001: ticking a set through changeTraining makes it done, taking it back planned', async () => {
     await start();
-    const first = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const exerciseId = uuid(1001);
+    changeTraining(id, (w) =>
+      addExercise(w, { name: 'Latzug', logType: 'weight_reps' }, exerciseId),
+    );
+    changeTraining(id, (w) => addSet(w, exerciseId, uuid(2000), { reps: 8, weightKg: 50 }));
+    expect(visible(id)?.status).toBe('planned');
+    const ticked = changeTraining(id, (w) =>
+      toggleSet(w, exerciseId, uuid(2000), new Date().toISOString()),
+    );
+    expect(ticked?.status).toBe('done');
+    const back = changeTraining(id, (w) =>
+      toggleSet(w, exerciseId, uuid(2000), new Date().toISOString()),
+    );
+    expect(back?.status).toBe('planned');
     await fx.settle();
-    const again = startTraining({ sportKey: 'running', name: null });
-    expect(again.id).toBe(first.id);
+    expect(fx.server.row(SPORT, 'workouts', id)).toMatchObject({ status: 'planned' });
+  });
+
+  it('0148 REQ-011: startTraining creates a planned training of today with open sets from a template', async () => {
+    await start();
+    const exercise: WorkoutExercise = {
+      id: uuid(1500),
+      exerciseId: BENCH,
+      name: 'Bankdrücken',
+      logType: 'weight_reps',
+      sets: [{ id: uuid(1501), reps: 8, weightKg: 75, doneAt: '2026-11-01T10:00:00.000Z' }],
+    } as WorkoutExercise;
+    const started = startTraining({ sportKey: 'strength', name: 'Push', exercises: [exercise] });
+    expect(started).toMatchObject({ status: 'planned', date: getState().today, memberId: ENRICO });
+    expect(started.exercises).toHaveLength(1);
+    expect(started.exercises[0]?.id).not.toBe(exercise.id);
+    expect(started.exercises[0]?.sets).toHaveLength(1);
+    expect(started.exercises[0]?.sets[0]).toMatchObject({ reps: 8, weightKg: 75 });
+    expect(started.exercises[0]?.sets[0]?.doneAt).toBeUndefined();
+    const second = startTraining({ sportKey: 'strength', name: null });
+    expect(second.id).not.toBe(started.id);
     await fx.settle();
-    expect(saves()).toHaveLength(1);
-    expect(getData().workouts).toHaveLength(1);
+    expect(getData().workouts).toHaveLength(2);
   });
 
   it('AC-005: offline it starts as well and waits as „Wird gesendet“', async () => {
@@ -137,7 +170,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
       );
     }
     changeTraining(id, (w) => setCapture(w, 'rudern 3x12 50'));
-    const final = changeTraining(id, (w) => finishWorkout(w, { durationS: 3300, note: 'gut' }));
+    const final = changeTraining(id, (w) => setDuration(setWorkoutNote(w, 'gut'), 55));
     expect(unsentStoreChangeCount()).toBe(1);
     expect(mark(id)).toBe('pending');
     await online();
@@ -205,7 +238,6 @@ describe('every tap saves the whole training (REQ-013)', () => {
           name: null,
           date: '2026-11-19',
           status: 'done',
-          started_at: null,
           duration_s: 3600,
           note: null,
           capture: null,
@@ -221,7 +253,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
     );
   });
 
-  it('REQ-012: „Bearbeiten“ of a running training keeps it running with its sets and Mitschrift', async () => {
+  it('REQ-012: „Bearbeiten“ of a training keeps its sets and Mitschrift', async () => {
     await start();
     const { id } = startTraining({ sportKey: 'strength', name: null });
     changeTraining(id, (w) =>
@@ -236,12 +268,12 @@ describe('every tap saves the whole training (REQ-013)', () => {
       durationS: null,
       note: null,
     });
-    expect(saved).toMatchObject({ status: 'running', durationS: null, capture: 'notiert' });
+    expect(saved).toMatchObject({ status: 'planned', durationS: null, capture: 'notiert' });
     expect(saved.exercises).toHaveLength(1);
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', id)).toMatchObject({
       sport_key: 'cardio',
-      status: 'running',
+      status: 'planned',
     });
   });
 });

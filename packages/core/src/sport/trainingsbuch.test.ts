@@ -22,6 +22,7 @@ import {
   toggleAddedWeight,
   ticksOnEntry,
   toggleSet,
+  workoutOfDay,
 } from './training';
 import { parseSetField, tableFields } from './set-form';
 
@@ -129,6 +130,15 @@ describe('REQ-001: kein laufendes Training', () => {
     const before = workout({ durationS: 600 });
     expect(setDuration(before, 0)).toBe(before);
     expect(setDuration(before, 1441)).toBe(before);
+  });
+
+  it('workoutOfDay: das zuletzt geänderte Training der Person an dem Tag', () => {
+    const a = workout({ id: uuid(110), editedAt: '2026-12-11T10:00:00.000Z' });
+    const b = workout({ id: uuid(111), editedAt: '2026-12-11T12:00:00.000Z' });
+    const other = workout({ id: uuid(112), memberId: uuid(3) });
+    const yesterday = workout({ id: uuid(113), date: '2026-12-10' });
+    expect(workoutOfDay([a, b, other, yesterday], ENRICO, '2026-12-11')?.id).toBe(uuid(111));
+    expect(workoutOfDay([other, yesterday], ENRICO, '2026-12-11')).toBeUndefined();
   });
 
   it('newWorkout: heute, geplant, ohne Übungen', () => {

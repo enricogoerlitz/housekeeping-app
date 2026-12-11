@@ -2750,7 +2750,6 @@ describe('save_workout and delete_workout (spec 0111)', () => {
     name: 'Oberkörper',
     date: '2026-12-09',
     status: 'done',
-    startedAt: null,
     durationS: 3480,
     note: null,
     capture: null,

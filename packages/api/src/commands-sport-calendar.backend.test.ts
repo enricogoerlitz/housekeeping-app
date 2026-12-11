@@ -175,6 +175,6 @@ describe('deleting leaves the training (REQ-002)', () => {
     removePlanEntry(ENTRY);
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', started.id)).toMatchObject({ plan_entry_id: null });
-    expect(visible(started.id)).toMatchObject({ planEntryId: null, status: 'running' });
+    expect(visible(started.id)).toMatchObject({ planEntryId: null, status: 'planned' });
   });
 });
