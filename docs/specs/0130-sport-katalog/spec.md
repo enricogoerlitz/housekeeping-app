@@ -344,6 +344,9 @@ Stand 11.12.2026, Branch `feat/0130-sport-katalog`:
   akzeptiert, einer gewollt). `spec-auditor`: 33 von 35 Kriterien belegt; offen AC-001/AC-005
   (Nachspeisung, siehe oben); behoben: `/sport/geraeteplan` fiel unter „katalog“, Farbfolge stabil
   (Entscheidung 11); Entscheidung 9 an den Code angeglichen.
+- **CI:** „Integration (API)“ verglich die gezogenen Demo-Haushalte mit den Demo-Daten und scheiterte
+  am Startkatalog aus dem Trigger. `seed.integration.test.ts` prüft jetzt 18/133/72 und vergleicht den
+  Rest ohne Katalog.
 - Testdaten mit „Sport0130“ sind wieder gelöscht.
 
 **Offen / im Vorschau-Test prüfen:** Das Gerätemenü einer Übung ist mit 72 Einträgen lang (gruppiert
