@@ -150,6 +150,46 @@ describe('ai-workout-capture (spec 0135, REQ-005, REQ-010)', () => {
     });
   });
 
+  it('spec 0149, AC-016: notes at set and exercise and unsure values come back; the instructions ask for them', async () => {
+    const answer = {
+      exercises: [
+        {
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          note: 'Schulter zwickt',
+          sets: [
+            {
+              reps: 6,
+              weightKg: 80,
+              durationS: null,
+              distanceM: null,
+              unsure: ['reps'],
+              note: 'letzter Satz war schwer',
+            },
+          ],
+        },
+      ],
+      run: null,
+      note: null,
+    };
+    const { deps, bodies } = setup(() => foundryReply(answer));
+    const response = await handler(post(REQUEST), deps);
+    expect(await json(response)).toEqual({
+      exercises: [
+        {
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          note: 'Schulter zwickt',
+          sets: [{ reps: 6, weightKg: 80, unsure: ['reps'], note: 'letzter Satz war schwer' }],
+        },
+      ],
+    });
+    const body = bodies()[0];
+    expect(body?.instructions).toContain('"unsure"');
+    expect(body?.instructions).toContain('Notiz am Satz');
+    expect(JSON.stringify(body?.text)).toContain('unsure');
+  });
+
   it('spec 0139, AC-027: a run with its Teilstrecken; the instructions ask for them', async () => {
     const run = {
       distanceM: 8200,

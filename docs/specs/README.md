@@ -155,6 +155,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
 | [0147](0147-herkunft-in-der-liste/spec.md)                  | Herkunft unter dem Posten auch in der Liste                            | umgesetzt   |
 | [0148](0148-sport-trainingsbuch/spec.md)                    | Sport: Trainingsseite als Trainingsbuch                                | freigegeben |
+| [0149](0149-sport-mitschrift-unten/spec.md)                 | Sport: Mitschrift unten, trägt direkt ein                              | umgesetzt   |
 | [0152](0152-sport-navigation-review/spec.md)                | Sport: Navigation und Punkte aus dem Review                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

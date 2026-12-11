@@ -29,6 +29,7 @@ import {
 import {
   Button,
   Chip,
+  ComposerBar,
   EmptyState,
   IconButton,
   Menu,
@@ -43,26 +44,29 @@ import {
   ThemeProvider,
   toast,
   useBreakpoint,
+  useKeyboardGlide,
   useTheme,
   useWakeLock,
   type MenuOption,
 } from '@housekeeping/ui';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
-import { CaptureSection } from './capture-section';
+import { CaptureBar, CapturePhotos, useCaptureDock } from './capture-bar';
+import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
 import { GroupExercises } from './group-training';
 import { DurationSheet, useNoteSheet } from './note-sheet';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
 import { templateHref } from './template-screen';
+import { HostedTimerBar } from './timer-bar';
 import { TIMER_PATH, useSportTimer } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { GroupLinks, TogetherActions, useTogether } from './together';
@@ -117,31 +121,36 @@ export function WorkoutScreen() {
 
   const planned = workout.status === 'planned';
   return (
-    <Screen
-      testID="workout-page"
-      header={
-        <ScreenHeader
-          title={workoutTitle(workout, sportTypes)}
-          subtitle={`${workoutPerson(workout, names)}${planned ? ' · geplant' : ''}`}
-          subtitleStays
-          backLabel={origin.label}
-          onBack={origin.back}
-          right={
-            <TrainingActions
-              workout={workout}
-              iconSize={isPhone ? 44 : 40}
-              onDeleted={() => {
-                shown.current = false;
-                origin.leave();
-              }}
-            />
-          }
-          testID="workout-page-header"
-        />
-      }
-    >
-      <TrainingBook workout={workout} studio={false} />
-    </Screen>
+    <CaptureGlowProvider>
+      <Screen
+        testID="workout-page"
+        // Spec 0149, REQ-001: the Mitschrift at the bottom like a chat line, riding with the keyboard.
+        footerFloats
+        footer={workout.memberId === null ? undefined : <CaptureFooter workout={workout} />}
+        header={
+          <ScreenHeader
+            title={workoutTitle(workout, sportTypes)}
+            subtitle={`${workoutPerson(workout, names)}${planned ? ' · geplant' : ''}`}
+            subtitleStays
+            backLabel={origin.label}
+            onBack={origin.back}
+            right={
+              <TrainingActions
+                workout={workout}
+                iconSize={isPhone ? 44 : 40}
+                onDeleted={() => {
+                  shown.current = false;
+                  origin.leave();
+                }}
+              />
+            }
+            testID="workout-page-header"
+          />
+        }
+      >
+        <TrainingBook workout={workout} studio={false} />
+      </Screen>
+    </CaptureGlowProvider>
   );
 }
 
@@ -165,6 +174,9 @@ function StudioView() {
   const insets = useSafeAreaInsets();
   const sportTypes = useSportTypes();
   const { isPhone } = useBreakpoint();
+  const glide = useKeyboardGlide();
+  const bar = useRef<HostInstance>(null);
+  const dock = useCaptureDock(bar, 'edge');
   useDarkBrowserChrome(theme.colors.bg);
   useWakeLock(true);
   const close = () => {
@@ -172,47 +184,90 @@ function StudioView() {
     else router.replace(params.id ? workoutHref(params.id) : ('/sport/trainings' as Href));
   };
   const gutter = isPhone ? theme.shape.gutter : 36;
+  const column = {
+    paddingHorizontal: gutter,
+    width: '100%',
+    maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
+    alignSelf: 'center',
+  } as const;
   return (
-    <View testID="studio" style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <View
-        style={{
-          paddingTop: insets.top + 8,
-          paddingHorizontal: gutter,
-          paddingBottom: 8,
-          width: '100%',
-          maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
-          alignSelf: 'center',
-        }}
-      >
-        <Row gap={12} style={{ minHeight: 48 }}>
-          <Text variant="heading" style={{ flex: 1 }} numberOfLines={1} testID="studio-title">
-            {workout ? workoutTitle(workout, sportTypes) : 'Training'}
-          </Text>
-          <Button
-            label="Schließen"
-            icon="x"
-            variant="secondary"
-            onPress={close}
-            testID="studio-close"
-          />
-        </Row>
+    <CaptureGlowProvider>
+      <View testID="studio" style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+        <View
+          style={{
+            paddingTop: insets.top + 8,
+            paddingHorizontal: gutter,
+            paddingBottom: 8,
+            width: '100%',
+            maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
+            alignSelf: 'center',
+          }}
+        >
+          <Row gap={12} style={{ minHeight: 48 }}>
+            <Text variant="heading" style={{ flex: 1 }} numberOfLines={1} testID="studio-title">
+              {workout ? workoutTitle(workout, sportTypes) : 'Training'}
+            </Text>
+            <Button
+              label="Schließen"
+              icon="x"
+              variant="secondary"
+              onPress={close}
+              testID="studio-close"
+            />
+          </Row>
+        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingHorizontal: gutter,
+            paddingBottom: workout && workout.memberId !== null ? 32 : insets.bottom + 32,
+            width: '100%',
+            maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
+            alignSelf: 'center',
+          }}
+        >
+          {workout ? (
+            <TrainingBook workout={workout} studio />
+          ) : (
+            <NotFound onBack={() => router.replace('/sport/trainings')} />
+          )}
+        </ScrollView>
+        {/* Spec 0149, REQ-001: the Mitschrift stays at the bottom „Im Studio“ too. */}
+        {workout && workout.memberId !== null ? (
+          <View ref={bar} {...dock}>
+            <View
+              ref={glide}
+              style={{
+                borderTopWidth: 1,
+                borderTopColor: theme.colors.border,
+                backgroundColor: theme.colors.bg,
+                paddingTop: 10,
+                paddingBottom: insets.bottom + 10,
+              }}
+            >
+              <View style={column}>
+                <CaptureBar workout={workout} testID="studio-capture" />
+              </View>
+            </View>
+          </View>
+        ) : null}
       </View>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          paddingHorizontal: gutter,
-          paddingBottom: insets.bottom + 32,
-          width: '100%',
-          maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
-          alignSelf: 'center',
-        }}
-      >
-        {workout ? (
-          <TrainingBook workout={workout} studio />
-        ) : (
-          <NotFound onBack={() => router.replace('/sport/trainings')} />
-        )}
-      </ScrollView>
+    </CaptureGlowProvider>
+  );
+}
+
+/** Spec 0149, REQ-001: the Mitschrift at the bottom of the page, the timer bar above it. */
+function CaptureFooter(props: { workout: WorkoutListItem }) {
+  const own = useRef<HostInstance>(null);
+  const dock = useCaptureDock(own, 'tabs');
+  return (
+    <View ref={own} {...dock}>
+      <ComposerBar testID="workout-page-composer">
+        <View style={BOOK_WIDTH}>
+          <HostedTimerBar />
+          <CaptureBar workout={props.workout} testID="workout-page-capture" />
+        </View>
+      </ComposerBar>
     </View>
   );
 }
@@ -511,10 +566,6 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
           <TrackView workout={workout} onEdit={readOnly ? undefined : openSheet} />
         </Section>
       ) : null}
-      {/* Spec 0135, REQ-009: the Mitschrift with its pictures and „Eintragen“ (new in spec 0149). */}
-      {readOnly && !workout.capture && !workout.capturePhotos?.length ? null : (
-        <CaptureSection workout={workout} readOnly={readOnly} testID="workout-page-capture" />
-      )}
       {usesExercises(workout, sportTypes) ? (
         <Section title="Übungen">
           {group && !readOnly ? (
@@ -535,6 +586,8 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
           <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
         </Section>
       ) : null}
+      {/* Spec 0149, REQ-008: the pictures the Mitschrift read. */}
+      <CapturePhotos workout={workout} testID="workout-page-capture" />
       {notes.sheet}
       {duration ? (
         <DurationSheet

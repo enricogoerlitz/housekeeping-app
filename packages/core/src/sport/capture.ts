@@ -1,31 +1,34 @@
-// „Eintragen“ aus der Mitschrift (spec 0135): the app's own recognition of note lines, the matching
-// to the household's catalogue, the proposal the sheet edits, and entering it into the training as
-// one new state of the document (ADR-0024). The AI's answer joins the same proposal. Pure logic.
+// The Mitschrift (spec 0135, spec 0149): the app's own reading of what was typed, the matching to
+// the household's catalogue, the AI's answer joined to it, and entering it straight into the
+// training as one new state of the document (ADR-0024): open sets of an exercise are filled first,
+// unsure values marked, „Rückgängig“ restores what entering changed. Pure logic.
 import {
-  bodyPartLabel,
   searchCatalog,
   type BodyPart,
   type Exercise,
   type ExerciseLogType,
+  type SportType,
 } from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { ISODate } from '../types';
 import type { WorkoutCaptureReply, WorkoutCaptureRun } from '../workout-capture-contract';
 import {
-  WORKOUT_CAPTURE_MAX,
+  SET_UNSURE_FIELDS,
+  textValid,
   WORKOUT_DURATION_MAX_S,
   WORKOUT_DURATION_MIN_S,
   WORKOUT_EXERCISES_MAX,
+  WORKOUT_ITEM_NOTE_MAX,
   WORKOUT_NOTE_MAX,
   WORKOUT_SETS_MAX,
+  type SetUnsureField,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
-  type WorkoutStatus,
 } from '../workouts';
 import { GRADE_PATTERN, ROUTES_MAX, type WorkoutRoute } from './route-schema';
-import { normalizeGrade, routeStatusText, routeTitle, type RouteValues } from './routes';
-import { formatKm, normalizeTrack, parseKm, rateKind, trackRate } from './track';
+import { normalizeGrade, usesRoutes, type RouteValues } from './routes';
+import { normalizeTrack, parseKm, usesTrack } from './track';
 import {
   CADENCE_MAX,
   ELEVATION_MAX_M,
@@ -39,63 +42,49 @@ import {
   type TrackSplit,
   type WorkoutTrack,
 } from './track-schema';
-import { exerciseLogType, sameExercise, ticksOnEntry, type SetValues } from './training';
 import {
-  COUNT_MAX,
+  exerciseLogType,
+  sameExercise,
+  ticksOnEntry,
+  usesExercises,
+  type SetValues,
+} from './training';
+import {
   formatDuration,
-  formatKg,
-  formatMeters,
   METERS_MAX,
   parseDuration,
   parseWeight,
   SET_DURATION_MAX_S,
-  WEIGHT_MAX_KG,
 } from './units';
 
-/** A line of the Mitschrift that was entered starts with this (Entscheidung 2). */
-export const CAPTURE_DONE_MARK = '✓';
-const DONE_PREFIX = `${CAPTURE_DONE_MARK} `;
 const NAME_MAX = 60;
+
+/**
+ * How a Sportart is written down (spec 0149, REQ-007): exercises with sets, a Strecke, Routen, or
+ * only Dauer and Notiz (Tennis, Yoga …).
+ */
+export type CaptureForm = 'exercises' | 'track' | 'routes' | 'note';
+
+/** REQ-007: how the training of the page is written down, as its page shows it. */
+export function captureForm(workout: Workout, sportTypes: readonly SportType[]): CaptureForm {
+  if (usesRoutes(workout, sportTypes)) return 'routes';
+  if (usesTrack(workout, sportTypes)) return 'track';
+  if (usesExercises(workout, sportTypes)) return 'exercises';
+  return 'note';
+}
 
 // --- Lines of the Mitschrift ---------------------------------------------------------------------
 
-const linesOf = (capture: string | null) => (capture ?? '').split('\n');
-const isDone = (line: string) => line.trimStart().startsWith(CAPTURE_DONE_MARK);
-
-/** AC-007: the lines not entered yet, trimmed, without empty ones. */
-export function newCaptureLines(capture: string | null): string[] {
-  return linesOf(capture)
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !isDone(line));
-}
-
 /**
- * AC-017: puts „✓ “ before each read line, once per time it was read; a mark that would pass the
- * 4 000 characters of the Mitschrift is left out (Entscheidung 2).
+ * Spec 0149, AC-010: the lines to read, trimmed, without empty ones; „ / “ before a name starts
+ * another exercise („Bankdrücken: 10x20 / Klimmzüge: 8x5kg“), „8 / 8 / 6“ stays.
  */
-export function markCaptureLines(capture: string | null, read: readonly string[]): string | null {
-  if (capture === null) return null;
-  const waiting = [...read];
-  let length = [...capture].length;
-  const lines = linesOf(capture).map((line) => {
-    const text = line.trim();
-    if (text === '' || isDone(text)) return line;
-    const at = waiting.indexOf(text);
-    if (at < 0 || length + DONE_PREFIX.length > WORKOUT_CAPTURE_MAX) return line;
-    waiting.splice(at, 1);
-    length += DONE_PREFIX.length;
-    return `${line.slice(0, line.length - line.trimStart().length)}${DONE_PREFIX}${line.trimStart()}`;
-  });
-  return lines.join('\n');
-}
-
-/** AC-017: the lines as the Mitschrift shows them; entered ones without their mark. */
-export function captureDisplayLines(capture: string | null): { text: string; done: boolean }[] {
-  return linesOf(capture).map((line) =>
-    isDone(line)
-      ? { text: line.trim().slice(CAPTURE_DONE_MARK.length).trim(), done: true }
-      : { text: line, done: false },
-  );
+export function captureLines(capture: string | null): string[] {
+  return (capture ?? '')
+    .split('\n')
+    .flatMap((line) => line.split(/\s+\/\s+(?=\p{L})/u))
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -108,27 +97,42 @@ function sourceText(lines: number, photos: number, join: string): string {
     .join(join);
 }
 
-/** AC-013, AC-016, AC-024: „2 Zeilen eintragen“, „1 Bild eintragen“, „Eintragen“. */
-export function captureButtonLabel(lines: number, photos: number): string {
-  const source = sourceText(lines, photos, ', ');
-  return source ? `${source} eintragen` : 'Eintragen';
-}
-
-/** AC-021, AC-023: what waits for the network. */
+/** AC-021, AC-023 (spec 0135): what waits for the network. */
 export function captureWaitingText(lines: number, photos: number): string {
   return `${sourceText(lines, photos, ' und ')} liest die KI, sobald wieder Netz da ist.`;
 }
 
-/** REQ-005: while the AI reads. */
+/** REQ-005 (spec 0135): while the AI reads. */
 export function captureReadingText(lines: number, photos: number): string {
   return `KI liest ${sourceText(lines, photos, ' und ')} …`;
 }
 
+/** Spec 0149, AC-001, AC-002 (S-08): an example that fits the Sportart. */
+export function capturePlaceholder(form: CaptureForm): string {
+  switch (form) {
+    case 'exercises':
+      return 'z. B. Bankdrücken 8x60, 8x70';
+    case 'track':
+      return 'z. B. 5,2 km 28:30';
+    case 'routes':
+      return 'z. B. gelb top 3 Versuche';
+    case 'note':
+      return 'z. B. 90 min, gut gespielt';
+  }
+}
+
 // --- Recognising a line (REQ-001) ---------------------------------------------------------------
+
+/** A set as read: its values, the ones read unsure (REQ-005) and a remark of the AI (REQ-006). */
+export interface CaptureSet {
+  values: SetValues;
+  unsure?: SetUnsureField[];
+  note?: string;
+}
 
 export interface ParsedCaptureLine {
   name: string;
-  sets: SetValues[];
+  sets: CaptureSet[];
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d{1,2})?`;
@@ -166,10 +170,18 @@ interface Group {
   weightKg?: number;
   durationS?: number;
   distanceM?: number;
+  /** Spec 0149, REQ-004: „25g“ or „25k“, a typo of kg. */
+  weightUnsure?: true;
 }
 
-/** One group of values („3x8 75“); undefined for anything the rules do not know. */
-function parseGroup(text: string): SetValues[] | undefined {
+/** „g“ and „k“ after a weight: most likely kg, read as kg and marked (spec 0149, REQ-004). */
+const TYPO_UNIT = new Set(['g', 'k']);
+
+/**
+ * One group of values („3x8 75“); undefined for anything the rules do not know. `many`: the line has
+ * several groups, where a group of only „NxM“ is one set N repetitions × M kg (spec 0149, REQ-004).
+ */
+function parseGroup(text: string, many: boolean): CaptureSet[] | undefined {
   const tokens = text.split(' ').filter(Boolean);
   const group: Group = { sets: 1, reps: [] };
   const bare: string[] = [];
@@ -188,9 +200,10 @@ function parseGroup(text: string): SetValues[] | undefined {
       group.weightKg = weight;
       continue;
     }
-    if ((match = new RegExp(`^(\\d+)x(\\d+)x(${NUMBER})(?:kg)?$`).exec(token))) {
+    if ((match = new RegExp(`^(\\d+)x(\\d+)x(${NUMBER})(kg|g|k)?$`).exec(token))) {
       if (shape) return undefined;
       shape = true;
+      if (TYPO_UNIT.has(match[4] ?? '')) group.weightUnsure = true;
       const weight = parseWeight(match[3]!);
       const sets = readCount(match[1]!);
       const reps = readCount(match[2]!);
@@ -214,14 +227,17 @@ function parseGroup(text: string): SetValues[] | undefined {
       if (sets === undefined || distance === undefined) return undefined;
       group.sets = sets;
       group.distanceM = distance;
-    } else if ((match = new RegExp(`^(\\d+)x(${NUMBER})(kg)?$`).exec(token))) {
+    } else if ((match = new RegExp(`^(\\d+)x(${NUMBER})(kg|g|k)?$`).exec(token))) {
       if (shape) return undefined;
       shape = true;
       const first = readCount(match[1]!);
       const second = match[2]!;
       if (first === undefined) return undefined;
-      // Entscheidung 6: „8x77,5“, „8x75“ (over 50) or „8x75kg“ are repetitions × kg in one set.
-      if (match[3] || /[.,]/.test(second) || Number(second) > 50) {
+      if (TYPO_UNIT.has(match[3] ?? '')) group.weightUnsure = true;
+      // Entscheidung 6: „8x77,5“, „8x75“ (over 50) or „8x75kg“ are repetitions × kg in one set;
+      // spec 0149: so is „10x20“ alone in one of several groups („10x20, 8x50“).
+      const alone = many && tokens.length === 1;
+      if (match[3] || /[.,]/.test(second) || Number(second) > 50 || alone) {
         const weight = parseWeight(second);
         if (weight === undefined || group.weightKg !== undefined) return undefined;
         group.reps = [first];
@@ -236,7 +252,8 @@ function parseGroup(text: string): SetValues[] | undefined {
       const reps = token.split('/').map(readCount);
       if (reps.some((value) => value === undefined)) return undefined;
       group.reps = reps as number[];
-    } else if ((match = new RegExp(`^(${NUMBER})(kg|er)$`).exec(token))) {
+    } else if ((match = new RegExp(`^(${NUMBER})(kg|er|g|k)$`).exec(token))) {
+      if (TYPO_UNIT.has(match[2]!)) group.weightUnsure = true;
       const weight = parseWeight(match[1]!);
       if (weight === undefined || group.weightKg !== undefined) return undefined;
       group.weightKg = weight;
@@ -284,7 +301,8 @@ function parseGroup(text: string): SetValues[] | undefined {
   const measured = (set: SetValues) =>
     set.reps !== undefined || set.durationS !== undefined || set.distanceM !== undefined;
   if (sets.length === 0 || !sets.every(measured)) return undefined;
-  return sets;
+  const unsure = group.weightUnsure && group.weightKg !== undefined;
+  return sets.map((values) => (unsure ? { values, unsure: ['weightKg'] } : { values }));
 }
 
 /** Spellings the groups do not need to know: „3 x 8“, „×“, „à 60“, „80 kg“, „45 sek“. */
@@ -295,18 +313,18 @@ function normalizeValues(text: string): string {
     .replace(/(\d)\s*x\s*(\d)/g, '$1x$2')
     .replace(/\s(?:à|a|mit)\s+(?=\d)/g, ' @ ')
     .replace(/@\s*/g, ' @ ')
-    .replace(/(\d)\s+(kg|er|s|sek|sec|min|km|m)(?=\s)/g, '$1$2')
+    .replace(/(\d)\s+(kg|er|g|s|sek|sec|min|km|m)(?=\s)/g, '$1$2')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 /**
  * REQ-001: „Bankdrücken 3x8 75“ → the name and its sets; undefined when the line has something the
- * rules do not know (it goes to the AI), when it was entered („✓“) or has no name.
+ * rules do not know (it goes to the AI) or has no name.
  */
 export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
   const text = line.trim();
-  if (text === '' || isDone(text)) return undefined;
+  if (text === '') return undefined;
   const start = /(?:^|\s)(?=[\d@])/.exec(text);
   if (!start || (start.index === 0 && /^[\d@]/.test(text))) return undefined;
   const name = text
@@ -316,9 +334,10 @@ export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
     .trim();
   if (!/\p{L}/u.test(name) || [...name].length > NAME_MAX) return undefined;
   const values = normalizeValues(text.slice(start.index));
-  const sets: SetValues[] = [];
-  for (const group of values.split(/;|,\s+/)) {
-    const parsed = parseGroup(group.trim());
+  const sets: CaptureSet[] = [];
+  const groups = values.split(/;|,\s+/);
+  for (const group of groups) {
+    const parsed = parseGroup(group.trim(), groups.length > 1);
     if (!parsed) return undefined;
     sets.push(...parsed);
   }
@@ -424,12 +443,6 @@ export function parseRouteLine(line: string, sportKey: string): RouteValues[] | 
   return routes.length > 0 ? routes : undefined;
 }
 
-/** AC-029: „Gelb · Top“, „Blau · Top · 3 Versuche“. */
-export function proposalRouteText(values: RouteValues, index: number): string {
-  const route = { id: '', ...values } as WorkoutRoute;
-  return `${routeTitle(route, index)} · ${routeStatusText(route)}`;
-}
-
 // --- Matching (REQ-002) -------------------------------------------------------------------------
 
 /** Where the sets of a proposed exercise go: an exercise of the catalogue or training, or a new one. */
@@ -509,98 +522,128 @@ export function matchCaptureExercise(
   return { kind: 'new', choice: createTarget(typed, sets, logType), options: [] };
 }
 
-// --- The proposal (REQ-003) ---------------------------------------------------------------------
+// --- Dauer and Notiz of a Sportart without exercises (spec 0149, REQ-007) -----------------------
 
-export interface ProposalSet {
-  key: string;
-  values: SetValues;
-  chosen: boolean;
+const NOTE_TIME =
+  /(?:^|\s)(?:(\d{1,2}):([0-5]\d)\s*h|(\d{1,4}(?:[.,]\d)?)\s*(min|minuten|h|std|stunden))(?=$|[\s,.;:!?])/i;
+
+/**
+ * AC-017: „90 min Doppel, gut gespielt“ → Dauer 90 min and the Notiz „Doppel, gut gespielt“; a time
+ * outside 1 min – 24 h stays in the note. Blank is nothing.
+ */
+export function parseNoteText(text: string): { durationS?: number; note?: string } {
+  const match = NOTE_TIME.exec(text);
+  let durationS: number | undefined;
+  if (match) {
+    const hours = /^(h|std|stunden)$/i.test(match[4] ?? '');
+    const seconds =
+      match[1] !== undefined
+        ? Number(match[1]) * 3600 + Number(match[2]) * 60
+        : Math.round(Number(match[3]!.replace(',', '.')) * (hours ? 3600 : 60));
+    durationS = usableDuration(seconds);
+  }
+  const rest =
+    durationS !== undefined && match
+      ? `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`
+      : text;
+  const note = rest
+    .split('\n')
+    .map((line) => line.trim().replace(/\s+/g, ' '))
+    .join('\n')
+    .replace(/^[\s,.;:–-]+|[\s,;:–-]+$/g, '');
+  return {
+    ...(durationS !== undefined ? { durationS } : {}),
+    ...(note !== '' ? { note } : {}),
+  };
 }
 
-export interface ProposalExercise {
-  key: string;
+// --- What was read --------------------------------------------------------------------------------
+
+/** An exercise as read: where its sets go, the sets, and a remark of the AI (REQ-006). */
+export interface CaptureReadExercise {
   /** As written in the Mitschrift or named by the AI („rudern“). */
   typed: string;
   origin: 'local' | 'ai';
   kind: CaptureMatchKind;
   choice: CaptureTarget;
-  options: CaptureTarget[];
-  sets: ProposalSet[];
-}
-
-/** REQ-007: duration and note for the training as a whole. */
-export interface ProposalTraining {
-  durationS?: number;
-  /** Only a finished training takes a duration (AC-029). */
-  durationAllowed: boolean;
-  durationChosen: boolean;
+  sets: CaptureSet[];
   note?: string;
-  noteChosen: boolean;
-  /** Spec 0139, REQ-006, REQ-007: the values of a Strecke; entered over the stored ones. */
-  track?: WorkoutTrack;
-  trackChosen?: boolean;
 }
 
-/** Spec 0144, REQ-009: a route read from the Mitschrift. */
-export interface ProposalRoute {
-  key: string;
-  values: RouteValues;
-  chosen: boolean;
-}
-
-export interface CaptureProposal {
-  /** The lines this proposal read; they get „✓“ when it is entered. */
+/** Everything one „Eintragen“ read, from the app itself and from the AI. */
+export interface CaptureReading {
+  /** The lines that were read. */
   lines: string[];
-  /** How many pictures it read. */
+  /** How many pictures the AI read. */
   photos: number;
-  exercises: ProposalExercise[];
-  training?: ProposalTraining;
+  exercises: CaptureReadExercise[];
+  /** Of the training as a whole. */
+  durationS?: number;
+  note?: string;
+  /** Spec 0139: the values of a Strecke; entered over the stored ones. */
+  track?: WorkoutTrack;
   /** Spec 0144: Routen, in a training of a Routen-Sportart. */
-  routes?: ProposalRoute[];
+  routes?: RouteValues[];
 }
 
-function proposalExercise(
+function readExercise(
   typed: string,
-  origin: ProposalExercise['origin'],
-  values: readonly SetValues[],
+  origin: CaptureReadExercise['origin'],
+  sets: CaptureSet[],
   catalog: readonly Exercise[],
   training: readonly WorkoutExercise[],
-  newId: () => string,
   logType?: string,
-): ProposalExercise {
+  note?: string,
+): CaptureReadExercise {
+  const values = sets.map((set) => set.values);
   const match = matchCaptureExercise(typed, catalog, training, values, logType);
   return {
-    key: newId(),
     typed,
     origin,
-    ...match,
-    sets: values.map((set) => ({ key: newId(), values: set, chosen: true })),
+    kind: match.kind,
+    choice: match.choice,
+    sets,
+    ...(note ? { note } : {}),
   };
 }
 
-/** AC-013, AC-021: what the app reads itself, and the lines left for the AI. */
-export function localCaptureProposal(
+function usableDuration(durationS: number | undefined): number | undefined {
+  return durationS !== undefined &&
+    durationS >= WORKOUT_DURATION_MIN_S &&
+    durationS <= WORKOUT_DURATION_MAX_S
+    ? durationS
+    : undefined;
+}
+
+/**
+ * AC-013, AC-021 (spec 0135), spec 0149 REQ-007: what the app reads itself, and the lines left for
+ * the AI. A Sportart without exercises reads all text as Dauer and Notiz; a Strecken- or
+ * Routen-Sportart reads its own lines first.
+ */
+export function readCaptureLocally(
   lines: readonly string[],
   catalog: readonly Exercise[],
   training: readonly WorkoutExercise[],
-  newId: () => string,
-  /** Spec 0139: a training of a Strecken-Sportart reads Strecke lines itself (Entscheidung 11). */
-  options: { track?: boolean; status?: WorkoutStatus; routeSport?: string } = {},
-): { proposal: CaptureProposal; unread: string[] } {
+  options: { form: CaptureForm; sportKey: string },
+): { reading: CaptureReading; unread: string[] } {
+  if (options.form === 'note') {
+    const parsed = parseNoteText(lines.join('\n'));
+    return { reading: { lines: [...lines], photos: 0, exercises: [], ...parsed }, unread: [] };
+  }
   const read: string[] = [];
   const unread: string[] = [];
-  const exercises: ProposalExercise[] = [];
+  const exercises: CaptureReadExercise[] = [];
   const tracks: TrackLine[] = [];
-  const routes: ProposalRoute[] = [];
+  const routes: RouteValues[] = [];
   for (const line of lines) {
     // Spec 0144, AC-028: Routen only in a training of a Routen-Sportart (Entscheidung 12).
-    const found = options.routeSport ? parseRouteLine(line, options.routeSport) : undefined;
+    const found = options.form === 'routes' ? parseRouteLine(line, options.sportKey) : undefined;
     if (found) {
       read.push(line);
-      for (const values of found) routes.push({ key: newId(), values, chosen: true });
+      routes.push(...found);
       continue;
     }
-    const track = options.track ? parseTrackLine(line) : undefined;
+    const track = options.form === 'track' ? parseTrackLine(line) : undefined;
     if (track) {
       tracks.push({ line, ...track });
       continue;
@@ -611,9 +654,9 @@ export function localCaptureProposal(
       continue;
     }
     read.push(line);
-    exercises.push(proposalExercise(parsed.name, 'local', parsed.sets, catalog, training, newId));
+    exercises.push(readExercise(parsed.name, 'local', parsed.sets, catalog, training));
   }
-  const proposal: CaptureProposal = {
+  const reading: CaptureReading = {
     lines: read,
     photos: 0,
     exercises,
@@ -622,10 +665,11 @@ export function localCaptureProposal(
   const local = localTrack(tracks, unread);
   if (local) {
     read.push(...local.lines);
-    const training = trackTraining(local.track, local.durationS, undefined);
-    if (training) proposal.training = training;
+    reading.track = local.track;
+    const durationS = usableDuration(local.durationS);
+    if (durationS !== undefined) reading.durationS = durationS;
   }
-  return { proposal, unread };
+  return { reading, unread };
 }
 
 interface TrackLine {
@@ -672,28 +716,6 @@ function localTrack(
   };
 }
 
-/** The rows „Strecke“, „Dauer“ and „Notiz“; spec 0148: the duration at every status. */
-function trackTraining(
-  track: WorkoutTrack | null,
-  durationS: number | undefined,
-  note: string | undefined,
-): ProposalTraining | undefined {
-  const usable =
-    durationS !== undefined &&
-    durationS >= WORKOUT_DURATION_MIN_S &&
-    durationS <= WORKOUT_DURATION_MAX_S;
-  const allowed = true;
-  if (!track && !usable && !note) return undefined;
-  return {
-    ...(usable ? { durationS } : {}),
-    durationAllowed: allowed,
-    durationChosen: usable && allowed,
-    ...(note ? { note } : {}),
-    noteChosen: !!note,
-    ...(track ? { track, trackChosen: true } : {}),
-  };
-}
-
 const inRange = (value: number | undefined, min: number, max: number) =>
   value !== undefined &&
   Number.isFinite(value) &&
@@ -728,17 +750,40 @@ function trackOfRun(run: WorkoutCaptureRun): WorkoutTrack | null {
 
 const SET_VALUE_KEYS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
 
-function aiSetValues(set: WorkoutCaptureReply['exercises'][number]['sets'][number]): SetValues {
+type AiSet = WorkoutCaptureReply['exercises'][number]['sets'][number];
+
+/** A set of the AI with its values, the fields it read unsure and its remark (REQ-005, REQ-006). */
+function aiSet(set: AiSet): CaptureSet {
   const values: SetValues = {};
   for (const key of SET_VALUE_KEYS) if (set[key] !== undefined) values[key] = set[key];
-  return values;
+  const unsure = SET_UNSURE_FIELDS.filter(
+    (field) => set.unsure?.includes(field) === true && values[field] !== undefined,
+  );
+  const note = set.note?.trim();
+  return {
+    values,
+    ...(unsure.length > 0 ? { unsure } : {}),
+    ...(note ? { note } : {}),
+  };
 }
 
-const hasValue = (values: SetValues) => SET_VALUE_KEYS.some((key) => values[key] !== undefined);
+const hasValue = (set: CaptureSet) => SET_VALUE_KEYS.some((key) => set.values[key] !== undefined);
 
-/** AC-020, AC-028: the AI's answer joins the proposal; empty sets and exercises are left out. */
-export function mergeAiProposal(
-  proposal: CaptureProposal,
+/** Both as two lines; the added text stays out when the two would pass `max` or are no valid text. */
+function joinNote(
+  before: string | null | undefined,
+  added: string | undefined,
+  max: number,
+): string | undefined {
+  const text = added?.trim();
+  if (!text) return before ?? undefined;
+  const joined = before ? `${before}\n${text}` : text;
+  return textValid(joined, max) ? joined : (before ?? undefined);
+}
+
+/** AC-020, AC-028 (spec 0135), spec 0149 REQ-006: the AI's answer joins what the app read. */
+export function mergeAiReading(
+  reading: CaptureReading,
   reply: WorkoutCaptureReply,
   context: {
     /** The lines the AI was given. */
@@ -746,66 +791,42 @@ export function mergeAiProposal(
     photos: number;
     catalog: readonly Exercise[];
     training: readonly WorkoutExercise[];
-    status: WorkoutStatus;
-    /** Spec 0139: a Strecken-Sportart takes a run as its Strecke, not as a note. */
-    track?: boolean;
+    form: CaptureForm;
   },
-  newId: () => string,
-): CaptureProposal {
+): CaptureReading {
   const exercises = reply.exercises
     .map((exercise) =>
-      proposalExercise(
+      readExercise(
         exercise.name,
         'ai',
-        exercise.sets.map(aiSetValues).filter(hasValue),
+        exercise.sets.map(aiSet).filter(hasValue),
         context.catalog,
         context.training,
-        newId,
         exercise.logType,
+        exercise.note?.trim(),
       ),
     )
     .filter((exercise) => exercise.sets.length > 0);
-  if (context.track) {
-    const own = reply.run ? trackOfRun(reply.run) : null;
-    const before = proposal.training;
-    const track = own || before?.track ? { ...before?.track, ...own } : null;
-    const durationS = reply.run?.durationS ?? before?.durationS;
-    const note = reply.note?.trim() || before?.note;
-    const training = trackTraining(track, durationS, note);
-    return {
-      lines: [...proposal.lines, ...context.lines],
-      photos: proposal.photos + context.photos,
-      exercises: [...proposal.exercises, ...exercises],
-      ...(training ? { training } : {}),
-      ...(proposal.routes ? { routes: proposal.routes } : {}),
-    };
-  }
-  const note = [reply.run ? runNote(reply.run) : '', reply.note?.trim() ?? '']
-    .filter(Boolean)
-    .join(' · ');
-  const durationS = reply.run?.durationS;
-  const allowed = true;
-  const usable =
-    durationS !== undefined &&
-    durationS >= WORKOUT_DURATION_MIN_S &&
-    durationS <= WORKOUT_DURATION_MAX_S;
-  const training: ProposalTraining | undefined =
-    usable || note
-      ? {
-          ...(usable ? { durationS } : {}),
-          durationAllowed: allowed,
-          durationChosen: usable && allowed,
-          ...(note ? { note } : {}),
-          noteChosen: note !== '',
-        }
-      : proposal.training;
-  return {
-    lines: [...proposal.lines, ...context.lines],
-    photos: proposal.photos + context.photos,
-    exercises: [...proposal.exercises, ...exercises],
-    ...(training ? { training } : {}),
-    ...(proposal.routes ? { routes: proposal.routes } : {}),
+  const merged: CaptureReading = {
+    ...reading,
+    lines: [...reading.lines, ...context.lines],
+    photos: reading.photos + context.photos,
+    exercises: [...reading.exercises, ...exercises],
   };
+  let note = reply.note?.trim() || undefined;
+  if (context.form === 'track') {
+    // Spec 0139: a Strecken-Sportart takes a run as its Strecke, not as a note.
+    const own = reply.run ? trackOfRun(reply.run) : null;
+    const track = own || reading.track ? normalizeTrack({ ...reading.track, ...own }) : null;
+    if (track) merged.track = track;
+  } else if (reply.run) {
+    note = [runNote(reply.run), note].filter(Boolean).join(' · ');
+  }
+  const durationS = usableDuration(reply.run?.durationS);
+  if (durationS !== undefined) merged.durationS = durationS;
+  const joined = [reading.note, note].filter(Boolean).join('\n');
+  if (joined) merged.note = joined;
+  return merged;
 }
 
 /** AC-030: „8,20 km · 46:30 · 5:40 /km · Puls Ø 148 · max 171 · 168 Schritte/min“. */
@@ -829,26 +850,195 @@ export function runNote(run: WorkoutCaptureRun): string {
   return parts.join(' · ');
 }
 
-const chosenSets = (exercise: ProposalExercise) => exercise.sets.filter((set) => set.chosen);
+// --- Unsure values (spec 0149, REQ-005) ----------------------------------------------------------
 
-/** AC-013, AC-015, AC-028: „2 Zeilen → 2 Übungen, 5 Sätze. Antippen zum Ändern.“ */
-export function captureProposalSummary(proposal: CaptureProposal): string {
-  const exercises = proposal.exercises.filter((exercise) => chosenSets(exercise).length > 0);
-  const sets = exercises.reduce((sum, exercise) => sum + chosenSets(exercise).length, 0);
-  const parts: string[] = [];
-  if (exercises.length > 0) {
-    parts.push(`${count(exercises.length, 'Übung', 'Übungen')}, ${count(sets, 'Satz', 'Sätze')}`);
+/** Above it a weight is surely a typo in a household's training. */
+const WEIGHT_SURE_MAX_KG = 300;
+const REPS_SURE_MAX = 100;
+/** A weight this many times the largest other one of the same entry, and this much more. */
+const WEIGHT_JUMP_FACTOR = 4;
+const WEIGHT_JUMP_MIN_KG = 40;
+
+/**
+ * AC-014: the sets of one entry with absurd values marked: a weight over 300 kg, over 100
+ * repetitions, or a weight over four times and at least 40 kg above the largest other one.
+ */
+function withPlausibility(sets: readonly CaptureSet[]): CaptureSet[] {
+  return sets.map((set, index) => {
+    const marks = new Set<SetUnsureField>(set.unsure ?? []);
+    const { weightKg, reps } = set.values;
+    if (weightKg !== undefined) {
+      const others = sets
+        .filter((_, at) => at !== index)
+        .map((other) => other.values.weightKg)
+        .filter((value) => value !== undefined);
+      const largest = others.length > 0 ? Math.max(...others) : undefined;
+      const jump =
+        largest !== undefined &&
+        weightKg > WEIGHT_JUMP_FACTOR * largest &&
+        weightKg - largest >= WEIGHT_JUMP_MIN_KG;
+      if (weightKg > WEIGHT_SURE_MAX_KG || jump) marks.add('weightKg');
+    }
+    if (reps !== undefined && reps > REPS_SURE_MAX) marks.add('reps');
+    const unsure = SET_UNSURE_FIELDS.filter((field) => marks.has(field));
+    return unsure.length > 0 ? { ...set, unsure } : set;
+  });
+}
+
+// --- Entering it (spec 0149, REQ-002, REQ-003) ---------------------------------------------------
+
+/** What one „Eintragen“ wrote: for the toast and for the rows that light up. */
+export interface CaptureEntered {
+  /** Sets filled or added. */
+  sets: number;
+  setIds: string[];
+  /** Sets with a value to check. */
+  unsure: number;
+  routes: number;
+  track: boolean;
+  duration: boolean;
+  /** A Notiz of the training, an exercise or a set. */
+  note: boolean;
+}
+
+/** A set as written: the values read, ticked or not, their marks and the remark. */
+function writtenSet(base: WorkoutSet, read: CaptureSet, doneAt: string | undefined): WorkoutSet {
+  const kept: WorkoutSet = { ...base };
+  for (const key of [...SET_VALUE_KEYS, 'attempts', 'unsure', 'doneAt', 'note'] as const) {
+    delete kept[key];
   }
-  const routes = proposal.routes?.filter((route) => route.chosen).length ?? 0;
-  if (routes > 0) parts.push(count(routes, 'Route', 'Routen'));
-  const extras = [
-    proposal.training?.track && proposal.training.trackChosen ? 'Strecke' : '',
-    proposal.training?.durationChosen ? 'Dauer' : '',
-    proposal.training?.noteChosen ? 'Notiz' : '',
+  const note = joinNote(base.note, read.note, WORKOUT_ITEM_NOTE_MAX);
+  return {
+    ...kept,
+    ...read.values,
+    ...(doneAt ? { doneAt } : {}),
+    ...(read.unsure && read.unsure.length > 0 ? { unsure: read.unsure.join(' ') } : {}),
+    ...(note !== undefined ? { note } : {}),
+  };
+}
+
+/** AC-009: a weight at an exercise of repetitions only shows the column kg. */
+function withAddedWeight(exercise: WorkoutExercise): WorkoutExercise {
+  const weighted =
+    exerciseLogType(exercise) === 'reps' &&
+    !exercise.addedWeight &&
+    exercise.sets.some((set) => set.weightKg !== undefined);
+  return weighted ? { ...exercise, addedWeight: true } : exercise;
+}
+
+/**
+ * AC-003, AC-007 – AC-009: the sets go to the exercise of the same reference or name, first into its
+ * open sets in order (values replaced, ticked), the rest as new sets behind; a new exercise at the
+ * end (at most 50 each). In a training after today (a plan) nothing is ticked or overwritten
+ * (spec 0148, REQ-013). Then Routen, Strecke, Dauer and Notiz; the Mitschrift becomes `rest`.
+ * Pictures are added on the server after their upload (add_workout_capture_photos).
+ */
+export function applyCaptureReading(
+  workout: Workout,
+  reading: CaptureReading,
+  options: { newId: () => string; now: string; today: ISODate; rest: string | null },
+): { workout: Workout; entered: CaptureEntered } {
+  const exercises = [...workout.exercises];
+  const ticks = ticksOnEntry(workout, options.today);
+  const doneAt = ticks ? options.now : undefined;
+  const entered: CaptureEntered = {
+    sets: 0,
+    setIds: [],
+    unsure: 0,
+    routes: 0,
+    track: false,
+    duration: false,
+    note: false,
+  };
+  const wrote = (set: WorkoutSet) => {
+    entered.sets += 1;
+    entered.setIds.push(set.id);
+    if (set.unsure) entered.unsure += 1;
+    return set;
+  };
+  for (const item of reading.exercises) {
+    const queue = withPlausibility(item.sets);
+    if (queue.length === 0) continue;
+    if (queue.some((set) => set.note)) entered.note = true;
+    const target: WorkoutExercise = {
+      id: '',
+      exerciseId: item.choice.exerciseId,
+      name: item.choice.name,
+      sets: [],
+    };
+    const at = exercises.findIndex((exercise) => sameExercise(exercise, target));
+    const existing = exercises[at];
+    if (!existing && exercises.length >= WORKOUT_EXERCISES_MAX) continue;
+    const base: WorkoutExercise = existing ?? {
+      id: options.newId(),
+      exerciseId: item.choice.exerciseId,
+      name: item.choice.name,
+      logType: item.choice.logType,
+      sets: [],
+    };
+    const sets = [...base.sets];
+    if (ticks) {
+      for (let index = 0; index < sets.length && queue.length > 0; index += 1) {
+        const open = sets[index]!;
+        if (open.doneAt === undefined)
+          sets[index] = wrote(writtenSet(open, queue.shift()!, doneAt));
+      }
+    }
+    for (const read of queue) {
+      if (sets.length >= WORKOUT_SETS_MAX) break;
+      sets.push(wrote(writtenSet({ id: options.newId() }, read, doneAt)));
+    }
+    const note = joinNote(base.note, item.note, WORKOUT_ITEM_NOTE_MAX);
+    if (note !== base.note) entered.note = true;
+    const next = withAddedWeight({ ...base, sets, ...(note !== undefined ? { note } : {}) });
+    if (existing) exercises[at] = next;
+    else exercises.push(next);
+  }
+  const next: Workout = {
+    ...workout,
+    exercises,
+    capture: options.rest?.trim() ? options.rest : null,
+  };
+  // Spec 0144, AC-029: Routen at the end, at most 100; never into a list this version cannot read
+  // (absent), which the server keeps.
+  const routes = reading.routes ?? [];
+  if (routes.length > 0 && workout.routes) {
+    const all = [
+      ...workout.routes,
+      ...routes.map((route) => ({ id: options.newId(), ...route }) as WorkoutRoute),
+    ].slice(0, ROUTES_MAX);
+    entered.routes = all.length - workout.routes.length;
+    next.routes = all;
+  }
+  const note = joinNote(workout.note, reading.note, WORKOUT_NOTE_MAX);
+  if (note !== undefined && note !== workout.note) {
+    next.note = note;
+    entered.note = true;
+  }
+  if (reading.track) {
+    // Spec 0139, Entscheidung 12: the values read over the stored ones; the others (Belastung) stay.
+    next.track = normalizeTrack({ ...workout.track, ...reading.track });
+    entered.track = true;
+  }
+  if (reading.durationS !== undefined) {
+    next.durationS = reading.durationS;
+    entered.duration = true;
+  }
+  return { workout: next, entered };
+}
+
+/** AC-003: „7 Sätze eingetragen · 1 Wert prüfen“; undefined when nothing was entered. */
+export function captureEnteredText(entered: CaptureEntered): string | undefined {
+  const parts = [
+    entered.sets > 0 ? count(entered.sets, 'Satz', 'Sätze') : '',
+    entered.routes > 0 ? count(entered.routes, 'Route', 'Routen') : '',
+    entered.track ? 'Strecke' : '',
+    entered.duration ? 'Dauer' : '',
+    entered.note ? 'Notiz' : '',
   ].filter(Boolean);
-  if (extras.length > 0) parts.push(joinAnd(extras));
-  const source = sourceText(proposal.lines.length, proposal.photos, ', ') || 'Mitschrift';
-  return `${source} → ${parts.join(', ') || 'nichts gewählt'}. Antippen zum Ändern.`;
+  if (parts.length === 0) return undefined;
+  const check = entered.unsure > 0 ? ` · ${count(entered.unsure, 'Wert', 'Werte')} prüfen` : '';
+  return `${joinAnd(parts)} eingetragen${check}`;
 }
 
 /** „Strecke, Dauer und Notiz“. */
@@ -858,262 +1048,22 @@ function joinAnd(items: readonly string[]): string {
     : `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`;
 }
 
-/** AC-022, AC-027: „8,2 km · 46:30 · 5:40 /km · Puls Ø 148 · 42 Hm · 3 Teilstrecken“. */
-export function proposalTrackText(training: ProposalTraining, sportKey: string): string {
-  const track = training.track ?? {};
-  const parts: string[] = [];
-  if (track.distanceM) parts.push(formatKm(track.distanceM));
-  if (training.durationS !== undefined) parts.push(formatDuration(training.durationS));
-  const rate = trackRate(track.distanceM, training.durationS, rateKind(sportKey));
-  if (rate) parts.push(`${rate.value} ${rate.unit}`);
-  if (track.avgHr !== undefined) parts.push(`Puls Ø ${track.avgHr}`);
-  if (track.elevationM !== undefined) parts.push(`${track.elevationM} Hm`);
-  const splits = track.splits?.length ?? 0;
-  if (splits > 0) parts.push(count(splits, 'Teilstrecke', 'Teilstrecken'));
-  return parts.join(' · ');
-}
-
-/** The body part and „bekannt“ or „Neu?“ beside the name. */
-export function proposalBadge(exercise: ProposalExercise): string {
-  if (exercise.choice.create) return 'Neu?';
-  const part = exercise.choice.bodyPart ? bodyPartLabel(exercise.choice.bodyPart) : undefined;
-  return [part, exercise.kind === 'known' ? 'bekannt' : undefined].filter(Boolean).join(' · ');
-}
-
-// --- Changing the proposal ----------------------------------------------------------------------
-
-export type ProposalField = 'reps' | 'weightKg' | 'durationS' | 'distanceM';
-
-export interface ProposalFieldInfo {
-  key: ProposalField;
-  step: number;
-  max: number;
-  format: (value: number) => string;
-}
-
-const FIELDS: Record<ProposalField, ProposalFieldInfo> = {
-  reps: { key: 'reps', step: 1, max: COUNT_MAX, format: String },
-  weightKg: { key: 'weightKg', step: 2.5, max: WEIGHT_MAX_KG, format: (v) => `${formatKg(v)} kg` },
-  durationS: { key: 'durationS', step: 5, max: SET_DURATION_MAX_S, format: formatDuration },
-  distanceM: { key: 'distanceM', step: 100, max: METERS_MAX, format: formatMeters },
-};
-
-const BASE_FIELDS: Record<ExerciseLogType, ProposalField[]> = {
-  weight_reps: ['reps', 'weightKg'],
-  reps: ['reps'],
-  time: ['durationS'],
-  distance_time: ['distanceM', 'durationS'],
-  attempts: ['reps'],
-};
-
-/** AC-014: the values a set shows with `−`/`+`: those of the Erfassungsart and those it has. */
-export function proposalSetFields(logType: string, values: SetValues): ProposalFieldInfo[] {
-  const keys = new Set<ProposalField>(BASE_FIELDS[exerciseLogType({ logType })]);
-  for (const key of SET_VALUE_KEYS) if (values[key] !== undefined) keys.add(key);
-  return SET_VALUE_KEYS.filter((key) => keys.has(key)).map((key) => FIELDS[key]);
-}
-
-/** AC-014: one step up or down (1 Wdh., 2,5 kg, 5 s, 100 m), within 0 and the limit. */
-export function stepProposalSet(
-  values: SetValues,
-  field: ProposalField,
-  direction: 1 | -1,
-): SetValues {
-  const info = FIELDS[field];
-  const next = Math.round(((values[field] ?? 0) + info.step * direction) * 100) / 100;
-  return { ...values, [field]: Math.min(info.max, Math.max(0, next)) };
-}
-
-function mapProposalExercise(
-  proposal: CaptureProposal,
-  key: string,
-  change: (exercise: ProposalExercise) => ProposalExercise,
-): CaptureProposal {
-  return {
-    ...proposal,
-    exercises: proposal.exercises.map((exercise) =>
-      exercise.key === key ? change(exercise) : exercise,
-    ),
-  };
-}
-
-/** AC-015: ✓ on a set. */
-export function toggleProposalSet(
-  proposal: CaptureProposal,
-  exerciseKey: string,
-  setKey: string,
-): CaptureProposal {
-  return mapProposalExercise(proposal, exerciseKey, (exercise) => ({
-    ...exercise,
-    sets: exercise.sets.map((set) => (set.key === setKey ? { ...set, chosen: !set.chosen } : set)),
-  }));
-}
-
-/** AC-014: new values of a set. */
-export function changeProposalSet(
-  proposal: CaptureProposal,
-  exerciseKey: string,
-  setKey: string,
-  values: SetValues,
-): CaptureProposal {
-  return mapProposalExercise(proposal, exerciseKey, (exercise) => ({
-    ...exercise,
-    sets: exercise.sets.map((set) => (set.key === setKey ? { ...set, values } : set)),
-  }));
-}
-
-/** AC-009: a „Meintest du“ choice (an exercise id) or „anlegen“ (`create`). */
-export function chooseProposalTarget(
-  proposal: CaptureProposal,
-  exerciseKey: string,
-  target: string,
-): CaptureProposal {
-  return mapProposalExercise(proposal, exerciseKey, (exercise) => {
-    if (target === 'create') {
-      return {
-        ...exercise,
-        choice: createTarget(
-          exercise.typed,
-          exercise.sets.map((set) => set.values),
-          exercise.choice.create ? exercise.choice.logType : undefined,
-        ),
-      };
-    }
-    const option = exercise.options.find((candidate) => candidate.exerciseId === target);
-    return option ? { ...exercise, choice: option } : exercise;
-  });
-}
-
-/** Spec 0144, AC-029: ✓ on a route. */
-export function toggleProposalRoute(proposal: CaptureProposal, key: string): CaptureProposal {
-  return {
-    ...proposal,
-    routes: proposal.routes?.map((route) =>
-      route.key === key ? { ...route, chosen: !route.chosen } : route,
-    ),
-  };
-}
-
-/** REQ-007: the rows „Dauer“ and „Notiz“. */
-export function toggleProposalTraining(
-  proposal: CaptureProposal,
-  row: 'duration' | 'note' | 'track',
-): CaptureProposal {
-  const training = proposal.training;
-  if (!training) return proposal;
-  if (row === 'track') {
-    return training.track
-      ? { ...proposal, training: { ...training, trackChosen: !training.trackChosen } }
-      : proposal;
-  }
-  if (row === 'duration') {
-    return training.durationAllowed
-      ? { ...proposal, training: { ...training, durationChosen: !training.durationChosen } }
-      : proposal;
-  }
-  return { ...proposal, training: { ...training, noteChosen: !training.noteChosen } };
-}
-
 /**
- * AC-011, Entscheidung 8: the words a chosen „Meintest du“ teaches its exercise; not when the word
- * is already a name or alias of an exercise, and at most 20 aliases.
+ * AC-004, Entscheidung 5: „Rückgängig“: what entering changes (exercises, Routen, Strecke, Dauer,
+ * Notiz and the text of the Mitschrift) as it was before; other changes since then (a new name)
+ * stay.
  */
-export function aliasesToLearn(
-  proposal: CaptureProposal,
-  catalog: readonly Exercise[],
-): { exerciseId: string; alias: string }[] {
-  const learned: { exerciseId: string; alias: string }[] = [];
-  for (const exercise of proposal.exercises) {
-    if (exercise.kind !== 'guess' || exercise.choice.create || !exercise.choice.exerciseId)
-      continue;
-    if (chosenSets(exercise).length === 0) continue;
-    const word = exercise.typed.trim();
-    const key = normalizeText(word);
-    const taken = catalog.some(
-      (entry) =>
-        normalizeText(entry.name) === key ||
-        entry.aliases.some((alias) => normalizeText(alias) === key),
-    );
-    const target = catalog.find((entry) => entry.id === exercise.choice.exerciseId);
-    const already = learned.some((item) => normalizeText(item.alias) === key);
-    if (taken || already || !target || target.aliases.length >= 20 || [...word].length > 40)
-      continue;
-    learned.push({ exerciseId: target.id, alias: word });
-  }
-  return learned;
-}
-
-// --- Entering it (REQ-004) ----------------------------------------------------------------------
-
-/**
- * AC-012, AC-017, AC-019, AC-028: the chosen sets ticked off at `now` (spec 0148, REQ-013: not in a
- * training after today, which is a plan), at the exercise of the same
- * reference or name or as a new one at the end (at most 50 each); the read lines marked; duration
- * and note when chosen. Pictures are added on the server after their upload
- * (add_workout_capture_photos).
- */
-export function applyCaptureProposal(
-  workout: Workout,
-  proposal: CaptureProposal,
-  options: { newId: () => string; now: string; today: ISODate },
-): Workout {
-  const exercises = [...workout.exercises];
-  const ticks = ticksOnEntry(workout, options.today);
-  for (const item of proposal.exercises) {
-    const sets: WorkoutSet[] = chosenSets(item).map((set) => ({
-      id: options.newId(),
-      ...set.values,
-      ...(ticks ? { doneAt: options.now } : {}),
-    }));
-    if (sets.length === 0) continue;
-    const target: WorkoutExercise = {
-      id: '',
-      exerciseId: item.choice.exerciseId,
-      name: item.choice.name,
-      sets: [],
-    };
-    const at = exercises.findIndex((exercise) => sameExercise(exercise, target));
-    const existing = exercises[at];
-    if (existing) {
-      exercises[at] = {
-        ...existing,
-        sets: [...existing.sets, ...sets].slice(0, WORKOUT_SETS_MAX),
-      };
-    } else if (exercises.length < WORKOUT_EXERCISES_MAX) {
-      exercises.push({
-        id: options.newId(),
-        exerciseId: item.choice.exerciseId,
-        name: item.choice.name,
-        logType: item.choice.logType,
-        sets: sets.slice(0, WORKOUT_SETS_MAX),
-      });
-    }
-  }
+export function undoCapture(current: Workout, before: Workout): Workout {
   const next: Workout = {
-    ...workout,
-    exercises,
-    capture: markCaptureLines(workout.capture, proposal.lines),
+    ...current,
+    exercises: before.exercises,
+    durationS: before.durationS,
+    note: before.note,
+    capture: before.capture,
   };
-  const routes = proposal.routes?.filter((route) => route.chosen) ?? [];
-  // Spec 0144, AC-029: chosen Routen at the end, at most 100; never into a list this version cannot
-  // read (absent), which the server keeps.
-  if (routes.length > 0 && workout.routes) {
-    next.routes = [
-      ...workout.routes,
-      ...routes.map((route) => ({ id: options.newId(), ...route.values }) as WorkoutRoute),
-    ].slice(0, ROUTES_MAX);
-  }
-  const training = proposal.training;
-  if (training?.noteChosen && training.note) {
-    const note = workout.note ? `${workout.note}\n${training.note}` : training.note;
-    if ([...note].length <= WORKOUT_NOTE_MAX) next.note = note;
-  }
-  if (training?.track && training.trackChosen) {
-    // Entscheidung 12: the proposal's values over the stored ones; the others (Belastung) stay.
-    next.track = normalizeTrack({ ...workout.track, ...training.track });
-  }
-  if (training?.durationChosen && training.durationAllowed && training.durationS !== undefined) {
-    next.durationS = training.durationS;
-  }
+  if (before.routes === undefined) delete next.routes;
+  else next.routes = before.routes;
+  if (before.track === undefined) delete next.track;
+  else next.track = before.track;
   return next;
 }
