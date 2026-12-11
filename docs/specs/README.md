@@ -137,6 +137,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0128](0128-ki-aendern/spec.md)                             | AI Agent: „Ändern“ vorhandener Einträge im echten Dialog               | umgesetzt   |
 | [0129](0129-uebersicht-tab/spec.md)                         | „Übersicht“ in der Tab-Leiste führt zu heute                           | umgesetzt   |
 | [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
+| [0147](0147-herkunft-in-der-liste/spec.md)                  | Herkunft unter dem Posten auch in der Liste                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

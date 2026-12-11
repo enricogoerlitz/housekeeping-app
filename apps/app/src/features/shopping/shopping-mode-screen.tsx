@@ -11,7 +11,6 @@ import {
 import {
   endRunPrompt,
   finishEndsRun,
-  originLine,
   runProgress,
   shoppingModeGroups,
   splitLater,
@@ -54,6 +53,7 @@ import { useOpenManageEntry } from '@/features/manage/navigation';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
+import { OriginLine } from './origin-line';
 import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
@@ -86,8 +86,6 @@ function SmRow(props: {
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const note = summary.notes.join(', ');
-  // Which dishes it is for, as "Posten" lists them under "Herkunft" (spec 0107, REQ-001).
-  const origins = originLine(item);
   return (
     <View
       testID={`sm-item-${item.id}`}
@@ -127,11 +125,8 @@ function SmRow(props: {
               </Text>
             ) : null}
           </Text>
-          {origins ? (
-            <Text variant="small" color="muted" numberOfLines={1} testID={`sm-origins-${item.id}`}>
-              {origins}
-            </Text>
-          ) : null}
+          {/* Which dishes it is for, as "Posten" lists them under "Herkunft" (spec 0107, REQ-001). */}
+          <OriginLine item={item} testID={`sm-origins-${item.id}`} />
         </Pressable>
         {props.onAssignArea ? (
           <Button
