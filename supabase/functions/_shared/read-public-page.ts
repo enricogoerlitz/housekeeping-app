@@ -6,6 +6,7 @@ import { fetchPublic, PublicFetchError, type PublicFetchDeps } from './fetch-pub
 import { pageText } from './page-text.ts';
 import { isPinterestHost, isPinterestUrl, pinOf } from './pinterest.ts';
 import { robotsOf } from './robots.ts';
+import { isTikTokHost, readTikTok } from './tiktok.ts';
 
 export const PAGE_READ_LIMITS = { bytes: 2 * 1024 * 1024, chars: 12_000, timeoutMs: 8000 } as const;
 const REDIRECTS = 3;
@@ -79,5 +80,39 @@ async function readPin(address: string, deps: PublicFetchDeps): Promise<PublicPa
   return { ok: true, url: page.url, text };
 }
 
-export const readPublicPage = (address: string, deps: PublicFetchDeps): Promise<PublicPage> =>
-  isPinterestUrl(address) ? readPin(address, deps) : readPage(address, deps);
+function isTikTokUrl(address: string): boolean {
+  try {
+    return isTikTokHost(new URL(address).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A TikTok video (Nachtrag 11.12.2026): its page is drawn by script, so its plain text is empty.
+ * Read like "Mit KI ausfüllen" (spec 0040): description and subtitles from the page's JSON, every
+ * request on TikTok and its CDNs; robots.txt of the link and of the video page it leads to.
+ */
+async function readTikTokVideo(address: string, deps: PublicFetchDeps): Promise<PublicPage> {
+  const robots = await robotsOf(address, deps);
+  if (robots !== 'allowed') return robots === 'forbidden' ? NOT_ALLOWED : UNREADABLE;
+  const video = await readTikTok(address, deps);
+  if (
+    video.resolvedUrl &&
+    video.resolvedUrl !== new URL(address).href &&
+    (await robotsOf(video.resolvedUrl, deps)) !== 'allowed'
+  )
+    return NOT_ALLOWED;
+  if (!video.text) return UNREADABLE;
+  return {
+    ok: true,
+    url: video.resolvedUrl ?? address,
+    text: video.text.slice(0, PAGE_READ_LIMITS.chars),
+  };
+}
+
+export function readPublicPage(address: string, deps: PublicFetchDeps): Promise<PublicPage> {
+  if (isPinterestUrl(address)) return readPin(address, deps);
+  if (isTikTokUrl(address)) return readTikTokVideo(address, deps);
+  return readPage(address, deps);
+}
