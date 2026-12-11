@@ -387,6 +387,20 @@ describe('ai-image: the Gerätebild (spec 0134, REQ-003)', () => {
     expect(llmBodies()).toHaveLength(0);
   });
 
+  it('Entscheidung 3: one picture per device even when the request asks for more', async () => {
+    const { deps, bodies } = setup([
+      () => fluxReply('/9j/EINS'),
+      () => fluxReply('/9j/ZWEI'),
+      () => fluxReply('/9j/DREI'),
+    ]);
+    const response = await handler(
+      post({ householdId: HOUSEHOLD_ID, prompt: 'Latzug', image: PHOTO, context, count: 3 }),
+      deps,
+    );
+    expect(await json(response)).toEqual({ images: ['/9j/EINS'], failed: 0 });
+    expect(bodies()).toHaveLength(1);
+  });
+
   it('AC-014: the style chips and the wish do not change the house style of a device', async () => {
     const { deps, bodies } = setup([() => fluxReply('/9j/GERAET')]);
     await handler(

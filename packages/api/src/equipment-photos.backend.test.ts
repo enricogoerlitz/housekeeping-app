@@ -11,6 +11,7 @@ import { createEquipmentConfirmed } from './commands-sport-catalog';
 import {
   adoptEquipmentPhoto,
   EQUIPMENT_AI_UNAVAILABLE_MESSAGE,
+  EQUIPMENT_CHANGED_MESSAGE,
   EQUIPMENT_IMAGE_FAILED_MESSAGE,
   EquipmentImageError,
   isEquipmentImagePending,
@@ -20,7 +21,7 @@ import {
   setEquipmentPhoto,
 } from './equipment-photos';
 import { thumbPath } from './photos-remote';
-import { ENRICO } from './seed/demo';
+import { ENRICO, NADJA } from './seed/demo';
 import { getData, OfflineError } from './store';
 import { TransportError } from './transport';
 
@@ -216,6 +217,40 @@ describe('Gerätebild aus dem eigenen Foto (spec 0134, REQ-003)', () => {
         count: 1,
       }),
     ]);
+  });
+
+  it('"Neu erzeugen" while another member took a new photo keeps hers and drops its own image', async () => {
+    seedDevice();
+    await fx.startEnrico();
+    imageAi();
+    await settled(adoptEquipmentPhoto(DEVICE, jpeg(1), jpeg(2)));
+    const nadja = fx.server.transport(NADJA);
+    const theirs = {
+      image: `${H}/equipment/${DEVICE}/${crypto.randomUUID()}.jpg`,
+      source: `${H}/equipment/${DEVICE}/${crypto.randomUUID()}.jpg`,
+    };
+    fx.server.setAi({
+      image: () => {
+        // Nadja's device stores her photo while Enrico's image is being made.
+        void nadja.uploadMedia(theirs.image, jpeg(7));
+        void nadja.uploadMedia(theirs.source, jpeg(8));
+        void nadja.setEquipmentPhotos(H, DEVICE, theirs.image, theirs.source);
+        return { images: [bytesToBase64(JPEG)], failed: 0 };
+      },
+    });
+    const error = await settled(regenerateEquipmentImage(DEVICE));
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(EQUIPMENT_CHANGED_MESSAGE);
+    expect(device()?.imagePath).toBe(theirs.image);
+    expect(device()?.sourcePhotoPath).toBe(theirs.source);
+    expect(fx.server.media(theirs.image)).toBeDefined();
+    expect(fx.server.media(theirs.source)).toBeDefined();
+    const own = fx.calls
+      .filter((call) => call.fn === 'uploadMedia')
+      .map((call) => String(call.args[0]))
+      .filter((path) => !path.endsWith('.thumb.jpg'))
+      .at(-1);
+    expect(own && fx.server.media(own)).toBeUndefined();
   });
 
   it('"Neues Foto" replaces both and deletes both old files', async () => {

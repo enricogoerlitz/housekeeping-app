@@ -80,11 +80,9 @@ const ENHANCE_MAX_OUTPUT_TOKENS = 600;
  * prompt of spec 0040 for all three, so the enhancement never fails a request.
  */
 async function prompts(deps: Deps, input: AiImageInput): Promise<string[]> {
-  // Spec 0134, Entscheidung 3: a Gerätebild has one fixed prompt, no language model.
-  if (input.context?.kind === 'equipment') {
-    const prompt = equipmentPrompt(input.context.title);
-    return Array.from({ length: IMAGE_VARIANTS }, () => prompt);
-  }
+  // Spec 0134, Entscheidung 3: a Gerätebild is one picture from one fixed prompt, no language
+  // model, whatever the request asks for.
+  if (input.context?.kind === 'equipment') return [equipmentPrompt(input.context.title)];
   try {
     const answer = await callFoundry(deps, {
       name: 'image_prompts',
@@ -107,10 +105,11 @@ async function variants(deps: Deps, input: AiImageInput): Promise<AiImageReply> 
   // AC-007: the 30 s of AC-012 (spec 0040) count from the request, the enhancement included.
   const started = Date.now();
   const image = input.image?.slice(input.image.indexOf(',') + 1);
-  const count = input.count ?? IMAGE_VARIANTS;
-  const calls = (await prompts(deps, input))
-    .slice(0, count)
-    .map((prompt) => callFlux(deps, image === undefined ? { prompt } : { prompt, image }));
+  const planned = (await prompts(deps, input)).slice(0, input.count ?? IMAGE_VARIANTS);
+  const count = planned.length;
+  const calls = planned.map((prompt) =>
+    callFlux(deps, image === undefined ? { prompt } : { prompt, image }),
+  );
   const settled = await settledOrEnough(calls, started);
   const images = settled.flatMap((result) =>
     result?.status === 'fulfilled' ? [result.value] : [],

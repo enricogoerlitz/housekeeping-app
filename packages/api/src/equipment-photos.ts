@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 
 import { AiError, aiCall } from './ai';
 import { generateImagesAsync, jpegDataUrl } from './ai-recipes';
-import { householdCall, WRITE_REJECTED_MESSAGE } from './backend';
+import { householdCall, pullQuietly, WRITE_REJECTED_MESSAGE } from './backend';
 import { loadPhoto, removeQuietly, uploadPhoto } from './photos-remote';
 import { getData, getState, isOffline, OfflineError } from './store';
 import type { EquipmentPhotoPaths } from './transport';
@@ -21,6 +21,9 @@ const EQUIPMENT_SOURCE_MISSING_MESSAGE =
 /** AC-005: whatever kept the AI from answering, the sheet offers "Nochmal". */
 export const EQUIPMENT_AI_UNAVAILABLE_MESSAGE =
   'Die KI ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.';
+/** "Neu erzeugen" found another photo at the device when its image was ready. */
+export const EQUIPMENT_CHANGED_MESSAGE =
+  'Das Gerät hat inzwischen ein anderes Foto. Bitte noch einmal versuchen.';
 const NOT_FOUND = 'Gerät nicht gefunden';
 
 /** The image AI made no Gerätebild (AC-013); the Ausgangsfoto is stored all the same. */
@@ -174,6 +177,9 @@ export async function setEquipmentPhoto(
       }
       failure = error;
     }
+    // Without a new image the current one stays: read after the newest state, as another
+    // member may have changed it while the AI worked.
+    if (!imagePath) await pullQuietly();
     const kept = { image: imagePath ?? deviceOf(equipmentId).imagePath, source: sourcePath };
     const uploaded = imagePath ? [sourcePath, imagePath] : [sourcePath];
     const previous = await save(householdId, equipmentId, kept, uploaded);
@@ -209,6 +215,13 @@ export async function regenerateEquipmentImage(equipmentId: Id): Promise<void> {
     if (!template) throw new Error(EQUIPMENT_SOURCE_MISSING_MESSAGE);
     const image = await generate(device.name, template);
     const imagePath = await uploadPhoto(householdId, 'equipment', equipmentId, image);
+    // The image took up to a minute: if another member set a new photo meanwhile, hers stays
+    // (security check 0134). Narrows the race to the moment between this pull and the call.
+    await pullQuietly();
+    if (deviceOf(equipmentId).sourcePhotoPath !== source) {
+      await removeQuietly(imagePath);
+      throw new Error(EQUIPMENT_CHANGED_MESSAGE);
+    }
     const kept = { image: imagePath, source };
     const previous = await save(householdId, equipmentId, kept, [imagePath]);
     await dropReplaced(previous, kept);
