@@ -242,6 +242,7 @@ export async function readCaptureAsync(
 
 const hasChosen = (proposal: CaptureProposal) =>
   proposal.lines.length > 0 ||
+  proposal.photos > 0 ||
   proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) ||
   proposal.training?.durationChosen === true ||
   proposal.training?.noteChosen === true;

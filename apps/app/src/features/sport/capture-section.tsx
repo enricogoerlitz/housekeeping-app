@@ -69,7 +69,8 @@ export function CaptureSection(props: {
   const [text, setText] = useState(workout.capture ?? '');
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [request, setRequest] = useState<CaptureRequest>();
+  const [sheet, setSheet] = useState<{ request: CaptureRequest; opening: number }>();
+  const [sheetVisible, setSheetVisible] = useState(false);
   const pending = useRef<string | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changeRef = useRef(change);
@@ -136,17 +137,18 @@ export function CaptureSection(props: {
   const pick = () => pickImageFiles((files) => void attach(files.slice(0, Math.max(room, 0))));
   const desktop = Platform.OS === 'web' && !isPhone;
   const canAttach = !readOnly && room > 0;
-  const dragging = useImageDropAndPaste(desktop && canAttach && !request, (file) => {
+  const dragging = useImageDropAndPaste(desktop && canAttach && !sheetVisible, (file) => {
     void attach([file]);
   });
 
   const open = () => {
     flush();
     setEditing(false);
-    setRequest({
-      lines,
-      imageIds: offline ? [] : images.map((image) => image.id),
-    });
+    setSheet((before) => ({
+      request: { lines, imageIds: offline ? [] : images.map((image) => image.id) },
+      opening: (before?.opening ?? 0) + 1,
+    }));
+    setSheetVisible(true);
   };
 
   const status =
@@ -206,7 +208,7 @@ export function CaptureSection(props: {
       ) : (
         <DictationField
           accessibilityLabel="Mitschrift"
-          placeholder="z. B. bank 3x8 75 · rudern 10 12 12 @ 40"
+          placeholder="z. B. bank 3x8 75"
           value={text}
           onChangeText={typing}
           dictation={dictation}
@@ -264,8 +266,14 @@ export function CaptureSection(props: {
             : `Screenshots hierher ziehen oder mit ${pasteKeys()} einfügen`}
         </Text>
       ) : null}
-      {request ? (
-        <CaptureSheet workout={workout} request={request} onClose={() => setRequest(undefined)} />
+      {sheet ? (
+        <CaptureSheet
+          key={sheet.opening}
+          visible={sheetVisible}
+          workout={workout}
+          request={sheet.request}
+          onClose={() => setSheetVisible(false)}
+        />
       ) : null}
     </Stack>
   );

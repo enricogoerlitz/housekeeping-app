@@ -69,6 +69,7 @@ const logTypeLabel = (logType: string) =>
  * ticked into the training and marks the read lines; read pictures are then stored small.
  */
 export function CaptureSheet(props: {
+  visible: boolean;
   workout: WorkoutListItem;
   request: CaptureRequest;
   onClose: () => void;
@@ -127,7 +128,10 @@ export function CaptureSheet(props: {
   const reading = ai.state === 'reading';
   const nothing =
     proposal.lines.length === 0 &&
-    !proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen));
+    proposal.photos === 0 &&
+    !proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) &&
+    !proposal.training?.durationChosen &&
+    !proposal.training?.noteChosen;
   const enter = () => {
     try {
       enterCapture(workout.id, proposal);
@@ -145,7 +149,7 @@ export function CaptureSheet(props: {
 
   return (
     <Sheet
-      visible
+      visible={props.visible}
       onClose={props.onClose}
       title="Aus der Mitschrift"
       size="l"
@@ -161,9 +165,11 @@ export function CaptureSheet(props: {
       }}
     >
       <Stack gap={18}>
-        <Text color="muted" testID="capture-summary">
-          {captureProposalSummary(proposal)}
-        </Text>
+        {reading && nothing ? null : (
+          <Text color="muted" testID="capture-summary">
+            {captureProposalSummary(proposal)}
+          </Text>
+        )}
         {proposal.exercises.map((exercise, index) => (
           <ProposalExerciseView
             key={exercise.key}
@@ -312,7 +318,7 @@ function ProposalSetRow(props: {
   const label = `Satz ${props.index + 1}`;
   return (
     <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text color="muted" style={{ width: 52, opacity: set.chosen ? 1 : 0.5 }}>
+      <Text color="muted" numberOfLines={1} style={{ width: 48, opacity: set.chosen ? 1 : 0.5 }}>
         {label}
       </Text>
       {props.fields.map((field) => (
@@ -357,18 +363,23 @@ function Stepper(props: {
     >
       <IconButton
         icon="minus"
-        size={36}
+        size={30}
         touchFrame
         label={`${props.label} weniger`}
         onPress={() => props.onStep(-1)}
         testID={`${props.testID}-minus`}
       />
-      <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }} testID={props.testID}>
+      <Text
+        variant="bodyStrong"
+        numberOfLines={1}
+        style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
+        testID={props.testID}
+      >
         {props.text}
       </Text>
       <IconButton
         icon="plus"
-        size={36}
+        size={30}
         touchFrame
         label={`${props.label} mehr`}
         onPress={() => props.onStep(1)}
