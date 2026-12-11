@@ -679,10 +679,14 @@ const workoutRow = (householdId: string, workout: Workout) =>
     sport_key: workout.sportKey,
     name: workout.name,
     date: workout.date,
+    status: workout.status,
+    started_at: workout.startedAt,
     duration_s: workout.durationS,
     note: workout.note,
+    capture: workout.capture,
     exercises: json(workout.exercises),
     edited_at: workout.editedAt,
+    updated_by: workout.updatedBy ?? null,
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
@@ -1297,11 +1301,16 @@ function toWorkout(row: Row): Workout {
     sportKey: r.sport_key ?? '',
     name: r.name ?? null,
     date: r.date ?? '',
-    durationS: r.duration_s ?? 0,
+    // Spec 0132: a status of a newer version reads as finished; a running one has no duration.
+    status: r.status === 'running' ? 'running' : 'done',
+    startedAt: r.started_at ?? null,
+    durationS: r.duration_s ?? null,
     note: r.note ?? null,
+    capture: r.capture ?? null,
     // ADR-0024, 5: exercises this version cannot read show the training without them.
     exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
     editedAt: r.edited_at ?? '',
+    updatedBy: r.updated_by ?? null,
   };
 }
 

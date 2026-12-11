@@ -25,7 +25,8 @@ export interface WorkoutInput {
   name: string | null;
   /** YYYY-MM-DD, the device's calendar day. */
   date: string;
-  durationS: number;
+  /** null only for a running training (spec 0132, REQ-012: „Bearbeiten“ without a duration). */
+  durationS: number | null;
   note: string | null;
 }
 
@@ -71,10 +72,16 @@ export function saveWorkout(input: WorkoutInput): Workout {
     sportKey: input.sportKey,
     name: input.name,
     date: input.date,
+    // Spec 0132: a running training stays running with its start, sets and Mitschrift.
+    status: existing?.status ?? 'done',
+    startedAt: existing?.startedAt ?? null,
     durationS: input.durationS,
     note: input.note,
+    capture: existing?.capture ?? null,
     exercises: existing?.exercises ?? [],
     editedAt: nowISO(),
+    // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
+    updatedBy: existing?.updatedBy ?? null,
   });
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;

@@ -2780,9 +2780,10 @@ export type Database = {
       };
       workouts: {
         Row: {
+          capture: string | null;
           created_at: string;
           date: string;
-          duration_s: number;
+          duration_s: number | null;
           edited_at: string;
           exercises: NonNullable<Json>;
           household_id: string;
@@ -2791,13 +2792,17 @@ export type Database = {
           name: string | null;
           note: string | null;
           sport_key: string;
+          started_at: string | null;
+          status: string;
           updated_at: string;
+          updated_by: string | null;
         };
         ComputedFields: never;
         Insert: {
+          capture?: string | null;
           created_at?: string;
           date: string;
-          duration_s: number;
+          duration_s?: number | null;
           edited_at: string;
           exercises?: NonNullable<Json>;
           household_id: string;
@@ -2806,12 +2811,16 @@ export type Database = {
           name?: string | null;
           note?: string | null;
           sport_key: string;
+          started_at?: string | null;
+          status?: string;
           updated_at?: string;
+          updated_by?: string | null;
         };
         Update: {
+          capture?: string | null;
           created_at?: string;
           date?: string;
-          duration_s?: number;
+          duration_s?: number | null;
           edited_at?: string;
           exercises?: NonNullable<Json>;
           household_id?: string;
@@ -2820,7 +2829,10 @@ export type Database = {
           name?: string | null;
           note?: string | null;
           sport_key?: string;
+          started_at?: string | null;
+          status?: string;
           updated_at?: string;
+          updated_by?: string | null;
         };
         Relationships: [
           {
@@ -2836,6 +2848,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'household_members';
             referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'workouts_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
           },
         ];
       };

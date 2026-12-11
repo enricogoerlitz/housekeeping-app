@@ -9,7 +9,7 @@ import { seedIds } from './seed-ids';
 // Trainings are named „Sport …“ and deleted at the end, so the walk-through runs on a shared
 // local database too.
 
-const SPORT = `http://127.0.0.1:${E2E_SPORT_PORT}`;
+const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const NADJA = seedIds['m-nadja'];
 
 async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
@@ -27,6 +27,27 @@ async function closeWith(page: Page, button: string): Promise<void> {
   await expect(tid(page, 'workout-sheet')).toHaveCount(0);
 }
 
+/** Spec 0132: ⊕ starts a training; entering one afterwards goes through „Nachträglich eintragen“. */
+async function openEntry(page: Page, from = 'tab-starten'): Promise<void> {
+  await tid(page, from).click();
+  await tid(page, 'training-start-later').click();
+  await expect(tid(page, 'workout-sheet')).toBeVisible();
+}
+
+/** Spec 0132, REQ-012: a row opens the training's page; „Bearbeiten“ opens the sheet. */
+async function openSheetOf(page: Page, name: string, screen = 'sport-today'): Promise<void> {
+  await row(page, name, screen).click();
+  await tid(page, 'workout-page-edit').click();
+  await expect(tid(page, 'workout-sheet')).toBeVisible();
+}
+
+/** Deletes on the training's page and comes back to the list it was opened from. */
+async function deleteVia(page: Page, name: string, screen = 'sport-today'): Promise<void> {
+  await row(page, name, screen).click();
+  await tid(page, 'workout-page-delete').click();
+  await expect(tid(page, screen)).toBeVisible();
+}
+
 async function removeLeftovers(page: Page): Promise<void> {
   await page.goto(`${SPORT}/sport/trainings`);
   await expect(tid(page, 'sport-trainings')).toBeVisible({ timeout: 30_000 });
@@ -35,7 +56,8 @@ async function removeLeftovers(page: Page): Promise<void> {
     .filter({ hasText: /^Sport / });
   for (let round = 0; round < 20 && (await leftovers.count()) > 0; round += 1) {
     await leftovers.first().click();
-    await closeWith(page, 'workout-delete');
+    await tid(page, 'workout-page-delete').click();
+    await expect(tid(page, 'sport-trainings')).toBeVisible();
   }
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
@@ -57,8 +79,7 @@ test('AC-008, AC-003, AC-004, AC-005, AC-001: entering a training for Nadja', as
   await signIn(page, 'enrico');
   await removeLeftovers(page);
 
-  await tid(page, 'tab-eintragen').click();
-  await expect(tid(page, 'workout-sheet')).toBeVisible();
+  await openEntry(page);
   // AC-003: no sport, no duration → no saving; 0 minutes neither.
   await expect(tid(page, 'workout-save')).toBeDisabled();
   await tid(page, 'workout-sport-strength').click();
@@ -87,14 +108,16 @@ test('AC-008, AC-003, AC-004, AC-005, AC-001: entering a training for Nadja', as
   await expect(saved).toContainText('„Schulter ok“');
   await expect(saved).not.toContainText('Wird gesendet', { timeout: 15_000 });
 
-  // AC-009: the quick start of the sport used last opens the sheet with it chosen.
+  // AC-009 (spec 0132, Entscheidung 4): the quick start opens „Training starten“ with it chosen.
   await tid(page, 'sport-quick-strength').click();
-  await expect(tid(page, 'workout-sport-strength')).toHaveAttribute('aria-pressed', 'true');
-  await tid(page, 'workout-sheet').getByRole('button', { name: 'Abbrechen' }).first().click();
-  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+  await expect(tid(page, 'training-start-sport-strength')).toHaveAttribute('aria-pressed', 'true');
+  await tid(page, 'training-start-sheet')
+    .getByRole('button', { name: 'Abbrechen' })
+    .first()
+    .click();
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 
-  await row(page, 'Sport Oberkörper').click();
-  await closeWith(page, 'workout-delete');
+  await deleteVia(page, 'Sport Oberkörper');
   await expect(row(page, 'Sport Oberkörper')).toHaveCount(0);
 });
 
@@ -107,7 +130,7 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
   await setNetwork(page.context(), false);
 
   // AC-013, AC-002: all 18 sports offline; saved at once with „Wird gesendet“.
-  await tid(page, 'tab-eintragen').click();
+  await openEntry(page);
   await expect(tid(page, 'workout-sheet').locator('[data-testid^="workout-sport-"]')).toHaveCount(
     18,
   );
@@ -118,19 +141,20 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
   await expect(row(page, 'Sport Laufen')).toContainText('Wird gesendet');
 
   // AC-017: changed offline.
-  await row(page, 'Sport Laufen').click();
+  await openSheetOf(page, 'Sport Laufen');
   await tid(page, 'workout-minutes').fill('62');
   await closeWith(page, 'workout-save');
+  await expect(tid(page, 'workout-page')).toContainText('62 min');
+  await page.locator('[data-testid="back"]:visible').first().click();
   await expect(row(page, 'Sport Laufen')).toContainText('62 min');
 
   // AC-023: entered and deleted before sending: nothing goes to the server.
-  await tid(page, 'tab-eintragen').click();
+  await openEntry(page);
   await tid(page, 'workout-sport-yoga').click();
   await tid(page, 'workout-name').fill('Sport Yoga');
   await tid(page, 'workout-minutes-30').click();
   await closeWith(page, 'workout-save');
-  await row(page, 'Sport Yoga').click();
-  await closeWith(page, 'workout-delete');
+  await deleteVia(page, 'Sport Yoga');
   await expect(row(page, 'Sport Yoga')).toHaveCount(0);
 
   // AC-024: back online, sent.
@@ -144,8 +168,7 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
   // AC-020: deleted offline, gone on the other device after sending.
   await page.bringToFront();
   await setNetwork(page.context(), false);
-  await row(page, 'Sport Laufen').click();
-  await closeWith(page, 'workout-delete');
+  await deleteVia(page, 'Sport Laufen');
   await expect(row(page, 'Sport Laufen')).toHaveCount(0);
   await setNetwork(page.context(), true);
   await nadja.page.bringToFront();
@@ -161,9 +184,9 @@ test('AC-016, AC-014: no trainings yet, then „Trainings“ with its month', as
   const hasOthers = (await tid(page, 'sport-recent').count()) > 0;
   if (!hasOthers) {
     await expect(tid(page, 'sport-today-empty')).toContainText('Noch keine Trainings');
-    await tid(page, 'sport-today-empty-add').click();
+    await openEntry(page, 'sport-today-empty-add');
   } else {
-    await tid(page, 'tab-eintragen').click();
+    await openEntry(page);
   }
   await tid(page, 'workout-sport-tennis').click();
   await tid(page, 'workout-name').fill('Sport Tennis');
@@ -175,7 +198,6 @@ test('AC-016, AC-014: no trainings yet, then „Trainings“ with its month', as
     new Date(`${day(0)}T12:00:00`),
   );
   await expect(tid(page, `sport-month-${month}`)).toContainText('Sport Tennis');
-  await row(page, 'Sport Tennis', 'sport-trainings').click();
-  await closeWith(page, 'workout-delete');
+  await deleteVia(page, 'Sport Tennis', 'sport-trainings');
   await expect(row(page, 'Sport Tennis', 'sport-trainings')).toHaveCount(0);
 });

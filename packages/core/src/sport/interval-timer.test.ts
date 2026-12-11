@@ -49,6 +49,17 @@ describe('rest timer (REQ-001)', () => {
     expect(timerState(run, T0).phase?.kind).toBe('rest');
   });
 
+  it('spec 0132, AC-032: a rest from a set knows its exercise, also after +15 s and a reload', () => {
+    const source = {
+      workoutId: '00000000-0000-4000-8000-000000000010',
+      exerciseId: '00000000-0000-4000-8000-000000001001',
+    };
+    const run = adjustRest(startRestTimer(90, T0, 'r1', source), 15, T0);
+    expect(run).toMatchObject({ restS: 105, source });
+    expect(parseTimerRun(JSON.parse(JSON.stringify(run)))).toEqual(run);
+    expect(startRestTimer(90, T0, 'r1')).not.toHaveProperty('source');
+  });
+
   it('AC-002: +15 s and −15 s change the time left', () => {
     const run = startRestTimer(60, T0, 'r1');
     const plus = adjustRest(run, 15, T0);

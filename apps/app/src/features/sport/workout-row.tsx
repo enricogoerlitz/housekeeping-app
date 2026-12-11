@@ -1,35 +1,56 @@
 import { useSportColors, useSportTypes, useToday, type WorkoutListItem } from '@housekeeping/api';
-import { sportTypeOf, workoutPerson, workoutSubtitle, workoutTitle } from '@housekeeping/core';
-import { Icon, ListRow, PersonDot, Row, Text } from '@housekeeping/ui';
+import {
+  sportTypeOf,
+  workoutExerciseNames,
+  workoutPerson,
+  workoutSubtitle,
+  workoutTitle,
+} from '@housekeeping/core';
+import { Icon, ListRow, PersonDot, Row, Stack, Text } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 
 import { sportIcon } from './sport-labels';
-import { useWorkoutSheet } from './workout-sheet';
+import { workoutHref } from './training-start';
 
 /**
  * One training (spec 0111, REQ-004): symbol of the sport, name or sport, „Person · Tag · Dauer ·
  * „Notiz““; a quiet „Wird gesendet“ while it waits, „Nicht gespeichert“ when the server refused it
  * (REQ-007). Spec 0130: the person's colour as a dot before the line (REQ-007), the sport's name
- * from the household's Sportarten (Entscheidung 13).
+ * from the household's Sportarten (Entscheidung 13). Spec 0132, REQ-012: „· 2 Übungen“ in the line,
+ * the names of the exercises under it, and a tap opens the training's page.
  */
 export function WorkoutRow(props: { workout: WorkoutListItem; names: Record<string, string> }) {
   const { workout } = props;
   const today = useToday();
-  const sheet = useWorkoutSheet();
+  const router = useRouter();
   const sportTypes = useSportTypes();
   const colors = useSportColors();
   const color = workout.memberId === null ? undefined : colors[workout.memberId];
   const sport = sportTypeOf(workout.sportKey, sportTypes);
   const subtitle = workoutSubtitle(workout, workoutPerson(workout, props.names), today);
+  const exercises = workoutExerciseNames(workout);
   return (
     <ListRow
       title={workoutTitle(workout, sportTypes)}
       subtitle={
-        <Row gap={6} align="center" style={{ marginTop: 1 }}>
-          {color ? <PersonDot color={color} testID={`workout-dot-${workout.id}`} /> : null}
-          <Text variant="small" color="muted" style={{ flexShrink: 1 }}>
-            {subtitle}
-          </Text>
-        </Row>
+        <Stack gap={2} style={{ marginTop: 1 }}>
+          <Row gap={6} align="center">
+            {color ? <PersonDot color={color} testID={`workout-dot-${workout.id}`} /> : null}
+            <Text variant="small" color="muted" style={{ flexShrink: 1 }}>
+              {subtitle}
+            </Text>
+          </Row>
+          {exercises ? (
+            <Text
+              variant="small"
+              color="muted"
+              numberOfLines={1}
+              testID={`workout-exercises-${workout.id}`}
+            >
+              {exercises}
+            </Text>
+          ) : null}
+        </Stack>
       }
       leading={<Icon name={sportIcon(sport.icon)} size={22} />}
       trailing={
@@ -43,7 +64,7 @@ export function WorkoutRow(props: { workout: WorkoutListItem; names: Record<stri
           </Text>
         )
       }
-      onPress={() => sheet.open({ workoutId: workout.id })}
+      onPress={() => router.push(workoutHref(workout.id))}
       testID={`workout-${workout.id}`}
     />
   );

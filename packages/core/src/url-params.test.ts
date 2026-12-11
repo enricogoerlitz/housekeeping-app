@@ -600,3 +600,23 @@ describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
     });
   });
 });
+
+describe('Trainingsmodus and the page of a training (spec 0132, Entscheidung 20)', () => {
+  it('REQ-011: „Fertig um 18:52“ opens „Fertig“ with its minutes; wrong values leave', () => {
+    expect(readPageParams('training', { id: LASAGNE, fertig: '1', dauer: '52' }).values).toEqual({
+      id: LASAGNE,
+      fertig: '1',
+      dauer: 52,
+    });
+    expect(readPageParams('training', { fertig: 'ja', dauer: '1441' }).invalid).toEqual([
+      'fertig',
+      'dauer',
+    ]);
+    expect(readPageParams('trainingseinheit', { id: 'abc' }).invalid).toEqual(['id']);
+  });
+
+  it('REQ-012: the page of a training highlights „Trainings“, the Trainingsmodus „Heute“', () => {
+    expect(sectionOfPath(`/sport/trainings/${LASAGNE}`)).toBe('trainings');
+    expect(sectionOfPath('/sport/training')).toBe('sport');
+  });
+});

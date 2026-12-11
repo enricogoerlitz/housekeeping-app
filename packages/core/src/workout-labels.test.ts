@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   durationMinutesError,
+  workoutExerciseNames,
   workoutMonthGroups,
   workoutPerson,
   workoutSubtitle,
@@ -20,8 +21,11 @@ function workout(patch: Partial<Workout>): Workout {
     sportKey: 'strength',
     name: null,
     date: TODAY,
+    status: 'done',
+    startedAt: null,
     durationS: 3480,
     note: null,
+    capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:00:00.000Z',
     ...patch,
@@ -102,5 +106,31 @@ describe('workout labels (spec 0111)', () => {
     expect(durationMinutesError('abc')).toBe('Nur ganze Minuten');
     expect(durationMinutesError('58')).toBeUndefined();
     expect(durationMinutesError(' 1440 ')).toBeUndefined();
+  });
+
+  it('spec 0132, AC-044: the row counts the exercises and names them under it', () => {
+    const exercise = (n: number, name: string) => ({
+      id: `00000000-0000-4000-8000-00000000010${n}`,
+      name,
+      sets: [],
+    });
+    const upper = workout({
+      name: 'Oberkörper',
+      exercises: [exercise(1, 'Bankdrücken'), exercise(2, 'Latzug')],
+    });
+    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · 2 Übungen · 58 min');
+    expect(workoutExerciseNames(upper)).toBe('Bankdrücken · Latzug');
+    const one = workout({ exercises: [exercise(1, 'Bankdrücken')] });
+    expect(workoutSubtitle(one, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · 1 Übung · 58 min');
+    expect(workoutExerciseNames(workout({}))).toBe('');
+  });
+
+  it('spec 0132, AC-001: a running training says „läuft“ instead of its duration', () => {
+    const running = workout({
+      status: 'running',
+      startedAt: '2026-12-09T18:00:00.000Z',
+      durationS: null,
+    });
+    expect(workoutSubtitle(running, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · läuft');
   });
 });

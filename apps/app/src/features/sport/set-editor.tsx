@@ -1,0 +1,112 @@
+import {
+  readSetForm,
+  setFormFields,
+  setFormTexts,
+  type SetFormField,
+  type SetFormTexts,
+  type SetValues,
+} from '@housekeeping/core';
+import { Button, Chip, Row, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
+import { useState } from 'react';
+import { View, type TextInputProps } from 'react-native';
+
+/** What „Satz bearbeiten“ shows: a set of an exercise, or a new one (`setId` undefined). */
+export interface SetEditorRequest {
+  exerciseId: string;
+  exerciseName: string;
+  logType: string;
+  setId?: string;
+  values?: SetValues;
+  done: boolean;
+}
+
+const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']> = {
+  number: 'number-pad',
+  decimal: 'decimal-pad',
+  time: 'numbers-and-punctuation',
+};
+
+/**
+ * „Satz bearbeiten“ (spec 0132, REQ-004): the fields of the Erfassungsart, „Abgehakt“, „Speichern“
+ * and „Satz löschen“; a refused value says why and keeps „Speichern“ off (AC-020).
+ */
+export function SetEditor(props: {
+  visible: boolean;
+  request: SetEditorRequest;
+  onClose: () => void;
+  onSave: (values: SetValues, done: boolean) => void;
+  onDelete: () => void;
+}) {
+  const { request } = props;
+  const fields = setFormFields(request.logType);
+  const [texts, setTexts] = useState<SetFormTexts>(() =>
+    setFormTexts(request.values, request.logType),
+  );
+  const [done, setDone] = useState(request.done);
+  const result = readSetForm(texts, request.logType);
+  const isNew = request.setId === undefined;
+  const save = () => {
+    if (result.values) props.onSave(result.values, done);
+  };
+  return (
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      title="Satz bearbeiten"
+      size="s"
+      testID="set-editor"
+      actions={{
+        primary: {
+          label: isNew ? 'Hinzufügen' : 'Speichern',
+          onPress: save,
+          disabled: result.values === undefined,
+          hint: result.missing ?? (result.values ? undefined : 'Bitte die Eingabe prüfen'),
+          testID: 'set-save',
+        },
+      }}
+    >
+      <Stack gap={18}>
+        <Text variant="bodyStrong" testID="set-editor-exercise">
+          {request.exerciseName}
+        </Text>
+        <Row gap={12} align="flex-start">
+          {fields.map((field, index) => (
+            <View key={field.key} style={{ flex: 1 }}>
+              <TextField
+                label={field.label}
+                placeholder={field.placeholder}
+                value={texts[field.key] ?? ''}
+                onChangeText={(value) => setTexts((before) => ({ ...before, [field.key]: value }))}
+                keyboardType={KEYBOARDS[field.keyboard]}
+                maxLength={field.keyboard === 'time' ? 8 : 7}
+                autoFocus={index === 0}
+                onSubmitEditing={save}
+                returnKeyType="done"
+                error={result.errors[field.key]}
+                testID={`set-field-${field.key}`}
+              />
+            </View>
+          ))}
+        </Row>
+        <Row gap={8} wrap>
+          <Chip
+            label="Abgehakt"
+            icon="check"
+            selected={done}
+            onPress={() => setDone((before) => !before)}
+            testID="set-done"
+          />
+        </Row>
+        {isNew ? null : (
+          <Button
+            label="Satz löschen"
+            icon="trash"
+            variant="ghost"
+            onPress={props.onDelete}
+            testID="set-delete"
+          />
+        )}
+      </Stack>
+    </Sheet>
+  );
+}

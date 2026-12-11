@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
+import { COUNT_MAX, METERS_MAX, SET_DURATION_MAX_S, WEIGHT_MAX_KG } from './sport/units';
 import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
 import { compareTimestamps } from './sync-delta';
 
 // The Trainingseinheit as one document (spec 0111, Entscheidung 1; ADR-0024): the device checks it
-// before queueing and when reading it back. The limits are the database's
-// (workouts_fields_valid, private.guard_workout in supabase/migrations/…_workouts.sql), so a
+// before queueing and when reading it back. The limits are the database's (workouts_doc_valid,
+// private.guard_workout in supabase/migrations/…_workouts_training_mode.sql, spec 0132), so a
 // document this schema accepts is not refused for its shape.
 
 export const WORKOUT_NAME_MAX = 80;
@@ -16,6 +17,12 @@ export const WORKOUT_EXERCISES_MAX = 50;
 export const WORKOUT_SETS_MAX = 50;
 /** Name, note and exercises together, as the database measures them (UTF-8 bytes of jsonb text). */
 export const WORKOUT_TEXT_MAX_BYTES = 65_536;
+export const WORKOUT_CAPTURE_MAX = 4000;
+export const WORKOUT_EXERCISE_NAME_MAX = 60;
+export const WORKOUT_REST_MAX_S = 3600;
+/** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
+export const WORKOUT_STATUSES = ['running', 'done'] as const;
+export type WorkoutStatus = (typeof WORKOUT_STATUSES)[number];
 
 // [[:cntrl:]] of Postgres; and the Notiz rule of the database: control and invisible or
 // direction-changing characters, the line break allowed.
@@ -52,26 +59,37 @@ function jsonbTextBytes(value: unknown): number {
   return utf8Bytes(JSON.stringify(value) ?? 'null');
 }
 
-const amount = z.number().nonnegative();
+/** Notiz and Mitschrift: 1 to `max` characters, line breaks allowed, no other control characters. */
+const textValid = (text: string, max: number) =>
+  length(text) >= 1 && length(text) <= max && !CONTROL_BUT_NEWLINE.test(text);
 
-/** A set (Satz): each value optional, as the sport needs it. */
-export const WorkoutSetSchema = z.object({
+/** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
+export const WorkoutSetSchema = z.looseObject({
   id: z.uuid(),
-  reps: z.int().nonnegative().optional(),
-  weightKg: amount.optional(),
-  durationS: z.int().nonnegative().optional(),
-  distanceM: amount.optional(),
+  reps: z.int().min(0).max(COUNT_MAX).optional(),
+  weightKg: z.number().min(0).max(WEIGHT_MAX_KG).optional(),
+  durationS: z.int().min(0).max(SET_DURATION_MAX_S).optional(),
+  distanceM: z.number().min(0).max(METERS_MAX).optional(),
+  /** „Versuch“ (spec 0132, REQ-004). */
+  attempts: z.int().min(0).max(COUNT_MAX).optional(),
+  /** When the set was ticked off; absent = open (spec 0132, REQ-004). */
+  doneAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 /**
  * An exercise (Übung) with its sets; the name is a copy, so the catalogue can change. `exerciseId`
  * points to the Übung of the catalogue (spec 0130, Entscheidung 15); deleting that entry leaves it
- * pointing nowhere and the training shows the copied name (REQ-005).
+ * pointing nowhere and the training shows the copied name (REQ-005). Spec 0132: the Erfassungsart
+ * as a copy (`logType`, any text so a newer one survives, Entscheidung 11) and the rest of this
+ * exercise (`restS`, Entscheidung 7). Both schemas keep fields they do not know (Entscheidung 12),
+ * so an older version does not drop what a newer one wrote.
  */
-export const WorkoutExerciseSchema = z.object({
+export const WorkoutExerciseSchema = z.looseObject({
   id: z.uuid(),
   exerciseId: z.uuid().nullable().optional(),
-  name: z.string().min(1),
+  name: z.string().min(1).max(WORKOUT_EXERCISE_NAME_MAX),
+  logType: z.string().min(1).max(40).optional(),
+  restS: z.int().min(0).max(WORKOUT_REST_MAX_S).optional(),
   sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
 });
 
@@ -90,26 +108,44 @@ export const WorkoutSchema = z
         (name) => /[^ ]/.test(name) && length(name) <= WORKOUT_NAME_MAX && !CONTROL.test(name),
       )
       .nullable(),
-    /** The device's calendar day (Entscheidung 7). */
+    /** The device's calendar day (Entscheidung 7; spec 0132, Entscheidung 22). */
     date: z.iso.date(),
-    /** Whole seconds (Entscheidung 8). */
-    durationS: z.int().min(WORKOUT_DURATION_MIN_S).max(WORKOUT_DURATION_MAX_S),
+    /** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
+    // Defaults: a document of spec 0111 (a cached row or a stored queue entry) reads as finished.
+    status: z.enum(WORKOUT_STATUSES).default('done'),
+    /** When the Trainingsmodus started it; required while it runs. */
+    startedAt: z.iso.datetime({ offset: true }).nullable().default(null),
+    /** Whole seconds (Entscheidung 8); null while it runs. */
+    durationS: z.int().min(WORKOUT_DURATION_MIN_S).max(WORKOUT_DURATION_MAX_S).nullable(),
     note: z
       .string()
-      .refine(
-        (note) =>
-          length(note) >= 1 && length(note) <= WORKOUT_NOTE_MAX && !CONTROL_BUT_NEWLINE.test(note),
-      )
+      .refine((note) => textValid(note, WORKOUT_NOTE_MAX))
       .nullable(),
+    /** The Mitschrift (spec 0132, REQ-009). */
+    capture: z
+      .string()
+      .refine((capture) => textValid(capture, WORKOUT_CAPTURE_MAX))
+      .nullable()
+      .default(null),
     exercises: z.array(WorkoutExerciseSchema).max(WORKOUT_EXERCISES_MAX),
     /** When the device changed it; the later change wins (ADR-0024, 3). */
     editedAt: z.iso.datetime({ offset: true }),
+    /** Who changed it last; set by the server, never sent (spec 0132, Entscheidung 19). */
+    updatedBy: z.uuid().nullable().optional(),
   })
+  .refine(
+    (workout) =>
+      workout.status === 'running'
+        ? workout.startedAt !== null && workout.durationS === null
+        : workout.durationS !== null,
+    { message: 'status', path: ['status'] },
+  )
   .refine(
     (workout) =>
       jsonbTextBytes(workout.exercises) +
         utf8Bytes(workout.name ?? '') +
-        utf8Bytes(workout.note ?? '') <=
+        utf8Bytes(workout.note ?? '') +
+        utf8Bytes(workout.capture ?? '') <=
       WORKOUT_TEXT_MAX_BYTES,
     { message: 'too_large', path: ['exercises'] },
   );
