@@ -51,7 +51,7 @@ export async function inputWithoutPage(
   // A page read here stands in our own input: its text is replaced, the call stays answered.
   const replaced = blocked.input.map((item) => {
     const url = readUrl(item);
-    return url === undefined ? item : { ...record(item), output: unreadablePage(url) };
+    return url === undefined ? item : { ...record(item), output: unreadablePage(url, 'filtered') };
   });
   const newest = await foundry.items(conversation, 'desc', 1);
   const at = newest.findIndex((item) => inputKey(item) !== undefined);
