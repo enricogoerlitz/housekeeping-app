@@ -193,6 +193,13 @@ describe('Fertig with Einplanen (REQ-009)', () => {
     expect(result.planned).toBeUndefined();
     expect(getData().workouts).toHaveLength(1);
   });
+
+  it('spec 0139 with 0140: „Fertig“ of a run keeps its Strecke', async () => {
+    await start();
+    const running = startTraining({ sportKey: 'running', name: null });
+    finishTrainingAndPlan(running.id, { durationS: 1710, note: null, track: { distanceM: 5200 } });
+    expect(visible(running.id)).toMatchObject({ status: 'done', track: { distanceM: 5200 } });
+  });
 });
 
 describe('step and rule of an exercise (REQ-007)', () => {

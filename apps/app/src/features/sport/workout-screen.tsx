@@ -215,7 +215,8 @@ export function WorkoutScreen() {
           </Text>
         ) : null}
         {/* Spec 0139, REQ-009: distance, time, Pace and Teilstrecken of a Strecken-Sportart. */}
-        {usesTrack(workout, sportTypes) ? (
+        {/* Spec 0140: a planned run has no Strecke yet; it comes with „Fertig“. */}
+        {!planned && usesTrack(workout, sportTypes) ? (
           <Section title="Strecke">
             <TrackView
               workout={workout}

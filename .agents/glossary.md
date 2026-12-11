@@ -1877,7 +1877,7 @@ Kurzhantel 1 kg, +1 Wdh., +5 s). `−`/`+` unter „Nächstes Mal“ ändern nur
 
 ### Einplanen (Training)
 
-Auf „Fertig“ der Schalter unter „Nächstes Mal“ (vorgewählt): „Speichern“ legt zusätzlich ein
+Auf „Fertig“ der Schalter unter „Nächstes Mal“ (aus, auf Wunsch an): „Speichern“ legt zusätzlich ein
 [geplantes Training](#geplantes-training) mit den Vorschlägen als Soll an – gleiche Person, Sportart
 und Name, am nächsten Termin derselben Serie oder in einer Woche, mit Termin oder „Ohne Termin“.
 Beide gehen als je ein Dokument durch die [Offline-Warteschlange](#offline-warteschlange) (Spec 0140).

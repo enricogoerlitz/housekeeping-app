@@ -159,8 +159,8 @@ nächsten Mals um den Schritt ändern (nie unter 0). Offline: offline vollständ
   75 Und die Katalog-Übung bleibt unverändert
 - AC-027: Angenommen Sit-ups 3 × 20 Wdh. · Wenn ich `+` tippe · Dann steht 3 × 21 Wdh. (Unit)
 
-**REQ-009 — Einplanen fürs nächste Mal.** Unter „Nächstes Mal“ steht „Einplanen“ (an): Tag
-vorgewählt ist der nächste Termin derselben Serie („Fr 18.12. · McFit 18:00 · nächster Termin der
+**REQ-009 — Einplanen fürs nächste Mal.** Unter „Nächstes Mal“ steht „Einplanen“ (aus, auf Wunsch
+einschalten): Tag vorgewählt ist der nächste Termin derselben Serie („Fr 18.12. · McFit 18:00 · nächster Termin der
 Serie“), sonst derselbe Wochentag in einer Woche; ein anderer Tag ist wählbar, und am gewählten Tag
 ein passender Termin oder „Ohne Termin“. „Speichern“ beendet das Training und legt ein **zweites**
 Training „geplant“ mit den Vorschlägen als Soll an – gleiche Person, Sportart und Name; beides geht
@@ -230,7 +230,9 @@ Cache) und Starten offline vollständig.
    = erreicht und mindestens ein Wert darüber oder zusätzliche Sätze; weniger = nicht erreicht.
 9. **`−`/`+`** ändern nur den Vorschlag dieses Mals, nicht den Katalog (Konzept: „direkt mit −/+
    änderbar“).
-10. **Einplanen ist vorgewählt**, Tag: nächster Termin derselben Serie in den nächsten 60 Tagen,
+10. **Einplanen ist aus, bis man es einschaltet** (Konzept Abschnitt 1: „auf Wunsch gleich im
+    Kalender eingeplant“; sonst sammelt jedes Training ungewollt einen Plan an). Eingeschaltet ist der
+    Tag vorgewählt: nächster Termin derselben Serie in den nächsten 60 Tagen,
     sonst heute + 7; am gewählten Tag wird der erste passende Sport-Termin vorgewählt (wie
     `linkCandidates` aus Spec 0136), „Ohne Termin“ wählbar. „Fürs nächste Mal merken“ ohne Tag
     kommt nicht (Nicht-Ziel).

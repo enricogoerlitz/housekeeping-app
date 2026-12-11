@@ -133,7 +133,8 @@ export function TrainingFinish(props: {
       progressionSettings(exercise, catalog, equipment),
     ).map((suggestion) => ({ suggestion, steps: 0 })),
   );
-  const [planning, setPlanning] = useState(true);
+  // Entscheidung 10: „auf Wunsch“ – off until switched on.
+  const [planning, setPlanning] = useState(false);
   const plan = usePlanChoice(workout);
   const exercises = usesExercises(workout, sportTypes);
   const planned = workout.exercises.some((exercise) => exercise.sets.some(hasTarget));
@@ -320,7 +321,7 @@ export function TrainingFinish(props: {
           </List>
           <SwitchRow
             label="Einplanen"
-            description={planning ? plan.description : 'Kein nächstes Training'}
+            description={planning ? plan.description : 'Fürs nächste Mal anlegen, mit diesem Soll'}
             value={planning}
             onValueChange={setPlanning}
             testID="training-finish-plan"

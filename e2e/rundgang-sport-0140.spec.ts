@@ -199,7 +199,9 @@ test('AC-005, AC-006, AC-009, AC-012 to AC-014, AC-016, AC-023, AC-025, AC-026, 
   await tid(page, 'finish-next-plus-0').click();
   await expect(tid(page, 'finish-next-0')).toContainText('3 × 8 · 77,5 kg · angepasst');
 
-  // AC-028, AC-031: „Einplanen“ is on, a week later without a series.
+  // AC-028, AC-031: „Einplanen“ on request, then a week later without a series.
+  await expect(tid(page, 'training-finish-next')).toContainText('Fürs nächste Mal anlegen');
+  await tid(page, 'training-finish-plan').click();
   await expect(tid(page, 'training-finish-next')).toContainText(
     `${choreDayLabel(day(7), TODAY)} · Ohne Termin`,
   );
@@ -250,8 +252,8 @@ test('AC-029: without „Einplanen“ no second training', async ({ page }) => {
   // A training without Soll keeps the summary of spec 0132 and offers „wie heute“.
   await expect(tid(page, 'training-finish-exercises')).not.toContainText('Geplant');
   await expect(tid(page, 'finish-next-0')).toContainText('8 × 60 kg · wie heute');
-  await tid(page, 'training-finish-plan').click();
-  await expect(tid(page, 'training-finish-next')).toContainText('Kein nächstes Training');
+  // Einplanen stays off unless switched on.
+  await expect(tid(page, 'training-finish-next')).toContainText('Fürs nächste Mal anlegen');
   await tid(page, 'training-finish-minutes').fill('30');
   await tid(page, 'training-finish-save').click();
   await expect(tid(page, 'workout-page')).toBeVisible();

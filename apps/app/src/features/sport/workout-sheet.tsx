@@ -187,8 +187,7 @@ function WorkoutSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS:
-          running || planned ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
+        durationS: running || planned ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
         note: note.trim() === '' ? null : note.trim(),
         // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
         link:
