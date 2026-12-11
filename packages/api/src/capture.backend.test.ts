@@ -580,6 +580,26 @@ describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
     expect(visible(plan.id)?.capture).toBe('ihr Entwurf');
   });
 
+  it('a person outside the household: refused before anything is written', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Kniebeuge 1x8 50');
+    const before = visible(mine.id);
+    const count = getData().workouts.length;
+    expect(() =>
+      enterCaptureParts(
+        mine.id,
+        [
+          { memberId: ENRICO, reading: lines('Kniebeuge 1x8 50') },
+          { memberId: uuid(99), reading: lines('Kniebeuge 1x8 30') },
+        ],
+        null,
+      ),
+    ).toThrow('Diese Person gehört nicht zum Haushalt.');
+    expect(visible(mine.id)).toEqual(before);
+    expect(getData().workouts).toHaveLength(count);
+  });
+
   it('nothing read for anybody changes nothing', async () => {
     await startEnrico();
     const mine = await training('Nadja: Schulter zwickt');

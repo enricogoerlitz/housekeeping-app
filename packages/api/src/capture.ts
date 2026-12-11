@@ -348,6 +348,11 @@ export function enterCaptureParts(
     return captureEnteredText(probe.entered) !== undefined;
   });
   if (wanted.length === 0) return undefined;
+  // Every person checked before anything is written, so a refusal stops nothing halfway.
+  const members = getData().household.memberIds;
+  if (wanted.some((entry) => !members.includes(entry.memberId))) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
   const undos: (() => void)[] = [];
   const entered: EnteredCaptureParts['entered'] = [];
   let targetDone = false;
