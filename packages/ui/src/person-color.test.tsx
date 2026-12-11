@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { Chip } from './controls';
-import { PERSON_COLORS, PersonDot, personColor } from './person-color';
+import { PERSON_COLORS, PersonBadge, PersonDot, personColor } from './person-color';
 import { getTheme, volt } from './themes';
 
 // Spec 0130, REQ-007: the Personenfarben of Sport as dots, light and dark.
@@ -80,3 +80,21 @@ function hexToRgb(hex: string | undefined): string {
   if (!match) throw new Error(`Not a colour: ${hex}`);
   return `rgb(${[match[1], match[2], match[3]].map((part) => parseInt(part ?? '', 16)).join(', ')})`;
 }
+
+describe('PersonBadge (spec 0143, REQ-007)', () => {
+  // A mark like the dot (WCAG 1.4.11, 3:1); the row's label names the person for screen readers.
+  it('AC-023: the initial on the person colour stands out 3:1 with the page colour as ink', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const ink = getTheme(volt.id, mode).colors.bg;
+      for (const key of Object.keys(PERSON_COLORS)) {
+        expect(contrast(personColor(key, mode) ?? '', ink)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('AC-023: shows the first letter and is decoration (the row names the person)', () => {
+    render(<PersonBadge color="blue" name="Nadja" testID="badge" />);
+    expect(screen.getByTestId('badge').textContent).toBe('N');
+    expect(screen.getByTestId('badge').getAttribute('aria-hidden')).toBe('true');
+  });
+});

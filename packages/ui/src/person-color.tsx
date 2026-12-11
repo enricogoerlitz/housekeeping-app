@@ -1,5 +1,7 @@
 import { View } from 'react-native';
 
+import { Text } from './primitives';
+
 import { useTheme } from './theme-context';
 import type { ColorMode } from './themes';
 
@@ -46,5 +48,37 @@ export function PersonDot(props: { color: string; size?: number; testID?: string
         boxSizing: 'content-box',
       }}
     />
+  );
+}
+
+const BADGE = 28;
+
+/**
+ * Spec 0143, REQ-007: a person's colour as a round badge with the initial, for the rows of several
+ * people in the Trainingsmodus („E“, „N“). The page colour is the ink, so it reads on light and dark
+ * person colours alike. Decoration: the row's label names the person.
+ */
+export function PersonBadge(props: { color: string; name: string; size?: number; testID?: string }) {
+  const theme = useTheme();
+  const value = personColor(props.color, theme.mode) ?? theme.colors.textMuted;
+  const size = props.size ?? BADGE;
+  return (
+    <View
+      testID={props.testID}
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: value,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text variant="smallStrong" style={{ color: theme.colors.bg }}>
+        {props.name.charAt(0).toUpperCase()}
+      </Text>
+    </View>
   );
 }

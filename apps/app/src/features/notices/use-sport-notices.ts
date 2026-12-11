@@ -2,6 +2,7 @@ import {
   useAcknowledgedNotices,
   useBodyProfiles,
   useCurrentMemberId,
+  useMembers,
   useSportGoals,
   useToday,
   useTrips,
@@ -12,8 +13,8 @@ import { sportNotices, type Notice } from '@housekeeping/core';
 import { useMemo } from 'react';
 
 /**
- * The open notices at the bell in Sport (spec 0141, REQ-002): „Gewicht nachtragen?“ and the own and
- * shared goals, from the local cache only, so they show offline too. They change by the day, not
+ * The open notices at the bell in Sport (spec 0141, REQ-002): „Gewicht nachtragen?“, the own and
+ * shared goals and plans someone else made for me (spec 0143), from the local cache only, so they show offline too. They change by the day, not
  * by the minute: `useToday` is enough.
  */
 export function useSportNotices(): Notice[] {
@@ -27,6 +28,12 @@ export function useSportNotices(): Notice[] {
     useBodyProfiles().find((profile) => profile.memberId === me)?.weightReminder ?? true;
   const goals = useSportGoals();
   const workouts = useWorkouts();
+  const members = useMembers();
+  // Spec 0143, REQ-011: „Enrico hat für dich geplant“.
+  const names = useMemo(
+    () => Object.fromEntries(members.map((member) => [member.id, member.name])),
+    [members],
+  );
   return useMemo(
     () =>
       sportNotices({
@@ -36,7 +43,8 @@ export function useSportNotices(): Notice[] {
         acknowledged,
         weight: { entries: weightEntries, reminder },
         goals: { goals, workouts },
+        planned: { workouts, names },
       }),
-    [me, today, trips, acknowledged, weightEntries, reminder, goals, workouts],
+    [me, today, trips, acknowledged, weightEntries, reminder, goals, workouts, names],
   );
 }

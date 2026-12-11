@@ -50,7 +50,7 @@ export { ViewSwitch } from './view-switch';
 export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
-export { PersonDot, personColor } from './person-color';
+export { PersonBadge, PersonDot, personColor } from './person-color';
 export { HoldDot } from './hold-color';
 export { TrendLine } from './trend-line';
 export { GoalBar, LineChart, WeekBars } from './charts';
