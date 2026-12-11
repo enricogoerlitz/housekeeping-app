@@ -407,6 +407,44 @@ Entscheidungen (selbst getroffen, Enrico unterwegs):
 - „Ändern“ an jeder offenen Planungszeile, nicht nur an falschen: Auch ein richtiger Name kann der falsche Tag sein. Das
   Fenster hat nur Tag und Tageszeit; Gericht, Mitesser und Portionen bleiben beim Eintrag selbst (Kalender).
 
+## Nachtrag 11.12.2026 (Fehler in Produktion): TikTok-Links im Agenten
+
+Fund: Enrico schickte TikTok-Rezeptlinks (`vm.tiktok.com/…`) in den Agenten-Chat. Der Agent rief `read_page` und
+antwortete „vm.tiktok.com nicht lesbar – schick einen Screenshot“. Ursache in zwei Teilen:
+
+- `read_page` (REQ-016) liest den Klartext einer Seite. Eine TikTok-Seite baut ihren Inhalt per Skript, ihr Klartext ist
+  unter 100 Zeichen – also „nicht lesbar“. Den TikTok-Leser aus „Mit KI ausfüllen“ (Spec 0040) nutzte nur
+  `draft_recipe`.
+- Bis v2026.12.8 sagten die Anweisungen „Ein Link (Webseite, TikTok, YouTube) … gleich `draft_recipe`“. v2026.12.9 (#380,
+  Anweisungen v2) kürzte das zu „Links … zum Anlegen gehen an `draft_recipe`“; v2026.12.10 (#396, Spec 0124) stellte
+  „Verwandte zuerst: Such mit `list_recipes` nach dem Gericht“ vor jeden Entwurf und verlangt `dish` („bei Links der Name
+  des Rezepts“). Bei einem nackten Link kennt das Modell den Namen nicht, liest ihn mit `read_page`, scheitert an TikTok
+  und folgt dem Hinweis „bitte um einen Screenshot“. Der Schutzfilter-Weg (AC-020) war es nicht: kein
+  `foundry_agent_blocked` in den Logs, und eine nicht gelesene Seite kommt dort gar nicht hin.
+
+Behebung (kein neues Verhalten außer dem gewollten):
+
+- `read_page` liest einen TikTok-Link wie Spec 0040: Beschreibung und Untertitel aus dem JSON der Videoseite, jede Anfrage
+  nur an TikTok und seine CDNs (`fetchPublic` mit `allowHost`), robots.txt des Links und der Videoseite gilt weiter.
+- Ein Rezept-Link der Person (TikTok, YouTube, Rezeptseite) geht laut Anweisungen gleich an `draft_recipe` in `links`, ohne
+  `read_page` vorher und ohne Frage nach dem Namen; „Verwandte zuerst“ entfällt bei Link oder Fotos (der Entwurf prüft
+  selbst, ob es das Rezept gibt); `dish` darf dann leer sein.
+- Ist eine Seite für `read_page` nicht lesbar, sagt der Hinweis: einen Rezept-Link der Person an `draft_recipe` geben.
+  Nicht bei einer Seite, deren robots.txt Nein sagt, und nicht bei einer, die den Schutzfilter auslöste.
+- Katalogfall K24 „Nur ein TikTok-Link“ (Spec 0112).
+
+Risiken (Sicherheitsprüfung 11.12., keine Befunde über „niedrig“): Gelesen werden weiter nur Links der Person und Treffer
+der Websuche; ein TikTok-Link verlässt TikTok und seine CDNs nie, SSRF-Schutz und Grenzen wie in Spec 0040. Die Untertitel
+liegen auf TikToks CDN, dessen robots.txt nicht eigens gefragt wird (wie ein Bild der Seite). Ein TikTok-Lesen dauert bis
+etwa 10 s + 5 s statt 8 s, höchstens 4 Seiten je Antwort. Der Hinweis auf `draft_recipe` öffnet nichts Neues: das Werkzeug
+nimmt nur Links der Person.
+
+Nachweis: Rot zuerst – `read-public-page.test.ts` 2 Fälle (TikTok-Kurzlink gibt Beschreibung und Untertitel; Link, der
+TikTok verlässt, wird nicht verfolgt), `read-page.test.ts` 1 Fall (Hinweis auf `draft_recipe`), `score.test.ts` (K24).
+Danach grün, `pnpm format:check` und `pnpm check` grün. Live gegen TikTok (lokal, derselbe Code): beide Links von Enrico
+lesen „Pfefferbrötchen (6 Stück) Zutaten …“ statt „nicht lesbar“. Nicht gemacht: Katalog gegen das echte Modell – die
+Anweisungen werden erst mit der Vorschau ausgerollt.
+
 ## Recherche KI-Chat-UX (Aufgabe 23, 01.12.2026)
 
 Muster, die ChatGPT, Gemini und Claude (Web und App, Stand Ende 2026) gemeinsam haben, und was wir übernehmen:

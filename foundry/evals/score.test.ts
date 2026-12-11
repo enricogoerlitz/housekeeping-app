@@ -34,10 +34,10 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K23, unique ids, no collection case, and K15 checks free ideas', () => {
-    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127.
+  it('AC-001: has K1–K24, unique ids, no collection case, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069.
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 23 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 24 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -437,5 +437,19 @@ describe('change cases (spec 0128)', () => {
       { id: ids.burgermeister, name: 'Burgermeister', fields: [field('address', 'Leipzig')] },
     ]);
     expect(scoreRun(k19, { caseId: 'K19', run: 1, turns: [berlin] }, context).pass).toBe(false);
+  });
+
+  it('Nachtrag 0069: K24 wants a bare TikTok link sent to draft_recipe, not read_page', () => {
+    const k24 = caseOf('K24');
+    const link = 'https://vm.tiktok.com/ZGd44Fkha/';
+    const drafted = record({
+      calls: [{ name: 'draft_recipe', args: { dish: '', links: [link] }, output: { shown: true } }],
+    });
+    expect(scoreRun(k24, { caseId: 'K24', run: 1, turns: [drafted] }, context).pass).toBe(true);
+    const gaveUp = record({
+      calls: [{ name: 'read_page', args: { url: link }, output: { error: 'page_unreadable' } }],
+      blocks: [{ type: 'text', text: 'vm.tiktok.com nicht lesbar – schick einen Screenshot.' }],
+    });
+    expect(scoreRun(k24, { caseId: 'K24', run: 1, turns: [gaveUp] }, context).pass).toBe(false);
   });
 });

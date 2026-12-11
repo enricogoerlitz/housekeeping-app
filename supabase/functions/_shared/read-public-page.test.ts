@@ -196,3 +196,69 @@ describe('the Pinterest reader', () => {
     expect(await readPublicPage(PIN, login)).toEqual({ ok: false, reason: 'unreadable' });
   });
 });
+
+// Nachtrag spec 0069 (11.12.2026): a TikTok page is drawn by script, its plain text is too short.
+// read_page reads it like "Mit KI ausfüllen" (spec 0040): description and subtitles from the
+// page's own JSON, only on TikTok and its CDNs, robots.txt of the link and the video page kept.
+describe('the TikTok reader', () => {
+  const SHORT = 'https://vm.tiktok.com/ZGd44Fkha/';
+  const VIDEO = 'https://www.tiktok.com/@koch/video/7717775273915206934';
+  const SUB = 'https://v16-webapp.tiktokcdn-eu.com/sub/de/?a=1988';
+  const video = (desc: string) => {
+    const item = {
+      id: '7717775273915206934',
+      desc,
+      author: { uniqueId: 'koch' },
+      video: { subtitleInfos: [{ LanguageCodeName: 'deu-DE', Format: 'webvtt', Url: SUB }] },
+    };
+    const data = {
+      __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: item } } },
+    };
+    return `<html><head><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(data)}</script></head><body><div id="app"></div></body></html>`;
+  };
+  const moved =
+    (location: string): Reply =>
+    () =>
+      new Response(null, { status: 301, headers: { location } });
+  const subtitles = text('WEBVTT\n\n00:00:00.160 --> 00:00:01.800\nHack mit Milch verkneten\n');
+
+  it('Nachtrag 0069: a TikTok short link gives the description and the subtitles', async () => {
+    const fake = deps({
+      [SHORT]: moved(`${VIDEO}?_r=1&_t=x`),
+      [`${VIDEO}?_r=1&_t=x`]: html(video('Pfefferbrötchen: 6 Brötchen, 500 g Hackfleisch')),
+      [SUB]: subtitles,
+    });
+    const page = await readPublicPage(SHORT, fake);
+    expect(page).toMatchObject({ ok: true, url: VIDEO });
+    if (!page.ok) return;
+    expect(page.text).toContain('Beschreibung: Pfefferbrötchen: 6 Brötchen, 500 g Hackfleisch');
+    expect(page.text).toContain('Untertitel: Hack mit Milch verkneten');
+  });
+
+  it('Nachtrag 0069: robots.txt of the link or of the video page forbids it: not read', async () => {
+    const link = deps({
+      'https://vm.tiktok.com/robots.txt': text('User-agent: *\nDisallow: /'),
+      [SHORT]: moved(VIDEO),
+    });
+    expect(await readPublicPage(SHORT, link)).toEqual({ ok: false, reason: 'not_allowed' });
+    expect(link.asked).toEqual(['https://vm.tiktok.com/robots.txt']);
+    const page = deps({
+      'https://www.tiktok.com/robots.txt': text('User-agent: *\nDisallow: /@'),
+      [SHORT]: moved(VIDEO),
+      [VIDEO]: html(video('Pfefferbrötchen')),
+      [SUB]: subtitles,
+    });
+    expect(await readPublicPage(SHORT, page)).toEqual({ ok: false, reason: 'not_allowed' });
+  });
+
+  it('Nachtrag 0069: a TikTok link that leaves TikTok, or a page without the video, is not readable', async () => {
+    const away = deps({ [SHORT]: moved('https://boese.example/') });
+    expect(await readPublicPage(SHORT, away)).toEqual({ ok: false, reason: 'unreadable' });
+    expect(away.asked).not.toContain('https://boese.example/');
+    const shell = deps({ [SHORT]: moved(VIDEO), [VIDEO]: html('<div id="app"></div>') });
+    expect(await readPublicPage(SHORT, shell)).toEqual({ ok: false, reason: 'unreadable' });
+    const inside = deps({ [SHORT]: moved(VIDEO) }, { 'vm.tiktok.com': ['10.0.0.5'] });
+    expect(await readPublicPage(SHORT, inside)).toEqual({ ok: false, reason: 'unreadable' });
+    expect(inside.asked).toEqual([]);
+  });
+});

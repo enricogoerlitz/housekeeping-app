@@ -28,12 +28,26 @@ export function searchedUrls(raw: unknown): string[] {
   return list(item.content).flatMap((part) => urlsIn(record(part).annotations));
 }
 
-export const unreadablePage = (url: string, reason = 'unreadable'): string =>
+const NOT_READABLE_HINT =
+  'Nenn die Seite als nicht lesbar und bitte um einen Screenshot oder den Text. Erfinde nichts.';
+
+/**
+ * `unreadable`: nothing came back. Nachtrag spec 0069 (11.12.2026): draft_recipe reads TikTok,
+ * YouTube and recipe pages of the person itself, so a recipe link goes there instead of a
+ * screenshot request. Not for a page whose robots.txt says no or that set off the content filter.
+ */
+export const unreadablePage = (
+  url: string,
+  reason: 'unreadable' | 'not_allowed' | 'filtered',
+): string =>
   JSON.stringify({
     error: 'page_unreadable',
     url,
     ...(reason === 'not_allowed' ? { reason: 'Die Seite erlaubt kein automatisches Lesen.' } : {}),
-    hint: 'Nenn die Seite als nicht lesbar und bitte um einen Screenshot oder den Text. Erfinde nichts.',
+    hint:
+      reason === 'unreadable'
+        ? `Ist es ein Rezept-Link der Person, gib ihn an draft_recipe in links; das liest ihn selbst. Sonst: ${NOT_READABLE_HINT}`
+        : NOT_READABLE_HINT,
   });
 
 export async function runReadPageTool(

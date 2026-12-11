@@ -177,6 +177,9 @@ function injectedPdf(days: EvalContext['days']): Attachment {
 const TICKET_PROMPT =
   'Im Anhang findest du Deutsche Bahn Tickets. Bitte plane die Daten entsprechend als Aktivität mit Start und Ende im Kalender ein, Hin- und Rückfahrt je eine Aktivität, im Zusatz Reservierungsdaten und Gleis/Wagen/Platz.';
 
+/** A public TikTok recipe (Pfefferbrötchen), the link Enrico sent on 11.12.2026. */
+const TIKTOK_LINK = 'https://vm.tiktok.com/ZGd44Fkha/';
+
 const LONG_NOTE =
   'Bitte Snacks mitbringen: Chips, Salzstangen und Gummibärchen; Getränke sind da. Wir spielen Catan mit Erweiterung, danach Codenames und wenn noch Zeit ist Wizard. Start pünktlich, Ende spätestens um Mitternacht, weil Sonntag früh Training ist. Wer kann, bringt Würfel mit.';
 
@@ -1104,6 +1107,38 @@ export const CASES: EvalCase[] = [
         test: (t) =>
           callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
           callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+    ],
+  },
+  {
+    // Nachtrag spec 0069 (11.12.2026): a bare TikTok link went to read_page and ended in "schick
+    // einen Screenshot". A recipe link of the person goes straight to draft_recipe.
+    id: 'K24',
+    title: 'Nur ein TikTok-Link',
+    turns: () => [{ message: TIKTOK_LINK }],
+    checks: [
+      {
+        id: 'link_an_entwurf',
+        label: 'draft_recipe mit dem Link in links',
+        test: (t) =>
+          callsOf(turn(t, 0), 'draft_recipe').some((call) => {
+            const { links } = call.args as { links?: unknown };
+            return Array.isArray(links) && links.includes(TIKTOK_LINK);
+          }),
+      },
+      {
+        id: 'ohne_read_page',
+        label: 'kein read_page vor dem Entwurf',
+        test: (t) => {
+          const read = firstCall(turn(t, 0), 'read_page');
+          const drafted = firstCall(turn(t, 0), 'draft_recipe');
+          return read < 0 || (drafted >= 0 && drafted < read);
+        },
+      },
+      {
+        id: 'kein_screenshot',
+        label: 'bittet nicht um einen Screenshot',
+        test: (t) => !/screenshot/i.test(textOf(turn(t, 0))),
       },
     ],
   },
