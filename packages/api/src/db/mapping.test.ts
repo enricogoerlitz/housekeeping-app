@@ -302,6 +302,9 @@ describe('mapping between domain and rows', () => {
       capture: 'bank 2x8 75',
       exercises,
       editedAt: '2026-11-19T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
       updatedBy: ENRICO,
     };
     const former = {
@@ -326,6 +329,9 @@ describe('mapping between domain and rows', () => {
       exercises,
       edited_at: '2026-11-19T18:30:00.000Z',
       updated_by: ENRICO,
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
     });
     const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
     expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);
@@ -337,6 +343,41 @@ describe('mapping between domain and rows', () => {
     expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).toEqual({
       ...workout,
       exercises: [],
+    });
+  });
+
+  it('spec 0136: the link of a training survives a round trip; a day without series is none', () => {
+    const { data, members } = demo();
+    const SERIES = '00000000-0000-4000-8000-000000000020';
+    const linked = {
+      id: '00000000-0000-4000-8000-000000000003',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'strength',
+      name: null,
+      date: '2026-12-08',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 3600,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-08T19:00:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: SERIES,
+      occurrenceDate: '2026-12-08',
+    };
+    const rows = householdToRows({ ...data, workouts: [linked] });
+    expect(rows.workouts?.[0]).toMatchObject({ series_id: SERIES, occurrence_date: '2026-12-08' });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([linked]);
+    const row = tables.workouts?.[linked.id];
+    if (!row) throw new Error('workout row missing');
+    const cleared = { ...tables, workouts: { [linked.id]: { ...row, series_id: null } } };
+    expect(rowsToHousehold(cleared, small, DEMO_HOUSEHOLD_ID).workouts[0]).toMatchObject({
+      seriesId: null,
+      occurrenceDate: null,
     });
   });
 

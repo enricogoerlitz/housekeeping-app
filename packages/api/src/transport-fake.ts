@@ -378,6 +378,10 @@ const REFERENCES: {
   },
   { table: 'recurring_items', column: 'article_id', target: 'articles', onDelete: 'cascade' },
   { table: 'chore_events', column: 'chore_id', target: 'chores', onDelete: 'set null' },
+  // Spec 0136, REQ-002: deleting the entry or series leaves the training without its link (the
+  // day of a Termin without its series reads as no link, as the database clears it too).
+  { table: 'workouts', column: 'plan_entry_id', target: 'meal_plan_entries', onDelete: 'set null' },
+  { table: 'workouts', column: 'series_id', target: 'activity_series', onDelete: 'set null' },
   { table: 'articles', column: 'area_id', target: 'areas', onDelete: 'set null' },
   { table: 'packing_bag_items', column: 'bag_id', target: 'packing_bags', onDelete: 'cascade' },
   { table: 'packing_list_bags', column: 'trip_id', target: 'trips', onDelete: 'cascade' },
@@ -1874,6 +1878,13 @@ export function createFakeServer(): FakeServer {
       updated_by: userId,
     };
     return transaction(householdId, (tables) => {
+      // Spec 0136, AC-006, AC-007: a link to what is gone or not this household's becomes none.
+      const entryKnown =
+        workout.planEntryId !== null && tables.meal_plan_entries?.[workout.planEntryId];
+      const seriesKnown = workout.seriesId !== null && tables.activity_series?.[workout.seriesId];
+      row.plan_entry_id = entryKnown ? workout.planEntryId : null;
+      row.series_id = seriesKnown ? workout.seriesId : null;
+      row.occurrence_date = seriesKnown ? workout.occurrenceDate : null;
       const stored = tables.workouts?.[workout.id];
       if (stored) {
         if (stored.member_id == null) {

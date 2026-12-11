@@ -574,6 +574,10 @@ function workoutRow(workout: Workout): Row {
     capture: workout.capture,
     exercises: workout.exercises,
     edited_at: workout.editedAt,
+    // Spec 0136: the calendar entry it was trained at.
+    plan_entry_id: workout.planEntryId,
+    series_id: workout.seriesId,
+    occurrence_date: workout.occurrenceDate,
   };
 }
 

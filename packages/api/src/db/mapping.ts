@@ -687,6 +687,9 @@ const workoutRow = (householdId: string, workout: Workout) =>
     exercises: json(workout.exercises),
     edited_at: workout.editedAt,
     updated_by: workout.updatedBy ?? null,
+    plan_entry_id: workout.planEntryId,
+    series_id: workout.seriesId,
+    occurrence_date: workout.occurrenceDate,
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
@@ -1322,6 +1325,10 @@ function toWorkout(row: Row): Workout {
     exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
     editedAt: r.edited_at ?? '',
     updatedBy: r.updated_by ?? null,
+    // Spec 0136: the calendar entry it was trained at; a Termin only with its day.
+    planEntryId: r.plan_entry_id ?? null,
+    seriesId: r.series_id && r.occurrence_date ? r.series_id : null,
+    occurrenceDate: r.series_id && r.occurrence_date ? r.occurrence_date : null,
   };
 }
 

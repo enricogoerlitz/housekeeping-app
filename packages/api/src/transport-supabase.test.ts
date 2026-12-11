@@ -213,6 +213,9 @@ describe('supabase transport', () => {
       capture: null,
       exercises: [],
       editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
     };
     const document = {
       id: 'w1',
@@ -228,6 +231,9 @@ describe('supabase transport', () => {
       capture: null,
       exercises: [],
       edited_at: '2026-12-09T18:30:00.000Z',
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
     };
     expect(await transport.saveWorkout('h1', workout, false)).toBe('saved');
     expect(await transport.saveWorkout('h1', workout, true)).toBe('stale');
@@ -266,6 +272,9 @@ describe('supabase transport', () => {
       capture: null,
       exercises: [],
       editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
     };
     const first = await transport
       .saveWorkout('h1', workout, false)

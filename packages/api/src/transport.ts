@@ -294,6 +294,9 @@ export function workoutDocument(workout: Workout): Record<string, unknown> {
     capture: workout.capture,
     exercises: workout.exercises,
     edited_at: workout.editedAt,
+    plan_entry_id: workout.planEntryId,
+    series_id: workout.seriesId,
+    occurrence_date: workout.occurrenceDate,
   };
 }
 

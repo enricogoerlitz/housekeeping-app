@@ -2798,6 +2798,9 @@ export type Database = {
           member_id: string | null;
           name: string | null;
           note: string | null;
+          occurrence_date: string | null;
+          plan_entry_id: string | null;
+          series_id: string | null;
           sport_key: string;
           started_at: string | null;
           status: string;
@@ -2818,6 +2821,9 @@ export type Database = {
           member_id?: string | null;
           name?: string | null;
           note?: string | null;
+          occurrence_date?: string | null;
+          plan_entry_id?: string | null;
+          series_id?: string | null;
           sport_key: string;
           started_at?: string | null;
           status?: string;
@@ -2837,6 +2843,9 @@ export type Database = {
           member_id?: string | null;
           name?: string | null;
           note?: string | null;
+          occurrence_date?: string | null;
+          plan_entry_id?: string | null;
+          series_id?: string | null;
           sport_key?: string;
           started_at?: string | null;
           status?: string;
@@ -2857,6 +2866,20 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'household_members';
             referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'workouts_plan_entry_fkey';
+            columns: ['household_id', 'plan_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'workouts_series_fkey';
+            columns: ['household_id', 'series_id'];
+            isOneToOne: false;
+            referencedRelation: 'activity_series';
+            referencedColumns: ['household_id', 'id'];
           },
           {
             foreignKeyName: 'workouts_updated_by_fkey';

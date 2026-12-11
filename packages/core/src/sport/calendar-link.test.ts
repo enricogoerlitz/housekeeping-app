@@ -12,6 +12,7 @@ import {
   isSportEntry,
   linkCandidates,
   slotForStartTime,
+  startTimeOfDay,
   startSportKeys,
   weekSummary,
   weekSummaryText,
@@ -305,5 +306,12 @@ describe('„Im Kalender eintragen?“ (spec 0136, REQ-008)', () => {
     expect(slotForStartTime(slots, '18:00')?.id).toBe('c');
     expect(slotForStartTime(slots, '15:00')?.id).toBe('c');
     expect(slotForStartTime([], '15:00')).toBeUndefined();
+  });
+
+  it('AC-027: the Uhrzeit of the new entry is the start in the household’s zone, five minutes down', () => {
+    expect(startTimeOfDay('2026-12-08T17:03:00.000Z', 'Europe/Berlin')).toBe('18:00');
+    expect(startTimeOfDay('2026-12-08T17:59:59.000Z', 'Europe/Berlin')).toBe('18:55');
+    expect(startTimeOfDay('2026-07-08T05:12:00.000Z', 'Europe/Berlin')).toBe('07:10');
+    expect(startTimeOfDay(null, 'Europe/Berlin')).toBeUndefined();
   });
 });

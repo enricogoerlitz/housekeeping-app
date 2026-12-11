@@ -8,6 +8,7 @@ import type {
   Id,
   ISODate,
   MealPlanEntry,
+  TimeOfDay,
 } from '../types';
 import { sortWorkouts, type Workout } from '../workouts';
 
@@ -236,4 +237,21 @@ export function slotForStartTime<T extends { name: string }>(
   const hour = Number(time.slice(0, 2));
   const name = hour < 11 ? 'vormittag' : hour < 14 ? 'mittag' : hour < 17 ? 'nachmittag' : 'abend';
   return matchMealSlot(slots, name) ?? slots[slots.length - 1];
+}
+
+/**
+ * Entscheidung 14: the Uhrzeit of a new entry is the start of the training in the household's time
+ * zone, down to five minutes (entries take only five-minute steps); none without a start.
+ */
+export function startTimeOfDay(startedAt: string | null, timeZone: string): TimeOfDay | undefined {
+  if (startedAt === null) return undefined;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(startedAt));
+  const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0');
+  return `${hour}:${String(minute - (minute % 5)).padStart(2, '0')}`;
 }
