@@ -22,6 +22,7 @@ import {
   WORKOUT_NOTE_MAX,
   workoutTitle,
   type ISODate,
+  type WorkoutLinkFields,
 } from '@housekeeping/core';
 import {
   Button,
@@ -45,6 +46,9 @@ import { sportIcon } from './sport-labels';
 export interface WorkoutSheetRequest {
   workoutId?: string;
   sportKey?: string;
+  /** Spec 0136, AC-023: a new training at a Termin: its day, and its link while that day stays. */
+  date?: ISODate;
+  link?: WorkoutLinkFields;
 }
 
 const WorkoutSheetContext = createContext<{ open: (request: WorkoutSheetRequest) => void }>({
@@ -115,7 +119,7 @@ function WorkoutSheet(props: {
     existing?.sportKey ?? props.request.sportKey,
   );
   const [name, setName] = useState(existing?.name ?? '');
-  const [date, setDate] = useState<ISODate>(existing?.date ?? today);
+  const [date, setDate] = useState<ISODate>(existing?.date ?? props.request.date ?? today);
   const [minutes, setMinutes] = useState(
     existing?.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
@@ -145,6 +149,9 @@ function WorkoutSheet(props: {
         date,
         durationS: running ? null : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
+        // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
+        link:
+          existing === undefined && date === props.request.date ? props.request.link : undefined,
       });
       props.onClose();
     } catch (caught) {

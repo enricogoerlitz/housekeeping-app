@@ -135,6 +135,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0133](0133-sport-koerperdaten/spec.md)                     | Sport: Körperdaten und Gewicht                                         | umgesetzt   |
 | [0134](0134-sport-geraet-foto/spec.md)                      | Sport: Gerät per Foto, KI-Gerätebild und Geräte-Galerie                | umgesetzt   |
 | [0135](0135-sport-mitschrift/spec.md)                       | Sport: Mitschrift mit Erkennung und KI                                 | umgesetzt   |
+| [0136](0136-sport-kalender/spec.md)                         | Sport: Kalender und Aktivitäten                                        | umgesetzt   |
 | [0137](0137-sport-heute-fortschritt/spec.md)                | Sport: Heute mit Duell und Fortschritt                                 | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

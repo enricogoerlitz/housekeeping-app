@@ -1,5 +1,13 @@
 import { startTraining, useRunningWorkout, useSportTypes, useWorkouts } from '@housekeeping/api';
-import { recentSportKeys, SPORT_TYPES, sportTypeOf, WORKOUT_NAME_MAX } from '@housekeeping/core';
+import {
+  recentSportKeys,
+  SPORT_TYPES,
+  sportTypeOf,
+  startSportKeys,
+  WORKOUT_NAME_MAX,
+  type ISODate,
+  type WorkoutLinkFields,
+} from '@housekeeping/core';
 import { Button, Chip, GroupLabel, Row, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
@@ -28,27 +36,50 @@ export function workoutHref(id: string): Href {
   return `/sport/trainings/${id}` as Href;
 }
 
-const StartContext = createContext<{ open: (sportKey?: string) => void }>({
+/** Spec 0136, REQ-008: after „Fertig“ the page asks „Im Kalender eintragen?“. */
+export function workoutAskHref(id: string): Href {
+  return `/sport/trainings/${id}?eintragen=1` as Href;
+}
+
+/**
+ * Spec 0136, REQ-007: „Mein Training starten“ at a Termin starts with its link, the Sportarten of
+ * its activity first, and says which Termin („Für „McFit · 18:00““).
+ */
+export interface StartAtEntry {
+  link: WorkoutLinkFields;
+  /** The Termin's day: „Nachträglich eintragen“ keeps the link only on it. */
+  date: ISODate;
+  sportKeys: readonly string[];
+  label: string;
+}
+
+type OpenStart = (sportKey?: string, atEntry?: StartAtEntry) => void;
+
+const StartContext = createContext<{ open: OpenStart }>({
   open: () => undefined,
 });
 
-export function useTrainingStart(): { open: (sportKey?: string) => void } {
+export function useTrainingStart(): { open: OpenStart } {
   return useContext(StartContext);
 }
 
 export function TrainingStartProvider(props: { children: ReactNode }) {
   const router = useRouter();
   const runningId = useRunningWorkout()?.id;
-  const [shown, setShown] = useState<{ sportKey?: string; opening: number }>();
+  const [shown, setShown] = useState<{
+    sportKey?: string;
+    atEntry?: StartAtEntry;
+    opening: number;
+  }>();
   const [visible, setVisible] = useState(false);
   const value = useMemo(
     () => ({
-      open: (sportKey?: string) => {
+      open: (sportKey?: string, atEntry?: StartAtEntry) => {
         if (runningId) {
           router.push(trainingHref(runningId));
           return;
         }
-        setShown((before) => ({ sportKey, opening: (before?.opening ?? 0) + 1 }));
+        setShown((before) => ({ sportKey, atEntry, opening: (before?.opening ?? 0) + 1 }));
         setVisible(true);
       },
     }),
@@ -62,6 +93,7 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
           key={shown.opening}
           visible={visible}
           sportKey={shown.sportKey}
+          atEntry={shown.atEntry}
           onClose={() => setVisible(false)}
           onStarted={(id) => {
             setVisible(false);
@@ -76,6 +108,7 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
 function StartSheet(props: {
   visible: boolean;
   sportKey?: string;
+  atEntry?: StartAtEntry;
   onClose: () => void;
   onStarted: (id: string) => void;
 }) {
@@ -85,12 +118,20 @@ function StartSheet(props: {
   const [sportKey, setSportKey] = useState(props.sportKey);
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
-  const sportKeys = useMemo(() => recentSportKeys(workouts, SPORT_TYPES.length), [workouts]);
+  const { atEntry } = props;
+  const sportKeys = useMemo(() => {
+    const recent = recentSportKeys(workouts, SPORT_TYPES.length);
+    return atEntry ? startSportKeys(atEntry.sportKeys, recent) : recent;
+  }, [workouts, atEntry]);
 
   const start = () => {
     if (!sportKey) return;
     try {
-      const started = startTraining({ sportKey, name: name.trim() === '' ? null : name.trim() });
+      const started = startTraining({
+        sportKey,
+        name: name.trim() === '' ? null : name.trim(),
+        link: atEntry?.link,
+      });
       props.onStarted(started.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Das Training ließ sich nicht starten.');
@@ -116,6 +157,11 @@ function StartSheet(props: {
       }}
     >
       <Stack gap={20}>
+        {atEntry ? (
+          <Text color="muted" testID="training-start-for">
+            {atEntry.label}
+          </Text>
+        ) : null}
         <Stack gap={8}>
           <GroupLabel>Sportart</GroupLabel>
           <Row wrap gap={8}>
@@ -154,7 +200,7 @@ function StartSheet(props: {
             variant="secondary"
             onPress={() => {
               props.onClose();
-              workoutSheet.open({ sportKey });
+              workoutSheet.open({ sportKey, date: atEntry?.date, link: atEntry?.link });
             }}
             testID="training-start-later"
           />

@@ -28,6 +28,9 @@ function workout(patch: Partial<Workout>): Workout {
     capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:00:00.000Z',
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     ...patch,
   };
 }

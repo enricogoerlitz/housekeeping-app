@@ -66,6 +66,7 @@ import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addr
 import { useHideAssistantButton } from '@/lib/assistant';
 import { PagePreview, useCalendarTabToday, usePageParams } from '@/lib/url-state';
 
+import { useSportCalendar } from './calendar-mode';
 import { EntryLine } from './calendar-parts';
 import { useCalendarData } from './calendar-data';
 import {
@@ -128,6 +129,8 @@ function FocusedHooks(props: { hideAssistant: boolean; toToday: () => void; focu
  * invalid day or view gives the week of today (AC-039).
  */
 export function CalendarScreen() {
+  // Spec 0136: Sport's calendar is this page, reading only, with its own window of an entry.
+  const sport = useSportCalendar();
   const data = useCalendarData();
   const tripWindow = useTripWindow('kalender');
   const finePointer = useFinePointer();
@@ -384,7 +387,9 @@ export function CalendarScreen() {
   );
 
   // No ⋯ (spec 0054, REQ-004): trips are drawn over the days or entered on "Reisen".
-  const actions = (
+  const actions = sport ? (
+    sport.actions
+  ) : (
     <>
       <IconButton
         icon="shopping-basket"
@@ -623,7 +628,7 @@ export function CalendarScreen() {
         onOpenStripe={openStripe}
         gridSwipe={shown ? periodSwipe : undefined}
         // Also in the neighbouring year beside a swipe, which shows as it will (spec 0115, REQ-003).
-        belowGrid={shown ? laterStrip : laterStripOnly}
+        belowGrid={sport ? null : shown ? laterStrip : laterStripOnly}
         height={gridHeight}
         fillsWindow={bp === 'desktop'}
         scrollMonth={shown ? day : from}
@@ -683,7 +688,7 @@ export function CalendarScreen() {
           testID="calendar-screen"
           // A desktop calendar that fills the window ends at the page's edge (REQ-001).
           // With picks the "Auswahl" floats there (spec 0076, REQ-012).
-          clearFab={bp !== 'desktop' || picks.length > 0}
+          clearFab={bp !== 'desktop' || (picks.length > 0 && !sport)}
           header={<ScreenHeader title="Kalender" titleOneLine right={actions} />}
           // Spec 0063, REQ-008: "Was kochen wir?" stays in sight under the week's navigation.
           // The line comes and goes with the week: the grid then begins elsewhere, which its own
@@ -691,13 +696,14 @@ export function CalendarScreen() {
           tabs={
             <View onLayout={onFillLayout}>
               {tabs}
+              {sport?.controls}
               {/* Spec 0089, REQ-005: the line of the week a swipe goes to, from the moment the
                   finger lets go; it glides open or shut instead of pushing the grid after it. */}
               <GlideHeight testID="week-menu-line">
                 <Arriving arrival={arrival} shown={`${view}|${start}`}>
                   {(key) => {
                     const [lineView, lineStart] = key.split('|') as [CalendarView, ISODate];
-                    return lineView === 'week' ? (
+                    return lineView === 'week' && !sport ? (
                       <WeekMenuLine
                         weekStart={lineStart}
                         planned={menuPlanned?.weekStart === lineStart ? menuPlanned.ids : []}
@@ -747,8 +753,8 @@ export function CalendarScreen() {
               {grid(start, true)}
             </PeriodSwipe>
           )}
-          {view === 'month' ? laterStrip : null}
-          {view === 'week' ? (
+          {view === 'month' && !sport ? laterStrip : null}
+          {view === 'week' && !sport ? (
             <ParkedTarget>
               <View onLayout={(event) => measureBelow(event.nativeEvent.layout.height)}>
                 <Section
@@ -818,7 +824,21 @@ export function CalendarScreen() {
                 {/* A window stays in the address while a page opened from it is on top (AC-016); it
               stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
               REQ-002). */}
-                {openEntry ? (
+                {sport && openEntry
+                  ? sport.entrySheet(
+                      { entryId: openEntry.id },
+                      () => setOpenEntry(undefined),
+                      !focused,
+                    )
+                  : null}
+                {sport && params.serie && params.termin
+                  ? sport.entrySheet(
+                      { seriesId: params.serie, on: params.termin },
+                      closeOccurrence,
+                      !focused,
+                    )
+                  : null}
+                {openEntry && !sport ? (
                   <EntrySheet
                     key={openEntry.id}
                     entryId={openEntry.id}
@@ -828,7 +848,7 @@ export function CalendarScreen() {
                     suspended={!focused}
                   />
                 ) : null}
-                {params.serie && params.termin ? (
+                {params.serie && params.termin && !sport ? (
                   <SeriesOccurrenceSheet
                     key={`${params.serie}:${params.termin}`}
                     seriesId={params.serie}
@@ -837,7 +857,7 @@ export function CalendarScreen() {
                     suspended={!focused}
                   />
                 ) : null}
-                {openChore ? (
+                {openChore && !sport ? (
                   <ChoreSheet
                     key={openChore.id}
                     chore={openChore}
@@ -847,10 +867,10 @@ export function CalendarScreen() {
                     suspended={!focused}
                   />
                 ) : null}
-                {pantryCheck && focused ? (
+                {pantryCheck && focused && !sport ? (
                   <PantryCheckSheet weekDates={shownWeek} onClose={closeWindow} />
                 ) : null}
-                {newTripWindow && focused ? (
+                {newTripWindow && focused && !sport ? (
                   <TripSheet
                     initialRange={params.tag ? { from: params.tag, to: params.tag } : undefined}
                     onClose={closeWindow}
@@ -868,11 +888,11 @@ export function CalendarScreen() {
               onClose={() => setTrip(null)}
             />
           ) : null}
-          <TripWindowHost page="kalender" />
+          {sport ? null : <TripWindowHost page="kalender" />}
         </Screen>
       </CalendarDragProvider>
       {/* Spec 0076, REQ-012; the day window from below would stand behind it. */}
-      {dayWindowBelow ? null : <SelectionFab page="kalender" />}
+      {dayWindowBelow || sport ? null : <SelectionFab page="kalender" />}
       <TripRangeBanner
         label={trip?.phase === 'drawing' && range ? rangeLabel(range.from, range.to) : null}
       />

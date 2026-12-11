@@ -762,6 +762,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
     capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:30:00.000Z',
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     ...change,
   });
   const save = (id: string, change: Partial<Workout> = {}, restore?: boolean): WorkoutEntry => ({
@@ -801,6 +804,15 @@ describe('trainings in the offline queue (spec 0111)', () => {
   it('AC-025: both entry kinds are read back from the stored queue', () => {
     const stored = [save(W1), save(W2, {}, true), remove(W1), rejected(save(W3))];
     expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
+  });
+
+  it('spec 0136, AC-002: a training saved at a Termin shows at once with its link', () => {
+    const at = save(W1, { seriesId: W3, occurrenceDate: '2026-12-08' });
+    expect(queueEffect(at, server(), H1).workouts?.[W1]).toMatchObject({
+      plan_entry_id: null,
+      series_id: W3,
+      occurrence_date: '2026-12-08',
+    });
   });
 
   it('AC-034: a stored entry with an invalid document or a mismatched household is dropped', () => {
@@ -892,6 +904,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
       duration_s: 3720,
       note: 'Schulter ok',
       edited_at: '2026-12-09T18:30:00.000Z',
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
     });
     expect(tables.workouts?.[W2]).toEqual({
       id: W2,
@@ -907,6 +922,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
       status: 'done',
       started_at: null,
       capture: null,
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
     });
     // AC-026: a refused save stays visible.
     expect(applyQueue({}, [rejected(save(W2))], H1).workouts?.[W2]).toBeDefined();

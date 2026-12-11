@@ -12,6 +12,7 @@ import {
   forgottenSuggestion,
   forgottenText,
   formatDuration,
+  hasLink,
   restFor,
   timerClock,
   timerState,
@@ -47,7 +48,7 @@ import { usePageParams } from '@/lib/url-state';
 import { CaptureSection } from './capture-section';
 import { useTrainingChange } from './training-change';
 import { TrainingFinish } from './training-finish';
-import { useTrainingStart, workoutHref } from './training-start';
+import { useTrainingStart, workoutAskHref, workoutHref } from './training-start';
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { WorkoutExercises } from './workout-exercises';
@@ -199,7 +200,10 @@ function LiveTraining(props: {
           minutes={finish.minutes}
           onBack={() => setFinish(undefined)}
           onChange={change}
-          onSaved={() => router.replace(workoutHref(workout.id))}
+          // Spec 0136, REQ-008: without a Termin the page asks to enter it in the calendar.
+          onSaved={() =>
+            router.replace(hasLink(workout) ? workoutHref(workout.id) : workoutAskHref(workout.id))
+          }
         />
       </ScrollView>
     );

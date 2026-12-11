@@ -2,7 +2,14 @@
 // alike, as the whole document with an id from the device. The queue shows it at once ("Wird
 // gesendet"), merges changes per training and keeps a refused one as "Nicht gespeichert" until it
 // is changed again or discarded.
-import { isSportKey, sortWorkouts, WorkoutSchema, type Workout } from '@housekeeping/core';
+import {
+  isSportKey,
+  NO_LINK,
+  sortWorkouts,
+  WorkoutSchema,
+  type Workout,
+  type WorkoutLinkFields,
+} from '@housekeeping/core';
 import { useMemo } from 'react';
 
 import {
@@ -28,6 +35,11 @@ export interface WorkoutInput {
   /** null only for a running training (spec 0132, REQ-012: „Bearbeiten“ without a duration). */
   durationS: number | null;
   note: string | null;
+  /**
+   * Spec 0136, REQ-007: the calendar entry it belongs to („Training eintragen“ at a Termin);
+   * absent keeps the training's link.
+   */
+  link?: WorkoutLinkFields;
 }
 
 export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
@@ -82,6 +94,14 @@ export function saveWorkout(input: WorkoutInput): Workout {
     editedAt: nowISO(),
     // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
     updatedBy: existing?.updatedBy ?? null,
+    ...(input.link ??
+      (existing
+        ? {
+            planEntryId: existing.planEntryId,
+            seriesId: existing.seriesId,
+            occurrenceDate: existing.occurrenceDate,
+          }
+        : NO_LINK)),
   });
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;

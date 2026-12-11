@@ -73,6 +73,9 @@ const finished = (n: number, values: Partial<Workout>): Workout => ({
   capture: null,
   exercises: [],
   editedAt: '2026-12-07T19:00:00.000Z',
+  planEntryId: null,
+  seriesId: null,
+  occurrenceDate: null,
   ...values,
 });
 

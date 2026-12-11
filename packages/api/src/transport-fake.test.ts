@@ -2756,6 +2756,9 @@ describe('save_workout and delete_workout (spec 0111)', () => {
     capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:00:00.000Z',
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
     ...change,
   });
   let sport: FakeServer;

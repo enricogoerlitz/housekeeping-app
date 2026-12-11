@@ -1932,13 +1932,16 @@ Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon ein Tab (Spec 
 
 ### Personen-Filter (Sport)
 
-„Alle · Nur ich · Nadja“ oben auf „Heute“ und „Fortschritt“ in Sport: wessen Zahlen dort stehen.
-Startet auf „Alle“ und bleibt je angemeldeter Person auf dem Gerät gemerkt; mit nur einer Person
-im Haushalt gibt es ihn nicht (Spec 0137).
+„Alle · Nur ich · Nadja“ oben auf den Sport-Seiten (Heute, Trainings, Fortschritt, Kalender,
+Aktivität): wessen Trainings und Zahlen dort stehen. Startet auf „Alle“ und bleibt je angemeldeter
+Person auf dem Gerät gemerkt; mit nur einer Person im Haushalt gibt es ihn nicht (Spec 0137). Im
+Kalender zeigt eine gewählte Person die Einträge, bei denen sie dabei ist oder an denen ein Training
+von ihr hängt (Spec 0136).
 
 - **Im Code:** `useSportPeople`, `SportPersonFilterControl`, `sportPersonFilter`, `peopleShown`,
-  lokale Einstellung `sportPersonFilters`
-- **Nicht verwenden:** Personenauswahl, Benutzerfilter
+  `filterWorkoutsByPerson`, `entryShownFor`, `useShownWorkouts`, lokale Einstellung
+  `sportPersonFilters`
+- **Nicht verwenden:** Personenauswahl, Benutzerfilter, Mein-Modus
 
 ### Zirkel-Timer
 
@@ -1976,3 +1979,26 @@ gespeichert“ mit „Verwerfen“ stehen.
   `saveWorkout` und `deleteWorkout`; Senden in `packages/api/src/engine-offline-queue.ts`; auf dem
   Gerät unter dem Schlüssel `queue`
 - **Nicht verwenden:** Outbox, Sync-Queue
+
+### Sport-Kalender
+
+Der Kalender in Sport (`/sport/kalender`): dieselbe Seite wie der [Kalender](#kalender) in Zuhause,
+nur lesend, mit dem Schalter „Nur Sport“ (Einträge und Termine von Aktivitäten mit
+[Sportart](#sportart)). Ein Eintrag öffnet in Sport ein eigenes Blatt; geändert wird in Zuhause
+(„In Zuhause bearbeiten ↗“, Spec 0136).
+
+- **Im Code:** `SportCalendarScreen`, `SportCalendarProvider`/`useSportCalendar` (`calendar-mode.tsx`),
+  `SportEntrySheet`; Abschnitt `sportkalender`; Adresse `alle=1` schaltet „Nur Sport“ aus
+- **Nicht verwenden:** Trainingskalender, Sportplan
+
+### Training am Termin
+
+Ein Training, das auf einen Kalendereintrag oder einen Termin einer Serie verweist („Mein Training
+starten“ am Termin, „Im Kalender eintragen?“ nach „Fertig“). An einem Termin hängen beliebig viele
+Trainings, jedes gehört einer Person. Löschen von Eintrag, Serie oder Aktivität lässt das Training
+stehen und leert nur den Verweis (Spec 0136).
+
+- **Im Code:** `workouts.plan_entry_id` bzw. `series_id` + `occurrence_date`;
+  `Workout.planEntryId`/`seriesId`/`occurrenceDate`, `WorkoutLinkFields`, `entryLinkFields`,
+  `workoutsAtEntry`, `linkedEntry`, `linkTraining`, `planTrainingEntry`
+- **Nicht verwenden:** Kalender-Training, verknüpftes Workout

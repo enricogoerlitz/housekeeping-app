@@ -5,14 +5,23 @@
 import {
   isSportKey,
   runningWorkoutOf,
+  slotForStartTime,
+  startTimeOfDay,
   startWorkout,
+  workoutsAtActivity,
+  workoutsAtEntry,
   WorkoutSchema,
+  type Id,
+  type MealPlanEntry,
   type Workout,
+  type WorkoutLinkFields,
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { addPlanEntry } from './commands-plan';
 import type { WorkoutListItem } from './commands-workouts';
 import {
+  commitWatched,
   getData,
   getState,
   newId,
@@ -26,7 +35,12 @@ import {
  * REQ-001: starts a training of mine, running from now, and returns it; with a running training of
  * mine already (AC-002) that one, and nothing is added. Works offline.
  */
-export function startTraining(input: { sportKey: string; name: string | null }): Workout {
+export function startTraining(input: {
+  sportKey: string;
+  name: string | null;
+  /** Spec 0136, REQ-007: the calendar entry it starts at. */
+  link?: WorkoutLinkFields;
+}): Workout {
   const state = getState();
   const data = getData();
   const running = runningWorkoutOf(data.workouts, state.currentMemberId);
@@ -41,6 +55,7 @@ export function startTraining(input: { sportKey: string; name: string | null }):
       name: input.name,
       date: state.today,
       now: nowISO(),
+      link: input.link,
     }),
     // As the device shows it until the server's answer sets it (Entscheidung 19).
     updatedBy: null,
@@ -89,4 +104,85 @@ export function useRunningWorkout(): WorkoutListItem | undefined {
     const running = runningWorkoutOf(workouts, me);
     return running ? { ...running, sync: marks[running.id] ?? 'saved' } : undefined;
   }, [workouts, marks, me]);
+}
+
+/**
+ * Spec 0136, REQ-008: hangs the training at an entry or Termin (or takes it off with all null).
+ * A change of the document like any other: offline too, through the queue.
+ */
+export function linkTraining(id: string, link: WorkoutLinkFields): Workout | undefined {
+  return changeTraining(id, (workout) =>
+    workout.planEntryId === link.planEntryId &&
+    workout.seriesId === link.seriesId &&
+    workout.occurrenceDate === link.occurrenceDate
+      ? workout
+      : { ...workout, ...link },
+  );
+}
+
+/**
+ * Spec 0136, REQ-008 „Neu eintragen“: a new entry of the activity on the training's day, with the
+ * Tageszeit and Uhrzeit of its start and its person as „dabei“ (Entscheidung 14), then the
+ * training hangs at it. Online only (an entry is an online write); the training is linked only
+ * once the server has the entry, so save_workout finds it (Entscheidung 13). Resolves with the
+ * entry's id.
+ */
+export async function planTrainingEntry(workoutId: string, activityId: Id): Promise<Id> {
+  const data = getData();
+  const workout = data.workouts.find((candidate) => candidate.id === workoutId);
+  if (!workout) throw new Error('Dieses Training gibt es nicht mehr.');
+  if (workout.memberId === null) {
+    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
+  }
+  const startsAt = startTimeOfDay(workout.startedAt, data.household.timeZone);
+  const slot = slotForStartTime(data.household.mealSlots, startsAt ?? '18:00');
+  if (!slot) throw new Error('Der Haushalt hat keine Tageszeit.');
+  const entryId = await commitWatched(() =>
+    addPlanEntry({
+      date: workout.date,
+      slotId: slot.id,
+      kind: 'activity',
+      activityId,
+      ...(startsAt === undefined ? {} : { startsAt }),
+      eaterIds: [workout.memberId ?? ''],
+    }),
+  );
+  linkTraining(workoutId, { planEntryId: entryId, seriesId: null, occurrenceDate: null });
+  return entryId;
+}
+
+/** Spec 0136, REQ-001: every training at an entry or Termin, with its queue mark, newest first. */
+export function useWorkoutsAtEntry(entry: MealPlanEntry | undefined): WorkoutListItem[] {
+  const workouts = useDataSelector((data) => data.workouts);
+  const marks = useDataSelector((data) => data.workoutSync);
+  const series = useDataSelector((data) => data.activitySeries);
+  const exceptions = useDataSelector((data) => data.activitySeriesExceptions);
+  return useMemo(
+    () =>
+      entry
+        ? workoutsAtEntry(entry, workouts, { series, exceptions }).map((workout) => ({
+            ...workout,
+            sync: marks[workout.id] ?? 'saved',
+          }))
+        : [],
+    [entry, workouts, marks, series, exceptions],
+  );
+}
+
+/** Spec 0136, REQ-009: the trainings at entries and Termine of an activity, newest first. */
+export function useWorkoutsAtActivity(activityId: Id | undefined): WorkoutListItem[] {
+  const workouts = useDataSelector((data) => data.workouts);
+  const marks = useDataSelector((data) => data.workoutSync);
+  const entries = useDataSelector((data) => data.planEntries);
+  const series = useDataSelector((data) => data.activitySeries);
+  return useMemo(
+    () =>
+      activityId
+        ? workoutsAtActivity(activityId, workouts, { entries, series }).map((workout) => ({
+            ...workout,
+            sync: marks[workout.id] ?? 'saved',
+          }))
+        : [],
+    [activityId, workouts, marks, entries, series],
+  );
 }

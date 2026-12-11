@@ -8,9 +8,9 @@ import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 import { TimerBar } from './timer-bar';
 import { TrainingBar } from './training-bar';
 
-// Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · ⊕ ·
-// Trainings“, ⊕ opens „Training starten“ (spec 0132, REQ-001), the avatar sits in the header. Tablets and desktops:
-// the sidebar „Kuschel-Nest · Sport“ with „Heute“ and „Trainings“, the group „Verwalten“ with
+// Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · Trainings ·
+// ⊕ · Fortschritt · Kalender“ (specs 0137, 0136), ⊕ opens „Training starten“ (spec 0132, REQ-001), the avatar sits in the header. Tablets and desktops:
+// the sidebar „Kuschel-Nest · Sport“ with „Heute“, „Trainings“ and „Kalender“, the group „Verwalten“ with
 // „Übungen“ and „Geräte“ (spec 0130, REQ-009), and the person with „Einstellungen“ at the bottom
 // (design desk-heute.png); „Training starten“ is the button top right of the page, not a second
 // one in the sidebar. Nothing of Zuhause. On phones „Übungen“ and „Geräte“ sit in the settings.
@@ -25,17 +25,20 @@ export const SPORT_ADD_KEY = 'starten';
 /** The tab of „Fortschritt“; wider screens show it under „Auswertung“ instead. */
 const SPORT_PROGRESS_KEY = 'fortschritt';
 
+// Spec 0136, REQ-004, Entscheidung 19: „Kalender“ is the fifth tab, so ⊕ stands in the middle.
 export const SPORT_NAV: NavItem[] = [
   { key: 'index', label: 'Heute', icon: 'house' },
   { key: 'trainings', label: 'Trainings', icon: 'list-checks' },
   { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'play', action: true },
   { key: SPORT_PROGRESS_KEY, label: 'Fortschritt', icon: 'chart-line' },
+  { key: 'kalender', label: 'Kalender', icon: 'calendar-days' },
 ];
 
 export const SPORT_SECTION_OF_KEY: Record<string, Origin> = {
   index: 'sport',
   trainings: 'trainings',
   [SPORT_PROGRESS_KEY]: 'fortschritt',
+  kalender: 'sportkalender',
 };
 
 /** The catalogue pages under „Verwalten“ (spec 0130, REQ-009). */
@@ -53,6 +56,7 @@ export const SPORT_SCREENS = [
   { name: 'index', title: 'Heute' },
   { name: 'trainings', title: 'Trainings' },
   { name: SPORT_PROGRESS_KEY, title: 'Fortschritt' },
+  { name: 'kalender', title: 'Kalender' },
   // Not in the bar: the catalogue, the personal settings behind the avatar, and unknown
   // addresses below /sport.
   { name: 'uebungen', title: 'Übungen' },

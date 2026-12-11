@@ -32,6 +32,7 @@ import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { CaptureSection } from './capture-section';
 import { useMemberNames } from './sport-labels';
+import { WorkoutCalendar } from './workout-calendar';
 import { useTrainingChange } from './training-change';
 import { trainingHref } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
@@ -174,6 +175,8 @@ export function WorkoutScreen() {
             {FORMER_MEMBER} – das Training lässt sich nur noch löschen.
           </Text>
         ) : null}
+        {/* Spec 0136, REQ-008: the Termin it hangs at, or „Im Kalender eintragen“. */}
+        <WorkoutCalendar workout={workout} readOnly={readOnly} />
         {editor ? (
           <Text variant="small" color="muted" testID="workout-page-editor">
             {`Zuletzt geändert von ${editor}`}

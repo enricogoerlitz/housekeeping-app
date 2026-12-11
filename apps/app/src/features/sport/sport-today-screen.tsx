@@ -27,7 +27,12 @@ import { View } from 'react-native';
 import { DuelCard, RecentBestsCard } from './duel-card';
 
 import { sportIcon, useMemberNames } from './sport-labels';
-import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
+import {
+  PersonEmpty,
+  SportPersonFilterControl,
+  useShownWorkouts,
+  useSportPeople,
+} from './sport-person-filter';
 import { TimerSection } from './timer-section';
 import { clockTime } from './training-screen';
 import { WorkoutRow } from './workout-row';
@@ -47,7 +52,8 @@ const TODAY_WEEKS = 8;
  * ⊕ in the tab bar. Wider screens: „Training starten“ top right (spec 0132, REQ-001), and the
  * suggestion for a forgotten training (REQ-011). Spec 0137: the Duell der Woche and „Neue
  * Bestwerte“ on top, the person filter, and on wider screens the training time of 8 weeks beside
- * „Zuletzt“ (REQ-005; designs desk-heute.png, phone-heute.png).
+ * „Zuletzt“ (REQ-005; designs desk-heute.png, phone-heute.png). Spec 0136, REQ-010: „Zuletzt“
+ * follows the person filter too.
  */
 export function SportTodayScreen() {
   const { isPhone } = useBreakpoint();
@@ -58,7 +64,7 @@ export function SportTodayScreen() {
   const sportTypes = useSportTypes();
   const people = useSportPeople();
   const quickStarts = recentSportKeys(workouts);
-  const recent = workouts.slice(0, RECENT_COUNT);
+  const recent = useShownWorkouts(workouts, people).slice(0, RECENT_COUNT);
   const duel = <DuelCard workouts={workouts} shown={people.shown} me={people.me} names={names} />;
   const bests = (
     <RecentBestsCard
@@ -85,7 +91,9 @@ export function SportTodayScreen() {
     </Row>
   );
   const recentPart =
-    recent.length === 0 ? (
+    recent.length === 0 && people.filter !== 'all' && workouts.length > 0 ? (
+      <PersonEmpty people={people} testID="sport-today-mine-empty" />
+    ) : recent.length === 0 ? (
       <EmptyState
         icon="dumbbell"
         title="Noch keine Trainings"

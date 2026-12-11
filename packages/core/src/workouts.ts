@@ -22,6 +22,9 @@ export const WORKOUT_EXERCISE_NAME_MAX = 60;
 export const WORKOUT_REST_MAX_S = 3600;
 /** Stored pictures of the Mitschrift per training (spec 0135, REQ-006). */
 export const WORKOUT_CAPTURE_PHOTOS_MAX = 10;
+/** The day of a Termin a training links to, as the database allows it (spec 0136, REQ-003). */
+export const OCCURRENCE_DATE_MIN = '2020-01-01';
+export const OCCURRENCE_DATE_MAX = '2100-12-31';
 /** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
 export const WORKOUT_STATUSES = ['running', 'done'] as const;
 export type WorkoutStatus = (typeof WORKOUT_STATUSES)[number];
@@ -156,12 +159,30 @@ export const WorkoutSchema = z
      * (`<household>/workouts/<id>/<uuid>.jpg`, spec 0135, REQ-006). Absent = none.
      */
     capturePhotos: z.array(z.string()).max(WORKOUT_CAPTURE_PHOTOS_MAX).optional(),
+    /**
+     * Spec 0136, REQ-001: the calendar entry it was trained at: a single entry, or a Termin of a
+     * series by the series and the day its rule gives it. At most one of the two; null once the
+     * entry or series is deleted (REQ-002).
+     */
+    planEntryId: z.uuid().nullable().default(null),
+    seriesId: z.uuid().nullable().default(null),
+    occurrenceDate: z.iso
+      .date()
+      .refine((day) => day >= OCCURRENCE_DATE_MIN && day <= OCCURRENCE_DATE_MAX)
+      .nullable()
+      .default(null),
   })
   .refine(
     (workout) =>
       (workout.capturePhotos ?? []).every((path) => isCapturePhotoPath(path, workout)) &&
       new Set(workout.capturePhotos ?? []).size === (workout.capturePhotos ?? []).length,
     { message: 'capture_photos', path: ['capturePhotos'] },
+  )
+  .refine(
+    (workout) =>
+      (workout.seriesId === null) === (workout.occurrenceDate === null) &&
+      !(workout.planEntryId !== null && workout.seriesId !== null),
+    { message: 'link', path: ['planEntryId'] },
   )
   .refine(
     (workout) =>
