@@ -8,6 +8,8 @@ import {
   addTargetSet,
   adjustSuggestion,
   canAdjust,
+  entryPrimaryAction,
+  preferredPlanEntry,
   defaultProgressionStep,
   defaultStepLabel,
   exerciseOutcome,
@@ -716,6 +718,30 @@ describe('Als Nächstes (REQ-010)', () => {
   it('AC-036: planned trainings do not count in the week of the Duell', () => {
     const plan = planned({ date: '2026-12-15' });
     expect(weekNumbers([plan], ENRICO, '2026-12-14').trainings).toBe(0);
+  });
+});
+
+describe('the Termin of the next training and my training at a Termin (spec 0140)', () => {
+  const gym = { id: 'gym', series: undefined };
+  const mcfit = { id: 'mcfit', series: { seriesId: SERIES, on: '2026-12-18' } };
+
+  it('AC-028: the Termin of the same series is preselected', () => {
+    expect(preferredPlanEntry([gym, mcfit], SERIES)).toBe(mcfit);
+  });
+
+  it('AC-031: without a series the first sport Termin of the day; none without one', () => {
+    expect(preferredPlanEntry([gym, mcfit], null)).toBe(gym);
+    expect(preferredPlanEntry([], SERIES)).toBeUndefined();
+  });
+
+  it('AC-035: my planned training at today’s Termin is what „Mein Training starten“ starts', () => {
+    expect(entryPrimaryAction('start', { status: 'planned' })).toBe('startPlanned');
+    expect(entryPrimaryAction('start', { status: 'running' })).toBe('open');
+    expect(entryPrimaryAction('start', undefined)).toBe('start');
+    // A plan of mine at a Termin ahead opens („Mein Training öffnen“).
+    expect(entryPrimaryAction('plan', { status: 'planned' })).toBe('open');
+    expect(entryPrimaryAction('plan', undefined)).toBe('plan');
+    expect(entryPrimaryAction('none', { status: 'planned' })).toBe('none');
   });
 });
 

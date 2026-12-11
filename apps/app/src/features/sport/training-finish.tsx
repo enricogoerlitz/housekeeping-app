@@ -33,6 +33,7 @@ import {
   NO_LINK,
   PLAN_DAYS_AHEAD,
   planComparison,
+  preferredPlanEntry,
   progressionSettings,
   reasonLabel,
   setsSummary,
@@ -415,10 +416,7 @@ function usePlanChoice(workout: Workout): PlanChoiceState {
   );
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const candidates = linkCandidates({ date }, useDayEntries(date), activitiesById);
-  const preferred =
-    candidates.find(
-      (entry) => workout.seriesId !== null && entry.series?.seriesId === workout.seriesId,
-    ) ?? candidates[0];
+  const preferred = preferredPlanEntry(candidates, workout.seriesId);
   const chosen =
     picked !== undefined && (picked === NO_ENTRY || candidates.some((entry) => entry.id === picked))
       ? picked

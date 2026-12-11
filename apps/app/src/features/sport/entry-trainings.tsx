@@ -10,6 +10,7 @@ import {
 } from '@housekeeping/api';
 import {
   entryLinkFields,
+  entryPrimaryAction,
   entryTrainingAction,
   isSportEntry,
   sportTypeOf,
@@ -59,11 +60,10 @@ export function useEntryTraining(
   const sportKeys = (entry.activityId && activitiesById[entry.activityId]?.sportKeys) || [];
   const mine = trainings.find((workout) => workout.memberId === me);
   const step = entryTrainingAction(entry.date, today);
-  // Spec 0140, AC-035: my plan at today's Termin is what „Mein Training starten“ starts.
-  const myPlan = step === 'start' && mine?.status === 'planned';
   return {
     trainings,
-    action: step === 'none' ? 'none' : myPlan ? 'startPlanned' : mine ? 'open' : step,
+    // Spec 0140, AC-035: my plan at today's Termin is what „Mein Training starten“ starts.
+    action: entryPrimaryAction(step, mine),
     another: mine && !(step === 'start' && running) ? step : 'none',
     mine,
     atEntry: {

@@ -296,7 +296,8 @@ function StartSheet(props: {
             variant="secondary"
             onPress={() => {
               props.onClose();
-              workoutSheet.open({ sportKey, plan: true });
+              // At today's Termin the plan keeps its day and link (REQ-002).
+              workoutSheet.open({ sportKey, plan: true, date: atEntry?.date, link: atEntry?.link });
             }}
             testID="training-start-plan"
           />

@@ -642,6 +642,33 @@ export function planNextWorkout(input: {
   };
 }
 
+/**
+ * AC-028, AC-031 (Entscheidung 10): on the chosen day the Termin of the same series, else the first
+ * sport Termin of the day.
+ */
+export function preferredPlanEntry<T extends Pick<MealPlanEntry, 'series'>>(
+  candidates: readonly T[],
+  seriesId: Id | null,
+): T | undefined {
+  return (
+    candidates.find((entry) => seriesId !== null && entry.series?.seriesId === seriesId) ??
+    candidates[0]
+  );
+}
+
+/**
+ * AC-035 (Entscheidung 11): the primary at a Termin: my plan at today's Termin starts
+ * („Mein Training starten“), any other training of mine opens, else what the day offers.
+ */
+export function entryPrimaryAction(
+  step: 'start' | 'log' | 'plan' | 'none',
+  mine: Pick<Workout, 'status'> | undefined,
+): 'start' | 'startPlanned' | 'open' | 'log' | 'plan' | 'none' {
+  if (step === 'none') return 'none';
+  if (!mine) return step;
+  return step === 'start' && mine.status === 'planned' ? 'startPlanned' : 'open';
+}
+
 // --- Als Nächstes (REQ-010) ---------------------------------------------------------------------
 
 /** How many „Als Nächstes“ shows. */

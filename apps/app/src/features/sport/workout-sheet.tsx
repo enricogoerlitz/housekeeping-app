@@ -307,6 +307,8 @@ function WorkoutSheet(props: {
             today={today}
             past={!planned}
             days={planned ? 14 : 7}
+            // Entscheidung 14: a plan from today on; one already overdue keeps its day.
+            min={planned ? (existing && existing.date < today ? existing.date : today) : undefined}
             max={planned ? addDays(today, PLAN_DAYS_AHEAD) : today}
             value={date}
             onChange={(value) => setDate(value ?? today)}
