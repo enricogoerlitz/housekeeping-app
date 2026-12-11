@@ -92,6 +92,8 @@ export const ORIGINS = [
   'katalog',
   // Spec 0133, REQ-005: „Körper“ in Sport, under „Auswertung“ (no tab).
   'koerper',
+  // Spec 0137, REQ-011: „Fortschritt“ in Sport, a tab on phones, under „Auswertung“ on wider screens.
+  'fortschritt',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -741,6 +743,7 @@ export const SECTION_START: Record<Origin, string> = {
   trainings: '/sport/trainings',
   katalog: '/sport/uebungen',
   koerper: '/sport/koerper',
+  fortschritt: '/sport/fortschritt',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -765,6 +768,7 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/sport/uebungen/', 'katalog'],
   ['/sport/geraete/', 'katalog'],
   ['/sport/koerper/', 'koerper'],
+  ['/sport/fortschritt/', 'fortschritt'],
   ['/sport/', 'sport'],
 ];
 

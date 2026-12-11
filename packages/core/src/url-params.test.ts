@@ -465,6 +465,11 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/koerper')).toBe('koerper');
     expect(sectionOfPath('/sport/koerperbau')).toBe('sport');
   });
+  it('0137 AC-035, AC-036: „Fortschritt“ is the section "fortschritt"', () => {
+    expect(SECTION_START.fortschritt).toBe('/sport/fortschritt');
+    expect(sectionOfPath('/sport/fortschritt')).toBe('fortschritt');
+    expect(sectionOfPath('/sport/fortschrittlich')).toBe('sport');
+  });
   it('0110 AC-006: an address that only starts with "sport" is not the section "sport"', () => {
     expect(sectionOfPath('/sportverein')).not.toBe('sport');
     expect(sectionOfPath('/sport-x/einstellungen')).not.toBe('sport');

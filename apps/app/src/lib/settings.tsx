@@ -3,11 +3,13 @@ import {
   parseFoldedGroups,
   parseListSorts,
   parseListViews,
+  parseSportPersonFilters,
   parseTimerRun,
   parseTimerTemplates,
   type FoldedGroups,
   type ListSorts,
   type ListViews,
+  type SportPersonFilter,
   type TimerRun,
   type TimerTemplate,
 } from '@housekeeping/core';
@@ -52,6 +54,8 @@ export interface LocalSettings {
   timerRun?: TimerRun;
   /** „Ton trotz Stummschalter“ (spec 0131, REQ-009): the iPhone's audio session `playback`. */
   timerSoundWhenMuted: boolean;
+  /** Sport's person filter per signed-in member, „Alle“ unless chosen (spec 0137, REQ-006). */
+  sportPersonFilters: Record<string, SportPersonFilter>;
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -67,6 +71,7 @@ const defaults: LocalSettings = {
   foldedGroups: {},
   timerTemplates: parseTimerTemplates(undefined),
   timerSoundWhenMuted: false,
+  sportPersonFilters: {},
 };
 
 const withTimerRun = (run: TimerRun | undefined) => (run ? { timerRun: run } : {});
@@ -101,6 +106,7 @@ function parseSettings(raw: string | null): LocalSettings {
         : {}),
       timerTemplates: parseTimerTemplates(record.timerTemplates),
       timerSoundWhenMuted: record.timerSoundWhenMuted === true,
+      sportPersonFilters: parseSportPersonFilters(record.sportPersonFilters),
       ...withTimerRun(parseTimerRun(record.timerRun)),
     };
   } catch {

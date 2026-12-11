@@ -16,3 +16,8 @@ export function useMemberNames(): Record<string, string> {
     [members],
   );
 }
+
+/** „Enrico“ of „Enrico (Test)“, where a narrow column has room for one word (spec 0137). */
+export function firstName(name: string): string {
+  return name.split(' ')[0] ?? name;
+}

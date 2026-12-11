@@ -22,22 +22,32 @@ import {
 
 import { ProfileButton } from '@/features/shell/profile-button';
 import { useRouter } from 'expo-router';
+import { View } from 'react-native';
+
+import { DuelCard, RecentBestsCard } from './duel-card';
 
 import { sportIcon, useMemberNames } from './sport-labels';
+import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
 import { TimerSection } from './timer-section';
 import { clockTime } from './training-screen';
 import { WorkoutRow } from './workout-row';
 import { useTimerNow } from './timer-context';
+import { TrainingWeeksCard } from './training-weeks-card';
 import { finishHref, useTrainingStart } from './training-start';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
 const RECENT_COUNT = 5;
+/** „Trainingszeit · letzte 8 Wochen“ (spec 0137, REQ-005). */
+const TODAY_WEEKS = 8;
 
 /**
  * Sport's „Heute“ (spec 0110, REQ-006; spec 0111, REQ-002, REQ-004): the date under the title,
  * quick starts with the three sports used last, „Zuletzt“ with the household's five newest
- * trainings; spec 0131, REQ-011: „Timer“ below the quick starts. Phones: the avatar in the header, ⊕ in the tab bar. Wider screens: „Training
- * starten“ top right (spec 0132, REQ-001), and the suggestion for a forgotten training (REQ-011).
+ * trainings; spec 0131, REQ-011: „Timer“ below the quick starts. Phones: the avatar in the header,
+ * ⊕ in the tab bar. Wider screens: „Training starten“ top right (spec 0132, REQ-001), and the
+ * suggestion for a forgotten training (REQ-011). Spec 0137: the Duell der Woche and „Neue
+ * Bestwerte“ on top, the person filter, and on wider screens the training time of 8 weeks beside
+ * „Zuletzt“ (REQ-005; designs desk-heute.png, phone-heute.png).
  */
 export function SportTodayScreen() {
   const { isPhone } = useBreakpoint();
@@ -46,8 +56,59 @@ export function SportTodayScreen() {
   const names = useMemberNames();
   const start = useTrainingStart();
   const sportTypes = useSportTypes();
+  const people = useSportPeople();
   const quickStarts = recentSportKeys(workouts);
   const recent = workouts.slice(0, RECENT_COUNT);
+  const duel = <DuelCard workouts={workouts} shown={people.shown} me={people.me} names={names} />;
+  const bests = (
+    <RecentBestsCard
+      workouts={workouts}
+      shown={people.shown}
+      names={names}
+      quietWhenEmpty={isPhone}
+    />
+  );
+  const quick = (
+    <Row wrap gap={8}>
+      {quickStarts.map((key) => {
+        const sport = sportTypeOf(key, sportTypes);
+        return (
+          <Chip
+            key={key}
+            label={sport.name}
+            icon={sportIcon(sport.icon)}
+            onPress={() => start.open(key)}
+            testID={`sport-quick-${key}`}
+          />
+        );
+      })}
+    </Row>
+  );
+  const recentPart =
+    recent.length === 0 ? (
+      <EmptyState
+        icon="dumbbell"
+        title="Noch keine Trainings"
+        text="Starte ein Training oder trag eins nachträglich ein – das geht auch ohne Netz."
+        testID="sport-today-empty"
+      >
+        <Button
+          label="Training starten"
+          icon="play"
+          variant="secondary"
+          onPress={() => start.open()}
+          testID="sport-today-empty-add"
+        />
+      </EmptyState>
+    ) : (
+      <Section title="Zuletzt" testID="sport-recent">
+        <List>
+          {recent.map((workout) => (
+            <WorkoutRow key={workout.id} workout={workout} names={names} />
+          ))}
+        </List>
+      </Section>
+    );
   return (
     <Screen
       testID="sport-today"
@@ -55,16 +116,24 @@ export function SportTodayScreen() {
         <ScreenHeader
           title="Heute"
           subtitle={formatLongDate(today)}
+          above={
+            isPhone ? (
+              <SportPersonFilterControl people={people} testID="sport-person-filter" />
+            ) : undefined
+          }
           right={
             isPhone ? (
               <ProfileButton href="/sport/einstellungen" />
             ) : (
-              <Button
-                label="Training starten"
-                icon="play"
-                onPress={() => start.open()}
-                testID="sport-add"
-              />
+              <Row gap={16}>
+                <SportPersonFilterControl people={people} testID="sport-person-filter" />
+                <Button
+                  label="Training starten"
+                  icon="play"
+                  onPress={() => start.open()}
+                  testID="sport-add"
+                />
+              </Row>
             )
           }
           testID="sport-today-header"
@@ -73,44 +142,40 @@ export function SportTodayScreen() {
     >
       <Stack gap={24}>
         <ForgottenNotice />
-        <Row wrap gap={8}>
-          {quickStarts.map((key) => {
-            const sport = sportTypeOf(key, sportTypes);
-            return (
-              <Chip
-                key={key}
-                label={sport.name}
-                icon={sportIcon(sport.icon)}
-                onPress={() => start.open(key)}
-                testID={`sport-quick-${key}`}
-              />
-            );
-          })}
-        </Row>
-        <TimerSection />
-        {recent.length === 0 ? (
-          <EmptyState
-            icon="dumbbell"
-            title="Noch keine Trainings"
-            text="Starte ein Training oder trag eins nachträglich ein – das geht auch ohne Netz."
-            testID="sport-today-empty"
-          >
-            <Button
-              label="Training starten"
-              icon="play"
-              variant="secondary"
-              onPress={() => start.open()}
-              testID="sport-today-empty-add"
-            />
-          </EmptyState>
+        {isPhone ? (
+          <>
+            {duel}
+            {quick}
+            <TimerSection />
+            {bests}
+            {recentPart}
+          </>
         ) : (
-          <Section title="Zuletzt" testID="sport-recent">
-            <List>
-              {recent.map((workout) => (
-                <WorkoutRow key={workout.id} workout={workout} names={names} />
-              ))}
-            </List>
-          </Section>
+          <>
+            <View style={{ flexDirection: 'row', gap: 20, alignItems: 'stretch' }}>
+              <View style={{ flex: 3, minWidth: 0 }}>{duel}</View>
+              <View style={{ flex: 2, minWidth: 0 }}>{bests}</View>
+            </View>
+            {quick}
+            <TimerSection />
+            {recent.length === 0 ? (
+              recentPart
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
+                <View style={{ flex: 3, minWidth: 0 }}>
+                  <TrainingWeeksCard
+                    workouts={workouts}
+                    shown={people.shown}
+                    names={names}
+                    weeks={TODAY_WEEKS}
+                    title={`Trainingszeit · letzte ${TODAY_WEEKS} Wochen`}
+                    testID="sport-today-weeks"
+                  />
+                </View>
+                <View style={{ flex: 2, minWidth: 0 }}>{recentPart}</View>
+              </View>
+            )}
+          </>
         )}
       </Stack>
     </Screen>

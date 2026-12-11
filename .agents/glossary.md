@@ -1861,6 +1861,69 @@ gibt es keinen Bestwert (Spec 0132).
 - **Im Code:** `bestSetId` (`packages/core/src/sport/training.ts`)
 - **Nicht verwenden:** Rekord, PR, persönliche Bestleistung
 
+Auf „Heute“ stehen unter „Neue Bestwerte“ die drei neuesten Bestwerte der letzten 28 Tage
+(Spec 0137).
+
+### Duell der Woche
+
+Die Karte oben auf „Heute“ in Sport: für die laufende Woche (Montag bis Sonntag) je Person in ihrer
+[Personenfarbe](#personenfarbe) die Zahl der fertigen Trainings, Minuten, [Volumen](#volumen), ein
+Tagesraster, die [Wochenserie](#wochenserie) und der Vergleich mit derselben Spanne der Vorwoche.
+Messen ist erwünscht, aber ohne Punkte, Wochensieger oder Vorsprung. Mit nur einer gezeigten
+Person heißt sie „Meine Woche“ bzw. „Nadjas Woche“ (Spec 0137).
+
+- **Im Code:** `DuelCard`, `duelRows`, `duelTitle`, `weekNumbers`, `weekChangeText`
+  (`packages/core/src/sport/progress.ts`)
+- **Nicht verwenden:** Wettkampf, Rangliste, Wochensieger, Punkte
+
+### Wochenserie
+
+Wie viele Wochen in Folge eine Person mindestens ein fertiges Training hatte, z. B. „4 Wochen in
+Folge“ mit Flammen-Symbol; ab 2 Wochen angezeigt. Die laufende Woche zählt mit, sobald sie ein
+Training hat, und bricht die Serie nicht, solange sie läuft (Spec 0137).
+
+- **Im Code:** `weekStreak`, `streakText`
+- **Nicht verwenden:** Serie (allein; das ist der wiederkehrende Termin im Kalender), Streak, Strähne
+
+### Volumen
+
+Wiederholungen × Gewicht aller abgehakten Sätze, ab 1 000 kg in t („1,3 t“); je Training in „Fertig“
+(Spec 0132), je Woche im [Duell](#duell-der-woche) und unter [Fortschritt](#fortschritt-seite)
+(Spec 0137).
+
+- **Im Code:** `workoutTotals().volumeKg`, `formatVolume`, `weeklyExerciseVolume`
+- **Nicht verwenden:** Tonnage, Last
+
+### Geschätztes 1RM
+
+Das Gewicht, das eine Person bei einer Übung vermutlich genau einmal schafft, geschätzt nach Epley
+aus einem abgehakten Satz mit 1–12 Wiederholungen (Gewicht × (1 + Wiederholungen / 30)), auf
+0,5 kg gerundet und immer als Schätzung beschriftet („≈ 93,5 kg“, „geschätzt nach Epley“). Geteilt
+durch das Körpergewicht ergibt es „× Körpergewicht“ (Spec 0137).
+
+- **Im Code:** `estimatedOneRepMax`, `relativeStrength`, Wert `oneRm` / `relative`
+- **Nicht verwenden:** Maximalkraft (als Messwert), 1RM ohne „geschätzt“
+
+### Fortschritt (Seite)
+
+Die Seite in Sport mit der Auswertung: je Übung das beste Gewicht, das geschätzte 1RM, „×
+Körpergewicht“ (Linien je Person) und das Volumen je Woche, die Trainings mit der Übung, Trainings
+und Minuten je Woche je Person und der Weg zu [Körper](#körper-seite); Zeitraum 4 Wochen bis 1 Jahr.
+Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon ein Tab (Spec 0137).
+
+- **Im Code:** `ProgressScreen`, Route `/sport/fortschritt`, Herkunft `fortschritt`
+- **Nicht verwenden:** Statistik, Auswertung (das ist die Gruppe der Seitenleiste), Analyse
+
+### Personen-Filter (Sport)
+
+„Alle · Nur ich · Nadja“ oben auf „Heute“ und „Fortschritt“ in Sport: wessen Zahlen dort stehen.
+Startet auf „Alle“ und bleibt je angemeldeter Person auf dem Gerät gemerkt; mit nur einer Person
+im Haushalt gibt es ihn nicht (Spec 0137).
+
+- **Im Code:** `useSportPeople`, `SportPersonFilterControl`, `sportPersonFilter`, `peopleShown`,
+  lokale Einstellung `sportPersonFilters`
+- **Nicht verwenden:** Personenauswahl, Benutzerfilter
+
 ### Zirkel-Timer
 
 Der Timer für ein Zirkeltraining nach Zeit: **Vorlauf** (Countdown vor dem Start, Standard 10 s), dann
