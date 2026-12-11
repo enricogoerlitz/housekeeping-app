@@ -48,7 +48,8 @@ export function TimerBar() {
         <Icon name={finished ? 'check' : 'timer'} size={18} />
         <Text
           variant="smallStrong"
-          numberOfLines={1}
+          // Two lines in the narrow sidebar, one over the tab bar.
+          numberOfLines={isPhone ? 1 : 2}
           style={{ flex: 1, fontVariant: ['tabular-nums'] }}
           testID="sport-timer-bar-label"
         >

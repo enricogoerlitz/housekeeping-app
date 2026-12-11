@@ -31,6 +31,11 @@ export function canSoundWhenMuted(): boolean {
   return audioSession() !== undefined;
 }
 
+/** Whether a tap has woken the sound since the page loaded. */
+export function isTimerSoundUnlocked(): boolean {
+  return context !== undefined && context.state !== 'closed';
+}
+
 /**
  * Called from the tap that starts a timer: sets the audio session, creates or wakes the context.
  * `whenMuted`: `playback` sounds despite the silent switch and pauses other music; otherwise the

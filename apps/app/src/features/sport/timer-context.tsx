@@ -19,10 +19,11 @@ import {
 import { useWakeLock } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 
 import { useSettings } from '@/lib/settings';
 
-import { playTimerCue, unlockTimerSound } from './timer-sound';
+import { isTimerSoundUnlocked, playTimerCue, unlockTimerSound } from './timer-sound';
 
 // Sport's one timer (spec 0131): the run lives in the device settings, so it survives a reload and
 // a page change (REQ-006); this provider in Sport's frame ticks it, plays its cues anywhere in
@@ -93,6 +94,27 @@ export function TimerProvider(props: { children: ReactNode }) {
   const settings = useSettings();
   const router = useRouter();
   const { timerRun: run, timerTemplates: templates, timerSoundWhenMuted, update } = settings;
+  const running = run !== undefined;
+
+  // After a reload the browser lets the page sound and hold the screen on only after a gesture:
+  // the first touch anywhere wakes both again, without a button of its own.
+  const [woken, setWoken] = useState(0);
+  useEffect(() => {
+    if (!running || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (isTimerSoundUnlocked()) return;
+    // WebKit counts the end of a touch as the gesture, not its start.
+    const events = ['touchend', 'pointerup'] as const;
+    const stop = () => {
+      for (const event of events) document.removeEventListener(event, wake, { capture: true });
+    };
+    const wake = () => {
+      stop();
+      unlockTimerSound(timerSoundWhenMuted);
+      setWoken((count) => count + 1);
+    };
+    for (const event of events) document.addEventListener(event, wake, { capture: true });
+    return stop;
+  }, [running, timerSoundWhenMuted]);
 
   const value = useMemo<TimerContextValue>(() => {
     const change = (next: (current: TimerRun, now: number) => TimerRun) => {
@@ -153,7 +175,7 @@ export function TimerProvider(props: { children: ReactNode }) {
     <TimerContext.Provider value={value}>
       {props.children}
       {/* A changed run is looked at afresh: its own ticker from where it stands now. */}
-      <TimerTicker key={run ? runVersion(run) : 'none'} run={run} />
+      <TimerTicker key={run ? `${runVersion(run)}:${woken}` : 'none'} run={run} />
     </TimerContext.Provider>
   );
 }

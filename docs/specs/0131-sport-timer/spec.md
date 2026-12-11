@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -230,6 +230,16 @@ Vorschau-Test prüfen:
     neuer Start (Heute oder Blatt) ersetzt einen laufenden Timer ohne Rückfrage.
 12. **Pausen-Timer** hat dieselben Knöpfe „Pausieren“/„Weiter“ wie der Zirkel, aber kein „Zurück“;
     „−15 s“/„+15 s“ nur beim Pausen-Timer.
+13. **Nach dem Neuladen** läuft der Timer weiter, aber Safari erlaubt Ton und Wake Lock erst nach einer
+    Geste (im Simulator gemessen: ohne Tipp kein `AudioContext`, kein Wake Lock). Darum weckt die
+    erste Berührung irgendwo beide wieder, ohne eigenen Knopf (nicht als Extra-Klick gebaut).
+14. **Hinweise der Hülle** (offline, Update, „Zum Home-Bildschirm“) stehen wie auf jeder Seite auch
+    über dem Vollbild; sie sind schließbar bzw. vorübergehend.
+15. OFFEN (Gerätetest iPhone): Im Simulator blieb der `AudioContext` mit „Ton trotz Stummschalter“
+    (`playback`) bei gesperrtem Bildschirm `running` und plante weiter Töne ein; ohne ihn wurde er
+    beim ersten Ton `interrupted`. Ob ein echtes iPhone die Seite gesperrt weiterlaufen lässt, zeigt
+    nur das Gerät. Bis dahin sagt die Oberfläche vorsichtig „Bei gesperrtem Bildschirm gibt es keinen
+    Ton“; klingt es auf dem Gerät gesperrt mit dem Schalter, wird der Satz angepasst.
 
 ## Daten
 
@@ -240,20 +250,53 @@ personenbezogenen Daten. Entfällt: Datenbank, Migration.
 
 ## Umsetzung
 
-- [ ] 1. `packages/core/src/sport/interval-timer.ts`: Ablauf, Stand aus der Uhr, Pausieren, Weiter,
+- [x] 1. `packages/core/src/sport/interval-timer.ts`: Ablauf, Stand aus der Uhr, Pausieren, Weiter,
       Überspringen, Zurück, ±15 s, Beenden, Gesamtzeit, Töne zwischen zwei Takten, Texte der Leiste;
       Tests rot zuerst (AC-001 bis AC-004, AC-009 bis AC-015, AC-020, AC-021, AC-025, AC-027, AC-028,
       AC-032 bis AC-034)
-- [ ] 2. `packages/core/src/sport/timer-templates.ts`: Schema, Lesen, Merken, Entfernen, Bezeichnung,
+- [x] 2. `packages/core/src/sport/timer-templates.ts`: Schema, Lesen, Merken, Entfernen, Bezeichnung,
       Schritte der Zeiten, Dauer (AC-005 bis AC-008, AC-016 bis AC-019, AC-022)
-- [ ] 3. `packages/ui`: `TIMER_PHASE_COLORS`, Kontrast-Test (AC-026)
-- [ ] 4. App: Geräte-Einstellungen, `TimerProvider` im Sport-Rahmen (Takt, Töne, Wake Lock),
+- [x] 3. `packages/ui`: `TIMER_PHASE_COLORS`, Kontrast-Test (AC-026)
+- [x] 4. App: Geräte-Einstellungen, `TimerProvider` im Sport-Rahmen (Takt, Töne, Wake Lock),
       `timer-sound.ts`, Vollbild `/sport/timer`, Blatt „Zirkel-Timer“, Abschnitt „Timer“ auf „Heute“,
       Leiste (AC-023, AC-024, AC-029 bis AC-031, AC-035, AC-036)
-- [ ] 5. e2e `tmp/0131` (eigene Konfiguration, kein Reset): Pause, Zirkel, Leiste, Neuladen, offline
-- [ ] 6. Selbsttest Desktop (Playwright) und iPhone-Simulator, hell, dunkel, reduzierte Bewegung;
+- [x] 5. e2e `e2e/rundgang-sport-timer-0131.spec.ts`, lokal mit eigener Konfiguration `tmp/0131` (kein Reset): Pause, Zirkel, Leiste, Neuladen, offline
+- [x] 6. Selbsttest Desktop (Playwright) und iPhone-Simulator, hell, dunkel, reduzierte Bewegung;
       Simulator: Web Audio läuft, `audioSession`, kein `vibrate`, Stand nach Sperre
-- [ ] 7. Glossar: Pausen-Timer, Zirkel-Timer, Runde, Station, Vorlauf, Rundenpause, Timer-Vorlage
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 7. Glossar: Pausen-Timer, Zirkel-Timer, Runde, Station, Vorlauf, Rundenpause, Timer-Vorlage
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
+
+- **Rot zuerst, dann grün:** `interval-timer.test.ts` und `timer-templates.test.ts` (Module fehlten,
+  dann 51 Tests grün; danach `timerTexts` rot mit „timerTexts is not a function“, 4 Tests, dann grün;
+  zusammen 55); `contrast.test.ts` AC-026 (4 rot: `TIMER_PHASE_COLORS` fehlte, dann grün).
+  `big-digits.test.tsx` erst nach dem Baustein geschrieben (nicht rot gezeigt).
+- **e2e** (`rundgang-sport-timer-0131.spec.ts`, Playwright-Uhr, Sport-Dev-Server 8821, Konfiguration
+  `tmp/0131/pw.config.ts`, ohne Datenbank-Reset, keine Daten geschrieben): 3/3 grün – Pause mit einem
+  Tipp, ±15 s, −15 s über das Ende, Überspringen, Nochmal, Fertig (AC-001–AC-004, AC-033, AC-035);
+  Zirkel aus „Bauch“ mit 3 Runden, „Dauer 17:25“, Stationsname „Plank“ als „Als Nächstes“, Leiste
+  „Zirkel · Runde 1/3 · 0:xx“, Pausieren, Neuladen, 2 min später dieselbe Zeit, Beenden, Vorlage
+  zuletzt benutzt zuerst, Tabata bis „Geschafft“ mit „4:00“ von „Heute“ aus (AC-014, AC-016,
+  AC-020, AC-023–AC-025, AC-032, AC-034); offline Vorlage entfernen und Tabata starten, ohne
+  `audioSession` kein Schalter (AC-018, AC-031, AC-036). Rot gezeigt, indem der Abschnitt „Timer“
+  kurz entfernt wurde (`sport-timer-section` nicht gefunden).
+- **Selbsttest Playwright** (Handy 390 und Desktop 1440, hell und dunkel, reduzierte Bewegung):
+  „Heute“ mit „Timer“, Blatt, Vorlauf, Arbeit, Pause, angehalten, Leiste über der Tab-Leiste bzw.
+  unten in der Seitenleiste (dort zweizeilig), Pausen-Timer. Befund behoben: am Desktop liefen die
+  Knöpfe über die ganze Breite (jetzt Spalte 640 px), die Leiste in der Seitenleiste wurde
+  abgeschnitten.
+- **iPhone-Simulator** (iPhone Air, iOS-Safari, hell und dunkel, reduzierte Bewegung; Messskript nur
+  lokal, nicht eingecheckt): nach dem Tipp auf „1:30“ `AudioContext` `running`, Wake Lock gehalten,
+  `navigator.vibrate` fehlt, `navigator.audioSession` da (`auto`); mit „Ton trotz Stummschalter“
+  `playback` (AC-030). Bildschirm 40 s gesperrt: Timer zählte richtig weiter; ohne Schalter wurde der
+  `AudioContext` beim ersten Ton `interrupted` (kein Ton), mit Schalter blieb er `running`
+  (Entscheidung 15); nach dem Entsperren stimmte die Zeit (AC-021), Wake Lock wieder gehalten.
+  Neuladen: Timer läuft weiter, Ton und Wake Lock erst nach einer Berührung (Entscheidung 13, danach
+  `running` und gehalten). Aufleuchten im Video: Anstieg in 50 ms, Abklingen in etwa 500 ms; mit
+  reduzierter Bewegung ein Farbwechsel von etwa 250 ms ohne Übergang (vorher übersprang Reanimated ihn
+  ganz – behoben mit `ReduceMotion.Never`).
+- `pnpm format && pnpm check` grün (20/20; core 96,5 %, ui 96,2 % Zeilen), `pnpm build:web` grün für
+  `home` und `sport`.
+- Offen für den Gerätetest: Stummschalter, gesperrter Bildschirm mit „Ton trotz Stummschalter“
+  (Entscheidung 15), Vibration auf Android.

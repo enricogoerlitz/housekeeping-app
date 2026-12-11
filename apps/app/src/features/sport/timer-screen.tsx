@@ -27,6 +27,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -50,6 +51,9 @@ export function SportTimerScreen() {
     </ThemeProvider>
   );
 }
+
+/** The width of the timer's column on tablets and desktops. */
+const TIMER_MAX_WIDTH = 640;
 
 const CUE_PHASE: Record<Exclude<TimerCue, 'tick'>, PhaseKind> = {
   work: 'work',
@@ -80,9 +84,15 @@ function TimerView() {
       glowColor.set(TIMER_PHASE_COLORS[CUE_PHASE[cue]]);
       glow.set(
         reducedMotion
-          ? withSequence(
-              withTiming(0.4, { duration: 0 }),
-              withDelay(220, withTiming(0, { duration: 0 })),
+          ? // Not a movement, a change of colour: Reanimated would skip it with reduced motion.
+            withSequence(
+              ReduceMotion.Never,
+              withTiming(0.4, { duration: 0, reduceMotion: ReduceMotion.Never }),
+              withDelay(
+                220,
+                withTiming(0, { duration: 0, reduceMotion: ReduceMotion.Never }),
+                ReduceMotion.Never,
+              ),
             )
           : withSequence(withTiming(0.55, { duration: 90 }), withTiming(0, { duration: 520 })),
       );
@@ -154,7 +164,10 @@ function TimerView() {
           <Button label="Zu Heute" variant="secondary" onPress={() => router.replace('/sport')} />
         </EmptyState>
       ) : (
-        <TimerBody run={run} now={now} texts={texts} onDone={leave} />
+        // The controls stay at thumb's width on wide screens too; the digits fill the room.
+        <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>
+          <TimerBody run={run} now={now} texts={texts} onDone={leave} />
+        </View>
       )}
     </View>
   );
