@@ -2,7 +2,18 @@ import type { AgentStreamEvent } from '@housekeeping/core';
 import type { Page } from '@playwright/test';
 
 import { fakeAgent, pushEvents } from './agent-fake';
-import { accessToken, expect, open, rpc, supabaseFetch, test, TODAY, tid, unique } from './helpers';
+import {
+  accessToken,
+  ACTIVE,
+  expect,
+  open,
+  rpc,
+  supabaseFetch,
+  test,
+  TODAY,
+  tid,
+  unique,
+} from './helpers';
 
 // Spec 0082, REQ-004: "Zurück" from the recipe editor opened with "Prüfen und anlegen" in the chat
 // brings the chat in from the left, like every way back, with the chat where it was. Enrico saw it
@@ -189,12 +200,12 @@ test.describe('on a touch phone', () => {
     await expect(page).toHaveURL(/\/ki-agent/);
     expect(Math.abs((await chatScroll(page)) - before)).toBeLessThan(4);
 
-    // Opened again and left with "‹ Agent" instead: the same way back.
+    // Opened again: the draft is in the edit mode, whose bar has "Abbrechen" as its only way out
+    // and no "‹ Agent" (spec 0114, REQ-013, AC-017).
     await tid(page, `${CARD}-check`).click();
     await expect(tid(page, 'recipe-head-title')).toHaveValue(title);
-    await page.waitForTimeout(400);
-    cameFromLeft(await backToChat(page, 'back', true));
-    await expect(tid(page, `${CARD}-check`)).toBeVisible();
+    await expect(tid(page, 'recipe-edit-cancel')).toBeVisible();
+    await expect(page.locator(`[data-testid="back"]${ACTIVE}`)).toHaveCount(0);
   });
 
   // Safari's own edge swipe shows its picture of the chat taken when the recipe opened, and keeps

@@ -335,6 +335,38 @@ test('AC-058 (0025): ⋯ offers "Erledigt leeren", "Liste leeren …" and "Dauer
   await expect(tid(page, 'screen-title')).toHaveText('Einkaufsliste');
 });
 
+// Before "Einkaufen" ends a run in this file: "Einkauf beenden" takes the seed's checked items off
+// the list too (spec 0119, REQ-001), and this case needs open and checked ones (spec 0025, AC-019).
+test('AC-035 / AC-036 (0006): "Liste leeren …" asks first; "Abbrechen" keeps it, "Rückgängig" brings all back', async ({
+  page,
+}) => {
+  await open(page, '/liste');
+  await expect(openItem(page, 'Milch')).toHaveCount(1);
+  const before = await page.locator(`[data-testid^="item-"][role="button"]${ACTIVE}`).count();
+  await tid(page, 'list-more').click();
+  await tid(page, 'list-more-clear-list').click();
+  await expect(tid(page, 'clear-list-sheet')).toContainText('Einkaufsliste leeren?');
+  // Spec 0025, AC-019: open and checked items named apart (after AC-010 one checked is left).
+  await expect(tid(page, 'clear-list-text')).toHaveText(
+    /^\d+ offene und (1 erledigter|\d+ erledigte) Posten werden entfernt, auch die aus dem Kalender\.$/,
+  );
+  const total = ((await tid(page, 'clear-list-text').innerText()).match(/\d+/g) ?? [])
+    .map(Number)
+    .reduce((sum, value) => sum + value, 0);
+  await tid(page, 'clear-list-cancel').click();
+  await expect(tid(page, 'clear-list-sheet')).toBeHidden();
+  await expect(page.locator(`[data-testid^="item-"][role="button"]${ACTIVE}`)).toHaveCount(before);
+
+  await tid(page, 'list-more').click();
+  await tid(page, 'list-more-clear-list').click();
+  await tid(page, 'clear-list-confirm').click();
+  await expect(tid(page, 'list-empty')).toBeVisible();
+  await expect(toastMessage(page)).toHaveText(`Einkaufsliste geleert · ${total} Posten`);
+  await tid(page, 'toast-action').click();
+  await expect(openItem(page, 'Milch')).toHaveCount(1);
+  await expect(tid(page, 'list-headline')).toBeVisible();
+});
+
 test('AC-040 / AC-041 / AC-042 / AC-048 (0006): "Einkaufen" starts at Rewe, the device keeps dm', async ({
   page,
   browser,
@@ -627,36 +659,6 @@ test('AC-058 (0006): "Auf die Liste" on the recipe page skips step 1 and scales 
   await tid(page, 'pc-apply').click();
   await expect(tid(page, 'pantry-check-sheet')).toBeHidden();
   await expect(tid(page, 'recipe-title')).toHaveText('Mango-Curry');
-});
-
-test('AC-035 / AC-036 (0006): "Liste leeren …" asks first; "Abbrechen" keeps it, "Rückgängig" brings all back', async ({
-  page,
-}) => {
-  await open(page, '/liste');
-  await expect(openItem(page, 'Milch')).toHaveCount(1);
-  const before = await page.locator(`[data-testid^="item-"][role="button"]${ACTIVE}`).count();
-  await tid(page, 'list-more').click();
-  await tid(page, 'list-more-clear-list').click();
-  await expect(tid(page, 'clear-list-sheet')).toContainText('Einkaufsliste leeren?');
-  // Spec 0025, AC-019: open and checked items named apart.
-  await expect(tid(page, 'clear-list-text')).toHaveText(
-    /^\d+ offene und \d+ erledigte Posten werden entfernt, auch die aus dem Kalender\.$/,
-  );
-  const total = ((await tid(page, 'clear-list-text').innerText()).match(/\d+/g) ?? [])
-    .map(Number)
-    .reduce((sum, value) => sum + value, 0);
-  await tid(page, 'clear-list-cancel').click();
-  await expect(tid(page, 'clear-list-sheet')).toBeHidden();
-  await expect(page.locator(`[data-testid^="item-"][role="button"]${ACTIVE}`)).toHaveCount(before);
-
-  await tid(page, 'list-more').click();
-  await tid(page, 'list-more-clear-list').click();
-  await tid(page, 'clear-list-confirm').click();
-  await expect(tid(page, 'list-empty')).toBeVisible();
-  await expect(toastMessage(page)).toHaveText(`Einkaufsliste geleert · ${total} Posten`);
-  await tid(page, 'toast-action').click();
-  await expect(openItem(page, 'Milch')).toHaveCount(1);
-  await expect(tid(page, 'list-headline')).toBeVisible();
 });
 
 test('AC-006 / AC-013 (0006) / AC-029 (0001): the empty list of "Test", Milch twice is one row with 2×', async ({

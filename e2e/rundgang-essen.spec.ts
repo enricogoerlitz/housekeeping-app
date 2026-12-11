@@ -389,6 +389,10 @@ test('AC-001 / AC-007 / AC-008 (0009): a new collection, a new recipe while addi
   await expect(created).toHaveAttribute('aria-checked', 'true');
   await tid(page, 'collection-recipes-save').click();
   await expect(tid(page, 'collection-contents')).toContainText('Kräuterbutter');
+  // "+ Rezept" opened the edit mode (spec 0037, REQ-001); its bar has no "‹ Zurück" (spec 0114,
+  // REQ-013, AC-017): "Speichern" first, then back.
+  await tid(page, 'recipe-edit-save').click();
+  await expect(tid(page, 'collection-contents')).toContainText('Kräuterbutter');
   await back(page);
 
   // From a recipe page: ⋯ → "Zu Sammlung hinzufügen".

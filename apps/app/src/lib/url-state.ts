@@ -339,9 +339,11 @@ export function usePressSection(): (section: Origin) => void {
   return useCallback(
     (section: Origin) => {
       const action = tabPressAction(place, section, today);
-      // Spec 0114, REQ-015: in the calendar away from today, its "Heute".
-      if (action.kind === 'today' && calendarToToday) {
-        calendarToToday();
+      // Spec 0114, REQ-015 and spec 0129: in the calendar or the overview away from today, its
+      // "Heute".
+      const toToday = action.kind === 'today' ? tabToToday[section] : undefined;
+      if (toToday) {
+        toToday();
         return;
       }
       if (action.kind !== 'open') {
@@ -362,25 +364,28 @@ export function usePressSection(): (section: Origin) => void {
   );
 }
 
-let calendarToToday: (() => void) | undefined;
+const tabToToday: Partial<Record<Origin, () => void>> = {};
 
 /**
- * The calendar's "Heute" for the tab bar while the calendar is shown (spec 0114, REQ-015): a tap
- * on "Kalender" there, away from today's period, goes to it the same way.
+ * A start page's "Heute" for the tab bar and the sidebar while the page is shown: a tap on its
+ * section there, away from today, goes to it the same way (calendar: spec 0114, REQ-015;
+ * overview: spec 0129, REQ-001). A copy drawn beside a swipe (`PagePreview`) never takes it.
  */
-export function useCalendarTabToday(toToday: () => void, shown: boolean): void {
+export function useTabToday(section: Origin, toToday: () => void, shown: boolean): void {
   const latest = useRef(toToday);
+  const preview = useContext(PreviewAddressContext);
+  const active = shown && preview === undefined;
   useEffect(() => {
     latest.current = toToday;
   });
   useEffect(() => {
-    if (!shown) return undefined;
+    if (!active) return undefined;
     const own = () => latest.current();
-    calendarToToday = own;
+    tabToToday[section] = own;
     return () => {
-      if (calendarToToday === own) calendarToToday = undefined;
+      if (tabToToday[section] === own) tabToToday[section] = undefined;
     };
-  }, [shown]);
+  }, [section, active]);
 }
 
 /**

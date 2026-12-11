@@ -301,10 +301,12 @@ test('AC-011 / AC-027 (0006): a check in "Einkaufen" shows live on the list; an 
   await startShopping(enrico);
   await smCheck(enrico, 'Milch').click();
   await nadja.bringToFront();
+  // The line carries "Beenden" since spec 0119, REQ-010 (AC-031).
   await expect(tid(nadja, 'list-active-shopper')).toHaveText(
-    'Enrico (Test) kauft gerade ein · 1 von 2',
+    /^Enrico \(Test\) kauft gerade ein · 1 von 2Beenden$/,
     SYNC,
   );
+  await expect(tid(nadja, 'list-end-run')).toHaveAccessibleName('Einkauf beenden');
   await showDone(nadja);
   await expect(doneItem(nadja, 'Milch')).toHaveCount(1);
 
