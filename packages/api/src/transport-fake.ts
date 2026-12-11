@@ -58,6 +58,8 @@ import {
   type AgentStreamEvent,
   type AiImageReply,
   type AiImageRequest,
+  type EquipmentRecognitionReply,
+  type EquipmentRecognitionRequest,
   type AiSearchRequest,
   type AiSearchResult,
   type AssistantReply,
@@ -157,6 +159,7 @@ type RpcName =
   | 'withdraw_invitation'
   | 'update_profile'
   | 'set_sport_color'
+  | 'set_equipment_photos'
   | 'begin_household_deletion'
   | 'delete_household'
   | 'acknowledge_notices'
@@ -178,6 +181,7 @@ type RpcName =
   | 'ai-search'
   | 'ai-recipe-draft'
   | 'ai-image'
+  | 'ai-equipment'
   | 'web-search'
   | 'ai-agent'
   | 'search-embeddings'
@@ -192,6 +196,8 @@ export interface FakeAi {
   search?: (request: AiSearchRequest) => AiSearchResult;
   recipeDraft?: (request: RecipeDraftRequest) => RecipeDraftReply;
   image?: (request: AiImageRequest) => AiImageReply;
+  /** Spec 0134: `ai-equipment`; it never stores anything. */
+  equipment?: (request: EquipmentRecognitionRequest) => EquipmentRecognitionReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
   webSearch?: (request: Extract<WebSearchRequest, { mode: 'search' }>) => WebSearchReply;
   /** Spec 0078; everything current by default. */
@@ -636,8 +642,10 @@ const PHOTO_FOLDERS: Record<string, string> = {
 const PHOTO_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 /** A file in household-media: a photo or its preview <uuid>.thumb.jpg (spec 0071). */
 const MEDIA_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?\.jpg$/;
-/** <household>/<activities|recipes|restaurants>/<row id>/<uuid>.jpg (private.media_household_id). */
-const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants)\/[^/]+\/([^/]+)$/;
+/** <household>/<activities|recipes|restaurants|equipment>/<row id>/<uuid>.jpg (private.media_household_id). */
+const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants|equipment)\/[^/]+\/([^/]+)$/;
+/** equipment_image_path_valid, equipment_source_photo_path_valid (spec 0134). */
+const EQUIPMENT_PHOTO_COLUMNS = ['image_path', 'source_photo_path'] as const;
 /** The bucket's limits: image/jpeg only, at most 2 MiB. */
 const MEDIA_MAX_BYTES = 2 * 1024 * 1024;
 /** <household>/recipes/<recipe id>/<uuid>.mp4 (private.video_household_id, spec 0043). */
@@ -1091,6 +1099,18 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   // recipes_photos_valid (spec 0071).
   if (table === 'recipes' && !photosValid(householdId, row)) {
     throw new TransportError('permanent', '23514', 400);
+  }
+  if (table === 'equipment') {
+    const prefix = `${householdId}/equipment/${row.id}/`;
+    for (const column of EQUIPMENT_PHOTO_COLUMNS) {
+      const path = row[column];
+      if (
+        path != null &&
+        (!String(path).startsWith(prefix) || !PHOTO_FILE.test(String(path).slice(prefix.length)))
+      ) {
+        throw new TransportError('permanent', '23514', 400);
+      }
+    }
   }
   const folder = PHOTO_FOLDERS[table];
   if (folder && row.photo_path != null) {
@@ -4338,6 +4358,28 @@ export function createFakeServer(): FakeServer {
           notify(householdId);
         }),
 
+      // Spec 0134: like private.set_equipment_photos — members only, the row locked, both
+      // columns set, the previous paths returned.
+      setEquipmentPhotos: (householdId, equipmentId, imagePath, sourcePhotoPath) =>
+        run(userId, 'set_equipment_photos', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId)) {
+            throw new TransportError('permanent', 'not_member', 403);
+          }
+          return transaction(householdId, (tables) => {
+            const device = tables.equipment?.[equipmentId];
+            if (!device) throw new TransportError('permanent', 'row_not_found', 404);
+            const row = { ...device, image_path: imagePath, source_photo_path: sourcePhotoPath };
+            checkRow(householdId, 'equipment', row, tables);
+            const previous = {
+              image_path: typeof device.image_path === 'string' ? device.image_path : null,
+              source_photo_path:
+                typeof device.source_photo_path === 'string' ? device.source_photo_path : null,
+            };
+            return [withRow(tables, 'equipment', withDbTimes('equipment', row)), previous];
+          });
+        }),
+
       beginHouseholdDeletion: (householdId) =>
         run(userId, 'begin_household_deletion', () => {
           requireUser(userId);
@@ -4515,6 +4557,14 @@ export function createFakeServer(): FakeServer {
             throw new TransportError('permanent', 'forbidden', 403);
           if (!ai.image) throw aiUnavailable();
           return ai.image(request);
+        }),
+      aiEquipment: (request) =>
+        run(userId, 'ai-equipment', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.equipment) throw aiUnavailable();
+          return ai.equipment(request);
         }),
       searchIndex: (request) =>
         run(userId, 'search-embeddings', () => {

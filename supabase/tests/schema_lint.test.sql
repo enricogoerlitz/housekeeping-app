@@ -126,6 +126,7 @@ insert into lint_private_functions_for_authenticated values
   ('private.add_recipe_photo(uuid,uuid,text)'),                -- spec 0071: the only ways to write recipes.photos
   ('private.remove_recipe_photo(uuid,uuid,text)'),
   ('private.set_recipe_cover(uuid,uuid,text)'),
+  ('private.set_equipment_photos(uuid,uuid,text,text)'), -- spec 0134: the only way to write the device's photos
   ('private.acknowledge_notices(uuid,text[])'), -- spec 0051: the only way to acknowledge notices
   ('private.set_app_view(text)');               -- spec 0067: the only way to set the person's view
 

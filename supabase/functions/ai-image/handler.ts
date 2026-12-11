@@ -21,6 +21,7 @@ import {
   ImagePromptsSchema,
   directPrompt,
   enhancementInput,
+  equipmentPrompt,
   fluxPrompts,
   type AiImageInput,
 } from './prompts.ts';
@@ -79,6 +80,11 @@ const ENHANCE_MAX_OUTPUT_TOKENS = 600;
  * prompt of spec 0040 for all three, so the enhancement never fails a request.
  */
 async function prompts(deps: Deps, input: AiImageInput): Promise<string[]> {
+  // Spec 0134, Entscheidung 3: a Gerätebild has one fixed prompt, no language model.
+  if (input.context?.kind === 'equipment') {
+    const prompt = equipmentPrompt(input.context.title);
+    return Array.from({ length: IMAGE_VARIANTS }, () => prompt);
+  }
   try {
     const answer = await callFoundry(deps, {
       name: 'image_prompts',

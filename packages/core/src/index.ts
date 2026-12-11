@@ -130,6 +130,7 @@ export * from './shown-chips';
 export * from './saved-prompts';
 export * from './sport-types';
 export * from './sport-catalog';
+export * from './equipment-recognition';
 export * from './sport-colors';
 export * from './workouts';
 export * from './workout-labels';

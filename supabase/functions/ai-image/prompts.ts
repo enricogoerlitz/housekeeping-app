@@ -32,6 +32,25 @@ const STYLE_PHRASES: { [style in ImageStyle]: string } = {
   bright: 'Bright, airy, high-key light.',
 };
 
+/**
+ * Spec 0134, REQ-003 (Entscheidung 3, 4): the Gerätebild. One fixed prompt, so every device of the
+ * household looks the same: cut out on a light neutral grey, three-quarter view, studio light. The
+ * device's name only says what to keep; the wish and the style chips are not used.
+ */
+const EQUIPMENT = (name: string) =>
+  `Turn this photo into a clean catalogue product photograph of the same piece of gym equipment ("${name}"). ` +
+  'Keep its type, shape, frame, seat, pads, handles, cables and colours recognisable. ' +
+  'The equipment is isolated and cut out, whole and centred, on a seamless plain neutral light grey ' +
+  'background (#d9dce1) with a soft contact shadow, three-quarter front view at eye level, soft even ' +
+  'studio lighting, sharp focus, square composition with margin around it. Remove the gym around it, ' +
+  'other machines, mirrors, floor markings, people, hands, faces, stickers, labels and logos.';
+
+/** Spec 0134, AC-014: the one prompt of a Gerätebild, with the device's name as plain words. */
+export function equipmentPrompt(name: string): string {
+  const clean = name.replace(/["\u0000-\u001f\u007f]+/g, ' ').trim();
+  return withGuardrail(EQUIPMENT(clean));
+}
+
 /** AC-003: the end of every prompt that goes to the image model. */
 export const IMAGE_GUARDRAIL = 'No text, letters, logos or watermarks.';
 

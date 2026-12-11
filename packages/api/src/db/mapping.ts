@@ -1246,6 +1246,8 @@ function toEquipment(row: Row): Equipment {
     aliases: r.aliases ?? [],
     kind: r.kind && isEquipmentKind(r.kind) ? r.kind : undefined,
     bodyParts: bodyPartsOf(r.body_parts),
+    imagePath: opt(r.image_path),
+    sourcePhotoPath: opt(r.source_photo_path),
   };
 }
 

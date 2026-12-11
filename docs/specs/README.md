@@ -133,6 +133,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0131](0131-sport-timer/spec.md)                            | Sport: Pausen-Timer und Zirkel-Timer                                   | umgesetzt   |
 | [0132](0132-sport-trainingsmodus/spec.md)                   | Sport: Trainingsmodus                                                  | umgesetzt   |
 | [0133](0133-sport-koerperdaten/spec.md)                     | Sport: Körperdaten und Gewicht                                         | umgesetzt   |
+| [0134](0134-sport-geraet-foto/spec.md)                      | Sport: Gerät per Foto, KI-Gerätebild und Geräte-Galerie                | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

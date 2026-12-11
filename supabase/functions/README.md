@@ -12,6 +12,7 @@ under Node.
 | `fetch-image`       | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
 | `ai-recipe-draft`   | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
 | `ai-image`          | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
+| `ai-equipment`      | `EquipmentRecognition…`    | Foundry LLM (photo + catalogue, structured output)   |
 | `fetch-video`       | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
 | `web-search`        | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
 | `search-embeddings` | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
@@ -69,6 +70,19 @@ the latest (AC-012, the LLM step included); a variant still running then counts 
 keeps running until its own 45 s (cost accepted, spec "Risiken"). Answer
 `{ images: [base64, …], failed }`; no variant at all is 503. Variants are never stored: only
 "Übernehmen" in the app uploads one through the normal photo path.
+
+**`ai-equipment`** (spec 0134, "Gerät per Foto" in Sport): the common path with a 3 MB body (one
+photo, shrunk by the app to 1024 px, as a JPEG data URL; nothing goes to the bucket), membership of
+`householdId` (403). The household's devices (`equipment`: name, aliases, kind, body parts) and
+exercises (name, aliases, device) are read under the caller's RLS (select only), sorted by name and
+handed to the model as JSON data (`katalog_nur_daten`) with short refs (`g1`, `u1`) instead of ids;
+the photo goes as `input_image`. Strict output: `recognized`, up to three `matches` (ref and
+likelihood), exercise refs, and a `suggestion` (name, kind, body parts from the catalogue's keys) or
+null. The refs are mapped back to ids; unknown ones and doubles are dropped. `reasoning.effort = low`,
+30 s and one more try on 429/5xx. Answer `EquipmentRecognitionReplySchema`; nothing is written.
+**`ai-image` with `context.kind = 'equipment'`** (the Gerätebild) skips the language model: one fixed
+prompt (cut out, light neutral grey background, three-quarter view, studio light, no people or text)
+with the device's name, and the own photo is required (the contract refuses it without).
 
 **`web-search`** (spec 0049, "Websuche"): the common path (64 KB), membership of
 `householdId` (403) before any provider is asked. `mode: 'search'`: a text of more than 4 words or
@@ -155,7 +169,7 @@ alone search. `get_details` reads up to ten entries by id, always with the chat'
 `private.run_media_orphan_sweep()` (job `media-orphan-sweep`, 02:30 UTC), signed with an HMAC
 (`x-sweep-timestamp`, `x-sweep-signature`, secret `MEDIA_SWEEP_SECRET`; `_shared/signature.ts`).
 No JWT, no CORS: POST only (405) → fresh timestamp and valid HMAC (401) → body ≤ 128 KB (413) →
-zod: up to 500 names, each `<household>/<activities|recipes|restaurants>/<id>/<uuid>.jpg`, and up
+zod: up to 500 names, each `<household>/<activities|recipes|restaurants|equipment>/<id>/<uuid>.jpg`, and up
 to 500 `videos` (spec 0043), each `<household>/recipes/<id>/<uuid>.mp4`, at least one in all
 (400) → `storage.from('household-media').remove()`, then `storage.from('household-videos')`, in
 chunks of 100. Answer `{ removed }`, or 502

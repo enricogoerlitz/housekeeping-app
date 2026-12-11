@@ -4,6 +4,7 @@ import {
   EmptyState,
   List,
   ListRow,
+  Row,
   Screen,
   ScreenHeader,
   SearchOrCreate,
@@ -46,6 +47,14 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   groups: CatalogGroup<T>[];
   subtitle: (entry: T) => string;
   renderEditor: (editing: CatalogEditing, close: () => void, open: (id: Id) => void) => ReactNode;
+  /** Spec 0134: „Foto“ beside „Neues Gerät“. */
+  headerAction?: ReactNode;
+  /** Spec 0134: the Körperteil filter above the groups; `groups` are filtered by the caller. */
+  filter?: ReactNode;
+  /** Spec 0134: tiles instead of rows. */
+  renderItems?: (items: T[], open: (id: Id) => void) => ReactNode;
+  /** Windows of the page beside the editor, e.g. „Gerät erkannt“. */
+  extra?: (open: (id: Id) => void) => ReactNode;
   testID: string;
 }) {
   const { isPhone } = useBreakpoint();
@@ -71,13 +80,16 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
       backLabel={isPhone ? backLabel : undefined}
       onBack={isPhone ? back : undefined}
       right={
-        <CreateButton
-          label={props.newLabel}
-          disabled={online.disabled}
-          hint={online.hint}
-          onPress={() => setEditing({ newName: name })}
-          testID={`${props.testID}-new`}
-        />
+        <Row gap={8} align="center">
+          {props.headerAction}
+          <CreateButton
+            label={props.newLabel}
+            disabled={online.disabled}
+            hint={online.hint}
+            onPress={() => setEditing({ newName: name })}
+            testID={`${props.testID}-new`}
+          />
+        </Row>
       }
       testID={`${props.testID}-header`}
     />
@@ -129,8 +141,9 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
           />
         ) : (
           <Stack gap={20}>
+            {props.filter}
             <Text variant="small" color="muted" testID={`${props.testID}-count`}>
-              {count(props.entries.length)}
+              {count(props.groups.reduce((sum, group) => sum + group.items.length, 0))}
             </Text>
             {props.groups.map((group) => (
               <Section
@@ -138,17 +151,21 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
                 title={group.label}
                 testID={`${props.testID}-group-${group.key}`}
               >
-                <List>
-                  {group.items.map((entry) => (
-                    <ListRow
-                      key={entry.id}
-                      title={entry.name}
-                      subtitle={props.subtitle(entry) || undefined}
-                      onPress={() => open(entry.id)}
-                      testID={`${props.testID}-row-${entry.id}`}
-                    />
-                  ))}
-                </List>
+                {props.renderItems ? (
+                  props.renderItems(group.items, open)
+                ) : (
+                  <List>
+                    {group.items.map((entry) => (
+                      <ListRow
+                        key={entry.id}
+                        title={entry.name}
+                        subtitle={props.subtitle(entry) || undefined}
+                        onPress={() => open(entry.id)}
+                        testID={`${props.testID}-row-${entry.id}`}
+                      />
+                    ))}
+                  </List>
+                )}
               </Section>
             ))}
           </Stack>
@@ -157,6 +174,7 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
       {editing && ('newName' in editing || byId.has(editing.id))
         ? props.renderEditor(editing, () => setEditing(undefined), open)
         : null}
+      {props.extra?.(open)}
     </Screen>
   );
 }

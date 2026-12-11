@@ -23,6 +23,7 @@
     "db:seed:gen": "tsx scripts/gen-seed.ts",
     "foundry:agents:local": "pnpm --filter @housekeeping/foundry agents --env local",
     "foundry:evals": "node scripts/with-env.mjs pnpm --filter @housekeeping/foundry evals",
+    "foundry:evals:geraete": "pnpm --filter @housekeeping/foundry evals:geraete",
     "db:reset": "node scripts/db-reset.mjs",
     "e2e": "pnpm --filter @housekeeping/e2e e2e",
     "e2e:dev": "pnpm --filter @housekeeping/e2e e2e:dev",
