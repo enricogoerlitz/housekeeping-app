@@ -137,6 +137,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0135](0135-sport-mitschrift/spec.md)                       | Sport: Mitschrift mit Erkennung und KI                                 | umgesetzt   |
 | [0136](0136-sport-kalender/spec.md)                         | Sport: Kalender und Aktivitäten                                        | umgesetzt   |
 | [0137](0137-sport-heute-fortschritt/spec.md)                | Sport: Heute mit Duell und Fortschritt                                 | umgesetzt   |
+| [0138](0138-sport-ziele/spec.md)                            | Sport: Ziele                                                           | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

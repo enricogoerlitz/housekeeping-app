@@ -108,7 +108,8 @@ export function SportManageSection() {
 }
 
 /**
- * „Körper“ in Sport's settings (spec 0133): on phones the way to „Körper und Gewicht“ (REQ-005),
+ * „Körper“ in Sport's settings (spec 0133): on phones the way to „Körper und Gewicht“ (REQ-005)
+ * and „Ziele“ (spec 0138, REQ-012) under the title „Auswertung“,
  * everywhere „Monatlich ans Gewicht erinnern“ for the own person (REQ-007). The switch needs the
  * network; offline it is greyed out with the hint (AC-028).
  */
@@ -126,14 +127,14 @@ export function SportBodySection() {
     }
   };
   return (
-    <Section title="Körper" testID="settings-sport-body">
+    <Section title={isPhone ? 'Auswertung' : 'Körper'} testID="settings-sport-body">
       <Stack gap={12}>
         {isPhone ? (
           <List>
             {SPORT_REVIEW_ENTRIES.map((entry) => (
               <ListRow
                 key={entry.key}
-                title="Körper und Gewicht"
+                title={entry.settingsLabel}
                 leading={<Icon name={entry.icon} color="muted" />}
                 trailing={<Icon name="chevron-right" size={20} color="muted" />}
                 onPress={() => router.push(entry.href as Href)}

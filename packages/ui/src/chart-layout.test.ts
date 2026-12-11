@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { chartDomain, niceMax, tickedLabels, weekBarsLayout } from './chart-layout';
+import {
+  chartDomain,
+  goalBarSegments,
+  goalLineY,
+  niceMax,
+  tickedLabels,
+  weekBarsLayout,
+} from './chart-layout';
 import { trendLinePoints } from './trend-line-layout';
 
 // Spec 0137 (Entscheidung 12): where the lines of several people and the bars per week sit.
@@ -79,5 +86,61 @@ describe('niceMax and tickedLabels', () => {
     expect(shown.filter(Boolean).length).toBeLessThanOrEqual(9);
     expect(shown[25]).toBe('25');
     expect(shown[0]).toBe('0');
+  });
+});
+
+// Spec 0138: the goal line in the chart of an exercise and the bar of a goal.
+describe('goal line (REQ-013)', () => {
+  it('AC-036: the axis reaches the goal, and the line sits at its value', () => {
+    const domain = chartDomain(
+      [
+        [
+          { x: 0, y: 70 },
+          { x: 10, y: 80 },
+        ],
+      ],
+      [90],
+    );
+    expect(domain).toEqual({ minX: 0, maxX: 10, minY: 70, maxY: 90 });
+    expect(goalLineY(90, { height: 100, inset: 0 }, domain!)).toBe(0);
+    expect(goalLineY(80, { height: 100, inset: 0 }, domain!)).toBe(50);
+  });
+
+  it('a goal below the values lowers the axis', () => {
+    expect(chartDomain([[{ x: 0, y: 70 }]], [60])?.minY).toBe(60);
+  });
+});
+
+describe('goalBarSegments (REQ-010)', () => {
+  it('AC-030: a part per person side by side, as shares of the target', () => {
+    expect(
+      goalBarSegments(
+        [
+          { key: 'enrico', value: 3 },
+          { key: 'nadja', value: 2 },
+        ],
+        10,
+      ),
+    ).toEqual([
+      { key: 'enrico', start: 0, width: 0.3 },
+      { key: 'nadja', start: 0.3, width: 0.2 },
+    ]);
+  });
+
+  it('beyond the target the bar is full and the parts keep their proportion', () => {
+    expect(
+      goalBarSegments(
+        [
+          { key: 'a', value: 6 },
+          { key: 'b', value: 6 },
+        ],
+        10,
+      ),
+    ).toEqual([
+      { key: 'a', start: 0, width: 0.5 },
+      { key: 'b', start: 0.5, width: 0.5 },
+    ]);
+    expect(goalBarSegments([{ key: 'a', value: 0 }], 10)).toEqual([]);
+    expect(goalBarSegments([{ key: 'a', value: 5 }], 0)).toEqual([]);
   });
 });

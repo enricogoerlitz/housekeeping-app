@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
-import { chartDomain, niceMax, tickedLabels, weekBarsLayout } from './chart-layout';
+import {
+  chartDomain,
+  goalBarSegments,
+  goalLineY,
+  niceMax,
+  tickedLabels,
+  weekBarsLayout,
+} from './chart-layout';
 import { personColor } from './person-color';
 import { Text } from './primitives';
 import { useTheme } from './theme-context';
@@ -16,6 +23,8 @@ const INSET = 6;
 const MAX_DOTS = 60;
 /** Room of a week label under the bars („KW 43“). */
 const LABEL_WIDTH = 48;
+/** Height of a goal line's label. */
+const LABEL_HEIGHT = 16;
 
 /** One person's line or bars: a Personenfarbe key, the accent without one. */
 function useSeriesColor() {
@@ -37,12 +46,23 @@ export interface LineSeries {
   color?: string;
 }
 
+/** Spec 0138, REQ-013: a goal's dashed line at its value, with a short label („Ziel 90“). */
+export interface GoalLine {
+  key: string;
+  value: number;
+  /** A Personenfarbe key. */
+  color?: string;
+  label: string;
+}
+
 /**
  * Several lines on one axis (AC-030): a line and dots per person, the lowest and highest value on
- * the left, the first and last day below. Under two points in all it draws nothing.
+ * the left, the first and last day below. Under two points in all it draws nothing. Spec 0138:
+ * `goals` draw dashed lines the axis reaches to.
  */
 export function LineChart(props: {
   series: readonly LineSeries[];
+  goals?: readonly GoalLine[];
   labels: { min: string; max: string; start: string; end: string };
   label: string;
   height?: number;
@@ -52,7 +72,11 @@ export function LineChart(props: {
   const colorOf = useSeriesColor();
   const [width, setWidth] = useWidth();
   const height = props.height ?? 200;
-  const domain = chartDomain(props.series.map((series) => series.points));
+  const goals = props.goals ?? [];
+  const domain = chartDomain(
+    props.series.map((series) => series.points),
+    goals.map((goal) => goal.value),
+  );
   const count = props.series.reduce((sum, series) => sum + series.points.length, 0);
   if (!domain || count < 2) return null;
   const box = { width, height, inset: INSET };
@@ -91,6 +115,21 @@ export function LineChart(props: {
                   strokeWidth={1}
                 />
               ))}
+              {goals.map((goal) => {
+                const y = goalLineY(goal.value, box, domain);
+                return (
+                  <Line
+                    key={goal.key}
+                    x1={0}
+                    x2={width}
+                    y1={y}
+                    y2={y}
+                    stroke={colorOf(goal.color)}
+                    strokeWidth={2}
+                    strokeDasharray="6 5"
+                  />
+                );
+              })}
               {props.series.map((series) => {
                 const stroke = colorOf(series.color);
                 const placed = trendLinePoints(series.points, box, domain);
@@ -105,6 +144,29 @@ export function LineChart(props: {
               })}
             </Svg>
           ) : null}
+          {width > 0
+            ? goals.map((goal) => {
+                const y = goalLineY(goal.value, box, domain);
+                // Above the line, or below it when the line is at the top.
+                const top = y > LABEL_HEIGHT + 2 ? y - LABEL_HEIGHT - 2 : y + 3;
+                return (
+                  <Text
+                    key={goal.key}
+                    variant="small"
+                    color="muted"
+                    numberOfLines={1}
+                    style={{ position: 'absolute', right: 0, top }}
+                  >
+                    {goal.label}
+                  </Text>
+                );
+              })
+            : goals.map((goal) => (
+                // Before the width is known the labels are still there for tests and readers.
+                <Text key={goal.key} variant="small" color="muted" style={{ display: 'none' }}>
+                  {goal.label}
+                </Text>
+              ))}
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text variant="small" color="muted">
@@ -266,6 +328,68 @@ export function WeekBars(props: {
           )}
         </View>
       </View>
+    </View>
+  );
+}
+
+export interface GoalBarSegment {
+  key: string;
+  value: number;
+  /** A Personenfarbe key; the accent without one, muted for `muted`. */
+  color?: string;
+  muted?: boolean;
+}
+
+/**
+ * Spec 0138, REQ-007 to REQ-010: the bar of a goal, one part per person in her colour (a shared
+ * goal: one bar, two colours), full at the target. Read as a progress bar with `label`.
+ */
+export function GoalBar(props: {
+  segments: readonly GoalBarSegment[];
+  max: number;
+  label: string;
+  testID?: string;
+}) {
+  const theme = useTheme();
+  const colorOf = useSeriesColor();
+  const total = props.segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
+  const now = props.max > 0 ? Math.round(Math.min(1, total / props.max) * 100) : 0;
+  const placed = goalBarSegments(props.segments, props.max);
+  return (
+    <View
+      testID={props.testID}
+      accessibilityRole="progressbar"
+      accessibilityLabel={props.label}
+      accessibilityValue={{ min: 0, max: 100, now }}
+      // react-native-web drops accessibilityValue.
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={now}
+      style={{
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: theme.colors.surfaceSunken,
+        overflow: 'hidden',
+        flexDirection: 'row',
+      }}
+    >
+      {placed.map((part) => {
+        const segment = props.segments.find((each) => each.key === part.key);
+        return (
+          <View
+            key={part.key}
+            testID={props.testID ? `${props.testID}-${part.key}` : undefined}
+            style={{
+              position: 'absolute',
+              left: `${part.start * 100}%`,
+              width: `${part.width * 100}%`,
+              top: 0,
+              bottom: 0,
+              backgroundColor: segment?.muted ? theme.colors.textMuted : colorOf(segment?.color),
+            }}
+          />
+        );
+      })}
     </View>
   );
 }

@@ -2438,6 +2438,76 @@ export type Database = {
           },
         ];
       };
+      sport_goals: {
+        Row: {
+          archived_on: string | null;
+          created_at: string;
+          ends_on: string | null;
+          exercise_id: string | null;
+          exercise_name: string | null;
+          household_id: string;
+          id: string;
+          kind: string;
+          member_id: string | null;
+          metric: string | null;
+          period: string | null;
+          shared: boolean;
+          starts_on: string;
+          target: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_on?: string | null;
+          created_at?: string;
+          ends_on?: string | null;
+          exercise_id?: string | null;
+          exercise_name?: string | null;
+          household_id: string;
+          id?: string;
+          kind: string;
+          member_id?: string | null;
+          metric?: string | null;
+          period?: string | null;
+          shared?: boolean;
+          starts_on: string;
+          target: number;
+          updated_at?: string;
+        };
+        Update: {
+          archived_on?: string | null;
+          created_at?: string;
+          ends_on?: string | null;
+          exercise_id?: string | null;
+          exercise_name?: string | null;
+          household_id?: string;
+          id?: string;
+          kind?: string;
+          member_id?: string | null;
+          metric?: string | null;
+          period?: string | null;
+          shared?: boolean;
+          starts_on?: string;
+          target?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sport_goals_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'sport_goals_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
       sport_types: {
         Row: {
           created_at: string;

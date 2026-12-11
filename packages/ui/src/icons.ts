@@ -109,6 +109,7 @@ import {
   Star,
   Store,
   Sun,
+  Target,
   Tent,
   ThumbsUp,
   Ticket,
@@ -260,6 +261,8 @@ export const icons = {
   star: Star,
   store: Store,
   sun: Sun,
+  // Spec 0138: Ziele.
+  target: Target,
   tent: Tent,
   'thumbs-up': ThumbsUp,
   ticket: Ticket,

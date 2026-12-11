@@ -69,6 +69,8 @@ const TABLE_ORDER = [
   // Spec 0133.
   'body_profiles',
   'weight_entries',
+  // Spec 0138.
+  'sport_goals',
   ...Object.keys(COMPOSITE_TABLES),
   'household_members',
 ];

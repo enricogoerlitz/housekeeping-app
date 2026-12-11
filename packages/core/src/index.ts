@@ -140,6 +140,7 @@ export * from './body';
 export * from './sport/set-form';
 export * from './sport/training';
 export * from './sport/progress';
+export * from './sport/goals';
 export * from './sport/units';
 export * from './sport/capture';
 export * from './workout-capture-contract';

@@ -3,18 +3,64 @@ import type { ChartDomain, TrendPoint } from './trend-line-layout';
 // The charts of „Fortschritt“ (spec 0137, Entscheidung 12): several lines on one axis, and bars per
 // week with one bar per person side by side.
 
-/** The smallest and largest x and y over all lines; undefined without a point. */
-export function chartDomain(series: readonly (readonly TrendPoint[])[]): ChartDomain | undefined {
+/**
+ * The smallest and largest x and y over all lines; undefined without a point. Spec 0138: the y of
+ * goal lines (`extraY`) widens the axis, so the goal is in the picture.
+ */
+export function chartDomain(
+  series: readonly (readonly TrendPoint[])[],
+  extraY: readonly number[] = [],
+): ChartDomain | undefined {
   const points = series.flat();
   if (points.length === 0) return undefined;
   const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
+  const ys = [...points.map((point) => point.y), ...extraY];
   return {
     minX: Math.min(...xs),
     maxX: Math.max(...xs),
     minY: Math.min(...ys),
     maxY: Math.max(...ys),
   };
+}
+
+/** Spec 0138, REQ-013: the height of a goal line, the highest value on top. */
+export function goalLineY(
+  value: number,
+  box: { height: number; inset: number },
+  domain: ChartDomain,
+): number {
+  const inner = box.height - 2 * box.inset;
+  if (domain.maxY === domain.minY) return box.inset + inner / 2;
+  return box.height - (box.inset + ((value - domain.minY) / (domain.maxY - domain.minY)) * inner);
+}
+
+export interface PlacedSegment {
+  key: string;
+  /** Share of the bar's width, 0…1. */
+  start: number;
+  width: number;
+}
+
+/**
+ * Spec 0138, REQ-010: the parts of a goal's bar side by side as shares of the target; beyond the
+ * target the bar is full and the parts keep their proportion. Empty parts are left out.
+ */
+export function goalBarSegments(
+  segments: readonly { key: string; value: number }[],
+  max: number,
+): PlacedSegment[] {
+  const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
+  if (max <= 0 || total <= 0) return [];
+  const scale = 1 / Math.max(max, total);
+  const placed: PlacedSegment[] = [];
+  let start = 0;
+  for (const segment of segments) {
+    if (segment.value <= 0) continue;
+    const width = Math.round(segment.value * scale * 1e6) / 1e6;
+    placed.push({ key: segment.key, start: Math.round(start * 1e6) / 1e6, width });
+    start += width;
+  }
+  return placed;
 }
 
 /** The top of a bar axis: 1, 2, 2.5 or 5 times a power of ten, at least the value. */

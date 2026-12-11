@@ -482,6 +482,11 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/koerper')).toBe('koerper');
     expect(sectionOfPath('/sport/koerperbau')).toBe('sport');
   });
+  it('0138 AC-034, AC-035: „Ziele“ is the section "ziele", no tab of the bar', () => {
+    expect(SECTION_START.ziele).toBe('/sport/ziele');
+    expect(sectionOfPath('/sport/ziele')).toBe('ziele');
+    expect(sectionOfPath('/sport/zielscheibe')).toBe('sport');
+  });
   it('0137 AC-035, AC-036: „Fortschritt“ is the section "fortschritt"', () => {
     expect(SECTION_START.fortschritt).toBe('/sport/fortschritt');
     expect(sectionOfPath('/sport/fortschritt')).toBe('fortschritt');

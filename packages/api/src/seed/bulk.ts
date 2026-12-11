@@ -742,6 +742,7 @@ export function buildBulkHousehold(today: ISODate): HouseholdData {
     exercises: [],
     bodyProfiles: [],
     weightEntries: [],
+    sportGoals: [],
     workoutSync: {},
     itemComments: [],
     chores: [],

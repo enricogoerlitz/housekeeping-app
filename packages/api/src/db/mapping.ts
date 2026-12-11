@@ -57,6 +57,8 @@
 //   is undefined (null both ways).
 // - Spec 0133: Körperprofile and Gewichtseinträge keep creation order; a person who left is null
 //   both ways; a sex or experience the cache does not know reads as none, a missing switch as on.
+// - Spec 0138: Ziele keep creation order; a shared goal and a person who left are null both ways; a
+//   kind the cache does not know leaves the goal out, an unknown period or metric reads as none.
 import {
   APP_VIEWS,
   compareTimestamps,
@@ -117,6 +119,10 @@ import {
   isSex,
   type BodyProfile,
   type WeightEntry,
+  isGoalKind,
+  isGoalMetric,
+  isGoalPeriod,
+  type SportGoal,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -590,6 +596,24 @@ const weightEntryRow = (householdId: string, entry: WeightEntry) =>
     ...(entry.createdAt ? { created_at: entry.createdAt } : {}),
   }));
 
+// Spec 0138: a Ziel.
+const sportGoalRow = (householdId: string, goal: SportGoal) =>
+  single('sport_goals', householdId, goal, () => ({
+    id: goal.id,
+    household_id: householdId,
+    member_id: goal.memberId,
+    shared: goal.shared,
+    kind: goal.kind,
+    period: goal.period ?? null,
+    metric: goal.metric ?? null,
+    exercise_id: goal.exerciseId ?? null,
+    exercise_name: goal.exerciseName ?? null,
+    target: goal.target,
+    starts_on: goal.startsOn,
+    ends_on: goal.endsOn ?? null,
+    archived_on: goal.archivedOn ?? null,
+  }));
+
 const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
   single('activity_series', householdId, series, () => ({
     id: series.id,
@@ -909,6 +933,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.exercises.map((exercise) => exerciseRow(householdId, exercise)),
     ...data.bodyProfiles.map((profile) => bodyProfileRow(householdId, profile)),
     ...data.weightEntries.map((entry) => weightEntryRow(householdId, entry)),
+    ...data.sportGoals.map((goal) => sportGoalRow(householdId, goal)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -968,6 +993,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     // Spec 0133: after household_members (foreign key).
     body_profiles: [],
     weight_entries: [],
+    sport_goals: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1292,6 +1318,26 @@ function toWeightEntry(row: Row): WeightEntry {
     bodyFatPct: opt(r.body_fat_pct),
     waistCm: opt(r.waist_cm),
     createdAt: r.created_at ?? undefined,
+  };
+}
+
+/** A goal of a kind this version does not know is left out (Daten). */
+function toSportGoal(row: Row): SportGoal | undefined {
+  const r = row as Cached<'sport_goals'>;
+  if (!r.kind || !isGoalKind(r.kind)) return undefined;
+  return {
+    id: r.id,
+    memberId: r.member_id ?? null,
+    shared: r.shared === true,
+    kind: r.kind,
+    period: r.period && isGoalPeriod(r.period) ? r.period : undefined,
+    metric: r.metric && isGoalMetric(r.metric) ? r.metric : undefined,
+    exerciseId: opt(r.exercise_id),
+    exerciseName: opt(r.exercise_name),
+    target: r.target ?? 0,
+    startsOn: r.starts_on ?? '',
+    endsOn: opt(r.ends_on),
+    archivedOn: opt(r.archived_on),
   };
 }
 
@@ -1874,6 +1920,12 @@ export function rowsToHousehold(
     weightEntries: reuse(
       previous?.weightEntries,
       plain(tables, 'weight_entries', 'created', toWeightEntry),
+    ),
+    sportGoals: reuse(
+      previous?.sportGoals,
+      plain(tables, 'sport_goals', 'created', toSportGoal).filter(
+        (goal): goal is SportGoal => goal !== undefined,
+      ),
     ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(
