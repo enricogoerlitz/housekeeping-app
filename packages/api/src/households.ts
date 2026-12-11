@@ -158,7 +158,7 @@ export function sportColorsOfHousehold(small: Small, householdId: Id): Record<Id
 }
 
 /** The colour a member chose herself in a household; undefined = "Standard" (AC-027). */
-export function ownSportColor(small: Small, householdId: Id, userId: Id): SportColor | undefined {
+function ownSportColor(small: Small, householdId: Id, userId: Id): SportColor | undefined {
   const row = (small.household_members ?? []).find(
     (member) => member.household_id === householdId && member.profile_id === userId,
   );

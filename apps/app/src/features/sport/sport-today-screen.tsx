@@ -1,5 +1,5 @@
-import { useToday, useWorkouts } from '@housekeeping/api';
-import { formatLongDate, recentSportKeys, sportType } from '@housekeeping/core';
+import { useSportTypes, useToday, useWorkouts } from '@housekeeping/api';
+import { formatLongDate, recentSportKeys, sportTypeOf } from '@housekeeping/core';
 import {
   Button,
   Chip,
@@ -35,6 +35,7 @@ export function SportTodayScreen() {
   const workouts = useWorkouts();
   const names = useMemberNames();
   const sheet = useWorkoutSheet();
+  const sportTypes = useSportTypes();
   const quickStarts = recentSportKeys(workouts);
   const recent = workouts.slice(0, RECENT_COUNT);
   return (
@@ -63,7 +64,7 @@ export function SportTodayScreen() {
       <Stack gap={24}>
         <Row wrap gap={8}>
           {quickStarts.map((key) => {
-            const sport = sportType(key);
+            const sport = sportTypeOf(key, sportTypes);
             return (
               <Chip
                 key={key}

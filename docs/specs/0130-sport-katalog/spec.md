@@ -266,18 +266,18 @@ prüfen):
 
 ## Risiken
 
-| Risiko                                                       | Gegenmaßnahme                                                                    | Test                    |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------- | ----------------------- |
-| Fremder Haushalt liest oder ändert Katalog, Sportarten        | RLS je Operation über `my_household_ids`, Grants nur für `authenticated`         | pgTAP (AC-030)          |
-| Abgemeldet erreicht Tabellen oder `set_sport_color`           | keine Grants für `anon`, `revoke` auf der Funktion                               | pgTAP (AC-031)          |
-| Übung bekommt Gerät eines anderen Haushalts                   | zusammengesetzter Fremdschlüssel `(household_id, equipment_id)`                  | pgTAP (AC-032)          |
-| Mitglied färbt andere um oder verschiebt die Besitzer-Folge   | kein Update-Grant; Definer-RPC schreibt nur `profile_id = auth.uid()` und Spalte | pgTAP (AC-028)          |
-| Sportart-Schlüssel ändern sich, wartende Trainings ungültig   | Sportarten nur lesbar, `key` mit Check, dieselben 18 Schlüssel                   | pgTAP (AC-001, AC-003)  |
-| Gerät löschen ändert Trainings oder lässt Übungen hängen      | Trainings ohne Fremdschlüssel (Namenskopie); `set null` mit neuem `updated_at`   | pgTAP (AC-017, AC-019)  |
-| Rückgängig der Aktivität verliert die Sportarten              | `restore_activity` liest `sport_keys` aus dem Schnappschuss                      | pgTAP (AC-023)          |
-| Startkatalog doppelt eingespielt oder für neue Haushalte fehlt| `on conflict do nothing`, Trigger auf `households`                               | pgTAP (AC-002, AC-006)  |
-| Liste in Migration und Code laufen auseinander                | Unit-Test vergleicht beide                                                       | Unit (AC-007)           |
-| Ungültige Eingaben (Länge, Steuerzeichen, Schlüssel)          | Checks in der Tabelle, Prüfung im Client vor dem Senden                          | pgTAP, Unit (AC-015)    |
+| Risiko                                                         | Gegenmaßnahme                                                                    | Test                   |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------- |
+| Fremder Haushalt liest oder ändert Katalog, Sportarten         | RLS je Operation über `my_household_ids`, Grants nur für `authenticated`         | pgTAP (AC-030)         |
+| Abgemeldet erreicht Tabellen oder `set_sport_color`            | keine Grants für `anon`, `revoke` auf der Funktion                               | pgTAP (AC-031)         |
+| Übung bekommt Gerät eines anderen Haushalts                    | zusammengesetzter Fremdschlüssel `(household_id, equipment_id)`                  | pgTAP (AC-032)         |
+| Mitglied färbt andere um oder verschiebt die Besitzer-Folge    | kein Update-Grant; Definer-RPC schreibt nur `profile_id = auth.uid()` und Spalte | pgTAP (AC-028)         |
+| Sportart-Schlüssel ändern sich, wartende Trainings ungültig    | Sportarten nur lesbar, `key` mit Check, dieselben 18 Schlüssel                   | pgTAP (AC-001, AC-003) |
+| Gerät löschen ändert Trainings oder lässt Übungen hängen       | Trainings ohne Fremdschlüssel (Namenskopie); `set null` mit neuem `updated_at`   | pgTAP (AC-017, AC-019) |
+| Rückgängig der Aktivität verliert die Sportarten               | `restore_activity` liest `sport_keys` aus dem Schnappschuss                      | pgTAP (AC-023)         |
+| Startkatalog doppelt eingespielt oder für neue Haushalte fehlt | `on conflict do nothing`, Trigger auf `households`                               | pgTAP (AC-002, AC-006) |
+| Liste in Migration und Code laufen auseinander                 | Unit-Test vergleicht beide                                                       | Unit (AC-007)          |
+| Ungültige Eingaben (Länge, Steuerzeichen, Schlüssel)           | Checks in der Tabelle, Prüfung im Client vor dem Senden                          | pgTAP, Unit (AC-015)   |
 
 ## Umsetzung
 
@@ -300,4 +300,3 @@ prüfen):
       grün
 
 ## Nachweis
-

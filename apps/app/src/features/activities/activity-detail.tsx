@@ -52,6 +52,7 @@ import { shareTarget } from '@/lib/share';
 
 import { ActivityFormSheet } from './activity-form';
 import { useActivityIcon } from './activity-photo';
+import { useSportNames } from './activity-sport-field';
 import { activityVisitsLabel } from './labels';
 import { toggleRemembered } from './remember';
 
@@ -119,6 +120,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   const kindsById = useActivityKindsById();
   const icon = useActivityIcon(activity);
   const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
+  const sportNames = useSportNames(activity.sportKeys);
   const me = useCurrentMember();
   const members = useMembers();
   const household = useHousehold();
@@ -267,6 +269,14 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
               Nicht gemerkt
             </Text>
           )}
+          {sportNames ? (
+            <Row gap={6}>
+              <Icon name="dumbbell" size={16} color="muted" />
+              <Text variant="small" color="muted" testID="activity-sports">
+                {sportNames}
+              </Text>
+            </Row>
+          ) : null}
           {activity.description ? (
             <Text selectable testID="activity-description">
               {activity.description}

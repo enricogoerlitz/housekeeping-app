@@ -1,6 +1,6 @@
-import { useToday, type WorkoutListItem } from '@housekeeping/api';
-import { sportType, workoutPerson, workoutSubtitle, workoutTitle } from '@housekeeping/core';
-import { Icon, ListRow, Text } from '@housekeeping/ui';
+import { useSportColors, useSportTypes, useToday, type WorkoutListItem } from '@housekeeping/api';
+import { sportTypeOf, workoutPerson, workoutSubtitle, workoutTitle } from '@housekeeping/core';
+import { Icon, ListRow, PersonDot, Row, Text } from '@housekeeping/ui';
 
 import { sportIcon } from './sport-labels';
 import { useWorkoutSheet } from './workout-sheet';
@@ -8,18 +8,29 @@ import { useWorkoutSheet } from './workout-sheet';
 /**
  * One training (spec 0111, REQ-004): symbol of the sport, name or sport, „Person · Tag · Dauer ·
  * „Notiz““; a quiet „Wird gesendet“ while it waits, „Nicht gespeichert“ when the server refused it
- * (REQ-007).
+ * (REQ-007). Spec 0130: the person's colour as a dot before the line (REQ-007), the sport's name
+ * from the household's Sportarten (Entscheidung 13).
  */
 export function WorkoutRow(props: { workout: WorkoutListItem; names: Record<string, string> }) {
   const { workout } = props;
   const today = useToday();
   const sheet = useWorkoutSheet();
-  const sport = sportType(workout.sportKey);
+  const sportTypes = useSportTypes();
+  const colors = useSportColors();
+  const color = workout.memberId === null ? undefined : colors[workout.memberId];
+  const sport = sportTypeOf(workout.sportKey, sportTypes);
   const subtitle = workoutSubtitle(workout, workoutPerson(workout, props.names), today);
   return (
     <ListRow
-      title={workoutTitle(workout)}
-      subtitle={subtitle}
+      title={workoutTitle(workout, sportTypes)}
+      subtitle={
+        <Row gap={6} align="center" style={{ marginTop: 1 }}>
+          {color ? <PersonDot color={color} testID={`workout-dot-${workout.id}`} /> : null}
+          <Text variant="small" color="muted" style={{ flexShrink: 1 }}>
+            {subtitle}
+          </Text>
+        </Row>
+      }
       leading={<Icon name={sportIcon(sport.icon)} size={22} />}
       trailing={
         workout.sync === 'saved' ? undefined : (
