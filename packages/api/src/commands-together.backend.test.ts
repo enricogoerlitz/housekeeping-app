@@ -239,6 +239,16 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     expect(addTrainingPartner(mine.id, NADJA).id).toBe(hers.id);
   });
 
+  it('REQ-006: at Nadja’s plan while mine runs, mine joins her group, no copy', async () => {
+    await start();
+    const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const hers = nadjasPlan(getState().today);
+    const count = getData().workouts.length;
+    expect(trainTogether(hers.id).id).toBe(mine.id);
+    expect(getData().workouts).toHaveLength(count);
+    expect(visible(mine.id)!.groupId).toBe(hers.id);
+  });
+
   it('Entscheidung 8: in a group I start Nadja’s plan; outside a group I cannot', async () => {
     await start();
     const hers = nadjasPlan(getState().today);

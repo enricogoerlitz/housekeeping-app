@@ -81,6 +81,7 @@ export function TogetherProvider(props: { children: ReactNode }) {
   const me = useCurrentMemberId();
   const memberIds = useHousehold().memberIds;
   const names = useMemberNames();
+  const myRunning = useRunningWorkout() !== undefined;
   const [shown, setShown] = useState<Shown>();
   const [visible, setVisible] = useState(false);
 
@@ -115,8 +116,9 @@ export function TogetherProvider(props: { children: ReactNode }) {
     trainTogether: (workout, options) => {
       const here = options?.here === true;
       if (workout.memberId !== me) {
-        // Her plan: my copy, together (REQ-006); her running training: mine joins at once.
-        if (workout.status === 'planned') {
+        // REQ-006: mine running → both are linked; else her running training gets my running
+        // copy at once, her plan opens „Für mich kopieren“ with „Gemeinsam trainieren“ on.
+        if (workout.status === 'planned' && !myRunning) {
           show({ kind: 'copy', workoutId: workout.id, together: true });
           return;
         }

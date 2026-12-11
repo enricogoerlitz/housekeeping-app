@@ -410,6 +410,7 @@ describe('mapping between domain and rows', () => {
       seriesId: null,
       occurrenceDate: null,
       track: null,
+      routes: [],
       groupId: '00000000-0000-4000-8000-000000000030',
       copiedFromId: '00000000-0000-4000-8000-000000000031',
     };

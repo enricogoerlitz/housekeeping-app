@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -276,32 +276,59 @@ selbst ändere. Offline: offline lesend.
 
 ## Risiken
 
-| Risiko                                                                    | Gegenmaßnahme                                                                                                                   | Test                          |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Gerät nimmt `groupId`/`copiedFromId` an, Server lehnt ab (oder umgekehrt) | Gleiche Regeln in `WorkoutSchema` und `save_workout` (uuid oder null, nicht die eigene ID)                                      | Unit AC-003, pgTAP AC-001–003 |
-| Ein Mitglied schreibt in das Training eines anderen                       | Gewollt (Entscheidung 8); RLS und `save_workout` erzwingen Haushalt und Mitgliedschaft; „Zuletzt geändert von“ zeigt es         | pgTAP AC-005, AC-006          |
-| Fremder Haushalt oder abgemeldet setzt eine Gruppe                        | `save_workout` prüft Anmeldung und Mitgliedschaft vor allem anderen                                                             | pgTAP AC-005                  |
-| Herkunft zeigt in einen fremden Haushalt                                  | Wird leer gespeichert (Entscheidung 3); verrät nichts, weil nichts darüber gelesen wird                                         | pgTAP AC-004                  |
-| Ein alter Stand eines Handys löst die Gruppe                              | Gruppe klebt (Entscheidung 2)                                                                                                   | pgTAP AC-002                  |
-| Zwei Handys ändern dasselbe Training gleichzeitig, ein Satz geht verloren | Bewusst ADR-0024; im Normalfall erfasst jeder sein eigenes oder ein Handy beide; Nicht-Ziel                                     | –                             |
-| Für beide erfassen offline: ein Dokument kommt an, das andere nicht       | Zwei unabhängige Dokumente in der Warteschlange, jedes für sich gültig; ein abgelehntes bleibt mit „Nicht gespeichert“ sichtbar | Unit AC-026                   |
-| Verbinden überschreibt Nadjas noch nicht angekommene Sätze                | Verbinden schreibt nur das eigene Training (Entscheidung 16)                                                                    | Unit API AC-020–022           |
-| „Plan folgt“ überschreibt Nadjas eigene Änderung                          | Folgen nur bei gleichem Aufbau; ihre Gewichte bleiben; nie von der Kopie zum Original                                           | Unit AC-017–019               |
+| Risiko                                                                    | Gegenmaßnahme                                                                                                                   | Test                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Gerät nimmt `groupId`/`copiedFromId` an, Server lehnt ab (oder umgekehrt) | Gleiche Regeln in `WorkoutSchema` und `save_workout` (uuid oder null, nicht die eigene ID)                                      | Unit AC-003, pgTAP AC-001–003   |
+| Ein Mitglied schreibt in das Training eines anderen                       | Gewollt (Entscheidung 8); RLS und `save_workout` erzwingen Haushalt und Mitgliedschaft; „Zuletzt geändert von“ zeigt es         | pgTAP AC-005, AC-006            |
+| Fremder Haushalt oder abgemeldet setzt eine Gruppe                        | `save_workout` prüft Anmeldung und Mitgliedschaft vor allem anderen                                                             | pgTAP AC-005                    |
+| Herkunft zeigt in einen fremden Haushalt                                  | Wird leer gespeichert (Entscheidung 3); verrät nichts, weil nichts darüber gelesen wird                                         | pgTAP AC-004                    |
+| Ein alter Stand eines Handys löst die Gruppe                              | Gruppe klebt (Entscheidung 2)                                                                                                   | pgTAP AC-002                    |
+| Zwei Handys ändern dasselbe Training gleichzeitig, ein Satz geht verloren | Bewusst ADR-0024; im Normalfall erfasst jeder sein eigenes oder ein Handy beide; Nicht-Ziel                                     | –                               |
+| Für beide erfassen offline: ein Dokument kommt an, das andere nicht       | Zwei unabhängige Dokumente in der Warteschlange, jedes für sich gültig; ein abgelehntes bleibt mit „Nicht gespeichert“ sichtbar | Unit AC-026                     |
+| Verbinden überschreibt Nadjas noch nicht angekommene Sätze                | Verbinden schreibt nur das eigene Training (Entscheidung 16)                                                                    | Unit API AC-020–022             |
+| Direkter Tabellenzugriff umgeht `save_workout` (Security-Check, niedrig)  | `guard_workout` prüft dieselbe uuid-Form wie Zod für `group_id` und leert eine Herkunft außerhalb des Haushalts                 | pgTAP `workouts_together` 27–30 |
+| „Plan folgt“ überschreibt Nadjas eigene Änderung                          | Folgen nur bei gleichem Aufbau; ihre Gewichte bleiben; nie von der Kopie zum Original                                           | Unit AC-017–019                 |
 
 ## Umsetzung
 
-- [ ] 1. Schema `groupId`, `copiedFromId` in `packages/core/src/workouts.ts` (AC-001, AC-003)
-- [ ] 2. Reine Logik `packages/core/src/sport/together.ts`: Kopie mit Gewichten, Folgen,
+- [x] 1. Schema `groupId`, `copiedFromId` in `packages/core/src/workouts.ts` (AC-001, AC-003)
+- [x] 2. Reine Logik `packages/core/src/sport/together.ts`: Kopie mit Gewichten, Folgen,
       Gruppenkarten, Pausenzeile, Partner beenden; Label „gemeinsam“; Glocke (AC-007–009, AC-016–019,
       AC-021–023, AC-027–028, AC-030–031, AC-033–035)
-- [ ] 3. Migration und pgTAP `workouts_together.test.sql` (AC-001–006)
-- [ ] 4. `packages/api`: Mapping, Warteschlange, Fake-Transport, `copyTraining`, `trainTogether`,
+- [x] 3. Migration und pgTAP `workouts_together.test.sql` (AC-001–006)
+- [x] 4. `packages/api`: Mapping, Warteschlange, Fake-Transport, `copyTraining`, `trainTogether`,
       `planTraining` mit „auch für“, Folgen in `changeTraining`, `finishTrainingAndPlan` mit Partnern,
       Cache-Version (AC-013, AC-014, AC-020–022, AC-026, AC-030)
-- [ ] 5. App: Blatt „Für mich kopieren“, „Gemeinsam trainieren“, Planen-Blatt „Auch für“, Seite,
+- [x] 5. App: Blatt „Für mich kopieren“, „Gemeinsam trainieren“, Planen-Blatt „Auch für“, Seite,
       Termin, Trainingsmodus zu zweit, Pausen je Person, „Fertig“ mit Partnern, Glocke
-- [ ] 6. e2e `e2e/rundgang-sport-0143.spec.ts` (lokal über `tmp/0143/pw.config.ts` ohne Reset),
+- [x] 6. e2e `e2e/rundgang-sport-0143.spec.ts` (lokal über `tmp/0143/pw.config.ts` ohne Reset),
       Selbsttest Playwright und Simulator hell/dunkel
-- [ ] 7. Glossar, Konzept-README, Spec-README
-- [ ] 8. `/security-check`, `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün, `pnpm exec supabase test db`
+- [x] 7. Glossar, Konzept-README, Spec-README
+- [x] 8. `/security-check`, `spec-auditor`
+- [x] Nachweis (unten)
+
+## Nachweis
+
+- **Rot zuerst:** core Schema (4 rot), `together.test.ts` (Modul fehlte; dann Pausen je Person 13
+  rot, Gruppenschlüssel 7 rot), Glocke/Label (4 rot), Routen in der Kopie (2 rot), ui `PersonBadge`
+  (4 rot), api Cache-Version und `commands-together` (1, dann 19 rot für Entscheidung 16), pgTAP
+  `workouts_together` (Spalten fehlten; nach dem Security-Check 4 rot). Ausgaben in
+  `tmp/0143/red-*.txt`.
+- **Grün:** core `together` 24/24, api `commands-together` 14/14, `mapping` 41/41, pgTAP
+  `workouts_together` 30/30, alle `workouts*`. Zwei fremde Rote im gemeinsamen lokalen Stand
+  (`manage_household` 55, `sync_pull` 4) kommen von `saved_prompt_pins` und `workout_templates`
+  anderer Zweige, nicht von 0143.
+- **e2e** gegen den Sport-Server 8931 ohne Reset (`tmp/0143/pw.config.ts`, eigener Haushalt
+  „Sport0143 Zuhause“, danach gelöscht): Rechner und Telefon je 2/2 grün.
+- **Selbsttest:** Playwright Rechner hell und Telefon dunkel (Gruppenansicht, Termin mit
+  „Für mich kopieren“/„Gemeinsam trainieren“, Kopier-Blatt, Seite „Gemeinsam mit Nadja“, „Fertig“ mit
+  Schalter); iPhone-Air-Simulator hell und dunkel (zwei Pausen „Pause Nadja“/„Pause Enrico“
+  nebeneinander, Termin „· gemeinsam“).
+- **Prüfungen:** `security-auditor`: zwei niedrige Befunde (Herkunft und Gruppen-uuid bei direktem
+  Tabellenzugriff), behoben mit `20261211114336_workouts_together_guard.sql`. `spec-auditor`:
+  Rundweg-Test ohne `routes` (behoben), REQ-006 an Nadjas Plan bei laufendem eigenen Training
+  (behoben: verbindet jetzt), AC-029 „meine Pause bleibt“ (jetzt im e2e).
+- **Offen:** AC-011 (heute vorgewählt) nur im e2e über „Jetzt starten“ geprüft, kein eigener
+  Unit-Test; AC-015 (Nadja ändert ihren Plan, meiner bleibt) ohne e2e, nur Unit AC-018/019. Über die
+  Spec hinaus: „Gemeinsam trainieren“ auch als Knopf im Trainingsmodus (REQ-006 nennt nur Seite und
+  Termin) und `useTrainingChange`/`ExerciseSets` als geteilte Bausteine für die Gruppenansicht.

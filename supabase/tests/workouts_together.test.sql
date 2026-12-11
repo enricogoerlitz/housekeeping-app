@@ -5,7 +5,7 @@
 -- Negative tests: invalid values, an origin of a foreign household, a foreign household, signed out.
 begin;
 \ir _helpers.psql
-select plan(26);
+select plan(30);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -101,6 +101,18 @@ select is((select w.copied_from_id from tests.w('foreign') w), null::uuid, 'AC-0
 select is(tests.save('home', tests.doc('unknown', 'nadja', jsonb_build_object('copied_from_id', tests.fx('ghost')))),
   'saved', 'AC-004: a copy of an unknown training is saved');
 select is((select w.copied_from_id from tests.w('unknown') w), null::uuid, 'AC-004: … without the origin');
+
+-- Security review: the uuid rule of WorkoutSchema (z.uuid) holds for the group on every path, and an
+-- origin written straight into the table must be a training of the household as well.
+select throws_ok(tests.save_sql('home', tests.doc('bad', 'nadja', '{"group_id": "00000000-0000-0000-0000-000000000001"}')),
+  '22023', 'invalid_workout', 'AC-003: a group the app''s schema refuses (no RFC uuid) is refused');
+select throws_ok(format('update public.workouts set group_id = %L where id = %L',
+    '00000000-0000-0000-0000-000000000001', tests.fx('foreign')),
+  '22023', 'invalid_workout', 'AC-003: … also when written directly');
+select lives_ok(format('update public.workouts set copied_from_id = %L where id = %L',
+    tests.fx('alien'), tests.fx('foreign')),
+  'AC-004: an origin of another household written directly is taken …');
+select is((select w.copied_from_id from tests.w('foreign') w), null::uuid, 'AC-004: … as none');
 
 -- ===================== Tenancy (AC-005) =====================
 select tests.authenticate_as(tests.fx('ben'));

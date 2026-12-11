@@ -207,15 +207,24 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-030, AC-032, AC-033: gemeinsa
     timeout: 30_000,
   });
 
-  // AC-024, AC-029: Enrico ticks her second set: it is ticked in her training, his stays open,
-  // her rest runs beside his timer and says who is next.
+  // AC-029: Enrico ticks his own first set: his rest runs (the timer of this device).
+  await tiles(row(page, squat, mine))
+    .first()
+    .click();
+  await expect(tid(page, 'training-rest')).toBeVisible();
+
+  // AC-024, AC-029: Enrico ticks her second set: it is ticked in her training, his second stays
+  // open, her rest runs beside his, which stays.
   await tiles(row(page, squat, hers))
     .nth(1)
     .click();
   await expect(tiles(row(page, squat, hers)).nth(1)).toHaveAttribute('aria-checked', 'true');
-  await expect(tiles(row(page, squat, mine)).first()).toHaveAttribute('aria-checked', 'false');
+  await expect(tiles(row(page, squat, mine)).nth(1)).toHaveAttribute('aria-checked', 'false');
+  await expect(tid(page, 'training-rest')).toBeVisible();
   await expect(tid(page, `training-rest-${NADJA_ID}`)).toContainText('Pause Nadja');
-  await expect(tid(page, `training-rest-${NADJA_ID}`)).toContainText('dann ist Enrico dran');
+  // Both rest, so neither says who is next (that is for one rest of two, AC-028).
+  await expect(tid(page, `training-rest-${NADJA_ID}`)).not.toContainText('dann ist');
+  await expect(tid(page, 'training-rest')).toContainText('Pause Enrico');
   await expect(tiles(row(nadja.page, squat, hers)).nth(1)).toHaveAttribute('aria-checked', 'true', {
     timeout: 30_000,
   });
@@ -223,9 +232,6 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-030, AC-032, AC-033: gemeinsa
   await expect(tid(page, 'training-sync')).toHaveCount(0, { timeout: 30_000 });
 
   // AC-030: „Fertig“: I captured for her last, so „Nadjas Training auch beenden“ is on.
-  await tiles(row(page, squat, mine))
-    .first()
-    .click();
   await tid(page, 'training-finish').click();
   const partner = tid(page, `training-finish-partner-${hers}`);
   await expect(page.getByText('Nadjas Training auch beenden')).toBeVisible();
