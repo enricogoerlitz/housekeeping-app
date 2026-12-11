@@ -730,6 +730,46 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     expect(bottomOf()).toBe('24px');
   });
 
+  it('spec 0154, AC-019: a second button runs its own action once and hides the toast', () => {
+    const onAction = vi.fn();
+    const onSecondary = vi.fn();
+    const onExpire = vi.fn();
+    render(<ToastHost />);
+    act(() =>
+      toast.show({
+        message: '2 Sätze eingetragen',
+        actionLabel: 'Rückgängig',
+        onAction,
+        onExpire,
+        secondary: { label: '1 Wert prüfen', onPress: onSecondary },
+      }),
+    );
+    const alert = screen.getByRole('alert');
+    fireEvent.click(within(alert).getByRole('button', { name: '1 Wert prüfen' }));
+    expect(onSecondary).toHaveBeenCalledTimes(1);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0154, AC-019: `place: bottom` stays at the bottom over buttons there', () => {
+    setWindow(1280, 800);
+    const button = document.createElement('button');
+    button.textContent = 'Tabelle';
+    button.getBoundingClientRect = () =>
+      ({ top: 730, bottom: 790, left: 0, right: 1280, width: 1280, height: 60 }) as DOMRect;
+    document.body.append(button);
+    try {
+      render(<ToastHost />);
+      act(() => toast.show({ message: 'Oben' }));
+      expect(screen.getByTestId('toast').parentElement!.style.top).not.toBe('');
+      act(() => toast.show({ message: 'Unten', place: 'bottom', duration: 10_000 }));
+      expect(bottomOf()).toBe('24px');
+    } finally {
+      button.remove();
+    }
+  });
+
   it('AC-024: a page with its own bottom bar keeps the toast above it while shown', () => {
     setWindow(390, 844);
     function StoreMode(props: { bar?: number }) {

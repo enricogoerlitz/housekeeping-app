@@ -82,7 +82,7 @@ nicht. Mandant und Abmeldung wie Spec 0111. Offline: entfällt (Regel des Server
 
 ### Kalender
 
-**REQ-004 — Kalender in Sport.** Sport bekommt den Tab „Kalender“ (`/sport/kalender`, Handy: „Heute ·
+**REQ-004 — Kalender in Sport.** _Ersetzt durch Spec 0150, REQ-006: eigene Kalenderseite in Sport, keine Ansicht „Nur Sport“ mehr in Zuhause._ Sport bekommt den Tab „Kalender“ (`/sport/kalender`, Handy: „Heute ·
 Trainings · ⊕ · Kalender“, Desktop in der Seitenleiste) mit derselben Kalender-Seite wie Zuhause
 (Woche, Monat, Jahr, Wischen, Tages-Fenster). Oben der Schalter „Nur Sport“ (an): nur Einträge und
 Termine von Aktivitäten mit Sportart; aus: alle Einträge. Einträge mit Training tragen eine Hantel.
@@ -102,7 +102,7 @@ lokalen Speicher; Zuhause öffnen braucht Netz nicht, ist aber ein Wechsel der A
 - AC-015: Angenommen der Zuhause-Kalender · Wenn ich ihn wie bisher bediene · Dann verhält er sich wie
   vor dieser Spec (kein Schalter, keine Hantel; bestehende e2e und Unit-Tests grün)
 
-**REQ-005 — Eintrag in Sport.** Ein Tipp auf einen Eintrag oder Termin öffnet in Sport ein eigenes
+**REQ-005 — Eintrag in Sport.** _Teilweise ersetzt durch Spec 0150, REQ-007: „Aktivität“ nur mit Trainings dort, Starten über das Start-Blatt._ Ein Tipp auf einen Eintrag oder Termin öffnet in Sport ein eigenes
 Blatt: Name, Tag, Uhrzeit und wer dabei ist; „Mein Training starten“, „Mein Training öffnen“ oder
 „Training eintragen“ (REQ-007); darunter **alle** Trainings an diesem Termin, jedes mit Farbe der
 Person, „Nadja · Beine · läuft“, ein Tipp öffnet es; dann „Aktivität“ (Sport-Seite der Aktivität,

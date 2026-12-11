@@ -8,13 +8,17 @@ import {
   TRACK_SPLITS_MAX,
 } from './sport/track-schema';
 import {
+  CAPTURE_UNSURE_FIELDS,
+  CaptureExerciseSchema,
   CaptureRunSchema,
   CaptureSetSchema,
   WORKOUT_CAPTURE_LIMITS,
   WorkoutCaptureRequestSchema,
 } from './workout-capture-contract';
 import {
+  SET_UNSURE_FIELDS,
   WORKOUT_CAPTURE_MAX,
+  WORKOUT_ITEM_NOTE_MAX,
   WORKOUT_EXERCISE_NAME_MAX,
   WORKOUT_EXERCISES_MAX,
   WORKOUT_SETS_MAX,
@@ -43,6 +47,19 @@ describe('the contract of ai-workout-capture (spec 0135)', () => {
       CaptureSetSchema.safeParse({ durationS: SET_DURATION_MAX_S, distanceM: METERS_MAX }).success,
     ).toBe(true);
     expect(CaptureSetSchema.safeParse({ weightKg: WEIGHT_MAX_KG + 1 }).success).toBe(false);
+  });
+
+  it('spec 0149, AC-016: a set may carry unsure fields and a note, an exercise a note', () => {
+    expect(WORKOUT_CAPTURE_LIMITS.itemNote).toBe(WORKOUT_ITEM_NOTE_MAX);
+    expect(CAPTURE_UNSURE_FIELDS).toEqual(SET_UNSURE_FIELDS);
+    expect(
+      CaptureSetSchema.safeParse({ reps: 8, unsure: ['reps'], note: 'war schwer' }).success,
+    ).toBe(true);
+    expect(CaptureSetSchema.safeParse({ reps: 8, unsure: ['weight'] }).success).toBe(false);
+    expect(CaptureSetSchema.safeParse({ note: 'x'.repeat(501) }).success).toBe(false);
+    expect(
+      CaptureExerciseSchema.safeParse({ name: 'Bankdrücken', sets: [], note: 'Schulter' }).success,
+    ).toBe(true);
   });
 
   it('spec 0139, AC-030: a too long Teilstrecke passes the contract; the app drops only it', () => {

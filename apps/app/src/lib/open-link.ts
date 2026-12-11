@@ -27,3 +27,17 @@ export function openLink(url: string): void {
     remove: () => anchor.remove(),
   });
 }
+
+/**
+ * Opens the other app, Zuhause or Sport (spec 0156, REQ-006, R-25): in the browser in the same tab,
+ * so switching back and forth does not pile up tabs and the browser's Back leads back. In the
+ * installed web app as `openLink`: the other address is outside its scope.
+ */
+export function openOtherApp(url: string): void {
+  const view = webWindow();
+  const installed =
+    view?.navigator.standalone === true ||
+    view?.matchMedia?.('(display-mode: standalone)').matches === true;
+  if (view && !installed) view.location.href = url;
+  else openLink(url);
+}

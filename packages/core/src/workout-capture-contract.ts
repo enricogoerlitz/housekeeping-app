@@ -20,6 +20,8 @@ export const WORKOUT_CAPTURE_LIMITS = {
   sets: 50,
   /** Characters of the note in an answer. */
   note: 500,
+  /** Characters of the note of a set or an exercise (WORKOUT_ITEM_NOTE_MAX). */
+  itemNote: 500,
   /** Teilstrecken of a run in one answer (TRACK_SPLITS_MAX, spec 0139). */
   splits: 100,
   /** One picture as a data URL (a 1 600 px JPEG is well below 1.5 MB). */
@@ -54,11 +56,18 @@ export const WorkoutCaptureRequestSchema = z
   });
 export type WorkoutCaptureRequest = z.infer<typeof WorkoutCaptureRequestSchema>;
 
+/** Spec 0149, REQ-005: the values of a set the AI may call unsure (SET_UNSURE_FIELDS). */
+export const CAPTURE_UNSURE_FIELDS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
+
 export const CaptureSetSchema = z.strictObject({
   reps: z.int().min(0).max(999).optional(),
   weightKg: z.number().min(0).max(1000).optional(),
   durationS: z.int().min(0).max(86_400).optional(),
   distanceM: z.number().min(0).max(100_000).optional(),
+  /** Spec 0149, REQ-005: values read unsure (a blurred digit, „25g“, a value far off the others). */
+  unsure: z.array(z.enum(CAPTURE_UNSURE_FIELDS)).max(CAPTURE_UNSURE_FIELDS.length).optional(),
+  /** Spec 0149, REQ-006: a remark about this set („letzter Satz war schwer“). */
+  note: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.itemNote).optional(),
 });
 
 export const CaptureExerciseSchema = z.strictObject({
@@ -66,6 +75,8 @@ export const CaptureExerciseSchema = z.strictObject({
   name: z.string().trim().min(1).max(WORKOUT_CAPTURE_LIMITS.name),
   logType: z.enum(['weight_reps', 'reps', 'time', 'distance_time', 'attempts']).optional(),
   sets: z.array(CaptureSetSchema).max(WORKOUT_CAPTURE_LIMITS.sets),
+  /** Spec 0149, REQ-006: a remark about the exercise as a whole. */
+  note: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.itemNote).optional(),
 });
 
 /** REQ-007: a run, ride, swim or hike from a screenshot. */

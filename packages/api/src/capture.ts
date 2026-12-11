@@ -1,17 +1,20 @@
 // „Eintragen“ aus der Mitschrift (spec 0135). New pictures stay on this device (its storage, deleted
 // at sign-out) until the AI read them; the AI gets the unread lines and the pictures in one call
-// (ai-workout-capture, online only); the proposal goes into the training as one new state of the
-// document through the offline queue; online a new exercise also goes into the catalogue and a
-// chosen „Meintest du“ learns the word. Each read picture is then stored only as its small version
+// (ai-workout-capture, online only); what was read goes straight into the training as one new state
+// of the document through the offline queue (spec 0149), „Rückgängig“ puts it back; online a new
+// exercise also goes into the catalogue. Each read picture is then stored only as its small version
 // (480 px) at the training through add_workout_capture_photos.
 import {
-  aliasesToLearn,
-  applyCaptureProposal,
+  applyCaptureReading,
+  captureEnteredText,
   exerciseLogType,
+  groupPartners,
   sportType,
+  undoCapture,
   WORKOUT_CAPTURE_LIMITS,
   WORKOUT_CAPTURE_PHOTOS_MAX,
-  type CaptureProposal,
+  type CaptureEntered,
+  type CaptureReading,
   type Id,
   type Workout,
   type WorkoutCaptureReply,
@@ -22,11 +25,13 @@ import { z } from 'zod';
 import { AiError, AI_FAILED_MESSAGE, aiCall } from './ai';
 import { jpegDataUrl } from './ai-recipes';
 import { deviceSession, householdCall, pullQuietly, type DeviceSession } from './backend';
+import { addTrainingPartner } from './commands-together';
 import { changeTraining } from './commands-training';
-import { createExercise, updateExercise } from './commands-sport-catalog';
+import { deleteWorkout } from './commands-workouts';
+import { createExercise } from './commands-sport-catalog';
 import { CAPTURE_IMAGES_KEY } from './media-cache';
 import { preparePhoto, removeQuietly, uploadPhoto } from './photos-remote';
-import { getData, isOffline, newId, nowISO, OfflineError } from './store';
+import { getData, getState, isOffline, newId, nowISO, OfflineError } from './store';
 
 export { CAPTURE_IMAGES_KEY };
 
@@ -240,24 +245,15 @@ export async function readCaptureAsync(
 
 // ---------- entering it ----------
 
-const hasChosen = (proposal: CaptureProposal) =>
-  proposal.lines.length > 0 ||
-  proposal.photos > 0 ||
-  proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) ||
-  proposal.routes?.some((route) => route.chosen) === true ||
-  proposal.training?.durationChosen === true ||
-  proposal.training?.noteChosen === true ||
-  (proposal.training?.track !== undefined && proposal.training.trackChosen === true);
-
 /**
  * Online: „anlegen“ puts the exercise into the catalogue too, the training names it; a name that
  * cannot go there (taken meanwhile, too long) stays only in the training (spec 0132, Entscheidung 10).
  */
-function createChosen(proposal: CaptureProposal): CaptureProposal {
+function createChosen(reading: CaptureReading): CaptureReading {
   const made = new Map<string, Id>();
-  const exercises = proposal.exercises.map((exercise) => {
+  const exercises = reading.exercises.map((exercise) => {
     const { choice } = exercise;
-    if (!choice.create || !exercise.sets.some((set) => set.chosen)) return exercise;
+    if (!choice.create || exercise.sets.length === 0) return exercise;
     const key = choice.name.toLocaleLowerCase('de');
     let id = made.get(key);
     if (!id) {
@@ -275,37 +271,127 @@ function createChosen(proposal: CaptureProposal): CaptureProposal {
     }
     return { ...exercise, choice: { exerciseId: id, name: choice.name, logType: choice.logType } };
   });
-  return { ...proposal, exercises };
+  return { ...reading, exercises };
 }
 
-/** AC-011, Entscheidung 8: online only; a word that cannot be learned is left out. */
-function learnAliases(proposal: CaptureProposal): void {
-  for (const { exerciseId, alias } of aliasesToLearn(proposal, getData().exercises)) {
-    const exercise = getData().exercises.find((candidate) => candidate.id === exerciseId);
-    if (!exercise) continue;
-    try {
-      updateExercise(exerciseId, { aliases: [...exercise.aliases, alias] });
-    } catch {
-      // The training gets the sets all the same.
-    }
-  }
+/** What one „Eintragen“ did, and the training before it for „Rückgängig“. */
+export interface EnteredCapture {
+  before: Workout;
+  entered: CaptureEntered;
 }
 
 /**
- * AC-017, AC-018: „Eintragen“ in the sheet. The chosen sets go ticked into the training and the
- * read lines get „✓“, offline too; undefined when there is nothing to enter.
+ * Spec 0149, REQ-002: „Eintragen“ writes what was read straight into the training as one change
+ * through the offline queue, offline too; `rest` (the lines still waiting for the AI) stays as the
+ * Mitschrift. Undefined when nothing was entered: then nothing changes.
  */
-export function enterCapture(workoutId: Id, proposal: CaptureProposal): Workout | undefined {
-  if (!hasChosen(proposal)) return undefined;
-  let chosen = proposal;
-  if (!isOffline()) {
-    learnAliases(proposal);
-    chosen = createChosen(proposal);
-  }
+export function enterCapture(
+  workoutId: Id,
+  reading: CaptureReading,
+  /** The Mitschrift afterwards; undefined keeps it (spec 0151: another person's training). */
+  rest: string | null | undefined,
+): EnteredCapture | undefined {
+  const before = getData().workouts.find((workout) => workout.id === workoutId);
+  if (!before) return undefined;
   const now = nowISO();
-  return changeTraining(workoutId, (workout) =>
-    applyCaptureProposal(workout, chosen, { newId, now }),
-  );
+  const today = getState().today;
+  // Nothing goes into the catalogue before it is clear that something is entered.
+  const probe = applyCaptureReading(before, reading, { newId, now, today, rest });
+  if (captureEnteredText(probe.entered) === undefined) return undefined;
+  const chosen = isOffline() ? reading : createChosen(reading);
+  let entered = probe.entered;
+  changeTraining(workoutId, (workout) => {
+    const result = applyCaptureReading(workout, chosen, { newId, now, today, rest });
+    entered = result.entered;
+    return result.workout;
+  });
+  return { before, entered };
+}
+
+/** Spec 0151: what was read for one person of a shared training. */
+export interface CaptureEntry {
+  memberId: Id;
+  reading: CaptureReading;
+}
+
+/** What one „Eintragen“ did for several people, and its „Rückgängig“. */
+export interface EnteredCaptureParts {
+  entered: { memberId: Id; workoutId: Id; entered: CaptureEntered }[];
+  undo: () => void;
+}
+
+/**
+ * Spec 0151, REQ-005: „Eintragen“ in a shared training. Each person's reading goes into her
+ * training of the group of `targetId`; a person without one gets one in the group with only what
+ * is entered (or her training of the day of the Sportart is linked, AC-021). `rest` becomes the
+ * Mitschrift of the target; another training's Mitschrift stays. Undefined when nothing was read
+ * for anybody: then nothing changes. „Rückgängig“ takes back every training and deletes one made
+ * here. Offline too.
+ */
+export function enterCaptureParts(
+  targetId: Id,
+  entries: readonly CaptureEntry[],
+  rest: string | null,
+): EnteredCaptureParts | undefined {
+  const target = getData().workouts.find((workout) => workout.id === targetId);
+  if (!target) return undefined;
+  const group = [target, ...groupPartners(target, getData().workouts)];
+  const now = nowISO();
+  const today = getState().today;
+  const wanted = entries.filter((entry) => {
+    const own = group.find((workout) => workout.memberId === entry.memberId);
+    const probe = applyCaptureReading(own ?? { ...target, exercises: [] }, entry.reading, {
+      newId,
+      now,
+      today,
+    });
+    return captureEnteredText(probe.entered) !== undefined;
+  });
+  if (wanted.length === 0) return undefined;
+  // Every person checked before anything is written, so a refusal stops nothing halfway.
+  const members = getData().household.memberIds;
+  if (wanted.some((entry) => !members.includes(entry.memberId))) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const undos: (() => void)[] = [];
+  const entered: EnteredCaptureParts['entered'] = [];
+  let targetDone = false;
+  for (const entry of wanted) {
+    let workoutId = group.find((workout) => workout.memberId === entry.memberId)?.id;
+    let made = false;
+    if (workoutId === undefined) {
+      const known = new Set(getData().workouts.map((workout) => workout.id));
+      workoutId = addTrainingPartner(targetId, entry.memberId, { withExercises: false }).id;
+      made = !known.has(workoutId);
+    }
+    const id = workoutId;
+    const isTarget = id === targetId;
+    const result = enterCapture(id, entry.reading, isTarget ? rest : undefined);
+    if (!result) continue;
+    targetDone ||= isTarget;
+    // A training made here goes as a whole; any other gets back what entering changed.
+    undos.push(made ? () => deleteWorkout(id) : () => undoEnteredCapture(id, result.before));
+    entered.push({ memberId: entry.memberId, workoutId: id, entered: result.entered });
+  }
+  if (!targetDone) {
+    const before = target.capture;
+    const after = rest?.trim() ? rest : null;
+    if (after !== before) {
+      changeTraining(targetId, (workout) => ({ ...workout, capture: after }));
+      undos.push(() => changeTraining(targetId, (workout) => ({ ...workout, capture: before })));
+    }
+  }
+  return {
+    entered,
+    undo: () => {
+      for (const undo of undos.reverse()) undo();
+    },
+  };
+}
+
+/** Spec 0149, AC-004: „Rückgängig“ puts back what entering changed, the text included. */
+export function undoEnteredCapture(workoutId: Id, before: Workout): void {
+  changeTraining(workoutId, (workout) => undoCapture(workout, before));
 }
 
 /**

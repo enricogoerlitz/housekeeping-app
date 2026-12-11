@@ -24,8 +24,8 @@ const kmText = (km: number) => formatKm(Math.round(km * 1000));
 
 /**
  * Bars per week and person (spec 0137): „Trainingszeit · letzte 8 Wochen“ on „Heute“ (REQ-005) and
- * „Trainings je Woche“ on „Fortschritt“ with the sums of the range (REQ-008); „Minuten · Trainings“
- * switches what they count. The running week shows lighter. Spec 0139, REQ-012: „Kilometer“ joins
+ * „Trainings je Woche“ on „Fortschritt“ with the sums of the range (REQ-008); „Trainings ·
+ * Minuten“ switches what they count (spec 0155: „Trainings“ first). The running week shows lighter. Spec 0139, REQ-012: „Kilometer“ joins
  * when the people shown have a Strecke in the range.
  */
 export function TrainingWeeksCard(props: {
@@ -40,10 +40,11 @@ export function TrainingWeeksCard(props: {
 }) {
   const today = useToday();
   const colors = useSportColors();
-  const [chosen, setMeasure] = useState<WeekMeasure>('minutes');
+  // Spec 0155, AC-025: „Trainings“ first, most trainings carry no Dauer.
+  const [chosen, setMeasure] = useState<WeekMeasure>('trainings');
   const weekStarts = rangeWeekStarts(today, props.weeks);
   const measures = weekMeasures(props.workouts, props.shown, weekStarts);
-  const measure = measures.includes(chosen) ? chosen : 'minutes';
+  const measure = measures.includes(chosen) ? chosen : 'trainings';
   const perPerson = props.shown.map((memberId) => ({
     memberId,
     weeks: personWeeks(props.workouts, memberId, weekStarts),
@@ -101,7 +102,7 @@ export function TrainingWeeksCard(props: {
                 <Text variant="small" testID={`${props.testID}-sum-${sum.memberId}`}>
                   {[
                     `${props.names[sum.memberId] ?? ''} ${trainingsText(sum.trainings)}`,
-                    minutesText(sum.minutes),
+                    ...(sum.minutes > 0 ? [minutesText(sum.minutes)] : []),
                     ...(measures.includes('km') && sum.km > 0 ? [kmText(sum.km)] : []),
                   ].join(' · ')}
                 </Text>

@@ -1732,6 +1732,13 @@ export function ToastHost() {
   // On the keyboard, which hides the tab bar (spec 0032, REQ-002); else above the bottom bar and
   // the page's buttons, or at the top when that would cover something to press (decision 12).
   // A field with the cursor right above the keyboard (an input bar) stays free.
+  const bottom = toastBottom({
+    bottom: bottomEdge + below + (isPhone ? 12 : 24),
+    windowHeight: height,
+    toastHeight: TOAST_MIN_HEIGHT,
+    gap: 12,
+    obstacles: measured.avoid,
+  });
   const place = keyboard.open
     ? {
         bottom: keyboardToastBottom({
@@ -1744,21 +1751,17 @@ export function ToastHost() {
           field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
         }),
       }
-    : toastEdge({
-        windowWidth: width,
-        windowHeight: height,
-        toastWidth: toastWidth ?? Math.min(440, width - insets.left - insets.right - 32),
-        toastHeight: TOAST_MIN_HEIGHT,
-        bottom: toastBottom({
-          bottom: bottomEdge + below + (isPhone ? 12 : 24),
+    : shown.place === 'bottom'
+      ? { bottom }
+      : toastEdge({
+          windowWidth: width,
           windowHeight: height,
+          toastWidth: toastWidth ?? Math.min(440, width - insets.left - insets.right - 32),
           toastHeight: TOAST_MIN_HEIGHT,
-          gap: 12,
-          obstacles: measured.avoid,
-        }),
-        top: insets.top + (isPhone ? 8 : 24),
-        pressable: measured.pressable,
-      });
+          bottom,
+          top: insets.top + (isPhone ? 8 : 24),
+          pressable: measured.pressable,
+        });
   return (
     <TopLayer>
       <View
@@ -1789,7 +1792,7 @@ export function ToastHost() {
               minHeight: TOAST_MIN_HEIGHT,
               maxWidth: 440,
               paddingLeft: 16,
-              paddingRight: shown.actionLabel ? 6 : 16,
+              paddingRight: shown.actionLabel || shown.secondary ? 6 : 16,
               paddingVertical: 6,
               borderRadius: theme.shape.radius.control + 2,
               // Inverted surface: stands out on every theme without a new colour.
@@ -1803,32 +1806,52 @@ export function ToastHost() {
             >
               {shown.message}
             </Text>
+            {shown.secondary ? (
+              <ToastButton
+                label={shown.secondary.label}
+                onPress={() => store.second(shown.id)}
+                testID="toast-secondary"
+              />
+            ) : null}
             {shown.actionLabel ? (
-              // Not a `Button`: its label ignores the toast's inverted colours, and the accent on
-              // them is unreadable (in "Frisch" invisible).
-              <Pressable
-                testID="toast-action"
-                accessibilityRole="button"
-                accessibilityLabel={shown.actionLabel}
+              <ToastButton
+                label={shown.actionLabel}
                 onPress={() => store.act(shown.id)}
-                style={(press) => [
-                  {
-                    minHeight: 36,
-                    justifyContent: 'center',
-                    borderRadius: theme.shape.radius.button,
-                    opacity: press.pressed ? 0.75 : 1,
-                  },
-                  keyboardFocusRing(theme, (press as { focused?: boolean }).focused),
-                ]}
-              >
-                <Text variant="smallStrong" style={{ textDecorationLine: 'underline' }}>
-                  {shown.actionLabel}
-                </Text>
-              </Pressable>
+                testID="toast-action"
+              />
             ) : null}
           </View>
         </ToneContext.Provider>
       </View>
     </TopLayer>
+  );
+}
+
+/**
+ * A button of the toast. Not a `Button`: its label ignores the toast's inverted colours, and the
+ * accent on them is unreadable (in "Frisch" invisible).
+ */
+function ToastButton(props: { label: string; onPress: () => void; testID: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      testID={props.testID}
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      style={(press) => [
+        {
+          minHeight: 36,
+          justifyContent: 'center',
+          borderRadius: theme.shape.radius.button,
+          opacity: press.pressed ? 0.75 : 1,
+        },
+        keyboardFocusRing(theme, (press as { focused?: boolean }).focused),
+      ]}
+    >
+      <Text variant="smallStrong" style={{ textDecorationLine: 'underline' }}>
+        {props.label}
+      </Text>
+    </Pressable>
   );
 }

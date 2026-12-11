@@ -1,8 +1,15 @@
 // Spec 0135: „Eintragen“ aus der Mitschrift against the in-memory server — new pictures kept on this
 // device until they are read, the AI call with the unread lines and the pictures (ai-workout-capture),
-// entering the proposal through the offline queue, learning aliases and creating exercises online,
+// entering what was read through the offline queue (spec 0149: straight, with „Rückgängig“),
+// creating exercises online,
 // and storing each read picture as its small version with add_workout_capture_photos.
-import { localCaptureProposal, type CaptureProposal, type Workout } from '@housekeeping/core';
+import {
+  captureLines,
+  groupPartners,
+  readCaptureLocally,
+  type CaptureReading,
+  type Workout,
+} from '@housekeeping/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AiError, AI_FAILED_MESSAGE } from './ai';
@@ -14,12 +21,15 @@ import {
   CAPTURE_IMAGES_FULL_MESSAGE,
   captureImages,
   enterCapture,
+  enterCaptureParts,
   loadCaptureImages,
   readCaptureAsync,
   removeCaptureImage,
   storeCaptureImages,
+  undoEnteredCapture,
 } from './capture';
-import { changeTraining, startTraining } from './commands-training';
+import { addTrainingPartner } from './commands-together';
+import { changeTraining, planTraining, startTraining } from './commands-training';
 import { createMemoryStorage } from './storage';
 import { getData, newId, OfflineError } from './store';
 import { TransportError } from './transport';
@@ -101,9 +111,11 @@ async function training(capture: string | null = null): Promise<Workout> {
   return workout;
 }
 
-function proposalFor(workout: Workout): CaptureProposal {
-  const lines = (workout.capture ?? '').split('\n');
-  return localCaptureProposal(lines, getData().exercises, workout.exercises, newId).proposal;
+function readingFor(workout: Workout): CaptureReading {
+  return readCaptureLocally(captureLines(workout.capture), getData().exercises, workout.exercises, {
+    form: 'exercises',
+    sportKey: workout.sportKey,
+  }).reading;
 }
 
 async function settled<T>(promise: Promise<T>): Promise<T | unknown> {
@@ -245,15 +257,16 @@ describe('the AI reads the rest (REQ-005)', () => {
   });
 });
 
-describe('entering the proposal (REQ-004)', () => {
-  it('AC-017: offline the sets go ticked into the training, the lines get „✓“, Nadja sees it after the network', async () => {
+describe('entering what was read (spec 0149, REQ-002)', () => {
+  it('0149 AC-005: offline the sets go ticked into the training, the rest stays as the Mitschrift, Nadja sees it after the network', async () => {
     seedCatalog();
     await startEnrico();
-    const workout = await training('Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5');
+    const workout = await training('Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5\nSchulter zwickt');
     fx.environment.setOnline(false);
-    enterCapture(workout.id, proposalFor(workout));
+    const result = enterCapture(workout.id, readingFor(workout), 'Schulter zwickt');
+    expect(result?.entered).toMatchObject({ sets: 6, unsure: 0 });
     const entered = visible(workout.id);
-    expect(entered?.capture).toBe('✓ Bankdrücken 3x8 75\n✓ Kniebeuge 80kg 5/5/5');
+    expect(entered?.capture).toBe('Schulter zwickt');
     expect(entered?.exercises.map((exercise) => [exercise.name, exercise.sets.length])).toEqual([
       ['Bankdrücken', 3],
       ['Kniebeuge', 3],
@@ -267,15 +280,31 @@ describe('entering the proposal (REQ-004)', () => {
     expect(getData().exercises.map((exercise) => exercise.name)).not.toContain('Bankdrücken');
     fx.environment.setOnline(true);
     await fx.settle();
-    expect((await nadjasData()).find((entry) => entry.id === workout.id)?.capture).toBe(
-      '✓ Bankdrücken 3x8 75\n✓ Kniebeuge 80kg 5/5/5',
-    );
+    const nadjas = (await nadjasData()).find((entry) => entry.id === workout.id);
+    expect(nadjas?.capture).toBe('Schulter zwickt');
+    expect(nadjas?.exercises).toHaveLength(2);
+  });
+
+  it('0149 AC-004: „Rückgängig“ restores the training and the text, also on the server', async () => {
+    seedCatalog();
+    await startEnrico();
+    const workout = await training('Klimmzüge 8x25g');
+    const result = enterCapture(workout.id, readingFor(workout), null);
+    expect(result?.entered).toMatchObject({ sets: 1, unsure: 1 });
+    expect(visible(workout.id)?.exercises[0]?.sets[0]?.unsure).toBe('weightKg');
+    await fx.settle();
+    expect(fx.server.row(H, 'workouts', workout.id)?.capture).toBeNull();
+    undoEnteredCapture(workout.id, result!.before);
+    await fx.settle();
+    expect(visible(workout.id)?.exercises).toEqual([]);
+    expect(visible(workout.id)?.capture).toBe('Klimmzüge 8x25g');
+    expect(fx.server.row(H, 'workouts', workout.id)?.capture).toBe('Klimmzüge 8x25g');
   });
 
   it('AC-010: online „anlegen“ creates the exercise in the catalogue and the training names it', async () => {
     await startEnrico();
     const workout = await training('Landmine Press 3x10 30');
-    enterCapture(workout.id, proposalFor(workout));
+    enterCapture(workout.id, readingFor(workout), null);
     await fx.settle();
     const made = getData().exercises.find((exercise) => exercise.name === 'Landmine Press');
     expect(made).toMatchObject({ logType: 'weight_reps', aliases: [] });
@@ -285,47 +314,36 @@ describe('entering the proposal (REQ-004)', () => {
     });
   });
 
-  it('AC-011: online a chosen „Meintest du“ teaches the exercise the word', async () => {
+  it('0149 Entscheidung 3: a guess is taken, but teaches no alias', async () => {
     seedCatalog();
     await startEnrico();
     const workout = await training('Kniebeugn 3x5 80');
-    enterCapture(workout.id, proposalFor(workout));
+    enterCapture(workout.id, readingFor(workout), null);
     await fx.settle();
-    expect(getData().exercises.find((exercise) => exercise.id === SQUAT)?.aliases).toEqual([
-      'Kniebeugn',
-    ]);
-    expect(fx.server.row(H, 'exercises', SQUAT)?.aliases).toEqual(['Kniebeugn']);
+    expect(visible(workout.id)?.exercises[0]?.exerciseId).toBe(SQUAT);
+    expect(getData().exercises.find((exercise) => exercise.id === SQUAT)?.aliases).toEqual([]);
   });
 
-  it('AC-018: nothing chosen and no line read changes nothing', async () => {
+  it('0149 AC-006: nothing read changes nothing', async () => {
     await startEnrico();
     const workout = await training('Schulter zwickt');
-    expect(enterCapture(workout.id, { lines: [], photos: 0, exercises: [] })).toBeUndefined();
+    expect(
+      enterCapture(workout.id, { lines: [], photos: 0, exercises: [] }, 'Schulter zwickt'),
+    ).toBeUndefined();
     expect(visible(workout.id)).toEqual(workout);
   });
-});
 
-describe('Strecke aus dem Vorschlag (spec 0139)', () => {
-  it('AC-029: a chosen Strecke alone is entered and goes to the server; unchosen it changes nothing', async () => {
+  it('a Strecke alone is entered and goes to the server (spec 0139, AC-029)', async () => {
     await startEnrico();
     const started = startTraining({ sportKey: 'running', name: null });
     await fx.settle();
-    const proposal: CaptureProposal = {
+    const reading: CaptureReading = {
       lines: [],
-      photos: 0,
+      photos: 1,
       exercises: [],
-      training: {
-        durationAllowed: false,
-        durationChosen: false,
-        noteChosen: false,
-        track: { distanceM: 5200, avgHr: 152 },
-        trackChosen: false,
-      },
+      track: { distanceM: 5200, avgHr: 152 },
     };
-    expect(enterCapture(started.id, proposal)).toBeUndefined();
-    const training = proposal.training;
-    if (!training) throw new Error('fixture: no training row');
-    enterCapture(started.id, { ...proposal, training: { ...training, trackChosen: true } });
+    enterCapture(started.id, reading, null);
     await fx.settle();
     expect(visible(started.id)?.track).toEqual({ distanceM: 5200, avgHr: 152 });
     expect(fx.server.row(H, 'workouts', started.id)?.track).toEqual({
@@ -333,27 +351,23 @@ describe('Strecke aus dem Vorschlag (spec 0139)', () => {
       avgHr: 152,
     });
   });
-});
 
-describe('Routen aus dem Vorschlag (spec 0144)', () => {
-  it('AC-029: „gelb top“ goes into the Routen of a Bouldern and to the server; a chosen route alone counts', async () => {
+  it('„gelb top“ goes into the Routen of a Bouldern and to the server (spec 0144, AC-029)', async () => {
     await startEnrico();
     const started = startTraining({ sportKey: 'bouldering', name: null });
     changeTraining(started.id, (workout) => ({ ...workout, capture: 'gelb top' }));
     await fx.settle();
-    const { proposal } = localCaptureProposal(['gelb top'], getData().exercises, [], newId, {
-      routeSport: 'bouldering',
+    const { reading } = readCaptureLocally(['gelb top'], getData().exercises, [], {
+      form: 'routes',
+      sportKey: 'bouldering',
     });
-    // Without a read line, a chosen route alone is still something to enter.
-    enterCapture(started.id, { ...proposal, lines: [] });
+    enterCapture(started.id, reading, null);
     await fx.settle();
     expect(visible(started.id)?.routes).toEqual([
       { id: expect.any(String), color: 'yellow', attempts: 0, result: 'top' },
     ]);
     expect(fx.server.row(H, 'workouts', started.id)?.routes).toHaveLength(1);
-    enterCapture(started.id, proposal);
-    await fx.settle();
-    expect(visible(started.id)?.capture).toBe('✓ gelb top');
+    expect(visible(started.id)?.capture).toBeNull();
   });
 });
 
@@ -471,5 +485,132 @@ describe('add_workout_capture_photos in the fake server (AC-036)', () => {
     await expect(
       wire.addWorkoutCapturePhotos(H, crypto.randomUUID(), [path(workout.id)]),
     ).rejects.toMatchObject({ code: 'row_not_found' });
+  });
+});
+
+describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
+  const lines = (text: string, exercises: Workout['exercises'] = []) =>
+    readCaptureLocally(captureLines(text), getData().exercises, exercises, {
+      form: 'exercises',
+      sportKey: 'strength',
+    }).reading;
+
+  it('AC-019: my lines into mine, Nadja’s into hers in the group; „Rückgängig“ takes back both', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Kniebeuge 1x8 50\nNadja: Kniebeuge 1x8 30');
+    const hers = addTrainingPartner(mine.id, NADJA);
+    await fx.settle();
+    fx.environment.setOnline(false);
+    const result = enterCaptureParts(
+      mine.id,
+      [
+        { memberId: ENRICO, reading: lines('Kniebeuge 1x8 50') },
+        { memberId: NADJA, reading: lines('Kniebeuge 1x8 30') },
+      ],
+      null,
+    );
+    expect(
+      result?.entered.map((part) => [part.memberId, part.workoutId, part.entered.sets]),
+    ).toEqual([
+      [ENRICO, mine.id, 1],
+      [NADJA, hers.id, 1],
+    ]);
+    expect(visible(mine.id)?.capture).toBeNull();
+    expect(visible(mine.id)?.exercises[0]?.sets.map((set) => set.weightKg)).toEqual([50]);
+    expect(visible(hers.id)?.exercises[0]?.sets.map((set) => set.weightKg)).toEqual([30]);
+    expect(visible(hers.id)?.exercises[0]?.sets[0]?.doneAt).toBeTruthy();
+    result!.undo();
+    expect(visible(mine.id)?.exercises).toEqual([]);
+    expect(visible(mine.id)?.capture).toBe('Kniebeuge 1x8 50\nNadja: Kniebeuge 1x8 30');
+    expect(visible(hers.id)?.exercises).toEqual([]);
+    fx.environment.setOnline(true);
+    await fx.settle();
+    expect(fx.server.row(H, 'workouts', hers.id)?.exercises).toEqual([]);
+  });
+
+  it('AC-021: Nadja without a training in the group gets one with only her lines; „Rückgängig“ deletes it', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Nadja: Kniebeuge 1x8 30');
+    const count = getData().workouts.length;
+    const result = enterCaptureParts(
+      mine.id,
+      [{ memberId: NADJA, reading: lines('Kniebeuge 1x8 30') }],
+      null,
+    );
+    const hers = visible(result!.entered[0]!.workoutId)!;
+    expect(hers).toMatchObject({ memberId: NADJA, date: mine.date, groupId: mine.id });
+    expect(hers.exercises.map((exercise) => [exercise.name, exercise.sets.length])).toEqual([
+      ['Kniebeuge', 1],
+    ]);
+    expect(getData().workouts).toHaveLength(count + 1);
+    // The target took no sets, but its text left the field.
+    expect(visible(mine.id)?.capture).toBeNull();
+    expect(groupPartners(visible(mine.id)!, getData().workouts).map((w) => w.id)).toEqual([
+      hers.id,
+    ]);
+    result!.undo();
+    expect(visible(hers.id)).toBeUndefined();
+    expect(visible(mine.id)?.capture).toBe('Nadja: Kniebeuge 1x8 30');
+    await fx.settle();
+    expect(fx.server.row(H, 'workouts', hers.id)).toBeUndefined();
+  });
+
+  it('AC-021: her training of the day of the same Sportart is linked, not a new one; her draft stays', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training();
+    // Her run of the day is not it; her Kraft training is.
+    planTraining({ sportKey: 'running', name: null, date: mine.date, memberId: NADJA });
+    const plan = planTraining({
+      sportKey: 'strength',
+      name: null,
+      date: mine.date,
+      memberId: NADJA,
+    });
+    changeTraining(plan.id, (workout) => ({ ...workout, capture: 'ihr Entwurf' }));
+    await fx.settle();
+    const result = enterCaptureParts(
+      mine.id,
+      [{ memberId: NADJA, reading: lines('Kniebeuge 1x8 30') }],
+      null,
+    );
+    expect(result!.entered[0]!.workoutId).toBe(plan.id);
+    expect(visible(plan.id)?.capture).toBe('ihr Entwurf');
+  });
+
+  it('a person outside the household: refused before anything is written', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Kniebeuge 1x8 50');
+    const before = visible(mine.id);
+    const count = getData().workouts.length;
+    expect(() =>
+      enterCaptureParts(
+        mine.id,
+        [
+          { memberId: ENRICO, reading: lines('Kniebeuge 1x8 50') },
+          { memberId: uuid(99), reading: lines('Kniebeuge 1x8 30') },
+        ],
+        null,
+      ),
+    ).toThrow('Diese Person gehört nicht zum Haushalt.');
+    expect(visible(mine.id)).toEqual(before);
+    expect(getData().workouts).toHaveLength(count);
+  });
+
+  it('nothing read for anybody changes nothing', async () => {
+    await startEnrico();
+    const mine = await training('Nadja: Schulter zwickt');
+    const count = getData().workouts.length;
+    expect(
+      enterCaptureParts(
+        mine.id,
+        [{ memberId: NADJA, reading: lines('') }],
+        'Nadja: Schulter zwickt',
+      ),
+    ).toBeUndefined();
+    expect(getData().workouts).toHaveLength(count);
   });
 });

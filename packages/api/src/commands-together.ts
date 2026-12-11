@@ -8,8 +8,8 @@ import {
   groupPartners,
   joinGroup,
   planDateProblem,
-  runningWorkoutOf,
   startPlannedWorkout,
+  togetherWorkoutFor,
   WorkoutSchema,
   type ISODate,
   type Workout,
@@ -42,7 +42,7 @@ function saveChanged(pairs: readonly [Workout, Workout][]): void {
 function copyOf(
   source: Workout,
   memberId: string,
-  options: { status: 'planned' | 'running'; date: ISODate; groupId?: string },
+  options: { date: ISODate; groupId?: string },
 ): Workout {
   return WorkoutSchema.parse({
     ...copyWorkoutFor({
@@ -50,7 +50,6 @@ function copyOf(
       memberId,
       workouts: getData().workouts,
       id: newId(),
-      status: options.status,
       date: options.date,
       now: nowISO(),
       newId,
@@ -62,29 +61,38 @@ function copyOf(
 }
 
 /**
- * REQ-003 „Für mich kopieren“: my copy of another person's training with my weights, planned on
- * `date` or started now (today only, and not beside a running training of mine). `together` puts
- * both into one group. Returns the copy. Works offline.
+ * REQ-003 „Für mich kopieren“: my copy of another person's training with my weights, on `date`
+ * (`start`: today; spec 0148: nothing runs, the copy's sets are open). `together` puts both into
+ * one group. Returns the copy. Works offline.
  */
 export function copyTraining(
   sourceId: string,
-  options: { date: ISODate; start: boolean; together?: boolean },
+  options: {
+    date: ISODate;
+    start: boolean;
+    together?: boolean;
+    /** Spec 0148, REQ-004 „Für Nadja kopieren“: whose copy it is; without it mine. */
+    memberId?: string;
+  },
 ): Workout {
   const state = getState();
   const source = find(sourceId);
-  if (source.memberId === state.currentMemberId) throw new Error('Das ist schon dein Training.');
-  if (options.start) {
-    if (options.date !== state.today) throw new Error('Starten geht nur heute.');
-    if (runningWorkoutOf(getData().workouts, state.currentMemberId)) {
-      throw new Error('Erst das laufende Training beenden');
-    }
-  } else {
-    const problem = planDateProblem(options.date, state.today);
-    if (problem) throw new Error(problem);
+  const memberId = options.memberId ?? state.currentMemberId;
+  const mine = memberId === state.currentMemberId;
+  if (!getData().household.memberIds.includes(memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
+  if (source.memberId === memberId) {
+    throw new Error(
+      mine ? 'Das ist schon dein Training.' : 'Das ist schon das Training dieser Person.',
+    );
+  }
+  if (options.start && !mine) throw new Error('Starten geht nur für dich.');
+  if (options.start && options.date !== state.today) throw new Error('Starten geht nur heute.');
+  const problem = planDateProblem(options.date, state.today);
+  if (problem) throw new Error(problem);
   // Entscheidung 16: the copy joins her group (her id when she has none); hers is not written.
-  const copy = copyOf(source, state.currentMemberId, {
-    status: options.start ? 'running' : 'planned',
+  const copy = copyOf(source, memberId, {
     date: options.date,
     groupId: options.together ? workoutGroupKey(source) : undefined,
   });
@@ -93,50 +101,99 @@ export function copyTraining(
 }
 
 /**
- * REQ-006 at another person's running training: with a running training of mine both are linked
- * (AC-022), else I get a running copy in her group from now (AC-020). Returns my training.
+ * Spec 0151, Entscheidung 4: the person's training of that day of the same Sportart. One already
+ * together with another training of `like`'s person is skipped, so a group never holds two
+ * trainings of one person.
+ */
+function trainingOfDay(memberId: string, like: Workout): Workout | undefined {
+  const workouts = getData().workouts;
+  let newest: Workout | undefined;
+  for (const workout of workouts) {
+    if (workout.memberId !== memberId || workout.date !== like.date) continue;
+    if (workout.sportKey !== like.sportKey) continue;
+    const partners = groupPartners(workout, workouts);
+    if (partners.some((other) => other.memberId === like.memberId && other.id !== like.id))
+      continue;
+    if (!newest || Date.parse(workout.editedAt) > Date.parse(newest.editedAt)) newest = workout;
+  }
+  return newest;
+}
+
+/** Spec 0151, REQ-001: the training of `memberId` joining `source`, valid before it is queued. */
+function joiningOf(source: Workout, memberId: string, withExercises: boolean): Workout {
+  return WorkoutSchema.parse({
+    ...togetherWorkoutFor({
+      source,
+      memberId,
+      workouts: getData().workouts,
+      id: newId(),
+      now: nowISO(),
+      newId,
+      withExercises,
+    }),
+    updatedBy: null,
+  });
+}
+
+/**
+ * REQ-006 at another person's training, spec 0151 „Mitmachen“: with a training of mine on her day
+ * of her Sportart both are linked (AC-022), else I get mine in her group on her day, with the same
+ * exercises and my values (spec 0151, AC-001, AC-002). Returns my training.
  */
 export function trainTogether(id: string): Workout {
   const state = getState();
   const theirs = find(id);
-  const mine = runningWorkoutOf(getData().workouts, state.currentMemberId);
+  const mine = trainingOfDay(state.currentMemberId, theirs);
   if (mine) {
     const linked = joinGroup(mine, theirs);
     saveChanged([[mine, linked]]);
     return linked;
   }
-  return copyTraining(id, { date: state.today, start: true, together: true });
+  const joining = joiningOf(theirs, state.currentMemberId, true);
+  queue(joining);
+  return joining;
 }
 
 /**
- * REQ-006 at my training, for `memberId`: her running training is linked with my running one;
- * else she gets a copy with her weights in my group, running from now while mine runs, else
- * planned on my day. Returns her training.
+ * REQ-006 at my training, spec 0151 „Nadja dazunehmen“ (REQ-001): her training of my day and
+ * Sportart is linked with mine (only mine is written); else she gets hers in my group on my day,
+ * with the same exercises and her values of last time (`withExercises: false`: none, for the
+ * Mitschrift). Returns her training. Spec 0150 calls it for „Für: Gemeinsam“. Works offline.
  */
-export function addTrainingPartner(workoutId: string, memberId: string): Workout {
-  const state = getState();
+export function addTrainingPartner(
+  workoutId: string,
+  memberId: string,
+  options: { withExercises?: boolean } = {},
+): Workout {
   const data = getData();
   const mine = find(workoutId);
   if (!data.household.memberIds.includes(memberId) || memberId === mine.memberId) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
-  if (mine.status === 'done') throw new Error('Das Training ist schon fertig.');
-  const theirs = mine.status === 'running' ? runningWorkoutOf(data.workouts, memberId) : undefined;
+  const theirs = trainingOfDay(memberId, mine);
   if (theirs) {
     saveChanged([[mine, joinGroup(mine, theirs)]]);
     return theirs;
   }
-  const copy = copyOf(mine, memberId, {
-    status: mine.status === 'running' ? 'running' : 'planned',
-    date: mine.status === 'running' ? state.today : mine.date,
-    groupId: workoutGroupKey(mine),
-  });
-  queue(copy);
-  return copy;
+  const joining = joiningOf(mine, memberId, options.withExercises !== false);
+  queue(joining);
+  return joining;
 }
 
 /**
- * REQ-007 „Nadjas Training ist geplant · Starten“: starts a planned training of the group from now,
+ * Spec 0155, REQ-005 („Für: Gemeinsam“ in the start sheet): every other member of the household
+ * joins `workoutId` as with „Nadja dazunehmen“ (her own values, no plan follows); never the
+ * training's own person, also when it is someone else's plan (R-40). Returns their trainings.
+ */
+export function addEveryoneToTraining(workoutId: string): Workout[] {
+  const training = find(workoutId);
+  return getData()
+    .household.memberIds.filter((memberId) => memberId !== training.memberId)
+    .map((memberId) => addTrainingPartner(workoutId, memberId));
+}
+
+/**
+ * REQ-007 „Nadjas Training ist geplant · Starten“: takes up a planned training of the group today,
  * also another person's (Entscheidung 8); outside a group only my own (spec 0140, Entscheidung 13).
  */
 export function startGroupTraining(id: string): Workout | undefined {
@@ -149,7 +206,5 @@ export function startGroupTraining(id: string): Workout | undefined {
     throw new Error('Nur eigene Trainings lassen sich starten.');
   }
   if (plan.status !== 'planned') return plan;
-  return changeTraining(id, (workout) =>
-    startPlannedWorkout(workout, { now: nowISO(), today: state.today }),
-  );
+  return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
 }

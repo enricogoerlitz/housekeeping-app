@@ -43,7 +43,12 @@ function stubClient(
       ),
     );
   };
-  const channels: { topic: string; options: unknown; handlers: (() => void)[] }[] = [];
+  const channels: {
+    topic: string;
+    options: unknown;
+    handlers: (() => void)[];
+    status?: (status: string) => void;
+  }[] = [];
   const removed: string[] = [];
   const client: SupabaseLike = {
     rpc(fn, args) {
@@ -67,14 +72,15 @@ function stubClient(
       };
     },
     channel(topic, options) {
-      const entry = { topic, options, handlers: [] as (() => void)[] };
+      const entry: (typeof channels)[number] = { topic, options, handlers: [] };
       channels.push(entry);
       const channel = {
         on(_type: 'broadcast', filter: { event: string }, handler: () => void) {
           if (filter.event === 'changed') entry.handlers.push(handler);
           return channel;
         },
-        subscribe() {
+        subscribe(callback?: (status: string) => void) {
+          entry.status = callback;
           return channel;
         },
         topic,
@@ -207,7 +213,6 @@ describe('supabase transport', () => {
       name: 'Oberkörper',
       date: '2026-12-09',
       status: 'done' as const,
-      startedAt: null,
       durationS: 3480,
       note: null,
       capture: null,
@@ -225,7 +230,6 @@ describe('supabase transport', () => {
       name: 'Oberkörper',
       date: '2026-12-09',
       status: 'done',
-      started_at: null,
       duration_s: 3480,
       note: null,
       capture: null,
@@ -269,7 +273,6 @@ describe('supabase transport', () => {
       name: null,
       date: '2026-12-09',
       status: 'done' as const,
-      startedAt: null,
       durationS: 60,
       note: null,
       capture: null,
@@ -675,6 +678,26 @@ describe('supabase transport', () => {
     expect(onSignal).toHaveBeenCalledTimes(1);
     unsubscribe();
     expect(removed).toEqual(['household:h1']);
+  });
+
+  it('0155 AC-026: once subscribed (again) it signals, so nothing between load and subscribe is missed', async () => {
+    const { client, channels } = stubClient([]);
+    const onSignal = vi.fn();
+    createSupabaseTransport(client).subscribe('h1', onSignal);
+    // setAuth resolves first, then the channel subscribes.
+    await Promise.resolve();
+    await Promise.resolve();
+    const status = channels[0]?.status;
+    expect(status).toBeTypeOf('function');
+    status?.('CHANNEL_ERROR');
+    status?.('TIMED_OUT');
+    status?.('CLOSED');
+    expect(onSignal).not.toHaveBeenCalled();
+    status?.('SUBSCRIBED');
+    expect(onSignal).toHaveBeenCalledTimes(1);
+    // A reconnect subscribes again: one more catch-up.
+    status?.('SUBSCRIBED');
+    expect(onSignal).toHaveBeenCalledTimes(2);
   });
 
   it('resolves a short link through the edge function and classifies its errors', async () => {

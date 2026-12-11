@@ -27,6 +27,7 @@ import {
   routeProgressText,
   routeSessions,
   sessionBestText,
+  sessionSetsLabel,
   sessionSetsText,
   sportTypeOf,
   weekdayShort,
@@ -47,8 +48,7 @@ import {
   LineChart,
   PersonDot,
   Row,
-  Screen,
-  ScreenHeader,
+  ScrollRow,
   Section,
   Stack,
   Surface,
@@ -57,15 +57,16 @@ import {
   useTheme,
   WeekBars,
 } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { exerciseHref, exercisesHref } from './exercise-links';
+import { ProgressFrame, useProgressTab } from './progress-frame';
 import { firstName, useMemberNames } from './sport-labels';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
 import { workoutHref } from './training-start';
 import { TrainingWeeksCard } from './training-weeks-card';
-import { SportHeaderActions } from './sport-header-actions';
 
 /** What each chart says on top (REQ-007). */
 const METRIC_TITLES: Record<ProgressMetric, string> = {
@@ -82,13 +83,15 @@ const METRIC_TITLES: Record<ProgressMetric, string> = {
 const TABLE_ROWS = 12;
 
 /**
- * „Fortschritt“ (spec 0137, REQ-007 to REQ-010; design desk-fortschritt.png): per exercise its line
- * per person (best weight, estimated 1RM, × body weight) or its volume per week, the trainings
- * with it, trainings and minutes per week per person, and the way to „Körper“. Everything from the
- * local cache, so it reads the same offline.
+ * „Fortschritt › Übungen“ (spec 0137, REQ-007 to REQ-010; design desk-fortschritt.png; spec 0152,
+ * REQ-002): per exercise its line per person (best weight, estimated 1RM, × body weight) or its
+ * volume per week, the trainings with it, trainings and minutes per week per person, and the way to
+ * „Körper“. „Alle Übungen“ and „Verlauf öffnen“ lead to „Übungen“ and an exercise's page (REQ-003,
+ * REQ-005). Everything from the local cache, so it reads the same offline.
  */
 export function ProgressScreen() {
   const { isPhone } = useBreakpoint();
+  const router = useRouter();
   const today = useToday();
   const workouts = useWorkouts();
   const entries = useWeightEntries();
@@ -105,31 +108,37 @@ export function ProgressScreen() {
   const exercise = exercises.find((each) => each.key === chosen) ?? exercises[0];
   const filter = <SportPersonFilterControl people={people} testID="sport-person-filter" />;
 
+  const catalogId = exercise?.key.startsWith('id:') ? exercise.key.slice('id:'.length) : undefined;
+
   return (
-    <Screen
-      testID="sport-progress"
-      header={
-        <ScreenHeader
-          title="Fortschritt"
-          kicker={isPhone ? undefined : 'Auswertung'}
-          above={isPhone ? filter : undefined}
-          right={isPhone ? <SportHeaderActions /> : filter}
-          testID="sport-progress-header"
-        />
-      }
-    >
+    <ProgressFrame testID="sport-progress" filter={filter}>
       <Stack gap={24}>
-        <ChoiceChips
-          options={PROGRESS_RANGES.map((range) => ({
-            value: String(range.weeks),
-            label: range.label,
-          }))}
-          value={String(weeks)}
-          onChange={(value) => setWeeks(Number(value))}
-          label="Zeitraum"
-          testID="progress-range"
-        />
-        <Section title="Übungen" testID="progress-exercises">
+        {/* Spec 0156, REQ-004 (R-23): one line that scrolls sideways, „1 Jahr“ never alone below. */}
+        <ScrollRow>
+          <ChoiceChips
+            options={PROGRESS_RANGES.map((range) => ({
+              value: String(range.weeks),
+              label: range.label,
+            }))}
+            value={String(weeks)}
+            onChange={(value) => setWeeks(Number(value))}
+            label="Zeitraum"
+            testID="progress-range"
+          />
+        </ScrollRow>
+        <Section
+          title="Übungen"
+          action={
+            <Button
+              label="Alle Übungen"
+              variant="link"
+              size="sm"
+              onPress={() => router.push(exercisesHref(isPhone))}
+              testID="progress-all-exercises"
+            />
+          }
+          testID="progress-exercises"
+        >
           {exercise ? (
             <Stack gap={14}>
               <ChoiceChips
@@ -139,6 +148,18 @@ export function ProgressScreen() {
                 label="Übung"
                 testID="progress-exercise"
               />
+              {catalogId ? (
+                <Row>
+                  <Button
+                    label={`Verlauf von ${exercise.name}`}
+                    icon="chevron-right"
+                    variant="link"
+                    size="sm"
+                    onPress={() => router.push(exerciseHref(catalogId))}
+                    testID="progress-exercise-open"
+                  />
+                </Row>
+              ) : null}
               <ExercisePart
                 exercise={exercise}
                 sessions={exerciseSessions(workouts, exercise.key, people.shown, from)}
@@ -183,7 +204,7 @@ export function ProgressScreen() {
           </View>
         </View>
       </Stack>
-    </Screen>
+    </ProgressFrame>
   );
 }
 
@@ -197,9 +218,6 @@ function ExercisePart(props: {
   hasWeights: boolean;
 }) {
   const { isPhone } = useBreakpoint();
-  const metrics = metricsFor(props.exercise.logType, props.hasWeights);
-  const [picked, setPicked] = useState<ProgressMetric | undefined>();
-  const metric = picked && metrics.includes(picked) ? picked : (metrics[0] ?? 'weight');
   return (
     <View
       style={{
@@ -209,7 +227,7 @@ function ExercisePart(props: {
       }}
     >
       <View style={{ flex: isPhone ? undefined : 3, minWidth: 0 }}>
-        <ChartCard {...props} metric={metric} metrics={metrics} onMetric={setPicked} />
+        <ExerciseChart {...props} />
       </View>
       <View style={{ flex: isPhone ? undefined : 2, minWidth: 0 }}>
         <SessionsTable
@@ -221,6 +239,24 @@ function ExercisePart(props: {
       </View>
     </View>
   );
+}
+
+/**
+ * The chart of an exercise with the choice of its value: „Fortschritt“ and the exercise's page
+ * (spec 0152, REQ-005).
+ */
+export function ExerciseChart(props: {
+  exercise: ProgressExercise;
+  sessions: ExerciseSession[];
+  shown: Id[];
+  names: Record<string, string>;
+  weekStarts: string[];
+  hasWeights: boolean;
+}) {
+  const metrics = metricsFor(props.exercise.logType, props.hasWeights);
+  const [picked, setPicked] = useState<ProgressMetric | undefined>();
+  const metric = picked && metrics.includes(picked) ? picked : (metrics[0] ?? 'weight');
+  return <ChartCard {...props} metric={metric} metrics={metrics} onMetric={setPicked} />;
 }
 
 function ChartCard(props: {
@@ -478,9 +514,10 @@ function SessionsTable(props: {
         <Text variant="sectionLabel" color="muted" heading>
           {`Trainings mit ${props.exercise.name}`}
         </Text>
+        {/* Spec 0156, REQ-004 (R-23): „Wdh. je Satz“ gets the room and wraps instead of „…“. */}
         <Row gap={8}>
           {head('Datum', 3)}
-          {head('Sätze', 3)}
+          {head(sessionSetsLabel(props.exercise.logType), 4)}
           {head('Bestes', 2)}
           {props.withPerson ? head('Person', 2) : null}
         </Row>
@@ -503,7 +540,10 @@ function SessionsTable(props: {
             <Text style={{ flex: 3 }}>
               {`${weekdayShort(session.date)} ${formatShortDate(session.date)}`}
             </Text>
-            <Text style={{ flex: 3, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+            <Text
+              style={{ flex: 4, fontVariant: ['tabular-nums'] }}
+              testID={`progress-session-${session.workout.id}-sets`}
+            >
               {sessionSetsText(session)}
             </Text>
             <Row gap={4} style={{ flex: 2 }}>
@@ -612,9 +652,9 @@ function RoutesPart(props: { shown: Id[]; names: Record<string, string>; from: s
   );
 }
 
-/** REQ-010: the newest weight per person and the way to „Körper“. */
+/** REQ-010: the newest weight per person and the way to the tab „Körper“ (spec 0152). */
 function BodyCard(props: { shown: Id[]; names: Record<string, string> }) {
-  const router = useRouter();
+  const show = useProgressTab();
   const entries = useWeightEntries();
   const colors = useSportColors();
   return (
@@ -642,7 +682,7 @@ function BodyCard(props: { shown: Id[]; names: Record<string, string> }) {
           label="Körper öffnen"
           icon="chevron-right"
           variant="secondary"
-          onPress={() => router.navigate('/sport/koerper' as Href)}
+          onPress={() => show('koerper')}
           testID="progress-body-open"
         />
       </Stack>

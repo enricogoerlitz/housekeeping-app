@@ -5,6 +5,14 @@ datum: 2026-12-11
 
 # 0132 — Sport: Trainingsmodus
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Der Trainingsmodus mit
+> laufender Uhr (REQ-002), Kacheln mit Tippen/Halten und das Blatt „Satz bearbeiten“ (REQ-004), die
+> Pause beim Abhaken (REQ-008), „Fertig“ (REQ-010), „Training vergessen?“ (REQ-011) und der Zustand
+> „läuft“ (REQ-014) gelten nicht mehr. Ein Training ist eine Seite `/sport/trainings/<id>` mit
+> Satz-Tabelle; „Im Studio“ ersetzt den dunklen Vollbild-Modus. Weiter gelten Starten (REQ-001),
+> Übung hinzufügen (REQ-003, jetzt mit Mehrfachauswahl), Einheiten (REQ-005), „Letztes Mal“
+> (REQ-006, jetzt als Spalte), Bestwert (REQ-007, jetzt als Stern) und die Mitschrift (REQ-009).
+
 **Quelle:** Sport-Phase 2 „Trainingsmodus“ (`tmp/sport-plan/PLAN.md`, Abschnitt 3 „Phase 2“ und
 Abschnitt 2 C, Punkte 22, 23, 26, 27, 28, 29); Konzept `docs/product/sport/README.md`, Abschnitte
 4–8, 10 und 15 („Offline im Training“); Entwürfe `phone-training.png`, `phone-fertig.png`,
@@ -41,7 +49,7 @@ das Training mit diesen drei Sätzen sieht.
 
 ### Starten
 
-**REQ-001 — Training starten.** Am Handy wird der Mittelknopf ⊕ der Tab-Leiste zu „Training
+**REQ-001 — Training starten.** _Ersetzt durch Spec 0150, REQ-001 bis REQ-003: ein Blatt „Training starten“ mit Für, Tag, Sportart und Womit; ohne Nebenknöpfe._ Am Handy wird der Mittelknopf ⊕ der Tab-Leiste zu „Training
 starten“; am Desktop steht „Training starten“ oben rechts auf „Heute“ und „Trainings“. Er öffnet das
 Blatt „Training starten“ mit Sportart (Chips, zuletzt benutzte zuerst) und Name (optional), Hauptknopf
 „Starten“; darunter „Nachträglich eintragen“, das das Blatt aus Spec 0111 öffnet. „Starten“ legt mein
@@ -138,6 +146,8 @@ Offline: offline vollständig.
 letzten anderen Training mit dieser Übung abgehakt hat: „Letztes Mal (Mo 7.12.): 3 × 8 · 72,5 kg“;
 verschiedene Sätze als „8·8·6 · bis 77,5 kg“. Dieselbe Übung heißt gleicher Katalog-Bezug, sonst
 gleicher Name (`normalizeText`). Ohne früheres Training steht nichts. Offline: offline vollständig.
+_Ersetzt durch Spec 0154, REQ-007: unter der Tabelle steht nur „Zuletzt am Mo 7.12.“, die Werte
+stehen je Satz in der Spalte „Zuletzt“._
 
 - AC-025: Angenommen Enrico hat am Mo 7.12. Bankdrücken 3 × 8 mit 72,5 kg abgehakt · Wenn er heute
   „Bankdrücken“ hinzufügt · Dann steht „Letztes Mal (Mo 7.12.): 3 × 8 · 72,5 kg“

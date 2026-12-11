@@ -3,32 +3,28 @@ import { describe, expect, it } from 'vitest';
 import type { Exercise } from '../sport-catalog';
 import { WorkoutSchema, type Workout, type WorkoutExercise } from '../workouts';
 import {
-  aliasesToLearn,
-  applyCaptureProposal,
-  captureButtonLabel,
-  captureDisplayLines,
+  applyCaptureReading,
+  captureEnteredText,
+  captureForm,
+  captureLines,
+  capturePartsRest,
+  capturePlaceholder,
   captureReadingText,
   captureWaitingText,
-  chooseProposalTarget,
-  localCaptureProposal,
-  markCaptureLines,
   matchCaptureExercise,
-  mergeAiProposal,
-  newCaptureLines,
+  mergeAiReading,
   parseCaptureLine,
-  parseTrackLine,
+  parseNoteText,
   parseRouteLine,
-  proposalRouteText,
-  toggleProposalRoute,
-  proposalTrackText,
-  proposalSetFields,
-  captureProposalSummary,
+  parseTrackLine,
+  readCaptureLocally,
   runNote,
-  stepProposalSet,
-  toggleProposalSet,
-  toggleProposalTraining,
-  type CaptureProposal,
+  splitCaptureByPerson,
+  undoCapture,
+  type CaptureForm,
+  type CaptureReading,
 } from './capture';
+import { confirmSetValue, enterSetValue, unsureFields } from './training';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOUSEHOLD = uuid(1);
@@ -74,8 +70,7 @@ const workout = (values: Partial<Workout> = {}): Workout =>
     sportKey: 'strength',
     name: 'Oberkörper',
     date: '2026-12-11',
-    status: 'running',
-    startedAt: '2026-12-11T17:00:00.000Z',
+    status: 'planned',
     durationS: null,
     note: null,
     capture: null,
@@ -87,21 +82,31 @@ const workout = (values: Partial<Workout> = {}): Workout =>
 let counter = 0;
 const ids = () => uuid(9000 + (counter += 1));
 const NOW = '2026-12-11T18:00:00.000Z';
+const TODAY = '2026-12-11';
+const at = { newId: ids, now: NOW, today: TODAY, rest: null };
+
+const values = (line: string) => parseCaptureLine(line)?.sets.map((set) => set.values);
+const read = (text: string, training: Workout = workout(), form: CaptureForm = 'exercises') =>
+  readCaptureLocally(captureLines(text), catalog, training.exercises, {
+    form,
+    sportKey: training.sportKey,
+  });
+const enter = (training: Workout, text: string, form: CaptureForm = 'exercises') =>
+  applyCaptureReading(training, read(text, training, form).reading, at);
+const nothing: CaptureReading = { lines: [], photos: 0, exercises: [] };
 
 describe('parseCaptureLine', () => {
   it('AC-001: „Bankdrücken 3x8 75“ is three sets of 8 × 75 kg', () => {
-    expect(parseCaptureLine('Bankdrücken 3x8 75')).toEqual({
-      name: 'Bankdrücken',
-      sets: [
-        { reps: 8, weightKg: 75 },
-        { reps: 8, weightKg: 75 },
-        { reps: 8, weightKg: 75 },
-      ],
-    });
+    expect(parseCaptureLine('Bankdrücken 3x8 75')?.name).toBe('Bankdrücken');
+    expect(values('Bankdrücken 3x8 75')).toEqual([
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
+    ]);
   });
 
   it('AC-002: „Kniebeuge 80kg 5/5/5“ is three sets of 5 × 80 kg', () => {
-    expect(parseCaptureLine('Kniebeuge 80kg 5/5/5')?.sets).toEqual([
+    expect(values('Kniebeuge 80kg 5/5/5')).toEqual([
       { reps: 5, weightKg: 80 },
       { reps: 5, weightKg: 80 },
       { reps: 5, weightKg: 80 },
@@ -109,65 +114,48 @@ describe('parseCaptureLine', () => {
   });
 
   it('AC-003: „Plank 3x45s“ is three sets of 45 s', () => {
-    expect(parseCaptureLine('Plank 3x45s')).toEqual({
-      name: 'Plank',
-      sets: [{ durationS: 45 }, { durationS: 45 }, { durationS: 45 }],
-    });
+    expect(values('Plank 3x45s')).toEqual([
+      { durationS: 45 },
+      { durationS: 45 },
+      { durationS: 45 },
+    ]);
   });
 
   it('AC-004: „Rudern 10 12 12 @ 40“ is 10, 12, 12 repetitions of 40 kg', () => {
-    expect(parseCaptureLine('Rudern 10 12 12 @ 40')).toEqual({
-      name: 'Rudern',
-      sets: [
-        { reps: 10, weightKg: 40 },
-        { reps: 12, weightKg: 40 },
-        { reps: 12, weightKg: 40 },
-      ],
-    });
+    expect(values('Rudern 10 12 12 @ 40')).toEqual([
+      { reps: 10, weightKg: 40 },
+      { reps: 12, weightKg: 40 },
+      { reps: 12, weightKg: 40 },
+    ]);
   });
 
   it('AC-005: groups, „20er“, reps only, distance with time, reps × decimal weight', () => {
-    expect(parseCaptureLine('bank 2x8 75, 1x6 77,5')?.sets).toEqual([
+    expect(values('bank 2x8 75, 1x6 77,5')).toEqual([
       { reps: 8, weightKg: 75 },
       { reps: 8, weightKg: 75 },
       { reps: 6, weightKg: 77.5 },
     ]);
-    expect(parseCaptureLine('schulter 2x10 20er')).toEqual({
-      name: 'schulter',
-      sets: [
-        { reps: 10, weightKg: 20 },
-        { reps: 10, weightKg: 20 },
-      ],
-    });
-    expect(parseCaptureLine('Klimmzüge 3x10')?.sets).toEqual([
-      { reps: 10 },
-      { reps: 10 },
-      { reps: 10 },
+    expect(parseCaptureLine('schulter 2x10 20er')?.name).toBe('schulter');
+    expect(values('schulter 2x10 20er')).toEqual([
+      { reps: 10, weightKg: 20 },
+      { reps: 10, weightKg: 20 },
     ]);
-    expect(parseCaptureLine('Rudergerät 2000m 8:10')?.sets).toEqual([
-      { distanceM: 2000, durationS: 490 },
-    ]);
-    expect(parseCaptureLine('bank 8x77,5')?.sets).toEqual([{ reps: 8, weightKg: 77.5 }]);
+    expect(values('Rudergerät 2000m 8:10')).toEqual([{ distanceM: 2000, durationS: 490 }]);
+    expect(values('bank 8x77,5')).toEqual([{ reps: 8, weightKg: 77.5 }]);
   });
 
   it('reads the other spellings of the concept', () => {
-    expect(parseCaptureLine('bank 3×10 à 60')?.sets).toHaveLength(3);
-    expect(parseCaptureLine('bank 3×10 à 60')?.sets[0]).toEqual({ reps: 10, weightKg: 60 });
-    expect(parseCaptureLine('Bankdrücken 3 x 8 75 kg')?.sets[2]).toEqual({ reps: 8, weightKg: 75 });
-    expect(parseCaptureLine('Bankdrücken 3x8x75')?.sets).toHaveLength(3);
-    expect(parseCaptureLine('bank 8x75')?.sets).toEqual([{ reps: 8, weightKg: 75 }]);
-    expect(parseCaptureLine('Plank 1:30')?.sets).toEqual([{ durationS: 90 }]);
-    expect(parseCaptureLine('Seilspringen 2 min')?.sets).toEqual([{ durationS: 120 }]);
-    expect(parseCaptureLine('Plank 45 sek')?.sets).toEqual([{ durationS: 45 }]);
-    expect(parseCaptureLine('Laufband 2,5 km 15:00')?.sets).toEqual([
-      { distanceM: 2500, durationS: 900 },
-    ]);
+    expect(values('bank 3×10 à 60')).toHaveLength(3);
+    expect(values('bank 3×10 à 60')?.[0]).toEqual({ reps: 10, weightKg: 60 });
+    expect(values('Bankdrücken 3 x 8 75 kg')?.[2]).toEqual({ reps: 8, weightKg: 75 });
+    expect(values('Bankdrücken 3x8x75')).toHaveLength(3);
+    expect(values('bank 8x75')).toEqual([{ reps: 8, weightKg: 75 }]);
+    expect(values('Plank 1:30')).toEqual([{ durationS: 90 }]);
+    expect(values('Seilspringen 2 min')).toEqual([{ durationS: 120 }]);
+    expect(values('Plank 45 sek')).toEqual([{ durationS: 45 }]);
+    expect(values('Laufband 2,5 km 15:00')).toEqual([{ distanceM: 2500, durationS: 900 }]);
     expect(parseCaptureLine('Kniebeuge: 5/5/5 @80')?.name).toBe('Kniebeuge');
-    expect(parseCaptureLine('Rudern 10 12 12')?.sets).toEqual([
-      { reps: 10 },
-      { reps: 12 },
-      { reps: 12 },
-    ]);
+    expect(values('Rudern 10 12 12')).toEqual([{ reps: 10 }, { reps: 12 }, { reps: 12 }]);
   });
 
   it('AC-006: what the rules do not know is not recognised', () => {
@@ -177,46 +165,58 @@ describe('parseCaptureLine', () => {
     expect(parseCaptureLine('bank 3x8 1200')).toBeUndefined();
     expect(parseCaptureLine('bank 75')).toBeUndefined();
     expect(parseCaptureLine('bank 3x8 75 80')).toBeUndefined();
-    expect(parseCaptureLine('✓ bank 3x8 75')).toBeUndefined();
     expect(parseCaptureLine('')).toBeUndefined();
+  });
+
+  it('0149 AC-010: several groups of only „NxM“ are repetitions × kg; „25g“ is kg, unsure', () => {
+    expect(values('Bankdrücken: 10x20, 8x50, 8x80, 8x85, 8x90, 6x90')).toEqual([
+      { reps: 10, weightKg: 20 },
+      { reps: 8, weightKg: 50 },
+      { reps: 8, weightKg: 80 },
+      { reps: 8, weightKg: 85 },
+      { reps: 8, weightKg: 90 },
+      { reps: 6, weightKg: 90 },
+    ]);
+    const pullups = parseCaptureLine('Klimmzüge: 8x5kg, 8x 15kg, 7x15kg, 8x25g');
+    expect(pullups?.name).toBe('Klimmzüge');
+    expect(pullups?.sets).toEqual([
+      { values: { reps: 8, weightKg: 5 } },
+      { values: { reps: 8, weightKg: 15 } },
+      { values: { reps: 7, weightKg: 15 } },
+      { values: { reps: 8, weightKg: 25 }, unsure: ['weightKg'] },
+    ]);
+    expect(parseCaptureLine('bank 8x60k')?.sets).toEqual([
+      { values: { reps: 8, weightKg: 60 }, unsure: ['weightKg'] },
+    ]);
+    expect(parseCaptureLine('bank 3x8 60g')?.sets[0]).toEqual({
+      values: { reps: 8, weightKg: 60 },
+      unsure: ['weightKg'],
+    });
+  });
+
+  it('0149 AC-011: „NxM“ alone stays sets × repetitions', () => {
+    expect(values('Klimmzüge 3x10')).toEqual([{ reps: 10 }, { reps: 10 }, { reps: 10 }]);
+    expect(values('bank 10x20')).toHaveLength(10);
   });
 });
 
-describe('Mitschrift lines', () => {
-  it('AC-007: lines with „✓“ are done, the others are new', () => {
-    expect(newCaptureLines('✓ bank 3x8 75\n  rudern 3x12 50 \n\n')).toEqual(['rudern 3x12 50']);
-    expect(newCaptureLines(null)).toEqual([]);
-  });
-
-  it('AC-017: reading marks the lines with „✓ “ once, keeping the rest', () => {
-    const text = 'bank 3x8 75\nnotiz\nbank 3x8 75';
-    expect(markCaptureLines(text, ['bank 3x8 75'])).toBe('✓ bank 3x8 75\nnotiz\nbank 3x8 75');
-    expect(markCaptureLines(text, ['bank 3x8 75', 'bank 3x8 75', 'notiz'])).toBe(
-      '✓ bank 3x8 75\n✓ notiz\n✓ bank 3x8 75',
-    );
-  });
-
-  it('Entscheidung 2: a mark that would pass 4 000 characters is left out', () => {
-    const long = `${'x'.repeat(3998)}\nab`;
-    expect(markCaptureLines(long, ['ab'])).toBe(long);
-  });
-
-  it('AC-017: done lines show without their mark', () => {
-    expect(captureDisplayLines('✓ bank 3x8 75\nrudern')).toEqual([
-      { text: 'bank 3x8 75', done: true },
-      { text: 'rudern', done: false },
+describe('captureLines', () => {
+  it('0149 AC-010: lines, and „ / “ before a name, separate exercises', () => {
+    expect(
+      captureLines(
+        'Bankdrücken: 10x20, 8x50 / Klimmzüge: 8x5kg\n\n  Kniebeuge 80kg 5/5/5 \nPlank 1:30 / 2:00',
+      ),
+    ).toEqual([
+      'Bankdrücken: 10x20, 8x50',
+      'Klimmzüge: 8x5kg',
+      'Kniebeuge 80kg 5/5/5',
+      'Plank 1:30 / 2:00',
     ]);
+    expect(captureLines(null)).toEqual([]);
   });
+});
 
-  it('AC-013, AC-016, AC-024: the label of „Eintragen“', () => {
-    expect(captureButtonLabel(2, 0)).toBe('2 Zeilen eintragen');
-    expect(captureButtonLabel(1, 0)).toBe('1 Zeile eintragen');
-    expect(captureButtonLabel(0, 2)).toBe('2 Bilder eintragen');
-    expect(captureButtonLabel(0, 1)).toBe('1 Bild eintragen');
-    expect(captureButtonLabel(2, 1)).toBe('2 Zeilen, 1 Bild eintragen');
-    expect(captureButtonLabel(0, 0)).toBe('Eintragen');
-  });
-
+describe('texts', () => {
   it('AC-021, AC-023: what waits for the AI and what it reads', () => {
     expect(captureWaitingText(1, 0)).toBe('1 Zeile liest die KI, sobald wieder Netz da ist.');
     expect(captureWaitingText(1, 2)).toBe(
@@ -224,6 +224,38 @@ describe('Mitschrift lines', () => {
     );
     expect(captureReadingText(1, 2)).toBe('KI liest 1 Zeile und 2 Bilder …');
     expect(captureReadingText(0, 1)).toBe('KI liest 1 Bild …');
+  });
+
+  it('0149 REQ-007: the form follows the Sportart, as the page shows it', () => {
+    expect(captureForm(workout(), [])).toBe('exercises');
+    expect(captureForm(workout({ sportKey: 'running' }), [])).toBe('track');
+    expect(captureForm(workout({ sportKey: 'bouldering', routes: [] }), [])).toBe('routes');
+    expect(captureForm(workout({ sportKey: 'tennis' }), [])).toBe('note');
+  });
+
+  it('0149 AC-001, AC-002: the placeholder fits the Sportart (shorter since 0154, AC-018)', () => {
+    expect(capturePlaceholder('exercises')).toBe('z. B. Bankdrücken 8x60');
+    expect(capturePlaceholder('track')).toBe('z. B. 5,2 km 28:30');
+    expect(capturePlaceholder('routes')).toBe('z. B. gelb top 3 Versuche');
+    expect(capturePlaceholder('note')).toBe('z. B. 90 min, gut gespielt');
+  });
+
+  it('0149 AC-003: what was entered, and the values to check', () => {
+    const base = { sets: 0, setIds: [], unsure: 0, routes: 0, track: false, duration: false };
+    expect(captureEnteredText({ ...base, sets: 3, note: false })).toBe('3 Sätze eingetragen');
+    expect(captureEnteredText({ ...base, sets: 1, unsure: 1, note: false })).toBe(
+      '1 Satz eingetragen · 1 Wert prüfen',
+    );
+    expect(captureEnteredText({ ...base, sets: 10, unsure: 2, note: true })).toBe(
+      '10 Sätze und Notiz eingetragen · 2 Werte prüfen',
+    );
+    expect(captureEnteredText({ ...base, duration: true, note: true })).toBe(
+      'Dauer und Notiz eingetragen',
+    );
+    expect(captureEnteredText({ ...base, routes: 2, track: true, note: false })).toBe(
+      '2 Routen und Strecke eingetragen',
+    );
+    expect(captureEnteredText({ ...base, note: false })).toBeUndefined();
   });
 });
 
@@ -234,11 +266,10 @@ describe('matchCaptureExercise', () => {
     expect(match.choice).toMatchObject({ exerciseId: uuid(502), name: 'Rudern am Kabel' });
   });
 
-  it('AC-009: a typo asks „Meintest du“ with the best guess chosen', () => {
+  it('AC-009, 0149 Entscheidung 3: a typo takes the best guess', () => {
     const match = matchCaptureExercise('Kniebeugn', catalog, []);
     expect(match.kind).toBe('guess');
     expect(match.choice).toMatchObject({ exerciseId: uuid(501), name: 'Kniebeuge' });
-    expect(match.options.length).toBeLessThanOrEqual(2);
   });
 
   it('AC-010: without a hit „anlegen“ with the Erfassungsart of the values', () => {
@@ -273,74 +304,55 @@ describe('matchCaptureExercise', () => {
   });
 });
 
-describe('the proposal', () => {
-  const proposal = (lines: string[], base = workout()) =>
-    localCaptureProposal(lines, catalog, base.exercises, ids);
-
-  it('AC-013: two lines are two exercises with five sets', () => {
-    const result = proposal(['rudern 3x12 50', 'bank 2x8 75']);
-    expect(result.unread).toEqual([]);
-    expect(captureProposalSummary(result.proposal)).toBe(
-      '2 Zeilen → 2 Übungen, 5 Sätze. Antippen zum Ändern.',
-    );
-  });
+describe('entering what was read (spec 0149)', () => {
+  const ENRICOS_TEXT =
+    'Bankdrücken: 10x20, 8x50, 8x80, 8x85, 8x90, 6x90 / Klimmzüge: 8x5kg, 8x 15kg, 7x15kg, 8x25g';
 
   it('AC-021: lines it cannot read stay for the AI', () => {
-    const result = proposal(['bank 3x8 75', 'Schulter zwickt']);
-    expect(result.proposal.lines).toEqual(['bank 3x8 75']);
+    const result = read('bank 3x8 75\nSchulter zwickt');
+    expect(result.reading.lines).toEqual(['bank 3x8 75']);
     expect(result.unread).toEqual(['Schulter zwickt']);
   });
 
-  it('AC-014: the steps of the values, never below 0', () => {
-    expect(stepProposalSet({ reps: 12, weightKg: 50 }, 'weightKg', 1)).toEqual({
-      reps: 12,
-      weightKg: 52.5,
-    });
-    expect(stepProposalSet({ reps: 12, weightKg: 50 }, 'reps', -1)).toEqual({
-      reps: 11,
-      weightKg: 50,
-    });
-    expect(stepProposalSet({ durationS: 3 }, 'durationS', -1)).toEqual({ durationS: 0 });
-    expect(stepProposalSet({ distanceM: 2000 }, 'distanceM', 1)).toEqual({ distanceM: 2100 });
-    expect(stepProposalSet({ reps: 999 }, 'reps', 1)).toEqual({ reps: 999 });
-    expect(proposalSetFields('weight_reps', { reps: 1 }).map((field) => field.key)).toEqual([
-      'reps',
-      'weightKg',
-    ]);
-    expect(proposalSetFields('time', {}).map((field) => field.key)).toEqual(['durationS']);
-    expect(proposalSetFields('reps', { reps: 5, weightKg: 10 }).map((field) => field.key)).toEqual([
-      'reps',
-      'weightKg',
-    ]);
-  });
-
-  it('AC-015: an unchosen set is neither counted nor entered', () => {
-    const { proposal: start } = proposal(['rudern 3x12 50', 'bank 2x8 75']);
-    const first = start.exercises[0]!;
-    const less = toggleProposalSet(start, first.key, first.sets[2]!.key);
-    expect(captureProposalSummary(less)).toBe(
-      '2 Zeilen → 2 Übungen, 4 Sätze. Antippen zum Ändern.',
+  it('0149 AC-003: the sets go ticked into the training, as one document', () => {
+    const { workout: entered, entered: done } = enter(
+      workout({ capture: 'Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5' }),
+      'Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5',
     );
-    const applied = applyCaptureProposal(workout(), less, { newId: ids, now: NOW });
-    expect(applied.exercises[0]!.sets).toHaveLength(2);
-  });
-
-  it('AC-017: entering ticks the sets off and marks the lines', () => {
-    const base = workout({ capture: 'Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5' });
-    const { proposal: made } = proposal(newCaptureLines(base.capture), base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
-    expect(applied.exercises.map((exercise) => exercise.name)).toEqual([
+    expect(entered.exercises.map((exercise) => exercise.name)).toEqual([
       'Bankdrücken',
       'Kniebeuge',
     ]);
-    expect(applied.exercises[0]).toMatchObject({ exerciseId: uuid(500), logType: 'weight_reps' });
-    expect(applied.exercises[1]!.sets.every((set) => set.doneAt === NOW)).toBe(true);
-    expect(applied.capture).toBe('✓ Bankdrücken 3x8 75\n✓ Kniebeuge 80kg 5/5/5');
-    expect(WorkoutSchema.parse(applied)).toBeTruthy();
-    expect(newCaptureLines(applied.capture)).toEqual([]);
+    expect(entered.exercises[0]).toMatchObject({ exerciseId: uuid(500), logType: 'weight_reps' });
+    expect(entered.exercises.flatMap((e) => e.sets).every((set) => set.doneAt === NOW)).toBe(true);
+    expect(entered.capture).toBeNull();
+    expect(done.sets).toBe(6);
+    expect(done.setIds).toHaveLength(6);
+    expect(WorkoutSchema.parse(entered)).toBeTruthy();
   });
 
-  it('AC-012: sets of an exercise already in the training go to it', () => {
+  it('0149 AC-010: Enricos text is ten ticked sets with 25 kg unsure', () => {
+    const { workout: entered, entered: done } = enter(workout(), ENRICOS_TEXT);
+    expect(read(ENRICOS_TEXT).unread).toEqual([]);
+    expect(done).toMatchObject({ sets: 10, unsure: 1 });
+    expect(captureEnteredText(done)).toBe('10 Sätze eingetragen · 1 Wert prüfen');
+    const [bench, pullups] = entered.exercises;
+    expect(bench?.sets.map((set) => [set.reps, set.weightKg])).toEqual([
+      [10, 20],
+      [8, 50],
+      [8, 80],
+      [8, 85],
+      [8, 90],
+      [6, 90],
+    ]);
+    expect(pullups).toMatchObject({ name: 'Klimmzüge', logType: 'reps', addedWeight: true });
+    expect(pullups?.sets[3]).toMatchObject({ reps: 8, weightKg: 25, unsure: 'weightKg' });
+    expect(unsureFields(pullups!.sets[3]!)).toEqual(['weightKg']);
+    expect(unsureFields(pullups!.sets[2]!)).toEqual([]);
+    expect(WorkoutSchema.safeParse(entered).success).toBe(true);
+  });
+
+  it('0149 AC-007: open sets of the exercise are filled in order, the rest appended', () => {
     const base = workout({
       exercises: [
         {
@@ -348,18 +360,69 @@ describe('the proposal', () => {
           exerciseId: uuid(500),
           name: 'Bankdrücken',
           logType: 'weight_reps',
-          sets: [{ id: uuid(601), reps: 8, weightKg: 75 }],
+          sets: [
+            { id: uuid(601), reps: 10, weightKg: 40, doneAt: '2026-12-11T17:30:00.000Z' },
+            { id: uuid(602), reps: 8, weightKg: 60, note: 'eng greifen' },
+            { id: uuid(603), reps: 8, weightKg: 60 },
+          ],
         },
       ],
     });
-    const { proposal: made } = proposal(['bank 1x6 77,5'], base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
-    expect(applied.exercises).toHaveLength(1);
-    expect(applied.exercises[0]!.sets).toHaveLength(2);
-    expect(applied.exercises[0]!.sets[1]).toMatchObject({ reps: 6, weightKg: 77.5, doneAt: NOW });
+    const { workout: entered, entered: done } = enter(base, 'bank 8x62,5, 8x62,5, 6x62,5');
+    const sets = entered.exercises[0]!.sets;
+    expect(sets.map((set) => [set.id, set.reps, set.weightKg, set.doneAt])).toEqual([
+      [uuid(601), 10, 40, '2026-12-11T17:30:00.000Z'],
+      [uuid(602), 8, 62.5, NOW],
+      [uuid(603), 8, 62.5, NOW],
+      [sets[3]!.id, 6, 62.5, NOW],
+    ]);
+    expect(sets[1]!.note).toBe('eng greifen');
+    expect(done.setIds).toEqual([uuid(602), uuid(603), sets[3]!.id]);
   });
 
-  it('AC-019: no 51st exercise', () => {
+  it('0149 AC-008: in a training after today nothing is ticked or overwritten', () => {
+    const tomorrow = workout({
+      date: '2026-12-12',
+      exercises: [
+        {
+          id: uuid(600),
+          exerciseId: uuid(500),
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          sets: [{ id: uuid(601), reps: 8, weightKg: 60 }],
+        },
+      ],
+    });
+    const sets = enter(tomorrow, 'bank 8x70').workout.exercises[0]!.sets;
+    expect(sets.map((set) => [set.reps, set.weightKg, set.doneAt])).toEqual([
+      [8, 60, undefined],
+      [8, 70, undefined],
+    ]);
+  });
+
+  it('0149 AC-009: a weight at an exercise of repetitions only switches on Zusatzgewicht', () => {
+    const base = workout({
+      exercises: [
+        { id: uuid(600), exerciseId: uuid(504), name: 'Klimmzüge', logType: 'reps', sets: [] },
+      ],
+    });
+    const entered = enter(base, 'Klimmzüge 8x5kg').workout.exercises[0]!;
+    expect(entered.addedWeight).toBe(true);
+    expect(enter(base, 'Klimmzüge 3x10').workout.exercises[0]!.addedWeight).toBeUndefined();
+  });
+
+  it('0149 AC-014: absurd values are unsure, a warm-up set is not', () => {
+    const marked = (text: string) =>
+      enter(workout(), text).workout.exercises.flatMap((exercise) =>
+        exercise.sets.map((set) => set.unsure ?? null),
+      );
+    expect(marked('bank 8x80, 8x800')).toEqual([null, 'weightKg']);
+    expect(marked('bank 10x20, 8x60')).toEqual([null, null]);
+    expect(marked('bank 1x8 350')).toEqual(['weightKg']);
+    expect(marked('Crunches 120/20')).toEqual(['reps', null]);
+  });
+
+  it('AC-019: no 51st exercise, sets of a known one still go in', () => {
     const exercises = Array.from({ length: 50 }, (_, index) => ({
       id: uuid(3000 + index),
       exerciseId: null,
@@ -367,39 +430,110 @@ describe('the proposal', () => {
       sets: [],
     }));
     const base = workout({ exercises });
-    const { proposal: made } = proposal(['Landmine Press 3x10 30', 'Übung-3 1x5 10'], base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
-    expect(applied.exercises).toHaveLength(50);
-    expect(applied.exercises[3]!.sets).toHaveLength(1);
+    const entered = enter(base, 'Landmine Press 3x10 30\nÜbung-3 1x5 10').workout;
+    expect(entered.exercises).toHaveLength(50);
+    expect(entered.exercises[3]!.sets).toHaveLength(1);
   });
 
-  it('AC-009: choosing „anlegen“ instead of the guess', () => {
-    const { proposal: made } = proposal(['Kniebeugn 3x5 80']);
-    const key = made.exercises[0]!.key;
-    const created = chooseProposalTarget(made, key, 'create');
-    expect(created.exercises[0]!.choice).toMatchObject({ create: true, name: 'Kniebeugn' });
-    const back = chooseProposalTarget(created, key, uuid(501));
-    expect(back.exercises[0]!.choice).toMatchObject({ exerciseId: uuid(501) });
+  it('0149 AC-018: what was not read stays as the Mitschrift', () => {
+    const reading = read('bank 3x8 75\nSchulter zwickt').reading;
+    const entered = applyCaptureReading(workout({ capture: 'x' }), reading, {
+      ...at,
+      rest: 'Schulter zwickt',
+    }).workout;
+    expect(entered.capture).toBe('Schulter zwickt');
+    expect(applyCaptureReading(workout({ capture: 'x' }), reading, at).workout.capture).toBeNull();
   });
 
-  it('AC-011: a chosen guess teaches its word as an alias, an exact one does not', () => {
-    const { proposal: made } = proposal(['Kniebeugn 3x5 80', 'bank 3x8 75']);
-    expect(aliasesToLearn(made, catalog)).toEqual([{ exerciseId: uuid(501), alias: 'Kniebeugn' }]);
-    const other = chooseProposalTarget(made, made.exercises[0]!.key, 'create');
-    expect(aliasesToLearn(other, catalog)).toEqual([]);
+  it('0149 AC-004: „Rückgängig“ restores what entering changed, and the text', () => {
+    const before = workout({
+      capture: 'bank 3x8 75',
+      note: 'locker',
+      exercises: [{ id: uuid(600), exerciseId: uuid(500), name: 'Bankdrücken', sets: [] }],
+    });
+    const entered = enter(before, 'bank 3x8 75\n').workout;
+    const renamed = { ...entered, name: 'Push' };
+    const undone = undoCapture(renamed, before);
+    expect(undone.exercises).toEqual(before.exercises);
+    expect(undone.capture).toBe('bank 3x8 75');
+    expect(undone.note).toBe('locker');
+    expect(undone.name).toBe('Push');
+  });
+});
+
+describe('unsure values (0149, REQ-005)', () => {
+  const marked = () =>
+    workout({
+      exercises: [
+        {
+          id: uuid(600),
+          exerciseId: uuid(504),
+          name: 'Klimmzüge',
+          addedWeight: true,
+          sets: [{ id: uuid(601), reps: 8, weightKg: 25, doneAt: NOW, unsure: 'weightKg' }],
+        },
+      ],
+    });
+
+  it('AC-013: leaving the field confirms, a new value replaces it; both take the mark', () => {
+    const confirmed = confirmSetValue(marked(), uuid(600), uuid(601), 'weightKg');
+    expect(confirmed.exercises[0]!.sets[0]).toEqual({
+      id: uuid(601),
+      reps: 8,
+      weightKg: 25,
+      doneAt: NOW,
+    });
+    expect(confirmSetValue(confirmed, uuid(600), uuid(601), 'weightKg')).toBe(confirmed);
+    const changed = enterSetValue(marked(), uuid(600), uuid(601), 'weightKg', 2.5, {
+      now: NOW,
+      today: TODAY,
+    });
+    expect(changed.exercises[0]!.sets[0]).toMatchObject({ weightKg: 2.5 });
+    expect(changed.exercises[0]!.sets[0]!.unsure).toBeUndefined();
+    const other = enterSetValue(marked(), uuid(600), uuid(601), 'reps', 7, {
+      now: NOW,
+      today: TODAY,
+    });
+    expect(other.exercises[0]!.sets[0]!.unsure).toBe('weightKg');
+  });
+
+  it('AC-015: only known fields, each once, as one text; anything else is dropped, not the training', () => {
+    const read = (unsure: unknown) => {
+      const parsed = WorkoutSchema.safeParse({
+        ...marked(),
+        exercises: [
+          { ...marked().exercises[0]!, sets: [{ ...marked().exercises[0]!.sets[0]!, unsure }] },
+        ],
+      });
+      return parsed.success ? (parsed.data.exercises[0]!.sets[0]!.unsure ?? null) : 'refused';
+    };
+    expect(read('weightKg')).toBe('weightKg');
+    expect(read('reps weightKg')).toBe('reps weightKg');
+    // A newer app may mark more, another member may write anything: the sets stay readable.
+    expect(read('weight')).toBeNull();
+    expect(read('attempts weightKg')).toBe('weightKg');
+    expect(read('reps reps')).toBe('reps');
+    expect(read(['weightKg'])).toBeNull();
+    expect(read(1)).toBeNull();
+    expect(read('')).toBeNull();
   });
 });
 
 describe('the AI part', () => {
-  it('AC-020: exercises of the AI join the proposal, matched by name', () => {
-    const { proposal: local } = localCaptureProposal(['bank 3x8 75'], catalog, [], ids);
-    const merged = mergeAiProposal(
+  const context = (form: CaptureForm = 'exercises', photos = 0, lines: string[] = []) => ({
+    lines,
+    photos,
+    catalog,
+    training: [],
+    form,
+  });
+
+  it('AC-020: exercises of the AI join, matched by name', () => {
+    const { reading: local } = read('bank 3x8 75');
+    const merged = mergeAiReading(
       local,
-      {
-        exercises: [{ name: 'Bankdrücken', sets: [{ reps: 6, weightKg: 80 }] }],
-      },
-      { lines: ['bank wie eben aber 80'], photos: 0, catalog, training: [], status: 'running' },
-      ids,
+      { exercises: [{ name: 'Bankdrücken', sets: [{ reps: 6, weightKg: 80 }] }] },
+      context('exercises', 0, ['bank wie eben aber 80']),
     );
     expect(merged.lines).toEqual(['bank 3x8 75', 'bank wie eben aber 80']);
     expect(merged.exercises).toHaveLength(2);
@@ -408,20 +542,78 @@ describe('the AI part', () => {
   });
 
   it('drops sets of the AI without a value', () => {
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
+    const merged = mergeAiReading(
+      nothing,
       {
         exercises: [
           { name: 'Plank', sets: [{}, { durationS: 60 }] },
           { name: 'Leer', sets: [] },
         ],
       },
-      { lines: [], photos: 1, catalog, training: [], status: 'running' },
-      ids,
+      context('exercises', 1),
     );
     expect(merged.exercises).toHaveLength(1);
     expect(merged.exercises[0]!.sets).toHaveLength(1);
     expect(merged.photos).toBe(1);
+  });
+
+  it('0149 AC-016: notes of the AI go to the set, the exercise and the training', () => {
+    const base = workout({
+      note: 'locker',
+      exercises: [
+        {
+          id: uuid(600),
+          exerciseId: uuid(500),
+          name: 'Bankdrücken',
+          note: 'Griff eng',
+          sets: [],
+        },
+      ],
+    });
+    const merged = mergeAiReading(
+      nothing,
+      {
+        exercises: [
+          {
+            name: 'Bankdrücken',
+            note: 'Schulter zwickt',
+            sets: [
+              { reps: 8, weightKg: 80 },
+              { reps: 8, weightKg: 80 },
+              { reps: 6, weightKg: 80, note: 'letzter Satz war schwer', unsure: ['reps'] },
+            ],
+          },
+        ],
+        note: 'müde',
+      },
+      context('exercises', 0, ['…']),
+    );
+    const { workout: entered, entered: done } = applyCaptureReading(base, merged, at);
+    const bench = entered.exercises[0]!;
+    expect(bench.note).toBe('Griff eng\nSchulter zwickt');
+    expect(bench.sets[2]).toMatchObject({ note: 'letzter Satz war schwer', unsure: 'reps' });
+    expect(entered.note).toBe('locker\nmüde');
+    expect(done).toMatchObject({ sets: 3, unsure: 1, note: true });
+  });
+
+  it('a note that would pass its limit stays out', () => {
+    const merged = mergeAiReading(
+      nothing,
+      { exercises: [{ name: 'Bankdrücken', note: 'x'.repeat(10), sets: [{ reps: 8 }] }] },
+      context(),
+    );
+    const base = workout({
+      exercises: [
+        {
+          id: uuid(600),
+          exerciseId: uuid(500),
+          name: 'Bankdrücken',
+          note: 'y'.repeat(495),
+          sets: [],
+        },
+      ],
+    });
+    expect(applyCaptureReading(base, merged, at).workout.exercises[0]!.note).toBe('y'.repeat(495));
   });
 
   it('AC-030: the note of a run', () => {
@@ -438,62 +630,26 @@ describe('the AI part', () => {
     expect(runNote({ distanceM: 5000 })).toBe('5,00 km');
   });
 
-  it('AC-028: a run sets the duration of a finished training and adds the note', () => {
-    const base = workout({ status: 'done', durationS: 3600, startedAt: null, note: 'locker' });
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
+  it('AC-028, 0148 AC-004: a run sets the duration (at every status) and adds the note', () => {
+    const merged = mergeAiReading(
+      nothing,
       { exercises: [], run: { distanceM: 8200, durationS: 2790, avgHeartRate: 148 } },
-      { lines: [], photos: 2, catalog, training: [], status: 'done' },
-      ids,
+      context('exercises', 2),
     );
-    expect(merged.training).toMatchObject({ durationS: 2790, durationAllowed: true });
-    const applied = applyCaptureProposal(base, merged, { newId: ids, now: NOW });
-    expect(applied.durationS).toBe(2790);
-    expect(applied.note).toBe('locker\n8,20 km · 46:30 · 5:40 /km · Puls Ø 148');
-    expect(captureProposalSummary(merged)).toBe('2 Bilder → Dauer und Notiz. Antippen zum Ändern.');
-  });
-
-  it('AC-029: a running training does not take a duration', () => {
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
-      { exercises: [], run: { durationS: 2790 } },
-      { lines: [], photos: 1, catalog, training: [], status: 'running' },
-      ids,
+    const { workout: entered, entered: done } = applyCaptureReading(
+      workout({ durationS: 3600, note: 'locker' }),
+      merged,
+      at,
     );
-    expect(merged.training).toMatchObject({ durationAllowed: false, durationChosen: false });
-    const applied = applyCaptureProposal(workout(), merged, { newId: ids, now: NOW });
-    expect(applied.durationS).toBeNull();
-  });
-
-  it('a note of the AI without a run is a note row; an unchosen one is not entered', () => {
-    const merged: CaptureProposal = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
-      { exercises: [], note: 'Schulter zwickt' },
-      { lines: ['Schulter zwickt'], photos: 0, catalog, training: [], status: 'running' },
-      ids,
-    );
-    expect(merged.training?.note).toBe('Schulter zwickt');
-    const off = { ...merged, training: { ...merged.training!, noteChosen: false } };
-    expect(applyCaptureProposal(workout(), off, { newId: ids, now: NOW }).note).toBeNull();
-    expect(applyCaptureProposal(workout(), merged, { newId: ids, now: NOW }).capture).toBeNull();
+    expect(entered.durationS).toBe(2790);
+    expect(entered.note).toBe('locker\n8,20 km · 46:30 · 5:40 /km · Puls Ø 148');
+    expect(captureEnteredText(done)).toBe('Dauer und Notiz eingetragen');
   });
 });
 
 describe('Strecke aus der Mitschrift (spec 0139)', () => {
   const run = (values: Partial<Workout> = {}) =>
-    workout({
-      sportKey: 'running',
-      name: 'Morgenlauf',
-      status: 'done',
-      durationS: 3600,
-      startedAt: null,
-      ...values,
-    });
-  const local = (lines: string[], training: Workout, track = true) =>
-    localCaptureProposal(lines, catalog, training.exercises, ids, {
-      track,
-      status: training.status,
-    });
+    workout({ sportKey: 'running', name: 'Morgenlauf', durationS: 3600, ...values });
 
   it('AC-023: the spellings of a Strecke line', () => {
     expect(parseTrackLine('5,2 km 28:30')).toEqual({ distanceM: 5200, durationS: 1710 });
@@ -506,29 +662,18 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
     expect(parseTrackLine('0 km 28:30')).toBeUndefined();
   });
 
-  it('AC-022: one line is the whole Strecke, read without AI', () => {
-    const training = run();
-    const { proposal, unread } = local(['5,2 km 28:30'], training);
+  it('AC-022, AC-026: one line is the whole Strecke, read without AI', () => {
+    const { reading, unread } = read('5,2 km 28:30', run(), 'track');
     expect(unread).toEqual([]);
-    expect(proposal.training).toMatchObject({
-      track: { distanceM: 5200 },
-      trackChosen: true,
-      durationS: 1710,
-      durationChosen: true,
-    });
-    expect(proposalTrackText(proposal.training!, 'running')).toBe('5,2 km · 28:30 · 5:29 /km');
-    expect(captureProposalSummary(proposal)).toBe(
-      '1 Zeile → Strecke und Dauer. Antippen zum Ändern.',
-    );
-    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
-    expect(applied.track).toEqual({ distanceM: 5200 });
-    expect(applied.durationS).toBe(1710);
-    expect(applied.capture).toBeNull();
+    const { workout: entered, entered: done } = applyCaptureReading(run(), reading, at);
+    expect(entered.track).toEqual({ distanceM: 5200 });
+    expect(entered.durationS).toBe(1710);
+    expect(captureEnteredText(done)).toBe('Strecke und Dauer eingetragen');
   });
 
   it('AC-024: several lines are Teilstrecken with their sum', () => {
-    const { proposal } = local(['1 km 5:52', '1 km 5:44', '1 km 5:38'], run());
-    expect(proposal.training?.track).toEqual({
+    const { reading } = read('1 km 5:52\n1 km 5:44\n1 km 5:38', run(), 'track');
+    expect(reading.track).toEqual({
       distanceM: 3000,
       splits: [
         { distanceM: 1000, durationS: 352 },
@@ -536,22 +681,13 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
         { distanceM: 1000, durationS: 338 },
       ],
     });
-    expect(proposal.training?.durationS).toBe(1034);
+    expect(reading.durationS).toBe(1034);
   });
 
   it('AC-025: in other Sportarten such a line goes to the AI', () => {
-    const { proposal, unread } = local(['5 km 28:30'], workout(), false);
+    const { reading, unread } = read('5 km 28:30');
     expect(unread).toEqual(['5 km 28:30']);
-    expect(proposal.training).toBeUndefined();
-  });
-
-  it('AC-026: a running training takes the distance, not the time', () => {
-    const training = run({ status: 'running', durationS: null, startedAt: '2026-12-11T07:00:00Z' });
-    const { proposal } = local(['5,2 km 28:30'], training);
-    expect(proposal.training).toMatchObject({ durationAllowed: false, durationChosen: false });
-    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
-    expect(applied.track).toEqual({ distanceM: 5200 });
-    expect(applied.durationS).toBeNull();
+    expect(reading.track).toBeUndefined();
   });
 
   const reply = {
@@ -571,29 +707,20 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
       ],
     },
   };
-  const context = (track: boolean, photos = 2) => ({
+  const context = (form: CaptureForm, photos = 2) => ({
     lines: [],
     photos,
     catalog,
     training: [],
-    status: 'done' as const,
-    track,
+    form,
   });
 
   it('AC-027: a screenshot fills the Strecke of a run, without a run note', () => {
     const training = run({ note: 'locker', track: { distanceM: 8000, intensity: 'g1' } });
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
-      reply,
-      context(true),
-      ids,
-    );
-    expect(merged.training?.note).toBeUndefined();
-    expect(proposalTrackText(merged.training!, 'running')).toBe(
-      '8,2 km · 46:30 · 5:40 /km · Puls Ø 148 · 42 Hm · 3 Teilstrecken',
-    );
-    const applied = applyCaptureProposal(training, merged, { newId: ids, now: NOW });
-    expect(applied.track).toEqual({
+    const merged = mergeAiReading(nothing, reply, context('track'));
+    expect(merged.note).toBeUndefined();
+    const entered = applyCaptureReading(training, merged, at).workout;
+    expect(entered.track).toEqual({
       distanceM: 8200,
       intensity: 'g1',
       avgHr: 148,
@@ -603,43 +730,22 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
       cadence: 168,
       splits: reply.run.splits,
     });
-    expect(applied.durationS).toBe(2790);
-    expect(applied.note).toBe('locker');
-    expect(WorkoutSchema.safeParse(applied).success).toBe(true);
+    expect(entered.durationS).toBe(2790);
+    expect(entered.note).toBe('locker');
+    expect(WorkoutSchema.safeParse(entered).success).toBe(true);
   });
 
   it('AC-028: in a Sportart without Strecke it stays duration and note', () => {
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
-      reply,
-      context(false),
-      ids,
-    );
-    expect(merged.training?.track).toBeUndefined();
-    expect(merged.training?.note).toBe(
+    const merged = mergeAiReading(nothing, reply, context('exercises'));
+    expect(merged.track).toBeUndefined();
+    expect(merged.note).toBe(
       '8,20 km · 46:30 · 5:40 /km · Puls Ø 148 · max 171 · 168 Schritte/min · 42 Hm · 612 kcal',
     );
   });
 
-  it('AC-029: an unchosen Strecke leaves the training as it is', () => {
-    const training = run({ track: { distanceM: 8000 } });
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
-      reply,
-      context(true),
-      ids,
-    );
-    const off = toggleProposalTraining(merged, 'track');
-    expect(off.training?.trackChosen).toBe(false);
-    expect(captureProposalSummary(off)).toBe('2 Bilder → Dauer. Antippen zum Ändern.');
-    expect(applyCaptureProposal(training, off, { newId: ids, now: NOW }).track).toEqual({
-      distanceM: 8000,
-    });
-  });
-
   it('AC-030: unusable Teilstrecken of the AI are left out', () => {
-    const merged = mergeAiProposal(
-      { lines: [], photos: 0, exercises: [] },
+    const merged = mergeAiReading(
+      nothing,
       {
         exercises: [],
         run: {
@@ -652,21 +758,40 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
           ],
         },
       },
-      context(true, 1),
-      ids,
+      context('track', 1),
     );
-    expect(merged.training?.track).toEqual({ splits: [{ distanceM: 1000, durationS: 352 }] });
+    expect(merged.track).toEqual({ splits: [{ distanceM: 1000, durationS: 352 }] });
+  });
+});
+
+describe('Sportarten ohne Übungen (0149, REQ-007)', () => {
+  const tennis = workout({ sportKey: 'tennis', name: null });
+
+  it('AC-017: a time is the Dauer, the rest the Notiz', () => {
+    const { reading, unread } = read('90 min Doppel, gut gespielt', tennis, 'note');
+    expect(unread).toEqual([]);
+    const { workout: entered, entered: done } = applyCaptureReading(tennis, reading, at);
+    expect(entered.durationS).toBe(5400);
+    expect(entered.note).toBe('Doppel, gut gespielt');
+    expect(entered.exercises).toEqual([]);
+    expect(captureEnteredText(done)).toBe('Dauer und Notiz eingetragen');
+  });
+
+  it('the spellings of a time; without one it is only the Notiz', () => {
+    expect(parseNoteText('1,5 h Einzel')).toEqual({ durationS: 5400, note: 'Einzel' });
+    expect(parseNoteText('Yoga 1:15 h')).toEqual({ durationS: 4500, note: 'Yoga' });
+    expect(parseNoteText('45 Minuten')).toEqual({ durationS: 2700 });
+    expect(parseNoteText('Rücken war steif\nsonst gut')).toEqual({
+      note: 'Rücken war steif\nsonst gut',
+    });
+    expect(parseNoteText('30 h')).toEqual({ note: '30 h' });
+    expect(parseNoteText('  ')).toEqual({});
   });
 });
 
 describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
   const boulder = (values: Partial<Workout> = {}) =>
     workout({ sportKey: 'bouldering', name: 'Halle', routes: [], ...values });
-  const local = (lines: string[], training: Workout, routeSport: string | null = 'bouldering') =>
-    localCaptureProposal(lines, catalog, training.exercises, ids, {
-      status: training.status,
-      ...(routeSport ? { routeSport } : {}),
-    });
 
   it('AC-026: „6a flash“ is a Flash 6A with one attempt', () => {
     expect(parseRouteLine('6a flash', 'bouldering')).toEqual([
@@ -713,53 +838,110 @@ describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
   });
 
   it('AC-028: only in a training of a Routen-Sportart; exercises stay exercises', () => {
-    const strength = workout();
-    expect(local(['6a flash'], strength, null).unread).toEqual(['6a flash']);
-    const { proposal, unread } = local(['bank 3x8 80', '6a flash'], boulder());
+    expect(read('6a flash').unread).toEqual(['6a flash']);
+    const { reading, unread } = read('bank 3x8 80\n6a flash', boulder(), 'routes');
     expect(unread).toEqual([]);
-    expect(proposal.exercises.map((exercise) => exercise.choice.name)).toEqual(['Bankdrücken']);
-    expect(proposal.routes?.map((item) => item.values)).toEqual([
-      { grade: '6A', attempts: 1, result: 'flash' },
-    ]);
+    expect(reading.exercises.map((exercise) => exercise.choice.name)).toEqual(['Bankdrücken']);
+    expect(reading.routes).toEqual([{ grade: '6A', attempts: 1, result: 'flash' }]);
   });
 
-  it('AC-029: „gelb top“ is entered as a route and the line gets „✓“', () => {
-    const training = boulder({ capture: 'gelb top\nblau 3 versuche top, schwarz nicht' });
-    const { proposal } = local(['gelb top', 'blau 3 versuche top, schwarz nicht'], training);
-    expect(proposal.routes?.map((item) => proposalRouteText(item.values, 0))).toEqual([
-      'Gelb · Top',
-      'Blau · Top · 3 Versuche',
-      'Schwarz · Nicht geschafft',
-    ]);
-    expect(captureProposalSummary(proposal)).toBe('2 Zeilen → 3 Routen. Antippen zum Ändern.');
-    const off = toggleProposalRoute(proposal, proposal.routes![2]!.key);
-    expect(captureProposalSummary(off)).toBe('2 Zeilen → 2 Routen. Antippen zum Ändern.');
-    const applied = applyCaptureProposal(training, off, { newId: ids, now: NOW });
-    expect(applied.routes?.map((item) => [item.color, item.result])).toEqual([
+  it('AC-029: „gelb top“ is entered as routes', () => {
+    const training = boulder();
+    const { reading } = read('gelb top\nblau 3 versuche top, schwarz nicht', training, 'routes');
+    const { workout: entered, entered: done } = applyCaptureReading(training, reading, at);
+    expect(entered.routes?.map((item) => [item.color, item.result])).toEqual([
       ['yellow', 'top'],
       ['blue', 'top'],
+      ['black', 'fail'],
     ]);
-    expect(applied.capture).toBe('✓ gelb top\n✓ blau 3 versuche top, schwarz nicht');
-    expect(WorkoutSchema.safeParse(applied).success).toBe(true);
+    expect(captureEnteredText(done)).toBe('3 Routen eingetragen');
+    expect(WorkoutSchema.safeParse(entered).success).toBe(true);
   });
 
   it('the AI part keeps the routes read before', () => {
-    const training = boulder();
-    const { proposal } = local(['6a flash'], training);
-    const merged = mergeAiProposal(
-      proposal,
+    const { reading } = read('6a flash', boulder(), 'routes');
+    const merged = mergeAiReading(
+      reading,
       { exercises: [], note: 'gut' },
-      { lines: ['heute müde'], photos: 0, catalog, training: [], status: 'running' },
-      ids,
+      { lines: ['heute müde'], photos: 0, catalog, training: [], form: 'routes' },
     );
     expect(merged.routes).toHaveLength(1);
   });
 
   it('a list this version cannot read gets no routes from the Mitschrift', () => {
     const training = { ...boulder(), routes: undefined };
-    const { proposal } = local(['6a flash'], training);
+    const { reading } = read('6a flash', training, 'routes');
+    expect(applyCaptureReading(training, reading, at).workout.routes).toBeUndefined();
+  });
+});
+
+describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
+  const NADJA = uuid(3);
+  const people = [
+    { memberId: ENRICO, name: 'Enrico Görlitz' },
+    { memberId: NADJA, name: 'Nadja' },
+  ];
+
+  it('AC-017, AC-018: without a name everything goes to the target', () => {
+    expect(splitCaptureByPerson('Bankdrücken 8x50\nDips 10', people, ENRICO)).toEqual([
+      { memberId: ENRICO, lines: ['Bankdrücken 8x50', 'Dips 10'] },
+    ]);
+    expect(splitCaptureByPerson('Bankdrücken 8x30', people, NADJA)).toEqual([
+      { memberId: NADJA, lines: ['Bankdrücken 8x30'] },
+    ]);
+    expect(splitCaptureByPerson('  \n', people, ENRICO)).toEqual([]);
+    expect(splitCaptureByPerson(null, people, ENRICO)).toEqual([]);
+  });
+
+  it('AC-019: „Nadja: Bankdrücken 8x30“ goes to Nadja, the rest of the line too', () => {
     expect(
-      applyCaptureProposal(training, proposal, { newId: ids, now: NOW }).routes,
-    ).toBeUndefined();
+      splitCaptureByPerson(
+        'Bankdrücken 8x50\nnadja: Bankdrücken 8x30 / Klimmzüge 5',
+        people,
+        ENRICO,
+      ),
+    ).toEqual([
+      { memberId: ENRICO, lines: ['Bankdrücken 8x50'] },
+      { memberId: NADJA, lines: ['Bankdrücken 8x30', 'Klimmzüge 5'] },
+    ]);
+  });
+
+  it('AC-020: „Nadja:“ alone holds for the lines below until the next name; full or first name', () => {
+    expect(
+      splitCaptureByPerson(
+        'Nadja:\nBankdrücken 8x30\nKniebeuge 10x40\nEnrico Görlitz: Dips 10\nEnrico:\nPlank 60s',
+        people,
+        ENRICO,
+      ),
+    ).toEqual([
+      { memberId: NADJA, lines: ['Bankdrücken 8x30', 'Kniebeuge 10x40'] },
+      { memberId: ENRICO, lines: ['Dips 10', 'Plank 60s'] },
+    ]);
+    // Not a member: an ordinary line.
+    expect(splitCaptureByPerson('Klaus: Dips 10', people, ENRICO)).toEqual([
+      { memberId: ENRICO, lines: ['Klaus: Dips 10'] },
+    ]);
+  });
+
+  it('AC-022: what was not read stays in the field, a line of another person with her name', () => {
+    expect(
+      capturePartsRest(
+        [
+          { memberId: ENRICO, lines: ['schwer heute'] },
+          { memberId: NADJA, lines: ['rudern irgendwie 3 mal'] },
+        ],
+        people,
+        ENRICO,
+      ),
+    ).toBe('schwer heute\nNadja: rudern irgendwie 3 mal');
+    expect(capturePartsRest([{ memberId: ENRICO, lines: ['x'] }], people, NADJA)).toBe('Enrico: x');
+    expect(capturePartsRest([], people, ENRICO)).toBeNull();
+  });
+
+  it('AC-019: entering into another person’s training keeps her Mitschrift (rest undefined)', () => {
+    const hers = workout({ capture: 'ihr Entwurf' });
+    const reading = read('bank 8x30', hers).reading;
+    const { rest: _rest, ...keep } = at;
+    expect(applyCaptureReading(hers, reading, keep).workout.capture).toBe('ihr Entwurf');
   });
 });

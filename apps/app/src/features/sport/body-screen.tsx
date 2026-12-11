@@ -29,12 +29,11 @@ import {
 import {
   Button,
   Chip,
+  CreateButton,
   EmptyState,
   List,
   ListRow,
   Row,
-  Screen,
-  ScreenHeader,
   Section,
   Stack,
   Surface,
@@ -49,9 +48,8 @@ import { View } from 'react-native';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { useOriginBack } from '@/lib/url-state';
-
 import { BodyProfileSheet } from './body-profile-sheet';
+import { ProgressFrame } from './progress-frame';
 import { WeightSheet } from './weight-sheet';
 
 /** The person shown: a member's id, or all former members together (Entscheidung 12). */
@@ -62,7 +60,7 @@ const FORMER = 'former';
 type Editing = { kind: 'profile' } | { kind: 'weight'; entryId?: Id };
 
 /**
- * „Körper“ (spec 0133, REQ-004): for one person — me first — the newest weight with its change,
+ * „Fortschritt › Körper“ (spec 0133, REQ-004; spec 0152, REQ-002): for one person — me first — the newest weight with its change,
  * the line of the weight over time, the entries and the Körperdaten. Everyone in the household
  * sees everyone; only the own data can be changed (REQ-001, REQ-003), a former member's only
  * deleted (REQ-008). Reading works offline; writing needs the network.
@@ -76,10 +74,6 @@ export function BodyScreen() {
   const colors = useSportColors();
   const today = useToday();
   const online = useOnlineOnly();
-  const { label: backLabel, back } = useOriginBack(undefined, 'koerper', {
-    label: 'Einstellungen',
-    href: '/sport/einstellungen',
-  });
   const [person, setPerson] = useState<Person>(me);
   const [editing, setEditing] = useState<Editing | undefined>();
 
@@ -102,26 +96,16 @@ export function BodyScreen() {
   const personProfiles = profiles.filter((profile) => profile.memberId === memberId);
   const addWeight = () => setEditing({ kind: 'weight' });
 
-  const header = (
-    <ScreenHeader
-      title="Körper"
-      backLabel={isPhone ? backLabel : undefined}
-      onBack={isPhone ? back : undefined}
-      right={
-        own && !isPhone ? (
-          <Button
-            label="Gewicht eintragen"
-            icon="plus"
-            disabled={online.disabled}
-            hint={online.hint}
-            onPress={addWeight}
-            testID="body-add-weight"
-          />
-        ) : undefined
-      }
-      testID="sport-body-header"
+  // Spec 0152, REQ-002 (S-13): „Gewicht eintragen“ only in the head, only for the own person.
+  const action = own ? (
+    <CreateButton
+      label="Gewicht eintragen"
+      disabled={online.disabled}
+      hint={online.hint}
+      onPress={addWeight}
+      testID="body-add-weight"
     />
-  );
+  ) : undefined;
 
   const weight = (
     <WeightPart
@@ -129,11 +113,7 @@ export function BodyScreen() {
       own={own}
       color={memberId ? colors[memberId] : undefined}
       today={today}
-      onAdd={addWeight}
       onOpen={(entryId) => setEditing({ kind: 'weight', entryId })}
-      addDisabled={online.disabled}
-      addHint={online.hint}
-      showAdd={isPhone}
     />
   );
   const profile = (
@@ -149,7 +129,7 @@ export function BodyScreen() {
   );
 
   return (
-    <Screen testID="sport-body" header={header}>
+    <ProgressFrame testID="sport-body" action={action}>
       <Stack gap={24}>
         {people.length > 1 ? (
           <Row wrap gap={8}>
@@ -191,7 +171,7 @@ export function BodyScreen() {
           onClose={() => setEditing(undefined)}
         />
       ) : null}
-    </Screen>
+    </ProgressFrame>
   );
 }
 
@@ -201,26 +181,11 @@ function WeightPart(props: {
   own: boolean;
   color: string | undefined;
   today: string;
-  onAdd: () => void;
   onOpen: (entryId: Id) => void;
-  addDisabled: boolean;
-  addHint: string | undefined;
-  showAdd: boolean;
 }) {
   const { history } = props;
   const last = history.at(-1);
   const first = history[0];
-  const addButton = props.own ? (
-    <Button
-      label="Gewicht eintragen"
-      icon="plus"
-      variant="secondary"
-      disabled={props.addDisabled}
-      hint={props.addHint}
-      onPress={props.onAdd}
-      testID="body-add-weight-inline"
-    />
-  ) : null;
   if (!last || !first) {
     return (
       <Section title="Gewicht" testID="body-weight">
@@ -233,9 +198,7 @@ function WeightPart(props: {
               : 'Hier steht der Verlauf, sobald Gewicht eingetragen ist.'
           }
           testID="body-weight-empty"
-        >
-          {addButton}
-        </EmptyState>
+        />
       </Section>
     );
   }
@@ -274,7 +237,6 @@ function WeightPart(props: {
             />
           </Stack>
         </Surface>
-        {props.showAdd ? addButton : null}
         <List>
           {[...history].reverse().map((entry) => (
             <ListRow

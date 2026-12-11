@@ -2,83 +2,117 @@ import { createExercise, useExercises, useWorkouts } from '@housekeeping/api';
 import {
   bodyPartLabel,
   EXERCISE_LOG_TYPES,
-  exerciseLogTypeLabel,
+  exerciseChoiceKey,
+  exercisePickerAddLabel,
+  exercisePickerChoices,
+  exercisePickerView,
   recentExerciseChoices,
-  searchCatalog,
-  WORKOUT_EXERCISE_NAME_MAX,
+  type BodyPart,
   type ExerciseChoice,
   type ExerciseLogType,
+  type WorkoutExercise,
 } from '@housekeeping/core';
-import { ChoiceChips, SearchOrCreate, Sheet, Stack, Text } from '@housekeeping/ui';
+import {
+  Button,
+  Chip,
+  ChipBar,
+  ChoiceChips,
+  List,
+  SearchOrCreate,
+  Section,
+  SelectRow,
+  Sheet,
+  Stack,
+  Text,
+  useBreakpoint,
+} from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
+
+import { exercisesHref } from './exercise-links';
 
 /** Said in the sheet when a new exercise cannot go into the catalogue (AC-013). */
 const OFFLINE_EXERCISE_HINT = 'Offline – die Übung kommt nur in dieses Training.';
 
 /**
- * „Übung hinzufügen“ (spec 0132, REQ-003): search over names and aliases of the catalogue (before
- * typing: my exercises of the last trainings); without a hit „+ „Landmine Press“ anlegen“ with the
- * Erfassungsart. Online the new exercise also goes into the catalogue, offline only into the
- * training (Entscheidung 10).
+ * „Übung hinzufügen“ (spec 0148, REQ-009): every exercise at once — „Zuletzt“ first, then A–Z —
+ * with Körperteil chips as filter and a search over names and aliases. Several are ticked and go
+ * in together, in the order they were ticked, with „N hinzufügen“ in the head (AC-024, AC-025).
+ * Without a hit „„xyz“ anlegen“ with the Erfassungsart ticks the new one (AC-026): online it also
+ * goes into the catalogue, offline only into the training (spec 0132, Entscheidung 10). Spec 0154,
+ * AC-016, AC-017: what the training has carries „im Training“; searching, the ticked ones stay in
+ * sight under „Ausgewählt“.
  */
 export function ExercisePicker(props: {
   visible: boolean;
   memberId: string | null;
+  /** The exercises the training has already. */
+  taken?: readonly WorkoutExercise[];
   onClose: () => void;
-  onPick: (choice: ExerciseChoice) => void;
+  onPick: (choices: ExerciseChoice[]) => void;
 }) {
   const exercises = useExercises();
   const workouts = useWorkouts();
   const online = useOnlineOnly();
+  const router = useRouter();
+  const { isPhone } = useBreakpoint();
   const [query, setQuery] = useState('');
+  const [bodyPart, setBodyPart] = useState<BodyPart>();
+  // Keys in the order they were ticked: the order they go in (AC-025).
+  const [selected, setSelected] = useState<readonly string[]>([]);
+  // Created offline in this sheet: only for the training, not in the catalogue.
+  const [added, setAdded] = useState<readonly ExerciseChoice[]>([]);
   const [creating, setCreating] = useState<string>();
   const [logType, setLogType] = useState<ExerciseLogType>('weight_reps');
   const [error, setError] = useState<string>();
-  const result = useMemo(() => searchCatalog(query, exercises), [query, exercises]);
+
+  // Every opening starts empty.
+  const [openedFor, setOpenedFor] = useState(props.visible);
+  if (openedFor !== props.visible) {
+    setOpenedFor(props.visible);
+    if (props.visible) {
+      setQuery('');
+      setBodyPart(undefined);
+      setSelected([]);
+      setAdded([]);
+      setCreating(undefined);
+      setError(undefined);
+    }
+  }
+
   const recent = useMemo(
     () => recentExerciseChoices(workouts, props.memberId),
     [workouts, props.memberId],
   );
-  const name = query.trim().slice(0, WORKOUT_EXERCISE_NAME_MAX);
-  const typing = name !== '';
+  const taken = props.taken;
+  const view = useMemo(
+    () => exercisePickerView({ exercises, recent, added, query, bodyPart, taken, selected }),
+    [exercises, recent, added, query, bodyPart, taken, selected],
+  );
+  const chosen = exercisePickerChoices(selected, { exercises, recent, added });
+  const typing = query.trim() !== '';
 
-  const hits = typing
-    ? result.matches.map(({ item, matchedSynonym }) => ({
-        key: item.id,
-        title: item.name,
-        detail: matchedSynonym
-          ? `auch: ${matchedSynonym}`
-          : item.bodyParts.map(bodyPartLabel).join(', ') || exerciseLogTypeLabel(item.logType),
-      }))
-    : recent.map((choice, index) => ({
-        key: `recent-${index}`,
-        title: choice.name,
-        detail: 'Zuletzt',
-      }));
-
-  const pick = (key: string) => {
-    if (key.startsWith('recent-')) {
-      const choice = recent[Number(key.slice('recent-'.length))];
-      if (choice) props.onPick(choice);
-      return;
-    }
-    const exercise = exercises.find((item) => item.id === key);
-    if (exercise) {
-      props.onPick({ exerciseId: exercise.id, name: exercise.name, logType: exercise.logType });
-    }
-  };
+  const tick = (key: string) =>
+    setSelected((current) => (current.includes(key) ? current : [...current, key]));
+  const toggle = (key: string) =>
+    setSelected((current) =>
+      current.includes(key) ? current.filter((other) => other !== key) : [...current, key],
+    );
 
   const create = () => {
     if (!creating) return;
     if (online.disabled) {
-      props.onPick({ exerciseId: null, name: creating, logType });
+      const choice: ExerciseChoice = { exerciseId: null, name: creating, logType };
+      setAdded((current) => [...current, choice]);
+      tick(exerciseChoiceKey(choice));
+      setCreating(undefined);
       return;
     }
     try {
-      const id = createExercise({ name: creating, logType, bodyParts: [], aliases: [] });
-      props.onPick({ exerciseId: id, name: creating, logType });
+      tick(createExercise({ name: creating, logType, bodyParts: [], aliases: [] }));
+      setCreating(undefined);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Die Übung ließ sich nicht anlegen.');
     }
@@ -92,17 +126,73 @@ export function ExercisePicker(props: {
       size="l"
       step={creating ? 1 : 0}
       testID="exercise-picker"
+      header={
+        creating ? undefined : (
+          <Stack gap={12}>
+            <SearchOrCreate
+              query={query}
+              onQueryChange={setQuery}
+              label="Übung suchen"
+              placeholder="z. B. Bankdrücken"
+              clearLabel="Suche leeren"
+              hits={[]}
+              onSelect={() => undefined}
+              createOptions={view.create ? [{ key: 'new', label: `„${view.create}“ anlegen` }] : []}
+              onCreate={() => {
+                setError(undefined);
+                setCreating(view.create);
+              }}
+              brake={
+                view.similar
+                  ? {
+                      question: `Meinst du ${view.similar.choice.name}?`,
+                      acceptLabel: 'Ja',
+                      createAnywayLabel: 'Trotzdem neu',
+                      onAccept: () => {
+                        if (view.similar) tick(view.similar.key);
+                      },
+                    }
+                  : undefined
+              }
+              autoFocus
+              testID="exercise-picker-search"
+            />
+            {view.bodyParts.length > 0 ? (
+              <ChipBar
+                testID="exercise-picker-filter"
+                chips={[undefined, ...view.bodyParts].map((part) => (
+                  <Chip
+                    key={part ?? 'all'}
+                    label={part ? bodyPartLabel(part) : 'Alle'}
+                    selected={part === bodyPart}
+                    onPress={() => setBodyPart(part)}
+                    testID={`exercise-picker-filter-${part ?? 'all'}`}
+                  />
+                ))}
+              />
+            ) : null}
+          </Stack>
+        )
+      }
       actions={
         creating
           ? {
               primary: {
-                label: 'Hinzufügen',
+                label: 'Anlegen',
                 icon: 'plus',
                 onPress: create,
                 testID: 'exercise-picker-create',
               },
             }
-          : undefined
+          : {
+              primary: {
+                label: exercisePickerAddLabel(chosen.length),
+                icon: 'plus',
+                disabled: chosen.length === 0,
+                onPress: () => props.onPick(chosen),
+                testID: 'exercise-picker-add',
+              },
+            }
       }
     >
       {creating ? (
@@ -135,41 +225,49 @@ export function ExercisePicker(props: {
               {OFFLINE_EXERCISE_HINT}
             </Text>
           ) : null}
-          <SearchOrCreate
-            query={query}
-            onQueryChange={setQuery}
-            label="Übung suchen"
-            placeholder="z. B. Bankdrücken"
-            clearLabel="Suche leeren"
-            hits={hits}
-            onSelect={pick}
-            createOptions={
-              typing && result.canCreate ? [{ key: 'new', label: `„${name}“ anlegen` }] : []
-            }
-            onCreate={() => {
-              setError(undefined);
-              setCreating(name);
-            }}
-            brake={
-              result.similar
-                ? {
-                    question: `Meinst du ${result.similar.name}?`,
-                    acceptLabel: 'Ja',
-                    createAnywayLabel: 'Trotzdem neu',
-                    onAccept: () => {
-                      if (result.similar) pick(result.similar.id);
-                    },
-                  }
-                : undefined
-            }
-            autoFocus
-            testID="exercise-picker-search"
-          />
-          {!typing && recent.length === 0 ? (
+          {view.sections.map((section) => (
+            <Section
+              key={section.key}
+              title={section.key === 'hits' ? undefined : section.label}
+              testID={`exercise-picker-${section.key}`}
+            >
+              <List>
+                {section.rows.map((row) => (
+                  <SelectRow
+                    key={row.key}
+                    title={row.choice.name}
+                    subtitle={
+                      (row.taken ? ['im Training', row.detail] : [row.detail])
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
+                    selected={selected.includes(row.key)}
+                    onToggle={() => toggle(row.key)}
+                    testID={`exercise-picker-${section.key}-${row.key}`}
+                  />
+                ))}
+              </List>
+            </Section>
+          ))}
+          {view.sections.length === 0 && !view.create ? (
             <Text variant="small" color="muted" testID="exercise-picker-empty">
-              Tipp den Namen einer Übung, z. B. „bank“.
+              {typing
+                ? 'Keine Übung gefunden.'
+                : 'Noch keine Übungen. Tipp einen Namen, um eine anzulegen.'}
             </Text>
           ) : null}
+          {/* Spec 0152, REQ-003 (AC-009): the way to „Übungen“, on phones one of two. */}
+          <Button
+            label="Übungen verwalten"
+            icon="chevron-right"
+            variant="link"
+            size="sm"
+            onPress={() => {
+              props.onClose();
+              router.push(exercisesHref(isPhone));
+            }}
+            testID="exercise-picker-manage"
+          />
         </Stack>
       )}
     </Sheet>

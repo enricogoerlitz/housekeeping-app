@@ -1803,72 +1803,82 @@ Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper�
 [Notiz](#notiz), [Mitschrift](#mitschrift), Übungen und Sätze. Kurz „Training“. Ein Training ist
 **ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt
 geänderte Stand, Löschen gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
-Es ist entweder [laufend](#laufendes-training) oder „fertig“ (mit Dauer, Spec 0132). Seine Seite
-`/sport/trainings/<id>` zeigt alles und „Zuletzt geändert von …“, wenn jemand anderes zuletzt
-geändert hat.
+Es ist „geplant“ oder „gemacht“; der Zustand folgt dem Inhalt: gemacht, sobald ein Satz abgehakt
+ist, eine Route einen Versuch hat oder – ohne Übungen – Dauer oder Strecke eingetragen ist
+(Spec 0148). Nichts läuft, nichts muss beendet werden. Seine Seite ist die
+[Trainingsseite](#trainingsseite).
 
 - **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`); Zustand `status`
-  (`running` · `done`), `startedAt`, `capture`, `updatedBy` (vom Server gesetzt)
-- **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log
+  (`planned` · `done`), `settleStatus`, `isWorkoutDone`, `capture`, `updatedBy` (vom Server gesetzt)
+- **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log; laufendes
+  Training (gibt es seit Spec 0148 nicht mehr)
 - **Abgrenzung:** Die Seite mit allen Trainings heißt „Trainings“, nicht „Verlauf“ (der gehört zum
   Haushaltsplan). Verlässt jemand den Haushalt, bleiben seine Trainings mit „Ehemaliges Mitglied“.
+
+### Trainingsseite
+
+Die eine Seite eines Trainings, ob heute, geplant oder vorbei: `/sport/trainings/<id>`. Oben
+antippbare Chips (Name, Tag, Sportart, Dauer, Notiz), ⛶ [Im Studio](#im-studio) und ⋯ („Als Vorlage
+speichern“, „Für Nadja kopieren“, „Zirkel-Timer“, „Training löschen“ mit Dialog). Je Übung eine
+Satz-Tabelle: Satz · Zuletzt · Werte · ✓, „+ Satz“, ⋯ an Satz und Übung. Ohne Übungen Dauer,
+Strecke und Notiz; Bouldern und Klettern ihre Routenliste (Spec 0148). Wie ein Buch, in das man
+aufschreibt, was man gemacht hat.
+
+- **Im Code:** `WorkoutScreen`, `TrainingBook`, `SetTable`, `WorkoutExercises`
+  (`apps/app/src/features/sport/`); `workoutHref`
+- **Nicht verwenden:** Trainingsmodus, Fertig-Seite, Live-Modus, Session (alle seit Spec 0148 weg)
+- **Abgrenzung:** `/sport/training?id=` leitet nur noch hierher.
+
+### Im Studio
+
+Dieselbe [Trainingsseite](#trainingsseite) dunkel als Vollbild ohne Navigation, mit größeren Zeilen;
+der Bildschirm bleibt an, „Schließen“ führt zurück. Es läuft keine Uhr (Spec 0148).
+
+- **Im Code:** `StudioScreen`, Adresse `/sport/studio?id=<id>`, `studioHref`, `useWakeLock`
+- **Nicht verwenden:** Trainingsmodus, Fokus-Modus, Vollbild (allein)
 
 ### Übung (im Training)
 
 Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen und
 ihre [Erfassungsart](#erfassungsart) als Kopie, optional den Bezug auf die [Übung im
-Katalog](#übung-katalog) und ihre Pausen-Dauer. Ohne Netz neu angelegt steht sie nur im Training,
-nicht im Katalog (Spec 0132). „Dieselbe Übung“ wie früher heißt: gleicher Katalog-Bezug, sonst
-gleicher Name.
+Katalog](#übung-katalog), eine Notiz und bei „Wdh.“ das Zusatzgewicht (Spalte kg). Ohne Netz neu
+angelegt steht sie nur im Training, nicht im Katalog (Spec 0132). „Dieselbe Übung“ wie früher heißt:
+gleicher Katalog-Bezug, sonst gleicher Name.
 
-- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, logType?, restS?, sets}`,
-  `WorkoutExercise`)
+- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, logType?, addedWeight?,
+note?, sets}`, `WorkoutExercise`)
 - **Nicht verwenden:** Station (das wird ein Abschnitt im Zirkel-Timer)
 
 ### Satz
 
 Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht (nur kg), Zeit,
-Strecke oder Versuche, je nach Erfassungsart. Ein Satz ist **offen** (gestrichelt, noch nicht
-gemacht) oder **abgehakt** (mit Abhak-Zeit). Im [Trainingsmodus](#trainingsmodus) legt `+` einen
-offenen Satz wie den letzten an, ein Tipp hakt ab oder nimmt zurück, Halten öffnet „Satz
-bearbeiten“ (Spec 0132).
+Strecke oder Versuche, je nach Erfassungsart, optional eine Notiz. Ein Satz ist **offen** (noch nicht
+gemacht) oder **abgehakt** (mit Abhak-Zeit). In der Satz-Tabelle der
+[Trainingsseite](#trainingsseite) hakt ✓ ab oder zurück; ein eingetippter Wert hakt ihn sofort ab
+(„Eintippen = gemacht“), in einem Training nach heute nicht. Werte aus Plan, Kopie, Vorlage oder
+„+ Satz“ bleiben offen (Spec 0148).
 
 - **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?,
-attempts?, doneAt?}`, `WorkoutSet`); `setFormFields`, `readSetForm`
+attempts?, doneAt?, note?}`, `WorkoutSet`); `ticksOnEntry`, `enterSetValue`, `toggleSet`
 - **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer), erledigt (das
-  gehört zum Haushaltsplan)
+  gehört zum Haushaltsplan); Soll (gibt es seit Spec 0148 nicht mehr)
 
 ### Pausen-Timer
 
 Der Countdown für die Pause zwischen zwei Sätzen in Sport: „1:00“, „1:30“, „2:00“ oder „3:00“ mit einem
 Tipp auf „Heute“, im Vollbild mit „−15 s“, „+15 s“ und „Überspringen“, am Ende „Pause vorbei“
-(Spec 0131). Im [Trainingsmodus](#trainingsmodus) startet ihn das Abhaken eines Satzes von selbst,
-mit der Pause derselben Übung vom letzten Mal (sonst 1:30); läuft ein Training, steht die Pause in
-dessen Leiste (Spec 0132).
+(Spec 0131). Er startet nur von Hand; Abhaken startet keine Pause (Spec 0148).
 
-- **Im Code:** `TimerRun` mit `mode: 'rest'` und optional `source: {workoutId, exerciseId}`,
-  `startRestTimer`, `REST_PRESETS_S` (`packages/core/src/sport/interval-timer.ts`)
+- **Im Code:** `TimerRun` mit `mode: 'rest'`, `REST_PRESETS_S` (`packages/core/src/sport/interval-timer.ts`)
 - **Nicht verwenden:** Wecker, Alarm, Stoppuhr; Timer im Kochmodus (das ist der Schritt-Timer)
-
-### Trainingsmodus
-
-Die Vollbild-Seite eines [laufenden Trainings](#laufendes-training) am Handy, dunkel (Graphit) wie
-der Kochmodus, ohne Tab-Leiste: Uhr seit dem Start, Übungen mit ihren Sätzen, „Übung hinzufügen“,
-[Mitschrift](#mitschrift) und oben „Fertig“. Der Bildschirm bleibt an. „Fertig“ zeigt die
-Zusammenfassung (Dauer, Sätze, Volumen, Bestwerte) und speichert das Training als fertig (Spec 0132).
-
-- **Im Code:** `TrainingScreen` (`apps/app/src/features/sport/training-screen.tsx`), Adresse
-  `/sport/training?id=<id>`; „Fertig“: `TrainingFinish`
-- **Nicht verwenden:** Workout-Modus, Live-Modus, Session
-- **Abgrenzung:** Der _Kochmodus_ gehört zum Rezept. Die Seite eines Trainings
-  (`/sport/trainings/<id>`) ist die Ansicht zum Nachlesen und Ändern, nicht der Trainingsmodus.
 
 ### Für mich kopieren
 
 Aus dem Training einer anderen Person ein eigenes machen: gleiche Sportart, gleicher Name, gleiche
-Übungen und Sätze als Soll, die Gewichte aus dem eigenen Verlauf (nie gemacht: leer); Routen ohne
-Versuche. Geplant am gewählten Tag oder heute gleich gestartet. Das Original bleibt unberührt; die
-Kopie merkt sich ihre Herkunft (Spec 0143).
+Übungen und Sätze als offene Sätze, die Gewichte aus dem eigenen Verlauf (nie gemacht: leer); Routen
+ohne Versuche, am gewählten Tag. Das Original bleibt unberührt; die Kopie merkt sich ihre Herkunft
+(Spec 0143). „Für Nadja kopieren“ im ⋯ der [Trainingsseite](#trainingsseite) legt die Kopie
+genauso für die andere Person an (Spec 0148).
 
 - **Im Code:** `copyWorkoutFor` (`packages/core`), `copyTraining` (`packages/api`),
   `Workout.copiedFromId` / `workouts.copied_from_id`
@@ -1879,133 +1889,139 @@ Kopie merkt sich ihre Herkunft (Spec 0143).
 ### Gemeinsam trainieren
 
 Zwei oder mehr Personen gehen ihre **eigenen** Trainings zusammen durch: jedes bleibt ein eigenes
-Training mit eigenen Gewichten, eigener Fortschreibung und eigenem „Fertig“, verbunden über die
-**Gruppe**. Der [Trainingsmodus](#trainingsmodus) zeigt dann je Übung eine Zeile pro Person, „nur
-Nadja“ für Übungen einer Person und je Person eine Pause („Pause Nadja 0:48 – dann ist Enrico
-dran“). Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer dazukommt,
-übernimmt sie in sein eigenes Training (Spec 0143).
+Training mit eigenen Gewichten, verbunden über die **Gruppe**. Die
+[Trainingsseite](#trainingsseite) zeigt in der Ansicht „Alle“ je Übung eine Satz-Tabelle pro Person
+mit Farbpunkt und Namen, der Filter „Alle · Enrico · Nadja“ eine Person allein. Jeder hat eigene
+Übungen; „Übung hinzufügen“ gilt für mich, die anderen tippen **Mitmachen** und bekommen die Übung mit
+ihren Werten vom letzten Mal (Spec 0151). Wer dazukommt („Nadja dazunehmen“), bekommt dieselben
+Übungen mit seinen Werten. Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer
+dazukommt, übernimmt sie in sein eigenes Training (Spec 0143).
 
 - **Im Code:** `groupPartners`, `workoutGroupKey`, `trainTogether`, `addTrainingPartner`,
-  `GroupExercises`; `Workout.groupId` / `workouts.group_id`
+  `togetherWorkoutFor`, `joinExercise`, `GroupExercises`; `Workout.groupId` / `workouts.group_id`
 - **Nicht verwenden:** Partnertraining, Session, Team
-
-### Laufendes Training
-
-Ein gestartetes, noch nicht fertiges Training: Zustand „läuft“, mit Startzeit, ohne Dauer. Höchstens
-eins je Person – „Training starten“ führt sonst ins laufende; die Regel gilt nur in der App, damit
-zwei offline gestartete Trainings nicht verloren gehen. Läuft eins seit mehr als 6 h, schlägt die
-App „fertig“ mit dem letzten Satz vor (Spec 0132).
-
-- **Im Code:** `Workout` mit `status: 'running'`, `startedAt`; `runningWorkoutOf`, `forgottenSuggestion`
-  (`packages/core/src/sport/training.ts`); die Leiste `TrainingBar`
-- **Nicht verwenden:** aktives Training, offenes Training (offen ist ein Satz), Erinnerung (die
-  gehört zum Kalender), Vorschlag allein (das Wort gehört der KI; hier „fertig mit dem letzten Satz
-  um …?“)
 
 ### Geplantes Training
 
-Ein bewusst vorher angelegtes Training: Zustand „geplant“, ohne Start und Dauer, an einem Tag bis
-ein Jahr im Voraus, optional an einem Termin. Seine Sätze tragen nur ein [Soll](#soll-und-ist).
-„Starten“ (nur die eigenen, am Tag oder später) macht daraus das [laufende Training](#laufendes-training);
-es steht unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in
-Duell, Serien und Fortschritt (Spec 0140).
+Ein Training, in dem noch kein Satz abgehakt ist, z. B. im Blatt [„Training starten“](#training-starten-blatt)
+für einen anderen Tag angelegt oder mit [„Nächstes Mal planen“](#nächstes-mal-planen): an einem Tag
+bis ein Jahr im Voraus, optional an einem Termin. Seine Sätze sind offene Sätze mit Werten. Es steht
+unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in Duell, Serien
+und Fortschritt (Spec 0140). Wird gemacht, sobald ein Satz abgehakt ist (Spec 0148). Seit Spec 0155
+heißt es nur „geplant“, solange sein Tag nach heute liegt: am Tag selbst steht es oben auf „Heute“
+unter „Training heute“ und heißt „heute“; ist sein Tag vorbei, ist es
+[nicht gemacht](#nicht-gemacht), oder „eingetragen“, wenn es nach seinem Tag angelegt oder geändert
+wurde (ein Nachtrag, dessen Sätze noch keinen Haken haben).
 
-- **Im Code:** `Workout` mit `status: 'planned'`; `planWorkout`, `startPlannedWorkout`,
-  `startableWorkouts`, `upcomingWorkouts` (`packages/core/src/sport/plan.ts`); `planTraining`,
-  `startPlannedTraining`
+- **Im Code:** `Workout` mit `status: 'planned'`; `startableWorkouts`, `upcomingWorkouts`
+  (`packages/core/src/sport/plan.ts`); `dayPlans` (`start.ts`); `planTraining`; Anzeige-Zustand
+  `workoutPhase` (`done · today · planned · missed · entered`, `phase.ts`)
 - **Nicht verwenden:** Trainingsplan (kommt als Vorlage), Entwurf, Vorlage (eine Vorlage ist kein
   Training mit Tag)
 
-### Soll und Ist
+### Steigern um
 
-**Soll** ist, was ein Satz geplant hat („8 × 75 · Soll“), **Ist**, was gemacht wurde. Beim Starten
-wird das Soll ins Ist übernommen: Antippen hakt „wie geplant“ ab, Halten weicht ab; die Kachel zeigt
-dann „7 × 75“ und klein „Soll 8 × 75“. „Fertig“ vergleicht je Übung unter „Geplant ↔ gemacht“:
-„wie geplant“, „mehr“, „weniger“, „ausgelassen“, „extra“ (Spec 0140).
+**Steigern um** ist der Schritt einer Übung im Katalog (leer = Standard: 2,5 kg, Beine und
+Kreuzheben 5 kg, Kurzhantel 1 kg, +1 Wdh., +5 s). Der Knopf im Kopf einer Übung („+2,5 kg“,
+„+1 Wdh.“) erhöht damit alle offenen Sätze; gesteigert wird nur von Hand (Spec 0140, Spec 0148).
 
-- **Im Code:** `targetReps`, `targetWeightKg`, `targetDurationS`, `targetDistanceM` am Satz;
-  `hasTarget`, `setTileLabel`, `planComparison`, `PlanMark`
-- **Nicht verwenden:** Ziel (das Wort gehört den Zielen, Spec 0138), Vorgabe, Plan-Wert
-
-### Fortschreibung
-
-Die Regel, nach der „Fertig“ das Soll fürs nächste Mal vorschlägt, fest im Code und ohne KI: alle
-Soll-Sätze erreicht → um den Schritt steigern; teilweise → halten; zum zweiten Mal in Folge verfehlt
-→ −10 %; ausgelassen → halten; ohne Soll → „wie heute“. Je Übung im Katalog: „Fortschreibung“
-(Steigern oder Halten) und **Steigern um** (leer = Standard: 2,5 kg, Beine und Kreuzheben 5 kg,
-Kurzhantel 1 kg, +1 Wdh., +5 s). `−`/`+` unter „Nächstes Mal“ ändern nur diesen Vorschlag
-(Spec 0140).
-
-- **Im Code:** `nextTimeSuggestions`, `NextSuggestion`, `progressionSettings`,
-  `defaultProgressionStep`, `adjustSuggestion`; `exercises.progression_step`, `progression_rule`
-  (`Exercise.progressionStep`, `progressionRule`)
-- **Nicht verwenden:** Progression (in der Oberfläche), Steigerungsautomatik, KI-Vorschlag
-
-### Einplanen (Training)
-
-Auf „Fertig“ der Schalter unter „Nächstes Mal“ (aus, auf Wunsch an): „Speichern“ legt zusätzlich ein
-[geplantes Training](#geplantes-training) mit den Vorschlägen als Soll an – gleiche Person, Sportart
-und Name, am nächsten Termin derselben Serie oder in einer Woche, mit Termin oder „Ohne Termin“.
-Beide gehen als je ein Dokument durch die [Offline-Warteschlange](#offline-warteschlange) (Spec 0140).
-
-- **Im Code:** `planNextWorkout`, `nextSeriesEntry`, `nextPlanDay`, `finishTrainingAndPlan`
-- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
+- **Im Code:** `progressionSettings`, `defaultProgressionStep`, `raiseOpenSets`;
+  `exercises.progression_step` (`Exercise.progressionStep`)
+- **Nicht verwenden:** Progression (in der Oberfläche), Steigerungsautomatik, KI-Vorschlag;
+  Fortschreibung (der automatische Vorschlag fürs nächste Mal entfiel mit Spec 0148)
 
 ### Vorlage (Training)
 
 Ein gespeicherter Ablauf eines Trainings ohne Tag, z. B. „Oberkörper A“: Name, Sportart und Übungen
-mit Soll-Sätzen. Entsteht mit „Als Vorlage speichern“ aus einem fertigen oder geplanten Training
-(abgehakte Sätze geben ihr Ist als [Soll](#soll-und-ist)), gehört dem Haushalt, merkt, wer sie
-gespeichert hat, und steht in „Trainings“ unter „Pläne“ → „Vorlagen“. Aus ihr wird „Eingeplant“ (ein
-[geplantes Training](#geplantes-training)) oder „Jetzt starten“ (ein laufendes); im Start- und im
-Planen-Blatt steht sie als Chip. „Zuletzt benutzt“ ist das neueste Training gleicher Sportart und
-gleichen Namens. Nur online änderbar (Spec 0142).
+mit Sätzen und ihren Werten. Entsteht mit „Als Vorlage speichern“ aus einem fertigen oder geplanten
+Training oder mit „Vorlage anlegen“, gehört dem Haushalt, merkt, wer sie gespeichert hat, und steht
+in „Trainings“ unter „Vorlagen“ (Spec 0150). Aus ihr wird „Eingeplant“ (ein
+[geplantes Training](#geplantes-training)) oder „Jetzt starten“ (ein Training von heute mit offenen
+Sätzen, Spec 0148); im Blatt „Training starten“ steht sie unter [„Womit“](#womit). „Zuletzt
+benutzt“ ist das neueste Training gleicher Sportart und gleichen Namens. Nur online änderbar
+(Spec 0142).
 
 - **Im Code:** `WorkoutTemplate`, `workout_templates`, `templateFromWorkout`, `planExercises`,
-  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `changeWorkoutTemplate`
+  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `createWorkoutTemplate`,
+  `changeWorkoutTemplate`
 - **Nicht verwenden:** Trainingsplan, Preset, Routine; „Vorlage“ allein nur in Sport (sonst ist das
   Wort für Wochen reserviert); nicht verwechseln mit der [Timer-Vorlage](#timer-vorlage)
 
-### Wie letztes Mal
+### Training starten (Blatt)
 
-Chip im Start- und im Planen-Blatt: übernimmt die Übungen des letzten fertigen Trainings derselben
-Person und Sportart (an einem Termin zuerst das letzte an derselben Aktivität) als Soll; wo die
-[Fortschreibung](#fortschreibung) einen Vorschlag hat, gilt der. Fehlt, wenn es kein solches
-Training gibt (Spec 0142).
+Das eine Blatt, aus dem in Sport jedes Training entsteht (⊕, „Training starten“, Tag im Kalender,
+Termin, Vorlage): Für (Ich · Nadja · Gemeinsam), Tag (Heute · Morgen · Gestern · Datum), Sportart und
+[„Womit“](#womit). Der Knopf im Kopf heißt „Starten“ (heute), „Planen“ (später), „Eintragen“
+(vergangen) oder „Öffnen“ (Plan eines anderen Tages) und öffnet immer die Trainingsseite
+(Spec 0150).
 
-- **Im Code:** `likeLastTime`, `PlanSource` (`kind: 'last'`), `exercisesFromSuggestions`
-- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“), Letztes Training laden
+- **Im Code:** `useTrainingStart().open(sportKey?, atEntry?, { date, template })`,
+  `TrainingStartProvider` (`training-start.tsx`); `startActionLabel` (`packages/core/src/sport/start.ts`)
+- **Nicht verwenden:** Training planen (eigenes Blatt), Nachträglich eintragen, Für später planen
+
+### Womit
+
+Die Auswahl im Blatt [„Training starten“](#training-starten-blatt), womit das neue Training beginnt:
+der Plan des Tages (vorgewählt), ein früheres Training (je Name das neueste, „Alle früheren …“), eine
+[Vorlage](#vorlage-training) oder „Leer“. Übernommen werden Übungen und Werte als offene Sätze, ohne
+Steigerung (Spec 0150).
+
+- **Im Code:** `StartSource`, `useStartSources`, `StartSourceList` (`template-choice.tsx`);
+  `dayPlans`, `earlierTrainings` (`start.ts`)
+- **Nicht verwenden:** Wie letztes Mal (entfiel mit Spec 0150), Quelle, Basis
+
+### Nächstes Mal planen
+
+Im ⋯ und am Ende einer Trainingsseite: legt eine Kopie des Trainings an einem gewählten Tag als
+[geplantes Training](#geplantes-training) an (offene Sätze, gleiche Werte, keine Steigerung);
+vorgeschlagen ist der nächste Termin der Serie, sonst eine Woche später (Spec 0150).
+
+- **Im Code:** `nextTimeDay` (`start.ts`), `useNextTime`, `NextTimeSheet` (`next-time.tsx`)
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
+
+### Nicht gemacht
+
+Ein [geplantes Training](#geplantes-training), dessen Tag vorbei ist, ohne abgehakten Satz und
+seit seinem Tag nicht mehr geändert (Spec 0155). Es steht auf „Heute“ unter „Nicht gemacht“ mit
+„Auf heute verschieben“ und „Löschen“, in der Liste mit „nicht gemacht“ (Spec 0150).
+
+- **Im Code:** `missedPlans`, `missedLabel` (`start.ts`); `isMissedPlan` (`phase.ts`);
+  `moveTrainingToToday`
+- **Nicht verwenden:** Überfällig, verpasst (in der Oberfläche)
 
 ### Mitschrift
 
-Freier Text im [Trainingsmodus](#trainingsmodus) und auf der Seite eines Trainings, den ich
-nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder (Screenshots, Foto vom
-Zettel); gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen.
-„[Eintragen](#eintragen-mitschrift)“ macht daraus Übungen und Sätze (Spec 0135). Eingetragene Zeilen
-tragen „✓ “ und stehen durchgestrichen; gelesene Bilder bleiben nur als kleine Fassung mit ✓.
+Freier Text unten auf der [Trainingsseite](#trainingsseite) und „Im Studio“, wie die Eingabezeile
+eines Chats, den ich nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder
+(Screenshots, Foto vom Zettel); bis zum „Eintragen“ als Entwurf gespeichert, eine Sekunde nach dem
+letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen. „[Eintragen](#eintragen-mitschrift)“
+schreibt daraus Übungen und Sätze ins Training, der Text verlässt das Feld (Spec 0149, vorher 0135);
+gelesene Bilder bleiben nur als kleine Fassung mit ✓ unten auf der Seite.
 
 - **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`), Bilder
-  `Workout.capturePhotos` (`workouts.capture_photos`)
+  `Workout.capturePhotos` (`workouts.capture_photos`), `CaptureBar`
 - **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log, Zettel, Logbuch
 - **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
 
 ### Eintragen (Mitschrift)
 
-Aus den neuen Zeilen und Bildern der [Mitschrift](#mitschrift) einen Vorschlag machen und ihn nach
-dem Prüfen ins Training schreiben: Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne
-Netz), den Rest und die Bilder liest die KI (nur online). Das Blatt „Aus der Mitschrift“ zeigt je
-Übung die Zuordnung zum Katalog („„rudern“ → Rudern am Kabel“, „Meintest du …?“, „anlegen“) und die
-Sätze mit `−`/`+` und ✓; „Eintragen“ schreibt die gewählten Sätze abgehakt ins Training (Spec 0135).
+Den Text und die Bilder der [Mitschrift](#mitschrift) direkt ins Training schreiben, ohne Vorschau:
+Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne Netz), den Rest und die Bilder liest
+die KI (nur online). Offene geplante Sätze derselben Übung werden der Reihe nach gefüllt und
+abgehakt, der Rest wird abgehakt angehängt, neue Übungen kommen dazu. Unsicher gelesene Werte
+(„8x25g“) stehen gelb und werden durch Antippen bestätigt. Ein Toast „10 Sätze eingetragen ·
+Rückgängig“ nimmt alles zurück, auch den Text (Spec 0149).
 
-- **Im Code:** `parseCaptureLine`, `localCaptureProposal`, `mergeAiProposal`, `applyCaptureProposal`
-  (`packages/core/src/sport/capture.ts`), Edge Function `ai-workout-capture`, `CaptureSheet`
+- **Im Code:** `parseCaptureLine`, `readCaptureLocally`, `mergeAiReading`, `applyCaptureReading`,
+  `undoCapture` (`packages/core/src/sport/capture.ts`), `enterCapture`, `undoEnteredCapture`
+  (`packages/api/src/capture.ts`), Edge Function `ai-workout-capture`, Satzfeld `unsure`
 - **Nicht verwenden:** Übernehmen (das heißt „Für mich kopieren“ beim Training eines anderen),
   Importieren, Parsen (in der Oberfläche)
 
 ### Letztes Mal
 
 Was dieselbe Person bei derselben Übung im letzten früheren Training gemacht hat, z. B. „Letztes Mal
-3 × 8 × 75 kg“; steht unter der Übung im Trainingsmodus und auf der Seite des Trainings. `+` ohne
+3 × 8 × 75 kg“; steht als Spalte „Zuletzt“ Zeile für Zeile in der Satz-Tabelle (Spec 0148). „+ Satz“ ohne
 eigenen Satz übernimmt den ersten Satz von dort (Spec 0132).
 
 - **Im Code:** `lastTimeOf`, `lastTimeLabel` (`packages/core/src/sport/training.ts`)
@@ -2015,7 +2031,7 @@ eigenen Satz übernimmt den ersten Satz von dort (Spec 0132).
 
 Der beste abgehakte Satz einer Übung in einem Training, wenn er besser ist als alles, was dieselbe
 Person bei dieser Übung früher geschafft hat (je Erfassungsart: Gewicht, dann Wiederholungen; Zeit;
-Strecke). Hat einen Rahmen in Akzent und in „Fertig“ ein Pokal-Zeichen. Ohne frühere Trainings
+Strecke). Trägt in der Satz-Tabelle einen Stern (Spec 0148). Ohne frühere Trainings
 gibt es keinen Bestwert (Spec 0132).
 
 - **Im Code:** `bestSetId` (`packages/core/src/sport/training.ts`)
@@ -2205,13 +2221,14 @@ gespeichert“ mit „Verwerfen“ stehen.
 
 ### Sport-Kalender
 
-Der Kalender in Sport (`/sport/kalender`): dieselbe Seite wie der [Kalender](#kalender) in Zuhause,
-nur lesend, mit dem Schalter „Nur Sport“ (Einträge und Termine von Aktivitäten mit
-[Sportart](#sportart)). Ein Eintrag öffnet in Sport ein eigenes Blatt; geändert wird in Zuhause
-(„In Zuhause bearbeiten ↗“, Spec 0136).
+Der Kalender in Sport (`/sport/kalender`), eine eigene Seite mit „Woche“ und „Monat“: Trainings
+(gemacht voller Punkt, geplant Ring, in der Personenfarbe) und Sporttermine aus Zuhause (Aktivität
+mit [Sportart](#sportart) oder Hantel-Symbol). Ein Tag öffnet das Blatt „Training starten“ mit
+diesem Tag, ein Training seine Seite, ein Termin ein eigenes Blatt; geändert wird der Termin in
+Zuhause („In Zuhause bearbeiten ↗“, Spec 0136, Spec 0150).
 
-- **Im Code:** `SportCalendarScreen`, `SportCalendarProvider`/`useSportCalendar` (`calendar-mode.tsx`),
-  `SportEntrySheet`; Abschnitt `sportkalender`; Adresse `alle=1` schaltet „Nur Sport“ aus
+- **Im Code:** `SportCalendarScreen` (`sport-calendar.tsx`), `sportCalendarDays`,
+  `isSportCalendarEntry` (`start.ts`), `SportEntrySheet`
 - **Nicht verwenden:** Trainingskalender, Sportplan
 
 ### Training am Termin
@@ -2267,7 +2284,7 @@ Radfahren steht stattdessen das Tempo in km/h. Immer aus Distanz und Zeit berech
 Ein Boulder oder eine Kletterroute in einem Training einer Sportart mit der Erfassungsform „Routen“
 (Bouldern, Klettern): optional [Grad](#grad), Griff-Farbe und Name, dazu [Versuche](#versuch-einer-route)
 und ein [Ergebnis](#ergebnis-einer-route). Heißt nach Grad und Farbe („6B+ · Schwarz“), ohne beides
-„Route 3“. Im Trainingsmodus legt ein Tipp auf einen Grad- oder Farb-Chip unter „Nächste Route“ eine
+„Route 3“. Auf der Trainingsseite legt ein Tipp auf einen Grad- oder Farb-Chip unter „Nächste Route“ eine
 offene Route an (Spec 0144). Für Laufen und Radfahren heißt es weiter [Strecke](#strecke).
 
 - **Im Code:** `workouts.routes` (jsonb), `Workout.routes`, `WorkoutRouteSchema`, `WorkoutRoute`,
@@ -2304,9 +2321,9 @@ und Flash zusammen (Spec 0144).
 
 ### Satz-Countdown
 
-Der Ablauf eines offenen [Satzes](#satz) „Zeit“ im Trainingsmodus: ein Tipp startet 5 s Vorlauf
-(„Gleich: Plank“), dann läuft die Zeit des Satzes herunter; am Ende ist der Satz abgehakt und die
-Pause startet. Ein Zirkel-Lauf des Timers mit einer Station und Bezug auf den Satz (Spec 0144).
+Der Ablauf eines offenen [Satzes](#satz) „Zeit“ in der Satz-Tabelle: ▶ startet 5 s Vorlauf
+(„Gleich: Plank“), dann läuft die Zeit des Satzes herunter; am Ende ist der Satz abgehakt, eine
+Pause startet nicht (Spec 0148). Ein Zirkel-Lauf des Timers mit einer Station und Bezug auf den Satz (Spec 0144).
 
 - **Im Code:** `startSetCountdown`, `setCountdownView`, `setCountdownLabel`, `SET_COUNTDOWN_LEAD_S`,
   `TimerRun.set`

@@ -7,12 +7,14 @@ import {
   duelRows,
   duelTitle,
   estimatedOneRepMax,
+  exerciseHistory,
   exerciseSessions,
   formatMetric,
   metricsFor,
   metricSeries,
   minutesText,
   sessionBestText,
+  sessionSetsLabel,
   sessionSetsText,
   parseSportPersonFilters,
   peopleShown,
@@ -30,6 +32,7 @@ import {
   weekLabel,
   weekNumbers,
   weekMeasures,
+  trainingSeconds,
   weekStreak,
   weeklyExerciseVolume,
 } from './progress';
@@ -72,7 +75,6 @@ function training(date: string, values: Partial<Workout> & { minutes?: number } 
     name: null,
     date,
     status: 'done',
-    startedAt: null,
     durationS: minutes * 60,
     note: null,
     capture: null,
@@ -111,7 +113,7 @@ describe('Duell der Woche (REQ-001)', () => {
 
   it('AC-002: a running training and one of the week before do not count', () => {
     const workouts = [
-      training(TODAY, { status: 'running', startedAt: `${TODAY}T17:00:00.000Z`, durationS: null }),
+      training(TODAY, { status: 'planned', durationS: null }),
       training('2026-12-06'),
     ];
     expect(weekNumbers(workouts, ENRICO, '2026-12-07').trainings).toBe(0);
@@ -176,8 +178,7 @@ describe('Wochenserie (REQ-002)', () => {
     const workouts = [
       training('2026-11-30', { memberId: NADJA }),
       training('2026-12-07', {
-        status: 'running',
-        startedAt: '2026-12-07T17:00:00Z',
+        status: 'planned',
         durationS: null,
       }),
     ];
@@ -244,8 +245,7 @@ describe('Neue Bestwerte (REQ-004)', () => {
     );
     workouts.push(
       training('2026-12-08', {
-        status: 'running',
-        startedAt: '2026-12-08T17:00:00Z',
+        status: 'planned',
         durationS: null,
         exercises: [bench([lift(5, 100)])],
       }),
@@ -497,7 +497,7 @@ describe('Texte der Tabelle und Summen (REQ-007, REQ-008)', () => {
       training('2026-12-09', { exercises: [bench([lift(8, 75), lift(8, 77.5), lift(6, 77.5)])] }),
     ];
     const [session] = exerciseSessions(workouts, `id:${BENCH}`, [ENRICO], '2026-12-01');
-    expect(sessionSetsText(session!)).toBe('8·8·6');
+    expect(sessionSetsText(session!)).toBe('8 · 8 · 6');
     expect(sessionBestText(session!)).toBe('77,5');
     const plank = training('2026-12-09', {
       exercises: [
@@ -540,8 +540,7 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       training('2026-12-08', { sportKey: 'running', track: { distanceM: 9000 }, memberId: NADJA }),
       training('2026-12-09', {
         sportKey: 'running',
-        status: 'running',
-        startedAt: '2026-12-09T07:00:00Z',
+        status: 'planned',
         durationS: null,
         track: { distanceM: 3000 },
       }),
@@ -550,8 +549,8 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       { trainings: 3, minutes: 180, km: 17.2 },
     ]);
     expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
-      'minutes',
       'trainings',
+      'minutes',
       'km',
     ]);
   });
@@ -563,8 +562,94 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       training('2026-12-08', { sportKey: 'running', track: { distanceM: 5000 }, memberId: NADJA }),
     ];
     expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
-      'minutes',
       'trainings',
+      'minutes',
     ]);
+  });
+});
+
+describe('Trainingszeit ohne Dauer (0155 REQ-009)', () => {
+  const at = (time: string): WorkoutSet => ({ id: id(), reps: 8, weightKg: 60, doneAt: time });
+
+  it('AC-023: from the first to the last tick when no duration is set', () => {
+    const ticked = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T18:47:00.000Z'), at('2026-12-08T18:02:00.000Z')])],
+    });
+    expect(trainingSeconds(ticked)).toBe(45 * 60);
+    expect(weekNumbers([ticked], ENRICO, '2026-12-07').minutes).toBe(45);
+    // A set duration wins.
+    expect(trainingSeconds({ ...ticked, durationS: 3600 })).toBe(3600);
+  });
+
+  it('AC-024: ticks at one moment, under a minute or over four hours count nothing', () => {
+    const sameMoment = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T18:00:00.000Z'), at('2026-12-08T18:00:00.000Z')])],
+    });
+    expect(trainingSeconds(sameMoment)).toBe(0);
+    const spread = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T08:00:00.000Z'), at('2026-12-08T13:00:00.000Z')])],
+    });
+    expect(trainingSeconds(spread)).toBe(0);
+    expect(trainingSeconds(training('2026-12-08', { durationS: null }))).toBe(0);
+  });
+});
+
+describe('Übungsseite und Wdh. je Satz (spec 0152)', () => {
+  it('AC-029: „8 · 8 · 6“ under „Wdh. je Satz“, a set without repetitions as „–“', () => {
+    const workouts = [
+      training('2026-12-09', {
+        exercises: [
+          bench([lift(8, 75), { id: id(), weightKg: 80, doneAt: '2026-12-09T18:00:00Z' }]),
+        ],
+      }),
+    ];
+    const [session] = exerciseSessions(workouts, `id:${BENCH}`, [ENRICO], '2026-12-01');
+    expect(sessionSetsText(session!)).toBe('8 · –');
+    expect(sessionSetsLabel('weight_reps')).toBe('Wdh. je Satz');
+    expect(sessionSetsLabel('reps')).toBe('Wdh. je Satz');
+    expect(sessionSetsLabel('time')).toBe('Sätze');
+  });
+
+  it('AC-013: newest training first, the best per person over all of them', () => {
+    const older = training('2026-10-01', {
+      exercises: [bench([lift(8, 77.5), lift(8, 77.5), lift(6, 77.5)])],
+    });
+    const newer = training('2026-12-08', { exercises: [bench([lift(8, 80)])] });
+    const hers = training('2026-12-07', {
+      memberId: NADJA,
+      exercises: [bench([lift(10, 40)])],
+    });
+    const history = exerciseHistory([older, hers, newer], BENCH, [ENRICO, NADJA]);
+    expect(history.sessions.map((session) => session.workout.id)).toEqual([
+      newer.id,
+      hers.id,
+      older.id,
+    ]);
+    expect(history.bests).toEqual([
+      { memberId: ENRICO, date: '2026-12-08', text: '80 kg × 8', workoutId: newer.id },
+      { memberId: NADJA, date: '2026-12-07', text: '40 kg × 10', workoutId: hers.id },
+    ]);
+  });
+
+  it('AC-016: open sets, plans and other exercises do not count; none is empty', () => {
+    const plan = training('2026-12-12', {
+      status: 'planned',
+      exercises: [bench([lift(8, 100, false)])],
+    });
+    const open = training('2026-12-08', { exercises: [bench([lift(8, 90, false)])] });
+    const squat = training('2026-12-08', {
+      exercises: [bench([lift(5, 120)], { exerciseId: SQUAT, name: 'Kniebeugen' })],
+    });
+    const history = exerciseHistory([plan, open, squat], BENCH, [ENRICO]);
+    expect(history.sessions).toEqual([]);
+    expect(history.bests).toEqual([]);
+  });
+
+  it('AC-013: only the people shown', () => {
+    const hers = training('2026-12-07', { memberId: NADJA, exercises: [bench([lift(10, 40)])] });
+    expect(exerciseHistory([hers], BENCH, [ENRICO]).sessions).toEqual([]);
   });
 });

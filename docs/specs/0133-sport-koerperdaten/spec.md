@@ -111,6 +111,8 @@ hier hinkommt. Offline: offline lesend.
 - AC-018: Angenommen Enrico und Nadja · Wenn Enrico den Chip „Nadja“ wählt · Dann zeigt „Körper“
   Nadjas Profil und Gewicht ohne „Bearbeiten“ und ohne „Gewicht eintragen“
 
+> Ersetzt durch 0152 (REQ-002, REQ-004): „Körper“ ist ein Reiter von „Fortschritt“ (`/sport/fortschritt?reiter=koerper`), `/sport/koerper` leitet dorthin; nichts mehr in den Einstellungen, „Gewicht eintragen“ nur im Kopf.
+
 **REQ-005 — Wege zu „Körper“.** Desktop und Tablet: Seitenleiste, Gruppe „Auswertung“ mit „Körper“.
 Handy: in den Sport-Einstellungen der Abschnitt „Körper“ mit „Körper und Gewicht“. Offline: offline
 vollständig (Navigation).

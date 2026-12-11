@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Workout } from '../workouts';
-import { setValuesOf, toggleSet, updateSet } from './training';
+import { completeSet, setValuesOf } from './training';
 
 // The timers of Sport (spec 0131): the Pausen-Timer (one rest) and the Zirkel-Timer (rounds of
 // stations, work and rest). A run stores only when it started, how it was moved and paused; every
@@ -376,11 +376,9 @@ export function tickTimedSet(
   const exercise = workout.exercises.find((candidate) => candidate.id === set.exerciseId);
   const current = exercise?.sets.find((candidate) => candidate.id === set.setId);
   if (!current || current.doneAt !== undefined) return workout;
-  const held =
-    durationS === undefined
-      ? workout
-      : updateSet(workout, set.exerciseId, set.setId, { ...setValuesOf(current), durationS });
-  return toggleSet(held, set.exerciseId, set.setId, now);
+  // Spec 0154, REQ-017: the time it was to run stays its plan.
+  const held = durationS === undefined ? undefined : { ...setValuesOf(current), durationS };
+  return completeSet(workout, set.exerciseId, set.setId, held, now);
 }
 
 /** When the countdown runs out on the clock, paused time included (AC-036). */

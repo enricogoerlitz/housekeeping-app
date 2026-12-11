@@ -1956,7 +1956,6 @@ export function createFakeServer(): FakeServer {
       name: workout.name,
       date: workout.date,
       status: workout.status,
-      started_at: workout.startedAt,
       duration_s: workout.durationS,
       note: workout.note,
       capture: workout.capture,

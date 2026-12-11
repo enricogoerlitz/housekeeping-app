@@ -38,6 +38,8 @@ seine Zahlen sieht.
 
 ### Heute
 
+_Reihenfolge von „Heute“ ersetzt durch Spec 0150, REQ-010: Nicht gemacht, Als Nächstes, Training starten, Woche und Duell, Zuletzt; Bestwerte und Ziele nur mit Inhalt._
+
 **REQ-001 — Duell der Woche.** „Heute“ zeigt für die laufende Woche (Montag bis Sonntag nach dem
 Kalendertag des Geräts) je gezeigter Person in ihrer Personenfarbe: Zahl der fertigen Trainings,
 Minuten, Volumen (nur wenn größer 0) und ein Tagesraster Mo–So, in dem Tage mit Training gefüllt
@@ -103,6 +105,8 @@ Duell und Neue Bestwerte nebeneinander, darunter Schnellstart und Timer, dann �
 letzte 8 Wochen“ (Balken je Person und Woche, umschaltbar „Minuten · Trainings“) neben „Zuletzt“.
 Handy (Entwurf `phone-heute.png`): Duell, Schnellstart, Timer, Neue Bestwerte, Zuletzt; ohne
 Balken. Offline: offline vollständig.
+
+> Ersetzt durch 0155 (REQ-009): Umschalter „Trainings · Minuten“, „Trainings“ zuerst; Minuten auch aus den Haken-Zeiten abgeleitet.
 
 - AC-018: Angenommen Desktop 1440 px · Wenn Enrico „Heute“ öffnet · Dann stehen „Duell“ und „Neue
   Bestwerte“ in einer Reihe Und „Trainingszeit · letzte 8 Wochen“ steht neben „Zuletzt“ (e2e)
@@ -182,6 +186,8 @@ die Seite „Körper“ (Spec 0133) öffnet. Offline: offline vollständig.
   „Körper“ (e2e)
 
 ### Navigation
+
+> Ersetzt durch 0152 (REQ-001): Seitenleiste ohne Gruppe „Auswertung“, „Fortschritt“ ist einer der fünf Einträge; Handy-Leiste „Heute · Trainings · ⊕ · Kalender · Fortschritt“.
 
 **REQ-011 — „Fortschritt“ finden.** Desktop und Tablet: Seitenleiste, Gruppe „Auswertung“, über
 „Körper“. Handy: Tab „Fortschritt“ in der Leiste „Heute · Trainings · ⊕ · Fortschritt“; „Körper“

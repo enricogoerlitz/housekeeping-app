@@ -1,0 +1,167 @@
+import {
+  planTraining,
+  useActivitySeries,
+  useActivitySeriesExceptions,
+  useSportTypes,
+  useToday,
+  type WorkoutListItem,
+} from '@housekeeping/api';
+import {
+  addDays,
+  choreDayLabel,
+  nextSeriesEntry,
+  nextTimeDay,
+  nextTimeExercises,
+  workoutTitle,
+  type ISODate,
+} from '@housekeeping/core';
+import { Button, GroupLabel, Row, Sheet, Stack, Text } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+
+import { DayChoice } from './day-choice';
+import { TerminChoice, useTerminChoice } from './plan-choice';
+import { workoutHref } from './training-start';
+
+/**
+ * „Nächstes Mal planen“ (spec 0150, REQ-008): opened from ⋯ and the end of a training's page.
+ * `open()` shows the sheet, `sheet` is rendered by the page.
+ */
+export function useNextTime(workout: WorkoutListItem): {
+  open: () => void;
+  sheet: ReactNode;
+} {
+  const [shown, setShown] = useState<{ visible: boolean; opening: number }>();
+  return {
+    open: () => setShown((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 })),
+    sheet: shown ? (
+      <NextTimeSheet
+        key={shown.opening}
+        visible={shown.visible}
+        workout={workout}
+        onClose={() => setShown((before) => before && { ...before, visible: false })}
+      />
+    ) : null,
+  };
+}
+
+/**
+ * Spec 0155, REQ-008 (R-31): the button at the end of the page stands once the training is done;
+ * until then „Nächstes Mal planen“ is in ⋯, so it is never in both places.
+ */
+export function nextTimeAtEnd(workout: Pick<WorkoutListItem, 'status' | 'memberId'>): boolean {
+  return workout.memberId !== null && workout.status === 'done';
+}
+
+/** The button at the end of the page (AC-019); none at a former member's training (AC-020). */
+export function NextTimeButton(props: { workout: WorkoutListItem; onPress: () => void }) {
+  if (!nextTimeAtEnd(props.workout)) return null;
+  return (
+    <Row>
+      <Button
+        label="Nächstes Mal planen"
+        icon="calendar-plus"
+        variant="secondary"
+        onPress={props.onPress}
+        testID="workout-page-next-time"
+      />
+    </Row>
+  );
+}
+
+const count = (n: number) => (n === 1 ? '1 Übung' : `${n} Übungen`);
+
+/**
+ * AC-019: the day (the series' next Termin, else a week on) and the Termin of that day; „Planen“
+ * copies the training with the same exercises and values as open sets, no raise, and opens it.
+ */
+function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onClose: () => void }) {
+  const { workout } = props;
+  const router = useRouter();
+  const today = useToday();
+  const sportTypes = useSportTypes();
+  const series = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  const seriesDay = workout.seriesId
+    ? (nextSeriesEntry(workout.seriesId, series, exceptions, today)?.date ?? undefined)
+    : undefined;
+  const initial = nextTimeDay(workout, today, seriesDay);
+  const [date, setDate] = useState<ISODate>(initial);
+  const termin = useTerminChoice({
+    date,
+    seriesId: workout.seriesId,
+    sportKey: workout.sportKey,
+  });
+  const [error, setError] = useState<string>();
+  const quick = [
+    { date: addDays(today, 1), label: 'Morgen' },
+    ...(initial !== addDays(today, 1)
+      ? [{ date: initial, label: choreDayLabel(initial, today) }]
+      : []),
+  ];
+
+  const plan = () => {
+    if (workout.memberId === null) return;
+    try {
+      const copy = planTraining({
+        sportKey: workout.sportKey,
+        name: workout.name,
+        date,
+        memberId: workout.memberId,
+        link: termin.link,
+        // Spec 0155, AC-021: only what was done; an exercise without a tick with all its sets.
+        exercises: nextTimeExercises(workout),
+      });
+      props.onClose();
+      router.push(workoutHref(copy.id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Das Planen ging nicht.');
+    }
+  };
+
+  return (
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      title="Nächstes Mal planen"
+      size="s"
+      testID="next-time-sheet"
+      actions={{
+        primary: {
+          label: 'Planen',
+          icon: 'calendar-plus',
+          onPress: plan,
+          testID: 'next-time-plan',
+        },
+      }}
+    >
+      <Stack gap={20}>
+        <Stack gap={4}>
+          <Text variant="bodyStrong">{workoutTitle(workout, sportTypes)}</Text>
+          <Text color="muted" testID="next-time-summary">
+            {workout.exercises.length > 0
+              ? `${count(workout.exercises.length)} · dieselben Werte, offen zum Abhaken`
+              : 'Ohne Übungen'}
+          </Text>
+        </Stack>
+        <Stack gap={8}>
+          <GroupLabel>Tag</GroupLabel>
+          <DayChoice
+            today={today}
+            value={date}
+            onChange={setDate}
+            quick={quick}
+            past={false}
+            testIDPrefix="next-time-day"
+          />
+        </Stack>
+        <TerminChoice choice={termin} testIDPrefix="next-time" />
+        {error ? (
+          <Text variant="small" color="warn" testID="next-time-error">
+            {error}
+          </Text>
+        ) : null}
+      </Stack>
+    </Sheet>
+  );
+}

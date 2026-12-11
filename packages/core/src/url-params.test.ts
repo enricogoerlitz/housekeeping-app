@@ -446,7 +446,8 @@ describe('sectionOfPath', () => {
   it('0110 AC-005: /sport and every address below it belong to the section "sport"', () => {
     expect(SECTION_START.sport).toBe('/sport');
     expect(sectionOfPath('/sport')).toBe('sport');
-    expect(sectionOfPath('/sport/einstellungen')).toBe('sport');
+    // Spec 0152, AC-003: its settings belong to "verwalten" like Zuhause's.
+    expect(sectionOfPath('/sport/einstellungen')).toBe('verwalten');
   });
   it('0111 REQ-002: „Trainings“ is a section of its own, so its tab is the highlighted one', () => {
     expect(SECTION_START.trainings).toBe('/sport/trainings');
@@ -459,12 +460,9 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/kalender/aktivitaet/x')).toBe('sportkalender');
     expect(sectionOfPath('/kalender')).toBe('kalender');
   });
-  it('0136 REQ-004, REQ-005, AC-019: „Nur Sport“ off, the start at a Termin, eintragen', () => {
-    expect(readPageParams('kalender', { alle: '1', starten: '1' }).values).toMatchObject({
-      alle: '1',
-      starten: '1',
-    });
-    expect(readPageParams('kalender', { alle: 'ja' }).invalid).toEqual(['alle']);
+  it('0136 REQ-005, AC-019: the start at a Termin, eintragen; 0155 REQ-011: no „alle“', () => {
+    expect(readPageParams('kalender', { starten: '1' }).values).toMatchObject({ starten: '1' });
+    expect(readPageParams('kalender', { alle: '1' }).values).not.toHaveProperty('alle');
     expect(readPageParams('trainingseinheit', { eintragen: '1' }).values).toMatchObject({
       eintragen: '1',
     });
@@ -473,19 +471,8 @@ describe('sectionOfPath', () => {
   it('0130 AC-034: „Übungen“ and „Geräte“ are the section "katalog", no tab of the bar', () => {
     expect(SECTION_START.katalog).toBe('/sport/uebungen');
     expect(sectionOfPath('/sport/uebungen')).toBe('katalog');
-    expect(sectionOfPath('/sport/geraete')).toBe('katalog');
     expect(sectionOfPath('/sport/uebungenplan')).toBe('sport');
     expect(sectionOfPath('/sport/geraetekammer')).toBe('sport');
-  });
-  it('0133 AC-019: „Körper“ is the section "koerper", no tab of the bar', () => {
-    expect(SECTION_START.koerper).toBe('/sport/koerper');
-    expect(sectionOfPath('/sport/koerper')).toBe('koerper');
-    expect(sectionOfPath('/sport/koerperbau')).toBe('sport');
-  });
-  it('0138 AC-034, AC-035: „Ziele“ is the section "ziele", no tab of the bar', () => {
-    expect(SECTION_START.ziele).toBe('/sport/ziele');
-    expect(sectionOfPath('/sport/ziele')).toBe('ziele');
-    expect(sectionOfPath('/sport/zielscheibe')).toBe('sport');
   });
   it('0137 AC-035, AC-036: „Fortschritt“ is the section "fortschritt"', () => {
     expect(SECTION_START.fortschritt).toBe('/sport/fortschritt');
@@ -629,16 +616,10 @@ describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
 });
 
 describe('Trainingsmodus and the page of a training (spec 0132, Entscheidung 20)', () => {
-  it('REQ-011: „Fertig um 18:52“ opens „Fertig“ with its minutes; wrong values leave', () => {
-    expect(readPageParams('training', { id: LASAGNE, fertig: '1', dauer: '52' }).values).toEqual({
-      id: LASAGNE,
-      fertig: '1',
-      dauer: 52,
-    });
-    expect(readPageParams('training', { fertig: 'ja', dauer: '1441' }).invalid).toEqual([
-      'fertig',
-      'dauer',
-    ]);
+  it('0148 AC-009, AC-023: the old address and „Im Studio“ carry only the id', () => {
+    expect(readPageParams('training', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: 'abc' }).invalid).toEqual(['id']);
     expect(readPageParams('trainingseinheit', { id: 'abc' }).invalid).toEqual(['id']);
   });
 

@@ -1705,6 +1705,8 @@ export interface SidebarProps extends TabBarProps {
   brandCaption?: string;
   /** The brand's icon; a house by default. */
   brandIcon?: IconName;
+  /** Beside the brand, pressable on its own, e.g. the switch to the other app (spec 0152). */
+  brandAccessory?: ReactNode;
   /** Fixed content right below the areas, e.g. the assistant button. */
   belowItems?: ReactNode;
   /** Groups below the areas; only this part scrolls on a low window (spec 0005, AC-053). */
@@ -1737,43 +1739,47 @@ export function Sidebar(props: SidebarProps) {
       }}
     >
       <View style={{ paddingHorizontal: 14, gap: 4 }}>
-        <Pressable
-          accessibilityRole={props.onBrandPress ? 'button' : 'header'}
-          accessibilityLabel={props.brandLabel}
-          onPress={props.onBrandPress}
-          disabled={!props.onBrandPress}
-          testID="sidebar-brand"
-          style={(state) => {
-            const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
-            return [
-              {
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                minHeight: 44,
-                paddingHorizontal: 10,
-                marginBottom: 12,
-                borderRadius: theme.shape.radius.control,
-                backgroundColor:
-                  props.onBrandPress && hover(hovered) ? c.surfaceSunken : 'transparent',
-              },
-              keyboardFocusRing(theme, focused),
-            ];
-          }}
-        >
-          <Icon name={props.brandIcon ?? 'house'} size={22} color="accent" />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="cardTitle" numberOfLines={1}>
-              {props.brand}
-            </Text>
-            {props.brandCaption ? (
-              <Text variant="caption" color="muted" numberOfLines={1}>
-                {props.brandCaption}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 }}>
+          <Pressable
+            accessibilityRole={props.onBrandPress ? 'button' : 'header'}
+            accessibilityLabel={props.brandLabel}
+            onPress={props.onBrandPress}
+            disabled={!props.onBrandPress}
+            testID="sidebar-brand"
+            style={(state) => {
+              const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+              return [
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 44,
+                  paddingHorizontal: 10,
+                  borderRadius: theme.shape.radius.control,
+                  backgroundColor:
+                    props.onBrandPress && hover(hovered) ? c.surfaceSunken : 'transparent',
+                },
+                keyboardFocusRing(theme, focused),
+              ];
+            }}
+          >
+            <Icon name={props.brandIcon ?? 'house'} size={22} color="accent" />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="cardTitle" numberOfLines={1}>
+                {props.brand}
               </Text>
-            ) : null}
-          </View>
-          {props.onBrandPress ? <Icon name="chevron-down" size={18} color="muted" /> : null}
-        </Pressable>
+              {props.brandCaption ? (
+                <Text variant="caption" color="muted" numberOfLines={1}>
+                  {props.brandCaption}
+                </Text>
+              ) : null}
+            </View>
+            {props.onBrandPress ? <Icon name="chevron-down" size={18} color="muted" /> : null}
+          </Pressable>
+          {props.brandAccessory}
+        </View>
         <View accessibilityRole="tablist" style={{ gap: 4 }}>
           {props.items
             .filter((item) => !item.action)

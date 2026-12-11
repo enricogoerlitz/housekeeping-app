@@ -1,30 +1,25 @@
-// The Trainingsmodus (spec 0132, REQ-013): every tap changes the training as the pure functions of
-// core do and saves the whole document through the offline queue (ADR-0024), online and offline
-// alike. Each change builds on the training as this device shows it (with its waiting entries), so
-// no tap is lost; the queue keeps one entry per training.
+// The Trainingsbuch (spec 0132, REQ-013; spec 0148): every tap changes the training as the pure
+// functions of core do and saves the whole document through the offline queue (ADR-0024), online
+// and offline alike. Each change builds on the training as this device shows it (with its waiting
+// entries), so no tap is lost; the queue keeps one entry per training. The status follows the
+// content (`settleStatus`).
 import {
-  copyWorkoutFor,
-  finishWorkout,
+  firstDoneAt,
   followPlan,
-  workoutGroupKey,
   isSportKey,
-  partnerFinishDurationS,
+  newWorkout,
   planDateProblem,
   planExercises,
-  planNextWorkout,
-  planWorkout,
-  runningWorkoutOf,
+  settleStatus,
   slotForStartTime,
   startPlannedWorkout,
   startTimeOfDay,
-  startWorkout,
   workoutsAtActivity,
   workoutsAtEntry,
   WorkoutSchema,
   type Id,
   type ISODate,
   type MealPlanEntry,
-  type NextSuggestion,
   type Workout,
   type WorkoutExercise,
   type WorkoutLinkFields,
@@ -40,46 +35,36 @@ import {
   newId,
   nowISO,
   queueStoreAction,
-  useAppSelector,
   useDataSelector,
 } from './store';
 
 /**
- * REQ-001: starts a training of mine, running from now, and returns it; with a running training of
- * mine already (AC-002) that one, and nothing is added. Works offline. Spec 0142, REQ-005: with the
- * exercises of a Vorlage or of „Wie letztes Mal“ it starts as a planned training would (0140): each
- * Soll-Satz open with its Soll as value (Entscheidung 9).
+ * Spec 0148, REQ-011: „Training starten“: a new training of mine for today, returned; nothing runs.
+ * Spec 0142, REQ-005: with the exercises of a Vorlage or of „Wie letztes Mal“ as open sets.
+ * Works offline.
  */
 export function startTraining(input: {
   sportKey: string;
   name: string | null;
   /** Spec 0136, REQ-007: the calendar entry it starts at. */
   link?: WorkoutLinkFields;
-  /** Spec 0142: the exercises with their Soll; they get new ids. */
+  /** Spec 0142: the exercises with their values; they get new ids. */
   exercises?: readonly WorkoutExercise[];
 }): Workout {
   const state = getState();
-  const data = getData();
-  const running = runningWorkoutOf(data.workouts, state.currentMemberId);
-  if (running) return running;
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  const fields = {
-    id: newId(),
-    householdId: state.activeHouseholdId,
-    memberId: state.currentMemberId,
-    sportKey: input.sportKey,
-    name: input.name,
-    date: state.today,
-    now: nowISO(),
-    link: input.link,
-  };
   const workout = WorkoutSchema.parse({
-    ...(input.exercises
-      ? startPlannedWorkout(
-          { ...planWorkout(fields), exercises: planExercises(input.exercises, newId) },
-          { now: fields.now, today: state.today },
-        )
-      : startWorkout(fields)),
+    ...newWorkout({
+      id: newId(),
+      householdId: state.activeHouseholdId,
+      memberId: state.currentMemberId,
+      sportKey: input.sportKey,
+      name: input.name,
+      date: state.today,
+      now: nowISO(),
+      link: input.link,
+    }),
+    ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
     // As the device shows it until the server's answer sets it (Entscheidung 19).
     updatedBy: null,
   });
@@ -106,7 +91,8 @@ export function changeTraining(
   }
   const changed = change(current);
   if (changed === current) return undefined;
-  const workout = WorkoutSchema.parse({ ...changed, editedAt: nowISO() });
+  // Spec 0148, REQ-001: the status follows the content.
+  const workout = WorkoutSchema.parse({ ...settleStatus(changed), editedAt: nowISO() });
   // Spec 0143, REQ-005: the plans planned along with mine follow my change (each checked before
   // anything is queued, so a refused follower stops nothing halfway).
   const followers = getData().workouts.flatMap((follower) => {
@@ -128,7 +114,7 @@ export function changeTraining(
  * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
  * Works offline. Throws before anything is queued for an unknown sport, a person outside the
  * household or a day more than a year ahead (AC-002). Spec 0142, REQ-004: with the exercises of a
- * Vorlage or of „Wie letztes Mal“ (new ids, only the Soll).
+ * Vorlage or of „Wie letztes Mal“ (new ids, values as open sets).
  */
 export function planTraining(input: {
   sportKey: string;
@@ -137,23 +123,16 @@ export function planTraining(input: {
   memberId: string;
   link?: WorkoutLinkFields;
   exercises?: readonly WorkoutExercise[];
-  /**
-   * Spec 0143, REQ-004 „Auch für Nadja“: these members get their own plan as a copy, all in one
-   * group; their plans follow this one (REQ-005).
-   */
-  alsoFor?: readonly string[];
 }): Workout {
   const state = getState();
-  const members = getData().household.memberIds;
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  const others = (input.alsoFor ?? []).filter((id) => id !== input.memberId);
-  if (![input.memberId, ...others].every((id) => members.includes(id))) {
+  if (!getData().household.memberIds.includes(input.memberId)) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
   const problem = planDateProblem(input.date, state.today);
   if (problem) throw new Error(problem);
   const workout = WorkoutSchema.parse({
-    ...planWorkout({
+    ...newWorkout({
       id: newId(),
       householdId: state.activeHouseholdId,
       memberId: input.memberId,
@@ -166,109 +145,33 @@ export function planTraining(input: {
     ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
     updatedBy: null,
   });
-  // Entscheidung 16: the plan's id is the group; the plan itself carries none.
-  const copies = others.map((memberId) =>
-    WorkoutSchema.parse({
-      ...copyWorkoutFor({
-        source: workout,
-        memberId,
-        workouts: getData().workouts,
-        id: newId(),
-        status: 'planned',
-        date: workout.date,
-        now: workout.editedAt,
-        newId,
-        groupId: workout.id,
-      }),
-      updatedBy: null,
-    }),
-  );
   queueWorkout(workout);
-  for (const copy of copies) queueWorkout(copy);
   return workout;
 }
 
 /**
- * Spec 0140, REQ-003: starts my planned training from now and returns it; with a running training
- * of mine already that one, and the plan stays planned (AC-011). Someone else's plan is refused
- * (AC-012). Works offline.
+ * Spec 0140, REQ-003; spec 0148: takes up my planned training today (it moves to today, nothing
+ * runs) and returns it. Someone else's plan is refused (AC-012). Works offline.
  */
 export function startPlannedTraining(id: string): Workout | undefined {
   const state = getState();
-  const data = getData();
-  const plan = data.workouts.find((workout) => workout.id === id);
+  const plan = getData().workouts.find((workout) => workout.id === id);
   if (!plan) return undefined;
   if (plan.memberId !== state.currentMemberId) {
     throw new Error('Nur eigene Trainings lassen sich starten.');
   }
-  const running = runningWorkoutOf(data.workouts, state.currentMemberId);
-  if (running) return running;
-  if (plan.status !== 'planned') return plan;
-  return changeTraining(id, (workout) =>
-    startPlannedWorkout(workout, { now: nowISO(), today: state.today }),
-  );
+  return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
 }
 
 /**
- * Spec 0140, REQ-009: „Speichern“ of „Fertig“: the training is finished, and with `next` a second
- * training is planned with the suggestions as Soll. Two documents, each through the offline queue
- * (concept, section 15); the plan is checked before anything is queued, so nothing stops halfway.
+ * Spec 0150, REQ-009 „Auf heute verschieben“: a plan whose day passed moves to today without its
+ * Termin; any member's (every member may change every training, spec 0111). undefined for an
+ * unknown id or a training that is not planned. Works offline.
  */
-export function finishTrainingAndPlan(
-  id: string,
-  values: {
-    durationS: number;
-    note: string | null;
-    /** Spec 0139: the Strecke of „Fertig“; absent leaves the training's. */
-    track?: Workout['track'];
-    next?: { date: ISODate; link: WorkoutLinkFields; suggestions: readonly NextSuggestion[] };
-    /**
-     * Spec 0143, REQ-009: running trainings of the group that end too, each with its own duration
-     * up to its last set and its own note.
-     */
-    partners?: readonly string[];
-  },
-): { finished?: Workout; planned?: Workout } {
-  const current = getData().workouts.find((workout) => workout.id === id);
-  if (!current) return {};
-  let planned: Workout | undefined;
-  if (values.next) {
-    const problem = planDateProblem(values.next.date, getState().today);
-    if (problem) throw new Error(problem);
-    planned = WorkoutSchema.parse({
-      ...planNextWorkout({
-        from: current,
-        suggestions: values.next.suggestions,
-        id: newId(),
-        date: values.next.date,
-        link: values.next.link,
-        now: nowISO(),
-        newId,
-      }),
-      updatedBy: null,
-    });
-  }
-  const finished = changeTraining(id, (workout) =>
-    finishWorkout(workout, {
-      durationS: values.durationS,
-      note: values.note,
-      ...(values.track === undefined ? {} : { track: values.track }),
-    }),
-  );
-  if (planned) queueWorkout(planned);
-  const now = Date.parse(nowISO());
-  for (const partnerId of values.partners ?? []) {
-    const partner = getData().workouts.find((workout) => workout.id === partnerId);
-    if (!partner || partner.status !== 'running' || partner.memberId === null) continue;
-    if (workoutGroupKey(partner) !== workoutGroupKey(current)) continue;
-    changeTraining(partnerId, (workout) =>
-      finishWorkout(workout, {
-        durationS: partnerFinishDurationS(workout, now),
-        note: workout.note,
-      }),
-    );
-  }
-  return { finished, planned };
+export function moveTrainingToToday(id: string): Workout | undefined {
+  const plan = getData().workouts.find((workout) => workout.id === id);
+  if (!plan || plan.status !== 'planned') return undefined;
+  return changeTraining(id, (workout) => startPlannedWorkout(workout, getState().today));
 }
 
 /** One training of the current household with its queue mark (REQ-012). */
@@ -279,17 +182,6 @@ export function useWorkout(id: string | undefined): WorkoutListItem | undefined 
     () => (workout ? { ...workout, sync: mark ?? 'saved' } : undefined),
     [workout, mark],
   );
-}
-
-/** My newest running training, for „Training starten“ and the bar back to it (REQ-001, REQ-002). */
-export function useRunningWorkout(): WorkoutListItem | undefined {
-  const me = useAppSelector((state) => state.currentMemberId);
-  const workouts = useDataSelector((data) => data.workouts);
-  const marks = useDataSelector((data) => data.workoutSync);
-  return useMemo(() => {
-    const running = runningWorkoutOf(workouts, me);
-    return running ? { ...running, sync: marks[running.id] ?? 'saved' } : undefined;
-  }, [workouts, marks, me]);
 }
 
 /**
@@ -320,7 +212,7 @@ export async function planTrainingEntry(workoutId: string, activityId: Id): Prom
   if (workout.memberId === null) {
     throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
   }
-  const startsAt = startTimeOfDay(workout.startedAt, data.household.timeZone);
+  const startsAt = startTimeOfDay(firstDoneAt(workout), data.household.timeZone);
   const slot = slotForStartTime(data.household.mealSlots, startsAt ?? '18:00');
   if (!slot) throw new Error('Der Haushalt hat keine Tageszeit.');
   const entryId = await commitWatched(() =>

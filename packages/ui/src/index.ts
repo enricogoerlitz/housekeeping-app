@@ -13,6 +13,7 @@ export {
   SwitchRow,
   Stars,
   TextField,
+  CellField,
   keyboardFocusRing,
   type TextFieldProps,
   useKeepFieldFocus,
@@ -81,6 +82,7 @@ export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
+export { useKeyboardGlide } from './keyboard-glide';
 export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
 export { focusAfterChange, focusOnArrival, openKeyboardNow } from './keyboard-proxy';
@@ -92,6 +94,7 @@ export { Arriving, useArrival } from './tab-arrival';
 export { SwapFade } from './swap-fade';
 export { GlideHeight } from './glide-height';
 export { useFinePointer, useHover } from './pointer';
+export { useTooltip } from './tooltip';
 export { pressedWithFinger } from './press-pointer';
 export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
 export { DockedPanel, type DockedPanelState } from './docked-panel';

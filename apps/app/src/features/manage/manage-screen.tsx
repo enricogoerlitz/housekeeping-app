@@ -1,5 +1,6 @@
 import { setOffline, useAppView, useOffline } from '@housekeeping/api';
 import {
+  Button,
   Icon,
   List,
   ListRow,
@@ -12,7 +13,9 @@ import {
 import type { Origin } from '@housekeeping/core';
 import { View } from 'react-native';
 
+import { OTHER_EXPERIENCE } from '@/lib/app-variant';
 import { authConfig } from '@/lib/auth-config';
+import { openOtherApp } from '@/lib/open-link';
 
 import { features } from '@/lib/features';
 import { useOpenerBack, useOriginBack } from '@/lib/url-state';
@@ -28,7 +31,7 @@ const TABS = new Set<Origin>(['uebersicht', 'essen', 'kalender', 'liste', 'haush
  * the same entries and blocks as the sidebar on wider screens.
  */
 export function ManageScreen() {
-  const { isWide } = useBreakpoint();
+  const { isWide, isPhone } = useBreakpoint();
   // Named like its sub pages ("‹ Erleben"), back to the tab it was opened from; from anywhere
   // else (a page under it loaded directly) to the Übersicht (final walk-through 04.12.).
   const opened = useOpenerBack('uebersicht');
@@ -39,7 +42,27 @@ export function ManageScreen() {
     <Screen
       testID="manage-screen"
       clearFab={false}
-      header={<ScreenHeader title="Verwalten" onBack={back.back} backLabel={back.label} />}
+      header={
+        <ScreenHeader
+          title="Verwalten"
+          onBack={back.back}
+          backLabel={back.label}
+          // Spec 0152, REQ-007 (Entscheidung 4): phones' headers have no room left for „Zu Sport“;
+          // wider screens have it beside the household's name in the sidebar.
+          right={
+            isPhone ? (
+              <Button
+                label={OTHER_EXPERIENCE.label}
+                icon={OTHER_EXPERIENCE.icon}
+                variant="secondary"
+                size="sm"
+                onPress={() => openOtherApp(OTHER_EXPERIENCE.url)}
+                testID="experience-switch"
+              />
+            ) : undefined
+          }
+        />
+      }
     >
       <View style={isWide ? { flexDirection: 'row', gap: 32, flexWrap: 'wrap' } : undefined}>
         {groups.map((group) => (

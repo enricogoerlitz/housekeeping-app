@@ -1,76 +1,65 @@
 import type { Origin } from '@housekeeping/core';
-import { Sidebar, type NavItem, type SidebarGroup } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { Sidebar, type NavItem } from '@housekeeping/ui';
 import { View } from 'react-native';
 
 import { SportNoticeBell } from '@/features/notices/notice-bell';
 import { ProfileEntry } from '@/features/shell/app-sidebar';
+import { ExperienceSwitch } from '@/features/shell/experience-switch';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
 import { TimerBar } from './timer-bar';
-import { TrainingBar } from './training-bar';
 
-// Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · Trainings ·
-// ⊕ · Fortschritt · Kalender“ (specs 0137, 0136), ⊕ opens „Training starten“ (spec 0132, REQ-001), the avatar sits in the header. Tablets and desktops:
-// the sidebar „Kuschel-Nest · Sport“ with „Heute“, „Trainings“ and „Kalender“, the group „Verwalten“ with
-// „Übungen“ and „Geräte“ (spec 0130, REQ-009), and the person with „Einstellungen“ at the bottom
-// (design desk-heute.png); „Training starten“ is the button top right of the page, not a second
-// one in the sidebar. Nothing of Zuhause. On phones „Übungen“ and „Geräte“ sit in the settings.
-// Spec 0133, REQ-005: the group „Auswertung“ with „Körper“ above „Verwalten“; on phones „Körper“
-// sits in the settings too. Spec 0137, REQ-011: „Fortschritt“ is a tab on phones („Heute · Trainings
-// · ⊕ · Fortschritt“, design phone-heute.png) and the first entry under „Auswertung“ on wider
-// screens, not beside „Heute“ (Entscheidung 13).
+// Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002; spec 0152, REQ-001). Phones: the tab bar
+// „Heute · Trainings · ⊕ · Kalender · Fortschritt“, ⊕ opens „Training starten“ (spec 0132, REQ-001;
+// spec 0150 decides what opens), the bell, „Zu Zuhause“ and the avatar sit in the header. Tablets and
+// desktops: the sidebar „Kuschel-Nest · Sport“ with the same five places — Heute, Trainings,
+// Kalender, Fortschritt and Übungen — and the person with „Einstellungen“ at the bottom. On phones
+// „Übungen“ is reached from „Fortschritt“ and from „Übung hinzufügen“ (spec 0152, REQ-003). „Körper“
+// and „Ziele“ are tabs of „Fortschritt“, „Geräte“ a tab of „Übungen“ (REQ-002, REQ-003).
 
 /** The key of ⊕ in the tab bar; it has no section, ExperienceTabs hands it to `onAction`. */
 export const SPORT_ADD_KEY = 'starten';
 
-/** The tab of „Fortschritt“; wider screens show it under „Auswertung“ instead. */
-const SPORT_PROGRESS_KEY = 'fortschritt';
+/** „Übungen“: in the sidebar only, not in the phone's bar (Entscheidung 2). */
+const SPORT_EXERCISES_KEY = 'uebungen';
 
-// Spec 0136, REQ-004, Entscheidung 19: „Kalender“ is the fifth tab, so ⊕ stands in the middle.
 export const SPORT_NAV: NavItem[] = [
   { key: 'index', label: 'Heute', icon: 'house' },
   { key: 'trainings', label: 'Trainings', icon: 'list-checks' },
-  { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'play', action: true },
-  { key: SPORT_PROGRESS_KEY, label: 'Fortschritt', icon: 'chart-line' },
+  // Spec 0156, REQ-007 (R-26): a plus, ▶ read as „läuft schon“.
+  { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'plus', action: true },
   { key: 'kalender', label: 'Kalender', icon: 'calendar-days' },
+  { key: 'fortschritt', label: 'Fortschritt', icon: 'chart-line' },
 ];
+
+const SPORT_EXERCISES_ITEM: NavItem = {
+  key: SPORT_EXERCISES_KEY,
+  label: 'Übungen',
+  icon: 'person-standing',
+};
 
 export const SPORT_SECTION_OF_KEY: Record<string, Origin> = {
   index: 'sport',
   trainings: 'trainings',
-  [SPORT_PROGRESS_KEY]: 'fortschritt',
+  fortschritt: 'fortschritt',
   kalender: 'sportkalender',
+  // A tap in the sidebar opens „Übungen“ as last left (Entscheidung 2).
+  [SPORT_EXERCISES_KEY]: 'katalog',
 };
 
-/** The catalogue pages under „Verwalten“ (spec 0130, REQ-009). */
-export const SPORT_MANAGE_ENTRIES = [
-  { key: 'uebungen', label: 'Übungen', icon: 'person-standing', href: '/sport/uebungen' },
-  { key: 'geraete', label: 'Geräte', icon: 'dumbbell', href: '/sport/geraete' },
-] as const;
-
 /**
- * The pages under „Auswertung“ (spec 0133, REQ-005, Entscheidung 13; spec 0138, REQ-012), with the
- * longer title they carry in the phone's settings.
+ * Phones: „Übungen“ and an exercise's page keep the tab they were opened from, else „Fortschritt“,
+ * where „Alle Übungen“ leads there (spec 0156, REQ-005, R-35).
  */
-export const SPORT_REVIEW_ENTRIES = [
-  {
-    key: 'koerper',
-    label: 'Körper',
-    settingsLabel: 'Körper und Gewicht',
-    icon: 'weight',
-    href: '/sport/koerper',
-  },
-  { key: 'ziele', label: 'Ziele', settingsLabel: 'Ziele', icon: 'target', href: '/sport/ziele' },
-] as const;
+export const SPORT_KEEP_TAB: Partial<Record<Origin, string>> = { katalog: 'fortschritt' };
 
 export const SPORT_SCREENS = [
   { name: 'index', title: 'Heute' },
   { name: 'trainings', title: 'Trainings' },
-  { name: SPORT_PROGRESS_KEY, title: 'Fortschritt' },
   { name: 'kalender', title: 'Kalender' },
-  // Not in the bar: the catalogue, the personal settings behind the avatar, and unknown
-  // addresses below /sport.
+  { name: 'fortschritt', title: 'Fortschritt' },
+  // Not in the bar: „Übungen“ with its exercises, the personal settings behind the avatar, the
+  // old addresses (spec 0152, REQ-004) and unknown addresses below /sport.
   { name: 'uebungen', title: 'Übungen' },
   { name: 'geraete', title: 'Geräte' },
   { name: 'koerper', title: 'Körper' },
@@ -78,8 +67,10 @@ export const SPORT_SCREENS = [
   { name: 'einstellungen', title: 'Einstellungen' },
   // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
   { name: 'timer', title: 'Timer' },
-  // Spec 0132: the Trainingsmodus on the whole screen.
+  // Spec 0148, REQ-004: the old address of the Trainingsmodus leads to the training's page.
   { name: 'training', title: 'Training' },
+  // Spec 0148, REQ-008: „Im Studio“, the training's page dark on the whole screen.
+  { name: 'studio', title: 'Im Studio' },
   { name: '[...unbekannt]', title: 'Nicht gefunden' },
 ] as const;
 
@@ -87,62 +78,22 @@ export const SPORT_SCREENS = [
 export const SPORT_OFFLINE_TEXT = 'Offline – Trainings eintragen geht, sie werden später gesendet';
 
 export function SportSidebar(props: ExperienceSidebarProps) {
-  const router = useRouter();
-  const groups: SidebarGroup[] = [
-    {
-      key: 'review',
-      title: 'Auswertung',
-      blocks: [
-        [
-          {
-            key: SPORT_PROGRESS_KEY,
-            label: 'Fortschritt',
-            icon: 'chart-line',
-            active: props.activeKey === SPORT_PROGRESS_KEY,
-            onPress: () => props.onSelect(SPORT_PROGRESS_KEY),
-            testID: `sport-nav-${SPORT_PROGRESS_KEY}`,
-          },
-          ...SPORT_REVIEW_ENTRIES.map((entry) => ({
-            key: entry.key,
-            label: entry.label,
-            icon: entry.icon,
-            active: props.activeRoute === entry.key,
-            onPress: () => router.navigate(entry.href as Href),
-            testID: `sport-nav-${entry.key}`,
-          })),
-        ],
-      ],
-    },
-    {
-      key: 'manage',
-      title: 'Verwalten',
-      blocks: [
-        SPORT_MANAGE_ENTRIES.map((entry) => ({
-          key: entry.key,
-          label: entry.label,
-          icon: entry.icon,
-          active: props.activeRoute === entry.key,
-          onPress: () => router.navigate(entry.href as Href),
-          testID: `sport-nav-${entry.key}`,
-        })),
-      ],
-    },
-  ];
+  // „Übungen“ is no tab of the bar, so ExperienceTabs marks none while it is open (AC-004).
+  const activeKey =
+    props.activeKey || (props.activeRoute === SPORT_EXERCISES_KEY ? SPORT_EXERCISES_KEY : '');
   return (
     <Sidebar
-      items={props.items.filter((item) => item.key !== SPORT_PROGRESS_KEY)}
-      activeKey={props.activeKey}
+      items={[...props.items, SPORT_EXERCISES_ITEM]}
+      activeKey={activeKey}
       onSelect={props.onSelect}
       brand="Kuschel-Nest"
       brandCaption="Sport"
       brandIcon="dumbbell"
       brandLabel="Kuschel-Nest Sport"
-      groups={groups}
-      groupsTestID="sport-sidebar-manage"
+      brandAccessory={<ExperienceSwitch />}
       footer={
         <>
-          {/* Spec 0132, REQ-002; spec 0131, REQ-010: the ways back, above the person. */}
-          <TrainingBar />
+          {/* Spec 0131, REQ-010: the way back to the timer, above the person. */}
           <TimerBar />
           {/* Spec 0141, REQ-001: the bell beside the person, as in Zuhause's sidebar. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

@@ -8,7 +8,6 @@ import {
   useActivitySeriesExceptions,
   useCurrentMemberId,
   useHousehold,
-  useRunningWorkout,
   useSportTypes,
   useToday,
   useWorkouts,
@@ -37,15 +36,15 @@ import {
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
-import { trainingHref } from './training-start';
-import { WorkoutExercises, type TrainingChange } from './workout-exercises';
-import { useWorkoutSheet } from './workout-sheet';
+import { useTrainingStart, workoutHref } from './training-start';
+import { BOOK_PAGE_MAX_WIDTH, WorkoutExercises, type TrainingChange } from './workout-exercises';
 
 /** The page of a Vorlage, `/sport/trainings/vorlagen/<id>` (spec 0142, Entscheidung 15). */
 export function templateHref(id: string) {
@@ -53,37 +52,31 @@ export function templateHref(id: string) {
 }
 
 /**
- * „Jetzt starten“ (REQ-005): a training of mine with the Vorlage's name and Soll-Sätze, through the
- * offline queue; a running training of mine opens instead and nothing new starts (AC-018).
+ * „Jetzt starten“ (REQ-005; spec 0148, REQ-011): a training of mine today with the Vorlage's name
+ * and its sets open, through the offline queue; its page opens.
  */
 export function useStartTemplate(): (template: WorkoutTemplate) => void {
   const router = useRouter();
-  const runningId = useRunningWorkout()?.id;
   return useCallback(
     (template: WorkoutTemplate) => {
-      if (runningId) {
-        toast.show({ message: 'Erst das laufende Training beenden' });
-        router.push(trainingHref(runningId));
-        return;
-      }
       try {
         const started = startTraining({
           sportKey: template.sportKey,
           name: template.name,
           exercises: template.exercises,
         });
-        router.push(trainingHref(started.id));
+        router.push(workoutHref(started.id));
       } catch (caught) {
         toast.show({ message: errorMessage(caught, 'Das Training ließ sich nicht starten.') });
       }
     },
-    [router, runningId],
+    [router],
   );
 }
 
 /**
  * The page of a Vorlage (REQ-003): name, Sportart and who saved it, „Einplanen“ and „Jetzt
- * starten“, the exercises with their Soll-Sätze in the plan editor of spec 0140, „Umbenennen“ and
+ * starten“, the exercises with their sets in the table of spec 0148, „Umbenennen“ and
  * „Vorlage löschen“. Every member may change it; offline it only reads (AC-012).
  */
 export function TemplateScreen() {
@@ -100,7 +93,7 @@ export function TemplateScreen() {
   const household = useHousehold();
   const me = useCurrentMemberId();
   const online = useOnlineOnly();
-  const sheet = useWorkoutSheet();
+  const trainingStart = useTrainingStart();
   const start = useStartTemplate();
   const { isPhone } = useBreakpoint();
   const [renaming, setRenaming] = useState<number>();
@@ -146,6 +139,7 @@ export function TemplateScreen() {
     return (
       <Screen
         testID="template-page"
+        maxWidth={BOOK_PAGE_MAX_WIDTH}
         header={<ScreenHeader title="Vorlage" backLabel={origin.label} onBack={origin.back} />}
       >
         <EmptyState
@@ -169,32 +163,35 @@ export function TemplateScreen() {
   // REQ-008: once the creator left the household, the Vorlage stays without „von …“.
   const creator = template.createdBy === null ? undefined : names[template.createdBy];
 
-  const remove = () => {
-    try {
-      shown.current = false;
-      const undo = deleteWorkoutTemplate(template.id);
-      origin.leave();
-      toast.show({
-        message: `Vorlage „${template.name}“ gelöscht`,
-        actionLabel: 'Rückgängig',
-        onAction: undoAction(undo),
-      });
-    } catch (caught) {
-      shown.current = true;
-      toast.show({ message: errorMessage(caught) });
-    }
-  };
+  // Spec 0152, REQ-009 (AC-025): asks first; only „Löschen“ deletes (then „Rückgängig“ as before).
+  const remove = () =>
+    confirmFirst({
+      title: `„${template.name}“ löschen?`,
+      // Spec 0156, REQ-001 (R-16): what stays.
+      message: 'Trainings aus dieser Vorlage bleiben erhalten.',
+      confirmLabel: 'Löschen',
+      onConfirm: () => {
+        try {
+          shown.current = false;
+          const undo = deleteWorkoutTemplate(template.id);
+          origin.leave();
+          toast.show({
+            message: `Vorlage „${template.name}“ gelöscht`,
+            actionLabel: 'Rückgängig',
+            onAction: undoAction(undo),
+          });
+        } catch (caught) {
+          shown.current = true;
+          toast.show({ message: errorMessage(caught) });
+        }
+      },
+      testID: 'template-delete',
+    });
 
   const plan = () => {
     const day = templatePlanDay(template, workouts, series, exceptions, today);
-    sheet.open({
-      plan: true,
-      sportKey: template.sportKey,
-      name: template.name,
-      source: { kind: 'template', id: template.id },
-      date: day.date,
-      seriesId: day.seriesId,
-    });
+    // Spec 0150, REQ-001: „Training starten“ with the Vorlage chosen and the day of its next Termin.
+    trainingStart.open(template.sportKey, undefined, { date: day.date, template: template.id });
   };
 
   const openRename = () => {
@@ -227,6 +224,8 @@ export function TemplateScreen() {
   return (
     <Screen
       testID="template-page"
+      // Spec 0154, AC-012: as wide and centred as the page of a training.
+      maxWidth={BOOK_PAGE_MAX_WIDTH}
       header={
         <ScreenHeader
           title={template.name}
@@ -278,7 +277,7 @@ export function TemplateScreen() {
               memberId: me,
               today,
             })}
-            mode="plan"
+            ticks={false}
             readOnly={online.disabled}
             onChange={change}
           />

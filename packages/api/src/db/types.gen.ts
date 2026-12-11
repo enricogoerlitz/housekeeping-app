@@ -2974,10 +2974,9 @@ export type Database = {
           note: string | null;
           occurrence_date: string | null;
           plan_entry_id: string | null;
+          routes: NonNullable<Json>;
           series_id: string | null;
           sport_key: string;
-          routes: Json;
-          started_at: string | null;
           status: string;
           track: Json | null;
           updated_at: string;
@@ -3001,10 +3000,9 @@ export type Database = {
           note?: string | null;
           occurrence_date?: string | null;
           plan_entry_id?: string | null;
+          routes?: NonNullable<Json>;
           series_id?: string | null;
           sport_key: string;
-          routes?: Json;
-          started_at?: string | null;
           status?: string;
           track?: Json | null;
           updated_at?: string;
@@ -3027,10 +3025,9 @@ export type Database = {
           note?: string | null;
           occurrence_date?: string | null;
           plan_entry_id?: string | null;
+          routes?: NonNullable<Json>;
           series_id?: string | null;
           sport_key?: string;
-          routes?: Json;
-          started_at?: string | null;
           status?: string;
           track?: Json | null;
           updated_at?: string;

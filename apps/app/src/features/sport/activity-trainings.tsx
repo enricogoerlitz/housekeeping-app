@@ -2,7 +2,7 @@ import { useWorkoutsAtActivity } from '@housekeeping/api';
 import { isSportActivity, type Activity } from '@housekeeping/core';
 import { Button, List, Row, Section, Stack, Text } from '@housekeeping/ui';
 
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 
 import { useMemberNames } from './sport-labels';
 import { sportUrl } from './sport-links';
@@ -37,7 +37,7 @@ export function HomeActivityTrainings(props: { activity: Activity }) {
                 key={workout.id}
                 workout={workout}
                 names={names}
-                onPress={() => openLink(sportUrl(String(workoutHref(workout.id))))}
+                onPress={() => openOtherApp(sportUrl(String(workoutHref(workout.id))))}
               />
             ))}
           </List>
@@ -47,7 +47,7 @@ export function HomeActivityTrainings(props: { activity: Activity }) {
                 label={`Alle ${workouts.length}`}
                 variant="link"
                 size="sm"
-                onPress={() => openLink(sportUrl(`/sport/kalender/aktivitaet/${activity.id}`))}
+                onPress={() => openOtherApp(sportUrl(`/sport/kalender/aktivitaet/${activity.id}`))}
                 testID="activity-trainings-all"
               />
             </Row>

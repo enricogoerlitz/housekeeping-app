@@ -3,6 +3,7 @@
 // creator stay (Entscheidung 5). Names and exercises are checked here first, the database again.
 import {
   canSaveAsTemplate,
+  isSportKey,
   templateFromWorkout,
   templateNameProblem,
   WorkoutTemplateSchema,
@@ -56,6 +57,26 @@ export function saveWorkoutAsTemplate(workoutId: Id, name: string): Id {
       newId,
     }),
   );
+  return commit({ path: 'diff' }, () => {
+    updateData((data) => ({ ...data, workoutTemplates: [...data.workoutTemplates, template] }));
+    return template.id;
+  });
+}
+
+/**
+ * Spec 0150, REQ-011 „Vorlage anlegen“: an empty Vorlage of a Sportart; its page adds the exercises.
+ * Online only, like every change of a Vorlage. Returns its id.
+ */
+export function createWorkoutTemplate(input: { name: string; sportKey: string }): Id {
+  const name = checkedName(input.name);
+  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+  const template = WorkoutTemplateSchema.parse({
+    id: newId(),
+    name,
+    sportKey: input.sportKey,
+    exercises: [],
+    createdBy: getState().currentMemberId ?? null,
+  });
   return commit({ path: 'diff' }, () => {
     updateData((data) => ({ ...data, workoutTemplates: [...data.workoutTemplates, template] }));
     return template.id;

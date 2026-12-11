@@ -5,6 +5,18 @@ datum: 2026-12-11
 
 # 0143 — Sport: Für mich kopieren, auch für Nadja, gemeinsam trainieren
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Trainingsmodus zu zweit
+> (REQ-007) und die Pause je Person (REQ-008) gelten nicht mehr: ein gemeinsames Training zeigt je
+> Übung eine Tabelle pro Person, ohne Pausen. „Beenden“ (REQ-009) entfällt, nichts muss beendet
+> werden. Das Kopier-Blatt hat nur noch den Knopf „Kopieren“; im ⋯ steht zusätzlich „Für Nadja
+> kopieren“.
+>
+> **Teilweise ersetzt durch Spec 0151** (Gemeinsames Training, 11.12.2026): Wer dazukommt, bekommt
+> seine eigenen Werte vom letzten Mal statt einer Kopie mit Gewichten (REQ-006, AC-020, AC-021),
+> ohne Herkunft und ohne „Plan folgt“; dazunehmen geht ab heute bei jedem Status, verbunden wird nur
+> mit derselben Sportart. Auf der Trainingsseite stehen statt „Gemeinsam mit Nadja“ (REQ-010) der
+> Filter „Alle · Enrico · Nadja“ und ⋯ „Nadja dazunehmen“.
+
 **Quelle:** Sport-Phase 7 (`tmp/sport-plan/PLAN.md`, Abschnitt 2 Punkte 18 und 19); Konzept
 `docs/product/sport/README.md`, Abschnitte 5 (`group_id`, `copied_from_id`), 8 („Mehrere Trainings am
 selben Termin: eigenes, übernehmen, gemeinsam“), 9 (Kalendereintrag mit allen Trainings), 14
@@ -103,6 +115,8 @@ denen Ehemaliger. Offline: offline vollständig.
 je anderem Mitglied „Auch für Nadja“ (aus). Angehakt bekommt Nadja beim Planen ein eigenes geplantes
 Training am selben Tag und Termin, als Kopie (REQ-002) und gemeinsam mit meinem. In einem Haushalt
 mit einer Person fehlt die Option. Offline: offline vollständig.
+
+> Ersetzt durch 0155 (REQ-005): im Start-Blatt kein „Auch für Nadja“ mehr; „Gemeinsam“ nimmt alle über „Mitmachen“ mit ihren eigenen Werten dazu.
 
 - AC-014: Angenommen Enrico plant „Oberkörper“ für Fr 18.12. mit „Auch für Nadja“ · Wenn er „Planen“
   tippt · Dann gibt es zwei geplante Trainings am 18.12., Enricos und Nadjas, mit derselben Gruppe

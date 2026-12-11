@@ -1,5 +1,5 @@
 import { useSyncState } from '@housekeeping/api';
-import type { Origin } from '@housekeeping/core';
+import { highlightedTab, type Origin } from '@housekeeping/core';
 import {
   OfflineBanner,
   TAB_BAR_HEIGHT,
@@ -12,7 +12,14 @@ import {
 } from '@housekeeping/ui';
 import { Tabs, useIsFocused, usePathname, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,7 +32,12 @@ import {
   settleTabMove,
   type TabMove,
 } from '@/features/shell/stack-transition';
-import { FULL_SCREEN_PAGES, rememberBar, TabBarCopy } from '@/features/shell/tab-bar-copy';
+import {
+  coversBar,
+  FULL_SCREEN_PAGES,
+  rememberBar,
+  TabBarCopy,
+} from '@/features/shell/tab-bar-copy';
 import { UpdateBanner, useUpdateBannerVisible } from '@/features/shell/update-banner';
 import { useActiveSection, usePressSection } from '@/lib/url-state';
 
@@ -59,6 +71,11 @@ export interface ExperienceTabsProps {
   onAction?: (key: string) => void;
   /** The offline note of this experience; Zuhause's by default. */
   offlineText?: string;
+  /**
+   * Phones: a section without a tab of its own that keeps the tab marked before, else the one
+   * named here (spec 0156, REQ-005: Sport's „Übungen“ under „Fortschritt“).
+   */
+  keepTab?: Partial<Record<Origin, string>>;
 }
 
 export function ExperienceTabs(props: ExperienceTabsProps) {
@@ -102,11 +119,7 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         value={{ ...insets, top: notesVisible ? 0 : insets.top, left: 0, right: 0 }}
       >
         <BarLeavesWith.Provider
-          value={
-            shown.kind === 'push' && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '')
-              ? shown.from
-              : undefined
-          }
+          value={shown.kind === 'push' && coversBar(segments) ? shown.from : undefined}
         >
           <Tabs
             tabBar={(barProps) => <Navigation {...barProps} config={props} />}
@@ -178,9 +191,7 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   const keyboard = useKeyboard();
   const focused = useIsFocused();
   const segments = useSegments();
-  const covers =
-    FULL_SCREEN_PAGES.has(props.route.name) ||
-    (focused && FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? ''));
+  const covers = FULL_SCREEN_PAGES.has(props.route.name) || (focused && coversBar(segments));
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
@@ -216,12 +227,18 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
   // 0057, REQ-003). A page under "Verwalten" opened from there highlights no tab (spec 0005,
   // AC-054).
   const section = useActiveSection();
-  const sectionKey =
-    (section &&
-      Object.keys(config.sectionOfKey).find((key) => config.sectionOfKey[key] === section)) ??
-    '';
-  // A section outside this view's bar (the agent in "Normal") highlights no tab.
-  const activeKey = nav.some((item) => item.key === sectionKey) ? sectionKey : '';
+  // A section outside this view's bar (the agent in "Normal") highlights no tab; on phones one
+  // in `keepTab` keeps the tab marked before (spec 0156, REQ-005).
+  const [lastKey, setLastKey] = useState('');
+  const activeKey = highlightedTab({
+    section,
+    keyOf: config.sectionOfKey,
+    tabs: nav.map((item) => item.key),
+    keep: isPhone ? config.keepTab : undefined,
+    last: lastKey,
+  });
+  // The tab marked last, kept from render to render (React: state from the previous render).
+  if (activeKey !== lastKey) setLastKey(activeKey);
   const pressSection = usePressSection();
   // A section always shows its start page as last left, without detail or window (REQ-005); on
   // that start page a second tap scrolls it to the top (spec 0057, REQ-002).
@@ -232,12 +249,14 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
   };
 
   const page = segments[segments.length - 1] ?? '';
-  const fullScreen = FULL_SCREEN_PAGES.has(page);
+  const fullScreen = coversBar(segments);
   // The bar as shown, for the page it leaves with under a page without it (spec 0088, AC-005).
   useLayoutEffect(() => {
     if (isPhone && !fullScreen) rememberBar({ items: nav, activeKey });
   });
 
+  // Spec 0154, REQ-010 (R-15): „Im Studio“ is dark and whole, also without the sidebar.
+  if (!isPhone && page === 'studio') return null;
   if (!isPhone) {
     return config.renderSidebar({
       items: nav,

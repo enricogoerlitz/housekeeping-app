@@ -83,7 +83,6 @@ const workout = (n: number, values: Partial<Workout> = {}): Workout => ({
   name: null,
   date: '2026-12-08',
   status: 'done',
-  startedAt: '2026-12-08T17:00:00.000Z',
   durationS: 3600,
   note: null,
   capture: null,
@@ -216,38 +215,54 @@ describe('the link of a training (spec 0136)', () => {
 });
 
 describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
-  it('AC-016: „Enrico · Oberkörper · fertig“ and „Nadja · Beine · läuft“', () => {
+  // The day before the Termin of 8.12.: a plan is still ahead.
+  const BEFORE = '2026-12-07';
+
+  it('AC-016: „Enrico · Oberkörper · fertig“ and „Nadja · Beine · geplant“', () => {
     const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
-    expect(trainingAtEntryLabel(atSeries(1, { name: 'Oberkörper' }), names)).toBe(
+    expect(trainingAtEntryLabel(atSeries(1, { name: 'Oberkörper' }), names, [], BEFORE)).toBe(
       'Enrico · Oberkörper · fertig',
     );
     expect(
       trainingAtEntryLabel(
-        atSeries(2, { memberId: NADJA, name: 'Beine', status: 'running', durationS: null }),
+        atSeries(2, { memberId: NADJA, name: 'Beine', status: 'planned', durationS: null }),
         names,
+        [],
+        BEFORE,
       ),
-    ).toBe('Nadja · Beine · läuft');
+    ).toBe('Nadja · Beine · geplant');
     // Without a name the Sportart stands there.
-    expect(trainingAtEntryLabel(atSeries(3), names)).toBe('Enrico · Krafttraining · fertig');
+    expect(trainingAtEntryLabel(atSeries(3), names, [], BEFORE)).toBe(
+      'Enrico · Krafttraining · fertig',
+    );
     // Spec 0140, REQ-010.
     expect(
       trainingAtEntryLabel(
-        atSeries(4, { name: 'Oberkörper', status: 'planned', durationS: null, startedAt: null }),
+        atSeries(4, { name: 'Oberkörper', status: 'planned', durationS: null }),
         names,
+        [],
+        BEFORE,
       ),
     ).toBe('Enrico · Oberkörper · geplant');
+  });
+
+  it('0155 AC-002: on its day a training without a tick says „heute“, not „geplant“', () => {
+    const names = { [ENRICO]: 'Enrico' };
+    const today = atSeries(6, { name: 'Push', status: 'planned', durationS: null });
+    expect(trainingAtEntryLabel(today, names, [], '2026-12-08')).toBe('Enrico · Push · heute');
   });
 
   it('AC-033 (spec 0143): a training gone through together says „gemeinsam“', () => {
     const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
     expect(
       trainingAtEntryLabel(
-        atSeries(5, { name: 'Oberkörper', status: 'running', durationS: null }),
+        atSeries(5, { name: 'Oberkörper', status: 'planned', durationS: null }),
         names,
         [],
+        BEFORE,
         true,
       ),
-    ).toBe('Enrico · Oberkörper · läuft · gemeinsam');
+    ).toBe('Enrico · Oberkörper · geplant · gemeinsam');
   });
 });
 

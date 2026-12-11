@@ -1,4 +1,6 @@
 // Pure domain logic: no React, no Supabase, no platform APIs, no I/O.
+// First: Zod jitless before any schema of this package exists (spec 0148, REQ-012).
+import './zod-config';
 export * from './types';
 export * from './dates';
 export * from './text';
@@ -162,6 +164,7 @@ export * from './sport/timer-templates';
 export * from './body';
 export * from './sport/set-form';
 export * from './sport/training';
+export * from './sport/exercise-choices';
 export * from './sport/plan';
 export * from './sport/templates';
 export * from './sport/progress';
@@ -176,3 +179,5 @@ export * from './sport/capture';
 export * from './workout-capture-contract';
 export * from './sport/calendar-link';
 export * from './sport/together';
+export * from './sport/start';
+export * from './sport/phase';

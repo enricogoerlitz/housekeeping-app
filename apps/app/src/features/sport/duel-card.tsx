@@ -69,7 +69,8 @@ export function DuelCard(props: {
             const name = props.names[row.memberId] ?? '';
             const streak = streakText(row.streak);
             const details = [
-              minutesText(row.week.minutes),
+              // Spec 0155, AC-024: no „0 min“ when nothing says how long it took.
+              row.week.minutes > 0 ? minutesText(row.week.minutes) : undefined,
               row.week.volumeKg > 0 ? `Volumen ${formatVolume(row.week.volumeKg)}` : undefined,
             ].filter(Boolean);
             return (

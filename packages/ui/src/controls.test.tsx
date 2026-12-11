@@ -27,6 +27,12 @@ function description(element: HTMLElement): string {
   return element.getAttribute('aria-description') ?? '';
 }
 
+/** jsdom keeps `scrollHeight` on Element: a mock on HTMLElement is taken away again, not kept. */
+function restoreScrollHeight(own: PropertyDescriptor | undefined) {
+  if (own) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', own);
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight');
+}
+
 describe('Button (AC-029)', () => {
   it('is a button named by its label and presses', () => {
     const onPress = vi.fn();
@@ -747,7 +753,7 @@ describe('TextField', () => {
   describe('multiline: the corner pulls it taller (spec 0074, AC-009)', () => {
     const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
     afterEach(() => {
-      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+      restoreScrollHeight(scrollHeight);
     });
 
     function Notes() {
@@ -828,7 +834,7 @@ describe('TextField', () => {
   describe('grow: the composer field (spec 0062, decision 14)', () => {
     const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
     afterEach(() => {
-      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+      restoreScrollHeight(scrollHeight);
     });
 
     function Composer(props: { initial?: string }) {
@@ -866,6 +872,32 @@ describe('TextField', () => {
       expect(input.style.height).toBe('68px');
       fireEvent.change(input, { target: { value: '' } });
       expect(input.style.height).toBe('46px');
+    });
+
+    it('spec 0149, REQ-001: empty, it is as high as its placeholder, so a long example is not cut off', () => {
+      const example = 'z. B. Bankdrücken 8x60, 8x70';
+      // Measured at no height, the placeholder takes two lines on a narrow phone.
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) {
+          return this.value === example ? 68 : 46;
+        },
+      });
+      render(
+        <TextField
+          accessibilityLabel="Mitschrift"
+          value=""
+          placeholder={example}
+          multiline
+          grow
+          round
+          testID="note"
+        />,
+      );
+      const input = screen.getByTestId('note') as HTMLTextAreaElement;
+      expect(input.style.height).toBe('68px');
+      // The measuring leaves the field empty.
+      expect(input.value).toBe('');
     });
 
     it('spec 0091, AC-020: deleting down to one line makes it one line again, not only when empty (U-45)', () => {
@@ -1237,6 +1269,26 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     );
   }
 
+  it('spec 0149, REQ-001: a composer for shorthand turns autocorrect off („Dips“ is no „Duos“)', () => {
+    render(
+      <TextField
+        accessibilityLabel="Mitschrift"
+        value=""
+        onChangeText={() => undefined}
+        multiline
+        grow
+        round
+        composer
+        autoCorrect={false}
+        testID="note"
+      />,
+    );
+    const input = screen.getByTestId('note');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+    expect(input.getAttribute('autocomplete')).toBe('off');
+  });
+
   it('offers no autofill at all, but keeps autocorrect and spell checking', () => {
     render(<Composer />);
     const input = screen.getByTestId('agent');
@@ -1365,7 +1417,7 @@ describe('TextField composer (spec 0067, composer polish)', () => {
       // 5 above and below the text, 4.5 lines of 24, plus 8 + 8 for the handles (spec 0104).
       expect(screen.getByTestId('agent').style.height).toBe('134px');
     } finally {
-      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+      restoreScrollHeight(scrollHeight);
     }
   });
 });

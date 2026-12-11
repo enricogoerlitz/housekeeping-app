@@ -64,6 +64,29 @@ function highlightedSection(pathname: string, params: RawParams): Origin {
   return sectionOfOrigin(typeof von === 'string' ? von : undefined, own);
 }
 
+/**
+ * The tab the bar marks for `section` (spec 0156, REQ-005): its own tab; a section without one in
+ * `keep` keeps the tab marked before (`last`), else its home tab there (Sport's „Übungen“ hangs
+ * under „Fortschritt“ on phones, R-35); any other section marks none.
+ */
+export function highlightedTab(input: {
+  section: Origin | undefined;
+  /** The tab key → the section it starts. */
+  keyOf: Record<string, Origin>;
+  /** The keys of the bar's tabs. */
+  tabs: readonly string[];
+  keep?: Partial<Record<Origin, string>>;
+  last: string;
+}): string {
+  const { section, keyOf, tabs, keep, last } = input;
+  if (section === undefined) return '';
+  const own = Object.keys(keyOf).find((key) => keyOf[key] === section);
+  if (own !== undefined && tabs.includes(own)) return own;
+  const home = keep?.[section];
+  if (home === undefined) return '';
+  return tabs.includes(last) ? last : home;
+}
+
 /** The state after the router showed `pathname` with `params`. */
 export function placeAfter(state: PlaceState, pathname: string, params: RawParams): PlaceState {
   const href = pathname + placeQuery(params);
@@ -163,10 +186,8 @@ const SECTION_LABEL: Record<Origin, string> = {
   sport: 'Sport',
   trainings: 'Trainings',
   katalog: 'Übungen',
-  koerper: 'Körper',
   fortschritt: 'Fortschritt',
   sportkalender: 'Kalender',
-  ziele: 'Ziele',
 };
 
 export interface OriginBackPlan {

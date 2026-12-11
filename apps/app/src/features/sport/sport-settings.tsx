@@ -7,33 +7,18 @@ import {
   useSportColors,
 } from '@housekeeping/api';
 import { SPORT_COLORS, sportColorLabel, type SportColor } from '@housekeeping/core';
-import {
-  Chip,
-  Icon,
-  List,
-  ListRow,
-  Row,
-  Section,
-  Stack,
-  SwitchRow,
-  Text,
-  toast,
-  useBreakpoint,
-} from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { Chip, Row, Section, Stack, SwitchRow, Text, toast } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
-import { SPORT_MANAGE_ENTRIES, SPORT_REVIEW_ENTRIES } from './sport-nav';
-
-const STANDARD = 'standard';
-
 /**
- * „Meine Farbe“ in Sport's settings (spec 0130, REQ-007): the own Personenfarbe, or „Standard“ =
- * the next free one in the order the members joined. Only one's own (Entscheidung 12). Needs the
- * network; offline the chips are greyed out with the hint (AC-029).
+ * „Meine Farbe“ in Sport's settings (spec 0130, REQ-007): the own Personenfarbe. Without an own
+ * choice the next free one in the order the members joined is shown as chosen; spec 0152, AC-019
+ * (S-18): there is no „Standard (Limette)“ beside „Limette“ any more — tapping a colour keeps it.
+ * Only one's own (Entscheidung 12). Needs the network; offline the chips are greyed out with the
+ * hint (AC-029).
  */
 export function SportColorChoice() {
   const member = useCurrentMember();
@@ -41,8 +26,8 @@ export function SportColorChoice() {
   const shown = useSportColors()[member.id];
   const online = useOnlineOnly();
   const [busy, setBusy] = useState(false);
-  const choose = (color: SportColor | null) => {
-    if (busy || color === (own ?? null)) return;
+  const choose = (color: SportColor) => {
+    if (busy || color === own) return;
     setBusy(true);
     setSportColor(color)
       .then(() => toast.show({ message: 'Farbe gespeichert' }))
@@ -56,20 +41,12 @@ export function SportColorChoice() {
         Der Punkt vor deinem Namen in Trainings.
       </Text>
       <Row gap={8} wrap>
-        <Chip
-          label={shown ? `Standard (${sportColorLabel(shown)})` : 'Standard'}
-          selected={own === undefined}
-          disabled={online.disabled || busy}
-          hint={online.hint}
-          onPress={() => choose(null)}
-          testID={`sport-color-${STANDARD}`}
-        />
         {SPORT_COLORS.map((color) => (
           <Chip
             key={color}
             label={sportColorLabel(color)}
             dot={color}
-            selected={own === color}
+            selected={(own ?? shown) === color}
             disabled={online.disabled || busy}
             hint={online.hint}
             onPress={() => choose(color)}
@@ -86,36 +63,12 @@ export function SportColorChoice() {
   );
 }
 
-/** Phones: „Verwalten“ with „Übungen“ and „Geräte“ in the settings (spec 0130, REQ-009). */
-export function SportManageSection() {
-  const router = useRouter();
-  return (
-    <Section title="Verwalten" testID="settings-sport-manage">
-      <List>
-        {SPORT_MANAGE_ENTRIES.map((entry) => (
-          <ListRow
-            key={entry.key}
-            title={entry.label}
-            leading={<Icon name={entry.icon} color="muted" />}
-            trailing={<Icon name="chevron-right" size={20} color="muted" />}
-            onPress={() => router.push(entry.href as Href)}
-            testID={`settings-sport-${entry.key}`}
-          />
-        ))}
-      </List>
-    </Section>
-  );
-}
-
 /**
- * „Körper“ in Sport's settings (spec 0133): on phones the way to „Körper und Gewicht“ (REQ-005)
- * and „Ziele“ (spec 0138, REQ-012) under the title „Auswertung“,
- * everywhere „Monatlich ans Gewicht erinnern“ for the own person (REQ-007). The switch needs the
- * network; offline it is greyed out with the hint (AC-028).
+ * „Erinnerung“ in Sport's settings (spec 0133, REQ-007; spec 0152, REQ-006): „Monatlich ans
+ * Gewicht erinnern“ for the own person. „Körper“, „Ziele“, „Übungen“ and „Geräte“ are pages, not
+ * settings (S-05). The switch needs the network; offline it is greyed out with the hint (AC-028).
  */
-export function SportBodySection() {
-  const router = useRouter();
-  const { isPhone } = useBreakpoint();
+export function SportReminderSection() {
   const member = useCurrentMember();
   const own = useBodyProfiles().find((profile) => profile.memberId === member.id);
   const online = useOnlineOnly();
@@ -127,22 +80,8 @@ export function SportBodySection() {
     }
   };
   return (
-    <Section title={isPhone ? 'Auswertung' : 'Körper'} testID="settings-sport-body">
+    <Section title="Erinnerung" testID="settings-sport-reminder">
       <Stack gap={12}>
-        {isPhone ? (
-          <List>
-            {SPORT_REVIEW_ENTRIES.map((entry) => (
-              <ListRow
-                key={entry.key}
-                title={entry.settingsLabel}
-                leading={<Icon name={entry.icon} color="muted" />}
-                trailing={<Icon name="chevron-right" size={20} color="muted" />}
-                onPress={() => router.push(entry.href as Href)}
-                testID={`settings-sport-${entry.key}`}
-              />
-            ))}
-          </List>
-        ) : null}
         <SwitchRow
           label="Monatlich ans Gewicht erinnern"
           description="„Gewicht nachtragen?“ an der Glocke in Sport, wenn du im Monat noch nichts eingetragen hast."

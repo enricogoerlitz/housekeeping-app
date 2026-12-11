@@ -23,15 +23,19 @@ export const WORKOUT_SETS_MAX = 50;
 export const WORKOUT_TEXT_MAX_BYTES = 65_536;
 export const WORKOUT_CAPTURE_MAX = 4000;
 export const WORKOUT_EXERCISE_NAME_MAX = 60;
-export const WORKOUT_REST_MAX_S = 3600;
+/** A Notiz at a set or an exercise (spec 0148, REQ-002). */
+export const WORKOUT_ITEM_NOTE_MAX = 500;
 /** Stored pictures of the Mitschrift per training (spec 0135, REQ-006). */
 export const WORKOUT_CAPTURE_PHOTOS_MAX = 10;
 /** The day of a Termin a training links to, as the database allows it (spec 0136, REQ-003). */
 export const OCCURRENCE_DATE_MIN = '2020-01-01';
 export const OCCURRENCE_DATE_MAX = '2100-12-31';
-/** „läuft“ or „fertig“ (spec 0132, Entscheidung 1); „geplant“ (spec 0140, REQ-001). */
-export const WORKOUT_STATUSES = ['running', 'done', 'planned'] as const;
-/** How far ahead a training can be planned, in days (spec 0140, Entscheidung 2). */
+/**
+ * Spec 0148, REQ-001: „geplant“ (nothing done yet) or „gemacht“; it follows the content
+ * (`settleStatus`), nothing runs and nothing has to be finished.
+ */
+export const WORKOUT_STATUSES = ['planned', 'done'] as const;
+/** How far ahead a training can lie, in days (spec 0140, Entscheidung 2; spec 0148, Entscheidung 2). */
 export const PLAN_DAYS_AHEAD = 365;
 export type WorkoutStatus = (typeof WORKOUT_STATUSES)[number];
 
@@ -71,7 +75,7 @@ export function jsonbTextBytes(value: unknown): number {
 }
 
 /** Notiz and Mitschrift: 1 to `max` characters, line breaks allowed, no other control characters. */
-const textValid = (text: string, max: number) =>
+export const textValid = (text: string, max: number) =>
   length(text) >= 1 && length(text) <= max && !CONTROL_BUT_NEWLINE.test(text);
 
 /**
@@ -92,12 +96,44 @@ const SET_KEYS = [
   'distanceM',
   'attempts',
   'doneAt',
-  'targetReps',
-  'targetWeightKg',
-  'targetDurationS',
-  'targetDistanceM',
+  'note',
+  'unsure',
+  'planReps',
+  'planWeightKg',
+  'planDurationS',
+  'planDistanceM',
+  'planAttempts',
 ];
-const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'restS', 'sets'];
+const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'addedWeight', 'note', 'sets'];
+
+/** Spec 0148, REQ-002: the Notiz of a set or an exercise. */
+const itemNote = z.string().refine((note) => textValid(note, WORKOUT_ITEM_NOTE_MAX));
+
+/** Spec 0149, REQ-005: the values of a set that may be marked as read unsure. */
+export const SET_UNSURE_FIELDS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
+export type SetUnsureField = (typeof SET_UNSURE_FIELDS)[number];
+
+/**
+ * Spec 0149, Entscheidung 1: the marks as one text („weightKg“, „reps weightKg“), each field once;
+ * a list would be an object, which the database refuses at a set. Read tolerantly: the database
+ * takes any scalar there (a newer app, another member), and a set the device cannot read would
+ * empty the whole training. Unknown names and repeats are dropped, anything else is no mark.
+ */
+const unsureText = z.preprocess((value) => {
+  if (typeof value !== 'string') return undefined;
+  const known = value
+    .split(' ')
+    .filter((field) => (SET_UNSURE_FIELDS as readonly string[]).includes(field));
+  return known.length === 0 ? undefined : [...new Set(known)].join(' ');
+}, z.string().optional());
+
+/**
+ * Spec 0154, Entscheidung 11: a value of the plan a done set had while open. Read tolerantly like
+ * `unsure`: the database takes any scalar there, and one the device cannot read is dropped rather
+ * than emptying the training.
+ */
+const planValue = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (schema.safeParse(value).success ? value : undefined), schema.optional());
 
 /** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
 export const WorkoutSetSchema = z
@@ -109,13 +145,20 @@ export const WorkoutSetSchema = z
     distanceM: z.number().min(0).max(METERS_MAX).optional(),
     /** „Versuch“ (spec 0132, REQ-004). */
     attempts: z.int().min(0).max(COUNT_MAX).optional(),
-    /** When the set was ticked off; absent = open (spec 0132, REQ-004). */
+    /** When the set was ticked off; absent = open, a planned set (spec 0148, REQ-001). */
     doneAt: z.iso.datetime({ offset: true }).optional(),
-    /** The Soll of a planned set, within the limits of the Ist (spec 0140, Entscheidung 1). */
-    targetReps: z.int().min(0).max(COUNT_MAX).optional(),
-    targetWeightKg: z.number().min(0).max(WEIGHT_MAX_KG).optional(),
-    targetDurationS: z.int().min(0).max(SET_DURATION_MAX_S).optional(),
-    targetDistanceM: z.number().min(0).max(METERS_MAX).optional(),
+    note: itemNote.optional(),
+    /** Spec 0149, REQ-005: values read unsure from the Mitschrift, shown yellow until confirmed. */
+    unsure: unsureText,
+    /**
+     * Spec 0154, REQ-017 (R-42): the values a done set had while it was open, its plan; absent when
+     * it had none. An open set's own values are its plan.
+     */
+    planReps: planValue(z.int().min(0).max(COUNT_MAX)),
+    planWeightKg: planValue(z.number().min(0).max(WEIGHT_MAX_KG)),
+    planDurationS: planValue(z.int().min(0).max(SET_DURATION_MAX_S)),
+    planDistanceM: planValue(z.number().min(0).max(METERS_MAX)),
+    planAttempts: planValue(z.int().min(0).max(COUNT_MAX)),
   })
   .refine(scalarExtras(SET_KEYS));
 
@@ -123,9 +166,9 @@ export const WorkoutSetSchema = z
  * An exercise (Übung) with its sets; the name is a copy, so the catalogue can change. `exerciseId`
  * points to the Übung of the catalogue (spec 0130, Entscheidung 15); deleting that entry leaves it
  * pointing nowhere and the training shows the copied name (REQ-005). Spec 0132: the Erfassungsart
- * as a copy (`logType`, any text so a newer one survives, Entscheidung 11) and the rest of this
- * exercise (`restS`, Entscheidung 7). Both schemas keep fields they do not know (Entscheidung 12),
- * so an older version does not drop what a newer one wrote.
+ * as a copy (`logType`, any text so a newer one survives, Entscheidung 11). Spec 0148:
+ * „Zusatzgewicht“ (`addedWeight`) and a Notiz. Both schemas keep fields they do not know
+ * (Entscheidung 12), so an older version does not drop what a newer one wrote.
  */
 export const WorkoutExerciseSchema = z
   .looseObject({
@@ -133,7 +176,8 @@ export const WorkoutExerciseSchema = z
     exerciseId: z.uuid().nullable().optional(),
     name: z.string().min(1).max(WORKOUT_EXERCISE_NAME_MAX),
     logType: z.string().min(1).max(40).optional(),
-    restS: z.int().min(0).max(WORKOUT_REST_MAX_S).optional(),
+    addedWeight: z.literal(true).optional(),
+    note: itemNote.optional(),
     sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
   })
   .refine(scalarExtras(EXERCISE_KEYS));
@@ -155,12 +199,16 @@ export const WorkoutSchema = z
       .nullable(),
     /** The device's calendar day (Entscheidung 7; spec 0132, Entscheidung 22). */
     date: z.iso.date(),
-    /** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
-    // Defaults: a document of spec 0111 (a cached row or a stored queue entry) reads as finished.
-    status: z.enum(WORKOUT_STATUSES).default('done'),
-    /** When the Trainingsmodus started it; required while it runs. */
-    startedAt: z.iso.datetime({ offset: true }).nullable().default(null),
-    /** Whole seconds (Entscheidung 8); null while it runs. */
+    /**
+     * Spec 0148, REQ-001: set from the content by `settleStatus`. A document of spec 0111 reads as
+     * finished; a stored queue entry of the Trainingsmodus („running“) as planned, the next change
+     * settles it.
+     */
+    status: z.preprocess(
+      (value) => (value === undefined ? 'done' : value === 'running' ? 'planned' : value),
+      z.enum(WORKOUT_STATUSES),
+    ),
+    /** Whole seconds (Entscheidung 8); optional at every status (spec 0148, Entscheidung 3). */
     durationS: z.int().min(WORKOUT_DURATION_MIN_S).max(WORKOUT_DURATION_MAX_S).nullable(),
     note: z
       .string()
@@ -230,15 +278,6 @@ export const WorkoutSchema = z
       (workout.seriesId === null) === (workout.occurrenceDate === null) &&
       !(workout.planEntryId !== null && workout.seriesId !== null),
     { message: 'link', path: ['planEntryId'] },
-  )
-  .refine(
-    (workout) =>
-      workout.status === 'running'
-        ? workout.startedAt !== null && workout.durationS === null
-        : workout.status === 'planned'
-          ? workout.startedAt === null && workout.durationS === null
-          : workout.durationS !== null,
-    { message: 'status', path: ['status'] },
   )
   .refine(
     (workout) =>

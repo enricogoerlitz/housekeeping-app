@@ -11,11 +11,14 @@ import {
   type CircuitConfig,
 } from '@housekeeping/core';
 import {
+  Button,
   Disclosure,
   GroupLabel,
+  Icon,
   IconButton,
   List,
   ListRow,
+  Menu,
   Row,
   Sheet,
   Stack,
@@ -24,6 +27,9 @@ import {
   TextField,
 } from '@housekeeping/ui';
 import { useState } from 'react';
+import { ScrollView, View } from 'react-native';
+
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 
 import { useSportTimer } from './timer-context';
 import { canSoundWhenMuted } from './timer-sound';
@@ -36,12 +42,72 @@ type CountKey = 'rounds' | 'stations';
  * started first; the settings with − and +; the honest word on sound. „Starten“ in the head.
  */
 export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
+  const setup = useCircuitSetup();
+  return (
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      title="Zirkel-Timer"
+      size="l"
+      testID="circuit-sheet"
+      actions={{
+        primary: {
+          label: 'Starten',
+          icon: 'play',
+          disabled: !setup.valid,
+          onPress: () => {
+            setup.start();
+            props.onClose();
+          },
+          testID: 'circuit-start',
+        },
+      }}
+    >
+      {setup.form}
+    </Sheet>
+  );
+}
+
+/**
+ * The circuit setup inline on the timer page, without a running timer (spec 0152, REQ-011): the
+ * same form as the sheet, „Starten“ below it.
+ */
+export function CircuitSetup() {
+  const setup = useCircuitSetup();
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingBottom: 16 }}
+      testID="circuit-setup"
+    >
+      <Stack gap={20}>
+        {setup.form}
+        <Button
+          label="Starten"
+          icon="play"
+          full
+          disabled={!setup.valid}
+          onPress={setup.start}
+          testID="circuit-start"
+        />
+      </Stack>
+    </ScrollView>
+  );
+}
+
+/** The state and form body shared by the sheet and the timer page. */
+function useCircuitSetup() {
   const timer = useSportTimer();
   const first = timer.templates[0];
   const [config, setConfig] = useState<CircuitConfig>(first?.config ?? DEFAULT_CIRCUIT);
   const [name, setName] = useState(first?.name ?? '');
+  // Spec 0156, REQ-003 (R-22): the template whose values the form shows; a change leaves it.
+  const [chosen, setChosen] = useState<string | undefined>(first?.id);
   const valid = CircuitConfigSchema.safeParse(config).success;
-  const set = (patch: Partial<CircuitConfig>) => setConfig((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<CircuitConfig>) => {
+    setChosen(undefined);
+    setConfig((current) => ({ ...current, ...patch }));
+  };
 
   const time = (key: TimeKey, label: string) => (
     <StepperRow
@@ -74,128 +140,144 @@ export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
     />
   );
 
-  return (
-    <Sheet
-      visible={props.visible}
-      onClose={props.onClose}
-      title="Zirkel-Timer"
-      size="l"
-      testID="circuit-sheet"
-      actions={{
-        primary: {
-          label: 'Starten',
-          icon: 'play',
-          disabled: !valid,
-          onPress: () => {
-            // The tap starts the sound too (iOS plays only after a gesture).
-            timer.startCircuit(
-              { ...config, stationNames: config.stationNames.slice(0, config.stations) },
-              name,
-            );
-            props.onClose();
-          },
-          testID: 'circuit-start',
-        },
-      }}
-    >
-      <Stack gap={20}>
-        {timer.templates.length > 0 ? (
-          <Stack gap={8}>
-            <GroupLabel>Vorlagen</GroupLabel>
-            <List>
-              {timer.templates.map((template) => (
+  // The tap starts the sound too (iOS plays only after a gesture).
+  const start = () =>
+    timer.startCircuit(
+      { ...config, stationNames: config.stationNames.slice(0, config.stations) },
+      name,
+    );
+
+  const form = (
+    <Stack gap={20}>
+      {timer.templates.length > 0 ? (
+        <Stack gap={8}>
+          <GroupLabel>Vorlagen</GroupLabel>
+          <List>
+            {timer.templates.map((template) => {
+              const title = template.name || templateSummary(template.config);
+              const isChosen = template.id === chosen;
+              return (
                 <ListRow
                   key={template.id}
-                  title={template.name || templateSummary(template.config)}
+                  title={title}
                   subtitle={template.name ? templateSummary(template.config) : undefined}
+                  accessibilityLabel={isChosen ? `${title}, gewählt` : title}
+                  selected={isChosen}
+                  trailing={
+                    isChosen ? (
+                      <View testID={`circuit-template-${template.id}-chosen`}>
+                        <Icon name="check" size={18} />
+                      </View>
+                    ) : undefined
+                  }
                   onPress={() => {
                     setConfig(template.config);
                     setName(template.name);
+                    setChosen(template.id);
                   }}
+                  // No trash in the row (DESIGN.md, „Löschen“; spec 0156, R-22): ⋯ › „Löschen“,
+                  // which asks first (spec 0152, AC-026); on the device, so offline too.
                   controls={
-                    <IconButton
-                      icon="trash"
-                      label="Vorlage entfernen"
-                      onPress={() => timer.removeTemplate(template.id)}
-                      testID={`circuit-template-remove-${template.id}`}
+                    <Menu<'delete'>
+                      trigger="icon"
+                      icon="ellipsis"
+                      label="Mehr"
+                      accessibilityLabel={`Mehr zu ${title}`}
+                      options={[{ value: 'delete', label: 'Löschen' }]}
+                      onChange={() =>
+                        confirmFirst({
+                          title: `Zirkel-Vorlage „${title}“ löschen?`,
+                          confirmLabel: 'Löschen',
+                          needsNetwork: false,
+                          onConfirm: () => {
+                            if (chosen === template.id) setChosen(undefined);
+                            timer.removeTemplate(template.id);
+                          },
+                          testID: 'circuit-template-delete',
+                        })
+                      }
+                      testID={`circuit-template-${template.id}-more`}
                     />
                   }
                   testID={`circuit-template-${template.id}`}
                 />
-              ))}
-            </List>
-          </Stack>
-        ) : null}
-
-        <TextField
-          label="Name (optional)"
-          placeholder="z. B. Bauch"
-          value={name}
-          onChangeText={setName}
-          maxLength={CIRCUIT_NAME_MAX}
-          testID="circuit-name"
-        />
-
-        <List>
-          {count('rounds', 'Runden')}
-          {count('stations', 'Stationen je Runde')}
-          {time('workS', 'Arbeit')}
-          {time('restS', 'Pause')}
-          {time('roundRestS', 'Rundenpause')}
-          {time('countdownS', 'Vorlauf')}
-        </List>
-        <Text variant="bodyStrong" testID="circuit-duration">
-          Dauer {timerClock(circuitDurationS(config) * 1000)}
-        </Text>
-
-        <Disclosure
-          title="Stationsnamen"
-          count={config.stations}
-          expandedLabel="aufgeklappt"
-          collapsedLabel="eingeklappt"
-          testID="circuit-stations"
-        >
-          <Stack gap={8}>
-            {Array.from({ length: config.stations }, (_, at) => (
-              <TextField
-                key={at}
-                accessibilityLabel={`Station ${at + 1}`}
-                placeholder={`Station ${at + 1}`}
-                value={config.stationNames[at] ?? ''}
-                onChangeText={(text) => {
-                  const names = Array.from(
-                    { length: Math.max(config.stationNames.length, at + 1) },
-                    (_, index) => config.stationNames[index] ?? '',
-                  );
-                  names[at] = text;
-                  set({ stationNames: names });
-                }}
-                maxLength={CIRCUIT_NAME_MAX}
-                testID={`circuit-station-${at + 1}`}
-              />
-            ))}
-          </Stack>
-        </Disclosure>
-
-        <Stack gap={8}>
-          <GroupLabel>Ton</GroupLabel>
-          <Text variant="small" color="muted">
-            Bei gesperrtem Bildschirm gibt es keinen Ton. Darum bleibt er an, solange ein Timer
-            läuft.
-          </Text>
-          {canSoundWhenMuted() ? (
-            <SwitchRow
-              label="Ton trotz Stummschalter"
-              description="Pausiert dabei Musik aus anderen Apps."
-              value={timer.soundWhenMuted}
-              onValueChange={timer.setSoundWhenMuted}
-              testID="circuit-sound-muted"
-            />
-          ) : null}
+              );
+            })}
+          </List>
         </Stack>
+      ) : null}
+
+      <TextField
+        label="Name (optional)"
+        placeholder="z. B. Bauch"
+        value={name}
+        onChangeText={(text) => {
+          setChosen(undefined);
+          setName(text);
+        }}
+        maxLength={CIRCUIT_NAME_MAX}
+        testID="circuit-name"
+      />
+
+      <List>
+        {count('rounds', 'Runden')}
+        {count('stations', 'Stationen je Runde')}
+        {time('workS', 'Arbeit')}
+        {time('restS', 'Pause')}
+        {time('roundRestS', 'Rundenpause')}
+        {time('countdownS', 'Vorlauf')}
+      </List>
+      <Text variant="bodyStrong" testID="circuit-duration">
+        Dauer {timerClock(circuitDurationS(config) * 1000)}
+      </Text>
+
+      <Disclosure
+        title="Stationsnamen"
+        count={config.stations}
+        expandedLabel="aufgeklappt"
+        collapsedLabel="eingeklappt"
+        testID="circuit-stations"
+      >
+        <Stack gap={8}>
+          {Array.from({ length: config.stations }, (_, at) => (
+            <TextField
+              key={at}
+              accessibilityLabel={`Station ${at + 1}`}
+              placeholder={`Station ${at + 1}`}
+              value={config.stationNames[at] ?? ''}
+              onChangeText={(text) => {
+                const names = Array.from(
+                  { length: Math.max(config.stationNames.length, at + 1) },
+                  (_, index) => config.stationNames[index] ?? '',
+                );
+                names[at] = text;
+                set({ stationNames: names });
+              }}
+              maxLength={CIRCUIT_NAME_MAX}
+              testID={`circuit-station-${at + 1}`}
+            />
+          ))}
+        </Stack>
+      </Disclosure>
+
+      <Stack gap={8}>
+        <GroupLabel>Ton</GroupLabel>
+        <Text variant="small" color="muted">
+          Bei gesperrtem Bildschirm gibt es keinen Ton. Darum bleibt er an, solange ein Timer läuft.
+        </Text>
+        {canSoundWhenMuted() ? (
+          <SwitchRow
+            label="Ton trotz Stummschalter"
+            description="Pausiert dabei Musik aus anderen Apps."
+            value={timer.soundWhenMuted}
+            onValueChange={timer.setSoundWhenMuted}
+            testID="circuit-sound-muted"
+          />
+        ) : null}
       </Stack>
-    </Sheet>
+    </Stack>
   );
+  return { valid, start, form };
 }
 
 function StepperRow(props: {

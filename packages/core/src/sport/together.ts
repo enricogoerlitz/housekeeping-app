@@ -1,26 +1,21 @@
 // Spec 0143 „Für mich kopieren, auch für Nadja, gemeinsam trainieren“: a copy of a training with the
 // weights of the person it is for, the plan that follows its original, a group of trainings gone
-// through together, the Trainingsmodus of several people, their rests and ending them. Pure: every
-// change returns whole documents, which the app saves through the offline queue (ADR-0024).
+// through together and its exercises per person. Spec 0148: values instead of Soll, no rests, no
+// ending. Pure: every change returns whole documents, which the app saves through the offline
+// queue (ADR-0024).
 import type { Id, ISODate } from '../types';
+import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
+import { WORKOUT_EXERCISES_MAX } from '../workouts';
 import {
-  WORKOUT_DURATION_MAX_S,
-  WORKOUT_DURATION_MIN_S,
-  type Workout,
-  type WorkoutExercise,
-  type WorkoutSet,
-} from '../workouts';
-import { timerClock } from './interval-timer';
-import { hasTarget, planWorkout, startPlannedWorkout, targetsFrom, targetValuesOf } from './plan';
-import { lastTimeOf, sameExercise, setValuesOf, type LastTime, type SetValues } from './training';
+  lastTimeOf,
+  newWorkout,
+  sameExercise,
+  setValuesOf,
+  type LastTime,
+  type SetValues,
+} from './training';
 
 // --- Copy with her weights (REQ-002) ------------------------------------------------------------
-
-/** What a set of the original gives the copy: its Ist when ticked, else its Soll, else its values. */
-function sourceValues(set: WorkoutSet): SetValues {
-  if (set.doneAt !== undefined) return setValuesOf(set);
-  return hasTarget(set) ? targetValuesOf(set) : setValuesOf(set);
-}
 
 /** A training of `memberId` after every other, so „her last time“ is her newest one. */
 function probeOf(source: Workout, memberId: Id): Workout {
@@ -29,7 +24,6 @@ function probeOf(source: Workout, memberId: Id): Workout {
     id: '',
     memberId,
     date: '9999-12-31',
-    startedAt: null,
     editedAt: '9999-12-31T23:59:59.000Z',
   };
 }
@@ -57,10 +51,10 @@ function copiedExercise(
     ...(exercise.exerciseId === undefined ? {} : { exerciseId: exercise.exerciseId }),
     name: exercise.name,
     ...(exercise.logType === undefined ? {} : { logType: exercise.logType }),
-    ...(exercise.restS === undefined ? {} : { restS: exercise.restS }),
+    ...(exercise.addedWeight ? { addedWeight: true as const } : {}),
     sets: exercise.sets.map((set, index) => ({
       id: newId(),
-      ...targetsFrom(withWeight(sourceValues(set), weightAt(lastTime, index))),
+      ...withWeight(setValuesOf(set), weightAt(lastTime, index)),
     })),
   };
 }
@@ -72,11 +66,9 @@ export interface CopyWorkoutInput {
   /** The household's trainings: her history. */
   workouts: readonly Workout[];
   id: string;
-  /** „Planen“ or „Jetzt starten“ (Entscheidung 5). */
-  status: 'planned' | 'running';
-  /** Its day; started: today. */
+  /** Its day. */
   date: ISODate;
-  /** ISO time of the change (and of the start). */
+  /** ISO time of the change. */
   now: string;
   newId: () => string;
   /** „Gemeinsam trainieren“: the group of both. */
@@ -84,15 +76,15 @@ export interface CopyWorkoutInput {
 }
 
 /**
- * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as Soll, with her weights,
+ * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as open sets, with her weights,
  * and the Routen to try; no note, Mitschrift, pictures or Strecke. On the original's day it keeps
  * its Termin.
  */
 export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
   const { source } = input;
   const probe = probeOf(source, input.memberId);
-  const planned: Workout = {
-    ...planWorkout({
+  return {
+    ...newWorkout({
       id: input.id,
       householdId: source.householdId,
       memberId: input.memberId,
@@ -112,24 +104,16 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
     exercises: source.exercises.map((exercise) =>
       copiedExercise(exercise, lastTimeOf(input.workouts, probe, exercise), input.newId),
     ),
-    // Spec 0144: the Routen as routes to try: grade, colour and name, no attempts, no result.
-    ...(source.routes === undefined
-      ? {}
-      : {
-          routes: source.routes.map(
-            ({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
-              ...route,
-              id: input.newId(),
-              attempts: 0,
-            }),
-          ),
-        }),
+    // Spec 0144: the Routen as routes to try: grade, colour and name, no attempts, no result; a
+    // list this version cannot read (absent) stays absent.
+    routes: source.routes?.map(({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
+      ...route,
+      id: input.newId(),
+      attempts: 0,
+    })),
     copiedFromId: source.id,
     ...(input.groupId ? { groupId: input.groupId } : {}),
   };
-  return input.status === 'running'
-    ? startPlannedWorkout(planned, { now: input.now, today: input.date })
-    : planned;
 }
 
 // --- Groups (REQ-006) ---------------------------------------------------------------------------
@@ -161,15 +145,17 @@ export function joinGroup(mine: Workout, theirs: Workout): Workout {
 }
 
 /**
- * REQ-006: who „Gemeinsam trainieren“ offers at a running or planned training: the members without
- * a training in its group yet. None at a finished one or a former member's.
+ * REQ-006; spec 0151, AC-004 (Entscheidung 3): who „dazunehmen“ offers: the members without a
+ * training in its group yet, from today on at any status (a training with a tick goes on all
+ * day). None on a day gone by or at a former member's.
  */
 export function togetherCandidates(
   workout: Workout,
   workouts: readonly Workout[],
   memberIds: readonly Id[],
+  today: ISODate,
 ): Id[] {
-  if (workout.status === 'done' || workout.memberId === null) return [];
+  if (workout.date < today || workout.memberId === null) return [];
   const there = new Set([
     workout.memberId,
     ...groupPartners(workout, workouts).map((w) => w.memberId),
@@ -184,10 +170,10 @@ export function otherMembers(memberIds: readonly Id[], chosen: Id): Id[] {
 
 // --- The plan that follows (REQ-005) ------------------------------------------------------------
 
-/** The Soll of a set without its weight, to compare the build of two plans. */
-const buildOf = (set: WorkoutSet) => [set.targetReps, set.targetDurationS, set.targetDistanceM];
+/** The values of a set without its weight, to compare the build of two plans. */
+const buildOf = (set: WorkoutSet) => [set.reps, set.durationS, set.distanceM];
 
-/** Same exercises in the same order, as many sets, the same Soll but the weight (Entscheidung 6). */
+/** Same exercises in the same order, as many sets, the same values but the weight (Entscheidung 6). */
 export function sameStructure(a: Workout, b: Workout): boolean {
   return (
     a.exercises.length === b.exercises.length &&
@@ -240,11 +226,11 @@ export function followPlan(input: {
     const sets = exercise.sets.map((set, at): WorkoutSet => {
       const position = oldSets.findIndex((old) => old.id === set.id);
       const ownSet = position < 0 ? undefined : own.sets[position];
-      const weightKg = ownSet?.targetWeightKg ?? previous ?? weightAt(lastTime, at);
+      const weightKg = ownSet?.weightKg ?? previous ?? weightAt(lastTime, at);
       if (weightKg !== undefined) previous = weightKg;
       return {
         id: ownSet?.id ?? input.newId(),
-        ...targetsFrom(withWeight(targetValuesOf(set), weightKg)),
+        ...withWeight(setValuesOf(set), weightKg),
       };
     });
     return { ...own, name: exercise.name, sets };
@@ -252,7 +238,7 @@ export function followPlan(input: {
   return { ...follower, exercises };
 }
 
-// --- The Trainingsmodus of several people (REQ-007) ---------------------------------------------
+// --- The exercises of several people (REQ-007; spec 0148, Entscheidung 9) ---------------------------------------------
 
 export interface GroupExerciseRow {
   workout: Workout;
@@ -295,96 +281,140 @@ export function groupExerciseCards(workouts: readonly Workout[]): GroupExerciseC
   );
 }
 
-// --- Pause je Person (REQ-008) ------------------------------------------------------------------
+// --- Together, each with their own values (spec 0151) ----------------------------------------------
 
-export interface PersonRest {
-  memberId: Id;
-  name: string;
-  remainingMs: number;
+/**
+ * Spec 0151, AC-012 to AC-014 „Mitmachen“: `exercise` (another person's) at the end of `target`,
+ * with the values of the target person's last time as open sets; never done: as many empty sets
+ * as the other ticked (spec 0155), all of them without a tick. Unchanged (the same object) when it is there already, the training is full or
+ * a former member's.
+ */
+export function joinExercise(
+  target: Workout,
+  exercise: WorkoutExercise,
+  workouts: readonly Workout[],
+  newId: () => string,
+): Workout {
+  if (target.memberId === null || target.exercises.length >= WORKOUT_EXERCISES_MAX) return target;
+  if (target.exercises.some((own) => sameExercise(own, exercise))) return target;
+  const lastTime = lastTimeOf(workouts, target, exercise);
+  const sets: WorkoutSet[] = lastTime
+    ? lastTime.sets.map((set) => ({ id: newId(), ...setValuesOf(set) }))
+    : // Spec 0155, Entscheidung 5: as many empty sets as the other ticked, all without a tick.
+      (exercise.sets.some((set) => set.doneAt !== undefined)
+        ? exercise.sets.filter((set) => set.doneAt !== undefined)
+        : exercise.sets
+      ).map(() => ({ id: newId() }));
+  const addedWeight = lastTime ? lastTime.exercise.addedWeight : exercise.addedWeight;
+  const joined: WorkoutExercise = {
+    id: newId(),
+    ...(exercise.exerciseId === undefined ? {} : { exerciseId: exercise.exerciseId }),
+    name: exercise.name,
+    ...(exercise.logType === undefined ? {} : { logType: exercise.logType }),
+    ...(addedWeight ? { addedWeight: true as const } : {}),
+    sets,
+  };
+  return { ...target, exercises: [...target.exercises, joined] };
 }
 
 /**
- * AC-027, AC-028: „Pause Nadja 0:48“ per running rest, the shorter first; one of two resting adds
- * „– dann ist Enrico dran“.
+ * Spec 0151, AC-001, AC-002 (Entscheidung 1, 2): the training of `memberId` who joins `source`: the
+ * same day, Sportart, name and Termin, in its group, without an origin (no plan follows another);
+ * its exercises each with her values of last time (`joinExercise`), or none for the Mitschrift
+ * (`withExercises: false`). Routen as in a copy, to try.
  */
-export function restLines(
-  rests: readonly PersonRest[],
-  people: readonly { memberId: Id; name: string }[],
-): { memberId: Id; text: string }[] {
-  const sorted = [...rests].sort((a, b) => a.remainingMs - b.remainingMs);
-  const next =
-    sorted.length === 1 && people.length === 2
-      ? people.find((person) => person.memberId !== sorted[0]!.memberId)
-      : undefined;
-  return sorted.map((rest) => ({
-    memberId: rest.memberId,
-    text: `Pause ${rest.name} ${timerClock(rest.remainingMs)}${next ? ` – dann ist ${next.name} dran` : ''}`,
-  }));
-}
-
-/** The rest of another person on this device (Entscheidung 10): when it ends, in ms. */
-export interface PartnerRest {
+export function togetherWorkoutFor(input: {
+  source: Workout;
   memberId: Id;
-  workoutId: Id;
-  endsAt: number;
+  workouts: readonly Workout[];
+  id: string;
+  now: string;
+  newId: () => string;
+  withExercises?: boolean;
+}): Workout {
+  const { source } = input;
+  const copy = copyWorkoutFor({
+    source,
+    memberId: input.memberId,
+    workouts: input.workouts,
+    id: input.id,
+    date: source.date,
+    now: input.now,
+    newId: input.newId,
+    groupId: workoutGroupKey(source),
+  });
+  const { copiedFromId: _origin, ...joined } = copy;
+  const empty: Workout = { ...joined, exercises: [] };
+  // For the Mitschrift only what it enters: no Routen to try either.
+  if (input.withExercises === false) return joined.routes ? { ...empty, routes: [] } : empty;
+  return source.exercises.reduce(
+    (current, exercise) => joinExercise(current, exercise, input.workouts, input.newId),
+    empty,
+  );
 }
 
-/** Entscheidung 10: how many rests of others a device keeps. */
-export const PARTNER_RESTS_MAX = 8;
+// --- One row per group (spec 0155, REQ-004) -----------------------------------------------------------------
 
-/** The rests still running at `now`. */
-export function activePartnerRests(rests: readonly PartnerRest[], now: number): PartnerRest[] {
-  return rests.filter((rest) => rest.endsAt > now);
+export interface TogetherRow<T extends Workout> {
+  /** The training a tap opens and whose state the row shows: mine, else the first shown. */
+  lead: T;
+  /** The shown trainings of the group, the lead first. */
+  members: T[];
+  /** The members of the group's other trainings that are not shown (person filter). */
+  hidden: Id[];
 }
-
-/** AC-029: her rest of `restS` from `now`, in place of an earlier one of hers; ended ones go. */
-export function startPartnerRest(
-  rests: readonly PartnerRest[],
-  source: { memberId: Id; workoutId: Id },
-  restS: number,
-  now: number,
-): PartnerRest[] {
-  const kept = activePartnerRests(rests, now).filter((rest) => rest.memberId !== source.memberId);
-  return [...kept, { ...source, endsAt: now + restS * 1000 }].slice(-PARTNER_RESTS_MAX);
-}
-
-/** Stored rests are untrusted (device settings): anything malformed is dropped. */
-export function parsePartnerRests(value: unknown): PartnerRest[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter(
-      (item): item is PartnerRest =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof (item as PartnerRest).memberId === 'string' &&
-        typeof (item as PartnerRest).workoutId === 'string' &&
-        Number.isFinite((item as PartnerRest).endsAt),
-    )
-    .map(({ memberId, workoutId, endsAt }) => ({ memberId, workoutId, endsAt }))
-    .slice(-PARTNER_RESTS_MAX);
-}
-
-// --- Ending together (REQ-009) ------------------------------------------------------------------
 
 /**
- * AC-030, AC-031 (Entscheidung 11): „Nadjas Training auch beenden“ is on when I changed her
- * training last, or a state of it still waits on this device.
+ * AC-010 to AC-012 (Entscheidung 6): `shown` (in its order) with the trainings of one group in one
+ * row at the place of the first; `all` knows the partners the filter hides. A former member's
+ * training stands alone.
  */
-export function finishTogetherByDefault(partner: Workout, me: Id, pendingHere: boolean): boolean {
-  return pendingHere || (partner.updatedBy !== null && partner.updatedBy === me);
-}
-
-/** AC-030: her duration up to her last ticked set, else up to now; 60 s to a day. */
-export function partnerFinishDurationS(partner: Workout, now: number): number {
-  const start = Date.parse(partner.startedAt ?? partner.editedAt);
-  let end: number | undefined;
-  for (const exercise of partner.exercises) {
-    for (const set of exercise.sets) {
-      if (set.doneAt && (end === undefined || Date.parse(set.doneAt) > end)) {
-        end = Date.parse(set.doneAt);
-      }
+export function togetherRows<T extends Workout>(
+  shown: readonly T[],
+  all: readonly T[],
+  me: Id | undefined,
+  shownIds: readonly Id[],
+): TogetherRow<T>[] {
+  const rows: TogetherRow<T>[] = [];
+  const byKey = new Map<string, TogetherRow<T>>();
+  for (const workout of shown) {
+    const partners = workout.memberId === null ? [] : groupPartners(workout, all);
+    if (partners.length === 0) {
+      rows.push({ lead: workout, members: [workout], hidden: [] });
+      continue;
+    }
+    const key = workoutGroupKey(workout);
+    const row = byKey.get(key);
+    if (row) row.members.push(workout);
+    else {
+      const created = { lead: workout, members: [workout], hidden: [] };
+      byKey.set(key, created);
+      rows.push(created);
     }
   }
-  const seconds = Math.round(((end ?? now) - start) / 1000);
-  return Math.min(WORKOUT_DURATION_MAX_S, Math.max(WORKOUT_DURATION_MIN_S, seconds));
+  for (const row of byKey.values()) {
+    const mine = row.members.find((workout) => workout.memberId === me);
+    if (mine) {
+      row.lead = mine;
+      row.members = [mine, ...row.members.filter((workout) => workout !== mine)];
+    }
+    row.hidden = groupPartners(row.lead, all)
+      .filter((partner) => !row.members.includes(partner))
+      .flatMap((partner) =>
+        partner.memberId !== null && !shownIds.includes(partner.memberId) ? [partner.memberId] : [],
+      );
+  }
+  return rows;
+}
+
+/** „Enrico + Nadja“; with people filtered out „Nadja · mit Enrico“. */
+export function togetherPeopleLabel(
+  row: TogetherRow<Workout>,
+  namesById: Readonly<Record<string, string>>,
+): string {
+  const name = (id: Id | null) => (id === null ? '' : (namesById[id] ?? ''));
+  const shown = row.members.map((workout) => name(workout.memberId)).join(' + ');
+  return row.hidden.length === 0
+    ? shown
+    : `${shown} · mit ${row.hidden.map((id) => name(id)).join(' + ')}`;
 }

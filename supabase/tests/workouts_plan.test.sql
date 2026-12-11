@@ -1,12 +1,14 @@
--- Spec 0140 "Sport: Planen mit Soll und Ist": a training can be "geplant" (planned: no start, no
--- duration, a day up to a year ahead) and its sets carry a Soll (targetReps, targetWeightKg,
--- targetDurationS, targetDistanceM) within the limits of the Ist (REQ-001); an exercise of the
+-- Spec 0140 "Sport: Planen mit Soll und Ist": a training can be "geplant" (planned, a day up to a
+-- year ahead) and its planned sets carry values within the limits of the Ist (REQ-001); an exercise of the
 -- catalogue has its own step and rule of the Fortschreibung (REQ-007).
+-- Spec 0148: started_at, the status 'running', the Soll keys (targetReps, ...) and the rule "planned
+-- has no duration" are gone; a planned set is a set with values and without doneAt, the day may lie
+-- up to a year ahead at every status, the duration is optional. The tests keep the value limits.
 -- Negative tests: invalid documents through save_workout and written directly, a day too far
 -- ahead, a foreign household, signed out, invalid catalogue values.
 begin;
 \ir _helpers.psql
-select plan(41);
+select plan(35);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -23,17 +25,17 @@ insert into fx (key, id) values
   ('other', tests.create_household('Sport0140 Fremd', array[tests.fx('ben')]));
 insert into fx (key) values ('plan'), ('far'), ('bad'), ('direct'), ('done'), ('foreign'), ('ex'), ('ex2');
 
--- Bankdrücken with three Soll-Sätze 8 × 75 and no Ist.
+-- Bankdrücken with three planned sets 8 × 75 (values, no doneAt).
 create function tests.soll(p_set jsonb default '{}') returns jsonb language sql stable
 as $$
   select jsonb_build_array(jsonb_build_object(
     'id', '11111111-1111-4111-8111-111111111111', 'exerciseId', null, 'name', 'Bankdrücken',
     'logType', 'weight_reps',
     'sets', jsonb_build_array(
-      jsonb_build_object('id', '22222222-2222-4222-8222-222222222221', 'targetReps', 8, 'targetWeightKg', 75) || p_set,
-      jsonb_build_object('id', '22222222-2222-4222-8222-222222222222', 'targetReps', 8, 'targetWeightKg', 75),
-      jsonb_build_object('id', '22222222-2222-4222-8222-222222222223', 'targetDurationS', 60,
-                         'targetDistanceM', 400.5))))
+      jsonb_build_object('id', '22222222-2222-4222-8222-222222222221', 'reps', 8, 'weightKg', 75) || p_set,
+      jsonb_build_object('id', '22222222-2222-4222-8222-222222222222', 'reps', 8, 'weightKg', 75),
+      jsonb_build_object('id', '22222222-2222-4222-8222-222222222223', 'durationS', 60,
+                         'distanceM', 400.5))))
 $$;
 -- A valid planned document of "home" for Enrico, a week ahead; p_set overrides keys.
 create function tests.planned(p_key text, p_set jsonb default '{}') returns jsonb language sql stable
@@ -41,7 +43,7 @@ as $$
   select jsonb_build_object(
     'id', tests.fx(p_key), 'household_id', tests.fx('home'), 'member_id', tests.fx('enrico'),
     'sport_key', 'strength', 'name', 'Sport0140 Oberkörper', 'date', current_date + 7,
-    'status', 'planned', 'started_at', null, 'duration_s', null,
+    'status', 'planned', 'duration_s', null,
     'note', null, 'capture', null, 'exercises', tests.soll(),
     'edited_at', now() - interval '1 hour') || p_set
 $$;
@@ -65,63 +67,48 @@ grant execute on function tests.soll(jsonb), tests.planned(text, jsonb), tests.s
 select tests.authenticate_as(tests.fx('enrico'));
 select is(tests.save('home', tests.planned('plan')), 'saved', 'AC-001: a planned training a week ahead is saved');
 select is(
-  (select jsonb_build_object('status', w.status, 'started_at', w.started_at, 'duration_s', w.duration_s,
+  (select jsonb_build_object('status', w.status, 'duration_s', w.duration_s,
      'date', w.date, 'exercises', w.exercises) from tests.w('plan') w),
-  jsonb_build_object('status', 'planned', 'started_at', null, 'duration_s', null, 'date', current_date + 7,
+  jsonb_build_object('status', 'planned', 'duration_s', null, 'date', current_date + 7,
      'exercises', tests.soll()),
-  'AC-001: … planned, without start and duration, with its Soll-Sätze');
+  'AC-001: … planned, without duration, with its planned sets');
 select is(tests.save('home', tests.planned('far', jsonb_build_object('date', current_date + 366))), 'saved',
   'AC-002: a year ahead (UTC day + 366) is allowed');
 select is(tests.save('home', tests.planned('done', jsonb_build_object('date', current_date - 3))), 'saved',
   'REQ-001: a plan of a past day (missed) is allowed');
-select is(tests.save('home', tests.planned('plan', jsonb_build_object('status', 'running',
-    'started_at', now() - interval '5 minutes', 'date', current_date,
-    'edited_at', now() - interval '5 minutes'))), 'saved',
-  'AC-009: starting it: running from now with today''s day');
-select is((select (w.status, w.date)::text from tests.w('plan') w), ('running', current_date)::text,
-  'AC-009: … it runs today');
+select is(tests.save('home', tests.planned('plan', jsonb_build_object('status', 'done',
+    'date', current_date, 'edited_at', now() - interval '5 minutes'))), 'saved',
+  'Spec 0148: a planned training becomes done with today''s day (no running state)');
+select is((select (w.status, w.date)::text from tests.w('plan') w), ('done', current_date)::text,
+  'Spec 0148: … it is done today');
 
 -- ===================== Invalid planned documents through save_workout (AC-002, AC-003) =====================
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('started_at', now()))),
-  '22023', 'invalid_workout', 'AC-002: planned with a start is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', '{"duration_s": 3600}')),
-  '22023', 'invalid_workout', 'AC-002: planned with a duration is refused');
 select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('date', current_date + 368))),
   '22023', 'invalid_workout', 'AC-002: a plan more than a year ahead is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetReps": 1000}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"reps": 1000}')))),
   '22023', 'invalid_workout', 'AC-002: Soll repetitions 1000 are refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetReps": 7.5}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"reps": 7.5}')))),
   '22023', 'invalid_workout', 'AC-002: Soll repetitions that are not whole are refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetWeightKg": -5}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"weightKg": -5}')))),
   '22023', 'invalid_workout', 'AC-002: a Soll weight of −5 is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetWeightKg": "75"}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"weightKg": "75"}')))),
   '22023', 'invalid_workout', 'AC-002: a Soll weight as text is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetDurationS": 86401}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"durationS": 86401}')))),
   '22023', 'invalid_workout', 'AC-002: a Soll time over a day is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"targetDistanceM": 100001}')))),
+select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('exercises', tests.soll('{"distanceM": 100001}')))),
   '22023', 'invalid_workout', 'AC-002: a Soll distance over 100 km is refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('status', 'done',
-    'duration_s', 3600, 'date', current_date + 2))),
-  '22023', 'invalid_workout', 'AC-003: a finished training the day after tomorrow is still refused');
-select throws_ok(tests.save_sql('home', tests.planned('bad', jsonb_build_object('status', 'running',
-    'started_at', now(), 'date', current_date + 2))),
-  '22023', 'invalid_workout', 'AC-003: a running training the day after tomorrow is still refused');
+select throws_ok(tests.save_sql('home', tests.planned('bad', '{"status": "running"}')),
+  '22023', 'invalid_workout', 'Spec 0148: the status running is refused');
 select throws_ok(tests.save_sql('home', tests.planned('bad', '{"status": "geplant"}')),
   '22023', 'invalid_workout', 'AC-002: an unknown state is still refused');
 select is((select count(*)::int from public.workouts where id = tests.fx('bad')), 0, 'AC-002: nothing was saved');
 
 -- ===================== Written directly (check constraint and trigger) =====================
-select throws_ok(tests.insert_sql('direct', 'date, status, started_at', 'current_date + 1, ''planned'', now()'),
-  '23514', null, 'AC-002: planned with a start is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'date, status, duration_s', 'current_date + 1, ''planned'', 600'),
-  '23514', null, 'AC-002: planned with a duration is refused when written directly');
 select throws_ok(tests.insert_sql('direct', 'date, status', 'current_date + 368, ''planned'''),
   '22023', 'invalid_workout', 'AC-002: a plan more than a year ahead is refused when written directly');
 select throws_ok(tests.insert_sql('direct', 'date, status, exercises', format('current_date + 1, ''planned'', %L::jsonb',
-    tests.soll('{"targetWeightKg": 1000.5}'))),
+    tests.soll('{"weightKg": 1000.5}'))),
   '23514', null, 'AC-002: a Soll weight over 1000 kg is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'date, status, duration_s', 'current_date + 2, ''done'', 600'),
-  '22023', 'invalid_workout', 'AC-003: a finished training the day after tomorrow is refused when written directly');
 select lives_ok(tests.insert_sql('direct', 'date, status', 'current_date + 30, ''planned'''),
   'AC-001: a valid planned training may be written directly');
 

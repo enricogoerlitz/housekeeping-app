@@ -81,6 +81,16 @@ describe('Section', () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 
+  it('spec 0156, AC-008: a button sits on the middle of the title, a text on its baseline', () => {
+    const { rerender } = render(
+      <Section title="Übungen" action={<IconButton icon="plus" label="Alle Übungen" />} />,
+    );
+    const head = () => screen.getByRole('heading', { name: /Übungen/ }).parentElement;
+    expect(head()?.style.alignItems).toBe('center');
+    rerender(<Section title="Übungen" meta="3 offen" />);
+    expect(head()?.style.alignItems).toBe('baseline');
+  });
+
   it('without a title there is no heading; meta alone still shows', () => {
     render(<Section meta="3 offen" />);
     expect(screen.queryByRole('heading')).toBeNull();

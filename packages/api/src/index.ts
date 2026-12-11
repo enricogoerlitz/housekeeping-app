@@ -1,7 +1,8 @@
 // Data interface of the app. Screens import hooks and commands from here and nothing else from
 // this package. The data is the local cache of Supabase, kept current by the delta sync
 // (spec 0003); it exists once `startBackend` ran for the signed-in user.
-import './zod-config';
+// First: core sets Zod jitless before any schema exists (spec 0148, REQ-012).
+import '@housekeeping/core';
 
 export * from './queries';
 export * from './commands-household';

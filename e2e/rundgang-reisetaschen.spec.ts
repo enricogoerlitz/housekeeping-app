@@ -229,6 +229,9 @@ test('AC-031 / AC-033 / AC-034: an item, a bag added and a bag removed after ask
   await tid(page, 'trip-add-item-name').fill('Schnorchel');
   await tid(page, 'trip-add-item-save').click();
   await expect(tripItem(page, 'Schnorchel')).toHaveCount(1);
+  // Spec 0156, REQ-009: the window stays open for the next Packstück; „Fertig“ closes it.
+  await tid(page, 'trip-add-item-done').click();
+  await expect(tid(page, 'trip-add-item-sheet')).toHaveCount(0);
   await expect(tid(page, 'trip-progress')).toHaveText('Packliste · 0 von 22 gepackt');
 
   await tid(page, `trip-add-bag-open-${MALLORCA}`).click();

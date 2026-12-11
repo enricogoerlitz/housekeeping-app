@@ -9,7 +9,7 @@ import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { recentRouteBests } from './routes';
 import { recentTrackBests, trainingDistanceM } from './track';
-import { bestSetId, exerciseLogType, formatVolume, setsSummary } from './training';
+import { bestSetId, exerciseLogType, formatVolume, setsSummary, unsureFields } from './training';
 import { formatDuration, formatKg, formatMeters } from './units';
 
 // --- Personen-Filter ----------------------------------------------------------------------------
@@ -97,11 +97,37 @@ export function weekNumbers(
   for (const workout of workouts) {
     if (!counts(workout, memberId) || workout.date < weekStart || workout.date > end) continue;
     trainings += 1;
-    seconds += workout.durationS ?? 0;
+    seconds += trainingSeconds(workout);
     volumeKg += volumeOf(workout.exercises);
     days[isoWeekday(workout.date) - 1] = true;
   }
   return { trainings, minutes: Math.round(seconds / 60), volumeKg, days };
+}
+
+/** Spec 0155, AC-023, AC-024: a spread of ticks this short or long says nothing about the time. */
+const DERIVED_MIN_S = 60;
+const DERIVED_MAX_S = 4 * 60 * 60;
+
+/**
+ * Spec 0155, REQ-009: how long a training counts: its Dauer, else the time from its first to its
+ * last tick (1 min to 4 h; ticks at one moment, e.g. from the Mitschrift, count nothing).
+ */
+export function trainingSeconds(workout: Pick<Workout, 'durationS' | 'exercises'>): number {
+  if (workout.durationS !== null) return workout.durationS;
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const exercise of workout.exercises) {
+    for (const set of exercise.sets) {
+      const at = set.doneAt === undefined ? Number.NaN : Date.parse(set.doneAt);
+      if (Number.isNaN(at)) continue;
+      first = Math.min(first, at);
+      last = Math.max(last, at);
+    }
+  }
+  const seconds = Math.round((last - first) / 1000);
+  return Number.isFinite(seconds) && seconds >= DERIVED_MIN_S && seconds <= DERIVED_MAX_S
+    ? seconds
+    : 0;
 }
 
 /** „1 Training“, „2 Trainings“. */
@@ -232,18 +258,14 @@ export function recentBests(
     .sort(
       (a, b) =>
         b.workout.date.localeCompare(a.workout.date) ||
-        (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
-          a.workout.startedAt ?? a.workout.editedAt,
-        ),
+        b.workout.editedAt.localeCompare(a.workout.editedAt),
     )
     .slice(0, limit);
 }
 
 const newestFirst = (a: { workout: Workout }, b: { workout: Workout }) =>
   b.workout.date.localeCompare(a.workout.date) ||
-  (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
-    a.workout.startedAt ?? a.workout.editedAt,
-  );
+  b.workout.editedAt.localeCompare(a.workout.editedAt);
 
 /** One line of „Neue Bestwerte“: a set or a Bestwert of a Strecke (spec 0139, REQ-011). */
 export interface RecentBestItem {
@@ -366,7 +388,8 @@ export function weekMeasures(
   const km = memberIds.some((memberId) =>
     weekStarts.some((weekStart) => weekKm(workouts, memberId, weekStart) > 0),
   );
-  return km ? ['minutes', 'trainings', 'km'] : ['minutes', 'trainings'];
+  // Spec 0155, AC-025: „Trainings“ first, most trainings carry no Dauer.
+  return km ? ['trainings', 'minutes', 'km'] : ['trainings', 'minutes'];
 }
 
 /** What a chart of an exercise shows (REQ-007). */
@@ -509,8 +532,11 @@ function bestOf(sets: readonly WorkoutSet[], logType: ExerciseLogType): WorkoutS
         return [set.weightKg ?? 0, set.reps ?? 0];
     }
   };
-  let best = sets[0]!;
-  for (const set of sets.slice(1)) {
+  // Spec 0154 (R-08): a value read unsure is no Bestwert while a sure set is there.
+  const sure = sets.filter((set) => unsureFields(set).length === 0);
+  const candidates = sure.length > 0 ? sure : sets;
+  let best = candidates[0]!;
+  for (const set of candidates.slice(1)) {
     const [a, b] = [value(set), value(best)];
     const index = a.findIndex((item, i) => item !== b[i]);
     if (index >= 0 && a[index]! > b[index]!) best = set;
@@ -544,11 +570,7 @@ export function exerciseSessions(
     });
   }
   return sessions.sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      (a.workout.startedAt ?? a.workout.editedAt).localeCompare(
-        b.workout.startedAt ?? b.workout.editedAt,
-      ),
+    (a, b) => a.date.localeCompare(b.date) || a.workout.editedAt.localeCompare(b.workout.editedAt),
   );
 }
 
@@ -662,13 +684,70 @@ export function formatMetric(value: number, metric: ProgressMetric): string {
   }
 }
 
-/** AC-025: „8·8·6“ for weight and repetitions, the training's own summary for the others. */
+const repsBased = (logType: ExerciseLogType) => logType === 'weight_reps' || logType === 'reps';
+
+/**
+ * AC-025; spec 0152, AC-029 (S-20): „8 · 8 · 6“ for weight and repetitions, the training's own
+ * summary for the others.
+ */
 export function sessionSetsText(session: ExerciseSession): string {
   const logType = exerciseLogType(session.exercise);
-  if (logType === 'weight_reps' || logType === 'reps') {
-    return session.sets.map((set) => (set.reps === undefined ? '–' : String(set.reps))).join('·');
+  if (repsBased(logType)) {
+    return session.sets.map((set) => (set.reps === undefined ? '–' : String(set.reps))).join(' · ');
   }
   return setsSummary(session.sets, logType);
+}
+
+/** Spec 0152, AC-029: the column's heading, „Wdh. je Satz“ where it lists repetitions. */
+export function sessionSetsLabel(logType: string): string {
+  return repsBased(exerciseLogType({ logType })) ? 'Wdh. je Satz' : 'Sätze';
+}
+
+/** A person's best set of an exercise over all trainings (spec 0152, REQ-005). */
+export interface ExerciseBest {
+  memberId: Id;
+  date: ISODate;
+  /** „80 kg × 8“, „1:30“. */
+  text: string;
+  workoutId: Id;
+}
+
+/** Spec 0152, REQ-005: an exercise's page — its trainings newest first and each person's best. */
+export interface ExerciseHistory {
+  sessions: ExerciseSession[];
+  bests: ExerciseBest[];
+}
+
+/**
+ * Spec 0152, AC-013, AC-016: the trainings of the catalogue exercise of the people shown, all of
+ * them, newest first; only ticked sets of finished trainings count, as in „Fortschritt“. Bests in
+ * the order of `memberIds`, none for a person without the exercise.
+ */
+export function exerciseHistory(
+  workouts: readonly Workout[],
+  exerciseId: Id,
+  memberIds: readonly Id[],
+): ExerciseHistory {
+  const sessions = exerciseSessions(workouts, `id:${exerciseId}`, memberIds, '0000-01-01');
+  const bests: ExerciseBest[] = [];
+  for (const memberId of memberIds) {
+    const own = sessions.filter((session) => session.memberId === memberId);
+    const first = own[0];
+    if (!first) continue;
+    const logType = exerciseLogType(first.exercise);
+    const best = bestOf(
+      own.map((session) => session.best),
+      logType,
+    );
+    const session = own.find((candidate) => candidate.best === best) ?? first;
+    bests.push({
+      memberId,
+      date: session.date,
+      text: bestSetText(best, logType),
+      workoutId: session.workout.id,
+    });
+  }
+  return { sessions: [...sessions].reverse(), bests };
 }
 
 /** AC-025: the best set's weight („77,5“), else its value as in „Neue Bestwerte“. */

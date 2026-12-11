@@ -1,4 +1,6 @@
-import { BodyScreen } from '@/features/sport/body-screen';
+import { Redirect } from 'expo-router';
 
-/** „Körper“ (spec 0133, REQ-004). */
-export default BodyScreen;
+/** Spec 0152, REQ-004: „Körper“ is a tab of „Fortschritt“. */
+export default function BodyRedirect() {
+  return <Redirect href="/sport/fortschritt?reiter=koerper" />;
+}

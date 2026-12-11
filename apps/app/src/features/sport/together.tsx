@@ -4,7 +4,6 @@ import {
   trainTogether,
   useCurrentMemberId,
   useHousehold,
-  useRunningWorkout,
   useSportColors,
   useSportTypes,
   useToday,
@@ -14,7 +13,6 @@ import {
 import {
   addDays,
   genitive,
-  groupPartners,
   PLAN_DAYS_AHEAD,
   togetherCandidates,
   workoutTitle,
@@ -42,27 +40,34 @@ import { DateChips } from '@/features/chores/date-chips';
 
 import { firstName, useMemberNames } from './sport-labels';
 import { tellRefusal } from './training-change';
-import { trainingHref, workoutHref } from './training-start';
+import { workoutHref } from './training-start';
 
 // Spec 0143: „Für mich kopieren“ (REQ-003) and „Gemeinsam trainieren“ (REQ-006) from the page of a
-// training, the Termin and the Trainingsmodus. Every action goes through the offline queue.
+// training and the Termin; spec 0148, REQ-004: „Für Nadja kopieren“ from my training. Every action
+// goes through the offline queue.
 
 interface TogetherValue {
-  /** REQ-003: opens „Für mich kopieren“ for another person's training. */
-  copy: (workout: Workout, options?: { together?: boolean }) => void;
   /**
-   * REQ-006: at another person's training I join; at mine I choose who joins. `here`: from the
-   * Trainingsmodus, which shows the group itself.
+   * REQ-003: opens „Für mich kopieren“ for another person's training; spec 0148: with `memberId`
+   * „Für Nadja kopieren“ for mine.
    */
-  trainTogether: (workout: Workout, options?: { here?: boolean }) => void;
+  copy: (workout: Workout, options?: { together?: boolean; memberId?: string }) => void;
+  /** REQ-006: at another person's training I join; at mine I choose who joins. */
+  trainTogether: (workout: Workout) => void;
   /** Who „Gemeinsam trainieren“ would bring in; empty: no button. */
   candidates: (workout: Workout) => string[];
+  /**
+   * Spec 0151, REQ-001: ⋯ „Nadja dazunehmen“ at my training, „Mitmachen“ (me) at hers; the page
+   * stays, both see the same group.
+   */
+  join: (workout: Workout, memberId: string) => void;
 }
 
 const TogetherContext = createContext<TogetherValue>({
   copy: () => undefined,
   trainTogether: () => undefined,
   candidates: () => [],
+  join: () => undefined,
 });
 
 export function useTogether(): TogetherValue {
@@ -70,8 +75,8 @@ export function useTogether(): TogetherValue {
 }
 
 type Request =
-  | { kind: 'copy'; workoutId: string; together: boolean }
-  | { kind: 'partner'; workoutId: string; here: boolean };
+  | { kind: 'copy'; workoutId: string; together: boolean; memberId?: string }
+  | { kind: 'partner'; workoutId: string };
 
 type Shown = Request & { opening: number };
 
@@ -80,13 +85,13 @@ export function TogetherProvider(props: { children: ReactNode }) {
   const workouts = useWorkouts();
   const me = useCurrentMemberId();
   const memberIds = useHousehold().memberIds;
+  const today = useToday();
   const names = useMemberNames();
-  const myRunning = useRunningWorkout() !== undefined;
   const [shown, setShown] = useState<Shown>();
   const [visible, setVisible] = useState(false);
 
   const candidates = (workout: Workout) => {
-    const open = togetherCandidates(workout, workouts, memberIds);
+    const open = togetherCandidates(workout, workouts, memberIds, today);
     // At another person's training only I can join from my device.
     return workout.memberId === me ? open : open.filter((id) => id === me);
   };
@@ -94,37 +99,43 @@ export function TogetherProvider(props: { children: ReactNode }) {
     setShown((before) => ({ ...next, opening: (before?.opening ?? 0) + 1 }));
     setVisible(true);
   };
-  const addPartner = (workout: Workout, memberId: string, here: boolean) => {
+  const addPartner = (workout: Workout, memberId: string) => {
     try {
-      const added = addTrainingPartner(workout.id, memberId);
+      addTrainingPartner(workout.id, memberId);
       const name = firstName(names[memberId] ?? '');
-      toast.show({
-        message:
-          added.status === 'running'
-            ? `${name} trainiert mit`
-            : `${genitive(name)} Plan ist angelegt`,
-      });
-      if (!here && workout.status === 'running') router.push(trainingHref(workout.id));
+      toast.show({ message: `${name} trainiert mit` });
     } catch (caught) {
       tellRefusal(caught, 'Das ließ sich nicht verbinden.');
     }
   };
   const value: TogetherValue = {
     candidates,
+    join: (workout, memberId) => {
+      if (workout.memberId === me || memberId !== me) {
+        addPartner(workout, memberId);
+        return;
+      }
+      try {
+        trainTogether(workout.id);
+        toast.show({ message: 'Du trainierst mit' });
+      } catch (caught) {
+        tellRefusal(caught, 'Das ließ sich nicht verbinden.');
+      }
+    },
     copy: (workout, options) =>
-      show({ kind: 'copy', workoutId: workout.id, together: options?.together === true }),
-    trainTogether: (workout, options) => {
-      const here = options?.here === true;
+      show({
+        kind: 'copy',
+        workoutId: workout.id,
+        together: options?.together === true,
+        memberId: options?.memberId,
+      }),
+    trainTogether: (workout) => {
       if (workout.memberId !== me) {
-        // REQ-006: mine running → both are linked; else her running training gets my running
-        // copy at once, her plan opens „Für mich kopieren“ with „Gemeinsam trainieren“ on.
-        if (workout.status === 'planned' && !myRunning) {
-          show({ kind: 'copy', workoutId: workout.id, together: true });
-          return;
-        }
+        // REQ-006 (spec 0148: nothing runs): my training of her day is linked with hers, else I
+        // get a copy in her group on her day; then mine opens.
         try {
           const mine = trainTogether(workout.id);
-          if (!here) router.push(trainingHref(mine.id));
+          router.push(workoutHref(mine.id));
         } catch (caught) {
           tellRefusal(caught, 'Das ließ sich nicht verbinden.');
         }
@@ -132,8 +143,8 @@ export function TogetherProvider(props: { children: ReactNode }) {
       }
       const open = candidates(workout);
       // One person to choose (two of us): no window in between.
-      if (open.length === 1 && open[0]) addPartner(workout, open[0], here);
-      else if (open.length > 1) show({ kind: 'partner', workoutId: workout.id, here });
+      if (open.length === 1 && open[0]) addPartner(workout, open[0]);
+      else if (open.length > 1) show({ kind: 'partner', workoutId: workout.id });
     },
   };
 
@@ -149,6 +160,7 @@ export function TogetherProvider(props: { children: ReactNode }) {
           visible={visible}
           source={workout}
           together={shown.together}
+          memberId={shown.memberId}
           onClose={() => setVisible(false)}
         />
       ) : null}
@@ -161,7 +173,7 @@ export function TogetherProvider(props: { children: ReactNode }) {
           onClose={() => setVisible(false)}
           onPick={(memberId) => {
             setVisible(false);
-            addPartner(workout, memberId, shown.here);
+            addPartner(workout, memberId);
           }}
         />
       ) : null}
@@ -170,11 +182,11 @@ export function TogetherProvider(props: { children: ReactNode }) {
 }
 
 /** „4 Übungen · Gewichte aus deinem Verlauf“, „3 Routen“: what the copy brings (REQ-003). */
-function copySummary(source: Workout): string {
+function copySummary(source: Workout, weights = 'Gewichte aus deinem Verlauf'): string {
   const parts: string[] = [];
   const exercises = source.exercises.length;
   if (exercises > 0) {
-    parts.push(exercises === 1 ? '1 Übung' : `${exercises} Übungen`, 'Gewichte aus deinem Verlauf');
+    parts.push(exercises === 1 ? '1 Übung' : `${exercises} Übungen`, weights);
   }
   const routes = source.routes?.length ?? 0;
   if (routes > 0) parts.push(routes === 1 ? '1 Route' : `${routes} Routen`);
@@ -182,14 +194,16 @@ function copySummary(source: Workout): string {
 }
 
 /**
- * „Für mich kopieren“ (REQ-003): what comes, the day (from today, preselected the training's day
- * unless it is over), „Gemeinsam trainieren“ at a running or planned training on its day. Today
- * without a running training of mine „Jetzt starten“, beside it „Nur planen“.
+ * „Für mich kopieren“ (REQ-003) and „Für Nadja kopieren“ (spec 0148, REQ-004): what comes, the day
+ * (from today, preselected the training's day unless it is over), „Gemeinsam trainieren“ at a
+ * training on its day when the copy is mine. The copy's sets are open; its page opens.
  */
 function CopySheet(props: {
   visible: boolean;
   source: WorkoutListItem;
   together: boolean;
+  /** Whose copy; without it mine. */
+  memberId?: string;
   onClose: () => void;
 }) {
   const { source } = props;
@@ -197,20 +211,25 @@ function CopySheet(props: {
   const today = useToday();
   const sportTypes = useSportTypes();
   const names = useMemberNames();
-  const running = useRunningWorkout() !== undefined;
   const [date, setDate] = useState<ISODate>(source.date >= today ? source.date : today);
   const [together, setTogether] = useState(props.together);
   const [error, setError] = useState<string>();
   const owner = firstName(names[source.memberId ?? ''] ?? '');
-  // Together only with a training that happens on the chosen day.
-  const canJoin = source.status !== 'done' && date === source.date;
-  const canStart = date === today && !running;
+  const forOther = props.memberId !== undefined;
+  const target = forOther ? firstName(names[props.memberId ?? ''] ?? '') : '';
+  // Together only with a training that happens on the chosen day, and only for me.
+  const canJoin = !forOther && date === source.date;
 
-  const run = (start: boolean) => {
+  const run = () => {
     try {
-      const copy = copyTraining(source.id, { date, start, together: canJoin && together });
+      const copy = copyTraining(source.id, {
+        date,
+        start: false,
+        together: canJoin && together,
+        memberId: props.memberId,
+      });
       props.onClose();
-      router.push(start ? trainingHref(copy.id) : workoutHref(copy.id));
+      router.push(workoutHref(copy.id));
     } catch (caught) {
       setError(
         caught instanceof Error && caught.name === 'Error'
@@ -224,27 +243,22 @@ function CopySheet(props: {
     <Sheet
       visible={props.visible}
       onClose={props.onClose}
-      title="Für mich kopieren"
+      title={forOther ? `Für ${target} kopieren` : 'Für mich kopieren'}
       size="m"
       testID="copy-sheet"
       actions={{
-        primary: canStart
-          ? { label: 'Jetzt starten', icon: 'play', onPress: () => run(true), testID: 'copy-start' }
-          : {
-              label: 'Planen',
-              icon: 'calendar-plus',
-              onPress: () => run(false),
-              testID: 'copy-plan',
-            },
+        primary: { label: 'Kopieren', icon: 'copy', onPress: run, testID: 'copy-plan' },
       }}
     >
       <Stack gap={20}>
         <Stack gap={4}>
           <Text variant="bodyStrong" testID="copy-source">
-            {`${workoutTitle(source, sportTypes)} von ${owner}`}
+            {forOther
+              ? workoutTitle(source, sportTypes)
+              : `${workoutTitle(source, sportTypes)} von ${owner}`}
           </Text>
           <Text color="muted" testID="copy-summary">
-            {copySummary(source)}
+            {copySummary(source, forOther ? `Gewichte aus ${genitive(target)} Verlauf` : undefined)}
           </Text>
         </Stack>
         <Stack gap={8}>
@@ -272,17 +286,6 @@ function CopySheet(props: {
           <Text variant="small" color="warn" testID="copy-error">
             {error}
           </Text>
-        ) : null}
-        {canStart ? (
-          <Row>
-            <Button
-              label="Nur planen"
-              icon="calendar-plus"
-              variant="secondary"
-              onPress={() => run(false)}
-              testID="copy-plan"
-            />
-          </Row>
         ) : null}
       </Stack>
     </Sheet>
@@ -330,12 +333,17 @@ function PartnerSheet(props: {
  * another person's, „Gemeinsam trainieren“ while someone can still join. Nothing at a former
  * member's.
  */
-export function TogetherActions(props: { workout: Workout; testID: string }) {
+export function TogetherActions(props: {
+  workout: Workout;
+  /** Spec 0148: the page of a training has the copy in its ⋯ instead. */
+  withoutCopy?: boolean;
+  testID: string;
+}) {
   const { workout } = props;
   const me = useCurrentMemberId();
   const together = useTogether();
   if (workout.memberId === null) return null;
-  const others = workout.memberId !== me;
+  const others = workout.memberId !== me && !props.withoutCopy;
   const join = together.candidates(workout).length > 0;
   if (!others && !join) return null;
   return (
@@ -361,35 +369,5 @@ export function TogetherActions(props: { workout: Workout; testID: string }) {
         />
       ) : null}
     </Row>
-  );
-}
-
-/** REQ-010: „Gemeinsam mit Nadja“ on the page, each a step to her training. */
-export function GroupLinks(props: { workout: Workout }) {
-  const workouts = useWorkouts();
-  const names = useMemberNames();
-  const colors = useSportColors();
-  const router = useRouter();
-  const sportTypes = useSportTypes();
-  const partners = groupPartners(props.workout, workouts);
-  if (partners.length === 0) return null;
-  return (
-    <List testID="workout-page-group">
-      {partners.map((partner) => {
-        const id = partner.memberId ?? '';
-        const color = colors[id];
-        return (
-          <ListRow
-            key={partner.id}
-            title={`Gemeinsam mit ${firstName(names[id] ?? '')}`}
-            subtitle={workoutTitle(partner, sportTypes)}
-            leading={color ? <PersonDot color={color} /> : <Icon name="users" size={18} />}
-            trailing={<Icon name="chevron-right" size={18} color="muted" />}
-            onPress={() => router.push(workoutHref(partner.id))}
-            testID={`workout-page-partner-${partner.id}`}
-          />
-        );
-      })}
-    </List>
   );
 }

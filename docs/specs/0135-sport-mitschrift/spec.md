@@ -5,6 +5,12 @@ datum: 2026-12-11
 
 # 0135 — Sport: Mitschrift mit Erkennung und KI
 
+> **Teilweise ersetzt durch Spec 0149** (Mitschrift unten, 11.12.2026): Das Blatt „Aus der
+> Mitschrift“ mit `−`/`+` und „N Zeilen eintragen“ (REQ-003), die Zeilen mit „✓ “ (REQ-004), das
+> Lernen des Alias (AC-011) und die Mitschrift oben auf der Seite (REQ-009) gelten nicht mehr.
+> „Eintragen“ schreibt direkt ins Training, mit Rückgängig. Weiter gelten Erkennung, Zuordnung, KI
+> und Bilder.
+
 **Quelle:** Sport-Phase 4, Teil 1 (Konzept `docs/product/sport/README.md`, Abschnitt 6 „Mitschrift →
 Vorschlag (KI)“, Abschnitt 13 Weg 1 „Screenshots + KI“, Abschnitt 15 Wiederverwendung, KI Zeile 9
 und „Offline im Training“, Abschnitt 16 „übernommene Screenshots bleiben nur in kleiner Fassung“,

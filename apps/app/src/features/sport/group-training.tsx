@@ -1,318 +1,214 @@
+import { useCurrentMemberId, useExercises, useToday, useWorkouts } from '@housekeeping/api';
 import {
-  useCurrentMemberId,
-  useSportColors,
-  useWorkouts,
-  type WorkoutListItem,
-} from '@housekeeping/api';
-import {
-  activePartnerRests,
-  addExercise,
+  addExerciseFromLastTime,
+  bodyPartLabel,
   groupExerciseCards,
-  lastTimeOf,
-  removeExercise,
-  removeSet,
-  restLines,
-  restoreExercise,
-  timerState,
+  joinExercise,
+  ticksOnEntry,
   WORKOUT_EXERCISES_MAX,
   type GroupExerciseCard,
-  type GroupExerciseRow,
-  type PersonRest,
-  type Workout,
-  type WorkoutExercise,
 } from '@housekeeping/core';
-import {
-  Button,
-  Icon,
-  IconButton,
-  PersonBadge,
-  PersonDot,
-  Row,
-  Stack,
-  Surface,
-  Text,
-  toast,
-  useTheme,
-} from '@housekeeping/ui';
+import { Button, Icon, PersonBadge, Row, Stack, Surface, Text } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { useSettings } from '@/lib/settings';
-
 import { ExercisePicker } from './exercise-picker';
-import { SetEditor, type SetEditorRequest } from './set-editor';
-import { firstName, useMemberNames } from './sport-labels';
+import { useNoteSheet } from './note-sheet';
 import { changeOrTell } from './training-change';
-import { useSportTimer } from './timer-context';
-import { applySetEdit, ExerciseSets, Tag } from './workout-exercises';
-
-// Spec 0143, REQ-007 and REQ-008: the Trainingsmodus of several people. Every row writes into its
-// person's own training through the offline queue; their rests run beside mine on this device.
-
-/** „Enrico · Nadja“ with their colours, under the head of a training in a group. */
-export function GroupPeople(props: { workouts: readonly Workout[] }) {
-  const names = useMemberNames();
-  const colors = useSportColors();
-  return (
-    <Row gap={12} wrap>
-      {props.workouts.map((workout) => {
-        const id = workout.memberId;
-        if (id === null) return null;
-        const color = colors[id];
-        return (
-          <Row key={workout.id} gap={6}>
-            {color ? <PersonDot color={color} /> : null}
-            <Text variant="small" color="muted" testID={`training-person-${id}`}>
-              {firstName(names[id] ?? '')}
-            </Text>
-          </Row>
-        );
-      })}
-    </Row>
-  );
-}
+import type { GroupPerson, TrainingGroup } from './training-group';
+import {
+  ExerciseBody,
+  ExerciseName,
+  ExerciseTools,
+  Tag,
+  WorkoutExercises,
+} from './workout-exercises';
 
 /**
- * The exercises of all running trainings of the group: one card per exercise with a row per
- * person, „nur Nadja“ where one alone has it (AC-023). A tap ticks the set off in that person's
- * training (AC-024); „Übung hinzufügen“ adds it to all, the bin removes it from all (Rückgängig).
+ * The exercises of a training of several people (spec 0151, REQ-002, REQ-003). „Alle“: one card per
+ * exercise with a table per person of the group (colour dot, name, „+2,5 kg“, ⋯ for that person),
+ * each writing into that person's own training through the offline queue; who does not have it
+ * yet has „Mitmachen“. „Übung hinzufügen“ adds to my training (Entscheidung 5). One person chosen:
+ * her training as a training of its own.
  */
-export function GroupExercises(props: {
-  workouts: readonly WorkoutListItem[];
-  onTicked: (workout: Workout, exercise: WorkoutExercise) => void;
-}) {
-  const me = useCurrentMemberId();
-  const names = useMemberNames();
-  const cards = useMemo(() => groupExerciseCards(props.workouts), [props.workouts]);
+export function GroupExercises(props: { group: TrainingGroup; large?: boolean }) {
+  const { group } = props;
+  const today = useToday();
+  const workouts = useWorkouts();
+  const catalog = useExercises();
+  const myId = useCurrentMemberId();
+  const cards = useMemo(() => groupExerciseCards(group.workouts ?? []), [group.workouts]);
   const [picking, setPicking] = useState(false);
-  const [editing, setEditing] = useState<{
-    request: SetEditorRequest;
-    workoutId: string;
-    opening: number;
-  }>();
-  const [editorVisible, setEditorVisible] = useState(false);
+  const notes = useNoteSheet('note-sheet');
+  const large = props.large === true;
 
-  const remove = (card: GroupExerciseCard) => {
-    const restores = card.rows.flatMap((row) => {
-      const removed = removeExercise(row.workout, row.exercise.id).removed;
-      return removed ? [{ workoutId: row.workout.id, removed }] : [];
-    });
-    for (const row of card.rows) {
-      changeOrTell(row.workout.id, (current) => removeExercise(current, row.exercise.id).workout);
-    }
-    toast.show({
-      message: `„${card.name}“ entfernt`,
-      actionLabel: 'Rückgängig',
-      onAction: () => {
-        for (const { workoutId, removed } of restores) {
-          changeOrTell(workoutId, (current) => restoreExercise(current, removed));
-        }
-      },
-    });
+  if (group.shown) {
+    const { workout } = group.shown;
+    return (
+      <WorkoutExercises
+        workout={workout}
+        ticks={ticksOnEntry(workout, today)}
+        readOnly={false}
+        large={large}
+        onChange={(change) => changeOrTell(workout.id, change)}
+      />
+    );
+  }
+
+  const target = group.target;
+  const me = group.people.find((person) => person.workout.id === target.id);
+  const full = target.exercises.length >= WORKOUT_EXERCISES_MAX;
+  const bodyPartOf = (card: GroupExerciseCard) => {
+    const exerciseId = card.rows[0]?.exercise.exerciseId;
+    const first = catalog.find((item) => item.id === exerciseId)?.bodyParts[0];
+    return first ? bodyPartLabel(first) : undefined;
+  };
+  // AC-012 to AC-014: her exercise into my training with my values of last time.
+  const join = (person: GroupPerson, card: GroupExerciseCard) => {
+    const exercise = card.rows[0]?.exercise;
+    if (!exercise) return;
+    changeOrTell(person.workout.id, (current) =>
+      joinExercise(current, exercise, workouts, () => crypto.randomUUID()),
+    );
   };
 
-  const full = props.workouts.every((workout) => workout.exercises.length >= WORKOUT_EXERCISES_MAX);
   return (
     <Stack gap={12}>
       {cards.map((card) => {
-        const only = card.only ? firstName(names[card.only] ?? '') : undefined;
+        const bodyPart = bodyPartOf(card);
         return (
           <Surface key={card.key} testID={`group-exercise-${card.key}`}>
-            <Stack gap={12}>
+            <Stack gap={large ? 14 : 12}>
               <Row gap={8}>
-                <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
-                  {card.name}
-                </Text>
-                {only ? <Tag label={`nur ${only}`} testID={`group-only-${card.key}`} /> : null}
-                <IconButton
-                  icon="trash"
-                  label={`${card.name} entfernen`}
-                  hint={card.rows.length > 1 ? 'Übung bei allen entfernen' : 'Übung entfernen'}
-                  variant="plain"
-                  size={36}
-                  color="muted"
-                  onPress={() => remove(card)}
-                  testID={`group-remove-${card.key}`}
+                <ExerciseName
+                  name={card.name}
+                  exerciseId={card.rows[0]?.exercise.exerciseId}
+                  large={large}
                 />
+                {bodyPart ? <Tag label={bodyPart} /> : null}
               </Row>
-              {card.rows.map((row) => (
-                <GroupRow
-                  key={row.workout.id}
-                  row={row}
-                  onTicked={props.onTicked}
-                  onEdit={(request) => {
-                    setEditing((before) => ({
-                      request,
-                      workoutId: row.workout.id,
-                      opening: (before?.opening ?? 0) + 1,
-                    }));
-                    setEditorVisible(true);
-                  }}
-                />
-              ))}
+              {group.people.map((person) => {
+                const row = card.rows.find((item) => item.workout.id === person.workout.id);
+                const ticks = ticksOnEntry(person.workout, today);
+                if (!row) {
+                  return (
+                    <View
+                      key={person.workout.id}
+                      testID={`group-join-row-${person.workout.id}-${card.key}`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                    >
+                      <PersonName person={person} muted />
+                      <View style={{ flex: 1 }} />
+                      <Button
+                        label="Mitmachen"
+                        icon="plus"
+                        variant="secondary"
+                        size="sm"
+                        // Spec 0154, AC-015 (R-30): an action, not a statement.
+                        accessibilityLabel={
+                          person.memberId === myId
+                            ? `Bei ${card.name} mitmachen`
+                            : `${person.name} bei ${card.name} mitmachen lassen`
+                        }
+                        disabled={person.workout.exercises.length >= WORKOUT_EXERCISES_MAX}
+                        onPress={() => join(person, card)}
+                        testID={`group-join-${person.workout.id}-${card.key}`}
+                      />
+                    </View>
+                  );
+                }
+                const change = (next: Parameters<typeof changeOrTell>[1]) =>
+                  changeOrTell(row.workout.id, next);
+                return (
+                  <View
+                    key={person.workout.id}
+                    testID={`group-row-${row.workout.id}-${row.exercise.id}`}
+                    style={{ gap: 6 }}
+                  >
+                    <Row gap={8}>
+                      <PersonName person={person} />
+                      <View style={{ flex: 1 }} />
+                      <ExerciseTools
+                        workout={row.workout}
+                        exercise={row.exercise}
+                        ticks={ticks}
+                        large={large}
+                        person={person.name}
+                        onChange={change}
+                        onNote={notes.open}
+                      />
+                    </Row>
+                    <ExerciseBody
+                      workout={row.workout}
+                      exercise={row.exercise}
+                      ticks={ticks}
+                      readOnly={false}
+                      large={large}
+                      person={person.name}
+                      onChange={change}
+                      onNote={notes.open}
+                    />
+                  </View>
+                );
+              })}
             </Stack>
           </Surface>
         );
       })}
+      {cards.length === 0 ? (
+        <Text color="muted" testID="training-no-exercise">
+          Noch keine Übung. Jeder fügt seine eigenen hinzu, die anderen machen mit.
+        </Text>
+      ) : null}
       <Button
         label="Übung hinzufügen"
         icon="plus"
         variant="secondary"
         full
         disabled={full}
-        hint={
-          full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : 'Für alle, die gerade trainieren'
-        }
+        hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : `Für ${me?.name ?? 'dich'}`}
         onPress={() => setPicking(true)}
         testID="training-add-exercise"
       />
       <ExercisePicker
         visible={picking}
-        memberId={me}
+        memberId={target.memberId}
+        taken={target.exercises}
         onClose={() => setPicking(false)}
-        onPick={(choice) => {
+        onPick={(choices) => {
           setPicking(false);
-          for (const workout of props.workouts) {
-            if (workout.exercises.length >= WORKOUT_EXERCISES_MAX) continue;
-            changeOrTell(workout.id, (current) =>
-              addExercise(current, choice, crypto.randomUUID()),
-            );
-          }
+          // Spec 0154, AC-003: each with the sets of my last time.
+          changeOrTell(target.id, (current) =>
+            choices.reduce(
+              (next, choice) =>
+                addExerciseFromLastTime(next, choice, workouts, () => crypto.randomUUID()),
+              current,
+            ),
+          );
         }}
       />
-      {editing ? (
-        <SetEditor
-          key={editing.opening}
-          visible={editorVisible}
-          request={editing.request}
-          onClose={() => setEditorVisible(false)}
-          onSave={(values, done) => {
-            setEditorVisible(false);
-            changeOrTell(editing.workoutId, (current) =>
-              applySetEdit(current, editing.request, values, done),
-            );
-          }}
-          onDelete={() => {
-            setEditorVisible(false);
-            const { exerciseId, setId } = editing.request;
-            if (!setId) return;
-            changeOrTell(editing.workoutId, (current) => removeSet(current, exerciseId, setId));
-          }}
-        />
-      ) : null}
+      {notes.sheet}
     </Stack>
   );
 }
 
-/** One person's sets of an exercise: their colour, their tiles and `+`, with their weights. */
-function GroupRow(props: {
-  row: GroupExerciseRow;
-  onTicked: (workout: Workout, exercise: WorkoutExercise) => void;
-  onEdit: (request: SetEditorRequest) => void;
-}) {
-  const { workout, exercise } = props.row;
-  const workouts = useWorkouts();
-  const names = useMemberNames();
-  const colors = useSportColors();
-  const lastTime = useMemo(
-    () => lastTimeOf(workouts, workout, exercise),
-    [workouts, workout, exercise],
-  );
-  const id = workout.memberId ?? '';
-  const name = firstName(names[id] ?? '');
-  const color = colors[id];
+/** The colour dot and first name of a person in the group. */
+function PersonName(props: { person: GroupPerson; muted?: boolean }) {
+  const { person } = props;
   return (
-    <View
-      testID={`group-row-${workout.id}-${exercise.id}`}
-      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}
-    >
-      <View style={{ minHeight: 56, justifyContent: 'center' }}>
-        {color ? (
-          <PersonBadge color={color} name={name} testID={`group-badge-${workout.id}`} />
-        ) : (
-          <Icon name="user" size={20} color="muted" />
-        )}
-      </View>
-      <ExerciseSets
-        workout={workout}
-        exercise={exercise}
-        mode="live"
-        readOnly={false}
-        lastTime={lastTime}
-        person={name}
-        onChange={(change) => changeOrTell(workout.id, change)}
-        onTicked={(ticked) => props.onTicked(workout, ticked)}
-        onEdit={props.onEdit}
-      />
-    </View>
-  );
-}
-
-/**
- * REQ-008: the rests of the group's people on this device, the shorter first: mine is the timer of
- * spec 0131 (a tap opens it), the others' stand beside it (AC-027, AC-028).
- */
-export function useGroupRests(
-  workouts: readonly Workout[],
-  now: number,
-): { memberId: string; text: string; timer: boolean }[] {
-  const timer = useSportTimer();
-  const { timerRests } = useSettings();
-  const names = useMemberNames();
-  const people = workouts.flatMap((workout) =>
-    workout.memberId === null
-      ? []
-      : [{ memberId: workout.memberId, name: firstName(names[workout.memberId] ?? '') }],
-  );
-  const nameOf = (memberId: string) =>
-    people.find((person) => person.memberId === memberId)?.name ?? '';
-  const rests: PersonRest[] = [];
-  const run = timer.run;
-  let timerMember: string | undefined;
-  if (run?.mode === 'rest') {
-    const state = timerState(run, now);
-    const owner = workouts.find((workout) => workout.id === run.source?.workoutId)?.memberId;
-    if (!state.finished && owner) {
-      timerMember = owner;
-      rests.push({ memberId: owner, name: nameOf(owner), remainingMs: state.remainingMs });
-    }
-  }
-  for (const rest of activePartnerRests(timerRests, now)) {
-    if (rest.memberId === timerMember) continue;
-    if (!people.some((person) => person.memberId === rest.memberId)) continue;
-    rests.push({
-      memberId: rest.memberId,
-      name: nameOf(rest.memberId),
-      remainingMs: rest.endsAt - now,
-    });
-  }
-  return restLines(rests, people).map((line) => ({
-    ...line,
-    timer: line.memberId === timerMember,
-  }));
-}
-
-/** Another person's rest, beside my timer: no button, it only says who rests how long. */
-export function PartnerRestChip(props: { text: string; testID: string }) {
-  const theme = useTheme();
-  return (
-    <View
-      testID={props.testID}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 44,
-        paddingHorizontal: 14,
-        borderRadius: theme.shape.radius.chip,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-      }}
-    >
-      <Icon name="timer" size={16} color="muted" />
-      <Text variant="smallStrong" style={{ fontVariant: ['tabular-nums'] }}>
-        {props.text}
+    <Row gap={8}>
+      {person.color ? (
+        <PersonBadge
+          color={person.color}
+          name={person.name}
+          testID={`group-badge-${person.workout.id}`}
+        />
+      ) : (
+        <Icon name="user" size={20} color="muted" />
+      )}
+      <Text variant="smallStrong" color={props.muted ? 'muted' : undefined}>
+        {person.name}
       </Text>
-    </View>
+    </Row>
   );
 }

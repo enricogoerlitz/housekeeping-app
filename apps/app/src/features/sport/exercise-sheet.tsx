@@ -33,7 +33,7 @@ import type { CatalogEditing } from './catalog-screen';
 const NO_DEVICE = 'ohne';
 
 /**
- * „Neue Übung“ and „Übung bearbeiten“ (spec 0130, REQ-003): Name, Erfassungsart, Körperteile,
+ * „Übung anlegen“ and „Übung bearbeiten“ (spec 0130, REQ-003): Name, Erfassungsart, Körperteile,
  * Gerät and „Andere Namen“; „Übung löschen“ asks first. Trainings keep the exercise's name as a
  * copy, so deleting never changes one (REQ-005). Offline everything is shown, nothing is saved.
  * Spec 0140, REQ-007: „Fortschreibung“ (Steigern or Halten) and „Steigern um“ for everyone in the
@@ -116,9 +116,17 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
     <Sheet
       visible
       size="m"
-      title={isNew ? 'Neue Übung' : 'Übung bearbeiten'}
+      // Spec 0156, REQ-008 (R-27): „X anlegen“ with „Anlegen“ for something new (DESIGN.md, „Wörter“).
+      title={isNew ? 'Übung anlegen' : 'Übung bearbeiten'}
       onClose={() => discardFirst(dirty, props.onClose, 'exercise-discard')}
-      actions={{ primary: { label: 'Speichern', onPress: save, disabled: !canSave } }}
+      actions={{
+        primary: {
+          label: isNew ? 'Anlegen' : 'Speichern',
+          onPress: save,
+          disabled: !canSave,
+          testID: 'exercise-save',
+        },
+      }}
       testID="exercise-sheet"
     >
       <Stack gap={18}>

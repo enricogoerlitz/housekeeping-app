@@ -1,10 +1,31 @@
 import { timerBarLabel, timerState } from '@housekeeping/core';
-import { Icon, keyboardFocusRing, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
-import { usePathname, useRouter } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import {
+  Icon,
+  keyboardFocusRing,
+  Text,
+  useBreakpoint,
+  useTheme,
+  useToastAvoid,
+} from '@housekeeping/ui';
+import { useIsFocused, usePathname, useRouter } from 'expo-router';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { Pressable, View, type HostInstance } from 'react-native';
 
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
-import { useRestInTrainingBar } from './training-bar';
+
+// Spec 0149, REQ-001: a page with the Mitschrift at its bottom shows the bar above it itself, so
+// the bar over the tab bar does not lie on the field.
+let hosts = 0;
+const hostListeners = new Set<() => void>();
+function setHosts(next: number) {
+  hosts = next;
+  for (const listener of hostListeners) listener();
+}
+function subscribeHosts(listener: () => void): () => void {
+  hostListeners.add(listener);
+  return () => hostListeners.delete(listener);
+}
+const hostsSnapshot = () => hosts;
 
 /**
  * The way back to a running timer (spec 0131, REQ-010): „Zirkel · Runde 3/8 · 0:23 ›“ over the tab
@@ -12,20 +33,49 @@ import { useRestInTrainingBar } from './training-bar';
  * timer itself.
  */
 export function TimerBar() {
+  const { isPhone } = useBreakpoint();
+  const takenOver = useSyncExternalStore(subscribeHosts, hostsSnapshot, hostsSnapshot) > 0;
+  return isPhone && takenOver ? null : <TimerPill />;
+}
+
+/** On phones the bar above the Mitschrift of the shown page instead of over the tab bar (spec 0149). */
+export function HostedTimerBar() {
+  const { isPhone } = useBreakpoint();
+  // Only while its page is shown: a page left open under another tab takes nothing over.
+  const focused = useIsFocused();
+  const hosting = isPhone && focused;
+  useEffect(() => {
+    if (!hosting) return;
+    setHosts(hosts + 1);
+    return () => setHosts(hosts - 1);
+  }, [hosting]);
+  return hosting ? <TimerPill hosted /> : null;
+}
+
+function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const timer = useSportTimer();
   const theme = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const { isPhone } = useBreakpoint();
+  // Spec 0154, AC-008 (R-34): a toast stands above the bar over the tab bar, not on it. Hosted
+  // above the Mitschrift, the bar is part of the room the toast keeps clear anyway.
+  const own = useRef<HostInstance>(null);
+  useToastAvoid(own);
   const run = timer.run;
   const now = useTimerNow(run !== undefined);
-  // Spec 0132: the rest of the running training shows in the training's bar.
-  const restInTraining = useRestInTrainingBar();
-  if (!run || pathname === TIMER_PATH || restInTraining) return null;
+  if (!run || pathname === TIMER_PATH) return null;
   const label = timerBarLabel(run, now);
   const finished = timerState(run, now).finished;
   return (
-    <View style={isPhone ? { paddingHorizontal: theme.shape.gutter, paddingBottom: 8 } : undefined}>
+    <View
+      ref={hosted ? undefined : own}
+      style={
+        isPhone
+          ? { paddingHorizontal: hosted ? 0 : theme.shape.gutter, paddingBottom: 8 }
+          : undefined
+      }
+    >
       <Pressable
         testID="sport-timer-bar"
         accessibilityRole="button"

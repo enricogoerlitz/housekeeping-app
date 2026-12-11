@@ -1,16 +1,27 @@
-import { useSportColors, useSportTypes, useToday, type WorkoutListItem } from '@housekeeping/api';
+import {
+  useCurrentMemberId,
+  useSportColors,
+  useSportTypes,
+  useToday,
+  useWorkouts,
+  type WorkoutListItem,
+} from '@housekeeping/api';
 import {
   routeSummaryText,
   sportTypeOf,
+  togetherPeopleLabel,
+  togetherRows,
   trackSummary,
   workoutExerciseNames,
   workoutPerson,
   workoutSubtitle,
   workoutTitle,
+  type Id,
+  type TogetherRow,
 } from '@housekeeping/core';
 import { Icon, ListRow, PersonDot, Row, Stack, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
 import { workoutHref } from './training-start';
@@ -29,15 +40,29 @@ export function WorkoutRow(props: {
   onPress?: () => void;
   /** Spec 0140: „Starten“ beside a planned training, outside the row's press area. */
   controls?: ReactNode;
+  /** Spec 0150: „Nicht gemacht: Oberkörper (Di)“ in place of the name. */
+  title?: string;
+  /**
+   * Spec 0155, REQ-004: the training's group as one row („Enrico + Nadja“, „mit Enrico“), a dot
+   * per person shown; `workout` is its lead.
+   */
+  together?: TogetherRow<WorkoutListItem>;
 }) {
-  const { workout } = props;
+  const { workout, together } = props;
   const today = useToday();
   const router = useRouter();
   const sportTypes = useSportTypes();
   const colors = useSportColors();
-  const color = workout.memberId === null ? undefined : colors[workout.memberId];
+  const dots = (together?.members ?? [workout]).flatMap((member) => {
+    const color = member.memberId === null ? undefined : colors[member.memberId];
+    return color ? [{ id: member.id, color }] : [];
+  });
   const sport = sportTypeOf(workout.sportKey, sportTypes);
-  const subtitle = workoutSubtitle(workout, workoutPerson(workout, props.names), today);
+  const grouped = together && (together.members.length > 1 || together.hidden.length > 0);
+  const person = grouped
+    ? togetherPeopleLabel(together, props.names)
+    : workoutPerson(workout, props.names);
+  const subtitle = workoutSubtitle(workout, person, today);
   const exercises = workoutExerciseNames(workout);
   // Spec 0139, REQ-010: „5,2 km · 5:29 /km“ under the line of a training with a Strecke.
   const track = trackSummary(workout);
@@ -45,11 +70,13 @@ export function WorkoutRow(props: {
   const routes = routeSummaryText(workout);
   return (
     <ListRow
-      title={workoutTitle(workout, sportTypes)}
+      title={props.title ?? workoutTitle(workout, sportTypes)}
       subtitle={
         <Stack gap={2} style={{ marginTop: 1 }}>
           <Row gap={6} align="center">
-            {color ? <PersonDot color={color} testID={`workout-dot-${workout.id}`} /> : null}
+            {dots.map((dot) => (
+              <PersonDot key={dot.id} color={dot.color} testID={`workout-dot-${dot.id}`} />
+            ))}
             <Text variant="small" color="muted" style={{ flexShrink: 1 }}>
               {subtitle}
             </Text>
@@ -103,4 +130,17 @@ export function WorkoutRow(props: {
       testID={`workout-${workout.id}`}
     />
   );
+}
+
+/**
+ * Spec 0155, REQ-004: the trainings shown as rows, one per training group, mine leading; the
+ * partners a person filter hides stay known through all of the household's trainings.
+ */
+export function useTogetherRows(
+  shown: readonly WorkoutListItem[],
+  shownIds: readonly Id[],
+): TogetherRow<WorkoutListItem>[] {
+  const all = useWorkouts();
+  const me = useCurrentMemberId();
+  return useMemo(() => togetherRows(shown, all, me, shownIds), [shown, all, me, shownIds]);
 }

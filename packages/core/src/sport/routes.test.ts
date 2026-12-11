@@ -54,7 +54,6 @@ function training(values: Partial<Workout> = {}): Workout {
     name: null,
     date: TODAY,
     status: 'done',
-    startedAt: null,
     durationS: 5400,
     note: null,
     capture: null,
@@ -209,8 +208,7 @@ describe('Grad, Farbe, Name (REQ-002)', () => {
 });
 
 describe('Routen im Trainingsmodus (REQ-003)', () => {
-  const running = () =>
-    training({ status: 'running', startedAt: `${TODAY}T08:00:00.000Z`, durationS: null });
+  const running = () => training({ status: 'planned', durationS: null });
 
   it('AC-009: a chip adds an open route with 0 attempts', () => {
     const changed = addRoute(running(), { grade: '6A' }, uuid(50));
@@ -373,12 +371,6 @@ describe('Bestwerte der Routen (REQ-006)', () => {
     expect(newRouteBests([...before, same], same)).toEqual([]);
   });
 
-  it('REQ-004: a running training shows its Bestwert at „Fertig“ already', () => {
-    const before = [earlier([top('6A'), top('6B')])];
-    const running = training({ status: 'running', routes: [top('6B+')] });
-    expect(newRouteBests([...before, running], running).map((best) => best.value)).toEqual(['6B+']);
-  });
-
   it('AC-019: the first training with tops sets no Bestwert', () => {
     const today = training({ routes: [top('6B+'), flash('6A')] });
     expect(newRouteBests([today], today)).toEqual([]);
@@ -400,14 +392,13 @@ describe('Bestwerte der Routen (REQ-006)', () => {
     const today = training({ routes: [top('6B')] });
     const bests = newRouteBests([nadja, climbing, later, before, today], today);
     expect(bests.map((best) => best.value)).toEqual(['6B']);
-    const running = {
+    const planned = {
       ...today,
-      status: 'running' as const,
+      status: 'planned' as const,
       durationS: null,
-      startedAt: `${TODAY}T07:00:00.000Z`,
     };
-    // A running training is never one of the earlier ones.
-    const other = { ...running, id: id(), date: '2026-12-02', routes: [top('8A')] };
+    // A planned training is never one of the earlier ones.
+    const other = { ...planned, id: id(), date: '2026-12-02', routes: [top('8A')] };
     expect(newRouteBests([other, before, today], today).map((best) => best.value)).toEqual(['6B']);
   });
 

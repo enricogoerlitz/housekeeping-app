@@ -118,11 +118,18 @@ const KW = `KW ${isoWeekNumber(TODAY)}`;
 
 /**
  * Finished trainings of others' walk-throughs on a shared database (none on a fresh one): their
- * count and minutes for a person from `from` to `to`, so the numbers below stay exact.
+ * count and minutes for a person from `from` to `to`, so the numbers below stay exact. Without a
+ * Dauer a training counts its first to last tick, 1 min to 4 h (spec 0155, REQ-009).
  */
 function others(member: string, from: string, to: string): { trainings: number; minutes: number } {
   const [count = '0', seconds = '0'] = sql(
-    `select count(*), coalesce(sum(duration_s), 0) from public.workouts
+    `select count(*), coalesce(sum(coalesce(w.duration_s, (
+       select case when spread between 60 and 14400 then spread else 0 end from (
+         select round(extract(epoch from max((st ->> 'doneAt')::timestamptz)
+           - min((st ->> 'doneAt')::timestamptz))) as spread
+         from jsonb_array_elements(w.exercises) ex, jsonb_array_elements(ex -> 'sets') st
+         where st ->> 'doneAt' is not null) ticks))), 0)
+     from public.workouts w
      where household_id = '${HOUSEHOLD}' and member_id = '${member}' and status = 'done'
        and date between '${from}' and '${to}' and coalesce(name, '') not like '${PREFIX}%';`,
   ).split('|');
@@ -189,27 +196,35 @@ test('AC-001, AC-006, AC-010, AC-014, AC-018 to AC-020: the duel on „Heute“'
     // AC-020: one column, no bars.
     await expect(tid(page, 'sport-today-weeks')).toHaveCount(0);
     const duelBox = await duel.boundingBox();
-    const timerBox = await tid(page, 'sport-timer-section').boundingBox();
-    expect(timerBox!.y).toBeGreaterThan(duelBox!.y);
-  } else {
-    // AC-018: duel and Bestwerte in one row, the training time beside „Zuletzt“.
-    const duelBox = await duel.boundingBox();
-    const bestsBox = await bests.boundingBox();
-    expect(Math.abs(duelBox!.y - bestsBox!.y)).toBeLessThan(4);
-    const weeksBox = await tid(page, 'sport-today-weeks').boundingBox();
+    // Spec 0150, REQ-010: the timer section is gone; „Training starten“ stands above the duel and
+    // „Zuletzt“ below it.
+    await expect(tid(page, 'sport-timer-section')).toHaveCount(0);
+    const quickBox = await tid(page, 'sport-quick').boundingBox();
+    expect(quickBox!.y).toBeLessThan(duelBox!.y);
     const recentBox = await tid(page, 'sport-recent').boundingBox();
-    expect(recentBox!.x).toBeGreaterThan(weeksBox!.x + weeksBox!.width - 4);
+    expect(recentBox!.y).toBeGreaterThan(duelBox!.y);
+  } else {
+    // AC-018: the duel with the training time beside it in one row.
+    // Spec 0150, REQ-010: Bestwerte and „Zuletzt“ now stand below the row, no longer beside it.
+    const duelBox = await duel.boundingBox();
+    const weeksBox = await tid(page, 'sport-today-weeks').boundingBox();
+    expect(Math.abs(duelBox!.y - weeksBox!.y)).toBeLessThan(4);
+    expect(weeksBox!.x).toBeGreaterThan(duelBox!.x + duelBox!.width - 4);
+    const bestsBox = await bests.boundingBox();
+    expect(bestsBox!.y).toBeGreaterThan(duelBox!.y + duelBox!.height - 4);
+    await expect(tid(page, 'sport-timer-section')).toHaveCount(0);
     // AC-019
     const e8 = others(ENRICO, at(-49), TODAY);
     const n8 = others(NADJA, at(-49), TODAY);
-    await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
-      'aria-label',
-      `Minuten je Woche: Enrico (Test) ${minutesText(Math.round(318 + e8.minutes))}, Nadja (Test) ${minutesText(Math.round(110 + n8.minutes))} in 8 Wochen`,
-    );
-    await tid(page, 'sport-today-weeks-measure-trainings').click();
+    // Spec 0155, REQ-009: „Trainings“ first, „Minuten“ on a tap.
     await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
       'aria-label',
       `Trainings je Woche: Enrico (Test) ${6 + e8.trainings} Trainings, Nadja (Test) ${3 + n8.trainings} Trainings in 8 Wochen`,
+    );
+    await tid(page, 'sport-today-weeks-measure-minutes').click();
+    await expect(tid(page, 'sport-today-weeks-bars')).toHaveAttribute(
+      'aria-label',
+      `Minuten je Woche: Enrico (Test) ${minutesText(Math.round(318 + e8.minutes))}, Nadja (Test) ${minutesText(Math.round(110 + n8.minutes))} in 8 Wochen`,
     );
   }
 });
@@ -238,7 +253,8 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
     await tid(page, 'tab-fortschritt').click();
     await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
   } else {
-    await tid(page, 'sport-nav-fortschritt').click();
+    // Spec 0152, AC-001: one of the five entries of the sidebar.
+    await tid(page, 'nav-fortschritt').click();
   }
   await expect(tid(page, 'sport-progress')).toBeVisible();
   await choosePeople(page, 'all');
@@ -255,7 +271,9 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
     'Gewicht: Enrico (Test) von 70 kg auf 80 kg; Nadja (Test) von 45 kg auf 47,5 kg',
   );
   await expect(tid(page, 'progress-table')).toContainText('Person');
-  await expect(tid(page, 'progress-table')).toContainText('8·8');
+  // Spec 0152, AC-029: „8 · 8“ under „Wdh. je Satz“.
+  await expect(tid(page, 'progress-table')).toContainText('Wdh. je Satz');
+  await expect(tid(page, 'progress-table')).toContainText('8 · 8');
 
   // AC-026
   await tid(page, 'progress-metric-oneRm').click();
@@ -285,5 +303,7 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
   // AC-034
   await expect(tid(page, `progress-body-${ENRICO}`)).toContainText('Enrico (Test) 80 kg');
   await tid(page, 'progress-body-open').click();
+  // Spec 0152, REQ-002: „Körper“ is a tab of „Fortschritt“.
   await expect(tid(page, 'sport-body')).toBeVisible();
+  await expect(page).toHaveURL(/\/sport\/fortschritt\?reiter=koerper$/);
 });

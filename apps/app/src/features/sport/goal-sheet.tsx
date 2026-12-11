@@ -77,7 +77,7 @@ const AMOUNT_METRICS: { value: GoalMetric; label: string }[] = [
 ];
 /** AC-004: what counts as km; spec 0139 adds the Strecke of a training (`trainingDistanceM`). */
 const KM_HINT =
-  'Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und abgehakte Sätze an Laufband oder Rudergerät.';
+  'Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und gemachte Sätze an Laufband oder Rudergerät.';
 const TARGET_LABEL: Record<PerformanceMetric, string> = {
   weight: 'Zielgewicht in kg',
   reps: 'Wiederholungen',

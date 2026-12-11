@@ -11,7 +11,6 @@ import {
   announce,
   BigDigits,
   Button,
-  EmptyState,
   IconButton,
   Row,
   SPORT_THEME_ID,
@@ -23,7 +22,7 @@ import {
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, {
@@ -37,6 +36,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CircuitSetup } from './circuit-sheet';
 import { useSportTimer, useTimerCue, useTimerNow } from './timer-context';
 
 /**
@@ -155,14 +155,10 @@ function TimerView() {
         )}
       </Row>
       {!run || !texts ? (
-        <EmptyState
-          icon="timer"
-          title="Kein Timer läuft"
-          text="Starte eine Pause oder einen Zirkel auf „Heute“."
-          testID="sport-timer-none"
-        >
-          <Button label="Zu Heute" variant="secondary" onPress={() => router.replace('/sport')} />
-        </EmptyState>
+        // Spec 0152, REQ-011 (AC-028): without a running timer the circuit setup, no dead end.
+        <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>
+          <CircuitSetup />
+        </View>
       ) : (
         // The controls stay at thumb's width on wide screens too; the digits fill the room.
         <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>
@@ -354,22 +350,33 @@ function TimerBody(props: {
 
 /**
  * The browser's bars (iPhone status bar, `theme-color`) in the timer's dark while it is shown; the
- * root paints them in the theme again on leaving.
+ * previous colours come back on leaving. Only while the page is focused: the Sport tabs keep a page
+ * mounted after leaving it (spec 0154, R-15). Safari 26 tints its bars from the page background,
+ * which `expo-system-ui` paints on `body`, so `body` turns dark as well.
  */
 export function useDarkBrowserChrome(color: string): void {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
-    const before = metas.map((meta) => meta.getAttribute('content'));
-    const root = document.documentElement.style;
-    const previous = { background: root.backgroundColor, scheme: root.colorScheme };
-    for (const meta of metas) meta.setAttribute('content', color);
-    root.backgroundColor = color;
-    root.colorScheme = 'dark';
-    return () => {
-      metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
-      root.backgroundColor = previous.background;
-      root.colorScheme = previous.scheme;
-    };
-  }, [color]);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+      const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
+      const before = metas.map((meta) => meta.getAttribute('content'));
+      const root = document.documentElement.style;
+      const body = document.body.style;
+      const previous = {
+        background: root.backgroundColor,
+        scheme: root.colorScheme,
+        body: body.backgroundColor,
+      };
+      for (const meta of metas) meta.setAttribute('content', color);
+      root.backgroundColor = color;
+      root.colorScheme = 'dark';
+      body.backgroundColor = color;
+      return () => {
+        metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
+        root.backgroundColor = previous.background;
+        root.colorScheme = previous.scheme;
+        body.backgroundColor = previous.body;
+      };
+    }, [color]),
+  );
 }
