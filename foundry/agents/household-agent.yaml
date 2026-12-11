@@ -1984,7 +1984,8 @@ definition:
             type: string
             description:
               das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und
-              Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens 300 Zeichen
+              Beilagen“; bei Fotos oder Links der Name des Rezepts, wenn du ihn kennst, sonst leer;
+              höchstens 300 Zeichen
           components:
             type: array
             items: &a2
