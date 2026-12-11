@@ -1,27 +1,42 @@
-import { changeTraining } from '@housekeeping/api';
+import { changeTraining, useWorkouts } from '@housekeeping/api';
 import {
   adjustRest,
   backStation,
   endTimer,
+  finishedSetCountdown,
   pauseTimer,
   rememberTemplate,
   removeTemplate,
+  restFor,
+  setCountdownEndAt,
   setExerciseRest,
   resumeTimer,
   skipPhase,
   startCircuit,
   startRestTimer,
+  startSetCountdown,
+  tickTimedSet,
   timerCues,
   timerState,
   type CircuitConfig,
   type RestSource,
+  type SetSource,
   type TimerCue,
   type TimerRun,
   type TimerTemplate,
+  type Workout,
 } from '@housekeeping/core';
 import { useWakeLock } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Platform } from 'react-native';
 
 import { useSettings } from '@/lib/settings';
@@ -56,6 +71,11 @@ interface TimerContextValue {
    * REQ-008) with its exercise and without leaving the Trainingsmodus (`open: false`).
    */
   startRest: (seconds: number, options?: { open?: boolean; source?: RestSource }) => void;
+  /**
+   * Spec 0144, REQ-011: the Satz-Countdown of a set „Zeit“, without leaving the Trainingsmodus; when
+   * it runs out, the set is ticked off and the exercise's rest starts.
+   */
+  startSetCountdown: (set: SetSource, durationS: number, name: string) => void;
   /** From a tap: starts a Zirkel-Timer, remembers it as template, opens the full screen. */
   startCircuit: (config: CircuitConfig, name: string) => void;
   /** „Nochmal“: the same timer from the start. */
@@ -164,6 +184,12 @@ export function TimerProvider(props: { children: ReactNode }) {
           update({ timerRun: started });
         } else open(started);
       },
+      startSetCountdown: (set, durationS, name) => {
+        unlockTimerSound(timerSoundWhenMuted);
+        update({
+          timerRun: startSetCountdown(durationS, Date.now(), crypto.randomUUID(), set, name),
+        });
+      },
       startCircuit: (config, name) => {
         startOne(config, name);
         router.push(TIMER_PATH);
@@ -213,6 +239,9 @@ export function TimerProvider(props: { children: ReactNode }) {
       {props.children}
       {/* A changed run is looked at afresh: its own ticker from where it stands now. */}
       <TimerTicker key={run ? `${runVersion(run)}:${woken}` : 'none'} run={run} />
+      {run?.mode === 'circuit' && run.set ? (
+        <SetCountdownEnd key={runVersion(run)} run={run} />
+      ) : null}
     </TimerContext.Provider>
   );
 }
@@ -244,6 +273,57 @@ function TimerTicker(props: { run?: TimerRun }) {
     return () => clearInterval(timer);
   }, [run]);
   useWakeLock(run !== undefined && !finished);
+  return null;
+}
+
+/**
+ * Spec 0144, AC-033, AC-036: when a Satz-Countdown runs out by itself (also while away from the
+ * Trainingsmodus or before a reload), the set is ticked off once and the run becomes the exercise's
+ * rest from the countdown's end; „Beenden“ ticks nothing. A training that cannot change (a former
+ * member's, or gone) only ends the countdown.
+ */
+function SetCountdownEnd(props: { run: TimerRun }) {
+  const { run } = props;
+  const { update } = useSettings();
+  const workouts = useWorkouts();
+  // The newest list for the rest, without starting the wait anew on every sync.
+  const latest = useRef(workouts);
+  useEffect(() => {
+    latest.current = workouts;
+  }, [workouts]);
+  useEffect(() => {
+    if (run.mode !== 'circuit' || !run.set || run.endedAt !== undefined) return;
+    if (run.pausedAt !== undefined) return;
+    const complete = () => {
+      const set = finishedSetCountdown(run, Date.now());
+      if (!set) return;
+      const endAt = setCountdownEndAt(run);
+      let ticked: Workout | undefined;
+      try {
+        changeTraining(set.workoutId, (workout) => {
+          ticked = tickTimedSet(workout, set, new Date(endAt).toISOString());
+          return ticked;
+        });
+      } catch {
+        ticked = undefined;
+      }
+      const exercise = ticked?.exercises.find((candidate) => candidate.id === set.exerciseId);
+      if (!ticked || !exercise) {
+        update({ timerRun: undefined });
+        return;
+      }
+      const restS = restFor(latest.current, ticked, exercise);
+      update({
+        timerRun: startRestTimer(restS, endAt, crypto.randomUUID(), {
+          workoutId: set.workoutId,
+          exerciseId: set.exerciseId,
+        }),
+      });
+    };
+    const wait = Math.max(0, setCountdownEndAt(run) - Date.now());
+    const timer = setTimeout(complete, wait);
+    return () => clearTimeout(timer);
+  }, [run, update]);
   return null;
 }
 

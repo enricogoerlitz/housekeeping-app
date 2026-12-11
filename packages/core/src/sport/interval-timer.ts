@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import type { Workout } from '../workouts';
+import { setValuesOf, toggleSet, updateSet } from './training';
+
 // The timers of Sport (spec 0131): the Pausen-Timer (one rest) and the Zirkel-Timer (rounds of
 // stations, work and rest). A run stores only when it started, how it was moved and paused; every
 // state is computed from that and the clock, so it is right again after a reload, a page change
@@ -63,6 +66,10 @@ const moments = {
 export const RestSourceSchema = z.object({ workoutId: z.uuid(), exerciseId: z.uuid() });
 export type RestSource = z.infer<typeof RestSourceSchema>;
 
+/** The set a Satz-Countdown counts down (spec 0144, REQ-011). */
+export const SetSourceSchema = RestSourceSchema.extend({ setId: z.uuid() });
+export type SetSource = z.infer<typeof SetSourceSchema>;
+
 export const TimerRunSchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('rest'),
@@ -76,6 +83,8 @@ export const TimerRunSchema = z.discriminatedUnion('mode', [
     config: CircuitConfigSchema,
     /** The template's name, for the head of the full screen. */
     name: z.string().max(CIRCUIT_NAME_MAX).optional(),
+    /** A Satz-Countdown: the set it ticks off when it runs out (spec 0144, REQ-011). */
+    set: SetSourceSchema.optional(),
     ...moments,
   }),
 ]);
@@ -282,6 +291,104 @@ export function endTimer(run: TimerRun, now: number): TimerRun {
   return { ...run, endedAt: now };
 }
 
+// --- Satz-Countdown (spec 0144, REQ-011, Entscheidung 11) ----------------------------------------
+
+/** The Vorlauf of a Satz-Countdown: time to get into the plank. */
+export const SET_COUNTDOWN_LEAD_S = 5;
+
+/** AC-033: a Zirkel of one station: Vorlauf, then the set's time (5 s to 1 h). */
+export function startSetCountdown(
+  durationS: number,
+  now: number,
+  id: string,
+  set: SetSource,
+  name: string,
+): TimerRun {
+  const { workS } = CIRCUIT_LIMITS;
+  const title = name.trim().slice(0, CIRCUIT_NAME_MAX);
+  const config: CircuitConfig = {
+    rounds: 1,
+    stations: 1,
+    workS: Math.min(workS.max, Math.max(workS.min, Math.round(durationS))),
+    restS: 0,
+    roundRestS: 0,
+    countdownS: SET_COUNTDOWN_LEAD_S,
+    stationNames: title ? [title] : [],
+  };
+  return {
+    mode: 'circuit',
+    config,
+    ...(title ? { name: title } : {}),
+    set,
+    ...fresh(id, now),
+  };
+}
+
+/** What the set's tile shows while its countdown runs; undefined for any other run or set. */
+export function setCountdownView(
+  run: TimerRun | undefined,
+  setId: string,
+  now: number,
+): { phase: 'countdown' | 'work'; remainingMs: number } | undefined {
+  if (!run || run.mode !== 'circuit' || run.set?.setId !== setId) return undefined;
+  const state = timerState(run, now);
+  if (state.finished || !state.phase) return undefined;
+  return {
+    phase: state.phase.kind === 'countdown' ? 'countdown' : 'work',
+    remainingMs: state.remainingMs,
+  };
+}
+
+/** AC-033: „Gleich: Plank 0:05“ in the Vorlauf, then „Plank 0:42“. */
+export function setCountdownLabel(run: TimerRun, now: number): string | undefined {
+  if (run.mode !== 'circuit' || !run.set) return undefined;
+  const view = setCountdownView(run, run.set.setId, now);
+  if (!view) return undefined;
+  const name = run.name ?? 'Satz';
+  const clock = timerClock(view.remainingMs);
+  return view.phase === 'countdown' ? `Gleich: ${name} ${clock}` : `${name} ${clock}`;
+}
+
+/** AC-034: whole seconds of work so far („Stopp“), at least 1 once the work began. */
+export function heldSeconds(run: TimerRun, now: number): number {
+  if (run.mode !== 'circuit') return 0;
+  const lead = run.config.countdownS * 1000;
+  const work = Math.min(elapsedOf(run, now), lead + run.config.workS * 1000) - lead;
+  return work <= 0 ? 0 : Math.max(1, Math.floor(work / 1000));
+}
+
+/** AC-033, AC-035, AC-036: the set of a countdown that ran out by itself (not „Beenden“). */
+export function finishedSetCountdown(run: TimerRun, now: number): SetSource | undefined {
+  if (run.mode !== 'circuit' || !run.set || run.endedAt !== undefined) return undefined;
+  return timerState(run, now).finished ? run.set : undefined;
+}
+
+/**
+ * AC-034, AC-036: ticks the counted set off at `now` (with the held time after „Stopp“), only while
+ * it is open, so a second look or a set taken back meanwhile changes nothing.
+ */
+export function tickTimedSet(
+  workout: Workout,
+  set: SetSource,
+  now: string,
+  durationS?: number,
+): Workout {
+  const exercise = workout.exercises.find((candidate) => candidate.id === set.exerciseId);
+  const current = exercise?.sets.find((candidate) => candidate.id === set.setId);
+  if (!current || current.doneAt !== undefined) return workout;
+  const held =
+    durationS === undefined
+      ? workout
+      : updateSet(workout, set.exerciseId, set.setId, { ...setValuesOf(current), durationS });
+  return toggleSet(held, set.exerciseId, set.setId, now);
+}
+
+/** When the countdown runs out on the clock, paused time included (AC-036). */
+export function setCountdownEndAt(run: TimerRun): number {
+  const total = runPhases(run).reduce((sum, phase) => sum + phase.durationMs, 0);
+  return run.startedAt + run.pausedMs + total;
+}
+
 export type TimerCue = 'tick' | 'work' | 'rest' | 'done';
 
 /**
@@ -330,6 +437,8 @@ export function timerBarLabel(run: TimerRun, now: number): string {
     if (state.finished) return 'Pause vorbei';
     return withPause(`Pause · ${timerClock(state.remainingMs)}`, state.paused);
   }
+  const counting = setCountdownLabel(run, now);
+  if (counting) return withPause(counting, state.paused);
   if (state.finished) return 'Zirkel · Geschafft';
   const where =
     state.phase?.kind === 'countdown'
@@ -379,7 +488,13 @@ export interface TimerTexts {
 export function timerTexts(run: TimerRun, now: number): TimerTexts {
   const state = timerState(run, now);
   const title =
-    run.mode === 'rest' ? 'Pausen-Timer' : run.name ? `Zirkel · ${run.name}` : 'Zirkel-Timer';
+    run.mode === 'rest'
+      ? 'Pausen-Timer'
+      : run.set
+        ? `Satz · ${run.name ?? 'Countdown'}`
+        : run.name
+          ? `Zirkel · ${run.name}`
+          : 'Zirkel-Timer';
   if (state.finished || !state.phase) {
     const phase =
       run.mode === 'rest' ? 'Pause vorbei' : run.endedAt !== undefined ? 'Beendet' : 'Geschafft';

@@ -1,4 +1,6 @@
 import {
+  hasExtraWeight,
+  offersExtraWeight,
   readSetForm,
   setFormFields,
   setFormTexts,
@@ -30,7 +32,8 @@ const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']
 
 /**
  * „Satz bearbeiten“ (spec 0132, REQ-004): the fields of the Erfassungsart, „Abgehakt“, „Speichern“
- * and „Satz löschen“; a refused value says why and keeps „Speichern“ off (AC-020).
+ * and „Satz löschen“; a refused value says why and keeps „Speichern“ off (AC-020). „Wiederholungen“
+ * shows its weight only after „Zusatzgewicht“ or when the set has one (spec 0144, REQ-010).
  */
 export function SetEditor(props: {
   visible: boolean;
@@ -40,12 +43,14 @@ export function SetEditor(props: {
   onDelete: () => void;
 }) {
   const { request } = props;
-  const fields = setFormFields(request.logType);
+  const [extraWeight, setExtraWeight] = useState(() => hasExtraWeight(request.values));
+  const revealed = extraWeight && !hasExtraWeight(request.values);
+  const fields = setFormFields(request.logType, { extraWeight });
   const [texts, setTexts] = useState<SetFormTexts>(() =>
     setFormTexts(request.values, request.logType),
   );
   const [done, setDone] = useState(request.done);
-  const result = readSetForm(texts, request.logType);
+  const result = readSetForm(texts, request.logType, { extraWeight });
   const isNew = request.setId === undefined;
   const save = () => {
     if (result.values) props.onSave(result.values, done);
@@ -81,7 +86,8 @@ export function SetEditor(props: {
                 onChangeText={(value) => setTexts((before) => ({ ...before, [field.key]: value }))}
                 keyboardType={KEYBOARDS[field.keyboard]}
                 maxLength={field.keyboard === 'time' ? 8 : 7}
-                autoFocus={index === 0}
+                // After „Zusatzgewicht“ the new weight field takes the keyboard.
+                autoFocus={field.key === 'weightKg' && revealed ? true : index === 0 && !revealed}
                 onSubmitEditing={save}
                 returnKeyType="done"
                 error={result.errors[field.key]}
@@ -90,8 +96,17 @@ export function SetEditor(props: {
             </View>
           ))}
         </Row>
-        {request.plan ? null : (
-          <Row gap={8} wrap>
+        <Row gap={8} wrap>
+          {offersExtraWeight(request.logType) && !extraWeight ? (
+            <Chip
+              label="Zusatzgewicht"
+              icon="plus"
+              selected={false}
+              onPress={() => setExtraWeight(true)}
+              testID="set-extra-weight"
+            />
+          ) : null}
+          {request.plan ? null : (
             <Chip
               label="Abgehakt"
               icon="check"
@@ -99,8 +114,8 @@ export function SetEditor(props: {
               onPress={() => setDone((before) => !before)}
               testID="set-done"
             />
-          </Row>
-        )}
+          )}
+        </Row>
         {isNew ? null : (
           <Button
             label="Satz löschen"

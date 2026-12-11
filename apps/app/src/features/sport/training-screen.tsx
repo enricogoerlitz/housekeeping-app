@@ -14,6 +14,7 @@ import {
   formatDuration,
   hasLink,
   restFor,
+  setCountdownLabel,
   timerClock,
   timerState,
   usesExercises,
@@ -177,10 +178,13 @@ function LiveTraining(props: {
   const forgotten = forgottenSuggestion(workout, now);
 
   const run = timer.run;
+  // The rest („Pause 1:12“) or, spec 0144 AC-033, a Satz-Countdown („Gleich: Plank 0:05“).
   const rest =
     run && run.mode === 'rest' && !timerState(run, now).finished
-      ? timerClock(timerState(run, now).remainingMs)
-      : undefined;
+      ? `Pause ${timerClock(timerState(run, now).remainingMs)}`
+      : run
+        ? setCountdownLabel(run, now)
+        : undefined;
 
   const tick = (exercise: WorkoutExercise) =>
     timer.startRest(restFor(workouts, workout, exercise), {
@@ -255,7 +259,7 @@ function LiveTraining(props: {
             every tap, and the sets below must not move under the thumb. */}
         <View style={{ minHeight: 44, justifyContent: 'center' }}>
           <Row gap={10} wrap>
-            {rest ? <RestChip clock={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
+            {rest ? <RestChip label={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
             {workout.sync === 'pending' ? (
               <Text variant="small" color="muted" testID="training-sync">
                 wird gesendet
@@ -328,13 +332,14 @@ function LiveTraining(props: {
   );
 }
 
-function RestChip(props: { clock: string; onPress: () => void }) {
+/** „Pause 1:12“ or „Plank 0:42“; opens the full timer. */
+function RestChip(props: { label: string; onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable
       testID="training-rest"
       accessibilityRole="button"
-      accessibilityLabel={`Pause ${props.clock}, Timer öffnen`}
+      accessibilityLabel={`${props.label}, Timer öffnen`}
       onPress={props.onPress}
       style={(state) => {
         const { focused } = state as { focused?: boolean };
@@ -357,7 +362,7 @@ function RestChip(props: { clock: string; onPress: () => void }) {
     >
       <Icon name="timer" size={16} color="accent" />
       <Text variant="smallStrong" color="accent" style={{ fontVariant: ['tabular-nums'] }}>
-        {`Pause ${props.clock}`}
+        {props.label}
       </Text>
     </Pressable>
   );

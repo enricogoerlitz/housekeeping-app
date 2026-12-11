@@ -6,6 +6,7 @@ import {
   bestSetId,
   bodyPartLabel,
   exerciseLogType,
+  heldSeconds,
   lastTimeLabel,
   lastTimeOf,
   nextSetValues,
@@ -13,9 +14,12 @@ import {
   removeExercise,
   removeSet,
   restoreExercise,
+  setCountdownView,
   setTileLabel,
   setValuesOf,
   targetValuesOf,
+  tickTimedSet,
+  timerClock,
   toggleSet,
   updateSet,
   updateTargets,
@@ -44,6 +48,7 @@ import { Platform, Pressable, View, type ViewStyle } from 'react-native';
 
 import { ExercisePicker } from './exercise-picker';
 import { SetEditor, type SetEditorRequest } from './set-editor';
+import { useSportTimer, useTimerNow } from './timer-context';
 
 /** A change of the training, saved as a whole document (spec 0132, REQ-013). */
 export type TrainingChange = (change: (workout: Workout) => Workout) => void;
@@ -227,7 +232,44 @@ function ExerciseCard(props: {
       plan: planning,
     });
 
+  // Spec 0144, REQ-011: an open set „Zeit“ counts down instead of being ticked at once.
+  const timer = useSportTimer();
+  const counting =
+    props.mode === 'live' &&
+    timer.run?.mode === 'circuit' &&
+    timer.run.set?.workoutId === workout.id &&
+    timer.run.set.exerciseId === exercise.id;
+  const now = useTimerNow(counting);
+  const countdown = (set: WorkoutSet) =>
+    counting ? setCountdownView(timer.run, set.id, now) : undefined;
+
+  const countDown = (set: WorkoutSet): boolean => {
+    // Spec 0140: an open Soll-Satz counts down its Soll.
+    const seconds = set.durationS ?? targetValuesOf(set).durationS;
+    if (logType !== 'time' || set.doneAt !== undefined || seconds === undefined) return false;
+    const at = new Date().getTime();
+    const run = timer.run;
+    const view = setCountdownView(run, set.id, at);
+    const source = { workoutId: workout.id, exerciseId: exercise.id, setId: set.id };
+    if (!run || !view) {
+      timer.startSetCountdown(source, seconds, exercise.name);
+      return true;
+    }
+    // AC-035: a tap in the Vorlauf stops it; the set stays open.
+    if (view.phase === 'countdown') {
+      timer.clear();
+      return true;
+    }
+    // AC-034: „Stopp“ during the work: ticked with the time held, then the rest.
+    const held = heldSeconds(run, at);
+    haptic('check');
+    props.onChange((current) => tickTimedSet(current, source, new Date().toISOString(), held));
+    props.onTicked?.(exercise);
+    return true;
+  };
+
   const toggle = (set: WorkoutSet) => {
+    if (countDown(set)) return;
     const ticking = set.doneAt === undefined;
     haptic('check');
     props.onChange((current) => toggleSet(current, exercise.id, set.id, new Date().toISOString()));
@@ -280,6 +322,10 @@ function ExerciseCard(props: {
               index={index}
               logType={logType}
               best={set.id === best}
+              countdown={countdown(set)}
+              timed={
+                logType === 'time' && (set.durationS ?? targetValuesOf(set).durationS) !== undefined
+              }
               mode={props.mode}
               readOnly={props.readOnly}
               onToggle={() => toggle(set)}
@@ -331,18 +377,39 @@ function SetTile(props: {
   index: number;
   logType: string;
   best: boolean;
+  /** Spec 0144, REQ-011: its Satz-Countdown runs. */
+  countdown?: { phase: 'countdown' | 'work'; remainingMs: number };
+  /** An open set „Zeit“ with a time: a tap starts its countdown. */
+  timed: boolean;
   mode: ExercisesMode;
   readOnly: boolean;
   onToggle: () => void;
   onEdit: () => void;
 }) {
   const theme = useTheme();
-  const { set } = props;
+  const { set, countdown } = props;
   const done = set.doneAt !== undefined;
-  // Spec 0140, REQ-004: an open Soll-Satz says „Soll“, a ticked one that differs shows its Soll.
-  const label = setTileLabel(set, props.logType);
   const live = props.mode === 'live';
-  const spoken = `Satz ${props.index + 1}: ${label.spoken}${props.best ? ', Bestwert' : ''}`;
+  // Spec 0140, REQ-004: an open Soll-Satz says „Soll“, a ticked one that differs shows its Soll;
+  // spec 0144, REQ-011: a running Satz-Countdown shows its time.
+  const label = countdown
+    ? {
+        value: timerClock(countdown.remainingMs),
+        unit: countdown.phase === 'countdown' ? 'gleich' : 'läuft',
+        target: undefined,
+        spoken: `${countdown.phase === 'countdown' ? 'beginnt in' : 'noch'} ${timerClock(countdown.remainingMs)}`,
+      }
+    : setTileLabel(set, props.logType);
+  const spoken = `Satz ${props.index + 1}: ${label.spoken}${props.best && !countdown ? ', Bestwert' : ''}`;
+  const hint = !live
+    ? 'Satz bearbeiten'
+    : countdown
+      ? countdown.phase === 'countdown'
+        ? 'Tippen bricht den Countdown ab'
+        : 'Tippen stoppt und hakt mit der gehaltenen Zeit ab'
+      : props.timed && !done
+        ? 'Tippen startet den Countdown, Halten bearbeitet'
+        : 'Tippen hakt ab, Halten bearbeitet';
   return (
     <Pressable
       testID={`set-${set.id}`}
@@ -350,7 +417,7 @@ function SetTile(props: {
       accessibilityRole={live ? 'checkbox' : 'button'}
       aria-checked={live ? done : undefined}
       accessibilityLabel={spoken}
-      accessibilityHint={live ? 'Tippen hakt ab, Halten bearbeitet' : 'Satz bearbeiten'}
+      accessibilityHint={hint}
       accessibilityActions={live ? [{ name: 'longpress', label: 'Satz bearbeiten' }] : undefined}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'longpress') props.onEdit();
@@ -368,13 +435,18 @@ function SetTile(props: {
             paddingVertical: 6,
             borderRadius: theme.shape.radius.tile,
             borderWidth: 2,
-            borderStyle: done ? 'solid' : 'dashed',
-            borderColor: props.best
-              ? theme.colors.accent
+            borderStyle: done || countdown ? 'solid' : 'dashed',
+            borderColor:
+              props.best || countdown
+                ? theme.colors.accent
+                : done
+                  ? theme.colors.surfaceRaised
+                  : theme.colors.checkLine,
+            backgroundColor: countdown
+              ? theme.colors.accentSoft
               : done
                 ? theme.colors.surfaceRaised
-                : theme.colors.checkLine,
-            backgroundColor: done ? theme.colors.surfaceRaised : 'transparent',
+                : 'transparent',
             alignItems: 'center',
             justifyContent: 'center',
             opacity: state.pressed ? 0.7 : 1,
@@ -386,21 +458,22 @@ function SetTile(props: {
     >
       <Text
         variant="bodyStrong"
-        color={done ? 'text' : 'muted'}
+        color={countdown ? 'accent' : done ? 'text' : 'muted'}
         style={{ fontVariant: ['tabular-nums'] }}
         numberOfLines={1}
+        testID={countdown ? `set-countdown-${set.id}` : undefined}
       >
         {label.value}
       </Text>
       <Text
         variant="small"
-        color={props.best ? 'accent' : 'muted'}
+        color={props.best || countdown ? 'accent' : 'muted'}
         numberOfLines={1}
         testID={
           props.best ? `set-best-${set.id}` : label.target ? `set-target-${set.id}` : undefined
         }
       >
-        {props.best ? 'Bestwert' : (label.target ?? label.unit)}
+        {props.best && !countdown ? 'Bestwert' : (label.target ?? label.unit)}
       </Text>
     </Pressable>
   );
