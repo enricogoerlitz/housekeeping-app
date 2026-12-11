@@ -166,6 +166,15 @@ describe('ai-agent: read_page (spec 0069, REQ-016)', () => {
     expect(output(inputs[1])).toMatchObject({ error: 'page_unreadable' });
   });
 
+  it('Nachtrag 0069: a link the person sent that cannot be read points to draft_recipe', async () => {
+    const { deps, inputs } = setup([[call(PAGE)], done], '<div id="root"></div>');
+    await run(await handler(ask(`Rezept bitte: ${PAGE}`), deps));
+    const result = output(inputs[1]) as { error?: string; hint?: string };
+    expect(result.error).toBe('page_unreadable');
+    expect(result.hint).toMatch(/draft_recipe/);
+    expect(result.hint).toMatch(/links/);
+  });
+
   it('cost: at most four pages per answer', async () => {
     const urls = [1, 2, 3, 4, 5, 6].map((n) => `https://rezepte.example/${n}`);
     const { deps, inputs, pages } = setup([urls.map((url, at) => call(url, at)), done]);
@@ -180,6 +189,8 @@ describe('ai-agent: read_page (spec 0069, REQ-016)', () => {
     expect(all.at(-1)).toEqual({ type: 'done' });
     expect(inputs).toHaveLength(3);
     expect(output(inputs[2])).toMatchObject({ error: 'page_unreadable' });
+    // A page that set off the filter is not sent on to draft_recipe.
+    expect(JSON.stringify(output(inputs[2]))).not.toContain('draft_recipe');
     expect(JSON.stringify(inputs[2])).toContain('rezepte.example');
     expect(stored()).not.toContain('Zwiebeln');
   });

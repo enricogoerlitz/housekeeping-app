@@ -360,7 +360,7 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
     properties: {
       dish: {
         type: 'string',
-        description: `das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens ${DRAFT_ORDER_LIMITS.dish} Zeichen`,
+        description: `das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und Beilagen“; bei Fotos oder Links der Name des Rezepts, wenn du ihn kennst, sonst leer; höchstens ${DRAFT_ORDER_LIMITS.dish} Zeichen`,
       },
       components: {
         type: 'array',
