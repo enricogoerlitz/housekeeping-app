@@ -249,7 +249,7 @@ selbst ändere. Offline: offline lesend.
     es nur zufällig unter „Als Nächstes“. Schlüssel `plannedforme:<id>:<Tag>`; weg mit Bestätigen oder
     sobald sie den Plan selbst ändert.
 13. **„Für mich kopieren“ ersetzt „Für mich übernehmen“** (Konzept, offene Frage 6, entschieden).
-14. `CACHE_VERSION` steigt auf 41 (neue Spalten in `workouts`; 40 hat Spec 0144).
+14. `CACHE_VERSION` steigt auf 42 (neue Spalten in `workouts`; 40 hat Spec 0144, 41 Spec 0142).
 15. **Routen beim Kopieren** (Spec 0144): Grad, Farbe und Name kommen mit, Versuche und Ergebnis nicht
     – sie sind das Ist der anderen Person, die Kopie ist ein Plan. Routen folgen beim Mitplanen
     (REQ-005) nicht; das Folgen betrifft Übungen und Sätze.
@@ -316,10 +316,9 @@ selbst ändere. Offline: offline lesend.
   `tmp/0143/red-*.txt`.
 - **Grün:** core `together` 24/24, api `commands-together` 14/14, `mapping` 41/41, pgTAP
   `workouts_together` 30/30, alle `workouts*`. Zwei fremde Rote im gemeinsamen lokalen Stand
-  (`manage_household` 55, `sync_pull` 4) kommen von `saved_prompt_pins` und `workout_templates`
-  anderer Zweige, nicht von 0143.
-- **Gesamt:** `pnpm format:check && pnpm check` grün bis auf zwei Zeit-Tests der Fotos (Spec 0071,
-  unter Last mit e2e parallel); allein und `api` mit Abdeckung erneut 1424/1424 grün.
+  (`manage_household` 55, `sync_pull` 4) kommen von `saved_prompt_pins` eines anderen Zweigs, nicht von 0143.
+- **Gesamt:** nach dem Rebase auf 0142 `pnpm format:check && pnpm check` 20/20 grün (davor zwei
+  Zeit-Tests der Fotos, Spec 0071, nur unter Last mit parallelem e2e rot, allein grün).
 - **e2e** gegen den Sport-Server 8931 ohne Reset (`tmp/0143/pw.config.ts`, eigener Haushalt
   „Sport0143 Zuhause“, danach gelöscht): Rechner und Telefon je 2/2 grün.
 - **Selbsttest:** Playwright Rechner hell und Telefon dunkel (Gruppenansicht, Termin mit
