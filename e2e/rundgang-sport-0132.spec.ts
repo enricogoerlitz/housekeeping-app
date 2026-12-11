@@ -344,6 +344,8 @@ test('AC-004, AC-007, AC-009, AC-039, AC-010, AC-056, REQ-012: a simple sport, a
   // REQ-012: the page of a running training has „Weiter trainieren“ and „Bearbeiten“, whose sheet
   // has no Dauer.
   await tid(page, 'training-leave').click();
+  // „Zurück“ goes back in the history; wait for it, or it can overtake the next address.
+  await expect(tid(page, 'sport-today')).toBeVisible();
   await page.goto(`${SPORT}/sport/trainings`);
   await row(page, name).click();
   await expect(tid(page, 'workout-page-continue')).toBeVisible();
@@ -444,6 +446,8 @@ test('AC-012: a new exercise online goes into the training and the catalogue', a
   await expect(card(page, exercise)).toBeVisible();
 
   await tid(page, 'training-leave').click();
+  // „Zurück“ goes back in the history; wait for it, or it can overtake the next address.
+  await expect(tid(page, 'training')).toHaveCount(0);
   await page.goto(`${SPORT}/sport/uebungen`);
   await expect(catalogRows(page).filter({ hasText: exercise })).toHaveCount(1, {
     timeout: 30_000,

@@ -238,7 +238,9 @@ Cache) und Starten offline vollständig.
     kommt nicht (Nicht-Ziel).
 11. **Am Termin** heißt der Knopf an künftigen Terminen „Training planen“ (ersetzt Spec 0136,
     Entscheidung 10 „künftige Termine haben keinen Knopf“); hängt mein geplantes Training an einem
-    heutigen Termin, startet „Mein Training starten“ dieses.
+    heutigen Termin, startet „Mein Training starten“ dieses. Zuhauses „Training planen“ öffnet Sport
+    mit `starten=1` und dort gleich das Planen-Blatt (ersetzt in Spec 0136 AC-017 „`starten=1` vor
+    dem Termin öffnet nur das Fenster“; e2e 0136 angepasst).
 12. **„Training starten“** zeigt oben meine geplanten Trainings von heute und früher mit „Starten“
     (Konzept Abschnitt 6: „Gibt es für heute schon ein geplantes Training, öffnet „Starten“ dieses“);
     eine Sportart wählen und „Starten“ legt weiter ein neues an.
@@ -317,13 +319,17 @@ null default 'increase'` (`increase` · `hold`), Grants für insert/update. Addi
   rot → grün; pgTAP `workouts_plan.test.sql` rot (Spalten fehlen) → grün, dazu Schritt und Regel
   über `apply_changes` (AC-023, Tests 33–36) rot → grün. Nach dem Rebase auf 0139: „Fertig“ eines
   Laufs behält die Strecke (Regressionstest, sofort grün).
-- **Gesamt** (nach Rebase auf `feat/sport` mit 0138, 0139, 0141): `pnpm format:check && pnpm check`
-  grün (core 3 386, api 1 402, ui 2 358, edge 584, foundry 47 Tests); `pnpm exec supabase test db`
+- **Gesamt** (nach Rebase auf `feat/sport` mit 0138, 0139, 0141, 0145): `pnpm format:check && pnpm
+check` grün (core 3 389, api 1 402, ui 2 358, edge 584, foundry 47 Tests); `pnpm exec supabase test db`
   87 Dateien, 3 933 Tests, PASS (ohne Reset, lokale DB per `migration up`); `pnpm build:web`
   exportiert (vor dem Rebase).
-- **e2e** (`tmp/0140/pw.config.ts`, Sport-Build Port 8911, ohne Reset): 0140 Telefon und Desktop
-  grün; Regression 0132 und 0136 auf dem Telefon grün, nachdem „Einplanen“ nicht mehr vorgewählt ist
-  (Entscheidung 10 – vorher legte jedes „Fertig“ in 0132 ungewollt einen Plan an).
+- **e2e** (`tmp/0140/pw.config.ts`, Sport-Build Port 8911, Zuhause 8910, ohne Reset): 0140 und
+  0145 auf Telefon und Desktop grün, 0132 und 0136 auf dem Telefon grün (16/16 und 4/4). Dafür:
+  „Einplanen“ nicht mehr vorgewählt (Entscheidung 10 – vorher legte jedes „Fertig“ in 0132 einen Plan
+  an); 0136 erwartet am künftigen Termin „Training planen“ (Entscheidung 11); 0132 wartet nach
+  „Zurück“ aus dem Trainingsmodus, bis die Seite gewechselt hat (sonst überholte `router.back()` die
+  nächste Adresse – nach 0145 zweimal rot). „Starten“ eines geplanten Trainings liegt bei 390 px
+  ganz im Fenster neben dem Stift von 0145.
 - **Selbsttest:** Playwright Telefon und Desktop, hell und dunkel (`tmp/0140/shots/`): Planen-Blatt,
   Seite mit Soll, Kacheln „Soll 8 × 75“, Halten zum Abweichen, „Fertig“ mit „Geplant ↔ gemacht“ und
   „Nächstes Mal“, Heute „Als Nächstes“, Trainings „Geplant“, Termin-Blatt, Übung mit Fortschreibung.

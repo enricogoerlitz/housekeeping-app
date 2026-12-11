@@ -222,7 +222,16 @@ test('AC-005, AC-006, AC-009, AC-012 to AC-014, AC-016, AC-023, AC-025, AC-026, 
       .filter({ hasText: name }),
   ).not.toHaveCount(0);
   await plannedRows(page, name).first().click();
-  await expect(tid(page, 'workout-page-start')).toBeVisible();
+  const go = tid(page, 'workout-page-start');
+  await expect(go).toBeVisible();
+  // „Starten“ lies whole inside the window beside „Bearbeiten“ (as in spec 0145, AC-007).
+  const width = page.viewportSize()?.width ?? 0;
+  await expect
+    .poll(async () => {
+      const box = await go.boundingBox();
+      return box ? box.x + box.width : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(width);
   await expect(tiles(page, exercise)).toHaveCount(3);
   await expect(tiles(page, exercise).first()).toContainText('8 × 77,5');
 
