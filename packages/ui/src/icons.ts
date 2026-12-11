@@ -17,6 +17,7 @@ import {
   Bug,
   Cake,
   CalendarDays,
+  ChartLine,
   CalendarOff,
   CalendarPlus,
   Camera,
@@ -142,6 +143,8 @@ export const icons = {
   'circle-dot': CircleDot,
   feather: Feather,
   flame: Flame,
+  // Spec 0137: „Fortschritt“ in Sport.
+  'chart-line': ChartLine,
   flower: Flower,
   'heart-pulse': HeartPulse,
   'mountain-snow': MountainSnow,

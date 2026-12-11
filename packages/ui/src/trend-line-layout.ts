@@ -7,19 +7,28 @@ export interface TrendPoint {
   y: number;
 }
 
+/** Spec 0137: several lines share one domain (`chartDomain`), so they sit on one axis. */
+export interface ChartDomain {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 export function trendLinePoints(
   points: readonly TrendPoint[],
   box: { width: number; height: number; inset: number },
+  domain?: ChartDomain,
 ): TrendPoint[] {
   if (points.length === 0) return [];
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
-  const [minX, maxX, minY, maxY] = [
-    Math.min(...xs),
-    Math.max(...xs),
-    Math.min(...ys),
-    Math.max(...ys),
-  ];
+  const { minX, maxX, minY, maxY } = domain ?? {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
   const innerWidth = box.width - 2 * box.inset;
   const innerHeight = box.height - 2 * box.inset;
   const place = (value: number, min: number, max: number, size: number) =>

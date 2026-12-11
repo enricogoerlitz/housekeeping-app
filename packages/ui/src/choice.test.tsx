@@ -255,6 +255,23 @@ describe('ChoiceChips', () => {
     expect(onChange).toHaveBeenCalledWith('abend');
   });
 
+  it('spec 0137, AC-022: a person chip shows her colour as a dot', () => {
+    render(
+      <ChoiceChips
+        options={[
+          { value: 'all', label: 'Alle' },
+          { value: 'me', label: 'Nur ich', dot: 'lime' },
+        ]}
+        value="all"
+        onChange={() => undefined}
+        label="Personen"
+        testID="p"
+      />,
+    );
+    expect(screen.getByTestId('p-me-dot')).toBeTruthy();
+    expect(screen.queryByTestId('p-all-dot')).toBeNull();
+  });
+
   it('disabled: the chosen value still shows, nothing changes', () => {
     const onChange = vi.fn();
     render(
