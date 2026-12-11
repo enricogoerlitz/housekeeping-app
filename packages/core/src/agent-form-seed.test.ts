@@ -315,3 +315,42 @@ describe('form drafts in the app (spec 0127)', () => {
     expect(CHORE_FORM_FIELDS.lastDoneOn).toEqual({ omitted: expect.any(String) });
   });
 });
+
+describe('a row names every field it saves (spec 0127, Risiken)', () => {
+  const saves = (item: Record<string, unknown>) =>
+    formRow(resolveCardForms(drafts(item), data)[0]!).saves;
+
+  it('AC-013: an article shows other names and the Einkaufsregel', () => {
+    expect(
+      saves({
+        ...tahini,
+        article: { ...tahini.article, synonyms: ['Milch', 'Sesammus'], shopping_rule: 'skip' },
+      }),
+    ).toBe('Andere Namen: Milch, Sesammus · Einkaufsregel: nie auf die Liste');
+  });
+
+  it('AC-013: a chore shows Raum, Aufwand, Saison, Nächstes Mal and Uhrzeit', () => {
+    expect(
+      saves({
+        ...windows,
+        chore: {
+          ...windows.chore,
+          room: 'Küche',
+          effort: 3,
+          season: { from: 4, to: 9 },
+          next_due: '2027-03-03',
+        },
+      }),
+    ).toBe('Raum: Küche · Aufwand 3 · Saison: Apr–Sep · fällig ab Mi 3.3. · um 18:00');
+  });
+
+  it('AC-013: a trip shows that it is an Entwurf', () => {
+    expect(saves({ ...rome, trip: { ...rome.trip, planning: true } })).toBe('Entwurf');
+    expect(saves(rome)).toBeUndefined();
+  });
+
+  it('AC-013: a long value is cut with "…" but keeps its label', () => {
+    const long = saves({ ...windows, chore: { ...windows.chore, room: 'x'.repeat(80) } }) ?? '';
+    expect(long).toContain(`Raum: ${'x'.repeat(39)}…`);
+  });
+});
