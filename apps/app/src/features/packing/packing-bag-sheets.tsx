@@ -8,7 +8,10 @@ import {
 } from '@housekeeping/api';
 import {
   bagItemLabel,
+  formatPackingCount,
   MAX_PACKING_COUNT,
+  PER_DAY_STEP,
+  perDaySwitchCount,
   validateBagName,
   type Id,
   type PackingBag,
@@ -120,10 +123,11 @@ export function BagNameSheet(props: {
 }
 
 const countText = (count: number, perDay: boolean) =>
-  count === 0 ? 'ohne Anzahl' : perDay ? `${count} je Tag` : `${count}×`;
+  count === 0 ? 'ohne Anzahl' : perDay ? `${formatPackingCount(count)} je Tag` : `${count}×`;
 
 /**
- * A Packstück of a Reisetasche (AC-004): name, quantity (none or 1–99) and "je Tag", saved with
+ * A Packstück of a Reisetasche (AC-004): name, quantity (none or 1–99; with "je Tag" 0,25–99 in
+ * quarters, spec 0153) and "je Tag", saved with
  * "Speichern"; "Entfernen" with 5 s "Rückgängig". "Je Tag" needs a quantity, so switching it on
  * without one starts with 1 (spec, open question 3).
  */
@@ -217,8 +221,9 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
           </Text>
           <Stepper
             value={count}
-            min={perDay ? 1 : 0}
+            min={perDay ? PER_DAY_STEP : 0}
             max={MAX_PACKING_COUNT}
+            step={perDay ? PER_DAY_STEP : 1}
             onChange={(value) => {
               setCount(value);
               setError(undefined);
@@ -230,12 +235,12 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
         </Stack>
         <SwitchRow
           label="je Tag"
-          description="Die Anzahl gilt für jeden Tag der Reise, z. B. 1 T-Shirt je Tag."
+          description="Die Anzahl gilt für jeden Tag der Reise, z. B. 1 T-Shirt je Tag; 0,5 heißt jeden zweiten Tag, aufgerundet."
           value={perDay}
           disabled={online.disabled}
           onValueChange={(value) => {
             setPerDay(value);
-            if (value && count === 0) setCount(1);
+            setCount(perDaySwitchCount(count, value));
             setError(undefined);
           }}
           testID="bag-item-per-day"

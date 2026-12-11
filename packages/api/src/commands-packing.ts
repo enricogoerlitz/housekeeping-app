@@ -9,6 +9,7 @@ import {
   nextSort,
   packAllEntries,
   packEntry,
+  packingCountProblem,
   packingLineProblem,
   parsePackingLine,
   planAddBagToList,
@@ -177,8 +178,8 @@ export function addPackingBagItem(bagId: Id, text: string): Id | undefined {
 }
 
 /**
- * Name, quantity (1–99, null = none) and "je Tag" of a Packstück of a bag (AC-004). "Je Tag"
- * needs a quantity: switching it on without one sets 1.
+ * Name, quantity (1–99, null = none; with "je Tag" 0.25–99 in quarters, spec 0153) and "je Tag"
+ * of a Packstück of a bag (AC-004). "Je Tag" needs a quantity: switching it on without one sets 1.
  */
 export function updatePackingBagItem(
   itemId: Id,
@@ -192,9 +193,8 @@ export function updatePackingBagItem(
   let quantity = changes.quantity === undefined ? item.quantity : (changes.quantity ?? undefined);
   const perDay = changes.perDay ?? item.perDay;
   if (perDay && quantity === undefined) quantity = 1;
-  if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
-    throw new Error('Anzahl 1 bis 99');
-  }
+  const countProblem = quantity === undefined ? undefined : packingCountProblem(quantity, perDay);
+  if (countProblem) throw new Error(countProblem);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,

@@ -88,7 +88,7 @@ select lives_ok(tests.apply_sql(jsonb_build_array(jsonb_build_object('kind', 'in
     jsonb_build_object('id', tests.fx('socken'), 'list_bag_id', tests.fx('lb'), 'name', 'Socken', 'quantity', 1,
                        'per_day_quantity', 2, 'sort', 0)))),
   'D-13 apply_changes: a Packstück with 2 je Tag is inserted with per_day_quantity');
-select is((select quantity from public.packing_items where id = tests.fx('socken')), 8,
+select is((select quantity::int from public.packing_items where id = tests.fx('socken')), 8,
   'D-13: 2 je Tag for 4 days are 8');
 
 -- ===================== D-13: maps_url (AC-044) =====================

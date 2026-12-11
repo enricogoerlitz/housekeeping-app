@@ -46,6 +46,7 @@ import {
   SPORT_TYPES,
   isTikTokUrl,
   isWebUrl,
+  isPerDayCount,
   packQuantity,
   PROFILE_COLORS,
   tripDays,
@@ -444,6 +445,9 @@ const inRange = (value: unknown, min: number, max: number) =>
   value === null ||
   value === undefined ||
   (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max);
+/** packing_items_per_day_quantity_valid (spec 0153): a quarter from 0.25 to 99, or none. */
+const perDayValid = (value: unknown) =>
+  value === null || value === undefined || (typeof value === 'number' && isPerDayCount(value));
 
 /** The check constraints of the packing tables (spec 0012) and of trips (spec 0022). */
 function checkPackingRow(table: string, row: Row, tables: TableRows): void {
@@ -466,7 +470,10 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
     );
     if (clash) throw conflict('23505');
   } else if (table === 'packing_bag_items') {
-    if (!isTrimmedName(row.name, 120) || !inRange(row.quantity, 1, 99)) throw invalid();
+    // packing_bag_items_quantity_valid (spec 0153): quarters with "je Tag", otherwise whole.
+    const quantityValid =
+      row.per_day === true ? perDayValid(row.quantity) : inRange(row.quantity, 1, 99);
+    if (!isTrimmedName(row.name, 120) || !quantityValid) throw invalid();
     if (row.per_day === true && row.quantity == null) throw invalid();
   } else if (table === 'packing_list_bags') {
     if (!isTrimmedName(row.name, 60)) throw invalid();
@@ -481,7 +488,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
     if (
       !isTrimmedName(row.name, 120) ||
       !inRange(row.quantity, 1, 9999) ||
-      !inRange(row.per_day_quantity, 1, 99) ||
+      !perDayValid(row.per_day_quantity) ||
       (row.per_day_quantity != null && row.quantity == null)
     ) {
       throw invalid();
@@ -489,7 +496,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
   }
 }
 
-/** "Je Tag" like the database: per day × days of the trip of its bag, at most 9999. */
+/** "Je Tag" like the database: per day × days of the trip of its bag rounded up, at most 9999. */
 function perDayQuantity(tables: TableRows, row: Row): unknown {
   if (row.per_day_quantity == null) return row.quantity;
   const listBag = tables.packing_list_bags?.[String(row.list_bag_id)];

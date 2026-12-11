@@ -437,9 +437,10 @@ die Tasks 2 und 5 von Spec 0012.
   Kopie, Reihenfolge; dieselbe Reisetasche höchstens einmal je Abwesenheit) und `packing_items`
   (Packstücke der Packliste). `sync_pull` liefert alle vier.
 - **„Je Tag“ rechnet der Server.** Ein Trigger vor dem Einfügen setzt bei `per_day_quantity` die
-  Anzahl auf `least(per_day_quantity × Tage, 9999)` (Tage = `to_on − from_on + 1`), egal was das Gerät schickt.
-  Gerechnet wird in `bigint`, damit auch eine absurd lange Abwesenheit nicht überläuft
-  (Security-Check, Task 12). Ändern
+  Anzahl auf `least(ceil(per_day_quantity × Tage), 9999)` (Tage = `to_on − from_on + 1`), egal was das
+  Gerät schickt. „Je Tag“ geht in Vierteln von 0,25 bis 99 (`numeric(5,2)`), die Anzahl wird hart
+  aufgerundet: 0,5 je Tag auf 5 Tagen sind 3 (Spec 0153). Gerechnet wird in `numeric`, damit auch
+  eine absurd lange Abwesenheit nicht überläuft (Security-Check, Task 12). Ändern
   sich Von oder Bis einer Abwesenheit oder zieht eine Tasche der Packliste zu einer anderen
   Abwesenheit, rechnet ein Trigger die **offenen** „je Tag“-Packstücke dieser Abwesenheit neu;
   gepackte behalten ihre Anzahl. Nur geänderte Zeilen werden geschrieben und bekommen ein neues
