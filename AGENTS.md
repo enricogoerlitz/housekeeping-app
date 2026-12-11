@@ -45,8 +45,8 @@ Use `expo install` for anything native so versions match the Expo SDK.
    requirement behind it is scope creep: report it, do not write it.
 3. **Tests first, red first.** Show the failing run before writing the implementation.
 4. **Read offline, write online.** The UI reads only from the local cache. Writes go to Supabase
-   and are disabled offline — except the store-mode actions and packing (ADR-0008 addendum,
-   ADR-0013). Online-only reads: the version check (`/version.json`, `min_app_version`, ADR-0015),
+   and are disabled offline — except the store-mode actions, packing and trainings in Sport (ADR-0008
+   addendum, ADR-0013, ADR-0024). Online-only reads: the version check (`/version.json`, `min_app_version`, ADR-0015),
    KI-Agent chat messages (list cached, ADR-0018), its search by meaning (ADR-0022). Notices behind
    the bell come from the cache (ADR-0017). See `docs/architecture/sync.md`.
 5. **Every table is tenant-scoped and synced.** `household_id`, Row Level Security, explicit

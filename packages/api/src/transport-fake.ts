@@ -14,8 +14,9 @@
 // "Abhaken gewinnt" via pack_seq, restore_packing_items), the five-minute times and the
 // time only on restaurant and activity entries (spec 0013, 0021), and the acknowledged notices
 // (spec 0051: one row per member created on joining, readable only by herself, written through
-// acknowledge_notices). Several transports
-// (users, devices) can share one server.
+// acknowledge_notices), and trainings only through save_workout and delete_workout (spec 0111,
+// ADR-0024: last edited wins, deleting wins but for "Rückgängig", a former member's training only
+// deletable). Several transports (users, devices) can share one server.
 import {
   APP_VIEWS,
   acknowledgedAfter,
@@ -28,6 +29,7 @@ import {
   noticeDay,
   isReminderPast,
   MAX_ACKNOWLEDGE_AT_ONCE,
+  isSportKey,
   isTikTokUrl,
   isWebUrl,
   packQuantity,
@@ -66,6 +68,8 @@ import {
   type PlacePreviewReply,
   type WebSearchReply,
   type WebSearchRequest,
+  type Workout,
+  WorkoutSchema,
 } from '@housekeeping/core';
 
 import {
@@ -95,6 +99,7 @@ import {
   type RawPullResult,
   type Transport,
   type VisitTarget,
+  type WorkoutSaveResult,
 } from './transport';
 
 type RpcName =
@@ -108,6 +113,8 @@ type RpcName =
   | 'start_shopping_run'
   | 'end_shopping_run'
   | 'set_shopping_item_later'
+  | 'save_workout'
+  | 'delete_workout'
   | 'clear_checked_items'
   | 'clear_shopping_list'
   | 'adjust_item_count'
@@ -1664,6 +1671,72 @@ export function createFakeServer(): FakeServer {
         });
       }
       return [next, answer];
+    });
+  }
+
+  /**
+   * public.save_workout (spec 0111, ADR-0024, 3): the rule table of the migration. The document is
+   * checked with WorkoutSchema (the database checks the same limits), the sport key against the
+   * list, the date at most tomorrow; edited_at is capped to now().
+   */
+  function saveWorkout(
+    userId: string,
+    householdId: string,
+    workout: Workout,
+    restore: boolean,
+  ): WorkoutSaveResult {
+    memberOf(userId, householdId);
+    const tomorrow = addDays(new Date(Date.now()).toISOString().slice(0, 10), 1);
+    if (
+      !WorkoutSchema.safeParse(workout).success ||
+      workout.householdId !== householdId ||
+      !isSportKey(workout.sportKey) ||
+      workout.date > tomorrow
+    ) {
+      throw reject('invalid_workout');
+    }
+    const time = now();
+    const editedAt = compareTimestamps(workout.editedAt, time) < 0 ? workout.editedAt : time;
+    const isPerson = (memberId: string | null) =>
+      memberId !== null && memberIdsOf(householdId).includes(memberId);
+    const row: Row = {
+      id: workout.id,
+      member_id: workout.memberId,
+      sport_key: workout.sportKey,
+      name: workout.name,
+      date: workout.date,
+      duration_s: workout.durationS,
+      note: workout.note,
+      exercises: workout.exercises,
+      edited_at: editedAt,
+    };
+    return transaction(householdId, (tables) => {
+      const stored = tables.workouts?.[workout.id];
+      if (stored) {
+        if (stored.member_id == null) {
+          throw new TransportError('permanent', 'workout_member_left', 400);
+        }
+        if (!isPerson(workout.memberId)) {
+          throw new TransportError('permanent', 'invalid_member', 409);
+        }
+        if (compareTimestamps(String(stored.edited_at), editedAt) >= 0) return [tables, 'stale'];
+        return [withRow(tables, 'workouts', { ...stored, ...row }), 'saved'];
+      }
+      const tombstone = deletedRecords.some(
+        (deletion) =>
+          deletion.householdId === householdId &&
+          deletion.table === 'workouts' &&
+          deletion.id === workout.id,
+      );
+      if (tombstone && !restore) return [tables, 'deleted'];
+      if (!isPerson(workout.memberId)) {
+        throw new TransportError('permanent', 'invalid_member', 409);
+      }
+      const taken = [...data.entries()].some(
+        ([other, rows]) => other !== householdId && rows.workouts?.[workout.id],
+      );
+      if (taken) throw new TransportError('permanent', 'workout_id_taken', 409);
+      return [withRow(tables, 'workouts', row), 'saved'];
     });
   }
 
@@ -3339,6 +3412,19 @@ export function createFakeServer(): FakeServer {
           setPackingItemsPacked(userId, householdId, changes),
         ),
 
+      saveWorkout: (householdId, workout, restore) =>
+        run(userId, 'save_workout', () => saveWorkout(userId, householdId, workout, restore)),
+
+      // Deleting wins whatever edited_at says; a training already gone changes nothing.
+      deleteWorkout: (requestedHouseholdId, workoutId) =>
+        run(userId, 'delete_workout', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => [
+            withoutRows(tables, 'workouts', [workoutId]),
+            'deleted' as const,
+          ]);
+        }),
+
       // Spec 0108: one Einkaufsgang per household; starting joins the running one.
       startShoppingRun: (requestedHouseholdId, runId) =>
         run(userId, 'start_shopping_run', () => {
@@ -4020,6 +4106,12 @@ export function createFakeServer(): FakeServer {
               for (const row of Object.values(next[reference.table] ?? {})) {
                 if (row[reference.column] !== profileId) continue;
                 next = withRow(next, reference.table, { ...row, [reference.column]: null });
+              }
+            }
+            // Spec 0111, Entscheidung 5: her trainings stay, without the person.
+            for (const row of Object.values(next.workouts ?? {})) {
+              if (row.member_id === profileId) {
+                next = withRow(next, 'workouts', { ...row, member_id: null });
               }
             }
             return [next, undefined];

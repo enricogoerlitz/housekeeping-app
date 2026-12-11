@@ -2,19 +2,26 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyQueue,
+  discardRejected,
+  dropRejectedOutside,
   enqueue,
+  markRejected,
   PACK_BATCH_LIMIT,
   packBatch,
   parseStoredQueue,
   queueEffect,
   remapQueue,
   requeue,
+  sendableEntries,
   signOutWarning,
   unsentChangeCount,
+  workoutSyncMarks,
   type QueuedContribution,
   type OfflineQueueEntry,
+  type WorkoutEntry,
 } from './offline-queue';
 import type { Row, TableRows } from './sync-delta';
+import type { Workout } from './workouts';
 
 function shoppingItem(id: string, articleId: string, rest: Partial<Row> = {}): Row {
   return {
@@ -729,5 +736,206 @@ describe('Einkaufsgang in the offline queue (spec 0108)', () => {
     expect(
       parseStoredQueue([{ kind: 'later', itemId: 'i1', later: true }, { kind: 'endRun' }]),
     ).toEqual({ entries: [], dropped: 2 });
+  });
+});
+
+// Spec 0111 (ADR-0024, 2 and 5): trainings in the offline queue, one document per entry.
+describe('trainings in the offline queue (spec 0111)', () => {
+  const H1 = '00000000-0000-4000-8000-000000000001';
+  const H2 = '00000000-0000-4000-8000-000000000002';
+  const W1 = '00000000-0000-4000-8000-000000000011';
+  const W2 = '00000000-0000-4000-8000-000000000012';
+  const W3 = '00000000-0000-4000-8000-000000000013';
+  const ENRICO = '00000000-0000-4000-8000-000000000021';
+
+  const doc = (id: string, change: Partial<Workout> = {}): Workout => ({
+    id,
+    householdId: H1,
+    memberId: ENRICO,
+    sportKey: 'strength',
+    name: 'Oberkörper',
+    date: '2026-12-09',
+    durationS: 3480,
+    note: null,
+    exercises: [],
+    editedAt: '2026-12-09T18:30:00.000Z',
+    ...change,
+  });
+  const save = (id: string, change: Partial<Workout> = {}, restore?: boolean): WorkoutEntry => ({
+    kind: 'saveWorkout',
+    householdId: change.householdId ?? H1,
+    workout: doc(id, change),
+    ...(restore === undefined ? {} : { restore }),
+  });
+  const remove = (id: string, editedAt = '2026-12-09T19:00:00.000Z'): WorkoutEntry => ({
+    kind: 'deleteWorkout',
+    householdId: H1,
+    id,
+    editedAt,
+  });
+  const rejected = (entry: WorkoutEntry): WorkoutEntry => ({ ...entry, rejected: true });
+  const row = (id: string, change: Partial<Row> = {}): Row => ({
+    id,
+    household_id: H1,
+    member_id: ENRICO,
+    sport_key: 'strength',
+    name: 'Oberkörper',
+    date: '2026-12-09',
+    duration_s: 3480,
+    note: null,
+    exercises: [],
+    edited_at: '2026-12-09T18:00:00.000Z',
+    created_at: '2026-12-09T18:00:01.000Z',
+    ...change,
+  });
+  const server = (): TableRows => ({ workouts: { [W1]: row(W1) } });
+  const queueOf = (entries: OfflineQueueEntry[], baseRow?: Row) =>
+    entries.reduce<OfflineQueueEntry[]>((acc, entry) => enqueue(acc, entry, baseRow), []);
+
+  it('AC-025: both entry kinds are read back from the stored queue', () => {
+    const stored = [save(W1), save(W2, {}, true), remove(W1), rejected(save(W3))];
+    expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
+  });
+
+  it('AC-034: a stored entry with an invalid document or a mismatched household is dropped', () => {
+    expect(
+      parseStoredQueue([
+        { ...save(W1), workout: { ...doc(W1), durationS: 0 } },
+        { ...save(W1), householdId: H2 },
+        { kind: 'deleteWorkout', householdId: H1, id: W1 },
+        { ...remove(W1), rejected: false },
+      ]),
+    ).toEqual({ entries: [], dropped: 4 });
+  });
+
+  it('saving after saving the same training keeps only the newest state, in place', () => {
+    const newer = save(W1, { durationS: 3720, editedAt: '2026-12-09T18:40:00.000Z' });
+    expect(queueOf([save(W1), check('i1', true), newer])).toEqual([newer, check('i1', true)]);
+    expect(queueOf([save(W1), save(W2)])).toEqual([save(W1), save(W2)]);
+  });
+
+  it('AC-023: deleting a training saved offline and never sent removes both entries', () => {
+    expect(queueOf([save(W1), remove(W1)])).toEqual([]);
+    // Also when the save was refused: it never reached the server.
+    expect(enqueue([rejected(save(W1))], remove(W1), undefined)).toEqual([]);
+  });
+
+  it('AC-020: deleting a training the server knows leaves only the deletion', () => {
+    expect(queueOf([save(W1), remove(W1)], row(W1))).toEqual([remove(W1)]);
+    expect(enqueue([], remove(W1), row(W1))).toEqual([remove(W1)]);
+    expect(enqueue([rejected(save(W1))], remove(W1), row(W1))).toEqual([remove(W1)]);
+  });
+
+  it('AC-021: "Rückgängig" after an unsent deletion leaves only the state before, as a plain save', () => {
+    // Security check 0111: this device deleted nothing on the server, so a tombstone there is
+    // another member's deletion, and "delete wins" against it (ADR-0024, 3).
+    const restored = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' }, true);
+    const plain = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' });
+    expect(queueOf([remove(W1), restored], row(W1))).toEqual([plain]);
+    expect(queueOf([remove(W1), restored], row(W1))[0]).not.toHaveProperty('restore', true);
+  });
+
+  it('AC-021: a change after an unsent "Rückgängig" still restores (the tombstone may exist)', () => {
+    const restored = save(W1, {}, true);
+    const changed = save(W1, { durationS: 3720 });
+    expect(enqueue([restored], changed, undefined)).toEqual([{ ...changed, restore: true }]);
+  });
+
+  it('AC-026: a new change replaces a refused entry and is sent again (not marked refused)', () => {
+    const changed = save(W1, { durationS: 3720 });
+    expect(enqueue([check('i1', true), rejected(save(W1))], changed, row(W1))).toEqual([
+      check('i1', true),
+      changed,
+    ]);
+  });
+
+  it('AC-026: a refused entry stays marked on the device and is never sent', () => {
+    const queue = markRejected([check('i1', true)], save(W1));
+    expect(queue).toEqual([check('i1', true), rejected(save(W1))]);
+    expect(sendableEntries(queue)).toEqual([check('i1', true)]);
+    // A newer change of the training was queued meanwhile: it is sent, the refused one is gone.
+    const newer = save(W1, { durationS: 3720 });
+    expect(markRejected([newer], save(W1))).toEqual([newer]);
+  });
+
+  it('AC-026: "Verwerfen" drops only the refused entry of that training', () => {
+    const queue = [rejected(save(W1)), save(W2), check('i1', true)];
+    expect(discardRejected(queue, W1)).toEqual([save(W2), check('i1', true)]);
+    expect(discardRejected(queue, W2)).toEqual(queue);
+  });
+
+  it('refused entries of a household the user lost go with it; pending ones stay', () => {
+    const foreign = rejected(save(W2, { householdId: H2 }));
+    const pending = save(W3, { householdId: H2 });
+    const queue = [rejected(save(W1)), foreign, pending];
+    expect(dropRejectedOutside(queue, [H1])).toEqual([rejected(save(W1)), pending]);
+  });
+
+  it('a retry after a lost answer keeps the deletion: the save may have arrived', () => {
+    expect(requeue([save(W1)], [remove(W1)])).toEqual([remove(W1)]);
+    const newer = save(W1, { durationS: 3720 });
+    expect(requeue([save(W1)], [newer])).toEqual([newer]);
+    expect(requeue([remove(W1)], [save(W1, {}, true)])).toEqual([save(W1, {}, true)]);
+  });
+
+  it('AC-002, AC-017: the overlay shows a saved training at once, in its row shape', () => {
+    const changed = save(W1, { durationS: 3720, note: 'Schulter ok' });
+    const tables = applyQueue(server(), [changed, save(W2)], H1);
+    expect(tables.workouts?.[W1]).toEqual({
+      ...row(W1),
+      duration_s: 3720,
+      note: 'Schulter ok',
+      edited_at: '2026-12-09T18:30:00.000Z',
+    });
+    expect(tables.workouts?.[W2]).toEqual({
+      id: W2,
+      household_id: H1,
+      member_id: ENRICO,
+      sport_key: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      duration_s: 3480,
+      note: null,
+      exercises: [],
+      edited_at: '2026-12-09T18:30:00.000Z',
+    });
+    // AC-026: a refused save stays visible.
+    expect(applyQueue({}, [rejected(save(W2))], H1).workouts?.[W2]).toBeDefined();
+  });
+
+  it('AC-020, AC-039: the overlay removes a deleted training; a refused deletion leaves it', () => {
+    expect(applyQueue(server(), [remove(W1)], H1).workouts?.[W1]).toBeUndefined();
+    expect(applyQueue(server(), [rejected(remove(W1))], H1).workouts?.[W1]).toEqual(row(W1));
+    expect(applyQueue(server(), [remove(W2)], H1)).toEqual(server());
+  });
+
+  it('AC-030: entries of another household change nothing', () => {
+    const foreign = save(W2, { householdId: H2 });
+    expect(applyQueue(server(), [foreign, { ...remove(W1), householdId: H2 }], H1)).toEqual(
+      server(),
+    );
+  });
+
+  it('AC-002, AC-026: per training "Wird gesendet" or "Nicht gespeichert", per household', () => {
+    const foreign = save(W3, { householdId: H2 });
+    expect(
+      workoutSyncMarks([save(W1), rejected(save(W2)), foreign, check('i1', true)], H1),
+    ).toEqual({ [W1]: 'pending', [W2]: 'rejected' });
+    expect(workoutSyncMarks([], H1)).toEqual({});
+  });
+
+  it('AC-027: pending and refused trainings count as unsent changes', () => {
+    expect(unsentChangeCount([rejected(save(W1))])).toBe(1);
+    expect(signOutWarning(unsentChangeCount([rejected(save(W1))]))).toBe(
+      '1 Änderung ist noch nicht gesendet. Beim Abmelden geht sie verloren.',
+    );
+    expect(unsentChangeCount([save(W1), remove(W2), check('i1', true)])).toBe(3);
+  });
+
+  it('remapping store ids leaves training entries as they are', () => {
+    expect(remapQueue([save(W1), remove(W2)], { [W1]: 'x', [W2]: 'y' })).toEqual([
+      save(W1),
+      remove(W2),
+    ]);
   });
 });

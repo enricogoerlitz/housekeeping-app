@@ -1,0 +1,145 @@
+import { z } from 'zod';
+
+import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
+import { compareTimestamps } from './sync-delta';
+
+// The Trainingseinheit as one document (spec 0111, Entscheidung 1; ADR-0024): the device checks it
+// before queueing and when reading it back. The limits are the database's
+// (workouts_fields_valid, private.guard_workout in supabase/migrations/…_workouts.sql), so a
+// document this schema accepts is not refused for its shape.
+
+export const WORKOUT_NAME_MAX = 80;
+export const WORKOUT_NOTE_MAX = 2000;
+export const WORKOUT_DURATION_MIN_S = 60;
+export const WORKOUT_DURATION_MAX_S = 86_400;
+export const WORKOUT_EXERCISES_MAX = 50;
+export const WORKOUT_SETS_MAX = 50;
+/** Name, note and exercises together, as the database measures them (UTF-8 bytes of jsonb text). */
+export const WORKOUT_TEXT_MAX_BYTES = 65_536;
+
+// [[:cntrl:]] of Postgres; and the Notiz rule of the database: control and invisible or
+// direction-changing characters, the line break allowed.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL_BUT_NEWLINE =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/** Characters as Postgres counts them (code points). */
+const length = (text: string) => [...text].length;
+
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+/** Bytes of the value printed as Postgres prints jsonb: a space after every ':' and ','. */
+function jsonbTextBytes(value: unknown): number {
+  if (Array.isArray(value)) {
+    const items = value.map(jsonbTextBytes);
+    return 2 + items.reduce((sum, bytes) => sum + bytes, 0) + 2 * Math.max(items.length - 1, 0);
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, item]) => item !== undefined);
+    const bytes = entries.reduce(
+      (sum, [key, item]) => sum + utf8Bytes(JSON.stringify(key)) + 2 + jsonbTextBytes(item),
+      0,
+    );
+    return 2 + bytes + 2 * Math.max(entries.length - 1, 0);
+  }
+  return utf8Bytes(JSON.stringify(value) ?? 'null');
+}
+
+const amount = z.number().nonnegative();
+
+/** A set (Satz): each value optional, as the sport needs it. */
+export const WorkoutSetSchema = z.object({
+  id: z.uuid(),
+  reps: z.int().nonnegative().optional(),
+  weightKg: amount.optional(),
+  durationS: z.int().nonnegative().optional(),
+  distanceM: amount.optional(),
+});
+
+/** An exercise (Übung) with its sets; the name is a copy, so a later catalog can change. */
+export const WorkoutExerciseSchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1),
+  sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
+});
+
+export const WorkoutSchema = z
+  .object({
+    id: z.uuid(),
+    householdId: z.uuid(),
+    /** null once the person left the household ("Ehemaliges Mitglied", REQ-009). */
+    memberId: z.uuid().nullable(),
+    /** Any key, so a key of a newer app version survives a change (AC-011). */
+    sportKey: z.string().min(1),
+    name: z
+      .string()
+      // Not blank as Postgres' btrim sees it (spaces only), at most 80 characters, one line.
+      .refine(
+        (name) => /[^ ]/.test(name) && length(name) <= WORKOUT_NAME_MAX && !CONTROL.test(name),
+      )
+      .nullable(),
+    /** The device's calendar day (Entscheidung 7). */
+    date: z.iso.date(),
+    /** Whole seconds (Entscheidung 8). */
+    durationS: z.int().min(WORKOUT_DURATION_MIN_S).max(WORKOUT_DURATION_MAX_S),
+    note: z
+      .string()
+      .refine(
+        (note) =>
+          length(note) >= 1 && length(note) <= WORKOUT_NOTE_MAX && !CONTROL_BUT_NEWLINE.test(note),
+      )
+      .nullable(),
+    exercises: z.array(WorkoutExerciseSchema).max(WORKOUT_EXERCISES_MAX),
+    /** When the device changed it; the later change wins (ADR-0024, 3). */
+    editedAt: z.iso.datetime({ offset: true }),
+  })
+  .refine(
+    (workout) =>
+      jsonbTextBytes(workout.exercises) +
+        utf8Bytes(workout.name ?? '') +
+        utf8Bytes(workout.note ?? '') <=
+      WORKOUT_TEXT_MAX_BYTES,
+    { message: 'too_large', path: ['exercises'] },
+  );
+
+export type Workout = z.infer<typeof WorkoutSchema>;
+export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
+export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
+
+/**
+ * REQ-004: newest first, by the day of the training, then by its last change; the same day and
+ * time by id, so every device shows the same order. Returns a new array.
+ */
+export function sortWorkouts<T extends Workout>(workouts: readonly T[]): T[] {
+  return [...workouts].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      compareTimestamps(b.editedAt, a.editedAt) ||
+      (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+}
+
+/**
+ * REQ-002, AC-007: the sports of the newest trainings, each once, filled up with the first sports
+ * of SPORT_TYPES (no history: the first three). A key this version does not know (AC-011) is no
+ * quick start: it would show and save as "Sonstiges" with a key the server may not take.
+ */
+export function recentSportKeys(workouts: readonly Workout[], limit = 3): SportKey[] {
+  const keys: SportKey[] = [];
+  const candidates = [
+    ...sortWorkouts(workouts).map((workout) => workout.sportKey),
+    ...SPORT_TYPES.map((sport) => sport.key),
+  ];
+  for (const key of candidates) {
+    if (keys.length >= limit) break;
+    if (isSportKey(key) && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}

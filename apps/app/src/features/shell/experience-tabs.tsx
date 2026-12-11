@@ -55,8 +55,10 @@ export interface ExperienceTabsProps {
   renderAboveBar?: (activeKey: string) => ReactNode;
   /** True when the offline note must not show for the route segments (a page says it itself). */
   hideOfflineNote?: (segments: string[]) => boolean;
-  /** No tab bar on phones (Sport while it has only "Heute", spec 0110, REQ-001). */
-  noPhoneBar?: boolean;
+  /** A bar entry without a section (`NavItem.action`, spec 0111): what its tap does. */
+  onAction?: (key: string) => void;
+  /** The offline note of this experience; Zuhause's by default. */
+  offlineText?: string;
 }
 
 export function ExperienceTabs(props: ExperienceTabsProps) {
@@ -89,7 +91,12 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         paddingRight: insets.right,
       }}
     >
-      {notesVisible ? <ShellNotes offline={notesVisible.offline} /> : null}
+      {notesVisible ? (
+        <ShellNotes
+          offline={notesVisible.offline}
+          offlineText={props.offlineText ?? OFFLINE_BANNER_TEXT}
+        />
+      ) : null}
       {/* The notes already keep the status bar clear; the pages below must not do it again. */}
       <SafeAreaInsetsContext.Provider
         value={{ ...insets, top: notesVisible ? 0 : insets.top, left: 0, right: 0 }}
@@ -107,9 +114,7 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
             // room free itself, so a page opened without the bar (the agent) slides in over a page
             // that keeps its layout; before, the bar went at the tap and the page behind grew.
             screenLayout={
-              isPhone && !props.noPhoneBar
-                ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom>
-                : undefined
+              isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
             }
             // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
             // from (spec 0005, AC-054).
@@ -144,7 +149,7 @@ function useShellNotesVisible(hideOffline: boolean): { offline: boolean } | unde
 }
 
 /** The notes above the pages of an experience: offline, update, install (spec 0019, REQ-010). */
-function ShellNotes(props: { offline: boolean }) {
+function ShellNotes(props: { offline: boolean; offlineText: string }) {
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -157,7 +162,7 @@ function ShellNotes(props: { offline: boolean }) {
         gap: 6,
       }}
     >
-      {props.offline ? <OfflineBanner text={OFFLINE_BANNER_TEXT} /> : null}
+      {props.offline ? <OfflineBanner text={props.offlineText} /> : null}
       <UpdateBanner />
       <InstallHint />
     </View>
@@ -223,6 +228,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
   const select = (key: string) => {
     const target = config.sectionOfKey[key];
     if (target) pressSection(target);
+    else config.onAction?.(key);
   };
 
   const page = segments[segments.length - 1] ?? '';
@@ -243,7 +249,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     });
   }
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
-  if (fullScreen || config.noPhoneBar) return null;
+  if (fullScreen) return null;
   return (
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>

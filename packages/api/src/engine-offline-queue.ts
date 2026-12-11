@@ -1,11 +1,16 @@
 // The offline queue (ADR-0008 addendum, ADR-0013): the offline actions of store mode and packing,
 // one RPC per action, a run of pack entries as one set_packing_items_packed call. Spec 0108 adds
-// starting, ending and "ein andermal" of the shared Einkaufsgang.
+// starting, ending and "ein andermal" of the shared Einkaufsgang, spec 0111 (ADR-0024) trainings:
+// a refused training is kept, marked, instead of being dropped.
 import {
   applyQueue,
+  discardRejected,
   enqueue,
+  isWorkoutEntry,
+  markRejected,
   remapQueue,
   requeue,
+  workoutIdOf,
   type PackEntry,
   type Row,
   type OfflineQueueEntry,
@@ -109,7 +114,9 @@ export async function sendEntry(
 ): Promise<boolean> {
   const { transport } = ctx;
   const sent: OfflineQueueEntry[] = run.length > 0 ? [...run] : [entry];
-  ctx.queue = ctx.queue.slice(sent.length);
+  // Refused trainings before them stay where they are (spec 0111, AC-026).
+  const leaving = new Set(sent);
+  ctx.queue = ctx.queue.filter((candidate) => !leaving.has(candidate));
   ctx.inFlight = sent;
   void persistQueue(ctx);
   try {
@@ -145,6 +152,11 @@ export async function sendEntry(
       await transport.endShoppingRun(entry.householdId, entry.runId);
     } else if (entry.kind === 'later') {
       await transport.setItemLater(entry.itemId, entry.runId, entry.later);
+    } else if (entry.kind === 'saveWorkout') {
+      // saved, stale and deleted all complete the entry; the pull brings the valid state.
+      await transport.saveWorkout(entry.householdId, entry.workout, entry.restore === true);
+    } else if (entry.kind === 'deleteWorkout') {
+      await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
     } else if (entry.kind === 'pack') {
       const answer = await transport.setPackingItemsPacked(
         entry.householdId,
@@ -198,10 +210,16 @@ export async function sendEntry(
       scheduleRetry(ctx);
       return false;
     }
-    // Permanent: dropped and logged, never blocking the queue (sync.md). No row data in logs.
-    console.warn(
-      `Store action dropped: ${error instanceof TransportError ? error.code : 'unknown'}`,
-    );
+    const code = error instanceof TransportError ? error.code : 'unknown';
+    if (isWorkoutEntry(entry) && ctx.cache?.householdIds.includes(entry.householdId)) {
+      // Spec 0111, AC-026: kept as "Nicht gespeichert" until changed again or discarded; never
+      // blocking the queue. A household the user does not belong to keeps nothing.
+      ctx.queue = markRejected(ctx.queue, entry);
+      console.warn(`Training not saved: ${code}`);
+    } else {
+      // Permanent: dropped and logged, never blocking the queue (sync.md). No row data in logs.
+      console.warn(`Store action dropped: ${code}`);
+    }
     void persistQueue(ctx);
     ctx.rebuild();
     return true;
@@ -244,6 +262,10 @@ export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): voi
   } else if (action.kind === 'assignArea') {
     entry = action;
     baseRow = expectedRow(ctx, 'articles', action.articleId).expected;
+  } else if (action.kind === 'saveWorkout' || action.kind === 'deleteWorkout') {
+    // Known to the server, or on its way there: deleting it must be sent (ADR-0024, 2).
+    entry = action;
+    baseRow = expectedRow(ctx, 'workouts', workoutIdOf(action)).expected;
   } else if (action.kind === 'pack') {
     // The counter the device last saw: the cached row, or a newer answer to its own pack entry.
     // The expected row includes the run in flight, so an unpack queued meanwhile ("Rückgängig")
@@ -269,4 +291,13 @@ export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): voi
     ctx.drainScheduled = false;
     void ctx.drain();
   });
+}
+
+/** "Verwerfen" (spec 0111, AC-026): the refused entry goes, the server's state shows again. */
+export function discardRejectedWorkout(ctx: EngineContext, workoutId: string): void {
+  const next = discardRejected(ctx.queue, workoutId);
+  if (next.length === ctx.queue.length) return;
+  ctx.queue = next;
+  void persistQueue(ctx);
+  ctx.rebuild();
 }

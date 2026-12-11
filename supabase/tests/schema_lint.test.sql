@@ -103,6 +103,8 @@ insert into lint_private_functions_for_authenticated values
   ('private.is_five_minute_time(time without time zone)'), -- spec 0013: used by check constraints, no data access
   ('private.is_activity_icon(text)'), -- spec 0041: used by check constraints, no data access
   ('private.is_series_rule(jsonb)'), -- spec 0041: used by check constraints, no data access
+  ('private.is_sport_key(text)'), -- spec 0111: used by check constraints and save_workout, no data access
+  ('private.workout_fields_valid(text,integer,text,jsonb)'), -- spec 0111: the same
   ('private.assert_meal_slot(uuid,uuid)'), -- spec 0041: security invoker, called by slot-check triggers
   ('private.is_web_url(text)'),          -- spec 0023: used by check constraints, no data access
   ('private.recipe_links_valid(jsonb)'), -- spec 0023: used by check constraints, no data access

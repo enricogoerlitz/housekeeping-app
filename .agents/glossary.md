@@ -956,7 +956,7 @@ je Haushalt), optional „für“ ein Mitglied, Packstücke mit Anzahl. Liegt un
 ### Packliste
 
 Die Liste zum Abhaken einer Reise: eine Kopie der angehängten Reisetaschen, gruppiert nach
-Tasche, im [Reise-Fenster](#reise-fenster). Packen geht auch ohne Netz (Laden-Warteschlange, „Abhaken gewinnt“);
+Tasche, im [Reise-Fenster](#reise-fenster). Packen geht auch ohne Netz (Offline-Warteschlange, „Abhaken gewinnt“);
 „Für die Rückreise zurücksetzen“ nimmt alle Haken weg. Wird mit ihrer Reise gelöscht; das Bearbeiten einer Reise ersetzt sie nicht mehr (Spec 0012,
 AC-039; Spec 0022).
 
@@ -1076,22 +1076,14 @@ Die Kopie aller Daten der eigenen Haushalte auf dem Gerät. Die Oberfläche lies
 
 ### Laden-Warteschlange
 
-Die auf dem Gerät gespeicherte Reihe von Aktionen, die offline gemacht wurden: abhaken, „nicht
-da“, Posten hinzufügen, Bereich zuordnen (ADR-0008, Nachtrag) und ab Spec 0012 Packstücke packen
-und zurücknehmen, auch „Alles einpacken“ und „Für die Rückreise zurücksetzen“ (ADR-0013). Wird mit
-Netz der Reihe nach nachgereicht; eine zusammenhängende Folge von Pack-Einträgen eines Haushalts
-geht als ein Aufruf.
+Alter Name der [Offline-Warteschlange](#offline-warteschlange) (bis Spec 0111, ADR-0024).
 
-- **Im Code:** `StoreQueueEntry` (`packages/core/src/store-queue.ts`) mit den Arten `check`,
-  `notAvailable`, `add`, `assignArea` und `pack` (Folge: `packBatch`), auf dem Gerät unter dem
-  Schlüssel `queue`
-- **Nicht verwenden:** Abhak-Warteschlange (alter Name), Outbox
-- **Wird zu:** [Offline-Warteschlange](#offline-warteschlange), sobald ADR-0024 angenommen ist
+- **Nicht verwenden:** Laden-Warteschlange, Abhak-Warteschlange (alte Namen)
 
 ### Überlagerung
 
 Was die App anzeigt, solange Änderungen noch nicht vom Server bestätigt sind: die Serverzeilen
-plus Laden-Warteschlange plus ausstehende Änderungssätze (ADR-0011). Lehnt der Server ab, fällt
+plus Offline-Warteschlange plus ausstehende Änderungssätze (ADR-0011). Lehnt der Server ab, fällt
 die Änderung aus der Überlagerung und die Anzeige springt zurück.
 
 - **Im Code:** `Changeset` (`packages/core/src/sync-overlay.ts`), `visibleTables`
@@ -1308,7 +1300,7 @@ Vorschau `vorschau` (Spec 0014, ADR-0015).
 Die älteste App-Version, die noch mit dem Server arbeiten darf. Sie steigt nur mit einer
 Rückbau-Migration (contract) und nie über die zuletzt veröffentlichte Version. Liegt die App
 darunter, steht „Diese Version wird nicht mehr unterstützt“; Lesen und Abhaken gehen weiter,
-Bearbeiten ist gesperrt, die Laden-Warteschlange wartet. Die App liest sie nur online (Spec 0014,
+Bearbeiten ist gesperrt, die Offline-Warteschlange wartet. Die App liest sie nur online (Spec 0014,
 AC-025, ADR-0015).
 
 - **Im Code:** SQL-Funktion `public.min_app_version()`; Migrationskopf
@@ -1660,10 +1652,15 @@ Spec 0111 nur im Schema.
 
 ### Offline-Warteschlange
 
-Neuer Name der [Laden-Warteschlange](#laden-warteschlange), sobald ADR-0024 angenommen ist: dieselbe
-geordnete Reihe auf dem Gerät, dazu Trainings speichern und löschen (`saveWorkout`,
-`deleteWorkout`). Trainings gehen auch online über sie.
+Die auf dem Gerät gespeicherte, geordnete Reihe von Aktionen, die auch ohne Netz gehen: abhaken,
+„nicht da“, Posten hinzufügen, Bereich zuordnen (ADR-0008, Nachtrag), der Einkaufsgang (Spec 0108),
+Packstücke packen und zurücknehmen (ADR-0013) und Trainings speichern und löschen (ADR-0024, Spec
+0111; auch online über sie). Wird mit Netz der Reihe nach nachgereicht; eine zusammenhängende Folge
+von Pack-Einträgen eines Haushalts geht als ein Aufruf. Ein abgelehntes Training bleibt als „Nicht
+gespeichert“ mit „Verwerfen“ stehen.
 
-- **Im Code (vorläufig):** `OfflineQueueEntry` (`packages/core/src/offline-queue.ts`), Schlüssel
-  `queue` unverändert
+- **Im Code:** `OfflineQueueEntry` (`packages/core/src/offline-queue.ts`) mit den Arten `check`,
+  `notAvailable`, `add`, `assignArea`, `startRun`, `endRun`, `later`, `pack` (Folge: `packBatch`),
+  `saveWorkout` und `deleteWorkout`; Senden in `packages/api/src/engine-offline-queue.ts`; auf dem
+  Gerät unter dem Schlüssel `queue`
 - **Nicht verwenden:** Outbox, Sync-Queue

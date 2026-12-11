@@ -2514,6 +2514,67 @@ export type Database = {
           },
         ];
       };
+      workouts: {
+        Row: {
+          created_at: string;
+          date: string;
+          duration_s: number;
+          edited_at: string;
+          exercises: NonNullable<Json>;
+          household_id: string;
+          id: string;
+          member_id: string | null;
+          name: string | null;
+          note: string | null;
+          sport_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          duration_s: number;
+          edited_at: string;
+          exercises?: NonNullable<Json>;
+          household_id: string;
+          id?: string;
+          member_id?: string | null;
+          name?: string | null;
+          note?: string | null;
+          sport_key: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          duration_s?: number;
+          edited_at?: string;
+          exercises?: NonNullable<Json>;
+          household_id?: string;
+          id?: string;
+          member_id?: string | null;
+          name?: string | null;
+          note?: string | null;
+          sport_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workouts_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'workouts_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -2566,6 +2627,10 @@ export type Database = {
         Returns: Json;
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
+      delete_workout: {
+        Args: { p_edited_at: string; p_household_id: string; p_id: string };
+        Returns: string;
+      };
       end_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: undefined };
       end_shopping_run: { Args: { p_household_id: string; p_run_id: string }; Returns: boolean };
       forget_ai_chat_deletions: { Args: { household_id: string; ids: string[] }; Returns: number };
@@ -2636,6 +2701,10 @@ export type Database = {
           p_seen_updated_at: string;
         };
         Returns: Json;
+      };
+      save_workout: {
+        Args: { p_household_id: string; p_restore?: boolean; p_workout: Json };
+        Returns: string;
       };
       search_by_meaning: {
         Args: { p_household_id: string; p_model: string; p_query: string };

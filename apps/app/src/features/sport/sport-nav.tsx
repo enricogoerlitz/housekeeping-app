@@ -4,20 +4,36 @@ import { Sidebar, type NavItem } from '@housekeeping/ui';
 import { ProfileEntry } from '@/features/shell/app-sidebar';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
-// Spec 0110, REQ-001: Sport's frame. Phones: no tab bar while there is only "Heute", the avatar in
-// the header. Tablets and desktops: the sidebar "Kuschel-Nest · Sport" with "Heute" and the person
-// with "Einstellungen" at the bottom (design desk-heute.png). Nothing of Zuhause in it (AC-002).
+// Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · ⊕ ·
+// Trainings“, ⊕ opens „Training eintragen“, the avatar sits in the header. Tablets and desktops:
+// the sidebar „Kuschel-Nest · Sport“ with „Heute“ and „Trainings“ and the person with
+// „Einstellungen“ at the bottom (design desk-heute.png); „Training eintragen“ is the button top
+// right of the page, not a second one in the sidebar. Nothing of Zuhause.
 
-export const SPORT_NAV: NavItem[] = [{ key: 'index', label: 'Heute', icon: 'house' }];
+/** The key of ⊕ in the tab bar; it has no section, ExperienceTabs hands it to `onAction`. */
+export const SPORT_ADD_KEY = 'eintragen';
 
-export const SPORT_SECTION_OF_KEY: Record<string, Origin> = { index: 'sport' };
+export const SPORT_NAV: NavItem[] = [
+  { key: 'index', label: 'Heute', icon: 'house' },
+  { key: SPORT_ADD_KEY, label: 'Training eintragen', icon: 'plus', action: true },
+  { key: 'trainings', label: 'Trainings', icon: 'list-checks' },
+];
+
+export const SPORT_SECTION_OF_KEY: Record<string, Origin> = {
+  index: 'sport',
+  trainings: 'trainings',
+};
 
 export const SPORT_SCREENS = [
   { name: 'index', title: 'Heute' },
+  { name: 'trainings', title: 'Trainings' },
   // Not in the bar: the personal settings behind the avatar, and unknown addresses below /sport.
   { name: 'einstellungen', title: 'Einstellungen' },
   { name: '[...unbekannt]', title: 'Nicht gefunden' },
 ] as const;
+
+/** Sport's offline note: entering trainings works without network (spec 0111, REQ-007). */
+export const SPORT_OFFLINE_TEXT = 'Offline – Trainings eintragen geht, sie werden später gesendet';
 
 export function SportSidebar(props: ExperienceSidebarProps) {
   return (

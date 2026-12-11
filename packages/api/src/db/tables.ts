@@ -45,6 +45,8 @@ export const ID_TABLES = [
   'saved_prompts',
   // Spec 0098: comments at a recipe, restaurant or activity; only the author changes them (RLS).
   'item_comments',
+  // Spec 0111: Trainingseinheiten, written only through save_workout and delete_workout.
+  'workouts',
 ] as const;
 
 /**
@@ -256,6 +258,8 @@ export const WRITABLE_COLUMNS = {
   ai_chats: [],
   // Spec 0108: started and ended only through start_shopping_run and end_shopping_run.
   shopping_runs: [],
+  // Spec 0111: saved and deleted only through save_workout and delete_workout (ADR-0024).
+  workouts: [],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();

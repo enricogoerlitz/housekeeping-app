@@ -447,7 +447,11 @@ describe('sectionOfPath', () => {
     expect(SECTION_START.sport).toBe('/sport');
     expect(sectionOfPath('/sport')).toBe('sport');
     expect(sectionOfPath('/sport/einstellungen')).toBe('sport');
-    expect(sectionOfPath('/sport/trainings')).toBe('sport');
+  });
+  it('0111 REQ-002: „Trainings“ is a section of its own, so its tab is the highlighted one', () => {
+    expect(SECTION_START.trainings).toBe('/sport/trainings');
+    expect(sectionOfPath('/sport/trainings')).toBe('trainings');
+    expect(sectionOfPath('/sport/trainingsplan')).toBe('sport');
   });
   it('0110 AC-006: an address that only starts with "sport" is not the section "sport"', () => {
     expect(sectionOfPath('/sportverein')).not.toBe('sport');

@@ -39,6 +39,8 @@ import {
   PackResultSchema,
   LaterResultSchema,
   StartRunResultSchema,
+  WorkoutSaveResultSchema,
+  workoutDocument,
   RawPullResultSchema,
   RemovedRecipeVideoSchema,
   RestoredRecipeSchema,
@@ -363,6 +365,18 @@ export function createSupabaseTransport(
         p_item_id: itemId,
         p_run_id: runId,
         p_later: later,
+      }),
+    saveWorkout: (householdId, workout, restore) =>
+      parsed(WorkoutSaveResultSchema, 'save_workout', {
+        p_household_id: householdId,
+        p_workout: workoutDocument(workout),
+        p_restore: restore,
+      }),
+    deleteWorkout: (householdId, workoutId, editedAt) =>
+      parsed(z.literal('deleted'), 'delete_workout', {
+        p_household_id: householdId,
+        p_id: workoutId,
+        p_edited_at: editedAt,
       }),
     addShoppingContributions: (householdId, entries) =>
       parsed(AddResultSchema, 'add_shopping_contributions', {

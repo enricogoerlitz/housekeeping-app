@@ -7,6 +7,7 @@ import {
   applyQueue,
   householdClock,
   unsentChangeCount,
+  workoutSyncMarks,
   visibleTables,
   type Row,
   type SmallRow,
@@ -31,7 +32,7 @@ import {
 import { load, rememberActiveHousehold, rememberShoppingStore } from './engine-persistence';
 import { requestPull, updateChannels } from './engine-pull';
 import { drain, recordChange, undoable } from './engine-queue';
-import { enqueueStoreAction, pendingItemIds } from './engine-offline-queue';
+import { discardRejectedWorkout, enqueueStoreAction, pendingItemIds } from './engine-offline-queue';
 import type { Storage } from './storage';
 import {
   attachBackend,
@@ -57,7 +58,7 @@ export {
  * Bump when the cached shape changes: the device then drops its cache and loads again (AC-018).
  * What is not cache survives the bump: the offline queue and the choices made on this device.
  */
-export const CACHE_VERSION = 29;
+export const CACHE_VERSION = 30;
 /** Retention of `deleted_records` on the server (pg_cron). */
 const RETENTION_DAYS = 30;
 /**
@@ -286,6 +287,7 @@ export function createEngine(options: EngineOptions): Engine {
           previous: previous?.households[householdId],
           pendingItemIds: pendingItemIds(ctx, confirmed, householdId),
           memberId: userId,
+          workoutSync: workoutSyncMarks(unsent(ctx), householdId),
         });
       }
     }
@@ -432,6 +434,7 @@ export function createEngine(options: EngineOptions): Engine {
     recordChange: (spec, before, after, result, onOutcome) =>
       recordChange(ctx, spec, before, after, result, onOutcome),
     enqueueStoreAction: (action) => enqueueStoreAction(ctx, action),
+    discardRejectedWorkout: (workoutId) => discardRejectedWorkout(ctx, workoutId),
     undoable: () => undoable(ctx),
     rememberActiveHousehold: (householdId) => rememberActiveHousehold(ctx, householdId),
     rememberShoppingStore: (householdId, storeId) =>
@@ -574,8 +577,9 @@ export async function resetLocalData(): Promise<void> {
 }
 
 /**
- * What sign-out would lose (spec 0018, REQ-005): the store actions and packing on this device the
- * server has not confirmed. Read only; 0 while nobody is signed in.
+ * What sign-out would lose (spec 0018, REQ-005): the store actions, packing and trainings on this
+ * device the server has not confirmed, refused trainings included (spec 0111, AC-027). Read only;
+ * 0 while nobody is signed in.
  */
 export function unsentStoreChangeCount(): number {
   return current?.unsentStoreChanges() ?? 0;

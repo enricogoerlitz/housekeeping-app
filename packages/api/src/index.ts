@@ -25,6 +25,7 @@ export * from './saved-prompts';
 export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';
+export * from './commands-workouts';
 export * from './commands-notices';
 export * from './commands-view';
 export * from './assistant';

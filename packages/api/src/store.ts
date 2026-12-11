@@ -32,6 +32,7 @@ import type {
   Store,
   OfflineQueueEntry,
   Trip,
+  Workout,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -78,6 +79,16 @@ export interface HouseholdData {
   /** Taschen der Packlisten and their Packstücke (in creation order). */
   packingListBags: PackingListBag[];
   packingItems: PackingItem[];
+  /**
+   * Spec 0111: the household's Trainingseinheiten (creation order), written only through
+   * save_workout / delete_workout. A former member's training has `memberId` null.
+   */
+  workouts: Workout[];
+  /**
+   * Spec 0111: trainings with an entry in the offline queue not answered yet: "Wird gesendet"
+   * (pending) or "Nicht gespeichert" (rejected, AC-026). A training not named here is saved.
+   */
+  workoutSync: Readonly<Record<Id, 'pending' | 'rejected'>>;
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).
@@ -157,8 +168,9 @@ export interface RpcContext<T> {
 }
 
 /**
- * One of the four store-mode actions or packing (ADR-0013); `seenCheckSeq` and `seenPackSeq` are
- * filled in by the engine from what the device last saw of the server.
+ * One of the four store-mode actions, packing (ADR-0013) or a training (spec 0111, ADR-0024);
+ * `seenCheckSeq` and `seenPackSeq` are filled in by the engine from what the device last saw of
+ * the server.
  */
 export type StoreAction =
   | { kind: 'check'; itemId: string; checked: boolean; onList?: boolean }
@@ -219,6 +231,8 @@ export interface BackendHooks {
     onOutcome?: CommitOutcome,
   ): void;
   enqueueStoreAction(action: StoreAction): void;
+  /** "Verwerfen" (spec 0111, AC-026): drops the refused queue entry of the training. */
+  discardRejectedWorkout(workoutId: string): void;
   undoable(): () => void;
   setSimulatedOffline(offline: boolean): void;
   /** Keeps the household chosen on this device for the next start. */
@@ -288,6 +302,11 @@ export function commit<T>(spec: CommitSpec<T>, run: () => T): T {
 export function queueStoreAction(action: StoreAction): void {
   if (committing) throw new Error('A store action cannot run inside a command.');
   requireBackend().enqueueStoreAction(action);
+}
+
+/** "Verwerfen" of a refused training (spec 0111, AC-026); works offline. */
+export function discardRejectedWorkout(workoutId: Id): void {
+  requireBackend().discardRejectedWorkout(workoutId);
 }
 
 /**

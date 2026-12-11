@@ -27,6 +27,7 @@ import {
   type PlacePreviewReply,
   type WebSearchReply,
   type WebSearchRequest,
+  type Workout,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -255,6 +256,30 @@ export type PackResult = z.infer<typeof PackResultSchema>;
 export const StartRunResultSchema = z.object({ run_id: z.string(), started_at: z.string() });
 export type StartRunResult = z.infer<typeof StartRunResultSchema>;
 
+/**
+ * save_workout (spec 0111, ADR-0024, 3): created or replaced (saved), an equal or newer stored
+ * state kept (stale), or deleted meanwhile without "Rückgängig" (deleted). All three complete the
+ * entry; the next pull brings the valid state.
+ */
+export const WorkoutSaveResultSchema = z.enum(['saved', 'stale', 'deleted']);
+export type WorkoutSaveResult = z.infer<typeof WorkoutSaveResultSchema>;
+
+/** The training as the document save_workout takes (the database's snake_case keys). */
+export function workoutDocument(workout: Workout): Record<string, unknown> {
+  return {
+    id: workout.id,
+    household_id: workout.householdId,
+    member_id: workout.memberId,
+    sport_key: workout.sportKey,
+    name: workout.name,
+    date: workout.date,
+    duration_s: workout.durationS,
+    note: workout.note,
+    exercises: workout.exercises,
+    edited_at: workout.editedAt,
+  };
+}
+
 /** set_shopping_item_later (spec 0108): the item's mark; null when the item or gang is gone. */
 export const LaterResultSchema = z
   .object({ item_id: z.string(), later_run_id: z.string().nullable() })
@@ -456,6 +481,14 @@ export interface Transport {
   endShoppingRun(householdId: string, runId: string): Promise<boolean>;
   /** "Ein andermal" (later) or back for one item in one gang (spec 0108). */
   setItemLater(itemId: string, runId: string, later: boolean): Promise<LaterResult>;
+  /**
+   * Spec 0111: a training as a whole document, last edited wins, deleting wins but for `restore`
+   * ("Rückgängig"). Permanent refusals: not_member, invalid_workout, invalid_member,
+   * workout_id_taken, workout_member_left.
+   */
+  saveWorkout(householdId: string, workout: Workout, restore: boolean): Promise<WorkoutSaveResult>;
+  /** Spec 0111: deletes a training (also one already gone); `not_member` for a foreign household. */
+  deleteWorkout(householdId: string, id: string, editedAt: string): Promise<'deleted'>;
   clearCheckedItems(householdId: string): Promise<ClearedItems>;
   /** "Liste leeren": every item, open and checked, returned for the undo. */
   clearShoppingList(householdId: string): Promise<ClearedItems>;
@@ -744,6 +777,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     startShoppingRun: guard(inner.startShoppingRun.bind(inner)),
     endShoppingRun: guard(inner.endShoppingRun.bind(inner)),
     setItemLater: guard(inner.setItemLater.bind(inner)),
+    saveWorkout: guard(inner.saveWorkout.bind(inner)),
+    deleteWorkout: guard(inner.deleteWorkout.bind(inner)),
     clearCheckedItems: guard(inner.clearCheckedItems.bind(inner)),
     clearShoppingList: guard(inner.clearShoppingList.bind(inner)),
     adjustItemCount: guard(inner.adjustItemCount.bind(inner)),

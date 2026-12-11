@@ -1,0 +1,82 @@
+import { useWorkouts } from '@housekeeping/api';
+import { workoutMonthGroups } from '@housekeeping/core';
+import {
+  Button,
+  EmptyState,
+  List,
+  Screen,
+  ScreenHeader,
+  Section,
+  Stack,
+  useBreakpoint,
+} from '@housekeeping/ui';
+
+import { ProfileButton } from '@/features/shell/profile-button';
+
+import { useMemberNames } from './sport-labels';
+import { WorkoutRow } from './workout-row';
+import { useWorkoutSheet } from './workout-sheet';
+
+/**
+ * „Trainings“ (spec 0111, REQ-004): every training of the household, newest first, under month
+ * headings. Read from the local cache, so it works offline.
+ */
+export function SportTrainingsScreen() {
+  const { isPhone } = useBreakpoint();
+  const workouts = useWorkouts();
+  const names = useMemberNames();
+  const sheet = useWorkoutSheet();
+  const groups = workoutMonthGroups(workouts);
+  return (
+    <Screen
+      testID="sport-trainings"
+      header={
+        <ScreenHeader
+          title="Trainings"
+          right={
+            isPhone ? (
+              <ProfileButton href="/sport/einstellungen" />
+            ) : (
+              <Button
+                label="Training eintragen"
+                icon="plus"
+                onPress={() => sheet.open({})}
+                testID="sport-trainings-add"
+              />
+            )
+          }
+          testID="sport-trainings-header"
+        />
+      }
+    >
+      {groups.length === 0 ? (
+        <EmptyState
+          icon="dumbbell"
+          title="Noch keine Trainings"
+          text="Trag ein, was ihr gemacht habt – das geht auch ohne Netz."
+          testID="sport-trainings-empty"
+        >
+          <Button
+            label="Training eintragen"
+            icon="plus"
+            variant="secondary"
+            onPress={() => sheet.open({})}
+            testID="sport-trainings-empty-add"
+          />
+        </EmptyState>
+      ) : (
+        <Stack gap={24}>
+          {groups.map((group) => (
+            <Section key={group.title} title={group.title} testID={`sport-month-${group.title}`}>
+              <List>
+                {group.workouts.map((workout) => (
+                  <WorkoutRow key={workout.id} workout={workout} names={names} />
+                ))}
+              </List>
+            </Section>
+          ))}
+        </Stack>
+      )}
+    </Screen>
+  );
+}

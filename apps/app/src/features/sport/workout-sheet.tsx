@@ -1,0 +1,333 @@
+import {
+  deleteWorkout,
+  discardWorkout,
+  restoreWorkout,
+  saveWorkout,
+  useCurrentMemberId,
+  useMembers,
+  useToday,
+  useWorkouts,
+  type WorkoutListItem,
+} from '@housekeeping/api';
+import {
+  durationMinutesError,
+  FORMER_MEMBER,
+  isSportKey,
+  recentSportKeys,
+  SPORT_TYPES,
+  sportType,
+  WORKOUT_NAME_MAX,
+  WORKOUT_NOTE_MAX,
+  workoutTitle,
+  type ISODate,
+} from '@housekeeping/core';
+import {
+  Button,
+  Chip,
+  GroupLabel,
+  Notice,
+  Row,
+  Sheet,
+  Stack,
+  Text,
+  TextField,
+  toast,
+} from '@housekeeping/ui';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+
+import { DateChips } from '@/features/chores/date-chips';
+
+import { sportIcon } from './sport-labels';
+
+/** What opens the sheet: a training to change, or a new one with a sport already chosen. */
+export interface WorkoutSheetRequest {
+  workoutId?: string;
+  sportKey?: string;
+}
+
+const WorkoutSheetContext = createContext<{ open: (request: WorkoutSheetRequest) => void }>({
+  open: () => undefined,
+});
+
+/** Opens „Training eintragen“ from anywhere in Sport: ⊕, the quick starts, a row (REQ-002). */
+export function useWorkoutSheet(): { open: (request: WorkoutSheetRequest) => void } {
+  return useContext(WorkoutSheetContext);
+}
+
+/** Holds the one training sheet of Sport; the pages and the tab bar open it. */
+export function WorkoutSheetProvider(props: { children: ReactNode }) {
+  // The last request stays while the sheet slides out; each opening starts with fresh fields.
+  const [shown, setShown] = useState<{ request: WorkoutSheetRequest; opening: number }>();
+  const [visible, setVisible] = useState(false);
+  const value = useMemo(
+    () => ({
+      open: (request: WorkoutSheetRequest) => {
+        setShown((current) => ({ request, opening: (current?.opening ?? 0) + 1 }));
+        setVisible(true);
+      },
+    }),
+    [],
+  );
+  return (
+    <WorkoutSheetContext.Provider value={value}>
+      {props.children}
+      {shown ? (
+        <WorkoutSheet
+          key={shown.opening}
+          visible={visible}
+          request={shown.request}
+          onClose={() => setVisible(false)}
+        />
+      ) : null}
+    </WorkoutSheetContext.Provider>
+  );
+}
+
+/** Quick choices of „Dauer“ in minutes (REQ-001). */
+const QUICK_MINUTES = [30, 45, 60, 90] as const;
+
+/**
+ * „Training eintragen“ (REQ-001, REQ-005, REQ-006): Sportart, Name, Datum, Dauer, Person, Notiz.
+ * Saving and deleting go through the offline queue, so the sheet works without network and never
+ * shows an offline hint. A former member's training opens read-only with „Löschen“ only (REQ-009).
+ */
+function WorkoutSheet(props: {
+  visible: boolean;
+  request: WorkoutSheetRequest;
+  onClose: () => void;
+}) {
+  const workouts = useWorkouts();
+  const members = useMembers();
+  const me = useCurrentMemberId();
+  const today = useToday();
+  const existing: WorkoutListItem | undefined = workouts.find(
+    (workout) => workout.id === props.request.workoutId,
+  );
+  const readOnly = existing !== undefined && existing.memberId === null;
+
+  const [sportKey, setSportKey] = useState<string | undefined>(
+    existing?.sportKey ?? props.request.sportKey,
+  );
+  const [name, setName] = useState(existing?.name ?? '');
+  const [date, setDate] = useState<ISODate>(existing?.date ?? today);
+  const [minutes, setMinutes] = useState(
+    existing ? String(Math.round(existing.durationS / 60)) : '',
+  );
+  const [memberId, setMemberId] = useState(existing?.memberId ?? me);
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [error, setError] = useState<string | undefined>();
+
+  // Recently used first, then the rest of the list (REQ-001, AC-007); a key of a newer app
+  // version stays choosable on its own training (AC-011).
+  const sportKeys = useMemo(() => {
+    const keys: string[] = recentSportKeys(workouts, SPORT_TYPES.length);
+    if (existing && !isSportKey(existing.sportKey)) keys.unshift(existing.sportKey);
+    return keys;
+  }, [workouts, existing]);
+
+  const durationError = durationMinutesError(minutes);
+  const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
+
+  const save = () => {
+    if (!canSave || sportKey === undefined) return;
+    try {
+      saveWorkout({
+        id: existing?.id,
+        memberId,
+        sportKey,
+        name: name.trim() === '' ? null : name.trim(),
+        date,
+        durationS: Number(minutes.trim()) * 60,
+        note: note.trim() === '' ? null : note.trim(),
+      });
+      props.onClose();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Das Training ließ sich nicht speichern.',
+      );
+    }
+  };
+
+  const remove = () => {
+    if (!existing) return;
+    const removed = deleteWorkout(existing.id);
+    props.onClose();
+    if (!removed) return;
+    toast.show({
+      message: `„${workoutTitle(removed)}“ gelöscht`,
+      actionLabel: 'Rückgängig',
+      onAction: () => restoreWorkout(removed),
+    });
+  };
+
+  const title = readOnly
+    ? workoutTitle(existing)
+    : existing
+      ? 'Training bearbeiten'
+      : 'Training eintragen';
+
+  return (
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      title={title}
+      size="l"
+      testID="workout-sheet"
+      actions={
+        readOnly
+          ? undefined
+          : {
+              primary: {
+                label: existing ? 'Speichern' : 'Eintragen',
+                onPress: save,
+                disabled: !canSave,
+                hint: sportKey === undefined ? 'Wähl eine Sportart' : (durationError ?? undefined),
+                testID: 'workout-save',
+              },
+            }
+      }
+    >
+      <Stack gap={20}>
+        {existing?.sync === 'rejected' ? (
+          <Notice
+            icon="circle-alert"
+            text="Nicht gespeichert: Der Server hat diese Änderung abgelehnt."
+            action={
+              <Button
+                label="Verwerfen"
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  discardWorkout(existing.id);
+                  props.onClose();
+                }}
+                testID="workout-discard"
+              />
+            }
+            testID="workout-rejected"
+          />
+        ) : null}
+        {readOnly ? (
+          <Text color="muted" testID="workout-read-only">
+            {FORMER_MEMBER} – das Training lässt sich nur noch löschen.
+          </Text>
+        ) : null}
+
+        <Stack gap={8}>
+          <GroupLabel>Sportart</GroupLabel>
+          <Row wrap gap={8}>
+            {sportKeys.map((key) => {
+              const sport = sportType(key);
+              return (
+                <Chip
+                  key={key}
+                  label={sport.name}
+                  icon={sportIcon(sport.icon)}
+                  selected={sportKey === key}
+                  disabled={readOnly}
+                  onPress={() => setSportKey(key)}
+                  testID={`workout-sport-${key}`}
+                />
+              );
+            })}
+          </Row>
+        </Stack>
+
+        <TextField
+          label="Name (optional)"
+          placeholder="z. B. Oberkörper"
+          value={name}
+          onChangeText={setName}
+          maxLength={WORKOUT_NAME_MAX}
+          editable={!readOnly}
+          testID="workout-name"
+        />
+
+        <Stack gap={8}>
+          <GroupLabel>Datum</GroupLabel>
+          <DateChips
+            today={today}
+            past
+            days={7}
+            max={today}
+            value={date}
+            onChange={(value) => setDate(value ?? today)}
+            disabled={readOnly}
+            testIDPrefix="workout-date"
+          />
+        </Stack>
+
+        <Stack gap={8}>
+          <TextField
+            label="Dauer in Minuten"
+            placeholder="z. B. 45"
+            value={minutes}
+            onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
+            keyboardType="number-pad"
+            maxLength={4}
+            editable={!readOnly}
+            error={minutes !== '' ? durationError : undefined}
+            testID="workout-minutes"
+          />
+          <Row wrap gap={8}>
+            {QUICK_MINUTES.map((quick) => (
+              <Chip
+                key={quick}
+                label={`${quick} min`}
+                selected={minutes === String(quick)}
+                disabled={readOnly}
+                onPress={() => setMinutes(String(quick))}
+                testID={`workout-minutes-${quick}`}
+              />
+            ))}
+          </Row>
+        </Stack>
+
+        {members.length > 1 && !readOnly ? (
+          <Stack gap={8}>
+            <GroupLabel>Person</GroupLabel>
+            <Row wrap gap={8}>
+              {members.map((member) => (
+                <Chip
+                  key={member.id}
+                  label={member.name}
+                  icon="user"
+                  selected={memberId === member.id}
+                  onPress={() => setMemberId(member.id)}
+                  testID={`workout-member-${member.id}`}
+                />
+              ))}
+            </Row>
+          </Stack>
+        ) : null}
+
+        <TextField
+          label="Notiz (optional)"
+          placeholder="z. B. Schulter ok"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          maxLength={WORKOUT_NOTE_MAX}
+          editable={!readOnly}
+          testID="workout-note"
+        />
+
+        {error ? (
+          <Text variant="small" color="warn" testID="workout-error">
+            {error}
+          </Text>
+        ) : null}
+
+        {existing ? (
+          <Button
+            label="Training löschen"
+            icon="trash"
+            variant={readOnly ? 'secondary' : 'ghost'}
+            onPress={remove}
+            testID="workout-delete"
+          />
+        ) : null}
+      </Stack>
+    </Sheet>
+  );
+}

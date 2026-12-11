@@ -278,6 +278,59 @@ describe('mapping between domain and rows', () => {
     );
   });
 
+  it('spec 0111: a training survives a round trip; exercises the cache cannot read show as none', () => {
+    const { data, members } = demo();
+    const exercises = [
+      {
+        id: '00000000-0000-4000-8000-000000000011',
+        name: 'Bankdrücken',
+        sets: [{ id: '00000000-0000-4000-8000-000000000012', reps: 8, weightKg: 60 }],
+      },
+    ];
+    const workout = {
+      id: '00000000-0000-4000-8000-000000000001',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'padel',
+      name: null,
+      date: '2026-11-19',
+      durationS: 3480,
+      note: 'Schulter ok',
+      exercises,
+      editedAt: '2026-11-19T18:30:00.000Z',
+    };
+    const former = {
+      ...workout,
+      id: '00000000-0000-4000-8000-000000000002',
+      memberId: null,
+      exercises: [],
+    };
+    const rows = householdToRows({ ...data, workouts: [workout, former] });
+    expect(rows.workouts?.[0]).toEqual({
+      id: workout.id,
+      household_id: DEMO_HOUSEHOLD_ID,
+      member_id: ENRICO,
+      sport_key: 'padel',
+      name: null,
+      date: '2026-11-19',
+      duration_s: 3480,
+      note: 'Schulter ok',
+      exercises,
+      edited_at: '2026-11-19T18:30:00.000Z',
+    });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);
+
+    const row = tables.workouts?.[workout.id];
+    if (!row) throw new Error('workout row missing');
+    const unreadable = { ...row, exercises: [{ name: 'ohne id' }] };
+    const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
+    expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).toEqual({
+      ...workout,
+      exercises: [],
+    });
+  });
+
   it('spec 0046: the videos survive a round trip; a broken entry is dropped', () => {
     const { data, members } = demo();
     const videos = [
