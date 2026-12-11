@@ -2878,6 +2878,7 @@ export type Database = {
           plan_entry_id: string | null;
           series_id: string | null;
           sport_key: string;
+          routes: Json;
           started_at: string | null;
           status: string;
           track: Json | null;
@@ -2902,6 +2903,7 @@ export type Database = {
           plan_entry_id?: string | null;
           series_id?: string | null;
           sport_key: string;
+          routes?: Json;
           started_at?: string | null;
           status?: string;
           track?: Json | null;
@@ -2925,6 +2927,7 @@ export type Database = {
           plan_entry_id?: string | null;
           series_id?: string | null;
           sport_key?: string;
+          routes?: Json;
           started_at?: string | null;
           status?: string;
           track?: Json | null;

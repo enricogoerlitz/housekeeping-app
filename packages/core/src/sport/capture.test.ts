@@ -17,6 +17,9 @@ import {
   newCaptureLines,
   parseCaptureLine,
   parseTrackLine,
+  parseRouteLine,
+  proposalRouteText,
+  toggleProposalRoute,
   proposalTrackText,
   proposalSetFields,
   captureProposalSummary,
@@ -653,5 +656,110 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
       ids,
     );
     expect(merged.training?.track).toEqual({ splits: [{ distanceM: 1000, durationS: 352 }] });
+  });
+});
+
+describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
+  const boulder = (values: Partial<Workout> = {}) =>
+    workout({ sportKey: 'bouldering', name: 'Halle', routes: [], ...values });
+  const local = (lines: string[], training: Workout, routeSport: string | null = 'bouldering') =>
+    localCaptureProposal(lines, catalog, training.exercises, ids, {
+      status: training.status,
+      ...(routeSport ? { routeSport } : {}),
+    });
+
+  it('AC-026: „6a flash“ is a Flash 6A with one attempt', () => {
+    expect(parseRouteLine('6a flash', 'bouldering')).toEqual([
+      { grade: '6A', attempts: 1, result: 'flash' },
+    ]);
+    expect(parseRouteLine('6a flash', 'climbing')).toEqual([
+      { grade: '6a', attempts: 1, result: 'flash' },
+    ]);
+  });
+
+  it('AC-027: colour, result and attempts; several routes by comma', () => {
+    expect(parseRouteLine('gelb top 3 Versuche', 'bouldering')).toEqual([
+      { color: 'yellow', attempts: 3, result: 'top' },
+    ]);
+    expect(parseRouteLine('blau 3 versuche top, schwarz nicht', 'bouldering')).toEqual([
+      { color: 'blue', attempts: 3, result: 'top' },
+      { color: 'black', attempts: 0, result: 'fail' },
+    ]);
+    expect(parseRouteLine('7- projekt', 'climbing')).toEqual([
+      { grade: '7-', attempts: 0, result: 'project' },
+    ]);
+    expect(parseRouteLine('Grün 6B 2v; weiss nicht geschafft', 'bouldering')).toEqual([
+      { color: 'green', grade: '6B', attempts: 2 },
+      { color: 'white', attempts: 0, result: 'fail' },
+    ]);
+    expect(parseRouteLine('gelb top', 'bouldering')).toEqual([
+      { color: 'yellow', attempts: 0, result: 'top' },
+    ]);
+  });
+
+  it('AC-027: lines that are no route stay unread', () => {
+    for (const line of [
+      'gelb',
+      'top',
+      '6a 6b top',
+      'gelb rot top',
+      'bank 3x8 80',
+      'gelb top, bank',
+      '',
+      'gelb top flash',
+    ]) {
+      expect(parseRouteLine(line, 'bouldering')).toBeUndefined();
+    }
+  });
+
+  it('AC-028: only in a training of a Routen-Sportart; exercises stay exercises', () => {
+    const strength = workout();
+    expect(local(['6a flash'], strength, null).unread).toEqual(['6a flash']);
+    const { proposal, unread } = local(['bank 3x8 80', '6a flash'], boulder());
+    expect(unread).toEqual([]);
+    expect(proposal.exercises.map((exercise) => exercise.choice.name)).toEqual(['Bankdrücken']);
+    expect(proposal.routes?.map((item) => item.values)).toEqual([
+      { grade: '6A', attempts: 1, result: 'flash' },
+    ]);
+  });
+
+  it('AC-029: „gelb top“ is entered as a route and the line gets „✓“', () => {
+    const training = boulder({ capture: 'gelb top\nblau 3 versuche top, schwarz nicht' });
+    const { proposal } = local(['gelb top', 'blau 3 versuche top, schwarz nicht'], training);
+    expect(proposal.routes?.map((item) => proposalRouteText(item.values, 0))).toEqual([
+      'Gelb · Top',
+      'Blau · Top · 3 Versuche',
+      'Schwarz · Nicht geschafft',
+    ]);
+    expect(captureProposalSummary(proposal)).toBe('2 Zeilen → 3 Routen. Antippen zum Ändern.');
+    const off = toggleProposalRoute(proposal, proposal.routes![2]!.key);
+    expect(captureProposalSummary(off)).toBe('2 Zeilen → 2 Routen. Antippen zum Ändern.');
+    const applied = applyCaptureProposal(training, off, { newId: ids, now: NOW });
+    expect(applied.routes?.map((item) => [item.color, item.result])).toEqual([
+      ['yellow', 'top'],
+      ['blue', 'top'],
+    ]);
+    expect(applied.capture).toBe('✓ gelb top\n✓ blau 3 versuche top, schwarz nicht');
+    expect(WorkoutSchema.safeParse(applied).success).toBe(true);
+  });
+
+  it('the AI part keeps the routes read before', () => {
+    const training = boulder();
+    const { proposal } = local(['6a flash'], training);
+    const merged = mergeAiProposal(
+      proposal,
+      { exercises: [], note: 'gut' },
+      { lines: ['heute müde'], photos: 0, catalog, training: [], status: 'running' },
+      ids,
+    );
+    expect(merged.routes).toHaveLength(1);
+  });
+
+  it('a list this version cannot read gets no routes from the Mitschrift', () => {
+    const training = { ...boulder(), routes: undefined };
+    const { proposal } = local(['6a flash'], training);
+    expect(
+      applyCaptureProposal(training, proposal, { newId: ids, now: NOW }).routes,
+    ).toBeUndefined();
   });
 });

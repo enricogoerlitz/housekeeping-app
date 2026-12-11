@@ -7,6 +7,7 @@ import type { ExerciseLogType } from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
+import { recentRouteBests } from './routes';
 import { recentTrackBests, trainingDistanceM } from './track';
 import { bestSetId, exerciseLogType, formatVolume, setsSummary } from './training';
 import { formatDuration, formatKg, formatMeters } from './units';
@@ -267,6 +268,14 @@ export function recentBestItems(
     workout: found.workout,
     memberId: found.memberId,
   }));
+  // Spec 0144, REQ-006: „Schwerster Top · Bouldern“ among them.
+  const routes = recentRouteBests(workouts, memberIds, today, RECENT_BEST_DAYS).map((found) => ({
+    key: `${found.workout.id}-${found.best.kind}`,
+    title: found.best.label,
+    value: found.best.value,
+    workout: found.workout,
+    memberId: found.memberId,
+  }));
   const sets = recentBests(workouts, memberIds, today, Infinity).map((found) => ({
     key: `${found.workout.id}-${found.exercise.id}`,
     title: found.exercise.name,
@@ -274,7 +283,7 @@ export function recentBestItems(
     workout: found.workout,
     memberId: found.memberId,
   }));
-  return [...tracks, ...sets].sort(newestFirst).slice(0, limit);
+  return [...tracks, ...routes, ...sets].sort(newestFirst).slice(0, limit);
 }
 
 /** „80 kg × 5“, „12 Wdh.“, „1:30“, „5 000 m“. */

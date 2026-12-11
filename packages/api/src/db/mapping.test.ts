@@ -307,6 +307,7 @@ describe('mapping between domain and rows', () => {
       occurrenceDate: null,
       updatedBy: ENRICO,
       track: null,
+      routes: [],
     };
     const former = {
       ...workout,
@@ -334,6 +335,7 @@ describe('mapping between domain and rows', () => {
       series_id: null,
       occurrence_date: null,
       track: null,
+      routes: [],
     });
     const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
     expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);
@@ -370,6 +372,7 @@ describe('mapping between domain and rows', () => {
       seriesId: SERIES,
       occurrenceDate: '2026-12-08',
       track: null,
+      routes: [],
     };
     const rows = householdToRows({ ...data, workouts: [linked] });
     expect(rows.workouts?.[0]).toMatchObject({ series_id: SERIES, occurrence_date: '2026-12-08' });
@@ -405,6 +408,7 @@ describe('mapping between domain and rows', () => {
       seriesId: null,
       occurrenceDate: null,
       track: { distanceM: 8200, splits: [{ distanceM: 1000, durationS: 352 }] },
+      routes: [],
     };
     const none = { ...workout, id: '00000000-0000-4000-8000-000000000002', track: null };
     const rows = householdToRows({ ...data, workouts: [workout, none] });
@@ -416,6 +420,57 @@ describe('mapping between domain and rows', () => {
     const unreadable = { ...row, track: { avgHr: 999 } };
     const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
     expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).not.toHaveProperty('track');
+  });
+
+  it('spec 0144, AC-001, AC-025: the Routen survive a round trip; unreadable ones stay unknown', () => {
+    const { data, members } = demo();
+    const routes = [
+      {
+        id: '00000000-0000-4000-8000-000000000011',
+        grade: '6A',
+        color: 'yellow',
+        attempts: 1,
+        result: 'flash',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000012',
+        grade: '6B+',
+        attempts: 4,
+        result: 'project',
+        wall: 'Überhang',
+      },
+    ];
+    const workout = {
+      id: '00000000-0000-4000-8000-000000000001',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'bouldering',
+      name: null,
+      date: '2026-11-19',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 5400,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-11-19T18:30:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      track: null,
+      routes,
+    };
+    const none = { ...workout, id: '00000000-0000-4000-8000-000000000002', routes: [] };
+    const rows = householdToRows({ ...data, workouts: [workout, none] });
+    expect(rows.workouts?.[0]).toMatchObject({ routes });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, none]);
+    const row = tables.workouts?.[workout.id];
+    if (!row) throw new Error('workout row missing');
+    const unreadable = { ...row, routes: [{ id: 'x', attempts: 0 }] };
+    const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
+    expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).not.toHaveProperty('routes');
   });
 
   it('spec 0046: the videos survive a round trip; a broken entry is dropped', () => {

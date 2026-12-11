@@ -22,6 +22,8 @@ import {
   type WorkoutSet,
   type WorkoutStatus,
 } from '../workouts';
+import { GRADE_PATTERN, ROUTES_MAX, type WorkoutRoute } from './route-schema';
+import { normalizeGrade, routeStatusText, routeTitle, type RouteValues } from './routes';
 import { formatKm, normalizeTrack, parseKm, rateKind, trackRate } from './track';
 import {
   CADENCE_MAX,
@@ -341,6 +343,92 @@ export function parseTrackLine(
   return durationS === undefined || durationS < 1 ? undefined : { distanceM, durationS };
 }
 
+// --- A line of Routen (spec 0144, REQ-009, Entscheidung 12) ------------------------------------
+
+const COLOR_WORDS: Record<string, string> = {
+  gelb: 'yellow',
+  grün: 'green',
+  gruen: 'green',
+  blau: 'blue',
+  rot: 'red',
+  schwarz: 'black',
+  weiß: 'white',
+  weiss: 'white',
+  lila: 'purple',
+  orange: 'orange',
+  pink: 'pink',
+  grau: 'grey',
+};
+const RESULT_WORDS: Record<string, string> = {
+  flash: 'flash',
+  top: 'top',
+  projekt: 'project',
+  project: 'project',
+  nicht: 'fail',
+  fail: 'fail',
+};
+
+/** One route of a line: grade and/or colour, result and/or attempts; each at most once. */
+function parseRoute(segment: string, sportKey: string): RouteValues | undefined {
+  const words = segment.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const route: Partial<RouteValues> = {};
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index]!;
+    const next = words[index + 1];
+    const attempts = /^(\d{1,3})(v)?$/.exec(word);
+    if (attempts && (attempts[2] || (next && /^(versuche?|v)$/.test(next)))) {
+      if (route.attempts !== undefined) return undefined;
+      route.attempts = Number(attempts[1]);
+      if (!attempts[2]) index += 1;
+      continue;
+    }
+    if (GRADE_PATTERN.test(word)) {
+      if (route.grade !== undefined) return undefined;
+      route.grade = normalizeGrade(word, sportKey);
+      continue;
+    }
+    if (COLOR_WORDS[word]) {
+      if (route.color !== undefined) return undefined;
+      route.color = COLOR_WORDS[word];
+      continue;
+    }
+    if (RESULT_WORDS[word]) {
+      if (route.result !== undefined) return undefined;
+      route.result = RESULT_WORDS[word];
+      // „nicht geschafft“ is one result.
+      if (word === 'nicht' && next === 'geschafft') index += 1;
+      continue;
+    }
+    return undefined;
+  }
+  const named = route.grade !== undefined || route.color !== undefined;
+  const logged = route.result !== undefined || route.attempts !== undefined;
+  if (!named || !logged) return undefined;
+  if (route.result === 'flash') route.attempts = 1;
+  return { ...route, attempts: route.attempts ?? 0 };
+}
+
+/**
+ * AC-026, AC-027: „6a flash“, „gelb top 3 Versuche“, „blau 3 versuche top, schwarz nicht“ → one
+ * route per part (comma or semicolon); undefined when a part is no route.
+ */
+export function parseRouteLine(line: string, sportKey: string): RouteValues[] | undefined {
+  const parts = line.split(/[,;]/);
+  const routes: RouteValues[] = [];
+  for (const part of parts) {
+    const route = parseRoute(part, sportKey);
+    if (!route) return undefined;
+    routes.push(route);
+  }
+  return routes.length > 0 ? routes : undefined;
+}
+
+/** AC-029: „Gelb · Top“, „Blau · Top · 3 Versuche“. */
+export function proposalRouteText(values: RouteValues, index: number): string {
+  const route = { id: '', ...values } as WorkoutRoute;
+  return `${routeTitle(route, index)} · ${routeStatusText(route)}`;
+}
+
 // --- Matching (REQ-002) -------------------------------------------------------------------------
 
 /** Where the sets of a proposed exercise go: an exercise of the catalogue or training, or a new one. */
@@ -452,6 +540,13 @@ export interface ProposalTraining {
   trackChosen?: boolean;
 }
 
+/** Spec 0144, REQ-009: a route read from the Mitschrift. */
+export interface ProposalRoute {
+  key: string;
+  values: RouteValues;
+  chosen: boolean;
+}
+
 export interface CaptureProposal {
   /** The lines this proposal read; they get „✓“ when it is entered. */
   lines: string[];
@@ -459,6 +554,8 @@ export interface CaptureProposal {
   photos: number;
   exercises: ProposalExercise[];
   training?: ProposalTraining;
+  /** Spec 0144: Routen, in a training of a Routen-Sportart. */
+  routes?: ProposalRoute[];
 }
 
 function proposalExercise(
@@ -487,13 +584,21 @@ export function localCaptureProposal(
   training: readonly WorkoutExercise[],
   newId: () => string,
   /** Spec 0139: a training of a Strecken-Sportart reads Strecke lines itself (Entscheidung 11). */
-  options: { track?: boolean; status?: WorkoutStatus } = {},
+  options: { track?: boolean; status?: WorkoutStatus; routeSport?: string } = {},
 ): { proposal: CaptureProposal; unread: string[] } {
   const read: string[] = [];
   const unread: string[] = [];
   const exercises: ProposalExercise[] = [];
   const tracks: TrackLine[] = [];
+  const routes: ProposalRoute[] = [];
   for (const line of lines) {
+    // Spec 0144, AC-028: Routen only in a training of a Routen-Sportart (Entscheidung 12).
+    const found = options.routeSport ? parseRouteLine(line, options.routeSport) : undefined;
+    if (found) {
+      read.push(line);
+      for (const values of found) routes.push({ key: newId(), values, chosen: true });
+      continue;
+    }
     const track = options.track ? parseTrackLine(line) : undefined;
     if (track) {
       tracks.push({ line, ...track });
@@ -507,7 +612,12 @@ export function localCaptureProposal(
     read.push(line);
     exercises.push(proposalExercise(parsed.name, 'local', parsed.sets, catalog, training, newId));
   }
-  const proposal: CaptureProposal = { lines: read, photos: 0, exercises };
+  const proposal: CaptureProposal = {
+    lines: read,
+    photos: 0,
+    exercises,
+    ...(routes.length > 0 ? { routes } : {}),
+  };
   const local = localTrack(tracks, unread);
   if (local) {
     read.push(...local.lines);
@@ -667,6 +777,7 @@ export function mergeAiProposal(
       photos: proposal.photos + context.photos,
       exercises: [...proposal.exercises, ...exercises],
       ...(training ? { training } : {}),
+      ...(proposal.routes ? { routes: proposal.routes } : {}),
     };
   }
   const note = [reply.run ? runNote(reply.run) : '', reply.note?.trim() ?? '']
@@ -693,6 +804,7 @@ export function mergeAiProposal(
     photos: proposal.photos + context.photos,
     exercises: [...proposal.exercises, ...exercises],
     ...(training ? { training } : {}),
+    ...(proposal.routes ? { routes: proposal.routes } : {}),
   };
 }
 
@@ -727,6 +839,8 @@ export function captureProposalSummary(proposal: CaptureProposal): string {
   if (exercises.length > 0) {
     parts.push(`${count(exercises.length, 'Übung', 'Übungen')}, ${count(sets, 'Satz', 'Sätze')}`);
   }
+  const routes = proposal.routes?.filter((route) => route.chosen).length ?? 0;
+  if (routes > 0) parts.push(count(routes, 'Route', 'Routen'));
   const extras = [
     proposal.training?.track && proposal.training.trackChosen ? 'Strecke' : '',
     proposal.training?.durationChosen ? 'Dauer' : '',
@@ -870,6 +984,16 @@ export function chooseProposalTarget(
   });
 }
 
+/** Spec 0144, AC-029: ✓ on a route. */
+export function toggleProposalRoute(proposal: CaptureProposal, key: string): CaptureProposal {
+  return {
+    ...proposal,
+    routes: proposal.routes?.map((route) =>
+      route.key === key ? { ...route, chosen: !route.chosen } : route,
+    ),
+  };
+}
+
 /** REQ-007: the rows „Dauer“ and „Notiz“. */
 export function toggleProposalTraining(
   proposal: CaptureProposal,
@@ -968,6 +1092,15 @@ export function applyCaptureProposal(
     exercises,
     capture: markCaptureLines(workout.capture, proposal.lines),
   };
+  const routes = proposal.routes?.filter((route) => route.chosen) ?? [];
+  // Spec 0144, AC-029: chosen Routen at the end, at most 100; never into a list this version cannot
+  // read (absent), which the server keeps.
+  if (routes.length > 0 && workout.routes) {
+    next.routes = [
+      ...workout.routes,
+      ...routes.map((route) => ({ id: options.newId(), ...route.values }) as WorkoutRoute),
+    ].slice(0, ROUTES_MAX);
+  }
   const training = proposal.training;
   if (training?.noteChosen && training.note) {
     const note = workout.note ? `${workout.note}\n${training.note}` : training.note;

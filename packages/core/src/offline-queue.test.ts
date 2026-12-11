@@ -848,6 +848,16 @@ describe('trainings in the offline queue (spec 0111)', () => {
     expect(older.workouts?.[W1]?.track).toEqual({ distanceM: 8200 });
   });
 
+  it('spec 0144, AC-024: saved Routen show at once; without the key the cached ones stay', () => {
+    const stored = [{ id: W2, grade: '6A', attempts: 1, result: 'flash' }];
+    const cached: TableRows = { workouts: { [W1]: row(W1, { routes: stored }) } };
+    const added = [...stored, { id: W3, grade: '6B', attempts: 2, result: 'top' }];
+    const withRoutes = applyQueue(cached, [save(W1, { routes: added })], H1);
+    expect(withRoutes.workouts?.[W1]?.routes).toEqual(added);
+    const older = applyQueue(cached, [save(W1, { note: 'ältere App' })], H1);
+    expect(older.workouts?.[W1]?.routes).toEqual(stored);
+  });
+
   it('AC-020: deleting a training the server knows leaves only the deletion', () => {
     expect(queueOf([save(W1), remove(W1)], row(W1))).toEqual([remove(W1)]);
     expect(enqueue([], remove(W1), row(W1))).toEqual([remove(W1)]);

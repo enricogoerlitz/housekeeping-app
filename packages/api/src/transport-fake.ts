@@ -1944,6 +1944,8 @@ export function createFakeServer(): FakeServer {
       updated_by: userId,
       // Spec 0139, AC-004: without the key the stored Strecke stays.
       ...(workout.track !== undefined ? { track: workout.track } : {}),
+      // Spec 0144, AC-004: without the key the stored Routen stay; null empties them.
+      ...(workout.routes !== undefined ? { routes: workout.routes ?? [] } : {}),
     };
     return transaction(householdId, (tables) => {
       // Spec 0136, AC-006, AC-007: a link to what is gone or not this household's becomes none.
@@ -1978,7 +1980,7 @@ export function createFakeServer(): FakeServer {
         ([other, rows]) => other !== householdId && rows.workouts?.[workout.id],
       );
       if (taken) throw new TransportError('permanent', 'workout_id_taken', 409);
-      return [withRow(tables, 'workouts', { track: null, ...row }), 'saved'];
+      return [withRow(tables, 'workouts', { track: null, routes: [], ...row }), 'saved'];
     });
   }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ROUTES_MAX, ROUTES_MAX_BYTES, WorkoutRouteSchema } from './sport/route-schema';
 import { TRACK_MAX_BYTES, WorkoutTrackSchema } from './sport/track-schema';
 import { COUNT_MAX, METERS_MAX, SET_DURATION_MAX_S, WEIGHT_MAX_KG } from './sport/units';
 import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
@@ -199,6 +200,12 @@ export const WorkoutSchema = z
      * it is sent without the key, and the server keeps the stored Strecke (AC-004).
      */
     track: WorkoutTrackSchema.nullable().optional(),
+    /**
+     * The Routen (spec 0144, REQ-001): Boulder or Kletterrouten in the order they were added.
+     * Absent (a document of an older version, e.g. a stored queue entry, or a list this version
+     * cannot read) = unknown: it is sent without the key, and the server keeps the stored ones.
+     */
+    routes: z.array(WorkoutRouteSchema).max(ROUTES_MAX).optional(),
   })
   .refine(
     (workout) =>
@@ -233,6 +240,10 @@ export const WorkoutSchema = z
   .refine((workout) => !workout.track || jsonbTextBytes(workout.track) <= TRACK_MAX_BYTES, {
     message: 'too_large',
     path: ['track'],
+  })
+  .refine((workout) => !workout.routes || jsonbTextBytes(workout.routes) <= ROUTES_MAX_BYTES, {
+    message: 'too_large',
+    path: ['routes'],
   });
 
 export type Workout = z.infer<typeof WorkoutSchema>;

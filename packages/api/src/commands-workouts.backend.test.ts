@@ -1,7 +1,13 @@
 // Spec 0111, tasks 4 and 5 (ADR-0024): trainings go through the offline queue, online and offline
 // alike, one RPC per entry; the fake server answers save_workout and delete_workout with the rule
 // table of the migration (saved, stale, deleted, tombstone, restore, former member).
-import { compareTimestamps, signOutWarning, type Workout } from '@housekeeping/core';
+import {
+  addRoute,
+  compareTimestamps,
+  routeTop,
+  signOutWarning,
+  type Workout,
+} from '@housekeeping/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readAppVersionState, startAppVersionCheck, stopAppVersionCheck } from './app-version';
@@ -17,6 +23,7 @@ import {
   sportType,
   type WorkoutInput,
 } from './commands-workouts';
+import { changeTraining } from './commands-training';
 import { createMemoryStorage } from './storage';
 import { getData, queueStoreAction } from './store';
 import { TransportError } from './transport';
@@ -567,6 +574,73 @@ describe('Strecke (spec 0139)', () => {
   it('AC-002: an invalid Strecke is refused on the device', async () => {
     await start();
     expect(() => saveWorkout(input({ sportKey: 'running', track: { avgHr: 300 } }))).toThrow();
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe('Routen (spec 0144)', () => {
+  const routes = [
+    { id: uuid(301), grade: '6A', color: 'yellow', attempts: 1, result: 'flash' },
+    { id: uuid(302), grade: '6B+', attempts: 4, result: 'project', wall: 'Überhang' },
+  ];
+
+  it('AC-001: Routen of a training reach the server and Nadja', async () => {
+    await start([serverRow({ sport_key: 'bouldering', routes: [] })]);
+    changeTraining(uuid(100), (workout) => ({ ...workout, routes }));
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({ routes });
+    const nadja = await nadjasDevice();
+    const seen = nadja.getState()?.households[SPORT]?.workouts ?? [];
+    expect(seen[0]?.routes).toEqual(routes);
+  });
+
+  it('AC-024: offline a new route and its top wait as pending and go out with the network', async () => {
+    await start([serverRow({ sport_key: 'bouldering', routes: [] })]);
+    offline();
+    changeTraining(uuid(100), (workout) =>
+      routeTop(addRoute(workout, { grade: '6A' }, uuid(303)), uuid(303)),
+    );
+    expect(visible(uuid(100))?.routes).toEqual([
+      { id: uuid(303), grade: '6A', attempts: 1, result: 'flash' },
+    ]);
+    expect(mark(uuid(100))).toBe('pending');
+    await online();
+    expect(mark(uuid(100))).toBeUndefined();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({
+      routes: [{ id: uuid(303), grade: '6A', attempts: 1, result: 'flash' }],
+    });
+  });
+
+  it('AC-004: the sheet keeps the Routen; a new training starts with none', async () => {
+    await start([serverRow({ sport_key: 'bouldering', routes })]);
+    saveWorkout(input({ id: uuid(100), sportKey: 'bouldering', note: 'Blatt' }));
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({ note: 'Blatt', routes });
+    expect(saveWorkout(input()).routes).toEqual([]);
+  });
+
+  it('AC-025: Routen this version cannot read are not sent and survive a change', async () => {
+    const unreadable = [{ id: uuid(304), attempts: 0, grade: '6Z' }];
+    await start([serverRow({ sport_key: 'bouldering', routes: unreadable })]);
+    expect(visible(uuid(100))).not.toHaveProperty('routes');
+    changeTraining(uuid(100), (workout) => ({ ...workout, note: 'neu' }));
+    await fx.settle();
+    const call = sent().at(-1);
+    expect(JSON.stringify(call)).not.toContain('"routes"');
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({
+      note: 'neu',
+      routes: unreadable,
+    });
+  });
+
+  it('AC-002: invalid Routen are refused on the device', async () => {
+    await start([serverRow({ sport_key: 'bouldering', routes: [] })]);
+    expect(() =>
+      changeTraining(uuid(100), (workout) => ({
+        ...workout,
+        routes: [{ id: uuid(305), attempts: 1000 }],
+      })),
+    ).toThrow();
     expect(sent()).toEqual([]);
   });
 });
