@@ -485,6 +485,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Spec 0134: "Gerät per Foto" in Sport (one photo and the household's catalogue).
+[functions.ai-equipment]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Spec 0049: "Websuche" (Serper/Brave, recipe pages, place preview).
 [functions.web-search]
 verify_jwt = false

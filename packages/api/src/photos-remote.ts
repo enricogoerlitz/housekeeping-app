@@ -413,7 +413,8 @@ function stillNamed(path: string): boolean {
       (recipe) => recipe.photoPath === path || recipe.videos.some((video) => video.poster === path),
     ) ||
     data.activities.some((activity) => activity.photoPath === path) ||
-    data.restaurants.some((restaurant) => restaurant.photoPath === path)
+    data.restaurants.some((restaurant) => restaurant.photoPath === path) ||
+    data.equipment.some((device) => device.imagePath === path || device.sourcePhotoPath === path)
   );
 }
 
@@ -664,6 +665,8 @@ export function usePhoto(path: string | undefined, size: PhotoSize = 'full'): Ph
 // ---------------------------------------------------------------------------------------------
 
 type PhotoTable = 'activities' | 'recipes' | 'restaurants';
+/** The folders of household-media; a device's pictures go through equipment-photos (spec 0134). */
+type MediaFolder = PhotoTable | 'equipment';
 
 const NOT_FOUND: Record<PhotoTable, string> = {
   activities: 'Aktivität nicht gefunden',
@@ -723,7 +726,7 @@ export async function removeQuietly(path: string): Promise<void> {
  */
 export async function uploadPhoto(
   householdId: Id,
-  table: PhotoTable,
+  table: MediaFolder,
   id: Id,
   photo: Blob,
 ): Promise<string> {

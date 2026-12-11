@@ -9,6 +9,7 @@ import {
   AgentStatusReplySchema,
   AgentStopReplySchema,
   AiImageReplySchema,
+  EquipmentRecognitionReplySchema,
   PlacePreviewReplySchema,
   WebSearchReplySchema,
   AiSearchResultSchema,
@@ -40,6 +41,7 @@ import {
   LaterResultSchema,
   StartRunResultSchema,
   WorkoutSaveResultSchema,
+  EquipmentPhotoPathsSchema,
   workoutDocument,
   RawPullResultSchema,
   RemovedRecipeVideoSchema,
@@ -154,6 +156,8 @@ export interface SupabaseTransportOptions {
  */
 const AI_DRAFT_TIMEOUT_MS = 80_000;
 const AI_IMAGE_TIMEOUT_MS = 55_000;
+/** Spec 0134, Entscheidung 11: ai-equipment gives Foundry 30 s for both tries together. */
+const AI_EQUIPMENT_TIMEOUT_MS = 40_000;
 /**
  * Spec 0049: a search asks Serper and maybe Brave (8 s each) and reads up to six recipe pages
  * (6 s); a place preview reads the website (6 s) and gives the model 30 s.
@@ -560,6 +564,13 @@ export function createSupabaseTransport(
       }),
     setSportColor: (householdId, color) =>
       nothing('set_sport_color', { p_household_id: householdId, p_color: color }),
+    setEquipmentPhotos: (householdId, equipmentId, imagePath, sourcePhotoPath) =>
+      parsed(EquipmentPhotoPathsSchema, 'set_equipment_photos', {
+        p_household_id: householdId,
+        p_equipment_id: equipmentId,
+        p_image_path: imagePath,
+        p_source_photo_path: sourcePhotoPath,
+      }),
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),
@@ -580,6 +591,13 @@ export function createSupabaseTransport(
       invokeParsed(RecipeDraftReplySchema, 'ai-recipe-draft', request, AI_DRAFT_TIMEOUT_MS),
     aiImage: (request) =>
       invokeParsed(AiImageReplySchema, 'ai-image', request, AI_IMAGE_TIMEOUT_MS),
+    aiEquipment: (request) =>
+      invokeParsed(
+        EquipmentRecognitionReplySchema,
+        'ai-equipment',
+        request,
+        AI_EQUIPMENT_TIMEOUT_MS,
+      ),
     webSearch: (request) =>
       invokeParsed(WebSearchReplySchema, 'web-search', request, WEB_SEARCH_TIMEOUT_MS),
     searchIndex: (request) =>

@@ -907,9 +907,11 @@ export type Database = {
           created_at: string;
           household_id: string;
           id: string;
+          image_path: string | null;
           kind: string | null;
           name: string;
           name_key: string;
+          source_photo_path: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -919,9 +921,11 @@ export type Database = {
           created_at?: string;
           household_id: string;
           id?: string;
+          image_path?: string | null;
           kind?: string | null;
           name: string;
           name_key: string;
+          source_photo_path?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -930,9 +934,11 @@ export type Database = {
           created_at?: string;
           household_id?: string;
           id?: string;
+          image_path?: string | null;
           kind?: string | null;
           name?: string;
           name_key?: string;
+          source_photo_path?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -3003,6 +3009,15 @@ export type Database = {
       };
       set_activity_rating: { Args: { activity_id: string; stars: number }; Returns: undefined };
       set_app_view: { Args: { view: string }; Returns: undefined };
+      set_equipment_photos: {
+        Args: {
+          p_equipment_id: string;
+          p_household_id: string;
+          p_image_path: string;
+          p_source_photo_path: string;
+        };
+        Returns: Json;
+      };
       set_feedback_vote: { Args: { feedback_id: string; voted: boolean }; Returns: undefined };
       set_manual_amount: {
         Args: { p_count: number; p_item_id: string; p_qty: number; p_unit: string };

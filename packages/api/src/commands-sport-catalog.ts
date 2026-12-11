@@ -15,7 +15,7 @@ import {
 } from '@housekeeping/core';
 
 import { householdCall } from './backend';
-import { commit, getData, getState, newId, updateData } from './store';
+import { commit, commitConfirmed, getData, getState, newId, updateData } from './store';
 
 export interface ExerciseDraft {
   name: string;
@@ -96,9 +96,21 @@ export function deleteExercise(id: Id): void {
 
 /** A new device for the whole household; without an Art when none is given (Entscheidung 6). */
 export function createEquipment(draft: EquipmentDraft): Id {
+  return commit({ path: 'diff' }, addEquipment(draft));
+}
+
+/**
+ * Like createEquipment, resolving once the server has the device: "Neues Gerät" from a photo
+ * (spec 0134, AC-006) sets its pictures right after, and set_equipment_photos needs the row.
+ */
+export function createEquipmentConfirmed(draft: EquipmentDraft): Promise<Id> {
+  return commitConfirmed({ path: 'diff' }, addEquipment(draft));
+}
+
+function addEquipment(draft: EquipmentDraft): () => Id {
   const name = checkName(draft.name, getData().equipment);
   const aliases = checkAliases(draft.aliases);
-  return commit({ path: 'diff' }, () => {
+  return () => {
     const device: Equipment = {
       id: newId(),
       name,
@@ -108,7 +120,7 @@ export function createEquipment(draft: EquipmentDraft): Id {
     };
     updateData((data) => ({ ...data, equipment: [...data.equipment, device] }));
     return device.id;
-  });
+  };
 }
 
 export function updateEquipment(id: Id, patch: Partial<EquipmentDraft>): void {

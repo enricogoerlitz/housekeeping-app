@@ -1647,6 +1647,35 @@ Wird es gelöscht, bleiben seine Übungen, nur ohne Gerät (Spec 0130).
 - **Nicht verwenden:** Maschine (als Oberbegriff), Equipment (in der Oberfläche), Ausrüstung
 - **Abgrenzung:** Nicht das Gerät, auf dem die App läuft (Handy, Rechner).
 
+### Gerätebild
+
+Das Bild eines [Trainingsgeräts](#trainingsgerät), das die KI aus dem eigenen Foto macht:
+freigestellt auf hellgrauem Grund, einheitlicher Stil, ohne Menschen und Schrift. Eines je Gerät;
+„Neu erzeugen“ macht es aus dem [Ausgangsfoto](#ausgangsfoto) neu, „Bild entfernen“ löscht beide
+(Spec 0134).
+
+- **Im Code:** `equipment.image_path`, `Equipment.imagePath`, `ai-image` mit `context.kind =
+'equipment'`, `setEquipmentPhoto`, `regenerateEquipmentImage`
+- **Nicht verwenden:** Geräte-Foto (das ist das Ausgangsfoto), Icon, Avatar
+- **Abgrenzung:** Das Symbol der Kachel ohne Bild ist kein Gerätebild.
+
+### Ausgangsfoto
+
+Das eigene Foto eines Trainingsgeräts, aus dem das [Gerätebild](#gerätebild) entstand. Bleibt
+gespeichert, damit „Neu erzeugen“ ohne neues Foto geht (Spec 0134).
+
+- **Im Code:** `equipment.source_photo_path`, `Equipment.sourcePhotoPath`
+- **Nicht verwenden:** Originalfoto, Rohfoto, Vorlage (in der Oberfläche)
+
+### Geräte-Galerie
+
+Die Seite „Geräte“ unter Sport → „Verwalten“: die Trainingsgeräte als Kacheln unter ihrer Art, mit
+Vorschaubild des Gerätebilds oder dem Symbol, darüber Suche, Körperteil-Filter und „Foto“ für
+„Gerät erkannt“ (Spec 0134).
+
+- **Im Code:** `EquipmentScreen`, `EquipmentRecognitionSheet` (`apps/app/src/features/sport`)
+- **Nicht verwenden:** Gerätekatalog (für die Seite), Geräteliste
+
 ### Erfassungsart
 
 Wie eine Übung im Training erfasst wird: „Gewicht × Wdh.“, „Wiederholungen“, „Zeit“, „Strecke/Zeit“

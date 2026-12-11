@@ -79,6 +79,9 @@ export interface Equipment {
   /** Own devices may be without an Art (Entscheidung 6). */
   kind?: EquipmentKind;
   bodyParts: BodyPart[];
+  /** Spec 0134: the Gerätebild the AI made, and the own photo it was made from. */
+  imagePath?: string;
+  sourcePhotoPath?: string;
 }
 
 const has =

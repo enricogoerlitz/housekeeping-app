@@ -12,6 +12,8 @@ import {
   type AiImageReply,
   type AiImageRequest,
   type AiSearchRequest,
+  type EquipmentRecognitionReply,
+  type EquipmentRecognitionRequest,
   type AiSearchResult,
   type AssistantReply,
   type AssistantRequest,
@@ -263,6 +265,13 @@ export type StartRunResult = z.infer<typeof StartRunResultSchema>;
  */
 export const WorkoutSaveResultSchema = z.enum(['saved', 'stale', 'deleted']);
 export type WorkoutSaveResult = z.infer<typeof WorkoutSaveResultSchema>;
+
+/** set_equipment_photos (spec 0134): the paths of a device before the call. */
+export const EquipmentPhotoPathsSchema = z.object({
+  image_path: z.string().nullable(),
+  source_photo_path: z.string().nullable(),
+});
+export type EquipmentPhotoPaths = z.infer<typeof EquipmentPhotoPathsSchema>;
 
 /**
  * The training as the document save_workout takes (the database's snake_case keys). Spec 0132:
@@ -668,6 +677,17 @@ export interface Transport {
    */
   setSportColor(householdId: string, color: string | null): Promise<void>;
   /**
+   * Spec 0134 (REQ-003, REQ-005): sets the Gerätebild and Ausgangsfoto of a device together (null
+   * clears one) and returns the paths they had before; `not_member`, `row_not_found`, `23514`
+   * (a path outside `<household>/equipment/<device>/`).
+   */
+  setEquipmentPhotos(
+    householdId: string,
+    equipmentId: string,
+    imagePath: string | null,
+    sourcePhotoPath: string | null,
+  ): Promise<EquipmentPhotoPaths>;
+  /**
    * Spec 0027, 0031 (D-12): the last member starts deleting the household: it is closed to new
    * members, and the names of its photos come back for the app to delete. `not_last_member`.
    */
@@ -709,6 +729,8 @@ export interface Transport {
   aiRecipeDraft(request: RecipeDraftRequest): Promise<RecipeDraftReply>;
   /** Three image variants (`ai-image`, spec 0040): never stored by the server. */
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
+  /** "Gerät per Foto" (`ai-equipment`, spec 0134): suggestions from the catalogue; nothing is stored. */
+  aiEquipment(request: EquipmentRecognitionRequest): Promise<EquipmentRecognitionReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
   /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
@@ -834,6 +856,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     withdrawInvitation: guard(inner.withdrawInvitation.bind(inner)),
     updateProfile: guard(inner.updateProfile.bind(inner)),
     setSportColor: guard(inner.setSportColor.bind(inner)),
+    setEquipmentPhotos: guard(inner.setEquipmentPhotos.bind(inner)),
     beginHouseholdDeletion: guard(inner.beginHouseholdDeletion.bind(inner)),
     deleteHousehold: guard(inner.deleteHousehold.bind(inner)),
     acknowledgeNotices: guard(inner.acknowledgeNotices.bind(inner)),
@@ -845,6 +868,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiSearch: guard(inner.aiSearch.bind(inner)),
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
+    aiEquipment: guard(inner.aiEquipment.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
     searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),
