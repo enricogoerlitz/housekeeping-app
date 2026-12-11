@@ -860,6 +860,7 @@ insert into public.feedback_votes (household_id, feedback_id, member_id, created
 
 
 
+
 -- Household "Test"
 
 insert into public.households (id, name, meal_slots, created_at) values
@@ -1367,6 +1368,7 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
 
 
 
@@ -2533,6 +2535,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
   ('0be0cae9-4f85-53c1-a7bd-9ef7a23c1444', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 28), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8d3f3e76-ca87-5e8e-96ce-ef07c895ad5e', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 3, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000140)),
   ('fafca275-12a1-55d9-a606-175043aa91fd', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 29), 'e5c1894d-a4d8-57d7-963f-c60f11a4ae3d', 'activity', null, null, '325f241c-44a1-51f7-b691-7abb1dd9eb92', null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000141)),
   ('47eb9f1c-7f95-5544-98b1-aff62cb129c8', 'e1c207ed-6f91-5200-be1d-f4d3788a963f', ((now() at time zone 'Europe/Berlin')::date + 30), 'c209fea1-8c4b-5b2e-b541-72d683f68b95', 'recipe', '8eaf377e-dc48-59fb-a3f2-5c2e0d8d60bf', null, null, null, null, null, null, '{"64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, null, 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000142));
+
 
 
 
