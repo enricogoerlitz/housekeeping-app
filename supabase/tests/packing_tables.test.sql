@@ -16,7 +16,7 @@ grant execute on function tests.fx(text) to anon, authenticated;
 
 -- The quantity of a packing item.
 create function tests.qty(p_key text) returns integer language sql stable
-as $$ select quantity from public.packing_items where id = tests.fx(p_key) $$;
+as $$ select quantity::int from public.packing_items where id = tests.fx(p_key) $$;
 -- Sets updated_at of a row into the past, bypassing set_timestamps (call as postgres).
 create function tests.backdate(p_table text, p_key text) returns void language plpgsql
 as $$
@@ -109,7 +109,7 @@ set constraints all immediate;
 set constraints all deferred;
 
 select is(
-  (select array_agg(quantity order by sort) from public.packing_items where list_bag_id = tests.fx('lb_strand')),
+  (select array_agg(quantity::int order by sort) from public.packing_items where list_bag_id = tests.fx('lb_strand')),
   array[7, 7, 2, null, null, null, null, null, null],
   'AC-011 packing_items: the insert trigger computes "je Tag" from the trip (7 days), also for the seed');
 
@@ -310,7 +310,7 @@ select results_eq(
   $$ values (false, null::timestamptz, null::uuid, 0), (false, null, null, 0), (false, null, null, 0) $$,
   'T1 packing_items: an item inserted by a member starts open');
 select is(
-  (select quantity from public.packing_items where id = tests.fx('new_open')), null,
+  (select quantity::int from public.packing_items where id = tests.fx('new_open')), null,
   'T1 packing_items: an item without quantity has none');
 
 -- ===================== Security check 0012: absurdly long trip =====================
@@ -365,7 +365,7 @@ select is(tests.affected(format('delete from public.trips where id = %L', tests.
   'AC-042 trips: … nor delete the trip');
 select tests.clear_authentication();
 select results_eq(
-  format($$ select to_on, (select quantity from public.packing_items where id = %L) from public.trips where id = %L $$,
+  format($$ select to_on, (select quantity::int from public.packing_items where id = %L) from public.trips where id = %L $$,
          tests.fx('it_tshirts'), tests.fx('mallorca')),
   $$ values ('2027-01-05'::date, 4) $$,
   'AC-042: trip and packing list are unchanged');

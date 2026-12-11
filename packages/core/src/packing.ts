@@ -21,9 +21,11 @@ import type {
 /** Limits of the database (`packing_*_valid`) and of the plan (decision 13). */
 export const MAX_BAG_NAME_LENGTH = 60;
 export const MAX_PACKING_ITEM_NAME_LENGTH = 120;
-/** Fixed quantity and quantity per day: 1–99. */
+/** Fixed quantity: 1–99; quantity per day: 0.25–99 (spec 0153). */
 export const MAX_PACKING_COUNT = 99;
-/** A computed "je Tag" quantity is capped like `least(per_day_quantity × days, 9999)` on the server. */
+/** "je Tag" goes in quarters (spec 0153): 0.25, 0.5, 0.75, 1, 1.25 … */
+export const PER_DAY_STEP = 0.25;
+/** A computed "je Tag" quantity is capped like `least(ceil(per_day_quantity × days), 9999)` on the server. */
 export const MAX_PACKING_QUANTITY = 9999;
 export const MAX_BAG_ITEMS = 100;
 /** Rows one save may write; `apply_changes` allows 200 operations (decision 13). */
@@ -34,7 +36,7 @@ const MAX_SUGGESTIONS = 5;
 
 export interface PackingLine {
   name: string;
-  /** 1–99; undefined = no quantity. */
+  /** 1–99, with "je Tag" 0.25–99 in quarters; undefined = no quantity. */
   quantity?: number;
   /** The quantity is per day of the trip ("1 je Tag", spec 0022 REQ-010). */
   perDay?: true;
@@ -43,10 +45,14 @@ export interface PackingLine {
 const PER_DAY_SUFFIX = /(?:(?:^|\s)(?:je|pro)\s+tag|\s*\/\s*tag)$/i;
 const STANDALONE_NUMBER = /(?:^|\s)\d+\s*(?:×|x)?(?:\s|$)/i;
 
+/** "0,5" and "0.5" as 0.5. */
+const decimal = (text: string) => Number(text.replace(',', '.'));
+
 /**
- * "n je Tag" (spec 0022, REQ-010): a number 1–99 (with "×"/"x" or without) before "je Tag",
- * "pro Tag" or "/Tag" at the end, or before the name; without a number 1. Two numbers, a number
- * outside 1–99 or no name leave everything as the name (undefined here).
+ * "n je Tag" (spec 0022, REQ-010): a number (with "×"/"x" or without) before "je Tag", "pro Tag"
+ * or "/Tag" at the end, or before the name; without a number 1. The number may be a quarter with
+ * comma or point ("0,5 je Tag", spec 0153). Two numbers, a number that is no quarter from 0.25 to
+ * 99, or no name leave everything as the name (undefined here).
  */
 function parsePerDay(text: string): PackingLine | undefined {
   const suffix = PER_DAY_SUFFIX.exec(text);
@@ -54,20 +60,60 @@ function parsePerDay(text: string): PackingLine | undefined {
   const head = text.slice(0, suffix.index).trim();
   let name = head;
   let quantity = 1;
-  const after = /^(.*?)\s*(\d+)\s*(?:×|x)?$/i.exec(head);
-  const before = /^(\d+)\s*(?:×|x(?=\s))?\s*(\S.*)$/i.exec(head);
-  if (after && after[1]) {
+  const after = /^(.*?)\s*(\d+(?:[.,]\d+)?)\s*(?:×|x)?$/i.exec(head);
+  const before = /^(\d+(?:[.,]\d+)?)\s*(?:×|x(?=\s))?\s*(\S.*)$/i.exec(head);
+  if (after && after[1] && after[2]) {
     name = after[1].trim();
-    quantity = Number(after[2]);
-  } else if (before && before[2]) {
+    quantity = decimal(after[2]);
+  } else if (before && before[1] && before[2]) {
     name = before[2].trim();
-    quantity = Number(before[1]);
+    quantity = decimal(before[1]);
   } else if (/^\d/.test(head)) {
     return undefined;
   }
   if (name === '' || STANDALONE_NUMBER.test(name)) return undefined;
-  if (quantity < 1 || quantity > MAX_PACKING_COUNT) return undefined;
+  if (!isPerDayCount(quantity)) return undefined;
   return { name, quantity, perDay: true };
+}
+
+/** A quantity per day: a multiple of 0.25 from 0.25 to 99 (spec 0153, like the database). */
+export function isPerDayCount(value: number): boolean {
+  return (
+    value >= PER_DAY_STEP && value <= MAX_PACKING_COUNT && Number.isInteger(value / PER_DAY_STEP)
+  );
+}
+
+/** A fixed quantity: a whole number from 1 to 99. */
+function isFixedCount(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_PACKING_COUNT;
+}
+
+/** The problem of a count, or undefined: "je Tag" in quarters, otherwise whole (spec 0153). */
+export function packingCountProblem(count: number, perDay: boolean): string | undefined {
+  if (perDay) {
+    return isPerDayCount(count) ? undefined : 'Je Tag 0,25 bis 99 in Schritten von 0,25';
+  }
+  return isFixedCount(count) ? undefined : `Anzahl 1 bis ${MAX_PACKING_COUNT}`;
+}
+
+/** "0,25", "0,5", "1,75", "2": a count with a German comma and no trailing zeros. */
+export function formatPackingCount(count: number): string {
+  return String(count).replace('.', ',');
+}
+
+/**
+ * The count after switching "je Tag" (spec 0153, AC-003): on without a count is 1, off rounds a
+ * quarter up to the next whole number.
+ */
+export function perDaySwitchCount(count: number, perDay: boolean): number {
+  if (perDay) return count === 0 ? 1 : count;
+  return Math.ceil(count);
+}
+
+/** The text under "je Tag" of a Packstück of a trip with its rounded total (spec 0153, AC-011). */
+export function perDayDescription(days: number, perDay: number): string {
+  const which = days === 1 ? 'den einen Tag' : `jeden der ${days} Tage`;
+  return `Die Anzahl gilt für ${which} der Reise, zusammen ${packQuantity(perDay, days)}.`;
 }
 
 /** Collapses inner whitespace and trims, the form the database stores (`name = btrim(name)`). */
@@ -181,7 +227,9 @@ export function bagItemSortChanges(
 /** A Packstück of a Reisetasche: "Badehose 2×", "T-Shirts · 1 je Tag", "Sonnenbrille". */
 export function bagItemLabel(item: Pick<PackingBagItem, 'name' | 'quantity' | 'perDay'>): string {
   if (item.quantity === undefined) return item.name;
-  return item.perDay ? `${item.name} · ${item.quantity} je Tag` : `${item.name} ${item.quantity}×`;
+  return item.perDay
+    ? `${item.name} · ${formatPackingCount(item.quantity)} je Tag`
+    : `${item.name} ${item.quantity}×`;
 }
 
 /** A Packstück of a Packliste, with the computed quantity: "T-Shirts 7×", "Sonnenbrille". */
@@ -289,9 +337,12 @@ export function tripDays(from: ISODate, to: ISODate): number {
   return daysBetween(from, to) + 1;
 }
 
-/** The quantity of a "je Tag" Packstück, like the server: per day × days, at most 9999. */
+/**
+ * The quantity of a "je Tag" Packstück, like the server: per day × days rounded up, at most 9999
+ * (spec 0153: 0.5 × 5 = 2.5 is 3).
+ */
 export function packQuantity(perDay: number, days: number): number {
-  return Math.min(perDay * days, MAX_PACKING_QUANTITY);
+  return Math.min(Math.ceil(perDay * days), MAX_PACKING_QUANTITY);
 }
 
 export interface PackingListPlan {
@@ -696,9 +747,8 @@ export function planEditPackingItem(input: {
   const tooLong = packingLineProblem({ name });
   if (tooLong) throw new Error(tooLong);
   const count = input.perDay ? (input.count ?? 1) : input.count;
-  if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > MAX_PACKING_COUNT)) {
-    throw new Error(`Anzahl 1 bis ${MAX_PACKING_COUNT}`);
-  }
+  const countProblem = count === undefined ? undefined : packingCountProblem(count, input.perDay);
+  if (countProblem) throw new Error(countProblem);
   return {
     ...input.item,
     name,

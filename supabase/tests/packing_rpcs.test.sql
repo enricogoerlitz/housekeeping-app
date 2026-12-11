@@ -256,7 +256,7 @@ select is((select count(*)::int from public.trips where id = tests.fx('new_trip'
 select lives_ok(tests.apply_sql('home_a', (select ops from new_list)),
   'AC-011 apply_changes: trip, person, bag of the packing list and 21 packing items in one call');
 select results_eq(
-  format($$ select count(*)::int, max(quantity) filter (where name = 'T-Shirts') from public.packing_items
+  format($$ select count(*)::int, (max(quantity) filter (where name = 'T-Shirts'))::int from public.packing_items
             where list_bag_id = %L $$, tests.fx('new_list_bag')),
   $$ values (21, 7) $$,
   'AC-011 apply_changes: 21 packing items, "T-Shirts" 7×');
@@ -321,7 +321,7 @@ select results_eq(
   format($$ select pack_seq, packed_at, packed_by from public.packing_items where id = %L $$, tests.fx('r_seq')),
   $$ values (999000, now(), null::uuid) $$,
   'T2 restore_packing_items: pack_seq is capped at 999000, a missing packed_at is now()');
-select is((select quantity from public.packing_items where id = tests.fx('r_day')), 14,
+select is((select quantity::int from public.packing_items where id = tests.fx('r_day')), 14,
   'T2 restore_packing_items: "je Tag" is recalculated by the insert trigger');
 select tests.authenticate_as(tests.fx('enrico'));
 select throws_ok(

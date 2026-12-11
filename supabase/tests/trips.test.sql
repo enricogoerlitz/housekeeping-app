@@ -76,7 +76,7 @@ select lives_ok(
   'AC-008 apply_changes: trip, both people and the packing list in one call');
 select results_eq(
   format($$ select (select count(*)::int from public.trip_members where trip_id = %1$L),
-                   (select quantity from public.packing_items where id = %2$L) $$,
+                   (select quantity::int from public.packing_items where id = %2$L) $$,
          tests.fx('mallorca'), tests.fx('tshirts')),
   $$ values (2, 7) $$,
   'AC-008: two people on the trip, "T-Shirts 7×"');
@@ -144,7 +144,7 @@ select lives_ok(
     'kind', 'patch', 'table', 'trips', 'id', tests.fx('mallorca'), 'changes', '{"to_on": "2026-12-08"}'::jsonb))),
   'AC-011 apply_changes: "Bis" is set to Di 8.12.');
 select results_eq(
-  format($$ select name, quantity, packed from public.packing_items where list_bag_id = %L order by sort $$,
+  format($$ select name, quantity::int, packed from public.packing_items where list_bag_id = %L order by sort $$,
          tests.fx('lb_strand')),
   $$ values ('T-Shirts'::text, 5, false), ('Socken', 7, true) $$,
   'AC-011 packing_items: "T-Shirts 5×", packed "Socken 7×" stays');
