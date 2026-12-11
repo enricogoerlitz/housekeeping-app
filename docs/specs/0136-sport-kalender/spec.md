@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -30,8 +30,7 @@ sein Training startet und abschließt und Nadja danach sein Training an genau di
 - Trainings planen („Training planen“ am Termin, geplante Trainings, Fortschreibung; Phase 6).
 - Einträge oder Serien im Sport-Kalender anlegen, verschieben, ändern oder löschen; das bleibt in
   Zuhause („In Zuhause bearbeiten ↗“).
-- Filter auf eine bestimmte andere Person („Nadja“); nur „Alle · Nur ich“.
-- Duell, Fortschritt, Auswertung (Phase 8); „Diese Woche“ ist nur eine Zeile auf „Heute“.
+- Duell, Fortschritt, Auswertung (Spec 0137).
 
 ## Anforderungen
 
@@ -187,8 +186,8 @@ lesend.
 ### Personen und Zeit
 
 **REQ-010 — „Alle · Nur ich“ überall in Sport.** Auf „Heute“, „Trainings“, im Kalender und auf der
-Aktivität-Seite steht oben der Filter „Alle · Nur ich“; er startet auf „Alle“ und wird auf dem Gerät
-gemerkt, für alle Sport-Seiten gemeinsam. „Nur ich“ zeigt nur meine Trainings; im Kalender Einträge,
+Aktivität-Seite steht oben der Personen-Filter von Spec 0137 („Alle · Nur ich · Nadja“); er startet
+auf „Alle“ und wird auf dem Gerät gemerkt, für alle Sport-Seiten gemeinsam (Entscheidung 29). „Nur ich“ zeigt nur meine Trainings; im Kalender Einträge,
 bei denen ich dabei bin (leer = alle) oder an denen ein Training von mir hängt. Jede Trainings-Zeile
 trägt die Farbe der Person (Spec 0130). In einem Haushalt mit einer Person gibt es keinen Filter.
 Offline: offline vollständig (nur Anzeige).
@@ -204,15 +203,12 @@ Offline: offline vollständig (nur Anzeige).
 
 **REQ-011 — Tag und Woche.** Ein Training gehört zu seinem Tag `date` (der Kalendertag des Geräts
 beim Start bzw. beim Eintragen), auch wenn es über Mitternacht läuft oder die Zeitzone wechselt.
-Die Woche läuft Mo–So nach diesem Tag. „Heute“ zeigt „Diese Woche: 3 Trainings · 2:40 h“ für den
-Filter. Offline: offline vollständig.
+Die Woche läuft Mo–So nach diesem Tag. Die Woche auf „Heute“ zeigt das Duell der Woche von Spec 0137
+(je Person, nach dem Filter; Entscheidung 31). Offline: offline vollständig.
 
-- AC-036: Angenommen ein Training startet So 06.12. 23:30 und ist Mo 00:40 fertig · Wenn ich „Diese
-  Woche“ am Mo 07.12. ansehe · Dann zählt es nicht Und am So 06.12. zählt es (Unit)
-- AC-037: Angenommen drei Trainings Mo, Mi, So derselben Woche mit 60, 40 und 60 min · Wenn ich
-  „Heute“ ansehe · Dann steht „Diese Woche: 3 Trainings · 2:40 h“
-- AC-038: Angenommen keine Trainings diese Woche · Wenn ich „Heute“ ansehe · Dann steht „Diese Woche:
-  noch kein Training“
+- AC-036: Angenommen ein Training startet So 06.12. 23:30 und ist Mo 00:40 fertig · Wenn ich das
+  Duell am Mo 07.12. ansehe · Dann zählt es nicht (Unit in Spec 0137, AC-002)
+- AC-037, AC-038: entfallen (Entscheidung 31).
 
 ## Entscheidungen
 
@@ -260,14 +256,16 @@ Vorschau-Test prüfen):
     letzte), Uhrzeit = Start, „dabei“ = Person des Trainings.
 15. **Sport-Seite der Aktivität** unter `/sport/kalender/aktivitaet/<id>` im Stapel des Kalenders, weil
     man sie vom Termin aus öffnet; nur lesen, ändern in Zuhause.
-16. **Filter auf dem Gerät gemerkt** (`sportPersonFilter` in den lokalen Einstellungen, eine Wahl für
-    alle Sport-Seiten), nicht in der Adresse: Konzept „wird je Person gemerkt“; ein geteilter Link
+16. **Filter auf dem Gerät gemerkt** (`sportPersonFilters` in den lokalen Einstellungen, je
+    angemeldeter Person eine Wahl für alle Sport-Seiten), nicht in der Adresse: Konzept „wird je Person gemerkt“; ein geteilter Link
     zeigt so immer, was der Empfänger gewählt hat. Ohne zweites Mitglied kein Filter.
-17. **„Nur ich“ im Kalender:** ich bin dabei (leere Liste = alle) oder ein Training von mir hängt dort.
+17. **Eine Person im Kalender** („Nur ich“ oder „Nadja“): sie ist dabei (leere Liste = alle) oder ein
+    Training von ihr hängt dort.
 18. **Woche Mo–So nach `date`**, nicht nach `started_at`: der Tag ist der, an dem man trainiert hat
     (Start vor Mitternacht), und er ändert sich nicht mit der Zeitzone (PLAN Punkt 28).
-19. **Tab-Leiste „Heute · Trainings · ⊕ · Kalender“**: „Fortschritt“ (Phase 8) kommt zwischen ⊕ und
-    Kalender, dann steht ⊕ in der Mitte (Konzept 10).
+19. **Tab-Leiste „Heute · Trainings · ⊕ · Fortschritt · Kalender“** (Handy, fünf Tabs, ⊕ in der Mitte,
+    Konzept 10; „Fortschritt“ kam mit Spec 0137). Seitenleiste: „Heute“, „Trainings“, „Kalender“;
+    „Fortschritt“ steht dort unter „Auswertung“ (Spec 0137, Entscheidung 13).
 20. **Hantel nur im Sport-Kalender**; der Zuhause-Kalender bleibt unverändert (AC-015).
 21. **Cache-Version 35** (0134 nimmt 34).
 22. **Datum wie in der App** („Di 8.12.“ über `choreDayLabel`), nicht „Di 08.12.“; AC-026 so
@@ -284,6 +282,15 @@ Vorschau-Test prüfen):
     mit „Alle zeigen“ (Heute, Trainings, Aktivität); unbekannte Aktivität zeigt „Aktivität nicht
     gefunden“.
 28. **Tipp auf den aktiven Tab „Kalender“** springt auf heute, wie in Zuhause (`tabPressAction`).
+29. **Ein Personen-Filter für ganz Sport:** der von Spec 0137 (`useSportPeople`,
+    `SportPersonFilterControl`, Handy Menü „Alle ▾“ über dem Titel, sonst Chips; gemerkt je
+    angemeldeter Person in `sportPersonFilters`). Der eigene Filter „Alle · Nur ich“ (Einstellung
+    `sportPersonFilter`) ist darin aufgegangen; dadurch gibt es auch „Nadja“ als Wahl. Leerer Zustand
+    bei einer gewählten Person: „Du hast noch keine Trainings“ bzw. „Nadja hat noch keine Trainings“
+    mit „Alle zeigen“.
+30. **„Zuletzt“ auf „Heute“ folgt dem Filter** (AC-032); Schnellstart und Timer nicht.
+31. **Keine Zeile „Diese Woche“:** das Duell der Woche (Spec 0137) zeigt dieselbe Woche Mo–So nach
+    `date` je Person; eine zweite Zahl darüber wäre doppelt. AC-037 und AC-038 entfallen.
 
 ## Daten
 
@@ -296,7 +303,7 @@ null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id
   beim Anlegen), leert Verweise auf Fehlendes oder Fremdes. `sync_pull`, `delete_workout`, RLS
   unverändert.
 - **Dokument** (`WorkoutSchema`): `planEntryId`, `seriesId`, `occurrenceDate` (je `null` als Standard).
-- **Auf dem Gerät:** `sportPersonFilter: 'all' | 'me'` in den lokalen Einstellungen. Cache-Version 35.
+- **Auf dem Gerät:** der Personen-Filter von Spec 0137 (`sportPersonFilters`). Cache-Version 35.
 - **Personenbezogen:** nichts Neues; der Verweis sagt, an welchem Termin jemand trainiert hat (für den
   Haushalt sichtbar wie das Training selbst).
 
@@ -318,21 +325,50 @@ null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id
 
 ## Umsetzung
 
-- [ ] 1. core: Verweis im `WorkoutSchema`, `workoutsAtEntry`, `workoutsAtActivity`, Sport-Einträge,
+- [x] 1. core: Verweis im `WorkoutSchema`, `workoutsAtEntry`, `workoutsAtActivity`, Sport-Einträge,
       Personen-Filter, Woche, Start-Regeln am Termin rot, dann grün (AC-003, AC-008, AC-034, AC-036)
-- [ ] 2. Migration und pgTAP rot, dann grün (AC-004 bis AC-010)
-- [ ] 3. api: Mapping, Dokument, Fake-Server, Befehle (Start mit Verweis, anhängen, neu eintragen),
+- [x] 2. Migration und pgTAP rot, dann grün (AC-004 bis AC-010)
+- [x] 3. api: Mapping, Dokument, Fake-Server, Befehle (Start mit Verweis, anhängen, neu eintragen),
       Hooks, Cache-Version, Typen
-- [ ] 4. Oberfläche: Sport-Kalender, Eintrag-Blatt Sport, Abschnitt in Zuhause, Start und Eintragen
-      mit Verweis, „Im Kalender eintragen?“, Aktivität (Zuhause und Sport), Filter, „Diese Woche“
-- [ ] 5. Glossar (Sport-Kalender, Training am Termin, Personen-Filter)
-- [ ] 6. e2e `rundgang-sport-0136.spec.ts` mit eigener Konfiguration ohne Reset
-- [ ] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 8. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel; Zuhause-Kalender
+- [x] 4. Oberfläche: Sport-Kalender, Eintrag-Blatt Sport, Abschnitt in Zuhause, Start und Eintragen
+      mit Verweis, „Im Kalender eintragen?“, Aktivität (Zuhause und Sport), Filter
+- [x] 5. Glossar (Sport-Kalender, Training am Termin, Personen-Filter)
+- [x] 6. e2e `rundgang-sport-0136.spec.ts` mit eigener Konfiguration ohne Reset
+- [x] 7. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 8. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel; Zuhause-Kalender
       unverändert
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
       grün
 
 ## Nachweis
 
-(folgt)
+Stand 11.12.2026, Zweig `feat/0136-sport-kalender` auf `feat/sport` (nach 0134 und 0137).
+
+- **Rot, dann grün** (Läufe in `tmp/0136/`): core `calendar-link` (Suite fehlte, dann 22 Tests),
+  `linkedEntry`/Beschriftung, Adress-Parameter (2 rot), Tab-Tipp auf heute (`place`), Filter nach
+  Zusammenführung mit 0137 (2 rot, dann 19/19); api `commands-sport-calendar.backend.test.ts` (5 rot);
+  pgTAP `workouts_calendar_link.test.sql` (39 rot, ohne Migration), dann 39/39; e2e AC-017 rot
+  (Serien-Termin ohne Hinweis), dann grün.
+- **`pnpm format:check && pnpm check`** grün: core 3204, api 1351 (22 übersprungen), ui 2352, edge
+  576, foundry 40 Tests; Lint und Typen ohne Fehler. **`pnpm build:web`** grün (mit
+  `EXPO_PUBLIC_*_WEB_ORIGIN`).
+- **`pnpm exec supabase test db`** (geteilte lokale DB, ohne Reset): 80 von 83 Dateien grün, darunter
+  `workouts_calendar_link` 39/39. Rot nur durch Migrationen anderer Agenten in der geteilten DB, die
+  nicht auf diesem Zweig liegen (`sport_goals`, `workouts_capture_photos`): `manage_household` 55,
+  `schema_lint` 13, `sync_pull` T6. CI prüft auf frischer DB.
+- **e2e** `rundgang-sport-0136.spec.ts` (eigene Konfiguration `tmp/0136/pw.config.ts`, kein Reset):
+  6/6 Handy und 6/6 Desktop; `rundgang-sport-fortschritt-0137.spec.ts` mit diesem Stand 3/3 Handy und
+  3/3 Desktop; Zuhause `kalender-serie-monat-0084` und `kalender-wischen-0034` 8 grün, 1 übersprungen
+  (AC-015). Testdaten „Sport0136“ danach gelöscht.
+- **Sicherheit:** `/security-check` (security-auditor) 0 kritisch/hoch/mittel/niedrig, 2 Hinweise:
+  Serien-Tag ungeprüft (unter „Risiken“), Löschen im pgTAP ohne Rolle (behoben: als Mitglied).
+- **spec-auditor:** Lücken AC-017 (Serie), AC-019, AC-028, AC-031 mit e2e geschlossen; Abweichungen
+  als Entscheidungen 1, 22–28 festgehalten. Ohne eigenen Test, im Selbsttest geprüft: AC-002
+  (Start offline am Termin), AC-025 (Vorwahl der Sportart), AC-033 (leerer Zustand „Nur ich“),
+  AC-035 (ein Haushalt mit einer Person; auf der geteilten DB nicht nachstellbar, Unit in 0137 AC-004).
+- **Selbsttest** (Playwright, Bilder in `tmp/0136/shots/`): Desktop hell Woche, „Nur Sport“ aus,
+  Termin-Blatt, Start am Termin, Fertig mit Frage, Anhängen, Monat, Jahr, Aktivität in Sport; Handy
+  hell und dunkel Kalender, Blatt, Monat, Filter-Menü, fünf Tabs; Zuhause Kalender, Termin mit
+  „Training“, Kino ohne, Aktivität mit „Trainings hier“. iPhone-Simulator (iPhone 18 Pro) hell und
+  dunkel: Kalender, Termin-Blatt, Start-Blatt (Blatt öffnet leicht gescrollt, „Für …“ erst nach oben
+  wischen sichtbar – bestehendes Blatt-Verhalten).

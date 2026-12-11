@@ -1932,13 +1932,16 @@ Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon ein Tab (Spec 
 
 ### Personen-Filter (Sport)
 
-„Alle · Nur ich · Nadja“ oben auf „Heute“ und „Fortschritt“ in Sport: wessen Zahlen dort stehen.
-Startet auf „Alle“ und bleibt je angemeldeter Person auf dem Gerät gemerkt; mit nur einer Person
-im Haushalt gibt es ihn nicht (Spec 0137).
+„Alle · Nur ich · Nadja“ oben auf den Sport-Seiten (Heute, Trainings, Fortschritt, Kalender,
+Aktivität): wessen Trainings und Zahlen dort stehen. Startet auf „Alle“ und bleibt je angemeldeter
+Person auf dem Gerät gemerkt; mit nur einer Person im Haushalt gibt es ihn nicht (Spec 0137). Im
+Kalender zeigt eine gewählte Person die Einträge, bei denen sie dabei ist oder an denen ein Training
+von ihr hängt (Spec 0136).
 
 - **Im Code:** `useSportPeople`, `SportPersonFilterControl`, `sportPersonFilter`, `peopleShown`,
-  lokale Einstellung `sportPersonFilters`
-- **Nicht verwenden:** Personenauswahl, Benutzerfilter
+  `filterWorkoutsByPerson`, `entryShownFor`, `useShownWorkouts`, lokale Einstellung
+  `sportPersonFilters`
+- **Nicht verwenden:** Personenauswahl, Benutzerfilter, Mein-Modus
 
 ### Zirkel-Timer
 
@@ -1999,14 +2002,3 @@ stehen und leert nur den Verweis (Spec 0136).
   `Workout.planEntryId`/`seriesId`/`occurrenceDate`, `WorkoutLinkFields`, `entryLinkFields`,
   `workoutsAtEntry`, `linkedEntry`, `linkTraining`, `planTrainingEntry`
 - **Nicht verwenden:** Kalender-Training, verknüpftes Workout
-
-### Personen-Filter
-
-„Alle · Nur ich“ oben auf den Sport-Seiten (Heute, Trainings, Kalender, Aktivität): eine Wahl für
-alle Sport-Seiten, auf dem Gerät gemerkt, Start „Alle“; ohne zweites Mitglied gibt es ihn nicht.
-„Nur ich“ zeigt im Kalender Einträge, bei denen ich dabei bin oder an denen ein Training von mir
-hängt (Spec 0136).
-
-- **Im Code:** `PersonFilter` (`'all' | 'me'`), `filterWorkoutsByPerson`, `entryShownFor`,
-  `usePersonFilter`, Einstellung `sportPersonFilter`
-- **Nicht verwenden:** Personenauswahl, Mein-Modus

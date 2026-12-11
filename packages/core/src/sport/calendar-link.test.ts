@@ -16,8 +16,6 @@ import {
   trainingAtEntryLabel,
   startTimeOfDay,
   startSportKeys,
-  weekSummary,
-  weekSummaryText,
   workoutsAtActivity,
   workoutsAtEntry,
 } from './calendar-link';
@@ -277,55 +275,25 @@ describe('sport in the calendar (spec 0136, REQ-004)', () => {
   });
 });
 
-describe('„Alle · Nur ich“ (spec 0136, REQ-010)', () => {
+describe('„Alle · Nur ich · Nadja“ (spec 0136, REQ-010, with the filter of spec 0137)', () => {
   const mine = workout(1);
   const hers = workout(2, { memberId: NADJA });
 
-  it('AC-032: „Nur ich“ keeps only my trainings, „Alle“ all', () => {
-    expect(filterWorkoutsByPerson([mine, hers], 'me', ENRICO)).toEqual([mine]);
-    expect(filterWorkoutsByPerson([mine, hers], 'all', ENRICO)).toEqual([mine, hers]);
+  it('AC-032: one person keeps only her trainings, „Alle“ all', () => {
+    expect(filterWorkoutsByPerson([mine, hers], ENRICO)).toEqual([mine]);
+    expect(filterWorkoutsByPerson([mine, hers], NADJA)).toEqual([hers]);
+    expect(filterWorkoutsByPerson([mine, hers], 'all')).toEqual([mine, hers]);
   });
 
-  it('AC-034: „Nur ich“ shows an entry where I am there, everyone is, or my training hangs', () => {
+  it('AC-034: one person shows an entry where she is there, everyone is, or her training hangs', () => {
     const onlyNadja = entry({ eaterIds: [NADJA] });
-    expect(entryShownFor(onlyNadja, 'me', ENRICO, [])).toBe(false);
-    expect(entryShownFor(onlyNadja, 'me', ENRICO, [mine])).toBe(true);
-    expect(entryShownFor(onlyNadja, 'me', ENRICO, [hers])).toBe(false);
-    expect(entryShownFor(entry({ eaterIds: [] }), 'me', ENRICO, [])).toBe(true);
-    expect(entryShownFor(entry({ eaterIds: [ENRICO, NADJA] }), 'me', ENRICO, [])).toBe(true);
-    expect(entryShownFor(onlyNadja, 'all', ENRICO, [])).toBe(true);
-  });
-});
-
-describe('day and week (spec 0136, REQ-011)', () => {
-  it('AC-036: a training over midnight counts on the day it started', () => {
-    const late = workout(1, {
-      date: '2026-12-06',
-      startedAt: '2026-12-06T22:30:00.000Z',
-      durationS: 4200,
-    });
-    expect(weekSummary([late], '2026-12-07')).toEqual({ count: 0, durationS: 0 });
-    expect(weekSummary([late], '2026-12-06')).toEqual({ count: 1, durationS: 4200 });
-  });
-
-  it('AC-037: Monday to Sunday of today, running ones counted without minutes', () => {
-    const week = [
-      workout(1, { date: '2026-12-07', durationS: 3600 }),
-      workout(2, { date: '2026-12-09', durationS: 2400 }),
-      workout(3, { date: '2026-12-13', durationS: 3600 }),
-      workout(4, { date: '2026-12-14', durationS: 3600 }),
-      workout(5, { date: '2026-12-06', durationS: 3600 }),
-    ];
-    const summary = weekSummary(week, '2026-12-10');
-    expect(summary).toEqual({ count: 3, durationS: 9600 });
-    expect(weekSummaryText(summary)).toBe('Diese Woche: 3 Trainings · 2:40 h');
-    const running = workout(6, { date: '2026-12-10', status: 'running', durationS: null });
-    expect(weekSummary([running], '2026-12-10')).toEqual({ count: 1, durationS: 0 });
-    expect(weekSummaryText({ count: 1, durationS: 2700 })).toBe('Diese Woche: 1 Training · 45 min');
-  });
-
-  it('AC-038: no training this week', () => {
-    expect(weekSummaryText({ count: 0, durationS: 0 })).toBe('Diese Woche: noch kein Training');
+    expect(entryShownFor(onlyNadja, ENRICO, [])).toBe(false);
+    expect(entryShownFor(onlyNadja, ENRICO, [mine])).toBe(true);
+    expect(entryShownFor(onlyNadja, ENRICO, [hers])).toBe(false);
+    expect(entryShownFor(onlyNadja, NADJA, [])).toBe(true);
+    expect(entryShownFor(entry({ eaterIds: [] }), ENRICO, [])).toBe(true);
+    expect(entryShownFor(entry({ eaterIds: [ENRICO, NADJA] }), ENRICO, [])).toBe(true);
+    expect(entryShownFor(onlyNadja, 'all', [])).toBe(true);
   });
 });
 

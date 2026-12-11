@@ -1,17 +1,19 @@
 import { useCurrentMemberId, useMembers, useSportColors } from '@housekeeping/api';
 import {
+  filterWorkoutsByPerson,
   peopleShown,
   sportPersonFilter,
   type Id,
   type SportPersonFilter,
 } from '@housekeeping/core';
-import { ChoiceChips, Menu, useBreakpoint } from '@housekeeping/ui';
+import { Button, ChoiceChips, EmptyState, Menu, useBreakpoint } from '@housekeeping/ui';
+import { useMemo } from 'react';
 
 import { useSettings } from '@/lib/settings';
 
 // The person filter of Sport (spec 0137, REQ-006, Entscheidung 10): „Alle · Nur ich · Nadja“ on
 // „Heute“ and „Fortschritt“, kept on the device per signed-in person, „Alle“ unless chosen. Spec
-// 0136 builds the filter for all Sport pages; it can take this hook and component as they are.
+// 0136, REQ-010: the same filter on „Trainings“, in the calendar and on the activity page.
 
 export interface SportPeople {
   filter: SportPersonFilter;
@@ -76,5 +78,43 @@ export function SportPersonFilterControl(props: { people: SportPeople; testID: s
       label="Personen"
       testID={props.testID}
     />
+  );
+}
+
+/** Spec 0136, REQ-010: the trainings of the person chosen, all with „Alle“. */
+export function useShownWorkouts<T extends { memberId: string | null }>(
+  workouts: readonly T[],
+  people: SportPeople,
+): T[] {
+  return useMemo(() => filterWorkoutsByPerson(workouts, people.filter), [workouts, people.filter]);
+}
+
+/**
+ * Spec 0136, AC-033: one person chosen without trainings while others have some: „Du hast noch
+ * keine Trainings“ (or „Nadja hat noch keine Trainings“) with „Alle zeigen“.
+ */
+export function PersonEmpty(props: { people: SportPeople; text?: string; testID: string }) {
+  const { people } = props;
+  const mine = people.filter === people.me;
+  const name = people.options.find((option) => option.value === people.filter)?.label ?? '';
+  return (
+    <EmptyState
+      icon="dumbbell"
+      title={mine ? 'Du hast noch keine Trainings' : `${name} hat noch keine Trainings`}
+      text={
+        props.text ??
+        (mine
+          ? 'Hier stehen nur deine Trainings. Die der anderen siehst du unter „Alle“.'
+          : `Hier stehen nur die Trainings von ${name}. Alle siehst du unter „Alle“.`)
+      }
+      testID={props.testID}
+    >
+      <Button
+        label="Alle zeigen"
+        variant="secondary"
+        onPress={() => people.setFilter('all')}
+        testID={`${props.testID}-all`}
+      />
+    </EmptyState>
   );
 }

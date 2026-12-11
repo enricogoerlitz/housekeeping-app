@@ -7,6 +7,7 @@ import {
   accessToken,
   day,
   expect,
+  isPhone,
   rpc,
   setNetwork,
   SLOT_DINNER,
@@ -185,7 +186,7 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
   await expect(tid(page, 'sport-today')).toBeVisible();
   await page.goto(`${SPORT}/sport/trainings`);
   await expect(tid(page, 'sport-trainings')).toBeVisible();
-  await tid(page, 'tab-starten').click();
+  await tid(page, isPhone(page) ? 'tab-starten' : 'sport-trainings-add').click();
   await tid(page, 'training-start-sport-strength').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Frei`);
   await tid(page, 'training-start').click();
@@ -295,13 +296,31 @@ test('AC-028: offline the question offers only hanging it at a Termin', async ({
   await setNetwork(context, true);
 });
 
-test('AC-032: „Nur ich“ stays after reloading', async ({ page }) => {
+/** The person filter: the menu „Alle ▾“ on phones, the chips on wider screens (spec 0137). */
+async function choosePeople(page: Page, value: string): Promise<void> {
+  if (isPhone(page)) await tid(page, 'sport-person-filter').click();
+  await tid(page, `sport-person-filter-${value}`).click();
+}
+
+async function expectPeople(page: Page, value: string, label: string): Promise<void> {
+  if (isPhone(page)) {
+    await expect(tid(page, 'sport-person-filter')).toContainText(label);
+  } else {
+    await expect(tid(page, `sport-person-filter-${value}`)).toHaveAttribute('aria-checked', 'true');
+  }
+}
+
+test('AC-032: „Nur ich“ (the filter of spec 0137) stays after reloading', async ({ page }) => {
+  const me = seedIds['m-enrico'];
   await signIn(page, SPORT, 'sport-today');
   await page.goto(`${SPORT}/sport/trainings`);
-  await tid(page, 'sport-person-filter-me').click();
+  await choosePeople(page, me);
+  await expectPeople(page, me, 'Nur ich');
   await expect(tid(page, 'sport-trainings')).not.toContainText('Nadja (Test) ·');
   await page.reload();
-  await expect(tid(page, 'sport-person-filter-me')).toHaveAttribute('aria-checked', 'true');
-  await tid(page, 'sport-person-filter-all').click();
-  await expect(tid(page, 'sport-person-filter-all')).toHaveAttribute('aria-checked', 'true');
+  await expectPeople(page, me, 'Nur ich');
+  await page.goto(`${SPORT}/sport/kalender`);
+  await expectPeople(page, me, 'Nur ich');
+  await choosePeople(page, 'all');
+  await expectPeople(page, 'all', 'Alle');
 });

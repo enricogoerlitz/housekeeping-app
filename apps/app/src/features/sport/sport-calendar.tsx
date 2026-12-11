@@ -20,20 +20,20 @@ import { ProfileButton } from '@/features/shell/profile-button';
 import { openLink } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
-import { PersonFilterControl, usePersonFilter } from './person-filter';
 import { SportEntrySheet } from './sport-entry-sheet';
 import { homeCalendarUrl } from './sport-links';
+import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
 
 /**
  * „Kalender“ in Sport (spec 0136, REQ-004): Zuhause's calendar page, reading only, with „Nur Sport“
- * (in the address, `alle=1` off) and „Alle · Nur ich“; a tap on an entry opens Sport's own window
+ * (in the address, `alle=1` off) and the person filter (spec 0137); a tap on an entry opens Sport's own window
  * (REQ-005), „In Zuhause öffnen ↗“ the same view in Zuhause.
  */
 export function SportCalendarScreen() {
   const address = usePageParams('kalender');
   const { params } = address;
   const all = params.alle === '1';
-  const person = usePersonFilter();
+  const people = useSportPeople();
   const workouts = useWorkouts();
   const activitiesById = useActivitiesById();
   const series = useActivitySeries();
@@ -48,8 +48,7 @@ export function SportCalendarScreen() {
     return {
       shows: (entry) =>
         (all || isSportEntry(entry, activitiesById)) &&
-        (person.filter === 'all' ||
-          entryShownFor(entry, person.filter, person.me, trainingsAt(entry))),
+        entryShownFor(entry, people.filter, people.filter === 'all' ? [] : trainingsAt(entry)),
       trainingsAt,
       controls: (
         <Row wrap gap={8} style={{ marginTop: 8 }}>
@@ -60,12 +59,12 @@ export function SportCalendarScreen() {
             onPress={() => address.replace({ alle: all ? undefined : '1' })}
             testID="sport-calendar-only-sport"
           />
-          {person.available ? (
+          {people.several ? (
             <View
               style={{ width: 1, alignSelf: 'stretch', backgroundColor: theme.colors.border }}
             />
           ) : null}
-          <PersonFilterControl state={person} />
+          <SportPersonFilterControl people={people} testID="sport-person-filter" />
         </Row>
       ),
       actions: (
@@ -93,7 +92,7 @@ export function SportCalendarScreen() {
     };
   }, [
     all,
-    person,
+    people,
     workouts,
     activitiesById,
     series,

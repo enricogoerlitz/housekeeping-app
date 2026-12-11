@@ -1,5 +1,4 @@
 import { isSeriesDay, seriesPlanEntries } from '../activity-series';
-import { startOfWeek, addDays } from '../dates';
 import { matchMealSlot } from '../meal-slot-match';
 import type {
   Activity,
@@ -13,6 +12,7 @@ import type {
 import { workoutPerson, workoutTitle } from '../workout-labels';
 import type { SportType } from '../sport-catalog';
 import { sortWorkouts, type Workout } from '../workouts';
+import type { SportPersonFilter } from './progress';
 
 // Spec 0136 "Sport: Kalender und Aktivitäten": a training at a calendar entry, sport in the
 // calendar, „Alle · Nur ich“ and the week. Pure; the app reads the cache and calls these.
@@ -195,68 +195,28 @@ export function startSportKeys(
   return [...new Set([...activityKeys, ...recentKeys])];
 }
 
-/** „Alle · Nur ich“ (REQ-010). */
-export type PersonFilter = 'all' | 'me';
-
+/** REQ-010: the trainings of the person chosen in Sport's filter (spec 0137), all with „Alle“. */
 export function filterWorkoutsByPerson<T extends Pick<Workout, 'memberId'>>(
   workouts: readonly T[],
-  filter: PersonFilter,
-  me: Id,
+  filter: SportPersonFilter,
 ): T[] {
-  return filter === 'all' ? [...workouts] : workouts.filter((workout) => workout.memberId === me);
+  return filter === 'all'
+    ? [...workouts]
+    : workouts.filter((workout) => workout.memberId === filter);
 }
 
 /**
- * AC-034, Entscheidung 17: with „Nur ich“ an entry shows when I am there (an empty list is
- * everyone) or a training of mine hangs at it.
+ * AC-034, Entscheidung 17: with one person chosen an entry shows when she is there (an empty list
+ * is everyone) or a training of hers hangs at it.
  */
 export function entryShownFor(
   entry: Pick<MealPlanEntry, 'eaterIds'>,
-  filter: PersonFilter,
-  me: Id,
+  filter: SportPersonFilter,
   trainingsHere: readonly Pick<Workout, 'memberId'>[],
 ): boolean {
   if (filter === 'all') return true;
-  if (entry.eaterIds.length === 0 || entry.eaterIds.includes(me)) return true;
-  return trainingsHere.some((workout) => workout.memberId === me);
-}
-
-export interface WeekSummary {
-  count: number;
-  durationS: number;
-}
-
-/**
- * REQ-011, Entscheidung 18: the trainings of today's week, Monday to Sunday, by their day `date`
- * (the day they started), whatever their start time says; a running one counts without minutes.
- */
-export function weekSummary(
-  workouts: readonly Pick<Workout, 'date' | 'durationS'>[],
-  today: ISODate,
-): WeekSummary {
-  const first = startOfWeek(today);
-  const last = addDays(first, 6);
-  let count = 0;
-  let durationS = 0;
-  for (const workout of workouts) {
-    if (workout.date < first || workout.date > last) continue;
-    count += 1;
-    durationS += workout.durationS ?? 0;
-  }
-  return { count, durationS };
-}
-
-/** „Diese Woche: 3 Trainings · 2:40 h“ (AC-037), „… · 45 min“, „Diese Woche: noch kein Training“. */
-export function weekSummaryText(summary: WeekSummary): string {
-  if (summary.count === 0) return 'Diese Woche: noch kein Training';
-  const minutes = Math.round(summary.durationS / 60);
-  const count = summary.count === 1 ? '1 Training' : `${summary.count} Trainings`;
-  if (minutes === 0) return `Diese Woche: ${count}`;
-  const time =
-    minutes < 60
-      ? `${minutes} min`
-      : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
-  return `Diese Woche: ${count} · ${time}`;
+  if (entry.eaterIds.length === 0 || entry.eaterIds.includes(filter)) return true;
+  return trainingsHere.some((workout) => workout.memberId === filter);
 }
 
 /** AC-026: the sport entries and Termine of the training's day. */

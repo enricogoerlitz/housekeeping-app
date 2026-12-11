@@ -16,19 +16,19 @@ import {
 import { openLink } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
-import {
-  MineEmpty,
-  PersonFilterControl,
-  useFilteredWorkouts,
-  usePersonFilter,
-} from './person-filter';
 import { sportIcon, useMemberNames } from './sport-labels';
 import { homeActivityUrl } from './sport-links';
+import {
+  PersonEmpty,
+  SportPersonFilterControl,
+  useShownWorkouts,
+  useSportPeople,
+} from './sport-person-filter';
 import { WorkoutRow } from './workout-row';
 
 /**
  * An activity in Sport (spec 0136, REQ-009, Entscheidung 15): its name and Sportarten, „Trainings
- * hier“ with „Alle · Nur ich“, and „In Zuhause öffnen ↗“ to change it. Reading only, offline too.
+ * hier“ with the person filter (spec 0137), and „In Zuhause öffnen ↗“ to change it. Reading only, offline too.
  */
 export function SportActivityScreen() {
   const { params } = usePageParams('sport-aktivitaet');
@@ -36,9 +36,9 @@ export function SportActivityScreen() {
   const origin = useOpenerBack('sportkalender');
   const sportTypes = useSportTypes();
   const names = useMemberNames();
-  const person = usePersonFilter();
+  const people = useSportPeople();
   const all = useWorkoutsAtActivity(activity?.id);
-  const workouts = useFilteredWorkouts(all, person);
+  const workouts = useShownWorkouts(all, people);
 
   if (!activity) {
     return (
@@ -92,7 +92,7 @@ export function SportActivityScreen() {
             </Text>
           </Row>
         ) : null}
-        <PersonFilterControl state={person} />
+        <SportPersonFilterControl people={people} testID="sport-person-filter" />
         <Section title="Trainings hier" testID="sport-activity-trainings">
           {workouts.length > 0 ? (
             <List>
@@ -100,9 +100,9 @@ export function SportActivityScreen() {
                 <WorkoutRow key={workout.id} workout={workout} names={names} />
               ))}
             </List>
-          ) : person.filter === 'me' && all.length > 0 ? (
-            <MineEmpty
-              onShowAll={() => person.setFilter('all')}
+          ) : people.filter !== 'all' && all.length > 0 ? (
+            <PersonEmpty
+              people={people}
               text="Hier haben nur die anderen trainiert."
               testID="sport-activity-mine-empty"
             />
