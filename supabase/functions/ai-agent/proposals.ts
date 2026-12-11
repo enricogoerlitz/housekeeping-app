@@ -10,11 +10,16 @@ import {
   DRAFTS_TOOL,
   draftsFeedback,
   draftTargetKinds,
+  formRowKinds,
   heldDrafts,
+  heldForms,
   linkedDrafts,
   linkedIds,
   parseDrafts,
   resolveDrafts,
+  resolveFormDrafts,
+  type FormRowKind,
+  type FormRows,
 } from '../_shared/agent-drafts.gen.ts';
 import {
   AGENT_PROPOSAL_LIMITS,
@@ -164,6 +169,8 @@ export interface CardContext {
    * the chat's household.
    */
   targets: (kinds: readonly TargetKind[]) => Promise<TargetRows>;
+  /** Spec 0127, REQ-003: the rows the forms name (articles, Bereiche, …), read like `targets`. */
+  forms: (kinds: readonly FormRowKind[]) => Promise<FormRows>;
   /** Lines that held a card once in this answer: sent again unchanged they count as new. */
   accepted: Set<string>;
 }
@@ -189,8 +196,9 @@ const byLine = (a: { line?: number }, b: { line?: number }) => (a.line ?? 0) - (
 
 /** Spec 0103, AC-016: why a whole call gave nothing, and the way that works. */
 const INVALID_CHANGE = {
+  // Spec 0127, AC-006: new entries are drafts now.
   not_creatable:
-    'Neu anlegen geht hier nur für restaurant, activity, article, recurring, chore und trip. Einen Termin schlägst du mit propose_drafts vor, ein Rezept mit draft_recipe.',
+    'propose_changes ändert nur Vorhandenes. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant), einen Termin auch mit propose_drafts, ein Rezept mit draft_recipe.',
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
 
@@ -237,6 +245,67 @@ export async function targetRows(
     }),
   );
   return rows;
+}
+
+/** One read of `formRows`; a read that fails leaves it empty (every name is then new). */
+async function readRows(
+  client: UserClient,
+  table: 'articles' | 'areas' | 'recurring_items',
+  columns: string,
+  householdId: string,
+): Promise<Record<string, unknown>[]> {
+  const { data, error } = await client
+    .from(table)
+    .select(columns)
+    .eq('household_id', householdId)
+    .limit(5000);
+  if (error || !Array.isArray(data)) {
+    console.error('ai_agent_form_rows_failed');
+    return [];
+  }
+  return data as Record<string, unknown>[];
+}
+
+const named = (rows: readonly Record<string, unknown>[]) =>
+  rows.flatMap((row) =>
+    typeof row.id === 'string' && typeof row.name === 'string'
+      ? [{ id: row.id, name: row.name }]
+      : [],
+  );
+
+/**
+ * Spec 0127, REQ-003: the rows the forms of a call name – read as the person, in the chat's
+ * household only (RLS and the filter), like `targetRows`.
+ */
+export async function formRows(
+  client: UserClient,
+  householdId: string,
+  kinds: readonly FormRowKind[],
+): Promise<FormRows> {
+  const wants = new Set(kinds);
+  const [chores, articles, areas, recurring] = await Promise.all([
+    wants.has('chores')
+      ? targetRows(client, householdId, ['chore']).then((rows) => rows.chore)
+      : [],
+    wants.has('articles') ? readRows(client, 'articles', 'id,name,synonyms', householdId) : [],
+    wants.has('areas') ? readRows(client, 'areas', 'id,name', householdId) : [],
+    wants.has('recurring') ? readRows(client, 'recurring_items', 'article_id', householdId) : [],
+  ]);
+  return {
+    chores,
+    articles: articles.flatMap((row) => {
+      const [article] = named([row]);
+      if (!article) return [];
+      const synonyms = Array.isArray(row.synonyms)
+        ? row.synonyms.filter((name): name is string => typeof name === 'string')
+        : [];
+      return [{ ...article, synonyms }];
+    }),
+    areas: named(areas),
+    recurring: recurring.flatMap((row) =>
+      typeof row.article_id === 'string' ? [row.article_id] : [],
+    ),
+  };
 }
 
 const DELETES_REFUSED =
@@ -301,11 +370,11 @@ async function runActionsTool(
 
 /** Spec 0123, AC-006: nothing of the call was usable; the problems say how each draft fits. */
 const DRAFTS_RESEND =
-  'Nichts gezeigt: kein Kalender-Entwurf war brauchbar. Korrigier die Entwürfe aus problems nach fix und schick alle noch einmal in einem Aufruf, aufgebaut wie example; frag die Person nur, wenn der fix eine Angabe von ihr braucht.';
+  'Nichts gezeigt: kein Entwurf war brauchbar. Korrigier die Entwürfe aus problems nach fix und schick alle noch einmal in einem Aufruf, aufgebaut wie example; frag die Person nur, wenn der fix eine Angabe von ihr braucht.';
 
 /** Spec 0123, REQ-003: held back once because a target is not clear yet. */
 const DRAFTS_HOLD =
-  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (drafts). ambiguous: nimm den gemeinten Namen aus candidates genau so in target.name, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), nimm genau diesen Namen in target.name, ohne activity- oder restaurant-Entwurf; ist wirklich Neues gemeint, schick den Aufruf unverändert noch einmal. Ein Rezept, das es nicht gibt: erst draft_recipe, oder target.kind text. Immer alle Entwürfe in einem Aufruf.';
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (drafts). ambiguous: nimm den gemeinten Namen aus candidates genau so in target.name, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), nimm genau diesen Namen in target.name, ohne activity- oder restaurant-Entwurf; ist wirklich Neues gemeint, schick den Aufruf unverändert noch einmal. Ein Rezept, das es nicht gibt: erst draft_recipe, oder target.kind text. Ein Entwurf chore, recurring, article, activity oder restaurant mit similar (bei recurring unter article): ist einer davon gemeint, nimm genau diesen Namen; ist wirklich Neues gemeint, schick ihn unverändert noch einmal. Immer alle Entwürfe in einem Aufruf.';
 
 /** Spec 0123, REQ-004: nothing is saved; the person checks each draft in the app's dialog. */
 const DRAFTS_SHOWN =
@@ -335,13 +404,25 @@ async function runDraftsTool(
     kinds.length > 0
       ? await context.targets(kinds)
       : { recipe: [], restaurant: [], activity: [], chore: [] };
-  const resolved = resolveDrafts(parsed.drafts, {
+  const household = {
     rows: { recipe: rows.recipe, restaurant: rows.restaurant, activity: rows.activity },
     members: context.members,
     slots: context.slots,
+  };
+  const resolved = resolveDrafts(parsed.drafts, household);
+  // Spec 0127, REQ-003: trips, chores, Dauerposten, articles and places on their own.
+  const formKinds = formRowKinds(parsed.drafts);
+  const forms = resolveFormDrafts(parsed.drafts, {
+    ...household,
+    ...(formKinds.length > 0
+      ? await context.forms(formKinds)
+      : { chores: [], articles: [], areas: [], recurring: [] }),
   });
-  const drafts = draftsFeedback(parsed.drafts, resolved);
-  const held = heldDrafts(resolved, context.accepted);
+  const drafts = draftsFeedback(parsed.drafts, resolved, forms);
+  const held = [
+    ...heldDrafts(resolved, context.accepted),
+    ...heldForms(forms, context.accepted),
+  ].filter((key, index, all) => all.indexOf(key) === index);
   if (held.length > 0) {
     for (const key of held) context.accepted.add(key);
     return json({ shown: false, entries: 0, drafts, ...problems, hint: DRAFTS_HOLD });
@@ -357,9 +438,15 @@ async function runDraftsTool(
       shown: false,
       entries: 0,
       drafts,
-      hint: 'Diese App zeigt die Entwürfe nicht: nenne die Termine im Text, die Person trägt sie selbst ein.',
+      hint: 'Diese App zeigt die Entwürfe nicht: nenne die Einträge im Text, die Person trägt sie selbst ein.',
     });
-  return json({ shown: true, entries: resolved.length, drafts, ...problems, note: DRAFTS_SHOWN });
+  return json({
+    shown: true,
+    entries: resolved.length + forms.length,
+    drafts,
+    ...problems,
+    note: DRAFTS_SHOWN,
+  });
 }
 
 /**
@@ -373,7 +460,7 @@ export async function runCardTool(
   if (call.name === 'propose_actions') return await runActionsTool(call, context);
   if (call.name === DRAFTS_TOOL) return await runDraftsTool(call, context);
   if (call.name === 'propose_changes') {
-    const parsed = parseChangeProposal(call.args, call.callId);
+    const parsed = parseChangeProposal(call.args, call.callId, { allowCreate: false });
     if (parsed.invalid)
       return json({ shown: false, error: parsed.invalid, hint: INVALID_CHANGE[parsed.invalid] });
     // Spec 0103, AC-006: an app that cannot fix values gets the card without them.

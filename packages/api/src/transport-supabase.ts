@@ -590,6 +590,7 @@ export function createSupabaseTransport(
           full: true,
           edits: true,
           drafts: true,
+          forms: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

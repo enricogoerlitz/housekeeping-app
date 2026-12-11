@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { preselected, recheckAction, resolveAction, type ProposalData } from './agent-apply';
 import type { ChangeEntity } from './agent-changes';
-import { editChangeAction, editableChange, restOfChange } from './agent-change-apply';
+import { restOfChange } from './agent-change-apply';
 import { parseChangeProposal, type AgentAction } from './agent-proposals';
 import type { Activity, Article, MealPlanEntry, Recipe, Trip } from './types';
 import type { ChangeCommand } from './agent-change-apply';
@@ -481,21 +481,10 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
     expect(amounts(entry)).toEqual({ 'milch-vegan': '250 ml' });
   });
 
-  it('AC-013: the fields to fix name the recipe’s ingredients to pick from', () => {
+  it('AC-013: an ingredient the recipe does not have is named as the problem', () => {
     const action = change('recipe', PANCAKES_ID, [['ingredient_amount', 'Kadayif = 30 g']], 'P');
     const entry = resolveAction(action, kitchen);
     expect(entry.problem).toBe('„Kadayif“ ist keine Zutat dieses Rezepts');
-    const [field] = editableChange(action, entry, kitchen);
-    expect(field).toMatchObject({
-      index: 0,
-      field: 'ingredient_amount',
-      label: 'Menge',
-      value: 'Kadayif = 30 g',
-      problem: '„Kadayif“ ist keine Zutat dieses Rezepts',
-      pair: true,
-    });
-    expect(field?.choices).toContain('Butter');
-    expect(field?.choices).toHaveLength(11);
   });
 
   it('AC-014: people of a ticket by their first name or one word of their name', () => {
@@ -542,7 +531,7 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
     ]);
   });
 
-  it('AC-003: a new trip without people shows the field as missing, with the members to pick', () => {
+  it('AC-003: a new trip without people names what is missing', () => {
     const action = change(
       'trip',
       undefined,
@@ -554,29 +543,6 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
     );
     const entry = resolveAction(action, kitchen);
     expect(entry.problem).toBe('Zeitraum und Personen fehlen');
-    const fields = editableChange(action, entry, kitchen);
-    // Follow-up: days show as the person writes them.
-    expect(fields.map((field) => [field.field, field.value, field.problem ?? ''])).toEqual([
-      ['from_on', '20.12.2026', ''],
-      ['to_on', '23.12.2026', ''],
-      ['people', '', 'Fehlt'],
-    ]);
-    expect(fields[0]).toMatchObject({ date: true, placeholder: '24.12.2026' });
-    expect(fields[2]).toMatchObject({
-      multi: true,
-      choices: ['Enrico Goerlitz', 'Beispiel-Enrico', 'Beispiel-Nadja'],
-    });
-    const fixed = editChangeAction(
-      action,
-      [
-        ...fields.slice(0, 2).map(({ field, value }) => ({ field, value })),
-        { field: 'people', value: 'Beispiel-Nadja' },
-      ],
-      kitchen.today,
-    );
-    expect(resolveAction(fixed, kitchen).command).toMatchObject({
-      patch: { memberIds: ['nadja'], from: '2026-12-20', to: '2026-12-23' },
-    });
   });
 
   it('AC-001: several things to fix are counted in the line, none hides behind another', () => {
@@ -630,9 +596,6 @@ describe('spec 0103: ingredients as the recipe shows them, partial changes, fixi
         value: '20. Dezember',
         problem: 'Ein Tag wie 24.12.2026',
       },
-    ]);
-    expect(editChangeAction(action, [{ field: 'from_on', value: '2026-12-20' }]).fields).toEqual([
-      { field: 'from_on', value: '2026-12-20' },
     ]);
   });
 

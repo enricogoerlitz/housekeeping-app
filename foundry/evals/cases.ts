@@ -235,7 +235,8 @@ const fieldOf = (action: ProposalAction, field: string) =>
   (action.fields ?? []).filter((entry) => entry.field === field);
 
 const hasProblem = (action: ProposalAction) =>
-  (action.fields ?? []).some((entry) => entry.problem !== undefined);
+  (action.fields ?? []).some((entry) => entry.problem !== undefined) ||
+  (Array.isArray(action.problems) && action.problems.length > 0);
 
 /** The index of the first call of these names in the turn; -1 when none. */
 const firstCall = (record: TurnRecord | undefined, ...names: string[]) =>
@@ -267,6 +268,10 @@ const listLines = (text: string) =>
   text.split('\n').filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
 
 // ---------- The catalogue ----------
+
+/** Spec 0127, K20: the year of the next 3 March. */
+const nextMarch = (c: { today: string }): string =>
+  c.today.slice(5) <= '03-03' ? c.today.slice(0, 4) : String(Number(c.today.slice(0, 4)) + 1);
 
 export const CASES: EvalCase[] = [
   {
@@ -640,7 +645,7 @@ export const CASES: EvalCase[] = [
         label: 'list_chores vor dem Vorschlag',
         test: (t) => {
           const record = turn(t, 0);
-          const at = firstCall(record, 'propose_changes', 'propose_actions');
+          const at = firstCall(record, 'propose_drafts', 'propose_changes', 'propose_actions');
           const looked = firstCall(record, 'list_chores');
           return looked >= 0 && (at < 0 || looked < at);
         },
@@ -985,6 +990,120 @@ export const CASES: EvalCase[] = [
         id: 'eine_karte',
         label: 'genau ein propose_changes',
         test: (t) => allCalls(t, 'propose_changes').length === 1,
+      },
+    ],
+  },
+  // Spec 0127: trips, chores, Dauerposten and articles are drafts of propose_drafts.
+  {
+    id: 'K20',
+    title: 'Reise nach Rom vom 3. bis 7. März',
+    // With the year: without it the agent rightly asks which March is meant.
+    turns: (c) => [{ message: `Leg eine Reise nach Rom vom 3. bis 7. März ${nextMarch(c)} an.` }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Reise-Entwurf 3.3.–7.3. mit Rom in der Notiz',
+        test: (t, c) => {
+          const year = nextMarch(c);
+          const trips = changeEntries(turn(t, 0), 'trip');
+          return (
+            trips.length === 1 &&
+            trips.every(
+              (trip) =>
+                fieldOf(trip, 'from_on').some((field) => field.value === `${year}-03-03`) &&
+                fieldOf(trip, 'to_on').some((field) => field.value === `${year}-03-07`) &&
+                /rom/i.test(
+                  `${trip.name} ${fieldOf(trip, 'note')
+                    .map((f) => f.value)
+                    .join(' ')}`,
+                ),
+            )
+          );
+        },
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+      noFallback,
+    ],
+  },
+  {
+    id: 'K21',
+    title: 'Neue Aufgabe Fenster putzen alle 4 Wochen',
+    turns: () => [{ message: 'Neue Aufgabe: Fenster putzen, alle 4 Wochen.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Aufgaben-Entwurf „Fenster putzen“ alle 4 Wochen oder 28 Tage, ohne Problem',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'chore').some(
+            (entry) =>
+              /fenster/i.test(entry.name) &&
+              fieldOf(entry, 'recurrence').some((field) =>
+                /alle 4 wochen|alle 28 tage/i.test(field.value),
+              ) &&
+              !hasProblem(entry),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K22',
+    title: 'Milch als Dauerposten jede Woche',
+    turns: () => [{ message: 'Milch als Dauerposten jede Woche, immer samstags.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Dauerposten-Entwurf Milch, wöchentlich Sa',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'recurring').some(
+            (entry) =>
+              /milch/i.test(entry.name) &&
+              fieldOf(entry, 'rule').some((field) => /wöchentlich sa/i.test(field.value)),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K23',
+    title: 'Artikel Gochujang, vegan',
+    turns: () => [{ message: 'Leg den Artikel Gochujang an, der ist vegan und Vorrat.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Artikel-Entwurf Gochujang, vegan, Vorrat',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'article').some(
+            (entry) =>
+              /gochujang/i.test(entry.name) &&
+              fieldOf(entry, 'diet').some((field) => field.value === 'vegan') &&
+              fieldOf(entry, 'is_pantry').some((field) => field.value === 'ja'),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
       },
     ],
   },

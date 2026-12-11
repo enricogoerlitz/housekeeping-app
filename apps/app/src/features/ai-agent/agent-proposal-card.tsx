@@ -9,8 +9,6 @@ import {
   applyLabel,
   changeSeed,
   DESTRUCTIVE_HINT,
-  editableChange,
-  editChangeAction,
   isDeleteKind,
   namedEntity,
   preselected,
@@ -40,7 +38,6 @@ import { useDecline } from './agent-decline';
 import { AgentEntities } from './agent-entities';
 import { useAgentOpen } from './agent-open';
 import { AgentChangeDialog } from './agent-change-dialog';
-import { AgentChangeEditSheet, type ChangeEditValue } from './agent-change-edit-sheet';
 
 // Spec 0067, REQ-009: the collect card of a proposal. Every entry is a row with its line from the
 // household's data and a check mark; "n übernehmen" runs the ticked ones one by one through the
@@ -51,8 +48,8 @@ import { AgentChangeEditSheet, type ChangeEditValue } from './agent-change-edit-
 // start ticked, so "n übernehmen" never counts a row nobody saw; "Alle zeigen" ticks the rows it
 // brings in. A change that empties a field or points a link elsewhere is never ticked at first.
 // Spec 0123, AC-023: a plan line (only in chats stored before spec 0123) has no "Ändern" any more;
-// appointments are drafts (agent-draft-card.tsx). Spec 0103: a new entry with values that do not fit
-// has "Ändern" ("Angaben korrigieren"). Spec 0128: a change of a stored entry opens the real edit
+// appointments are drafts (agent-draft-card.tsx). Spec 0127: a new entry is a draft of its real window
+// (agent-draft-card.tsx); a "Neu anlegen" line of an older answer has no "Ändern". Spec 0128: a change of a stored entry opens the real edit
 // dialog of its kind instead – one line with "Prüfen und ändern", several with "Ändern" on each line
 // (also after a failure and for the rest of a change applied in part); "n übernehmen" stays for
 // many at once. Heart and stars have no dialog and stay lines of the card.
@@ -90,9 +87,6 @@ const staysAfterUndo = (action: AgentAction) =>
     (action.entity === 'restaurant' ||
       action.entity === 'activity' ||
       action.entity === 'article'));
-
-const isChange = (action: AgentAction | undefined) =>
-  action?.kind === 'change_entry' || action?.kind === 'create_entry';
 
 /** "1 Angabe passt nicht: …", "2 Angaben passen nicht". */
 function fixHint(entry: ResolvedEntry): string | undefined {
@@ -154,7 +148,6 @@ export function AgentProposalCard(props: {
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
   const [changeEdits, setChangeEdits] = useState<Record<number, AgentAction>>({});
-  const [editing, setEditing] = useState<number | undefined>();
   // Spec 0128: the dialog keeps the prefill it opened with while saving changes the data under it.
   const [dialog, setDialog] = useState<{ index: number; seed: ChangeSeed } | undefined>();
 
@@ -278,28 +271,6 @@ export function AgentProposalCard(props: {
     const state = states[index];
     return state?.phase === 'done' && state.rest ? state.rest : actionAt(index);
   };
-  const finishChangeEdit = (index: number, values: ChangeEditValue[]) => {
-    const now = agentProposalData();
-    const action = editChangeAction(changeBase(index), values, now.today);
-    const entry = resolveAction(action, now);
-    setChangeEdits((current) => ({ ...current, [index]: action }));
-    setSeen((current) => current.map((value, at) => (at === index ? entry.seen : value)));
-    setState(index, {
-      phase: 'open',
-      selected: !entry.problem && preselected(action, entry, true),
-    });
-    setEditing(undefined);
-  };
-  const checkChangeEdit = (index: number, values: ChangeEditValue[]) => {
-    const now = agentProposalData();
-    const action = editChangeAction(changeBase(index), values, now.today);
-    const entry = resolveAction(action, now);
-    return values.map(
-      (_, at) =>
-        entry.fieldProblems?.find((problem) => problem.index === at)?.problem ??
-        action.fields?.[at]?.problem,
-    );
-  };
   /** Spec 0128: the prefill of the real dialog of a change line, when it has one. */
   const seedAt = (index: number): ChangeSeed | undefined => {
     const base = changeBase(index);
@@ -353,13 +324,8 @@ export function AgentProposalCard(props: {
           (state?.phase === 'done' && !!state.rest)) &&
         seedAt(index) !== undefined
       );
-    if (!isChange(proposal.actions[index])) return false;
-    const entry = entries[index];
-    return (
-      (state?.phase === 'open' && (!!entry?.problem || !!entry?.fieldProblems?.length)) ||
-      state?.phase === 'failed' ||
-      (state?.phase === 'done' && !!state.rest)
-    );
+    // Spec 0127: a new entry is a draft of its window; a "Neu anlegen" line has no "Ändern".
+    return false;
   };
   const editButton = (index: number, title: string) => (
     <Button
@@ -367,14 +333,13 @@ export function AgentProposalCard(props: {
       variant="link"
       quiet
       size="sm"
-      disabled={busy || (isOwnChange(index) && online.disabled)}
-      hint={isOwnChange(index) ? online.hint : undefined}
+      disabled={busy || online.disabled}
+      hint={online.hint}
       accessibilityLabel={`${title} ändern`}
-      onPress={() => (isOwnChange(index) ? openChange(index, Date.now()) : setEditing(index))}
+      onPress={() => openChange(index, Date.now())}
       testID={`${testID}-entry-${index}-edit`}
     />
   );
-  const editingChange = editing !== undefined && proposal.actions[editing]?.kind === 'create_entry';
   // E1: a card of one change line opens its dialog instead of "1 übernehmen".
   const review =
     !props.loaded && proposal.actions.length === 1 && isOwnChange(0) && seedAt(0) !== undefined;
@@ -637,21 +602,6 @@ export function AgentProposalCard(props: {
             testID={`${testID}-more`}
           />
         </View>
-      ) : null}
-      {editingChange && editing !== undefined && data ? (
-        <AgentChangeEditSheet
-          title={entries[editing]?.title ?? changeBase(editing).name}
-          entity={changeBase(editing).entity!}
-          fields={editableChange(
-            changeBase(editing),
-            resolveAction(changeBase(editing), data),
-            data,
-          )}
-          today={data.today}
-          check={(values) => checkChangeEdit(editing, values)}
-          onDone={(values) => finishChangeEdit(editing, values)}
-          onClose={() => setEditing(undefined)}
-        />
       ) : null}
       {dialog && dialog.seed.entity !== 'recipe' && data ? (
         <AgentChangeDialog

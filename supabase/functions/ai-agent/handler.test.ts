@@ -1660,9 +1660,13 @@ describe('ai-agent: calendar drafts (spec 0123)', () => {
   });
 
   it('AC-006: nothing usable shows no card; the model hears each problem and an example call', async () => {
+    // Spec 0127, AC-007: an activity may stand on its own now, so the broken call has none.
     const { deps, state } = drafted({
       title: null,
-      drafts: [activityDraft('a1', 'DB Fahrt'), { form: 'calendar_entry', ref: null }],
+      drafts: [
+        { form: 'activity', ref: 'a1' },
+        { form: 'calendar_entry', ref: null },
+      ],
     });
     const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
     expect(extrasOf(all)).toEqual([]);
@@ -1671,7 +1675,7 @@ describe('ai-agent: calendar drafts (spec 0123)', () => {
     expect(output.problems).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ draft: 2, field: 'calendar_entry', problem: 'fehlt' }),
-        expect.objectContaining({ draft: 1, field: 'ref' }),
+        expect.objectContaining({ draft: 1, field: 'activity', problem: 'fehlt' }),
       ]),
     );
     expect(JSON.stringify(output.example)).toContain('calendar_entry');
@@ -3984,13 +3988,17 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
     expect(console.error).toHaveBeenCalledWith('ai_agent_targets_failed');
   });
 
-  it('AC-009: an activity to create near an existing one is held once, then shown', async () => {
+  it('AC-009 (spec 0127, AC-009): an activity to create near an existing one is held once, then shown', async () => {
+    // Spec 0127: a new activity is a draft of propose_drafts on its own.
     const create = {
       title: 'Bahn',
-      mode: 'create',
-      entity: 'activity',
-      entries: [{ id: null, name: 'Hinfahrt Berlin', fields: [] }],
-      more: null,
+      drafts: [
+        {
+          form: 'activity',
+          ref: null,
+          activity: { name: 'Hinfahrt Berlin', address: null, description: null },
+        },
+      ],
     };
     let run = 0;
     const { deps, state } = setup({
@@ -4009,7 +4017,7 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
                   type: 'response.output_item.done',
                   item: {
                     type: 'function_call',
-                    name: 'propose_changes',
+                    name: 'propose_drafts',
                     call_id: `call_${run}`,
                     arguments: JSON.stringify(create),
                   },
@@ -4020,11 +4028,14 @@ describe('ai-agent: what the model hears about its card (spec 0113)', () => {
       },
     });
     const all = await events(
-      await handler(send({ chatId: CHAT_ID, full: true, edits: true }), deps),
+      await handler(
+        send({ chatId: CHAT_ID, full: true, edits: true, drafts: true, forms: true }),
+        deps,
+      ),
     );
     expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).toMatchObject({
       shown: false,
-      lines: [{ line: 1, status: 'new', similar: ['DB Fahrt'] }],
+      drafts: [{ draft: 1, form: 'activity', status: 'new', similar: ['DB Fahrt'] }],
     });
     expect(JSON.parse(outputsOf(state, 2)[0]!.output!)).toMatchObject({ shown: true, entries: 1 });
     expect(extrasOf(all)).toHaveLength(1);
@@ -4238,5 +4249,198 @@ describe('ai-agent: recipe drafts with an order (spec 0124)', () => {
     const body = calls(state, 'POST', DRAFT_MODEL)[0]?.body as { instructions: string };
     expect(body.instructions).not.toContain('# Auftrag');
     expect(JSON.parse(outputsOf(state, 1)[0]!.output!)).not.toHaveProperty('assumptions');
+  });
+});
+
+// ---------- Spec 0127: trips, chores, Dauerposten and articles as drafts ----------
+
+describe('ai-agent: form drafts (spec 0127)', () => {
+  const H = { household_id: HOUSEHOLD_ID };
+  const rome = {
+    form: 'trip',
+    ref: null,
+    trip: {
+      kind: 'trip',
+      from: '2027-03-03',
+      to: '2027-03-07',
+      people: ['Nadja'],
+      note: 'Rom',
+      planning: null,
+    },
+  };
+  const milk = {
+    form: 'recurring',
+    ref: null,
+    recurring: { article: 'h-milch', amount: '2', note: null, rhythm: 'wöchentlich Sa' },
+  };
+  const tahini = {
+    form: 'article',
+    ref: null,
+    article: {
+      name: 'Tahini',
+      area: 'Kühlregal',
+      diet: 'vegan',
+      synonyms: [],
+      pantry: true,
+      shopping_rule: null,
+    },
+  };
+  const tables = {
+    articles: [
+      { ...H, id: 'a-milk', name: 'Milch', synonyms: ['Vollmilch', 'H-Milch'] },
+      { household_id: FOREIGN_HOUSEHOLD, id: 'a-foreign', name: 'Tahini', synonyms: [] },
+    ],
+    areas: [
+      { ...H, id: 'area-1', name: 'Obst & Gemüse' },
+      { ...H, id: 'area-2', name: 'Konserven' },
+    ],
+    recurring_items: [{ ...H, id: 'ri-1', article_id: 'a-milk' }],
+    chores: [{ ...H, id: 'c-1', title: 'Fenster putzen' }],
+  };
+  const drafted = (drafts: unknown[], over: Parameters<typeof setup>[0] = {}) =>
+    setup({
+      tables,
+      ...over,
+      state: {
+        stream: rounds([
+          { name: 'propose_drafts', callId: 'call_f', args: { title: null, drafts } },
+        ]),
+      },
+    });
+  const app = { full: true, edits: true, drafts: true, forms: true };
+
+  it('AC-005, AC-012: a trip is a draft of propose_drafts; nothing is written', async () => {
+    const { deps, state, client } = drafted([rome]);
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(extrasOf(all)).toEqual([
+      expect.objectContaining({
+        kind: 'drafts',
+        drafts: [
+          expect.objectContaining({ form: 'trip', trip: expect.objectContaining({ note: 'Rom' }) }),
+        ],
+      }),
+    ]);
+    expect(writes(client)).toEqual([]);
+    expect(JSON.parse(outputOf(state, 'call_f'))).toMatchObject({
+      shown: true,
+      entries: 1,
+      drafts: [{ draft: 1, form: 'trip', status: 'new', people: ['Nadja'] }],
+    });
+  });
+
+  it('AC-006: propose_changes with "create" shows nothing and names propose_drafts', async () => {
+    const create = {
+      title: null,
+      mode: 'create',
+      entity: 'chore',
+      entries: [{ id: null, name: 'Fenster putzen', fields: [] }],
+      more: null,
+    };
+    const { deps, state } = setup({
+      state: { stream: rounds([{ name: 'propose_changes', callId: 'call_c', args: create }]) },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(extrasOf(all)).toEqual([]);
+    expect(JSON.parse(outputOf(state, 'call_c'))).toMatchObject({
+      shown: false,
+      error: 'not_creatable',
+      hint: expect.stringContaining('propose_drafts vor (form trip, chore, recurring, article'),
+    });
+  });
+
+  it('AC-008: "h-milch" is the article Milch; its Dauerposten exists, with the way to change it', async () => {
+    const { deps, state } = drafted([milk]);
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(JSON.parse(outputOf(state, 'call_f'))).toMatchObject({
+      shown: true,
+      drafts: [
+        {
+          form: 'recurring',
+          status: 'exists',
+          article: { status: 'linked', name: 'Milch' },
+          problems: [{ problem: 'gibt es schon', fix: expect.stringContaining('propose_changes') }],
+        },
+      ],
+    });
+  });
+
+  it('AC-009: an existing chore is named; a new article near one is held once', async () => {
+    const chore = {
+      form: 'chore',
+      ref: null,
+      chore: { title: 'fenster putzen', room: null, rhythm: 'alle 28 Tage', who: null },
+    };
+    const oat = { ...milk, recurring: { ...milk.recurring, article: 'Hafermilch' } };
+    const both = { title: null, drafts: [chore, oat] };
+    const { deps, state } = setup({
+      tables,
+      state: {
+        stream: rounds(
+          [{ name: 'propose_drafts', callId: 'call_1', args: both }],
+          [{ name: 'propose_drafts', callId: 'call_2', args: both }],
+        ),
+      },
+    });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(JSON.parse(outputOf(state, 'call_1'))).toMatchObject({
+      shown: false,
+      drafts: [
+        { form: 'chore', status: 'exists', existing: 'Fenster putzen' },
+        { form: 'recurring', status: 'new', similar: ['Milch'] },
+      ],
+    });
+    expect(JSON.parse(outputOf(state, 'call_2'))).toMatchObject({ shown: true, entries: 2 });
+    expect(extrasOf(all)).toHaveLength(1);
+  });
+
+  it('AC-010: an unknown person and an unknown Bereich are problems with the valid names', async () => {
+    const trip = { ...rome, trip: { ...rome.trip, people: ['Paula'] } };
+    const { deps, state } = drafted([trip, tahini]);
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const output = JSON.parse(outputOf(state, 'call_f')) as { drafts: Record<string, unknown>[] };
+    expect(output.drafts[0]).toMatchObject({
+      problems: [{ field: 'people', value: 'Paula', fix: expect.stringContaining('Nadja') }],
+    });
+    expect(output.drafts[1]).toMatchObject({
+      problems: [{ field: 'area', value: 'Kühlregal', fix: expect.stringContaining('Konserven') }],
+    });
+  });
+
+  it('AC-011: an article of another household is not found and its id reaches nobody', async () => {
+    const { deps, state } = drafted([{ ...tahini, article: { ...tahini.article, area: null } }]);
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    const output = outputOf(state, 'call_f');
+    expect(JSON.parse(output)).toMatchObject({ shown: true, drafts: [{ status: 'new' }] });
+    expect(output).not.toContain('a-foreign');
+    expect(JSON.stringify(extrasOf(all))).not.toContain('a-foreign');
+  });
+
+  it('a failing read of the articles shows the draft as new; only a code is logged', async () => {
+    const { deps, state, client } = drafted([milk]);
+    const from = client.from;
+    client.from = (table) => (table === 'articles' ? { select: failingQuery } : from(table));
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), deps));
+    expect(JSON.parse(outputOf(state, 'call_f'))).toMatchObject({
+      shown: true,
+      drafts: [{ form: 'recurring', status: 'new', article: { status: 'new' } }],
+    });
+    expect(console.error).toHaveBeenCalledWith('ai_agent_form_rows_failed');
+  });
+
+  it('AC-022: an app with drafts but without forms gets the forms as lines "Neu anlegen"', async () => {
+    const entry = calendarDraft({ kind: 'text', name: 'Zahnarzt' });
+    const { deps } = drafted([entry, rome]);
+    const all = await events(
+      await handler(send({ chatId: CHAT_ID, full: true, edits: true, drafts: true }), deps),
+    );
+    const [drafts, proposal] = extrasOf(all);
+    expect(drafts).toMatchObject({ kind: 'drafts', drafts: [{ form: 'calendar_entry' }] });
+    expect(proposal).toMatchObject({
+      kind: 'proposal',
+      proposal: {
+        id: 'call_f:neu',
+        actions: [{ kind: 'create_entry', entity: 'trip', name: 'Rom' }],
+      },
+    });
   });
 });

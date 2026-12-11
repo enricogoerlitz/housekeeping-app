@@ -1,8 +1,9 @@
 import { createRestaurant, updateRestaurant } from '@housekeeping/api';
-import type { Id, Restaurant } from '@housekeeping/core';
+import type { DraftCreate, Id, Restaurant } from '@housekeeping/core';
 import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { DraftProblems } from '@/features/ai-agent/draft-problems';
 import {
   ChangeProposalNotice,
   PROPOSAL_TITLE,
@@ -38,6 +39,8 @@ export interface AddRestaurantSheetProps {
   searchNow?: boolean;
   /** A hit of the web search chosen in the AI Agent: fills the form (spec 0069, REQ-005). */
   taken?: WebTake;
+  /** Spec 0127, REQ-005: an agent's draft, "Vorschlag prüfen": name, address and Küche. */
+  seed?: { create: DraftCreate; problems: readonly string[] };
 }
 
 /**
@@ -47,6 +50,15 @@ export interface AddRestaurantSheetProps {
 export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
   const online = useOnlineOnly();
   const form = useRestaurantForm(props.initialText, props.initialName);
+  // Spec 0127, AC-021: the draft's values once, as "Neu" of "Hinzufügen" does (spec 0123).
+  const [prefilled, setPrefilled] = useState(false);
+  const draft = props.seed?.create;
+  if (draft && !prefilled) {
+    setPrefilled(true);
+    form.setName(draft.name);
+    if (draft.address) form.setAddress(draft.address);
+    if (draft.cuisine) form.setCuisine(draft.cuisine);
+  }
 
   const save = async () => {
     if (online.disabled) return;
@@ -80,7 +92,9 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
 
   return (
     <RestaurantFormSheet
-      title="Restaurant anlegen"
+      title={props.seed ? 'Vorschlag prüfen' : 'Restaurant anlegen'}
+      problems={props.seed?.problems}
+      seeded={props.seed !== undefined}
       form={form}
       focus={props.focus}
       searchNow={props.searchNow}
@@ -159,6 +173,9 @@ export function EditRestaurantSheet(props: {
 
 function RestaurantFormSheet(props: {
   title: string;
+  problems?: readonly string[] | undefined;
+  /** Spec 0127: an agent's draft closes without asking; the card keeps it. */
+  seeded?: boolean;
   form: RestaurantForm;
   focus?: RestaurantFormFocus;
   searchNow?: boolean;
@@ -186,7 +203,7 @@ function RestaurantFormSheet(props: {
   return (
     <Sheet
       visible
-      onClose={() => discardFirst(form.dirty, props.onClose)}
+      onClose={() => (props.seeded ? props.onClose() : discardFirst(form.dirty, props.onClose))}
       title={props.title}
       testID={props.testID ?? 'restaurant-sheet'}
       size="m"
@@ -205,6 +222,9 @@ function RestaurantFormSheet(props: {
     >
       <Stack gap={16}>
         {props.notice}
+        {props.problems ? (
+          <DraftProblems lines={props.problems} testID="restaurant-draft-problems" />
+        ) : null}
         {online.hint ? (
           <Text variant="small" color="warn">
             {online.hint}

@@ -40,10 +40,18 @@ const copies = [
     target: 'supabase/functions/_shared/agent-drafts.gen.ts',
     allowedImports: ['zod'],
     siblings: {
+      './agent-form-drafts': './agent-form-drafts.gen.ts',
       './agent-target': './agent-target.gen.ts',
       './meal-slot-match': './meal-slot-match.gen.ts',
       './text': './text.gen.ts',
     },
+  },
+  {
+    // Spec 0127: the drafts of a trip, chore, recurring item and article.
+    source: 'packages/core/src/agent-form-drafts.ts',
+    target: 'supabase/functions/_shared/agent-form-drafts.gen.ts',
+    allowedImports: ['zod'],
+    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
   },
   {
     source: 'packages/core/src/agent-target.ts',

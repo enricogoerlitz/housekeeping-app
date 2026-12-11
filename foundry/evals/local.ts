@@ -119,6 +119,7 @@ export async function sendTurn(
         full: true,
         edits: true,
         drafts: true,
+        forms: true,
         surveys: true,
       }),
     });

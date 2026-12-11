@@ -23,6 +23,7 @@ import {
   searchArticleCatalog,
   type Id,
   type RecurringItem,
+  type RecurringRule,
   type RepeatDraft,
 } from '@housekeeping/core';
 import {
@@ -40,6 +41,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
+import { DraftProblems } from '@/features/ai-agent/draft-problems';
 import {
   ChangeProposalNotice,
   PROPOSAL_TITLE,
@@ -69,6 +71,20 @@ export interface RecurringFormProps {
    * Dauerposten with the proposed values), "Speichern" saves as always.
    */
   proposal?: ChangeProposal & { row: RecurringItem };
+  /**
+   * Spec 0127, REQ-005: an agent's draft of a new one, "Vorschlag prüfen": the article found (or
+   * the search with its name), amount, Zusatz and rhythm, with what is still to fix.
+   */
+  seed?: {
+    articleId: Id | undefined;
+    query: string;
+    amountText: string;
+    note: string;
+    rule: RecurringRule | undefined;
+    problems: readonly string[];
+  };
+  /** After "Anlegen" created the Dauerposten. */
+  onSaved?: () => void;
 }
 
 export interface RecurringForm {
@@ -88,10 +104,12 @@ export function ArticleChoice(props: {
   disabled: boolean;
   /** Prefix of the test ids, "recurring-article" by default. */
   testID?: string;
+  /** Spec 0127: the search starts with the article of an agent's draft. */
+  initialQuery?: string;
 }) {
   const articles = useArticles();
   const online = useOnlineOnly();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(props.initialQuery ?? '');
   const [error, setError] = useState<string | undefined>();
   const result = searchArticleCatalog(query, articles, starterCatalogEntries);
   const name = query.trim();
@@ -114,7 +132,7 @@ export function ArticleChoice(props: {
         label="Artikel"
         placeholder="Artikel suchen, z. B. Milch"
         clearLabel="Eingabe leeren"
-        autoFocus
+        autoFocus={props.initialQuery === undefined}
         hits={result.matches.map(({ item, matchedSynonym }) => ({
           key: item.id,
           title: item.name,
@@ -158,11 +176,14 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   // The fields start from the proposal when there is one; saving still changes `existing`.
   const shown = proposal && existing ? proposal.row : existing;
 
+  const seed = existing ? undefined : props.seed;
   const stored = () => ({
-    articleId: existing?.articleId ?? props.articleId,
-    amountText: shown ? recurringAmountLabel(shown).replace(/^(\d+)×$/, '$1') : '1',
-    note: shown?.note ?? '',
-    repeat: recurringRepeat(shown?.rule, today),
+    articleId: existing?.articleId ?? props.articleId ?? seed?.articleId,
+    amountText: shown
+      ? recurringAmountLabel(shown).replace(/^(\d+)×$/, '$1')
+      : (seed?.amountText ?? '1'),
+    note: shown?.note ?? seed?.note ?? '',
+    repeat: recurringRepeat(shown?.rule ?? seed?.rule, today),
     paused: shown?.paused ?? false,
   });
   const [articleId, setArticleId] = useState<Id | undefined>(() => stored().articleId);
@@ -218,6 +239,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
       } else {
         createRecurringItem({ articleId, amount, note, rule, paused }, today);
         toast.show({ message: `Dauerposten „${article?.name ?? ''}“ angelegt` });
+        props.onSaved?.();
       }
       props.onDone();
     } catch (caught) {
@@ -248,6 +270,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
       {proposal && existing ? (
         <ChangeProposalNotice proposal={proposal} testID="recurring-proposal" />
       ) : null}
+      {seed ? <DraftProblems lines={seed.problems} testID="recurring-draft-problems" /> : null}
       {online.hint ? (
         <Text variant="small" color="warn" testID="recurring-offline-hint">
           {online.hint}
@@ -269,7 +292,11 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
           ) : null}
         </Row>
       ) : (
-        <ArticleChoice onChosen={setArticleId} disabled={online.disabled} />
+        <ArticleChoice
+          onChosen={setArticleId}
+          disabled={online.disabled}
+          {...(seed ? { initialQuery: seed.query } : {})}
+        />
       )}
       {duplicate ? (
         <Row gap={8} style={{ alignItems: 'center' }} wrap>
@@ -355,7 +382,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
 
   return {
     title:
-      proposal && existing
+      (proposal && existing) || seed
         ? PROPOSAL_TITLE
         : existing
           ? 'Dauerposten bearbeiten'

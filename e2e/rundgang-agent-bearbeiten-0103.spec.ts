@@ -32,16 +32,17 @@ const proposal = (actions: unknown[]): AgentStreamEvent =>
     extra: { kind: 'proposal', proposal: { id: 'call_0103', title: 'Vorschlag', actions } },
   }) as AgentStreamEvent;
 
-test('AC-001 – AC-004, AC-006: eine Reise mit falschem Datum und ohne Personen wird korrigiert und angelegt', async ({
+// Spec 0127, decision 8: a new entry comes as a draft of its real window; a "Neu anlegen" line of an
+// older answer still shows what does not fit, but has no "Ändern" any more.
+test('AC-001, AC-002: eine Reise mit falschem Datum zeigt die Probleme, ohne „Übernehmen“ und ohne „Ändern“', async ({
   page,
 }) => {
-  const place = `München ${unique()}`;
   await answer(page, [
     proposal([
       {
         kind: 'create_entry',
         entity: 'trip',
-        name: place,
+        name: `München ${unique()}`,
         fields: [
           { field: 'kind', value: 'Bahnreise', problem: 'Eins von: Reise, Urlaub' },
           {
@@ -54,40 +55,10 @@ test('AC-001 – AC-004, AC-006: eine Reise mit falschem Datum und ohne Personen
       },
     ]),
   ]);
-  const row = tid(page, `${ROW}-entry-0`);
-  await expect(row).toContainText('3 Angaben passen nicht');
+  await expect(tid(page, `${ROW}-entry-0`)).toContainText('3 Angaben passen nicht');
   await expect(tid(page, `${ROW}-apply`)).toHaveCount(0);
-  expect((await callsOf(page, 'send'))[0]).toMatchObject({ full: true, edits: true });
-
-  await tid(page, `${ROW}-entry-0-edit`).click();
-  const sheet = tid(page, 'agent-change-edit-sheet');
-  await expect(sheet).toContainText('Eins von: Reise, Urlaub');
-  await expect(sheet).toContainText('Ein Tag wie 24.12.2026');
-  await expect(sheet).toContainText('Fehlt');
-  // AC-004: a person the household does not have keeps the window open.
-  await tid(page, 'agent-change-edit-0-choice-0').click();
-  await tid(page, 'agent-change-edit-1-value').fill('12.06.2027');
-  await tid(page, 'agent-change-edit-3-value').fill('Oma');
-  await tid(page, 'agent-change-edit-done').click();
-  await expect(sheet).toContainText('Person „Oma“ gibt es nicht');
-  await tid(page, 'agent-change-edit-3-value').fill('');
-  await tid(page, 'agent-change-edit-3-choice-0').click();
-  await tid(page, 'agent-change-edit-done').click();
-  await expect(sheet).toBeHidden();
-
-  await expect(row).toContainText('Neu anlegen');
-  await tid(page, `${ROW}-apply`).click();
-  const stored = async () =>
-    (await (
-      await supabaseFetch(
-        `/rest/v1/trips?household_id=eq.${seedIds['hh-demo']}&note=eq.${encodeURIComponent(place)}&select=id,from_on,to_on,trip_members(member_id)`,
-        { token: await accessToken('enrico') },
-      )
-    ).json()) as { from_on: string; to_on: string; trip_members: unknown[] }[];
-  await expect.poll(stored).toMatchObject([{ from_on: '2027-06-12', to_on: '2027-06-14' }]);
-  expect((await stored())[0]?.trip_members).toHaveLength(1);
-  await tid(page, `${ROW}-undo`).click();
-  await expect.poll(stored).toEqual([]);
+  await expect(tid(page, `${ROW}-entry-0-edit`)).toHaveCount(0);
+  expect((await callsOf(page, 'send'))[0]).toMatchObject({ full: true, edits: true, forms: true });
 });
 
 // Spec 0128, AC-022: the rest to fix opens the recipe's page in its edit mode instead of "Angaben

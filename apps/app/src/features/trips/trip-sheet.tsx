@@ -44,6 +44,8 @@ import { Platform, Pressable, View } from 'react-native';
 import { messageOf } from '@/features/packing/packing-labels';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { DraftProblems } from '@/features/ai-agent/draft-problems';
+
 import { TripBagChips } from './trip-bag-chips';
 import { useMovedChoresText } from './use-moved-chores';
 
@@ -200,6 +202,10 @@ export function TripSheet(props: {
   initialRange?: { from: ISODate; to: ISODate };
   /** The cursor starts in "Notiz", after a trip was drawn over the days (spec 0016, REQ-007). */
   focusNote?: boolean;
+  /** Spec 0127, REQ-005: an agent's draft, "Vorschlag prüfen", with what is still to fix. */
+  seed?: { fields: TripFieldValues; problems: readonly string[] };
+  /** After "Speichern" created the trip. */
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const me = useCurrentMember();
@@ -207,17 +213,20 @@ export function TripSheet(props: {
   const online = useOnlineOnly();
   const bags = usePackingBags();
   const bagItems = usePackingBagItems();
-  const [fields, setFields] = useState<TripFieldValues>({
-    who: [me.id],
-    range: {
-      from: props.initialRange?.from ?? today,
-      to: props.initialRange?.to ?? today,
-      editing: null,
-    },
-    note: '',
-    draft: false,
-    kind: 'trip',
-  });
+  const [fields, setFields] = useState<TripFieldValues>(
+    () =>
+      props.seed?.fields ?? {
+        who: [me.id],
+        range: {
+          from: props.initialRange?.from ?? today,
+          to: props.initialRange?.to ?? today,
+          editing: null,
+        },
+        note: '',
+        draft: false,
+        kind: 'trip',
+      },
+  );
   const [bagIds, setBagIds] = useState<Id[]>([]);
   // On phones the window is as high as its content: "Urlaub" without the Reisetaschen keeps the
   // height, so the choice does not jump away under the finger.
@@ -269,6 +278,7 @@ export function TripSheet(props: {
         .filter(Boolean)
         .join(' · '),
     });
+    props.onSaved?.();
     props.onClose();
   };
 
@@ -276,7 +286,7 @@ export function TripSheet(props: {
     <Sheet
       visible
       onClose={props.onClose}
-      title={`${tripKindLabel(kind)} eintragen`}
+      title={props.seed ? 'Vorschlag prüfen' : `${tripKindLabel(kind)} eintragen`}
       testID="trip-sheet"
       size="m"
       actions={{
@@ -296,6 +306,9 @@ export function TripSheet(props: {
         }}
         style={{ minHeight: packs ? undefined : tripHeight, gap: 18 }}
       >
+        {props.seed ? (
+          <DraftProblems lines={props.seed.problems} testID="trip-draft-problems" />
+        ) : null}
         <TripFields value={fields} onChange={setFields} focusNote={props.focusNote} effectNote />
         {packs ? (
           <TripBagChips selected={bagIds} onChange={setBagIds} disabled={online.disabled} />

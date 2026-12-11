@@ -34,10 +34,10 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K19, unique ids, no collection case, and K15 checks free ideas', () => {
-    // K16 and K17: spec 0124; K18 and K19: spec 0128.
+  it('AC-001: has K1–K23, unique ids, no collection case, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127.
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 19 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 23 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);

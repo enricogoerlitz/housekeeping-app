@@ -1162,8 +1162,8 @@ definition:
       description: 'Sucht in Rezepten, Sammlungen, Restaurants und Aktivitäten des Haushalts nach
         Bedeutung und Wörtern zugleich: findet „Lasagne“ zu „Gemüselasagne“, versteht „was Frisches“
         oder „aktiv und draußen“ und verzeiht Tippfehler. Je Treffer: ID, Titel, Kerndaten, Sterne
-        je Person, Favorit von, zuletzt am (null = nie), wie oft. Seitenweise: next_offset zeigt
-        die nächste Seite. Für vollständige Listen und Zählungen die list_-Werkzeuge nehmen.'
+        je Person, Favorit von, zuletzt am (null = nie), wie oft. Seitenweise: next_offset zeigt die
+        nächste Seite. Für vollständige Listen und Zählungen die list_-Werkzeuge nehmen.'
       strict: true
       parameters:
         type: object
@@ -1357,8 +1357,8 @@ definition:
                   description:
                     'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out:
                     unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry /
-                    delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du mit
-                    propose_drafts vor.'
+                    delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du
+                    mit propose_drafts vor.'
                 target:
                   type:
                     - string
@@ -1395,9 +1395,9 @@ definition:
     - type: function
       name: propose_changes
       description:
-        Schlägt Änderungen beliebiger Felder vorhandener Einträge oder neue Einträge vor (eine
-        Art je Aufruf). Die App zeigt sie als Karte zum Übernehmen; nichts wird geändert. Du
-        bekommst problems mit field, problem und fix zurück.
+        Schlägt Änderungen beliebiger Felder vorhandener Einträge vor (eine Art je Aufruf).
+        Neues schlägst du mit propose_drafts vor. Die App zeigt sie als Karte zum Übernehmen; nichts
+        wird geändert. Du bekommst problems mit field, problem und fix zurück.
       strict: true
       parameters:
         type: object
@@ -1418,10 +1418,9 @@ definition:
             type: string
             enum:
               - change
-              - create
             description:
-              'change: vorhandene ändern · create: neu anlegen (nur restaurant, activity, article,
-              recurring, chore, trip)'
+              'change: vorhandene ändern. Neues schlägst du mit propose_drafts vor (form trip, chore,
+              recurring, article, activity oder restaurant)'
           entity:
             type: string
             enum:
@@ -1505,12 +1504,13 @@ definition:
             description: true, wenn noch ungeprüfte Einträge übrig sind
     - type: function
       name: propose_drafts
-      description:
-        'Schlägt Kalendereinträge als Entwürfe vor (form calendar_entry), eine neue Aktivität oder
-        ein neues Restaurant als eigenen Entwurf mit ref, auf den target.ref zeigt. Ändert nichts:
-        die Person prüft jeden Entwurf im Dialog der App und trägt ihn dort ein. Du bekommst je
-        Entwurf status (linked, new, ambiguous, open), problems mit field, problem und fix, open
-        und assumed zurück.'
+      description: 'Schlägt Neues als Entwürfe vor, je Eintrag das Formular, das die Person von Hand
+        ausfüllen würde: Kalendereinträge (calendar_entry), Reise oder Urlaub (trip), Aufgabe
+        (chore), Dauerposten (recurring), Artikel (article), Aktivität oder Restaurant (allein, oder
+        mit ref, auf den target.ref eines Kalendereintrags zeigt). Ändert nichts: die Person prüft
+        jeden Entwurf im Dialog der App und legt ihn dort an. Du bekommst je Entwurf status (linked,
+        new, exists, ambiguous, open), problems mit field, problem und fix, open und assumed
+        zurück.'
       strict: true
       parameters:
         type: object
@@ -1526,7 +1526,9 @@ definition:
               - 'null'
           drafts:
             type: array
-            description: höchstens 20 Entwürfe; neue Aktivitäten und Restaurants zuerst, mit ref
+            description:
+              höchstens 20 Entwürfe; neue Aktivitäten und Restaurants, die ein Termin einplant,
+              zuerst, mit ref
             items:
               type: object
               additionalProperties: false
@@ -1536,21 +1538,32 @@ definition:
                 - calendar_entry
                 - activity
                 - restaurant
+                - trip
+                - chore
+                - recurring
+                - article
               properties:
                 ref:
                   type:
                     - string
                     - 'null'
                   description:
-                    'kurzer Verweis wie „a1“, nur bei activity und restaurant: darauf zeigt target.ref
-                    eines calendar_entry; sonst null'
+                    'kurzer Verweis wie „a1“, nur bei activity und restaurant, die ein calendar_entry
+                    einplant: darauf zeigt dessen target.ref; sonst null'
                 form:
                   type: string
                   enum:
                     - calendar_entry
                     - activity
                     - restaurant
-                  description: welches Formular dieser Entwurf füllt
+                    - trip
+                    - chore
+                    - recurring
+                    - article
+                  description:
+                    'welches Formular dieser Entwurf füllt: calendar_entry Termin, activity/restaurant neu
+                    anlegen (allein oder als Ziel), trip Reise/Urlaub, chore Aufgabe, recurring
+                    Dauerposten, article Artikel'
                 calendar_entry:
                   anyOf:
                     - type: object
@@ -1741,6 +1754,207 @@ definition:
                             - string
                             - 'null'
                     - type: 'null'
+                trip:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: Reise oder Urlaub (bei form trip, sonst null)
+                      required:
+                        - kind
+                        - from
+                        - to
+                        - people
+                        - note
+                        - planning
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - trip
+                            - holiday
+                          description: 'trip: Reise, ihr seid weg · holiday: Urlaub, frei, aber zu Hause'
+                        from:
+                          type: string
+                          description: erster Tag JJJJ-MM-TT (Hinfahrt)
+                        to:
+                          type: string
+                          description: letzter Tag JJJJ-MM-TT (Rückfahrt); Hin- und Rückfahrt sind eine Reise
+                        people:
+                          type: array
+                          description:
+                            wer weg ist, Namen wie in household_values (members); leer = offen, die Person wählt im
+                            Dialog
+                          items:
+                            description: Name eines Mitglieds
+                            type: string
+                        note:
+                          description: Notiz, steht im Kalender, z. B. das Ziel „Rom“; höchstens 500 Zeichen; sonst null
+                          type:
+                            - string
+                            - 'null'
+                        planning:
+                          type:
+                            - boolean
+                            - 'null'
+                          description: true = Entwurf, noch in Planung; sonst null
+                    - type: 'null'
+                chore:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: neue Aufgabe (bei form chore, sonst null)
+                      required:
+                        - title
+                        - room
+                        - rhythm
+                        - who
+                        - effort
+                        - next_due
+                        - due_time
+                        - season
+                      properties:
+                        title:
+                          description: Titel der Aufgabe, z. B. „Fenster putzen“
+                          type: string
+                        room:
+                          description: Raum, z. B. „Küche“; sonst null
+                          type:
+                            - string
+                            - 'null'
+                        rhythm:
+                          description:
+                            'Rhythmus: „wöchentlich Mo, Do“, „alle 2 Wochen Sa“, „monatlich am 15.“, „alle 3
+                            Monate“, „alle 10 Tage“, „einmalig am JJJJ-MM-TT“ oder „bei Bedarf“;
+                            „alle n Wochen“ immer mit Wochentag, ohne festen Tag „alle n Tage“; null
+                            = wöchentlich, den Tag wählt die Person'
+                          type:
+                            - string
+                            - 'null'
+                        who:
+                          description:
+                            'wer es macht: ein Name aus household_values (members), „abwechselnd“ (alle),
+                            „zusammen“ oder „egal wer“; null = abwechselnd'
+                          type:
+                            - string
+                            - 'null'
+                        effort:
+                          type:
+                            - integer
+                            - 'null'
+                          description: Aufwand 1 bis 3; null = 1
+                        next_due:
+                          type:
+                            - string
+                            - 'null'
+                          description: nächstes Mal JJJJ-MM-TT; null = nach dem Rhythmus ab heute
+                        due_time:
+                          type:
+                            - string
+                            - 'null'
+                          description: Uhrzeit HH:MM in 5-Minuten-Schritten; sonst null
+                        season:
+                          anyOf:
+                            - type: object
+                              additionalProperties: false
+                              description: nur zu dieser Zeit im Jahr; null = ganzjährig
+                              required:
+                                - from
+                                - to
+                              properties:
+                                from:
+                                  type: integer
+                                  description: erster Monat 1–12
+                                to:
+                                  type: integer
+                                  description: letzter Monat 1–12, auch über den Jahreswechsel
+                            - type: 'null'
+                    - type: 'null'
+                recurring:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: neuer Dauerposten der Einkaufsliste (bei form recurring, sonst null)
+                      required:
+                        - article
+                        - amount
+                        - note
+                        - rhythm
+                      properties:
+                        article:
+                          description: Artikel, Name wie in den Daten (die App sucht ihn) oder ein neuer
+                          type: string
+                        amount:
+                          description: Menge wie „2“ oder „500 g“; null = 1
+                          type:
+                            - string
+                            - 'null'
+                        note:
+                          description: Zusatz wie auf der Liste, z. B. „laktosefrei“; sonst null
+                          type:
+                            - string
+                            - 'null'
+                        rhythm:
+                          description: nur „wöchentlich Sa“, „alle 2 Wochen Mo, Do“ oder „monatlich am 1.“ (immer mit Tag)
+                          type: string
+                    - type: 'null'
+                article:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      description: neuer Artikel (bei form article, sonst null)
+                      required:
+                        - name
+                        - area
+                        - diet
+                        - synonyms
+                        - pantry
+                        - shopping_rule
+                      properties:
+                        name:
+                          description: Name des Artikels, z. B. „Tahini“
+                          type: string
+                        area:
+                          description: Bereich, Name genau wie in household_values (areas); sonst null
+                          type:
+                            - string
+                            - 'null'
+                        diet:
+                          type:
+                            - string
+                            - 'null'
+                          enum:
+                            - vegan
+                            - vegetarian
+                            - fish
+                            - meat
+                            - unknown
+                            - non_food
+                            - null
+                          description: vegan, vegetarian, fish, meat, unknown oder non_food (kein Lebensmittel); sonst null
+                        synonyms:
+                          type: array
+                          description: andere Namen, unter denen man ihn sucht, höchstens 30; sonst leer
+                          items:
+                            description: ein anderer Name
+                            type: string
+                        pantry:
+                          type:
+                            - boolean
+                            - 'null'
+                          description: true = Vorrat (hat man meist da); sonst null
+                        shopping_rule:
+                          type:
+                            - string
+                            - 'null'
+                          enum:
+                            - count
+                            - recipeAmount
+                            - skip
+                            - null
+                          description:
+                            'Einkaufsregel: count Anzahl, recipeAmount Menge des Rezepts, skip nie auf die Liste;
+                            sonst null'
+                    - type: 'null'
     - type: function
       name: draft_recipe
       description: 'Schreibt einen Rezeptentwurf aus dem vereinbarten Stand des Chats (Gericht,
@@ -1768,10 +1982,12 @@ definition:
         properties:
           dish:
             type: string
-            description: das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens 300 Zeichen
+            description:
+              das Gericht in einem Satz, z. B. „Focaccia als vollwertiges Gericht mit Belag und
+              Beilagen“; bei Fotos oder Links der Name des Rezepts; höchstens 300 Zeichen
           components:
             type: array
-            items: &a1
+            items: &a2
               type: object
               additionalProperties: false
               required:
@@ -1784,28 +2000,39 @@ definition:
                 content:
                   type: string
                   description: was dazugehört, in den Worten des Chats
-            description: Bestandteile des Gerichts (Basis, Belag, Soße, Beilage …; nie eine Variante), wie im Chat vereinbart, höchstens 8; leer bei einem einfachen Gericht
+            description:
+              Bestandteile des Gerichts (Basis, Belag, Soße, Beilage …; nie eine Variante), wie im
+              Chat vereinbart, höchstens 8; leer bei einem einfachen Gericht
           variants:
             type: array
-            items: *a1
-            description: Varianten, die man getrennt kocht (z. B. „Mit Prosciutto“), höchstens 4; Beilagen sind Bestandteile, keine Varianten
+            items: *a2
+            description:
+              Varianten, die man getrennt kocht (z. B. „Mit Prosciutto“), höchstens 4; Beilagen sind
+              Bestandteile, keine Varianten
           constraints:
             type: array
             items:
               type: string
-            description: alle im Chat vereinbarten Vorgaben, je eine kurz und eindeutig („Teig nur mit Mehl, Wasser, Salz, Hefe, Olivenöl“, „ohne Koriander“, „für 2 Personen“, Namenszusatz, Schlagwort), auch aus früheren Nachrichten, höchstens 12
+            description:
+              alle im Chat vereinbarten Vorgaben, je eine kurz und eindeutig („Teig nur mit Mehl,
+              Wasser, Salz, Hefe, Olivenöl“, „ohne Koriander“, „für 2 Personen“, Namenszusatz,
+              Schlagwort), auch aus früheren Nachrichten, höchstens 12
           use_recipes:
             type: array
             items:
               type: string
-            description: ids von Rezepten des Haushalts (aus list_recipes, search_household oder get_details), die der Entwurf genau so übernimmt; das Werkzeug liest sie selbst; höchstens 5
+            description:
+              ids von Rezepten des Haushalts (aus list_recipes, search_household oder get_details),
+              die der Entwurf genau so übernimmt; das Werkzeug liest sie selbst; höchstens 5
           photos:
             type: array
             items:
               type: integer
               minimum: 1
               maximum: 10
-            description: Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses Rezept steht, höchstens 4; sonst leer
+            description:
+              Nummern der Fotos dieser Nachricht (ab 1, in ihrer Reihenfolge), auf denen genau dieses
+              Rezept steht, höchstens 4; sonst leer
           links:
             type: array
             items:
@@ -1815,7 +2042,10 @@ definition:
             type:
               - string
               - 'null'
-            description: 'ein Rezepttext, den du selbst gelesen hast: von einer Seite per Websuche, wenn ihr Link nicht lesbar war (mit page_url), oder abgeschrieben von Fotos einer früheren Nachricht (page_url null)'
+            description:
+              'ein Rezepttext, den du selbst gelesen hast: von einer Seite per Websuche, wenn ihr
+              Link nicht lesbar war (mit page_url), oder abgeschrieben von Fotos einer früheren
+              Nachricht (page_url null)'
           page_url:
             type:
               - string
@@ -1835,12 +2065,16 @@ definition:
               type: integer
               minimum: 1
               maximum: 10
-            description: Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit Text gehört nicht dazu
+            description:
+              Nummern der Fotos, auf denen das fertige Gericht abgebildet ist; eine Seite nur mit
+              Text gehört nicht dazu
           image:
             type:
               - integer
               - 'null'
-            description: 'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer aus dish_photos, die als Vorlage dient; null = kein Bild'
+            description:
+              'Rezeptbild, nur wenn die Person eins will: 0 = aus der Beschreibung, sonst die Nummer
+              aus dish_photos, die als Vorlage dient; null = kein Bild'
             minimum: 0
             maximum: 10
     - type: function
@@ -2087,9 +2321,9 @@ definition:
             description: ein Link der Person oder ein Treffer der Websuche, genau wie dort (https)
     - type: function
       name: show_survey
-      description: Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen, wenn die
-        Antwort davon abhängt. Danach endet deine Antwort; die Antworten kommen als nächste
-        Nachricht.
+      description:
+        Stellt der Person eine oder wenige Fragen als Umfrage zum Antippen, wenn die Antwort
+        davon abhängt. Danach endet deine Antwort; die Antworten kommen als nächste Nachricht.
       strict: true
       parameters:
         type: object
