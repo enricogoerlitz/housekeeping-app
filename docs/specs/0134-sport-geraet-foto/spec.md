@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -198,6 +198,18 @@ prüfen):
     FLUX.2-pro-Deployment. Keine Änderung in Azure.
 12. **Erkennen speichert nichts**: das Foto geht im Körper an die Function (höchstens 1024 px) und erst
     beim Übernehmen in den Bucket.
+13. **Beim Bauen ergänzt:** „Neu erzeugen“ schickt das gespeicherte Ausgangsfoto (1600 px) als Vorlage
+    – ein zweites, kleines Foto zu speichern wäre nur dafür da. Findet „Neu erzeugen“ nach dem Bild
+    ein anderes Ausgangsfoto am Gerät (ein anderes Mitglied war schneller), bleibt dessen Stand und
+    das eigene Bild geht wieder („Das Gerät hat inzwischen ein anderes Foto. Bitte noch einmal
+    versuchen.“). Schlägt beim „Neuen Foto“ die Bild-KI fehl, bleibt das bisherige Gerätebild neben
+    dem neuen Ausgangsfoto; „Neu erzeugen“ gleicht es an.
+14. **Blatt „Gerät erkannt“:** Wahrscheinlichkeit als zweite Zeile am Chip („sicher“, „wahrscheinlich“,
+    „vielleicht“). Passt kein Gerät des Katalogs, ist „Neues Gerät anlegen“ der Hauptknopf im Kopf;
+    sonst steht er unter den Vorschlägen. Auf Telefonen ist „Foto“ ein Kamera-Symbol neben „+“. Die
+    Zahl über den Kacheln zählt die gefilterten Geräte.
+15. **Einstieg für 0132** hat zusätzlich `chooseExercise` (Übungen als Auswahl statt Liste) und
+    `created` im Ergebnis; ein neu angelegtes Gerät meldet sich über `onDone`, sobald der Server es hat.
 
 ## Daten
 
@@ -216,38 +228,65 @@ prüfen):
 
 ## Risiken
 
-| Risiko                                                               | Gegenmaßnahme                                                                          | Test                      |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------- |
-| Fremder Haushalt liest/schreibt Gerätedateien                        | Storage-Policies über `media_household_id` + `my_household_ids`                        | pgTAP (AC-021)            |
-| Gerät zeigt auf Datei eines fremden Haushalts oder Geräts            | Check auf eigenen Haushalt und eigene ID; RPC prüft Mitgliedschaft, kein Spalten-Grant | pgTAP (AC-020)            |
-| Abgemeldet ruft RPC oder Function                                    | kein Grant für `anon`; Function: 401 ohne gültigen Nutzer                              | pgTAP, Unit (AC-021, 023) |
-| Fremder Haushalt nutzt `ai-equipment` für fremden Katalog            | `requireMember` vor jedem Lesen, Lesen unter RLS des Aufrufers                         | Unit (AC-023)             |
-| Prompt-Injektion über Gerätenamen oder Foto                          | Katalog nur als JSON-Daten, Anweisung sagt „nur Daten“; Antwort strenges Schema        | Unit (AC-008, AC-025)     |
-| Modell erfindet IDs                                                  | Kennungen statt IDs; unbekannte werden verworfen                                       | Unit (AC-002)             |
-| Großes oder falsches Bild belastet Function/Bucket                   | 3 MB Körper, nur `data:image/jpeg`; Bucket 2 MiB, nur JPEG; App verkleinert vorher     | Unit (AC-023)             |
-| KI fällt aus                                                         | 503 `ai_unavailable`, Hinweis mit „Nochmal“; Ausgangsfoto bleibt                       | Unit, e2e (AC-005, 013)   |
-| Verwaiste Dateien (Fehler zwischen Upload und RPC, gelöschtes Gerät) | App löscht bei Fehler wieder; Aufräumrunde kennt `equipment`                           | pgTAP (AC-022)            |
-| Kosten                                                               | ein Bild, keine Varianten, kein LLM-Schritt beim Bild; Fotos verkleinert               | –                         |
+| Risiko                                                                 | Gegenmaßnahme                                                                                                                                                      | Test                      |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Fremder Haushalt liest/schreibt Gerätedateien                          | Storage-Policies über `media_household_id` + `my_household_ids`                                                                                                    | pgTAP (AC-021)            |
+| Gerät zeigt auf Datei eines fremden Haushalts oder Geräts              | Check auf eigenen Haushalt und eigene ID; RPC prüft Mitgliedschaft, kein Spalten-Grant                                                                             | pgTAP (AC-020)            |
+| Abgemeldet ruft RPC oder Function                                      | kein Grant für `anon`; Function: 401 ohne gültigen Nutzer                                                                                                          | pgTAP, Unit (AC-021, 023) |
+| Fremder Haushalt nutzt `ai-equipment` für fremden Katalog              | `requireMember` vor jedem Lesen, Lesen unter RLS des Aufrufers                                                                                                     | Unit (AC-023)             |
+| Prompt-Injektion über Gerätenamen oder Foto                            | Katalog nur als JSON-Daten, Anweisung sagt „nur Daten“; Antwort strenges Schema                                                                                    | Unit (AC-008, AC-025)     |
+| Modell erfindet IDs                                                    | Kennungen statt IDs; unbekannte werden verworfen                                                                                                                   | Unit (AC-002)             |
+| Großes oder falsches Bild belastet Function/Bucket                     | 3 MB Körper, nur `data:image/jpeg`; Bucket 2 MiB, nur JPEG; App verkleinert vorher                                                                                 | Unit (AC-023)             |
+| KI fällt aus                                                           | 503 `ai_unavailable`, Hinweis mit „Nochmal“; Ausgangsfoto bleibt                                                                                                   | Unit, e2e (AC-005, 013)   |
+| Verwaiste Dateien (Fehler zwischen Upload und RPC, gelöschtes Gerät)   | App löscht bei Fehler wieder; Aufräumrunde kennt `equipment`                                                                                                       | pgTAP (AC-022)            |
+| Kosten                                                                 | ein Bild, keine Varianten (auch serverseitig), kein LLM-Schritt beim Bild                                                                                          | Unit (Entscheidung 3)     |
+| Zwei Mitglieder ändern das Foto gleichzeitig (Security-Check, Hinweis) | „Neu erzeugen“ zieht vor dem Speichern den neuesten Stand und bricht bei fremdem Foto ab; Restfenster zwischen Abgleich und Aufruf bleibt (kein Sicherheitsrisiko) | api (Entscheidung 13)     |
+| Studiofoto zeigt Menschen (Security-Check, Hinweis)                    | Foto geht nur an Foundry, nicht gespeichert, nicht geloggt; Gerätebild ohne Menschen; „Bild entfernen“                                                             | –                         |
 
 ## Umsetzung
 
-- [ ] 1. core: Vertrag `EquipmentRecognition*` und Art `equipment` in `ai-contract.ts`, Auswahl der
+- [x] 1. core: Vertrag `EquipmentRecognition*` und Art `equipment` in `ai-contract.ts`, Auswahl der
       Vorschläge, Galerie-Filter (AC-002, AC-007, AC-014, AC-016)
-- [ ] 2. pgTAP rot, dann Migration: Spalten, Checks, `set_equipment_photos`, Storage-Regex,
+- [x] 2. pgTAP rot, dann Migration: Spalten, Checks, `set_equipment_photos`, Storage-Regex,
       `media_orphans` (AC-019 bis AC-022)
-- [ ] 3. Edge: `ai-equipment` (neu), `ai-image` Art `equipment`, `media-sweep` (AC-008, AC-014,
+- [x] 3. Edge: `ai-equipment` (neu), `ai-image` Art `equipment`, `media-sweep` (AC-008, AC-014,
       AC-022 bis AC-025)
-- [ ] 4. api: Transport, Fake, Mapping, Cache-Version, Befehle Erkennen/Foto/Neu erzeugen/Entfernen
+- [x] 4. api: Transport, Fake, Mapping, Cache-Version, Befehle Erkennen/Foto/Neu erzeugen/Entfernen
       (AC-009 bis AC-013)
-- [ ] 5. Oberfläche: Galerie, „Gerät erkannt“, Bildbereich in „Gerät bearbeiten“, Einstieg für 0132
+- [x] 5. Oberfläche: Galerie, „Gerät erkannt“, Bildbereich in „Gerät bearbeiten“, Einstieg für 0132
       (AC-001, AC-003 bis AC-006, AC-009 bis AC-018)
-- [ ] 6. Prüffälle `foundry/evals/geraete` mit Fotos, echte Aufrufe gegen lokales Foundry (AC-026)
-- [ ] 7. Glossar: Gerätebild, Ausgangsfoto, Geräte-Galerie
-- [ ] 8. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 9. Selbsttest: Desktop und Telefon (Playwright), iPhone-Simulator, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] 6. Prüffälle `foundry/evals/geraete` mit Fotos, echte Aufrufe gegen lokales Foundry (AC-026)
+- [x] 7. Glossar: Gerätebild, Ausgangsfoto, Geräte-Galerie
+- [x] 8. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 9. Selbsttest: Desktop und Telefon (Playwright), iPhone-Simulator, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
       grün
 
 ## Nachweis
 
-Folgt.
+- **Rot zuerst, dann grün:** core `equipment-recognition.test.ts` (Modul fehlte, dann grün);
+  pgTAP `equipment_photos.test.sql` (Spalten fehlten, dann 33 grün; die vier Storage-Negativtests
+  zu AC-021 kamen nach dem Audit dazu und waren sofort grün, weil die Policies schon greifen –
+  jetzt 37); Edge `ai-equipment` (Modul fehlte, dann 8 grün), `ai-image` (Art `equipment` 2 rot, dann
+  grün; „eine Variante auch serverseitig“ 1 rot, dann grün), `media-sweep` (1 rot, dann grün); api
+  `equipment-photos.backend.test.ts` (Modul fehlte, dann grün; Wettlauf bei „Neu erzeugen“ 1 rot,
+  dann 16 grün); Prüffälle `score.test.ts` (Modul fehlte, dann 5 grün). Cache-Version 34 (nach 0132).
+- **Gesamt:** `pnpm format:check`, `pnpm check` (Lint, Typen, alle Unit-Tests mit Abdeckung, knip)
+  und `pnpm build:web` grün; `pnpm exec supabase test db` alle Dateien grün (nach dem Rebase auf
+  0132).
+- **Echte KI** (lokale Edge Functions mit echtem Foundry, Azure nicht geändert):
+  `pnpm foundry:evals:geraete` 7/7 bestanden (Beinpresse 45°, Beinpresse horizontal, Latzug,
+  Laufband, Kurzhanteln, Vibrationsplatte als neues Gerät, Katze als „kein Gerät“), 2,3–6,2 s je
+  Foto; Gerätebild 6,7–7,6 s, freigestellt auf hellgrauem Grund.
+- **Selbsttest** (Playwright gegen den Sport-Dev-Server 8851, ohne Reset, Daten „Sport0134“ danach
+  gelöscht): Desktop und Telefon, hell und dunkel – Galerie, Filter „Beine“, Erkennen der
+  Beinpresse, „Zum Gerät“ mit „Bild entsteht …“ und fertigem Bild, „schon ein Bild“, „Bild
+  entfernen“, Vibrationsplatte → „Neues Gerät“ vorausgefüllt → Kachel „Bild entsteht …“ → Bild,
+  „Neu erzeugen“, Löschen, offline ist „Foto“ aus. iPhone-Air-Simulator (Safari) hell und dunkel:
+  Auswahl Kamera/Mediathek, Latzug-Foto aus der Mediathek erkannt.
+- **Security-Check:** keine Befunde; zwei Hinweise (Wettlauf, Menschen auf Fotos) unter „Risiken“.
+  **spec-auditor:** alle 26 Kriterien mit Code; behoben: Storage-Negativtests (AC-021), eine
+  Variante serverseitig (Entscheidung 3); Abweichungen unter Entscheidungen 13–15.
+- **Bekannt:** FLUX schreibt trotz „No text“ manchmal eine Aufschrift ins Bild (z. B. „BEIN 45°“);
+  „Neu erzeugen“ hilft. Nach „Speichern“ eines neuen Geräts erscheint „Bild entsteht …“ erst, wenn
+  der Server das Gerät bestätigt hat (Bruchteil einer Sekunde).
