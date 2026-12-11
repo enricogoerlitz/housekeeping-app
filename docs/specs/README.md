@@ -140,6 +140,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0138](0138-sport-ziele/spec.md)                            | Sport: Ziele                                                           | umgesetzt   |
 | [0139](0139-sport-strecke/spec.md)                          | Sport: Strecke und Laufen                                              | umgesetzt   |
 | [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
+| [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

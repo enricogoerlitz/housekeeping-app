@@ -1672,9 +1672,10 @@ gespeichert, damit „Neu erzeugen“ ohne neues Foto geht (Spec 0134).
 
 ### Geräte-Galerie
 
-Die Seite „Geräte“ unter Sport → „Verwalten“: die Trainingsgeräte als Kacheln unter ihrer Art, mit
+Die Seite „Geräte“ unter Sport → „Verwalten“: die Trainingsgeräte unter ihrer Art, mit
 Vorschaubild des Gerätebilds oder dem Symbol, darüber Suche, Körperteil-Filter und „Foto“ für
-„Gerät erkannt“ (Spec 0134).
+„Gerät erkannt“ (Spec 0134). Wie in Zuhause wählt man „Kacheln“ oder „Liste“ (Zeilen mit kleinem
+Bild); die Wahl gilt auf dem Gerät (Spec 0145).
 
 - **Im Code:** `EquipmentScreen`, `EquipmentRecognitionSheet` (`apps/app/src/features/sport`)
 - **Nicht verwenden:** Gerätekatalog (für die Seite), Geräteliste

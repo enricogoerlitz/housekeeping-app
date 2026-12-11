@@ -8,6 +8,7 @@ import {
   galleryBodyParts,
   type BodyPart,
   type Equipment,
+  type ListView,
 } from '@housekeeping/core';
 import {
   Button,
@@ -17,6 +18,7 @@ import {
   IconButton,
   MediaCard,
   pickImageFile,
+  Text,
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
@@ -24,7 +26,15 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
+import {
+  ListEntry,
+  ListViewSwitch,
+  useListView,
+  useRowPhoto,
+  useRowTitleLines,
+} from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { OwnPhoto } from '@/features/shell/own-photo';
 
 import { CatalogScreen } from './catalog-screen';
 import { prepareEquipmentPhoto, type EquipmentPhoto } from './equipment-photo';
@@ -62,7 +72,8 @@ export function ExercisesScreen() {
 /**
  * „Geräte“ (spec 0130, REQ-004; spec 0134, REQ-004): the Geräte-Galerie — tiles by Art with the
  * preview of the Gerätebild (else the symbol), the Körperteile and how many exercises use it; above
- * them the Körperteil filter. „Foto“ recognises a device from a photo („Gerät erkannt“).
+ * them the Körperteil filter. „Foto“ recognises a device from a photo („Gerät erkannt“). Spec 0145:
+ * „Kacheln“ or „Liste“ with the switch of Zuhause, remembered on this device.
  */
 export function EquipmentScreen() {
   const equipment = useEquipment();
@@ -70,6 +81,7 @@ export function EquipmentScreen() {
   const online = useOnlineOnly();
   const [bodyPart, setBodyPart] = useState<BodyPart | undefined>();
   const [photo, setPhoto] = useState<EquipmentPhoto | undefined>();
+  const { view, setView } = useListView('equipment');
   const parts = useMemo(() => galleryBodyParts(equipment), [equipment]);
   const shownPart = bodyPart && parts.includes(bodyPart) ? bodyPart : undefined;
   const groups = useMemo(
@@ -117,23 +129,29 @@ export function EquipmentScreen() {
         <PhotoButton disabled={online.disabled} hint={online.hint} onPress={takePhoto} />
       }
       filter={
-        parts.length > 0 ? (
-          <ChipBar
-            chips={[undefined, ...parts].map((part) => (
-              <Chip
-                key={part ?? 'all'}
-                label={part ? bodyPartLabel(part) : 'Alle'}
-                selected={part === shownPart}
-                onPress={() => setBodyPart(part)}
-                testID={`sport-equipment-filter-${part ?? 'all'}`}
-              />
-            ))}
-            testID="sport-equipment-filter"
-          />
-        ) : null
+        // The switch at the end of the filter row, as in Zuhause (spec 0038, decision 1).
+        <ChipBar
+          chips={
+            parts.length > 0
+              ? [undefined, ...parts].map((part) => (
+                  <Chip
+                    key={part ?? 'all'}
+                    label={part ? bodyPartLabel(part) : 'Alle'}
+                    selected={part === shownPart}
+                    onPress={() => setBodyPart(part)}
+                    testID={`sport-equipment-filter-${part ?? 'all'}`}
+                  />
+                ))
+              : null
+          }
+          trailing={
+            <ListViewSwitch value={view} onChange={setView} testID="sport-equipment-view" />
+          }
+          testID="sport-equipment-filter"
+        />
       }
       renderItems={(items, open) => (
-        <EquipmentTiles items={items} subtitle={subtitle} onOpen={open} />
+        <EquipmentItems view={view} items={items} subtitle={subtitle} onOpen={open} />
       )}
       renderEditor={(editing, close) => <EquipmentSheet editing={editing} onClose={close} />}
       extra={(open) =>
@@ -180,33 +198,103 @@ function PhotoButton(props: { disabled: boolean; hint?: string; onPress: () => v
   );
 }
 
-const TILE_GAP = 12;
+const GAP = 12;
 const TILE_MIN = 150;
+/** As the rows of Zuhause's lists on the desktop (activities, restaurants). */
+const ROW_MIN = 320;
 
-/** The tiles of one Art, as many columns as the width allows (two on phones). */
-function EquipmentTiles(props: {
+/**
+ * The devices of one Art: tiles, as many columns as the width allows (two on phones), or rows as in
+ * Zuhause's lists (spec 0145): one column on phones, two on tablets, desktop by width.
+ */
+function EquipmentItems(props: {
+  view: ListView;
   items: Equipment[];
   subtitle: (device: Equipment) => string;
   onOpen: (id: string) => void;
 }) {
+  const { isPhone, bp } = useBreakpoint();
   const [width, setWidth] = useState(0);
-  const columns =
-    width > 0 ? columnsFor(width, { minColumnWidth: TILE_MIN, minColumns: 2, gap: TILE_GAP }) : 2;
-  const tileWidth = width > 0 ? (width - TILE_GAP * (columns - 1)) / columns : undefined;
+  const tiles = props.view === 'tiles';
+  const columns = tiles
+    ? width > 0
+      ? columnsFor(width, { minColumnWidth: TILE_MIN, minColumns: 2, gap: GAP })
+      : 2
+    : isPhone
+      ? 1
+      : bp !== 'desktop' || width === 0
+        ? 2
+        : columnsFor(width, { minColumnWidth: ROW_MIN, minColumns: 2, gap: GAP });
+  const cellWidth =
+    columns === 1
+      ? '100%'
+      : width > 0
+        ? (width - GAP * (columns - 1)) / columns
+        : tiles
+          ? '47%'
+          : '48.5%';
   return (
     <View
+      testID={tiles ? 'sport-equipment-tiles' : 'sport-equipment-list'}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP }}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}
     >
       {props.items.map((device) => (
-        <View
-          key={device.id}
-          style={tileWidth !== undefined ? { width: tileWidth } : { width: '47%' }}
-        >
-          <EquipmentTile device={device} subtitle={props.subtitle(device)} onOpen={props.onOpen} />
+        <View key={device.id} style={{ width: cellWidth }}>
+          {tiles ? (
+            <EquipmentTile
+              device={device}
+              subtitle={props.subtitle(device)}
+              onOpen={props.onOpen}
+            />
+          ) : (
+            <EquipmentRow device={device} subtitle={props.subtitle(device)} onOpen={props.onOpen} />
+          )}
         </View>
       ))}
     </View>
+  );
+}
+
+/** „Liste“ (spec 0145, REQ-001): a row as in Zuhause, the preview small, else the symbol. */
+function EquipmentRow(props: {
+  device: Equipment;
+  subtitle: string;
+  onOpen: (id: string) => void;
+}) {
+  const { device } = props;
+  const photo = useRowPhoto(56);
+  const titleLines = useRowTitleLines();
+  const pending = useEquipmentImagePending(device.id);
+  const meta = pending ? EQUIPMENT_GENERATING : props.subtitle;
+  const id = `sport-equipment-row-${device.id}`;
+  return (
+    <ListEntry
+      testID={id}
+      label={device.name}
+      selected={false}
+      onPress={() => props.onOpen(device.id)}
+    >
+      <OwnPhoto
+        photoPath={device.imagePath}
+        name={device.name}
+        placeholderIcon="dumbbell"
+        size="thumb"
+        width={photo}
+        height={photo}
+        testID={id}
+      />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text variant="rowTitle" numberOfLines={titleLines}>
+          {device.name}
+        </Text>
+        {meta ? (
+          <Text variant="small" color="muted" numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+    </ListEntry>
   );
 }
 
