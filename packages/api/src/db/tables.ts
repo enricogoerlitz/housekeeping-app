@@ -45,6 +45,19 @@ export const ID_TABLES = [
   'saved_prompts',
   // Spec 0098: comments at a recipe, restaurant or activity; only the author changes them (RLS).
   'item_comments',
+  // Spec 0111: Trainingseinheiten, written only through save_workout and delete_workout.
+  'workouts',
+  // Spec 0130: the sport catalogue; Sportarten are read only.
+  'sport_types',
+  'equipment',
+  'exercises',
+  // Spec 0133: Körperprofile and Gewichtseinträge.
+  'body_profiles',
+  'weight_entries',
+  // Spec 0138: Ziele.
+  'sport_goals',
+  // Spec 0142: Vorlagen.
+  'workout_templates',
 ] as const;
 
 /**
@@ -144,6 +157,8 @@ export const WRITABLE_COLUMNS = {
     'kind_id',
     'icon',
     'remembered',
+    // Spec 0130, REQ-006: "Sportarten".
+    'sport_keys',
   ],
   activity_kinds: ['name', 'name_key', 'icon'],
   // A series keeps its activity (see PATCH_COLUMNS).
@@ -259,6 +274,50 @@ export const WRITABLE_COLUMNS = {
   ai_chats: [],
   // Spec 0108: started and ended only through start_shopping_run and end_shopping_run.
   shopping_runs: [],
+  // Spec 0111: saved and deleted only through save_workout and delete_workout (ADR-0024).
+  workouts: [],
+  // Spec 0130: Sportarten are read only (Entscheidung 1); devices and exercises are written directly.
+  sport_types: [],
+  equipment: ['name', 'name_key', 'aliases', 'kind', 'body_parts'],
+  exercises: [
+    'name',
+    'name_key',
+    'aliases',
+    'body_parts',
+    'log_type',
+    'equipment_id',
+    // Spec 0140, REQ-007.
+    'progression_step',
+    'progression_rule',
+  ],
+  // Spec 0133: the person (member_id) is set on insert only; RLS demands the caller (Entscheidung 2).
+  body_profiles: [
+    'member_id',
+    'height_cm',
+    'birth_year',
+    'sex',
+    'resting_pulse',
+    'max_pulse',
+    'experience',
+    'weight_reminder',
+  ],
+  weight_entries: ['member_id', 'measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
+  // Spec 0138: person, „Gemeinsam“ and kind are set on insert only (Entscheidung 3).
+  sport_goals: [
+    'member_id',
+    'shared',
+    'kind',
+    'period',
+    'metric',
+    'exercise_id',
+    'exercise_name',
+    'target',
+    'starts_on',
+    'ends_on',
+    'archived_on',
+  ],
+  // Spec 0142: sport and creator are set on insert only, created_by by the server (Entscheidung 5).
+  workout_templates: ['name', 'sport_key', 'exercises', 'created_by'],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -306,6 +365,30 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   saved_prompts: ['title', 'prompt'],
   // Spec 0098, REQ-003: only the text of a comment changes.
   item_comments: ['text'],
+  // Spec 0133, Entscheidung 2: a row keeps its person.
+  body_profiles: [
+    'height_cm',
+    'birth_year',
+    'sex',
+    'resting_pulse',
+    'max_pulse',
+    'experience',
+    'weight_reminder',
+  ],
+  weight_entries: ['measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
+  // Spec 0138, Entscheidung 3: a goal keeps its person, „Gemeinsam“ and kind.
+  sport_goals: [
+    'period',
+    'metric',
+    'exercise_id',
+    'exercise_name',
+    'target',
+    'starts_on',
+    'ends_on',
+    'archived_on',
+  ],
+  // Spec 0142, Entscheidung 5: a template keeps its sport and creator.
+  workout_templates: ['name', 'exercises'],
 };
 
 /**
@@ -350,6 +433,8 @@ export const SET_NULL_CHILDREN: Partial<Record<WritableTable, readonly ChildRefe
   packing_bag_items: [{ table: 'packing_items', column: 'bag_item_id' }],
   // Spec 0041, AC-003: deleting a kind keeps its activities, without a kind.
   activity_kinds: [{ table: 'activities', column: 'kind_id' }],
+  // Spec 0130, AC-017: deleting a device keeps its exercises, without a device.
+  equipment: [{ table: 'exercises', column: 'equipment_id' }],
 };
 
 /**

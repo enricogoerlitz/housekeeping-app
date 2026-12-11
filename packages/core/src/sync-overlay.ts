@@ -1,6 +1,6 @@
 // Local overlay (ADR-0011): what the screens show is
-// server rows ⊕ store queue ⊕ changesets still waiting for the server.
-import { applyQueue, type StoreQueueEntry } from './store-queue';
+// server rows ⊕ offline queue ⊕ changesets still waiting for the server.
+import { applyQueue, type OfflineQueueEntry } from './offline-queue';
 import type { Row, TableRows } from './sync-delta';
 
 export type RowOp =
@@ -43,11 +43,11 @@ export function applyOps(tables: TableRows, ops: readonly RowOp[]): TableRows {
   return ops.reduce(applyOp, tables);
 }
 
-/** The rows a household's screens show: base, then store queue, then its open changesets. */
+/** The rows a household's screens show: base, then offline queue, then its open changesets. */
 export function visibleTables(
   base: TableRows,
   householdId: string,
-  queue: readonly StoreQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
   changesets: readonly Changeset[],
 ): TableRows {
   const withQueue = applyQueue(base, queue, householdId);

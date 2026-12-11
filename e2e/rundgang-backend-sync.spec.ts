@@ -34,7 +34,7 @@ import {
 import { seedIds } from './seed-ids';
 
 // Spec 0003 — data in Supabase reaches the other device (REQ-003/004), honest write errors
-// (REQ-006) and the store queue (REQ-007), with two independent browsers: Enrico's (the test's
+// (REQ-006) and the offline queue (REQ-007), with two independent browsers: Enrico's (the test's
 // page) and Nadja's (a second context). Each two-device test gets its own household with both
 // as members (created through the API), so no test sees another's rows. Waiting is done with
 // auto-retrying assertions (realtime is a signal that triggers a pull), never with sleeps.
@@ -92,7 +92,7 @@ async function showInCart(page: Page): Promise<void> {
   await expect(rows.first()).toBeVisible();
 }
 
-/** The entries of the store queue the app has written to IndexedDB on this device. */
+/** The entries of the offline queue the app has written to IndexedDB on this device. */
 function storedQueueLength(page: Page): Promise<number> {
   return page.evaluate(
     () =>

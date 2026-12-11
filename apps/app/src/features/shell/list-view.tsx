@@ -104,7 +104,8 @@ export const FLAT_ROW_PADDING = 8;
 
 export function ListEntry(props: {
   label: string;
-  href: string;
+  /** Its page; without one (a Gerät opens its sheet, spec 0145) the entry is a button. */
+  href?: string;
   selected: boolean;
   onPress: () => void;
   /** A row of a table-like list, whose frame marks the selected one (spec 0069, REQ-024). */
@@ -121,7 +122,7 @@ export function ListEntry(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       aria-selected={props.selected}
-      {...linkPress(props.href, props.onPress)}
+      {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
       style={(state) => [
         {
           opacity: state.pressed ? 0.75 : 1,

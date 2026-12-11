@@ -57,6 +57,8 @@ import {
   growHeight,
   GROW_PADDING,
 } from './field-grow';
+import { HoldDot } from './hold-color';
+import { PersonDot } from './person-color';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
 import { SheetFocusContext, SheetSubmitContext } from './sheet-focus';
@@ -385,6 +387,10 @@ export interface ChipProps {
   /** A second line under the label, e.g. the date under the weekday ("Mi" over "25.11."). */
   detail?: string;
   icon?: IconName;
+  /** Spec 0130: a Personenfarbe (PERSON_COLORS key) as a dot before the label. */
+  dot?: string;
+  /** Spec 0144: a hold colour (HOLD_COLORS key) as a ringed dot before the label. */
+  hold?: string;
   selected?: boolean;
   onPress?: () => void;
   /** Paints the chip in an area colour instead of the neutral style. */
@@ -432,6 +438,12 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
   const background = props.selected ? c.accent : tone ? tone.bg : c.surface;
   const content = (
     <>
+      {props.dot ? (
+        <PersonDot color={props.dot} testID={props.testID ? `${props.testID}-dot` : undefined} />
+      ) : null}
+      {props.hold ? (
+        <HoldDot color={props.hold} testID={props.testID ? `${props.testID}-hold` : undefined} />
+      ) : null}
       {props.icon ? (
         <ChipIcon name={props.icon} selected={!!props.selected} toneFg={tone?.fg} />
       ) : null}

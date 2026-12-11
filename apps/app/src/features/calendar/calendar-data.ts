@@ -17,6 +17,7 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  addDays,
   activityIconOf,
   peopleLabel,
   plannedDays,
@@ -45,6 +46,10 @@ import { useMemo } from 'react';
 
 import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
 
+import { useSportCalendar } from './calendar-mode';
+
+const NO_STRIPES: TripStripe[] = [];
+
 /** Everything the three views read, resolved once per render of the calendar (spec 0010). */
 export function useCalendarData() {
   const today = useToday();
@@ -63,10 +68,13 @@ export function useCalendarData() {
   const kindsById = useActivityKindsById();
   const seriesList = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
+  // Spec 0136: in Sport only the entries the mode lets through, no trips, no household row.
+  const sport = useSportCalendar();
 
   const slots = household.mealSlots;
   const slotOrder = useMemo(() => slots.map((slot) => slot.id), [slots]);
-  const stripes = useMemo(() => tripStripes(trips, members), [trips, members]);
+  const allStripes = useMemo(() => tripStripes(trips, members), [trips, members]);
+  const stripes = sport ? NO_STRIPES : allStripes;
   const byDate = useMemo(() => {
     const map = new Map<ISODate, MealPlanEntry[]>();
     for (const entry of entries) {
@@ -81,6 +89,18 @@ export function useCalendarData() {
   // date checks per series and day).
   const seriesOn = (date: ISODate): MealPlanEntry[] =>
     seriesList.length === 0 ? [] : seriesPlanEntries(seriesList, exceptions, date, date);
+  const dayEntries = (date: ISODate) => {
+    const all = entriesForDay([...(byDate.get(date) ?? []), ...seriesOn(date)], date, slotOrder);
+    return sport ? all.filter(sport.shows) : all;
+  };
+  /** Sport: the days with a shown entry, one by one (a year is 366 small look-ups). */
+  const sportPlannedDays = (from: ISODate, to: ISODate) => {
+    const days = new Set<ISODate>();
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      if (dayEntries(date).length > 0) days.add(date);
+    }
+    return days;
+  };
 
   return {
     today,
@@ -91,7 +111,7 @@ export function useCalendarData() {
     members,
     membersById,
     trips,
-    chores,
+    chores: sport ? [] : chores,
     events,
     slots,
     slotOrder,
@@ -100,11 +120,15 @@ export function useCalendarData() {
      * The entries of a day, by Tageszeit and kind (spec 0004, AC-002), with the Termine of the
      * series on that day (spec 0041, REQ-003).
      */
-    dayEntries: (date: ISODate) =>
-      entriesForDay([...(byDate.get(date) ?? []), ...seriesOn(date)], date, slotOrder),
+    dayEntries,
     /** The days from…to with an entry or a Termin of a series: the dots of the year (spec 0084). */
     plannedDays: (from: ISODate, to: ISODate) =>
-      plannedDays(entries, seriesList, exceptions, from, to),
+      sport ? sportPlannedDays(from, to) : plannedDays(entries, seriesList, exceptions, from, to),
+    /** Spec 0136: the calendar is Sport's, reading only (REQ-004). */
+    sport: sport !== undefined,
+    /** Spec 0136, AC-014: an entry with a training carries the dumbbell (only in Sport). */
+    hasTraining: (entry: MealPlanEntry): boolean =>
+      sport ? sport.trainingsAt(entry).length > 0 : false,
     /** Spec 0041: the symbol of an activity entry (AC-005); undefined for other kinds. */
     activityIconOf: (entry: MealPlanEntry): ActivityIcon | undefined => {
       if (entry.kind !== 'activity' || entry.activityId === undefined) return undefined;
@@ -144,7 +168,7 @@ export function useCalendarData() {
       ).map((id) => membersById[id]?.name ?? 'Jemand'),
     /** The household row from…to (both inclusive), by date. */
     householdRow: (from: ISODate, to: ISODate): Record<ISODate, HouseholdRowItem[]> =>
-      householdRow({ chores, events, members, trips, from, to, today }),
+      sport ? {} : householdRow({ chores, events, members, trips, from, to, today }),
   };
 }
 

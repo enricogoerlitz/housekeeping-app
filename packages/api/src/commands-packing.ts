@@ -41,7 +41,7 @@ import {
 
 // Reisetaschen and Packlisten (spec 0012). Rules live in core (packing.ts, packing-actions.ts);
 // here each action is one change: apply_changes for everything that adds, changes or removes
-// (online only), the store queue for packing (works offline, ADR-0013). Removing a Packstück or a
+// (online only), the offline queue for packing (works offline, ADR-0013). Removing a Packstück or a
 // bag of a packing list sends only that delete and undoes with restore_packing_items, which brings
 // back the packed state that members cannot write.
 
@@ -398,7 +398,7 @@ export function removePackingItem(itemId: Id): void {
   );
 }
 
-// ---------- Packen (REQ-004 to REQ-006): store queue, also offline ----------
+// ---------- Packen (REQ-004 to REQ-006): offline queue, also offline ----------
 
 function queuePack(entry: PackEntry): void {
   queueStoreAction({
@@ -409,7 +409,7 @@ function queuePack(entry: PackEntry): void {
   });
 }
 
-/** Packs or unpacks one Packstück (AC-020, AC-021); offline it waits in the store queue. */
+/** Packs or unpacks one Packstück (AC-020, AC-021); offline it waits in the offline queue. */
 export function setPacked(itemId: Id, packed: boolean): void {
   const item = requirePackingItem(itemId);
   queuePack(packEntry(getState().activeHouseholdId, item, packed));

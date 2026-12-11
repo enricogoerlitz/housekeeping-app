@@ -158,7 +158,7 @@ regelt die erste Spec mit Fotos.
 
 - **Schreibweg:** Befehle wirken sofort lokal und gehen als genau eine RPC an den Server
   ([ADR-0011](../adr/0011-schreibweg-mit-lokaler-ueberlagerung.md)). Sichtbar ist
-  `Serverzeilen ⊕ Laden-Warteschlange ⊕ ausstehende Änderungssätze`. Ein Satz fällt heraus, wenn
+  `Serverzeilen ⊕ Offline-Warteschlange ⊕ ausstehende Änderungssätze`. Ein Satz fällt heraus, wenn
   er bestätigt ist und danach ein Pull angewendet wurde; lehnt der Server ab, fällt er und jeder
   spätere Online-Satz heraus, und die App zeigt „Hat nicht geklappt – bitte noch einmal versuchen“.
 - **Cursor je Haushalt und Tabelle.** Ein neuer Haushalt lädt voll, ohne die anderen zu stören.
@@ -203,7 +203,7 @@ regelt die erste Spec mit Fotos.
 - **Neue RPCs:** `clear_shopping_list` („Liste leeren …“, alle Posten samt Erledigtem, Rückgabe für
   „Rückgängig“) und `adjust_item_count` (+ und −, ein Aufruf je Tipp, atomar unter der Zeilensperre
   des Postens).
-- **Laden-Warteschlange:** Ein „Hinzufügen“ trägt die Haushalts-Kennung. Fehler, die unsere
+- **Offline-Warteschlange:** Ein „Hinzufügen“ trägt die Haushalts-Kennung. Fehler, die unsere
   Funktionen absichtlich werfen (SQLSTATE P0001/P0002, PostgREST antwortet darauf mit 500), sind
   endgültig: Der Eintrag wird verworfen und blockiert die Warteschlange nicht.
 - **Speicher-Version 3:** Der Cache wird einmal neu geladen; Warteschlange, gewählter Haushalt und
@@ -412,7 +412,7 @@ Entscheidung: [ADR-0013](../adr/0013-packen-ohne-netz.md). Die Datenbank- und Ap
 die Tasks 2 und 5 von Spec 0012.
 
 - **Packen ohne Netz.** „Gepackt / nicht gepackt“ ist eine weitere Aktion der
-  Laden-Warteschlange mit der Regel „Abhaken gewinnt“ über den Zähler `pack_seq`: Packen gewinnt
+  Offline-Warteschlange mit der Regel „Abhaken gewinnt“ über den Zähler `pack_seq`: Packen gewinnt
   immer, Zurücknehmen greift nur, wenn `pack_seq` noch dem gesehenen Wert entspricht.
 - **Sammel-Aktionen.** „Alles einpacken“ und „Für die Rückreise zurücksetzen“ legen je Packstück
   einen Eintrag an. Hin- und Hertippen fasst die Warteschlange wie beim Einkaufsposten je
@@ -556,7 +556,7 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
 ## Nachtrag Spec 0025 — Laden-Aktionen auf der Liste, ein Posten je Artikel
 
 - „Abhaken“, „Posten hinzufügen“ und „Bereich zuordnen“ gehen auch auf „Liste“ und in „Posten
-  bearbeiten“ / „Artikel bearbeiten“ über die Laden-Warteschlange (Nachtrag 2026-11-22 zu
+  bearbeiten“ / „Artikel bearbeiten“ über die Offline-Warteschlange (Nachtrag 2026-11-22 zu
   ADR-0008). Ein Haken auf der Liste trägt `onList` (Standard `false`) und setzt
   `shopping_items.checked_on_list`; „kauft gerade ein“ übergeht solche Haken.
 - `shopping_items` ist eindeutig je `(household_id, article_id)`. `restore_cleared_items` behält
@@ -625,7 +625,7 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   Löschspur, nur lesbar; geschrieben nur über `start_shopping_run` und `end_shopping_run`
   (`RPC_ONLY`). `shopping_items.later_run_id` setzt nur `set_shopping_item_later` (`NEVER_SENT`).
   Im Gerät `HouseholdData.shoppingRuns` (`useShoppingRun`), Beginn = `created_at`.
-- Alle drei gehen über die Laden-Warteschlange (`startRun`, `endRun`, `later`; ADR-0008, Nachtrag
+- Alle drei gehen über die Offline-Warteschlange (`startRun`, `endRun`, `later`; ADR-0008, Nachtrag
   2026-12-10), also auch offline. Ein offline gestarteter Einkaufsgang trägt die Kennung des Geräts;
   hat der Server schon einen, antwortet er mit dessen Kennung, und die wartenden Einträge werden
   umgeschrieben (`remapQueue`).
@@ -643,6 +643,26 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
 - Offline ist die Liste vollständig lesbar; Anlegen, Bearbeiten und Löschen sind deaktiviert.
 - Cache-Form unverändert: die Tabelle ist neu, ihre Zeilen tragen eine `id`, und ältere Geräte legen ganze Zeilen
   ab. Daher kein neuer `CACHE_VERSION`.
+
+## Nachtrag Spec 0111 — Trainings ohne Netz (ADR-0024)
+
+- `workouts` ist eine Haushaltstabelle (`ID_TABLES`) mit Löschspur, über die RPCs geschrieben
+  (`RPC_ONLY`, nicht in der Allowlist von `apply_changes`): `save_workout(p_household_id, p_workout,
+p_restore)` antwortet `saved`, `stale` oder `deleted`, `delete_workout(p_household_id, p_id,
+p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
+  `HouseholdData.workouts` (`useWorkouts`), Cache-Version 30.
+- Jede Änderung an einem Training geht als ganzes Dokument mit einer Kennung vom Gerät über die
+  Offline-Warteschlange (`saveWorkout`, `deleteWorkout`), auch online. Einträge desselben Trainings
+  werden zusammengefasst; Löschen eines nie gesendeten Trainings entfernt beide Einträge.
+- Konflikte: Es gewinnt der zuletzt geänderte Stand (`edited_at` vom Gerät, gekappt auf `now()`);
+  ein Grabstein sperrt veraltete Speicher-Einträge, nur „Rückgängig“ (`p_restore`) legt wieder an.
+- Ein dauerhaft abgelehnter Trainings-Eintrag wird nicht verworfen: Er bleibt markiert auf dem
+  Gerät (`HouseholdData.workoutSync`, „Nicht gespeichert“), wird nicht erneut gesendet und zählt für
+  die Abmelde-Warnung; eine neue Änderung ersetzt ihn, „Verwerfen“ entfernt ihn. Abgelehnte Einträge
+  eines Haushalts, der nicht mehr im Cache ist, fallen weg. Laden- und Pack-Einträge verhalten sich
+  wie bisher.
+- Sport hat als eigene Adresse eigenen Speicher (ADR-0025): Trainings aus Sport warten in dessen
+  Warteschlange.
 
 ## Nachtrag Spec 0146 — Angepinnte Prompts
 

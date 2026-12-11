@@ -25,6 +25,9 @@ export * from './saved-prompts';
 export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';
+export * from './commands-training';
+export * from './commands-together';
+export * from './commands-workouts';
 export * from './commands-notices';
 export * from './commands-view';
 export * from './assistant';
@@ -82,7 +85,19 @@ export {
   useAuth,
 } from './auth';
 export { TEST_ACCOUNTS, type TestAccountKey } from './dev-accounts';
-export { useHouseholdInvitations, useHouseholdOwnerId, useMyInvitations } from './households';
+export {
+  useHouseholdInvitations,
+  useHouseholdOwnerId,
+  useMyInvitations,
+  useOwnSportColor,
+  useSportColors,
+} from './households';
+export * from './commands-sport-catalog';
+export * from './commands-body';
+export * from './commands-goals';
+export * from './commands-templates';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
+export * from './capture';
+export * from './equipment-photos';
 export * from './web-search';

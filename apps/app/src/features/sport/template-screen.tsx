@@ -1,0 +1,314 @@
+import {
+  changeWorkoutTemplate,
+  deleteWorkoutTemplate,
+  OfflineError,
+  renameWorkoutTemplate,
+  startTraining,
+  useActivitySeries,
+  useActivitySeriesExceptions,
+  useCurrentMemberId,
+  useHousehold,
+  useRunningWorkout,
+  useSportTypes,
+  useToday,
+  useWorkouts,
+  useWorkoutTemplates,
+} from '@housekeeping/api';
+import {
+  sportTypeOf,
+  templatePlanDay,
+  templateSubtitle,
+  templateWorkout,
+  type WorkoutTemplate,
+} from '@housekeeping/core';
+import {
+  Button,
+  EmptyState,
+  IconButton,
+  Row,
+  Screen,
+  ScreenHeader,
+  Section,
+  Stack,
+  Text,
+  toast,
+  useBreakpoint,
+} from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { errorMessage } from '@/features/shell/error-message';
+import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useOpenerBack, usePageParams } from '@/lib/url-state';
+
+import { useMemberNames } from './sport-labels';
+import { TemplateNameSheet } from './template-name-sheet';
+import { trainingHref } from './training-start';
+import { WorkoutExercises, type TrainingChange } from './workout-exercises';
+import { useWorkoutSheet } from './workout-sheet';
+
+/** The page of a Vorlage, `/sport/trainings/vorlagen/<id>` (spec 0142, Entscheidung 15). */
+export function templateHref(id: string) {
+  return `/sport/trainings/vorlagen/${id}` as const;
+}
+
+/**
+ * „Jetzt starten“ (REQ-005): a training of mine with the Vorlage's name and Soll-Sätze, through the
+ * offline queue; a running training of mine opens instead and nothing new starts (AC-018).
+ */
+export function useStartTemplate(): (template: WorkoutTemplate) => void {
+  const router = useRouter();
+  const runningId = useRunningWorkout()?.id;
+  return useCallback(
+    (template: WorkoutTemplate) => {
+      if (runningId) {
+        toast.show({ message: 'Erst das laufende Training beenden' });
+        router.push(trainingHref(runningId));
+        return;
+      }
+      try {
+        const started = startTraining({
+          sportKey: template.sportKey,
+          name: template.name,
+          exercises: template.exercises,
+        });
+        router.push(trainingHref(started.id));
+      } catch (caught) {
+        toast.show({ message: errorMessage(caught, 'Das Training ließ sich nicht starten.') });
+      }
+    },
+    [router, runningId],
+  );
+}
+
+/**
+ * The page of a Vorlage (REQ-003): name, Sportart and who saved it, „Einplanen“ and „Jetzt
+ * starten“, the exercises with their Soll-Sätze in the plan editor of spec 0140, „Umbenennen“ and
+ * „Vorlage löschen“. Every member may change it; offline it only reads (AC-012).
+ */
+export function TemplateScreen() {
+  const { params } = usePageParams('trainingsvorlage');
+  const template = useWorkoutTemplates().find((candidate) => candidate.id === params.id);
+  const origin = useOpenerBack('trainings');
+  const router = useRouter();
+  const sportTypes = useSportTypes();
+  const names = useMemberNames();
+  const workouts = useWorkouts();
+  const series = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  const today = useToday();
+  const household = useHousehold();
+  const me = useCurrentMemberId();
+  const online = useOnlineOnly();
+  const sheet = useWorkoutSheet();
+  const start = useStartTemplate();
+  const { isPhone } = useBreakpoint();
+  const [renaming, setRenaming] = useState<number>();
+  const [renameVisible, setRenameVisible] = useState(false);
+  const templateId = template?.id;
+
+  const change: TrainingChange = useCallback(
+    (update) => {
+      if (!templateId || !me) return;
+      try {
+        changeWorkoutTemplate(templateId, (exercises) => {
+          const before = templateWorkout(
+            { id: templateId, name: '', sportKey: '', exercises, createdBy: null },
+            { householdId: household.id, memberId: me, today },
+          );
+          const after = update(before);
+          return after === before ? exercises : after.exercises;
+        });
+      } catch (caught) {
+        toast.show({
+          message:
+            caught instanceof OfflineError
+              ? OFFLINE_EDIT_HINT
+              : errorMessage(caught, 'Die Änderung ließ sich nicht speichern.'),
+        });
+      }
+    },
+    [templateId, me, household.id, today],
+  );
+
+  // Deleted elsewhere (another device): back to where the page was opened from.
+  const shown = useRef(false);
+  const leave = origin.leave;
+  useEffect(() => {
+    if (template) shown.current = true;
+    else if (shown.current) {
+      shown.current = false;
+      leave();
+    }
+  }, [template, leave]);
+
+  if (!template || !me) {
+    return (
+      <Screen
+        testID="template-page"
+        header={<ScreenHeader title="Vorlage" backLabel={origin.label} onBack={origin.back} />}
+      >
+        <EmptyState
+          icon="dumbbell"
+          title="Vorlage nicht gefunden"
+          text="Vielleicht wurde sie gelöscht."
+          testID="template-not-found"
+        >
+          <Button
+            label="Zu den Trainings"
+            variant="secondary"
+            onPress={() => router.replace('/sport/trainings')}
+            testID="template-not-found-back"
+          />
+        </EmptyState>
+      </Screen>
+    );
+  }
+
+  const sport = sportTypeOf(template.sportKey, sportTypes);
+  // REQ-008: once the creator left the household, the Vorlage stays without „von …“.
+  const creator = template.createdBy === null ? undefined : names[template.createdBy];
+
+  const remove = () => {
+    try {
+      shown.current = false;
+      const undo = deleteWorkoutTemplate(template.id);
+      origin.leave();
+      toast.show({
+        message: `Vorlage „${template.name}“ gelöscht`,
+        actionLabel: 'Rückgängig',
+        onAction: undoAction(undo),
+      });
+    } catch (caught) {
+      shown.current = true;
+      toast.show({ message: errorMessage(caught) });
+    }
+  };
+
+  const plan = () => {
+    const day = templatePlanDay(template, workouts, series, exceptions, today);
+    sheet.open({
+      plan: true,
+      sportKey: template.sportKey,
+      name: template.name,
+      source: { kind: 'template', id: template.id },
+      date: day.date,
+      seriesId: day.seriesId,
+    });
+  };
+
+  const openRename = () => {
+    setRenaming((before) => (before ?? 0) + 1);
+    setRenameVisible(true);
+  };
+
+  const rename = isPhone ? (
+    <IconButton
+      icon="pencil"
+      size={44}
+      label="Umbenennen"
+      disabled={online.disabled}
+      onPress={openRename}
+      testID="template-page-rename"
+    />
+  ) : (
+    <Button
+      label="Umbenennen"
+      icon="pencil"
+      variant="secondary"
+      size="sm"
+      disabled={online.disabled}
+      hint={online.hint}
+      onPress={openRename}
+      testID="template-page-rename"
+    />
+  );
+
+  return (
+    <Screen
+      testID="template-page"
+      header={
+        <ScreenHeader
+          title={template.name}
+          subtitle={['Vorlage', sport.name, creator ? `von ${creator}` : undefined]
+            .filter(Boolean)
+            .join(' · ')}
+          subtitleStays
+          backLabel={origin.label}
+          onBack={origin.back}
+          right={
+            <>
+              {rename}
+              <Button
+                label="Jetzt starten"
+                icon="play"
+                size="sm"
+                onPress={() => start(template)}
+                testID="template-page-start"
+              />
+            </>
+          }
+          testID="template-page-header"
+        />
+      }
+    >
+      <Stack gap={20}>
+        {online.hint ? (
+          <Text variant="small" color="muted" testID="template-page-offline">
+            {online.hint}
+          </Text>
+        ) : null}
+        <Row wrap gap={12} style={{ alignItems: 'center' }}>
+          <Text color="muted" testID="template-page-summary">
+            {templateSubtitle(template, workouts, today)}
+          </Text>
+          <Button
+            label="Einplanen"
+            icon="calendar-plus"
+            variant="secondary"
+            size="sm"
+            onPress={plan}
+            testID="template-page-plan"
+          />
+        </Row>
+        <Section title="Übungen">
+          <WorkoutExercises
+            workout={templateWorkout(template, {
+              householdId: household.id,
+              memberId: me,
+              today,
+            })}
+            mode="plan"
+            readOnly={online.disabled}
+            onChange={change}
+          />
+        </Section>
+        <Row>
+          <Button
+            label="Vorlage löschen"
+            icon="trash"
+            variant="ghost"
+            disabled={online.disabled}
+            hint={online.hint}
+            onPress={remove}
+            testID="template-page-delete"
+          />
+        </Row>
+      </Stack>
+      {renaming !== undefined ? (
+        <TemplateNameSheet
+          key={renaming}
+          visible={renameVisible}
+          title="Vorlage umbenennen"
+          initialName={template.name}
+          onSave={(name) => {
+            renameWorkoutTemplate(template.id, name);
+            setRenameVisible(false);
+          }}
+          onClose={() => setRenameVisible(false)}
+          testID="template-rename"
+        />
+      ) : null}
+    </Screen>
+  );
+}

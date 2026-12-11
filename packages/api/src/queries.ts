@@ -91,6 +91,17 @@ export const useActivityKinds = () => useDataSelector((data) => data.activityKin
 export const useActivitySeries = () => useDataSelector((data) => data.activitySeries);
 export const useActivitySeriesExceptions = () =>
   useDataSelector((data) => data.activitySeriesExceptions);
+/** Spec 0130: the household's Sportarten, Übungen and Geräte (REQ-001 to REQ-004). */
+export const useSportTypes = () => useDataSelector((data) => data.sportTypes);
+export const useExercises = () => useDataSelector((data) => data.exercises);
+export const useEquipment = () => useDataSelector((data) => data.equipment);
+/** Spec 0133: the household's Körperprofile and Gewichtseinträge (REQ-001, REQ-003). */
+export const useBodyProfiles = () => useDataSelector((data) => data.bodyProfiles);
+export const useWeightEntries = () => useDataSelector((data) => data.weightEntries);
+/** Spec 0138: the household's Ziele (REQ-011, REQ-012). */
+export const useSportGoals = () => useDataSelector((data) => data.sportGoals);
+/** Spec 0142: the household's Vorlagen (REQ-002). */
+export const useWorkoutTemplates = () => useDataSelector((data) => data.workoutTemplates);
 export const useShoppingItems = () => useDataSelector((data) => data.items);
 /** Spec 0108: the household's running Einkaufsgang, or undefined. */
 export const useShoppingRun = () =>

@@ -103,6 +103,18 @@ insert into lint_private_functions_for_authenticated values
   ('private.is_five_minute_time(time without time zone)'), -- spec 0013: used by check constraints, no data access
   ('private.is_activity_icon(text)'), -- spec 0041: used by check constraints, no data access
   ('private.is_series_rule(jsonb)'), -- spec 0041: used by check constraints, no data access
+  ('private.is_sport_key(text)'), -- spec 0111: used by check constraints and save_workout, no data access
+  ('private.workout_exercises_valid(jsonb)'), -- spec 0132: used by check constraints and save_workout, no data access
+  ('private.workout_doc_valid(text,text,timestamp with time zone,integer,text,text,jsonb)'), -- spec 0132: the same
+  ('private.is_sport_icon(text)'),         -- spec 0130: used by check constraints, no data access
+  ('private.is_body_part(text)'),          -- spec 0130: the same
+  ('private.is_equipment_kind(text)'),     -- spec 0130: the same
+  ('private.is_exercise_log_type(text)'),  -- spec 0130: the same
+  ('private.catalog_name_valid(text)'),    -- spec 0130: the same
+  ('private.body_parts_valid(text[])'),    -- spec 0130: the same
+  ('private.aliases_valid(text[])'),       -- spec 0130: the same
+  ('private.sport_keys_valid(text[])'),    -- spec 0130: the same
+  ('private.is_sport_color(text)'),        -- spec 0130: the same
   ('private.assert_meal_slot(uuid,uuid)'), -- spec 0041: security invoker, called by slot-check triggers
   ('private.is_web_url(text)'),          -- spec 0023: used by check constraints, no data access
   ('private.recipe_links_valid(jsonb)'), -- spec 0023: used by check constraints, no data access
@@ -114,6 +126,12 @@ insert into lint_private_functions_for_authenticated values
   ('private.add_recipe_photo(uuid,uuid,text)'),                -- spec 0071: the only ways to write recipes.photos
   ('private.remove_recipe_photo(uuid,uuid,text)'),
   ('private.set_recipe_cover(uuid,uuid,text)'),
+  ('private.set_equipment_photos(uuid,uuid,text,text)'), -- spec 0134: the only way to write the device's photos
+  ('private.workout_capture_photos_valid(uuid,uuid,jsonb)'), -- spec 0135: used by a check constraint, no data access
+  ('private.workout_track_valid(jsonb)'), -- spec 0139: used by a check constraint and save_workout, no data access
+  ('private.workout_int_between(jsonb,numeric,numeric)'), -- spec 0139: helper of workout_track_valid, no data access
+  ('private.workout_routes_valid(jsonb)'), -- spec 0144: used by a check constraint and save_workout, no data access
+  ('private.add_workout_capture_photos(uuid,uuid,text[])'), -- spec 0135: the only way to write workouts.capture_photos
   ('private.acknowledge_notices(uuid,text[])'), -- spec 0051: the only way to acknowledge notices
   ('private.set_app_view(text)');               -- spec 0067: the only way to set the person's view
 

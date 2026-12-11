@@ -100,6 +100,31 @@ describe('CORS', () => {
     expect(denied.headers.get('access-control-allow-origin')).toBe('https://app.example.test');
   });
 
+  it('AC-036 (spec 0110): with both addresses of the environment listed, Sport is allowed and a foreign origin is not', async () => {
+    const deps = fakeDeps({
+      env: { ALLOWED_ORIGINS: 'https://house.kuschel-nest.de,https://sport.kuschel-nest.de' },
+    });
+    for (const origin of ['https://house.kuschel-nest.de', 'https://sport.kuschel-nest.de']) {
+      const preflight = await handleRequest(
+        post(undefined, { method: 'OPTIONS', origin, jwt: null }),
+        deps,
+        echo,
+      );
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    }
+    for (const method of ['OPTIONS', 'POST']) {
+      const foreign = await handleRequest(
+        post({ message: 'x' }, { method, origin: 'https://fremd.example' }),
+        deps,
+        echo,
+      );
+      expect(foreign.status).toBe(403);
+      expect(foreign.headers.get('access-control-allow-origin')).toBeNull();
+    }
+    expect(deps.client.rpcCalls).toEqual([]);
+  });
+
   it('fails loudly when ALLOWED_ORIGINS is not configured', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const deps = fakeDeps({ env: { ALLOWED_ORIGINS: '' } });

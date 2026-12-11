@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
-import { startupImages } from './startup-images.mjs';
+import { SPORT_STARTUP_COLORS, startupImages } from './startup-images.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const index = readFileSync(path.join(appDir, 'public/index.html'), 'utf8');
@@ -48,9 +48,14 @@ test('AC-001: index.html links a start image per iPhone size, light and dark', (
   assert.equal(new Set(expected.map((image) => image.media)).size, expected.length);
 });
 
-for (const image of startupImages()) {
-  test(`AC-001: ${image.href} is ${image.width} × ${image.height} in ${image.color}`, () => {
-    const file = path.join(appDir, 'public', image.href);
+const builds = [
+  ['public', startupImages()],
+  // Spec 0110, REQ-007: the Sport build has the same files in Volt's background.
+  ['public-sport', startupImages(SPORT_STARTUP_COLORS)],
+];
+for (const [folder, image] of builds.flatMap(([dir, images]) => images.map((one) => [dir, one]))) {
+  test(`AC-001: ${folder}${image.href} is ${image.width} × ${image.height} in ${image.color}`, () => {
+    const file = path.join(appDir, folder, image.href);
     assert.ok(existsSync(file), `${image.href} exists`);
     const png = readPng(file);
     assert.equal(png.width, image.width);

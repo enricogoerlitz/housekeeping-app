@@ -21,6 +21,25 @@ describe('list views (spec 0038, REQ-001)', () => {
     expect(listViewOf(parseListViews({ agent: 'list' }), 'agent')).toBe('list');
   });
 
+  it('spec 0145, AC-001: the Geräte-Galerie shows tiles until "Liste" is chosen on the device', () => {
+    expect(listViewOf({}, 'equipment')).toBe('tiles');
+  });
+
+  it('spec 0145, AC-004: "Liste" for Geräte survives a restart, the other areas keep theirs', () => {
+    const stored = parseListViews(
+      JSON.parse(JSON.stringify({ equipment: 'list', recipes: 'list' })),
+    );
+    expect(listViewOf(stored, 'equipment')).toBe('list');
+    expect(listViewOf(stored, 'recipes')).toBe('list');
+    expect(listViewOf(stored, 'restaurants')).toBe('list');
+    expect(listViewOf(stored, 'activities')).toBe('list');
+    expect(listViewOf(parseListViews({ recipes: 'list' }), 'equipment')).toBe('tiles');
+  });
+
+  it('spec 0145, AC-005: an unknown stored view for Geräte falls back to tiles', () => {
+    expect(listViewOf(parseListViews({ equipment: 'tabelle' }), 'equipment')).toBe('tiles');
+  });
+
   it('drops what is not a view (stored values are untrusted)', () => {
     expect(parseListViews({ recipes: 'table', restaurants: 3, activities: 'tiles' })).toEqual({
       activities: 'tiles',

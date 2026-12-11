@@ -9,16 +9,21 @@
 //    unset). The app fetches it to notice a new release, so it is never precached (AC-023);
 //    staticwebapp.config.json (from public/) is not precached either: Static Web Apps reads it
 //    at deploy time, and one file it does not serve would fail the whole precache.
+// 4. Spec 0110 (ADR-0025): the Sport build (EXPO_PUBLIC_APP_VARIANT=sport) gets the files of
+//    public-sport/ over the export's (manifest, icons, start images, theme-boot.js; same paths) and
+//    the Sport head in index.html, before the service worker lists them.
 // Only the export gets these; the dev server stays without service worker and CSP.
 // check-web-export.mjs then verifies the result (part of build:web).
 //
 // Usage: node scripts/finish-web-export.mjs [distDir]
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { injectManifest } from 'workbox-build';
+
+import { appVariant, VARIANTS, variantHtml } from './app-variant.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.resolve(appDir, process.argv[2] ?? 'dist');
@@ -103,6 +108,19 @@ let html = readFileSync(indexPath, 'utf8');
 if (html.includes('http-equiv="Content-Security-Policy"')) {
   throw new Error('finish-web-export: index.html already has a CSP; run it on a fresh export.');
 }
+
+// ---------- 4. The variant ----------
+
+let variant;
+try {
+  variant = appVariant(process.env.EXPO_PUBLIC_APP_VARIANT);
+} catch (error) {
+  fail(error.message);
+}
+const overlay = VARIANTS[variant].public;
+if (overlay) cpSync(path.join(appDir, overlay), dist, { recursive: true });
+html = variantHtml(html, variant);
+
 const csp = contentSecurityPolicy(html);
 // First in <head>, so it applies to everything after it.
 html = html.replace(

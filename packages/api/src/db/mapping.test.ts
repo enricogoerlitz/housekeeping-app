@@ -233,6 +233,7 @@ describe('mapping between domain and rows', () => {
       kind_id: 'kind-sport',
       icon: null,
       remembered: true,
+      sport_keys: [],
     });
     expect(rows.activity_ratings).toContainEqual({
       id: `act-eislaufen:${NADJA}`,
@@ -276,6 +277,236 @@ describe('mapping between domain and rows', () => {
     expect(domain.activities.find((activity) => activity.id === 'act-bouldern')?.photoPath).toBe(
       'hh-demo/activities/act-bouldern/b.jpg',
     );
+  });
+
+  it('spec 0111: a training survives a round trip; exercises the cache cannot read show as none', () => {
+    const { data, members } = demo();
+    const exercises = [
+      {
+        id: '00000000-0000-4000-8000-000000000011',
+        name: 'Bankdrücken',
+        sets: [{ id: '00000000-0000-4000-8000-000000000012', reps: 8, weightKg: 60 }],
+      },
+    ];
+    const workout = {
+      id: '00000000-0000-4000-8000-000000000001',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'padel',
+      name: null,
+      date: '2026-11-19',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 3480,
+      note: 'Schulter ok',
+      capture: 'bank 2x8 75',
+      exercises,
+      editedAt: '2026-11-19T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      updatedBy: ENRICO,
+      track: null,
+      routes: [],
+    };
+    const former = {
+      ...workout,
+      id: '00000000-0000-4000-8000-000000000002',
+      memberId: null,
+      exercises: [],
+    };
+    const rows = householdToRows({ ...data, workouts: [workout, former] });
+    expect(rows.workouts?.[0]).toEqual({
+      id: workout.id,
+      household_id: DEMO_HOUSEHOLD_ID,
+      member_id: ENRICO,
+      sport_key: 'padel',
+      name: null,
+      date: '2026-11-19',
+      status: 'done',
+      started_at: null,
+      duration_s: 3480,
+      note: 'Schulter ok',
+      capture: 'bank 2x8 75',
+      exercises,
+      edited_at: '2026-11-19T18:30:00.000Z',
+      updated_by: ENRICO,
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
+      track: null,
+      routes: [],
+      group_id: null,
+      copied_from_id: null,
+    });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);
+
+    const row = tables.workouts?.[workout.id];
+    if (!row) throw new Error('workout row missing');
+    const unreadable = { ...row, exercises: [{ name: 'ohne id' }] };
+    const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
+    expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).toEqual({
+      ...workout,
+      exercises: [],
+    });
+  });
+
+  it('spec 0136: the link of a training survives a round trip; a day without series is none', () => {
+    const { data, members } = demo();
+    const SERIES = '00000000-0000-4000-8000-000000000020';
+    const linked = {
+      id: '00000000-0000-4000-8000-000000000003',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'strength',
+      name: null,
+      date: '2026-12-08',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 3600,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-08T19:00:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: SERIES,
+      occurrenceDate: '2026-12-08',
+      track: null,
+      routes: [],
+    };
+    const rows = householdToRows({ ...data, workouts: [linked] });
+    expect(rows.workouts?.[0]).toMatchObject({ series_id: SERIES, occurrence_date: '2026-12-08' });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([linked]);
+    const row = tables.workouts?.[linked.id];
+    if (!row) throw new Error('workout row missing');
+    const cleared = { ...tables, workouts: { [linked.id]: { ...row, series_id: null } } };
+    expect(rowsToHousehold(cleared, small, DEMO_HOUSEHOLD_ID).workouts[0]).toMatchObject({
+      seriesId: null,
+      occurrenceDate: null,
+    });
+  });
+
+  it('spec 0143: group and origin of a training survive a round trip; none is null', () => {
+    const { data, members } = demo();
+    const together = {
+      id: '00000000-0000-4000-8000-000000000004',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-08',
+      status: 'planned' as const,
+      startedAt: null,
+      durationS: null,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-08T19:00:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      track: null,
+      routes: [],
+      groupId: '00000000-0000-4000-8000-000000000030',
+      copiedFromId: '00000000-0000-4000-8000-000000000031',
+    };
+    const rows = householdToRows({ ...data, workouts: [together] });
+    expect(rows.workouts?.[0]).toMatchObject({
+      group_id: together.groupId,
+      copied_from_id: together.copiedFromId,
+    });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([together]);
+  });
+
+  it('spec 0139: the Strecke survives a round trip; an unreadable one stays unknown', () => {
+    const { data, members } = demo();
+    const workout = {
+      id: '00000000-0000-4000-8000-000000000001',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'running',
+      name: null,
+      date: '2026-11-19',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 2790,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-11-19T18:30:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      track: { distanceM: 8200, splits: [{ distanceM: 1000, durationS: 352 }] },
+      routes: [],
+    };
+    const none = { ...workout, id: '00000000-0000-4000-8000-000000000002', track: null };
+    const rows = householdToRows({ ...data, workouts: [workout, none] });
+    expect(rows.workouts?.[0]).toMatchObject({ track: workout.track });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, none]);
+    const row = tables.workouts?.[workout.id];
+    if (!row) throw new Error('workout row missing');
+    const unreadable = { ...row, track: { avgHr: 999 } };
+    const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
+    expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).not.toHaveProperty('track');
+  });
+
+  it('spec 0144, AC-001, AC-025: the Routen survive a round trip; unreadable ones stay unknown', () => {
+    const { data, members } = demo();
+    const routes = [
+      {
+        id: '00000000-0000-4000-8000-000000000011',
+        grade: '6A',
+        color: 'yellow',
+        attempts: 1,
+        result: 'flash',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000012',
+        grade: '6B+',
+        attempts: 4,
+        result: 'project',
+        wall: 'Überhang',
+      },
+    ];
+    const workout = {
+      id: '00000000-0000-4000-8000-000000000001',
+      householdId: DEMO_HOUSEHOLD_ID,
+      memberId: ENRICO,
+      sportKey: 'bouldering',
+      name: null,
+      date: '2026-11-19',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 5400,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-11-19T18:30:00.000Z',
+      updatedBy: ENRICO,
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+      track: null,
+      routes,
+    };
+    const none = { ...workout, id: '00000000-0000-4000-8000-000000000002', routes: [] };
+    const rows = householdToRows({ ...data, workouts: [workout, none] });
+    expect(rows.workouts?.[0]).toMatchObject({ routes });
+    const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
+    expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, none]);
+    const row = tables.workouts?.[workout.id];
+    if (!row) throw new Error('workout row missing');
+    const unreadable = { ...row, routes: [{ id: 'x', attempts: 0 }] };
+    const odd = { ...tables, workouts: { ...tables.workouts, [workout.id]: unreadable } };
+    expect(rowsToHousehold(odd, small, DEMO_HOUSEHOLD_ID).workouts[0]).not.toHaveProperty('routes');
   });
 
   it('spec 0046: the videos survive a round trip; a broken entry is dropped', () => {

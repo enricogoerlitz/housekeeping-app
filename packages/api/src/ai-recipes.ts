@@ -25,7 +25,7 @@ export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function jpegDataUrl(photo: Blob): Promise<string> {
+export async function jpegDataUrl(photo: Blob): Promise<string> {
   return `data:image/jpeg;base64,${bytesToBase64(new Uint8Array(await photo.arrayBuffer()))}`;
 }
 

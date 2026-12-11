@@ -34,9 +34,21 @@ import type {
 // derived from the local cache alone (works offline), on the household's clock. Five kinds
 // (Decision 2), and since spec 0059 the Vorwarnung of a chore (`deadline`) and packing on the eve
 // of a trip (`packing`); a notice disappears when it is acknowledged, done or its day is over.
+// Spec 0133: „Gewicht nachtragen?“ once a month (`weight`); since spec 0141 it shows at Sport's own
+// bell with the goals (`sportNotices`, sport/notices.ts), and this bell is Zuhause's alone.
 
 export type NoticeKind =
-  'entryReminder' | 'chore' | 'prep' | 'cook' | 'activity' | 'deadline' | 'packing';
+  | 'entryReminder'
+  | 'chore'
+  | 'prep'
+  | 'cook'
+  | 'activity'
+  | 'deadline'
+  | 'packing'
+  | 'weight'
+  | 'goalReached'
+  | 'goalEnding'
+  | 'plannedForMe';
 
 export interface Notice {
   /** `<kind>:<id>[:<more>]:<day>` (Decision 5); what an acknowledgement stores. */
@@ -81,7 +93,7 @@ export const SERIES_NOTICE_DAYS = 30;
 const ACTIVITY_EVE: TimeOfDay = '19:00';
 /** Packing on the eve of a trip shows from this time on (spec 0059, REQ-005). */
 const PACKING_EVE: TimeOfDay = '18:00';
-const START_OF_DAY: TimeOfDay = '00:00';
+export const START_OF_DAY: TimeOfDay = '00:00';
 /** Acknowledgements of days more than this many days ago fall away (Decision 8). */
 export const ACKNOWLEDGED_KEEP_DAYS = 14;
 /** At most this many acknowledgements per person and household (Decision 7). */
@@ -264,10 +276,14 @@ export function dueNotices(input: NoticeInput): Notice[] {
   }
 
   notices.push(...packingNotices(input));
+  return openNotices(notices, input.acknowledged);
+}
 
-  const acknowledged = new Set(input.acknowledged);
+/** Without the acknowledged ones, newest first, then by title (both bells, spec 0141). */
+export function openNotices(notices: readonly Notice[], acknowledged: readonly string[]): Notice[] {
+  const done = new Set(acknowledged);
   return notices
-    .filter((notice) => !acknowledged.has(notice.key))
+    .filter((notice) => !done.has(notice.key))
     .sort((a, b) =>
       a.since === b.since ? a.title.localeCompare(b.title, 'de') : a.since < b.since ? 1 : -1,
     );

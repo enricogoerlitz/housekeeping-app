@@ -153,53 +153,56 @@ export function YearView(props: YearViewProps) {
           ))}
         </View>
         {props.belowGrid}
-        <View style={{ marginTop: 24 }}>
-          <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
-            {stripes.length === 0 ? (
-              <Text color="muted" testID="year-trips-empty">
-                {`Nichts eingetragen für ${props.year}`}
-              </Text>
-            ) : (
-              <List>
-                {stripes.map((stripe) => (
-                  <ListRow
-                    key={stripe.key}
-                    title={[
-                      stripe.household ? 'Ganzer Haushalt' : undefined,
-                      dateRangeLabel(stripe.from, stripe.to),
-                      stripeLabel(stripe),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    subtitle={
-                      [
-                        stripe.household ? undefined : stripeWho(stripe, data.membersById),
-                        stripe.draft ? 'Entwurf' : undefined,
+        {/* Spec 0136, REQ-004: no trips in Sport. */}
+        {data.sport ? null : (
+          <View style={{ marginTop: 24 }}>
+            <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
+              {stripes.length === 0 ? (
+                <Text color="muted" testID="year-trips-empty">
+                  {`Nichts eingetragen für ${props.year}`}
+                </Text>
+              ) : (
+                <List>
+                  {stripes.map((stripe) => (
+                    <ListRow
+                      key={stripe.key}
+                      title={[
+                        stripe.household ? 'Ganzer Haushalt' : undefined,
+                        dateRangeLabel(stripe.from, stripe.to),
+                        stripeLabel(stripe),
                       ]
                         .filter(Boolean)
-                        .join(' · ') || undefined
-                    }
-                    leading={<StripeBadges stripe={stripe} members={data.members} />}
-                    trailing={
-                      data.hasPackingList(stripe) ? (
-                        <View testID={`year-trip-${stripe.tripId}-bag`}>
-                          <Icon name="luggage" size={16} color="muted" />
-                        </View>
-                      ) : undefined
-                    }
-                    accessibilityLabel={stripeA11y(
-                      stripe,
-                      data.membersById,
-                      data.hasPackingList(stripe),
-                    )}
-                    onPress={() => props.onOpenStripe(stripe)}
-                    testID={`year-trip-${stripe.tripId}`}
-                  />
-                ))}
-              </List>
-            )}
-          </Section>
-        </View>
+                        .join(' · ')}
+                      subtitle={
+                        [
+                          stripe.household ? undefined : stripeWho(stripe, data.membersById),
+                          stripe.draft ? 'Entwurf' : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || undefined
+                      }
+                      leading={<StripeBadges stripe={stripe} members={data.members} />}
+                      trailing={
+                        data.hasPackingList(stripe) ? (
+                          <View testID={`year-trip-${stripe.tripId}-bag`}>
+                            <Icon name="luggage" size={16} color="muted" />
+                          </View>
+                        ) : undefined
+                      }
+                      accessibilityLabel={stripeA11y(
+                        stripe,
+                        data.membersById,
+                        data.hasPackingList(stripe),
+                      )}
+                      onPress={() => props.onOpenStripe(stripe)}
+                      testID={`year-trip-${stripe.tripId}`}
+                    />
+                  ))}
+                </List>
+              )}
+            </Section>
+          </View>
+        )}
       </View>
     </PeriodSwipe>
   );

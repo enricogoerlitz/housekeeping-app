@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { packAllEntries, packEntry, resetEntries, undoPackAll } from './packing-actions';
-import { applyQueue, enqueue, type StoreQueueEntry } from './store-queue';
+import { applyQueue, enqueue, type OfflineQueueEntry } from './offline-queue';
 import type { Row, TableRows } from './sync-delta';
 import type { PackingItem } from './types';
 
@@ -28,10 +28,10 @@ function tablesOf(items: PackingItem[]): TableRows {
 }
 
 function enqueueAll(
-  queue: StoreQueueEntry[],
-  entries: StoreQueueEntry[],
+  queue: OfflineQueueEntry[],
+  entries: OfflineQueueEntry[],
   tables: TableRows,
-): StoreQueueEntry[] {
+): OfflineQueueEntry[] {
   return entries.reduce((next, entry) => {
     const id = entry.kind === 'pack' ? entry.itemId : '';
     return enqueue(next, entry, tables.packing_items?.[id]);

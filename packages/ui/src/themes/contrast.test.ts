@@ -7,6 +7,8 @@ import {
   isThemeId,
   KIND_COLORS,
   themeFamilies,
+  TIMER_PHASE_COLORS,
+  volt,
   type ColorMode,
   type ThemeColors,
 } from './index';
@@ -78,7 +80,8 @@ function seenThrough(surface: string, behind: string): string {
 }
 
 const MODES: ColorMode[] = ['light', 'dark'];
-const cases = themeFamilies.flatMap((family) =>
+// Spec 0110, AC-009: Sport's "Volt" is held to the same pairs, though it is not in the picker.
+const cases = [...themeFamilies, volt].flatMap((family) =>
   MODES.map((mode) => ({ name: `${family.id} ${mode}`, colors: getTheme(family.id, mode).colors })),
 );
 
@@ -240,6 +243,20 @@ describe('listening ring (spec 0075, REQ-022)', () => {
       for (const ground of [colors.bg, colors.surface, ...skies(name)]) {
         expect(contrast(listening ?? '#000000', ground), ground).toBeGreaterThanOrEqual(3);
       }
+    },
+  );
+});
+
+// Spec 0131, REQ-007: the timer is always Volt dark; its digits stand in the colour of the phase on
+// the page, and the label of a phase is dark text on that colour.
+describe('timer phases (spec 0131)', () => {
+  const ground = volt.dark.colors.bg;
+  it.each(['countdown', 'work', 'rest', 'roundRest'] as const)(
+    'AC-026: %s reaches 4.5:1 on the page and under its label',
+    (phase) => {
+      const fill = TIMER_PHASE_COLORS[phase];
+      expect(contrast(fill, ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(TIMER_PHASE_COLORS.onPhase, fill)).toBeGreaterThanOrEqual(4.5);
     },
   );
 });

@@ -1,4 +1,4 @@
-// Device storage for the local cache and the store queue (docs/architecture/sync.md). The sync
+// Device storage for the local cache and the offline queue (docs/architecture/sync.md). The sync
 // engine only sees this interface; web uses IndexedDB, tests use memory, native gets its own
 // implementation later.
 import { clear, createStore, delMany, get, setMany } from 'idb-keyval';

@@ -1,10 +1,13 @@
-// Store queue (ADR-0008 addendum, docs/architecture/sync.md): the four store-mode actions that
-// work offline, packing (ADR-0013) and the shared Einkaufsgang (spec 0108, ADR-0008 Nachtrag
-// 2026-12-10). Entries are kept on the device, take effect locally at
-// once and are sent later in order: one RPC each, a run of pack entries as one call (packBatch).
+// Offline queue (ADR-0008 addendum, docs/architecture/sync.md): the four store-mode actions that
+// work offline, packing (ADR-0013), the shared Einkaufsgang (spec 0108, ADR-0008 Nachtrag
+// 2026-12-10) and trainings (spec 0111, ADR-0024). Entries are kept on the device, take effect
+// locally at once and are sent later in order: one RPC each, a run of pack entries as one call
+// (packBatch). A training entry the server refused stays on the device, marked, until it is
+// changed again or discarded (ADR-0024, 5).
 import { z } from 'zod';
 
 import type { Row, TableRows } from './sync-delta';
+import { WorkoutSchema, type Workout } from './workouts';
 
 const QueuedContributionSchema = z.object({
   clientContributionId: z.string().min(1),
@@ -32,10 +35,10 @@ const AddEntrySchema = z
   .refine(namesOneArticle);
 
 /**
- * One entry of the store queue. The queue is stored on the device and read back after a reload
+ * One entry of the offline queue. The queue is stored on the device and read back after a reload
  * or an app update, so a stored entry is input: it is parsed with this schema, never cast.
  */
-export const StoreQueueEntrySchema = z.union([
+export const OfflineQueueEntrySchema = z.union([
   z.object({
     kind: z.literal('check'),
     itemId: z.string().min(1),
@@ -83,11 +86,43 @@ export const StoreQueueEntrySchema = z.union([
     packed: z.boolean(),
     seenPackSeq: z.number().int().nonnegative(),
   }),
+  // Spec 0111, ADR-0024: a training as a whole document, last edited wins on the server.
+  z
+    .object({
+      kind: z.literal('saveWorkout'),
+      householdId: z.string().min(1),
+      workout: WorkoutSchema,
+      /** "Rückgängig" of a deletion: the only save that re-creates a deleted training. */
+      restore: z.boolean().optional(),
+      /** The server refused it for good (ADR-0024, 5): kept, shown, never sent again. */
+      rejected: z.literal(true).optional(),
+    })
+    .refine((entry) => entry.workout.householdId === entry.householdId),
+  z.object({
+    kind: z.literal('deleteWorkout'),
+    householdId: z.string().min(1),
+    id: z.string().min(1),
+    /** When the device deleted it (the RPC takes it; deleting wins either way). */
+    editedAt: z.iso.datetime({ offset: true }),
+    rejected: z.literal(true).optional(),
+  }),
 ]);
 
 export type QueuedContribution = z.infer<typeof QueuedContributionSchema>;
-export type StoreQueueEntry = z.infer<typeof StoreQueueEntrySchema>;
-export type PackEntry = Extract<StoreQueueEntry, { kind: 'pack' }>;
+export type OfflineQueueEntry = z.infer<typeof OfflineQueueEntrySchema>;
+export type PackEntry = Extract<OfflineQueueEntry, { kind: 'pack' }>;
+export type WorkoutEntry = Extract<OfflineQueueEntry, { kind: 'saveWorkout' | 'deleteWorkout' }>;
+
+export function isWorkoutEntry(entry: OfflineQueueEntry): entry is WorkoutEntry {
+  return entry.kind === 'saveWorkout' || entry.kind === 'deleteWorkout';
+}
+
+/** The training an entry is about. */
+export function workoutIdOf(entry: WorkoutEntry): string {
+  return entry.kind === 'saveWorkout' ? entry.workout.id : entry.id;
+}
+
+const isRejected = (entry: OfflineQueueEntry) => isWorkoutEntry(entry) && entry.rejected === true;
 
 /** At most this many changes go in one `set_packing_items_packed` call (ADR-0013). */
 export const PACK_BATCH_LIMIT = 200;
@@ -100,20 +135,26 @@ function namesOneArticle(entry: { contributions: readonly QueuedContribution[] }
  * The stored queue as read from the device: the entries that parse, in order, and how many did
  * not. A lost entry is a lost action, so the caller must tell the user (never drop silently).
  */
-export function parseStoredQueue(stored: unknown): { entries: StoreQueueEntry[]; dropped: number } {
+export function parseStoredQueue(stored: unknown): {
+  entries: OfflineQueueEntry[];
+  dropped: number;
+} {
   if (stored === undefined) return { entries: [], dropped: 0 };
   if (!Array.isArray(stored)) return { entries: [], dropped: 1 };
-  const entries: StoreQueueEntry[] = [];
+  const entries: OfflineQueueEntry[] = [];
   for (const candidate of stored) {
-    const parsed = StoreQueueEntrySchema.safeParse(candidate);
+    const parsed = OfflineQueueEntrySchema.safeParse(candidate);
     if (parsed.success) entries.push(parsed.data);
   }
   return { entries, dropped: stored.length - entries.length };
 }
 
-type ToggleEntry = Extract<StoreQueueEntry, { kind: 'check' | 'notAvailable' | 'pack' | 'later' }>;
+type ToggleEntry = Extract<
+  OfflineQueueEntry,
+  { kind: 'check' | 'notAvailable' | 'pack' | 'later' }
+>;
 
-function targetOf(entry: StoreQueueEntry): string | undefined {
+function targetOf(entry: OfflineQueueEntry): string | undefined {
   if (entry.kind === 'check' || entry.kind === 'notAvailable' || entry.kind === 'pack') {
     return entry.itemId;
   }
@@ -130,7 +171,7 @@ function toggleValue(entry: ToggleEntry): boolean {
   return entry.value;
 }
 
-function baseValue(entry: StoreQueueEntry, base: Row | undefined): unknown {
+function baseValue(entry: OfflineQueueEntry, base: Row | undefined): unknown {
   if (!base) return undefined;
   if (entry.kind === 'check') return base.checked === true;
   if (entry.kind === 'notAvailable') return base.not_available === true;
@@ -140,21 +181,65 @@ function baseValue(entry: StoreQueueEntry, base: Row | undefined): unknown {
   return undefined;
 }
 
-function entryValue(entry: StoreQueueEntry): unknown {
+function entryValue(entry: OfflineQueueEntry): unknown {
   if (entry.kind === 'assignArea') return entry.areaId;
-  if (entry.kind === 'add' || entry.kind === 'startRun' || entry.kind === 'endRun') {
+  if (
+    entry.kind === 'add' ||
+    entry.kind === 'startRun' ||
+    entry.kind === 'endRun' ||
+    isWorkoutEntry(entry)
+  ) {
     return undefined;
   }
   return toggleValue(entry);
 }
 
-function assertOneArticle(entry: Extract<StoreQueueEntry, { kind: 'add' }>): void {
+function assertOneArticle(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): void {
   if (!namesOneArticle(entry)) throw new Error('An add entry must name exactly one article.');
 }
 
 /**
+ * ADR-0024, 2: one entry per training. A new entry takes the place of the training's unsent or
+ * refused entry; deleting a training that never reached the server (`baseState` undefined: no
+ * server row, nothing confirmed or in flight) leaves nothing to send (AC-023). "Rückgängig" of a
+ * deletion that never left the device is a plain save: a tombstone on the server is then another
+ * member's deletion, and that one wins (security check 0111). Only when the deletion may have
+ * reached the server (`deleteMaybeSent`, requeue) does it keep restoring, and so does a save after
+ * such an unsent "Rückgängig".
+ */
+function enqueueWorkout(
+  queue: readonly OfflineQueueEntry[],
+  entry: WorkoutEntry,
+  baseState: Row | undefined,
+  deleteMaybeSent: boolean,
+): OfflineQueueEntry[] {
+  const id = workoutIdOf(entry);
+  const index = queue.findIndex(
+    (candidate) => isWorkoutEntry(candidate) && workoutIdOf(candidate) === id,
+  );
+  const previous = queue[index];
+  if (!previous || !isWorkoutEntry(previous)) return [...queue, entry];
+  const replaced = (next: OfflineQueueEntry) =>
+    queue.map((candidate, position) => (position === index ? next : candidate));
+  if (entry.kind === 'deleteWorkout') {
+    if (previous.kind === 'saveWorkout' && !baseState) {
+      return queue.filter((_, position) => position !== index);
+    }
+    return replaced(entry);
+  }
+  if (previous.kind === 'saveWorkout' && previous.restore === true) {
+    return replaced({ ...entry, restore: true });
+  }
+  if (previous.kind === 'deleteWorkout' && entry.restore === true && !deleteMaybeSent) {
+    const { restore: _unsent, ...plain } = entry;
+    return replaced(plain);
+  }
+  return replaced(entry);
+}
+
+/**
  * Appends an entry, collapsing repeated actions on the same item, Packstück or article into the
- * final state (packing collapses like checking, ADR-0013):
+ * final state (packing collapses like checking, ADR-0013; trainings see enqueueWorkout):
  * - an entry whose value equals the base state is not queued (`baseState` = the item's or
  *   article's server row; undefined for things created offline);
  * - a toggle back to the state the item had when first queued removes the queued entry;
@@ -164,15 +249,18 @@ function assertOneArticle(entry: Extract<StoreQueueEntry, { kind: 'add' }>): voi
  * The entry that is being sent must already be out of the queue, so it is never merged into.
  */
 export function enqueue(
-  queue: readonly StoreQueueEntry[],
-  entry: StoreQueueEntry,
+  queue: readonly OfflineQueueEntry[],
+  entry: OfflineQueueEntry,
   baseState: Row | undefined,
-): StoreQueueEntry[] {
+  /** requeue: a deletion of this training was sent and may have reached the server. */
+  deleteMaybeSent = false,
+): OfflineQueueEntry[] {
   if (entry.kind === 'add') {
     assertOneArticle(entry);
     return [...queue, entry];
   }
   if (entry.kind === 'startRun' || entry.kind === 'endRun') return [...queue, entry];
+  if (isWorkoutEntry(entry)) return enqueueWorkout(queue, entry, baseState, deleteMaybeSent);
   const target = targetOf(entry);
 
   let previousIndex = -1;
@@ -216,13 +304,85 @@ export function enqueue(
  * same Packstück or item twice (security check spec 0012).
  */
 export function requeue(
-  sent: readonly StoreQueueEntry[],
-  queue: readonly StoreQueueEntry[],
-): StoreQueueEntry[] {
-  return [...sent, ...queue].reduce<StoreQueueEntry[]>(
-    (merged, entry) => enqueue(merged, entry, undefined),
-    [],
+  sent: readonly OfflineQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
+): OfflineQueueEntry[] {
+  // A training whose entry was sent may be on the server (the answer got lost): deleting it
+  // afterwards must still be sent, so it counts as known.
+  const maybeSent = new Set(sent.filter(isWorkoutEntry).map(workoutIdOf));
+  const deletionsMaybeSent = new Set(
+    sent.filter((entry) => entry.kind === 'deleteWorkout').map(workoutIdOf),
   );
+  return [...sent, ...queue].reduce<OfflineQueueEntry[]>((merged, entry) => {
+    const id = isWorkoutEntry(entry) ? workoutIdOf(entry) : undefined;
+    const known = id !== undefined && maybeSent.has(id);
+    return enqueue(
+      merged,
+      entry,
+      known ? { id } : undefined,
+      id !== undefined && deletionsMaybeSent.has(id),
+    );
+  }, []);
+}
+
+/** The entries that wait to be sent: all but the refused trainings (AC-026). */
+export function sendableEntries(queue: readonly OfflineQueueEntry[]): OfflineQueueEntry[] {
+  return queue.filter((entry) => !isRejected(entry));
+}
+
+/**
+ * AC-026: the server refused a training entry for good. It stays on the device, marked, unless a
+ * newer change of the training was queued meanwhile; that one is sent instead.
+ */
+export function markRejected(
+  queue: readonly OfflineQueueEntry[],
+  entry: WorkoutEntry,
+): OfflineQueueEntry[] {
+  const id = workoutIdOf(entry);
+  if (queue.some((candidate) => isWorkoutEntry(candidate) && workoutIdOf(candidate) === id)) {
+    return [...queue];
+  }
+  return [...queue, { ...entry, rejected: true }];
+}
+
+/** "Verwerfen" (AC-026): the refused entry of the training goes; the server state shows again. */
+export function discardRejected(
+  queue: readonly OfflineQueueEntry[],
+  workoutId: string,
+): OfflineQueueEntry[] {
+  return queue.filter(
+    (entry) => !(isRejected(entry) && isWorkoutEntry(entry) && workoutIdOf(entry) === workoutId),
+  );
+}
+
+/**
+ * ADR-0024, 5: refused entries of a household the user no longer belongs to go with it (pending
+ * ones are still sent and answered).
+ */
+export function dropRejectedOutside(
+  queue: readonly OfflineQueueEntry[],
+  householdIds: readonly string[],
+): OfflineQueueEntry[] {
+  const kept = new Set(householdIds);
+  return queue.filter(
+    (entry) => !(isRejected(entry) && isWorkoutEntry(entry) && !kept.has(entry.householdId)),
+  );
+}
+
+/**
+ * Per training of the household with an entry not answered yet: "Wird gesendet" (pending) or
+ * "Nicht gespeichert" (rejected). A training without one is saved.
+ */
+export function workoutSyncMarks(
+  unsent: readonly OfflineQueueEntry[],
+  householdId: string,
+): Record<string, 'pending' | 'rejected'> {
+  const marks: Record<string, 'pending' | 'rejected'> = {};
+  for (const entry of unsent) {
+    if (!isWorkoutEntry(entry) || entry.householdId !== householdId) continue;
+    marks[workoutIdOf(entry)] = entry.rejected === true ? 'rejected' : 'pending';
+  }
+  return marks;
 }
 
 /**
@@ -231,9 +391,9 @@ export function requeue(
  * offline, so pack entries stay as they are.
  */
 export function remapQueue(
-  queue: readonly StoreQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
   ids: Readonly<Record<string, string>>,
-): StoreQueueEntry[] {
+): OfflineQueueEntry[] {
   return queue.map((entry) => {
     if (entry.kind === 'check' || entry.kind === 'notAvailable') {
       const itemId = ids[entry.itemId];
@@ -267,7 +427,7 @@ function withRow(tables: TableRows, table: string, row: Row): TableRows {
  * will join it too (start_shopping_run).
  */
 function startRunEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'startRun' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'startRun' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -282,7 +442,7 @@ function startRunEffect(
 
 /** "Fertig" (spec 0108, REQ-002): the gang ends and its marks go with it (on delete set null). */
 function endRunEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'endRun' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'endRun' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -303,7 +463,7 @@ function endRunEffect(
  * "Ein andermal" and back (spec 0108, REQ-003), as set_shopping_item_later: only while the gang
  * runs; back clears only the mark of this gang.
  */
-function laterEffect(entry: Extract<StoreQueueEntry, { kind: 'later' }>, tables: TableRows) {
+function laterEffect(entry: Extract<OfflineQueueEntry, { kind: 'later' }>, tables: TableRows) {
   const item = tables.shopping_items?.[entry.itemId];
   if (!item) return tables;
   if (entry.later) {
@@ -323,7 +483,7 @@ function findArticle(tables: TableRows, nameKey: string): Row | undefined {
 }
 
 function addEffect(
-  entry: Extract<StoreQueueEntry, { kind: 'add' }>,
+  entry: Extract<OfflineQueueEntry, { kind: 'add' }>,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -397,6 +557,53 @@ function addEffect(
   return next;
 }
 
+/** The row of `workouts` as the cache keeps it (snake case, like the server's document). */
+function workoutRow(workout: Workout): Row {
+  return {
+    id: workout.id,
+    household_id: workout.householdId,
+    member_id: workout.memberId,
+    sport_key: workout.sportKey,
+    name: workout.name,
+    date: workout.date,
+    // Spec 0132. `updated_by` stays the server's until the answer: only the server sets it.
+    status: workout.status,
+    started_at: workout.startedAt,
+    duration_s: workout.durationS,
+    note: workout.note,
+    capture: workout.capture,
+    exercises: workout.exercises,
+    edited_at: workout.editedAt,
+    // Spec 0136: the calendar entry it was trained at.
+    plan_entry_id: workout.planEntryId,
+    series_id: workout.seriesId,
+    occurrence_date: workout.occurrenceDate,
+    // Spec 0139: an unknown Strecke (absent) leaves the cached one, as the server does.
+    ...(workout.track !== undefined ? { track: workout.track } : {}),
+    // Spec 0144: unknown Routen (absent) leave the cached ones, as the server does.
+    ...(workout.routes !== undefined ? { routes: workout.routes } : {}),
+    // Spec 0143, Entscheidung 2: none leaves the cached group and origin, as the server does.
+    ...(workout.groupId ? { group_id: workout.groupId } : {}),
+    ...(workout.copiedFromId ? { copied_from_id: workout.copiedFromId } : {}),
+  };
+}
+
+/**
+ * A saved training shows as it was saved, also a refused one (AC-026); a deletion removes it,
+ * unless it was refused: then the training shows with "Nicht gespeichert".
+ */
+function workoutEffect(entry: WorkoutEntry, tables: TableRows, householdId: string): TableRows {
+  if (entry.householdId !== householdId) return tables;
+  if (entry.kind === 'saveWorkout') {
+    const current = tables.workouts?.[entry.workout.id];
+    return withRow(tables, 'workouts', { ...current, ...workoutRow(entry.workout) });
+  }
+  if (entry.rejected === true || !tables.workouts?.[entry.id]) return tables;
+  const rows = { ...tables.workouts };
+  delete rows[entry.id];
+  return { ...tables, workouts: rows };
+}
+
 function packEffect(entry: PackEntry, tables: TableRows, householdId: string): TableRows {
   const item = tables.packing_items?.[entry.itemId];
   if (!item || entry.householdId !== householdId) return tables;
@@ -407,13 +614,13 @@ function packEffect(entry: PackEntry, tables: TableRows, householdId: string): T
 
 /**
  * How one entry changes the visible rows (`shopping_items`, `shopping_contributions`,
- * `articles`, `packing_items`, `shopping_runs`) of the household `householdId` (`tables` are its
+ * `articles`, `packing_items`, `shopping_runs`, `workouts`) of the household `householdId` (`tables` are its
  * rows). An entry
  * whose item, Packstück or article no longer exists changes nothing (AC-025; spec 0012, AC-024,
  * AC-040); an add or pack entry of another household neither.
  */
 export function queueEffect(
-  entry: StoreQueueEntry,
+  entry: OfflineQueueEntry,
   tables: TableRows,
   householdId: string,
 ): TableRows {
@@ -422,6 +629,7 @@ export function queueEffect(
   if (entry.kind === 'startRun') return startRunEffect(entry, tables, householdId);
   if (entry.kind === 'endRun') return endRunEffect(entry, tables, householdId);
   if (entry.kind === 'later') return laterEffect(entry, tables);
+  if (isWorkoutEntry(entry)) return workoutEffect(entry, tables, householdId);
   if (entry.kind === 'assignArea') {
     const article = tables.articles?.[entry.articleId];
     return article ? withRow(tables, 'articles', { ...article, area_id: entry.areaId }) : tables;
@@ -440,10 +648,10 @@ export function queueEffect(
   });
 }
 
-/** All entries applied in order: what the store queue adds to the household's server rows. */
+/** All entries applied in order: what the offline queue adds to the household's server rows. */
 export function applyQueue(
   tables: TableRows,
-  queue: readonly StoreQueueEntry[],
+  queue: readonly OfflineQueueEntry[],
   householdId: string,
 ): TableRows {
   return queue.reduce((rows, entry) => queueEffect(entry, rows, householdId), tables);
@@ -455,7 +663,7 @@ export function applyQueue(
  * most PACK_BATCH_LIMIT, and never the same Packstück twice (the server refuses a call with a
  * repeated id as a whole). Empty when the queue does not start with a pack entry.
  */
-export function packBatch(queue: readonly StoreQueueEntry[]): PackEntry[] {
+export function packBatch(queue: readonly OfflineQueueEntry[]): PackEntry[] {
   const batch: PackEntry[] = [];
   const itemIds = new Set<string>();
   for (const entry of queue) {
@@ -470,10 +678,11 @@ export function packBatch(queue: readonly StoreQueueEntry[]): PackEntry[] {
 
 /**
  * How many changes sign-out would lose (spec 0018, REQ-005): every entry not yet confirmed by the
- * server, store actions and packing alike. Each entry is one action as the person made it, since
- * repeated taps on the same item already collapse in the queue (enqueue).
+ * server, store actions, packing and trainings alike, refused trainings included (spec 0111,
+ * AC-027). Each entry is one action as the person made it, since repeated taps on the same item
+ * already collapse in the queue (enqueue).
  */
-export function unsentChangeCount(unsent: readonly StoreQueueEntry[]): number {
+export function unsentChangeCount(unsent: readonly OfflineQueueEntry[]): number {
   return unsent.length;
 }
 

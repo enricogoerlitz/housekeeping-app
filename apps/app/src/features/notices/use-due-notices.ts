@@ -32,7 +32,8 @@ function useMinuteClock(read: () => { time: string }): string {
 
 /**
  * The open notices of the signed-in person in the shown household (spec 0051, REQ-002), from the
- * local cache only, so they show offline too. Recomputed every minute and on every change.
+ * local cache only, so they show offline too. Recomputed every minute and on every change. Zuhause's
+ * alone: Sport's bell has its own (spec 0141, `useSportNotices`).
  */
 export function useDueNotices(): Notice[] {
   const me = useCurrentMemberId();

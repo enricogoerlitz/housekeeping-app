@@ -102,6 +102,8 @@ export interface ChoiceOption<T extends string> {
   label: string;
   /** ChoiceChips only: a second line under the label ("25.11." under "Mi"). */
   detail?: string;
+  /** ChoiceChips only: a Personenfarbe as a dot before the label (spec 0137). */
+  dot?: string;
 }
 
 export interface ViewTabsProps<T extends string> {
@@ -395,6 +397,7 @@ export function ChoiceChips<T extends string>(props: ChoiceChipsProps<T>) {
           role="radio"
           label={option.label}
           detail={option.detail}
+          dot={option.dot}
           selected={option.value === props.value}
           disabled={props.disabled}
           hint={props.disabled ? props.hint : undefined}

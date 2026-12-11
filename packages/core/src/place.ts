@@ -101,7 +101,9 @@ export type TabPress = { kind: 'top' } | { kind: 'today' } | { kind: 'open'; hre
 export function tabPressAction(state: PlaceState, section: Origin, today?: ISODate): TabPress {
   const href = sectionHref(state, section);
   if (state.current?.href !== href) return { kind: 'open', href };
-  if (today !== undefined && !showsToday(section, href, today)) return { kind: 'today' };
+  // Spec 0136: Sport's calendar is the same page under /sport/kalender.
+  const shown: Origin = section === 'sportkalender' ? 'kalender' : section;
+  if (today !== undefined && !showsToday(shown, href, today)) return { kind: 'today' };
   return { kind: 'top' };
 }
 
@@ -158,6 +160,13 @@ const SECTION_LABEL: Record<Origin, string> = {
   verwalten: 'Verwalten',
   reisen: 'Urlaub & Reisen',
   agent: 'Agent',
+  sport: 'Sport',
+  trainings: 'Trainings',
+  katalog: 'Übungen',
+  koerper: 'Körper',
+  fortschritt: 'Fortschritt',
+  sportkalender: 'Kalender',
+  ziele: 'Ziele',
 };
 
 export interface OriginBackPlan {

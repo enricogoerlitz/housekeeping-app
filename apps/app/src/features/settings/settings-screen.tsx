@@ -30,11 +30,18 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { SearchIndexSettings } from '@/features/ai-agent/search-index';
+import {
+  SportBodySection,
+  SportColorChoice,
+  SportManageSection,
+} from '@/features/sport/sport-settings';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
+import { OTHER_EXPERIENCE } from '@/lib/app-variant';
 import { ownAppVersion } from '@/lib/app-version';
 import { features } from '@/lib/features';
+import { openLink } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
@@ -43,18 +50,21 @@ import { useSignOut } from './sign-out';
 import { ThemePicker } from './theme-picker';
 import { errorMessage } from '@/features/shell/error-message';
 
-export type SettingsSection = 'profile' | 'appearance' | 'ai';
+export type SettingsSection = 'profile' | 'appearance' | 'ai' | 'body';
 
 /** The section in the address, `?abschnitt=…` (spec 0019, REQ-014). */
 const SECTION_OF_SLUG = {
   profil: 'profile',
   darstellung: 'appearance',
   ki: 'ai',
+  // Spec 0133: Sport only.
+  koerper: 'body',
 } as const satisfies Record<string, SettingsSection>;
 const SLUG_OF_SECTION = {
   profile: 'profil',
   appearance: 'darstellung',
   ai: 'ki',
+  body: 'koerper',
 } as const satisfies Record<SettingsSection, keyof typeof SECTION_OF_SLUG>;
 
 /** Spec 0078: the section is there for the agent's search too; the switches only with `ai`. */
@@ -64,6 +74,7 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: 'Profil',
   appearance: 'Darstellung',
   ai: 'KI',
+  body: 'Körper',
 };
 
 /**
@@ -72,7 +83,9 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
  * other; from tablet width the settings are a list with the chosen section beside it. Spec 0051:
  * "Benachrichtigungen" is gone with Web Push; notices live behind the bell.
  */
-export function SettingsScreen() {
+export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
+  // Spec 0110, REQ-005: Sport's settings are the same, without Zuhause's view and theme choice.
+  const sport = props.experience === 'sport';
   const { isPhone } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
@@ -81,23 +94,29 @@ export function SettingsScreen() {
     address.replace({ abschnitt: next === 'profile' ? undefined : SLUG_OF_SECTION[next] });
 
   // Named like every other page, back where it was opened from (review 03.12., finding 44).
-  const back = useOpenerBack('verwalten');
+  const back = useOpenerBack(sport ? 'sport' : 'verwalten');
   const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
 
   if (isPhone) {
     return (
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut />
-        <AppearanceSection />
+        <AppearanceSection sport={sport} />
+        {sport ? <SportBodySection /> : null}
+        {sport ? <SportManageSection /> : null}
         {hasAiSection ? <AiSection /> : null}
+        <ExperienceLink />
         <VersionLine />
       </Screen>
     );
   }
 
-  const sections: SettingsSection[] = hasAiSection
-    ? ['profile', 'appearance', 'ai']
-    : ['profile', 'appearance'];
+  const sections: SettingsSection[] = [
+    'profile',
+    'appearance',
+    ...(sport ? (['body'] as const) : []),
+    ...(hasAiSection ? (['ai'] as const) : []),
+  ];
   return (
     <Screen
       testID="settings"
@@ -112,6 +131,7 @@ export function SettingsScreen() {
           <ScrollColumn>
             <Stack gap={16}>
               <SettingsList sections={sections} chosen={chosen} onChoose={setChosen} />
+              <ExperienceLink />
               <VersionLine />
             </Stack>
           </ScrollColumn>
@@ -120,7 +140,9 @@ export function SettingsScreen() {
           chosen === 'profile' ? (
             <ProfileSection />
           ) : chosen === 'appearance' ? (
-            <AppearanceSection />
+            <AppearanceSection sport={sport} />
+          ) : chosen === 'body' && sport ? (
+            <SportBodySection />
           ) : (
             <AiSection />
           )
@@ -215,6 +237,26 @@ function ProfileSection(props: { withSignOut?: boolean }) {
         {signOut.dialog}
       </Stack>
     </Section>
+  );
+}
+
+/**
+ * „Zu Sport“ in Housekeeping, „Zu Zuhause“ in Sport (spec 0110, REQ-004): the other build's address
+ * of this environment. The only switch between the two; from an installed web app it opens the
+ * browser or the other installed app.
+ */
+function ExperienceLink() {
+  return (
+    <View style={{ alignItems: 'flex-start' }}>
+      <Button
+        label={OTHER_EXPERIENCE.label}
+        icon={OTHER_EXPERIENCE.icon}
+        variant="secondary"
+        size="sm"
+        onPress={() => openLink(OTHER_EXPERIENCE.url)}
+        testID="settings-other-experience"
+      />
+    </View>
   );
 }
 
@@ -339,13 +381,13 @@ const VIEW_HINTS: Record<AppView, string> = {
   ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
 };
 
-function AppearanceSection() {
+function AppearanceSection(props: { sport?: boolean }) {
   const settings = useSettings();
   return (
     <Section title="Darstellung" testID="settings-appearance">
       <Stack gap={14}>
-        {features.aiAgent ? <ViewChoice /> : null}
-        <ThemePicker />
+        {features.aiAgent && !props.sport ? <ViewChoice /> : null}
+        {props.sport ? <SportColorChoice /> : <ThemePicker />}
         <Stack gap={8}>
           <Text variant="smallStrong">Erscheinungsbild</Text>
           <ChoiceChips<AppearancePreference>

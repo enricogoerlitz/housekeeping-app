@@ -1322,6 +1322,28 @@ const items: NavItem[] = [
 ];
 
 describe('TabBar', () => {
+  it('spec 0111, AC-008: an action entry is a round button in the bar, never a selected tab', () => {
+    const onSelect = vi.fn();
+    render(
+      <TabBar
+        items={[
+          items[0]!,
+          { key: 'eintragen', label: 'Training eintragen', icon: 'plus', action: true },
+          items[1]!,
+        ]}
+        activeKey="eintragen"
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    const action = screen.getByRole('button', { name: 'Training eintragen' });
+    expect(action.getAttribute('aria-selected')).toBeNull();
+    expect(screen.queryByText('Training eintragen')).toBeNull();
+    fireEvent.click(action);
+    expect(onSelect).toHaveBeenCalledWith('eintragen');
+    expect(screen.getByTestId('tab-eintragen')).toBe(action);
+  });
+
   it('spec 0032, AC-001, AC-002: hidden while the keyboard is open, back once it closes', () => {
     render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
     expect(screen.getByRole('tablist')).toBeTruthy();
@@ -1535,6 +1557,42 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
       <Sidebar brand="WG" brandLabel="WG" items={items} activeKey="today" onSelect={vi.fn()} />,
     );
     expect(screen.getByRole('tab', { name: 'Heute' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  // Spec 0110, AC-002: Sport's sidebar names "Kuschel-Nest" and "Sport", a heading, no ▾.
+  it('0110 AC-002: a brand without a press is a heading with its caption and no button', () => {
+    render(
+      <Sidebar
+        brand="Kuschel-Nest"
+        brandCaption="Sport"
+        brandIcon="dumbbell"
+        brandLabel="Kuschel-Nest Sport"
+        items={items}
+        activeKey="today"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Kuschel-Nest')).toBeTruthy();
+    expect(screen.getByText('Sport')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kuschel-Nest Sport' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Kuschel-Nest Sport' })).toBeTruthy();
+  });
+
+  it('spec 0111: the action entry of the tab bar is not in the sidebar', () => {
+    render(
+      <Sidebar
+        brand="WG"
+        brandLabel="WG"
+        items={[
+          ...items,
+          { key: 'eintragen', label: 'Training eintragen', icon: 'plus', action: true },
+        ]}
+        activeKey="today"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.queryByText('Training eintragen')).toBeNull();
   });
 
   it('without groups and footer only the household and the areas', () => {

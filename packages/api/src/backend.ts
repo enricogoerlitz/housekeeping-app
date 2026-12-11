@@ -1,12 +1,13 @@
 // The sync engine (spec 0003) keeps a local cache of the user's households, pulls
-// deltas (docs/architecture/sync.md), shows `server rows ⊕ store queue ⊕ pending changesets`
+// deltas (docs/architecture/sync.md), shows `server rows ⊕ offline queue ⊕ pending changesets`
 // (ADR-0011) and sends writes through one FIFO outbox. Merge and sync rules are core functions;
 // this module builds the visible state and runs the engine, its parts live in engine-pull.ts,
-// engine-queue.ts (the outbox), engine-store-queue.ts and engine-persistence.ts.
+// engine-queue.ts (the outbox), engine-offline-queue.ts and engine-persistence.ts.
 import {
   applyQueue,
   householdClock,
   unsentChangeCount,
+  workoutSyncMarks,
   visibleTables,
   type Row,
   type SmallRow,
@@ -31,7 +32,7 @@ import {
 import { load, rememberActiveHousehold, rememberShoppingStore } from './engine-persistence';
 import { requestPull, updateChannels } from './engine-pull';
 import { drain, recordChange, undoable } from './engine-queue';
-import { enqueueStoreAction, pendingItemIds } from './engine-store-queue';
+import { discardRejectedWorkout, enqueueStoreAction, pendingItemIds } from './engine-offline-queue';
 import type { Storage } from './storage';
 import {
   attachBackend,
@@ -55,9 +56,9 @@ export {
 
 /**
  * Bump when the cached shape changes: the device then drops its cache and loads again (AC-018).
- * What is not cache survives the bump: the store queue and the choices made on this device.
+ * What is not cache survives the bump: the offline queue and the choices made on this device.
  */
-export const CACHE_VERSION = 29;
+export const CACHE_VERSION = 42;
 /** Retention of `deleted_records` on the server (pg_cron). */
 const RETENTION_DAYS = 30;
 /**
@@ -109,9 +110,9 @@ export interface Engine extends BackendHooks {
   whenIdle(): Promise<void>;
   getState(): AppState | undefined;
   getSyncState(): SyncState;
-  /** Sign-out or another user: empties cache, store queue and outbox on this device. */
+  /** Sign-out or another user: empties cache, offline queue and outbox on this device. */
   resetLocalData(): Promise<void>;
-  /** Store-queue entries the server has not confirmed yet, also the ones being sent. */
+  /** Offline-queue entries the server has not confirmed yet, also the ones being sent. */
   unsentStoreChanges(): number;
   /**
    * "Jetzt abgleichen" (spec 0027, REQ-010): sends what waits in the queues, then pulls. True
@@ -286,6 +287,7 @@ export function createEngine(options: EngineOptions): Engine {
           previous: previous?.households[householdId],
           pendingItemIds: pendingItemIds(ctx, confirmed, householdId),
           memberId: userId,
+          workoutSync: workoutSyncMarks(unsent(ctx), householdId),
         });
       }
     }
@@ -432,6 +434,7 @@ export function createEngine(options: EngineOptions): Engine {
     recordChange: (spec, before, after, result, onOutcome) =>
       recordChange(ctx, spec, before, after, result, onOutcome),
     enqueueStoreAction: (action) => enqueueStoreAction(ctx, action),
+    discardRejectedWorkout: (workoutId) => discardRejectedWorkout(ctx, workoutId),
     undoable: () => undoable(ctx),
     rememberActiveHousehold: (householdId) => rememberActiveHousehold(ctx, householdId),
     rememberShoppingStore: (householdId, storeId) =>
@@ -565,7 +568,7 @@ export async function stopBackend(): Promise<void> {
   setSmall(EMPTY_SMALL);
 }
 
-/** Sign-out or a change of user: clears cache, store queue and outbox, and stops the engine. */
+/** Sign-out or a change of user: clears cache, offline queue and outbox, and stops the engine. */
 export async function resetLocalData(): Promise<void> {
   const engine = current;
   if (!engine) return;
@@ -574,8 +577,9 @@ export async function resetLocalData(): Promise<void> {
 }
 
 /**
- * What sign-out would lose (spec 0018, REQ-005): the store actions and packing on this device the
- * server has not confirmed. Read only; 0 while nobody is signed in.
+ * What sign-out would lose (spec 0018, REQ-005): the store actions, packing and trainings on this
+ * device the server has not confirmed, refused trainings included (spec 0111, AC-027). Read only;
+ * 0 while nobody is signed in.
  */
 export function unsentStoreChangeCount(): number {
   return current?.unsentStoreChanges() ?? 0;
@@ -641,7 +645,7 @@ export const SYNC_FAILED_MESSAGE =
   'Abgleich hat nicht geklappt – bitte später noch einmal versuchen.';
 
 /**
- * "Jetzt abgleichen" (spec 0027, REQ-010): the store queue first (AC-040), then the newest state.
+ * "Jetzt abgleichen" (spec 0027, REQ-010): the offline queue first (AC-040), then the newest state.
  * Offline: OfflineError; a failed pull: SYNC_FAILED_MESSAGE, the old time stays (AC-041).
  */
 export async function syncNow(): Promise<void> {

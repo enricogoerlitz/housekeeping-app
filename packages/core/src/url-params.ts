@@ -45,6 +45,12 @@ const PositiveInt = z
   .string()
   .regex(/^[1-9]\d{0,2}$/)
   .transform(Number);
+/** Whole minutes of a training, 1 to 1440 (spec 0132). */
+const Minutes = z
+  .string()
+  .regex(/^[1-9]\d{0,3}$/)
+  .transform(Number)
+  .refine((minutes) => minutes <= 1440);
 const oneOf = <const T extends readonly [string, ...string[]]>(values: T) => z.enum(values);
 
 /** One parameter: a single value (the first of a repeated one counts) or a repeated list. */
@@ -78,6 +84,20 @@ export const ORIGINS = [
   'reisen',
   // Spec 0067: the agent, a tab in "KI zuerst".
   'agent',
+  // Spec 0110, REQ-002: Sport, `/sport` and every address below it.
+  'sport',
+  // Spec 0111, REQ-002: „Trainings“ in Sport, its own tab.
+  'trainings',
+  // Spec 0130, REQ-009: „Übungen“ and „Geräte“ in Sport, under „Verwalten“ (no tab).
+  'katalog',
+  // Spec 0133, REQ-005: „Körper“ in Sport, under „Auswertung“ (no tab).
+  'koerper',
+  // Spec 0137, REQ-011: „Fortschritt“ in Sport, a tab on phones, under „Auswertung“ on wider screens.
+  'fortschritt',
+  // Spec 0136, REQ-004: „Kalender“ in Sport, its own tab.
+  'sportkalender',
+  // Spec 0138, REQ-012: „Ziele“ in Sport, under „Auswertung“ (no tab).
+  'ziele',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -175,6 +195,10 @@ export const PAGE_PARAMS = {
     /** The chore window of a chore in the calendar (spec 0021, REQ-016). */
     aufgabe: one(Uuid),
     haushalt: Haushalt,
+    /** Spec 0136, REQ-004: Sport's calendar with every entry, not only sport („Nur Sport“ off). */
+    alle: one(Flag),
+    /** Spec 0136, AC-019: Sport's calendar opens „Training starten“ for the entry or Termin. */
+    starten: one(Flag),
   },
   rezepte: {
     // Spec 0070, REQ-001: "Erleben" with four views.
@@ -344,7 +368,8 @@ export const PAGE_PARAMS = {
     aus: one(oneOf(['aktivitaeten'])),
   },
   einstellungen: {
-    abschnitt: one(oneOf(['profil', 'darstellung', 'ki'])),
+    // Spec 0133: „Körper“ only in Sport's settings.
+    abschnitt: one(oneOf(['profil', 'darstellung', 'ki', 'koerper'])),
     fenster: one(oneOf(['profil'])),
   },
   mitglieder: {
@@ -361,6 +386,27 @@ export const PAGE_PARAMS = {
     filter: one(oneOf(['neu', 'angenommen', 'abgelehnt', 'erledigt'])),
     feedback: one(Uuid),
     von: Von,
+  },
+  // Spec 0132, Entscheidung 20: the Trainingsmodus (`/sport/training`, without `id` my running
+  // training); `fertig=1` opens „Fertig“, `dauer` its minutes from „Fertig um 18:52“ (REQ-011).
+  training: {
+    id: one(Uuid),
+    fertig: one(Flag),
+    dauer: one(Minutes),
+  },
+  /** Spec 0132, REQ-012: one training's page, `/sport/trainings/<id>`. */
+  trainingseinheit: {
+    id: one(Uuid),
+    /** Spec 0136, REQ-008: „Im Kalender eintragen?“ after „Fertig“. */
+    eintragen: one(Flag),
+  },
+  /** Spec 0142, Entscheidung 15: one Vorlage's page, `/sport/trainings/vorlagen/<id>`. */
+  trainingsvorlage: {
+    id: one(Uuid),
+  },
+  /** Spec 0136, REQ-009: an activity in Sport, `/sport/kalender/aktivitaet/<id>`. */
+  'sport-aktivitaet': {
+    id: one(Uuid),
   },
   /** The Web Share target keeps the names the manifest gives it. */
   teilen: {
@@ -725,6 +771,13 @@ export const SECTION_START: Record<Origin, string> = {
   verwalten: '/verwalten',
   reisen: '/reisen',
   agent: '/ki-agent',
+  sport: '/sport',
+  trainings: '/sport/trainings',
+  katalog: '/sport/uebungen',
+  koerper: '/sport/koerper',
+  fortschritt: '/sport/fortschritt',
+  sportkalender: '/sport/kalender',
+  ziele: '/sport/ziele',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -744,6 +797,15 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/einkaufen', 'liste'],
   ['/haushalt', 'haushalt'],
   ['/reisen', 'reisen'],
+  // Only below `/sport/` (its start page is exact above): `/sportverein` is no Sport page.
+  ['/sport/trainings/', 'trainings'],
+  ['/sport/uebungen/', 'katalog'],
+  ['/sport/geraete/', 'katalog'],
+  ['/sport/koerper/', 'koerper'],
+  ['/sport/fortschritt/', 'fortschritt'],
+  ['/sport/kalender/', 'sportkalender'],
+  ['/sport/ziele/', 'ziele'],
+  ['/sport/', 'sport'],
 ];
 
 /**
@@ -755,6 +817,8 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
 export function sectionOfPath(pathname: string): Origin {
   return (
     sectionOfStartPath(pathname) ??
+    // „Geräte“ shares the section „katalog“ without being its start page (spec 0130).
+    (pathname === '/sport/geraete' ? 'katalog' : undefined) ??
     OWN_SECTION.find(([prefix]) => pathname === prefix || pathname.startsWith(prefix))?.[1] ??
     'verwalten'
   );

@@ -4,7 +4,10 @@
 #
 #   gh workflow run redeploy-web.yml --ref main -f tag=v<Version>
 #
-# The package is web-<version>.zip of that GitHub release; it carries the Supabase address of its
+# The packages are web-<version>.zip and (since spec 0110) web-sport-<version>.zip of that GitHub
+# release; both are loaded and checked before anything is delivered, each goes to its own Static
+# Web App. A release from before Sport has no Sport package: then only Housekeeping is delivered
+# and Sport stays as it is (warning in the run). The packages carry the Supabase address of their
 # build, so after a move to a new Supabase project a forced release (release.yml, input
 # `erzwingen`) is needed instead (docs/architecture/betrieb.md).
 name: Web erneut ausliefern
@@ -91,15 +94,19 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      sport: ${{ steps.paket.outputs.sport }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
       SWA_NAME: ${{ vars.SWA_NAME }}
+      SPORT_SWA_NAME: ${{ vars.SPORT_SWA_NAME }}
       SWA_RESOURCE_GROUP: ${{ vars.SWA_RESOURCE_GROUP }}
     steps:
-      - name: Paket der Veröffentlichung laden
+      - id: paket
+        name: Pakete der Veröffentlichung laden
         run: |
           gh release download "$TAG" --pattern "web-$VERSION.zip" --dir "$RUNNER_TEMP"
           mkdir dist
@@ -107,6 +114,20 @@ jobs:
           if [ "$(jq -r .version dist/version.json)" != "$VERSION" ]; then
             echo "::error::web-$VERSION.zip enthält nicht die Version $VERSION"
             exit 1
+          fi
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -qx "web-sport-$VERSION.zip" <<< "$assets"; then
+            gh release download "$TAG" --pattern "web-sport-$VERSION.zip" --dir "$RUNNER_TEMP"
+            mkdir dist-sport
+            unzip -q "$RUNNER_TEMP/web-sport-$VERSION.zip" -d dist-sport
+            if [ "$(jq -r .version dist-sport/version.json)" != "$VERSION" ]; then
+              echo "::error::web-sport-$VERSION.zip enthält nicht die Version $VERSION"
+              exit 1
+            fi
+            echo "sport=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$TAG hat kein Sport-Paket (Veröffentlichung vor Spec 0110): nur Housekeeping wird ausgeliefert, Sport bleibt unverändert."
+            echo "sport=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -123,11 +144,33 @@ jobs:
           fi
           echo "::add-mask::$token"
           echo "token=$token" >> "$GITHUB_OUTPUT"
-      - uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+      - id: sport-token
+        name: Deployment-Token Sport holen
+        # Spec 0110: read before the first upload, so a missing Sport app delivers nothing.
+        if: steps.paket.outputs.sport == 'true'
+        run: |
+          token="$(az staticwebapp secrets list -n "$SPORT_SWA_NAME" -g "$SWA_RESOURCE_GROUP" --query properties.apiKey -o tsv)"
+          if [ -z "$token" ]; then
+            echo "::error::Deployment-Token der Static Web App Sport nicht lesbar (Variable SPORT_SWA_NAME)"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+      - name: Housekeeping ausliefern
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
         with:
           azure_static_web_apps_api_token: ${{ steps.token.outputs.token }}
           action: upload
           app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+      - name: Sport ausliefern
+        if: steps.paket.outputs.sport == 'true'
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.sport-token.outputs.token }}
+          action: upload
+          app_location: dist-sport
           skip_app_build: true
           skip_api_build: true
 
@@ -147,8 +190,12 @@ jobs:
       PRODUCTION_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
       PRODUCTION_WEB_ORIGIN: ${{ vars.PRODUCTION_WEB_ORIGIN }}
       PRODUCTION_WEB_ORIGIN_WILDCARD: ${{ vars.PRODUCTION_WEB_ORIGIN }}/**
-      # Spec 0027, AC-043: the azurestaticapps.net address that must redirect to the own domain.
+      PRODUCTION_SPORT_WEB_ORIGIN: ${{ vars.PRODUCTION_SPORT_WEB_ORIGIN }}
+      PRODUCTION_SPORT_WEB_ORIGIN_WILDCARD: ${{ vars.PRODUCTION_SPORT_WEB_ORIGIN }}/**
+      # Spec 0027, AC-043: the azurestaticapps.net addresses that must redirect to the own domain
+      # (Sport: spec 0110, AC-028); each check is skipped while its variable is unset.
       PRODUCTION_OLD_WEB_ORIGIN: ${{ vars.PRODUCTION_OLD_WEB_ORIGIN }}
+      PRODUCTION_SPORT_OLD_WEB_ORIGIN: ${{ vars.PRODUCTION_SPORT_OLD_WEB_ORIGIN }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       # For `supabase config diff` inside verify.mjs (read-only), which compares the hashed secret.
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -168,3 +215,7 @@ jobs:
         run: node scripts/ci/supabase-remote.mjs production
       - name: Produktion von außen prüfen
         run: node scripts/release/verify.mjs "$PRODUCTION_WEB_ORIGIN" "$PRODUCTION_SUPABASE_URL" --environment production --version "$VERSION" --commit "$COMMIT" ${PRODUCTION_OLD_WEB_ORIGIN:+--old-origin "$PRODUCTION_OLD_WEB_ORIGIN"}
+      - name: Sport von außen prüfen
+        # Spec 0110, AC-029, AC-038, AC-028; only when the Sport package was delivered.
+        if: needs.web-ausliefern.outputs.sport == 'true'
+        run: node scripts/release/verify.mjs "$PRODUCTION_SPORT_WEB_ORIGIN" "$PRODUCTION_SUPABASE_URL" --environment production --version "$VERSION" --commit "$COMMIT" ${PRODUCTION_SPORT_OLD_WEB_ORIGIN:+--old-origin "$PRODUCTION_SPORT_OLD_WEB_ORIGIN"}

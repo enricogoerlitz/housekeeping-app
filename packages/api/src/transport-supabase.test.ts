@@ -191,6 +191,104 @@ describe('supabase transport', () => {
     ]);
   });
 
+  it('spec 0111: save_workout and delete_workout with the snake case document; a strange answer is refused', async () => {
+    const { client, calls } = stubClient([
+      ok('saved'),
+      ok('stale'),
+      ok('vielleicht'),
+      ok('deleted'),
+    ]);
+    const transport = createSupabaseTransport(client);
+    const workout = {
+      id: 'w1',
+      householdId: 'h1',
+      memberId: 'm1',
+      sportKey: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 3480,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+    };
+    const document = {
+      id: 'w1',
+      household_id: 'h1',
+      member_id: 'm1',
+      sport_key: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      status: 'done',
+      started_at: null,
+      duration_s: 3480,
+      note: null,
+      capture: null,
+      exercises: [],
+      edited_at: '2026-12-09T18:30:00.000Z',
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
+      // Spec 0143: null keeps the stored group and origin.
+      group_id: null,
+      copied_from_id: null,
+    };
+    expect(await transport.saveWorkout('h1', workout, false)).toBe('saved');
+    expect(await transport.saveWorkout('h1', workout, true)).toBe('stale');
+    await expect(transport.saveWorkout('h1', workout, false)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(await transport.deleteWorkout('h1', 'w1', '2026-12-09T19:00:00.000Z')).toBe('deleted');
+    expect(calls).toEqual([
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: false } },
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: true } },
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: false } },
+      {
+        fn: 'delete_workout',
+        args: { p_household_id: 'h1', p_id: 'w1', p_edited_at: '2026-12-09T19:00:00.000Z' },
+      },
+    ]);
+  });
+
+  it('spec 0111: the refusals of save_workout are permanent', async () => {
+    const { client } = stubClient([
+      { data: null, error: { message: 'workout_member_left', code: 'P0001' }, status: 400 },
+      { data: null, error: { message: 'invalid_member', code: '23503' }, status: 409 },
+    ]);
+    const transport = createSupabaseTransport(client);
+    const workout = {
+      id: 'w1',
+      householdId: 'h1',
+      memberId: null,
+      sportKey: 'strength',
+      name: null,
+      date: '2026-12-09',
+      status: 'done' as const,
+      startedAt: null,
+      durationS: 60,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+    };
+    const first = await transport
+      .saveWorkout('h1', workout, false)
+      .catch((error: unknown) => error);
+    expect(first).toMatchObject({ kind: 'permanent', code: 'workout_member_left' });
+    const second = await transport
+      .saveWorkout('h1', workout, false)
+      .catch((error: unknown) => error);
+    expect(second).toMatchObject({ kind: 'permanent', code: 'invalid_member' });
+  });
+
   it('spec 0006: adjust_item_count and clear_shopping_list with their parameters and answers', async () => {
     const removed = {
       item_id: 'i1',

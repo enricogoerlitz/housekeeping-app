@@ -2,19 +2,26 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyQueue,
+  discardRejected,
+  dropRejectedOutside,
   enqueue,
+  markRejected,
   PACK_BATCH_LIMIT,
   packBatch,
   parseStoredQueue,
   queueEffect,
   remapQueue,
   requeue,
+  sendableEntries,
   signOutWarning,
   unsentChangeCount,
+  workoutSyncMarks,
   type QueuedContribution,
-  type StoreQueueEntry,
-} from './store-queue';
+  type OfflineQueueEntry,
+  type WorkoutEntry,
+} from './offline-queue';
 import type { Row, TableRows } from './sync-delta';
+import type { Workout } from './workouts';
 
 function shoppingItem(id: string, articleId: string, rest: Partial<Row> = {}): Row {
   return {
@@ -67,7 +74,7 @@ function contribution(id: string, name: string, rest: Partial<QueuedContribution
 function addEntry(
   clientItemId: string,
   contributions: QueuedContribution[],
-): Extract<StoreQueueEntry, { kind: 'add' }> {
+): Extract<OfflineQueueEntry, { kind: 'add' }> {
   return {
     kind: 'add',
     householdId: 'h1',
@@ -82,7 +89,7 @@ const check = (
   checked: boolean,
   seenCheckSeq = 0,
   onList = false,
-): StoreQueueEntry => ({ kind: 'check', itemId, checked, seenCheckSeq, onList });
+): OfflineQueueEntry => ({ kind: 'check', itemId, checked, seenCheckSeq, onList });
 
 describe('enqueue and queueEffect: checking', () => {
   it('AC-021: checking offline is queued and visible at once', () => {
@@ -146,10 +153,10 @@ describe('enqueue and queueEffect: checking', () => {
       i3: shoppingItem('i3', 'bread'),
       i4: shoppingItem('i4', 'eggs'),
     };
-    let queue: StoreQueueEntry[] = [];
+    let queue: OfflineQueueEntry[] = [];
     for (const id of ['i1', 'i3', 'i4']) queue = enqueue(queue, check(id, true), item(tables, id));
 
-    const reloaded = JSON.parse(JSON.stringify(queue)) as StoreQueueEntry[];
+    const reloaded = JSON.parse(JSON.stringify(queue)) as OfflineQueueEntry[];
     const visible = applyQueue(tables, reloaded, 'h1');
     expect(['i1', 'i3', 'i4'].map((id) => item(visible, id)?.checked)).toEqual([true, true, true]);
     expect(reloaded).toEqual(queue);
@@ -205,7 +212,7 @@ describe('checking on "Liste" (spec 0025, REQ-006)', () => {
 describe('enqueue and queueEffect: not available and area', () => {
   it('"nicht da" toggles coalesce like checks', () => {
     const tables = base();
-    const on: StoreQueueEntry = { kind: 'notAvailable', itemId: 'i1', value: true };
+    const on: OfflineQueueEntry = { kind: 'notAvailable', itemId: 'i1', value: true };
     let queue = enqueue([], on, item(tables, 'i1'));
     expect(item(applyQueue(tables, queue, 'h1'), 'i1')?.not_available).toBe(true);
     queue = enqueue(
@@ -321,7 +328,7 @@ describe('queueEffect: adding', () => {
 describe('remapQueue', () => {
   it('rewrites temporary item and article ids to the ones the server returned', () => {
     const untouched = check('i1', true);
-    const queue: StoreQueueEntry[] = [
+    const queue: OfflineQueueEntry[] = [
       check('t1', true),
       { kind: 'notAvailable', itemId: 't1', value: true },
       { kind: 'assignArea', articleId: 'art-t1', areaId: 'a1' },
@@ -340,7 +347,7 @@ describe('remapQueue', () => {
 
 describe('parseStoredQueue', () => {
   it('AC-024: keeps every valid entry of a stored queue, in order', () => {
-    const queue: StoreQueueEntry[] = [
+    const queue: OfflineQueueEntry[] = [
       check('i1', true, 2),
       { kind: 'notAvailable', itemId: 'i1', value: true },
       addEntry('t1', [contribution('k1', 'Milch', { count: 2, unit: 'l', note: 'bio' })]),
@@ -416,7 +423,7 @@ const pack = (
   packed: boolean,
   seenPackSeq = 0,
   householdId = 'h1',
-): Extract<StoreQueueEntry, { kind: 'pack' }> => ({
+): Extract<OfflineQueueEntry, { kind: 'pack' }> => ({
   kind: 'pack',
   householdId,
   itemId,
@@ -437,7 +444,7 @@ describe('enqueue and queueEffect: packing (ADR-0013)', () => {
 
   it('AC-022: five Packstücke packed offline are five entries, visible and kept over a reload', () => {
     const tables = packingTables();
-    let queue: StoreQueueEntry[] = [];
+    let queue: OfflineQueueEntry[] = [];
     const ids = ['p1', 'p2', 'p3', 'p4', 'p5'];
     for (const id of ids) queue = enqueue(queue, pack(id, true), tables.packing_items?.[id]);
     expect(queue).toHaveLength(5);
@@ -544,7 +551,7 @@ describe('requeue (security check 0012: transient failure while sending)', () =>
 
 describe('parseStoredQueue: packing', () => {
   it('a stored queue from before packing reads unchanged', () => {
-    const old: StoreQueueEntry[] = [
+    const old: OfflineQueueEntry[] = [
       check('i1', true, 2),
       { kind: 'notAvailable', itemId: 'i1', value: true },
     ];
@@ -567,8 +574,8 @@ describe('parseStoredQueue: packing', () => {
 });
 
 describe('unsentChangeCount and signOutWarning: sign-out with unsent changes (spec 0018, REQ-005)', () => {
-  it('AC-013: counts every waiting entry of the store queue, store actions and packing', () => {
-    const queue: StoreQueueEntry[] = [
+  it('AC-013: counts every waiting entry of the offline queue, store actions and packing', () => {
+    const queue: OfflineQueueEntry[] = [
       check('i1', true),
       { kind: 'notAvailable', itemId: 'i2', value: true },
       addEntry('t1', [contribution('c1', 'Salz')]),
@@ -598,18 +605,22 @@ describe('unsentChangeCount and signOutWarning: sign-out with unsent changes (sp
   });
 });
 
-// Spec 0108: the Einkaufsgang of the household in the store queue (ADR-0008, Nachtrag 2026-12-10):
+// Spec 0108: the Einkaufsgang of the household in the offline queue (ADR-0008, Nachtrag 2026-12-10):
 // start it (client id, the server joins a running one), "ein andermal" and back, end it with
 // "Fertig". All offline, all merged like the other store actions.
-describe('Einkaufsgang in the store queue (spec 0108)', () => {
-  const startRun = (runId: string, householdId = 'h1'): StoreQueueEntry => ({
+describe('Einkaufsgang in the offline queue (spec 0108)', () => {
+  const startRun = (runId: string, householdId = 'h1'): OfflineQueueEntry => ({
     kind: 'startRun',
     householdId,
     runId,
     startedAt: '2026-12-10T09:00:00.000Z',
   });
-  const endRun = (runId: string): StoreQueueEntry => ({ kind: 'endRun', householdId: 'h1', runId });
-  const later = (itemId: string, value: boolean, runId = 'run-a'): StoreQueueEntry => ({
+  const endRun = (runId: string): OfflineQueueEntry => ({
+    kind: 'endRun',
+    householdId: 'h1',
+    runId,
+  });
+  const later = (itemId: string, value: boolean, runId = 'run-a'): OfflineQueueEntry => ({
     kind: 'later',
     itemId,
     runId,
@@ -684,7 +695,7 @@ describe('Einkaufsgang in the store queue (spec 0108)', () => {
   });
 
   it('AC-013: "Milch" and "Butter" both wait; the same item for two gangs never merges', () => {
-    const queue = [later('i1', true), later('i2', true)].reduce<StoreQueueEntry[]>(
+    const queue = [later('i1', true), later('i2', true)].reduce<OfflineQueueEntry[]>(
       (acc, entry) => enqueue(acc, entry, undefined),
       [],
     );
@@ -696,7 +707,7 @@ describe('Einkaufsgang in the store queue (spec 0108)', () => {
   });
 
   it('starting and ending are never merged away', () => {
-    const queue = [startRun('run-a'), endRun('run-a')].reduce<StoreQueueEntry[]>(
+    const queue = [startRun('run-a'), endRun('run-a')].reduce<OfflineQueueEntry[]>(
       (acc, entry) => enqueue(acc, entry, undefined),
       [],
     );
@@ -725,5 +736,266 @@ describe('Einkaufsgang in the store queue (spec 0108)', () => {
     expect(
       parseStoredQueue([{ kind: 'later', itemId: 'i1', later: true }, { kind: 'endRun' }]),
     ).toEqual({ entries: [], dropped: 2 });
+  });
+});
+
+// Spec 0111 (ADR-0024, 2 and 5): trainings in the offline queue, one document per entry.
+describe('trainings in the offline queue (spec 0111)', () => {
+  const H1 = '00000000-0000-4000-8000-000000000001';
+  const H2 = '00000000-0000-4000-8000-000000000002';
+  const W1 = '00000000-0000-4000-8000-000000000011';
+  const W2 = '00000000-0000-4000-8000-000000000012';
+  const W3 = '00000000-0000-4000-8000-000000000013';
+  const ENRICO = '00000000-0000-4000-8000-000000000021';
+
+  const doc = (id: string, change: Partial<Workout> = {}): Workout => ({
+    id,
+    householdId: H1,
+    memberId: ENRICO,
+    sportKey: 'strength',
+    name: 'Oberkörper',
+    date: '2026-12-09',
+    status: 'done',
+    startedAt: null,
+    durationS: 3480,
+    note: null,
+    capture: null,
+    exercises: [],
+    editedAt: '2026-12-09T18:30:00.000Z',
+    planEntryId: null,
+    seriesId: null,
+    occurrenceDate: null,
+    ...change,
+  });
+  const save = (id: string, change: Partial<Workout> = {}, restore?: boolean): WorkoutEntry => ({
+    kind: 'saveWorkout',
+    householdId: change.householdId ?? H1,
+    workout: doc(id, change),
+    ...(restore === undefined ? {} : { restore }),
+  });
+  const remove = (id: string, editedAt = '2026-12-09T19:00:00.000Z'): WorkoutEntry => ({
+    kind: 'deleteWorkout',
+    householdId: H1,
+    id,
+    editedAt,
+  });
+  const rejected = (entry: WorkoutEntry): WorkoutEntry => ({ ...entry, rejected: true });
+  const row = (id: string, change: Partial<Row> = {}): Row => ({
+    id,
+    household_id: H1,
+    member_id: ENRICO,
+    sport_key: 'strength',
+    name: 'Oberkörper',
+    date: '2026-12-09',
+    status: 'done',
+    started_at: null,
+    duration_s: 3480,
+    note: null,
+    capture: null,
+    exercises: [],
+    edited_at: '2026-12-09T18:00:00.000Z',
+    created_at: '2026-12-09T18:00:01.000Z',
+    ...change,
+  });
+  const server = (): TableRows => ({ workouts: { [W1]: row(W1) } });
+  const queueOf = (entries: OfflineQueueEntry[], baseRow?: Row) =>
+    entries.reduce<OfflineQueueEntry[]>((acc, entry) => enqueue(acc, entry, baseRow), []);
+
+  it('AC-025: both entry kinds are read back from the stored queue', () => {
+    const stored = [save(W1), save(W2, {}, true), remove(W1), rejected(save(W3))];
+    expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
+  });
+
+  it('spec 0136, AC-002: a training saved at a Termin shows at once with its link', () => {
+    const at = save(W1, { seriesId: W3, occurrenceDate: '2026-12-08' });
+    expect(queueEffect(at, server(), H1).workouts?.[W1]).toMatchObject({
+      plan_entry_id: null,
+      series_id: W3,
+      occurrence_date: '2026-12-08',
+    });
+  });
+
+  it('spec 0143, AC-002: a group shows at once; a state without one keeps the cached group', () => {
+    const grouped = save(W1, { groupId: W2, copiedFromId: W3 });
+    expect(queueEffect(grouped, server(), H1).workouts?.[W1]).toMatchObject({
+      group_id: W2,
+      copied_from_id: W3,
+    });
+    const cached: TableRows = { workouts: { [W1]: row(W1, { group_id: W2, copied_from_id: W3 }) } };
+    expect(queueEffect(save(W1, { groupId: null }), cached, H1).workouts?.[W1]).toMatchObject({
+      group_id: W2,
+      copied_from_id: W3,
+    });
+  });
+
+  it('AC-034: a stored entry with an invalid document or a mismatched household is dropped', () => {
+    expect(
+      parseStoredQueue([
+        { ...save(W1), workout: { ...doc(W1), durationS: 0 } },
+        { ...save(W1), householdId: H2 },
+        { kind: 'deleteWorkout', householdId: H1, id: W1 },
+        { ...remove(W1), rejected: false },
+      ]),
+    ).toEqual({ entries: [], dropped: 4 });
+  });
+
+  it('saving after saving the same training keeps only the newest state, in place', () => {
+    const newer = save(W1, { durationS: 3720, editedAt: '2026-12-09T18:40:00.000Z' });
+    expect(queueOf([save(W1), check('i1', true), newer])).toEqual([newer, check('i1', true)]);
+    expect(queueOf([save(W1), save(W2)])).toEqual([save(W1), save(W2)]);
+  });
+
+  it('AC-023: deleting a training saved offline and never sent removes both entries', () => {
+    expect(queueOf([save(W1), remove(W1)])).toEqual([]);
+    // Also when the save was refused: it never reached the server.
+    expect(enqueue([rejected(save(W1))], remove(W1), undefined)).toEqual([]);
+  });
+
+  it('spec 0139, AC-021: a saved Strecke shows at once; without the key the cached one stays', () => {
+    const cached: TableRows = { workouts: { [W1]: row(W1, { track: { distanceM: 8200 } }) } };
+    const withTrack = applyQueue(cached, [save(W1, { track: { distanceM: 5200 } })], H1);
+    expect(withTrack.workouts?.[W1]?.track).toEqual({ distanceM: 5200 });
+    const cleared = applyQueue(cached, [save(W1, { track: null })], H1);
+    expect(cleared.workouts?.[W1]?.track).toBeNull();
+    const older = applyQueue(cached, [save(W1, { note: 'ältere App' })], H1);
+    expect(older.workouts?.[W1]?.track).toEqual({ distanceM: 8200 });
+  });
+
+  it('spec 0144, AC-024: saved Routen show at once; without the key the cached ones stay', () => {
+    const stored = [{ id: W2, grade: '6A', attempts: 1, result: 'flash' }];
+    const cached: TableRows = { workouts: { [W1]: row(W1, { routes: stored }) } };
+    const added = [...stored, { id: W3, grade: '6B', attempts: 2, result: 'top' }];
+    const withRoutes = applyQueue(cached, [save(W1, { routes: added })], H1);
+    expect(withRoutes.workouts?.[W1]?.routes).toEqual(added);
+    const older = applyQueue(cached, [save(W1, { note: 'ältere App' })], H1);
+    expect(older.workouts?.[W1]?.routes).toEqual(stored);
+  });
+
+  it('AC-020: deleting a training the server knows leaves only the deletion', () => {
+    expect(queueOf([save(W1), remove(W1)], row(W1))).toEqual([remove(W1)]);
+    expect(enqueue([], remove(W1), row(W1))).toEqual([remove(W1)]);
+    expect(enqueue([rejected(save(W1))], remove(W1), row(W1))).toEqual([remove(W1)]);
+  });
+
+  it('AC-021: "Rückgängig" after an unsent deletion leaves only the state before, as a plain save', () => {
+    // Security check 0111: this device deleted nothing on the server, so a tombstone there is
+    // another member's deletion, and "delete wins" against it (ADR-0024, 3).
+    const restored = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' }, true);
+    const plain = save(W1, { editedAt: '2026-12-09T19:01:00.000Z' });
+    expect(queueOf([remove(W1), restored], row(W1))).toEqual([plain]);
+    expect(queueOf([remove(W1), restored], row(W1))[0]).not.toHaveProperty('restore', true);
+  });
+
+  it('AC-021: a change after an unsent "Rückgängig" still restores (the tombstone may exist)', () => {
+    const restored = save(W1, {}, true);
+    const changed = save(W1, { durationS: 3720 });
+    expect(enqueue([restored], changed, undefined)).toEqual([{ ...changed, restore: true }]);
+  });
+
+  it('AC-026: a new change replaces a refused entry and is sent again (not marked refused)', () => {
+    const changed = save(W1, { durationS: 3720 });
+    expect(enqueue([check('i1', true), rejected(save(W1))], changed, row(W1))).toEqual([
+      check('i1', true),
+      changed,
+    ]);
+  });
+
+  it('AC-026: a refused entry stays marked on the device and is never sent', () => {
+    const queue = markRejected([check('i1', true)], save(W1));
+    expect(queue).toEqual([check('i1', true), rejected(save(W1))]);
+    expect(sendableEntries(queue)).toEqual([check('i1', true)]);
+    // A newer change of the training was queued meanwhile: it is sent, the refused one is gone.
+    const newer = save(W1, { durationS: 3720 });
+    expect(markRejected([newer], save(W1))).toEqual([newer]);
+  });
+
+  it('AC-026: "Verwerfen" drops only the refused entry of that training', () => {
+    const queue = [rejected(save(W1)), save(W2), check('i1', true)];
+    expect(discardRejected(queue, W1)).toEqual([save(W2), check('i1', true)]);
+    expect(discardRejected(queue, W2)).toEqual(queue);
+  });
+
+  it('refused entries of a household the user lost go with it; pending ones stay', () => {
+    const foreign = rejected(save(W2, { householdId: H2 }));
+    const pending = save(W3, { householdId: H2 });
+    const queue = [rejected(save(W1)), foreign, pending];
+    expect(dropRejectedOutside(queue, [H1])).toEqual([rejected(save(W1)), pending]);
+  });
+
+  it('a retry after a lost answer keeps the deletion: the save may have arrived', () => {
+    expect(requeue([save(W1)], [remove(W1)])).toEqual([remove(W1)]);
+    const newer = save(W1, { durationS: 3720 });
+    expect(requeue([save(W1)], [newer])).toEqual([newer]);
+    expect(requeue([remove(W1)], [save(W1, {}, true)])).toEqual([save(W1, {}, true)]);
+  });
+
+  it('AC-002, AC-017: the overlay shows a saved training at once, in its row shape', () => {
+    const changed = save(W1, { durationS: 3720, note: 'Schulter ok' });
+    const tables = applyQueue(server(), [changed, save(W2)], H1);
+    expect(tables.workouts?.[W1]).toEqual({
+      ...row(W1),
+      duration_s: 3720,
+      note: 'Schulter ok',
+      edited_at: '2026-12-09T18:30:00.000Z',
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
+    });
+    expect(tables.workouts?.[W2]).toEqual({
+      id: W2,
+      household_id: H1,
+      member_id: ENRICO,
+      sport_key: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      duration_s: 3480,
+      note: null,
+      exercises: [],
+      edited_at: '2026-12-09T18:30:00.000Z',
+      status: 'done',
+      started_at: null,
+      capture: null,
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
+    });
+    // AC-026: a refused save stays visible.
+    expect(applyQueue({}, [rejected(save(W2))], H1).workouts?.[W2]).toBeDefined();
+  });
+
+  it('AC-020, AC-039: the overlay removes a deleted training; a refused deletion leaves it', () => {
+    expect(applyQueue(server(), [remove(W1)], H1).workouts?.[W1]).toBeUndefined();
+    expect(applyQueue(server(), [rejected(remove(W1))], H1).workouts?.[W1]).toEqual(row(W1));
+    expect(applyQueue(server(), [remove(W2)], H1)).toEqual(server());
+  });
+
+  it('AC-030: entries of another household change nothing', () => {
+    const foreign = save(W2, { householdId: H2 });
+    expect(applyQueue(server(), [foreign, { ...remove(W1), householdId: H2 }], H1)).toEqual(
+      server(),
+    );
+  });
+
+  it('AC-002, AC-026: per training "Wird gesendet" or "Nicht gespeichert", per household', () => {
+    const foreign = save(W3, { householdId: H2 });
+    expect(
+      workoutSyncMarks([save(W1), rejected(save(W2)), foreign, check('i1', true)], H1),
+    ).toEqual({ [W1]: 'pending', [W2]: 'rejected' });
+    expect(workoutSyncMarks([], H1)).toEqual({});
+  });
+
+  it('AC-027: pending and refused trainings count as unsent changes', () => {
+    expect(unsentChangeCount([rejected(save(W1))])).toBe(1);
+    expect(signOutWarning(unsentChangeCount([rejected(save(W1))]))).toBe(
+      '1 Änderung ist noch nicht gesendet. Beim Abmelden geht sie verloren.',
+    );
+    expect(unsentChangeCount([save(W1), remove(W2), check('i1', true)])).toBe(3);
+  });
+
+  it('remapping store ids leaves training entries as they are', () => {
+    expect(remapQueue([save(W1), remove(W2)], { [W1]: 'x', [W2]: 'y' })).toEqual([
+      save(W1),
+      remove(W2),
+    ]);
   });
 });

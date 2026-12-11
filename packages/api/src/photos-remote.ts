@@ -413,7 +413,8 @@ function stillNamed(path: string): boolean {
       (recipe) => recipe.photoPath === path || recipe.videos.some((video) => video.poster === path),
     ) ||
     data.activities.some((activity) => activity.photoPath === path) ||
-    data.restaurants.some((restaurant) => restaurant.photoPath === path)
+    data.restaurants.some((restaurant) => restaurant.photoPath === path) ||
+    data.equipment.some((device) => device.imagePath === path || device.sourcePhotoPath === path)
   );
 }
 
@@ -664,6 +665,8 @@ export function usePhoto(path: string | undefined, size: PhotoSize = 'full'): Ph
 // ---------------------------------------------------------------------------------------------
 
 type PhotoTable = 'activities' | 'recipes' | 'restaurants';
+/** The folders of household-media; a device's pictures go through equipment-photos (spec 0134). */
+type MediaFolder = PhotoTable | 'equipment' | 'workouts';
 
 const NOT_FOUND: Record<PhotoTable, string> = {
   activities: 'Aktivität nicht gefunden',
@@ -719,13 +722,14 @@ export async function removeQuietly(path: string): Promise<void> {
  * Uploads a prepared JPEG under a new name in the row's folder and keeps it on the device; returns
  * its path. Its preview follows; a preview that fails is made later by the device that shows it
  * (spec 0071, decision 4). German messages from toPhotoError. Also the poster of a recipe video
- * (spec 0046).
+ * (spec 0046). `preview: false` for a picture that is small itself (spec 0135, Mitschrift).
  */
 export async function uploadPhoto(
   householdId: Id,
-  table: PhotoTable,
+  table: MediaFolder,
   id: Id,
   photo: Blob,
+  options: { preview: boolean } = { preview: true },
 ): Promise<string> {
   const path = `${householdId}/${table}/${id}/${crypto.randomUUID()}.jpg`;
   try {
@@ -735,6 +739,7 @@ export async function uploadPhoto(
   }
   const session = deviceSession();
   if (session) await rememberMedia(path, photo, session);
+  if (!options.preview) return path;
   const small = await makeThumb(photo);
   if (small) {
     try {

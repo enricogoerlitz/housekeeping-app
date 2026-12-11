@@ -56,6 +56,7 @@ import {
 } from '@/features/shell/own-photo';
 
 import { ActivityIconField, ActivityKindField } from './activity-kind-field';
+import { ActivitySportField } from './activity-sport-field';
 import { ACTIVITY_ICON } from './activity-photo';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { usePlaceWebFill, type WebPlace } from '@/features/web-search/place-web-fill';
@@ -94,6 +95,8 @@ export function useActivityForm(activity?: Activity, initialName = '') {
   const [websiteError, setWebsiteError] = useState<string | undefined>();
   // Spec 0041: "Art", "Symbol" and "Merken" (on for a new activity, REQ-004).
   const [kindId, setKindId] = useState<Id | undefined>(activity?.kindId);
+  // Spec 0130, REQ-006: with at least one Sportart the activity counts as sport.
+  const [sportKeys, setSportKeys] = useState<string[]>(activity?.sportKeys ?? []);
   const [icon, setIcon] = useState<ActivityIcon | undefined>(activity?.icon);
   const [remembered, setRemembered] = useState(activity?.remembered ?? true);
   const photoChoice = usePhotoChoice(activity?.photoPath);
@@ -199,6 +202,7 @@ export function useActivityForm(activity?: Activity, initialName = '') {
         description: description.trim() || undefined,
         websiteUrl: checkedWebsite.url,
         kindId,
+        sportKeys,
         icon,
         remembered,
         ...place,
@@ -248,6 +252,7 @@ export function useActivityForm(activity?: Activity, initialName = '') {
     address,
     website,
     kindId,
+    sportKeys,
     icon,
     remembered,
   ]);
@@ -279,6 +284,8 @@ export function useActivityForm(activity?: Activity, initialName = '') {
     websiteError,
     kindId,
     setKindId,
+    sportKeys,
+    setSportKeys,
     icon,
     setIcon,
     remembered,
@@ -365,6 +372,7 @@ export function ActivityFormFields(props: {
         ) : null}
       </Stack>
       <ActivityKindField kindId={form.kindId} onChange={form.setKindId} />
+      <ActivitySportField sportKeys={form.sportKeys} onChange={form.setSportKeys} />
       <ActivityIconField
         icon={form.icon}
         fallback={kindIcon}
@@ -525,6 +533,7 @@ export function ActivityFormSheet(props: {
           mapsUrl: values.draft.mapsUrl,
           websiteUrl: values.draft.websiteUrl,
           kindId: values.draft.kindId,
+          sportKeys: values.draft.sportKeys,
           icon: values.draft.icon,
           remembered: values.draft.remembered,
         });

@@ -116,8 +116,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0107](0107-runde-1012-listen/spec.md)                      | Runde 10.12.: Einkaufen, Tastatur, Neuer Chat, Zutat, Seitenspalte     | freigegeben |
 | [0108](0108-einkaufsgang-gemeinsam/spec.md)                 | Einkaufsgang gemeinsam und gespeichert                                 | umgesetzt   |
 | [0109](0109-kommentare-ehemaliger/spec.md)                  | Kommentare ehemaliger Mitglieder löschbar                              | umgesetzt   |
-| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | entwurf     |
-| [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | entwurf     |
+| [0110](0110-sport-geruest/spec.md)                          | Sport: Gerüst, Volt, eigener Web-Build                                 | umgesetzt   |
+| [0111](0111-sport-trainingslog/spec.md)                     | Sport: Trainings eintragen, auch ohne Netz                             | umgesetzt   |
 | [0112](0112-agent-evals/spec.md)                            | Testfälle für den AI Agent                                             | umgesetzt   |
 | [0113](0113-agent-anweisung-v2/spec.md)                     | AI Agent: Anweisungen v2 und klare Rückmeldungen                       | umgesetzt   |
 | [0114](0114-runde-5-navigation/spec.md)                     | Runde 5: Navigation – Seiten, Fenster und Zurück                       | umgesetzt   |
@@ -136,6 +136,22 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0127](0127-ki-weitere-formulare/spec.md)                   | AI Agent: Reise, Aufgabe, Dauerposten und Artikel als Entwurf          | umgesetzt   |
 | [0128](0128-ki-aendern/spec.md)                             | AI Agent: „Ändern“ vorhandener Einträge im echten Dialog               | umgesetzt   |
 | [0129](0129-uebersicht-tab/spec.md)                         | „Übersicht“ in der Tab-Leiste führt zu heute                           | umgesetzt   |
+| [0130](0130-sport-katalog/spec.md)                          | Sport: Katalog mit Sportarten, Übungen, Geräten und Personenfarbe      | umgesetzt   |
+| [0131](0131-sport-timer/spec.md)                            | Sport: Pausen-Timer und Zirkel-Timer                                   | umgesetzt   |
+| [0132](0132-sport-trainingsmodus/spec.md)                   | Sport: Trainingsmodus                                                  | umgesetzt   |
+| [0133](0133-sport-koerperdaten/spec.md)                     | Sport: Körperdaten und Gewicht                                         | umgesetzt   |
+| [0134](0134-sport-geraet-foto/spec.md)                      | Sport: Gerät per Foto, KI-Gerätebild und Geräte-Galerie                | umgesetzt   |
+| [0135](0135-sport-mitschrift/spec.md)                       | Sport: Mitschrift mit Erkennung und KI                                 | umgesetzt   |
+| [0136](0136-sport-kalender/spec.md)                         | Sport: Kalender und Aktivitäten                                        | umgesetzt   |
+| [0137](0137-sport-heute-fortschritt/spec.md)                | Sport: Heute mit Duell und Fortschritt                                 | umgesetzt   |
+| [0138](0138-sport-ziele/spec.md)                            | Sport: Ziele                                                           | umgesetzt   |
+| [0139](0139-sport-strecke/spec.md)                          | Sport: Strecke und Laufen                                              | umgesetzt   |
+| [0140](0140-sport-soll-ist/spec.md)                         | Sport: Planen mit Soll und Ist, Fortschreibung und Einplanen           | umgesetzt   |
+| [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
+| [0142](0142-sport-vorlagen/spec.md)                         | Sport: Vorlagen und „Wie letztes Mal“                                  | umgesetzt   |
+| [0143](0143-sport-gemeinsam/spec.md)                        | Sport: Für mich kopieren, auch für Nadja, gemeinsam trainieren         | umgesetzt   |
+| [0144](0144-sport-bouldern-matte/spec.md)                   | Sport: Bouldern, Klettern und Matte                                    | umgesetzt   |
+| [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 | [0146](0146-prompts-anpinnen-bewertung/spec.md)             | Bewertungen ohne „ד, Prompts anpinnen                                  | umgesetzt   |
 | [0147](0147-herkunft-in-der-liste/spec.md)                  | Herkunft unter dem Posten auch in der Liste                            | umgesetzt   |
 

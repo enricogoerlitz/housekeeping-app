@@ -125,10 +125,18 @@ describe.skipIf(!enabled)('AC-033 (spec 0003): local seed in the database', () =
         'Abend',
       ]);
 
-      expect(withoutTimestamps(demo)).toEqual(
+      // Spec 0130: the Startkatalog comes from the trigger on households, not from the demo data.
+      const withoutCatalog = (data: HouseholdData): HouseholdData => {
+        expect([data.sportTypes.length, data.exercises.length, data.equipment.length]).toEqual([
+          18, 133, 72,
+        ]);
+        return { ...data, sportTypes: [], exercises: [], equipment: [] };
+      };
+
+      expect(withoutTimestamps(withoutCatalog(demo))).toEqual(
         withoutTimestamps(asMapped(state.households[DEMO_HOUSEHOLD_ID])),
       );
-      expect(withoutTimestamps(household(testId, TEST_HOUSEHOLD_ID))).toEqual(
+      expect(withoutTimestamps(withoutCatalog(household(testId, TEST_HOUSEHOLD_ID)))).toEqual(
         withoutTimestamps(asMapped(state.households[TEST_HOUSEHOLD_ID])),
       );
 

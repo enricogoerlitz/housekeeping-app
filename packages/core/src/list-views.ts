@@ -5,8 +5,11 @@
  */
 export type ListView = 'tiles' | 'list';
 
-/** `agent`: the result cards of its chat (spec 0069, REQ-024). */
-export type ListViewArea = 'recipes' | 'restaurants' | 'activities' | 'agent';
+/**
+ * `agent`: the result cards of its chat (spec 0069, REQ-024); `equipment`: Sport's Geräte-Galerie
+ * (spec 0145, REQ-001).
+ */
+export type ListViewArea = 'recipes' | 'restaurants' | 'activities' | 'agent' | 'equipment';
 
 /** The stored choice per area; an area without one shows its default. */
 export type ListViews = Partial<Record<ListViewArea, ListView>>;
@@ -17,6 +20,7 @@ const DEFAULT_LIST_VIEWS: Record<ListViewArea, ListView> = {
   restaurants: 'list',
   activities: 'list',
   agent: 'tiles',
+  equipment: 'tiles',
 };
 
 const AREAS = Object.keys(DEFAULT_LIST_VIEWS) as ListViewArea[];

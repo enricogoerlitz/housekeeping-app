@@ -198,7 +198,7 @@ test('AC-004, AC-005: ⊘ "nicht da" shows „Rückgängig“, which puts the ro
   await expect.poll(() => serverNotAvailable(joghurt), SYNC).toBe(false);
 });
 
-test('AC-006: offline ⊘ and „Rückgängig“ go through the store queue; online the item is there', async ({
+test('AC-006: offline ⊘ and „Rückgängig“ go through the offline queue; online the item is there', async ({
   page,
   context,
 }) => {

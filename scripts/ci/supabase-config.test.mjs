@@ -62,12 +62,16 @@ const input = (environment, overrides = {}) => {
     environment === 'production'
       ? 'https://brave.example.azurestaticapps.net'
       : 'https://island.example.azurestaticapps.net';
+  const sportWebOrigin =
+    environment === 'production' ? 'https://sport.example.test' : 'https://test.sport.example.test';
   return {
     environment,
     ref: REF,
     supabaseUrl: `https://${REF}.supabase.co`,
     webOrigin,
     webOriginWildcard: `${webOrigin}/**`,
+    sportWebOrigin,
+    sportWebOriginWildcard: `${sportWebOrigin}/**`,
     ...overrides,
   };
 };
@@ -79,6 +83,19 @@ describe('AC-040: committed cloud sections', () => {
     assert.match(parsed.auth.site_url, /localhost/);
   });
 
+  test('spec 0110, AC-037: locally the sport build on port 8082 may be a redirect target, site URL stays Housekeeping', () => {
+    assert.equal(parsed.auth.site_url, '"http://localhost:8081"');
+    const local = parsed.auth.additional_redirect_urls;
+    assert.ok(local.includes('"http://localhost:8082"'), local);
+    assert.ok(local.includes('"http://localhost:8082/**"'), local);
+  });
+
+  test('spec 0110, AC-031: the e2e server of the sport build (port 8791) may be a redirect target', () => {
+    const local = parsed.auth.additional_redirect_urls;
+    assert.ok(local.includes('"http://127.0.0.1:8791"'), local);
+    assert.ok(local.includes('"http://127.0.0.1:8791/**"'), local);
+  });
+
   for (const [environment, prefix] of Object.entries(ENVIRONMENTS)) {
     const section = (name) => parsed[`remotes.${environment}${name ? `.${name}` : ''}`];
 
@@ -87,11 +104,13 @@ describe('AC-040: committed cloud sections', () => {
       assert.match(PLACEHOLDER_REFS[environment], /^[a-z]{20}$/);
     });
 
-    test(`[remotes.${environment}]: site URL and redirects only from env(), exactly the web address`, () => {
+    test(`[remotes.${environment}]: site URL and redirects only from env(), exactly the two web addresses (spec 0110, AC-034)`, () => {
+      // Decision 7 of spec 0110: the site URL stays Housekeeping; the sport address joins the
+      // redirects, nothing else.
       assert.equal(section('auth').site_url, `"env(${prefix}_WEB_ORIGIN)"`);
       assert.equal(
         section('auth').additional_redirect_urls,
-        `["env(${prefix}_WEB_ORIGIN)", "env(${prefix}_WEB_ORIGIN_WILDCARD)"]`,
+        `["env(${prefix}_WEB_ORIGIN)", "env(${prefix}_WEB_ORIGIN_WILDCARD)", "env(${prefix}_SPORT_WEB_ORIGIN)", "env(${prefix}_SPORT_WEB_ORIGIN_WILDCARD)"]`,
       );
     });
 
@@ -216,6 +235,39 @@ describe('preparing the copy in the runner', () => {
     );
   });
 
+  test('spec 0110, AC-034: the sport address follows the same rules (https://<host>, no path, no wildcard, no localhost)', () => {
+    for (const sportWebOrigin of [
+      'http://test.sport.example.test',
+      'https://test.sport.example.test/',
+      'https://test.sport.example.test/sport',
+      'https://*.example.test',
+      'https://localhost:8082',
+      'https://fremd.example/sport',
+      '',
+    ]) {
+      assert.throws(
+        () =>
+          prepareRemoteConfig(
+            config,
+            input('preview', { sportWebOrigin, sportWebOriginWildcard: `${sportWebOrigin}/**` }),
+          ),
+        /PREVIEW_SPORT_WEB_ORIGIN/,
+        sportWebOrigin,
+      );
+    }
+  });
+
+  test('spec 0110, AC-034: the sport wildcard redirect must be exactly <sport origin>/**', () => {
+    assert.throws(
+      () =>
+        prepareRemoteConfig(
+          config,
+          input('production', { sportWebOriginWildcard: 'https://fremd.example/**' }),
+        ),
+      /PRODUCTION_SPORT_WEB_ORIGIN_WILDCARD/,
+    );
+  });
+
   test('an unknown environment or a file without the placeholder is refused', () => {
     assert.throws(() => prepareRemoteConfig(config, input('staging')), /Umgebung/);
     const prepared = prepareRemoteConfig(config, input('preview'));
@@ -238,6 +290,8 @@ describe('preparing the copy in the runner', () => {
           PRODUCTION_SUPABASE_URL: env.supabaseUrl,
           PRODUCTION_WEB_ORIGIN: env.webOrigin,
           PRODUCTION_WEB_ORIGIN_WILDCARD: env.webOriginWildcard,
+          PRODUCTION_SPORT_WEB_ORIGIN: env.sportWebOrigin,
+          PRODUCTION_SPORT_WEB_ORIGIN_WILDCARD: env.sportWebOriginWildcard,
           GOOGLE_CLIENT_ID: 'client-id.apps.googleusercontent.com',
         },
       },
@@ -245,7 +299,12 @@ describe('preparing the copy in the runner', () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(readFileSync(file, 'utf8'), new RegExp(`project_id = "${REF}"`));
     const output = `${result.stdout}${result.stderr}`;
-    assert.ok(!output.includes(REF) && !output.includes(env.webOrigin), output);
+    assert.ok(
+      !output.includes(REF) &&
+        !output.includes(env.webOrigin) &&
+        !output.includes(env.sportWebOrigin),
+      output,
+    );
   });
 
   test('the CLI refuses to run without GOOGLE_CLIENT_ID (config push would turn Google off)', () => {
@@ -264,6 +323,8 @@ describe('preparing the copy in the runner', () => {
           PREVIEW_SUPABASE_URL: env.supabaseUrl,
           PREVIEW_WEB_ORIGIN: env.webOrigin,
           PREVIEW_WEB_ORIGIN_WILDCARD: env.webOriginWildcard,
+          PREVIEW_SPORT_WEB_ORIGIN: env.sportWebOrigin,
+          PREVIEW_SPORT_WEB_ORIGIN_WILDCARD: env.sportWebOriginWildcard,
           GOOGLE_CLIENT_ID: '',
         },
       },

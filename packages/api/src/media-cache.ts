@@ -14,6 +14,11 @@ export interface MediaIndexEntry {
 
 export const mediaKey = (path: string) => `media:${path}`;
 export const MEDIA_INDEX_KEY = 'media-index';
+/**
+ * Spec 0135: the new pictures of the Mitschrift, per training, until they are read. No cache: a
+ * new cache version keeps them, sign-out deletes them with everything else.
+ */
+export const CAPTURE_IMAGES_KEY = 'capture-images';
 
 /** The household of a photo path: its first folder. */
 export const mediaHouseholdId = (path: string) => path.split('/')[0] ?? '';

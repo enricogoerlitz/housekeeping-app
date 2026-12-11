@@ -22,19 +22,22 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
 - The version check reads `/version.json` (`cache: 'no-store'`, never from the service worker
   cache) and `public.min_app_version()` online, at start and on returning to the foreground
   (ADR-0015). Without network it does nothing: no hint, no error, no lock. Below the minimum
-  version, write commands are disabled as when offline and the store queue is held; reads and the
+  version, write commands are disabled as when offline and the offline queue is held; reads and the
   delta sync continue.
 - **Writes are online.** They go straight to Supabase (API or RPC), followed by a delta sync. When
   offline, write actions are disabled with a clear hint. They are never queued silently.
-- **Offline writes exist only in store mode and for packing**: check/uncheck ("checking wins"),
+- **Offline writes exist only in store mode, for packing and for trainings**: check/uncheck ("checking wins"),
   "not here", add item, assign area (ADR-0008 addendum); starting the household's Einkaufsgang,
   "ein andermal" and back, ending it ("Einkauf beenden", or "Fertig" with nothing left open; spec
   0108, spec 0119, ADR-0008 addendum 2026-12-10);
   packing / unpacking a packing item, also
   "Alles einpacken" and "Für die Rückreise zurücksetzen" (ADR-0013, "checking wins" via
-  `pack_seq`). They go through the store queue, one RPC per action; a contiguous run of packing
-  entries of one household goes as one `set_packing_items_packed` call. Adding another offline
-  write needs a spec and an ADR addendum.
+  `pack_seq`); saving and deleting a training in Sport, the whole document with an id from the
+  device, last edited wins, delete wins except "Rückgängig" (ADR-0024, spec 0111; trainings go
+  through the queue online too). They go through the offline queue, one RPC per action; a
+  contiguous run of packing entries of one household goes as one `set_packing_items_packed` call.
+  A refused training stays on the device as rejected; other refused entries are dropped. Adding
+  another offline write needs a spec and an ADR addendum.
 - **Multi-row actions are one RPC in one transaction.** No client-side sequences of writes that
   can stop halfway.
 - **Every synced table has a server-set `updated_at`** (trigger) and a delete trigger into
@@ -47,4 +50,5 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
   to the cache directly.
 - **Sync and merge logic are pure functions in `packages/core`** with unit tests. `packages/api`
   only does I/O.
-- **Sign-out clears the cache and the check queue.**
+- **Sign-out clears the cache and the offline queue** (after a warning with the number of unsent
+  changes).

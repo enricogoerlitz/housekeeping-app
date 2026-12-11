@@ -391,7 +391,7 @@ describe('sync engine', () => {
     expect(after.recipes[0]).toBe(before.recipes[0]);
   });
 
-  it('AC-003: resetting local data empties cache and store queue on this device', async () => {
+  it('AC-003: resetting local data empties cache and offline queue on this device', async () => {
     const engine = await startEnrico();
     engine.setSimulatedOffline(true);
     const item = getData().items.find((candidate) => !candidate.checked);
@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0098, 0099: version 29 for item_comments, trip_ratings and visit comments', () => {
-    expect(CACHE_VERSION).toBe(29);
+  it('spec 0143: version 42 for group and origin of a training, after 0142 (41)', () => {
+    expect(CACHE_VERSION).toBe(42);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {
@@ -513,7 +513,7 @@ describe('a new cache version (AC-018)', () => {
     expect(await storage.get('queue')).toEqual([]);
   });
 
-  it('AC-024 (spec 0014): three checks waiting in the store queue are sent by an update with a new cache version', async () => {
+  it('AC-024 (spec 0014): three checks waiting in the offline queue are sent by an update with a new cache version', async () => {
     const enrico = await startEnrico();
     const open = getData()
       .items.filter((item) => !item.checked)
@@ -538,7 +538,7 @@ describe('a new cache version (AC-018)', () => {
     expect(await storage.get('queue')).toEqual([]);
   });
 
-  it('drops the cache, but keeps the store queue, the chosen store and the chosen household', async () => {
+  it('drops the cache, but keeps the offline queue, the chosen store and the chosen household', async () => {
     const itemId = await deviceWithOldCache(ENRICO);
     environment.setOnline(false);
     const engine = await startBackend({
@@ -572,7 +572,7 @@ describe('a new cache version (AC-018)', () => {
   });
 });
 
-describe('stored store queue (security check, spec 0006)', () => {
+describe('stored offline queue (security check, spec 0006)', () => {
   it('drops stored entries that do not parse and tells the user, keeping the valid ones', async () => {
     const itemId = server.rows(H, 'shopping_items').find((row) => row.checked !== true)?.id;
     if (typeof itemId !== 'string') throw new Error('fixture: no open item');
@@ -959,7 +959,7 @@ describe('writes: changesets (ADR-0011)', () => {
   });
 });
 
-describe('writes: store queue (ADR-0008 addendum)', () => {
+describe('writes: offline queue (ADR-0008 addendum)', () => {
   it('AC-021: checked offline, it reaches the other device once online', async () => {
     const enrico = await startEnrico();
     const nadja = await startNadja();
@@ -1170,7 +1170,7 @@ describe('writes: store queue (ADR-0008 addendum)', () => {
   });
 });
 
-describe('spec 0012: packing in the store queue (ADR-0013)', () => {
+describe('spec 0012: packing in the offline queue (ADR-0013)', () => {
   const packingItem = (predicate: (item: { packed: boolean }) => boolean, skip = 0) => {
     const item = getData().packingItems.filter(predicate)[skip];
     if (!item) throw new Error('fixture: Packstück missing');

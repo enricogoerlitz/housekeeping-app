@@ -338,8 +338,17 @@ export type RecipeDraftReply = z.infer<typeof RecipeDraftReplySchema>;
 export const IMAGE_STYLES = ['glossy', 'rustic', 'top', 'close', 'bright'] as const;
 export type ImageStyle = (typeof IMAGE_STYLES)[number];
 
-/** What a picture is for (spec 0052): the entries that have a photo. */
-export const IMAGE_SUBJECTS = ['recipe', 'collection', 'restaurant', 'activity'] as const;
+/**
+ * What a picture is for (spec 0052): the entries that have a photo. Spec 0134: `equipment`, the
+ * Gerätebild, made only from the own photo as its template.
+ */
+export const IMAGE_SUBJECTS = [
+  'recipe',
+  'collection',
+  'restaurant',
+  'activity',
+  'equipment',
+] as const;
 export type ImageSubject = (typeof IMAGE_SUBJECTS)[number];
 
 /** Limits of the image context; the app cuts longer texts (image-context.ts). */
@@ -377,20 +386,23 @@ export type AiImageContext = z.infer<typeof AiImageContextSchema>;
 /** "Was soll anders sein?" of "Neu generieren" (spec 0045, REQ-006; spec 0052, REQ-004). */
 export const IMAGE_EXTRA_MAX = 300;
 
-export const AiImageRequestSchema = z.strictObject({
-  householdId: Id,
-  /** The wish: what the picture should show, typed by the person or the draft's image prompt. */
-  prompt: z.string().trim().min(1).max(1000),
-  styles: z.array(z.enum(IMAGE_STYLES)).max(IMAGE_STYLES.length).optional(),
-  /** "Aus diesem Foto" (REQ-005): the photo to start from, at most 1024 px. */
-  image: JpegDataUrl.optional(),
-  /** Spec 0052, REQ-004: what should be different this time; weighs more than the wish. */
-  extra: z.string().trim().min(1).max(IMAGE_EXTRA_MAX).optional(),
-  /** Spec 0052, REQ-003: what the picture is for. */
-  context: AiImageContextSchema.optional(),
-  /** Spec 0067, REQ-011: how many variants; the agent's "Mach ein Foto dazu" asks for one. */
-  count: z.int().min(1).max(IMAGE_VARIANTS).optional(),
-});
+export const AiImageRequestSchema = z
+  .strictObject({
+    householdId: Id,
+    /** The wish: what the picture should show, typed by the person or the draft's image prompt. */
+    prompt: z.string().trim().min(1).max(1000),
+    styles: z.array(z.enum(IMAGE_STYLES)).max(IMAGE_STYLES.length).optional(),
+    /** "Aus diesem Foto" (REQ-005): the photo to start from, at most 1024 px. */
+    image: JpegDataUrl.optional(),
+    /** Spec 0052, REQ-004: what should be different this time; weighs more than the wish. */
+    extra: z.string().trim().min(1).max(IMAGE_EXTRA_MAX).optional(),
+    /** Spec 0052, REQ-003: what the picture is for. */
+    context: AiImageContextSchema.optional(),
+    /** Spec 0067, REQ-011: how many variants; the agent's "Mach ein Foto dazu" asks for one. */
+    count: z.int().min(1).max(IMAGE_VARIANTS).optional(),
+  })
+  // Spec 0134, AC-014: a Gerätebild is always made from the own photo.
+  .refine((request) => request.context?.kind !== 'equipment' || request.image !== undefined);
 export type AiImageRequest = z.infer<typeof AiImageRequestSchema>;
 
 export const AiImageReplySchema = z.strictObject({
@@ -400,6 +412,79 @@ export const AiImageReplySchema = z.strictObject({
   failed: z.int().min(0).max(IMAGE_VARIANTS),
 });
 export type AiImageReply = z.infer<typeof AiImageReplySchema>;
+
+// ---------- Gerät per Foto (spec 0134) ----------
+
+/** The Körperteile of the sport catalogue (BODY_PARTS in sport-catalog.ts; a test compares). */
+export const EQUIPMENT_BODY_PART_KEYS = [
+  'chest',
+  'back',
+  'shoulders',
+  'arms',
+  'core',
+  'legs',
+  'full_body',
+  'cardio',
+] as const;
+
+/** The Gerätearten of the sport catalogue (EQUIPMENT_KINDS in sport-catalog.ts). */
+export const EQUIPMENT_KIND_KEYS = [
+  'machine_legs',
+  'machine_back',
+  'machine_chest',
+  'machine_upper',
+  'machine_core',
+  'cable',
+  'free_weights',
+  'cardio',
+  'small',
+  'climbing',
+] as const;
+
+/** How sure the AI is about a device of the catalogue. */
+export const EQUIPMENT_LIKELIHOODS = ['high', 'medium', 'low'] as const;
+
+export const EQUIPMENT_RECOGNITION_LIMITS = {
+  matches: 3,
+  exercises: 6,
+  name: 60,
+  bodyParts: 3,
+} as const;
+
+/** REQ-001: the household and one shrunk photo (at most 1024 px); nothing is stored. */
+export const EquipmentRecognitionRequestSchema = z.strictObject({
+  householdId: Id,
+  photo: JpegDataUrl,
+});
+export type EquipmentRecognitionRequest = z.infer<typeof EquipmentRecognitionRequestSchema>;
+
+/** REQ-002: a device the catalogue lacks: name, Art (or none) and Körperteile. */
+export const EquipmentSuggestionSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(EQUIPMENT_RECOGNITION_LIMITS.name)
+    .refine((name) => !/[\u0000-\u001f\u007f-\u009f]/.test(name)),
+  kind: z.enum(EQUIPMENT_KIND_KEYS).nullable(),
+  bodyParts: z.array(z.enum(EQUIPMENT_BODY_PART_KEYS)).max(EQUIPMENT_RECOGNITION_LIMITS.bodyParts),
+});
+export type EquipmentSuggestion = z.infer<typeof EquipmentSuggestionSchema>;
+
+/**
+ * The answer of ai-equipment: devices of the household's catalogue (ids the function checked),
+ * catalogue exercises that fit the photo, and a new device when none fits.
+ */
+export const EquipmentRecognitionReplySchema = z.strictObject({
+  /** False: the photo shows no training device (AC-003). */
+  recognized: z.boolean(),
+  matches: z
+    .array(z.strictObject({ equipmentId: Id, likelihood: z.enum(EQUIPMENT_LIKELIHOODS) }))
+    .max(EQUIPMENT_RECOGNITION_LIMITS.matches),
+  exerciseIds: z.array(Id).max(EQUIPMENT_RECOGNITION_LIMITS.exercises),
+  suggestion: EquipmentSuggestionSchema.nullable(),
+});
+export type EquipmentRecognitionReply = z.infer<typeof EquipmentRecognitionReplySchema>;
 
 // ---------- Websuche (spec 0049) ----------
 

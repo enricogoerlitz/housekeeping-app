@@ -4,22 +4,24 @@ Server side of the AI features, the map-link resolver (spec 0003, ADR-0009), pho
 and the nightly media sweep. Deno in the Supabase Edge Runtime; unit-tested with vitest
 under Node.
 
-| Function            | Input (contract)           | Calls                                                |
-| ------------------- | -------------------------- | ---------------------------------------------------- |
-| `ai-assistant`      | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
-| `ai-search`         | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
-| `resolve-maps-link` | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
-| `fetch-image`       | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
-| `ai-recipe-draft`   | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
-| `ai-image`          | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
-| `fetch-video`       | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
-| `web-search`        | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
-| `search-embeddings` | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
-| `media-sweep`       | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
-| `ai-agent`          | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
+| Function             | Input (contract)           | Calls                                                |
+| -------------------- | -------------------------- | ---------------------------------------------------- |
+| `ai-assistant`       | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
+| `ai-search`          | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
+| `resolve-maps-link`  | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
+| `fetch-image`        | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
+| `ai-recipe-draft`    | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
+| `ai-image`           | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
+| `ai-equipment`       | `EquipmentRecognition…`    | Foundry LLM (photo + catalogue, structured output)   |
+| `ai-workout-capture` | `WorkoutCaptureRequest…`   | Foundry LLM (Mitschrift, pictures, catalogue)        |
+| `fetch-video`        | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
+| `web-search`         | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
+| `search-embeddings`  | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
+| `media-sweep`        | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
+| `ai-agent`           | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
 
 Every function: CORS allowlist → POST only → JWT verified with `auth.getClaims()` and
-`role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft` and
+`role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft`, `ai-workout-capture` and
 `ai-image`; more is 413 `payload_too_large`) and zod contract → work. There
 is no daily limit (spec 0075, REQ-019); every function that names a household asks for membership
 first (403; a visible household row is not enough, an invited person sees it too).
@@ -69,6 +71,28 @@ the latest (AC-012, the LLM step included); a variant still running then counts 
 keeps running until its own 45 s (cost accepted, spec "Risiken"). Answer
 `{ images: [base64, …], failed }`; no variant at all is 503. Variants are never stored: only
 "Übernehmen" in the app uploads one through the normal photo path.
+
+**`ai-equipment`** (spec 0134, "Gerät per Foto" in Sport): the common path with a 3 MB body (one
+photo, shrunk by the app to 1024 px, as a JPEG data URL; nothing goes to the bucket), membership of
+`householdId` (403). The household's devices (`equipment`: name, aliases, kind, body parts) and
+exercises (name, aliases, device) are read under the caller's RLS (select only), sorted by name and
+handed to the model as JSON data (`katalog_nur_daten`) with short refs (`g1`, `u1`) instead of ids;
+the photo goes as `input_image`. Strict output: `recognized`, up to three `matches` (ref and
+likelihood), exercise refs, and a `suggestion` (name, kind, body parts from the catalogue's keys) or
+null. The refs are mapped back to ids; unknown ones and doubles are dropped. `reasoning.effort = low`,
+30 s and one more try on 429/5xx. Answer `EquipmentRecognitionReplySchema`; nothing is written.
+**`ai-workout-capture`** (spec 0135, „Eintragen“ aus der Mitschrift): the common path with a 6 MB
+body (`WORKOUT_CAPTURE_MAX_BODY_BYTES`): the Mitschrift lines the app could not read (≤ 4 000
+characters), up to four pictures as JPEG data URLs (1 600 px, shrunk by the app), the Sportart and
+the names of the training's exercises; text or a picture is required. Membership of `householdId`
+(403). The household's exercises (name, aliases, log type) are read under the caller's RLS and go
+to the model as names (`katalog_nur_daten`), never ids; text and names are labelled `…_nur_daten`.
+Strict output `WorkoutCaptureReplySchema`: exercises with sets, a `run` (distance, duration, pulse,
+cadence, elevation, kcal) and a short `note`; the app matches the names itself. `reasoning.effort =
+low`, 45 s and one more try on 429/5xx. Nothing is written or stored.
+**`ai-image` with `context.kind = 'equipment'`** (the Gerätebild) skips the language model: one fixed
+prompt (cut out, light neutral grey background, three-quarter view, studio light, no people or text)
+with the device's name, and the own photo is required (the contract refuses it without).
 
 **`web-search`** (spec 0049, "Websuche"): the common path (64 KB), membership of
 `householdId` (403) before any provider is asked. `mode: 'search'`: a text of more than 4 words or
@@ -155,7 +179,7 @@ alone search. `get_details` reads up to ten entries by id, always with the chat'
 `private.run_media_orphan_sweep()` (job `media-orphan-sweep`, 02:30 UTC), signed with an HMAC
 (`x-sweep-timestamp`, `x-sweep-signature`, secret `MEDIA_SWEEP_SECRET`; `_shared/signature.ts`).
 No JWT, no CORS: POST only (405) → fresh timestamp and valid HMAC (401) → body ≤ 128 KB (413) →
-zod: up to 500 names, each `<household>/<activities|recipes|restaurants>/<id>/<uuid>.jpg`, and up
+zod: up to 500 names, each `<household>/<activities|recipes|restaurants|equipment>/<id>/<uuid>.jpg`, and up
 to 500 `videos` (spec 0043), each `<household>/recipes/<id>/<uuid>.mp4`, at least one in all
 (400) → `storage.from('household-media').remove()`, then `storage.from('household-videos')`, in
 chunks of 100. Answer `{ removed }`, or 502
@@ -227,7 +251,7 @@ Functions: `http://127.0.0.1:54321/functions/v1/<name>`. Code changes hot-reload
 `supabase/config.toml` → `[edge_runtime.secrets]` hands the functions only the named variables:
 `FOUNDRY_*` as `env(...)`, resolved from the shell when the stack starts (hence the `set -a`
 line), and `ALLOWED_ORIGINS` as a plain, non-secret list
-(`http://localhost:8081,http://127.0.0.1:8081,http://127.0.0.1:8790`). Verified: the edge
+(`http://localhost:8081,http://localhost:8082,http://127.0.0.1:8081,http://127.0.0.1:8790`; 8082 is the local Sport build, spec 0110). Verified: the edge
 container receives the set `FOUNDRY_*` values; an empty variable is left out. Other `.env` entries (`GOOGLE_CLIENT_SECRET`, …)
 do not reach the functions. Always start the stack from a shell with `.env` loaded; a missing
 value makes the function answer `500 internal` and log the variable name.
@@ -274,6 +298,6 @@ and timings only — never tokens or keys.
   function (`supabase/functions/<name>/deno.json`); before the first deploy, copy the shared
   import map into each function folder (or check that `supabase functions deploy` bundles
   `_shared/` with the shared map) and drop `import_map` from `config.toml`.
-- Set the `FOUNDRY_*` values and `ALLOWED_ORIGINS` (the production web origin) with
+- Set the `FOUNDRY_*` values and `ALLOWED_ORIGINS` (both web origins of the environment, Housekeeping and Sport, spec 0110) with
   `supabase secrets set`; never commit them.
 - Deploy with `--no-verify-jwt` or keep `verify_jwt = false` in `config.toml`, as locally.

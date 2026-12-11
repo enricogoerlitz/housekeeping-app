@@ -13,7 +13,8 @@
 //   preview section at production, nor the other way round (AC-013);
 // - checks the web address the section reads with env(): <ENV>_WEB_ORIGIN is https://<host>
 //   without path, wildcard or local host, <ENV>_WEB_ORIGIN_WILDCARD is exactly <origin>/**
-//   (threat model „Offene Weiterleitung über Platzhalter“); GOOGLE_CLIENT_ID is set;
+//   (threat model „Offene Weiterleitung über Platzhalter“); the same for the Sport address
+//   <ENV>_SPORT_WEB_ORIGIN and its wildcard (spec 0110, AC-034); GOOGLE_CLIENT_ID is set;
 // - writes the ref into the section of its environment and drops the other cloud section.
 // Prints no ref and no address. No dependencies: runs in jobs that install no packages.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -53,7 +54,15 @@ function checkOrigin(name, value) {
 /** The prepared config text; throws with the name of the value that does not fit. */
 export function prepareRemoteConfig(
   text,
-  { environment, ref, supabaseUrl, webOrigin, webOriginWildcard },
+  {
+    environment,
+    ref,
+    supabaseUrl,
+    webOrigin,
+    webOriginWildcard,
+    sportWebOrigin,
+    sportWebOriginWildcard,
+  },
 ) {
   const placeholder = PLACEHOLDER_REFS[environment];
   if (!placeholder)
@@ -65,9 +74,14 @@ export function prepareRemoteConfig(
   if ((supabaseUrl ?? '').replace(/\/+$/, '') !== `https://${ref}.supabase.co`) {
     throw new Error(`SUPABASE_PROJECT_REF passt nicht zu ${prefix}_SUPABASE_URL`);
   }
-  checkOrigin(`${prefix}_WEB_ORIGIN`, webOrigin ?? '');
-  if (webOriginWildcard !== `${webOrigin}/**`) {
-    throw new Error(`${prefix}_WEB_ORIGIN_WILDCARD muss genau ${prefix}_WEB_ORIGIN + "/**" sein`);
+  for (const [name, origin, wildcard] of [
+    [`${prefix}_WEB_ORIGIN`, webOrigin, webOriginWildcard],
+    [`${prefix}_SPORT_WEB_ORIGIN`, sportWebOrigin, sportWebOriginWildcard],
+  ]) {
+    checkOrigin(name, origin ?? '');
+    if (wildcard !== `${origin}/**`) {
+      throw new Error(`${name}_WILDCARD muss genau ${name} + "/**" sein`);
+    }
   }
 
   const other = Object.keys(PLACEHOLDER_REFS).find((name) => name !== environment);
@@ -119,6 +133,8 @@ function main(argv) {
       supabaseUrl: env(`${prefix}_SUPABASE_URL`),
       webOrigin: env(`${prefix}_WEB_ORIGIN`),
       webOriginWildcard: env(`${prefix}_WEB_ORIGIN_WILDCARD`),
+      sportWebOrigin: env(`${prefix}_SPORT_WEB_ORIGIN`),
+      sportWebOriginWildcard: env(`${prefix}_SPORT_WEB_ORIGIN_WILDCARD`),
     });
     writeFileSync(values.file, prepared);
     console.log(`supabase/config.toml: [remotes.${environment}] für dieses Projekt vorbereitet.`);

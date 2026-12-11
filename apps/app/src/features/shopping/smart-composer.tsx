@@ -60,7 +60,7 @@ function ChipRow(props: { children: ReactNode; testID?: string }) {
  * "Was fehlt?" on the list and "Posten hinzufügen" in "Einkaufen" (spec 0025, REQ-002, REQ-012):
  * one input with live preview, the matching articles of the one search (REQ-009), the brake
  * "Meinst du …?" and a plus "Hinzufügen"; on the list also dictation and the assistant. No tiles
- * of frequent articles (ER-31). Adding works offline too (store queue, ADR-0008 addendum).
+ * of frequent articles (ER-31). Adding works offline too (offline queue, ADR-0008 addendum).
  */
 export function SmartComposer(props: {
   /** Without it there is no microphone button (AI switched off, spec 0005, AC-044). */

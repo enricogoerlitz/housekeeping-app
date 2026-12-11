@@ -1,7 +1,7 @@
-import type { PackEntry } from './store-queue';
+import type { PackEntry } from './offline-queue';
 import type { Id, PackingItem } from './types';
 
-// Which Packstücke get a store-queue entry for the pack actions (spec 0012, REQ-004 to REQ-006;
+// Which Packstücke get a offline-queue entry for the pack actions (spec 0012, REQ-004 to REQ-006;
 // ADR-0013). `items` are the Packstücke as the page shows them: their `packSeq` is the counter the
 // device last saw from the server. The caller enqueues the entries one by one, so `enqueue`
 // collapses them with what is still queued.

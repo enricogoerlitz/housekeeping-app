@@ -43,6 +43,7 @@ export type Database = {
           photo_path: string | null;
           place_name: string | null;
           remembered: boolean;
+          sport_keys: string[];
           updated_at: string;
           website_url: string | null;
         };
@@ -64,6 +65,7 @@ export type Database = {
           photo_path?: string | null;
           place_name?: string | null;
           remembered?: boolean;
+          sport_keys?: string[];
           updated_at?: string;
           website_url?: string | null;
         };
@@ -84,6 +86,7 @@ export type Database = {
           photo_path?: string | null;
           place_name?: string | null;
           remembered?: boolean;
+          sport_keys?: string[];
           updated_at?: string;
           website_url?: string | null;
         };
@@ -563,6 +566,67 @@ export type Database = {
           },
         ];
       };
+      body_profiles: {
+        Row: {
+          birth_year: number | null;
+          created_at: string;
+          experience: string | null;
+          height_cm: number | null;
+          household_id: string;
+          id: string;
+          max_pulse: number | null;
+          member_id: string | null;
+          resting_pulse: number | null;
+          sex: string | null;
+          updated_at: string;
+          weight_reminder: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          birth_year?: number | null;
+          created_at?: string;
+          experience?: string | null;
+          height_cm?: number | null;
+          household_id: string;
+          id?: string;
+          max_pulse?: number | null;
+          member_id?: string | null;
+          resting_pulse?: number | null;
+          sex?: string | null;
+          updated_at?: string;
+          weight_reminder?: boolean;
+        };
+        Update: {
+          birth_year?: number | null;
+          created_at?: string;
+          experience?: string | null;
+          height_cm?: number | null;
+          household_id?: string;
+          id?: string;
+          max_pulse?: number | null;
+          member_id?: string | null;
+          resting_pulse?: number | null;
+          sex?: string | null;
+          updated_at?: string;
+          weight_reminder?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'body_profiles_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'body_profiles_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: true;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
       chore_events: {
         Row: {
           chore_id: string | null;
@@ -836,6 +900,118 @@ export type Database = {
         };
         Relationships: [];
       };
+      equipment: {
+        Row: {
+          aliases: string[];
+          body_parts: string[];
+          created_at: string;
+          household_id: string;
+          id: string;
+          image_path: string | null;
+          kind: string | null;
+          name: string;
+          name_key: string;
+          source_photo_path: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          image_path?: string | null;
+          kind?: string | null;
+          name: string;
+          name_key: string;
+          source_photo_path?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          image_path?: string | null;
+          kind?: string | null;
+          name?: string;
+          name_key?: string;
+          source_photo_path?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'equipment_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      exercises: {
+        Row: {
+          aliases: string[];
+          body_parts: string[];
+          created_at: string;
+          equipment_id: string | null;
+          household_id: string;
+          id: string;
+          log_type: string;
+          name: string;
+          name_key: string;
+          progression_rule: string;
+          progression_step: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          equipment_id?: string | null;
+          household_id: string;
+          id?: string;
+          log_type: string;
+          name: string;
+          name_key: string;
+          progression_rule?: string;
+          progression_step?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          aliases?: string[];
+          body_parts?: string[];
+          created_at?: string;
+          equipment_id?: string | null;
+          household_id?: string;
+          id?: string;
+          log_type?: string;
+          name?: string;
+          name_key?: string;
+          progression_rule?: string;
+          progression_step?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'exercises_equipment_fkey';
+            columns: ['household_id', 'equipment_id'];
+            isOneToOne: false;
+            referencedRelation: 'equipment';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'exercises_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       feedback: {
         Row: {
           author_id: string | null;
@@ -989,6 +1165,7 @@ export type Database = {
           created_at: string;
           household_id: string;
           profile_id: string;
+          sport_color: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -996,12 +1173,14 @@ export type Database = {
           created_at?: string;
           household_id: string;
           profile_id: string;
+          sport_color?: string | null;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
           household_id?: string;
           profile_id?: string;
+          sport_color?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -2312,6 +2491,121 @@ export type Database = {
           },
         ];
       };
+      sport_goals: {
+        Row: {
+          archived_on: string | null;
+          created_at: string;
+          ends_on: string | null;
+          exercise_id: string | null;
+          exercise_name: string | null;
+          household_id: string;
+          id: string;
+          kind: string;
+          member_id: string | null;
+          metric: string | null;
+          period: string | null;
+          shared: boolean;
+          starts_on: string;
+          target: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_on?: string | null;
+          created_at?: string;
+          ends_on?: string | null;
+          exercise_id?: string | null;
+          exercise_name?: string | null;
+          household_id: string;
+          id?: string;
+          kind: string;
+          member_id?: string | null;
+          metric?: string | null;
+          period?: string | null;
+          shared?: boolean;
+          starts_on: string;
+          target: number;
+          updated_at?: string;
+        };
+        Update: {
+          archived_on?: string | null;
+          created_at?: string;
+          ends_on?: string | null;
+          exercise_id?: string | null;
+          exercise_name?: string | null;
+          household_id?: string;
+          id?: string;
+          kind?: string;
+          member_id?: string | null;
+          metric?: string | null;
+          period?: string | null;
+          shared?: boolean;
+          starts_on?: string;
+          target?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sport_goals_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'sport_goals_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
+      sport_types: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          icon: string;
+          id: string;
+          key: string;
+          log_form: string;
+          name: string;
+          sort: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          icon: string;
+          id?: string;
+          key: string;
+          log_form: string;
+          name: string;
+          sort: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          icon?: string;
+          id?: string;
+          key?: string;
+          log_form?: string;
+          name?: string;
+          sort?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sport_types_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       stores: {
         Row: {
           area_order: string[];
@@ -2561,6 +2855,225 @@ export type Database = {
           },
         ];
       };
+      weight_entries: {
+        Row: {
+          body_fat_pct: number | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          measured_on: string;
+          member_id: string | null;
+          updated_at: string;
+          waist_cm: number | null;
+          weight_kg: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          body_fat_pct?: number | null;
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          measured_on: string;
+          member_id?: string | null;
+          updated_at?: string;
+          waist_cm?: number | null;
+          weight_kg: number;
+        };
+        Update: {
+          body_fat_pct?: number | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          measured_on?: string;
+          member_id?: string | null;
+          updated_at?: string;
+          waist_cm?: number | null;
+          weight_kg?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'weight_entries_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'weight_entries_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
+      workout_templates: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          exercises: NonNullable<Json>;
+          household_id: string;
+          id: string;
+          name: string;
+          sport_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          exercises?: NonNullable<Json>;
+          household_id: string;
+          id?: string;
+          name: string;
+          sport_key: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          exercises?: NonNullable<Json>;
+          household_id?: string;
+          id?: string;
+          name?: string;
+          sport_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workout_templates_created_by_fkey';
+            columns: ['household_id', 'created_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'workout_templates_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      workouts: {
+        Row: {
+          capture: string | null;
+          capture_photos: NonNullable<Json>;
+          copied_from_id: string | null;
+          created_at: string;
+          date: string;
+          duration_s: number | null;
+          edited_at: string;
+          exercises: NonNullable<Json>;
+          group_id: string | null;
+          household_id: string;
+          id: string;
+          member_id: string | null;
+          name: string | null;
+          note: string | null;
+          occurrence_date: string | null;
+          plan_entry_id: string | null;
+          series_id: string | null;
+          sport_key: string;
+          routes: Json;
+          started_at: string | null;
+          status: string;
+          track: Json | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          capture?: string | null;
+          capture_photos?: NonNullable<Json>;
+          copied_from_id?: string | null;
+          created_at?: string;
+          date: string;
+          duration_s?: number | null;
+          edited_at: string;
+          exercises?: NonNullable<Json>;
+          group_id?: string | null;
+          household_id: string;
+          id?: string;
+          member_id?: string | null;
+          name?: string | null;
+          note?: string | null;
+          occurrence_date?: string | null;
+          plan_entry_id?: string | null;
+          series_id?: string | null;
+          sport_key: string;
+          routes?: Json;
+          started_at?: string | null;
+          status?: string;
+          track?: Json | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          capture?: string | null;
+          capture_photos?: NonNullable<Json>;
+          copied_from_id?: string | null;
+          created_at?: string;
+          date?: string;
+          duration_s?: number | null;
+          edited_at?: string;
+          exercises?: NonNullable<Json>;
+          group_id?: string | null;
+          household_id?: string;
+          id?: string;
+          member_id?: string | null;
+          name?: string | null;
+          note?: string | null;
+          occurrence_date?: string | null;
+          plan_entry_id?: string | null;
+          series_id?: string | null;
+          sport_key?: string;
+          routes?: Json;
+          started_at?: string | null;
+          status?: string;
+          track?: Json | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workouts_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'workouts_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'workouts_plan_entry_fkey';
+            columns: ['household_id', 'plan_entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'workouts_series_fkey';
+            columns: ['household_id', 'series_id'];
+            isOneToOne: false;
+            referencedRelation: 'activity_series';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'workouts_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -2578,6 +3091,10 @@ export type Database = {
       };
       add_shopping_contributions: {
         Args: { p_entries: Json; p_household_id: string };
+        Returns: Json;
+      };
+      add_workout_capture_photos: {
+        Args: { p_household_id: string; p_paths: string[]; p_workout_id: string };
         Returns: Json;
       };
       adjust_item_count: { Args: { p_delta: number; p_item_id: string }; Returns: Json };
@@ -2613,6 +3130,10 @@ export type Database = {
         Returns: Json;
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
+      delete_workout: {
+        Args: { p_edited_at: string; p_household_id: string; p_id: string };
+        Returns: string;
+      };
       end_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: undefined };
       end_shopping_run: { Args: { p_household_id: string; p_run_id: string }; Returns: boolean };
       forget_ai_chat_deletions: { Args: { household_id: string; ids: string[] }; Returns: number };
@@ -2684,6 +3205,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_workout: {
+        Args: { p_household_id: string; p_restore?: boolean; p_workout: Json };
+        Returns: string;
+      };
       search_by_meaning: {
         Args: { p_household_id: string; p_model: string; p_query: string };
         Returns: Json;
@@ -2698,6 +3223,15 @@ export type Database = {
       };
       set_activity_rating: { Args: { activity_id: string; stars: number }; Returns: undefined };
       set_app_view: { Args: { view: string }; Returns: undefined };
+      set_equipment_photos: {
+        Args: {
+          p_equipment_id: string;
+          p_household_id: string;
+          p_image_path: string;
+          p_source_photo_path: string;
+        };
+        Returns: Json;
+      };
       set_feedback_vote: { Args: { feedback_id: string; voted: boolean }; Returns: undefined };
       set_manual_amount: {
         Args: { p_count: number; p_item_id: string; p_qty: number; p_unit: string };
@@ -2740,6 +3274,7 @@ export type Database = {
         Args: { p_item_id: string; p_value: boolean };
         Returns: Json;
       };
+      set_sport_color: { Args: { p_color: string; p_household_id: string }; Returns: undefined };
       set_trip_rating: {
         Args: { comment: string; stars: number; trip_id: string };
         Returns: undefined;

@@ -958,7 +958,7 @@ je Haushalt), optional „für“ ein Mitglied, Packstücke mit Anzahl. Liegt un
 ### Packliste
 
 Die Liste zum Abhaken einer Reise: eine Kopie der angehängten Reisetaschen, gruppiert nach
-Tasche, im [Reise-Fenster](#reise-fenster). Packen geht auch ohne Netz (Laden-Warteschlange, „Abhaken gewinnt“);
+Tasche, im [Reise-Fenster](#reise-fenster). Packen geht auch ohne Netz (Offline-Warteschlange, „Abhaken gewinnt“);
 „Für die Rückreise zurücksetzen“ nimmt alle Haken weg. Wird mit ihrer Reise gelöscht; das Bearbeiten einer Reise ersetzt sie nicht mehr (Spec 0012,
 AC-039; Spec 0022).
 
@@ -1078,22 +1078,14 @@ Die Kopie aller Daten der eigenen Haushalte auf dem Gerät. Die Oberfläche lies
 
 ### Laden-Warteschlange
 
-Die auf dem Gerät gespeicherte Reihe von Aktionen, die offline gemacht wurden: abhaken, „nicht
-da“, Posten hinzufügen, Bereich zuordnen (ADR-0008, Nachtrag) und ab Spec 0012 Packstücke packen
-und zurücknehmen, auch „Alles einpacken“ und „Für die Rückreise zurücksetzen“ (ADR-0013). Wird mit
-Netz der Reihe nach nachgereicht; eine zusammenhängende Folge von Pack-Einträgen eines Haushalts
-geht als ein Aufruf.
+Alter Name der [Offline-Warteschlange](#offline-warteschlange) (bis Spec 0111, ADR-0024).
 
-- **Im Code:** `StoreQueueEntry` (`packages/core/src/store-queue.ts`) mit den Arten `check`,
-  `notAvailable`, `add`, `assignArea` und `pack` (Folge: `packBatch`), auf dem Gerät unter dem
-  Schlüssel `queue`
-- **Nicht verwenden:** Abhak-Warteschlange (alter Name), Outbox
-- **Wird zu:** [Offline-Warteschlange](#offline-warteschlange), sobald ADR-0024 angenommen ist
+- **Nicht verwenden:** Laden-Warteschlange, Abhak-Warteschlange (alte Namen)
 
 ### Überlagerung
 
 Was die App anzeigt, solange Änderungen noch nicht vom Server bestätigt sind: die Serverzeilen
-plus Laden-Warteschlange plus ausstehende Änderungssätze (ADR-0011). Lehnt der Server ab, fällt
+plus Offline-Warteschlange plus ausstehende Änderungssätze (ADR-0011). Lehnt der Server ab, fällt
 die Änderung aus der Überlagerung und die Anzeige springt zurück.
 
 - **Im Code:** `Changeset` (`packages/core/src/sync-overlay.ts`), `visibleTables`
@@ -1165,12 +1157,16 @@ Was für die angemeldete Person gerade ansteht, an der Glocke oben gezählt (rot
 ab 10 „9+“) und im Fenster „Mitteilungen“ gelistet (Spec 0051): fällige Erinnerungen an Einträgen,
 Aufgaben mit Uhrzeit ab der Uhrzeit für wer dran ist, heutiger Vorlauf, „Du kochst“ heute,
 Aktivitäten ab 19 Uhr am Vortag, die [Vorwarnung](#vorwarnung) an Aufgaben und am Vorabend einer
-Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059). Entsteht auf dem Gerät aus dem
-lokalen Speicher; während einer eigenen Reise gibt es keine. Ein Tipp öffnet den Eintrag, die
-Aufgabe oder die Reise.
+Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059). Sport hat eine eigene Glocke
+(Spec 0141) mit den Sport-Mitteilungen: einmal im Monat „Gewicht nachtragen?“ (Spec 0133), ein
+eigenes oder gemeinsames [Ziel](#ziel-sport) „Erreicht am 12.2.“ (7 Tage lang) und „Läuft bald ab“ (die
+letzten 7 Tage eines Ziels ab 28 Tagen Dauer); jeder Bereich zeigt nur seine. Entsteht auf dem Gerät
+aus dem lokalen Speicher; während einer eigenen Reise gibt es keine. Ein Tipp öffnet den Eintrag, die
+Aufgabe, die Reise, das Fenster „Gewicht eintragen“ oder die Seite „Ziele“.
 
-- **Im Code:** `Notice`, `dueNotices` (core `notices.ts`), Arten `NoticeKind`; Glocke `NoticeBell`
-  (`features/notices`), Zähler `WithBadge`
+- **Im Code:** `Notice`, `dueNotices` (Zuhause, core `notices.ts`), `sportNotices` (Sport, core
+  `sport/notices.ts`), Arten `NoticeKind` (`goalReached`, `goalEnding` in Sport); Glocke
+  `NoticeBell` und `SportNoticeBell` (`features/notices`), Zähler `WithBadge`
 - **Nicht verwenden:** Benachrichtigung, Push, Notification (in der Oberfläche)
 
 ### Vorwarnung
@@ -1310,7 +1306,7 @@ Vorschau `vorschau` (Spec 0014, ADR-0015).
 Die älteste App-Version, die noch mit dem Server arbeiten darf. Sie steigt nur mit einer
 Rückbau-Migration (contract) und nie über die zuletzt veröffentlichte Version. Liegt die App
 darunter, steht „Diese Version wird nicht mehr unterstützt“; Lesen und Abhaken gehen weiter,
-Bearbeiten ist gesperrt, die Laden-Warteschlange wartet. Die App liest sie nur online (Spec 0014,
+Bearbeiten ist gesperrt, die Offline-Warteschlange wartet. Die App liest sie nur online (Spec 0014,
 AC-025, ADR-0015).
 
 - **Im Code:** SQL-Funktion `public.min_app_version()`; Migrationskopf
@@ -1659,51 +1655,659 @@ Steht nicht in der Theme-Auswahl von Zuhause; Limette ist Fläche mit dunkler Sc
 
 ### Sportart
 
-Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol. Vorerst eine feste
-Liste von 18 Sportarten im Code mit stabilen Schlüsseln, für alle Haushalte gleich; eigene kommen mit
-einer späteren Phase (Spec 0111).
+Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol und
+[Erfassungsform](#erfassungsart). Seit Spec 0130 eine Tabelle je Haushalt, gefüllt mit den 18
+Sportarten der festen Liste und deren stabilen Schlüsseln; Trainings speichern den Schlüssel. Vorerst
+nur lesbar; eigene kommen mit einer späteren Phase. Eine [Aktivität](#aktivität) kann Sportarten
+haben und **zählt dann als Sport** (Spec 0130).
 
-- **Im Code:** `SPORT_TYPES` (`packages/core`), `Workout.sportKey`/`workouts.sport_key`, z. B.
-  `strength`, `running`, `tennis`
+- **Im Code:** Tabelle `sport_types` (`key`, `name`, `icon`, `log_form`, `sort`), `SportType`,
+  `sportTypeOf`; feste Liste `SPORT_TYPES` (`packages/core`); `Workout.sportKey`/`workouts.sport_key`;
+  `Activity.sportKeys`/`activities.sport_keys`, z. B. `strength`, `running`, `tennis`
 - **Nicht verwenden:** Kategorie, Disziplin, Typ
 - **Abgrenzung:** Die [Aktivitätsart](#aktivitätsart) „Sport“ ordnet eine Aktivität im Kalender ein;
-  die Sportart ein Training.
+  die Sportart ein Training oder macht eine Aktivität zu Sport.
+
+### Übung (Katalog)
+
+Eine Übung im Übungskatalog des Haushalts, z. B. „Bankdrücken“: Name, andere Namen (Aliase, für die
+Suche), [Erfassungsart](#erfassungsart), [Körperteile](#körperteil) und optional ein
+[Trainingsgerät](#trainingsgerät). Der Name ist je Haushalt eindeutig. Gepflegt unter Sport →
+„Verwalten“ → „Übungen“; Löschen ändert kein Training, das trägt den Namen als Kopie (Spec 0130).
+
+- **Im Code:** Tabelle `exercises`, `Exercise` (`packages/core`), `createExercise`
+- **Nicht verwenden:** Workout-Übung, Bewegung, Drill
+- **Abgrenzung:** Die [Übung im Training](#übung-im-training) ist ein Eintrag eines Trainings mit
+  Sätzen; sie verweist optional über `exerciseId` auf die Katalog-Übung.
+
+### Trainingsgerät
+
+Ein Gerät oder Hilfsmittel des Übungskatalogs, z. B. „Langhantel“, „Beinpresse 45°“: Name, andere
+Namen, Art (z. B. „Maschine Beine“, „Freie Gewichte“, eigene auch ohne) und Körperteile. Kurz „Gerät“.
+Wird es gelöscht, bleiben seine Übungen, nur ohne Gerät (Spec 0130).
+
+- **Im Code:** Tabelle `equipment`, `Equipment`, `EQUIPMENT_KINDS` (`packages/core`)
+- **Nicht verwenden:** Maschine (als Oberbegriff), Equipment (in der Oberfläche), Ausrüstung
+- **Abgrenzung:** Nicht das Gerät, auf dem die App läuft (Handy, Rechner).
+
+### Gerätebild
+
+Das Bild eines [Trainingsgeräts](#trainingsgerät), das die KI aus dem eigenen Foto macht:
+freigestellt auf hellgrauem Grund, einheitlicher Stil, ohne Menschen und Schrift. Eines je Gerät;
+„Neu erzeugen“ macht es aus dem [Ausgangsfoto](#ausgangsfoto) neu, „Bild entfernen“ löscht beide
+(Spec 0134).
+
+- **Im Code:** `equipment.image_path`, `Equipment.imagePath`, `ai-image` mit `context.kind =
+'equipment'`, `setEquipmentPhoto`, `regenerateEquipmentImage`
+- **Nicht verwenden:** Geräte-Foto (das ist das Ausgangsfoto), Icon, Avatar
+- **Abgrenzung:** Das Symbol der Kachel ohne Bild ist kein Gerätebild.
+
+### Ausgangsfoto
+
+Das eigene Foto eines Trainingsgeräts, aus dem das [Gerätebild](#gerätebild) entstand. Bleibt
+gespeichert, damit „Neu erzeugen“ ohne neues Foto geht (Spec 0134).
+
+- **Im Code:** `equipment.source_photo_path`, `Equipment.sourcePhotoPath`
+- **Nicht verwenden:** Originalfoto, Rohfoto, Vorlage (in der Oberfläche)
+
+### Geräte-Galerie
+
+Die Seite „Geräte“ unter Sport → „Verwalten“: die Trainingsgeräte unter ihrer Art, mit
+Vorschaubild des Gerätebilds oder dem Symbol, darüber Suche, Körperteil-Filter und „Foto“ für
+„Gerät erkannt“ (Spec 0134). Wie in Zuhause wählt man „Kacheln“ oder „Liste“ (Zeilen mit kleinem
+Bild); die Wahl gilt auf dem Gerät (Spec 0145).
+
+- **Im Code:** `EquipmentScreen`, `EquipmentRecognitionSheet` (`apps/app/src/features/sport`)
+- **Nicht verwenden:** Gerätekatalog (für die Seite), Geräteliste
+
+### Erfassungsart
+
+Wie eine Übung im Training erfasst wird: „Gewicht × Wdh.“, „Wiederholungen“, „Zeit“, „Strecke/Zeit“
+oder „Versuch“. Die Sportart hat dazu eine Erfassungsform (Übungen, Strecke, Routen, einfach), die
+sagt, wie ihr Training aufgebaut ist (Spec 0130).
+
+- **Im Code:** `exercises.log_type` (`weight_reps`, `reps`, `time`, `distance_time`, `attempts`),
+  `EXERCISE_LOG_TYPES`; `sport_types.log_form`
+- **Nicht verwenden:** Logtyp, Messart
+
+### Körperteil
+
+Die Muskelgruppe, die eine Übung oder ein Gerät trainiert: Brust, Rücken, Schultern, Arme,
+Bauch/Rumpf, Beine, Ganzkörper, Kardio. Der erste Körperteil einer Übung ist ihre Gruppe in der Liste
+(Spec 0130).
+
+- **Im Code:** `body_parts` (`chest`, `back`, `shoulders`, `arms`, `core`, `legs`, `full_body`,
+  `cardio`), `BODY_PARTS`
+- **Nicht verwenden:** Muskel, Zielmuskel
+
+### Startkatalog (Sport)
+
+Die 133 Übungen und 72 Geräte, die jeder Haushalt beim Anlegen bekommt; bestehende bekamen sie mit
+der Migration von Spec 0130. Danach gehören sie dem Haushalt: ändern und löschen wie eigene.
+
+- **Im Code:** `private.seed_sport_catalog`, `starterSportCatalogRows` (`packages/api`)
+- **Nicht verwenden:** Standardkatalog, Vorlage
+- **Abgrenzung:** Der [Starter-Katalog](#starter-katalog) der Artikel ist ein anderer.
+
+### Personenfarbe
+
+Die Farbe einer Person in Sport, als Punkt vor ihrem Namen in Trainings und an den Personen-Chips.
+Ohne eigene Wahl gilt die Reihenfolge im Haushalt (Limette, Blau, Orange, Pink, Violett, Türkis),
+eine gewählte wird übersprungen. Jede Person wählt nur ihre eigene, in den Sport-Einstellungen
+(Spec 0130).
+
+- **Im Code:** `household_members.sport_color`, `set_sport_color`, `sportColorsOf`, `PersonDot`
+- **Nicht verwenden:** Avatarfarbe (die gehört zum Profil in Zuhause), Benutzerfarbe
+
+### Körperprofil
+
+Die Körperdaten einer Person in Sport: Größe, Geburtsjahr, Geschlecht, optional Ruhepuls,
+Maximalpuls und Erfahrung; alles optional. Der Haushalt sieht es, ändern kann es nur die Person
+selbst. Verlässt sie den Haushalt, bleibt es mit „Ehemaliges Mitglied“ stehen und lässt sich nur
+noch löschen (Spec 0133).
+
+- **Im Code:** `BodyProfile`, `body_profiles`, `saveBodyProfile`; Schalter „Monatlich ans Gewicht
+  erinnern“ `weightReminder`
+- **Nicht verwenden:** Profil allein (das ist das Profil in Zuhause), Steckbrief, Körperwerte
+
+### Gewichtseintrag
+
+Ein gemessenes Gewicht einer Person an einem Tag, optional mit Körperfett in % und Bauchumfang in cm.
+Mehrere am selben Tag sind erlaubt. Auf der Seite „Körper“ als Liste und Verlaufslinie; eintragen,
+ändern und löschen (mit „Rückgängig“) nur die Person selbst und nur mit Netz (Spec 0133).
+
+- **Im Code:** `WeightEntry`, `weight_entries`, `addWeightEntry`, `weightHistory`, Linie `TrendLine`
+- **Nicht verwenden:** Wiegen, Messung, Gewichtslog; Gewicht im Satz (das ist das Trainingsgewicht)
+
+### Geschätzter Maximalpuls
+
+Der Maximalpuls aus dem Alter, wenn die Person keinen eigenen eingetragen hat: 208 − 0,7 × Alter
+(Tanaka), Alter = laufendes Jahr − Geburtsjahr. Angezeigt als „Maximalpuls ≈ 182 (geschätzt)“,
+im leeren Feld als „geschätzt 182“ (Spec 0133).
+
+- **Im Code:** `estimatedMaxPulse`, `maxPulseText`
+- **Nicht verwenden:** Pulsgrenze, HFmax (in der Oberfläche)
+
+### Körper (Seite)
+
+Die Seite in Sport mit [Gewichtseinträgen](#gewichtseintrag) und [Körperprofil](#körperprofil) einer
+Person, wählbar über Personen-Chips. Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon
+über die Sport-Einstellungen („Körper und Gewicht“) (Spec 0133).
+
+- **Im Code:** `BodyScreen`, Route `/sport/koerper`, Herkunft `koerper`
+- **Nicht verwenden:** Körperdaten (als Seitenname), Fitness, Statistik
 
 ### Trainingseinheit
 
 Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper“), Datum, Dauer,
-[Notiz](#notiz), später Übungen und Sätze. Kurz „Training“. Ein Training ist **ein Dokument**: Übungen
-und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt geänderte Stand, Löschen
-gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+[Notiz](#notiz), [Mitschrift](#mitschrift), Übungen und Sätze. Kurz „Training“. Ein Training ist
+**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt
+geänderte Stand, Löschen gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+Es ist entweder [laufend](#laufendes-training) oder „fertig“ (mit Dauer, Spec 0132). Seine Seite
+`/sport/trainings/<id>` zeigt alles und „Zuletzt geändert von …“, wenn jemand anderes zuletzt
+geändert hat.
 
-- **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`)
+- **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`); Zustand `status`
+  (`running` · `done`), `startedAt`, `capture`, `updatedBy` (vom Server gesetzt)
 - **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log
 - **Abgrenzung:** Die Seite mit allen Trainings heißt „Trainings“, nicht „Verlauf“ (der gehört zum
   Haushaltsplan). Verlässt jemand den Haushalt, bleiben seine Trainings mit „Ehemaliges Mitglied“.
 
 ### Übung (im Training)
 
-Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen als
-Kopie. Der Übungskatalog des Haushalts kommt mit einer späteren Phase. In Spec 0111 nur im Schema,
-noch ohne Oberfläche.
+Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen und
+ihre [Erfassungsart](#erfassungsart) als Kopie, optional den Bezug auf die [Übung im
+Katalog](#übung-katalog) und ihre Pausen-Dauer. Ohne Netz neu angelegt steht sie nur im Training,
+nicht im Katalog (Spec 0132). „Dieselbe Übung“ wie früher heißt: gleicher Katalog-Bezug, sonst
+gleicher Name.
 
-- **Im Code:** Element von `Workout.exercises` (`{id, name, sets}`)
+- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, logType?, restS?, sets}`,
+  `WorkoutExercise`)
 - **Nicht verwenden:** Station (das wird ein Abschnitt im Zirkel-Timer)
 
 ### Satz
 
-Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht, Zeit oder Strecke. In
-Spec 0111 nur im Schema.
+Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht (nur kg), Zeit,
+Strecke oder Versuche, je nach Erfassungsart. Ein Satz ist **offen** (gestrichelt, noch nicht
+gemacht) oder **abgehakt** (mit Abhak-Zeit). Im [Trainingsmodus](#trainingsmodus) legt `+` einen
+offenen Satz wie den letzten an, ein Tipp hakt ab oder nimmt zurück, Halten öffnet „Satz
+bearbeiten“ (Spec 0132).
 
-- **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?}`)
-- **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer)
+- **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?,
+attempts?, doneAt?}`, `WorkoutSet`); `setFormFields`, `readSetForm`
+- **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer), erledigt (das
+  gehört zum Haushaltsplan)
+
+### Pausen-Timer
+
+Der Countdown für die Pause zwischen zwei Sätzen in Sport: „1:00“, „1:30“, „2:00“ oder „3:00“ mit einem
+Tipp auf „Heute“, im Vollbild mit „−15 s“, „+15 s“ und „Überspringen“, am Ende „Pause vorbei“
+(Spec 0131). Im [Trainingsmodus](#trainingsmodus) startet ihn das Abhaken eines Satzes von selbst,
+mit der Pause derselben Übung vom letzten Mal (sonst 1:30); läuft ein Training, steht die Pause in
+dessen Leiste (Spec 0132).
+
+- **Im Code:** `TimerRun` mit `mode: 'rest'` und optional `source: {workoutId, exerciseId}`,
+  `startRestTimer`, `REST_PRESETS_S` (`packages/core/src/sport/interval-timer.ts`)
+- **Nicht verwenden:** Wecker, Alarm, Stoppuhr; Timer im Kochmodus (das ist der Schritt-Timer)
+
+### Trainingsmodus
+
+Die Vollbild-Seite eines [laufenden Trainings](#laufendes-training) am Handy, dunkel (Graphit) wie
+der Kochmodus, ohne Tab-Leiste: Uhr seit dem Start, Übungen mit ihren Sätzen, „Übung hinzufügen“,
+[Mitschrift](#mitschrift) und oben „Fertig“. Der Bildschirm bleibt an. „Fertig“ zeigt die
+Zusammenfassung (Dauer, Sätze, Volumen, Bestwerte) und speichert das Training als fertig (Spec 0132).
+
+- **Im Code:** `TrainingScreen` (`apps/app/src/features/sport/training-screen.tsx`), Adresse
+  `/sport/training?id=<id>`; „Fertig“: `TrainingFinish`
+- **Nicht verwenden:** Workout-Modus, Live-Modus, Session
+- **Abgrenzung:** Der _Kochmodus_ gehört zum Rezept. Die Seite eines Trainings
+  (`/sport/trainings/<id>`) ist die Ansicht zum Nachlesen und Ändern, nicht der Trainingsmodus.
+
+### Für mich kopieren
+
+Aus dem Training einer anderen Person ein eigenes machen: gleiche Sportart, gleicher Name, gleiche
+Übungen und Sätze als Soll, die Gewichte aus dem eigenen Verlauf (nie gemacht: leer); Routen ohne
+Versuche. Geplant am gewählten Tag oder heute gleich gestartet. Das Original bleibt unberührt; die
+Kopie merkt sich ihre Herkunft (Spec 0143).
+
+- **Im Code:** `copyWorkoutFor` (`packages/core`), `copyTraining` (`packages/api`),
+  `Workout.copiedFromId` / `workouts.copied_from_id`
+- **Nicht verwenden:** Für mich übernehmen, Training übernehmen, klonen
+- **Abgrenzung:** „Eintragen“ überträgt die Mitschrift in Sätze; „Auch für Nadja“ legt beim Planen
+  gleich die Kopie für die andere Person an, die dem Original folgt, solange beide geplant sind.
+
+### Gemeinsam trainieren
+
+Zwei oder mehr Personen gehen ihre **eigenen** Trainings zusammen durch: jedes bleibt ein eigenes
+Training mit eigenen Gewichten, eigener Fortschreibung und eigenem „Fertig“, verbunden über die
+**Gruppe**. Der [Trainingsmodus](#trainingsmodus) zeigt dann je Übung eine Zeile pro Person, „nur
+Nadja“ für Übungen einer Person und je Person eine Pause („Pause Nadja 0:48 – dann ist Enrico
+dran“). Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer dazukommt,
+übernimmt sie in sein eigenes Training (Spec 0143).
+
+- **Im Code:** `groupPartners`, `workoutGroupKey`, `trainTogether`, `addTrainingPartner`,
+  `GroupExercises`; `Workout.groupId` / `workouts.group_id`
+- **Nicht verwenden:** Partnertraining, Session, Team
+
+### Laufendes Training
+
+Ein gestartetes, noch nicht fertiges Training: Zustand „läuft“, mit Startzeit, ohne Dauer. Höchstens
+eins je Person – „Training starten“ führt sonst ins laufende; die Regel gilt nur in der App, damit
+zwei offline gestartete Trainings nicht verloren gehen. Läuft eins seit mehr als 6 h, schlägt die
+App „fertig“ mit dem letzten Satz vor (Spec 0132).
+
+- **Im Code:** `Workout` mit `status: 'running'`, `startedAt`; `runningWorkoutOf`, `forgottenSuggestion`
+  (`packages/core/src/sport/training.ts`); die Leiste `TrainingBar`
+- **Nicht verwenden:** aktives Training, offenes Training (offen ist ein Satz), Erinnerung (die
+  gehört zum Kalender), Vorschlag allein (das Wort gehört der KI; hier „fertig mit dem letzten Satz
+  um …?“)
+
+### Geplantes Training
+
+Ein bewusst vorher angelegtes Training: Zustand „geplant“, ohne Start und Dauer, an einem Tag bis
+ein Jahr im Voraus, optional an einem Termin. Seine Sätze tragen nur ein [Soll](#soll-und-ist).
+„Starten“ (nur die eigenen, am Tag oder später) macht daraus das [laufende Training](#laufendes-training);
+es steht unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in
+Duell, Serien und Fortschritt (Spec 0140).
+
+- **Im Code:** `Workout` mit `status: 'planned'`; `planWorkout`, `startPlannedWorkout`,
+  `startableWorkouts`, `upcomingWorkouts` (`packages/core/src/sport/plan.ts`); `planTraining`,
+  `startPlannedTraining`
+- **Nicht verwenden:** Trainingsplan (kommt als Vorlage), Entwurf, Vorlage (eine Vorlage ist kein
+  Training mit Tag)
+
+### Soll und Ist
+
+**Soll** ist, was ein Satz geplant hat („8 × 75 · Soll“), **Ist**, was gemacht wurde. Beim Starten
+wird das Soll ins Ist übernommen: Antippen hakt „wie geplant“ ab, Halten weicht ab; die Kachel zeigt
+dann „7 × 75“ und klein „Soll 8 × 75“. „Fertig“ vergleicht je Übung unter „Geplant ↔ gemacht“:
+„wie geplant“, „mehr“, „weniger“, „ausgelassen“, „extra“ (Spec 0140).
+
+- **Im Code:** `targetReps`, `targetWeightKg`, `targetDurationS`, `targetDistanceM` am Satz;
+  `hasTarget`, `setTileLabel`, `planComparison`, `PlanMark`
+- **Nicht verwenden:** Ziel (das Wort gehört den Zielen, Spec 0138), Vorgabe, Plan-Wert
+
+### Fortschreibung
+
+Die Regel, nach der „Fertig“ das Soll fürs nächste Mal vorschlägt, fest im Code und ohne KI: alle
+Soll-Sätze erreicht → um den Schritt steigern; teilweise → halten; zum zweiten Mal in Folge verfehlt
+→ −10 %; ausgelassen → halten; ohne Soll → „wie heute“. Je Übung im Katalog: „Fortschreibung“
+(Steigern oder Halten) und **Steigern um** (leer = Standard: 2,5 kg, Beine und Kreuzheben 5 kg,
+Kurzhantel 1 kg, +1 Wdh., +5 s). `−`/`+` unter „Nächstes Mal“ ändern nur diesen Vorschlag
+(Spec 0140).
+
+- **Im Code:** `nextTimeSuggestions`, `NextSuggestion`, `progressionSettings`,
+  `defaultProgressionStep`, `adjustSuggestion`; `exercises.progression_step`, `progression_rule`
+  (`Exercise.progressionStep`, `progressionRule`)
+- **Nicht verwenden:** Progression (in der Oberfläche), Steigerungsautomatik, KI-Vorschlag
+
+### Einplanen (Training)
+
+Auf „Fertig“ der Schalter unter „Nächstes Mal“ (aus, auf Wunsch an): „Speichern“ legt zusätzlich ein
+[geplantes Training](#geplantes-training) mit den Vorschlägen als Soll an – gleiche Person, Sportart
+und Name, am nächsten Termin derselben Serie oder in einer Woche, mit Termin oder „Ohne Termin“.
+Beide gehen als je ein Dokument durch die [Offline-Warteschlange](#offline-warteschlange) (Spec 0140).
+
+- **Im Code:** `planNextWorkout`, `nextSeriesEntry`, `nextPlanDay`, `finishTrainingAndPlan`
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
+
+### Vorlage (Training)
+
+Ein gespeicherter Ablauf eines Trainings ohne Tag, z. B. „Oberkörper A“: Name, Sportart und Übungen
+mit Soll-Sätzen. Entsteht mit „Als Vorlage speichern“ aus einem fertigen oder geplanten Training
+(abgehakte Sätze geben ihr Ist als [Soll](#soll-und-ist)), gehört dem Haushalt, merkt, wer sie
+gespeichert hat, und steht in „Trainings“ unter „Pläne“ → „Vorlagen“. Aus ihr wird „Eingeplant“ (ein
+[geplantes Training](#geplantes-training)) oder „Jetzt starten“ (ein laufendes); im Start- und im
+Planen-Blatt steht sie als Chip. „Zuletzt benutzt“ ist das neueste Training gleicher Sportart und
+gleichen Namens. Nur online änderbar (Spec 0142).
+
+- **Im Code:** `WorkoutTemplate`, `workout_templates`, `templateFromWorkout`, `planExercises`,
+  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `changeWorkoutTemplate`
+- **Nicht verwenden:** Trainingsplan, Preset, Routine; „Vorlage“ allein nur in Sport (sonst ist das
+  Wort für Wochen reserviert); nicht verwechseln mit der [Timer-Vorlage](#timer-vorlage)
+
+### Wie letztes Mal
+
+Chip im Start- und im Planen-Blatt: übernimmt die Übungen des letzten fertigen Trainings derselben
+Person und Sportart (an einem Termin zuerst das letzte an derselben Aktivität) als Soll; wo die
+[Fortschreibung](#fortschreibung) einen Vorschlag hat, gilt der. Fehlt, wenn es kein solches
+Training gibt (Spec 0142).
+
+- **Im Code:** `likeLastTime`, `PlanSource` (`kind: 'last'`), `exercisesFromSuggestions`
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“), Letztes Training laden
+
+### Mitschrift
+
+Freier Text im [Trainingsmodus](#trainingsmodus) und auf der Seite eines Trainings, den ich
+nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder (Screenshots, Foto vom
+Zettel); gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen.
+„[Eintragen](#eintragen-mitschrift)“ macht daraus Übungen und Sätze (Spec 0135). Eingetragene Zeilen
+tragen „✓ “ und stehen durchgestrichen; gelesene Bilder bleiben nur als kleine Fassung mit ✓.
+
+- **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`), Bilder
+  `Workout.capturePhotos` (`workouts.capture_photos`)
+- **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log, Zettel, Logbuch
+- **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
+
+### Eintragen (Mitschrift)
+
+Aus den neuen Zeilen und Bildern der [Mitschrift](#mitschrift) einen Vorschlag machen und ihn nach
+dem Prüfen ins Training schreiben: Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne
+Netz), den Rest und die Bilder liest die KI (nur online). Das Blatt „Aus der Mitschrift“ zeigt je
+Übung die Zuordnung zum Katalog („„rudern“ → Rudern am Kabel“, „Meintest du …?“, „anlegen“) und die
+Sätze mit `−`/`+` und ✓; „Eintragen“ schreibt die gewählten Sätze abgehakt ins Training (Spec 0135).
+
+- **Im Code:** `parseCaptureLine`, `localCaptureProposal`, `mergeAiProposal`, `applyCaptureProposal`
+  (`packages/core/src/sport/capture.ts`), Edge Function `ai-workout-capture`, `CaptureSheet`
+- **Nicht verwenden:** Übernehmen (das heißt „Für mich kopieren“ beim Training eines anderen),
+  Importieren, Parsen (in der Oberfläche)
+
+### Letztes Mal
+
+Was dieselbe Person bei derselben Übung im letzten früheren Training gemacht hat, z. B. „Letztes Mal
+3 × 8 × 75 kg“; steht unter der Übung im Trainingsmodus und auf der Seite des Trainings. `+` ohne
+eigenen Satz übernimmt den ersten Satz von dort (Spec 0132).
+
+- **Im Code:** `lastTimeOf`, `lastTimeLabel` (`packages/core/src/sport/training.ts`)
+- **Nicht verwenden:** Verlauf (der gehört zum Haushaltsplan), Historie
+
+### Bestwert
+
+Der beste abgehakte Satz einer Übung in einem Training, wenn er besser ist als alles, was dieselbe
+Person bei dieser Übung früher geschafft hat (je Erfassungsart: Gewicht, dann Wiederholungen; Zeit;
+Strecke). Hat einen Rahmen in Akzent und in „Fertig“ ein Pokal-Zeichen. Ohne frühere Trainings
+gibt es keinen Bestwert (Spec 0132).
+
+- **Im Code:** `bestSetId` (`packages/core/src/sport/training.ts`)
+- **Nicht verwenden:** Rekord, PR, persönliche Bestleistung
+
+Auf „Heute“ stehen unter „Neue Bestwerte“ die drei neuesten Bestwerte der letzten 28 Tage
+(Spec 0137).
+
+### Duell der Woche
+
+Die Karte oben auf „Heute“ in Sport: für die laufende Woche (Montag bis Sonntag) je Person in ihrer
+[Personenfarbe](#personenfarbe) die Zahl der fertigen Trainings, Minuten, [Volumen](#volumen), ein
+Tagesraster, die [Wochenserie](#wochenserie) und der Vergleich mit derselben Spanne der Vorwoche.
+Messen ist erwünscht, aber ohne Punkte, Wochensieger oder Vorsprung. Mit nur einer gezeigten
+Person heißt sie „Meine Woche“ bzw. „Nadjas Woche“ (Spec 0137).
+
+- **Im Code:** `DuelCard`, `duelRows`, `duelTitle`, `weekNumbers`, `weekChangeText`
+  (`packages/core/src/sport/progress.ts`)
+- **Nicht verwenden:** Wettkampf, Rangliste, Wochensieger, Punkte
+
+### Wochenserie
+
+Wie viele Wochen in Folge eine Person mindestens ein fertiges Training hatte, z. B. „4 Wochen in
+Folge“ mit Flammen-Symbol; ab 2 Wochen angezeigt. Die laufende Woche zählt mit, sobald sie ein
+Training hat, und bricht die Serie nicht, solange sie läuft (Spec 0137).
+
+- **Im Code:** `weekStreak`, `streakText`
+- **Nicht verwenden:** Serie (allein; das ist der wiederkehrende Termin im Kalender), Streak, Strähne
+
+### Volumen
+
+Wiederholungen × Gewicht aller abgehakten Sätze, ab 1 000 kg in t („1,3 t“); je Training in „Fertig“
+(Spec 0132), je Woche im [Duell](#duell-der-woche) und unter [Fortschritt](#fortschritt-seite)
+(Spec 0137).
+
+- **Im Code:** `workoutTotals().volumeKg`, `formatVolume`, `weeklyExerciseVolume`
+- **Nicht verwenden:** Tonnage, Last
+
+### Geschätztes 1RM
+
+Das Gewicht, das eine Person bei einer Übung vermutlich genau einmal schafft, geschätzt nach Epley
+aus einem abgehakten Satz mit 1–12 Wiederholungen (Gewicht × (1 + Wiederholungen / 30)), auf
+0,5 kg gerundet und immer als Schätzung beschriftet („≈ 93,5 kg“, „geschätzt nach Epley“). Geteilt
+durch das Körpergewicht ergibt es „× Körpergewicht“ (Spec 0137).
+
+- **Im Code:** `estimatedOneRepMax`, `relativeStrength`, Wert `oneRm` / `relative`
+- **Nicht verwenden:** Maximalkraft (als Messwert), 1RM ohne „geschätzt“
+
+### Fortschritt (Seite)
+
+Die Seite in Sport mit der Auswertung: je Übung das beste Gewicht, das geschätzte 1RM, „×
+Körpergewicht“ (Linien je Person) und das Volumen je Woche, die Trainings mit der Übung, Trainings
+und Minuten je Woche je Person und der Weg zu [Körper](#körper-seite); Zeitraum 4 Wochen bis 1 Jahr.
+Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon ein Tab (Spec 0137).
+
+- **Im Code:** `ProgressScreen`, Route `/sport/fortschritt`, Herkunft `fortschritt`
+- **Nicht verwenden:** Statistik, Auswertung (das ist die Gruppe der Seitenleiste), Analyse
+
+### Personen-Filter (Sport)
+
+„Alle · Nur ich · Nadja“ oben auf den Sport-Seiten (Heute, Trainings, Fortschritt, Kalender,
+Aktivität, Ziele): wessen Trainings und Zahlen dort stehen. Startet auf „Alle“ und bleibt je angemeldeter
+Person auf dem Gerät gemerkt; mit nur einer Person im Haushalt gibt es ihn nicht (Spec 0137). Im
+Kalender zeigt eine gewählte Person die Einträge, bei denen sie dabei ist oder an denen ein Training
+von ihr hängt (Spec 0136). Unter „Ziele“ stehen gemeinsame Ziele immer (Spec 0138).
+
+- **Im Code:** `useSportPeople`, `SportPersonFilterControl`, `sportPersonFilter`, `peopleShown`,
+  `filterWorkoutsByPerson`, `entryShownFor`, `useShownWorkouts`, lokale Einstellung
+  `sportPersonFilters`
+- **Nicht verwenden:** Personenauswahl, Benutzerfilter, Mein-Modus
+
+### Ziel (Sport)
+
+Was sich eine Person – oder der Haushalt „Gemeinsam“ – in Sport vornimmt, als
+[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel) oder [Leistungsziel](#leistungsziel).
+Alle im Haushalt sehen alle Ziele; ändern darf ein eigenes Ziel nur die Person selbst, ein
+[gemeinsames Ziel](#gemeinsames-ziel) jedes Mitglied. Ein Ziel ist aktiv, bevorstehend, erreicht,
+abgelaufen oder archiviert; erreichte stehen noch 7 Tage auf „Heute“ (Spec 0138).
+
+- **Im Code:** `SportGoal`, Tabelle `sport_goals`, `goalProgress`, `goalState`, `goalTitle`
+  (`packages/core/src/sport/goals.ts`)
+- **Nicht verwenden:** Vorsatz, Challenge, Aufgabe (die gehört zu Zuhause)
+
+### Häufigkeitsziel
+
+Ein [Ziel](#ziel-sport) für die Zahl fertiger Trainings je Kalenderwoche oder -monat, z. B. „3 × pro
+Woche“; zeigt einen Balken mit den Trainings im Zeitraum und ab 2 erfüllten Zeiträumen in Folge die Serie („4 Wochen in
+Folge“, Spec 0138).
+
+- **Im Code:** `kind = 'frequency'`, `goalStreakText`
+- **Nicht verwenden:** Trainingsziel, Wochenziel (allein)
+
+### Mengenziel
+
+Ein [Ziel](#ziel-sport) für eine Summe je Woche, Monat, Quartal oder Jahr: Kilometer aus der
+[Strecke](#strecke) der Trainings und abgehakten Sätzen mit Strecke oder Stunden aus der Dauer der
+Trainings, z. B. „100 km im Monat“, mit
+[Hochrechnung](#hochrechnung) (Spec 0138).
+
+- **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `trainingDistanceM` (Spec 0139)
+- **Nicht verwenden:** Volumenziel ([Volumen](#volumen) ist Gewicht × Wiederholungen)
+
+### Leistungsziel
+
+Ein [Ziel](#ziel-sport) für den besten Wert einer Übung bis zu einem Tag, z. B. „Bankdrücken 90 kg
+bis 31.3.“: Gewicht, Wiederholungen oder Zeit, je nach [Erfassungsart](#erfassungsart). Zeigt den
+besten Wert der letzten 12 Wochen und den [Trend](#trend-ziel); unter „Fortschritt“ steht es als
+gestrichelte Ziellinie im Diagramm der Übung (Spec 0138).
+
+- **Im Code:** `kind = 'performance'`, Wert `weight` / `reps` / `time`, `chartGoals`, `GoalLine`
+- **Nicht verwenden:** Rekordziel, PR-Ziel, Bestwertziel
+
+### Gemeinsames Ziel
+
+Ein [Häufigkeits-](#häufigkeitsziel) oder [Mengenziel](#mengenziel) des ganzen Haushalts („Für:
+Gemeinsam“): ein Balken mit einem Abschnitt je Person in ihrer [Personenfarbe](#personenfarbe),
+ohne Rangfolge; jedes Mitglied darf es ändern (Spec 0138).
+
+- **Im Code:** `shared = true`, `member_id` leer, `GoalBar`
+- **Nicht verwenden:** Teamziel, Haushaltsziel
+
+### Hochrechnung
+
+Wohin die Summe eines [Mengenziels](#mengenziel) bis zum Ende des Zeitraums kommt, wenn es so
+weitergeht: Summe ÷ vergangene Tage × Tage des Zeitraums, ab dem zweiten Tag („Hochrechnung ≈ 131
+km“, Spec 0138).
+
+- **Im Code:** `projection`, `projectionText`
+- **Nicht verwenden:** Prognose, Vorhersage
+
+### Trend (Ziel)
+
+Die Schätzung bei einem [Leistungsziel](#leistungsziel), ob es reicht: eine Gerade durch die besten
+Werte je Training der letzten 12 Wochen (mindestens 3 Trainings über mindestens 7 Tage),
+fortgeschrieben bis „Bis“ – „Trend reicht: ≈ 100 kg am 31.3. (geschätzt)“, immer als Schätzung
+beschriftet (Spec 0138).
+
+- **Im Code:** `linearTrend`, `trendText`
+- **Nicht verwenden:** Prognose, Vorhersage, KI-Schätzung
+
+### Ziele (Seite)
+
+Die Seite in Sport mit allen Zielen des Haushalts: „Aktiv“ (laufende und bevorstehende) und
+„Abgeschlossen“ (erreichte, abgelaufene, archivierte und die ehemaliger Mitglieder), mit dem
+[Personen-Filter](#personen-filter-sport) und „Ziel setzen“. Am Desktop in der Seitenleiste unter
+„Auswertung“, am Telefon über „Alle Ziele“ auf „Heute“ und in den Sport-Einstellungen (Spec 0138).
+
+- **Im Code:** `GoalsScreen`, Route `/sport/ziele`, Herkunft `ziele`
+- **Nicht verwenden:** Zielübersicht, Challenges
+
+### Zirkel-Timer
+
+Der Timer für ein Zirkeltraining nach Zeit: **Vorlauf** (Countdown vor dem Start, Standard 10 s), dann
+je **Runde** die **Stationen** im Wechsel aus **Arbeit** und **Pause**, nach der letzten Station einer
+Runde die **Rundenpause**; am Ende „Geschafft“ mit Gesamtzeit. Stationen haben optional Namen
+(„Plank“). Sein Stand wird aus Startzeit, Pausen und Uhr berechnet und liegt nur auf dem Gerät
+(Spec 0131).
+
+- **Im Code:** `TimerRun` mit `mode: 'circuit'`, `CircuitConfig` (`rounds`, `stations`, `workS`,
+  `restS`, `roundRestS`, `countdownS`, `stationNames`), `circuitPhases`, `timerState`
+- **Nicht verwenden:** Intervall-Timer (in der Oberfläche), HIIT-Timer, Satz (für eine Station),
+  Übung (für eine Station; die gehört zum Training)
+
+### Timer-Vorlage
+
+Gemerkte Einstellungen eines Zirkel-Timers auf diesem Gerät, z. B. „Tabata“ (8 × 20/10). Jeder Start
+merkt seine Einstellungen; zuletzt benutzte zuerst, höchstens 12. Keine Tabelle, kein Sync: sie liegt
+in den Geräte-Einstellungen (Spec 0131).
+
+- **Im Code:** `TimerTemplate`, `rememberTemplate`, `LocalSettings.timerTemplates`
+- **Nicht verwenden:** Vorlage allein außerhalb des Zirkel-Timers (das Wort ist für Wochen reserviert), Preset
 
 ### Offline-Warteschlange
 
-Neuer Name der [Laden-Warteschlange](#laden-warteschlange), sobald ADR-0024 angenommen ist: dieselbe
-geordnete Reihe auf dem Gerät, dazu Trainings speichern und löschen (`saveWorkout`,
-`deleteWorkout`). Trainings gehen auch online über sie.
+Die auf dem Gerät gespeicherte, geordnete Reihe von Aktionen, die auch ohne Netz gehen: abhaken,
+„nicht da“, Posten hinzufügen, Bereich zuordnen (ADR-0008, Nachtrag), der Einkaufsgang (Spec 0108),
+Packstücke packen und zurücknehmen (ADR-0013) und Trainings speichern und löschen (ADR-0024, Spec
+0111; auch online über sie). Wird mit Netz der Reihe nach nachgereicht; eine zusammenhängende Folge
+von Pack-Einträgen eines Haushalts geht als ein Aufruf. Ein abgelehntes Training bleibt als „Nicht
+gespeichert“ mit „Verwerfen“ stehen.
 
-- **Im Code (vorläufig):** `OfflineQueueEntry` (`packages/core/src/offline-queue.ts`), Schlüssel
-  `queue` unverändert
+- **Im Code:** `OfflineQueueEntry` (`packages/core/src/offline-queue.ts`) mit den Arten `check`,
+  `notAvailable`, `add`, `assignArea`, `startRun`, `endRun`, `later`, `pack` (Folge: `packBatch`),
+  `saveWorkout` und `deleteWorkout`; Senden in `packages/api/src/engine-offline-queue.ts`; auf dem
+  Gerät unter dem Schlüssel `queue`
 - **Nicht verwenden:** Outbox, Sync-Queue
+
+### Sport-Kalender
+
+Der Kalender in Sport (`/sport/kalender`): dieselbe Seite wie der [Kalender](#kalender) in Zuhause,
+nur lesend, mit dem Schalter „Nur Sport“ (Einträge und Termine von Aktivitäten mit
+[Sportart](#sportart)). Ein Eintrag öffnet in Sport ein eigenes Blatt; geändert wird in Zuhause
+(„In Zuhause bearbeiten ↗“, Spec 0136).
+
+- **Im Code:** `SportCalendarScreen`, `SportCalendarProvider`/`useSportCalendar` (`calendar-mode.tsx`),
+  `SportEntrySheet`; Abschnitt `sportkalender`; Adresse `alle=1` schaltet „Nur Sport“ aus
+- **Nicht verwenden:** Trainingskalender, Sportplan
+
+### Training am Termin
+
+Ein Training, das auf einen Kalendereintrag oder einen Termin einer Serie verweist („Mein Training
+starten“ am Termin, „Im Kalender eintragen?“ nach „Fertig“). An einem Termin hängen beliebig viele
+Trainings, jedes gehört einer Person. Löschen von Eintrag, Serie oder Aktivität lässt das Training
+stehen und leert nur den Verweis (Spec 0136).
+
+- **Im Code:** `workouts.plan_entry_id` bzw. `series_id` + `occurrence_date`;
+  `Workout.planEntryId`/`seriesId`/`occurrenceDate`, `WorkoutLinkFields`, `entryLinkFields`,
+  `workoutsAtEntry`, `linkedEntry`, `linkTraining`, `planTrainingEntry`
+- **Nicht verwenden:** Kalender-Training, verknüpftes Workout
+
+### Strecke
+
+Die Werte eines Trainings einer Sportart mit Strecke (Laufen, Radfahren, Schwimmen, Wandern,
+Spaziergang): Distanz, Zeit (die Dauer des Trainings), daraus [Pace](#pace) oder Tempo, optional
+[Belastung](#belastung), Puls Ø und max, Höhenmeter, Kalorien, Schritte/min und
+[Teilstrecken](#teilstrecke). Zählt in Kilometer je Woche und in km-Ziele (Spec 0139).
+
+- **Im Code:** `workouts.track` (jsonb), `Workout.track`, `WorkoutTrackSchema`, `TrackView`,
+  `TrackFields`, `trainingDistanceM`, `trackSummary`
+- **Nicht verwenden:** Route, Lauf-Daten, Track (in deutschen Texten)
+
+### Teilstrecke
+
+Ein Stück einer [Strecke](#strecke) mit eigener Distanz und Zeit, z. B. „1 · 1 km · 5:52“; kommt aus
+einem Screenshot der Fitness-App, aus mehreren Mitschrift-Zeilen oder von Hand (Spec 0139).
+
+- **Im Code:** `TrackSplit`, `track.splits`, `splitText`
+- **Nicht verwenden:** Split, Abschnitt (belegt die Tagesleiste), Runde
+
+### Belastung
+
+Wie hart eine [Strecke](#strecke) gelaufen oder gefahren wurde: „G1“, „G2“, „Intervalle“ oder
+„Wettkampf“ (Spec 0139).
+
+- **Im Code:** `track.intensity` (`g1`, `g2`, `intervals`, `race`), `TRACK_INTENSITIES`,
+  `intensityLabel`
+- **Nicht verwenden:** Intensität (in der UI), Zone
+
+### Pace
+
+Minuten je Kilometer einer [Strecke](#strecke), z. B. „5:29 /km“, beim Schwimmen je 100 m; beim
+Radfahren steht stattdessen das Tempo in km/h. Immer aus Distanz und Zeit berechnet (Spec 0139).
+
+- **Im Code:** `trackRate`, `rateKind` (`pace`, `pace100`, `speed`), `TrackRate`, `formRate`
+- **Nicht verwenden:** Geschwindigkeit (für min/km), Schnitt
+
+### Route
+
+Ein Boulder oder eine Kletterroute in einem Training einer Sportart mit der Erfassungsform „Routen“
+(Bouldern, Klettern): optional [Grad](#grad), Griff-Farbe und Name, dazu [Versuche](#versuch-einer-route)
+und ein [Ergebnis](#ergebnis-einer-route). Heißt nach Grad und Farbe („6B+ · Schwarz“), ohne beides
+„Route 3“. Im Trainingsmodus legt ein Tipp auf einen Grad- oder Farb-Chip unter „Nächste Route“ eine
+offene Route an (Spec 0144). Für Laufen und Radfahren heißt es weiter [Strecke](#strecke).
+
+- **Im Code:** `workouts.routes` (jsonb), `Workout.routes`, `WorkoutRouteSchema`, `WorkoutRoute`,
+  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `routeProgress`
+- **Nicht verwenden:** Problem, Linie, Boulder (als Oberbegriff für beide)
+
+### Grad
+
+Die Schwierigkeit einer [Route](#route): beim Bouldern Fontainebleau („6A+“), beim Klettern UIAA
+(„7-“) oder französisch („6b+“). Nur der Grad zählt für „schwerster“ und die Bestwerte; Farben sind
+je Halle anders schwer (Spec 0144).
+
+- **Im Code:** `route.grade`, `GRADE_PATTERN`, `normalizeGrade`, `gradeValue`, `gradeChoices`,
+  `hardestGrade`
+- **Nicht verwenden:** Schwierigkeit (als Feldname), Level, Stufe
+
+### Versuch einer Route
+
+Ein Anlauf an einer [Route](#route); „Versuch“ zählt einen, „Top“ zählt den erfolgreichen mit
+(Spec 0144). Nicht zu verwechseln mit der Erfassungsart „Versuch“ einer Übung (Sätze mit Versuchen).
+
+- **Im Code:** `route.attempts`, `routeAttempt`, `withRouteAttempts`
+- **Nicht verwenden:** Go, Anlauf (in der Oberfläche)
+
+### Ergebnis einer Route
+
+Wie eine [Route](#route) ausging: **Top** (oben angekommen), **Flash** (Top beim ersten Versuch),
+**Projekt** (noch dran) oder **Nicht geschafft**; ohne Ergebnis ist sie **offen**. Tops zählen Top
+und Flash zusammen (Spec 0144).
+
+- **Im Code:** `route.result` (`top`, `flash`, `project`, `fail`), `ROUTE_RESULTS`, `routeTop`,
+  `withRouteResult`, `isTopped`
+- **Nicht verwenden:** Send, Durchstieg, erledigt
+
+### Satz-Countdown
+
+Der Ablauf eines offenen [Satzes](#satz) „Zeit“ im Trainingsmodus: ein Tipp startet 5 s Vorlauf
+(„Gleich: Plank“), dann läuft die Zeit des Satzes herunter; am Ende ist der Satz abgehakt und die
+Pause startet. Ein Zirkel-Lauf des Timers mit einer Station und Bezug auf den Satz (Spec 0144).
+
+- **Im Code:** `startSetCountdown`, `setCountdownView`, `setCountdownLabel`, `SET_COUNTDOWN_LEAD_S`,
+  `TimerRun.set`
+- **Nicht verwenden:** Stoppuhr, Plank-Timer

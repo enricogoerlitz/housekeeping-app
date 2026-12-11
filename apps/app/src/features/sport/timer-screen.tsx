@@ -1,0 +1,375 @@
+import {
+  templateSummary,
+  timerClock,
+  timerState,
+  timerTexts,
+  type PhaseKind,
+  type TimerCue,
+  type TimerRun,
+} from '@housekeeping/core';
+import {
+  announce,
+  BigDigits,
+  Button,
+  EmptyState,
+  IconButton,
+  Row,
+  SPORT_THEME_ID,
+  Stack,
+  Text,
+  ThemeProvider,
+  TIMER_PHASE_COLORS,
+  useBottomInset,
+  useBreakpoint,
+  useTheme,
+} from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { Platform, View } from 'react-native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useSportTimer, useTimerCue, useTimerNow } from './timer-context';
+
+/**
+ * The timer on the whole screen (spec 0131, REQ-004, REQ-007): always Volt dark, the phase in its
+ * colour, huge digits, the controls at the thumb. „Schließen“ leaves it running (the bar leads
+ * back); the end shows the total time.
+ */
+export function SportTimerScreen() {
+  return (
+    <ThemeProvider themeId={SPORT_THEME_ID} mode="dark">
+      <TimerView />
+    </ThemeProvider>
+  );
+}
+
+/** The width of the timer's column on tablets and desktops. */
+const TIMER_MAX_WIDTH = 640;
+
+const CUE_PHASE: Record<Exclude<TimerCue, 'tick'>, PhaseKind> = {
+  work: 'work',
+  rest: 'rest',
+  done: 'work',
+};
+
+function TimerView() {
+  const timer = useSportTimer();
+  const router = useRouter();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset(16);
+  const { isPhone } = useBreakpoint();
+  const run = timer.run;
+  const now = useTimerNow(run !== undefined);
+  useDarkBrowserChrome(theme.colors.bg);
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/sport'));
+
+  // A phase change lights the screen up in the new phase's colour (REQ-008); with reduced motion a
+  // short change of colour without the fade (REQ-007).
+  const reducedMotion = useReducedMotion();
+  const glow = useSharedValue(0);
+  const glowColor = useSharedValue<string>(TIMER_PHASE_COLORS.work);
+  const flash = useCallback(
+    (cue: TimerCue) => {
+      if (cue === 'tick') return;
+      glowColor.set(TIMER_PHASE_COLORS[CUE_PHASE[cue]]);
+      glow.set(
+        reducedMotion
+          ? // Not a movement, a change of colour: Reanimated would skip it with reduced motion.
+            withSequence(
+              ReduceMotion.Never,
+              withTiming(0.4, { duration: 0, reduceMotion: ReduceMotion.Never }),
+              withDelay(
+                220,
+                withTiming(0, { duration: 0, reduceMotion: ReduceMotion.Never }),
+                ReduceMotion.Never,
+              ),
+            )
+          : withSequence(withTiming(0.55, { duration: 90 }), withTiming(0, { duration: 520 })),
+      );
+    },
+    [glow, glowColor, reducedMotion],
+  );
+  useTimerCue(flash);
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glow.get(),
+    backgroundColor: glowColor.get(),
+  }));
+
+  const texts = run ? timerTexts(run, now) : undefined;
+  // Screen readers hear each new phase once (the digits themselves stay quiet).
+  const phaseWords = texts ? [texts.phase, texts.station].filter(Boolean).join(': ') : undefined;
+  useEffect(() => {
+    if (phaseWords) announce(phaseWords);
+  }, [phaseWords]);
+
+  const gutter = isPhone ? theme.shape.gutter : 36;
+  return (
+    <View
+      testID="sport-timer"
+      style={{
+        flex: 1,
+        backgroundColor: theme.colors.bg,
+        paddingTop: insets.top + 8,
+        paddingBottom: bottom,
+        paddingHorizontal: gutter,
+      }}
+    >
+      <Animated.View
+        pointerEvents="none"
+        testID="sport-timer-flash"
+        style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, glowStyle]}
+      />
+      <Row justify="space-between" style={{ minHeight: 44 }}>
+        <IconButton
+          icon="chevron-down"
+          label="Schließen"
+          hint="Der Timer läuft weiter"
+          variant="soft"
+          onPress={leave}
+          testID="sport-timer-close"
+        />
+        <Text variant="smallStrong" color="muted" numberOfLines={1} testID="sport-timer-title">
+          {texts?.title ?? 'Timer'}
+        </Text>
+        {run && !timerState(run, now).finished ? (
+          <Button
+            label="Beenden"
+            variant="link"
+            quiet
+            size="sm"
+            onPress={timer.end}
+            testID="sport-timer-end"
+          />
+        ) : (
+          <View style={{ width: 44 }} />
+        )}
+      </Row>
+      {!run || !texts ? (
+        <EmptyState
+          icon="timer"
+          title="Kein Timer läuft"
+          text="Starte eine Pause oder einen Zirkel auf „Heute“."
+          testID="sport-timer-none"
+        >
+          <Button label="Zu Heute" variant="secondary" onPress={() => router.replace('/sport')} />
+        </EmptyState>
+      ) : (
+        // The controls stay at thumb's width on wide screens too; the digits fill the room.
+        <View style={{ flex: 1, width: '100%', maxWidth: TIMER_MAX_WIDTH, alignSelf: 'center' }}>
+          <TimerBody run={run} now={now} texts={texts} onDone={leave} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TimerBody(props: {
+  run: TimerRun;
+  now: number;
+  texts: ReturnType<typeof timerTexts>;
+  onDone: () => void;
+}) {
+  const timer = useSportTimer();
+  const theme = useTheme();
+  const { run, now, texts } = props;
+  const state = timerState(run, now);
+  const color = state.phase ? TIMER_PHASE_COLORS[state.phase.kind] : TIMER_PHASE_COLORS.work;
+
+  if (state.finished) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Stack gap={8} style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <Text variant="display" heading testID="sport-timer-phase">
+            {texts.phase}
+          </Text>
+          {run.mode === 'circuit' ? (
+            <>
+              <Text variant="bodyStrong" color="muted">
+                Gesamtzeit
+              </Text>
+              <BigDigits
+                color={TIMER_PHASE_COLORS.work}
+                accessibilityLabel={`Gesamtzeit ${timerClock(state.totalTimeMs)}`}
+                testID="sport-timer-total"
+              >
+                {timerClock(state.totalTimeMs)}
+              </BigDigits>
+              <Text variant="body" color="muted">
+                {templateSummary(run.config)}
+              </Text>
+            </>
+          ) : null}
+        </Stack>
+        <Row gap={12}>
+          <View style={{ flex: 1 }}>
+            <Button
+              label="Nochmal"
+              icon="repeat"
+              variant="secondary"
+              full
+              onPress={timer.again}
+              testID="sport-timer-again"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              label="Fertig"
+              icon="check"
+              full
+              onPress={() => {
+                timer.clear();
+                props.onDone();
+              }}
+              testID="sport-timer-done"
+            />
+          </View>
+        </Row>
+      </View>
+    );
+  }
+
+  const pauseButton = state.paused ? (
+    <Button label="Weiter" icon="play" full onPress={timer.resume} testID="sport-timer-resume" />
+  ) : (
+    <Button label="Pausieren" icon="pause" full onPress={timer.pause} testID="sport-timer-pause" />
+  );
+  return (
+    <View style={{ flex: 1 }}>
+      <Stack gap={10} style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <View
+          testID="sport-timer-phase"
+          style={{
+            backgroundColor: color,
+            borderRadius: theme.shape.radius.chip,
+            paddingHorizontal: 18,
+            paddingVertical: 6,
+          }}
+        >
+          <Text variant="heading" style={{ color: TIMER_PHASE_COLORS.onPhase }}>
+            {texts.phase}
+          </Text>
+        </View>
+        {texts.station ? (
+          <Text
+            variant="title"
+            numberOfLines={2}
+            style={{ textAlign: 'center' }}
+            testID="sport-timer-station"
+          >
+            {texts.station}
+          </Text>
+        ) : null}
+        <BigDigits color={color} accessibilityLabel={texts.spoken} testID="sport-timer-clock">
+          {timerClock(state.remainingMs)}
+        </BigDigits>
+        {state.paused ? (
+          <Text variant="bodyStrong" color="muted" testID="sport-timer-paused">
+            Angehalten
+          </Text>
+        ) : null}
+        {texts.where ? (
+          <Text variant="bodyStrong" color="muted" testID="sport-timer-where">
+            {texts.where}
+          </Text>
+        ) : null}
+        {texts.next ? (
+          <Text variant="heading" testID="sport-timer-next">
+            {texts.next}
+          </Text>
+        ) : null}
+      </Stack>
+      {run.mode === 'rest' ? (
+        <Stack gap={12}>
+          <Row gap={12}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label="−15 s"
+                accessibilityLabel="15 Sekunden weniger"
+                variant="secondary"
+                full
+                onPress={() => timer.adjust(-15)}
+                testID="sport-timer-minus"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label="+15 s"
+                accessibilityLabel="15 Sekunden mehr"
+                variant="secondary"
+                full
+                onPress={() => timer.adjust(15)}
+                testID="sport-timer-plus"
+              />
+            </View>
+          </Row>
+          <Row gap={12}>
+            <View style={{ flex: 1 }}>{pauseButton}</View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label="Überspringen"
+                icon="skip-forward"
+                variant="secondary"
+                full
+                onPress={timer.skip}
+                testID="sport-timer-skip"
+              />
+            </View>
+          </Row>
+        </Stack>
+      ) : (
+        <Row gap={12}>
+          <IconButton
+            icon="skip-back"
+            label="Zurück"
+            hint="Eine Station zurück"
+            variant="soft"
+            size={52}
+            onPress={timer.back}
+            testID="sport-timer-back"
+          />
+          <View style={{ flex: 1 }}>{pauseButton}</View>
+          <IconButton
+            icon="skip-forward"
+            label="Überspringen"
+            variant="soft"
+            size={52}
+            onPress={timer.skip}
+            testID="sport-timer-skip"
+          />
+        </Row>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The browser's bars (iPhone status bar, `theme-color`) in the timer's dark while it is shown; the
+ * root paints them in the theme again on leaving.
+ */
+export function useDarkBrowserChrome(color: string): void {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
+    const before = metas.map((meta) => meta.getAttribute('content'));
+    const root = document.documentElement.style;
+    const previous = { background: root.backgroundColor, scheme: root.colorScheme };
+    for (const meta of metas) meta.setAttribute('content', color);
+    root.backgroundColor = color;
+    root.colorScheme = 'dark';
+    return () => {
+      metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
+      root.backgroundColor = previous.background;
+      root.colorScheme = previous.scheme;
+    };
+  }, [color]);
+}
