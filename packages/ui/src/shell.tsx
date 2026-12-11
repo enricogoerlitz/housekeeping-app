@@ -1538,7 +1538,16 @@ export interface NavItem {
    * (`tone`), chosen a bolder label and a slightly bigger icon, never the pill of the others.
    */
   featured?: boolean;
+  /**
+   * Spec 0111, decision 4: an action in the middle of the bar („Training eintragen“) — a round
+   * button in the FAB colours, named but without a visible label, never a selected tab. Sidebars
+   * leave it out.
+   */
+  action?: boolean;
 }
+
+/** The round action button in the tab bar (spec 0111). */
+const TAB_ACTION_SIZE = 50;
 
 export interface TabBarProps {
   items: NavItem[];
@@ -1570,6 +1579,34 @@ export function TabBar(props: TabBarProps) {
       }}
     >
       {props.items.map((item) => {
+        if (item.action) {
+          const Plus = icons[item.icon];
+          return (
+            <View key={item.key} style={{ flex: 1, alignItems: 'center' }}>
+              <Pressable
+                testID={`tab-${item.key}`}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                onPress={() => props.onSelect(item.key)}
+                style={(state) => [
+                  {
+                    width: TAB_ACTION_SIZE,
+                    height: TAB_ACTION_SIZE,
+                    marginTop: -4,
+                    borderRadius: TAB_ACTION_SIZE / 2,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: c.fabBg,
+                    opacity: state.pressed ? 0.75 : 1,
+                  },
+                  keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
+                ]}
+              >
+                <Plus size={26} color={c.fabText} strokeWidth={theme.shape.stroke + 0.5} />
+              </Pressable>
+            </View>
+          );
+        }
         const active = item.key === props.activeKey;
         const featured = item.featured === true;
         // "Frisch" marks the active tab with an ink pill, never with an area colour (D4).
@@ -1738,20 +1775,22 @@ export function Sidebar(props: SidebarProps) {
           {props.onBrandPress ? <Icon name="chevron-down" size={18} color="muted" /> : null}
         </Pressable>
         <View accessibilityRole="tablist" style={{ gap: 4 }}>
-          {props.items.map((item) => (
-            <SidebarRow
-              key={item.key}
-              tab
-              entry={{
-                key: item.key,
-                label: item.label,
-                icon: item.icon,
-                active: item.key === props.activeKey,
-                onPress: () => props.onSelect(item.key),
-                testID: `nav-${item.key}`,
-              }}
-            />
-          ))}
+          {props.items
+            .filter((item) => !item.action)
+            .map((item) => (
+              <SidebarRow
+                key={item.key}
+                tab
+                entry={{
+                  key: item.key,
+                  label: item.label,
+                  icon: item.icon,
+                  active: item.key === props.activeKey,
+                  onPress: () => props.onSelect(item.key),
+                  testID: `nav-${item.key}`,
+                }}
+              />
+            ))}
         </View>
         {props.belowItems}
       </View>

@@ -117,7 +117,7 @@ export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
  * REQ-004: newest first, by the day of the training, then by its last change; the same day and
  * time by id, so every device shows the same order. Returns a new array.
  */
-export function sortWorkouts(workouts: readonly Workout[]): Workout[] {
+export function sortWorkouts<T extends Workout>(workouts: readonly T[]): T[] {
   return [...workouts].sort(
     (a, b) =>
       b.date.localeCompare(a.date) ||

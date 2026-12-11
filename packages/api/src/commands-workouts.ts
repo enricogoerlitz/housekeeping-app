@@ -32,11 +32,7 @@ export interface WorkoutInput {
 export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
 export type WorkoutListItem = Workout & { sync: WorkoutSyncState };
 
-/**
- * Current household's trainings with the queue overlay, newest first.
- * @public The Sport screens (spec 0111, tasks 6 to 8) are built against it; drop the tag when they
- * use it.
- */
+/** Current household's trainings with the queue overlay, newest first. */
 export function useWorkouts(): WorkoutListItem[] {
   const workouts = useDataSelector((data) => data.workouts);
   const marks = useDataSelector((data) => data.workoutSync);

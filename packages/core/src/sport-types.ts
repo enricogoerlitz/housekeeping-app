@@ -26,12 +26,14 @@ export const SPORT_TYPES = [
 ] as const;
 
 export type SportKey = (typeof SPORT_TYPES)[number]['key'];
+/** The symbols of the list; the app's icon set must contain each (checked where it is shown). */
+export type SportIcon = (typeof SPORT_TYPES)[number]['icon'];
 
 /** How a training shows its sport; `key` is always the stored one. */
 export interface SportTypeView {
   key: string;
   name: string;
-  icon: string;
+  icon: SportIcon;
   /** False for a key of a newer app version: it shows as "Sonstiges". */
   known: boolean;
 }
@@ -40,7 +42,7 @@ const BY_KEY: ReadonlyMap<string, (typeof SPORT_TYPES)[number]> = new Map(
   SPORT_TYPES.map((sport) => [sport.key, sport]),
 );
 /** "Sonstiges", the last entry (the tuple type pins it to the key 'other'). */
-const OTHER: { key: 'other'; name: string; icon: string } = SPORT_TYPES[17];
+const OTHER: { key: 'other'; name: string; icon: SportIcon } = SPORT_TYPES[17];
 
 export function isSportKey(key: string): key is SportKey {
   return BY_KEY.has(key);

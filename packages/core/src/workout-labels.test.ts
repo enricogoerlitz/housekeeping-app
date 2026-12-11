@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  durationMinutesError,
+  workoutMonthGroups,
+  workoutPerson,
+  workoutSubtitle,
+  workoutTitle,
+} from './workout-labels';
+import type { Workout } from './workouts';
+
+const TODAY = '2026-12-09';
+
+function workout(patch: Partial<Workout>): Workout {
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    householdId: '00000000-0000-4000-8000-0000000000aa',
+    memberId: '00000000-0000-4000-8000-0000000000e1',
+    sportKey: 'strength',
+    name: null,
+    date: TODAY,
+    durationS: 3480,
+    note: null,
+    exercises: [],
+    editedAt: '2026-12-09T18:00:00.000Z',
+    ...patch,
+  };
+}
+
+describe('workout labels (spec 0111)', () => {
+  it('AC-015: a row without name shows the sport and „Person · Tag · Dauer · „Notiz““', () => {
+    const tennis = workout({
+      sportKey: 'tennis',
+      date: '2026-12-04',
+      durationS: 90 * 60,
+      note: 'Aufschlag üben',
+    });
+    expect(workoutTitle(tennis)).toBe('Tennis');
+    expect(workoutSubtitle(tennis, 'Nadja', TODAY)).toBe(
+      'Nadja · Fr 4.12. · 90 min · „Aufschlag üben“',
+    );
+  });
+
+  it('AC-001: a named training shows its name; only the first line of the note', () => {
+    const upper = workout({ name: 'Oberkörper', note: 'Schulter ok\nzweite Zeile' });
+    expect(workoutTitle(upper)).toBe('Oberkörper');
+    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe(
+      'Enrico · Mi 9.12. · 58 min · „Schulter ok“',
+    );
+  });
+
+  it('AC-011: an unknown sport key is shown as „Sonstiges“', () => {
+    expect(workoutTitle(workout({ sportKey: 'padel' }))).toBe('Sonstiges');
+  });
+
+  it('AC-037: a training without person names „Ehemaliges Mitglied“', () => {
+    expect(workoutPerson(workout({ memberId: null }), {})).toBe('Ehemaliges Mitglied');
+    expect(workoutPerson(workout({}), { '00000000-0000-4000-8000-0000000000e1': 'Enrico' })).toBe(
+      'Enrico',
+    );
+  });
+
+  it('a year other than today’s is part of the day', () => {
+    expect(workoutSubtitle(workout({ date: '2025-12-30', durationS: 3600 }), 'Enrico', TODAY)).toBe(
+      'Enrico · Di 30.12.2025 · 60 min',
+    );
+  });
+
+  it('AC-014: groups by month, newest first, under „Dezember 2026“', () => {
+    const groups = workoutMonthGroups([
+      workout({ id: 'a', date: '2026-12-07' }),
+      workout({ id: 'b', date: '2026-11-30' }),
+      workout({ id: 'c', date: '2026-12-09' }),
+    ]);
+    expect(groups.map((group) => group.title)).toEqual(['Dezember 2026', 'November 2026']);
+    expect(groups[0]?.workouts.map((item) => item.id)).toEqual(['c', 'a']);
+    expect(groups[1]?.workouts.map((item) => item.id)).toEqual(['b']);
+    expect(workoutMonthGroups([])).toEqual([]);
+  });
+
+  it('AC-003: the duration must be whole minutes from 1 to 1440', () => {
+    expect(durationMinutesError('')).toBe('Dauer fehlt');
+    expect(durationMinutesError('0')).toBe('Mindestens 1 Minute');
+    expect(durationMinutesError('1441')).toBe('Höchstens 1440 Minuten');
+    expect(durationMinutesError('4,5')).toBe('Nur ganze Minuten');
+    expect(durationMinutesError('abc')).toBe('Nur ganze Minuten');
+    expect(durationMinutesError('58')).toBeUndefined();
+    expect(durationMinutesError(' 1440 ')).toBeUndefined();
+  });
+});

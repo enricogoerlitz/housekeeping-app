@@ -1,5 +1,5 @@
 ---
-status: vorgeschlagen
+status: angenommen
 datum: 2026-12-10
 autor: agent
 betrifft:
@@ -18,10 +18,10 @@ betrifft:
 
 ## Status
 
-`vorgeschlagen` · ergänzt [ADR-0008](0008-offline-lesen-mit-eigenem-delta-sync.md) (dritter
+`angenommen` (11.12.2026, mit Spec 0111) · ergänzt [ADR-0008](0008-offline-lesen-mit-eigenem-delta-sync.md) (dritter
 Offline-Fall nach dem Einkaufsmodus und [ADR-0013](0013-packen-ohne-netz.md)). Die fachliche
 Entscheidung hat Enrico am 09.12.2026 getroffen und am 10.12.2026 bestätigt
-(`docs/product/sport/README.md`, Abschnitt 18). Wird mit der Freigabe von Spec 0111 angenommen.
+(`docs/product/sport/README.md`, Abschnitt 18). Angenommen mit Spec 0111.
 
 ## Kontext
 

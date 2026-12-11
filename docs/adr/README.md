@@ -29,5 +29,5 @@ neue abgelöst.
 | [0021](0021-markdown-parser-fuer-antworten.md)                        | Antworten des Agents mit `marked` in Tokens zerlegen, eigene Darstellung ohne HTML                                            | angenommen          |
 | [0022](0022-einbettungen-nachziehen.md)                               | Vektoren der Agent-Suche nachziehen (Hash, Reservierung) statt beim Speichern oder per Job                                    | angenommen          |
 | [0023](0023-start-der-web-app.md)                                     | Start aus der gespeicherten Sitzung, Auth-Limit 10 s; Service Worker mit einem Speicher über Versionen                        | angenommen          |
-| [0024](0024-training-ohne-netz.md)                                    | Training ohne Netz: Dokument je Training mit Geräte-ID über die Offline-Warteschlange, letzter Stand gewinnt, Löschen gewinnt | vorgeschlagen       |
+| [0024](0024-training-ohne-netz.md)                                    | Training ohne Netz: Dokument je Training mit Geräte-ID über die Offline-Warteschlange, letzter Stand gewinnt, Löschen gewinnt | angenommen          |
 | [0025](0025-auslieferung-von-sport.md)                                | Sport als zweiter Web-Build derselben App unter sport.kuschel-nest.de, eigene Static Web Apps                                 | angenommen          |

@@ -124,10 +124,24 @@ import {
   Wine,
   X,
   StickyNote,
+  CircleDot,
+  Feather,
+  Flame,
+  Flower,
+  HeartPulse,
+  MountainSnow,
+  PersonStanding,
 } from 'lucide-react-native';
 
 /** The icon set of the app. Add icons here, never import lucide in feature code. */
 export const icons = {
+  'circle-dot': CircleDot,
+  feather: Feather,
+  flame: Flame,
+  flower: Flower,
+  'heart-pulse': HeartPulse,
+  'mountain-snow': MountainSnow,
+  'person-standing': PersonStanding,
   'alarm-clock': AlarmClock,
   archive: Archive,
   'arrow-down': ArrowDown,

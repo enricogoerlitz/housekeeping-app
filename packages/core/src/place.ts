@@ -154,6 +154,7 @@ const SECTION_LABEL: Record<Origin, string> = {
   reisen: 'Urlaub & Reisen',
   agent: 'Agent',
   sport: 'Sport',
+  trainings: 'Trainings',
 };
 
 export interface OriginBackPlan {

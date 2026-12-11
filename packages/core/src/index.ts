@@ -130,3 +130,4 @@ export * from './shown-chips';
 export * from './saved-prompts';
 export * from './sport-types';
 export * from './workouts';
+export * from './workout-labels';
