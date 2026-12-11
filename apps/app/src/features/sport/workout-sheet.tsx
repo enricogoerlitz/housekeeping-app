@@ -1,6 +1,7 @@
 import {
   deleteWorkout,
   discardWorkout,
+  planTraining,
   restoreWorkout,
   saveWorkout,
   useCurrentMemberId,
@@ -12,8 +13,10 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
+  addDays,
   durationMinutesError,
   emptyTrackForm,
+  PLAN_DAYS_AHEAD,
   FORMER_MEMBER,
   isSportKey,
   isTrackSport,
@@ -41,6 +44,7 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
+import { useRouter, type Href } from 'expo-router';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { DateChips } from '@/features/chores/date-chips';
@@ -55,6 +59,8 @@ export interface WorkoutSheetRequest {
   /** Spec 0136, AC-023: a new training at a Termin: its day, and its link while that day stays. */
   date?: ISODate;
   link?: WorkoutLinkFields;
+  /** Spec 0140, REQ-002: „Training planen“: a new planned training, its page opens after it. */
+  plan?: boolean;
 }
 
 const WorkoutSheetContext = createContext<{ open: (request: WorkoutSheetRequest) => void }>({
@@ -120,6 +126,9 @@ function WorkoutSheet(props: {
   const readOnly = existing !== undefined && existing.memberId === null;
   // Spec 0132, REQ-012: a running training has no duration yet; „Fertig“ gives it one.
   const running = existing?.status === 'running';
+  // Spec 0140, REQ-002: a planned training has none either, and its day lies ahead.
+  const planned = existing ? existing.status === 'planned' : props.request.plan === true;
+  const router = useRouter();
 
   const [sportKey, setSportKey] = useState<string | undefined>(
     existing?.sportKey ?? props.request.sportKey,
@@ -145,24 +154,41 @@ function WorkoutSheet(props: {
     return keys;
   }, [workouts, existing]);
 
-  const durationError = track
-    ? Object.values(trackErrors).find(Boolean)
-    : running
-      ? undefined
-      : durationMinutesError(minutes);
+  // Spec 0140: a planned training has no Ist yet, neither a duration nor a Strecke.
+  const durationError = planned
+    ? undefined
+    : track
+      ? Object.values(trackErrors).find(Boolean)
+      : running
+        ? undefined
+        : durationMinutesError(minutes);
   const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
 
   const save = () => {
     if (!canSave || sportKey === undefined) return;
-    const values = track ? trackFromForm(form, existing?.track) : undefined;
+    const values = track && !planned ? trackFromForm(form, existing?.track) : undefined;
     try {
+      if (planned && !existing) {
+        const plan = planTraining({
+          sportKey,
+          name: name.trim() === '' ? null : name.trim(),
+          date,
+          memberId,
+          // At a Termin: its link while its day stays (as „Training eintragen“, spec 0136).
+          link: date === props.request.date ? props.request.link : undefined,
+        });
+        props.onClose();
+        router.push(`/sport/trainings/${plan.id}` as Href);
+        return;
+      }
       saveWorkout({
         id: existing?.id,
         memberId,
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS: running ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
+        durationS:
+          running || planned ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
         note: note.trim() === '' ? null : note.trim(),
         // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
         link:
@@ -194,7 +220,9 @@ function WorkoutSheet(props: {
     ? workoutTitle(existing, sportTypes)
     : existing
       ? 'Training bearbeiten'
-      : 'Training eintragen';
+      : planned
+        ? 'Training planen'
+        : 'Training eintragen';
 
   return (
     <Sheet
@@ -208,7 +236,7 @@ function WorkoutSheet(props: {
           ? undefined
           : {
               primary: {
-                label: existing ? 'Speichern' : 'Eintragen',
+                label: existing ? 'Speichern' : planned ? 'Planen' : 'Eintragen',
                 onPress: save,
                 disabled: !canSave,
                 hint: sportKey === undefined ? 'Wähl eine Sportart' : (durationError ?? undefined),
@@ -277,9 +305,9 @@ function WorkoutSheet(props: {
           <GroupLabel>Datum</GroupLabel>
           <DateChips
             today={today}
-            past
-            days={7}
-            max={today}
+            past={!planned}
+            days={planned ? 14 : 7}
+            max={planned ? addDays(today, PLAN_DAYS_AHEAD) : today}
             value={date}
             onChange={(value) => setDate(value ?? today)}
             disabled={readOnly}
@@ -287,7 +315,7 @@ function WorkoutSheet(props: {
           />
         </Stack>
 
-        {track && sportKey !== undefined ? (
+        {planned ? null : track && sportKey !== undefined ? (
           <TrackFields
             form={form}
             errors={trackErrors}

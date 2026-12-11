@@ -199,7 +199,6 @@ function LiveTraining(props: {
           workout={workout}
           minutes={finish.minutes}
           onBack={() => setFinish(undefined)}
-          onChange={change}
           // Spec 0136, REQ-008: without a Termin the page asks to enter it in the calendar.
           onSaved={() =>
             router.replace(hasLink(workout) ? workoutHref(workout.id) : workoutAskHref(workout.id))

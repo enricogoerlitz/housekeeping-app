@@ -162,6 +162,8 @@ export function finishTrainingAndPlan(
   values: {
     durationS: number;
     note: string | null;
+    /** Spec 0139: the Strecke of „Fertig“; absent leaves the training's. */
+    track?: Workout['track'];
     next?: { date: ISODate; link: WorkoutLinkFields; suggestions: readonly NextSuggestion[] };
   },
 ): { finished?: Workout; planned?: Workout } {
@@ -185,7 +187,11 @@ export function finishTrainingAndPlan(
     });
   }
   const finished = changeTraining(id, (workout) =>
-    finishWorkout(workout, { durationS: values.durationS, note: values.note }),
+    finishWorkout(workout, {
+      durationS: values.durationS,
+      note: values.note,
+      ...(values.track === undefined ? {} : { track: values.track }),
+    }),
   );
   if (planned) queueWorkout(planned);
   return { finished, planned };

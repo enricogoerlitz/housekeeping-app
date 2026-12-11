@@ -1,26 +1,57 @@
-import { useSportTypes, useWorkouts } from '@housekeeping/api';
 import {
+  finishTrainingAndPlan,
+  useActivitiesById,
+  useActivitySeries,
+  useActivitySeriesExceptions,
+  useEquipment,
+  useExercises,
+  useSportTypes,
+  useToday,
+  useWorkouts,
+} from '@housekeeping/api';
+import {
+  addDays,
+  adjustSuggestion,
   bestSetId,
+  canAdjust,
   durationMinutesError,
   elapsedS,
+  entryLinkFields,
   exerciseLogType,
-  finishWorkout,
   formatDuration,
   trackFormErrors,
   trackFormOf,
   trackFromForm,
   usesTrack,
   formatVolume,
+  hasTarget,
+  linkCandidates,
+  nextPlanDay,
+  nextSeriesEntry,
+  nextTimeSuggestions,
+  NO_LINK,
+  PLAN_DAYS_AHEAD,
+  planComparison,
+  progressionSettings,
+  reasonLabel,
   setsSummary,
+  suggestionLabel,
   usesExercises,
+  withTime,
   WORKOUT_NOTE_MAX,
   workoutTitle,
   workoutTotals,
+  type ISODate,
+  type NextSuggestion,
+  type PlanMark,
   type Workout,
+  type WorkoutLinkFields,
 } from '@housekeeping/core';
 import {
   Button,
   Chip,
+  ChoiceChips,
+  GroupLabel,
   Icon,
   IconButton,
   List,
@@ -28,35 +59,63 @@ import {
   Row,
   Stack,
   Surface,
+  SwitchRow,
   Text,
   TextField,
+  toast,
+  type IconName,
 } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { DateChips } from '@/features/chores/date-chips';
+
 import { TrackFields } from './track-fields';
-import type { TrainingChange } from './workout-exercises';
+import { useDayEntries, useEntryName } from './workout-calendar';
 
 /** Quick choices of the duration in minutes, as in „Training eintragen“ (spec 0111). */
 const QUICK_MINUTES = [30, 45, 60, 90] as const;
 
+/** „Ohne Termin“ among the Termine of the chosen day (spec 0140, Entscheidung 10). */
+const NO_ENTRY = 'none';
+
+type MarkColor = 'success' | 'accent' | 'warn' | 'muted';
+
+/** Spec 0140, REQ-005: ✓ „wie geplant“, ↑ „mehr“, ↓ „weniger“, ✕ „ausgelassen“, ＋ „extra“. */
+const MARKS: Record<PlanMark, { icon: IconName; color: MarkColor; word?: string }> = {
+  as_planned: { icon: 'check', color: 'success' },
+  more: { icon: 'arrow-up', color: 'accent', word: 'mehr' },
+  less: { icon: 'arrow-down', color: 'warn', word: 'weniger' },
+  skipped: { icon: 'x', color: 'muted', word: 'ausgelassen' },
+  extra: { icon: 'plus', color: 'accent', word: 'extra' },
+  none: { icon: 'check', color: 'muted' },
+};
+
+/** A suggestion and how many steps „−“/„+“ moved it (spec 0140, REQ-008). */
+interface Adjusted {
+  suggestion: NextSuggestion;
+  steps: number;
+}
+
 /**
  * „Fertig“ (spec 0132, REQ-010; design phone-fertig.png): „Oberkörper · fertig“ with Dauer, Sätze
  * and Volumen, each exercise's summary with the Bestwert mark, then „Dauer in Minuten“ and „Notiz“.
- * Sportarten without exercises get only duration and note (AC-039). „Speichern“ finishes the
- * training; „‹“ goes back into it.
+ * Sportarten without exercises get only duration and note (AC-039). With Soll-Sätze each exercise
+ * says how it went against the plan, and „Nächstes Mal“ proposes the next Soll with „Einplanen“
+ * (spec 0140, REQ-005, REQ-008, REQ-009). „Speichern“ finishes the training; „‹“ goes back into it.
  */
 export function TrainingFinish(props: {
   workout: Workout;
   /** Proposed minutes: the time since the start, or up to the last set (REQ-011). */
   minutes: number | undefined;
   onBack: () => void;
-  onChange: TrainingChange;
   onSaved: () => void;
 }) {
   const { workout } = props;
   const sportTypes = useSportTypes();
   const workouts = useWorkouts();
+  const catalog = useExercises();
+  const equipment = useEquipment();
   const [minutes, setMinutes] = useState(props.minutes === undefined ? '' : String(props.minutes));
   const [note, setNote] = useState(workout.note ?? '');
   // Spec 0139, REQ-003: a Strecke takes distance and time („28:30“) instead of minutes.
@@ -66,24 +125,63 @@ export function TrainingFinish(props: {
   );
   const trackErrors = trackFormErrors(form);
   const error = track ? Object.values(trackErrors).find(Boolean) : durationMinutesError(minutes);
+  // Entscheidung 15: computed once when „Fertig“ opens, from the cache.
+  const [next, setNext] = useState<Adjusted[]>(() =>
+    nextTimeSuggestions(workout, workouts, (exercise) =>
+      progressionSettings(exercise, catalog, equipment),
+    ).map((suggestion) => ({ suggestion, steps: 0 })),
+  );
+  const [planning, setPlanning] = useState(true);
+  const plan = usePlanChoice(workout);
   const exercises = usesExercises(workout, sportTypes);
+  const planned = workout.exercises.some((exercise) => exercise.sets.some(hasTarget));
+  const offerPlan = exercises && workout.memberId !== null && next.length > 0;
   const totals = workoutTotals(workout);
   const title = workoutTitle(workout, sportTypes);
+
+  const adjust = (index: number, direction: 1 | -1) =>
+    setNext((current) =>
+      current.map((item, at) =>
+        at === index
+          ? {
+              suggestion: adjustSuggestion(item.suggestion, direction),
+              steps: item.steps + direction,
+            }
+          : item,
+      ),
+    );
 
   const save = () => {
     if (error !== undefined) return;
     const text = note.trim() === '' ? null : note.trim();
-    if (track) {
-      const values = trackFromForm(form, workout.track);
-      if (values.durationS === undefined) return;
-      const durationS = values.durationS;
-      props.onChange((current) =>
-        finishWorkout(current, { durationS, note: text, track: values.track }),
-      );
-    } else {
-      props.onChange((current) =>
-        finishWorkout(current, { durationS: Number(minutes.trim()) * 60, note: text }),
-      );
+    // Spec 0139: a Strecke takes its time from the form, else the minutes.
+    const values = track ? trackFromForm(form, workout.track) : undefined;
+    const durationS = values ? values.durationS : Number(minutes.trim()) * 60;
+    if (durationS === undefined) return;
+    try {
+      finishTrainingAndPlan(workout.id, {
+        durationS,
+        note: text,
+        ...(values ? { track: values.track } : {}),
+        ...(offerPlan && planning
+          ? {
+              next: {
+                date: plan.date,
+                link: plan.link,
+                suggestions: next.map((item) => item.suggestion),
+              },
+            }
+          : {}),
+      });
+    } catch (caught) {
+      // Our own refusals are plain errors with German text; a schema error is not for people.
+      toast.show({
+        message:
+          caught instanceof Error && caught.name === 'Error'
+            ? caught.message
+            : 'Die Änderung ließ sich nicht speichern.',
+      });
+      return;
     }
     props.onSaved();
   };
@@ -131,32 +229,102 @@ export function TrainingFinish(props: {
       ) : null}
 
       {exercises && workout.exercises.length > 0 ? (
-        <List testID="training-finish-exercises">
-          {workout.exercises.map((exercise) => {
-            const done = exercise.sets.filter((set) => set.doneAt);
-            const best = bestSetId(workouts, workout, exercise) !== undefined;
-            return (
+        <Stack gap={8}>
+          {planned ? <GroupLabel>Geplant ↔ gemacht</GroupLabel> : null}
+          <List testID="training-finish-exercises">
+            {workout.exercises.map((exercise) => {
+              const best = bestSetId(workouts, workout, exercise) !== undefined;
+              if (planned) {
+                const comparison = planComparison(exercise);
+                const mark = MARKS[comparison.mark];
+                const words = [mark.word, best ? 'Bestwert' : undefined].filter(Boolean);
+                return (
+                  <ListRow
+                    key={exercise.id}
+                    title={exercise.name}
+                    subtitle={comparison.text}
+                    leading={<Icon name={mark.icon} size={20} color={mark.color} />}
+                    trailing={
+                      words.length > 0 ? (
+                        <Text variant="smallStrong" color={mark.color}>
+                          {words.join(' · ')}
+                        </Text>
+                      ) : undefined
+                    }
+                    testID={`finish-exercise-${exercise.id}`}
+                  />
+                );
+              }
+              const done = exercise.sets.filter((set) => set.doneAt);
+              return (
+                <ListRow
+                  key={exercise.id}
+                  title={exercise.name}
+                  subtitle={
+                    done.length > 0
+                      ? setsSummary(done, exerciseLogType(exercise))
+                      : 'Kein Satz abgehakt'
+                  }
+                  leading={<Icon name={best ? 'trophy' : 'check'} size={20} color="accent" />}
+                  trailing={
+                    best ? (
+                      <Text variant="smallStrong" color="accent">
+                        Bestwert
+                      </Text>
+                    ) : undefined
+                  }
+                  testID={`finish-exercise-${exercise.id}`}
+                />
+              );
+            })}
+          </List>
+        </Stack>
+      ) : null}
+
+      {offerPlan ? (
+        <View style={{ gap: 8 }} testID="training-finish-next">
+          <GroupLabel>Nächstes Mal</GroupLabel>
+          <List>
+            {next.map((item, index) => (
               <ListRow
-                key={exercise.id}
-                title={exercise.name}
-                subtitle={
-                  done.length > 0
-                    ? setsSummary(done, exerciseLogType(exercise))
-                    : 'Kein Satz abgehakt'
-                }
-                leading={<Icon name={best ? 'trophy' : 'check'} size={20} color="accent" />}
+                key={`${item.suggestion.name}-${index}`}
+                title={item.suggestion.name}
+                subtitle={`${suggestionLabel(item.suggestion)} · ${
+                  item.steps === 0 ? reasonLabel(item.suggestion) : 'angepasst'
+                }`}
                 trailing={
-                  best ? (
-                    <Text variant="smallStrong" color="accent">
-                      Bestwert
-                    </Text>
+                  canAdjust(item.suggestion) ? (
+                    <Row gap={8}>
+                      <IconButton
+                        icon="minus"
+                        label={`${item.suggestion.name}: weniger`}
+                        variant="soft"
+                        onPress={() => adjust(index, -1)}
+                        testID={`finish-next-minus-${index}`}
+                      />
+                      <IconButton
+                        icon="plus"
+                        label={`${item.suggestion.name}: mehr`}
+                        variant="soft"
+                        onPress={() => adjust(index, 1)}
+                        testID={`finish-next-plus-${index}`}
+                      />
+                    </Row>
                   ) : undefined
                 }
-                testID={`finish-exercise-${exercise.id}`}
+                testID={`finish-next-${index}`}
               />
-            );
-          })}
-        </List>
+            ))}
+          </List>
+          <SwitchRow
+            label="Einplanen"
+            description={planning ? plan.description : 'Kein nächstes Training'}
+            value={planning}
+            onValueChange={setPlanning}
+            testID="training-finish-plan"
+          />
+          {planning ? <PlanChoice plan={plan} /> : null}
+        </View>
       ) : null}
 
       {track ? (
@@ -213,6 +381,98 @@ function proposedTime(workout: Workout, minutes: number | undefined): string {
   const elapsed = elapsedS(workout, Date.now());
   if (minutes === undefined) return elapsed >= 60 ? formatDuration(elapsed) : '';
   return formatDuration(Math.abs(minutes * 60 - elapsed) < 60 ? elapsed : minutes * 60);
+}
+
+interface PlanChoiceState {
+  today: ISODate;
+  date: ISODate;
+  setDate: (date: ISODate) => void;
+  /** The Termine of the chosen day as chips, „Ohne Termin“ last. */
+  options: { value: string; label: string }[];
+  chosen: string;
+  choose: (value: string) => void;
+  link: WorkoutLinkFields;
+  /** „Fr 18.12. · McFit 18:00 · nächster Termin der Serie“ in short. */
+  description: string;
+}
+
+/**
+ * Spec 0140, REQ-009 (Entscheidung 10): the day is the series' next Termin, else a week later; on
+ * the chosen day its first sport Termin (the series' own first), or „Ohne Termin“.
+ */
+function usePlanChoice(workout: Workout): PlanChoiceState {
+  const today = useToday();
+  const series = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  const activitiesById = useActivitiesById();
+  const nameOf = useEntryName();
+  const [seriesEntry] = useState(() =>
+    workout.seriesId ? nextSeriesEntry(workout.seriesId, series, exceptions, today) : undefined,
+  );
+  const [date, setDay] = useState<ISODate>(() =>
+    nextPlanDay(today, seriesEntry?.date ?? undefined),
+  );
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const candidates = linkCandidates({ date }, useDayEntries(date), activitiesById);
+  const preferred =
+    candidates.find(
+      (entry) => workout.seriesId !== null && entry.series?.seriesId === workout.seriesId,
+    ) ?? candidates[0];
+  const chosen =
+    picked !== undefined && (picked === NO_ENTRY || candidates.some((entry) => entry.id === picked))
+      ? picked
+      : (preferred?.id ?? NO_ENTRY);
+  const entry = candidates.find((candidate) => candidate.id === chosen);
+  const fromSeries = seriesEntry !== undefined && seriesEntry.date === date;
+  return {
+    today,
+    date,
+    setDate: (day) => {
+      setDay(day);
+      setPicked(undefined);
+    },
+    options: [
+      ...candidates.map((candidate) => ({
+        value: candidate.id,
+        label: withTime(nameOf(candidate), candidate.startsAt),
+      })),
+      { value: NO_ENTRY, label: 'Ohne Termin' },
+    ],
+    chosen,
+    choose: setPicked,
+    link: entry ? entryLinkFields(entry) : NO_LINK,
+    description: [
+      entry ? withTime(nameOf(entry), entry.startsAt) : 'Ohne Termin',
+      fromSeries && entry?.series ? 'nächster Termin der Serie' : undefined,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
+
+function PlanChoice(props: { plan: PlanChoiceState }) {
+  const { plan } = props;
+  return (
+    <Stack gap={12}>
+      <DateChips
+        today={plan.today}
+        value={plan.date}
+        onChange={(value) => {
+          if (value) plan.setDate(value);
+        }}
+        min={plan.today}
+        max={addDays(plan.today, PLAN_DAYS_AHEAD)}
+        testIDPrefix="training-finish-plan-day"
+      />
+      <ChoiceChips
+        label="Termin"
+        value={plan.chosen}
+        onChange={plan.choose}
+        options={plan.options}
+        testID="training-finish-plan-entry"
+      />
+    </Stack>
+  );
 }
 
 function Stat(props: { label: string; value: string; testID: string }) {

@@ -9,6 +9,7 @@ import {
   adjustSuggestion,
   canAdjust,
   defaultProgressionStep,
+  defaultStepLabel,
   exerciseOutcome,
   nextPlanDay,
   nextSeriesEntry,
@@ -17,7 +18,9 @@ import {
   planComparison,
   planNextWorkout,
   planWorkout,
+  parseProgressionStep,
   progressionSettings,
+  progressionStepProblem,
   reasonLabel,
   setTileLabel,
   startableWorkouts,
@@ -36,7 +39,6 @@ const ENRICO = uuid(2);
 const NADJA = uuid(3);
 const BENCH = uuid(500);
 const SERIES = uuid(600);
-const ENTRY = uuid(601);
 
 let ids = 9000;
 const newId = () => uuid((ids += 1));
@@ -714,5 +716,34 @@ describe('Als Nächstes (REQ-010)', () => {
   it('AC-036: planned trainings do not count in the week of the Duell', () => {
     const plan = planned({ date: '2026-12-15' });
     expect(weekNumbers([plan], ENRICO, '2026-12-14').trainings).toBe(0);
+  });
+});
+
+describe('„Steigern um“ in „Übung bearbeiten“ (spec 0140, REQ-007)', () => {
+  it('AC-025: 0, −1, 1001 and text are refused with „Zwischen 0,25 und 1000“', () => {
+    for (const text of ['0', '-1', '1001', 'viel', '0,1']) {
+      expect(progressionStepProblem(text)).toBe('Zwischen 0,25 und 1000');
+    }
+    expect(progressionStepProblem('')).toBeUndefined();
+    expect(progressionStepProblem(' 1,25 ')).toBeUndefined();
+  });
+
+  it('AC-023: „1,25“ is 1.25; empty is the standard', () => {
+    expect(parseProgressionStep('1,25')).toBe(1.25);
+    expect(parseProgressionStep('2.5')).toBe(2.5);
+    expect(parseProgressionStep('')).toBeUndefined();
+    expect(parseProgressionStep('0')).toBeUndefined();
+  });
+
+  it('REQ-007: the placeholder names the standard of the exercise', () => {
+    expect(defaultStepLabel('weight_reps', { name: 'Bankdrücken', bodyParts: ['chest'] })).toBe(
+      'Standard: 2,5 kg',
+    );
+    expect(defaultStepLabel('weight_reps', { name: 'Kniebeuge', bodyParts: ['legs'] })).toBe(
+      'Standard: 5 kg',
+    );
+    expect(defaultStepLabel('reps', { name: 'Sit-ups' })).toBe('Standard: 1 Wdh.');
+    expect(defaultStepLabel('time', { name: 'Plank' })).toBe('Standard: 5 s');
+    expect(defaultStepLabel('distance_time', { name: 'Rudern' })).toBe('Standard: halten');
   });
 });

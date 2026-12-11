@@ -1,5 +1,5 @@
 import { useWorkouts } from '@housekeeping/api';
-import { workoutMonthGroups } from '@housekeeping/core';
+import { upcomingWorkouts, workoutMonthGroups } from '@housekeeping/core';
 import {
   Button,
   EmptyState,
@@ -34,7 +34,9 @@ export function SportTrainingsScreen() {
   const workouts = useShownWorkouts(all, people);
   const names = useMemberNames();
   const start = useTrainingStart();
-  const groups = workoutMonthGroups(workouts);
+  // Spec 0140, AC-034: planned trainings on top under „Geplant“, earliest first, not in the months.
+  const planned = upcomingWorkouts(workouts, people.shown, Number.POSITIVE_INFINITY);
+  const groups = workoutMonthGroups(workouts.filter((workout) => workout.status !== 'planned'));
   return (
     <Screen
       testID="sport-trainings"
@@ -66,9 +68,12 @@ export function SportTrainingsScreen() {
       }
     >
       <Stack gap={24}>
-        {groups.length === 0 && people.filter !== 'all' && all.length > 0 ? (
+        {groups.length === 0 &&
+        planned.length === 0 &&
+        people.filter !== 'all' &&
+        all.length > 0 ? (
           <PersonEmpty people={people} testID="sport-trainings-mine-empty" />
-        ) : groups.length === 0 ? (
+        ) : groups.length === 0 && planned.length === 0 ? (
           <EmptyState
             icon="dumbbell"
             title="Noch keine Trainings"
@@ -85,6 +90,15 @@ export function SportTrainingsScreen() {
           </EmptyState>
         ) : (
           <Stack gap={24}>
+            {planned.length > 0 ? (
+              <Section title="Geplant" testID="sport-planned">
+                <List>
+                  {planned.map((workout) => (
+                    <WorkoutRow key={workout.id} workout={workout} names={names} />
+                  ))}
+                </List>
+              </Section>
+            ) : null}
             {groups.map((group) => (
               <Section key={group.title} title={group.title} testID={`sport-month-${group.title}`}>
                 <List>

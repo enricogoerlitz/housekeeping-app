@@ -9,6 +9,7 @@ import {
 } from '@housekeeping/core';
 import { Icon, ListRow, PersonDot, Row, Stack, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
 import { workoutHref } from './training-start';
@@ -25,6 +26,8 @@ export function WorkoutRow(props: {
   names: Record<string, string>;
   /** Spec 0136: Zuhause opens the training in Sport (another address) instead. */
   onPress?: () => void;
+  /** Spec 0140: „Starten“ beside a planned training, outside the row's press area. */
+  controls?: ReactNode;
 }) {
   const { workout } = props;
   const today = useToday();
@@ -82,6 +85,7 @@ export function WorkoutRow(props: {
           </Text>
         )
       }
+      controls={props.controls}
       onPress={props.onPress ?? (() => router.push(workoutHref(workout.id)))}
       testID={`workout-${workout.id}`}
     />

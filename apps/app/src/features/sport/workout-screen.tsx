@@ -2,6 +2,7 @@ import {
   deleteWorkout,
   discardWorkout,
   restoreWorkout,
+  useCurrentMemberId,
   useSportTypes,
   useToday,
   useWorkout,
@@ -38,7 +39,7 @@ import { useMemberNames } from './sport-labels';
 import { WorkoutCalendar } from './workout-calendar';
 import { useTrainingChange } from './training-change';
 import { TrackView } from './track-view';
-import { trainingHref } from './training-start';
+import { trainingHref, useStartPlanned } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
 import { useWorkoutSheet } from './workout-sheet';
 
@@ -59,6 +60,8 @@ export function WorkoutScreen() {
   const sheet = useWorkoutSheet();
   const change = useTrainingChange(workout?.id);
   const { isPhone } = useBreakpoint();
+  const me = useCurrentMemberId();
+  const startPlanned = useStartPlanned();
   // Deleted elsewhere (the sheet, another device): back to where the page was opened from.
   const shown = useRef(false);
   const leave = origin.leave;
@@ -95,6 +98,8 @@ export function WorkoutScreen() {
 
   const readOnly = workout.memberId === null;
   const running = workout.status === 'running';
+  // Spec 0140, REQ-003: a planned training of mine starts from here (AC-012: only my own).
+  const planned = workout.status === 'planned';
   const editor =
     workout.updatedBy && workout.updatedBy !== workout.memberId
       ? names[workout.updatedBy]
@@ -144,6 +149,17 @@ export function WorkoutScreen() {
         size="sm"
         onPress={() => router.push(trainingHref(workout.id))}
         testID="workout-page-continue"
+      />
+    </>
+  ) : planned && workout.memberId === me ? (
+    <>
+      {edit}
+      <Button
+        label="Starten"
+        icon="play"
+        size="sm"
+        onPress={() => startPlanned(workout.id)}
+        testID="workout-page-start"
       />
     </>
   ) : (
@@ -213,14 +229,14 @@ export function WorkoutScreen() {
           </Section>
         ) : null}
         {/* Spec 0135, REQ-009: the Mitschrift with its pictures and „Eintragen“, here too. */}
-        {readOnly && !workout.capture && !workout.capturePhotos?.length ? null : (
+        {planned || (readOnly && !workout.capture && !workout.capturePhotos?.length) ? null : (
           <CaptureSection workout={workout} readOnly={readOnly} testID="workout-page-capture" />
         )}
         {usesExercises(workout, sportTypes) ? (
           <Section title="Übungen">
             <WorkoutExercises
               workout={workout}
-              mode="review"
+              mode={planned ? 'plan' : 'review'}
               readOnly={readOnly}
               onChange={change}
             />

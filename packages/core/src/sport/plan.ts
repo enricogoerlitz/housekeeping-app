@@ -3,7 +3,13 @@
 // change returns the whole new document, which the app saves through the offline queue (ADR-0024).
 import { seriesPlanEntries } from '../activity-series';
 import { addDays } from '../dates';
-import type { Equipment, Exercise, ProgressionRule } from '../sport-catalog';
+import {
+  PROGRESSION_STEP_MAX,
+  PROGRESSION_STEP_MIN,
+  type Equipment,
+  type Exercise,
+  type ProgressionRule,
+} from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { ActivitySeries, ActivitySeriesException, Id, ISODate, MealPlanEntry } from '../types';
 import { WORKOUT_SETS_MAX, type Workout, type WorkoutExercise, type WorkoutSet } from '../workouts';
@@ -313,6 +319,39 @@ export function defaultProgressionStep(
     default:
       return undefined;
   }
+}
+
+/** „Standard: 2,5 kg“: the placeholder of „Steigern um“ (REQ-007). */
+export function defaultStepLabel(
+  logType: string,
+  exercise: { name: string; bodyParts?: readonly string[]; equipmentName?: string },
+): string {
+  const step = defaultProgressionStep(logType, exercise);
+  if (step === undefined) return 'Standard: halten';
+  switch (exerciseLogType({ logType })) {
+    case 'reps':
+      return `Standard: ${step} Wdh.`;
+    case 'time':
+      return `Standard: ${step} s`;
+    default:
+      return `Standard: ${formatKg(step)} kg`;
+  }
+}
+
+const STEP = /^(\d{1,4})(?:[.,](\d{1,2}))?$/;
+
+/** AC-023: „1,25“ → 1.25; empty or outside 0,25 to 1000 → undefined. */
+export function parseProgressionStep(text: string): number | undefined {
+  const match = STEP.exec(text.trim());
+  if (!match) return undefined;
+  const value = Number(`${match[1]}.${match[2] ?? '0'}`);
+  return value >= PROGRESSION_STEP_MIN && value <= PROGRESSION_STEP_MAX ? value : undefined;
+}
+
+/** AC-025: why a typed step is not taken; undefined when it is or the field is empty. */
+export function progressionStepProblem(text: string): string | undefined {
+  if (text.trim() === '' || parseProgressionStep(text) !== undefined) return undefined;
+  return 'Zwischen 0,25 und 1000';
 }
 
 export interface ProgressionSettings {

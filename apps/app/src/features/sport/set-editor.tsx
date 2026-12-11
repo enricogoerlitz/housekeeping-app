@@ -18,6 +18,8 @@ export interface SetEditorRequest {
   setId?: string;
   values?: SetValues;
   done: boolean;
+  /** Spec 0140, AC-006: the Soll of a planned training: no „Abgehakt“. */
+  plan?: boolean;
 }
 
 const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']> = {
@@ -52,7 +54,7 @@ export function SetEditor(props: {
     <Sheet
       visible={props.visible}
       onClose={props.onClose}
-      title="Satz bearbeiten"
+      title={request.plan ? 'Soll-Satz' : 'Satz bearbeiten'}
       size="s"
       testID="set-editor"
       actions={{
@@ -88,15 +90,17 @@ export function SetEditor(props: {
             </View>
           ))}
         </Row>
-        <Row gap={8} wrap>
-          <Chip
-            label="Abgehakt"
-            icon="check"
-            selected={done}
-            onPress={() => setDone((before) => !before)}
-            testID="set-done"
-          />
-        </Row>
+        {request.plan ? null : (
+          <Row gap={8} wrap>
+            <Chip
+              label="Abgehakt"
+              icon="check"
+              selected={done}
+              onPress={() => setDone((before) => !before)}
+              testID="set-done"
+            />
+          </Row>
+        )}
         {isNew ? null : (
           <Button
             label="Satz löschen"

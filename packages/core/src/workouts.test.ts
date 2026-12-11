@@ -350,6 +350,15 @@ describe('the list of trainings (spec 0111, REQ-002, REQ-004)', () => {
     expect(recentSportKeys([], 0)).toEqual([]);
   });
 
+  it('spec 0140, AC-032: a planned training is not a sport used last', () => {
+    const planned = {
+      ...at(1, '2026-12-20', '2026-12-10T10:00:00.000Z', 'tennis'),
+      status: 'planned' as const,
+    };
+    const list = [planned, at(2, '2026-12-08', '2026-12-08T10:00:00.000Z', 'running')];
+    expect(recentSportKeys(list, 1)).toEqual(['running']);
+  });
+
   it('AC-011: a key this version does not know is no quick start chip', () => {
     const list = [at(1, '2026-12-09', '2026-12-09T10:00:00.000Z', 'padel')];
     expect(recentSportKeys(list)).toEqual(['strength', 'cardio', 'functional']);

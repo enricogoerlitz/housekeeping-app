@@ -30,10 +30,11 @@ import {
   EntryTrainingList,
   trainingPageHref,
   useEntryTraining,
+  type EntryAction,
   type EntryTraining,
 } from './entry-trainings';
 import { entryParams, homeCalendarUrl } from './sport-links';
-import { useTrainingStart } from './training-start';
+import { useStartPlanned, useTrainingStart } from './training-start';
 import { useWorkoutSheet } from './workout-sheet';
 
 /** The entry or Termin in the address, as the calendar shows it; undefined when gone. */
@@ -74,6 +75,7 @@ export function SportEntrySheet(props: {
   const entries = usePlanEntries();
   const me = useCurrentMemberId();
   const start = useTrainingStart();
+  const startPlanned = useStartPlanned();
   const workoutSheet = useWorkoutSheet();
   const address = usePageParams('kalender');
   const name = entry
@@ -83,9 +85,13 @@ export function SportEntrySheet(props: {
 
   // A page opened from here stands above the window (it stays in the address, spec 0106); the
   // sheets „Training starten“ and „Training eintragen“ take its place.
-  const run = (training: EntryTraining, kind: 'start' | 'open' | 'log') => {
+  const run = (training: EntryTraining, kind: EntryAction) => {
     if (kind === 'open') {
       if (training.mine) router.push(trainingPageHref(training.mine, me));
+      return;
+    }
+    if (kind === 'startPlanned') {
+      if (training.mine) startPlanned(training.mine.id);
       return;
     }
     props.onClose();
@@ -95,6 +101,8 @@ export function SportEntrySheet(props: {
         sportKey: training.sportKey,
         date: training.atEntry.date,
         link: training.atEntry.link,
+        // Spec 0140, AC-007: a Termin ahead plans the training there.
+        plan: kind === 'plan',
       });
   };
 
@@ -134,8 +142,13 @@ export function SportEntrySheet(props: {
     training && training.action !== 'none'
       ? {
           label: ACTION_LABEL[training.action],
-          icon: training.action === 'start' ? ('play' as const) : undefined,
-          onPress: () => run(training, training.action as 'start' | 'open' | 'log'),
+          icon:
+            training.action === 'start' || training.action === 'startPlanned'
+              ? ('play' as const)
+              : training.action === 'plan'
+                ? ('calendar-plus' as const)
+                : undefined,
+          onPress: () => run(training, training.action as EntryAction),
           testID: 'sport-entry-action',
         }
       : undefined;
@@ -178,7 +191,7 @@ export function SportEntrySheet(props: {
                   icon="plus"
                   variant="link"
                   size="sm"
-                  onPress={() => run(training, training.another as 'start' | 'log')}
+                  onPress={() => run(training, training.another as 'start' | 'log' | 'plan')}
                   testID="sport-entry-another"
                 />
               </Row>

@@ -1,10 +1,18 @@
-import { useRunningWorkout, useSportTypes, useToday, useWorkouts } from '@housekeeping/api';
+import {
+  useRunningWorkout,
+  useSportTypes,
+  useToday,
+  useWorkouts,
+  type WorkoutListItem,
+} from '@housekeeping/api';
 import {
   forgottenSuggestion,
   forgottenText,
   formatLongDate,
   recentSportKeys,
   sportTypeOf,
+  upcomingWorkouts,
+  type ISODate,
 } from '@housekeeping/core';
 import {
   Button,
@@ -21,6 +29,7 @@ import {
 } from '@housekeeping/ui';
 
 import { useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { DuelCard, RecentBestsCard } from './duel-card';
@@ -32,13 +41,14 @@ import {
   SportPersonFilterControl,
   useShownWorkouts,
   useSportPeople,
+  type SportPeople,
 } from './sport-person-filter';
 import { TimerSection } from './timer-section';
 import { clockTime } from './training-screen';
 import { WorkoutRow } from './workout-row';
 import { useTimerNow } from './timer-context';
 import { TrainingWeeksCard } from './training-weeks-card';
-import { finishHref, useTrainingStart } from './training-start';
+import { finishHref, useStartPlanned, useTrainingStart } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
@@ -65,7 +75,15 @@ export function SportTodayScreen() {
   const sportTypes = useSportTypes();
   const people = useSportPeople();
   const quickStarts = recentSportKeys(workouts);
-  const recent = useShownWorkouts(workouts, people).slice(0, RECENT_COUNT);
+  // Spec 0140, AC-032: planned trainings stand under „Als Nächstes“, not under „Zuletzt“.
+  const held = useMemo(
+    () => workouts.filter((workout) => workout.status !== 'planned'),
+    [workouts],
+  );
+  const recent = useShownWorkouts(held, people).slice(0, RECENT_COUNT);
+  const upcoming = (
+    <UpcomingSection workouts={workouts} people={people} names={names} today={today} />
+  );
   const duel = <DuelCard workouts={workouts} shown={people.shown} me={people.me} names={names} />;
   const bests = (
     <RecentBestsCard
@@ -92,7 +110,7 @@ export function SportTodayScreen() {
     </Row>
   );
   const recentPart =
-    recent.length === 0 && people.filter !== 'all' && workouts.length > 0 ? (
+    recent.length === 0 && people.filter !== 'all' && held.length > 0 ? (
       <PersonEmpty people={people} testID="sport-today-mine-empty" />
     ) : recent.length === 0 ? (
       <EmptyState
@@ -155,6 +173,7 @@ export function SportTodayScreen() {
           <>
             {duel}
             {quick}
+            {upcoming}
             <TimerSection />
             {bests}
             <TodayGoals people={people} />
@@ -168,6 +187,7 @@ export function SportTodayScreen() {
             </View>
             <TodayGoals people={people} />
             {quick}
+            {upcoming}
             <TimerSection />
             {recent.length === 0 ? (
               recentPart
@@ -190,6 +210,46 @@ export function SportTodayScreen() {
         )}
       </Stack>
     </Screen>
+  );
+}
+
+/**
+ * „Als Nächstes“ (spec 0140, REQ-010): the planned trainings of the people shown, earliest first,
+ * at most five; my own of today or earlier with „Starten“.
+ */
+function UpcomingSection(props: {
+  workouts: readonly WorkoutListItem[];
+  people: SportPeople;
+  names: Record<string, string>;
+  today: ISODate;
+}) {
+  const startPlanned = useStartPlanned();
+  const upcoming = upcomingWorkouts(props.workouts, props.people.shown);
+  if (upcoming.length === 0) return null;
+  return (
+    <Section title="Als Nächstes" testID="sport-upcoming">
+      <List>
+        {upcoming.map((workout) => (
+          <WorkoutRow
+            key={workout.id}
+            workout={workout}
+            names={props.names}
+            controls={
+              workout.memberId === props.people.me && workout.date <= props.today ? (
+                <Button
+                  label="Starten"
+                  icon="play"
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => startPlanned(workout.id)}
+                  testID={`sport-upcoming-start-${workout.id}`}
+                />
+              ) : undefined
+            }
+          />
+        ))}
+      </List>
+    </Section>
   );
 }
 

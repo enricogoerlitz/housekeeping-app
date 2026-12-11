@@ -280,7 +280,9 @@ export function sortWorkouts<T extends Workout>(workouts: readonly T[]): T[] {
 export function recentSportKeys(workouts: readonly Workout[], limit = 3): SportKey[] {
   const keys: SportKey[] = [];
   const candidates = [
-    ...sortWorkouts(workouts).map((workout) => workout.sportKey),
+    ...sortWorkouts(workouts.filter((workout) => workout.status !== 'planned')).map(
+      (workout) => workout.sportKey,
+    ),
     ...SPORT_TYPES.map((sport) => sport.key),
   ];
   for (const key of candidates) {

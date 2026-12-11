@@ -136,4 +136,14 @@ describe('workout labels (spec 0111)', () => {
     });
     expect(workoutSubtitle(running, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · läuft');
   });
+
+  it('spec 0140, AC-034: a planned training says „geplant“', () => {
+    const planned = workout({
+      status: 'planned',
+      startedAt: null,
+      durationS: null,
+      date: '2026-12-10',
+    });
+    expect(workoutSubtitle(planned, 'Enrico', TODAY)).toBe('Enrico · morgen · geplant');
+  });
 });
