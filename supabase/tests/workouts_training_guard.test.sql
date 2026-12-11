@@ -1,10 +1,12 @@
 -- Spec 0132, findings of the security check: updated_by follows every change of the document,
--- also a direct update without a new edited_at (AC-052); started_at is a real point in time; the
+-- also a direct update without a new edited_at (AC-052); the
 -- values of exercises and sets keep the limits of WorkoutSchema in packages/core (AC-051), so a
 -- document the server takes is one every device can read (ADR-0024, 5).
+-- Spec 0148: started_at, the status 'running' and the limit of restS are gone (restS is an unknown
+-- key now), so the started_at tests and the rest test were dropped; the document is a planned one.
 begin;
 \ir _helpers.psql
-select plan(21);
+select plan(16);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -19,18 +21,18 @@ insert into fx (key, id) values
   ('home', tests.create_household('Sport0132 Zuhause', array[tests.fx('enrico'), tests.fx('nadja')]));
 insert into fx (key) values ('run'), ('doc');
 
--- A valid running document of Enrico; p_set overrides keys, p_exercises the exercises.
+-- A valid planned document of Enrico; p_set overrides keys, p_exercises the exercises.
 create function tests.doc(p_key text, p_set jsonb default '{}', p_exercises jsonb default null)
 returns jsonb language sql stable
 as $$
   select jsonb_build_object(
     'id', tests.fx(p_key), 'household_id', tests.fx('home'), 'member_id', tests.fx('enrico'),
     'sport_key', 'strength', 'name', 'Sport0132 Oberkörper', 'date', current_date,
-    'status', 'running', 'started_at', now() - interval '1 hour', 'duration_s', null,
+    'status', 'planned', 'duration_s', null,
     'note', null, 'capture', null,
     'exercises', coalesce(p_exercises, jsonb_build_array(jsonb_build_object(
       'id', '11111111-1111-4111-8111-111111111111', 'exerciseId', null, 'name', 'Bankdrücken',
-      'logType', 'weight_reps', 'restS', 90, 'planned', 'x',
+      'logType', 'weight_reps', 'planned', 'x',
       'sets', jsonb_build_array(jsonb_build_object(
         'id', '22222222-2222-4222-8222-222222222222', 'reps', 8, 'weightKg', 77.5,
         'doneAt', '2026-12-11T18:52:00.000Z', 'plannedReps', 8))))),
@@ -53,7 +55,7 @@ grant execute on function tests.doc(text, jsonb, jsonb), tests.exercise_with(tex
 
 -- ===================== updated_by without a new edited_at (AC-052) =====================
 select tests.authenticate_as(tests.fx('enrico'));
-select is(public.save_workout(tests.fx('home'), tests.doc('run'), false), 'saved', 'Enrico starts a training');
+select is(public.save_workout(tests.fx('home'), tests.doc('run'), false), 'saved', 'Enrico saves a training');
 select tests.authenticate_as(tests.fx('nadja'));
 select is(tests.affected(format('update public.workouts set capture = ''Sport0132 von Nadja'' where id = %L',
     tests.fx('run'))), 1, 'AC-052: Nadja changes the Mitschrift directly, without edited_at');
@@ -66,14 +68,6 @@ select is(tests.affected(format('update public.workouts set exercises = %L::json
 select is((select updated_by from public.workouts where id = tests.fx('run')), tests.fx('nadja'),
   'AC-052: … keeps updated_by');
 
--- ===================== started_at is a real point in time =====================
-select throws_ok(tests.save_sql(tests.doc('doc', jsonb_build_object('started_at', 'infinity'))), '22023', 'invalid_workout',
-  'started_at ''infinity'' is refused');
-select throws_ok(tests.save_sql(tests.doc('doc', jsonb_build_object('started_at', '1900-01-01T00:00:00Z'))),
-  '22023', 'invalid_workout', 'started_at in 1900 is refused');
-select throws_ok(tests.save_sql(tests.doc('doc', jsonb_build_object('started_at', now() + interval '2 days'))),
-  '22023', 'invalid_workout', 'started_at two days ahead is refused');
-
 -- ===================== Limits of exercises and sets (AC-051) =====================
 select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('reps', '5000', true))), '22023', 'invalid_workout',
   'AC-051: 5000 repetitions are refused');
@@ -85,8 +79,6 @@ select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('done
   'invalid_workout', 'AC-051: a tick that is no point in time is refused');
 select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('name', to_jsonb(repeat('x', 61))))),
   '22023', 'invalid_workout', 'AC-051: an exercise name of 61 characters is refused');
-select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('restS', '3601'))), '22023', 'invalid_workout',
-  'AC-051: a rest over an hour is refused');
 select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('exerciseId', '"bank"'))), '22023', 'invalid_workout',
   'AC-051: a catalogue reference that is no uuid is refused');
 select throws_ok(tests.save_sql(tests.doc('doc', '{}',
@@ -94,8 +86,6 @@ select throws_ok(tests.save_sql(tests.doc('doc', '{}',
   '22023', 'invalid_workout', 'AC-051: an exercise id that is no uuid is refused');
 select throws_ok(tests.save_sql(tests.doc('doc', '{}', tests.exercise_with('logType', to_jsonb(repeat('x', 41))))),
   '22023', 'invalid_workout', 'AC-051: an Erfassungsart of 41 characters is refused');
-select throws_ok(format('update public.workouts set started_at = ''1900-01-01'' where id = %L', tests.fx('run')),
-  '23514', null, 'started_at in 1900 written directly is refused');
 select throws_ok(format('update public.workouts set exercises = %L::jsonb where id = %L',
     tests.exercise_with('reps', '5000', true), tests.fx('run')),
   '23514', null, 'AC-051: 5000 repetitions written directly are refused');

@@ -286,8 +286,8 @@ select is(tests.save('home', tests.doc('w5', jsonb_build_object('note', repeat('
        jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'reps', 8, 'weightKg', 60))))
      from generate_series(1, 50))))),
   'saved', 'AC-034: exactly 64 KB is allowed, as WorkoutSchema counts it');
-select throws_ok(tests.save_sql('home', tests.doc('w_limits', jsonb_build_object('date', current_date + 2))),
-  '22023', 'invalid_workout', 'Entscheidung 7: a date after tomorrow (server clock) is refused');
+select throws_ok(tests.save_sql('home', tests.doc('w_limits', jsonb_build_object('date', current_date + 368))),
+  '22023', 'invalid_workout', 'Spec 0148: a date more than UTC day + 366 (server clock) is refused');
 select throws_ok(tests.save_sql('home', tests.doc('w_limits', '{"date": "today"}')),
   '22023', 'invalid_workout', 'AC-034: a date must be an ISO date');
 select throws_ok(tests.save_sql('home', tests.doc('w_limits', '{"edited_at": null}')),
@@ -302,14 +302,14 @@ select throws_ok(
   '23514', null, 'AC-034: duration 0 is refused when written directly (check constraint)');
 select throws_ok(
   format('insert into public.workouts (id, household_id, member_id, sport_key, date, duration_s, edited_at) '
-         'values (%L, %L, %L, ''running'', current_date + 2, 600, now())', tests.fx('w_limits'), tests.fx('home'), tests.fx('enrico')),
-  '22023', 'invalid_workout', 'Entscheidung 7: a date after tomorrow is refused when written directly');
-select is(tests.save('home', tests.doc('w_limits', jsonb_build_object('date', current_date + 1, 'duration_s', 86400,
+         'values (%L, %L, %L, ''running'', current_date + 368, 600, now())', tests.fx('w_limits'), tests.fx('home'), tests.fx('enrico')),
+  '22023', 'invalid_workout', 'Spec 0148: a date more than a year ahead is refused when written directly');
+select is(tests.save('home', tests.doc('w_limits', jsonb_build_object('date', (now() at time zone 'utc')::date + 366, 'duration_s', 86400,
     'name', repeat('x', 80), 'note', repeat('x', 1999) || E'\n',
     'exercises', (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', 'Kniebeuge', 'sets',
        jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'reps', 8, 'weightKg', 60))))
      from generate_series(1, 50))))), 'saved',
-  'AC-034, Entscheidung 7: the limits themselves are allowed (tomorrow, a day, 80, 2000 with a line break, 50)');
+  'AC-034, Entscheidung 7: the limits themselves are allowed (UTC day + 366, a day, 80, 2000 with a line break, 50)');
 select is(tests.save('home', tests.doc('w4', jsonb_build_object('duration_s', 60, 'name', 'x'))), 'saved',
   'AC-034: one minute and a one-letter name are allowed');
 
