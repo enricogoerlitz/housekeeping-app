@@ -227,7 +227,7 @@ Vorschau-Test prüfen):
 3. **Grade:** Bouldern Fontainebleau (in Hallen in Deutschland üblich), Klettern UIAA (DAV-Hallen)
    und französisch (viele kommerzielle Hallen). Vergleich über eine Zahl: Fb/französisch = Ziffer +
    Buchstabe a/b/c in Dritteln + „+“ als Sechstel; UIAA über eine feste Tabelle auf französisch
-   (5 = 5a, 6 = 6a, 7 = 6b+, 8 = 7a+, 9 = 7c+, 10 = 8b+, 11 = 9a); beim Bouldern sind Grade ohne
+   (5 = 5a, 6 = 6a, 7- = 6b, 7 = 6c, 8 = 7a+, 9 = 7c+, 10 = 8b+, 11 = 9a); beim Bouldern sind Grade ohne
    Buchstaben Fb-Grade („5+“). Format für Zod und Datenbank: `^(1[0-2]|[1-9])([a-cA-C]\+?|[+-])?$`.
    V-Skala nicht (in deutschen Hallen selten); später als eigene Spec.
 4. **Farben ohne Reihenfolge:** Farben sind je Halle anders schwer, darum zählt nur der Grad für
@@ -245,9 +245,11 @@ Vorschau-Test prüfen):
    Migration, dann die App (0132, Entscheidung 33).
 7. **Neue Route oben:** Die Liste zeigt die neueste Route zuerst, damit „Versuch“ und „Top“ der
    aktuellen Route unter dem Daumen liegen; gespeichert wird in der Reihenfolge des Anlegens.
-8. **Grad-Chips rund um den letzten Grad:** fünf Grade darunter bis fünf darüber auf der Skala der
-   Sportart (ohne Route: rund um den schwersten Top des letzten Trainings, sonst „5C“ bzw. „6“), dazu
-   die Farb-Chips. Ein Chip legt die Route sofort an (ein Tipp), Name und Feineres im Blatt.
+8. **Grad-Chips rund um den letzten Grad:** zehn Chips, drei Grade darunter bis sechs darüber auf
+   der Skala der Sportart (man steigert sich eher, als dass man leichter klettert); ohne Route rund um
+   den schwersten Top des letzten Trainings derselben Person und Sportart, sonst „6A“ bzw. „6“; am
+   Ende der Skala verschoben. Dazu die Farb-Chips und „Mehr …“ (Blatt mit Name). Ein Chip legt die
+   Route sofort an (ein Tipp), Name und Feineres im Blatt.
 9. **Bestwerte nur über den Grad**, je Person und Sportart (Bouldern und Klettern getrennt), gegen
    frühere fertige Trainings; der Bestwert-Rahmen hängt an der Route mit dem schwersten Grad.
 10. **„Wiederholungen“ ohne Gewichtsfeld**, aber mit „Zusatzgewicht“: Das Konzept nennt Zusatzgewicht
@@ -268,6 +270,12 @@ Vorschau-Test prüfen):
     Strecke ausgeschlossen, das bleibt), „Grad“, „Versuch“, „Top“, „Flash“, „Projekt“, „Nicht
     geschafft“, „Satz-Countdown“.
 15. **Cache-Version 39**, da die Zeile eine neue Spalte hat.
+16. **Rundgänge in `e2e/`** (`rundgang-sport-routen-0144`, `rundgang-sport-matte-0144`) wie 0145,
+    damit sie in der vollen Suite mitlaufen; hier mit eigener Konfiguration `tmp/0144/pw.config.ts`
+    gegen den Sport-Server 8941 ohne Reset.
+17. **Ein Satz „Zeit“ im Trainingsmodus** ist auf der Seite eines Trainings weiter ein Tipp zum
+    Abhaken; der Countdown gibt es nur im Trainingsmodus. Der Test von 0132 (Felder „Wiederholungen“)
+    ist an Entscheidung 10 angepasst.
 
 ## Daten
 

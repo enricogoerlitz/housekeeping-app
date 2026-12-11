@@ -2170,3 +2170,53 @@ Radfahren steht stattdessen das Tempo in km/h. Immer aus Distanz und Zeit berech
 
 - **Im Code:** `trackRate`, `rateKind` (`pace`, `pace100`, `speed`), `TrackRate`, `formRate`
 - **Nicht verwenden:** Geschwindigkeit (für min/km), Schnitt
+
+### Route
+
+Ein Boulder oder eine Kletterroute in einem Training einer Sportart mit der Erfassungsform „Routen“
+(Bouldern, Klettern): optional [Grad](#grad), Griff-Farbe und Name, dazu [Versuche](#versuch-einer-route)
+und ein [Ergebnis](#ergebnis-einer-route). Heißt nach Grad und Farbe („6B+ · Schwarz“), ohne beides
+„Route 3“. Im Trainingsmodus legt ein Tipp auf einen Grad- oder Farb-Chip unter „Nächste Route“ eine
+offene Route an (Spec 0144). Für Laufen und Radfahren heißt es weiter [Strecke](#strecke).
+
+- **Im Code:** `workouts.routes` (jsonb), `Workout.routes`, `WorkoutRouteSchema`, `WorkoutRoute`,
+  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `routeProgress`
+- **Nicht verwenden:** Problem, Linie, Boulder (als Oberbegriff für beide)
+
+### Grad
+
+Die Schwierigkeit einer [Route](#route): beim Bouldern Fontainebleau („6A+“), beim Klettern UIAA
+(„7-“) oder französisch („6b+“). Nur der Grad zählt für „schwerster“ und die Bestwerte; Farben sind
+je Halle anders schwer (Spec 0144).
+
+- **Im Code:** `route.grade`, `GRADE_PATTERN`, `normalizeGrade`, `gradeValue`, `gradeChoices`,
+  `hardestGrade`
+- **Nicht verwenden:** Schwierigkeit (als Feldname), Level, Stufe
+
+### Versuch einer Route
+
+Ein Anlauf an einer [Route](#route); „Versuch“ zählt einen, „Top“ zählt den erfolgreichen mit
+(Spec 0144). Nicht zu verwechseln mit der Erfassungsart „Versuch“ einer Übung (Sätze mit Versuchen).
+
+- **Im Code:** `route.attempts`, `routeAttempt`, `withRouteAttempts`
+- **Nicht verwenden:** Go, Anlauf (in der Oberfläche)
+
+### Ergebnis einer Route
+
+Wie eine [Route](#route) ausging: **Top** (oben angekommen), **Flash** (Top beim ersten Versuch),
+**Projekt** (noch dran) oder **Nicht geschafft**; ohne Ergebnis ist sie **offen**. Tops zählen Top
+und Flash zusammen (Spec 0144).
+
+- **Im Code:** `route.result` (`top`, `flash`, `project`, `fail`), `ROUTE_RESULTS`, `routeTop`,
+  `withRouteResult`, `isTopped`
+- **Nicht verwenden:** Send, Durchstieg, erledigt
+
+### Satz-Countdown
+
+Der Ablauf eines offenen [Satzes](#satz) „Zeit“ im Trainingsmodus: ein Tipp startet 5 s Vorlauf
+(„Gleich: Plank“), dann läuft die Zeit des Satzes herunter; am Ende ist der Satz abgehakt und die
+Pause startet. Ein Zirkel-Lauf des Timers mit einer Station und Bezug auf den Satz (Spec 0144).
+
+- **Im Code:** `startSetCountdown`, `setCountdownView`, `setCountdownLabel`, `SET_COUNTDOWN_LEAD_S`,
+  `TimerRun.set`
+- **Nicht verwenden:** Stoppuhr, Plank-Timer
