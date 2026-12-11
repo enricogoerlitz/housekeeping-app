@@ -1834,13 +1834,29 @@ App „fertig“ mit dem letzten Satz vor (Spec 0132).
 
 ### Mitschrift
 
-Freier Text im [Trainingsmodus](#trainingsmodus), den ich nebenbei tippe, z. B. „rudern 3x12 50“;
-gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen. Steht
-danach auf der Seite des Trainings. In Spec 0132 nur Text; erkannt wird er später.
+Freier Text im [Trainingsmodus](#trainingsmodus) und auf der Seite eines Trainings, den ich
+nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder (Screenshots, Foto vom
+Zettel); gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen.
+„[Eintragen](#eintragen-mitschrift)“ macht daraus Übungen und Sätze (Spec 0135). Eingetragene Zeilen
+tragen „✓ “ und stehen durchgestrichen; gelesene Bilder bleiben nur als kleine Fassung mit ✓.
 
-- **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`)
-- **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log
+- **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`), Bilder
+  `Workout.capturePhotos` (`workouts.capture_photos`)
+- **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log, Zettel, Logbuch
 - **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
+
+### Eintragen (Mitschrift)
+
+Aus den neuen Zeilen und Bildern der [Mitschrift](#mitschrift) einen Vorschlag machen und ihn nach
+dem Prüfen ins Training schreiben: Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne
+Netz), den Rest und die Bilder liest die KI (nur online). Das Blatt „Aus der Mitschrift“ zeigt je
+Übung die Zuordnung zum Katalog („„rudern“ → Rudern am Kabel“, „Meintest du …?“, „anlegen“) und die
+Sätze mit `−`/`+` und ✓; „Eintragen“ schreibt die gewählten Sätze abgehakt ins Training (Spec 0135).
+
+- **Im Code:** `parseCaptureLine`, `localCaptureProposal`, `mergeAiProposal`, `applyCaptureProposal`
+  (`packages/core/src/sport/capture.ts`), Edge Function `ai-workout-capture`, `CaptureSheet`
+- **Nicht verwenden:** Übernehmen (das heißt „Für mich kopieren“ beim Training eines anderen),
+  Importieren, Parsen (in der Oberfläche)
 
 ### Letztes Mal
 

@@ -30,6 +30,7 @@ import { useEffect, useRef } from 'react';
 
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
+import { CaptureSection } from './capture-section';
 import { useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
 import { trainingHref } from './training-start';
@@ -183,11 +184,10 @@ export function WorkoutScreen() {
             <Text testID="workout-page-note">{workout.note}</Text>
           </Section>
         ) : null}
-        {workout.capture ? (
-          <Section title="Mitschrift">
-            <Text testID="workout-page-capture">{workout.capture}</Text>
-          </Section>
-        ) : null}
+        {/* Spec 0135, REQ-009: the Mitschrift with its pictures and „Eintragen“, here too. */}
+        {readOnly && !workout.capture && !workout.capturePhotos?.length ? null : (
+          <CaptureSection workout={workout} readOnly={readOnly} testID="workout-page-capture" />
+        )}
         {usesExercises(workout, sportTypes) ? (
           <Section title="Übungen">
             <WorkoutExercises

@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0134: version 34 for Gerätebild and Ausgangsfoto, after 0132', () => {
-    expect(CACHE_VERSION).toBe(34);
+  it('spec 0135: version 35 for the pictures of the Mitschrift, after 0134', () => {
+    expect(CACHE_VERSION).toBe(35);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {

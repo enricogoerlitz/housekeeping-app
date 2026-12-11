@@ -14,6 +14,8 @@ import {
   type AiSearchRequest,
   type EquipmentRecognitionReply,
   type EquipmentRecognitionRequest,
+  type WorkoutCaptureReply,
+  type WorkoutCaptureRequest,
   type AiSearchResult,
   type AssistantReply,
   type AssistantRequest,
@@ -688,6 +690,16 @@ export interface Transport {
     sourcePhotoPath: string | null,
   ): Promise<EquipmentPhotoPaths>;
   /**
+   * Spec 0135 (REQ-006): appends stored pictures of the Mitschrift to a training (each once, at
+   * most 10) and returns its list; `not_member`, `row_not_found`, `workout_member_left`,
+   * `invalid_paths`, `23514` (a path outside `<household>/workouts/<training>/`).
+   */
+  addWorkoutCapturePhotos(
+    householdId: string,
+    workoutId: string,
+    paths: readonly string[],
+  ): Promise<string[]>;
+  /**
    * Spec 0027, 0031 (D-12): the last member starts deleting the household: it is closed to new
    * members, and the names of its photos come back for the app to delete. `not_last_member`.
    */
@@ -731,6 +743,8 @@ export interface Transport {
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
   /** "Gerät per Foto" (`ai-equipment`, spec 0134): suggestions from the catalogue; nothing is stored. */
   aiEquipment(request: EquipmentRecognitionRequest): Promise<EquipmentRecognitionReply>;
+  /** „Eintragen“ (`ai-workout-capture`, spec 0135): exercises, run, note; nothing is stored. */
+  aiWorkoutCapture(request: WorkoutCaptureRequest): Promise<WorkoutCaptureReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
   /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
@@ -857,6 +871,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     updateProfile: guard(inner.updateProfile.bind(inner)),
     setSportColor: guard(inner.setSportColor.bind(inner)),
     setEquipmentPhotos: guard(inner.setEquipmentPhotos.bind(inner)),
+    addWorkoutCapturePhotos: guard(inner.addWorkoutCapturePhotos.bind(inner)),
     beginHouseholdDeletion: guard(inner.beginHouseholdDeletion.bind(inner)),
     deleteHousehold: guard(inner.deleteHousehold.bind(inner)),
     acknowledgeNotices: guard(inner.acknowledgeNotices.bind(inner)),
@@ -869,6 +884,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
     aiEquipment: guard(inner.aiEquipment.bind(inner)),
+    aiWorkoutCapture: guard(inner.aiWorkoutCapture.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
     searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),

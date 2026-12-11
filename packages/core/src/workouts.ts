@@ -20,6 +20,8 @@ export const WORKOUT_TEXT_MAX_BYTES = 65_536;
 export const WORKOUT_CAPTURE_MAX = 4000;
 export const WORKOUT_EXERCISE_NAME_MAX = 60;
 export const WORKOUT_REST_MAX_S = 3600;
+/** Stored pictures of the Mitschrift per training (spec 0135, REQ-006). */
+export const WORKOUT_CAPTURE_PHOTOS_MAX = 10;
 /** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
 export const WORKOUT_STATUSES = ['running', 'done'] as const;
 export type WorkoutStatus = (typeof WORKOUT_STATUSES)[number];
@@ -149,7 +151,18 @@ export const WorkoutSchema = z
     editedAt: z.iso.datetime({ offset: true }),
     /** Who changed it last; set by the server, never sent (spec 0132, Entscheidung 19). */
     updatedBy: z.uuid().nullable().optional(),
+    /**
+     * The pictures of the Mitschrift that were read, each only as its small version
+     * (`<household>/workouts/<id>/<uuid>.jpg`, spec 0135, REQ-006). Absent = none.
+     */
+    capturePhotos: z.array(z.string()).max(WORKOUT_CAPTURE_PHOTOS_MAX).optional(),
   })
+  .refine(
+    (workout) =>
+      (workout.capturePhotos ?? []).every((path) => isCapturePhotoPath(path, workout)) &&
+      new Set(workout.capturePhotos ?? []).size === (workout.capturePhotos ?? []).length,
+    { message: 'capture_photos', path: ['capturePhotos'] },
+  )
   .refine(
     (workout) =>
       workout.status === 'running'
@@ -168,6 +181,18 @@ export const WorkoutSchema = z
   );
 
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const CAPTURE_PHOTO = new RegExp(`^(${UUID_PART})/workouts/(${UUID_PART})/${UUID_PART}\\.jpg$`);
+
+/** A stored picture of this training's Mitschrift (the rule of workouts_capture_photos_valid). */
+export function isCapturePhotoPath(
+  path: string,
+  workout: { householdId: string; id: string },
+): boolean {
+  const match = CAPTURE_PHOTO.exec(path);
+  return match?.[1] === workout.householdId && match[2] === workout.id;
+}
 export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
 

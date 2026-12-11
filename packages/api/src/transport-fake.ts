@@ -29,7 +29,9 @@ import {
   noticeDay,
   isReminderPast,
   MAX_ACKNOWLEDGE_AT_ONCE,
+  isCapturePhotoPath,
   isSportKey,
+  WORKOUT_CAPTURE_PHOTOS_MAX,
   isSportColor,
   aliasesProblem,
   catalogNameProblem,
@@ -60,6 +62,8 @@ import {
   type AiImageRequest,
   type EquipmentRecognitionReply,
   type EquipmentRecognitionRequest,
+  type WorkoutCaptureReply,
+  type WorkoutCaptureRequest,
   type AiSearchRequest,
   type AiSearchResult,
   type AssistantReply,
@@ -160,6 +164,7 @@ type RpcName =
   | 'update_profile'
   | 'set_sport_color'
   | 'set_equipment_photos'
+  | 'add_workout_capture_photos'
   | 'begin_household_deletion'
   | 'delete_household'
   | 'acknowledge_notices'
@@ -182,6 +187,7 @@ type RpcName =
   | 'ai-recipe-draft'
   | 'ai-image'
   | 'ai-equipment'
+  | 'ai-workout-capture'
   | 'web-search'
   | 'ai-agent'
   | 'search-embeddings'
@@ -198,6 +204,8 @@ export interface FakeAi {
   image?: (request: AiImageRequest) => AiImageReply;
   /** Spec 0134: `ai-equipment`; it never stores anything. */
   equipment?: (request: EquipmentRecognitionRequest) => EquipmentRecognitionReply;
+  /** Spec 0135: `ai-workout-capture`; it never stores anything. */
+  workoutCapture?: (request: WorkoutCaptureRequest) => WorkoutCaptureReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
   webSearch?: (request: Extract<WebSearchRequest, { mode: 'search' }>) => WebSearchReply;
   /** Spec 0078; everything current by default. */
@@ -642,8 +650,8 @@ const PHOTO_FOLDERS: Record<string, string> = {
 const PHOTO_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 /** A file in household-media: a photo or its preview <uuid>.thumb.jpg (spec 0071). */
 const MEDIA_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?\.jpg$/;
-/** <household>/<activities|recipes|restaurants|equipment>/<row id>/<uuid>.jpg (private.media_household_id). */
-const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants|equipment)\/[^/]+\/([^/]+)$/;
+/** <household>/<activities|recipes|restaurants|equipment|workouts>/<row id>/<uuid>.jpg (private.media_household_id). */
+const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants|equipment|workouts)\/[^/]+\/([^/]+)$/;
 /** equipment_image_path_valid, equipment_source_photo_path_valid (spec 0134). */
 const EQUIPMENT_PHOTO_COLUMNS = ['image_path', 'source_photo_path'] as const;
 /** The bucket's limits: image/jpeg only, at most 2 MiB. */
@@ -4380,6 +4388,37 @@ export function createFakeServer(): FakeServer {
           });
         }),
 
+      // Spec 0135: like private.add_workout_capture_photos — members only, not at a former
+      // member's training, each path once in the training's own folder, at most 10.
+      addWorkoutCapturePhotos: (householdId, workoutId, paths) =>
+        run(userId, 'add_workout_capture_photos', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId)) {
+            throw new TransportError('permanent', 'not_member', 403);
+          }
+          if (paths.length === 0) throw new TransportError('permanent', 'invalid_paths', 400);
+          return transaction(householdId, (tables) => {
+            const workout = tables.workouts?.[workoutId];
+            if (!workout) throw new TransportError('permanent', 'row_not_found', 404);
+            if (workout.member_id == null) {
+              throw new TransportError('permanent', 'workout_member_left', 400);
+            }
+            const photos = Array.isArray(workout.capture_photos)
+              ? workout.capture_photos.map(String)
+              : [];
+            for (const path of paths) if (!photos.includes(path)) photos.push(path);
+            const owner = { householdId, id: workoutId };
+            if (
+              photos.length > WORKOUT_CAPTURE_PHOTOS_MAX ||
+              !photos.every((path) => isCapturePhotoPath(path, owner))
+            ) {
+              throw new TransportError('permanent', '23514', 400);
+            }
+            const row = { ...workout, capture_photos: photos };
+            return [withRow(tables, 'workouts', withDbTimes('workouts', row)), photos];
+          });
+        }),
+
       beginHouseholdDeletion: (householdId) =>
         run(userId, 'begin_household_deletion', () => {
           requireUser(userId);
@@ -4565,6 +4604,14 @@ export function createFakeServer(): FakeServer {
             throw new TransportError('permanent', 'forbidden', 403);
           if (!ai.equipment) throw aiUnavailable();
           return ai.equipment(request);
+        }),
+      aiWorkoutCapture: (request) =>
+        run(userId, 'ai-workout-capture', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.workoutCapture) throw aiUnavailable();
+          return ai.workoutCapture(request);
         }),
       searchIndex: (request) =>
         run(userId, 'search-embeddings', () => {

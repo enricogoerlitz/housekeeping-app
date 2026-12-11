@@ -116,6 +116,32 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
   });
 });
 
+describe('WorkoutSchema: pictures of the Mitschrift (spec 0135)', () => {
+  const photo = (n: number, household = uuid(2), id = uuid(1)) =>
+    `${household}/workouts/${id}/${uuid(900 + n)}.jpg`;
+
+  it('AC-036: up to 10 paths of this training, each once', () => {
+    expect(valid({ capturePhotos: [photo(1), photo(2)] })).toBe(true);
+    expect(valid({ capturePhotos: Array.from({ length: 10 }, (_, n) => photo(n)) })).toBe(true);
+    expect(valid({ capturePhotos: Array.from({ length: 11 }, (_, n) => photo(n)) })).toBe(false);
+    expect(valid({ capturePhotos: [photo(1), photo(1)] })).toBe(false);
+  });
+
+  it('AC-036: a path of another training or household, or of another shape, is refused', () => {
+    expect(valid({ capturePhotos: [photo(1, uuid(99))] })).toBe(false);
+    expect(valid({ capturePhotos: [photo(1, uuid(2), uuid(98))] })).toBe(false);
+    expect(valid({ capturePhotos: [`${uuid(2)}/recipes/${uuid(1)}/${uuid(901)}.jpg`] })).toBe(
+      false,
+    );
+    expect(valid({ capturePhotos: [photo(1).replace('.jpg', '.thumb.jpg')] })).toBe(false);
+  });
+
+  it('Entscheidung 14: a document without pictures stays valid', () => {
+    expect(valid({})).toBe(true);
+    expect(valid({ capturePhotos: [] })).toBe(true);
+  });
+});
+
 describe('WorkoutSchema (spec 0111, Entscheidung 1)', () => {
   it('AC-001: a whole document is valid, also with a Postgres timestamp', () => {
     expect(WorkoutSchema.parse(workout)).toEqual(workout);

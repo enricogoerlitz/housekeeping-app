@@ -13,11 +13,9 @@ import {
   forgottenText,
   formatDuration,
   restFor,
-  setCapture,
   timerClock,
   timerState,
   usesExercises,
-  WORKOUT_CAPTURE_MAX,
   workoutTitle,
   type WorkoutExercise,
 } from '@housekeeping/core';
@@ -33,7 +31,6 @@ import {
   SPORT_THEME_ID,
   Stack,
   Text,
-  TextField,
   ThemeProvider,
   useBottomInset,
   useBreakpoint,
@@ -41,12 +38,13 @@ import {
   useWakeLock,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePageParams } from '@/lib/url-state';
 
+import { CaptureSection } from './capture-section';
 import { useTrainingChange } from './training-change';
 import { TrainingFinish } from './training-finish';
 import { useTrainingStart, workoutHref } from './training-start';
@@ -56,9 +54,6 @@ import { WorkoutExercises } from './workout-exercises';
 
 /** The width of the Trainingsmodus on tablets and desktops. */
 const TRAINING_MAX_WIDTH = 720;
-
-/** The Mitschrift is saved this long after the last keystroke (REQ-009, Entscheidung 18). */
-const CAPTURE_SAVE_DELAY_MS = 1000;
 
 /** „18:52“ in the device's time. */
 export function clockTime(iso: string): string {
@@ -324,7 +319,7 @@ function LiveTraining(props: {
           </View>
         )}
 
-        <CaptureField workout={workout} readOnly={readOnly} />
+        <CaptureSection workout={workout} readOnly={readOnly} testID="training-capture" />
       </ScrollView>
     </View>
   );
@@ -362,80 +357,5 @@ function RestChip(props: { clock: string; onPress: () => void }) {
         {`Pause ${props.clock}`}
       </Text>
     </Pressable>
-  );
-}
-
-/**
- * The Mitschrift (REQ-009): free text, saved with the training 1 s after the last keystroke and on
- * leaving; „gespeichert“ or „wird gesendet“ beside it.
- */
-function CaptureField(props: { workout: WorkoutListItem; readOnly: boolean }) {
-  const { workout } = props;
-  const change = useTrainingChange(workout.id);
-  const [text, setText] = useState(workout.capture ?? '');
-  const [dirty, setDirty] = useState(false);
-  const pending = useRef<string | undefined>(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const changeRef = useRef(change);
-  useEffect(() => {
-    changeRef.current = change;
-  }, [change]);
-
-  const flush = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = undefined;
-    const value = pending.current;
-    pending.current = undefined;
-    if (value === undefined) return;
-    changeRef.current((current) => setCapture(current, value));
-    setDirty(false);
-  }, []);
-  // Leaving the Trainingsmodus saves what was typed last.
-  useEffect(() => flush, [flush]);
-
-  const typing = (value: string) => {
-    setText(value);
-    setDirty(true);
-    pending.current = value;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(flush, CAPTURE_SAVE_DELAY_MS);
-  };
-
-  const status =
-    dirty || text.trim() === ''
-      ? undefined
-      : workout.sync === 'pending'
-        ? 'wird gesendet'
-        : workout.sync === 'saved'
-          ? 'gespeichert'
-          : undefined;
-  return (
-    <Stack gap={6}>
-      <Row justify="space-between">
-        <Text variant="smallStrong" color="muted">
-          MITSCHRIFT
-        </Text>
-        {status ? (
-          <Row gap={4}>
-            {status === 'gespeichert' ? <Icon name="check" size={14} color="muted" /> : null}
-            <Text variant="small" color="muted" testID="training-capture-status">
-              {status}
-            </Text>
-          </Row>
-        ) : null}
-      </Row>
-      <TextField
-        accessibilityLabel="Mitschrift"
-        placeholder="z. B. rudern 3x12 50"
-        value={text}
-        onChangeText={typing}
-        onBlur={flush}
-        multiline
-        numberOfLines={4}
-        maxLength={WORKOUT_CAPTURE_MAX}
-        editable={!props.readOnly}
-        testID="training-capture"
-      />
-    </Stack>
   );
 }

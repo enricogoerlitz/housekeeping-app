@@ -127,6 +127,8 @@ insert into lint_private_functions_for_authenticated values
   ('private.remove_recipe_photo(uuid,uuid,text)'),
   ('private.set_recipe_cover(uuid,uuid,text)'),
   ('private.set_equipment_photos(uuid,uuid,text,text)'), -- spec 0134: the only way to write the device's photos
+  ('private.workout_capture_photos_valid(uuid,uuid,jsonb)'), -- spec 0135: used by a check constraint, no data access
+  ('private.add_workout_capture_photos(uuid,uuid,text[])'), -- spec 0135: the only way to write workouts.capture_photos
   ('private.acknowledge_notices(uuid,text[])'), -- spec 0051: the only way to acknowledge notices
   ('private.set_app_view(text)');               -- spec 0067: the only way to set the person's view
 

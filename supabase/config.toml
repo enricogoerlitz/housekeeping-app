@@ -490,6 +490,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Spec 0135: „Eintragen“ aus der Mitschrift in Sport (lines, pictures and the catalogue).
+[functions.ai-workout-capture]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Spec 0049: "Websuche" (Serper/Brave, recipe pages, place preview).
 [functions.web-search]
 verify_jwt = false
