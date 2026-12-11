@@ -86,9 +86,11 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     await expect(card).toContainText('Kichererbsen-Eintopf');
     await card.click();
     await expect(tid(page, 'recipe-title')).toHaveText('Kichererbsen-Eintopf');
-    // "‹ Essen" leads to the recipe list (spec 0008); the Übersicht keeps the shown day.
+    // "‹ Übersicht" leads back to where the card was opened (spec 0057, `von`); the Übersicht keeps
+    // the shown day. No tap on "Übersicht" here: there, away from today, it goes to today (spec
+    // 0129, REQ-001).
     await back(page);
-    await nav(page, 'index');
+    await expect(page).toHaveURL(new RegExp(`/\\?tag=${day(1)}$`));
     await expect(tid(page, `today-meal-${seedIds['plan-8']}`)).toBeVisible();
 
     // The seed plans "Grillabend" next Saturday (today on a Saturday).
