@@ -568,7 +568,6 @@ function workoutRow(workout: Workout): Row {
     date: workout.date,
     // Spec 0132. `updated_by` stays the server's until the answer: only the server sets it.
     status: workout.status,
-    started_at: workout.startedAt,
     duration_s: workout.durationS,
     note: workout.note,
     capture: workout.capture,

@@ -445,12 +445,12 @@ const BEST_KINDS: { kind: RouteBestKind; label: string; flashOnly: boolean }[] =
 ];
 
 /**
- * AC-018 – AC-020: the Bestwerte this training sets against the person's earlier ones; a running
- * training too, so „Fertig“ shows the trophy before saving (REQ-004).
+ * AC-018 – AC-020: the Bestwerte this training sets against the person's earlier ones; only a
+ * done one counts (spec 0148: as soon as a route has an attempt).
  */
 export function newRouteBests(workouts: readonly Workout[], current: Workout): RouteBest[] {
   const routes = current.routes ?? [];
-  const counts = current.status === 'done' || current.status === 'running';
+  const counts = current.status === 'done';
   if (!counts || current.memberId === null || routes.length === 0) return [];
   const earlier = workouts.filter(
     (workout) =>

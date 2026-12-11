@@ -18,7 +18,6 @@ const workout: Workout = {
   name: 'Oberkörper',
   date: '2026-12-09',
   status: 'done',
-  startedAt: null,
   durationS: 3480,
   note: 'Schulter ok',
   capture: null,
@@ -39,16 +38,20 @@ const exercises = (count: number, name = 'Bankdrücken') =>
 const valid = (change: Record<string, unknown>) =>
   WorkoutSchema.safeParse({ ...workout, ...change }).success;
 
-describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
-  const running = { status: 'running', startedAt: '2026-12-09T18:00:00.000Z', durationS: null };
+describe('WorkoutSchema: status and duration (spec 0132, spec 0148)', () => {
+  it('spec 0148, Entscheidung 3: the duration is optional at every status', () => {
+    expect(valid({ status: 'done', durationS: null })).toBe(true);
+    expect(valid({ status: 'done', durationS: 3600 })).toBe(true);
+    expect(valid({ status: 'planned', durationS: null })).toBe(true);
+    expect(valid({ status: 'planned', durationS: 3600 })).toBe(true);
+    expect(valid({ status: 'done', durationS: 59 })).toBe(false);
+  });
 
-  it('Entscheidung 1: a running training has a start and no duration; a finished one a duration', () => {
-    expect(valid(running)).toBe(true);
-    expect(valid({ ...running, startedAt: null })).toBe(false);
-    expect(valid({ ...running, durationS: 3600 })).toBe(false);
-    expect(valid({ status: 'done', durationS: null })).toBe(false);
-    expect(valid({ status: 'done', startedAt: '2026-12-09T18:00:00.000Z' })).toBe(true);
-    expect(valid({ status: 'planned' })).toBe(false);
+  it('spec 0148, REQ-001: only planned and done; a stored „running“ reads as planned', () => {
+    expect(valid({ status: 'finished' })).toBe(false);
+    expect(WorkoutSchema.parse({ ...workout, status: 'running', durationS: null }).status).toBe(
+      'planned',
+    );
   });
 
   it('AC-051: the Mitschrift up to 4000 characters, line breaks allowed, no control characters', () => {
@@ -75,13 +78,23 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
     );
   });
 
-  it('AC-051: an exercise name up to 60 characters, a log type and a rest of up to an hour', () => {
+  it('AC-051: an exercise name up to 60 characters and a log type', () => {
     const exercise = (values: Record<string, unknown>) => [
       { id: uuid(100), name: 'Bankdrücken', sets: [], ...values },
     ];
-    expect(valid({ exercises: exercise({ logType: 'weight_reps', restS: 90 }) })).toBe(true);
+    expect(valid({ exercises: exercise({ logType: 'weight_reps' }) })).toBe(true);
     expect(valid({ exercises: exercise({ name: 'x'.repeat(61) }) })).toBe(false);
-    expect(valid({ exercises: exercise({ restS: 3601 }) })).toBe(false);
+  });
+
+  it('spec 0148, REQ-002: a Notiz at a set or an exercise up to 500 characters; addedWeight only true', () => {
+    const exercise = (values: Record<string, unknown>, set: Record<string, unknown> = {}) => [
+      { id: uuid(100), name: 'Klimmzug', sets: [{ id: uuid(1000), ...set }], ...values },
+    ];
+    expect(valid({ exercises: exercise({ note: 'Griff weit', addedWeight: true }) })).toBe(true);
+    expect(valid({ exercises: exercise({}, { note: 'x'.repeat(500) }) })).toBe(true);
+    expect(valid({ exercises: exercise({}, { note: 'x'.repeat(501) }) })).toBe(false);
+    expect(valid({ exercises: exercise({ note: '' }) })).toBe(false);
+    expect(valid({ exercises: exercise({ addedWeight: false }) })).toBe(false);
   });
 
   it('AC-054: fields of a newer app version at an exercise or a set survive a parse', () => {
@@ -90,7 +103,7 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
         id: uuid(100),
         name: 'Bankdrücken',
         planned: true,
-        sets: [{ id: uuid(1000), reps: 8, targetReps: 8 }],
+        sets: [{ id: uuid(1000), reps: 8, tempo: 3 }],
       },
     ];
     const parsed = WorkoutSchema.parse({ ...workout, exercises });
@@ -109,13 +122,13 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
     expect(valid({ exercises: exercise({}, { plan: { reps: 8 } }) })).toBe(false);
     expect(valid({ exercises: exercise({}, { weights: [75] }) })).toBe(false);
     expect(valid({ exercises: exercise({ tags: ['a'] }) })).toBe(false);
-    expect(valid({ exercises: exercise({ note: null }, { rpe: 8, felt: 'gut', ok: true }) })).toBe(
+    expect(valid({ exercises: exercise({ extra: null }, { rpe: 8, felt: 'gut', ok: true }) })).toBe(
       true,
     );
   });
 
   it('Risiken: a document of spec 0111 (cache or stored queue entry) reads as finished', () => {
-    const { status: _s, startedAt: _a, capture: _c, ...old } = workout;
+    const { status: _s, capture: _c, ...old } = workout;
     expect(WorkoutSchema.parse(old)).toEqual(workout);
   });
 
@@ -125,8 +138,8 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
   });
 });
 
-describe('WorkoutSchema: a planned training with Soll (spec 0140, REQ-001)', () => {
-  const planned = { status: 'planned', startedAt: null, durationS: null, date: '2026-12-18' };
+describe('WorkoutSchema: a planned training with values (spec 0140, spec 0148)', () => {
+  const planned = { status: 'planned', durationS: null, date: '2026-12-18' };
   const exercise = (set: Record<string, unknown>) => [
     {
       id: uuid(100),
@@ -136,28 +149,21 @@ describe('WorkoutSchema: a planned training with Soll (spec 0140, REQ-001)', () 
     },
   ];
 
-  it('AC-001: planned without start and duration, with Soll-Sätze and no Ist', () => {
-    expect(valid({ ...planned, exercises: exercise({ targetReps: 8, targetWeightKg: 75 }) })).toBe(
+  it('AC-001: planned without a duration, with open sets (values, no doneAt)', () => {
+    expect(valid({ ...planned, exercises: exercise({ reps: 8, weightKg: 75 }) })).toBe(true);
+    expect(valid({ ...planned, exercises: exercise({ durationS: 60, distanceM: 400 }) })).toBe(
       true,
     );
-    expect(
-      valid({ ...planned, exercises: exercise({ targetDurationS: 60, targetDistanceM: 400 }) }),
-    ).toBe(true);
   });
 
-  it('AC-002: planned with a start or a duration is refused', () => {
-    expect(valid({ ...planned, startedAt: '2026-12-09T18:00:00.000Z' })).toBe(false);
-    expect(valid({ ...planned, durationS: 3600 })).toBe(false);
-  });
-
-  it('AC-002: Soll values within the limits of the Ist', () => {
-    expect(valid({ ...planned, exercises: exercise({ targetReps: 1000 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetReps: 7.5 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: -5 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: 1000.5 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetDurationS: 86_401 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetDistanceM: 100_001 }) })).toBe(false);
-    expect(valid({ ...planned, exercises: exercise({ targetWeightKg: '75' }) })).toBe(false);
+  it('AC-002: values within the limits', () => {
+    expect(valid({ ...planned, exercises: exercise({ reps: 1000 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ reps: 7.5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ weightKg: -5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ weightKg: 1000.5 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ durationS: 86_401 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ distanceM: 100_001 }) })).toBe(false);
+    expect(valid({ ...planned, exercises: exercise({ weightKg: '75' }) })).toBe(false);
   });
 
   it('AC-002, AC-003: a plan up to a year ahead; other trainings at most until tomorrow', () => {

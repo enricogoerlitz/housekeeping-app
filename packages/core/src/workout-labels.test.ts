@@ -22,7 +22,6 @@ function workout(patch: Partial<Workout>): Workout {
     name: null,
     date: TODAY,
     status: 'done',
-    startedAt: null,
     durationS: 3480,
     note: null,
     capture: null,
@@ -128,19 +127,14 @@ describe('workout labels (spec 0111)', () => {
     expect(workoutExerciseNames(workout({}))).toBe('');
   });
 
-  it('spec 0132, AC-001: a running training says „läuft“ instead of its duration', () => {
-    const running = workout({
-      status: 'running',
-      startedAt: '2026-12-09T18:00:00.000Z',
-      durationS: null,
-    });
-    expect(workoutSubtitle(running, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12. · läuft');
+  it('spec 0148: a done training without a duration shows no minutes', () => {
+    const done = workout({ status: 'done', durationS: null });
+    expect(workoutSubtitle(done, 'Enrico', TODAY)).toBe('Enrico · Mi 9.12.');
   });
 
   it('spec 0140, AC-034: a planned training says „geplant“', () => {
     const planned = workout({
       status: 'planned',
-      startedAt: null,
       durationS: null,
       date: '2026-12-10',
     });

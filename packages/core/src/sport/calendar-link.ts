@@ -138,8 +138,7 @@ export function trainingAtEntryLabel(
   /** Spec 0143, AC-033: gone through together with another training („· gemeinsam“). */
   together = false,
 ): string {
-  const state =
-    workout.status === 'running' ? 'läuft' : workout.status === 'planned' ? 'geplant' : 'fertig';
+  const state = workout.status === 'planned' ? 'geplant' : 'fertig';
   const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
   return together ? `${label} · gemeinsam` : label;
 }
@@ -262,7 +261,8 @@ export function slotForStartTime<T extends { name: string }>(
 
 /**
  * Entscheidung 14: the Uhrzeit of a new entry is the start of the training in the household's time
- * zone, down to five minutes (entries take only five-minute steps); none without a start.
+ * zone, down to five minutes (entries take only five-minute steps); none without a start. Spec
+ * 0148: the start is its first ticked set (`firstDoneAt`).
  */
 export function startTimeOfDay(startedAt: string | null, timeZone: string): TimeOfDay | undefined {
   if (startedAt === null) return undefined;

@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
-import { addTargetSet, updateTargets } from './plan';
-import { addExercise } from './training';
+import { addExercise, addSet, updateSet } from './training';
 import {
   copyWorkoutFor,
-  finishTogetherByDefault,
   followPlan,
   groupExerciseCards,
   workoutGroupKey,
   groupPartners,
   joinGroup,
   otherMembers,
-  activePartnerRests,
-  parsePartnerRests,
-  partnerFinishDurationS,
-  restLines,
-  startPartnerRest,
   togetherCandidates,
   sameStructure,
 } from './together';
@@ -45,7 +38,6 @@ const training = (n: number, memberId: string, change: Partial<Workout> = {}): W
   name: 'Oberkörper',
   date: '2026-12-18',
   status: 'planned',
-  startedAt: null,
   durationS: null,
   note: null,
   capture: null,
@@ -62,27 +54,26 @@ const done = (n: number, memberId: string, date: string, exercises: WorkoutExerc
     status: 'done',
     date,
     durationS: 3600,
-    startedAt: `${date}T17:00:00.000Z`,
     exercises,
   });
 
 const ticked = (values: Partial<WorkoutSet>, n: number) =>
   set({ ...values, doneAt: '2026-12-01T17:10:00.000Z' }, n);
 
-// Enrico's planned Bankdrücken 3 × Soll 8 × 75 and Latzug 3 × Soll 12 × 57,5.
+// Enrico's planned Bankdrücken 3 × 8 × 75 and Latzug 3 × 12 × 57,5 (open sets).
 const enricosPlan = training(10, ENRICO, {
   planEntryId: uuid(90),
   exercises: [
     exercise(
       11,
       'Bankdrücken',
-      [100, 101, 102].map((n) => set({ targetReps: 8, targetWeightKg: 75 }, n)),
-      { exerciseId: uuid(80), restS: 120 },
+      [100, 101, 102].map((n) => set({ reps: 8, weightKg: 75 }, n)),
+      { exerciseId: uuid(80) },
     ),
     exercise(
       12,
       'Latzug',
-      [103, 104, 105].map((n) => set({ targetReps: 12, targetWeightKg: 57.5 }, n)),
+      [103, 104, 105].map((n) => set({ reps: 12, weightKg: 57.5 }, n)),
     ),
   ],
 });
@@ -113,7 +104,6 @@ const copyFor = (source: Workout, change: Partial<Parameters<typeof copyWorkoutF
     memberId: NADJA,
     workouts: [source, ...nadjasHistory],
     id: uuid(30),
-    status: 'planned',
     date: source.date,
     now: '2026-12-11T12:00:00.000Z',
     newId,
@@ -121,21 +111,20 @@ const copyFor = (source: Workout, change: Partial<Parameters<typeof copyWorkoutF
   });
 
 describe('copyWorkoutFor (REQ-002)', () => {
-  it('AC-007: Nadja gets the same sets as Soll with her weights, set by set', () => {
+  it('AC-007: Nadja gets the same sets as open sets with her weights, set by set', () => {
     const copy = copyFor(enricosPlan);
     const bench = copy.exercises[0]!;
     expect(bench).toMatchObject({
       name: 'Bankdrücken',
       exerciseId: uuid(80),
       logType: 'weight_reps',
-      restS: 120,
     });
-    expect(bench.sets.map((s) => [s.targetReps, s.targetWeightKg])).toEqual([
+    expect(bench.sets.map((s) => [s.reps, s.weightKg])).toEqual([
       [8, 30],
       [8, 35],
       [8, 35],
     ]);
-    expect(bench.sets.every((s) => s.reps === undefined && s.doneAt === undefined)).toBe(true);
+    expect(bench.sets.every((s) => s.doneAt === undefined)).toBe(true);
     expect(copy).toMatchObject({
       memberId: NADJA,
       status: 'planned',
@@ -150,19 +139,18 @@ describe('copyWorkoutFor (REQ-002)', () => {
 
   it('AC-008: an exercise she never did keeps the reps and leaves the weight open', () => {
     const lat = copyFor(enricosPlan).exercises[1]!;
-    expect(lat.sets.map((s) => [s.targetReps, s.targetWeightKg])).toEqual([
+    expect(lat.sets.map((s) => [s.reps, s.weightKg])).toEqual([
       [12, undefined],
       [12, undefined],
       [12, undefined],
     ]);
   });
 
-  it('AC-009: a ticked set gives its Ist, an open one its Soll; note, Mitschrift and Strecke stay behind', () => {
+  it('AC-009: ticked and open sets give their values as open sets; note, Mitschrift and Strecke stay behind', () => {
     const finished = training(40, ENRICO, {
       status: 'done',
       date: '2026-12-10',
       durationS: 3600,
-      startedAt: '2026-12-10T17:00:00.000Z',
       note: 'Schulter ok',
       capture: 'bank 8 75',
       track: null,
@@ -171,23 +159,19 @@ describe('copyWorkoutFor (REQ-002)', () => {
         exercise(
           41,
           'Sit-ups',
-          [
-            ticked({ reps: 20 }, 400),
-            set({ targetReps: 25, reps: 25 }, 401),
-            set({ reps: 15, attempts: 2 }, 402),
-          ],
+          [ticked({ reps: 20 }, 400), set({ reps: 25 }, 401), set({ reps: 15, attempts: 2 }, 402)],
           { logType: 'reps' },
         ),
       ],
     });
     const copy = copyFor(finished, { date: '2026-12-11' });
-    expect(copy.exercises[0]!.sets.map((s) => s.targetReps)).toEqual([20, 25, 15]);
-    expect(copy.exercises[0]!.sets[2]).not.toHaveProperty('targetAttempts');
+    expect(copy.exercises[0]!.sets.map((s) => s.reps)).toEqual([20, 25, 15]);
+    expect(copy.exercises[0]!.sets.every((s) => s.doneAt === undefined)).toBe(true);
     expect([copy.note, copy.capture, copy.capturePhotos, copy.track]).toEqual([
       null,
       null,
       undefined,
-      undefined,
+      null,
     ]);
   });
 
@@ -205,7 +189,7 @@ describe('copyWorkoutFor (REQ-002)', () => {
       { attempts: 0 },
     ]);
     expect(copy.routes?.[0]?.id).not.toBe(uuid(420));
-    // Unknown Routen (absent) stay absent: the server keeps its default.
+    // A source whose Routen are unknown (absent) gives a copy without the key: the server keeps them.
     expect(copyFor(enricosPlan).routes).toBeUndefined();
   });
 
@@ -214,31 +198,40 @@ describe('copyWorkoutFor (REQ-002)', () => {
     expect(copyFor(enricosPlan).planEntryId).toBe(uuid(90));
   });
 
-  it('AC-011, AC-020: started now it runs today with its Soll as open values', () => {
+  it('AC-011, AC-020: a copy for today in a group is planned with its values as open sets', () => {
     const copy = copyFor(enricosPlan, {
-      status: 'running',
       date: '2026-12-18',
       now: '2026-12-18T17:00:00.000Z',
       groupId: uuid(70),
     });
-    expect(copy).toMatchObject({
-      status: 'running',
-      startedAt: '2026-12-18T17:00:00.000Z',
-      groupId: uuid(70),
+    expect(copy).toMatchObject({ status: 'planned', groupId: uuid(70), durationS: null });
+    expect(copy).not.toHaveProperty('startedAt');
+    expect(copy.exercises[0]!.sets[0]).toMatchObject({ reps: 8, weightKg: 30 });
+    expect(copy.exercises[0]!.sets[0]!.doneAt).toBeUndefined();
+  });
+
+  it('spec 0148: an exercise keeps „Zusatzgewicht“, the Notiz and the tick stay behind', () => {
+    const source = training(43, ENRICO, {
+      exercises: [
+        exercise(44, 'Klimmzug', [ticked({ reps: 8, weightKg: 10, note: 'zäh' }, 440)], {
+          logType: 'weight_reps',
+          addedWeight: true,
+          note: 'Griff weit',
+        }),
+      ],
     });
-    expect(copy.exercises[0]!.sets[0]).toMatchObject({
-      reps: 8,
-      weightKg: 30,
-      targetReps: 8,
-      targetWeightKg: 30,
-    });
+    const copied = copyFor(source).exercises[0]!;
+    expect(copied.addedWeight).toBe(true);
+    expect(copied).not.toHaveProperty('note');
+    expect(copied.sets[0]).not.toHaveProperty('note');
+    expect(copied.sets[0]!.doneAt).toBeUndefined();
   });
 });
 
 describe('groups (REQ-006)', () => {
   it('AC-022, Entscheidung 16: joining changes only my training: her group, else her id', () => {
-    const mine = training(50, ENRICO, { status: 'running', startedAt: '2026-12-18T17:00:00.000Z' });
-    const hers = training(51, NADJA, { status: 'running', startedAt: '2026-12-18T17:01:00.000Z' });
+    const mine = training(50, ENRICO, { status: 'planned' });
+    const hers = training(51, NADJA, { status: 'planned' });
     expect(joinGroup(mine, hers).groupId).toBe(hers.id);
     expect(groupPartners(joinGroup(mine, hers), [hers]).map((w) => w.id)).toEqual([hers.id]);
     expect(groupPartners(hers, [joinGroup(mine, hers)]).map((w) => w.id)).toEqual([mine.id]);
@@ -253,8 +246,8 @@ describe('groups (REQ-006)', () => {
 
   it('REQ-006: „Gemeinsam trainieren“ offers who is not yet there, never at a finished one', () => {
     const members = [ENRICO, NADJA, uuid(60)];
-    const mine = training(53, ENRICO, { status: 'running', groupId: uuid(73) });
-    const hers = training(54, NADJA, { status: 'running', groupId: uuid(73) });
+    const mine = training(53, ENRICO, { status: 'planned', groupId: uuid(73) });
+    const hers = training(54, NADJA, { status: 'planned', groupId: uuid(73) });
     expect(togetherCandidates(mine, [mine, hers], members)).toEqual([uuid(60)]);
     expect(togetherCandidates(mine, [mine], members)).toEqual([NADJA, uuid(60)]);
     expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members)).toEqual([]);
@@ -294,11 +287,9 @@ describe('followPlan (REQ-005)', () => {
     );
     const first = follow(empty, withBench, hersEmpty);
     expect(first?.exercises.map((e) => e.name)).toEqual(['Bankdrücken']);
-    const withSet = addTargetSet(withBench, uuid(62), uuid(63), { reps: 8, weightKg: 75 });
+    const withSet = addSet(withBench, uuid(62), uuid(63), { reps: 8, weightKg: 75 });
     const second = follow(withBench, withSet, first!);
-    expect(second?.exercises[0]!.sets.map((s) => [s.targetReps, s.targetWeightKg])).toEqual([
-      [8, 30],
-    ]);
+    expect(second?.exercises[0]!.sets.map((s) => [s.reps, s.weightKg])).toEqual([[8, 30]]);
     // Her exercise keeps its id.
     expect(second?.exercises[0]!.id).toBe(first?.exercises[0]!.id);
   });
@@ -307,7 +298,7 @@ describe('followPlan (REQ-005)', () => {
     const mine = training(60, ENRICO, {
       groupId: uuid(70),
       exercises: [
-        exercise(62, 'Bankdrücken', [set({ targetReps: 8, targetWeightKg: 75 }, 63)], {
+        exercise(62, 'Bankdrücken', [set({ reps: 8, weightKg: 75 }, 63)], {
           exerciseId: uuid(80),
         }),
       ],
@@ -316,28 +307,26 @@ describe('followPlan (REQ-005)', () => {
       groupId: uuid(70),
       copiedFromId: mine.id,
       exercises: [
-        exercise(64, 'Bankdrücken', [set({ targetReps: 8, targetWeightKg: 32.5 }, 65)], {
+        exercise(64, 'Bankdrücken', [set({ reps: 8, weightKg: 32.5 }, 65)], {
           exerciseId: uuid(80),
         }),
       ],
     });
-    const more = addTargetSet(mine, uuid(62), uuid(66), { reps: 8, weightKg: 75 });
+    const more = addSet(mine, uuid(62), uuid(66), { reps: 8, weightKg: 75 });
     const followed = follow(mine, more, hers);
-    expect(followed?.exercises[0]!.sets.map((s) => [s.id, s.targetReps, s.targetWeightKg])).toEqual(
-      [
-        [uuid(65), 8, 32.5],
-        [expect.any(String), 8, 32.5],
-      ],
-    );
-    // A changed Soll (not the weight) comes too; my weight never does.
-    const changed = updateTargets(mine, uuid(62), uuid(63), { reps: 10, weightKg: 80 });
+    expect(followed?.exercises[0]!.sets.map((s) => [s.id, s.reps, s.weightKg])).toEqual([
+      [uuid(65), 8, 32.5],
+      [expect.any(String), 8, 32.5],
+    ]);
+    // A changed build (not the weight) comes too; my weight never does.
+    const changed = updateSet(mine, uuid(62), uuid(63), { reps: 10, weightKg: 80 });
     expect(follow(mine, changed, hers)?.exercises[0]!.sets[0]).toMatchObject({
-      targetReps: 10,
-      targetWeightKg: 32.5,
+      reps: 10,
+      weightKg: 32.5,
     });
     // Only my weight changed: nothing to follow.
     expect(
-      follow(mine, updateTargets(mine, uuid(62), uuid(63), { reps: 8, weightKg: 80 }), hers),
+      follow(mine, updateSet(mine, uuid(62), uuid(63), { reps: 8, weightKg: 80 }), hers),
     ).toBeUndefined();
   });
 
@@ -358,17 +347,10 @@ describe('followPlan (REQ-005)', () => {
     expect(
       follow(empty, withBench, {
         ...hersEmpty,
-        status: 'running',
-        startedAt: '2026-12-18T17:00:00.000Z',
+        status: 'done',
       }),
     ).toBeUndefined();
-    expect(
-      follow(
-        empty,
-        { ...withBench, status: 'running', startedAt: '2026-12-18T17:00:00.000Z' },
-        hersEmpty,
-      ),
-    ).toBeUndefined();
+    expect(follow(empty, { ...withBench, status: 'done' }, hersEmpty)).toBeUndefined();
     expect(follow(empty, withBench, { ...hersEmpty, groupId: uuid(79) })).toBeUndefined();
     // Entscheidung 16: my plan without a group of its own, hers in the group of its id.
     const plain = { ...empty, groupId: undefined };
@@ -377,14 +359,14 @@ describe('followPlan (REQ-005)', () => {
     expect(follow(plain, plainWithBench, hersOfPlain)?.exercises).toHaveLength(1);
   });
 
-  it('sameStructure: same exercises, set counts and Soll but the weight', () => {
+  it('sameStructure: same exercises, set counts and values but the weight', () => {
     const a = training(1, ENRICO, {
-      exercises: [exercise(2, 'Bank', [set({ targetReps: 8, targetWeightKg: 75 }, 3)])],
+      exercises: [exercise(2, 'Bank', [set({ reps: 8, weightKg: 75 }, 3)])],
     });
-    const b = training(4, NADJA, { exercises: [exercise(5, 'bank', [set({ targetReps: 8 }, 6)])] });
+    const b = training(4, NADJA, { exercises: [exercise(5, 'bank', [set({ reps: 8 }, 6)])] });
     expect(sameStructure(a, b)).toBe(true);
     expect(
-      sameStructure(a, { ...b, exercises: [exercise(5, 'Bank', [set({ targetReps: 9 }, 6)])] }),
+      sameStructure(a, { ...b, exercises: [exercise(5, 'Bank', [set({ reps: 9 }, 6)])] }),
     ).toBe(false);
     expect(sameStructure(a, { ...b, exercises: [] })).toBe(false);
   });
@@ -414,102 +396,5 @@ describe('the Trainingsmodus of several people (REQ-007)', () => {
     ]);
     // Alone: no „nur“.
     expect(groupExerciseCards([mine]).map((card) => card.only)).toEqual([undefined, undefined]);
-  });
-});
-
-describe('Pause je Person (REQ-008)', () => {
-  const people = [
-    { memberId: ENRICO, name: 'Enrico' },
-    { memberId: NADJA, name: 'Nadja' },
-  ];
-
-  it('AC-027: one resting of two says who is next', () => {
-    expect(restLines([{ memberId: NADJA, name: 'Nadja', remainingMs: 48_000 }], people)).toEqual([
-      { memberId: NADJA, text: 'Pause Nadja 0:48 – dann ist Enrico dran' },
-    ]);
-  });
-
-  it('AC-029: her rest starts beside mine, replaces her earlier one, ended ones go', () => {
-    const now = 1_000_000;
-    let rests = startPartnerRest([], { memberId: NADJA, workoutId: HOME }, 90, now);
-    expect(rests).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: now + 90_000 }]);
-    rests = startPartnerRest(rests, { memberId: NADJA, workoutId: HOME }, 60, now + 10_000);
-    expect(rests).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: now + 70_000 }]);
-    const other = uuid(9);
-    rests = startPartnerRest(rests, { memberId: other, workoutId: HOME }, 30, now + 80_000);
-    expect(rests.map((rest) => rest.memberId)).toEqual([other]);
-    expect(activePartnerRests(rests, now + 110_000)).toEqual([]);
-    expect(activePartnerRests(rests, now + 100_000)).toHaveLength(1);
-  });
-
-  it('Entscheidung 10: at most 8 rests on the device, the newest kept', () => {
-    let rests: ReturnType<typeof parsePartnerRests> = [];
-    for (let n = 0; n < 10; n += 1) {
-      rests = startPartnerRest(rests, { memberId: uuid(100 + n), workoutId: HOME }, 600, n);
-    }
-    expect(rests).toHaveLength(8);
-    expect(rests[7]?.memberId).toBe(uuid(109));
-  });
-
-  it('stored rests are untrusted: anything malformed is dropped', () => {
-    expect(parsePartnerRests(undefined)).toEqual([]);
-    expect(parsePartnerRests('x')).toEqual([]);
-    expect(
-      parsePartnerRests([
-        { memberId: NADJA, workoutId: HOME, endsAt: 5 },
-        { memberId: 3, workoutId: HOME, endsAt: 5 },
-        { memberId: NADJA, workoutId: HOME, endsAt: Number.NaN },
-        null,
-      ]),
-    ).toEqual([{ memberId: NADJA, workoutId: HOME, endsAt: 5 }]);
-  });
-
-  it('AC-028: both resting, the shorter first, without „dann ist“', () => {
-    expect(
-      restLines(
-        [
-          { memberId: ENRICO, name: 'Enrico', remainingMs: 70_000 },
-          { memberId: NADJA, name: 'Nadja', remainingMs: 48_000 },
-        ],
-        people,
-      ),
-    ).toEqual([
-      { memberId: NADJA, text: 'Pause Nadja 0:48' },
-      { memberId: ENRICO, text: 'Pause Enrico 1:10' },
-    ]);
-    expect(
-      restLines([{ memberId: ENRICO, name: 'Enrico', remainingMs: 5_000 }], people.slice(0, 1)),
-    ).toEqual([{ memberId: ENRICO, text: 'Pause Enrico 0:05' }]);
-  });
-});
-
-describe('Beenden (REQ-009)', () => {
-  const hers = training(1, NADJA, {
-    status: 'running',
-    startedAt: '2026-12-18T17:00:00.000Z',
-    updatedBy: ENRICO,
-  });
-
-  it('AC-030: on when I changed her training last, or it still waits on this device', () => {
-    expect(finishTogetherByDefault(hers, ENRICO, false)).toBe(true);
-    expect(finishTogetherByDefault({ ...hers, updatedBy: NADJA }, ENRICO, true)).toBe(true);
-  });
-
-  it('AC-031: off when she captures herself', () => {
-    expect(finishTogetherByDefault({ ...hers, updatedBy: NADJA }, ENRICO, false)).toBe(false);
-    expect(finishTogetherByDefault({ ...hers, updatedBy: null }, ENRICO, false)).toBe(false);
-  });
-
-  it('AC-030: her duration up to her last set, else up to now, 60 s to a day', () => {
-    const now = Date.parse('2026-12-18T18:30:00.000Z');
-    expect(partnerFinishDurationS(hers, now)).toBe(5400);
-    const withSet = {
-      ...hers,
-      exercises: [exercise(2, 'Bank', [set({ reps: 8, doneAt: '2026-12-18T18:00:00.000Z' }, 3)])],
-    };
-    expect(partnerFinishDurationS(withSet, now)).toBe(3600);
-    expect(partnerFinishDurationS({ ...hers, startedAt: '2026-12-18T18:29:50.000Z' }, now)).toBe(
-      60,
-    );
   });
 });

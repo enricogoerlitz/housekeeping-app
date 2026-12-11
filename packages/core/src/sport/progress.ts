@@ -232,18 +232,14 @@ export function recentBests(
     .sort(
       (a, b) =>
         b.workout.date.localeCompare(a.workout.date) ||
-        (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
-          a.workout.startedAt ?? a.workout.editedAt,
-        ),
+        b.workout.editedAt.localeCompare(a.workout.editedAt),
     )
     .slice(0, limit);
 }
 
 const newestFirst = (a: { workout: Workout }, b: { workout: Workout }) =>
   b.workout.date.localeCompare(a.workout.date) ||
-  (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
-    a.workout.startedAt ?? a.workout.editedAt,
-  );
+  b.workout.editedAt.localeCompare(a.workout.editedAt);
 
 /** One line of „Neue Bestwerte“: a set or a Bestwert of a Strecke (spec 0139, REQ-011). */
 export interface RecentBestItem {
@@ -544,11 +540,7 @@ export function exerciseSessions(
     });
   }
   return sessions.sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      (a.workout.startedAt ?? a.workout.editedAt).localeCompare(
-        b.workout.startedAt ?? b.workout.editedAt,
-      ),
+    (a, b) => a.date.localeCompare(b.date) || a.workout.editedAt.localeCompare(b.workout.editedAt),
   );
 }
 

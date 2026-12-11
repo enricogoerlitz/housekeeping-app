@@ -83,7 +83,6 @@ const workout = (n: number, values: Partial<Workout> = {}): Workout => ({
   name: null,
   date: '2026-12-08',
   status: 'done',
-  startedAt: '2026-12-08T17:00:00.000Z',
   durationS: 3600,
   note: null,
   capture: null,
@@ -216,23 +215,23 @@ describe('the link of a training (spec 0136)', () => {
 });
 
 describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
-  it('AC-016: „Enrico · Oberkörper · fertig“ and „Nadja · Beine · läuft“', () => {
+  it('AC-016: „Enrico · Oberkörper · fertig“ and „Nadja · Beine · geplant“', () => {
     const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
     expect(trainingAtEntryLabel(atSeries(1, { name: 'Oberkörper' }), names)).toBe(
       'Enrico · Oberkörper · fertig',
     );
     expect(
       trainingAtEntryLabel(
-        atSeries(2, { memberId: NADJA, name: 'Beine', status: 'running', durationS: null }),
+        atSeries(2, { memberId: NADJA, name: 'Beine', status: 'planned', durationS: null }),
         names,
       ),
-    ).toBe('Nadja · Beine · läuft');
+    ).toBe('Nadja · Beine · geplant');
     // Without a name the Sportart stands there.
     expect(trainingAtEntryLabel(atSeries(3), names)).toBe('Enrico · Krafttraining · fertig');
     // Spec 0140, REQ-010.
     expect(
       trainingAtEntryLabel(
-        atSeries(4, { name: 'Oberkörper', status: 'planned', durationS: null, startedAt: null }),
+        atSeries(4, { name: 'Oberkörper', status: 'planned', durationS: null }),
         names,
       ),
     ).toBe('Enrico · Oberkörper · geplant');
@@ -242,12 +241,12 @@ describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
     const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
     expect(
       trainingAtEntryLabel(
-        atSeries(5, { name: 'Oberkörper', status: 'running', durationS: null }),
+        atSeries(5, { name: 'Oberkörper', status: 'planned', durationS: null }),
         names,
         [],
         true,
       ),
-    ).toBe('Enrico · Oberkörper · läuft · gemeinsam');
+    ).toBe('Enrico · Oberkörper · geplant · gemeinsam');
   });
 });
 

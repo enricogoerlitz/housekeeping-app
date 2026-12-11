@@ -1,6 +1,7 @@
-// The Trainingsmodus as pure logic (spec 0132): every change returns the whole new document, which
-// the app saves through the offline queue (ADR-0024). Also what the screens show about it: „Letztes
-// Mal“, Bestwert, the rest when ticking off, the totals of „Fertig“ and the forgotten training.
+// The Trainingsbuch as pure logic (spec 0132, spec 0148): every change returns the whole new
+// document, which the app saves through the offline queue (ADR-0024). Also what the page shows
+// about it: the columns of the set table, „Letztes Mal“, Bestwert and the totals. Nothing runs:
+// the status follows the content (`settleStatus`).
 import { NO_LINK, type WorkoutLinkFields } from './calendar-link';
 import { choreDayLabel } from '../chore-schedule';
 import { isExerciseLogType, type ExerciseLogType, type SportType } from '../sport-catalog';
@@ -15,12 +16,14 @@ import {
   type WorkoutExercise,
   type WorkoutSet,
 } from '../workouts';
-import { formatKg, formatDuration, formatMeters } from './units';
-
-/** The rest without one of its own and without „Letztes Mal“ (Entscheidung 7). */
-export const DEFAULT_REST_S = 90;
-/** After this a running training counts as forgotten (REQ-011, Entscheidung 3). */
-export const FORGOTTEN_AFTER_MS = 6 * 3600_000;
+import {
+  COUNT_MAX,
+  formatKg,
+  formatDuration,
+  formatMeters,
+  SET_DURATION_MAX_S,
+  WEIGHT_MAX_KG,
+} from './units';
 
 /** The values of a set, without its id, its tick and fields of newer versions. */
 export type SetValues = Pick<
@@ -40,24 +43,24 @@ export function exerciseLogType(exercise: Pick<WorkoutExercise, 'logType'>): Exe
   return exercise.logType && isExerciseLogType(exercise.logType) ? exercise.logType : 'weight_reps';
 }
 
-// --- Starting ---------------------------------------------------------------------------------
+// --- A new training (spec 0148) ----------------------------------------------------------------
 
-export interface StartWorkoutInput {
+export interface NewWorkoutInput {
   id: string;
   householdId: string;
   memberId: string;
   sportKey: string;
   name: string | null;
-  /** The device's calendar day at the start (Entscheidung 22). */
+  /** Its day: the device's calendar day, or the day it is planned for. */
   date: ISODate;
-  /** ISO time of the start. */
+  /** ISO time of the change. */
   now: string;
-  /** Spec 0136, REQ-007: the calendar entry it starts at; none by default. */
+  /** Spec 0136, REQ-007: the calendar entry it belongs to; none by default. */
   link?: WorkoutLinkFields;
 }
 
-/** AC-001: running, with its start and no duration yet. */
-export function startWorkout(input: StartWorkoutInput): Workout {
+/** Spec 0148, REQ-011: planned until something is done, no exercises yet. */
+export function newWorkout(input: NewWorkoutInput): Workout {
   return {
     id: input.id,
     householdId: input.householdId,
@@ -65,8 +68,7 @@ export function startWorkout(input: StartWorkoutInput): Workout {
     sportKey: input.sportKey,
     name: input.name,
     date: input.date,
-    status: 'running',
-    startedAt: input.now,
+    status: 'planned',
     durationS: null,
     note: null,
     capture: null,
@@ -78,23 +80,40 @@ export function startWorkout(input: StartWorkoutInput): Workout {
   };
 }
 
-/** AC-043: the person's newest running training (two can arrive from two devices). */
-export function runningWorkoutOf<T extends Workout>(
-  workouts: readonly T[],
-  memberId: string | undefined,
-): T | undefined {
-  let newest: T | undefined;
-  for (const workout of workouts) {
-    if (workout.status !== 'running' || workout.memberId !== memberId) continue;
-    if (!newest || (workout.startedAt ?? '') > (newest.startedAt ?? '')) newest = workout;
-  }
-  return newest;
+/**
+ * Spec 0148, Entscheidung 1: done as soon as a set is ticked or a Route has an attempt; without
+ * exercises also when a duration or a distance is entered.
+ */
+export function isWorkoutDone(workout: Workout): boolean {
+  if (workout.exercises.some((exercise) => exercise.sets.some((set) => set.doneAt))) return true;
+  if ((workout.routes ?? []).some((route) => route.attempts > 0)) return true;
+  if (workout.exercises.length > 0) return false;
+  return workout.durationS !== null || (workout.track?.distanceM ?? 0) > 0;
 }
 
-/** AC-006: whole seconds since the start; 0 for a finished training. */
-export function elapsedS(workout: Workout, now: number): number {
-  if (workout.status !== 'running' || !workout.startedAt) return 0;
-  return Math.max(0, Math.floor((now - Date.parse(workout.startedAt)) / 1000));
+/** Spec 0148, REQ-001: the status as the content says; the same object when it fits. */
+export function settleStatus(workout: Workout): Workout {
+  const status = isWorkoutDone(workout) ? 'done' : 'planned';
+  return workout.status === status ? workout : { ...workout, status };
+}
+
+/** AC-011: „Dauer“ in whole minutes, 1 to 1440; null removes it; anything else changes nothing. */
+export function setDuration(workout: Workout, minutes: number | null): Workout {
+  if (minutes === null)
+    return workout.durationS === null ? workout : { ...workout, durationS: null };
+  if (!Number.isInteger(minutes) || minutes * 60 < WORKOUT_DURATION_MIN_S) return workout;
+  if (minutes * 60 > WORKOUT_DURATION_MAX_S) return workout;
+  return workout.durationS === minutes * 60 ? workout : { ...workout, durationS: minutes * 60 };
+}
+
+/** The Notiz as typed; blank is none (spec 0148, REQ-002). */
+const noteOf = (text: string | null): string | undefined =>
+  text === null || text.trim() === '' ? undefined : text.trim();
+
+/** A training's Notiz; blank is none. */
+export function setWorkoutNote(workout: Workout, text: string | null): Workout {
+  const note = noteOf(text) ?? null;
+  return workout.note === note ? workout : { ...workout, note };
 }
 
 // --- Exercises and sets -----------------------------------------------------------------------
@@ -292,39 +311,214 @@ export function removeSet(workout: Workout, exerciseId: string, setId: string): 
   return mapSet(workout, exerciseId, setId, () => undefined);
 }
 
-/** AC-032: the rest this exercise keeps in this training. */
-export function setExerciseRest(workout: Workout, exerciseId: string, restS: number): Workout {
-  return mapExercise(workout, exerciseId, (exercise) =>
-    exercise.restS === restS ? exercise : { ...exercise, restS },
+// --- The set table (spec 0148) ------------------------------------------------------------------
+
+/**
+ * AC-012: „+ Satz“: the values of the set before (no tick, no Notiz), else of the same set of
+ * „Letztes Mal“, else empty; at most 50.
+ */
+export function addNextSet(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  lastTime: LastTime | undefined,
+): Workout {
+  const exercise = workout.exercises.find((item) => item.id === exerciseId);
+  if (!exercise) return workout;
+  const before =
+    exercise.sets[exercise.sets.length - 1] ?? lastTimeSet(lastTime, exercise.sets.length);
+  return addSet(workout, exerciseId, setId, before ? setValuesOf(before) : {});
+}
+
+/** AC-015: the set at `index` of „Letztes Mal“. */
+export function lastTimeSet(lastTime: LastTime | undefined, index: number): WorkoutSet | undefined {
+  return lastTime?.sets[index];
+}
+
+/** AC-013: one value of a set typed in the table; undefined empties the field. */
+export function setSetField(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  key: keyof SetValues,
+  value: number | undefined,
+): Workout {
+  const exercise = workout.exercises.find((item) => item.id === exerciseId);
+  const current = exercise?.sets.find((item) => item.id === setId);
+  if (!current || current[key] === value) return workout;
+  return mapSet(workout, exerciseId, setId, (set) => {
+    const next: WorkoutSet = { ...set };
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+    return next;
+  });
+}
+
+/**
+ * Spec 0148, REQ-013 („Eintippen = gemacht“): the one rule whether entering a value ticks a set:
+ * in a training up to today yes; one dated after today is a plan, nothing ticks there.
+ */
+export function ticksOnEntry(workout: Pick<Workout, 'date'>, today: ISODate): boolean {
+  return workout.date <= today;
+}
+
+/**
+ * AC-031 to AC-033: a value typed in the table (or entered by the Mitschrift): the value, and the
+ * set ticked at `now` unless it is ticked already, the value did not change, the field was emptied
+ * or the training is a plan (`ticksOnEntry`).
+ */
+export function enterSetValue(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  key: keyof SetValues,
+  value: number | undefined,
+  at: { now: string; today: ISODate },
+): Workout {
+  const changed = setSetField(workout, exerciseId, setId, key, value);
+  if (changed === workout || value === undefined || !ticksOnEntry(workout, at.today)) {
+    return changed;
+  }
+  return mapSet(changed, exerciseId, setId, (set) =>
+    set.doneAt === undefined ? { ...set, doneAt: at.now } : set,
   );
+}
+
+export interface RemovedSet {
+  exerciseId: string;
+  set: WorkoutSet;
+  index: number;
+}
+
+/** AC-017: without the set, and what „Rückgängig“ needs. */
+export function removeSetWithUndo(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+): { workout: Workout; removed?: RemovedSet } {
+  const exercise = workout.exercises.find((item) => item.id === exerciseId);
+  const index = exercise?.sets.findIndex((item) => item.id === setId) ?? -1;
+  const set = exercise?.sets[index];
+  if (!set) return { workout };
+  return { workout: removeSet(workout, exerciseId, setId), removed: { exerciseId, set, index } };
+}
+
+/** „Rückgängig“: back in its place, unless it is there already or the exercise is gone. */
+export function restoreSet(workout: Workout, removed: RemovedSet): Workout {
+  return mapExercise(workout, removed.exerciseId, (exercise) => {
+    if (exercise.sets.some((set) => set.id === removed.set.id)) return exercise;
+    if (exercise.sets.length >= WORKOUT_SETS_MAX) return exercise;
+    const sets = [...exercise.sets];
+    sets.splice(Math.min(removed.index, sets.length), 0, removed.set);
+    return { ...exercise, sets };
+  });
+}
+
+/** AC-005: the Notiz of a set; blank removes it. */
+export function setSetNote(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  text: string | null,
+): Workout {
+  const note = noteOf(text);
+  return mapSet(workout, exerciseId, setId, (set) => {
+    if (set.note === note) return set;
+    const { note: _old, ...rest } = set;
+    return note === undefined ? rest : { ...rest, note };
+  });
+}
+
+/** AC-005: the Notiz of an exercise; blank removes it. */
+export function setExerciseNote(
+  workout: Workout,
+  exerciseId: string,
+  text: string | null,
+): Workout {
+  const note = noteOf(text);
+  return mapExercise(workout, exerciseId, (exercise) => {
+    if (exercise.note === note) return exercise;
+    const { note: _old, ...rest } = exercise;
+    return note === undefined ? rest : { ...rest, note };
+  });
+}
+
+/** AC-020: „Alle Sätze abhaken“: every open set at `now`; ticked ones keep their time. */
+export function tickAllSets(workout: Workout, exerciseId: string, now: string): Workout {
+  return mapExercise(workout, exerciseId, (exercise) =>
+    exercise.sets.every((set) => set.doneAt !== undefined)
+      ? exercise
+      : {
+          ...exercise,
+          sets: exercise.sets.map((set) =>
+            set.doneAt === undefined ? { ...set, doneAt: now } : set,
+          ),
+        },
+  );
+}
+
+/** AC-020: one place up (-1) or down (1); at the edge the same object. */
+export function moveExercise(workout: Workout, exerciseId: string, by: -1 | 1): Workout {
+  const index = workout.exercises.findIndex((exercise) => exercise.id === exerciseId);
+  const target = index + by;
+  if (index < 0 || target < 0 || target >= workout.exercises.length) return workout;
+  const exercises = [...workout.exercises];
+  const [moved] = exercises.splice(index, 1);
+  exercises.splice(target, 0, moved!);
+  return { ...workout, exercises };
+}
+
+/** AC-021: „Zusatzgewicht“ on or off (Entscheidung 6). */
+export function toggleAddedWeight(workout: Workout, exerciseId: string): Workout {
+  return mapExercise(workout, exerciseId, (exercise) => {
+    const { addedWeight, ...rest } = exercise;
+    return addedWeight ? rest : { ...rest, addedWeight: true };
+  });
+}
+
+/** The value „+2,5 kg“ raises per Erfassungsart; undefined: no button (Entscheidung 5). */
+const RAISED: Partial<Record<ExerciseLogType, { key: keyof SetValues; max: number }>> = {
+  weight_reps: { key: 'weightKg', max: WEIGHT_MAX_KG },
+  reps: { key: 'reps', max: COUNT_MAX },
+  time: { key: 'durationS', max: SET_DURATION_MAX_S },
+};
+
+/** AC-019: „+2,5 kg“, „+1 Wdh.“, „+5 s“; undefined where nothing is raised. */
+export function raiseLabel(logType: string, step: number): string | undefined {
+  switch (exerciseLogType({ logType })) {
+    case 'weight_reps':
+      return `+${formatKg(step)} kg`;
+    case 'reps':
+      return `+${step} Wdh.`;
+    case 'time':
+      return `+${step} s`;
+    default:
+      return undefined;
+  }
+}
+
+/** AC-019: every open set with a value raised by `step`, none beyond its limit. */
+export function raiseOpenSets(workout: Workout, exerciseId: string, step: number): Workout {
+  return mapExercise(workout, exerciseId, (exercise) => {
+    const raised = RAISED[exerciseLogType(exercise)];
+    if (!raised) return exercise;
+    const { key, max } = raised;
+    let changed = false;
+    const sets = exercise.sets.map((set) => {
+      const value = set[key];
+      if (set.doneAt !== undefined || value === undefined) return set;
+      const next = Math.round((value + step) * 100) / 100;
+      if (next > max) return set;
+      changed = true;
+      return { ...set, [key]: next };
+    });
+    return changed ? { ...exercise, sets } : exercise;
+  });
 }
 
 /** REQ-009: as typed; only blank is none. */
 export function setCapture(workout: Workout, text: string): Workout {
   return { ...workout, capture: text.trim() === '' ? null : text };
-}
-
-/** AC-038: finished with its duration and note. */
-export function finishWorkout(
-  workout: Workout,
-  /** Spec 0139: `track` sets the Strecke of „Fertig“; absent leaves the training's. */
-  values: { durationS: number; note: string | null; track?: Workout['track'] },
-): Workout {
-  return {
-    ...workout,
-    status: 'done',
-    durationS: values.durationS,
-    note: values.note,
-    // A Strecke this version cannot read (absent) is not cleared by an empty form (AC-004).
-    ...(values.track !== undefined && !(values.track === null && workout.track === undefined)
-      ? { track: values.track }
-      : {}),
-  };
-}
-
-/** AC-037: the minutes „Fertig“ proposes, from 1 to 1440. */
-export function finishMinutes(workout: Workout, now: number): number {
-  return Math.min(1440, Math.max(1, Math.round(elapsedS(workout, now) / 60)));
 }
 
 // --- Labels -----------------------------------------------------------------------------------
@@ -421,13 +615,10 @@ export function sameExercise(a: WorkoutExercise, b: WorkoutExercise): boolean {
 
 const doneSets = (exercise: WorkoutExercise) => exercise.sets.filter((set) => set.doneAt);
 
-/** When a training took place, for „earlier“: its day, then its start or last change. */
-const momentOf = (workout: Workout): [string, string] => [
-  workout.date,
-  workout.startedAt ?? workout.editedAt,
-];
+/** When a training took place, for „earlier“: its day, then its last change. */
+const momentOf = (workout: Workout): [string, string] => [workout.date, workout.editedAt];
 
-/** `a` took place before `b` (its day, then its start or last change). */
+/** `a` took place before `b` (its day, then its last change). */
 export function isEarlier(a: Workout, b: Workout): boolean {
   const [dayA, timeA] = momentOf(a);
   const [dayB, timeB] = momentOf(b);
@@ -525,18 +716,20 @@ export function bestSetId(
   return previous && better(best.rank, previous) ? best.id : undefined;
 }
 
-/** AC-031, AC-033: this exercise's rest, else last time's, else 90 s. */
-export function restFor(
-  workouts: readonly Workout[],
-  current: Workout,
-  exercise: WorkoutExercise,
-): number {
-  return (
-    exercise.restS ?? lastTimeOf(workouts, current, exercise)?.exercise.restS ?? DEFAULT_REST_S
-  );
+/** Spec 0148: when it started: its first ticked set; null when nothing is ticked. */
+export function firstDoneAt(workout: Workout): string | null {
+  let first: string | null = null;
+  for (const exercise of workout.exercises) {
+    for (const set of exercise.sets) {
+      if (set.doneAt && (first === null || Date.parse(set.doneAt) < Date.parse(first))) {
+        first = set.doneAt;
+      }
+    }
+  }
+  return first;
 }
 
-// --- Fertig and the forgotten training ----------------------------------------------------------
+// --- Totals ------------------------------------------------------------------------------------
 
 /** AC-037: ticked sets of all, and the volume (repetitions × kg of the ticked ones). */
 export function workoutTotals(workout: Workout): {
@@ -561,48 +754,4 @@ export function workoutTotals(workout: Workout): {
 /** „850 kg“, from 1 000 kg in t with one decimal: „1,7 t“. */
 export function formatVolume(kg: number): string {
   return kg < 1000 ? `${formatKg(Math.round(kg))} kg` : `${formatKg(Math.round(kg / 100) / 10)} t`;
-}
-
-/** The time of the last ticked set. */
-function lastDoneAt(workout: Workout): string | undefined {
-  let last: string | undefined;
-  for (const exercise of workout.exercises) {
-    for (const set of exercise.sets) {
-      if (set.doneAt && (!last || Date.parse(set.doneAt) > Date.parse(last))) last = set.doneAt;
-    }
-  }
-  return last;
-}
-
-export interface ForgottenSuggestion {
-  /** Whole hours since the start. */
-  hours: number;
-  /** The last ticked set, if any. */
-  endAt?: string;
-  /** From the start to that set, 60 s to a day. */
-  durationS?: number;
-}
-
-/** AC-041, AC-042: a running training older than 6 h. */
-export function forgottenSuggestion(
-  workout: Workout,
-  now: number,
-): ForgottenSuggestion | undefined {
-  if (workout.status !== 'running' || !workout.startedAt) return undefined;
-  const start = Date.parse(workout.startedAt);
-  if (now - start <= FORGOTTEN_AFTER_MS) return undefined;
-  const hours = Math.floor((now - start) / 3600_000);
-  const endAt = lastDoneAt(workout);
-  if (!endAt) return { hours };
-  const durationS = Math.min(
-    WORKOUT_DURATION_MAX_S,
-    Math.max(WORKOUT_DURATION_MIN_S, Math.round((Date.parse(endAt) - start) / 1000)),
-  );
-  return { hours, endAt, durationS };
-}
-
-/** „Läuft seit 7 h – fertig mit dem letzten Satz um 18:52?“; `endTime` is the local clock. */
-export function forgottenText(suggestion: ForgottenSuggestion, endTime?: string): string {
-  const since = `Läuft seit ${suggestion.hours} h`;
-  return endTime ? `${since} – fertig mit dem letzten Satz um ${endTime}?` : `${since} – fertig?`;
 }

@@ -1,26 +1,20 @@
 // Spec 0143 „Für mich kopieren, auch für Nadja, gemeinsam trainieren“: a copy of a training with the
 // weights of the person it is for, the plan that follows its original, a group of trainings gone
-// through together, the Trainingsmodus of several people, their rests and ending them. Pure: every
-// change returns whole documents, which the app saves through the offline queue (ADR-0024).
+// through together and its exercises per person. Spec 0148: values instead of Soll, no rests, no
+// ending. Pure: every change returns whole documents, which the app saves through the offline
+// queue (ADR-0024).
 import type { Id, ISODate } from '../types';
+import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import {
-  WORKOUT_DURATION_MAX_S,
-  WORKOUT_DURATION_MIN_S,
-  type Workout,
-  type WorkoutExercise,
-  type WorkoutSet,
-} from '../workouts';
-import { timerClock } from './interval-timer';
-import { hasTarget, planWorkout, startPlannedWorkout, targetsFrom, targetValuesOf } from './plan';
-import { lastTimeOf, sameExercise, setValuesOf, type LastTime, type SetValues } from './training';
+  lastTimeOf,
+  newWorkout,
+  sameExercise,
+  setValuesOf,
+  type LastTime,
+  type SetValues,
+} from './training';
 
 // --- Copy with her weights (REQ-002) ------------------------------------------------------------
-
-/** What a set of the original gives the copy: its Ist when ticked, else its Soll, else its values. */
-function sourceValues(set: WorkoutSet): SetValues {
-  if (set.doneAt !== undefined) return setValuesOf(set);
-  return hasTarget(set) ? targetValuesOf(set) : setValuesOf(set);
-}
 
 /** A training of `memberId` after every other, so „her last time“ is her newest one. */
 function probeOf(source: Workout, memberId: Id): Workout {
@@ -29,7 +23,6 @@ function probeOf(source: Workout, memberId: Id): Workout {
     id: '',
     memberId,
     date: '9999-12-31',
-    startedAt: null,
     editedAt: '9999-12-31T23:59:59.000Z',
   };
 }
@@ -57,10 +50,10 @@ function copiedExercise(
     ...(exercise.exerciseId === undefined ? {} : { exerciseId: exercise.exerciseId }),
     name: exercise.name,
     ...(exercise.logType === undefined ? {} : { logType: exercise.logType }),
-    ...(exercise.restS === undefined ? {} : { restS: exercise.restS }),
+    ...(exercise.addedWeight ? { addedWeight: true as const } : {}),
     sets: exercise.sets.map((set, index) => ({
       id: newId(),
-      ...targetsFrom(withWeight(sourceValues(set), weightAt(lastTime, index))),
+      ...withWeight(setValuesOf(set), weightAt(lastTime, index)),
     })),
   };
 }
@@ -72,11 +65,9 @@ export interface CopyWorkoutInput {
   /** The household's trainings: her history. */
   workouts: readonly Workout[];
   id: string;
-  /** „Planen“ or „Jetzt starten“ (Entscheidung 5). */
-  status: 'planned' | 'running';
-  /** Its day; started: today. */
+  /** Its day. */
   date: ISODate;
-  /** ISO time of the change (and of the start). */
+  /** ISO time of the change. */
   now: string;
   newId: () => string;
   /** „Gemeinsam trainieren“: the group of both. */
@@ -84,15 +75,15 @@ export interface CopyWorkoutInput {
 }
 
 /**
- * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as Soll, with her weights,
+ * AC-007 to AC-009, AC-011: the same sport, name, exercises and sets as open sets, with her weights,
  * and the Routen to try; no note, Mitschrift, pictures or Strecke. On the original's day it keeps
  * its Termin.
  */
 export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
   const { source } = input;
   const probe = probeOf(source, input.memberId);
-  const planned: Workout = {
-    ...planWorkout({
+  return {
+    ...newWorkout({
       id: input.id,
       householdId: source.householdId,
       memberId: input.memberId,
@@ -112,24 +103,16 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
     exercises: source.exercises.map((exercise) =>
       copiedExercise(exercise, lastTimeOf(input.workouts, probe, exercise), input.newId),
     ),
-    // Spec 0144: the Routen as routes to try: grade, colour and name, no attempts, no result.
-    ...(source.routes === undefined
-      ? {}
-      : {
-          routes: source.routes.map(
-            ({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
-              ...route,
-              id: input.newId(),
-              attempts: 0,
-            }),
-          ),
-        }),
+    // Spec 0144: the Routen as routes to try: grade, colour and name, no attempts, no result; a
+    // list this version cannot read (absent) stays absent.
+    routes: source.routes?.map(({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
+      ...route,
+      id: input.newId(),
+      attempts: 0,
+    })),
     copiedFromId: source.id,
     ...(input.groupId ? { groupId: input.groupId } : {}),
   };
-  return input.status === 'running'
-    ? startPlannedWorkout(planned, { now: input.now, today: input.date })
-    : planned;
 }
 
 // --- Groups (REQ-006) ---------------------------------------------------------------------------
@@ -184,10 +167,10 @@ export function otherMembers(memberIds: readonly Id[], chosen: Id): Id[] {
 
 // --- The plan that follows (REQ-005) ------------------------------------------------------------
 
-/** The Soll of a set without its weight, to compare the build of two plans. */
-const buildOf = (set: WorkoutSet) => [set.targetReps, set.targetDurationS, set.targetDistanceM];
+/** The values of a set without its weight, to compare the build of two plans. */
+const buildOf = (set: WorkoutSet) => [set.reps, set.durationS, set.distanceM];
 
-/** Same exercises in the same order, as many sets, the same Soll but the weight (Entscheidung 6). */
+/** Same exercises in the same order, as many sets, the same values but the weight (Entscheidung 6). */
 export function sameStructure(a: Workout, b: Workout): boolean {
   return (
     a.exercises.length === b.exercises.length &&
@@ -240,11 +223,11 @@ export function followPlan(input: {
     const sets = exercise.sets.map((set, at): WorkoutSet => {
       const position = oldSets.findIndex((old) => old.id === set.id);
       const ownSet = position < 0 ? undefined : own.sets[position];
-      const weightKg = ownSet?.targetWeightKg ?? previous ?? weightAt(lastTime, at);
+      const weightKg = ownSet?.weightKg ?? previous ?? weightAt(lastTime, at);
       if (weightKg !== undefined) previous = weightKg;
       return {
         id: ownSet?.id ?? input.newId(),
-        ...targetsFrom(withWeight(targetValuesOf(set), weightKg)),
+        ...withWeight(setValuesOf(set), weightKg),
       };
     });
     return { ...own, name: exercise.name, sets };
@@ -252,7 +235,7 @@ export function followPlan(input: {
   return { ...follower, exercises };
 }
 
-// --- The Trainingsmodus of several people (REQ-007) ---------------------------------------------
+// --- The exercises of several people (REQ-007; spec 0148, Entscheidung 9) ---------------------------------------------
 
 export interface GroupExerciseRow {
   workout: Workout;
@@ -293,98 +276,4 @@ export function groupExerciseCards(workouts: readonly Workout[]): GroupExerciseC
       ? { ...card, only: card.rows[0]!.workout.memberId }
       : card,
   );
-}
-
-// --- Pause je Person (REQ-008) ------------------------------------------------------------------
-
-export interface PersonRest {
-  memberId: Id;
-  name: string;
-  remainingMs: number;
-}
-
-/**
- * AC-027, AC-028: „Pause Nadja 0:48“ per running rest, the shorter first; one of two resting adds
- * „– dann ist Enrico dran“.
- */
-export function restLines(
-  rests: readonly PersonRest[],
-  people: readonly { memberId: Id; name: string }[],
-): { memberId: Id; text: string }[] {
-  const sorted = [...rests].sort((a, b) => a.remainingMs - b.remainingMs);
-  const next =
-    sorted.length === 1 && people.length === 2
-      ? people.find((person) => person.memberId !== sorted[0]!.memberId)
-      : undefined;
-  return sorted.map((rest) => ({
-    memberId: rest.memberId,
-    text: `Pause ${rest.name} ${timerClock(rest.remainingMs)}${next ? ` – dann ist ${next.name} dran` : ''}`,
-  }));
-}
-
-/** The rest of another person on this device (Entscheidung 10): when it ends, in ms. */
-export interface PartnerRest {
-  memberId: Id;
-  workoutId: Id;
-  endsAt: number;
-}
-
-/** Entscheidung 10: how many rests of others a device keeps. */
-export const PARTNER_RESTS_MAX = 8;
-
-/** The rests still running at `now`. */
-export function activePartnerRests(rests: readonly PartnerRest[], now: number): PartnerRest[] {
-  return rests.filter((rest) => rest.endsAt > now);
-}
-
-/** AC-029: her rest of `restS` from `now`, in place of an earlier one of hers; ended ones go. */
-export function startPartnerRest(
-  rests: readonly PartnerRest[],
-  source: { memberId: Id; workoutId: Id },
-  restS: number,
-  now: number,
-): PartnerRest[] {
-  const kept = activePartnerRests(rests, now).filter((rest) => rest.memberId !== source.memberId);
-  return [...kept, { ...source, endsAt: now + restS * 1000 }].slice(-PARTNER_RESTS_MAX);
-}
-
-/** Stored rests are untrusted (device settings): anything malformed is dropped. */
-export function parsePartnerRests(value: unknown): PartnerRest[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter(
-      (item): item is PartnerRest =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof (item as PartnerRest).memberId === 'string' &&
-        typeof (item as PartnerRest).workoutId === 'string' &&
-        Number.isFinite((item as PartnerRest).endsAt),
-    )
-    .map(({ memberId, workoutId, endsAt }) => ({ memberId, workoutId, endsAt }))
-    .slice(-PARTNER_RESTS_MAX);
-}
-
-// --- Ending together (REQ-009) ------------------------------------------------------------------
-
-/**
- * AC-030, AC-031 (Entscheidung 11): „Nadjas Training auch beenden“ is on when I changed her
- * training last, or a state of it still waits on this device.
- */
-export function finishTogetherByDefault(partner: Workout, me: Id, pendingHere: boolean): boolean {
-  return pendingHere || (partner.updatedBy !== null && partner.updatedBy === me);
-}
-
-/** AC-030: her duration up to her last ticked set, else up to now; 60 s to a day. */
-export function partnerFinishDurationS(partner: Workout, now: number): number {
-  const start = Date.parse(partner.startedAt ?? partner.editedAt);
-  let end: number | undefined;
-  for (const exercise of partner.exercises) {
-    for (const set of exercise.sets) {
-      if (set.doneAt && (end === undefined || Date.parse(set.doneAt) > end)) {
-        end = Date.parse(set.doneAt);
-      }
-    }
-  }
-  const seconds = Math.round(((end ?? now) - start) / 1000);
-  return Math.min(WORKOUT_DURATION_MAX_S, Math.max(WORKOUT_DURATION_MIN_S, seconds));
 }

@@ -5,26 +5,17 @@ import {
   addExercise,
   addSet,
   bestSetId,
-  DEFAULT_REST_S,
-  elapsedS,
-  finishMinutes,
-  finishWorkout,
-  forgottenSuggestion,
-  forgottenText,
   formatVolume,
   lastTimeLabel,
   lastTimeOf,
   nextSetValues,
   removeExercise,
   removeSet,
-  restFor,
   restoreExercise,
-  runningWorkoutOf,
   setCapture,
-  setExerciseRest,
   setLabel,
   setsSummary,
-  startWorkout,
+  newWorkout,
   toggleSet,
   updateSet,
   recentExerciseChoices,
@@ -67,7 +58,6 @@ const finished = (n: number, values: Partial<Workout>): Workout => ({
   name: null,
   date: '2026-12-07',
   status: 'done',
-  startedAt: null,
   durationS: 3600,
   note: null,
   capture: null,
@@ -80,7 +70,7 @@ const finished = (n: number, values: Partial<Workout>): Workout => ({
 });
 
 const started = () =>
-  startWorkout({
+  newWorkout({
     id: uuid(10),
     householdId: HOUSEHOLD,
     memberId: ENRICO,
@@ -96,33 +86,16 @@ const withBench = (sets: WorkoutSet[], values: Partial<WorkoutExercise> = {}) =>
 });
 
 describe('starting (REQ-001)', () => {
-  it('AC-001: a started training runs, has its start and no duration, and is a valid document', () => {
+  it('AC-001: a new training is planned, has no duration and is a valid document', () => {
     const workout = started();
     expect(workout).toMatchObject({
-      status: 'running',
-      startedAt: '2026-12-09T18:00:00.000Z',
+      status: 'planned',
       durationS: null,
       exercises: [],
       editedAt: '2026-12-09T18:00:00.000Z',
     });
+    expect(workout).not.toHaveProperty('startedAt');
     expect(WorkoutSchema.safeParse(workout).success).toBe(true);
-  });
-
-  it('AC-043: the newest running training of the person is hers; others and finished ones not', () => {
-    const early = { ...started(), id: uuid(11), startedAt: '2026-12-09T17:00:00.000Z' };
-    const late = { ...started(), id: uuid(12), startedAt: '2026-12-09T18:00:00.000Z' };
-    const nadjas = { ...started(), id: uuid(13), memberId: NADJA };
-    const old = finished(1, {});
-    expect(runningWorkoutOf([early, late, nadjas, old], ENRICO)?.id).toBe(uuid(12));
-    expect(runningWorkoutOf([late, early], ENRICO)?.id).toBe(uuid(12));
-    expect(runningWorkoutOf([old, nadjas], ENRICO)).toBeUndefined();
-  });
-
-  it('AC-006: the time since the start', () => {
-    const now = Date.parse('2026-12-09T18:34:12.000Z');
-    expect(elapsedS(started(), now)).toBe(34 * 60 + 12);
-    expect(elapsedS(started(), Date.parse('2026-12-09T17:00:00.000Z'))).toBe(0);
-    expect(elapsedS(finished(1, {}), now)).toBe(0);
   });
 });
 
@@ -363,32 +336,7 @@ describe('Bestwert (REQ-007)', () => {
   });
 });
 
-describe('rest when ticking off (REQ-008)', () => {
-  it('AC-031: 90 s without a rest of its own and without „Letztes Mal“', () => {
-    const current = withBench([]);
-    expect(restFor([current], current, current.exercises[0]!)).toBe(DEFAULT_REST_S);
-    expect(DEFAULT_REST_S).toBe(90);
-  });
-
-  it('AC-033: the rest of the same exercise last time', () => {
-    const before = finished(1, {
-      exercises: [
-        exercise(1, [done(1, 5, 100)], { exerciseId: SQUAT, name: 'Kniebeuge', restS: 150 }),
-      ],
-    });
-    const current = withBench([], { exerciseId: SQUAT, name: 'Kniebeuge' });
-    expect(restFor([before, current], current, current.exercises[0]!)).toBe(150);
-  });
-
-  it('AC-032: the rest chosen in this training wins and is kept at the exercise', () => {
-    const current = setExerciseRest(withBench([]), uuid(1001), 105);
-    expect(current.exercises[0]?.restS).toBe(105);
-    expect(restFor([current], current, current.exercises[0]!)).toBe(105);
-    expect(setExerciseRest(current, uuid(1001), 105)).toBe(current);
-  });
-});
-
-describe('Mitschrift and Fertig (REQ-009, REQ-010)', () => {
+describe('Mitschrift and totals (REQ-009, REQ-010)', () => {
   it('REQ-009: the Mitschrift is kept as typed, empty is none', () => {
     expect(setCapture(started(), 'rudern 3x12 50\n').capture).toBe('rudern 3x12 50\n');
     expect(setCapture(started(), '  ').capture).toBeNull();
@@ -406,50 +354,6 @@ describe('Mitschrift and Fertig (REQ-009, REQ-010)', () => {
     expect(formatVolume(6200)).toBe('6,2 t');
     expect(formatVolume(850)).toBe('850 kg');
     expect(formatVolume(0)).toBe('0 kg');
-  });
-
-  it('AC-037: the minutes since the start, at least 1 and at most a day', () => {
-    expect(finishMinutes(started(), Date.parse('2026-12-09T18:58:20.000Z'))).toBe(58);
-    expect(finishMinutes(started(), Date.parse('2026-12-09T18:00:10.000Z'))).toBe(1);
-    expect(finishMinutes(started(), Date.parse('2026-12-12T18:00:00.000Z'))).toBe(1440);
-  });
-
-  it('AC-038: „Speichern“ makes it finished with duration and note', () => {
-    const workout = finishWorkout(started(), { durationS: 55 * 60, note: 'Schulter ok' });
-    expect(workout).toMatchObject({ status: 'done', durationS: 3300, note: 'Schulter ok' });
-    expect(WorkoutSchema.safeParse(workout).success).toBe(true);
-  });
-});
-
-describe('a forgotten training (REQ-011)', () => {
-  const at = (iso: string) => Date.parse(iso);
-  const workout = withBench([
-    done(1, 8, 75, '2026-12-09T18:30:00.000Z'),
-    done(2, 8, 75, '2026-12-09T18:52:00.000Z'),
-    set(3, { reps: 8 }),
-  ]);
-
-  it('AC-041: after 6 h it suggests „fertig“ at the last ticked set', () => {
-    const suggestion = forgottenSuggestion(workout, at('2026-12-10T01:30:00.000Z'));
-    expect(suggestion).toEqual({
-      hours: 7,
-      endAt: '2026-12-09T18:52:00.000Z',
-      durationS: 52 * 60,
-    });
-    expect(forgottenText(suggestion!, '18:52')).toBe(
-      'Läuft seit 7 h – fertig mit dem letzten Satz um 18:52?',
-    );
-  });
-
-  it('AC-042: not before 6 h, not for a finished one', () => {
-    expect(forgottenSuggestion(workout, at('2026-12-09T23:59:00.000Z'))).toBeUndefined();
-    expect(forgottenSuggestion(finished(1, {}), at('2026-12-12T00:00:00.000Z'))).toBeUndefined();
-  });
-
-  it('REQ-011: without a ticked set there is no end time', () => {
-    const suggestion = forgottenSuggestion(started(), at('2026-12-10T08:00:00.000Z'));
-    expect(suggestion).toEqual({ hours: 14 });
-    expect(forgottenText(suggestion!)).toBe('Läuft seit 14 h – fertig?');
   });
 });
 
