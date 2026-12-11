@@ -54,7 +54,7 @@ function utf8Bytes(text: string): number {
 }
 
 /** Bytes of the value printed as Postgres prints jsonb: a space after every ':' and ','. */
-function jsonbTextBytes(value: unknown): number {
+export function jsonbTextBytes(value: unknown): number {
   if (Array.isArray(value)) {
     const items = value.map(jsonbTextBytes);
     return 2 + items.reduce((sum, bytes) => sum + bytes, 0) + 2 * Math.max(items.length - 1, 0);

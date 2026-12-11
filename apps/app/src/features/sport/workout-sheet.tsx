@@ -29,6 +29,7 @@ import {
   WORKOUT_NAME_MAX,
   WORKOUT_NOTE_MAX,
   workoutTitle,
+  type Id,
   type ISODate,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
@@ -49,7 +50,14 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 
 import { DateChips } from '@/features/chores/date-chips';
 
+import { PlanChoice, usePlanChoice } from './plan-choice';
 import { sportIcon } from './sport-labels';
+import {
+  TemplateChips,
+  useSourceName,
+  useTemplateChoice,
+  type PlanSource,
+} from './template-choice';
 import { TrackFields } from './track-fields';
 
 /** What opens the sheet: a training to change, or a new one with a sport already chosen. */
@@ -61,6 +69,11 @@ export interface WorkoutSheetRequest {
   link?: WorkoutLinkFields;
   /** Spec 0140, REQ-002: „Training planen“: a new planned training, its page opens after it. */
   plan?: boolean;
+  /** Spec 0142, REQ-004, REQ-006: the Vorlage or „Wie letztes Mal“ chosen before, and a name. */
+  source?: PlanSource;
+  name?: string;
+  /** Spec 0142, Entscheidung 10: the series whose Termin the day's Termine offer first. */
+  seriesId?: Id | null;
 }
 
 const WorkoutSheetContext = createContext<{ open: (request: WorkoutSheetRequest) => void }>({
@@ -133,12 +146,42 @@ function WorkoutSheet(props: {
   const [sportKey, setSportKey] = useState<string | undefined>(
     existing?.sportKey ?? props.request.sportKey,
   );
-  const [name, setName] = useState(existing?.name ?? '');
+  const [name, setName] = useState(existing?.name ?? props.request.name ?? '');
   const [date, setDate] = useState<ISODate>(existing?.date ?? props.request.date ?? today);
   const [minutes, setMinutes] = useState(
     existing?.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
   const [memberId, setMemberId] = useState(existing?.memberId ?? me);
+  // Spec 0142: a new plan takes over a Vorlage or „Wie letztes Mal“ of the chosen person
+  // (REQ-006, AC-027) and offers the Termine of its day (Entscheidung 10).
+  const newPlan = planned && !existing;
+  const [source, setSource] = useState<PlanSource | undefined>(props.request.source);
+  const choice = useTemplateChoice({
+    sportKey: newPlan ? sportKey : undefined,
+    memberId: memberId ?? undefined,
+    link: props.request.link,
+  });
+  const sourceName = useSourceName(
+    name,
+    setName,
+    props.request.source ? props.request.name : undefined,
+  );
+  const chooseSource = (next: PlanSource | undefined) => {
+    setSource(next);
+    sourceName.follow(choice.resolve(next)?.name ?? null);
+  };
+  const planChoice = usePlanChoice({
+    initialDate: props.request.date ?? today,
+    seriesId:
+      props.request.seriesId ??
+      props.request.link?.seriesId ??
+      choice.resolve(source)?.seriesId ??
+      null,
+    preset:
+      props.request.date && props.request.link
+        ? { date: props.request.date, link: props.request.link }
+        : undefined,
+  });
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<string | undefined>();
   // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
@@ -168,14 +211,15 @@ function WorkoutSheet(props: {
     if (!canSave || sportKey === undefined) return;
     const values = track && !planned ? trackFromForm(form, existing?.track) : undefined;
     try {
-      if (planned && !existing) {
+      if (newPlan) {
         const plan = planTraining({
           sportKey,
           name: name.trim() === '' ? null : name.trim(),
-          date,
+          date: planChoice.date,
           memberId,
-          // At a Termin: its link while its day stays (as „Training eintragen“, spec 0136).
-          link: date === props.request.date ? props.request.link : undefined,
+          // Spec 0142, Entscheidung 10: the Termin chosen on that day, or none.
+          link: planChoice.link,
+          exercises: choice.resolve(source)?.exercises,
         });
         props.onClose();
         router.push(`/sport/trainings/${plan.id}` as Href);
@@ -282,13 +326,25 @@ function WorkoutSheet(props: {
                   icon={sportIcon(sport.icon)}
                   selected={sportKey === key}
                   disabled={readOnly}
-                  onPress={() => setSportKey(key)}
+                  onPress={() => {
+                    if (key !== sportKey) chooseSource(undefined);
+                    setSportKey(key);
+                  }}
                   testID={`workout-sport-${key}`}
                 />
               );
             })}
           </Row>
         </Stack>
+
+        {newPlan ? (
+          <TemplateChips
+            choice={choice}
+            value={source}
+            onChange={chooseSource}
+            testIDPrefix="workout"
+          />
+        ) : null}
 
         <TextField
           label="Name (optional)"
@@ -300,21 +356,30 @@ function WorkoutSheet(props: {
           testID="workout-name"
         />
 
-        <Stack gap={8}>
-          <GroupLabel>Datum</GroupLabel>
-          <DateChips
-            today={today}
-            past={!planned}
-            days={planned ? 14 : 7}
-            // Entscheidung 14: a plan from today on; one already overdue keeps its day.
-            min={planned ? (existing && existing.date < today ? existing.date : today) : undefined}
-            max={planned ? addDays(today, PLAN_DAYS_AHEAD) : today}
-            value={date}
-            onChange={(value) => setDate(value ?? today)}
-            disabled={readOnly}
-            testIDPrefix="workout-date"
-          />
-        </Stack>
+        {newPlan ? (
+          <Stack gap={8}>
+            <GroupLabel>Datum</GroupLabel>
+            <PlanChoice plan={planChoice} days={14} testIDPrefix="workout-plan" />
+          </Stack>
+        ) : (
+          <Stack gap={8}>
+            <GroupLabel>Datum</GroupLabel>
+            <DateChips
+              today={today}
+              past={!planned}
+              days={planned ? 14 : 7}
+              // Entscheidung 14: a plan from today on; one already overdue keeps its day.
+              min={
+                planned ? (existing && existing.date < today ? existing.date : today) : undefined
+              }
+              max={planned ? addDays(today, PLAN_DAYS_AHEAD) : today}
+              value={date}
+              onChange={(value) => setDate(value ?? today)}
+              disabled={readOnly}
+              testIDPrefix="workout-date"
+            />
+          </Stack>
+        )}
 
         {planned ? null : track && sportKey !== undefined ? (
           <TrackFields
@@ -364,7 +429,11 @@ function WorkoutSheet(props: {
                   label={member.name}
                   dot={colors[member.id]}
                   selected={memberId === member.id}
-                  onPress={() => setMemberId(member.id)}
+                  onPress={() => {
+                    // AC-027: „Wie letztes Mal“ is the chosen person's last training.
+                    if (member.id !== memberId && source?.kind === 'last') chooseSource(undefined);
+                    setMemberId(member.id);
+                  }}
                   testID={`workout-member-${member.id}`}
                 />
               ))}

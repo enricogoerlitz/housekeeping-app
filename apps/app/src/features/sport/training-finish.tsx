@@ -1,6 +1,5 @@
 import {
   finishTrainingAndPlan,
-  useActivitiesById,
   useActivitySeries,
   useActivitySeriesExceptions,
   useEquipment,
@@ -10,14 +9,11 @@ import {
   useWorkouts,
 } from '@housekeeping/api';
 import {
-  addDays,
   adjustSuggestion,
   bestSetId,
   canAdjust,
-  choreDayLabel,
   durationMinutesError,
   elapsedS,
-  entryLinkFields,
   exerciseLogType,
   formatDuration,
   trackFormErrors,
@@ -26,14 +22,10 @@ import {
   usesTrack,
   formatVolume,
   hasTarget,
-  linkCandidates,
   nextPlanDay,
   nextSeriesEntry,
   nextTimeSuggestions,
-  NO_LINK,
-  PLAN_DAYS_AHEAD,
   planComparison,
-  preferredPlanEntry,
   progressionSettings,
   reasonLabel,
   newRouteBests,
@@ -44,20 +36,16 @@ import {
   setsSummary,
   suggestionLabel,
   usesExercises,
-  withTime,
   WORKOUT_NOTE_MAX,
   workoutTitle,
   workoutTotals,
-  type ISODate,
   type NextSuggestion,
   type PlanMark,
   type Workout,
-  type WorkoutLinkFields,
 } from '@housekeeping/core';
 import {
   Button,
   Chip,
-  ChoiceChips,
   GroupLabel,
   Icon,
   IconButton,
@@ -75,16 +63,11 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { DateChips } from '@/features/chores/date-chips';
-
 import { TrackFields } from './track-fields';
-import { useDayEntries, useEntryName } from './workout-calendar';
+import { PlanChoice, usePlanChoice, type PlanChoiceState } from './plan-choice';
 
 /** Quick choices of the duration in minutes, as in „Training eintragen“ (spec 0111). */
 const QUICK_MINUTES = [30, 45, 60, 90] as const;
-
-/** „Ohne Termin“ among the Termine of the chosen day (spec 0140, Entscheidung 10). */
-const NO_ENTRY = 'none';
 
 type MarkColor = 'success' | 'accent' | 'warn' | 'muted';
 
@@ -140,7 +123,7 @@ export function TrainingFinish(props: {
   );
   // Entscheidung 10: „auf Wunsch“ – off until switched on.
   const [planning, setPlanning] = useState(false);
-  const plan = usePlanChoice(workout);
+  const plan = useFinishPlanChoice(workout);
   const exercises = usesExercises(workout, sportTypes);
   const planned = workout.exercises.some((exercise) => exercise.sets.some(hasTarget));
   const offerPlan = exercises && workout.memberId !== null && next.length > 0;
@@ -379,7 +362,7 @@ export function TrainingFinish(props: {
             onValueChange={setPlanning}
             testID="training-finish-plan"
           />
-          {planning ? <PlanChoice plan={plan} /> : null}
+          {planning ? <PlanChoice plan={plan} testIDPrefix="training-finish-plan" /> : null}
         </View>
       ) : null}
 
@@ -439,94 +422,24 @@ function proposedTime(workout: Workout, minutes: number | undefined): string {
   return formatDuration(Math.abs(minutes * 60 - elapsed) < 60 ? elapsed : minutes * 60);
 }
 
-interface PlanChoiceState {
-  today: ISODate;
-  date: ISODate;
-  setDate: (date: ISODate) => void;
-  /** The Termine of the chosen day as chips, „Ohne Termin“ last. */
-  options: { value: string; label: string }[];
-  chosen: string;
-  choose: (value: string) => void;
-  link: WorkoutLinkFields;
-  /** „Fr 18.12. · McFit 18:00 · nächster Termin der Serie“ in short. */
-  description: string;
-}
-
 /**
  * Spec 0140, REQ-009 (Entscheidung 10): the day is the series' next Termin, else a week later; on
  * the chosen day its first sport Termin (the series' own first), or „Ohne Termin“.
  */
-function usePlanChoice(workout: Workout): PlanChoiceState {
+function useFinishPlanChoice(workout: Workout): PlanChoiceState {
   const today = useToday();
   const series = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
-  const activitiesById = useActivitiesById();
-  const nameOf = useEntryName();
-  const [seriesEntry] = useState(() =>
-    workout.seriesId ? nextSeriesEntry(workout.seriesId, series, exceptions, today) : undefined,
+  const [seriesDay] = useState(() =>
+    workout.seriesId
+      ? (nextSeriesEntry(workout.seriesId, series, exceptions, today)?.date ?? undefined)
+      : undefined,
   );
-  const [date, setDay] = useState<ISODate>(() =>
-    nextPlanDay(today, seriesEntry?.date ?? undefined),
-  );
-  const [picked, setPicked] = useState<string | undefined>(undefined);
-  const candidates = linkCandidates({ date }, useDayEntries(date), activitiesById);
-  const preferred = preferredPlanEntry(candidates, workout.seriesId);
-  const chosen =
-    picked !== undefined && (picked === NO_ENTRY || candidates.some((entry) => entry.id === picked))
-      ? picked
-      : (preferred?.id ?? NO_ENTRY);
-  const entry = candidates.find((candidate) => candidate.id === chosen);
-  const fromSeries = seriesEntry !== undefined && seriesEntry.date === date;
-  return {
-    today,
-    date,
-    setDate: (day) => {
-      setDay(day);
-      setPicked(undefined);
-    },
-    options: [
-      ...candidates.map((candidate) => ({
-        value: candidate.id,
-        label: withTime(nameOf(candidate), candidate.startsAt),
-      })),
-      { value: NO_ENTRY, label: 'Ohne Termin' },
-    ],
-    chosen,
-    choose: setPicked,
-    link: entry ? entryLinkFields(entry) : NO_LINK,
-    description: [
-      choreDayLabel(date, today),
-      entry ? withTime(nameOf(entry), entry.startsAt) : 'Ohne Termin',
-      fromSeries && entry?.series ? 'nächster Termin der Serie' : undefined,
-    ]
-      .filter(Boolean)
-      .join(' · '),
-  };
-}
-
-function PlanChoice(props: { plan: PlanChoiceState }) {
-  const { plan } = props;
-  return (
-    <Stack gap={12}>
-      <DateChips
-        today={plan.today}
-        value={plan.date}
-        onChange={(value) => {
-          if (value) plan.setDate(value);
-        }}
-        min={plan.today}
-        max={addDays(plan.today, PLAN_DAYS_AHEAD)}
-        testIDPrefix="training-finish-plan-day"
-      />
-      <ChoiceChips
-        label="Termin"
-        value={plan.chosen}
-        onChange={plan.choose}
-        options={plan.options}
-        testID="training-finish-plan-entry"
-      />
-    </Stack>
-  );
+  return usePlanChoice({
+    initialDate: nextPlanDay(today, seriesDay),
+    seriesId: workout.seriesId,
+    seriesDay,
+  });
 }
 
 function Stat(props: { label: string; value: string; testID: string }) {

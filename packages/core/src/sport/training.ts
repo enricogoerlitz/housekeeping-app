@@ -154,8 +154,13 @@ const EXERCISE_SPORT_KEYS: ReadonlySet<string> = new Set([
  */
 export function usesExercises(workout: Workout, sportTypes: readonly SportType[]): boolean {
   if (workout.exercises.length > 0) return true;
-  const own = sportTypes.find((sport) => sport.key === workout.sportKey);
-  return own ? own.logForm === 'exercises' : EXERCISE_SPORT_KEYS.has(workout.sportKey);
+  return sportUsesExercises(workout.sportKey, sportTypes);
+}
+
+/** A Sportart with the Erfassungsform „Übungen“ (spec 0142, AC-021: Vorlagen only there). */
+export function sportUsesExercises(sportKey: string, sportTypes: readonly SportType[]): boolean {
+  const own = sportTypes.find((sport) => sport.key === sportKey);
+  return own ? own.logForm === 'exercises' : EXERCISE_SPORT_KEYS.has(sportKey);
 }
 
 /** „Übung hinzufügen“ before typing: my exercises, newest training first, each once. */

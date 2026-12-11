@@ -1,9 +1,20 @@
-import { useWorkouts } from '@housekeeping/api';
-import { upcomingWorkouts, workoutMonthGroups } from '@housekeeping/core';
+import { useSportTypes, useToday, useWorkouts, useWorkoutTemplates } from '@housekeeping/api';
+import {
+  sortTemplates,
+  sportTypeOf,
+  templateSubtitle,
+  upcomingWorkouts,
+  workoutMonthGroups,
+  type WorkoutTemplate,
+} from '@housekeeping/core';
 import {
   Button,
   EmptyState,
+  GroupLabel,
+  Icon,
+  IconButton,
   List,
+  ListRow,
   Row,
   Screen,
   ScreenHeader,
@@ -11,14 +22,17 @@ import {
   Stack,
   useBreakpoint,
 } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
+import { View } from 'react-native';
 
-import { useMemberNames } from './sport-labels';
+import { sportIcon, useMemberNames } from './sport-labels';
 import {
   PersonEmpty,
   SportPersonFilterControl,
   useShownWorkouts,
   useSportPeople,
 } from './sport-person-filter';
+import { templateHref, useStartTemplate } from './template-screen';
 import { WorkoutRow } from './workout-row';
 import { useTrainingStart } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
@@ -37,6 +51,9 @@ export function SportTrainingsScreen() {
   // Spec 0140, AC-034: planned trainings on top under „Geplant“, earliest first, not in the months.
   const planned = upcomingWorkouts(workouts, people.shown, Number.POSITIVE_INFINITY);
   const groups = workoutMonthGroups(workouts.filter((workout) => workout.status !== 'planned'));
+  // Spec 0142, REQ-002: the household's Vorlagen, whatever the person filter (AC-007).
+  const templates = sortTemplates(useWorkoutTemplates(), all);
+  const nothing = groups.length === 0 && planned.length === 0 && templates.length === 0;
   return (
     <Screen
       testID="sport-trainings"
@@ -68,12 +85,9 @@ export function SportTrainingsScreen() {
       }
     >
       <Stack gap={24}>
-        {groups.length === 0 &&
-        planned.length === 0 &&
-        people.filter !== 'all' &&
-        all.length > 0 ? (
+        {nothing && people.filter !== 'all' && all.length > 0 ? (
           <PersonEmpty people={people} testID="sport-trainings-mine-empty" />
-        ) : groups.length === 0 && planned.length === 0 ? (
+        ) : nothing ? (
           <EmptyState
             icon="dumbbell"
             title="Noch keine Trainings"
@@ -90,13 +104,35 @@ export function SportTrainingsScreen() {
           </EmptyState>
         ) : (
           <Stack gap={24}>
-            {planned.length > 0 ? (
-              <Section title="Geplant" testID="sport-planned">
-                <List>
-                  {planned.map((workout) => (
-                    <WorkoutRow key={workout.id} workout={workout} names={names} />
-                  ))}
-                </List>
+            {/* Spec 0142, REQ-002: „Pläne“ with the planned trainings of 0140 and the Vorlagen. */}
+            {planned.length > 0 || templates.length > 0 ? (
+              <Section title="Pläne" testID="sport-plans">
+                <Stack gap={16}>
+                  {planned.length > 0 ? (
+                    <View testID="sport-planned">
+                      <Stack gap={8}>
+                        <GroupLabel>Geplant</GroupLabel>
+                        <List>
+                          {planned.map((workout) => (
+                            <WorkoutRow key={workout.id} workout={workout} names={names} />
+                          ))}
+                        </List>
+                      </Stack>
+                    </View>
+                  ) : null}
+                  {templates.length > 0 ? (
+                    <View testID="sport-templates">
+                      <Stack gap={8}>
+                        <GroupLabel>Vorlagen</GroupLabel>
+                        <List>
+                          {templates.map((template) => (
+                            <TemplateRow key={template.id} template={template} />
+                          ))}
+                        </List>
+                      </Stack>
+                    </View>
+                  ) : null}
+                </Stack>
               </Section>
             ) : null}
             {groups.map((group) => (
@@ -112,5 +148,34 @@ export function SportTrainingsScreen() {
         )}
       </Stack>
     </Screen>
+  );
+}
+
+/** One Vorlage under „Pläne“ (REQ-002): Sportart, name, „6 Übungen · zuletzt Mo 7.12.“ and ▶. */
+function TemplateRow(props: { template: WorkoutTemplate }) {
+  const { template } = props;
+  const router = useRouter();
+  const sportTypes = useSportTypes();
+  const workouts = useWorkouts();
+  const today = useToday();
+  const start = useStartTemplate();
+  const sport = sportTypeOf(template.sportKey, sportTypes);
+  return (
+    <ListRow
+      title={template.name}
+      subtitle={templateSubtitle(template, workouts, today)}
+      leading={<Icon name={sportIcon(sport.icon)} size={22} />}
+      onPress={() => router.push(templateHref(template.id))}
+      controls={
+        <IconButton
+          icon="play"
+          variant="filled"
+          label={`„${template.name}“ jetzt starten`}
+          onPress={() => start(template)}
+          testID={`template-start-${template.id}`}
+        />
+      }
+      testID={`template-${template.id}`}
+    />
   );
 }

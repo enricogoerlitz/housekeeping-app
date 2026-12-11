@@ -59,6 +59,8 @@
 //   both ways; a sex or experience the cache does not know reads as none, a missing switch as on.
 // - Spec 0138: Ziele keep creation order; a shared goal and a person who left are null both ways; a
 //   kind the cache does not know leaves the goal out, an unknown period or metric reads as none.
+// - Spec 0142: Vorlagen keep creation order; a creator who left is null both ways; exercises the
+//   cache cannot read become none (as a training's).
 import {
   APP_VIEWS,
   compareTimestamps,
@@ -126,6 +128,7 @@ import {
   isGoalMetric,
   isGoalPeriod,
   type SportGoal,
+  type WorkoutTemplate,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -620,6 +623,17 @@ const sportGoalRow = (householdId: string, goal: SportGoal) =>
     archived_on: goal.archivedOn ?? null,
   }));
 
+// Spec 0142: a Vorlage.
+const workoutTemplateRow = (householdId: string, template: WorkoutTemplate) =>
+  single('workout_templates', householdId, template, () => ({
+    id: template.id,
+    household_id: householdId,
+    name: template.name,
+    sport_key: template.sportKey,
+    exercises: json(template.exercises),
+    created_by: template.createdBy,
+  }));
+
 const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
   single('activity_series', householdId, series, () => ({
     id: series.id,
@@ -943,6 +957,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.bodyProfiles.map((profile) => bodyProfileRow(householdId, profile)),
     ...data.weightEntries.map((entry) => weightEntryRow(householdId, entry)),
     ...data.sportGoals.map((goal) => sportGoalRow(householdId, goal)),
+    ...data.workoutTemplates.map((template) => workoutTemplateRow(householdId, template)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -1003,6 +1018,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     body_profiles: [],
     weight_entries: [],
     sport_goals: [],
+    workout_templates: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1354,6 +1370,18 @@ function toSportGoal(row: Row): SportGoal | undefined {
 }
 
 const ExercisesSchema = z.array(WorkoutExerciseSchema);
+
+/** Spec 0142: a Vorlage; exercises the cache cannot read are none. */
+function toWorkoutTemplate(row: Row): WorkoutTemplate {
+  const r = row as Cached<'workout_templates'>;
+  return {
+    id: r.id,
+    name: r.name ?? '',
+    sportKey: r.sport_key ?? '',
+    exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
+    createdBy: r.created_by ?? null,
+  };
+}
 
 /** Spec 0135: the stored pictures of the Mitschrift; left out while there are none. */
 function capturePhotosOf(r: Cached<'workouts'>): Pick<Workout, 'capturePhotos'> {
@@ -1955,6 +1983,10 @@ export function rowsToHousehold(
     weightEntries: reuse(
       previous?.weightEntries,
       plain(tables, 'weight_entries', 'created', toWeightEntry),
+    ),
+    workoutTemplates: reuse(
+      previous?.workoutTemplates,
+      plain(tables, 'workout_templates', 'created', toWorkoutTemplate),
     ),
     sportGoals: reuse(
       previous?.sportGoals,

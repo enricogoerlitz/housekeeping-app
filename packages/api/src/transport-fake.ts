@@ -31,6 +31,8 @@ import {
   MAX_ACKNOWLEDGE_AT_ONCE,
   isCapturePhotoPath,
   isSportKey,
+  templateNameProblem,
+  WorkoutTemplateSchema,
   WORKOUT_CAPTURE_PHOTOS_MAX,
   isSportColor,
   aliasesProblem,
@@ -1143,11 +1145,23 @@ function checkGoalRow(table: string, row: Row): void {
   if (!valid) throw new TransportError('permanent', '23514', 400);
 }
 
+/** workout_templates_name_valid and _exercises_valid (spec 0142, AC-004, AC-029). */
+function checkTemplateRow(table: string, row: Row): void {
+  if (table !== 'workout_templates') return;
+  const valid =
+    typeof row.name === 'string' &&
+    templateNameProblem(row.name) === undefined &&
+    isSportKey(String(row.sport_key)) &&
+    WorkoutTemplateSchema.shape.exercises.safeParse(row.exercises).success;
+  if (!valid) throw new TransportError('permanent', '23514', 400);
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
   checkBodyRow(table, row, tables);
   checkGoalRow(table, row);
+  checkTemplateRow(table, row);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -2577,17 +2591,19 @@ export function createFakeServer(): FakeServer {
                             }
                           : op.table === 'weight_entries'
                             ? { body_fat_pct: null, waist_cm: null }
-                            : op.table === 'sport_goals'
-                              ? {
-                                  shared: false,
-                                  period: null,
-                                  metric: null,
-                                  exercise_id: null,
-                                  exercise_name: null,
-                                  ends_on: null,
-                                  archived_on: null,
-                                }
-                              : {};
+                            : op.table === 'workout_templates'
+                              ? { exercises: [] }
+                              : op.table === 'sport_goals'
+                                ? {
+                                    shared: false,
+                                    period: null,
+                                    metric: null,
+                                    exercise_id: null,
+                                    exercise_name: null,
+                                    ends_on: null,
+                                    archived_on: null,
+                                  }
+                                : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2601,7 +2617,9 @@ export function createFakeServer(): FakeServer {
               op.table === 'item_comments'
                 ? { author_id: userId }
                 : {}),
-              ...(op.table === 'activities' ? { created_by: userId } : {}),
+              ...(op.table === 'activities' || op.table === 'workout_templates'
+                ? { created_by: userId }
+                : {}),
             }),
           );
           // packing_items_before_insert: "je Tag" from the trip, whatever the device sent.
@@ -4400,6 +4418,12 @@ export function createFakeServer(): FakeServer {
                 if (row.member_id === profileId) {
                   next = withRow(next, table, { ...row, member_id: null });
                 }
+              }
+            }
+            // Spec 0142: her templates stay the household's, without a creator.
+            for (const row of Object.values(next.workout_templates ?? {})) {
+              if (row.created_by === profileId) {
+                next = withRow(next, 'workout_templates', { ...row, created_by: null });
               }
             }
             return [next, undefined];

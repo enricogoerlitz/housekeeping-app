@@ -6,6 +6,7 @@ import {
   finishWorkout,
   isSportKey,
   planDateProblem,
+  planExercises,
   planNextWorkout,
   planWorkout,
   runningWorkoutOf,
@@ -21,6 +22,7 @@ import {
   type MealPlanEntry,
   type NextSuggestion,
   type Workout,
+  type WorkoutExercise,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 import { useMemo } from 'react';
@@ -40,30 +42,40 @@ import {
 
 /**
  * REQ-001: starts a training of mine, running from now, and returns it; with a running training of
- * mine already (AC-002) that one, and nothing is added. Works offline.
+ * mine already (AC-002) that one, and nothing is added. Works offline. Spec 0142, REQ-005: with the
+ * exercises of a Vorlage or of „Wie letztes Mal“ it starts as a planned training would (0140): each
+ * Soll-Satz open with its Soll as value (Entscheidung 9).
  */
 export function startTraining(input: {
   sportKey: string;
   name: string | null;
   /** Spec 0136, REQ-007: the calendar entry it starts at. */
   link?: WorkoutLinkFields;
+  /** Spec 0142: the exercises with their Soll; they get new ids. */
+  exercises?: readonly WorkoutExercise[];
 }): Workout {
   const state = getState();
   const data = getData();
   const running = runningWorkoutOf(data.workouts, state.currentMemberId);
   if (running) return running;
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+  const fields = {
+    id: newId(),
+    householdId: state.activeHouseholdId,
+    memberId: state.currentMemberId,
+    sportKey: input.sportKey,
+    name: input.name,
+    date: state.today,
+    now: nowISO(),
+    link: input.link,
+  };
   const workout = WorkoutSchema.parse({
-    ...startWorkout({
-      id: newId(),
-      householdId: state.activeHouseholdId,
-      memberId: state.currentMemberId,
-      sportKey: input.sportKey,
-      name: input.name,
-      date: state.today,
-      now: nowISO(),
-      link: input.link,
-    }),
+    ...(input.exercises
+      ? startPlannedWorkout(
+          { ...planWorkout(fields), exercises: planExercises(input.exercises, newId) },
+          { now: fields.now, today: state.today },
+        )
+      : startWorkout(fields)),
     // As the device shows it until the server's answer sets it (Entscheidung 19).
     updatedBy: null,
   });
@@ -98,7 +110,8 @@ const queueWorkout = (workout: Workout) =>
 /**
  * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
  * Works offline. Throws before anything is queued for an unknown sport, a person outside the
- * household or a day more than a year ahead (AC-002).
+ * household or a day more than a year ahead (AC-002). Spec 0142, REQ-004: with the exercises of a
+ * Vorlage or of „Wie letztes Mal“ (new ids, only the Soll).
  */
 export function planTraining(input: {
   sportKey: string;
@@ -106,6 +119,7 @@ export function planTraining(input: {
   date: ISODate;
   memberId: string;
   link?: WorkoutLinkFields;
+  exercises?: readonly WorkoutExercise[];
 }): Workout {
   const state = getState();
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
@@ -125,6 +139,7 @@ export function planTraining(input: {
       now: nowISO(),
       link: input.link,
     }),
+    ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
     updatedBy: null,
   });
   queueWorkout(workout);

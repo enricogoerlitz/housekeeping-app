@@ -2860,6 +2860,55 @@ export type Database = {
           },
         ];
       };
+      workout_templates: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          exercises: NonNullable<Json>;
+          household_id: string;
+          id: string;
+          name: string;
+          sport_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          exercises?: NonNullable<Json>;
+          household_id: string;
+          id?: string;
+          name: string;
+          sport_key: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          exercises?: NonNullable<Json>;
+          household_id?: string;
+          id?: string;
+          name?: string;
+          sport_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workout_templates_created_by_fkey';
+            columns: ['household_id', 'created_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'workout_templates_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       workouts: {
         Row: {
           capture: string | null;

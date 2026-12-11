@@ -629,17 +629,25 @@ export function planNextWorkout(input: {
       now: input.now,
       link: input.link,
     }),
-    exercises: input.suggestions.map((suggestion) => ({
-      id: input.newId(),
-      exerciseId: suggestion.exerciseId,
-      name: suggestion.name,
-      logType: suggestion.logType,
-      ...(suggestion.restS === undefined ? {} : { restS: suggestion.restS }),
-      sets: suggestion.sets
-        .slice(0, WORKOUT_SETS_MAX)
-        .map((values) => ({ id: input.newId(), ...targetsFrom(values) })),
-    })),
+    exercises: exercisesFromSuggestions(input.suggestions, input.newId),
   };
+}
+
+/** The suggestions as exercises with Soll-Sätze, each with a new id (also spec 0142, REQ-007). */
+export function exercisesFromSuggestions(
+  suggestions: readonly NextSuggestion[],
+  newId: () => string,
+): WorkoutExercise[] {
+  return suggestions.map((suggestion) => ({
+    id: newId(),
+    exerciseId: suggestion.exerciseId,
+    name: suggestion.name,
+    logType: suggestion.logType,
+    ...(suggestion.restS === undefined ? {} : { restS: suggestion.restS }),
+    sets: suggestion.sets
+      .slice(0, WORKOUT_SETS_MAX)
+      .map((values) => ({ id: newId(), ...targetsFrom(values) })),
+  }));
 }
 
 /**
