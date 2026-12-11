@@ -103,10 +103,10 @@ as $$
     and (p_started_at is null or (isfinite(p_started_at) and p_started_at >= '2020-01-01 00:00:00+00'))
     and (p_note is null or (
       char_length(p_note) between 1 and 2000
-      and p_note !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]'))
+      and p_note !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]'))
     and (p_capture is null or (
       char_length(p_capture) between 1 and 4000
-      and p_capture !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]'))
+      and p_capture !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]'))
     and private.workout_exercises_valid(p_exercises)
     and octet_length(p_exercises::text) + coalesce(octet_length(p_name), 0) + coalesce(octet_length(p_note), 0)
         + coalesce(octet_length(p_capture), 0) <= 65536,

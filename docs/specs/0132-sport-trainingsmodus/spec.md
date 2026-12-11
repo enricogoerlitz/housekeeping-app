@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -329,14 +329,49 @@ prüfen):
 17. **„Speichern“ statt „Sichern“** (DESIGN.md „Wörter“: das Training gibt es schon).
 18. **Mitschrift** heißt im Code `capture` (Spalte `workouts.capture`); gespeichert 1 s nach dem
     letzten Tippen und beim Verlassen. Die Notiz bleibt die Bemerkung in „Fertig“ (Glossar).
-19. **`updated_by` setzt der Server** im Trigger aus `auth.uid()`, wenn sich `edited_at` ändert (nicht
-    beim Austritt eines Mitglieds, der nur `member_id` leert); das Gerät schickt es nicht. Angezeigt
-    nur in der Ansicht und nur, wenn es nicht die Person des Trainings ist.
+19. **`updated_by` setzt der Server** im Trigger aus `auth.uid()` beim Anlegen und immer, wenn sich
+    ein Inhalt (Sportart, Name, Tag, Zustand, Start, Dauer, Notiz, Mitschrift, Übungen,
+    `edited_at`) oder die Person ändert – nicht beim Austritt eines Mitglieds, der nur `member_id`
+    leert. So hilft auch ein direkter Schreibzugriff ohne neues `edited_at` nicht am Namen vorbei
+    (Security-Check). Das Gerät schickt es nicht. Angezeigt nur in der Ansicht und nur, wenn es nicht
+    die Person des Trainings ist.
 20. **Adressen:** Trainingsmodus `/sport/training?id=<id>` (eine Seite ohne Tab-Leiste wie
     `/sport/timer`, ohne `id` mein laufendes), Ansicht `/sport/trainings/<id>` im Bereich „Trainings“.
 21. **Strecke und Routen wie „einfach“** in diesem Schritt (Nicht-Ziel), damit Laufen schon mit Dauer
     und Notiz gestartet werden kann.
 22. **Datum** eines gestarteten Trainings ist der Kalendertag des Geräts beim Start.
+23. **Mitschrift am Ende des Inhalts**, nicht unten angeheftet wie im Entwurf: angeheftet würde sie
+    mit offener Tastatur die Sätze verdecken; das Anheften kommt mit „übernehmen“ (Phase
+    „Mitschrift“).
+24. **Halten = 450 ms**; „Satz bearbeiten“ gibt es zusätzlich als Bedienhilfen-Aktion des Satzes.
+25. **`+` ohne Satz und ohne „Letztes Mal“** öffnet „Satz bearbeiten“ leer (Platzhalter vom letzten
+    Mal, wenn es eins gibt); mit Werten legt es den Satz an.
+26. **„Abgehakt“ in „Satz bearbeiten“**, damit ein schon gemachter Satz in einem Schritt erfasst und
+    ein abgehakter am Satz selbst zurückgenommen werden kann.
+27. **Ohne Suchtext zeigt „Übung hinzufügen“ meine zuletzt benutzten Übungen** (höchstens 8), damit
+    der übliche Plan ohne Tippen geht.
+28. **Eine Leiste:** Läuft ein Training, trägt seine Leiste auch die Pause („Oberkörper · 34:12 ·
+    Pause 1:12“) und die Timer-Leiste aus 0131 bleibt weg.
+29. **Die Zeile über den Übungen ist immer gleich hoch** (Pause und „wird gesendet“ kommen und gehen
+    mit jedem Tipp), damit die Sätze unter dem Daumen nicht springen – Befund aus dem Simulator.
+30. **„Fertig“ über die Adresse:** `/sport/training?id=…&fertig=1&dauer=52` öffnet „Fertig“
+    vorbelegt; so führt „Fertig um 18:52“ auf „Heute“ direkt hinein. Dazu Schnellwahl 30/45/60/90
+    min wie im Blatt aus 0111.
+31. **Sportarten ohne Erfassungsform in der Tabelle** zählen als „Übungen“, wenn sie Krafttraining,
+    Kardio (Geräte), Functional, Matte / Core oder Mobility sind; ein Training mit Übungen zeigt sie
+    immer.
+32. **Ein laufendes Training hat auf seiner Seite „Bearbeiten“ und „Weiter trainieren“**; das Blatt
+    zeigt dann keine Dauer.
+33. **Die Datenbank prüft dieselben Grenzen wie Zod**: Wdh. und Versuche ganze 0–999, kg 0–1 000,
+    Zeit ganze 0–86 400 s, Strecke ganze 0–100 000 m, Name 1–60, Erfassungsart 1–40, Pause ganze
+    0–3 600 s, IDs als UUID, Abhak-Zeit als ISO-Zeit mit Zone; unbekannte Felder nur einfache Werte.
+    Start nicht vor 2020 und höchstens einen Tag in der Zukunft. Folge: Eine Grenze wird erst in einer
+    Migration, dann in der App erweitert (Security-Check: ein zu großer Wert machte das Dokument auf
+    anderen Geräten ungültig).
+34. **Zweite Migration** `20261211030603_workouts_training_guard.sql` für diese Prüfungen und
+    `updated_by`; die erste bleibt unverändert.
+35. **Cache-Version 33** (0133 hat 32 genommen). Gewichte formatiert `formatKg` (`formatDecimal` gehört
+    zu 0133).
 
 ## Daten
 
@@ -356,37 +391,77 @@ uuid` (→ `profiles`, `on delete set null`, vom Trigger gesetzt). `duration_s` 
 
 ## Risiken
 
-| Risiko                                                                 | Gegenmaßnahme                                                                         | Test                                   |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------- |
-| Fremder Haushalt oder Abgemeldete lesen oder ändern laufende Trainings | RLS und Grants aus 0111 unverändert, neue Spalten in denselben Policies               | pgTAP (AC-053)                         |
-| Gerät fälscht „zuletzt geändert von“                                   | Trigger setzt `updated_by := auth.uid()`, kein Grant auf die Spalte                   | pgTAP (AC-052)                         |
-| Ungültiges oder tief verschachteltes Dokument belastet andere Geräte   | Zod im Gerät, `workouts_doc_valid` in der Datenbank                                   | Unit + pgTAP (AC-051)                  |
-| Viele Tipps erzeugen viele Einträge oder verlieren Zwischenstände      | Warteschlange fasst je Training zusammen; jeder Stand baut auf dem überlagerten Cache | Unit `training-commands` (AC-048)      |
-| Ältere App löscht unbekannte Felder beim Abhaken                       | `looseObject` für Übung und Satz                                                      | Unit (AC-054)                          |
-| Zwei laufende Trainings einer Person (zwei Geräte offline)             | keine harte Regel, Start führt ins neueste, 6-h-Vorschlag                             | Unit (AC-043)                          |
-| Abgelehntes Training geht im Modus verloren                            | „Nicht gespeichert“ mit „Verwerfen“ wie 0111                                          | Unit + e2e (AC-050)                    |
-| Bestehende Trainings werden durch die neue Prüfung ungültig            | Standard `done`, alte Zeilen haben Dauer und leere Übungen; Migration prüft vorher    | pgTAP (bestehende Zeile bleibt gültig) |
-| Migration bricht laufende Warteschlangen-Einträge alter Form           | `save_workout` nimmt fehlende `status`/`capture` als `done`/null                      | pgTAP (Dokument im Format von 0111)    |
+| Risiko                                                                 | Gegenmaßnahme                                                                         | Test                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------- |
+| Fremder Haushalt oder Abgemeldete lesen oder ändern laufende Trainings | RLS und Grants aus 0111 unverändert, neue Spalten in denselben Policies               | pgTAP (AC-053)                          |
+| Gerät fälscht „zuletzt geändert von“                                   | Trigger setzt `updated_by := auth.uid()`, kein Grant auf die Spalte                   | pgTAP (AC-052)                          |
+| Ungültiges oder tief verschachteltes Dokument belastet andere Geräte   | Zod im Gerät, `workouts_doc_valid` in der Datenbank                                   | Unit + pgTAP (AC-051)                   |
+| Viele Tipps erzeugen viele Einträge oder verlieren Zwischenstände      | Warteschlange fasst je Training zusammen; jeder Stand baut auf dem überlagerten Cache | Unit `training-commands` (AC-048)       |
+| Ältere App löscht unbekannte Felder beim Abhaken                       | `looseObject` für Übung und Satz                                                      | Unit (AC-054)                           |
+| Zwei laufende Trainings einer Person (zwei Geräte offline)             | keine harte Regel, Start führt ins neueste, 6-h-Vorschlag                             | Unit (AC-043)                           |
+| Abgelehntes Training geht im Modus verloren                            | „Nicht gespeichert“ mit „Verwerfen“ wie 0111                                          | Unit + e2e (AC-050, Ablehnung gestellt) |
+| Direktes Update ohne neues `edited_at` behält falsches „geändert von“  | Trigger vergleicht alle Inhaltsfelder, nicht nur `edited_at` (Entscheidung 19)        | pgTAP                                   |
+| Unsinnige Startzeit (`infinity`, 1900, Zukunft) stört Dauer und 6 h    | Prüfung in `workout_doc_valid` und im Trigger                                         | pgTAP                                   |
+| Ein Wert jenseits der Grenzen macht das Training auf Geräten ungültig  | Grenzen in Datenbank und Zod gleich (Entscheidung 33); Rest: erst Migration, dann App | pgTAP + Unit (AC-051)                   |
+| Bestehende Trainings werden durch die neue Prüfung ungültig            | Standard `done`, alte Zeilen haben Dauer und leere Übungen; Migration prüft vorher    | pgTAP (bestehende Zeile bleibt gültig)  |
+| Migration bricht laufende Warteschlangen-Einträge alter Form           | `save_workout` nimmt fehlende `status`/`capture` als `done`/null                      | pgTAP (Dokument im Format von 0111)     |
 
 ## Umsetzung
 
-- [ ] 1. core: Einheiten (`sport/units.ts`) rot, dann grün (AC-021 bis AC-024)
-- [ ] 2. core: `WorkoutSchema` mit Zustand, Mitschrift, offenen Feldern; Trainings-Logik
+- [x] 1. core: Einheiten (`sport/units.ts`) rot, dann grün (AC-021 bis AC-024)
+- [x] 2. core: `WorkoutSchema` mit Zustand, Mitschrift, offenen Feldern; Trainings-Logik
       (`sport/training.ts`: starten, Übung/Satz, Abhaken, „Letztes Mal“, Bestwert, Pause, Summen,
       vergessen) rot, dann grün (AC-015 bis AC-019, AC-025 bis AC-030, AC-033, AC-037, AC-042, AC-043,
       AC-051, AC-054)
-- [ ] 3. Migration und pgTAP rot, dann grün (AC-051 bis AC-053, alte Dokumente)
-- [ ] 4. api: Mapping, Dokument, Fake-Server, Befehle und Hooks, Cache-Version, Typen (AC-048 bis AC-050)
-- [ ] 5. Oberfläche: Starten, Trainingsmodus, Satz bearbeiten, Übung hinzufügen, Fertig, Leiste,
+- [x] 3. Migration und pgTAP rot, dann grün (AC-051 bis AC-053, alte Dokumente)
+- [x] 4. api: Mapping, Dokument, Fake-Server, Befehle und Hooks, Cache-Version, Typen (AC-048 bis AC-050)
+- [x] 5. Oberfläche: Starten, Trainingsmodus, Satz bearbeiten, Übung hinzufügen, Fertig, Leiste,
       Ansicht, Zeilen, leere Zustände (AC-001 bis AC-020, AC-031, AC-032, AC-034 bis AC-041,
       AC-044 bis AC-047, AC-055, AC-056)
-- [ ] 6. Glossar (Trainingsmodus, Mitschrift, „Letztes Mal“, Bestwert, laufendes Training)
-- [ ] 7. e2e `rundgang-sport-0132.spec.ts` mit eigener Konfiguration ohne Reset
-- [ ] 8. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 9. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] 6. Glossar (Trainingsmodus, Mitschrift, „Letztes Mal“, Bestwert, laufendes Training)
+- [x] 7. e2e `rundgang-sport-0132.spec.ts` mit eigener Konfiguration ohne Reset
+- [x] 8. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 9. Selbsttest: Desktop und Handy (Playwright), iPhone-Simulator, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
       grün
 
 ## Nachweis
 
-_Folgt._
+- **Rot zuerst, dann grün (core):** `sport/units.test.ts` (Modul fehlte, dann 9 grün),
+  `sport/training.test.ts` (Modul fehlte, dann grün; später `usesExercises` und
+  `recentExerciseChoices` 4 rot, dann 38 grün), `sport/set-form.test.ts` (Modul fehlte, dann 5 grün),
+  `workouts.test.ts` (Zustand, Mitschrift, offene Felder rot, dann grün; nach dem Security-Check
+  „Objekt als unbekannter Wert“ 1 rot, dann 25 grün). `url-params.test.ts` (2 neue für `training`
+  und `trainingseinheit`) erst nach dem Code geschrieben, nicht rot gezeigt. core gesamt 3 134 grün,
+  api 1 329 grün (`commands-training.backend.test.ts` 10), Cache-Version 33.
+- **pgTAP:** `workouts_training_mode.test.sql` (64) und `workouts_training_guard.test.sql` (21) erst
+  rot (Spalten, Prüfung, Trigger fehlten: 53 von 64 rot; beim Guard 11 rot), dann grün; die 64-KB-Tests aus 0111
+  füllen jetzt ein unbekanntes Feld statt eines zu langen Namens. Gesamt 81 Dateien, 3 674 Tests:
+  alle eigenen grün; einzig `schema_lint` Test 13 schlug zuletzt fehl wegen
+  `private.set_equipment_photos` aus einer fremden Migration (`20261211031047_equipment_photos`), die
+  ein anderer Agent in die geteilte lokale Datenbank gespielt hat und die nicht auf diesem Zweig
+  liegt.
+- **e2e** (`rundgang-sport-0132.spec.ts`, Sport-Dev-Server 8831, `tmp/0132/pw.config.ts`, ohne
+  Reset, Daten mit „Sport0132“ und danach gelöscht): 6/6 grün – ein Daumen (AC-001–003, 006, 008,
+  011, 014–018, 020, 031, 032, 034, 035 mit Neuladen, 037, 038, 044, 045, 055); Keller offline und
+  Nadja (AC-005, 013, 036, 046, 048, 049); einfache Sportart, leere Adressen, Graphit im hellen
+  Modus, „Nachträglich eintragen“ mit Sportart, Seite eines laufenden Trainings (AC-004, 007, 009,
+  010, 039, 056, REQ-012); vergessenes Training mit Playwright-Uhr (AC-041); Ablehnung durch den
+  Server, gestellt mit 400/22023 (AC-050); neue Übung online im Katalog (AC-012). Dazu 0111 (3/3,
+  angepasst an ⊕ = „Training starten“) und 0131 (3/3) grün.
+- **Security-Check** (security-auditor): mittel – `updated_by` ließ sich mit direktem Update ohne
+  `edited_at` umgehen → behoben (Entscheidung 19); niedrig – Startzeit unbegrenzt → behoben; niedrig
+  – Grenzen nur im Gerät, ein Ausreißer leerte die Übungen auf anderen Geräten → behoben
+  (Entscheidung 33); Hinweis – `looseObject` in Ordnung, jetzt nur einfache Werte. Alle mit pgTAP.
+- **spec-auditor:** 46 von 56 AC mit Test; nachgezogen AC-004, 007, 012, 035 (Neuladen), 036, 050
+  und „Bearbeiten“ bei laufendem Training (REQ-012), Glossar ergänzt. Ohne eigenen Test bleibt
+  AC-047 (ehemaliges Mitglied: kein `+`, kein „Bearbeiten“; im Code über `readOnly`, wie 0111).
+- **Selbsttest Playwright** (Handy 390 und Desktop 1440, hell und dunkel; Heute, Starten, leerer
+  Modus, Übung suchen, Satz bearbeiten, Sätze mit Pause, Leiste, Fertig, Seite, Trainings, kein
+  laufendes Training): in Ordnung; lange Namen werden in der Leiste und im Kopf von „Fertig“
+  gekürzt.
+- **iPhone-Simulator** (iPhone 17, iOS-Safari, hell und dunkel): Starten über den Chip, Übung
+  suchen, Satz anlegen, Tipp hakt ab und startet die Pause, `+` kopiert, Halten öffnet „Satz
+  bearbeiten“ ohne Text-Auswahl, Seite des laufenden Trainings mit beiden Knöpfen, Löschen mit
+  Rückgängig. Befund behoben: die erscheinende Pause schob die Sätze unter dem Daumen nach unten
+  (Entscheidung 29).

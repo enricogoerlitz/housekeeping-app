@@ -88,6 +88,23 @@ describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
     expect(parsed.exercises).toEqual(exercises);
   });
 
+  it('AC-051: an unknown field with an object or a list as value is refused, as the database does', () => {
+    const exercise = (values: Record<string, unknown>, set: Record<string, unknown> = {}) => [
+      {
+        id: uuid(100),
+        name: 'Bankdrücken',
+        ...values,
+        sets: [{ id: uuid(1000), reps: 8, ...set }],
+      },
+    ];
+    expect(valid({ exercises: exercise({}, { plan: { reps: 8 } }) })).toBe(false);
+    expect(valid({ exercises: exercise({}, { weights: [75] }) })).toBe(false);
+    expect(valid({ exercises: exercise({ tags: ['a'] }) })).toBe(false);
+    expect(valid({ exercises: exercise({ note: null }, { rpe: 8, felt: 'gut', ok: true }) })).toBe(
+      true,
+    );
+  });
+
   it('Risiken: a document of spec 0111 (cache or stored queue entry) reads as finished', () => {
     const { status: _s, startedAt: _a, capture: _c, ...old } = workout;
     expect(WorkoutSchema.parse(old)).toEqual(workout);

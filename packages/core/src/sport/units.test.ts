@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  formatDecimal,
+  formatKg,
   formatDuration,
   formatMeters,
   parseCount,
@@ -36,12 +36,12 @@ describe('weight (REQ-005)', () => {
   });
 
   it('AC-022: shows a comma and no trailing zeros', () => {
-    expect(formatDecimal(77.5)).toBe('77,5');
-    expect(formatDecimal(80)).toBe('80');
-    expect(formatDecimal(1.25)).toBe('1,25');
-    expect(formatDecimal(72.5)).toBe('72,5');
+    expect(formatKg(77.5)).toBe('77,5');
+    expect(formatKg(80)).toBe('80');
+    expect(formatKg(1.25)).toBe('1,25');
+    expect(formatKg(72.5)).toBe('72,5');
     // A sum of floats is shown rounded to two places.
-    expect(formatDecimal(0.1 + 0.2)).toBe('0,3');
+    expect(formatKg(0.1 + 0.2)).toBe('0,3');
   });
 });
 

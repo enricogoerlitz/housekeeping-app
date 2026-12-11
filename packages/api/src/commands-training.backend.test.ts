@@ -180,18 +180,16 @@ describe('every tap saves the whole training (REQ-013)', () => {
     const { id } = startTraining({ sportKey: 'strength', name: null });
     await fx.settle();
     expect(visible(id)?.updatedBy).toBe(ENRICO);
-    await fx.server
-      .transport(NADJA)
-      .saveWorkout(
-        SPORT,
-        {
-          ...(visible(id) as Workout),
-          capture: 'von Nadja',
-          editedAt: new Date(Date.now() + 1000).toISOString(),
-          updatedBy: ENRICO,
-        },
-        false,
-      );
+    await fx.server.transport(NADJA).saveWorkout(
+      SPORT,
+      {
+        ...(visible(id) as Workout),
+        capture: 'von Nadja',
+        editedAt: new Date(Date.now() + 1000).toISOString(),
+        updatedBy: ENRICO,
+      },
+      false,
+    );
     await engine.pull();
     expect(visible(id)).toMatchObject({ capture: 'von Nadja', updatedBy: NADJA });
   });

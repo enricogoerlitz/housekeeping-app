@@ -63,18 +63,33 @@ function jsonbTextBytes(value: unknown): number {
 const textValid = (text: string, max: number) =>
   length(text) >= 1 && length(text) <= max && !CONTROL_BUT_NEWLINE.test(text);
 
+/**
+ * Fields this version does not know keep only scalar values, as the database allows (spec 0132,
+ * Entscheidung 12 and 13), so a document the device takes is never refused for its shape.
+ */
+const scalarExtras =
+  (known: readonly string[]) =>
+  (value: Record<string, unknown>): boolean =>
+    Object.entries(value).every(
+      ([key, item]) => known.includes(key) || item === null || typeof item !== 'object',
+    );
+const SET_KEYS = ['id', 'reps', 'weightKg', 'durationS', 'distanceM', 'attempts', 'doneAt'];
+const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'restS', 'sets'];
+
 /** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
-export const WorkoutSetSchema = z.looseObject({
-  id: z.uuid(),
-  reps: z.int().min(0).max(COUNT_MAX).optional(),
-  weightKg: z.number().min(0).max(WEIGHT_MAX_KG).optional(),
-  durationS: z.int().min(0).max(SET_DURATION_MAX_S).optional(),
-  distanceM: z.number().min(0).max(METERS_MAX).optional(),
-  /** „Versuch“ (spec 0132, REQ-004). */
-  attempts: z.int().min(0).max(COUNT_MAX).optional(),
-  /** When the set was ticked off; absent = open (spec 0132, REQ-004). */
-  doneAt: z.iso.datetime({ offset: true }).optional(),
-});
+export const WorkoutSetSchema = z
+  .looseObject({
+    id: z.uuid(),
+    reps: z.int().min(0).max(COUNT_MAX).optional(),
+    weightKg: z.number().min(0).max(WEIGHT_MAX_KG).optional(),
+    durationS: z.int().min(0).max(SET_DURATION_MAX_S).optional(),
+    distanceM: z.number().min(0).max(METERS_MAX).optional(),
+    /** „Versuch“ (spec 0132, REQ-004). */
+    attempts: z.int().min(0).max(COUNT_MAX).optional(),
+    /** When the set was ticked off; absent = open (spec 0132, REQ-004). */
+    doneAt: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine(scalarExtras(SET_KEYS));
 
 /**
  * An exercise (Übung) with its sets; the name is a copy, so the catalogue can change. `exerciseId`
@@ -84,14 +99,16 @@ export const WorkoutSetSchema = z.looseObject({
  * exercise (`restS`, Entscheidung 7). Both schemas keep fields they do not know (Entscheidung 12),
  * so an older version does not drop what a newer one wrote.
  */
-export const WorkoutExerciseSchema = z.looseObject({
-  id: z.uuid(),
-  exerciseId: z.uuid().nullable().optional(),
-  name: z.string().min(1).max(WORKOUT_EXERCISE_NAME_MAX),
-  logType: z.string().min(1).max(40).optional(),
-  restS: z.int().min(0).max(WORKOUT_REST_MAX_S).optional(),
-  sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
-});
+export const WorkoutExerciseSchema = z
+  .looseObject({
+    id: z.uuid(),
+    exerciseId: z.uuid().nullable().optional(),
+    name: z.string().min(1).max(WORKOUT_EXERCISE_NAME_MAX),
+    logType: z.string().min(1).max(40).optional(),
+    restS: z.int().min(0).max(WORKOUT_REST_MAX_S).optional(),
+    sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
+  })
+  .refine(scalarExtras(EXERCISE_KEYS));
 
 export const WorkoutSchema = z
   .object({

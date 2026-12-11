@@ -27,7 +27,7 @@ export function weightError(text: string): string | undefined {
 }
 
 /** 77.5 → „77,5“, 80 → „80“ (AC-022); rounded to two places. */
-export function formatDecimal(value: number): string {
+export function formatKg(value: number): string {
   return String(Math.round(value * 100) / 100).replace('.', ',');
 }
 

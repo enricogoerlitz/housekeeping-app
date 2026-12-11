@@ -2,7 +2,7 @@
 // a set in them, and reading them back with a reason for each refused value.
 import { exerciseLogType, type SetValues } from './training';
 import {
-  formatDecimal,
+  formatKg,
   formatDuration,
   parseCount,
   parseDuration,
@@ -66,7 +66,7 @@ export type SetFormTexts = Partial<Record<SetField, string>>;
 
 function text(key: SetField, value: number | undefined): string {
   if (value === undefined) return '';
-  if (key === 'weightKg') return formatDecimal(value);
+  if (key === 'weightKg') return formatKg(value);
   if (key === 'durationS') return formatDuration(value);
   return String(value);
 }

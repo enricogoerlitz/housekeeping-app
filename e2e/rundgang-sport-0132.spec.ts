@@ -39,6 +39,23 @@ async function removeLeftovers(page: Page): Promise<void> {
   await expect(tid(page, 'sport-training-bar')).toHaveCount(0, { timeout: 30_000 });
 }
 
+const catalogRows = (page: Page) =>
+  tid(page, 'sport-exercises').locator('[data-testid^="sport-exercises-row-"]');
+
+/** Deletes the walk-through's exercises from the catalogue. */
+async function removeCatalogLeftovers(page: Page): Promise<void> {
+  await page.goto(`${SPORT}/sport/uebungen`);
+  await expect(tid(page, 'sport-exercises')).toBeVisible({ timeout: 60_000 });
+  const leftovers = catalogRows(page).filter({ hasText: PREFIX });
+  for (let round = 0; round < 10 && (await leftovers.count()) > 0; round += 1) {
+    await leftovers.first().click();
+    await tid(page, 'exercise-delete').click();
+    await tid(page, 'exercise-delete-confirm-confirm').click();
+    await expect(tid(page, 'exercise-sheet')).toHaveCount(0);
+  }
+  await expect(leftovers).toHaveCount(0, { timeout: 30_000 });
+}
+
 async function start(page: Page, sport: string, name: string): Promise<void> {
   await tid(page, 'tab-starten').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
@@ -164,6 +181,9 @@ test('AC-001 to AC-003, AC-006, AC-008, AC-011, AC-014 to AC-018, AC-020, AC-031
   await expect(tid(page, 'training-capture-status')).toHaveText('gespeichert', {
     timeout: 15_000,
   });
+  // … and is there again after reloading.
+  await page.reload();
+  await expect(tid(page, 'training-capture')).toHaveValue('rudern 3x12 50', { timeout: 60_000 });
 
   // AC-008: leaving keeps it running; the bar leads back. AC-002: ⊕ too, without a second one.
   await tid(page, 'training-leave').click();
@@ -208,7 +228,7 @@ test('AC-001 to AC-003, AC-006, AC-008, AC-011, AC-014 to AC-018, AC-020, AC-031
   await expect(row(page, name)).toHaveCount(0);
 });
 
-test('AC-005, AC-013, AC-046, AC-048, AC-049: offline in the cellar, then Nadja sees and changes it', async ({
+test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, then Nadja sees and changes it', async ({
   page,
   browser,
 }) => {
@@ -236,6 +256,11 @@ test('AC-005, AC-013, AC-046, AC-048, AC-049: offline in the cellar, then Nadja 
   // AC-049: quietly „wird gesendet“.
   await expect(tid(page, 'training-sync')).toHaveText('wird gesendet');
   await expect(tid(page, 'training-rejected')).toHaveCount(0);
+  // AC-036: the Mitschrift offline waits quietly too.
+  await tid(page, 'training-capture').fill('landmine 1x8 40');
+  await expect(tid(page, 'training-capture-status')).toHaveText('wird gesendet', {
+    timeout: 15_000,
+  });
 
   await tid(page, 'training-finish').click();
   await tid(page, 'training-finish-minutes-45').click();
@@ -252,6 +277,7 @@ test('AC-005, AC-013, AC-046, AC-048, AC-049: offline in the cellar, then Nadja 
   await expect(row(nadja.page, name)).toContainText(exercise);
   await row(nadja.page, name).click();
   await expect(tiles(nadja.page, exercise).first()).toContainText('8 × 40');
+  await expect(tid(nadja.page, 'workout-page-capture')).toHaveText('landmine 1x8 40');
 
   // AC-046: Nadja changes a set of Enrico's training; Enrico's page names her.
   await tiles(nadja.page, exercise).first().click();
@@ -274,7 +300,9 @@ test('AC-005, AC-013, AC-046, AC-048, AC-049: offline in the cellar, then Nadja 
   await removeLeftovers(page);
 });
 
-test('AC-009, AC-039, AC-010, AC-056: a simple sport, and empty addresses', async ({ page }) => {
+test('AC-004, AC-007, AC-009, AC-039, AC-010, AC-056, REQ-012: a simple sport, and empty addresses', async ({
+  page,
+}) => {
   await signIn(page, 'enrico');
   await removeLeftovers(page);
 
@@ -290,10 +318,42 @@ test('AC-009, AC-039, AC-010, AC-056: a simple sport, and empty addresses', asyn
   const name = `${PREFIX} Tennis`;
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
+  // AC-004: „Nachträglich eintragen“ keeps the chosen sport.
+  await tid(page, 'tab-starten').click();
+  await tid(page, 'training-start-sport-tennis').click();
+  await tid(page, 'training-start-later').click();
+  await expect(tid(page, 'workout-sheet')).toBeVisible();
+  await expect(tid(page, 'workout-sport-tennis')).toHaveAttribute('aria-selected', 'true');
+  await tid(page, 'workout-sheet-close').click();
+  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+
   await start(page, 'tennis', name);
+  // AC-007: graphite in the light appearance too.
+  const background = await tid(page, 'training').evaluate((node) => {
+    for (let el: Element | null = node; el; el = el.parentElement) {
+      const color = getComputedStyle(el).backgroundColor;
+      if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
+    }
+    return '';
+  });
+  const [red = 255, green = 255, blue = 255] = (background.match(/\d+/g) ?? []).map(Number);
+  expect(red + green + blue, background).toBeLessThan(200);
   // AC-009
   await expect(tid(page, 'training-add-exercise')).toHaveCount(0);
   await expect(tid(page, 'training-capture')).toBeVisible();
+  // REQ-012: the page of a running training has „Weiter trainieren“ and „Bearbeiten“, whose sheet
+  // has no Dauer.
+  await tid(page, 'training-leave').click();
+  await page.goto(`${SPORT}/sport/trainings`);
+  await row(page, name).click();
+  await expect(tid(page, 'workout-page-continue')).toBeVisible();
+  await tid(page, 'workout-page-edit').click();
+  await expect(tid(page, 'workout-sheet')).toBeVisible();
+  await expect(tid(page, 'workout-minutes')).toHaveCount(0);
+  await tid(page, 'workout-save').click();
+  await expect(tid(page, 'workout-sheet')).toHaveCount(0);
+  await tid(page, 'workout-page-continue').click();
+  await expect(tid(page, 'training-title')).toHaveText(name);
   // AC-039
   await tid(page, 'training-finish').click();
   await expect(tid(page, 'stat-sets')).toHaveCount(0);
@@ -328,5 +388,67 @@ test('AC-041: a forgotten training is finished at its last set', async ({ page }
   await tid(page, 'training-finish-save').click();
   await expect(tid(page, 'workout-page')).toContainText('20 min');
 
+  await removeLeftovers(page);
+});
+
+test('AC-050: a set ticked off offline that the server refuses shows „Nicht gespeichert“', async ({
+  page,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/status of 400/);
+  await signIn(page, 'enrico');
+  await removeLeftovers(page);
+  await setNetwork(page.context(), false);
+
+  const name = `${PREFIX} Abgelehnt`;
+  await start(page, 'strength', name);
+  await addFromCatalog(page, 'Bankdr', 'Bankdrücken');
+  await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
+  await fillSet(page, { reps: '8', weightKg: '75' });
+  await tiles(page, 'Bankdrücken').first().click();
+  await expect(tid(page, 'training-sync')).toHaveText('wird gesendet');
+
+  // The server refuses the document, as save_workout does for an invalid one.
+  await page.route('**/rest/v1/rpc/save_workout', (route) =>
+    route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: '22023', message: 'invalid_workout', details: null }),
+    }),
+  );
+  await setNetwork(page.context(), true);
+  await expect(tid(page, 'training-rejected')).toContainText('Nicht gespeichert', {
+    timeout: 30_000,
+  });
+  await expect(tid(page, 'training-discard')).toBeVisible();
+  await tid(page, 'training-discard').click();
+  await expect(tid(page, 'training-none')).toBeVisible();
+
+  await page.unroute('**/rest/v1/rpc/save_workout');
+  await removeLeftovers(page);
+});
+
+test('AC-012: a new exercise online goes into the training and the catalogue', async ({ page }) => {
+  await signIn(page, 'enrico');
+  await removeCatalogLeftovers(page);
+  await removeLeftovers(page);
+
+  const name = `${PREFIX} Neu`;
+  const exercise = `${PREFIX} Landmine Press`;
+  await start(page, 'strength', name);
+  await tid(page, 'training-add-exercise').click();
+  await tid(page, 'exercise-picker-search-input').fill(exercise);
+  await tid(page, 'exercise-picker-search-create-new').click();
+  await tid(page, 'exercise-picker-log-type-weight_reps').click();
+  await tid(page, 'exercise-picker-create').click();
+  await expect(card(page, exercise)).toBeVisible();
+
+  await tid(page, 'training-leave').click();
+  await page.goto(`${SPORT}/sport/uebungen`);
+  await expect(catalogRows(page).filter({ hasText: exercise })).toHaveCount(1, {
+    timeout: 30_000,
+  });
+
+  await removeCatalogLeftovers(page);
   await removeLeftovers(page);
 });

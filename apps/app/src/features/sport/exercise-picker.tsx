@@ -15,7 +15,7 @@ import { useMemo, useState } from 'react';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 /** Said in the sheet when a new exercise cannot go into the catalogue (AC-013). */
-export const OFFLINE_EXERCISE_HINT = 'Offline – die Übung kommt nur in dieses Training.';
+const OFFLINE_EXERCISE_HINT = 'Offline – die Übung kommt nur in dieses Training.';
 
 /**
  * „Übung hinzufügen“ (spec 0132, REQ-003): search over names and aliases of the catalogue (before

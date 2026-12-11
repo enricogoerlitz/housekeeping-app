@@ -253,7 +253,9 @@ function LiveTraining(props: {
         contentContainerStyle={{ paddingTop: 12, paddingBottom: props.bottom + 24, gap: 16 }}
         keyboardShouldPersistTaps="handled"
       >
-        {rest || workout.sync !== 'saved' ? (
+        {/* Always there and as high as the chip: the rest and „wird gesendet“ come and go with
+            every tap, and the sets below must not move under the thumb. */}
+        <View style={{ minHeight: 44, justifyContent: 'center' }}>
           <Row gap={10} wrap>
             {rest ? <RestChip clock={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
             {workout.sync === 'pending' ? (
@@ -262,7 +264,7 @@ function LiveTraining(props: {
               </Text>
             ) : null}
           </Row>
-        ) : null}
+        </View>
         {workout.sync === 'rejected' ? (
           <Notice
             icon="circle-alert"

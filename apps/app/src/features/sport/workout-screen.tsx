@@ -40,7 +40,7 @@ import { useWorkoutSheet } from './workout-sheet';
  * The page of one training (spec 0132, REQ-012): sport, person, day, duration or „läuft“, note,
  * Mitschrift and the exercises with their sets (a tap opens „Satz bearbeiten“); „Zuletzt geändert
  * von Nadja“ when someone else changed it last. „Bearbeiten“ opens the sheet of spec 0111, a running
- * training has „Weiter trainieren“. A former member's training stays read-only (AC-047).
+ * training also has „Weiter trainieren“. A former member's training stays read-only (AC-047).
  */
 export function WorkoutScreen() {
   const { params } = usePageParams('trainingseinheit');
@@ -105,15 +105,7 @@ export function WorkoutScreen() {
     });
   };
 
-  const action = readOnly ? undefined : running ? (
-    <Button
-      label="Weiter trainieren"
-      icon="play"
-      size="sm"
-      onPress={() => router.push(trainingHref(workout.id))}
-      testID="workout-page-continue"
-    />
-  ) : (
+  const edit = (
     <Button
       label="Bearbeiten"
       icon="pencil"
@@ -122,6 +114,22 @@ export function WorkoutScreen() {
       onPress={() => sheet.open({ workoutId: workout.id })}
       testID="workout-page-edit"
     />
+  );
+  // REQ-012: a running training keeps „Bearbeiten“ (the sheet without Dauer) next to
+  // „Weiter trainieren“.
+  const action = readOnly ? undefined : running ? (
+    <>
+      {edit}
+      <Button
+        label="Weiter trainieren"
+        icon="play"
+        size="sm"
+        onPress={() => router.push(trainingHref(workout.id))}
+        testID="workout-page-continue"
+      />
+    </>
+  ) : (
+    edit
   );
 
   return (

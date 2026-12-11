@@ -14,7 +14,7 @@ import {
   type WorkoutExercise,
   type WorkoutSet,
 } from '../workouts';
-import { formatDecimal, formatDuration, formatMeters } from './units';
+import { formatKg, formatDuration, formatMeters } from './units';
 
 /** The rest without one of its own and without „Letztes Mal“ (Entscheidung 7). */
 export const DEFAULT_REST_S = 90;
@@ -333,10 +333,10 @@ export function setLabel(set: WorkoutSet, logType: string): { value: string; uni
       break;
     default:
       if (reps !== undefined && weight !== undefined) {
-        return { value: `${reps} × ${formatDecimal(weight)}`, unit: 'kg' };
+        return { value: `${reps} × ${formatKg(weight)}`, unit: 'kg' };
       }
       if (reps !== undefined) return { value: String(reps), unit: 'Wdh.' };
-      if (weight !== undefined) return { value: formatDecimal(weight), unit: 'kg' };
+      if (weight !== undefined) return { value: formatKg(weight), unit: 'kg' };
   }
   return { value: '–', unit: 'leer' };
 }
@@ -346,9 +346,7 @@ const same = <T>(values: T[]) => values.every((value) => value === values[0]);
 function weightPart(sets: readonly WorkoutSet[]): string | undefined {
   const weights = sets.map((set) => set.weightKg).filter((value) => value !== undefined);
   if (weights.length === 0) return undefined;
-  return same(weights)
-    ? `${formatDecimal(weights[0]!)} kg`
-    : `bis ${formatDecimal(Math.max(...weights))} kg`;
+  return same(weights) ? `${formatKg(weights[0]!)} kg` : `bis ${formatKg(Math.max(...weights))} kg`;
 }
 
 /** AC-025, AC-027: „3 × 8 · 72,5 kg“, „8·8·6 · bis 77,5 kg“, „2 × 1:00“. */
@@ -540,9 +538,7 @@ export function workoutTotals(workout: Workout): {
 
 /** „850 kg“, from 1 000 kg in t with one decimal: „1,7 t“. */
 export function formatVolume(kg: number): string {
-  return kg < 1000
-    ? `${formatDecimal(Math.round(kg))} kg`
-    : `${formatDecimal(Math.round(kg / 100) / 10)} t`;
+  return kg < 1000 ? `${formatKg(Math.round(kg))} kg` : `${formatKg(Math.round(kg / 100) / 10)} t`;
 }
 
 /** The time of the last ticked set. */
