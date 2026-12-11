@@ -145,7 +145,7 @@ export function TrainingFinish(props: {
   const planned = workout.exercises.some((exercise) => exercise.sets.some(hasTarget));
   const offerPlan = exercises && workout.memberId !== null && next.length > 0;
   // Spec 0144, REQ-004: a training with Routen shows Tops, Flash and the hardest grade.
-  const routes = !exercises && usesRoutes(workout, sportTypes) ? (workout.routes ?? []) : undefined;
+  const routes = usesRoutes(workout, sportTypes) ? (workout.routes ?? []) : undefined;
   const routeStats = routeSummary(workout);
   const routeBests = new Set(newRouteBests(workouts, workout).map((best) => best.routeId));
   const totals = workoutTotals(workout);

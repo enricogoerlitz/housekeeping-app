@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, setNetwork, test, tid } from './helpers';
+import { expect, isPhone, setNetwork, test, tid } from './helpers';
 
 // Spec 0144, REQ-003 to REQ-009 on the Sport build: Routen in the
 // Trainingsmodus, „Fertig“, the page, the row in „Trainings“, „Fortschritt“ and the Mitschrift.
@@ -12,7 +12,7 @@ const PREFIX = 'Sport0144';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(`${SPORT}/`);
-  await tid(page, 'login-dev-enrico').click();
+  await tid(page, 'login-dev-nadja').click();
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -33,7 +33,7 @@ async function removeLeftovers(page: Page): Promise<void> {
 }
 
 async function start(page: Page, sport: string, name: string): Promise<void> {
-  await tid(page, 'tab-starten').click();
+  await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await tid(page, `training-start-sport-${sport}`).click();
   await tid(page, 'training-start-name').fill(name);

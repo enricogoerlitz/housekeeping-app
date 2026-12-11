@@ -444,10 +444,14 @@ const BEST_KINDS: { kind: RouteBestKind; label: string; flashOnly: boolean }[] =
   { kind: 'hardestFlash', label: 'Schwerster Flash', flashOnly: true },
 ];
 
-/** AC-018 – AC-020: the Bestwerte this training sets against the person's earlier ones. */
+/**
+ * AC-018 – AC-020: the Bestwerte this training sets against the person's earlier ones; a running
+ * training too, so „Fertig“ shows the trophy before saving (REQ-004).
+ */
 export function newRouteBests(workouts: readonly Workout[], current: Workout): RouteBest[] {
   const routes = current.routes ?? [];
-  if (current.status !== 'done' || current.memberId === null || routes.length === 0) return [];
+  const counts = current.status === 'done' || current.status === 'running';
+  if (!counts || current.memberId === null || routes.length === 0) return [];
   const earlier = workouts.filter(
     (workout) =>
       workout.id !== current.id &&
@@ -579,9 +583,12 @@ export function routeSessions(
   return workouts
     .filter((workout) => inRange(workout, memberIds, from))
     .sort((a, b) => (isEarlier(a, b) ? 1 : isEarlier(b, a) ? -1 : 0))
-    .map((workout) => ({
-      workout,
-      memberId: workout.memberId!,
-      text: routeSummaryText(workout) ?? '',
-    }));
+    .map((workout) => ({ workout, memberId: workout.memberId!, text: routeSessionText(workout) }));
+}
+
+/** AC-022: „4 Tops · 6B+“ for a training in „Fortschritt“; „3 Routen · kein Top“ without a top. */
+function routeSessionText(workout: Workout): string {
+  const summary = routeSummary(workout);
+  if (summary.tops === 0) return routeSummaryText(workout) ?? '';
+  return [topsText(summary.tops), summary.hardest].filter(Boolean).join(' · ');
 }

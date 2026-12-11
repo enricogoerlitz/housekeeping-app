@@ -309,7 +309,7 @@ function RouteCard(props: {
             ) : null}
           </View>
         </Pressable>
-        {props.live && !props.readOnly && !topped ? (
+        {props.live && !props.readOnly && route.result === undefined ? (
           <Row gap={10}>
             <View style={{ flex: 1 }}>
               <Button

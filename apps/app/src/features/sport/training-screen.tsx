@@ -177,7 +177,8 @@ function LiveTraining(props: {
   const title = workoutTitle(workout, sportTypes);
   const readOnly = workout.memberId === null;
   const exercises = usesExercises(workout, sportTypes);
-  const routes = !exercises && usesRoutes(workout, sportTypes);
+  // Spec 0144, Entscheidung 2: a training with Routen shows them, beside exercises too.
+  const routes = usesRoutes(workout, sportTypes);
   const forgotten = forgottenSuggestion(workout, now);
 
   const run = timer.run;
@@ -313,6 +314,9 @@ function LiveTraining(props: {
           />
         ) : null}
 
+        {routes ? (
+          <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
+        ) : null}
         {exercises ? (
           <WorkoutExercises
             workout={workout}
@@ -321,9 +325,7 @@ function LiveTraining(props: {
             onChange={change}
             onTicked={tick}
           />
-        ) : routes ? (
-          <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
-        ) : (
+        ) : routes ? null : (
           <View style={{ alignItems: 'center', paddingVertical: 24 }}>
             <BigDigits color={theme.colors.accent} accessibilityLabel={`Läuft seit ${clock}`}>
               {clock}

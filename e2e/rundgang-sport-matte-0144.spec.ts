@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, test, tid } from './helpers';
+import { expect, isPhone, test, tid } from './helpers';
 
 // Spec 0144, REQ-010 and REQ-011 on the Sport build: Matte without
 // a weight field, and the Satz-Countdown of a set „Zeit“. Trainings are named „Sport0144 …“ and
@@ -12,7 +12,7 @@ const PREFIX = 'Sport0144';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(`${SPORT}/`);
-  await tid(page, 'login-dev-enrico').click();
+  await tid(page, 'login-dev-nadja').click();
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -33,7 +33,7 @@ async function removeLeftovers(page: Page): Promise<void> {
 }
 
 async function start(page: Page, name: string): Promise<void> {
-  await tid(page, 'tab-starten').click();
+  await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await tid(page, 'training-start-sport-mat').click();
   await tid(page, 'training-start-name').fill(name);

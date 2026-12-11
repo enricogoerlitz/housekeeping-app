@@ -141,7 +141,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0139](0139-sport-strecke/spec.md)                          | Sport: Strecke und Laufen                                              | umgesetzt   |
 | [0140](0140-sport-soll-ist/spec.md)                         | Sport: Planen mit Soll und Ist, Fortschreibung und Einplanen           | umgesetzt   |
 | [0141](0141-sport-glocke/spec.md)                           | Sport: eigene Glocke                                                   | umgesetzt   |
-| [0144](0144-sport-bouldern-matte/spec.md)                   | Sport: Bouldern, Klettern und Matte                                    | freigegeben |
+| [0144](0144-sport-bouldern-matte/spec.md)                   | Sport: Bouldern, Klettern und Matte                                    | umgesetzt   |
 | [0145](0145-sport-ansicht-kacheln-liste/spec.md)            | Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings   | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

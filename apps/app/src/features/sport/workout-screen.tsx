@@ -244,7 +244,8 @@ export function WorkoutScreen() {
               onChange={change}
             />
           </Section>
-        ) : usesRoutes(workout, sportTypes) ? (
+        ) : null}
+        {usesRoutes(workout, sportTypes) ? (
           <Section title="Routen">
             <WorkoutRoutes workout={workout} mode="review" readOnly={readOnly} onChange={change} />
           </Section>

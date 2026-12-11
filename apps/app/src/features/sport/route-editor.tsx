@@ -172,18 +172,23 @@ export function RouteEditor(props: {
             testID="route-attempts-more"
           />
         </Row>
-        <ChoiceChips<ResultChoice>
-          label="Ergebnis"
-          value={result}
-          options={[
-            { value: OPEN, label: 'Offen' },
-            ...ROUTE_RESULTS.map((item) => ({ value: item.key, label: item.label })),
-          ]}
-          onChange={(choice) =>
-            setValues((before) => withRouteResult(before, choice === OPEN ? undefined : choice))
-          }
-          testID="route-result"
-        />
+        <Stack gap={8}>
+          <Text variant="small" color="muted">
+            Ergebnis
+          </Text>
+          <ChoiceChips<ResultChoice>
+            label="Ergebnis"
+            value={result}
+            options={[
+              { value: OPEN, label: 'Offen' },
+              ...ROUTE_RESULTS.map((item) => ({ value: item.key, label: item.label })),
+            ]}
+            onChange={(choice) =>
+              setValues((before) => withRouteResult(before, choice === OPEN ? undefined : choice))
+            }
+            testID="route-result"
+          />
+        </Stack>
         {isNew ? null : (
           <Button
             label="Route löschen"

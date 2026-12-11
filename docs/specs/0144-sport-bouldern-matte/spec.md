@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -273,9 +273,13 @@ Vorschau-Test prüfen):
 16. **Rundgänge in `e2e/`** (`rundgang-sport-routen-0144`, `rundgang-sport-matte-0144`) wie 0145,
     damit sie in der vollen Suite mitlaufen; hier mit eigener Konfiguration `tmp/0144/pw.config.ts`
     gegen den Sport-Server 8941 ohne Reset.
-17. **Ein Satz „Zeit“ im Trainingsmodus** ist auf der Seite eines Trainings weiter ein Tipp zum
-    Abhaken; der Countdown gibt es nur im Trainingsmodus. Der Test von 0132 (Felder „Wiederholungen“)
+17. **Satz-Countdown nur im Trainingsmodus:** Auf der Seite eines Trainings öffnet ein Tipp auf einen
+    Satz „Zeit“ weiter „Satz bearbeiten“ (wie vor 0144). Der Test von 0132 (Felder „Wiederholungen“)
     ist an Entscheidung 10 angepasst.
+18. **Bestwert schon bei „Fertig“:** Ein laufendes Training zählt als aktuelles Training für
+    `newRouteBests` (sonst zeigte „Fertig“ nie den Pokal), nie als früheres.
+19. **Routen neben Übungen:** Hat ein Training einer Routen-Sportart auch Übungen (etwa aus der
+    Mitschrift), stehen Routen und Übungen untereinander; keine verdrängt die andere.
 
 ## Daten
 
@@ -305,21 +309,45 @@ Vorschau-Test prüfen):
 
 ## Umsetzung
 
-- [ ] 1. core: `route-schema.ts` (Schema, Grenzen, Grade, Farben, Ergebnisse) und `routes.ts`
+- [x] 1. core: `route-schema.ts` (Schema, Grenzen, Grade, Farben, Ergebnisse) und `routes.ts`
       (Ändern, Namen, Vergleich, Zusammenfassung, Bestwerte, Fortschritt, Zeile), `WorkoutSchema.routes`
       (AC-001–AC-023)
-- [ ] 2. core: Mitschrift-Erkennung und Vorschlag mit Routen (AC-026–AC-029)
-- [ ] 3. Migration `workouts_routes` + pgTAP (AC-002, AC-004, AC-005, AC-037, AC-038)
-- [ ] 4. api: Mapping, Dokument für `save_workout`, Warteschlange, Fake-Transport, Cache-Version
+- [x] 2. core: Mitschrift-Erkennung und Vorschlag mit Routen (AC-026–AC-029)
+- [x] 3. Migration `workouts_routes` + pgTAP (AC-002, AC-004, AC-005, AC-037, AC-038)
+- [x] 4. api: Mapping, Dokument für `save_workout`, Warteschlange, Fake-Transport, Cache-Version
       (AC-001, AC-024, AC-025)
-- [ ] 5. App: Routen im Trainingsmodus, „Fertig“, Seite, Zeile, Bestwerte, Fortschritt, Vorschlag
+- [x] 5. App: Routen im Trainingsmodus, „Fertig“, Seite, Zeile, Bestwerte, Fortschritt, Vorschlag
       (AC-009–AC-017, AC-022)
-- [ ] 6. core + App: Satzfelder „Wiederholungen“/„Zeit“, Satz-Countdown (AC-030–AC-036)
-- [ ] 7. Glossar, Konzept-Verweis, README
-- [ ] 8. e2e `tmp/0144` + Selbsttest Desktop/Handy hell/dunkel, Simulator hell/dunkel
-- [ ] 9. `/security-check`, `spec-auditor`
-- [ ] Nachweis (unten)
+- [x] 6. core + App: Satzfelder „Wiederholungen“/„Zeit“, Satz-Countdown (AC-030–AC-036)
+- [x] 7. Glossar, Konzept-Verweis, README
+- [x] 8. e2e (`e2e/rundgang-sport-routen-0144`, `…-matte-0144`, Konfiguration `tmp/0144`) + Selbsttest Desktop/Handy hell/dunkel, Simulator hell/dunkel
+- [x] 9. `/security-check`, `spec-auditor`
+- [x] Nachweis (unten)
 
 ## Nachweis
 
-Folgt nach dem Bau.
+- **Rot zuerst:** core `routes.test.ts` (Modul fehlte), `capture.test.ts` (6 rot), `set-form.test.ts`
+  (2 rot), `interval-timer.test.ts` (6 rot, dann 1 rot für das Abhaken), api (5 + 1 Warteschlange
+  rot, `capture.backend` 1 rot für „nur Routen gewählt“), pgTAP `workouts_routes` (Spalte fehlte,
+  31/32 rot); nach dem Audit `routes.test.ts` 2 rot (Bestwert bei „Fertig“, Zeile im Fortschritt).
+  Ausgaben in `tmp/0144/red-*.txt`.
+- **Grün:** core `src/sport` 334/334, core gesamt, api gesamt, ui `hold-color` 5/5; pgTAP
+  `workouts_routes` 33/33, alle `workouts*` und `schema_lint` grün. Zwei fremde Rote im gemeinsamen
+  lokalen Stand (`manage_household` 55, `sync_pull` 4) kommen von der Tabelle `saved_prompt_pins`
+  eines anderen Zweigs, nicht von 0144.
+- **e2e** gegen den Sport-Server 8941 ohne Reset (`tmp/0144/pw.config.ts`): Telefon und Rechner je
+  3/3 grün (Routen live, offline, „Fertig“, Seite, Zeile, Fortschritt, Mitschrift, Löschen mit
+  Rückgängig; Matte ohne Gewicht, Satz-Countdown). Die Rundgänge entstanden nach der Oberfläche; rot
+  gezeigt ist die Logik darunter (Unit, pgTAP).
+- **Selbsttest:** Playwright Telefon und Rechner, hell und dunkel (Trainingsmodus, Blatt „Route
+  bearbeiten“, „Fertig“, Seite, Trainings, Fortschritt); iPhone-18-Pro-Max-Simulator hell und dunkel
+  (Trainingsmodus, „Top“, Grad-Chip, Blatt). Testdaten „Sport0144 …“ danach gelöscht (0 Zeilen).
+- **`/security-check`:** keine Befunde; ein Hinweis: `save_workout`/`guard_workout` bauen auf der
+  Fassung von 0140 auf (Migration `20261211063758`), 0140 muss vor bzw. mit 0144 in `feat/sport`
+  sein, Vorschau-DB per Reset.
+- **`spec-auditor`:** behoben – Routen verschwanden neben Übungen (Entscheidung 19), Pokal bei
+  „Fertig“ erschien nie (Entscheidung 18), „Versuch“/„Top“ auch an Projekt/Nicht geschafft (jetzt nur
+  offene Routen), Zeile im Fortschritt „4 Tops · 6B+“, Abgemeldete beim direkten Update (pgTAP).
+  Offen (nur Test, Verhalten gebaut): UI-Teil von AC-012 (100 Routen) und AC-015 („Schwerster –“),
+  Tipp im Vorlauf (AC-035).
+- `pnpm format` und `pnpm check` grün.

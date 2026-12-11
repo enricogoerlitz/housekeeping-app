@@ -373,6 +373,12 @@ describe('Bestwerte der Routen (REQ-006)', () => {
     expect(newRouteBests([...before, same], same)).toEqual([]);
   });
 
+  it('REQ-004: a running training shows its Bestwert at „Fertig“ already', () => {
+    const before = [earlier([top('6A'), top('6B')])];
+    const running = training({ status: 'running', routes: [top('6B+')] });
+    expect(newRouteBests([...before, running], running).map((best) => best.value)).toEqual(['6B+']);
+  });
+
   it('AC-019: the first training with tops sets no Bestwert', () => {
     const today = training({ routes: [top('6B+'), flash('6A')] });
     expect(newRouteBests([today], today)).toEqual([]);
@@ -400,7 +406,9 @@ describe('Bestwerte der Routen (REQ-006)', () => {
       durationS: null,
       startedAt: `${TODAY}T07:00:00.000Z`,
     };
-    expect(newRouteBests([before, running], running)).toEqual([]);
+    // A running training is never one of the earlier ones.
+    const other = { ...running, id: id(), date: '2026-12-02', routes: [top('8A')] };
+    expect(newRouteBests([other, before, today], today).map((best) => best.value)).toEqual(['6B']);
   });
 
   it('AC-021: only Bestwerte of the last 28 days, newest first, in „Neue Bestwerte“', () => {
@@ -445,7 +453,7 @@ describe('Routen im Fortschritt (REQ-007)', () => {
     ]);
     const sessions = routeSessions([e1, e2, n1, outside], [ENRICO, NADJA], '2026-09-21');
     expect(sessions.map((session) => session.workout.id)).toEqual([e2.id, n1.id, e1.id]);
-    expect(sessions[0]!.text).toBe('4 Tops · 2 Flash · schwerster 6B+');
+    expect(sessions[0]!.text).toBe('4 Tops · 6B+');
   });
 
   it('AC-023: no routes in the range, no rows', () => {

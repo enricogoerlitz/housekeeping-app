@@ -4,7 +4,7 @@
 -- changed Routen (AC-037), and only members of the household read or write them (AC-005).
 begin;
 \ir _helpers.psql
-select plan(32);
+select plan(33);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -120,9 +120,11 @@ select throws_ok(format('select public.save_workout(%L, %L::jsonb, false)', test
     tests.boulder_doc('foreign')), '42501', 'not_member', 'AC-005: a stranger cannot save into the household');
 select is(tests.affected(format('update public.workouts set routes = %L::jsonb where id = %L', '[]', tests.fx('boulder'))), 0,
   'AC-005: … nor change the Routen directly');
-select tests.clear_authentication();
+select tests.authenticate_as_anon();
 select throws_ok(format('select public.save_workout(%L, %L::jsonb, false)', tests.fx('home'),
     tests.boulder_doc('foreign')), '42501', null, 'AC-005: signed out nothing is saved');
+select throws_ok(format('update public.workouts set routes = %L::jsonb where id = %L', '[]', tests.fx('boulder')),
+  '42501', null, 'AC-005: … nor are the Routen changed directly');
 
 select * from finish();
 rollback;
