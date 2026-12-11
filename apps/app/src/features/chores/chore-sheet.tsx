@@ -52,6 +52,11 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
@@ -73,6 +78,12 @@ interface ChoreDetailProps {
   onClose: () => void;
   /** „Alle Einträge ›“: the history filtered by this chore (spec 0026, AC-025). */
   onShowEntries: () => void;
+  /**
+   * Spec 0128, REQ-003: a change the AI Agent proposes – the window opens at once with the form
+   * (decision 6), filled from `row` (the stored chore with the proposed values); "Speichern" saves
+   * as always and closes the window, ✕ and "Abbrechen" save nothing.
+   */
+  proposal?: ChangeProposal & { row: Chore };
 }
 
 /** The entries of one chore, newest day first, the later booking first on the same day. */
@@ -122,7 +133,8 @@ function useChoreDetail(props: ChoreDetailProps): {
   /** 1 while the form shows (spec 0090, REQ-008). */
   step: number;
 } {
-  const { chore } = props;
+  const { chore, proposal } = props;
+  const shown = proposal?.row ?? chore;
   const router = useRouter();
   const members = useMembers();
   const away = useChoreAway();
@@ -131,13 +143,13 @@ function useChoreDetail(props: ChoreDetailProps): {
   const today = useToday();
   const events = useChoreEvents();
   const online = useOnlineOnly();
-  const [editing, setEditing] = useState(false);
-  const [draft, update, reset] = useChoreDraft(() => choreDraftFrom(chore, today, me.id));
+  const [editing, setEditing] = useState(proposal !== undefined);
+  const [draft, update, reset] = useChoreDraft(() => choreDraftFrom(shown, today, me.id));
   const [errors, setErrors] = useState<ChoreDraftErrors>({});
   const time = useChoreTime(
-    chore.dueTime,
-    chore.remindAtDueTime !== false,
-    chore.noticeDaysBefore ?? 0,
+    shown.dueTime,
+    shown.remindAtDueTime !== false,
+    shown.noticeDaysBefore ?? 0,
   );
   const recent = useMemo(() => recentEntries(events, chore), [events, chore]);
   const asNeeded = chore.recurrence.type === 'asNeeded';
@@ -181,26 +193,34 @@ function useChoreDetail(props: ChoreDetailProps): {
       setErrors({ title: errorMessage(error, FAILED_MESSAGE) });
       return;
     }
-    setEditing(false);
     toast.show({ message: 'Gespeichert' });
+    if (proposal) {
+      proposal.onSaved();
+      props.onClose();
+      return;
+    }
+    setEditing(false);
   };
 
   if (editing) {
     return {
       step: 1,
-      title: 'Aufgabe bearbeiten',
+      title: proposal ? PROPOSAL_TITLE : 'Aufgabe bearbeiten',
       body: (
-        <ChoreFormFields
-          draft={draft}
-          update={update}
-          errors={errors}
-          onClearError={(field) => setErrors((current) => ({ ...current, [field]: undefined }))}
-          onSubmit={save}
-          today={today}
-          members={members}
-          time={time}
-          offlineHint={online.hint}
-        />
+        <Stack gap={16}>
+          {proposal ? <ChangeProposalNotice proposal={proposal} testID="chore-proposal" /> : null}
+          <ChoreFormFields
+            draft={draft}
+            update={update}
+            errors={errors}
+            onClearError={(field) => setErrors((current) => ({ ...current, [field]: undefined }))}
+            onSubmit={save}
+            today={today}
+            members={members}
+            time={time}
+            offlineHint={online.hint}
+          />
+        </Stack>
       ),
       footer: online.hint ? (
         <Text variant="small" color="warn">
@@ -218,7 +238,8 @@ function useChoreDetail(props: ChoreDetailProps): {
         },
         cancel: {
           label: 'Abbrechen',
-          onPress: () => setEditing(false),
+          // The proposal has no detail view behind it: "Abbrechen" closes the window.
+          onPress: proposal ? props.onClose : () => setEditing(false),
           testID: 'chore-edit-cancel',
         },
       },

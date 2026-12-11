@@ -40,6 +40,7 @@ import {
 } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
+import type { ChangeProposal } from '@/features/shell/change-proposal';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
@@ -55,7 +56,9 @@ import {
   dismissPhotoSuggestions,
   forgetUnsavedRecipe,
   peekAiDraftPhoto,
+  peekRecipeChange,
   takeAiDraft,
+  takeRecipeChange,
 } from '../ai-draft';
 import { useOpenRecipe } from '../navigation';
 import { takeHandedOverRows } from './ingredient-handover';
@@ -150,6 +153,11 @@ export interface PageEditor {
     section: OpenDraft,
     options?: { open?: readonly IngredientRow[]; saved?: number },
   ) => string | undefined;
+  /**
+   * Spec 0128, REQ-003: the AI Agent's change this edit mode opened with ("Der Agent ändert");
+   * gone after "Speichern" (which tells the card) or "Abbrechen" (nothing saved).
+   */
+  proposal: ChangeProposal | undefined;
   /** A kept draft of this recipe from before (spec 0056, REQ-006), offered while reading. */
   backup: { notice: string; resume: () => void; discard: () => void } | undefined;
 }
@@ -187,6 +195,10 @@ export function usePageEditor(
   const contents = useCollectionContents(recipeId);
   const [state, dispatch] = useReducer(pageEditorReducer, {});
   const [intent, setIntent] = useState<EditIntent>();
+  // Spec 0128: from the first render, like the handed-over photo; the effect below takes it.
+  const [proposal, setProposal] = useState<ChangeProposal | undefined>(
+    () => peekRecipeChange(recipeId)?.proposal,
+  );
   // The photo handed over with a draft ("Neu → Mit KI ausfüllen", spec 0049 AC-014: the photo of
   // the page found on the web) shows as the pending photo from the first render.
   const [handedPhoto] = useState(() => peekAiDraftPhoto(recipeId));
@@ -229,6 +241,7 @@ export function usePageEditor(
     dismissPhotoSuggestions(recipeId);
     removePageDraftBackup(recipeId);
     setKept(undefined);
+    setProposal(undefined);
     dispatch({ type: 'close' });
   }, [recipeId]);
   const onDiscard = options.onDiscard;
@@ -356,11 +369,15 @@ export function usePageEditor(
     }
     const { open } = result;
     const pendingPhoto = photo.current;
+    const proposed = proposal;
     dispatch({ type: 'saving' });
     result.confirmed.then(
       ({ changedMeanwhile }) => {
         if (pendingPhoto) void setRecipePhoto(recipeId, pendingPhoto).catch(() => {});
+        // Spec 0128, AC-008: the agent's line says "Übernommen", also when the page has gone.
+        proposed?.onSaved();
         if (!mounted.current) return;
+        setProposal(undefined);
         if (open.length > 0) {
           // An article deleted meanwhile: the rest is saved, these rows stay open.
           const now = latest.current;
@@ -449,6 +466,15 @@ export function usePageEditor(
   // render thrown away during the navigation cannot use them up (spec 0018, E-01).
   const openHandedOverRows = useEffectEvent(() => {
     // "Neu → Mit KI ausfüllen" (spec 0040): the edit mode opens with the AI's draft.
+    // Spec 0128, REQ-003: "Ändern" of the AI Agent's change: the sections it touches, unsaved.
+    const change = takeRecipeChange(recipeId);
+    if (change) {
+      dispatch({
+        type: 'open',
+        draft: change.sections.reduce(withSection, pageDraft(recipe, contents)),
+      });
+      return;
+    }
     const handed = takeAiDraft(recipeId);
     if (handed) {
       if (handed.photo) photo.current = handed.photo;
@@ -592,6 +618,7 @@ export function usePageEditor(
       problems.find((problem) => problem.field === field && problem.key === key)?.message,
     stored: () => pageDraft(recipe, contents),
     saveNow,
+    proposal: state.draft ? proposal : undefined,
     backup:
       kept && !state.draft
         ? {

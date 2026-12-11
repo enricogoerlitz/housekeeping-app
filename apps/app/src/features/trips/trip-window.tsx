@@ -43,6 +43,11 @@ import { View } from 'react-native';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { FAILED, messageOf } from '@/features/packing/packing-labels';
 import { TripAddBagSheet } from '@/features/packing/trip-add-bag-sheet';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { confirmFirst, ConfirmDialog } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -114,7 +119,17 @@ function changesOf(base: TripFieldValues, draft: TripFieldValues): TripChanges {
  * something changed (the window stays open); then progress and the packing list, the bags as columns on wide screens. Offline the
  * fields are greyed out and packing goes on (ADR-0013).
  */
-function TripWindow(props: { tripId: Id; onClose: () => void }) {
+export function TripWindow(props: {
+  tripId: Id;
+  onClose: () => void;
+  /**
+   * Spec 0128, REQ-003: a change the AI Agent proposes – the fields start from `row` (the stored
+   * trip with the proposed values), "Speichern" saves only what differs from the stored trip and
+   * closes the window; closing without it writes nothing.
+   */
+  proposal?: ChangeProposal & { row: Trip };
+}) {
+  const { proposal } = props;
   const trips = useTrips();
   const members = useMembers();
   const today = useToday();
@@ -122,8 +137,12 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
   const { isWide } = useBreakpoint();
   const { listBags, items } = usePackingList(props.tripId);
   const trip = trips.find((candidate) => candidate.id === props.tripId);
-  const [base, setBase] = useState<TripFieldValues>();
-  const [draft, setDraft] = useState<TripFieldValues>();
+  const [base, setBase] = useState<TripFieldValues | undefined>(() =>
+    proposal && trip ? fieldsOf(trip) : undefined,
+  );
+  const [draft, setDraft] = useState<TripFieldValues | undefined>(() =>
+    proposal && trip ? fieldsOf(proposal.row) : undefined,
+  );
   const [dialog, setDialog] = useState<TripAction | 'discard'>();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -205,6 +224,12 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
       kind: values.kind,
     });
     toast.show({ message: [saved, moved].filter(Boolean).join(' · ') });
+    if (proposal) {
+      proposal.onSaved();
+      setLeaving(true);
+      props.onClose();
+      return;
+    }
     setBase(undefined);
     setDraft(undefined);
   };
@@ -263,7 +288,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
     <Sheet
       visible
       size="l"
-      title={head.title}
+      title={proposal ? PROPOSAL_TITLE : head.title}
       onClose={close}
       testID="trip-window"
       header={
@@ -319,6 +344,7 @@ function TripWindow(props: { tripId: Id; onClose: () => void }) {
       }
     >
       <Stack gap={24}>
+        {proposal ? <ChangeProposalNotice proposal={proposal} testID="trip-proposal" /> : null}
         <Stack gap={6}>
           <TripFields
             value={values}

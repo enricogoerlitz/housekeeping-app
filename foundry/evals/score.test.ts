@@ -34,10 +34,10 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K17, unique ids, no collection case, and K15 checks free ideas', () => {
-    // K16 and K17: spec 0124.
+  it('AC-001: has K1–K19, unique ids, no collection case, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124; K18 and K19: spec 0128.
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 17 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 19 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -366,5 +366,76 @@ describe('recipe draft checks (spec 0124)', () => {
       context,
     );
     expect(result.checks.ohne_koriander).toBe(false);
+  });
+});
+
+describe('change cases (spec 0128)', () => {
+  const card = (entity: string, actions: Record<string, unknown>[]) =>
+    record({
+      blocks: [
+        { type: 'text', text: 'Hier zum Prüfen.' },
+        {
+          type: 'extra',
+          extra: {
+            kind: 'proposal',
+            proposal: {
+              id: 'call_c',
+              actions: actions.map((action) => ({ kind: 'change_entry', entity, ...action })),
+            },
+          },
+        },
+      ],
+      calls: [
+        { name: 'calendar', args: {}, output: {} },
+        { name: 'propose_changes', args: {}, output: { shown: true } },
+      ],
+    });
+  const field = (name: string, value: string) => ({ field: name, value });
+
+  it('AC-027: K18 passes when the dentist moves to a Thursday at 15:00, without a new entry', () => {
+    const k18 = caseOf('K18');
+    const moved = card('calendar', [
+      {
+        id: ids.zahnarztTermin,
+        name: 'Zahnarzt',
+        fields: [field('date', '2026-12-17'), field('starts_at', '15:00')],
+      },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [moved] }, context).pass).toBe(true);
+    const friday = card('calendar', [
+      {
+        id: ids.zahnarztTermin,
+        name: 'Zahnarzt',
+        fields: [field('date', '2026-12-18'), field('starts_at', '15:00')],
+      },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [friday] }, context).pass).toBe(false);
+    const other = card('calendar', [
+      { id: ids.zahnarzt, name: 'Zahnarzt', fields: [field('date', '2026-12-17')] },
+    ]);
+    expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [other] }, context).pass).toBe(false);
+  });
+
+  it('AC-028: K19 changes exactly the two Leipzig addresses in one card', () => {
+    const k19 = caseOf('K19');
+    const both = card('restaurant', [
+      {
+        id: ids.kaiserbad,
+        name: 'Kaiserbad',
+        fields: [field('address', 'Karl-Heine-Str. 93, 04229 Leipzig')],
+      },
+      {
+        id: ids.grundmann,
+        name: 'Café Grundmann',
+        fields: [field('address', 'August-Bebel-Str. 2, 04275 Leipzig')],
+      },
+    ]);
+    expect(scoreRun(k19, { caseId: 'K19', run: 1, turns: [both] }, context).pass).toBe(true);
+    const berlin = card('restaurant', [
+      { id: ids.kaiserbad, name: 'Kaiserbad', fields: [field('address', 'Leipzig')] },
+      { id: ids.grundmann, name: 'Café Grundmann', fields: [field('address', 'Leipzig')] },
+      { id: ids.burgermeister, name: 'Burgermeister', fields: [field('address', 'Leipzig')] },
+    ]);
+    expect(scoreRun(k19, { caseId: 'K19', run: 1, turns: [berlin] }, context).pass).toBe(false);
   });
 });

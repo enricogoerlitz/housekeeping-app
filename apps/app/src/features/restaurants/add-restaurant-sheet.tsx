@@ -1,7 +1,13 @@
 import { createRestaurant, updateRestaurant } from '@housekeeping/api';
 import type { Id, Restaurant } from '@housekeeping/core';
 import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
+import type { ReactNode } from 'react';
 
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -97,6 +103,11 @@ export function EditRestaurantSheet(props: {
   focus?: RestaurantFormFocus;
   onClose: () => void;
   onOpenExisting: (restaurantId: Id) => void;
+  /**
+   * Spec 0128, REQ-003: a change of the AI Agent; `restaurant` is the stored one with its values
+   * put in, saved as an edit.
+   */
+  proposal?: ChangeProposal;
 }) {
   const online = useOnlineOnly();
   const form = useRestaurantForm(undefined, undefined, props.restaurant);
@@ -125,11 +136,17 @@ export function EditRestaurantSheet(props: {
     props.onClose();
     saveRestaurantPhoto(restaurant.id, form.photo);
     toast.show({ message: 'Restaurant gespeichert' });
+    props.proposal?.onSaved();
   };
 
   return (
     <RestaurantFormSheet
-      title="Restaurant bearbeiten"
+      title={props.proposal ? PROPOSAL_TITLE : 'Restaurant bearbeiten'}
+      notice={
+        props.proposal ? (
+          <ChangeProposalNotice proposal={props.proposal} testID="restaurant-proposal" />
+        ) : undefined
+      }
       form={form}
       focus={props.focus}
       onSave={() => void save()}
@@ -150,6 +167,7 @@ function RestaurantFormSheet(props: {
   onClose: () => void;
   onOpenExisting: (restaurantId: Id) => void;
   testID?: string;
+  notice?: ReactNode;
 }) {
   const online = useOnlineOnly();
   const { form } = props;
@@ -186,6 +204,7 @@ function RestaurantFormSheet(props: {
       }}
     >
       <Stack gap={16}>
+        {props.notice}
         {online.hint ? (
           <Text variant="small" color="warn">
             {online.hint}

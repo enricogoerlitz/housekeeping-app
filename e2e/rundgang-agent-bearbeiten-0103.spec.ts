@@ -90,6 +90,8 @@ test('AC-001 – AC-004, AC-006: eine Reise mit falschem Datum und ohne Personen
   await expect.poll(stored).toEqual([]);
 });
 
+// Spec 0128, AC-022: the rest to fix opens the recipe's page in its edit mode instead of "Angaben
+// korrigieren"; a card of one change opens it with "Prüfen und ändern", so a second line is added.
 test('AC-008, AC-013: eine Rezeptänderung mit unbekannter Zutat übernimmt den Rest, die Zutat bleibt zum Korrigieren', async ({
   page,
 }) => {
@@ -107,7 +109,8 @@ test('AC-008, AC-013: eine Rezeptänderung mit unbekannter Zutat übernimmt den 
     ingredients: { id: string; amount?: { text?: string } }[];
   }[];
   const recipe = recipes.find((row) => row.variants.length === 0 && row.ingredients.length > 1);
-  if (!recipe) throw new Error('seed recipe missing');
+  const other = recipes.find((row) => row !== recipe && row.servings < 90);
+  if (!recipe || !other) throw new Error('seed recipe missing');
   const servings = recipe.servings === 9 ? 8 : 9;
   await answer(page, [
     proposal([
@@ -121,8 +124,16 @@ test('AC-008, AC-013: eine Rezeptänderung mit unbekannter Zutat übernimmt den 
           { field: 'ingredient_amount', value: 'Kadayif = 30 g' },
         ],
       },
+      {
+        kind: 'change_entry',
+        entity: 'recipe',
+        id: other.id,
+        name: other.title,
+        fields: [{ field: 'servings', value: String(other.servings + 1) }],
+      },
     ]),
   ]);
+  await tid(page, `${ROW}-entry-1`).click();
   const row = tid(page, `${ROW}-entry-0`);
   await expect(row).toContainText(`Portionen: ${servings}`);
   await expect(row).toContainText('1 Angabe passt nicht: „Kadayif“ ist keine Zutat dieses Rezepts');
@@ -137,16 +148,8 @@ test('AC-008, AC-013: eine Rezeptänderung mit unbekannter Zutat übernimmt den 
     )[0];
   await expect.poll(async () => (await now())?.servings).toBe(servings);
   await expect(row).toContainText('Übernommen · 1 offen');
+  await expect(tid(page, `${ROW}-entry-0-edit`)).toBeVisible();
 
-  await tid(page, `${ROW}-entry-0-edit`).click();
-  await expect(tid(page, 'agent-change-edit-sheet')).toContainText('keine Zutat dieses Rezepts');
-  await tid(page, 'agent-change-edit-0-choice-0').click();
-  await tid(page, 'agent-change-edit-0-value').fill('123 g');
-  await tid(page, 'agent-change-edit-done').click();
-  await tid(page, `${ROW}-apply`).click();
-  await expect
-    .poll(async () => (await now())?.ingredients.some((row) => row.amount?.text === '123 g'))
-    .toBe(true);
   await tid(page, `${ROW}-undo`).click();
   await expect.poll(async () => (await now())?.servings).toBe(recipe.servings);
 });

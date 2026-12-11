@@ -133,6 +133,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0124](0124-ki-rezept-entwurf/spec.md)                      | AI Agent: Rezeptentwurf sieht, was der Chat weiß                       | umgesetzt   |
 | [0125](0125-geplant-als-fenster/spec.md)                    | Geplant: der Kalendereintrag als Fenster über der Seite                | umgesetzt   |
 | [0126](0126-serie-bearbeiten-wie-eintrag/spec.md)           | „Serie bearbeiten“ sieht aus wie das Fenster eines Eintrags            | umgesetzt   |
+| [0128](0128-ki-aendern/spec.md)                             | AI Agent: „Ändern“ vorhandener Einträge im echten Dialog               | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

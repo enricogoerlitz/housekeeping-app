@@ -22,6 +22,7 @@ import {
   recurringRule,
   searchArticleCatalog,
   type Id,
+  type RecurringItem,
   type RepeatDraft,
 } from '@housekeeping/core';
 import {
@@ -39,6 +40,11 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
@@ -58,6 +64,11 @@ export interface RecurringFormProps {
    * keeps the form while it shows the article's other fields (I-05, review 0004).
    */
   session?: number;
+  /**
+   * Spec 0128, REQ-003: a change the AI Agent proposes – the fields start from `row` (the stored
+   * Dauerposten with the proposed values), "Speichern" saves as always.
+   */
+  proposal?: ChangeProposal & { row: RecurringItem };
 }
 
 export interface RecurringForm {
@@ -143,13 +154,16 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   const today = useToday();
   const online = useOnlineOnly();
   const existing = recurringItems.find((item) => item.id === props.recurringId);
+  const { proposal } = props;
+  // The fields start from the proposal when there is one; saving still changes `existing`.
+  const shown = proposal && existing ? proposal.row : existing;
 
   const stored = () => ({
     articleId: existing?.articleId ?? props.articleId,
-    amountText: existing ? recurringAmountLabel(existing).replace(/^(\d+)×$/, '$1') : '1',
-    note: existing?.note ?? '',
-    repeat: recurringRepeat(existing?.rule, today),
-    paused: existing?.paused ?? false,
+    amountText: shown ? recurringAmountLabel(shown).replace(/^(\d+)×$/, '$1') : '1',
+    note: shown?.note ?? '',
+    repeat: recurringRepeat(shown?.rule, today),
+    paused: shown?.paused ?? false,
   });
   const [articleId, setArticleId] = useState<Id | undefined>(() => stored().articleId);
   const [amountText, setAmountText] = useState(() => stored().amountText);
@@ -200,6 +214,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
     try {
       if (existing) {
         updateRecurringItem(existing.id, { amount, note, rule, paused }, today);
+        proposal?.onSaved();
       } else {
         createRecurringItem({ articleId, amount, note, rule, paused }, today);
         toast.show({ message: `Dauerposten „${article?.name ?? ''}“ angelegt` });
@@ -230,6 +245,9 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
 
   const body = (
     <Stack gap={16}>
+      {proposal && existing ? (
+        <ChangeProposalNotice proposal={proposal} testID="recurring-proposal" />
+      ) : null}
       {online.hint ? (
         <Text variant="small" color="warn" testID="recurring-offline-hint">
           {online.hint}
@@ -336,7 +354,12 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   );
 
   return {
-    title: existing ? 'Dauerposten bearbeiten' : 'Dauerposten anlegen',
+    title:
+      proposal && existing
+        ? PROPOSAL_TITLE
+        : existing
+          ? 'Dauerposten bearbeiten'
+          : 'Dauerposten anlegen',
     body,
     save: {
       // N-10 (review 0004): a new one is created, an existing one changed.
@@ -347,15 +370,17 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
       onPress: save,
       testID: 'recurring-save',
     },
-    remove: existing
-      ? {
-          label: 'Löschen',
-          icon: 'trash',
-          disabled: online.disabled,
-          hint: online.hint,
-          onPress: remove,
-          testID: 'recurring-delete',
-        }
-      : undefined,
+    // A proposal is checked and saved, not deleted.
+    remove:
+      existing && !proposal
+        ? {
+            label: 'Löschen',
+            icon: 'trash',
+            disabled: online.disabled,
+            hint: online.hint,
+            onPress: remove,
+            testID: 'recurring-delete',
+          }
+        : undefined,
   };
 }

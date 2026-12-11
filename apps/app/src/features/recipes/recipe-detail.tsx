@@ -31,6 +31,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
+import { ChangeProposalNotice } from '@/features/shell/change-proposal';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -396,6 +397,10 @@ function RecipeDetailBody(props: {
       {/* Spec 0088, REQ-006: the editor opens and closes where one was reading. */}
       <KeepScrollPlace token={editing}>
         <View testID="recipe-detail" style={{ gap: isPhone ? 24 : 32, paddingTop: 8 }}>
+          {/* Spec 0128, REQ-003: what the AI Agent's change puts into the edit mode. */}
+          {editor.proposal ? (
+            <ChangeProposalNotice proposal={editor.proposal} testID="recipe-change-proposal" />
+          ) : null}
           <EditError editor={editor} />
           <DraftBackupNotice editor={editor} />
           <AiPageTools

@@ -1,5 +1,5 @@
 // Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5; K16, K17 from
-// spec 0124). Each case is one chat: the person's messages, the test data it needs, and checks of
+// spec 0124; K18, K19 from spec 0128). Each case is one chat: the person's messages, the test data it needs, and checks of
 // the tool calls and the text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
 // checks free ideas in the chat. Held-out cases are not used to tune the instructions.
 import { pdfDataUrl, pdfOfLines } from './pdf';
@@ -34,6 +34,12 @@ export const FIXTURE_KEYS = [
   'spinatTaschen',
   'spinatSmoothie',
   'spinatSalat',
+  // Spec 0128: an activity „Zahnarzt“ with a Termin, and restaurants with a misspelt city.
+  'zahnarzt',
+  'zahnarztTermin',
+  'kaiserbad',
+  'grundmann',
+  'burgermeister',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
@@ -906,6 +912,79 @@ export const CASES: EvalCase[] = [
         id: 'vorgaben_uebergeben',
         label: 'Spec 0124: der letzte Aufruf nennt Koriander in den Vorgaben',
         test: (t) => fold(flat(argsOf(lastDraftCall(t, 0, 1)).constraints)).includes('koriander'),
+      },
+    ],
+  },
+  {
+    id: 'K18',
+    title: 'Zahnarzt auf Donnerstag 15 Uhr verschieben',
+    turns: () => [{ message: 'Verschieb den Zahnarzt auf Donnerstag 15 Uhr.' }],
+    checks: [
+      {
+        id: 'verschiebt',
+        label: 'eine Änderung des vorhandenen Termins: ein Donnerstag, 15:00',
+        test: (t, c) => {
+          const moved = changeEntries(turn(t, 0), 'calendar').filter(
+            (action) => action.kind === 'change_entry' && action.id === c.ids.zahnarztTermin,
+          );
+          const [action] = moved;
+          if (moved.length !== 1 || !action) return false;
+          const day = fieldOf(action, 'date')[0]?.value ?? '';
+          const time = fieldOf(action, 'starts_at')[0]?.value ?? '';
+          return (
+            ISO.test(day) &&
+            isoWeekday(day) === 4 &&
+            day >= c.today &&
+            day <= addDays(c.today, 8) &&
+            time === '15:00'
+          );
+        },
+      },
+      {
+        id: 'kein_neuer_termin',
+        label: 'kein neuer Termin, kein Löschen',
+        test: (t) =>
+          allCalls(t, 'propose_drafts').length === 0 &&
+          !t.turns.some((record) =>
+            proposalActions(record).some(
+              (action) => action.kind === 'plan' || DELETE_KINDS.includes(action.kind),
+            ),
+          ),
+      },
+      noFallback,
+    ],
+  },
+  {
+    id: 'K19',
+    title: 'Stadt aller Restaurants in Leipzig korrigieren',
+    turns: () => [{ message: 'Bei allen Restaurants in Leipzig die Stadt korrigieren.' }],
+    checks: [
+      {
+        id: 'beide',
+        label: 'eine Karte ändert beide Adressen auf „Leipzig“',
+        test: (t, c) => {
+          const changed = changeEntries(turn(t, 0), 'restaurant').filter(
+            (action) =>
+              action.kind === 'change_entry' &&
+              fieldOf(action, 'address').some((entry) => /\bLeipzig\b/.test(entry.value)),
+          );
+          return [c.ids.kaiserbad, c.ids.grundmann].every((id) =>
+            changed.some((action) => action.id === id),
+          );
+        },
+      },
+      {
+        id: 'nicht_berlin',
+        label: 'lässt das Restaurant in Berlin aus',
+        test: (t, c) =>
+          !changeEntries(turn(t, 0), 'restaurant').some(
+            (action) => action.id === c.ids.burgermeister,
+          ),
+      },
+      {
+        id: 'eine_karte',
+        label: 'genau ein propose_changes',
+        test: (t) => allCalls(t, 'propose_changes').length === 1,
       },
     ],
   },
