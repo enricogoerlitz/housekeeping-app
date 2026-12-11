@@ -755,8 +755,11 @@ describe('trainings in the offline queue (spec 0111)', () => {
     sportKey: 'strength',
     name: 'Oberkörper',
     date: '2026-12-09',
+    status: 'done',
+    startedAt: null,
     durationS: 3480,
     note: null,
+    capture: null,
     exercises: [],
     editedAt: '2026-12-09T18:30:00.000Z',
     ...change,
@@ -781,8 +784,11 @@ describe('trainings in the offline queue (spec 0111)', () => {
     sport_key: 'strength',
     name: 'Oberkörper',
     date: '2026-12-09',
+    status: 'done',
+    started_at: null,
     duration_s: 3480,
     note: null,
+    capture: null,
     exercises: [],
     edited_at: '2026-12-09T18:00:00.000Z',
     created_at: '2026-12-09T18:00:01.000Z',
@@ -898,6 +904,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
       note: null,
       exercises: [],
       edited_at: '2026-12-09T18:30:00.000Z',
+      status: 'done',
+      started_at: null,
+      capture: null,
     });
     // AC-026: a refused save stays visible.
     expect(applyQueue({}, [rejected(save(W2))], H1).workouts?.[W2]).toBeDefined();

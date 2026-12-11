@@ -15,7 +15,7 @@ import { ProfileButton } from '@/features/shell/profile-button';
 
 import { useMemberNames } from './sport-labels';
 import { WorkoutRow } from './workout-row';
-import { useWorkoutSheet } from './workout-sheet';
+import { useTrainingStart } from './training-start';
 
 /**
  * „Trainings“ (spec 0111, REQ-004): every training of the household, newest first, under month
@@ -25,7 +25,7 @@ export function SportTrainingsScreen() {
   const { isPhone } = useBreakpoint();
   const workouts = useWorkouts();
   const names = useMemberNames();
-  const sheet = useWorkoutSheet();
+  const start = useTrainingStart();
   const groups = workoutMonthGroups(workouts);
   return (
     <Screen
@@ -38,9 +38,9 @@ export function SportTrainingsScreen() {
               <ProfileButton href="/sport/einstellungen" />
             ) : (
               <Button
-                label="Training eintragen"
-                icon="plus"
-                onPress={() => sheet.open({})}
+                label="Training starten"
+                icon="play"
+                onPress={() => start.open()}
                 testID="sport-trainings-add"
               />
             )
@@ -53,14 +53,14 @@ export function SportTrainingsScreen() {
         <EmptyState
           icon="dumbbell"
           title="Noch keine Trainings"
-          text="Trag ein, was ihr gemacht habt – das geht auch ohne Netz."
+          text="Starte ein Training oder trag eins nachträglich ein – das geht auch ohne Netz."
           testID="sport-trainings-empty"
         >
           <Button
-            label="Training eintragen"
-            icon="plus"
+            label="Training starten"
+            icon="play"
             variant="secondary"
-            onPress={() => sheet.open({})}
+            onPress={() => start.open()}
             testID="sport-trainings-empty-add"
           />
         </EmptyState>

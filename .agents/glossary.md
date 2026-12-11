@@ -1727,41 +1727,110 @@ Person, wählbar über Personen-Chips. Am Desktop in der Seitenleiste unter „A
 ### Trainingseinheit
 
 Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper“), Datum, Dauer,
-[Notiz](#notiz), später Übungen und Sätze. Kurz „Training“. Ein Training ist **ein Dokument**: Übungen
-und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt geänderte Stand, Löschen
-gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+[Notiz](#notiz), [Mitschrift](#mitschrift), Übungen und Sätze. Kurz „Training“. Ein Training ist
+**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt
+geänderte Stand, Löschen gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+Es ist entweder [laufend](#laufendes-training) oder „fertig“ (mit Dauer, Spec 0132). Seine Seite
+`/sport/trainings/<id>` zeigt alles und „Zuletzt geändert von …“, wenn jemand anderes zuletzt
+geändert hat.
 
-- **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`)
+- **Im Code:** `Workout`, `workouts`, Schema `WorkoutSchema` (`packages/core`); Zustand `status`
+  (`running` · `done`), `startedAt`, `capture`, `updatedBy` (vom Server gesetzt)
 - **Nicht verwenden:** Session, Workout (in der Oberfläche), Einheit (allein), Log
 - **Abgrenzung:** Die Seite mit allen Trainings heißt „Trainings“, nicht „Verlauf“ (der gehört zum
   Haushaltsplan). Verlässt jemand den Haushalt, bleiben seine Trainings mit „Ehemaliges Mitglied“.
 
 ### Übung (im Training)
 
-Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen als
-Kopie und optional den Bezug auf die [Übung im Katalog](#übung-katalog) (Spec 0130). In Spec 0111
-nur im Schema, noch ohne Oberfläche.
+Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen und
+ihre [Erfassungsart](#erfassungsart) als Kopie, optional den Bezug auf die [Übung im
+Katalog](#übung-katalog) und ihre Pausen-Dauer. Ohne Netz neu angelegt steht sie nur im Training,
+nicht im Katalog (Spec 0132). „Dieselbe Übung“ wie früher heißt: gleicher Katalog-Bezug, sonst
+gleicher Name.
 
-- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, sets}`)
+- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, logType?, restS?, sets}`,
+  `WorkoutExercise`)
 - **Nicht verwenden:** Station (das wird ein Abschnitt im Zirkel-Timer)
 
 ### Satz
 
-Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht, Zeit oder Strecke. In
-Spec 0111 nur im Schema.
+Ein Durchgang einer Übung im Training, mit eigener ID: Wiederholungen, Gewicht (nur kg), Zeit,
+Strecke oder Versuche, je nach Erfassungsart. Ein Satz ist **offen** (gestrichelt, noch nicht
+gemacht) oder **abgehakt** (mit Abhak-Zeit). Im [Trainingsmodus](#trainingsmodus) legt `+` einen
+offenen Satz wie den letzten an, ein Tipp hakt ab oder nimmt zurück, Halten öffnet „Satz
+bearbeiten“ (Spec 0132).
 
-- **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?}`)
-- **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer)
+- **Im Code:** Element von `exercises[].sets` (`{id, reps?, weightKg?, durationS?, distanceM?,
+attempts?, doneAt?}`, `WorkoutSet`); `setFormFields`, `readSetForm`
+- **Nicht verwenden:** Set (in der Oberfläche), Runde (die gehört zum Zirkel-Timer), erledigt (das
+  gehört zum Haushaltsplan)
 
 ### Pausen-Timer
 
 Der Countdown für die Pause zwischen zwei Sätzen in Sport: „1:00“, „1:30“, „2:00“ oder „3:00“ mit einem
-Tipp auf „Heute“, im Vollbild mit „−15 s“, „+15 s“ und „Überspringen“, am Ende „Pause vorbei“. Vorerst
-eigenständig, ohne Bezug zu einem Training (Spec 0131).
+Tipp auf „Heute“, im Vollbild mit „−15 s“, „+15 s“ und „Überspringen“, am Ende „Pause vorbei“
+(Spec 0131). Im [Trainingsmodus](#trainingsmodus) startet ihn das Abhaken eines Satzes von selbst,
+mit der Pause derselben Übung vom letzten Mal (sonst 1:30); läuft ein Training, steht die Pause in
+dessen Leiste (Spec 0132).
 
-- **Im Code:** `TimerRun` mit `mode: 'rest'`, `startRestTimer`, `REST_PRESETS_S`
-  (`packages/core/src/sport/interval-timer.ts`)
+- **Im Code:** `TimerRun` mit `mode: 'rest'` und optional `source: {workoutId, exerciseId}`,
+  `startRestTimer`, `REST_PRESETS_S` (`packages/core/src/sport/interval-timer.ts`)
 - **Nicht verwenden:** Wecker, Alarm, Stoppuhr; Timer im Kochmodus (das ist der Schritt-Timer)
+
+### Trainingsmodus
+
+Die Vollbild-Seite eines [laufenden Trainings](#laufendes-training) am Handy, dunkel (Graphit) wie
+der Kochmodus, ohne Tab-Leiste: Uhr seit dem Start, Übungen mit ihren Sätzen, „Übung hinzufügen“,
+[Mitschrift](#mitschrift) und oben „Fertig“. Der Bildschirm bleibt an. „Fertig“ zeigt die
+Zusammenfassung (Dauer, Sätze, Volumen, Bestwerte) und speichert das Training als fertig (Spec 0132).
+
+- **Im Code:** `TrainingScreen` (`apps/app/src/features/sport/training-screen.tsx`), Adresse
+  `/sport/training?id=<id>`; „Fertig“: `TrainingFinish`
+- **Nicht verwenden:** Workout-Modus, Live-Modus, Session
+- **Abgrenzung:** Der _Kochmodus_ gehört zum Rezept. Die Seite eines Trainings
+  (`/sport/trainings/<id>`) ist die Ansicht zum Nachlesen und Ändern, nicht der Trainingsmodus.
+
+### Laufendes Training
+
+Ein gestartetes, noch nicht fertiges Training: Zustand „läuft“, mit Startzeit, ohne Dauer. Höchstens
+eins je Person – „Training starten“ führt sonst ins laufende; die Regel gilt nur in der App, damit
+zwei offline gestartete Trainings nicht verloren gehen. Läuft eins seit mehr als 6 h, schlägt die
+App „fertig“ mit dem letzten Satz vor (Spec 0132).
+
+- **Im Code:** `Workout` mit `status: 'running'`, `startedAt`; `runningWorkoutOf`, `forgottenSuggestion`
+  (`packages/core/src/sport/training.ts`); die Leiste `TrainingBar`
+- **Nicht verwenden:** aktives Training, offenes Training (offen ist ein Satz), Erinnerung (die
+  gehört zum Kalender), Vorschlag allein (das Wort gehört der KI; hier „fertig mit dem letzten Satz
+  um …?“)
+
+### Mitschrift
+
+Freier Text im [Trainingsmodus](#trainingsmodus), den ich nebenbei tippe, z. B. „rudern 3x12 50“;
+gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen. Steht
+danach auf der Seite des Trainings. In Spec 0132 nur Text; erkannt wird er später.
+
+- **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`)
+- **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log
+- **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
+
+### Letztes Mal
+
+Was dieselbe Person bei derselben Übung im letzten früheren Training gemacht hat, z. B. „Letztes Mal
+3 × 8 × 75 kg“; steht unter der Übung im Trainingsmodus und auf der Seite des Trainings. `+` ohne
+eigenen Satz übernimmt den ersten Satz von dort (Spec 0132).
+
+- **Im Code:** `lastTimeOf`, `lastTimeLabel` (`packages/core/src/sport/training.ts`)
+- **Nicht verwenden:** Verlauf (der gehört zum Haushaltsplan), Historie
+
+### Bestwert
+
+Der beste abgehakte Satz einer Übung in einem Training, wenn er besser ist als alles, was dieselbe
+Person bei dieser Übung früher geschafft hat (je Erfassungsart: Gewicht, dann Wiederholungen; Zeit;
+Strecke). Hat einen Rahmen in Akzent und in „Fertig“ ein Pokal-Zeichen. Ohne frühere Trainings
+gibt es keinen Bestwert (Spec 0132).
+
+- **Im Code:** `bestSetId` (`packages/core/src/sport/training.ts`)
+- **Nicht verwenden:** Rekord, PR, persönliche Bestleistung
 
 ### Zirkel-Timer
 

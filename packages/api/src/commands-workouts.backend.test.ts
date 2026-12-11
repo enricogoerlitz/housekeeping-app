@@ -110,7 +110,7 @@ describe('saving a training (REQ-001, REQ-005)', () => {
     expect(mark(saved.id)).toBeUndefined();
     const nadja = await nadjasDevice();
     const seen = nadja.getState()?.households[SPORT]?.workouts ?? [];
-    expect(seen).toEqual([{ ...saved, editedAt: expect.any(String) }]);
+    expect(seen).toEqual([{ ...saved, editedAt: expect.any(String), updatedBy: ENRICO }]);
     // The server keeps the device's time (capped to its now(), AC-035).
     expect(compareTimestamps(String(seen[0]?.editedAt), saved.editedAt)).toBe(0);
   });

@@ -6,22 +6,23 @@ import { ProfileEntry } from '@/features/shell/app-sidebar';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
 import { TimerBar } from './timer-bar';
+import { TrainingBar } from './training-bar';
 
 // Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · ⊕ ·
-// Trainings“, ⊕ opens „Training eintragen“, the avatar sits in the header. Tablets and desktops:
+// Trainings“, ⊕ opens „Training starten“ (spec 0132, REQ-001), the avatar sits in the header. Tablets and desktops:
 // the sidebar „Kuschel-Nest · Sport“ with „Heute“ and „Trainings“, the group „Verwalten“ with
 // „Übungen“ and „Geräte“ (spec 0130, REQ-009), and the person with „Einstellungen“ at the bottom
-// (design desk-heute.png); „Training eintragen“ is the button top right of the page, not a second
+// (design desk-heute.png); „Training starten“ is the button top right of the page, not a second
 // one in the sidebar. Nothing of Zuhause. On phones „Übungen“ and „Geräte“ sit in the settings.
 // Spec 0133, REQ-005: the group „Auswertung“ with „Körper“ above „Verwalten“; on phones „Körper“
 // sits in the settings too.
 
 /** The key of ⊕ in the tab bar; it has no section, ExperienceTabs hands it to `onAction`. */
-export const SPORT_ADD_KEY = 'eintragen';
+export const SPORT_ADD_KEY = 'starten';
 
 export const SPORT_NAV: NavItem[] = [
   { key: 'index', label: 'Heute', icon: 'house' },
-  { key: SPORT_ADD_KEY, label: 'Training eintragen', icon: 'plus', action: true },
+  { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'play', action: true },
   { key: 'trainings', label: 'Trainings', icon: 'list-checks' },
 ];
 
@@ -52,6 +53,8 @@ export const SPORT_SCREENS = [
   { name: 'einstellungen', title: 'Einstellungen' },
   // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
   { name: 'timer', title: 'Timer' },
+  // Spec 0132: the Trainingsmodus on the whole screen.
+  { name: 'training', title: 'Training' },
   { name: '[...unbekannt]', title: 'Nicht gefunden' },
 ] as const;
 
@@ -103,7 +106,8 @@ export function SportSidebar(props: ExperienceSidebarProps) {
       groupsTestID="sport-sidebar-manage"
       footer={
         <>
-          {/* Spec 0131, REQ-010: the way back to a running timer, above the person. */}
+          {/* Spec 0132, REQ-002; spec 0131, REQ-010: the ways back, above the person. */}
+          <TrainingBar />
           <TimerBar />
           <ProfileEntry
             active={props.activeRoute === 'einstellungen'}

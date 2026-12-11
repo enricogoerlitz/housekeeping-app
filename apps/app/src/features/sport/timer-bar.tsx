@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
+import { useRestInTrainingBar } from './training-bar';
 
 /**
  * The way back to a running timer (spec 0131, REQ-010): „Zirkel · Runde 3/8 · 0:23 ›“ over the tab
@@ -18,7 +19,9 @@ export function TimerBar() {
   const { isPhone } = useBreakpoint();
   const run = timer.run;
   const now = useTimerNow(run !== undefined);
-  if (!run || pathname === TIMER_PATH) return null;
+  // Spec 0132: the rest of the running training shows in the training's bar.
+  const restInTraining = useRestInTrainingBar();
+  if (!run || pathname === TIMER_PATH || restInTraining) return null;
   const label = timerBarLabel(run, now);
   const finished = timerState(run, now).finished;
   return (

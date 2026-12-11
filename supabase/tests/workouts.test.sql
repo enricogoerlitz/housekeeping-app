@@ -269,17 +269,20 @@ select throws_ok(tests.save_sql('home', tests.doc('w_limits', jsonb_build_object
      from generate_series(1, 51))))),
   '22023', 'invalid_workout', 'AC-034: 51 exercises are refused');
 select throws_ok(tests.save_sql('home', tests.doc('w_limits', jsonb_build_object('exercises',
-    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', repeat('x', 1400), 'sets', '[]'::jsonb))
+    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', 'x', 'pad', repeat('x', 1400),
+       'sets', '[]'::jsonb))
      from generate_series(1, 50))))),
   '22023', 'invalid_workout', 'AC-034: a document over 64 KB is refused');
 -- The boundary of packages/core/src/workouts.test.ts: name, note and exercises are 65,536 bytes.
+-- Spec 0132: an exercise name has at most 60 characters, so a field "pad" of a newer version
+-- fills the size ("pad": "…" with 1,153 characters is as long as a name of 1,165).
 select throws_ok(tests.save_sql('home', tests.doc('w_limits', jsonb_build_object('note', repeat('x', 26), 'exercises',
-    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', repeat('x', 1165), 'sets',
+    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', 'x', 'pad', repeat('x', 1153), 'sets',
        jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'reps', 8, 'weightKg', 60))))
      from generate_series(1, 50))))),
   '22023', 'invalid_workout', 'AC-034: one byte over 64 KB is refused, as WorkoutSchema counts it');
 select is(tests.save('home', tests.doc('w5', jsonb_build_object('note', repeat('x', 25), 'exercises',
-    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', repeat('x', 1165), 'sets',
+    (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', 'x', 'pad', repeat('x', 1153), 'sets',
        jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'reps', 8, 'weightKg', 60))))
      from generate_series(1, 50))))),
   'saved', 'AC-034: exactly 64 KB is allowed, as WorkoutSchema counts it');

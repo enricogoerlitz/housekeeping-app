@@ -295,10 +295,14 @@ describe('mapping between domain and rows', () => {
       sportKey: 'padel',
       name: null,
       date: '2026-11-19',
+      status: 'done' as const,
+      startedAt: null,
       durationS: 3480,
       note: 'Schulter ok',
+      capture: 'bank 2x8 75',
       exercises,
       editedAt: '2026-11-19T18:30:00.000Z',
+      updatedBy: ENRICO,
     };
     const former = {
       ...workout,
@@ -314,10 +318,14 @@ describe('mapping between domain and rows', () => {
       sport_key: 'padel',
       name: null,
       date: '2026-11-19',
+      status: 'done',
+      started_at: null,
       duration_s: 3480,
       note: 'Schulter ok',
+      capture: 'bank 2x8 75',
       exercises,
       edited_at: '2026-11-19T18:30:00.000Z',
+      updated_by: ENRICO,
     });
     const { tables, small } = asServerTables({ ...rows, ...membersToRows(members) });
     expect(rowsToHousehold(tables, small, DEMO_HOUSEHOLD_ID).workouts).toEqual([workout, former]);

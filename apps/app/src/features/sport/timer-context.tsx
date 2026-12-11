@@ -1,3 +1,4 @@
+import { changeTraining } from '@housekeeping/api';
 import {
   adjustRest,
   backStation,
@@ -5,6 +6,7 @@ import {
   pauseTimer,
   rememberTemplate,
   removeTemplate,
+  setExerciseRest,
   resumeTimer,
   skipPhase,
   startCircuit,
@@ -12,6 +14,7 @@ import {
   timerCues,
   timerState,
   type CircuitConfig,
+  type RestSource,
   type TimerCue,
   type TimerRun,
   type TimerTemplate,
@@ -25,6 +28,17 @@ import { useSettings } from '@/lib/settings';
 
 import { isTimerSoundUnlocked, playTimerCue, unlockTimerSound } from './timer-sound';
 
+/** Saves the rest of a set's exercise in its training; a training gone or read-only is left. */
+function rememberRest(source: RestSource, restS: number): void {
+  try {
+    changeTraining(source.workoutId, (workout) =>
+      setExerciseRest(workout, source.exerciseId, restS),
+    );
+  } catch {
+    // A former member's training cannot change; the timer goes on regardless.
+  }
+}
+
 // Sport's one timer (spec 0131): the run lives in the device settings, so it survives a reload and
 // a page change (REQ-006); this provider in Sport's frame ticks it, plays its cues anywhere in
 // Sport and keeps the screen on while it runs (REQ-008).
@@ -37,8 +51,11 @@ interface TimerContextValue {
   templates: TimerTemplate[];
   soundWhenMuted: boolean;
   setSoundWhenMuted: (on: boolean) => void;
-  /** From a tap: starts a Pausen-Timer and opens the full screen. */
-  startRest: (seconds: number) => void;
+  /**
+   * From a tap: starts a Pausen-Timer and opens the full screen; from a ticked set (spec 0132,
+   * REQ-008) with its exercise and without leaving the Trainingsmodus (`open: false`).
+   */
+  startRest: (seconds: number, options?: { open?: boolean; source?: RestSource }) => void;
   /** From a tap: starts a Zirkel-Timer, remembers it as template, opens the full screen. */
   startCircuit: (config: CircuitConfig, name: string) => void;
   /** „Nochmal“: the same timer from the start. */
@@ -140,7 +157,13 @@ export function TimerProvider(props: { children: ReactNode }) {
       templates,
       soundWhenMuted: timerSoundWhenMuted,
       setSoundWhenMuted: (on) => update({ timerSoundWhenMuted: on }),
-      startRest: (seconds) => open(startRestTimer(seconds, Date.now(), crypto.randomUUID())),
+      startRest: (seconds, options) => {
+        const started = startRestTimer(seconds, Date.now(), crypto.randomUUID(), options?.source);
+        if (options?.open === false) {
+          unlockTimerSound(timerSoundWhenMuted);
+          update({ timerRun: started });
+        } else open(started);
+      },
       startCircuit: (config, name) => {
         startOne(config, name);
         router.push(TIMER_PATH);
@@ -152,7 +175,7 @@ export function TimerProvider(props: { children: ReactNode }) {
         update({
           timerRun:
             run.mode === 'rest'
-              ? startRestTimer(run.restS, now, crypto.randomUUID())
+              ? startRestTimer(run.restS, now, crypto.randomUUID(), run.source)
               : startCircuit(run.config, now, crypto.randomUUID(), run.name),
         });
       },
@@ -164,7 +187,21 @@ export function TimerProvider(props: { children: ReactNode }) {
       },
       skip: () => change(skipPhase),
       back: () => change(backStation),
-      adjust: (deltaS) => change((current, now) => adjustRest(current, deltaS, now)),
+      adjust: (deltaS) => {
+        if (!run) return;
+        const changed = adjustRest(run, deltaS, Date.now());
+        if (changed === run) return;
+        update({ timerRun: changed });
+        // Spec 0132, AC-032: the exercise keeps the rest chosen for it in this training.
+        if (
+          changed.mode === 'rest' &&
+          run.mode === 'rest' &&
+          changed.source &&
+          changed.restS !== run.restS
+        ) {
+          rememberRest(changed.source, changed.restS);
+        }
+      },
       end: () => change(endTimer),
       clear: () => update({ timerRun: undefined }),
       removeTemplate: (id) => update({ timerTemplates: removeTemplate(templates, id) }),

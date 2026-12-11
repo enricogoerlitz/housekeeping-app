@@ -1835,10 +1835,15 @@ export function createFakeServer(): FakeServer {
       sport_key: workout.sportKey,
       name: workout.name,
       date: workout.date,
+      status: workout.status,
+      started_at: workout.startedAt,
       duration_s: workout.durationS,
       note: workout.note,
+      capture: workout.capture,
       exercises: workout.exercises,
       edited_at: editedAt,
+      // Spec 0132, AC-052: the caller, whatever the document says.
+      updated_by: userId,
     };
     return transaction(householdId, (tables) => {
       const stored = tables.workouts?.[workout.id];

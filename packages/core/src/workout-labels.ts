@@ -23,16 +23,27 @@ export function workoutPerson(workout: Workout, namesById: Record<string, string
   return namesById[workout.memberId] ?? FORMER_MEMBER;
 }
 
-/** „Nadja · Fr 4.12. · 90 min · „Aufschlag üben““ — only the note's first line. */
+/**
+ * „Nadja · Fr 4.12. · 90 min · „Aufschlag üben““ — only the note's first line. Spec 0132: „· 2
+ * Übungen“ before the duration (AC-044), „läuft“ instead of it while the training runs.
+ */
 export function workoutSubtitle(workout: Workout, person: string, today: ISODate): string {
-  const parts = [
-    person,
-    choreDayLabel(workout.date, today),
-    `${Math.round(workout.durationS / 60)} min`,
-  ];
+  const parts = [person, choreDayLabel(workout.date, today)];
+  const count = workout.exercises.length;
+  if (count > 0) parts.push(count === 1 ? '1 Übung' : `${count} Übungen`);
+  parts.push(
+    workout.status === 'running' || workout.durationS === null
+      ? 'läuft'
+      : `${Math.round(workout.durationS / 60)} min`,
+  );
   const note = workout.note?.split('\n')[0]?.trim();
   if (note) parts.push(`„${note}“`);
   return parts.join(' · ');
+}
+
+/** The exercises of a training under its row: „Bankdrücken · Latzug“ (spec 0132, AC-044). */
+export function workoutExerciseNames(workout: Workout): string {
+  return workout.exercises.map((exercise) => exercise.name).join(' · ');
 }
 
 export interface WorkoutMonthGroup<T extends Workout> {

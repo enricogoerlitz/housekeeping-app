@@ -104,7 +104,8 @@ insert into lint_private_functions_for_authenticated values
   ('private.is_activity_icon(text)'), -- spec 0041: used by check constraints, no data access
   ('private.is_series_rule(jsonb)'), -- spec 0041: used by check constraints, no data access
   ('private.is_sport_key(text)'), -- spec 0111: used by check constraints and save_workout, no data access
-  ('private.workout_fields_valid(text,integer,text,jsonb)'), -- spec 0111: the same
+  ('private.workout_exercises_valid(jsonb)'), -- spec 0132: used by check constraints and save_workout, no data access
+  ('private.workout_doc_valid(text,text,timestamp with time zone,integer,text,text,jsonb)'), -- spec 0132: the same
   ('private.is_sport_icon(text)'),         -- spec 0130: used by check constraints, no data access
   ('private.is_body_part(text)'),          -- spec 0130: the same
   ('private.is_equipment_kind(text)'),     -- spec 0130: the same

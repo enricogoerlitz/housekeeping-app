@@ -131,6 +131,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
 | [0130](0130-sport-katalog/spec.md)                          | Sport: Katalog mit Sportarten, Übungen, Geräten und Personenfarbe      | umgesetzt   |
 | [0131](0131-sport-timer/spec.md)                            | Sport: Pausen-Timer und Zirkel-Timer                                   | umgesetzt   |
+| [0132](0132-sport-trainingsmodus/spec.md)                   | Sport: Trainingsmodus                                                  | umgesetzt   |
 | [0133](0133-sport-koerperdaten/spec.md)                     | Sport: Körperdaten und Gewicht                                         | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

@@ -264,7 +264,10 @@ export type StartRunResult = z.infer<typeof StartRunResultSchema>;
 export const WorkoutSaveResultSchema = z.enum(['saved', 'stale', 'deleted']);
 export type WorkoutSaveResult = z.infer<typeof WorkoutSaveResultSchema>;
 
-/** The training as the document save_workout takes (the database's snake_case keys). */
+/**
+ * The training as the document save_workout takes (the database's snake_case keys). Spec 0132:
+ * with status, start and Mitschrift; never `updated_by`, which the server sets.
+ */
 export function workoutDocument(workout: Workout): Record<string, unknown> {
   return {
     id: workout.id,
@@ -273,8 +276,11 @@ export function workoutDocument(workout: Workout): Record<string, unknown> {
     sport_key: workout.sportKey,
     name: workout.name,
     date: workout.date,
+    status: workout.status,
+    started_at: workout.startedAt,
     duration_s: workout.durationS,
     note: workout.note,
+    capture: workout.capture,
     exercises: workout.exercises,
     edited_at: workout.editedAt,
   };

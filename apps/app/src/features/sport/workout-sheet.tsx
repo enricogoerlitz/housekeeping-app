@@ -108,6 +108,8 @@ function WorkoutSheet(props: {
     (workout) => workout.id === props.request.workoutId,
   );
   const readOnly = existing !== undefined && existing.memberId === null;
+  // Spec 0132, REQ-012: a running training has no duration yet; „Fertig“ gives it one.
+  const running = existing?.status === 'running';
 
   const [sportKey, setSportKey] = useState<string | undefined>(
     existing?.sportKey ?? props.request.sportKey,
@@ -115,7 +117,7 @@ function WorkoutSheet(props: {
   const [name, setName] = useState(existing?.name ?? '');
   const [date, setDate] = useState<ISODate>(existing?.date ?? today);
   const [minutes, setMinutes] = useState(
-    existing ? String(Math.round(existing.durationS / 60)) : '',
+    existing?.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
   const [memberId, setMemberId] = useState(existing?.memberId ?? me);
   const [note, setNote] = useState(existing?.note ?? '');
@@ -129,7 +131,7 @@ function WorkoutSheet(props: {
     return keys;
   }, [workouts, existing]);
 
-  const durationError = durationMinutesError(minutes);
+  const durationError = running ? undefined : durationMinutesError(minutes);
   const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
 
   const save = () => {
@@ -141,7 +143,7 @@ function WorkoutSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS: Number(minutes.trim()) * 60,
+        durationS: running ? null : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
       });
       props.onClose();
@@ -261,31 +263,33 @@ function WorkoutSheet(props: {
           />
         </Stack>
 
-        <Stack gap={8}>
-          <TextField
-            label="Dauer in Minuten"
-            placeholder="z. B. 45"
-            value={minutes}
-            onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
-            keyboardType="number-pad"
-            maxLength={4}
-            editable={!readOnly}
-            error={minutes !== '' ? durationError : undefined}
-            testID="workout-minutes"
-          />
-          <Row wrap gap={8}>
-            {QUICK_MINUTES.map((quick) => (
-              <Chip
-                key={quick}
-                label={`${quick} min`}
-                selected={minutes === String(quick)}
-                disabled={readOnly}
-                onPress={() => setMinutes(String(quick))}
-                testID={`workout-minutes-${quick}`}
-              />
-            ))}
-          </Row>
-        </Stack>
+        {running ? null : (
+          <Stack gap={8}>
+            <TextField
+              label="Dauer in Minuten"
+              placeholder="z. B. 45"
+              value={minutes}
+              onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
+              keyboardType="number-pad"
+              maxLength={4}
+              editable={!readOnly}
+              error={minutes !== '' ? durationError : undefined}
+              testID="workout-minutes"
+            />
+            <Row wrap gap={8}>
+              {QUICK_MINUTES.map((quick) => (
+                <Chip
+                  key={quick}
+                  label={`${quick} min`}
+                  selected={minutes === String(quick)}
+                  disabled={readOnly}
+                  onPress={() => setMinutes(String(quick))}
+                  testID={`workout-minutes-${quick}`}
+                />
+              ))}
+            </Row>
+          </Stack>
+        )}
 
         {members.length > 1 && !readOnly ? (
           <Stack gap={8}>

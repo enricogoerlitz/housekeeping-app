@@ -60,8 +60,17 @@ const moments = {
   endedAt: z.number().optional(),
 };
 
+export const RestSourceSchema = z.object({ workoutId: z.uuid(), exerciseId: z.uuid() });
+export type RestSource = z.infer<typeof RestSourceSchema>;
+
 export const TimerRunSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('rest'), restS: z.number().int().min(1).max(REST_MAX_S), ...moments }),
+  z.object({
+    mode: z.literal('rest'),
+    restS: z.number().int().min(1).max(REST_MAX_S),
+    /** The exercise of a training whose set started it (spec 0132, Entscheidung 7). */
+    source: RestSourceSchema.optional(),
+    ...moments,
+  }),
   z.object({
     mode: z.literal('circuit'),
     config: CircuitConfigSchema,
@@ -128,8 +137,18 @@ const fresh = (id: string, now: number) => ({
   pausedMs: 0,
 });
 
-export function startRestTimer(restS: number, now: number, id: string): TimerRun {
-  return { mode: 'rest', restS: Math.min(REST_MAX_S, Math.max(1, restS)), ...fresh(id, now) };
+export function startRestTimer(
+  restS: number,
+  now: number,
+  id: string,
+  source?: RestSource,
+): TimerRun {
+  return {
+    mode: 'rest',
+    restS: Math.min(REST_MAX_S, Math.max(1, restS)),
+    ...(source ? { source } : {}),
+    ...fresh(id, now),
+  };
 }
 
 export function startCircuit(config: CircuitConfig, now: number, id: string, name = ''): TimerRun {

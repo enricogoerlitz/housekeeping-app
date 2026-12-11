@@ -11,8 +11,11 @@ const workout: Workout = {
   sportKey: 'strength',
   name: 'Oberkörper',
   date: '2026-12-09',
+  status: 'done',
+  startedAt: null,
   durationS: 3480,
   note: 'Schulter ok',
+  capture: null,
   exercises: [],
   editedAt: '2026-12-09T18:30:00.000Z',
 };
@@ -26,6 +29,92 @@ const exercises = (count: number, name = 'Bankdrücken') =>
 
 const valid = (change: Record<string, unknown>) =>
   WorkoutSchema.safeParse({ ...workout, ...change }).success;
+
+describe('WorkoutSchema in the Trainingsmodus (spec 0132)', () => {
+  const running = { status: 'running', startedAt: '2026-12-09T18:00:00.000Z', durationS: null };
+
+  it('Entscheidung 1: a running training has a start and no duration; a finished one a duration', () => {
+    expect(valid(running)).toBe(true);
+    expect(valid({ ...running, startedAt: null })).toBe(false);
+    expect(valid({ ...running, durationS: 3600 })).toBe(false);
+    expect(valid({ status: 'done', durationS: null })).toBe(false);
+    expect(valid({ status: 'done', startedAt: '2026-12-09T18:00:00.000Z' })).toBe(true);
+    expect(valid({ status: 'planned' })).toBe(false);
+  });
+
+  it('AC-051: the Mitschrift up to 4000 characters, line breaks allowed, no control characters', () => {
+    expect(valid({ capture: 'bank 2x8 75\nrudern 3x12 50' })).toBe(true);
+    expect(valid({ capture: 'x'.repeat(4000) })).toBe(true);
+    expect(valid({ capture: 'x'.repeat(4001) })).toBe(false);
+    expect(valid({ capture: '' })).toBe(false);
+    expect(valid({ capture: 'a\u0007b' })).toBe(false);
+  });
+
+  it('AC-051: at most 50 sets per exercise; set values within their limits', () => {
+    const exercise = (sets: unknown[]) => [{ id: uuid(100), name: 'Bankdrücken', sets }];
+    const set = (values: Record<string, unknown>) => ({ id: uuid(1000), ...values });
+    expect(valid({ exercises: exercise([set({ reps: 999, weightKg: 1000, attempts: 3 })]) })).toBe(
+      true,
+    );
+    expect(valid({ exercises: exercise([set({ reps: 1000 })]) })).toBe(false);
+    expect(valid({ exercises: exercise([set({ weightKg: 1000.5 })]) })).toBe(false);
+    expect(valid({ exercises: exercise([set({ durationS: 86_401 })]) })).toBe(false);
+    expect(valid({ exercises: exercise([set({ distanceM: 100_001 })]) })).toBe(false);
+    expect(valid({ exercises: exercise([set({ doneAt: 'gestern' })]) })).toBe(false);
+    expect(valid({ exercises: exercise([set({ doneAt: '2026-12-09T18:52:00.000Z' })]) })).toBe(
+      true,
+    );
+  });
+
+  it('AC-051: an exercise name up to 60 characters, a log type and a rest of up to an hour', () => {
+    const exercise = (values: Record<string, unknown>) => [
+      { id: uuid(100), name: 'Bankdrücken', sets: [], ...values },
+    ];
+    expect(valid({ exercises: exercise({ logType: 'weight_reps', restS: 90 }) })).toBe(true);
+    expect(valid({ exercises: exercise({ name: 'x'.repeat(61) }) })).toBe(false);
+    expect(valid({ exercises: exercise({ restS: 3601 }) })).toBe(false);
+  });
+
+  it('AC-054: fields of a newer app version at an exercise or a set survive a parse', () => {
+    const exercises = [
+      {
+        id: uuid(100),
+        name: 'Bankdrücken',
+        planned: true,
+        sets: [{ id: uuid(1000), reps: 8, targetReps: 8 }],
+      },
+    ];
+    const parsed = WorkoutSchema.parse({ ...workout, exercises });
+    expect(parsed.exercises).toEqual(exercises);
+  });
+
+  it('AC-051: an unknown field with an object or a list as value is refused, as the database does', () => {
+    const exercise = (values: Record<string, unknown>, set: Record<string, unknown> = {}) => [
+      {
+        id: uuid(100),
+        name: 'Bankdrücken',
+        ...values,
+        sets: [{ id: uuid(1000), reps: 8, ...set }],
+      },
+    ];
+    expect(valid({ exercises: exercise({}, { plan: { reps: 8 } }) })).toBe(false);
+    expect(valid({ exercises: exercise({}, { weights: [75] }) })).toBe(false);
+    expect(valid({ exercises: exercise({ tags: ['a'] }) })).toBe(false);
+    expect(valid({ exercises: exercise({ note: null }, { rpe: 8, felt: 'gut', ok: true }) })).toBe(
+      true,
+    );
+  });
+
+  it('Risiken: a document of spec 0111 (cache or stored queue entry) reads as finished', () => {
+    const { status: _s, startedAt: _a, capture: _c, ...old } = workout;
+    expect(WorkoutSchema.parse(old)).toEqual(workout);
+  });
+
+  it('the server sets who changed it last; the document may carry it', () => {
+    expect(valid({ updatedBy: uuid(3) })).toBe(true);
+    expect(valid({ updatedBy: null })).toBe(true);
+  });
+});
 
 describe('WorkoutSchema (spec 0111, Entscheidung 1)', () => {
   it('AC-001: a whole document is valid, also with a Postgres timestamp', () => {
@@ -104,16 +193,22 @@ describe('WorkoutSchema (spec 0111, Entscheidung 1)', () => {
   });
 
   it('AC-034: name, note and exercises together at most 64 KB, as the database counts them', () => {
-    expect(valid({ exercises: exercises(50, 'x'.repeat(1400)) })).toBe(false);
-    // As jsonb text an exercise is its name plus 143 bytes: 50 × 1,243 bytes is about 62 KB, but
-    // 50 × 1,343 bytes is over 64 KB (the spaces jsonb writes after ':' and ',' count).
-    expect(valid({ exercises: exercises(50, 'x'.repeat(1100)) })).toBe(true);
-    expect(valid({ exercises: exercises(50, 'x'.repeat(1200)) })).toBe(false);
-    // Exactly at the limit: 50 × 1,308 + 100 + 11 ("Oberkörper") + 25 = 65,536 bytes. The same
-    // document is the boundary in supabase/tests/workouts.test.sql.
-    const atLimit = { exercises: exercises(50, 'x'.repeat(1165)) };
+    // Spec 0132: names have at most 60 characters, so a field of a newer version pads the size.
+    const padded = (length: number) =>
+      exercises(50).map((exercise) => ({ ...exercise, pad: 'x'.repeat(length) }));
+    expect(valid({ exercises: padded(1400) })).toBe(false);
+    // As jsonb text an exercise padded by k characters is k + 166 bytes (the spaces jsonb writes
+    // after ':' and ',' count): 50 × 1,266 bytes is about 62 KB, 50 × 1,366 over 64 KB.
+    expect(valid({ exercises: padded(1100) })).toBe(true);
+    expect(valid({ exercises: padded(1200) })).toBe(false);
+    // Exactly at the limit: 50 × 1,308 + 100 + 11 ("Oberkörper") + 25 = 65,536 bytes, as the
+    // boundary document of supabase/tests/workouts.test.sql (which pads the name instead).
+    const atLimit = { exercises: padded(1142) };
     expect(valid({ ...atLimit, note: 'x'.repeat(25) })).toBe(true);
     expect(valid({ ...atLimit, note: 'x'.repeat(26) })).toBe(false);
+    // The Mitschrift counts as well.
+    expect(valid({ ...atLimit, note: 'x'.repeat(20), capture: 'x'.repeat(5) })).toBe(true);
+    expect(valid({ ...atLimit, note: 'x'.repeat(20), capture: 'x'.repeat(6) })).toBe(false);
   });
 
   it('AC-004, Entscheidung 7: the date is an ISO calendar day', () => {

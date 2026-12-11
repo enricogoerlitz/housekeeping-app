@@ -356,7 +356,7 @@ function TimerBody(props: {
  * The browser's bars (iPhone status bar, `theme-color`) in the timer's dark while it is shown; the
  * root paints them in the theme again on leaving.
  */
-function useDarkBrowserChrome(color: string): void {
+export function useDarkBrowserChrome(color: string): void {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
