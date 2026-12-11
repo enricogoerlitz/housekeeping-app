@@ -2,8 +2,14 @@ import { useSportTypes, useWorkouts } from '@housekeeping/api';
 import {
   bestSetId,
   durationMinutesError,
+  elapsedS,
   exerciseLogType,
   finishWorkout,
+  formatDuration,
+  trackFormErrors,
+  trackFormOf,
+  trackFromForm,
+  usesTrack,
   formatVolume,
   setsSummary,
   usesExercises,
@@ -28,6 +34,7 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { TrackFields } from './track-fields';
 import type { TrainingChange } from './workout-exercises';
 
 /** Quick choices of the duration in minutes, as in „Training eintragen“ (spec 0111). */
@@ -52,19 +59,32 @@ export function TrainingFinish(props: {
   const workouts = useWorkouts();
   const [minutes, setMinutes] = useState(props.minutes === undefined ? '' : String(props.minutes));
   const [note, setNote] = useState(workout.note ?? '');
-  const error = durationMinutesError(minutes);
+  // Spec 0139, REQ-003: a Strecke takes distance and time („28:30“) instead of minutes.
+  const track = usesTrack(workout, sportTypes);
+  const [form, setForm] = useState(() =>
+    trackFormOf(workout, proposedTime(workout, props.minutes)),
+  );
+  const trackErrors = trackFormErrors(form);
+  const error = track ? Object.values(trackErrors).find(Boolean) : durationMinutesError(minutes);
   const exercises = usesExercises(workout, sportTypes);
   const totals = workoutTotals(workout);
   const title = workoutTitle(workout, sportTypes);
 
   const save = () => {
     if (error !== undefined) return;
-    props.onChange((current) =>
-      finishWorkout(current, {
-        durationS: Number(minutes.trim()) * 60,
-        note: note.trim() === '' ? null : note.trim(),
-      }),
-    );
+    const text = note.trim() === '' ? null : note.trim();
+    if (track) {
+      const values = trackFromForm(form, workout.track);
+      if (values.durationS === undefined) return;
+      const durationS = values.durationS;
+      props.onChange((current) =>
+        finishWorkout(current, { durationS, note: text, track: values.track }),
+      );
+    } else {
+      props.onChange((current) =>
+        finishWorkout(current, { durationS: Number(minutes.trim()) * 60, note: text }),
+      );
+    }
     props.onSaved();
   };
 
@@ -139,29 +159,39 @@ export function TrainingFinish(props: {
         </List>
       ) : null}
 
-      <Stack gap={8}>
-        <TextField
-          label="Dauer in Minuten"
-          placeholder="z. B. 45"
-          value={minutes}
-          onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
-          keyboardType="number-pad"
-          maxLength={4}
-          error={minutes !== '' ? error : undefined}
-          testID="training-finish-minutes"
+      {track ? (
+        <TrackFields
+          form={form}
+          errors={trackErrors}
+          sportKey={workout.sportKey}
+          onChange={setForm}
+          testID="training-finish-track"
         />
-        <Row wrap gap={8}>
-          {QUICK_MINUTES.map((quick) => (
-            <Chip
-              key={quick}
-              label={`${quick} min`}
-              selected={minutes === String(quick)}
-              onPress={() => setMinutes(String(quick))}
-              testID={`training-finish-minutes-${quick}`}
-            />
-          ))}
-        </Row>
-      </Stack>
+      ) : (
+        <Stack gap={8}>
+          <TextField
+            label="Dauer in Minuten"
+            placeholder="z. B. 45"
+            value={minutes}
+            onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
+            keyboardType="number-pad"
+            maxLength={4}
+            error={minutes !== '' ? error : undefined}
+            testID="training-finish-minutes"
+          />
+          <Row wrap gap={8}>
+            {QUICK_MINUTES.map((quick) => (
+              <Chip
+                key={quick}
+                label={`${quick} min`}
+                selected={minutes === String(quick)}
+                onPress={() => setMinutes(String(quick))}
+                testID={`training-finish-minutes-${quick}`}
+              />
+            ))}
+          </Row>
+        </Stack>
+      )}
       <TextField
         label="Notiz (optional)"
         placeholder="z. B. Schulter ok"
@@ -173,6 +203,16 @@ export function TrainingFinish(props: {
       />
     </Stack>
   );
+}
+
+/**
+ * AC-014: the time since the start as „28:30“; a proposal of other minutes (the forgotten training,
+ * „Fertig um 18:52“) wins.
+ */
+function proposedTime(workout: Workout, minutes: number | undefined): string {
+  const elapsed = elapsedS(workout, Date.now());
+  if (minutes === undefined) return elapsed >= 60 ? formatDuration(elapsed) : '';
+  return formatDuration(Math.abs(minutes * 60 - elapsed) < 60 ? elapsed : minutes * 60);
 }
 
 function Stat(props: { label: string; value: string; testID: string }) {

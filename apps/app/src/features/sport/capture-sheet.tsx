@@ -3,6 +3,7 @@ import {
   readCaptureAsync,
   storeCaptureImages,
   useExercises,
+  useSportTypes,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
@@ -13,10 +14,12 @@ import {
   chooseProposalTarget,
   EXERCISE_LOG_TYPES,
   formatDuration,
+  isTrackSport,
   localCaptureProposal,
   mergeAiProposal,
   proposalBadge,
   proposalSetFields,
+  proposalTrackText,
   stepProposalSet,
   toggleProposalSet,
   toggleProposalTraining,
@@ -77,8 +80,14 @@ export function CaptureSheet(props: {
   const { workout, request } = props;
   const catalog = useExercises();
   const online = useOnlineOnly();
+  const sportTypes = useSportTypes();
+  // Spec 0139, Entscheidung 11: a Strecken-Sportart reads „5,2 km 28:30“ itself.
+  const [track] = useState(() => isTrackSport(workout.sportKey, sportTypes));
   const [start] = useState(() =>
-    localCaptureProposal(request.lines, catalog, workout.exercises, newKey),
+    localCaptureProposal(request.lines, catalog, workout.exercises, newKey, {
+      track,
+      status: workout.status,
+    }),
   );
   const [proposal, setProposal] = useState<CaptureProposal>(start.proposal);
   const unread = start.unread;
@@ -108,6 +117,7 @@ export function CaptureSheet(props: {
               catalog,
               training: workout.exercises,
               status: workout.status,
+              track,
             },
             newKey,
           ),
@@ -131,7 +141,8 @@ export function CaptureSheet(props: {
     proposal.photos === 0 &&
     !proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) &&
     !proposal.training?.durationChosen &&
-    !proposal.training?.noteChosen;
+    !proposal.training?.noteChosen &&
+    !(proposal.training?.track && proposal.training.trackChosen);
   const enter = () => {
     try {
       enterCapture(workout.id, proposal);
@@ -200,7 +211,9 @@ export function CaptureSheet(props: {
         {ai.state === 'failed' ? (
           <Notice icon="circle-alert" text={ai.message} testID="capture-ai-error" />
         ) : null}
-        {proposal.training ? <TrainingRows proposal={proposal} onChange={setProposal} /> : null}
+        {proposal.training ? (
+          <TrainingRows proposal={proposal} sportKey={workout.sportKey} onChange={setProposal} />
+        ) : null}
         <Text variant="small" color="muted">
           Eingetragene Zeilen werden in der Mitschrift durchgestrichen und nicht noch einmal
           gelesen. Die Mitschrift selbst bleibt.
@@ -391,6 +404,7 @@ function Stepper(props: {
 
 function TrainingRows(props: {
   proposal: CaptureProposal;
+  sportKey: string;
   onChange: (change: (proposal: CaptureProposal) => CaptureProposal) => void;
 }) {
   const training = props.proposal.training;
@@ -398,6 +412,17 @@ function TrainingRows(props: {
   return (
     <View testID="capture-training" style={{ gap: 10 }}>
       <Text variant="bodyStrong">Training</Text>
+      {training.track ? (
+        <Row gap={8} wrap>
+          <Chip
+            label={`Strecke ${proposalTrackText(training, props.sportKey)}`}
+            icon={training.trackChosen ? 'check' : undefined}
+            selected={training.trackChosen}
+            onPress={() => props.onChange((current) => toggleProposalTraining(current, 'track'))}
+            testID="capture-training-track"
+          />
+        </Row>
+      ) : null}
       {training.durationS !== undefined ? (
         <Stack gap={4}>
           <Row gap={8} wrap>

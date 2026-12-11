@@ -7,7 +7,7 @@ import type { ExerciseLogType } from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
-import { trainingDistanceM } from './track';
+import { recentTrackBests, trainingDistanceM } from './track';
 import { bestSetId, exerciseLogType, formatVolume, setsSummary } from './training';
 import { formatDuration, formatKg, formatMeters } from './units';
 
@@ -236,6 +236,45 @@ export function recentBests(
         ),
     )
     .slice(0, limit);
+}
+
+const newestFirst = (a: { workout: Workout }, b: { workout: Workout }) =>
+  b.workout.date.localeCompare(a.workout.date) ||
+  (b.workout.startedAt ?? b.workout.editedAt).localeCompare(
+    a.workout.startedAt ?? a.workout.editedAt,
+  );
+
+/** One line of „Neue Bestwerte“: a set or a Bestwert of a Strecke (spec 0139, REQ-011). */
+export interface RecentBestItem {
+  key: string;
+  title: string;
+  value: string;
+  workout: Workout;
+  memberId: Id;
+}
+
+/** Spec 0139, AC-038: the Bestwerte of sets and of a Strecke together, newest first. */
+export function recentBestItems(
+  workouts: readonly Workout[],
+  memberIds: readonly Id[],
+  today: ISODate,
+  limit = RECENT_BEST_LIMIT,
+): RecentBestItem[] {
+  const tracks = recentTrackBests(workouts, memberIds, today, RECENT_BEST_DAYS).map((found) => ({
+    key: `${found.workout.id}-${found.best.kind}`,
+    title: found.best.label,
+    value: found.best.value,
+    workout: found.workout,
+    memberId: found.memberId,
+  }));
+  const sets = recentBests(workouts, memberIds, today, Infinity).map((found) => ({
+    key: `${found.workout.id}-${found.exercise.id}`,
+    title: found.exercise.name,
+    value: bestSetText(found.set, found.exercise.logType ?? 'weight_reps'),
+    workout: found.workout,
+    memberId: found.memberId,
+  }));
+  return [...tracks, ...sets].sort(newestFirst).slice(0, limit);
 }
 
 /** „80 kg × 5“, „12 Wdh.“, „1:30“, „5 000 m“. */

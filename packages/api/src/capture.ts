@@ -245,7 +245,8 @@ const hasChosen = (proposal: CaptureProposal) =>
   proposal.photos > 0 ||
   proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) ||
   proposal.training?.durationChosen === true ||
-  proposal.training?.noteChosen === true;
+  proposal.training?.noteChosen === true ||
+  (proposal.training?.track !== undefined && proposal.training.trackChosen === true);
 
 /**
  * Online: „anlegen“ puts the exercise into the catalogue too, the training names it; a name that

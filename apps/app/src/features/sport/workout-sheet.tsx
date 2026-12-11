@@ -13,8 +13,13 @@ import {
 } from '@housekeeping/api';
 import {
   durationMinutesError,
+  emptyTrackForm,
   FORMER_MEMBER,
   isSportKey,
+  isTrackSport,
+  trackFormErrors,
+  trackFormOf,
+  trackFromForm,
   recentSportKeys,
   SPORT_TYPES,
   sportTypeOf,
@@ -41,6 +46,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { DateChips } from '@/features/chores/date-chips';
 
 import { sportIcon } from './sport-labels';
+import { TrackFields } from './track-fields';
 
 /** What opens the sheet: a training to change, or a new one with a sport already chosen. */
 export interface WorkoutSheetRequest {
@@ -126,6 +132,10 @@ function WorkoutSheet(props: {
   const [memberId, setMemberId] = useState(existing?.memberId ?? me);
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<string | undefined>();
+  // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
+  const [form, setForm] = useState(() => (existing ? trackFormOf(existing) : emptyTrackForm('')));
+  const track = sportKey !== undefined && isTrackSport(sportKey, sportTypes);
+  const trackErrors = trackFormErrors(form, !running);
 
   // Recently used first, then the rest of the list (REQ-001, AC-007); a key of a newer app
   // version stays choosable on its own training (AC-011).
@@ -135,11 +145,16 @@ function WorkoutSheet(props: {
     return keys;
   }, [workouts, existing]);
 
-  const durationError = running ? undefined : durationMinutesError(minutes);
+  const durationError = track
+    ? Object.values(trackErrors).find(Boolean)
+    : running
+      ? undefined
+      : durationMinutesError(minutes);
   const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
 
   const save = () => {
     if (!canSave || sportKey === undefined) return;
+    const values = track ? trackFromForm(form, existing?.track) : undefined;
     try {
       saveWorkout({
         id: existing?.id,
@@ -147,11 +162,13 @@ function WorkoutSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS: running ? null : Number(minutes.trim()) * 60,
+        durationS: running ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
         note: note.trim() === '' ? null : note.trim(),
         // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
         link:
           existing === undefined && date === props.request.date ? props.request.link : undefined,
+        // AC-019: another Sportart without Strecke drops it.
+        ...(values ? { track: values.track } : existing?.track ? { track: null } : {}),
       });
       props.onClose();
     } catch (caught) {
@@ -270,7 +287,17 @@ function WorkoutSheet(props: {
           />
         </Stack>
 
-        {running ? null : (
+        {track && sportKey !== undefined ? (
+          <TrackFields
+            form={form}
+            errors={trackErrors}
+            sportKey={sportKey}
+            onChange={setForm}
+            withoutTime={running}
+            editable={!readOnly}
+            testID="workout-track"
+          />
+        ) : running ? null : (
           <Stack gap={8}>
             <TextField
               label="Dauer in Minuten"

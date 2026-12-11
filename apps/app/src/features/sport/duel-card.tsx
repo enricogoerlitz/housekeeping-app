@@ -1,13 +1,12 @@
 import { useSportColors, useToday, type WorkoutListItem } from '@housekeeping/api';
 import {
-  bestSetText,
   duelRows,
   duelTitle,
   formatShortDate,
   formatVolume,
   isoWeekday,
   minutesText,
-  recentBests,
+  recentBestItems,
   RECENT_BEST_DAYS,
   streakText,
   weekdayShortName,
@@ -190,7 +189,8 @@ export function RecentBestsCard(props: {
 }) {
   const today = useToday();
   const router = useRouter();
-  const bests = recentBests(props.workouts, props.shown, today);
+  // Spec 0139, REQ-011: the Bestwerte of a Strecke („Schnellste 5 km“) stand among them.
+  const bests = recentBestItems(props.workouts, props.shown, today);
   if (bests.length === 0 && props.quietWhenEmpty) return null;
   return (
     <Surface padding={18} style={{ flexGrow: 1 }} testID="sport-bests">
@@ -206,16 +206,16 @@ export function RecentBestsCard(props: {
           <List>
             {bests.map((best) => (
               <ListRow
-                key={`${best.workout.id}-${best.exercise.id}`}
-                title={best.exercise.name}
+                key={best.key}
+                title={best.title}
                 subtitle={[
-                  bestSetText(best.set, best.exercise.logType ?? 'weight_reps'),
+                  best.value,
                   props.names[best.memberId] ?? '',
                   formatShortDate(best.workout.date),
                 ].join(' · ')}
                 leading={<Icon name="trophy" size={20} />}
                 onPress={() => router.push(workoutHref(best.workout.id))}
-                testID={`sport-best-${best.workout.id}-${best.exercise.id}`}
+                testID={`sport-best-${best.key}`}
               />
             ))}
           </List>

@@ -20,6 +20,7 @@ import {
   progressExercises,
   progressHeadline,
   rangeWeekStarts,
+  recentBestItems,
   recentBests,
   relativeStrength,
   sportPersonFilter,
@@ -256,6 +257,25 @@ describe('Neue Bestwerte (REQ-004)', () => {
       '2026-11-18',
     ]);
     expect(recentBests(workouts, [NADJA], TODAY)).toEqual([]);
+  });
+
+  it('spec 0139, AC-038: Bestwerte of sets and of a Strecke together, newest first, at most three', () => {
+    const run = (date: string, distanceM: number, minutes: number) =>
+      training(date, { sportKey: 'running', minutes, track: { distanceM } });
+    const workouts = [
+      training('2026-11-23', { exercises: [bench([lift(5, 75)])] }),
+      training('2026-12-02', { exercises: [bench([lift(5, 80)])] }),
+      run('2026-11-20', 5000, 30),
+      run('2026-12-05', 5200, 28),
+    ];
+    const items = recentBestItems(workouts, [ENRICO], TODAY);
+    expect(items.map((item) => [item.workout.date, item.title, item.value])).toEqual([
+      ['2026-12-05', 'Schnellste 5 km', '26:55'],
+      ['2026-12-05', 'Längste Strecke', '5,2 km'],
+      ['2026-12-02', 'Bankdrücken', '80 kg × 5'],
+    ]);
+    expect(new Set(items.map((item) => item.key)).size).toBe(3);
+    expect(recentBestItems(workouts, [NADJA], TODAY)).toEqual([]);
   });
 
   it('names the best of other Erfassungsarten', () => {
